@@ -83,13 +83,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     screenY: number;
   } | null>(null);
 
-  // Convert screen coords to world coords
+  // Convert screen coords (CSS pixels) to world coords
   const screenToWorld = useCallback(
     (sx: number, sy: number): [number, number] => {
       const cam = cameraRef.current;
-      const canvas = canvasRef.current!;
-      const wx = (sx - canvas.width / 2) / cam.zoom + cam.x;
-      const wy = (sy - canvas.height / 2) / cam.zoom + cam.y;
+      const lw = window.innerWidth;
+      const lh = window.innerHeight;
+      const wx = (sx - lw / 2) / cam.zoom + cam.x;
+      const wy = (sy - lh / 2) / cam.zoom + cam.y;
       return [wx, wy];
     },
     []
@@ -154,8 +155,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const ctx = canvas.getContext("2d")!;
 
     const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      canvas.style.width = window.innerWidth + "px";
+      canvas.style.height = window.innerHeight + "px";
     };
     resize();
     window.addEventListener("resize", resize);
@@ -182,8 +186,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (drag && drag.type === "launch") {
         const ex = drag.currentScreenX;
         const ey = drag.currentScreenY;
-        const w0 = canvas.width;
-        const h0 = canvas.height;
+        const w0 = window.innerWidth;
+        const h0 = window.innerHeight;
         let edgeDx = 0;
         let edgeDy = 0;
         if (ex < EDGE_PAN_ZONE) edgeDx = -(1 - ex / EDGE_PAN_ZONE);
@@ -197,32 +201,40 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
 
       const cam = cameraRef.current;
+      const dpr = window.devicePixelRatio || 1;
       const w = canvas.width;
       const h = canvas.height;
+      // Logical (CSS pixel) dimensions for coordinate math
+      const lw = w / dpr;
+      const lh = h / dpr;
       const now = Date.now();
 
       // Throttled chunk subscription update (~2/sec)
       if (!lastChunkUpdate || now - lastChunkUpdate > 500) {
         lastChunkUpdate = now;
-        updateChunkSubscriptions(cam.x, cam.y, w, h, cam.zoom);
+        updateChunkSubscriptions(cam.x, cam.y, lw, lh, cam.zoom);
       }
 
       // Clear
       ctx.fillStyle = BG_COLOR;
       ctx.fillRect(0, 0, w, h);
 
+      // Apply DPR scale so all drawing is in CSS pixel coordinates
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
       // Grid
       ctx.save();
-      ctx.translate(w / 2, h / 2);
+      ctx.translate(lw / 2, lh / 2);
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.x, -cam.y);
 
       // Draw grid lines
       const gridSize = GRID_UNIT;
-      const left = cam.x - w / 2 / cam.zoom;
-      const right = cam.x + w / 2 / cam.zoom;
-      const top = cam.y - h / 2 / cam.zoom;
-      const bottom = cam.y + h / 2 / cam.zoom;
+      const left = cam.x - lw / 2 / cam.zoom;
+      const right = cam.x + lw / 2 / cam.zoom;
+      const top = cam.y - lh / 2 / cam.zoom;
+      const bottom = cam.y + lh / 2 / cam.zoom;
 
       ctx.strokeStyle = GRID_COLOR;
       ctx.lineWidth = 1;
@@ -461,7 +473,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
-      ctx.restore();
+      ctx.restore(); // world transform
+      ctx.restore(); // DPR scale
 
       animFrameRef.current = requestAnimationFrame(render);
     };
