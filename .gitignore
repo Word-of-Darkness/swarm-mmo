@@ -2,3 +2,6 @@
 .env.*
 !.env.example
 .DS_Store
+
+# Rust build output
+server/spacetimedb/target/
