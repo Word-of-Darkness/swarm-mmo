@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y curl ca-certificates && \
     curl -fsSL https://install.spacetimedb.com | sh -s -- -y && \
     apt-get remove -y curl && rm -rf /var/lib/apt/lists/*
 ENV PATH="/root/.local/bin:$PATH"
+ENV SPACETIMEDB_NIX_BUILD_GIT_COMMIT="docker-build"
 WORKDIR /app
 COPY server/spacetimedb/ .
 RUN spacetime build
