@@ -338,7 +338,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               -Math.PI / 2 + Math.PI * 2 - fraction * Math.PI * 2,
               -Math.PI / 2 + Math.PI * 2
             );
-            ctx.strokeStyle = "#ff444488";
+            ctx.strokeStyle = (isMine ? myColor : ringColor) + "88";
             ctx.lineWidth = 2;
             ctx.lineCap = "round";
             ctx.stroke();
