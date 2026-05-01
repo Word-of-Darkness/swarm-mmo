@@ -83,6 +83,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     screenY: number;
   } | null>(null);
 
+  const hasCenteredRef = useRef(false);
+
   // Convert screen coords (CSS pixels) to world coords
   const screenToWorld = useCallback(
     (sx: number, sy: number): [number, number] => {
@@ -114,12 +116,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     [conn]
   );
 
-  // Center camera on home
+  // Center camera on home (only on first load)
   useEffect(() => {
+    if (hasCenteredRef.current) return;
     for (const player of conn.db.player.iter()) {
       if (player.identity.toHexString() === myIdentity) {
         cameraRef.current.x = player.homePosition.x * GRID_UNIT;
         cameraRef.current.y = player.homePosition.y * GRID_UNIT;
+        hasCenteredRef.current = true;
         break;
       }
     }
