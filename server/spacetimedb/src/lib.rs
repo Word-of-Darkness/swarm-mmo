@@ -590,10 +590,6 @@ pub fn request_magic_link(ctx: &ReducerContext, email: String, code: String) -> 
     if code.len() != VERIFICATION_CODE_LENGTH || !code.chars().all(|c| c.is_ascii_digit()) {
         return Err("Invalid verification code".to_string());
     }
-    // Check if the caller already has an email linked
-    if ctx.db.player_email().identity().find(sender).is_some() {
-        return Err("Account already has a linked email".to_string());
-    }
     let expires_at = ctx.timestamp + std::time::Duration::from_millis(VERIFICATION_EXPIRY_MS);
     // Upsert: delete any existing pending verification for this identity
     if ctx.db.pending_verification().identity().find(sender).is_some() {
@@ -716,6 +712,12 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
             color: old_color,
             verified: true,
             ..player
+        });
+    } else if let Some(_existing_email) = ctx.db.player_email().identity().find(sender) {
+        // Email change — update the existing email record
+        ctx.db.player_email().identity().update(PlayerEmail {
+            identity: sender,
+            email,
         });
     } else {
         // Fresh registration — just store email in private table

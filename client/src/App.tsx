@@ -360,6 +360,12 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
     // The onUpdate listener will detect the email change and reset the step
     setTimeout(() => {
       setSending(false);
+      // For email change (already verified), reset step manually
+      if (playerEmail) {
+        setStep("idle");
+        setCode("");
+        setEmail("");
+      }
     }, 500);
   };
 
@@ -512,8 +518,64 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
             </div>
           )}
 
-          {playerEmail && (
-            <div style={{ color: "#667", fontSize: "0.8rem" }}>Verified</div>
+          {playerEmail && step === "idle" && (
+            <>
+              <div style={{ color: "#667", fontSize: "0.8rem" }}>Verified</div>
+              <button
+                onClick={() => setStep("email")}
+                style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+              >
+                Change Email
+              </button>
+            </>
+          )}
+
+          {playerEmail && step === "email" && (
+            <>
+              <input
+                type="email"
+                placeholder="new-email@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleRequestLink()}
+                style={inputStyle}
+                autoFocus
+              />
+              <button onClick={handleRequestLink} disabled={sending} style={btnStyle}>
+                {sending ? "Sending…" : "Send Code"}
+              </button>
+              <button
+                onClick={() => { setStep("idle"); setError(""); }}
+                style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+              >
+                Cancel
+              </button>
+            </>
+          )}
+
+          {playerEmail && step === "code" && (
+            <>
+              <div style={{ color: "#667", fontSize: "0.75rem" }}>Check your email for a 6-digit code</div>
+              <input
+                type="text"
+                placeholder="000000"
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                onKeyDown={(e) => e.key === "Enter" && handleVerify()}
+                style={inputStyle}
+                autoFocus
+              />
+              <button onClick={handleVerify} disabled={sending} style={btnStyle}>
+                {sending ? "Verifying…" : "Verify"}
+              </button>
+              <button
+                onClick={() => { setStep("idle"); setError(""); }}
+                style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+              >
+                Cancel
+              </button>
+            </>
           )}
 
           {!playerEmail && step === "idle" && (
