@@ -1,0 +1,135 @@
+import { DbConnection } from "./generated";
+
+const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL || "ws://localhost:3000";
+const MODULE_NAME = import.meta.env.VITE_MODULE_NAME || "swarm-mmo";
+const TOKEN_KEY = "spacetimedb_token";
+
+const CHUNK_SIZE = 16; // 16 grid units per chunk (positions are now integers in grid units)
+
+let conn: DbConnection | null = null;
+let onConnectedCb: ((c: DbConnection) => void) | null = null;
+let currentChunkKeys = new Set<string>();
+let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
+
+export function getConnection(): DbConnection | null {
+  return conn;
+}
+
+export function hasToken(): boolean {
+  return !!localStorage.getItem(TOKEN_KEY);
+}
+
+export function onConnected(cb: (c: DbConnection) => void) {
+  onConnectedCb = cb;
+  if (conn) cb(conn);
+}
+
+let connectedIdentity: string = "";
+
+export function getConnectedIdentity(): string {
+  return connectedIdentity;
+}
+
+export function connect() {
+  const token = localStorage.getItem(TOKEN_KEY) || undefined;
+  console.log("Connecting with token:", token ? token.slice(0, 16) + "..." : "none");
+
+  conn = DbConnection.builder()
+    .withUri(SPACETIMEDB_URL)
+    .withDatabaseName(MODULE_NAME)
+    .withToken(token)
+    .onConnect((_conn, identity, newToken) => {
+      connectedIdentity = identity.toHexString();
+      console.log("Connected as", connectedIdentity);
+      localStorage.setItem(TOKEN_KEY, newToken);
+      // Initial subscription: player table (always all) + swarm table
+      _conn.subscriptionBuilder()
+        .onApplied(() => {
+          console.log("Initial subscription applied");
+          if (onConnectedCb) onConnectedCb(_conn);
+        })
+        .subscribe(["SELECT * FROM player", "SELECT * FROM swarm"]);
+    })
+    .onDisconnect(() => {
+      console.log("Disconnected");
+    })
+    .onConnectError((_conn, err) => {
+      console.error("Connection error:", err);
+    })
+    .build();
+}
+
+/**
+ * Update chunk subscriptions based on the current viewport.
+ * Call this from the render loop when the camera changes.
+ */
+export function updateChunkSubscriptions(
+  camX: number,
+  camY: number,
+  viewWidth: number,
+  viewHeight: number,
+  zoom: number
+) {
+  if (!conn) return;
+
+  const GRID_UNIT = 80; // must match client constant
+
+  const halfW = viewWidth / 2 / zoom;
+  const halfH = viewHeight / 2 / zoom;
+
+  // Viewport bounds in grid units (camera is in pixels)
+  const left = (camX - halfW) / GRID_UNIT;
+  const right = (camX + halfW) / GRID_UNIT;
+  const top = (camY - halfH) / GRID_UNIT;
+  const bottom = (camY + halfH) / GRID_UNIT;
+
+  // Chunk indices with 1-chunk buffer
+  const minCX = Math.floor(left / CHUNK_SIZE) - 1;
+  const maxCX = Math.floor(right / CHUNK_SIZE) + 1;
+  const minCY = Math.floor(top / CHUNK_SIZE) - 1;
+  const maxCY = Math.floor(bottom / CHUNK_SIZE) + 1;
+
+  const neededChunks = new Set<string>();
+  for (let cx = minCX; cx <= maxCX; cx++) {
+    for (let cy = minCY; cy <= maxCY; cy++) {
+      neededChunks.add(`${cx},${cy}`);
+    }
+  }
+
+  // Find new chunks to subscribe
+  const toAdd: string[] = [];
+  for (const key of neededChunks) {
+    if (!currentChunkKeys.has(key)) {
+      toAdd.push(key);
+    }
+  }
+
+  if (toAdd.length === 0 && neededChunks.size === currentChunkKeys.size) return;
+
+  // Unsubscribe previous chunk subscription
+  if (activeSubscriptionHandle) {
+    try { activeSubscriptionHandle.unsubscribe(); } catch (_) { /* ignore */ }
+    activeSubscriptionHandle = null;
+  }
+
+  // Build queries for ALL needed chunks (full replacement)
+  const queries: string[] = [];
+  for (const key of neededChunks) {
+    const [cx, cy] = key.split(",").map(Number);
+    const x0 = cx * CHUNK_SIZE;
+    const y0 = cy * CHUNK_SIZE;
+    const x1 = x0 + CHUNK_SIZE;
+    const y1 = y0 + CHUNK_SIZE;
+    queries.push(
+      `SELECT * FROM planet WHERE position_x >= ${x0} AND position_x < ${x1} AND position_y >= ${y0} AND position_y < ${y1}`
+    );
+  }
+  activeSubscriptionHandle = conn.subscriptionBuilder()
+    .onError((ctx) => {
+      console.warn("Chunk subscription error:", ctx.event);
+      activeSubscriptionHandle = null;
+    })
+    .subscribe(queries) as any;
+
+  currentChunkKeys = neededChunks;
+}

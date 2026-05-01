@@ -1,0 +1,14 @@
+/Users/fboesiger/Documents/swarm-mmo/server/spacetimedb/target/debug/deps/serde-3bf156d46317ea19.d: /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /Users/fboesiger/Documents/swarm-mmo/server/spacetimedb/target/debug/build/serde-c940e729eed1b332/out/private.rs
+
+/Users/fboesiger/Documents/swarm-mmo/server/spacetimedb/target/debug/deps/libserde-3bf156d46317ea19.rlib: /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /Users/fboesiger/Documents/swarm-mmo/server/spacetimedb/target/debug/build/serde-c940e729eed1b332/out/private.rs
+
+/Users/fboesiger/Documents/swarm-mmo/server/spacetimedb/target/debug/deps/libserde-3bf156d46317ea19.rmeta: /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /Users/fboesiger/Documents/swarm-mmo/server/spacetimedb/target/debug/build/serde-c940e729eed1b332/out/private.rs
+
+/Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs:
+/Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs:
+/Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs:
+/Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs:
+/Users/fboesiger/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs:
+/Users/fboesiger/Documents/swarm-mmo/server/spacetimedb/target/debug/build/serde-c940e729eed1b332/out/private.rs:
+
+# env-dep:OUT_DIR=/Users/fboesiger/Documents/swarm-mmo/server/spacetimedb/target/debug/build/serde-c940e729eed1b332/out

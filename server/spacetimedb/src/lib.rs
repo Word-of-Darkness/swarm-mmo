@@ -1,0 +1,709 @@
+use spacetimedb::rand::Rng;
+use spacetimedb::{reducer, table, Identity, ReducerContext, ScheduleAt, SpacetimeType, Table, Timestamp};
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq)]
+pub struct Vec2 {
+    pub x: i32,
+    pub y: i32,
+}
+
+const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
+const CAPACITY_PER_LEVEL: u32 = 10;
+const MAX_LEVEL: u32 = 10;
+const PLAYER_SPAWN_SPACING: i32 = 10; // grid units
+const SPAWN_SCAN_RADIUS: i32 = 10;    // scan area around home position
+const NOISE_FREQUENCY: f64 = 0.2;    // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
+const NOISE_THRESHOLD: f64 = 0.12;    // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
+const VERIFICATION_CODE_LENGTH: usize = 6;
+const VERIFICATION_EXPIRY_MS: u64 = 600_000; // 10 minutes
+
+#[table(accessor = player, public)]
+pub struct Player {
+    #[primary_key]
+    pub identity: Identity,
+    pub email: Option<String>,
+    pub username: String,
+    pub color: String,
+    pub home_position: Vec2,
+    pub eliminated: bool,
+}
+
+#[table(accessor = planet, public)]
+pub struct Planet {
+    #[primary_key]
+    #[auto_inc]
+    pub planet_id: u64,
+    #[index(btree)]
+    pub owner_id: Option<Identity>,
+    pub position_x: i32,
+    pub position_y: i32,
+    pub probe_count: u32,
+    pub level: u32,
+    pub last_update_tick: Timestamp,
+}
+
+#[table(accessor = swarm, public)]
+pub struct Swarm {
+    #[primary_key]
+    #[auto_inc]
+    pub swarm_id: u64,
+    #[index(btree)]
+    pub owner_id: Identity,
+    pub source_position: Vec2,
+    pub target_planet_id: u64,
+    pub probe_count: u32,
+    pub launch_time: Timestamp,
+    pub arrival_time: Timestamp,
+}
+
+#[table(accessor = swarm_arrival_schedule, scheduled(process_swarm_arrival))]
+pub struct SwarmArrivalSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub swarm_id: u64,
+}
+
+#[table(accessor = production_tick_schedule, scheduled(process_production_tick))]
+pub struct ProductionTickSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+}
+
+#[table(accessor = pending_verification, private)]
+pub struct PendingVerification {
+    #[primary_key]
+    pub identity: Identity,
+    pub email: String,
+    pub code: String,
+    pub expires_at: Timestamp,
+}
+
+fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
+    let dx = (bx - ax) as f64;
+    let dy = (by - ay) as f64;
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn capacity_for_level(level: u32) -> u32 {
+    level * CAPACITY_PER_LEVEL
+}
+
+fn upgrade_cost(current_level: u32) -> u32 {
+    (current_level + 1) * CAPACITY_PER_LEVEL
+}
+
+// ── Perlin noise (2D, deterministic) ──────────────────────────────────────────
+
+// Fixed permutation table (doubled for wrapping)
+const PERM: [u8; 512] = {
+    const P: [u8; 256] = [
+        151,160,137, 91, 90, 15,131, 13,201, 95, 96, 53,194,233,  7,225,
+        140, 36,103, 30, 69,142,  8, 99, 37,240, 21, 10, 23,190,  6,148,
+        247,120,234, 75,  0, 26,197, 62, 94,252,219,203,117, 35, 11, 32,
+         57,177, 33, 88,237,149, 56, 87,174, 20,125,136,171,168, 68,175,
+         74,165, 71,134,139, 48, 27,166, 77,146,158,231, 83,111,229,122,
+         60,211,133,230,220,105, 92, 41, 55, 46,245, 40,244,102,143, 54,
+         65, 25, 63,161,  1,216, 80, 73,209, 76,132,187,208, 89, 18,169,
+        200,196,135,130,116,188,159, 86,164,100,109,198,173,186,  3, 64,
+         52,217,226,250,124,123,  5,202, 38,147,118,126,255, 82, 85,212,
+        207,206, 59,227, 47, 16, 58, 17,182,189, 28, 42,223,183,170,213,
+        119,248,152,  2, 44,154,163, 70,221,153,101,155,167, 43,172,  9,
+        129, 22, 39,253, 19, 98,108,110, 79,113,224,232,178,185,112,104,
+        218,246, 97,228,251, 34,242,193,238,210,144, 12,191,179,162,241,
+         81, 51,145,235,249, 14,239,107, 49,192,214, 31,181,199,106,157,
+        184, 84,204,176,115,121, 50, 45,127,  4,150,254,138,236,205, 93,
+        222,114, 67, 29, 24, 72,243,141,128,195, 78, 66,215, 61,156,180,
+    ];
+    let mut t = [0u8; 512];
+    let mut i = 0;
+    while i < 512 {
+        t[i] = P[i & 255];
+        i += 1;
+    }
+    t
+};
+
+fn fade(t: f64) -> f64 {
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+fn lerp(t: f64, a: f64, b: f64) -> f64 {
+    a + t * (b - a)
+}
+
+fn grad2d(hash: u8, x: f64, y: f64) -> f64 {
+    match hash & 3 {
+        0 =>  x + y,
+        1 => -x + y,
+        2 =>  x - y,
+        _ => -x - y,
+    }
+}
+
+fn perlin2d(x: f64, y: f64) -> f64 {
+    let xi = (x.floor() as i32 & 255) as usize;
+    let yi = (y.floor() as i32 & 255) as usize;
+    let xf = x - x.floor();
+    let yf = y - y.floor();
+    let u = fade(xf);
+    let v = fade(yf);
+    let aa = PERM[PERM[xi] as usize + yi] ;
+    let ab = PERM[PERM[xi] as usize + yi + 1];
+    let ba = PERM[PERM[xi + 1] as usize + yi];
+    let bb = PERM[PERM[xi + 1] as usize + yi + 1];
+    lerp(v,
+        lerp(u, grad2d(aa, xf, yf), grad2d(ba, xf - 1.0, yf)),
+        lerp(u, grad2d(ab, xf, yf - 1.0), grad2d(bb, xf - 1.0, yf - 1.0)),
+    )
+}
+
+/// Sample noise at grid position, returns value in roughly [-0.7, 0.7]
+fn noise_at(x: i32, y: i32) -> f64 {
+    perlin2d(x as f64 * NOISE_FREQUENCY, y as f64 * NOISE_FREQUENCY)
+}
+
+/// Returns (materialized_count, new_last_update_tick).
+/// The timestamp advances by exactly the consumed ticks, preserving partial progress.
+fn apply_production(planet: &Planet, now: Timestamp) -> (u32, Timestamp) {
+    let now_ms = now
+        .to_duration_since_unix_epoch()
+        .unwrap_or_default()
+        .as_millis();
+    let tick_ms = planet.last_update_tick
+        .to_duration_since_unix_epoch()
+        .unwrap_or_default()
+        .as_millis();
+    let elapsed_ms = now_ms.saturating_sub(tick_ms);
+    let ticks = (elapsed_ms / PROBE_PRODUCTION_INTERVAL_MS as u128) as u32;
+    if ticks == 0 {
+        return (planet.probe_count, planet.last_update_tick);
+    }
+    let consumed_ms = ticks as u64 * PROBE_PRODUCTION_INTERVAL_MS;
+    let new_tick = planet.last_update_tick + std::time::Duration::from_millis(consumed_ms);
+    let cap = capacity_for_level(planet.level);
+    let mut count = planet.probe_count;
+    if count > cap {
+        let decay = ticks.min(count - cap);
+        count -= decay;
+    } else if planet.owner_id.is_some() {
+        count = (count + ticks).min(cap);
+    }
+    (count, new_tick)
+}
+
+fn random_f64(ctx: &ReducerContext, min: f64, max: f64) -> f64 {
+    ctx.rng().gen_range(min..max)
+}
+
+fn random_u32(ctx: &ReducerContext, min: u32, max: u32) -> u32 {
+    ctx.rng().gen_range(min..=max)
+}
+
+fn generate_color(ctx: &ReducerContext) -> String {
+    let hue = ctx.rng().gen_range(0u32..360);
+    format!("hsl({}, 80%, 60%)", hue)
+}
+
+/// Check if any planet already exists at (x, y)
+fn planet_exists_at(ctx: &ReducerContext, x: i32, y: i32) -> bool {
+    ctx.db.planet().iter().any(|p| p.position_x == x && p.position_y == y)
+}
+
+/// Spawn planets in a region using Perlin noise for density.
+/// The home position always gets a planet owned by `owner`.
+fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
+    // Always place the home/center planet
+    if !planet_exists_at(ctx, center.x, center.y) {
+        let (probe_count, level, planet_owner) = if owner.is_some() {
+            (10u32, 1u32, owner) // start at capacity for level 1
+        } else {
+            (random_u32(ctx, 1, 5), 1u32, None)
+        };
+        ctx.db.planet().insert(Planet {
+            planet_id: 0,
+            owner_id: planet_owner,
+            position_x: center.x,
+            position_y: center.y,
+            probe_count,
+            level,
+            last_update_tick: ctx.timestamp,
+        });
+    }
+
+    // Scan grid cells around center, use noise to decide spawns
+    for dx in -SPAWN_SCAN_RADIUS..=SPAWN_SCAN_RADIUS {
+        for dy in -SPAWN_SCAN_RADIUS..=SPAWN_SCAN_RADIUS {
+            if dx == 0 && dy == 0 { continue; } // already placed center
+            let x = center.x + dx;
+            let y = center.y + dy;
+            if planet_exists_at(ctx, x, y) { continue; }
+
+            let noise = noise_at(x, y);
+            if noise < NOISE_THRESHOLD { continue; }
+
+            // Higher noise = higher spawn chance
+            let probability = ((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)).min(1.0);
+            let roll: f64 = random_f64(ctx, 0.0, 1.0);
+            if roll < probability {
+                ctx.db.planet().insert(Planet {
+                    planet_id: 0,
+                    owner_id: None,
+                    position_x: x,
+                    position_y: y,
+                    probe_count: random_u32(ctx, 1, 5),
+                    level: 1,
+                    last_update_tick: ctx.timestamp,
+                });
+            }
+        }
+    }
+}
+
+fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
+    let min_dist = PLAYER_SPAWN_SPACING as f64;
+    let players: Vec<Vec2> = ctx.db.player().iter().map(|p| p.home_position.clone()).collect();
+
+    // Search radius grows with player count to ensure space
+    let base_radius = min_dist;
+    let max_radius = min_dist * (2.0 + players.len() as f64 * 0.5);
+
+    for _ in 0..200 {
+        let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
+        let dist = random_f64(ctx, base_radius, max_radius);
+
+        // Pick a random existing player as anchor (or origin if none)
+        let (ax, ay) = if players.is_empty() {
+            (0.0, 0.0)
+        } else {
+            let idx = ctx.rng().gen_range(0..players.len());
+            (players[idx].x as f64, players[idx].y as f64)
+        };
+
+        let cx = (ax + angle.cos() * dist).round() as i32;
+        let cy = (ay + angle.sin() * dist).round() as i32;
+
+        // Prefer positions with positive noise (inside a cluster)
+        if noise_at(cx, cy) < 0.0 { continue; }
+
+        // Check distance to ALL players
+        let too_close = players.iter().any(|p| {
+            let dx = (p.x - cx) as f64;
+            let dy = (p.y - cy) as f64;
+            (dx * dx + dy * dy).sqrt() < min_dist
+        });
+        if !too_close {
+            return Vec2 { x: cx, y: cy };
+        }
+    }
+    // Fallback: pick something far from all players
+    let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
+    let dist = max_radius * 1.5;
+    let (ax, ay) = if players.is_empty() {
+        (0.0, 0.0)
+    } else {
+        // Use centroid of all players
+        let sx: f64 = players.iter().map(|p| p.x as f64).sum();
+        let sy: f64 = players.iter().map(|p| p.y as f64).sum();
+        (sx / players.len() as f64, sy / players.len() as f64)
+    };
+    Vec2 {
+        x: (ax + angle.cos() * dist).round() as i32,
+        y: (ay + angle.sin() * dist).round() as i32,
+    }
+}
+
+#[reducer(init)]
+pub fn init(ctx: &ReducerContext) {
+    schedule_next_production_tick(ctx);
+}
+
+/// Generate a unique "Guest-XXXXX" username using random alphanumeric chars.
+fn generate_guest_username(ctx: &ReducerContext) -> String {
+    const CHARSET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    const ID_LEN: usize = 5;
+    loop {
+        let id: String = (0..ID_LEN)
+            .map(|_| {
+                let idx = ctx.rng().gen_range(0..CHARSET.len());
+                CHARSET[idx] as char
+            })
+            .collect();
+        let name = format!("Guest-{}", id);
+        let taken = ctx.db.player().iter().any(|p| p.username == name);
+        if !taken {
+            return name;
+        }
+    }
+}
+
+#[reducer(client_connected)]
+pub fn client_connected(ctx: &ReducerContext) {
+    let sender = ctx.sender();
+    let needs_spawn = match ctx.db.player().identity().find(sender) {
+        None => true,
+        Some(p) if p.eliminated => {
+            // Clean up old planets and swarms for eliminated player
+            let old_planets: Vec<u64> = ctx.db.planet().iter()
+                .filter(|p| p.owner_id == Some(sender))
+                .map(|p| p.planet_id)
+                .collect();
+            for pid in old_planets {
+                if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
+                    ctx.db.planet().planet_id().update(Planet {
+                        owner_id: None,
+                        probe_count: 0,
+                        ..planet
+                    });
+                }
+            }
+            let old_swarms: Vec<u64> = ctx.db.swarm().iter()
+                .filter(|s| s.owner_id == sender)
+                .map(|s| s.swarm_id)
+                .collect();
+            for sid in old_swarms {
+                ctx.db.swarm().swarm_id().delete(sid);
+            }
+            ctx.db.player().identity().delete(sender);
+            true
+        }
+        Some(_) => false,
+    };
+    if needs_spawn {
+        let home_pos = find_spawn_position(ctx);
+        let color = generate_color(ctx);
+        let username = generate_guest_username(ctx);
+        ctx.db.player().insert(Player {
+            identity: sender,
+            email: None,
+            username,
+            color,
+            home_position: home_pos.clone(),
+            eliminated: false,
+        });
+        spawn_region(ctx, &home_pos, Some(sender));
+    }
+}
+
+#[reducer(client_disconnected)]
+pub fn client_disconnected(_ctx: &ReducerContext) {}
+
+#[reducer]
+pub fn launch_swarm(
+    ctx: &ReducerContext,
+    source_planet_id: u64,
+    target_planet_id: u64,
+    probe_count: u32,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let source = ctx.db.planet().planet_id().find(source_planet_id)
+        .ok_or("Source planet not found")?;
+    if source.owner_id != Some(sender) {
+        return Err("You don't own the source planet".to_string());
+    }
+    let (current_probes, new_tick) = apply_production(&source, ctx.timestamp);
+    if probe_count == 0 || probe_count > current_probes {
+        return Err("Not enough probes".to_string());
+    }
+    let target = ctx.db.planet().planet_id().find(target_planet_id)
+        .ok_or("Target planet not found")?;
+    let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
+    let travel_time_ms = (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64;
+    if probe_count as f64 <= dist_gu.floor() {
+        return Err("Swarm would be destroyed by attrition before arrival".to_string());
+    }
+    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_time_ms);
+    ctx.db.planet().planet_id().update(Planet {
+        probe_count: current_probes - probe_count,
+        last_update_tick: new_tick,
+        ..source
+    });
+    let swarm = ctx.db.swarm().insert(Swarm {
+        swarm_id: 0,
+        owner_id: sender,
+        source_position: Vec2 { x: source.position_x, y: source.position_y },
+        target_planet_id,
+        probe_count,
+        launch_time: ctx.timestamp,
+        arrival_time,
+    });
+    ctx.db.swarm_arrival_schedule().insert(SwarmArrivalSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(arrival_time),
+        swarm_id: swarm.swarm_id,
+    });
+    Ok(())
+}
+
+#[reducer]
+pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
+    let Some(swarm) = ctx.db.swarm().swarm_id().find(job.swarm_id) else {
+        return;
+    };
+    let Some(target) = ctx.db.planet().planet_id().find(swarm.target_planet_id) else {
+        ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+        return;
+    };
+    let dist_gu = distance_grid_units(
+        swarm.source_position.x, swarm.source_position.y,
+        target.position_x, target.position_y,
+    );
+    let attrition = dist_gu.floor() as u32;
+    let arriving_probes = swarm.probe_count.saturating_sub(attrition);
+    if arriving_probes == 0 {
+        ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+        return;
+    }
+    let (current_probes, new_tick) = apply_production(&target, ctx.timestamp);
+    let (new_count, new_owner) = if target.owner_id == Some(swarm.owner_id) {
+        (current_probes + arriving_probes, target.owner_id)
+    } else if arriving_probes > current_probes {
+        (arriving_probes - current_probes, Some(swarm.owner_id))
+    } else {
+        (current_probes - arriving_probes, target.owner_id)
+    };
+    let prev_owner = target.owner_id;
+    ctx.db.planet().planet_id().update(Planet {
+        probe_count: new_count,
+        owner_id: new_owner,
+        last_update_tick: new_tick,
+        ..target
+    });
+    ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+    if let Some(prev) = prev_owner {
+        if Some(prev) != new_owner {
+            check_elimination(ctx, prev);
+        }
+    }
+}
+
+fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
+    let has_planets = ctx.db.planet().iter()
+        .any(|p| p.owner_id == Some(player_identity));
+    if !has_planets {
+        if let Some(p) = ctx.db.player().identity().find(player_identity) {
+            ctx.db.player().identity().update(Player {
+                eliminated: true,
+                ..p
+            });
+        }
+    }
+}
+
+#[reducer]
+pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String> {
+    let sender = ctx.sender();
+    let planet = ctx.db.planet().planet_id().find(planet_id)
+        .ok_or("Planet not found")?;
+    if planet.owner_id != Some(sender) {
+        return Err("You don't own this planet".to_string());
+    }
+    if planet.level >= MAX_LEVEL {
+        return Err("Planet is already at max level".to_string());
+    }
+    let (current_probes, new_tick) = apply_production(&planet, ctx.timestamp);
+    let cost = upgrade_cost(planet.level);
+    if current_probes < cost {
+        return Err(format!("Not enough probes. Need {} but have {}", cost, current_probes));
+    }
+    ctx.db.planet().planet_id().update(Planet {
+        probe_count: current_probes - cost,
+        level: planet.level + 1,
+        last_update_tick: new_tick,
+        ..planet
+    });
+    Ok(())
+}
+
+fn schedule_next_production_tick(ctx: &ReducerContext) {
+    let next_time = ctx.timestamp + std::time::Duration::from_millis(PROBE_PRODUCTION_INTERVAL_MS);
+    ctx.db.production_tick_schedule().insert(ProductionTickSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(next_time),
+    });
+}
+
+#[reducer]
+pub fn process_production_tick(ctx: &ReducerContext, _job: ProductionTickSchedule) {
+    let planets: Vec<Planet> = ctx.db.planet().iter().collect();
+    for planet in planets {
+        if planet.owner_id.is_some() {
+            let (new_count, new_tick) = apply_production(&planet, ctx.timestamp);
+            if new_count != planet.probe_count {
+                ctx.db.planet().planet_id().update(Planet {
+                    probe_count: new_count,
+                    last_update_tick: new_tick,
+                    ..planet
+                });
+            }
+        }
+    }
+    schedule_next_production_tick(ctx);
+}
+
+#[reducer]
+pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String> {
+    let sender = ctx.sender();
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    if player.email.is_none() {
+        return Err("Must verify email before setting username".to_string());
+    }
+    let trimmed = username.trim().to_string();
+    if trimmed.is_empty() || trimmed.len() > 24 {
+        return Err("Username must be 1–24 characters".to_string());
+    }
+    // Enforce uniqueness (case-insensitive)
+    let lower = trimmed.to_lowercase();
+    let taken = ctx.db.player().iter().any(|p| {
+        p.identity != sender && p.username.to_lowercase() == lower
+    });
+    if taken {
+        return Err("Username already taken".to_string());
+    }
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    ctx.db.player().identity().update(Player {
+        username: trimmed,
+        ..player
+    });
+    Ok(())
+}
+
+#[reducer]
+pub fn request_magic_link(ctx: &ReducerContext, email: String, code: String) -> Result<(), String> {
+    let sender = ctx.sender();
+    if email.is_empty() || !email.contains('@') {
+        return Err("Invalid email".to_string());
+    }
+    if code.len() != VERIFICATION_CODE_LENGTH || !code.chars().all(|c| c.is_ascii_digit()) {
+        return Err("Invalid verification code".to_string());
+    }
+    // Check if the caller already has an email linked
+    if let Some(player) = ctx.db.player().identity().find(sender) {
+        if player.email.is_some() {
+            return Err("Account already has a linked email".to_string());
+        }
+    }
+    let expires_at = ctx.timestamp + std::time::Duration::from_millis(VERIFICATION_EXPIRY_MS);
+    // Upsert: delete any existing pending verification for this identity
+    if ctx.db.pending_verification().identity().find(sender).is_some() {
+        ctx.db.pending_verification().identity().delete(sender);
+    }
+    ctx.db.pending_verification().insert(PendingVerification {
+        identity: sender,
+        email: email.clone(),
+        code: code.clone(),
+        expires_at,
+    });
+    log::info!("Verification code stored for {}", email);
+    Ok(())
+}
+
+#[reducer]
+pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), String> {
+    let sender = ctx.sender();
+    let pending = ctx.db.pending_verification().identity().find(sender)
+        .ok_or("No pending verification")?;
+    let now_ms = ctx.timestamp
+        .to_duration_since_unix_epoch()
+        .unwrap_or_default()
+        .as_millis();
+    let expires_ms = pending.expires_at
+        .to_duration_since_unix_epoch()
+        .unwrap_or_default()
+        .as_millis();
+    if now_ms > expires_ms {
+        ctx.db.pending_verification().identity().delete(sender);
+        return Err("Code expired".to_string());
+    }
+    if pending.code != code {
+        return Err("Invalid code".to_string());
+    }
+    let email = pending.email.clone();
+    ctx.db.pending_verification().identity().delete(sender);
+
+    // Check if another player already owns this email (account recovery)
+    let existing_owner = ctx.db.player().iter().find(|p| {
+        p.identity != sender && p.email.as_deref() == Some(email.as_str())
+    });
+
+    if let Some(old_player) = existing_owner {
+        let old_id = old_player.identity;
+
+        // Transfer all planets from old identity to sender
+        let planet_ids: Vec<u64> = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(old_id))
+            .map(|p| p.planet_id)
+            .collect();
+        for pid in planet_ids {
+            if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
+                ctx.db.planet().planet_id().update(Planet {
+                    owner_id: Some(sender),
+                    ..planet
+                });
+            }
+        }
+
+        // Transfer all swarms from old identity to sender
+        let swarm_ids: Vec<u64> = ctx.db.swarm().iter()
+            .filter(|s| s.owner_id == old_id)
+            .map(|s| s.swarm_id)
+            .collect();
+        for sid in swarm_ids {
+            if let Some(swarm) = ctx.db.swarm().swarm_id().find(sid) {
+                ctx.db.swarm().swarm_id().update(Swarm {
+                    owner_id: sender,
+                    ..swarm
+                });
+            }
+        }
+
+        // Copy over username and home_position, then delete old player
+        let old_username = old_player.username.clone();
+        let old_home = old_player.home_position.clone();
+        let old_color = old_player.color.clone();
+        ctx.db.player().identity().delete(old_id);
+
+        // Update current player with the recovered account data
+        let player = ctx.db.player().identity().find(sender)
+            .ok_or("Player not found")?;
+
+        // Delete the new player's orphaned planets (the fresh spawn)
+        let orphan_planets: Vec<u64> = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(sender) && p.position_x == player.home_position.x && p.position_y == player.home_position.y)
+            .map(|p| p.planet_id)
+            .collect();
+        // Only remove the home planet that was just spawned for this new identity
+        for pid in orphan_planets {
+            if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
+                ctx.db.planet().planet_id().update(Planet {
+                    owner_id: None,
+                    probe_count: 0,
+                    ..planet
+                });
+            }
+        }
+
+        ctx.db.player().identity().update(Player {
+            email: Some(email),
+            username: old_username,
+            home_position: old_home,
+            color: old_color,
+            ..player
+        });
+    } else {
+        // Fresh registration — just set email on current player
+        let player = ctx.db.player().identity().find(sender)
+            .ok_or("Player not found")?;
+        ctx.db.player().identity().update(Player {
+            email: Some(email),
+            ..player
+        });
+    }
+
+    Ok(())
+}

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Swarm MMO – Dark Space</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #05060a; overflow: hidden; font-family: 'Courier New', monospace; }
+  canvas { display: block; }
+  #label {
+    position: fixed; top: 16px; left: 16px;
+    color: #445; font-size: 13px; letter-spacing: 2px; text-transform: uppercase;
+    pointer-events: none; opacity: 0.5;
+  }
+</style>
+</head>
+<body>
+<div id="label">Style A — Dark Space</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
+resize();
+addEventListener('resize', resize);
+
+// Camera
+let cam = { x: 0, y: 0, zoom: 1 };
+let drag = null;
+canvas.addEventListener('mousedown', e => { drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; });
+canvas.addEventListener('mousemove', e => {
+  if (!drag) return;
+  cam.x = drag.cx + (e.clientX - drag.x) / cam.zoom;
+  cam.y = drag.cy + (e.clientY - drag.y) / cam.zoom;
+});
+canvas.addEventListener('mouseup', () => { drag = null; });
+canvas.addEventListener('wheel', e => {
+  cam.zoom *= e.deltaY > 0 ? 0.9 : 1.1;
+  cam.zoom = Math.max(0.2, Math.min(5, cam.zoom));
+});
+
+// Stars
+const stars = Array.from({ length: 300 }, () => ({
+  x: (Math.random() - 0.5) * 4000,
+  y: (Math.random() - 0.5) * 4000,
+  r: Math.random() * 1.5 + 0.3,
+  a: Math.random() * 0.5 + 0.2,
+}));
+
+// Planets
+const colors = {
+  player: '#4ea8de',
+  enemy: '#e05555',
+  neutral: '#3a3d4a',
+};
+const planets = [
+  { x: 0, y: 0, r: 38, probes: 84, level: 5, owner: 'player' },
+  { x: -200, y: -140, r: 28, probes: 42, level: 3, owner: 'player' },
+  { x: 180, y: -100, r: 22, probes: 18, level: 2, owner: 'player' },
+  { x: 320, y: 60, r: 18, probes: 31, level: 2, owner: 'neutral' },
+  { x: -100, y: 200, r: 16, probes: 12, level: 1, owner: 'neutral' },
+  { x: -340, y: 50, r: 20, probes: 8, level: 1, owner: 'neutral' },
+  { x: 100, y: 250, r: 24, probes: 55, level: 3, owner: 'enemy' },
+  { x: 350, y: -180, r: 14, probes: 6, level: 1, owner: 'neutral' },
+  { x: -220, y: 320, r: 30, probes: 67, level: 4, owner: 'enemy' },
+  { x: 440, y: 200, r: 16, probes: 20, level: 1, owner: 'enemy' },
+  { x: -400, y: -250, r: 14, probes: 4, level: 1, owner: 'neutral' },
+  { x: 50, y: -300, r: 18, probes: 15, level: 2, owner: 'neutral' },
+];
+
+// Swarms
+const swarms = [
+  { from: 0, to: 3, progress: 0, speed: 0.003, count: 42, owner: 'player' },
+  { from: 8, to: 6, progress: 0, speed: 0.004, count: 33, owner: 'enemy' },
+  { from: 1, to: 5, progress: 0, speed: 0.0035, count: 21, owner: 'player' },
+];
+
+function worldToScreen(x, y) {
+  return [(x + cam.x) * cam.zoom + W / 2, (y + cam.y) * cam.zoom + H / 2];
+}
+
+function drawPlanet(p) {
+  const [sx, sy] = worldToScreen(p.x, p.y);
+  const sr = p.r * cam.zoom;
+  const col = colors[p.owner];
+
+  // Glow
+  const glow = ctx.createRadialGradient(sx, sy, sr * 0.5, sx, sy, sr * 2.5);
+  glow.addColorStop(0, col + '30');
+  glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(sx, sy, sr * 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Planet body
+  const grad = ctx.createRadialGradient(sx - sr * 0.3, sy - sr * 0.3, sr * 0.1, sx, sy, sr);
+  grad.addColorStop(0, col);
+  grad.addColorStop(1, col + '88');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Thin ring
+  ctx.strokeStyle = col + '55';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(sx, sy, sr + 3 * cam.zoom, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Probe count
+  ctx.fillStyle = '#dde';
+  ctx.font = `bold ${Math.max(10, sr * 0.65)}px Courier New`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(p.probes, sx, sy);
+}
+
+function drawSwarm(s, t) {
+  const a = planets[s.from], b = planets[s.to];
+  const p = s.progress;
+  const x = a.x + (b.x - a.x) * p;
+  const y = a.y + (b.y - a.y) * p;
+  const [sx, sy] = worldToScreen(x, y);
+  const col = colors[s.owner];
+
+  // Trail
+  for (let i = 1; i <= 5; i++) {
+    const tp = Math.max(0, p - i * 0.015);
+    const tx = a.x + (b.x - a.x) * tp;
+    const ty = a.y + (b.y - a.y) * tp;
+    const [tsx, tsy] = worldToScreen(tx, ty);
+    ctx.fillStyle = col + Math.floor(20 - i * 3).toString(16).padStart(2, '0');
+    ctx.beginPath();
+    ctx.arc(tsx, tsy, (3 - i * 0.4) * cam.zoom, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Head
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.arc(sx, sy, 3.5 * cam.zoom, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Count label
+  ctx.fillStyle = '#aab';
+  ctx.font = `${Math.max(8, 10 * cam.zoom)}px Courier New`;
+  ctx.textAlign = 'center';
+  ctx.fillText(s.count, sx, sy - 8 * cam.zoom);
+}
+
+function draw(t) {
+  ctx.fillStyle = '#05060a';
+  ctx.fillRect(0, 0, W, H);
+
+  // Stars (parallax)
+  for (const s of stars) {
+    const [sx, sy] = worldToScreen(s.x * 0.3, s.y * 0.3);
+    ctx.fillStyle = `rgba(180,190,220,${s.a})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Planets
+  for (const p of planets) drawPlanet(p);
+
+  // Swarms
+  for (const s of swarms) {
+    s.progress += s.speed;
+    if (s.progress > 1) s.progress = 0;
+    drawSwarm(s, t);
+  }
+
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

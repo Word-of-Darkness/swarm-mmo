@@ -1,0 +1,2 @@
+&Option<spacetimedb::Identity>: spacetimedb::table::IndexScanRangeBounds<(Option<spacetimedb::Identity>,), spacetimedb::table::SingleBound>
+spacetimedb::table::IndexScanRangeBounds<(Option<spacetimedb::Identity>,), spacetimedb::table::SingleBound>
