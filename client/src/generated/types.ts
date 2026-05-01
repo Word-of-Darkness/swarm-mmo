@@ -14,6 +14,7 @@ export const PendingVerification = __t.object("PendingVerification", {
   identity: __t.identity(),
   email: __t.string(),
   code: __t.string(),
+  attempts: __t.u32(),
   expiresAt: __t.timestamp(),
 });
 export type PendingVerification = __Infer<typeof PendingVerification>;
@@ -46,12 +47,6 @@ export const PlayerEmail = __t.object("PlayerEmail", {
   email: __t.string(),
 });
 export type PlayerEmail = __Infer<typeof PlayerEmail>;
-
-export const ProductionTickSchedule = __t.object("ProductionTickSchedule", {
-  scheduledId: __t.u64(),
-  scheduledAt: __t.scheduleAt(),
-});
-export type ProductionTickSchedule = __Infer<typeof ProductionTickSchedule>;
 
 export const Swarm = __t.object("Swarm", {
   swarmId: __t.u64(),

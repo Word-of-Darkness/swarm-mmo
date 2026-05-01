@@ -72,13 +72,7 @@ pub struct SwarmArrivalSchedule {
     pub swarm_id: u64,
 }
 
-#[table(accessor = production_tick_schedule, scheduled(process_production_tick))]
-pub struct ProductionTickSchedule {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-}
+
 
 #[table(accessor = pending_verification, private)]
 pub struct PendingVerification {
@@ -325,8 +319,7 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
 }
 
 #[reducer(init)]
-pub fn init(ctx: &ReducerContext) {
-    schedule_next_production_tick(ctx);
+pub fn init(_ctx: &ReducerContext) {
 }
 
 /// Generate a unique "Guest-XXXXX" username using random alphanumeric chars.
@@ -526,31 +519,7 @@ pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String
     Ok(())
 }
 
-fn schedule_next_production_tick(ctx: &ReducerContext) {
-    let next_time = ctx.timestamp + std::time::Duration::from_millis(PROBE_PRODUCTION_INTERVAL_MS);
-    ctx.db.production_tick_schedule().insert(ProductionTickSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(next_time),
-    });
-}
 
-#[reducer]
-pub fn process_production_tick(ctx: &ReducerContext, _job: ProductionTickSchedule) {
-    let planets: Vec<Planet> = ctx.db.planet().iter().collect();
-    for planet in planets {
-        if planet.owner_id.is_some() {
-            let (new_count, new_tick) = apply_production(&planet, ctx.timestamp);
-            if new_count != planet.probe_count {
-                ctx.db.planet().planet_id().update(Planet {
-                    probe_count: new_count,
-                    last_update_tick: new_tick,
-                    ..planet
-                });
-            }
-        }
-    }
-    schedule_next_production_tick(ctx);
-}
 
 #[reducer]
 pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String> {
