@@ -13,10 +13,10 @@ RUN npm run build
 # Stage 2: Build the SpacetimeDB WASM module
 FROM rust:slim AS server-build
 RUN rustup target add wasm32-unknown-unknown
-RUN apt-get update && apt-get install -y curl && \
-    curl -fsSL -o /usr/local/bin/spacetime https://github.com/clockworklabs/SpacetimeDB/releases/latest/download/spacetime.linux-amd64 && \
-    chmod +x /usr/local/bin/spacetime && \
+RUN apt-get update && apt-get install -y curl ca-certificates && \
+    curl -fsSL https://install.spacetimedb.com | sh -s -- -y && \
     apt-get remove -y curl && rm -rf /var/lib/apt/lists/*
+ENV PATH="/root/.local/bin:$PATH"
 WORKDIR /app
 COPY server/spacetimedb/ .
 RUN spacetime build
@@ -25,11 +25,8 @@ RUN spacetime build
 FROM node:22-slim
 WORKDIR /app
 
-# Install spacetime CLI for publishing
-RUN apt-get update && apt-get install -y curl && \
-    curl -fsSL -o /usr/local/bin/spacetime https://github.com/clockworklabs/SpacetimeDB/releases/latest/download/spacetime.linux-amd64 && \
-    chmod +x /usr/local/bin/spacetime && \
-    apt-get remove -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+# Copy spacetime CLI from build stage
+COPY --from=server-build /root/.local/bin/spacetime /usr/local/bin/spacetime
 
 # Node dependencies
 COPY client/package*.json ./
