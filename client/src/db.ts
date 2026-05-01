@@ -56,12 +56,12 @@ export function connect() {
       // Reset chunk state so viewport re-subscribes after reconnect
       currentChunkKeys = new Set<string>();
       activeSubscriptionHandle = null;
-      // Initial subscription: player table (always global for leaderboard)
+      // Initial subscription: player + leaderboard tables (always global)
       _conn.subscriptionBuilder()
         .onApplied(() => {
           if (onConnectedCb) onConnectedCb(_conn);
         })
-        .subscribe(["SELECT * FROM player"]);
+        .subscribe(["SELECT * FROM player", "SELECT * FROM leaderboard"]);
     })
     .onDisconnect(() => {
       console.warn("Disconnected from SpacetimeDB, reconnecting...");

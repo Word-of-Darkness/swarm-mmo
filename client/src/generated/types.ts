@@ -10,6 +10,18 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const Leaderboard = __t.object("Leaderboard", {
+  identity: __t.identity(),
+  totalProbes: __t.u32(),
+});
+export type Leaderboard = __Infer<typeof Leaderboard>;
+
+export const LeaderboardUpdateSchedule = __t.object("LeaderboardUpdateSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type LeaderboardUpdateSchedule = __Infer<typeof LeaderboardUpdateSchedule>;
+
 export const PendingVerification = __t.object("PendingVerification", {
   identity: __t.identity(),
   email: __t.string(),

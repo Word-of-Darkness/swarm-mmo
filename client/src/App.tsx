@@ -721,36 +721,26 @@ function Leaderboard({
   // Re-render when planet data changes (probe counts)
   useEffect(() => {
     const onChange = () => forceUpdate((n) => n + 1);
-    conn.db.planet.onInsert(onChange);
-    conn.db.planet.onUpdate(onChange);
-    conn.db.planet.onDelete(onChange);
+    conn.db.leaderboard.onInsert(onChange);
+    conn.db.leaderboard.onUpdate(onChange);
+    conn.db.leaderboard.onDelete(onChange);
     conn.db.player.onInsert(onChange);
     conn.db.player.onUpdate(onChange);
     conn.db.player.onDelete(onChange);
-    conn.db.swarm.onInsert(onChange);
-    conn.db.swarm.onUpdate(onChange);
-    conn.db.swarm.onDelete(onChange);
   }, [conn]);
 
-  // Aggregate probes per player (planets + in-transit swarms)
-  const probesByPlayer = new Map<string, number>();
-  for (const planet of conn.db.planet.iter()) {
-    if (planet.ownerId) {
-      const id = planet.ownerId.toHexString();
-      probesByPlayer.set(id, (probesByPlayer.get(id) || 0) + planet.probeCount);
-    }
-  }
-  for (const swarm of conn.db.swarm.iter()) {
-    const id = swarm.ownerId.toHexString();
-    probesByPlayer.set(id, (probesByPlayer.get(id) || 0) + swarm.probeCount);
+  // Build sorted leaderboard from server-side leaderboard table
+  const leaderboardMap = new Map<string, number>();
+  for (const entry of conn.db.leaderboard.iter()) {
+    leaderboardMap.set(entry.identity.toHexString(), entry.totalProbes);
   }
 
-  // Build sorted leaderboard
   const players = [...conn.db.player.iter()]
+    .filter((p) => !p.eliminated)
     .map((p) => ({
       identity: p.identity.toHexString(),
       username: p.username || "Guest",
-      probes: probesByPlayer.get(p.identity.toHexString()) || 0,
+      probes: leaderboardMap.get(p.identity.toHexString()) || 0,
     }))
     .sort((a, b) => b.probes - a.probes);
 

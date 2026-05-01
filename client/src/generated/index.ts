@@ -43,6 +43,7 @@ import VerifyMagicLinkReducer from "./verify_magic_link_reducer";
 // Import all procedure arg schemas
 
 // Import all table schema definitions
+import LeaderboardRow from "./leaderboard_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import SwarmRow from "./swarm_table";
@@ -51,6 +52,17 @@ import SwarmRow from "./swarm_table";
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  leaderboard: __table({
+    name: 'leaderboard',
+    indexes: [
+      { accessor: 'identity', name: 'leaderboard_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'leaderboard_identity_key', constraint: 'unique', columns: ['identity'] },
+    ],
+  }, LeaderboardRow),
   planet: __table({
     name: 'planet',
     indexes: [

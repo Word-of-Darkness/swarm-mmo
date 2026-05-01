@@ -83,6 +83,23 @@ pub struct SwarmArrivalSchedule {
 
 
 
+#[table(accessor = leaderboard, public)]
+pub struct Leaderboard {
+    #[primary_key]
+    pub identity: Identity,
+    pub total_probes: u32,
+}
+
+const LEADERBOARD_UPDATE_INTERVAL_MS: u64 = 10_000; // 10 seconds
+
+#[table(accessor = leaderboard_update_schedule, scheduled(update_leaderboard))]
+pub struct LeaderboardUpdateSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+}
+
 #[table(accessor = pending_verification, private)]
 pub struct PendingVerification {
     #[primary_key]
@@ -354,7 +371,48 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
 }
 
 #[reducer(init)]
-pub fn init(_ctx: &ReducerContext) {
+pub fn init(ctx: &ReducerContext) {
+    // Schedule the first leaderboard update
+    ctx.db.leaderboard_update_schedule().insert(LeaderboardUpdateSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(LEADERBOARD_UPDATE_INTERVAL_MS)),
+    });
+}
+
+#[reducer]
+pub fn update_leaderboard(ctx: &ReducerContext, _job: LeaderboardUpdateSchedule) {
+    // Aggregate probes per player from planets
+    let mut probes_by_player: HashMap<Identity, u32> = HashMap::new();
+    let now = ctx.timestamp;
+    for planet in ctx.db.planet().iter() {
+        if let Some(owner) = planet.owner_id {
+            let (count, _) = apply_production(&planet, now);
+            *probes_by_player.entry(owner).or_insert(0) += count;
+        }
+    }
+    // Add probes in transit (swarms)
+    for swarm in ctx.db.swarm().iter() {
+        *probes_by_player.entry(swarm.owner_id).or_insert(0) += swarm.probe_count;
+    }
+    // Update leaderboard table: upsert for active players, remove eliminated
+    let existing: Vec<Identity> = ctx.db.leaderboard().iter().map(|l| l.identity).collect();
+    for id in existing {
+        if !probes_by_player.contains_key(&id) {
+            ctx.db.leaderboard().identity().delete(id);
+        }
+    }
+    for (identity, total_probes) in probes_by_player {
+        if let Some(_existing) = ctx.db.leaderboard().identity().find(identity) {
+            ctx.db.leaderboard().identity().update(Leaderboard { identity, total_probes });
+        } else {
+            ctx.db.leaderboard().insert(Leaderboard { identity, total_probes });
+        }
+    }
+    // Schedule next update
+    ctx.db.leaderboard_update_schedule().insert(LeaderboardUpdateSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(LEADERBOARD_UPDATE_INTERVAL_MS)),
+    });
 }
 
 /// Generate a unique "Guest-XXXXXXXX" username.
