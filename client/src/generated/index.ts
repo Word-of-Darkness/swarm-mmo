@@ -60,6 +60,9 @@ const tablesSchema = __schema({
       { accessor: 'planet_id', name: 'planet_planet_id_idx_btree', algorithm: 'btree', columns: [
         'planetId',
       ] },
+      { accessor: 'position_x', name: 'planet_position_x_idx_btree', algorithm: 'btree', columns: [
+        'positionX',
+      ] },
     ],
     constraints: [
       { name: 'planet_planet_id_key', constraint: 'unique', columns: ['planetId'] },

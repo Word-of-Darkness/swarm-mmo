@@ -8,7 +8,7 @@ const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL ||
 const MODULE_NAME = import.meta.env.VITE_MODULE_NAME || "swarm-mmo";
 const TOKEN_KEY = "spacetimedb_token";
 
-const CHUNK_SIZE = 16; // 16 grid units per chunk (positions are now integers in grid units)
+const CHUNK_SIZE = 32; // grid units per chunk — larger chunks = fewer subscription queries
 
 let conn: DbConnection | null = null;
 let onConnectedCb: ((c: DbConnection) => void) | null = null;

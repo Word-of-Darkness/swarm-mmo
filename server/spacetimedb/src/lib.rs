@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use spacetimedb::rand::Rng;
 use spacetimedb::{reducer, table, Identity, ReducerContext, ScheduleAt, SpacetimeType, Table, Timestamp};
 
@@ -42,6 +43,7 @@ pub struct Planet {
     pub planet_id: u64,
     #[index(btree)]
     pub owner_id: Option<Identity>,
+    #[index(btree)]
     pub position_x: i32,
     pub position_y: i32,
     pub probe_count: u32,
@@ -210,16 +212,22 @@ fn generate_color(ctx: &ReducerContext) -> String {
     format!("hsl({}, 80%, 60%)", hue)
 }
 
-/// Check if any planet already exists at (x, y)
-fn planet_exists_at(ctx: &ReducerContext, x: i32, y: i32) -> bool {
-    ctx.db.planet().iter().any(|p| p.position_x == x && p.position_y == y)
-}
-
 /// Spawn planets in a region using Perlin noise for density.
 /// The home position always gets a planet owned by `owner`.
 fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
+    // Pre-load occupied positions in the bounding box using the btree index on position_x
+    let x_min = center.x - SPAWN_SCAN_RADIUS;
+    let x_max = center.x + SPAWN_SCAN_RADIUS;
+    let y_min = center.y - SPAWN_SCAN_RADIUS;
+    let y_max = center.y + SPAWN_SCAN_RADIUS;
+    let mut occupied: HashSet<(i32, i32)> = ctx.db.planet().position_x()
+        .filter(x_min..=x_max)
+        .filter(|p| p.position_y >= y_min && p.position_y <= y_max)
+        .map(|p| (p.position_x, p.position_y))
+        .collect();
+
     // Always place the home/center planet
-    if !planet_exists_at(ctx, center.x, center.y) {
+    if !occupied.contains(&(center.x, center.y)) {
         let (probe_count, level, planet_owner) = if owner.is_some() {
             (10u32, 1u32, owner) // start at capacity for level 1
         } else {
@@ -234,6 +242,7 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
             level,
             last_update_tick: ctx.timestamp,
         });
+        occupied.insert((center.x, center.y));
     }
 
     // Scan grid cells around center, use noise to decide spawns
@@ -242,7 +251,7 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
             if dx == 0 && dy == 0 { continue; } // already placed center
             let x = center.x + dx;
             let y = center.y + dy;
-            if planet_exists_at(ctx, x, y) { continue; }
+            if occupied.contains(&(x, y)) { continue; }
 
             let noise = noise_at(x, y);
             if noise < NOISE_THRESHOLD { continue; }
@@ -260,6 +269,7 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
                     level: 1,
                     last_update_tick: ctx.timestamp,
                 });
+                occupied.insert((x, y));
             }
         }
     }
@@ -269,6 +279,37 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
     let min_dist = PLAYER_SPAWN_SPACING as f64;
     let players: Vec<Vec2> = ctx.db.player().iter().map(|p| p.home_position.clone()).collect();
 
+    if players.is_empty() {
+        return Vec2 { x: 0, y: 0 };
+    }
+
+    // Bucket players into grid cells for O(1) proximity checks
+    let cell_size = PLAYER_SPAWN_SPACING;
+    let mut grid: HashMap<(i32, i32), Vec<&Vec2>> = HashMap::new();
+    for p in &players {
+        let key = (p.x.div_euclid(cell_size), p.y.div_euclid(cell_size));
+        grid.entry(key).or_default().push(p);
+    }
+
+    let is_too_close = |cx: i32, cy: i32| -> bool {
+        let cell_x = cx.div_euclid(cell_size);
+        let cell_y = cy.div_euclid(cell_size);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if let Some(bucket) = grid.get(&(cell_x + dx, cell_y + dy)) {
+                    for p in bucket {
+                        let ddx = (p.x - cx) as f64;
+                        let ddy = (p.y - cy) as f64;
+                        if (ddx * ddx + ddy * ddy).sqrt() < min_dist {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    };
+
     // Search radius grows with player count to ensure space
     let base_radius = min_dist;
     let max_radius = min_dist * (2.0 + players.len() as f64 * 0.5);
@@ -277,13 +318,10 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
         let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
         let dist = random_f64(ctx, base_radius, max_radius);
 
-        // Pick a random existing player as anchor (or origin if none)
-        let (ax, ay) = if players.is_empty() {
-            (0.0, 0.0)
-        } else {
-            let idx = ctx.rng().gen_range(0..players.len());
-            (players[idx].x as f64, players[idx].y as f64)
-        };
+        // Pick a random existing player as anchor
+        let idx = ctx.rng().gen_range(0..players.len());
+        let ax = players[idx].x as f64;
+        let ay = players[idx].y as f64;
 
         let cx = (ax + angle.cos() * dist).round() as i32;
         let cy = (ay + angle.sin() * dist).round() as i32;
@@ -291,27 +329,17 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
         // Prefer positions with positive noise (inside a cluster)
         if noise_at(cx, cy) < 0.0 { continue; }
 
-        // Check distance to ALL players
-        let too_close = players.iter().any(|p| {
-            let dx = (p.x - cx) as f64;
-            let dy = (p.y - cy) as f64;
-            (dx * dx + dy * dy).sqrt() < min_dist
-        });
-        if !too_close {
+        if !is_too_close(cx, cy) {
             return Vec2 { x: cx, y: cy };
         }
     }
     // Fallback: pick something far from all players
     let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
     let dist = max_radius * 1.5;
-    let (ax, ay) = if players.is_empty() {
-        (0.0, 0.0)
-    } else {
-        // Use centroid of all players
-        let sx: f64 = players.iter().map(|p| p.x as f64).sum();
-        let sy: f64 = players.iter().map(|p| p.y as f64).sum();
-        (sx / players.len() as f64, sy / players.len() as f64)
-    };
+    let sx: f64 = players.iter().map(|p| p.x as f64).sum();
+    let sy: f64 = players.iter().map(|p| p.y as f64).sum();
+    let ax = sx / players.len() as f64;
+    let ay = sy / players.len() as f64;
     Vec2 {
         x: (ax + angle.cos() * dist).round() as i32,
         y: (ay + angle.sin() * dist).round() as i32,
@@ -482,6 +510,8 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
 }
 
 fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
+    // Note: Option<Identity> can't use btree .filter(), so we iter.
+    // Acceptable: runs only on capture events, not per-tick.
     let has_planets = ctx.db.planet().iter()
         .any(|p| p.owner_id == Some(player_identity));
     if !has_planets {
