@@ -4,62 +4,33 @@
 
 ### Entities & World
 
-- **Map**: A persistent 2D plane divided into a grid (1 grid unit = 80 world units). The world is infinite and generated as players join.
-- **Solar Systems**: Planets are grouped into **solar systems** (clusters of **5–15 planets**). Planets within a system are **1–2 grid units** apart. Systems are **8–12 grid units** apart from each other.
-- **Planets**: Rendered as circles. Each planet has a **level** (1–10) and a **probe count** (displayed as a number on the circle). Circle radius grows linearly with level (+4px per level: 12–48px). Planets are either neutral (unowned) or owned by a player.
-- **Traveling Swarms**: Probes in transit between planets. They move in straight lines at **1 grid unit per minute**. For each grid unit traveled, the swarm loses **1 probe** (travel attrition).
+- **Map**: A persistent 2D plane divided into a grid. The world is infinite and generated as players join.
+- **Solar Systems**: Planets are grouped into **solar systems** (clusters of planets).
+- **Planets**: Rendered as circles. Each planet has a **level** (1–10) and a **probe count** (displayed as a number on the circle). Circle radius grows linearly with level. Planets are either neutral (unowned) or owned by a player.
+- **Traveling Swarms**: Probes in transit between planets. They move in straight lines. For each grid unit traveled, the swarm loses **1 probe** (travel attrition).
 - **Visual Identity**: Each player is assigned a unique color derived from their identity. Neutral planets are grey.
 
 ### Spawning
 
-- **Home System**: Each new player spawns with their own solar system (5–15 planets). 1 planet is owned at level 1 with full capacity (10 probes). The rest are neutral with 2–5 probes each.
-- **Neighboring Systems**: 2–3 additional neutral systems are placed within reach (8–12 grid units from the home system) as expansion targets.
-- **Player Spacing**: New players spawn at least **40 grid units** from any existing player's home system. Adjacent players' neutral systems may overlap at borders, creating contested frontlines.
-- **Reachability**: Within a system, all planets can reach each other from L1. Between systems, only upgraded planets (L5+) can project probes effectively.
+- **Home System**: Each new player spawns with their own solar system. 1 planet is owned at level 1 with full capacity. The rest are neutral.
+- **Neighboring Systems**: Additional neutral systems are placed within reach as expansion targets.
+- **Player Spacing**: New players spawn with sufficient distance from any existing player's home system.
+- **Reachability**: Within a system, all planets can reach each other from L1. Between systems, only upgraded planets can project probes effectively.
 
 ### Production & Growth
 
 - **Production**: All owned planets generate **1 probe per minute**, regardless of level. A clock-like arc around the planet fills up to show progress toward the next probe.
 - **Overpopulation Decay**: If a planet's probe count exceeds its capacity, the clock arc runs in reverse, removing 1 probe per minute until the count returns to capacity.
-- **Upgrading**: Planets can be upgraded from capacity **10 to 100** in increments of **10** (10 levels total). Upgrade cost = next level's capacity. When a planet's probe count reaches the upgrade cost, an **↑ icon** appears on the planet. The player **double-clicks** the planet to upgrade, consuming the probes. Production rate stays fixed at 1 probe/min.
-
-| Level | Capacity | Upgrade Cost | Radius |
-| ----- | -------- | ------------ | ------ |
-| 1     | 10       | —            | 12px   |
-| 2     | 20       | 20           | 16px   |
-| 3     | 30       | 30           | 20px   |
-| 4     | 40       | 40           | 24px   |
-| 5     | 50       | 50           | 28px   |
-| 6     | 60       | 60           | 32px   |
-| 7     | 70       | 70           | 36px   |
-| 8     | 80       | 80           | 40px   |
-| 9     | 90       | 90           | 44px   |
-| 10    | 100      | 100          | 48px   |
+- **Upgrading**: Planets can be upgraded in increments of **10** capacity (10 levels total). Upgrade cost = next level's capacity. When a planet's probe count reaches the upgrade cost, an **↑ icon** appears on the planet. The player **double-clicks** the planet to upgrade, consuming the probes. Production rate stays fixed at 1 probe/min.
 
 ### Combat & Expansion
 
 - **Launching**: Dragging from an owned planet to a target planet opens a **probe slider** on release. The slider lets the player choose how many probes to send (1 to current count). Confirming launches the swarm.
-- **Travel Speed**: Swarms travel at **1 grid unit per minute**.
 - **Travel Attrition**: The swarm loses **1 probe per grid unit** traveled. A swarm is destroyed if it reaches 0 probes before arrival.
 - **Multiple Swarms**: A player can launch multiple swarms simultaneously. Each resolves independently on arrival.
 - **Arrival (Friendly)**: If the target is owned by the same player, surviving probes are added to the planet's probe count.
 - **Arrival (Enemy/Neutral)**: Surviving probes are subtracted from the planet's probe count.
 - **Capture**: If a planet's probe count drops below 0, ownership transfers to the attacker and the probe count becomes the absolute value of the remainder.
-
-### Camera & Viewport
-
-- The player can pan the camera by dragging on empty space and zoom via scroll wheel (desktop) or pinch (mobile).
-- The viewport centers on the player's starting planets on join.
-
-### Input
-
-- **Drag from planet** = attack (opens slider on release). **Drag from empty space** = pan.
-- **Double-click owned planet** = upgrade (if enough probes).
-- **Touch support**: Tap-and-drag from planet = attack. One-finger drag on empty space = pan. Pinch = zoom. Long-press planet = upgrade.
-- **Keyboard shortcuts**:
-  - **Arrow keys** = pan the map.
-  - **+/−** = zoom in/out.
-  - **Hold 0–9 while dragging** = send probes directly without slider (0 = 100%, 1 = 10%, 2 = 20%, … 9 = 90%).
 
 ### Player Lifecycle
 

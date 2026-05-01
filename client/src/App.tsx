@@ -31,7 +31,6 @@ export default function App() {
     onConnected((c) => {
       setConn(c);
       const id = getConnectedIdentity();
-      console.log("App: myIdentity =", id);
       setMyIdentity(id);
       if (cb) cb();
     });

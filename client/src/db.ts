@@ -32,7 +32,6 @@ export function getConnectedIdentity(): string {
 
 export function connect() {
   const token = localStorage.getItem(TOKEN_KEY) || undefined;
-  console.log("Connecting with token:", token ? token.slice(0, 16) + "..." : "none");
 
   conn = DbConnection.builder()
     .withUri(SPACETIMEDB_URL)
@@ -40,18 +39,15 @@ export function connect() {
     .withToken(token)
     .onConnect((_conn, identity, newToken) => {
       connectedIdentity = identity.toHexString();
-      console.log("Connected as", connectedIdentity);
       localStorage.setItem(TOKEN_KEY, newToken);
       // Initial subscription: player table (always all) + swarm table
       _conn.subscriptionBuilder()
         .onApplied(() => {
-          console.log("Initial subscription applied");
           if (onConnectedCb) onConnectedCb(_conn);
         })
         .subscribe(["SELECT * FROM player", "SELECT * FROM swarm"]);
     })
     .onDisconnect(() => {
-      console.log("Disconnected");
     })
     .onConnectError((_conn, err) => {
       console.error("Connection error:", err);
