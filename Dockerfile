@@ -26,8 +26,10 @@ RUN spacetime build
 FROM node:22-slim
 WORKDIR /app
 
-# Copy spacetime CLI from build stage
-COPY --from=server-build /root/.local/bin/spacetime /usr/local/bin/spacetime
+# Copy spacetime CLI from build stage (launcher + actual binary)
+COPY --from=server-build /root/.local/bin/spacetime /root/.local/bin/spacetime
+COPY --from=server-build /root/.local/share/spacetime /root/.local/share/spacetime
+ENV PATH="/root/.local/bin:$PATH"
 
 # Node dependencies
 COPY client/package*.json ./
