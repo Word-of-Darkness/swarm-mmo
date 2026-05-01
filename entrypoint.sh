@@ -13,7 +13,7 @@ if [ -n "$SPACETIMEDB_INTERNAL_URL" ]; then
   fi
 
   echo "Publishing module to $SPACETIMEDB_INTERNAL_URL as $MODULE_NAME..."
-  spacetime publish -s "$SPACETIMEDB_INTERNAL_URL" -b ./module.wasm "$MODULE_NAME" -y --delete-data || echo "Warning: publish failed, continuing with server startup"
+  spacetime publish -s "$SPACETIMEDB_INTERNAL_URL" -b ./module.wasm "$MODULE_NAME" -y || echo "Warning: publish failed, continuing with server startup"
 fi
 
 # Start the Express server

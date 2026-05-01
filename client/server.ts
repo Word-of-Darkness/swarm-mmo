@@ -23,7 +23,7 @@ function storeVerificationCode(token: string, email: string, code: string): Prom
     }, 10000);
 
     DbConnection.builder()
-      .withUri(SPACETIMEDB_URL)
+      .withUri(SPACETIMEDB_INTERNAL_URL)
       .withDatabaseName(MODULE_NAME)
       .withToken(token)
       .onConnect((_conn) => {
