@@ -1,19 +1,18 @@
-import { useEffect, useState, useRef, useCallback } from "react";
-import { connect, onConnected, getConnection, hasToken, getConnectedIdentity } from "./db";
+import { useEffect, useState, useRef } from "react";
+import { connect, onConnected, hasToken, getConnectedIdentity } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 
 type Screen = "landing" | "login" | "game";
 
-async function sendVerificationEmail(email: string): Promise<{ code: string }> {
+async function sendVerificationEmail(email: string, token: string): Promise<void> {
   const res = await fetch("/api/send-verification-email", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email, token }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Failed to send email");
-  return data;
 }
 
 export default function App() {
@@ -171,8 +170,7 @@ function LoginScreen({ conn, onDone }: { conn: DbConnection; onDone: () => void 
     setSending(true);
     setError("");
     try {
-      const { code: serverCode } = await sendVerificationEmail(email);
-      conn.reducers.requestMagicLink({ email, code: serverCode });
+      await sendVerificationEmail(email, localStorage.getItem("spacetimedb_token") || "");
       setStep("code");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to send email");
@@ -343,8 +341,7 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
     setSending(true);
     setError("");
     try {
-      const { code: serverCode } = await sendVerificationEmail(email);
-      conn.reducers.requestMagicLink({ email, code: serverCode });
+      await sendVerificationEmail(email, localStorage.getItem("spacetimedb_token") || "");
       setStep("code");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to send email");

@@ -2,13 +2,47 @@ import type { Plugin } from "vite";
 import { resolve } from "path";
 import { config } from "dotenv";
 import { Resend } from "resend";
+import { DbConnection } from "./src/generated";
 
 config({ path: resolve(__dirname, "..", ".env") });
 
+const SPACETIMEDB_URL = process.env.VITE_SPACETIMEDB_URL || "ws://localhost:3000";
+const MODULE_NAME = process.env.VITE_MODULE_NAME || "swarm-mmo";
+
+/**
+ * Connect to SpacetimeDB with the user's token and call the
+ * requestMagicLink reducer so the verification code never leaves the server.
+ */
+function storeVerificationCode(token: string, email: string, code: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      reject(new Error("SpacetimeDB connection timeout"));
+    }, 10000);
+
+    DbConnection.builder()
+      .withUri(SPACETIMEDB_URL)
+      .withDatabaseName(MODULE_NAME)
+      .withToken(token)
+      .onConnect((_conn) => {
+        _conn.reducers.requestMagicLink({ email, code });
+        // Allow time for the reducer call to flush over WebSocket
+        setTimeout(() => {
+          clearTimeout(timeout);
+          resolve();
+        }, 500);
+      })
+      .onConnectError((_conn, err) => {
+        clearTimeout(timeout);
+        reject(new Error(String(err)));
+      })
+      .build();
+  });
+}
+
 /**
  * Vite plugin that adds a POST /api/send-verification-email endpoint.
- * Generates a 6-digit code, sends it via Resend, and returns the code
- * so the client can pass it to the SpacetimeDB reducer.
+ * Generates a 6-digit code, sends it via Resend, and stores it in
+ * SpacetimeDB server-side. The code is never returned to the client.
  *
  * Requires RESEND_API_KEY and RESEND_FROM_EMAIL env vars.
  */
@@ -29,10 +63,17 @@ export default function apiPlugin(): Plugin {
         }
         const body = JSON.parse(Buffer.concat(chunks).toString());
         const email = body?.email;
+        const token = body?.token;
 
         if (!email || typeof email !== "string" || !email.includes("@")) {
           res.writeHead(400, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: "Invalid email" }));
+          return;
+        }
+
+        if (!token || typeof token !== "string") {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Authentication token required" }));
           return;
         }
 
@@ -62,14 +103,17 @@ export default function apiPlugin(): Plugin {
             </div>`,
           });
 
+          // Store the code in SpacetimeDB via the user's own identity
+          await storeVerificationCode(token, email, code);
+
           res.writeHead(200, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ code }));
+          res.end(JSON.stringify({ success: true }));
         } catch (err: unknown) {
-          console.error("Resend error:", err);
+          console.error("Verification email error:", err);
           res.writeHead(500, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              error: "Failed to send email",
+              error: "Failed to send verification email",
               details: err instanceof Error ? err.message : String(err),
             })
           );

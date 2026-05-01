@@ -72,7 +72,7 @@ export function updateChunkSubscriptions(
 ) {
   if (!conn) return;
 
-  const GRID_UNIT = 80; // must match client constant
+  const GRID_UNIT = 120; // must match client constant
 
   const halfW = viewWidth / 2 / zoom;
   const halfH = viewHeight / 2 / zoom;
