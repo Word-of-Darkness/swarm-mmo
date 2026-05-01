@@ -77,6 +77,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     screenY: number;
   } | null>(null);
 
+  const [planetPopup, setPlanetPopup] = useState<{
+    planetId: bigint;
+    screenX: number;
+    screenY: number;
+  } | null>(null);
+
   // Convert screen coords to world coords
   const screenToWorld = useCallback(
     (sx: number, sy: number): [number, number] => {
@@ -98,7 +104,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dy = planet.positionY * GRID_UNIT - wy;
         const dist = Math.sqrt(dx * dx + dy * dy);
         const r = radiusForLevel(planet.level);
-        if (dist <= r * 1.5 && (!closest || dist < closest.dist)) {
+        if (dist <= r * 2.0 && (!closest || dist < closest.dist)) {
           closest = { id: planet.planetId, dist };
         }
       }
@@ -155,6 +161,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     window.addEventListener("resize", resize);
 
     const PAN_SPEED = 5;
+    const EDGE_PAN_ZONE = 50;
+    const EDGE_PAN_SPEED = 8;
     let lastChunkUpdate = 0;
 
     const render = () => {
@@ -168,6 +176,25 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         cameraRef.current.y -= PAN_SPEED / cameraRef.current.zoom;
       if (keys.has("ArrowDown") || keys.has("s"))
         cameraRef.current.y += PAN_SPEED / cameraRef.current.zoom;
+
+      // Edge-of-screen auto-pan during launch drag
+      const drag = dragRef.current;
+      if (drag && drag.type === "launch") {
+        const ex = drag.currentScreenX;
+        const ey = drag.currentScreenY;
+        const w0 = canvas.width;
+        const h0 = canvas.height;
+        let edgeDx = 0;
+        let edgeDy = 0;
+        if (ex < EDGE_PAN_ZONE) edgeDx = -(1 - ex / EDGE_PAN_ZONE);
+        else if (ex > w0 - EDGE_PAN_ZONE) edgeDx = (ex - (w0 - EDGE_PAN_ZONE)) / EDGE_PAN_ZONE;
+        if (ey < EDGE_PAN_ZONE) edgeDy = -(1 - ey / EDGE_PAN_ZONE);
+        else if (ey > h0 - EDGE_PAN_ZONE) edgeDy = (ey - (h0 - EDGE_PAN_ZONE)) / EDGE_PAN_ZONE;
+        if (edgeDx !== 0 || edgeDy !== 0) {
+          cameraRef.current.x += (edgeDx * EDGE_PAN_SPEED) / cameraRef.current.zoom;
+          cameraRef.current.y += (edgeDy * EDGE_PAN_SPEED) / cameraRef.current.zoom;
+        }
+      }
 
       const cam = cameraRef.current;
       const w = canvas.width;
@@ -305,7 +332,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Probe count text (use owner color)
         ctx.fillStyle = ringColor;
-        ctx.font = `${Math.max(9, r * 0.55)}px ${FONT_FAMILY}`;
+        ctx.font = `${Math.max(12, r * 0.55)}px ${FONT_FAMILY}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(displayProbes), px, py);
@@ -382,7 +409,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Remaining probe count label
         ctx.globalAlpha = 0.6;
         ctx.fillStyle = color;
-        ctx.font = `${Math.max(8, 9)}px ${FONT_FAMILY}`;
+        ctx.font = `${Math.max(10, 11)}px ${FONT_FAMILY}`;
         ctx.textAlign = "center";
         ctx.fillText(
           String(remaining),
@@ -394,17 +421,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
 
       // Draw drag line
-      const drag = dragRef.current;
-      if (drag && drag.type === "launch" && drag.sourceWorldX !== undefined) {
-        const [mx, my] = screenToWorld(drag.currentScreenX, drag.currentScreenY);
-        const dxDrag = mx - drag.sourceWorldX;
-        const dyDrag = my - drag.sourceWorldY!;
+      const activeDrag = dragRef.current;
+      if (activeDrag && activeDrag.type === "launch" && activeDrag.sourceWorldX !== undefined) {
+        const [mx, my] = screenToWorld(activeDrag.currentScreenX, activeDrag.currentScreenY);
+        const dxDrag = mx - activeDrag.sourceWorldX;
+        const dyDrag = my - activeDrag.sourceWorldY!;
         const distGU = Math.sqrt(dxDrag * dxDrag + dyDrag * dyDrag) / GRID_UNIT;
         const attrition = Math.floor(distGU);
 
         // Check if source has enough probes for at least 1 to arrive
-        const sourcePlanet = drag.sourcePlanetId != null
-          ? conn.db.planet.planetId.find(drag.sourcePlanetId)
+        const sourcePlanet = activeDrag.sourcePlanetId != null
+          ? conn.db.planet.planetId.find(activeDrag.sourcePlanetId)
           : null;
         const sourceProbes = sourcePlanet ? computeProbes(sourcePlanet, now) : 0;
         const wouldFail = sourceProbes <= attrition;
@@ -414,7 +441,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = 0.6;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
-        ctx.moveTo(drag.sourceWorldX, drag.sourceWorldY!);
+        ctx.moveTo(activeDrag.sourceWorldX, activeDrag.sourceWorldY!);
         ctx.lineTo(mx, my);
         ctx.stroke();
         ctx.setLineDash([]);
@@ -428,8 +455,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const label = `-${attrition}`;
           ctx.fillText(
             label,
-            (drag.sourceWorldX + mx) / 2,
-            (drag.sourceWorldY! + my) / 2 - 12
+            (activeDrag.sourceWorldX + mx) / 2,
+            (activeDrag.sourceWorldY! + my) / 2 - 12
           );
         }
       }
@@ -451,9 +478,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   useEffect(() => {
     const canvas = canvasRef.current!;
 
-    let lastDoubleClickTime = 0;
+    const CLICK_THRESHOLD = 8; // pixels — if drag distance is less, treat as click
 
     const handleMouseDown = (e: MouseEvent) => {
+      // Dismiss popups on any new click
+      setPlanetPopup(null);
+
       const [wx, wy] = screenToWorld(e.clientX, e.clientY);
       const planetId = findPlanetAt(wx, wy);
 
@@ -504,68 +534,71 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const drag = dragRef.current;
       dragRef.current = null;
 
-      if (!drag || drag.type !== "launch" || drag.sourcePlanetId === undefined)
-        return;
+      if (!drag) return;
 
-      const [wx, wy] = screenToWorld(e.clientX, e.clientY);
-      const targetId = findPlanetAt(wx, wy);
+      // If it was a launch drag, check if it was actually a click (no movement)
+      if (drag.type === "launch" && drag.sourcePlanetId !== undefined) {
+        const movedDist = Math.hypot(
+          e.clientX - drag.startScreenX,
+          e.clientY - drag.startScreenY
+        );
 
-      if (targetId === null || targetId === drag.sourcePlanetId) return;
-
-      // Check for quick % send via held number key
-      const keys = keysRef.current;
-      let quickPercent: number | null = null;
-      for (let d = 0; d <= 9; d++) {
-        if (keys.has(String(d))) {
-          quickPercent = d === 0 ? 100 : d * 10;
-          break;
+        // Treat as single click on planet — show planet info popup
+        if (movedDist < CLICK_THRESHOLD) {
+          setPlanetPopup({
+            planetId: drag.sourcePlanetId,
+            screenX: e.clientX,
+            screenY: e.clientY,
+          });
+          return;
         }
-      }
 
-      const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
-      if (!source) return;
-      const target = conn.db.planet.planetId.find(targetId);
-      if (!target) return;
-      const maxProbes = computeProbes(source, Date.now());
-      const dx = target.positionX - source.positionX;
-      const dy = target.positionY - source.positionY;
-      const distGU = Math.sqrt(dx * dx + dy * dy);
-      const attrition = Math.floor(distGU);
-      const minProbes = attrition + 1;
+        const [wx, wy] = screenToWorld(e.clientX, e.clientY);
+        const targetId = findPlanetAt(wx, wy);
 
-      if (maxProbes < minProbes) return; // not enough probes to reach
+        if (targetId === null || targetId === drag.sourcePlanetId) return;
 
-      if (quickPercent !== null) {
-        const count = Math.max(minProbes, Math.floor((maxProbes * quickPercent) / 100));
-        if (count <= maxProbes) {
-          conn.reducers.launchSwarm({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, probeCount: count });
+        // Check for quick % send via held number key
+        const keys = keysRef.current;
+        let quickPercent: number | null = null;
+        for (let d = 0; d <= 9; d++) {
+          if (keys.has(String(d))) {
+            quickPercent = d === 0 ? 100 : d * 10;
+            break;
+          }
         }
-      } else if (e.shiftKey) {
-        // Show slider only when Shift is held
-        setSliderState({
-          visible: true,
-          sourcePlanetId: drag.sourcePlanetId,
-          targetPlanetId: targetId,
-          maxProbes,
-          minProbes,
-          screenX: e.clientX,
-          screenY: e.clientY,
-        });
-      } else {
-        // Send all probes by default
-        conn.reducers.launchSwarm({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, probeCount: maxProbes });
-      }
-    };
 
-    const handleDoubleClick = (e: MouseEvent) => {
-      const now = Date.now();
-      if (now - lastDoubleClickTime < 300) return;
-      lastDoubleClickTime = now;
+        const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
+        if (!source) return;
+        const target = conn.db.planet.planetId.find(targetId);
+        if (!target) return;
+        const maxProbes = computeProbes(source, Date.now());
+        const dx = target.positionX - source.positionX;
+        const dy = target.positionY - source.positionY;
+        const distGU = Math.sqrt(dx * dx + dy * dy);
+        const attrition = Math.floor(distGU);
+        const minProbes = attrition + 1;
 
-      const [wx, wy] = screenToWorld(e.clientX, e.clientY);
-      const planetId = findPlanetAt(wx, wy);
-      if (planetId !== null) {
-        conn.reducers.upgradePlanet({ planetId });
+        if (maxProbes < minProbes) return; // not enough probes to reach
+
+        if (quickPercent !== null) {
+          // Quick send when number key held — skip slider
+          const count = Math.max(minProbes, Math.floor((maxProbes * quickPercent) / 100));
+          if (count <= maxProbes) {
+            conn.reducers.launchSwarm({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, probeCount: count });
+          }
+        } else {
+          // Show slider by default (no Shift required)
+          setSliderState({
+            visible: true,
+            sourcePlanetId: drag.sourcePlanetId,
+            targetPlanetId: targetId,
+            maxProbes,
+            minProbes,
+            screenX: e.clientX,
+            screenY: e.clientY,
+          });
+        }
       }
     };
 
@@ -608,7 +641,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     canvas.addEventListener("mousedown", handleMouseDown);
     canvas.addEventListener("mousemove", handleMouseMove);
     canvas.addEventListener("mouseup", handleMouseUp);
-    canvas.addEventListener("dblclick", handleDoubleClick);
     canvas.addEventListener("wheel", handleWheel, { passive: false });
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
@@ -616,28 +648,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // Touch support
     let lastTouchDist = 0;
     let lastTouchCenter = { x: 0, y: 0 };
-    let longPressTimer: ReturnType<typeof setTimeout> | null = null;
-    let longPressFired = false;
 
     const handleTouchStart = (e: TouchEvent) => {
       if (e.touches.length === 1) {
         const t = e.touches[0];
-        longPressFired = false;
-        // Start long-press timer for upgrade
-        const touchX = t.clientX;
-        const touchY = t.clientY;
-        longPressTimer = setTimeout(() => {
-          longPressFired = true;
-          const [wx, wy] = screenToWorld(touchX, touchY);
-          const planetId = findPlanetAt(wx, wy);
-          if (planetId !== null) {
-            conn.reducers.upgradePlanet({ planetId });
-          }
-          dragRef.current = null;
-        }, 500);
         handleMouseDown({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
       } else if (e.touches.length === 2) {
-        if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
         dragRef.current = null;
         const t1 = e.touches[0];
         const t2 = e.touches[1];
@@ -651,8 +667,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
     const handleTouchMove = (e: TouchEvent) => {
       e.preventDefault();
-      // Cancel long-press if finger moves
-      if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
       if (e.touches.length === 1) {
         const t = e.touches[0];
         handleMouseMove({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
@@ -678,9 +692,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     };
 
     const handleTouchEnd = (e: TouchEvent) => {
-      if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
       if (e.changedTouches.length === 1 && e.touches.length === 0) {
-        if (longPressFired) { longPressFired = false; return; }
         const t = e.changedTouches[0];
         handleMouseUp({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
       }
@@ -694,7 +706,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("mousedown", handleMouseDown);
       canvas.removeEventListener("mousemove", handleMouseMove);
       canvas.removeEventListener("mouseup", handleMouseUp);
-      canvas.removeEventListener("dblclick", handleDoubleClick);
       canvas.removeEventListener("wheel", handleWheel);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
@@ -715,6 +726,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     setSliderState(null);
   };
 
+  const handleUpgrade = (planetId: bigint) => {
+    conn.reducers.upgradePlanet({ planetId });
+    setPlanetPopup(null);
+  };
+
   return (
     <>
       <canvas
@@ -729,6 +745,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           y={sliderState.screenY}
           onSend={handleSliderSend}
           onCancel={() => setSliderState(null)}
+        />
+      )}
+      {planetPopup && (
+        <PlanetInfoPopup
+          conn={conn}
+          planetId={planetPopup.planetId}
+          screenX={planetPopup.screenX}
+          screenY={planetPopup.screenY}
+          myIdentity={myIdentity}
+          onUpgrade={handleUpgrade}
+          onClose={() => setPlanetPopup(null)}
         />
       )}
     </>
@@ -753,13 +780,17 @@ function ProbeSlider({
   onCancel: () => void;
 }) {
   const [value, setValue] = useState(Math.max(min, Math.ceil(max / 2)));
+  const popupWidth = 180;
+  const popupHeight = 90;
+  const clampedX = Math.max(8, Math.min(window.innerWidth - popupWidth - 8, x - popupWidth / 2));
+  const clampedY = Math.max(8, Math.min(window.innerHeight - popupHeight - 8, y - 60));
 
   return (
     <div
       style={{
         position: "fixed",
-        left: x - 80,
-        top: y - 60,
+        left: clampedX,
+        top: clampedY,
         background: "rgba(8,8,15,0.95)",
         border: `1px solid ${CYAN}`,
         borderRadius: 8,
@@ -822,6 +853,103 @@ function ProbeSlider({
           Cancel
         </button>
       </div>
+    </div>
+  );
+}
+
+function PlanetInfoPopup({
+  conn,
+  planetId,
+  screenX,
+  screenY,
+  myIdentity,
+  onUpgrade,
+  onClose,
+}: {
+  conn: DbConnection;
+  planetId: bigint;
+  screenX: number;
+  screenY: number;
+  myIdentity: string;
+  onUpgrade: (planetId: bigint) => void;
+  onClose: () => void;
+}) {
+  const planet = conn.db.planet.planetId.find(planetId);
+  if (!planet) return null;
+
+  const isMine = planet.ownerId?.toHexString() === myIdentity;
+  if (!isMine) return null;
+
+  const probes = computeProbes(planet, Date.now());
+  const cap = capacityForLevel(planet.level);
+  const cost = upgradeCost(planet.level);
+  const canUpgrade = planet.level < 10 && probes >= cost;
+
+  const popupWidth = 160;
+  const popupHeight = 100;
+  const clampedX = Math.max(8, Math.min(window.innerWidth - popupWidth - 8, screenX - popupWidth / 2));
+  const clampedY = Math.max(8, Math.min(window.innerHeight - popupHeight - 8, screenY - popupHeight - 20));
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        left: clampedX,
+        top: clampedY,
+        background: "rgba(8,8,15,0.95)",
+        border: `1px solid ${CYAN}`,
+        borderRadius: 8,
+        padding: "10px 14px",
+        display: "flex",
+        flexDirection: "column",
+        gap: 6,
+        zIndex: 100,
+        minWidth: popupWidth,
+        fontFamily: "'Helvetica Neue', sans-serif",
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ color: CYAN, fontSize: 13, fontWeight: 600 }}>
+          Level {planet.level}
+        </div>
+        <button
+          onClick={onClose}
+          style={{
+            background: "none",
+            border: "none",
+            color: "#667",
+            cursor: "pointer",
+            fontSize: 14,
+            padding: 0,
+            lineHeight: 1,
+          }}
+        >
+          ✕
+        </button>
+      </div>
+      <div style={{ color: TEXT_COLOR, fontSize: 12 }}>
+        Probes: {probes} / {cap}
+      </div>
+      {planet.level < 10 && (
+        <button
+          onClick={() => onUpgrade(planetId)}
+          disabled={!canUpgrade}
+          style={{
+            background: canUpgrade ? CYAN : "transparent",
+            color: canUpgrade ? "#000" : "#556",
+            border: canUpgrade ? "none" : "1px solid #334",
+            borderRadius: 4,
+            padding: "6px 12px",
+            fontSize: 12,
+            fontWeight: "bold",
+            fontFamily: "'Helvetica Neue', sans-serif",
+            cursor: canUpgrade ? "pointer" : "default",
+          }}
+        >
+          Upgrade (cost: {cost})
+        </button>
+      )}
     </div>
   );
 }

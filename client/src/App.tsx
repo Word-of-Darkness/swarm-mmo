@@ -94,7 +94,7 @@ function LandingScreen({ onPlay, onLogin }: { onPlay: () => void; onLogin: () =>
     >
       <h1
         style={{
-          fontSize: "6rem",
+          fontSize: "clamp(2.5rem, 8vw, 6rem)",
           fontWeight: 900,
           color: "#00e5ff",
           textShadow: "0 0 40px rgba(0,229,255,0.5), 0 0 80px rgba(0,229,255,0.2)",
@@ -201,7 +201,7 @@ function LoginScreen({ conn, onDone }: { conn: DbConnection; onDone: () => void 
     border: "1px solid #334",
     borderRadius: 6,
     outline: "none",
-    width: 260,
+    width: "min(260px, 80vw)",
     textAlign: "center",
   };
 
@@ -418,8 +418,8 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
       <button
         onClick={() => setOpen((v) => !v)}
         style={{
-          width: 36,
-          height: 36,
+          width: 44,
+          height: 44,
           borderRadius: "50%",
           background: open ? "#00e5ff" : "rgba(255,255,255,0.08)",
           border: "1px solid rgba(255,255,255,0.15)",
@@ -451,9 +451,9 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
         <div
           style={{
             position: "absolute",
-            top: 44,
+            top: 52,
             right: 0,
-            width: 240,
+            width: "min(240px, calc(100vw - 24px))",
             background: "#13131d",
             border: "1px solid #222",
             borderRadius: 8,
@@ -653,8 +653,8 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
 }
 
 const iconBtnStyle: React.CSSProperties = {
-  width: 36,
-  height: 36,
+  width: 44,
+  height: 44,
   borderRadius: "50%",
   background: "rgba(255,255,255,0.08)",
   border: "1px solid rgba(255,255,255,0.15)",
@@ -764,7 +764,7 @@ function Leaderboard({
         position: "absolute",
         top: 60,
         right: 12,
-        width: 280,
+        width: "min(280px, calc(100vw - 24px))",
         maxHeight: "calc(100vh - 80px)",
         background: "#13131d",
         border: "1px solid #222",
