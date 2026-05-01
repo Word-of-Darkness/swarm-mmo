@@ -16,11 +16,11 @@ import {
 
 export default __t.row({
   identity: __t.identity().primaryKey(),
-  email: __t.option(__t.string()),
   username: __t.string(),
   color: __t.string(),
   get homePosition() {
     return Vec2.name("home_position");
   },
   eliminated: __t.bool(),
+  verified: __t.bool(),
 });

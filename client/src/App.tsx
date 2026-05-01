@@ -309,7 +309,7 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
   const player = [...conn.db.player.iter()].find(
     (p) => p.identity.toHexString() === myIdentity
   );
-  const playerEmail = player?.email ?? null;
+  const playerEmail = player?.verified ?? false;
   const username = player?.username || "Guest";
   const displayName = username;
 
@@ -513,7 +513,7 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
           )}
 
           {playerEmail && (
-            <div style={{ color: "#667", fontSize: "0.8rem" }}>{playerEmail}</div>
+            <div style={{ color: "#667", fontSize: "0.8rem" }}>Verified</div>
           )}
 
           {!playerEmail && step === "idle" && (

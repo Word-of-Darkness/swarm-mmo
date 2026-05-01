@@ -21,11 +21,18 @@ const VERIFICATION_EXPIRY_MS: u64 = 600_000; // 10 minutes
 pub struct Player {
     #[primary_key]
     pub identity: Identity,
-    pub email: Option<String>,
     pub username: String,
     pub color: String,
     pub home_position: Vec2,
     pub eliminated: bool,
+    pub verified: bool,
+}
+
+#[table(accessor = player_email, private)]
+pub struct PlayerEmail {
+    #[primary_key]
+    pub identity: Identity,
+    pub email: String,
 }
 
 #[table(accessor = planet, public)]
@@ -79,6 +86,7 @@ pub struct PendingVerification {
     pub identity: Identity,
     pub email: String,
     pub code: String,
+    pub attempts: u32,
     pub expires_at: Timestamp,
 }
 
@@ -378,11 +386,11 @@ pub fn client_connected(ctx: &ReducerContext) {
         let username = generate_guest_username(ctx);
         ctx.db.player().insert(Player {
             identity: sender,
-            email: None,
             username,
             color,
             home_position: home_pos.clone(),
             eliminated: false,
+            verified: false,
         });
         spawn_region(ctx, &home_pos, Some(sender));
     }
@@ -549,7 +557,7 @@ pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String
     let sender = ctx.sender();
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    if player.email.is_none() {
+    if !player.verified {
         return Err("Must verify email before setting username".to_string());
     }
     let trimmed = username.trim().to_string();
@@ -583,10 +591,8 @@ pub fn request_magic_link(ctx: &ReducerContext, email: String, code: String) -> 
         return Err("Invalid verification code".to_string());
     }
     // Check if the caller already has an email linked
-    if let Some(player) = ctx.db.player().identity().find(sender) {
-        if player.email.is_some() {
-            return Err("Account already has a linked email".to_string());
-        }
+    if ctx.db.player_email().identity().find(sender).is_some() {
+        return Err("Account already has a linked email".to_string());
     }
     let expires_at = ctx.timestamp + std::time::Duration::from_millis(VERIFICATION_EXPIRY_MS);
     // Upsert: delete any existing pending verification for this identity
@@ -597,9 +603,10 @@ pub fn request_magic_link(ctx: &ReducerContext, email: String, code: String) -> 
         identity: sender,
         email: email.clone(),
         code: code.clone(),
+        attempts: 0,
         expires_at,
     });
-    log::info!("Verification code stored for {}", email);
+    log::info!("Verification code stored for identity {}", sender);
     Ok(())
 }
 
@@ -620,19 +627,29 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
         ctx.db.pending_verification().identity().delete(sender);
         return Err("Code expired".to_string());
     }
+    if pending.attempts >= 5 {
+        ctx.db.pending_verification().identity().delete(sender);
+        return Err("Too many attempts. Request a new code.".to_string());
+    }
     if pending.code != code {
+        ctx.db.pending_verification().identity().update(PendingVerification {
+            attempts: pending.attempts + 1,
+            ..pending
+        });
         return Err("Invalid code".to_string());
     }
     let email = pending.email.clone();
     ctx.db.pending_verification().identity().delete(sender);
 
     // Check if another player already owns this email (account recovery)
-    let existing_owner = ctx.db.player().iter().find(|p| {
-        p.identity != sender && p.email.as_deref() == Some(email.as_str())
+    let existing_owner = ctx.db.player_email().iter().find(|pe| {
+        pe.identity != sender && pe.email == email
     });
 
-    if let Some(old_player) = existing_owner {
-        let old_id = old_player.identity;
+    if let Some(old_email_record) = existing_owner {
+        let old_id = old_email_record.identity;
+        let old_player = ctx.db.player().identity().find(old_id)
+            .ok_or("Old player not found")?;
 
         // Transfer all planets from old identity to sender
         let planet_ids: Vec<u64> = ctx.db.planet().iter()
@@ -666,6 +683,7 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
         let old_username = old_player.username.clone();
         let old_home = old_player.home_position.clone();
         let old_color = old_player.color.clone();
+        ctx.db.player_email().identity().delete(old_id);
         ctx.db.player().identity().delete(old_id);
 
         // Update current player with the recovered account data
@@ -688,19 +706,27 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
             }
         }
 
+        ctx.db.player_email().insert(PlayerEmail {
+            identity: sender,
+            email,
+        });
         ctx.db.player().identity().update(Player {
-            email: Some(email),
             username: old_username,
             home_position: old_home,
             color: old_color,
+            verified: true,
             ..player
         });
     } else {
-        // Fresh registration — just set email on current player
+        // Fresh registration — just store email in private table
+        ctx.db.player_email().insert(PlayerEmail {
+            identity: sender,
+            email,
+        });
         let player = ctx.db.player().identity().find(sender)
             .ok_or("Player not found")?;
         ctx.db.player().identity().update(Player {
-            email: Some(email),
+            verified: true,
             ..player
         });
     }

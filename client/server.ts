@@ -4,6 +4,8 @@ import { fileURLToPath } from "url";
 import { config } from "dotenv";
 import { Resend } from "resend";
 import { DbConnection } from "./src/generated/index.js";
+import httpProxy from "http-proxy";
+import { createServer } from "http";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(__dirname, "..", ".env") });
@@ -11,6 +13,8 @@ config({ path: resolve(__dirname, "..", ".env") });
 const PORT = parseInt(process.env.PORT || "8080", 10);
 const SPACETIMEDB_URL = process.env.VITE_SPACETIMEDB_URL || "ws://localhost:3000";
 const MODULE_NAME = process.env.VITE_MODULE_NAME || "swarm-mmo";
+// Internal URL for proxying (HTTP, not WS) — used when SpacetimeDB is on private network
+const SPACETIMEDB_INTERNAL_URL = process.env.SPACETIMEDB_INTERNAL_URL || SPACETIMEDB_URL.replace("wss://", "http://").replace("ws://", "http://");
 
 function storeVerificationCode(token: string, email: string, code: string): Promise<void> {
   return new Promise<void>((resolve, reject) => {
@@ -92,11 +96,44 @@ app.post("/api/send-verification-email", async (req, res) => {
 // Serve static Vite build
 app.use(express.static(resolve(__dirname, "dist")));
 
+// WebSocket proxy — only allow safe SpacetimeDB routes
+const proxy = httpProxy.createProxyServer({ ws: true, changeOrigin: true });
+
+proxy.on("error", (err, _req, res) => {
+  console.error("Proxy error:", err.message);
+  if (res && "writeHead" in res) {
+    (res as import("http").ServerResponse).writeHead(502, { "Content-Type": "text/plain" });
+    (res as import("http").ServerResponse).end("Bad Gateway");
+  }
+});
+
+// Proxy allowed SpacetimeDB HTTP routes (identity endpoint required by TS SDK)
+app.all("/v1/identity/{*splat}", (req, res) => {
+  proxy.web(req, res, { target: SPACETIMEDB_INTERNAL_URL });
+});
+
 // SPA fallback
 app.get("/{*splat}", (_req, res) => {
   res.sendFile(resolve(__dirname, "dist", "index.html"));
 });
 
-app.listen(PORT, () => {
+const server = createServer(app);
+
+// Only proxy WebSocket upgrades for allowed paths
+server.on("upgrade", (req, socket, head) => {
+  const url = req.url || "";
+  // Allow: /v1/database/<name>/subscribe (client WebSocket)
+  // Allow: /v1/identity (required by TS SDK)
+  const isSubscribe = /^\/v1\/database\/[^/]+\/subscribe/.test(url);
+  const isIdentity = url.startsWith("/v1/identity");
+  if (isSubscribe || isIdentity) {
+    proxy.ws(req, socket, head, { target: SPACETIMEDB_INTERNAL_URL });
+  } else {
+    socket.destroy();
+  }
+});
+
+server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
+  console.log(`Proxying SpacetimeDB at ${SPACETIMEDB_INTERNAL_URL}`);
 });

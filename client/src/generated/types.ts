@@ -31,15 +31,21 @@ export type Planet = __Infer<typeof Planet>;
 
 export const Player = __t.object("Player", {
   identity: __t.identity(),
-  email: __t.option(__t.string()),
   username: __t.string(),
   color: __t.string(),
   get homePosition() {
     return Vec2;
   },
   eliminated: __t.bool(),
+  verified: __t.bool(),
 });
 export type Player = __Infer<typeof Player>;
+
+export const PlayerEmail = __t.object("PlayerEmail", {
+  identity: __t.identity(),
+  email: __t.string(),
+});
+export type PlayerEmail = __Infer<typeof PlayerEmail>;
 
 export const ProductionTickSchedule = __t.object("ProductionTickSchedule", {
   scheduledId: __t.u64(),

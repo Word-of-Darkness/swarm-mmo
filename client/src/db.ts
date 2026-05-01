@@ -1,6 +1,10 @@
 import { DbConnection } from "./generated";
 
-const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL || "ws://localhost:3000";
+// In production with the proxy, connect to the same host the page was served from
+const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL || 
+  (typeof window !== "undefined" && window.location.protocol === "https:" 
+    ? `wss://${window.location.host}` 
+    : "ws://localhost:3000");
 const MODULE_NAME = import.meta.env.VITE_MODULE_NAME || "swarm-mmo";
 const TOKEN_KEY = "spacetimedb_token";
 
