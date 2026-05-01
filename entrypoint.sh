@@ -7,7 +7,7 @@ if [ -n "$SPACETIMEDB_INTERNAL_URL" ]; then
 
   # Authenticate with a persistent token (owner identity) or fall back to server-issued login
   if [ -n "$SPACETIMEDB_TOKEN" ]; then
-    spacetime login --token "$SPACETIMEDB_TOKEN" --server-issued-login "$SPACETIMEDB_INTERNAL_URL"
+    spacetime login --token "$SPACETIMEDB_TOKEN"
   else
     spacetime login --server-issued-login "$SPACETIMEDB_INTERNAL_URL"
   fi
