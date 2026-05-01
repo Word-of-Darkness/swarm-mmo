@@ -14,6 +14,9 @@ let conn: DbConnection | null = null;
 let onConnectedCb: ((c: DbConnection) => void) | null = null;
 let currentChunkKeys = new Set<string>();
 let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let reconnectDelay = 1000; // start at 1s, exponential backoff
+const MAX_RECONNECT_DELAY = 30000;
 
 export function getConnection(): DbConnection | null {
   return conn;
@@ -35,6 +38,11 @@ export function getConnectedIdentity(): string {
 }
 
 export function connect() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+
   const token = localStorage.getItem(TOKEN_KEY) || undefined;
 
   conn = DbConnection.builder()
@@ -44,6 +52,10 @@ export function connect() {
     .onConnect((_conn, identity, newToken) => {
       connectedIdentity = identity.toHexString();
       localStorage.setItem(TOKEN_KEY, newToken);
+      reconnectDelay = 1000; // reset backoff on successful connect
+      // Reset chunk state so viewport re-subscribes after reconnect
+      currentChunkKeys = new Set<string>();
+      activeSubscriptionHandle = null;
       // Initial subscription: player table (always global for leaderboard)
       _conn.subscriptionBuilder()
         .onApplied(() => {
@@ -52,6 +64,8 @@ export function connect() {
         .subscribe(["SELECT * FROM player"]);
     })
     .onDisconnect(() => {
+      console.warn("Disconnected from SpacetimeDB, reconnecting...");
+      scheduleReconnect();
     })
     .onConnectError((_conn, err) => {
       console.error("Connection error:", err);
@@ -59,9 +73,20 @@ export function connect() {
       if (err.toString().includes("Failed to verify token")) {
         localStorage.removeItem(TOKEN_KEY);
         connect();
+      } else {
+        scheduleReconnect();
       }
     })
     .build();
+}
+
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
+    connect();
+  }, reconnectDelay);
 }
 
 /**
