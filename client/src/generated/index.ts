@@ -74,6 +74,9 @@ const tablesSchema = __schema({
       { accessor: 'identity', name: 'player_identity_idx_btree', algorithm: 'btree', columns: [
         'identity',
       ] },
+      { accessor: 'username_lower', name: 'player_username_lower_idx_btree', algorithm: 'btree', columns: [
+        'usernameLower',
+      ] },
     ],
     constraints: [
       { name: 'player_identity_key', constraint: 'unique', columns: ['identity'] },

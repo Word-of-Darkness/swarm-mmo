@@ -33,6 +33,7 @@ export type Planet = __Infer<typeof Planet>;
 export const Player = __t.object("Player", {
   identity: __t.identity(),
   username: __t.string(),
+  usernameLower: __t.string(),
   color: __t.string(),
   get homePosition() {
     return Vec2;

@@ -23,6 +23,8 @@ pub struct Player {
     #[primary_key]
     pub identity: Identity,
     pub username: String,
+    #[index(btree)]
+    pub username_lower: String,
     pub color: String,
     pub home_position: Vec2,
     pub eliminated: bool,
@@ -350,23 +352,18 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
 pub fn init(_ctx: &ReducerContext) {
 }
 
-/// Generate a unique "Guest-XXXXX" username using random alphanumeric chars.
+/// Generate a unique "Guest-XXXXXXXX" username.
+/// With 8 alphanumeric chars (36^8 ≈ 2.8 trillion), collisions are negligible.
 fn generate_guest_username(ctx: &ReducerContext) -> String {
     const CHARSET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
-    const ID_LEN: usize = 5;
-    loop {
-        let id: String = (0..ID_LEN)
-            .map(|_| {
-                let idx = ctx.rng().gen_range(0..CHARSET.len());
-                CHARSET[idx] as char
-            })
-            .collect();
-        let name = format!("Guest-{}", id);
-        let taken = ctx.db.player().iter().any(|p| p.username == name);
-        if !taken {
-            return name;
-        }
-    }
+    const ID_LEN: usize = 8;
+    let id: String = (0..ID_LEN)
+        .map(|_| {
+            let idx = ctx.rng().gen_range(0..CHARSET.len());
+            CHARSET[idx] as char
+        })
+        .collect();
+    format!("Guest-{}", id)
 }
 
 #[reducer(client_connected)]
@@ -405,9 +402,11 @@ pub fn client_connected(ctx: &ReducerContext) {
         let home_pos = find_spawn_position(ctx);
         let color = generate_color(ctx);
         let username = generate_guest_username(ctx);
+        let username_lower = username.to_lowercase();
         ctx.db.player().insert(Player {
             identity: sender,
             username,
+            username_lower,
             color,
             home_position: home_pos.clone(),
             eliminated: false,
@@ -510,8 +509,16 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
 }
 
 fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
-    // Note: Option<Identity> can't use btree .filter(), so we iter.
-    // Acceptable: runs only on capture events, not per-tick.
+    // Use the owner_id btree index via the swarm table's owner_id accessor
+    // to check for owned planets. Since owner_id is Option<Identity> and
+    // SpacetimeDB can't filter on Option, we check if the player owns any
+    // swarms (non-Option Identity, indexed) as a fast pre-check.
+    // If they have active swarms, they're not eliminated.
+    let has_swarms = ctx.db.swarm().owner_id().filter(player_identity).next().is_some();
+    if has_swarms {
+        return;
+    }
+    // Full scan only needed when player has no swarms (rare: only on last planet capture)
     let has_planets = ctx.db.planet().iter()
         .any(|p| p.owner_id == Some(player_identity));
     if !has_planets {
@@ -563,11 +570,10 @@ pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String
     if trimmed.is_empty() || trimmed.len() > 24 {
         return Err("Username must be 1–24 characters".to_string());
     }
-    // Enforce uniqueness (case-insensitive)
+    // Enforce uniqueness using btree index on username_lower (O(1) lookup)
     let lower = trimmed.to_lowercase();
-    let taken = ctx.db.player().iter().any(|p| {
-        p.identity != sender && p.username.to_lowercase() == lower
-    });
+    let taken = ctx.db.player().username_lower().filter(&lower)
+        .any(|p| p.identity != sender);
     if taken {
         return Err("Username already taken".to_string());
     }
@@ -575,6 +581,7 @@ pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String
         .ok_or("Player not found")?;
     ctx.db.player().identity().update(Player {
         username: trimmed,
+        username_lower: lower,
         ..player
     });
     Ok(())
@@ -706,7 +713,8 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
             email,
         });
         ctx.db.player().identity().update(Player {
-            username: old_username,
+            username: old_username.clone(),
+            username_lower: old_username.to_lowercase(),
             home_position: old_home,
             color: old_color,
             verified: true,

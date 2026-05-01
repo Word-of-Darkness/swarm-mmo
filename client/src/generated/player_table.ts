@@ -17,6 +17,7 @@ import {
 export default __t.row({
   identity: __t.identity().primaryKey(),
   username: __t.string(),
+  usernameLower: __t.string().name("username_lower"),
   color: __t.string(),
   get homePosition() {
     return Vec2.name("home_position");

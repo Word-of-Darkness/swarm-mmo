@@ -117,18 +117,21 @@ export function updateChunkSubscriptions(
     activeSubscriptionHandle = null;
   }
 
-  // Build queries for ALL needed chunks (full replacement)
-  const queries: string[] = [];
-  for (const key of neededChunks) {
+  // Build a single bounding-box query covering the entire viewport (uses btree index on position_x)
+  const allChunks = [...neededChunks];
+  let gMinX = Infinity, gMaxX = -Infinity, gMinY = Infinity, gMaxY = -Infinity;
+  for (const key of allChunks) {
     const [cx, cy] = key.split(",").map(Number);
     const x0 = cx * CHUNK_SIZE;
     const y0 = cy * CHUNK_SIZE;
-    const x1 = x0 + CHUNK_SIZE;
-    const y1 = y0 + CHUNK_SIZE;
-    queries.push(
-      `SELECT * FROM planet WHERE position_x >= ${x0} AND position_x < ${x1} AND position_y >= ${y0} AND position_y < ${y1}`
-    );
+    gMinX = Math.min(gMinX, x0);
+    gMaxX = Math.max(gMaxX, x0 + CHUNK_SIZE);
+    gMinY = Math.min(gMinY, y0);
+    gMaxY = Math.max(gMaxY, y0 + CHUNK_SIZE);
   }
+  const queries = [
+    `SELECT * FROM planet WHERE position_x >= ${gMinX} AND position_x < ${gMaxX} AND position_y >= ${gMinY} AND position_y < ${gMaxY}`
+  ];
   activeSubscriptionHandle = conn.subscriptionBuilder()
     .onError((ctx) => {
       console.warn("Chunk subscription error:", ctx.event);
