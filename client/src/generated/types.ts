@@ -52,9 +52,10 @@ export type PlayerEmail = __Infer<typeof PlayerEmail>;
 export const Swarm = __t.object("Swarm", {
   swarmId: __t.u64(),
   ownerId: __t.identity(),
-  get sourcePosition() {
-    return Vec2;
-  },
+  sourceX: __t.i32(),
+  sourceY: __t.i32(),
+  targetX: __t.i32(),
+  targetY: __t.i32(),
   targetPlanetId: __t.u64(),
   probeCount: __t.u32(),
   launchTime: __t.timestamp(),

@@ -9,17 +9,14 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
-import {
-  Vec2,
-} from "./types";
-
 
 export default __t.row({
   swarmId: __t.u64().primaryKey().name("swarm_id"),
   ownerId: __t.identity().name("owner_id"),
-  get sourcePosition() {
-    return Vec2.name("source_position");
-  },
+  sourceX: __t.i32().name("source_x"),
+  sourceY: __t.i32().name("source_y"),
+  targetX: __t.i32().name("target_x"),
+  targetY: __t.i32().name("target_y"),
   targetPlanetId: __t.u64().name("target_planet_id"),
   probeCount: __t.u32().name("probe_count"),
   launchTime: __t.timestamp().name("launch_time"),

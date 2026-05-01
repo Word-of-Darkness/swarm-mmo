@@ -44,12 +44,12 @@ export function connect() {
     .onConnect((_conn, identity, newToken) => {
       connectedIdentity = identity.toHexString();
       localStorage.setItem(TOKEN_KEY, newToken);
-      // Initial subscription: player table (always all) + swarm table
+      // Initial subscription: player table (always global for leaderboard)
       _conn.subscriptionBuilder()
         .onApplied(() => {
           if (onConnectedCb) onConnectedCb(_conn);
         })
-        .subscribe(["SELECT * FROM player", "SELECT * FROM swarm"]);
+        .subscribe(["SELECT * FROM player"]);
     })
     .onDisconnect(() => {
     })
@@ -130,7 +130,12 @@ export function updateChunkSubscriptions(
     gMaxY = Math.max(gMaxY, y0 + CHUNK_SIZE);
   }
   const queries = [
-    `SELECT * FROM planet WHERE position_x >= ${gMinX} AND position_x < ${gMaxX} AND position_y >= ${gMinY} AND position_y < ${gMaxY}`
+    // Planets in viewport
+    `SELECT * FROM planet WHERE position_x >= ${gMinX} AND position_x < ${gMaxX} AND position_y >= ${gMinY} AND position_y < ${gMaxY}`,
+    // Swarms with source in viewport
+    `SELECT * FROM swarm WHERE source_x >= ${gMinX} AND source_x < ${gMaxX} AND source_y >= ${gMinY} AND source_y < ${gMaxY}`,
+    // Swarms with target in viewport
+    `SELECT * FROM swarm WHERE target_x >= ${gMinX} AND target_x < ${gMaxX} AND target_y >= ${gMinY} AND target_y < ${gMaxY}`,
   ];
   activeSubscriptionHandle = conn.subscriptionBuilder()
     .onError((ctx) => {

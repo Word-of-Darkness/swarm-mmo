@@ -60,7 +60,12 @@ pub struct Swarm {
     pub swarm_id: u64,
     #[index(btree)]
     pub owner_id: Identity,
-    pub source_position: Vec2,
+    #[index(btree)]
+    pub source_x: i32,
+    pub source_y: i32,
+    #[index(btree)]
+    pub target_x: i32,
+    pub target_y: i32,
     pub target_planet_id: u64,
     pub probe_count: u32,
     pub launch_time: Timestamp,
@@ -386,8 +391,7 @@ pub fn client_connected(ctx: &ReducerContext) {
                     });
                 }
             }
-            let old_swarms: Vec<u64> = ctx.db.swarm().iter()
-                .filter(|s| s.owner_id == sender)
+            let old_swarms: Vec<u64> = ctx.db.swarm().owner_id().filter(sender)
                 .map(|s| s.swarm_id)
                 .collect();
             for sid in old_swarms {
@@ -452,7 +456,10 @@ pub fn launch_swarm(
     let swarm = ctx.db.swarm().insert(Swarm {
         swarm_id: 0,
         owner_id: sender,
-        source_position: Vec2 { x: source.position_x, y: source.position_y },
+        source_x: source.position_x,
+        source_y: source.position_y,
+        target_x: target.position_x,
+        target_y: target.position_y,
         target_planet_id,
         probe_count,
         launch_time: ctx.timestamp,
@@ -476,7 +483,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         return;
     };
     let dist_gu = distance_grid_units(
-        swarm.source_position.x, swarm.source_position.y,
+        swarm.source_x, swarm.source_y,
         target.position_x, target.position_y,
     );
     let attrition = dist_gu.floor() as u32;

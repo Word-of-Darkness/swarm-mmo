@@ -330,13 +330,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Draw swarms (attack lines) — on top of planets
       for (const swarm of conn.db.swarm.iter()) {
-        const target = conn.db.planet.planetId.find(swarm.targetPlanetId);
-        if (!target) continue;
-
-        const sx = swarm.sourcePosition.x * GRID_UNIT;
-        const sy = swarm.sourcePosition.y * GRID_UNIT;
-        const tx = target.positionX * GRID_UNIT;
-        const ty = target.positionY * GRID_UNIT;
+        const sx = swarm.sourceX * GRID_UNIT;
+        const sy = swarm.sourceY * GRID_UNIT;
+        const tx = swarm.targetX * GRID_UNIT;
+        const ty = swarm.targetY * GRID_UNIT;
 
         const launchMs = Number(swarm.launchTime.toMillis());
         const arrivalMs = Number(swarm.arrivalTime.toMillis());

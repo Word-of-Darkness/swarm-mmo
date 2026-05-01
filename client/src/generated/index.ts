@@ -88,8 +88,14 @@ const tablesSchema = __schema({
       { accessor: 'owner_id', name: 'swarm_owner_id_idx_btree', algorithm: 'btree', columns: [
         'ownerId',
       ] },
+      { accessor: 'source_x', name: 'swarm_source_x_idx_btree', algorithm: 'btree', columns: [
+        'sourceX',
+      ] },
       { accessor: 'swarm_id', name: 'swarm_swarm_id_idx_btree', algorithm: 'btree', columns: [
         'swarmId',
+      ] },
+      { accessor: 'target_x', name: 'swarm_target_x_idx_btree', algorithm: 'btree', columns: [
+        'targetX',
       ] },
     ],
     constraints: [
