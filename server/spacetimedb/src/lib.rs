@@ -431,6 +431,14 @@ fn generate_guest_username(ctx: &ReducerContext) -> String {
 
 #[reducer(client_connected)]
 pub fn client_connected(ctx: &ReducerContext) {
+    // Ensure the leaderboard update schedule exists (recovers from lost schedules)
+    if ctx.db.leaderboard_update_schedule().iter().next().is_none() {
+        ctx.db.leaderboard_update_schedule().insert(LeaderboardUpdateSchedule {
+            scheduled_id: 0,
+            scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(LEADERBOARD_UPDATE_INTERVAL_MS)),
+        });
+    }
+
     let sender = ctx.sender();
     let needs_spawn = match ctx.db.player().identity().find(sender) {
         None => true,
@@ -475,6 +483,8 @@ pub fn client_connected(ctx: &ReducerContext) {
             verified: false,
         });
         spawn_region(ctx, &home_pos, Some(sender));
+        // Insert initial leaderboard entry (home planet starts with 10 probes)
+        ctx.db.leaderboard().insert(Leaderboard { identity: sender, total_probes: 10 });
     }
 }
 
