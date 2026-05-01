@@ -136,12 +136,6 @@ export function updateChunkSubscriptions(
 
   if (toAdd.length === 0 && neededChunks.size === currentChunkKeys.size) return;
 
-  // Unsubscribe previous chunk subscription
-  if (activeSubscriptionHandle) {
-    try { activeSubscriptionHandle.unsubscribe(); } catch (_) { /* ignore */ }
-    activeSubscriptionHandle = null;
-  }
-
   // Build a single bounding-box query covering the entire viewport (uses btree index on position_x)
   const allChunks = [...neededChunks];
   let gMinX = Infinity, gMaxX = -Infinity, gMinY = Infinity, gMaxY = -Infinity;
@@ -162,10 +156,23 @@ export function updateChunkSubscriptions(
     // Swarms with target in viewport
     `SELECT * FROM swarm WHERE target_x >= ${gMinX} AND target_x < ${gMaxX} AND target_y >= ${gMinY} AND target_y < ${gMaxY}`,
   ];
+
+  // Keep old subscription alive until new one has applied to avoid flickering
+  const oldHandle = activeSubscriptionHandle;
   activeSubscriptionHandle = conn.subscriptionBuilder()
+    .onApplied(() => {
+      // New data is in — safe to drop the old subscription
+      if (oldHandle) {
+        try { oldHandle.unsubscribe(); } catch (_) { /* ignore */ }
+      }
+    })
     .onError((ctx) => {
       console.warn("Chunk subscription error:", ctx.event);
       activeSubscriptionHandle = null;
+      // On error, still clean up old handle
+      if (oldHandle) {
+        try { oldHandle.unsubscribe(); } catch (_) { /* ignore */ }
+      }
     })
     .subscribe(queries) as any;
 
