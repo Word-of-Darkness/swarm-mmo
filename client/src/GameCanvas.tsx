@@ -650,6 +650,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     let lastTouchCenter = { x: 0, y: 0 };
 
     const handleTouchStart = (e: TouchEvent) => {
+      e.preventDefault();
       if (e.touches.length === 1) {
         const t = e.touches[0];
         handleMouseDown({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
@@ -692,6 +693,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     };
 
     const handleTouchEnd = (e: TouchEvent) => {
+      e.preventDefault();
       if (e.changedTouches.length === 1 && e.touches.length === 0) {
         const t = e.changedTouches[0];
         handleMouseUp({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
