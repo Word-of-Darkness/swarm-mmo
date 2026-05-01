@@ -51,6 +51,11 @@ export function connect() {
     })
     .onConnectError((_conn, err) => {
       console.error("Connection error:", err);
+      // If token is invalid (e.g. from a different SpacetimeDB instance), clear it and retry
+      if (err.toString().includes("Failed to verify token")) {
+        localStorage.removeItem(TOKEN_KEY);
+        connect();
+      }
     })
     .build();
 }
