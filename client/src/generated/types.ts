@@ -47,9 +47,8 @@ export const Player = __t.object("Player", {
   username: __t.string(),
   usernameLower: __t.string(),
   color: __t.string(),
-  get homePosition() {
-    return Vec2;
-  },
+  homeX: __t.i32(),
+  homeY: __t.i32(),
   eliminated: __t.bool(),
   verified: __t.bool(),
 });
@@ -81,10 +80,4 @@ export const SwarmArrivalSchedule = __t.object("SwarmArrivalSchedule", {
   swarmId: __t.u64(),
 });
 export type SwarmArrivalSchedule = __Infer<typeof SwarmArrivalSchedule>;
-
-export const Vec2 = __t.object("Vec2", {
-  x: __t.i32(),
-  y: __t.i32(),
-});
-export type Vec2 = __Infer<typeof Vec2>;
 

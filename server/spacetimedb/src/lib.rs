@@ -26,7 +26,9 @@ pub struct Player {
     #[index(btree)]
     pub username_lower: String,
     pub color: String,
-    pub home_position: Vec2,
+    #[index(btree)]
+    pub home_x: i32,
+    pub home_y: i32,
     pub eliminated: bool,
     pub verified: bool,
 }
@@ -90,7 +92,7 @@ pub struct Leaderboard {
     pub total_probes: u32,
 }
 
-const LEADERBOARD_UPDATE_INTERVAL_MS: u64 = 10_000; // 10 seconds
+const LEADERBOARD_UPDATE_INTERVAL_MS: u64 = 60_000; // 60 seconds
 
 #[table(accessor = leaderboard_update_schedule, scheduled(update_leaderboard))]
 pub struct LeaderboardUpdateSchedule {
@@ -301,7 +303,7 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
 
 fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
     let min_dist = PLAYER_SPAWN_SPACING as f64;
-    let players: Vec<Vec2> = ctx.db.player().iter().map(|p| p.home_position.clone()).collect();
+    let players: Vec<Vec2> = ctx.db.player().iter().map(|p| Vec2 { x: p.home_x, y: p.home_y }).collect();
 
     if players.is_empty() {
         return Vec2 { x: 0, y: 0 };
@@ -478,7 +480,8 @@ pub fn client_connected(ctx: &ReducerContext) {
             username,
             username_lower,
             color,
-            home_position: home_pos.clone(),
+            home_x: home_pos.x,
+            home_y: home_pos.y,
             eliminated: false,
             verified: false,
         });
@@ -758,7 +761,8 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
 
         // Copy over username and home_position, then delete old player
         let old_username = old_player.username.clone();
-        let old_home = old_player.home_position.clone();
+        let old_home_x = old_player.home_x;
+        let old_home_y = old_player.home_y;
         let old_color = old_player.color.clone();
         ctx.db.player_email().identity().delete(old_id);
         ctx.db.player().identity().delete(old_id);
@@ -769,7 +773,7 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
 
         // Delete the new player's orphaned planets (the fresh spawn)
         let orphan_planets: Vec<u64> = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(sender) && p.position_x == player.home_position.x && p.position_y == player.home_position.y)
+            .filter(|p| p.owner_id == Some(sender) && p.position_x == player.home_x && p.position_y == player.home_y)
             .map(|p| p.planet_id)
             .collect();
         // Only remove the home planet that was just spawned for this new identity
@@ -790,7 +794,8 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
         ctx.db.player().identity().update(Player {
             username: old_username.clone(),
             username_lower: old_username.to_lowercase(),
-            home_position: old_home,
+            home_x: old_home_x,
+            home_y: old_home_y,
             color: old_color,
             verified: true,
             ..player

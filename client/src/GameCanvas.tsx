@@ -121,8 +121,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (hasCenteredRef.current) return;
     for (const player of conn.db.player.iter()) {
       if (player.identity.toHexString() === myIdentity) {
-        cameraRef.current.x = player.homePosition.x * GRID_UNIT;
-        cameraRef.current.y = player.homePosition.y * GRID_UNIT;
+        cameraRef.current.x = player.homeX * GRID_UNIT;
+        cameraRef.current.y = player.homeY * GRID_UNIT;
         hasCenteredRef.current = true;
         break;
       }
@@ -144,8 +144,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Fallback to home position
       for (const player of conn.db.player.iter()) {
         if (player.identity.toHexString() === myIdentity) {
-          cameraRef.current.x = player.homePosition.x * GRID_UNIT;
-          cameraRef.current.y = player.homePosition.y * GRID_UNIT;
+          cameraRef.current.x = player.homeX * GRID_UNIT;
+          cameraRef.current.y = player.homeY * GRID_UNIT;
           cameraRef.current.zoom = 1;
           break;
         }

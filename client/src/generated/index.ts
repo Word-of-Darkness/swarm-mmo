@@ -83,6 +83,9 @@ const tablesSchema = __schema({
   player: __table({
     name: 'player',
     indexes: [
+      { accessor: 'home_x', name: 'player_home_x_idx_btree', algorithm: 'btree', columns: [
+        'homeX',
+      ] },
       { accessor: 'identity', name: 'player_identity_idx_btree', algorithm: 'btree', columns: [
         'identity',
       ] },

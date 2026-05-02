@@ -8,7 +8,7 @@ const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL ||
 const MODULE_NAME = import.meta.env.VITE_MODULE_NAME || "swarm-mmo";
 const TOKEN_KEY = "spacetimedb_token";
 
-const CHUNK_SIZE = 32; // grid units per chunk — larger chunks = fewer subscription queries
+const CHUNK_SIZE = 64; // grid units per chunk — larger chunks = fewer subscription queries
 
 let conn: DbConnection | null = null;
 let onConnectedCb: ((c: DbConnection) => void) | null = null;
@@ -56,12 +56,12 @@ export function connect() {
       // Reset chunk state so viewport re-subscribes after reconnect
       currentChunkKeys = new Set<string>();
       activeSubscriptionHandle = null;
-      // Initial subscription: player + leaderboard tables (always global)
+      // Initial subscription: leaderboard table (always global)
       _conn.subscriptionBuilder()
         .onApplied(() => {
           if (onConnectedCb) onConnectedCb(_conn);
         })
-        .subscribe(["SELECT * FROM player", "SELECT * FROM leaderboard"]);
+        .subscribe(["SELECT * FROM leaderboard"]);
     })
     .onDisconnect(() => {
       console.warn("Disconnected from SpacetimeDB, reconnecting...");
@@ -155,6 +155,8 @@ export function updateChunkSubscriptions(
     `SELECT * FROM swarm WHERE source_x >= ${gMinX} AND source_x < ${gMaxX} AND source_y >= ${gMinY} AND source_y < ${gMaxY}`,
     // Swarms with target in viewport
     `SELECT * FROM swarm WHERE target_x >= ${gMinX} AND target_x < ${gMaxX} AND target_y >= ${gMinY} AND target_y < ${gMaxY}`,
+    // Players (non-eliminated) with home in wider viewport area
+    `SELECT * FROM player WHERE eliminated = false AND home_x >= ${gMinX - CHUNK_SIZE} AND home_x < ${gMaxX + CHUNK_SIZE} AND home_y >= ${gMinY - CHUNK_SIZE} AND home_y < ${gMaxY + CHUNK_SIZE}`,
   ];
 
   // Keep old subscription alive until new one has applied to avoid flickering

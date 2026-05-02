@@ -9,19 +9,14 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
-import {
-  Vec2,
-} from "./types";
-
 
 export default __t.row({
   identity: __t.identity().primaryKey(),
   username: __t.string(),
   usernameLower: __t.string().name("username_lower"),
   color: __t.string(),
-  get homePosition() {
-    return Vec2.name("home_position");
-  },
+  homeX: __t.i32().name("home_x"),
+  homeY: __t.i32().name("home_y"),
   eliminated: __t.bool(),
   verified: __t.bool(),
 });
