@@ -2,6 +2,8 @@ import { useEffect, useRef, useCallback, useState, forwardRef, useImperativeHand
 import { DbConnection } from "./generated";
 import { updateChunkSubscriptions } from "./db";
 import RoundButton from "./RoundButton";
+import RadialMenu from "./RadialMenu";
+import type { RadialMenuItem } from "./RadialMenu";
 import {
   GRID_UNIT,
   BG_COLOR,
@@ -939,14 +941,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
 export default GameCanvas;
 
-const radialBtnExtra: React.CSSProperties = {
-  transition: "background 0.15s, transform 0.15s",
-  color: TEXT_COLOR,
-  fontSize: 11,
-  fontWeight: 600,
-  fontFamily: "'Helvetica Neue', sans-serif",
-};
-
 function AttackRadialMenu({
   min,
   max,
@@ -968,8 +962,7 @@ function AttackRadialMenu({
   isAutomated: boolean;
   outOfRange: boolean;
 }) {
-  const RADIUS = 60;
-  const items = [
+  const items: RadialMenuItem[] = [
     { label: "✕", action: onCancel },
     { label: "25%", action: () => onSend(Math.max(min, Math.floor(max * 0.25))), disabled: outOfRange },
     { label: "50%", action: () => onSend(Math.max(min, Math.floor(max * 0.5))), disabled: outOfRange },
@@ -978,36 +971,7 @@ function AttackRadialMenu({
     { label: isAutomated ? "Auto ✓" : "Auto", action: onAutomate, active: isAutomated },
   ];
 
-  return (
-    <div
-      style={{ position: "fixed", inset: 0, zIndex: 100 }}
-      onClick={onCancel}
-    >
-      {items.map((item, i) => {
-        const angle = (i / items.length) * Math.PI * 2 - Math.PI / 2;
-        const bx = x + RADIUS * Math.cos(angle);
-        const by = y + RADIUS * Math.sin(angle);
-        return (
-          <RoundButton
-            key={i}
-            onClick={(e) => { e.stopPropagation(); if (item.action) item.action(); }}
-            disabled={item.disabled}
-            style={{
-              ...radialBtnExtra,
-              position: "absolute",
-              left: bx - 22,
-              top: by - 22,
-              opacity: item.disabled ? 0.3 : 1,
-              cursor: item.disabled ? "default" : "pointer",
-              ...(item.active ? { background: "rgba(0,255,200,0.25)", border: "1px solid rgba(0,255,200,0.6)" } : {}),
-            }}
-          >
-            {item.label}
-          </RoundButton>
-        );
-      })}
-    </div>
-  );
+  return <RadialMenu items={items} x={x} y={y} onClose={onCancel} />;
 }
 
 function PlanetRadialMenu({
@@ -1041,8 +1005,7 @@ function PlanetRadialMenu({
   const cost = upgradeCost(planet.level);
   const canUpgrade = planet.level < 10 && probes >= cost;
 
-  const RADIUS = 60;
-  const items = [
+  const items: RadialMenuItem[] = [
     { label: "✕", action: onClose },
     {
       label: "⬆",
@@ -1057,37 +1020,5 @@ function PlanetRadialMenu({
     },
   ];
 
-  return (
-    <div
-      style={{ position: "fixed", inset: 0, zIndex: 100 }}
-      onClick={onClose}
-    >
-      {items.map((item, i) => {
-        const angle = (i / items.length) * Math.PI * 2 - Math.PI / 2;
-        const bx = screenX + RADIUS * Math.cos(angle);
-        const by = screenY + RADIUS * Math.sin(angle);
-        return (
-          <RoundButton
-            key={i}
-            onClick={(e) => { e.stopPropagation(); if (item.action) item.action(); }}
-            disabled={item.disabled}
-            style={{
-              ...radialBtnExtra,
-              position: "absolute",
-              left: bx - 22,
-              top: by - 22,
-              opacity: item.disabled ? 0.3 : 1,
-              cursor: item.disabled ? "default" : "pointer",
-              ...(item.active ? { background: "rgba(0,255,200,0.25)", border: "1px solid rgba(0,255,200,0.6)" } : {}),
-            }}
-          >
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1.1 }}>
-              <span>{item.label}</span>
-              {item.sublabel && <span style={{ fontSize: 9 }}>{item.sublabel}</span>}
-            </div>
-          </RoundButton>
-        );
-      })}
-    </div>
-  );
+  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
 }
