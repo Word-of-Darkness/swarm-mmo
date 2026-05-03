@@ -470,9 +470,20 @@ pub fn client_connected(ctx: &ReducerContext) {
             eliminated: false,
             verified: false,
             premium: false,
-            planet_count: 1, // starts with home planet
+            planet_count: 0,
         });
         spawn_region(ctx, &home_pos, Some(sender));
+        // Recount from DB to ensure accuracy (home planet may not have been created
+        // if the position was already occupied by another region's planet)
+        let actual_count = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(sender))
+            .count() as u32;
+        if let Some(p) = ctx.db.player().identity().find(sender) {
+            ctx.db.player().identity().update(Player {
+                planet_count: actual_count,
+                ..p
+            });
+        }
     }
 }
 
@@ -1097,7 +1108,6 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
         let old_id = old_email_record.identity;
         let old_player = ctx.db.player().identity().find(old_id)
             .ok_or("Old player not found")?;
-        let transferred_planet_count = old_player.planet_count;
 
         // Transfer all planets from old identity to sender
         let planet_ids: Vec<u64> = ctx.db.planet().iter()
@@ -1168,7 +1178,6 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
             .filter(|p| p.owner_id == Some(sender) && p.position_x == player.home_x && p.position_y == player.home_y)
             .map(|p| p.planet_id)
             .collect();
-        let orphan_count = orphan_planets.len() as u32;
         // Only remove the home planet that was just spawned for this new identity
         for pid in orphan_planets {
             if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
@@ -1185,6 +1194,10 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
             email,
         });
         let old_premium = old_player.premium;
+        // Recount from DB for accuracy after planet transfers and orphan removal
+        let actual_count = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(sender))
+            .count() as u32;
         ctx.db.player().identity().update(Player {
             username: old_username.clone(),
             username_lower: old_username.to_lowercase(),
@@ -1193,7 +1206,7 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
             color: old_color,
             verified: true,
             premium: old_premium,
-            planet_count: transferred_planet_count.saturating_sub(orphan_count),
+            planet_count: actual_count,
             ..player
         });
     } else if let Some(_existing_email) = ctx.db.player_email().identity().find(sender) {
