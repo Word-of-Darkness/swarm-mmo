@@ -30,6 +30,10 @@ if [ -n "$SPACETIMEDB_INTERNAL_URL" ]; then
   echo "Publishing module to $SPACETIMEDB_INTERNAL_URL as $MODULE_NAME..."
   spacetime publish -s "$SPACETIMEDB_INTERNAL_URL" -b ./module.wasm "$MODULE_NAME" $DELETE_FLAG -y || echo "Warning: publish failed, continuing with server startup"
 
+  # Run migrations after successful publish
+  echo "Running migrations..."
+  spacetime call -s "$SPACETIMEDB_INTERNAL_URL" "$MODULE_NAME" migration_update || echo "Warning: migration_update failed or not found"
+
   # Export the token obtained from login so the Node server can use it as service account
   if [ -z "$SPACETIMEDB_TOKEN" ]; then
     SPACETIMEDB_TOKEN=$(grep '^spacetimedb_token' ~/.config/spacetime/cli.toml | head -1 | sed 's/.*= *"\(.*\)"/\1/')
