@@ -391,7 +391,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Automation indicators
         if (isMine) {
           // Attack automation indicator: small "▶" arrow pointing toward target
-          const attackAuto = conn.db.attackAutomation.sourcePlanetId.find(planet.planetId);
+          const attackAuto = conn.db.attack_automation.sourcePlanetId.find(planet.planetId);
           if (attackAuto) {
             const target = conn.db.planet.planetId.find(attackAuto.targetPlanetId);
             if (target) {
@@ -417,7 +417,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
 
           // Upgrade automation indicator: small "⬆" icon above planet
-          const upgradeAuto = conn.db.upgradeAutomation.planetId.find(planet.planetId);
+          const upgradeAuto = conn.db.upgrade_automation.planetId.find(planet.planetId);
           if (upgradeAuto) {
             ctx.globalAlpha = 0.7;
             ctx.fillStyle = myColor;
@@ -818,7 +818,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   const handleAutoAttack = () => {
     if (!sliderState) return;
-    const existing = conn.db.attackAutomation.sourcePlanetId.find(sliderState.sourcePlanetId);
+    const existing = conn.db.attack_automation.sourcePlanetId.find(sliderState.sourcePlanetId);
     if (existing) {
       conn.reducers.clearAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId });
     } else {
@@ -834,7 +834,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   };
 
   const handleAutoUpgrade = (planetId: bigint) => {
-    const existing = conn.db.upgradeAutomation.planetId.find(planetId);
+    const existing = conn.db.upgrade_automation.planetId.find(planetId);
     if (existing) {
       conn.reducers.clearUpgradeAutomation({ planetId });
     } else {
@@ -869,7 +869,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onSend={handleSliderSend}
           onCancel={() => setSliderState(null)}
           onAutomate={handleAutoAttack}
-          isAutomated={!!conn.db.attackAutomation.sourcePlanetId.find(sliderState.sourcePlanetId)}
+          isAutomated={!!conn.db.attack_automation.sourcePlanetId.find(sliderState.sourcePlanetId)}
           outOfRange={sliderState.outOfRange}
           isPremium={isPremium}
         />
@@ -884,7 +884,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onUpgrade={handleUpgrade}
           onClose={() => setPlanetPopup(null)}
           onAutoUpgrade={handleAutoUpgrade}
-          isAutoUpgrade={!!conn.db.upgradeAutomation.planetId.find(planetPopup.planetId)}
+          isAutoUpgrade={!!conn.db.upgrade_automation.planetId.find(planetPopup.planetId)}
           isPremium={isPremium}
         />
       )}

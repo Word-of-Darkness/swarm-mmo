@@ -12,7 +12,7 @@ const MODULE_NAME = process.env.VITE_MODULE_NAME || "swarm-mmo";
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
 const STRIPE_PRICE_ID = process.env.STRIPE_PRICE_ID || "";
-const SERVICE_TOKEN = process.env.SERVICE_TOKEN || "";
+const SERVICE_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
