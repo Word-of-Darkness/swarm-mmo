@@ -32,13 +32,18 @@ const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 const ALLOWED_ORIGINS = new Set([
   `http://localhost:${PORT}`,
   `http://localhost:5173`,
-  process.env.PUBLIC_URL,
 ].filter(Boolean));
 
 function getSafeOrigin(req: express.Request): string {
   const origin = req.headers.origin;
   if (origin && ALLOWED_ORIGINS.has(origin)) return origin;
-  return process.env.PUBLIC_URL || `http://localhost:${PORT}`;
+  // Derive origin from Host header (works behind reverse proxies like Railway)
+  const host = req.headers.host;
+  if (host) {
+    const proto = req.headers["x-forwarded-proto"] || req.protocol || "https";
+    return `${proto}://${host}`;
+  }
+  return `http://localhost:${PORT}`;
 }
 
 function storeVerificationCode(token: string, email: string, code: string): Promise<void> {
@@ -130,6 +135,7 @@ function getIdentityFromToken(token: string): Promise<string> {
 }
 
 const app = express();
+app.set("trust proxy", 1); // Trust first proxy (Railway, etc.)
 
 // Stripe webhook needs raw body — must be registered BEFORE express.json()
 app.post("/api/stripe-webhook", express.raw({ type: "application/json" }), async (req, res) => {
