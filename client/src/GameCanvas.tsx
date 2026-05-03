@@ -421,7 +421,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 const tx = target.positionX * GRID_UNIT;
                 const ty = target.positionY * GRID_UNIT;
                 ctx.save();
-                ctx.globalAlpha = 0.4;
+                ctx.globalAlpha = 0.1;
                 ctx.strokeStyle = myColor;
                 ctx.lineWidth = 1.5;
                 ctx.setLineDash([6, 4]);
@@ -441,7 +441,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const upgradeAuto = conn.db.upgrade_automation.planetId.find(planet.planetId);
           if (upgradeAuto) {
             ctx.save();
-            ctx.globalAlpha = 0.5;
+            ctx.globalAlpha = 0.1;
             ctx.strokeStyle = myColor;
             ctx.lineWidth = 1.5;
             ctx.setLineDash([4, 3]);
