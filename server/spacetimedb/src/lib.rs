@@ -260,9 +260,49 @@ fn compute_production(probe_count: u32, level: u32, has_owner: bool, elapsed_ms:
     (count, consumed_ms)
 }
 
+/// Pure math: travel time in ms given distance in grid units.
+fn compute_travel_time_ms(dist_gu: f64) -> u64 {
+    (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64
+}
+
+/// Pure math: probes lost to attrition over a given distance.
+fn compute_attrition(dist_gu: f64) -> u32 {
+    dist_gu.floor() as u32
+}
+
+/// Pure math: probes surviving after attrition. Returns 0 if swarm is destroyed.
+fn compute_arriving_probes(probe_count: u32, dist_gu: f64) -> u32 {
+    let attrition = compute_attrition(dist_gu);
+    probe_count.saturating_sub(attrition)
+}
+
+/// Pure math: can a swarm of `probe_count` survive travel over `dist_gu`?
+fn can_swarm_survive(probe_count: u32, dist_gu: f64) -> bool {
+    probe_count as f64 > dist_gu.floor()
+}
+
+/// Pure combat resolution. Returns (resulting_probe_count, resulting_owner).
+/// If attacker_owner == defender_owner, probes are reinforcements.
+fn resolve_combat(
+    defender_probes: u32,
+    defender_owner: Option<Identity>,
+    arriving_probes: u32,
+    attacker_owner: Identity,
+) -> (u32, Option<Identity>) {
+    if defender_owner == Some(attacker_owner) {
+        // Friendly reinforcement
+        (defender_probes + arriving_probes, defender_owner)
+    } else if arriving_probes > defender_probes {
+        // Attacker wins
+        (arriving_probes - defender_probes, Some(attacker_owner))
+    } else {
+        // Defender holds
+        (defender_probes - arriving_probes, defender_owner)
+    }
+}
+
 /// Pure scheduling math — computes how many ms from `last_update_tick` until
-/// automation should fire. Returns None if threshold is already met or unreachable.
-#[cfg(test)]
+/// automation should fire. Returns None if no automation or threshold unreachable.
 fn compute_schedule_delay_ms(
     probe_count: u32,
     level: u32,
@@ -582,11 +622,10 @@ fn do_launch_swarm(
     let source_x = source.position_x;
     let source_y = source.position_y;
     let dist_gu = distance_grid_units(source_x, source_y, target_x, target_y);
-    let travel_time_ms = (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64;
-    if probe_count as f64 <= dist_gu.floor() {
+    if !can_swarm_survive(probe_count, dist_gu) {
         return Err("Swarm would be destroyed by attrition before arrival".to_string());
     }
-    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_time_ms);
+    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu));
     ctx.db.planet().planet_id().update(Planet {
         probe_count: current_probes - probe_count,
         last_update_tick: new_tick,
@@ -653,20 +692,15 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         swarm.source_x, swarm.source_y,
         target.position_x, target.position_y,
     );
-    let attrition = dist_gu.floor() as u32;
-    let arriving_probes = swarm.probe_count.saturating_sub(attrition);
+    let arriving_probes = compute_arriving_probes(swarm.probe_count, dist_gu);
     if arriving_probes == 0 {
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
         return;
     }
     let (current_probes, new_tick) = apply_production(&target, ctx.timestamp);
-    let (new_count, new_owner) = if target.owner_id == Some(swarm.owner_id) {
-        (current_probes + arriving_probes, target.owner_id)
-    } else if arriving_probes > current_probes {
-        (arriving_probes - current_probes, Some(swarm.owner_id))
-    } else {
-        (current_probes - arriving_probes, target.owner_id)
-    };
+    let (new_count, new_owner) = resolve_combat(
+        current_probes, target.owner_id, arriving_probes, swarm.owner_id,
+    );
     // Reset production timer when ownership changes or planet goes over capacity
     let ownership_changed = new_owner != target.owner_id;
     let over_capacity = new_count > capacity_for_level(target.level);
@@ -1022,33 +1056,17 @@ fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     }
 
     let now = ctx.timestamp;
-    // Planet state is fresh (materialized by try_run_planet_automation),
-    // so apply_production will return the stored values directly.
-    let (current_probes, new_tick) = apply_production(&planet, now);
+    let now_ms = now.to_duration_since_unix_epoch().unwrap_or_default().as_millis();
+    let tick_ms = planet.last_update_tick.to_duration_since_unix_epoch().unwrap_or_default().as_millis();
+    let elapsed_since_tick_ms = now_ms.saturating_sub(tick_ms) as u64;
 
-    // Determine the probe threshold to trigger.
-    // Production caps at capacity, so any threshold above capacity is unreachable
-    // via production alone (only via incoming swarms, which trigger reactively).
-    let cap = capacity_for_level(planet.level);
-    let threshold = {
-        let mut t = u32::MAX;
-        if has_upgrade && planet.level < MAX_LEVEL {
-            let uc = upgrade_cost(planet.level);
-            if uc <= cap {
-                t = t.min(uc);
-            }
-            // If uc > cap, upgrade can only fire reactively via incoming swarms
-        }
-        if has_attack {
-            t = t.min(cap);
-        }
-        if t == u32::MAX {
-            return; // nothing achievable via production — rely on reactive triggers
-        }
-        t
+    let Some(delay_ms) = compute_schedule_delay_ms(
+        planet.probe_count, planet.level, true, elapsed_since_tick_ms, has_attack, has_upgrade,
+    ) else {
+        return; // nothing achievable via production — rely on reactive triggers
     };
 
-    if current_probes >= threshold {
+    if delay_ms <= elapsed_since_tick_ms {
         // Already at threshold — fire on next tick (short delay to avoid infinite loop)
         ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
             scheduled_id: 0,
@@ -1056,15 +1074,11 @@ fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
             planet_id,
         });
     } else {
-        // Calculate time until threshold is reached.
-        // Production base is new_tick (= planet.last_update_tick after materialization).
-        // The scheduler fires at exactly the moment when probes reach the threshold.
-        // If it fires slightly early, try_run_planet_automation will harmlessly reschedule.
-        let probes_needed = threshold - current_probes;
-        let ms_until_ready = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
+        // Schedule at exactly the moment probes reach threshold.
+        // delay_ms is relative to last_update_tick.
         ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
             scheduled_id: 0,
-            scheduled_at: ScheduleAt::Time(new_tick + std::time::Duration::from_millis(ms_until_ready)),
+            scheduled_at: ScheduleAt::Time(planet.last_update_tick + std::time::Duration::from_millis(delay_ms)),
             planet_id,
         });
     }
@@ -1527,5 +1541,115 @@ mod tests {
         assert_eq!(probes, 10); // 10 ticks completed (cap reached)
         assert_eq!(consumed, 600_000);
         // Attack fires immediately — 15s late but still fires. ✓
+    }
+
+    // ─── compute_travel_time_ms tests ─────────────────────────────────────
+
+    #[test]
+    fn travel_time_one_grid_unit() {
+        let tt = compute_travel_time_ms(1.0);
+        assert_eq!(tt, PROBE_PRODUCTION_INTERVAL_MS);
+    }
+
+    #[test]
+    fn travel_time_diagonal() {
+        // sqrt(2) ≈ 1.414
+        let dist = distance_grid_units(0, 0, 1, 1);
+        let tt = compute_travel_time_ms(dist);
+        assert_eq!(tt, (dist * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64);
+    }
+
+    // ─── compute_attrition / compute_arriving_probes tests ────────────────
+
+    #[test]
+    fn attrition_exact_distance() {
+        assert_eq!(compute_attrition(3.0), 3);
+        assert_eq!(compute_attrition(3.9), 3);
+        assert_eq!(compute_attrition(0.5), 0);
+    }
+
+    #[test]
+    fn arriving_probes_basic() {
+        // 10 probes, 3 gu → lose 3, arrive 7
+        assert_eq!(compute_arriving_probes(10, 3.0), 7);
+    }
+
+    #[test]
+    fn arriving_probes_destroyed() {
+        // 3 probes, 5.5 gu → lose 5, arrive 0 (saturating)
+        assert_eq!(compute_arriving_probes(3, 5.5), 0);
+    }
+
+    #[test]
+    fn arriving_probes_exact_threshold() {
+        // 3 probes, 3.0 gu → lose 3, arrive 0
+        assert_eq!(compute_arriving_probes(3, 3.0), 0);
+    }
+
+    // ─── can_swarm_survive tests ──────────────────────────────────────────
+
+    #[test]
+    fn swarm_survives_more_probes_than_distance() {
+        assert!(can_swarm_survive(5, 3.0));  // 5 > floor(3.0)=3
+        assert!(can_swarm_survive(4, 3.9));  // 4 > floor(3.9)=3
+    }
+
+    #[test]
+    fn swarm_destroyed_at_or_below_distance() {
+        assert!(!can_swarm_survive(3, 3.0)); // 3 == floor(3.0)=3, not >
+        assert!(!can_swarm_survive(2, 3.5)); // 2 < floor(3.5)=3
+    }
+
+    // ─── resolve_combat tests ─────────────────────────────────────────────
+
+    #[test]
+    fn combat_friendly_reinforcement() {
+        let owner = Identity::from_byte_array([1; 32]);
+        let (count, result_owner) = resolve_combat(5, Some(owner), 3, owner);
+        assert_eq!(count, 8);
+        assert_eq!(result_owner, Some(owner));
+    }
+
+    #[test]
+    fn combat_attacker_wins() {
+        let defender = Identity::from_byte_array([1; 32]);
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, result_owner) = resolve_combat(5, Some(defender), 8, attacker);
+        assert_eq!(count, 3); // 8 - 5
+        assert_eq!(result_owner, Some(attacker));
+    }
+
+    #[test]
+    fn combat_defender_holds() {
+        let defender = Identity::from_byte_array([1; 32]);
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, result_owner) = resolve_combat(10, Some(defender), 4, attacker);
+        assert_eq!(count, 6); // 10 - 4
+        assert_eq!(result_owner, Some(defender));
+    }
+
+    #[test]
+    fn combat_equal_forces_defender_holds() {
+        let defender = Identity::from_byte_array([1; 32]);
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, result_owner) = resolve_combat(5, Some(defender), 5, attacker);
+        assert_eq!(count, 0);
+        assert_eq!(result_owner, Some(defender));
+    }
+
+    #[test]
+    fn combat_attack_unowned_planet() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, result_owner) = resolve_combat(3, None, 7, attacker);
+        assert_eq!(count, 4); // 7 - 3
+        assert_eq!(result_owner, Some(attacker));
+    }
+
+    #[test]
+    fn combat_attack_unowned_loses() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, result_owner) = resolve_combat(10, None, 4, attacker);
+        assert_eq!(count, 6);
+        assert_eq!(result_owner, None);
     }
 }
