@@ -523,7 +523,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Show attrition preview
         if (attrition > 0) {
-          ctx.fillStyle = wouldFail ? "#ff6666" : "#ff6666";
+          ctx.fillStyle = wouldFail ? "#ff6666" : "#ffaa44";
           ctx.font = `12px ${FONT_FAMILY}`;
           ctx.textAlign = "center";
           const label = `-${attrition}`;

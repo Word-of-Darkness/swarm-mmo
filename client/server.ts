@@ -44,7 +44,8 @@ function storeVerificationCode(token: string, email: string, code: string): Prom
       reject(new Error("SpacetimeDB connection timeout"));
     }, 10000);
 
-    DbConnection.builder()
+    let connection: DbConnection | null = null;
+    connection = DbConnection.builder()
       .withUri(SPACETIMEDB_INTERNAL_URL)
       .withDatabaseName(MODULE_NAME)
       .withToken(token)
@@ -52,6 +53,7 @@ function storeVerificationCode(token: string, email: string, code: string): Prom
         _conn.reducers.requestMagicLink({ email, code });
         setTimeout(() => {
           clearTimeout(timeout);
+          _conn.disconnect();
           resolve();
         }, 500);
       })

@@ -4,19 +4,10 @@ import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import RoundButton from "./RoundButton";
 import SidePanel from "./SidePanel";
+import VerificationForm from "./VerificationForm";
 
 type Screen = "landing" | "login" | "game";
 type ActivePopup = "help" | "leaderboard" | "user" | null;
-
-async function sendVerificationEmail(email: string, token: string): Promise<void> {
-  const res = await fetch("/api/send-verification-email", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, token }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Failed to send email");
-}
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("landing");
@@ -159,69 +150,6 @@ function LandingScreen({ onPlay, onLogin }: { onPlay: () => void; onLogin: () =>
 }
 
 function LoginScreen({ conn, onDone }: { conn: DbConnection; onDone: () => void }) {
-  const [step, setStep] = useState<"email" | "code">("email");
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [error, setError] = useState("");
-  const [sending, setSending] = useState(false);
-
-  const handleRequestLink = async () => {
-    if (!email.includes("@")) {
-      setError("Enter a valid email");
-      return;
-    }
-    setSending(true);
-    setError("");
-    try {
-      await sendVerificationEmail(email, localStorage.getItem("spacetimedb_token") || "");
-      setStep("code");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to send email");
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const handleVerify = () => {
-    if (code.length !== 6) {
-      setError("Enter the 6-digit code");
-      return;
-    }
-    setSending(true);
-    setError("");
-    conn.reducers.verifyMagicLink({ code });
-    setTimeout(() => {
-      setSending(false);
-      onDone();
-    }, 500);
-  };
-
-  const inputStyle: React.CSSProperties = {
-    fontSize: "1.2rem",
-    fontFamily: "'Helvetica Neue', sans-serif",
-    padding: "12px 16px",
-    background: "transparent",
-    color: "#fff",
-    border: "1px solid #334",
-    borderRadius: 6,
-    outline: "none",
-    width: "min(260px, 80vw)",
-    textAlign: "center",
-  };
-
-  const btnStyle: React.CSSProperties = {
-    fontSize: "1rem",
-    fontFamily: "'Helvetica Neue', sans-serif",
-    fontWeight: "bold",
-    padding: "10px 32px",
-    background: "transparent",
-    color: "#00e5ff",
-    border: "1px solid #00e5ff",
-    borderRadius: 6,
-    cursor: "pointer",
-    letterSpacing: "0.1em",
-  };
-
   return (
     <div
       style={{
@@ -236,45 +164,13 @@ function LoginScreen({ conn, onDone }: { conn: DbConnection; onDone: () => void 
         gap: 16,
       }}
     >
-      {step === "email" ? (
-        <>
-          <div style={{ color: "#99a", fontSize: "0.9rem", marginBottom: 8 }}>
-            Enter your email to log in
-          </div>
-          <input
-            type="email"
-            placeholder="email@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleRequestLink()}
-            style={inputStyle}
-            autoFocus
-          />
-          <button onClick={handleRequestLink} disabled={sending} style={btnStyle}>
-            {sending ? "Sending…" : "Send Code"}
-          </button>
-        </>
-      ) : (
-        <>
-          <div style={{ color: "#99a", fontSize: "0.9rem", marginBottom: 8 }}>
-            Check your email for a 6-digit code
-          </div>
-          <input
-            type="text"
-            placeholder="000000"
-            maxLength={6}
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-            onKeyDown={(e) => e.key === "Enter" && handleVerify()}
-            style={inputStyle}
-            autoFocus
-          />
-          <button onClick={handleVerify} disabled={sending} style={btnStyle}>
-            {sending ? "Verifying…" : "Verify"}
-          </button>
-        </>
-      )}
-      {error && <div style={{ color: "#ff4444", fontSize: "0.85rem" }}>{error}</div>}
+      <VerificationForm
+        variant="page"
+        onVerify={(code) => {
+          conn.reducers.verifyMagicLink({ code });
+          setTimeout(() => onDone(), 500);
+        }}
+      />
       <a
         href="#"
         onClick={(e) => {
@@ -314,9 +210,7 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
 }
 
 function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void }) {
-  const [step, setStep] = useState<"idle" | "email" | "code">("idle");
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"idle" | "verify">("idle");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -328,6 +222,11 @@ function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; my
     conn.db.player.onInsert(onPlayerChange);
     conn.db.player.onUpdate(onPlayerChange);
     conn.db.player.onDelete(onPlayerChange);
+    return () => {
+      conn.db.player.removeOnInsert(onPlayerChange);
+      conn.db.player.removeOnUpdate(onPlayerChange);
+      conn.db.player.removeOnDelete(onPlayerChange);
+    };
   }, [conn]);
 
   const player = [...conn.db.player.iter()].find(
@@ -338,46 +237,11 @@ function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; my
   const displayName = username;
 
   useEffect(() => {
-    if (playerEmail && (step === "code" || step === "email")) {
+    if (playerEmail && step === "verify") {
       setStep("idle");
       setError("");
     }
   }, [playerEmail, step]);
-
-  const handleRequestLink = async () => {
-    if (!email.includes("@")) {
-      setError("Enter a valid email");
-      return;
-    }
-    setSending(true);
-    setError("");
-    try {
-      await sendVerificationEmail(email, localStorage.getItem("spacetimedb_token") || "");
-      setStep("code");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to send email");
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const handleVerify = () => {
-    if (code.length !== 6) {
-      setError("Enter the 6-digit code");
-      return;
-    }
-    setSending(true);
-    setError("");
-    conn.reducers.verifyMagicLink({ code });
-    setTimeout(() => {
-      setSending(false);
-      if (playerEmail) {
-        setStep("idle");
-        setCode("");
-        setEmail("");
-      }
-    }, 500);
-  };
 
   const handleSaveName = () => {
     const trimmed = nameInput.trim();
@@ -520,108 +384,37 @@ function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; my
             </button>
           )}
           <button
-            onClick={() => setStep("email")}
+            onClick={() => setStep("verify")}
             style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
           >
-            Change Email
-          </button>
-        </>
-      )}
-
-      {playerEmail && step === "email" && (
-        <>
-          <input
-            type="email"
-            placeholder="new-email@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleRequestLink()}
-            style={inputStyle}
-            autoFocus
-          />
-          <button onClick={handleRequestLink} disabled={sending} style={btnStyle}>
-            {sending ? "Sending…" : "Send Code"}
-          </button>
-          <button
-            onClick={() => { setStep("idle"); setError(""); }}
-            style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
-          >
-            Cancel
-          </button>
-        </>
-      )}
-
-      {playerEmail && step === "code" && (
-        <>
-          <div style={{ color: "#667", fontSize: "0.75rem" }}>Check your email for a 6-digit code</div>
-          <input
-            type="text"
-            placeholder="000000"
-            maxLength={6}
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-            onKeyDown={(e) => e.key === "Enter" && handleVerify()}
-            style={inputStyle}
-            autoFocus
-          />
-          <button onClick={handleVerify} disabled={sending} style={btnStyle}>
-            {sending ? "Verifying…" : "Verify"}
-          </button>
-          <button
-            onClick={() => { setStep("idle"); setError(""); }}
-            style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
-          >
-            Cancel
+            {playerEmail ? "Change Email" : "Link Email"}
           </button>
         </>
       )}
 
       {!playerEmail && step === "idle" && (
         <button
-          onClick={() => setStep("email")}
+          onClick={() => setStep("verify")}
           style={btnStyle}
         >
           Link Email
         </button>
       )}
 
-      {!playerEmail && step === "email" && (
-        <>
-          <input
-            type="email"
-            placeholder="email@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleRequestLink()}
-            style={inputStyle}
-            autoFocus
-          />
-          <button onClick={handleRequestLink} disabled={sending} style={btnStyle}>
-            {sending ? "Sending…" : "Send Code"}
-          </button>
-        </>
+      {step === "verify" && (
+        <VerificationForm
+          variant="panel"
+          emailPlaceholder={playerEmail ? "new-email@example.com" : "email@example.com"}
+          onVerify={(code) => {
+            conn.reducers.verifyMagicLink({ code });
+          }}
+          onCancel={playerEmail ? () => { setStep("idle"); setError(""); } : undefined}
+          error={error}
+          onErrorClear={() => setError("")}
+        />
       )}
 
-      {!playerEmail && step === "code" && (
-        <>
-          <div style={{ color: "#667", fontSize: "0.75rem" }}>Check your email for a 6-digit code</div>
-          <input
-            type="text"
-            placeholder="000000"
-            maxLength={6}
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-            onKeyDown={(e) => e.key === "Enter" && handleVerify()}
-            style={inputStyle}
-            autoFocus
-          />
-          <button onClick={handleVerify} disabled={sending} style={btnStyle}>
-            {sending ? "Verifying…" : "Verify"}
-          </button>
-        </>
-      )}
-
-      {error && <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>{error}</div>}
+      {step === "idle" && error && <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>{error}</div>}
 
       <button
         onClick={() => {
@@ -786,6 +579,14 @@ function LeaderboardPanel({
     conn.db.player.onInsert(onChange);
     conn.db.player.onUpdate(onChange);
     conn.db.player.onDelete(onChange);
+    return () => {
+      conn.db.leaderboard.removeOnInsert(onChange);
+      conn.db.leaderboard.removeOnUpdate(onChange);
+      conn.db.leaderboard.removeOnDelete(onChange);
+      conn.db.player.removeOnInsert(onChange);
+      conn.db.player.removeOnUpdate(onChange);
+      conn.db.player.removeOnDelete(onChange);
+    };
   }, [conn]);
 
   const leaderboardMap = new Map<string, number>();
