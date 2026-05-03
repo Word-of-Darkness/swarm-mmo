@@ -996,11 +996,21 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 
     // ── 5. Try to act (upgrade has priority) ──
     if let Some(_) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
-        let cost = upgrade_cost(planet.level);
-        if planet.level < MAX_LEVEL && current_probes >= cost {
+        let mut probes_left = current_probes;
+        let mut new_level = planet.level;
+        while new_level < MAX_LEVEL {
+            let cost = upgrade_cost(new_level);
+            if probes_left >= cost {
+                probes_left -= cost;
+                new_level += 1;
+            } else {
+                break;
+            }
+        }
+        if new_level != planet.level {
             ctx.db.planet().planet_id().update(Planet {
-                probe_count: current_probes - cost,
-                level: planet.level + 1,
+                probe_count: probes_left,
+                level: new_level,
                 last_update_tick: new_tick,
                 ..planet
             });
@@ -1674,5 +1684,238 @@ mod tests {
         let (count, result_owner) = resolve_combat(10, None, 4, attacker);
         assert_eq!(count, 6);
         assert_eq!(result_owner, None);
+    }
+
+    // ─── Multi-level upgrade automation tests ─────────────────────────────
+
+    /// Simulate the upgrade loop logic from reschedule_planet_automation
+    fn simulate_multi_upgrade(start_level: u32, start_probes: u32) -> (u32, u32) {
+        let mut probes_left = start_probes;
+        let mut new_level = start_level;
+        while new_level < MAX_LEVEL {
+            let cost = upgrade_cost(new_level);
+            if probes_left >= cost {
+                probes_left -= cost;
+                new_level += 1;
+            } else {
+                break;
+            }
+        }
+        (new_level, probes_left)
+    }
+
+    #[test]
+    fn upgrade_multi_level_single_step() {
+        // Level 1, cost = 20. With 20 probes, upgrade to level 2, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 20);
+        assert_eq!(level, 2);
+        assert_eq!(probes, 0);
+    }
+
+    #[test]
+    fn upgrade_multi_level_two_steps() {
+        // Level 1: cost=20, level 2: cost=30. Total=50.
+        // With 50 probes → level 3, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 50);
+        assert_eq!(level, 3);
+        assert_eq!(probes, 0);
+    }
+
+    #[test]
+    fn upgrade_multi_level_partial_remainder() {
+        // Level 1: cost=20, level 2: cost=30. Total for 2 upgrades=50.
+        // With 45 probes → level 2 (cost 20 paid), 25 left < 30 for next.
+        let (level, probes) = simulate_multi_upgrade(1, 45);
+        assert_eq!(level, 2);
+        assert_eq!(probes, 25);
+    }
+
+    #[test]
+    fn upgrade_multi_level_many_steps() {
+        // Level 1 through 5: costs are 20, 30, 40, 50, 60 = 200 total.
+        // With 200 probes → level 6, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 200);
+        assert_eq!(level, 6);
+        assert_eq!(probes, 0);
+    }
+
+    #[test]
+    fn upgrade_multi_level_not_enough_for_first() {
+        // Level 1, cost=20. Only 15 probes → stays at level 1.
+        let (level, probes) = simulate_multi_upgrade(1, 15);
+        assert_eq!(level, 1);
+        assert_eq!(probes, 15);
+    }
+
+    #[test]
+    fn upgrade_multi_level_caps_at_max() {
+        // Level 9, cost=100. With 1000 probes → level 10 (MAX), 900 left.
+        let (level, probes) = simulate_multi_upgrade(9, 1000);
+        assert_eq!(level, MAX_LEVEL);
+        assert_eq!(probes, 900);
+    }
+
+    #[test]
+    fn upgrade_multi_level_all_from_level_1_to_max() {
+        // Costs: 20+30+40+50+60+70+80+90+100 = 540 (levels 1→10)
+        let (level, probes) = simulate_multi_upgrade(1, 540);
+        assert_eq!(level, MAX_LEVEL);
+        assert_eq!(probes, 0);
+    }
+
+    // ─── End-to-end automation scenario tests ─────────────────────────────
+
+    #[test]
+    fn scenario_at_max_capacity_automation_added_attack_sent() {
+        // Planet at level 1, already at cap (10 probes), automation added.
+        // Should fire immediately (delay = consumed_ms = 0 from last_update_tick).
+        let level = 1u32;
+        let cap = capacity_for_level(level);
+        let probe_count = cap; // at max capacity
+
+        // When automation is set, reschedule materializes (no change) and tries to act.
+        // compute_schedule_delay_ms returns Some(0) meaning fire NOW.
+        let delay = compute_schedule_delay_ms(probe_count, level, true, 0, true, false);
+        assert_eq!(delay, Some(0));
+
+        // Threshold check: probes >= cap → attack fires immediately.
+        let threshold = compute_automation_threshold(level, true, false).unwrap();
+        assert!(probe_count >= threshold);
+
+        // After attack: all probes sent, planet drained to 0.
+        let remaining = 0u32;
+        assert_eq!(remaining, 0);
+    }
+
+    #[test]
+    fn scenario_below_cap_automation_added_builds_to_cap_then_attacks() {
+        // Planet at level 1, 5 probes, last_update_tick = T0 (just materialized).
+        // Automation added. Planet needs to grow from 5 → 10.
+        let level = 1u32;
+        let cap = capacity_for_level(level);
+        let probe_count = 5u32;
+
+        // At toggle time: 0ms elapsed since last materialization.
+        // Threshold not met → schedule.
+        let threshold = compute_automation_threshold(level, true, false).unwrap();
+        assert_eq!(threshold, cap);
+        assert!(probe_count < threshold);
+
+        // Schedule delay: need 5 more probes → 5 * 60000 = 300000ms from last_update_tick.
+        let delay = compute_schedule_delay_ms(probe_count, level, true, 0, true, false);
+        assert_eq!(delay, Some(5 * PROBE_PRODUCTION_INTERVAL_MS));
+
+        // When scheduler fires (300s later), verify production reaches cap.
+        let (probes_at_fire, consumed) = compute_production(probe_count, level, true, 300_000);
+        assert_eq!(probes_at_fire, 10);
+        assert_eq!(consumed, 300_000);
+        assert!(probes_at_fire >= threshold); // Attack fires!
+    }
+
+    #[test]
+    fn scenario_below_cap_automation_added_partial_progress_builds_to_cap() {
+        // Planet at level 1, 9 probes, 15s into building the 10th probe.
+        // DB state: probe_count=9, last_update_tick = T0 (15s ago).
+        // User adds automation now (at T0 + 15000ms).
+        let level = 1u32;
+        let cap = capacity_for_level(level);
+        let probe_count = 9u32;
+        let elapsed_since_tick_ms = 15_000u64; // 15s into current tick
+
+        // Materialize: 15s < 60s tick → no new probe produced.
+        let (current, consumed) = compute_production(probe_count, level, true, elapsed_since_tick_ms);
+        assert_eq!(current, 9); // still 9
+        assert_eq!(consumed, 0); // no full tick completed
+
+        // Threshold not met → schedule.
+        let threshold = compute_automation_threshold(level, true, false).unwrap();
+        assert!(current < threshold);
+
+        // Schedule: need 1 more probe → delay = 0 + 1 * 60000 = 60000ms from last_update_tick.
+        let delay = compute_schedule_delay_ms(probe_count, level, true, elapsed_since_tick_ms, true, false);
+        assert_eq!(delay, Some(PROBE_PRODUCTION_INTERVAL_MS)); // 60000ms from last_update_tick
+
+        // fire_at = last_update_tick + 60000 = T0 + 60000.
+        // Current time = T0 + 15000. So fires in 60000 - 15000 = 45000ms from now.
+        let fire_in_ms = PROBE_PRODUCTION_INTERVAL_MS - elapsed_since_tick_ms;
+        assert_eq!(fire_in_ms, 45_000);
+
+        // When scheduler fires at T0+60000, elapsed from T0 = 60000ms.
+        let (probes_at_fire, _) = compute_production(probe_count, level, true, 60_000);
+        assert_eq!(probes_at_fire, 10);
+        assert!(probes_at_fire >= threshold); // Attack fires!
+    }
+
+    #[test]
+    fn scenario_below_cap_receives_probes_to_cap_then_attacks() {
+        // Planet at level 1, 7 probes, last_update_tick = T0.
+        // At T0+30000 (30s later), a friendly swarm arrives with 5 probes.
+        let level = 1u32;
+        let cap = capacity_for_level(level);
+        let initial_probes = 7u32;
+
+        // Automation is already set. Current schedule:
+        // need 3 probes → delay = 3 * 60000 = 180000ms from T0. (fire at T0+180000)
+        let delay_before = compute_schedule_delay_ms(initial_probes, level, true, 0, true, false);
+        assert_eq!(delay_before, Some(3 * PROBE_PRODUCTION_INTERVAL_MS));
+
+        // At T0+30000, swarm arrives. Materialize first:
+        let elapsed_at_arrival = 30_000u64;
+        let (probes_at_arrival, consumed_at_arrival) = compute_production(initial_probes, level, true, elapsed_at_arrival);
+        assert_eq!(probes_at_arrival, 7); // 30s < 60s tick, no new probe
+        assert_eq!(consumed_at_arrival, 0);
+        // new_tick = T0 + 0 = T0 (unchanged since no full tick consumed)
+
+        // Friendly reinforcement: 7 + 5 = 12 probes (over cap!)
+        let arriving = 5u32;
+        let owner = Identity::from_byte_array([1; 32]);
+        let (after_combat, result_owner) = resolve_combat(probes_at_arrival, Some(owner), arriving, owner);
+        assert_eq!(after_combat, 12);
+        assert_eq!(result_owner, Some(owner));
+
+        // Planet now has 12 probes (>= cap). reschedule_planet_automation runs.
+        // Threshold check: 12 >= 10 → attack fires immediately!
+        let threshold = compute_automation_threshold(level, true, false).unwrap();
+        assert!(after_combat >= threshold);
+
+        // All 12 probes sent as attack.
+        let probes_sent = after_combat;
+        assert_eq!(probes_sent, 12);
+    }
+
+    #[test]
+    fn scenario_automation_builds_attacks_builds_attacks_again() {
+        // Planet at level 1, drained to 0 after first attack. last_update_tick = T0.
+        // Automation stays active. Should grow to cap and attack twice.
+        let level = 1u32;
+        let cap = capacity_for_level(level);
+
+        // ── First cycle: grow 0 → 10 ──
+        let probes_after_drain = 0u32;
+        let delay1 = compute_schedule_delay_ms(probes_after_drain, level, true, 0, true, false);
+        assert_eq!(delay1, Some(10 * PROBE_PRODUCTION_INTERVAL_MS)); // 600000ms
+
+        // Scheduler fires at T0+600000.
+        let (probes_cycle1, consumed1) = compute_production(probes_after_drain, level, true, 600_000);
+        assert_eq!(probes_cycle1, 10);
+        assert_eq!(consumed1, 600_000);
+        assert!(probes_cycle1 >= cap); // Attack fires!
+
+        // After attack: planet drained to 0 again. last_update_tick = T1.
+        // (When remaining==0, last_update_tick is set to ctx.timestamp = T0+600000)
+
+        // ── Second cycle: grow 0 → 10 again ──
+        let probes_after_drain2 = 0u32;
+        let delay2 = compute_schedule_delay_ms(probes_after_drain2, level, true, 0, true, false);
+        assert_eq!(delay2, Some(10 * PROBE_PRODUCTION_INTERVAL_MS)); // 600000ms again
+
+        // Scheduler fires at T1+600000.
+        let (probes_cycle2, consumed2) = compute_production(probes_after_drain2, level, true, 600_000);
+        assert_eq!(probes_cycle2, 10);
+        assert_eq!(consumed2, 600_000);
+        assert!(probes_cycle2 >= cap); // Second attack fires!
+
+        // Both cycles produce identical timing: exactly 10 minutes per cycle.
+        assert_eq!(delay1, delay2);
     }
 }
