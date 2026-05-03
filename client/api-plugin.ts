@@ -12,7 +12,7 @@ const MODULE_NAME = process.env.VITE_MODULE_NAME || "swarm-mmo";
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
 const STRIPE_PRICE_ID = process.env.STRIPE_PRICE_ID || "";
-const SERVICE_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
+const SPACETIMEDB_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
@@ -53,11 +53,11 @@ export default function apiPlugin(): Plugin {
   let serviceConn: DbConnection | null = null;
 
   function connectServiceAccount(): void {
-    if (!SERVICE_TOKEN) return;
+    if (!SPACETIMEDB_TOKEN) return;
     DbConnection.builder()
       .withUri(SPACETIMEDB_URL)
       .withDatabaseName(MODULE_NAME)
-      .withToken(SERVICE_TOKEN)
+      .withToken(SPACETIMEDB_TOKEN)
       .onConnect((conn) => {
         serviceConn = conn;
         conn.reducers.registerService({});
