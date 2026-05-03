@@ -529,6 +529,8 @@ pub fn launch_swarm(
         scheduled_at: ScheduleAt::Time(arrival_time),
         swarm_id: swarm.swarm_id,
     });
+    // Probes left this planet — reschedule automation to the correct later time
+    reschedule_planet_automation(ctx, source_planet_id);
     Ok(())
 }
 
@@ -603,9 +605,17 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         }
     }
 
-    // Trigger automation check on target planet (probes were added/ownership changed)
+    // Probes arrived — delete stale schedule so try_run_planet_automation can reschedule correctly
     if let Some(new_id) = new_owner {
         if new_id == swarm.owner_id || ownership_changed {
+            // Clear existing schedule first so it doesn't hit the idempotency guard
+            let existing: Vec<u64> = ctx.db.planet_automation_schedule().planet_id()
+                .filter(swarm.target_planet_id)
+                .map(|s| s.scheduled_id)
+                .collect();
+            for id in existing {
+                ctx.db.planet_automation_schedule().scheduled_id().delete(id);
+            }
             try_run_planet_automation(ctx, swarm.target_planet_id);
         }
     }
@@ -650,6 +660,8 @@ pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String
         last_update_tick: new_tick,
         ..planet
     });
+    // Level and probe count changed — reschedule automation
+    reschedule_planet_automation(ctx, planet_id);
     Ok(())
 }
 
@@ -897,6 +909,20 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     }
 
     // Conditions not met yet — schedule for when they will be
+    schedule_planet_automation(ctx, planet_id);
+}
+
+/// Delete any existing automation schedule for a planet and recompute.
+/// Use this when probe counts change externally (swarm arrival, manual launch, upgrade).
+fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
+    // Delete all existing schedules for this planet so schedule_planet_automation can insert a fresh one
+    let existing: Vec<u64> = ctx.db.planet_automation_schedule().planet_id()
+        .filter(planet_id)
+        .map(|s| s.scheduled_id)
+        .collect();
+    for id in existing {
+        ctx.db.planet_automation_schedule().scheduled_id().delete(id);
+    }
     schedule_planet_automation(ctx, planet_id);
 }
 
