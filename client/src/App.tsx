@@ -66,7 +66,7 @@ export default function App() {
         setActivePopup={setActivePopup}
       />
       <HelpPanel open={activePopup === "help"} onClose={() => setActivePopup(null)} />
-      <LeaderboardPanel conn={conn} myIdentity={myIdentity} open={activePopup === "leaderboard"} onClose={() => setActivePopup(null)} />
+      <LeaderboardPanel conn={conn} myIdentity={myIdentity} open={activePopup === "leaderboard"} onClose={() => setActivePopup(null)} onFocusIdentity={(id) => gameRef.current?.focusIdentity(id)} />
       <UserPanel conn={conn} myIdentity={myIdentity} open={activePopup === "user"} onClose={() => setActivePopup(null)} />
     </div>
   );
@@ -562,11 +562,13 @@ function LeaderboardPanel({
   myIdentity,
   open,
   onClose,
+  onFocusIdentity,
 }: {
   conn: DbConnection;
   myIdentity: string;
   open: boolean;
   onClose: () => void;
+  onFocusIdentity: (identity: string) => void;
 }) {
   const [page, setPage] = useState(0);
   const [, forceUpdate] = useState(0);
@@ -620,12 +622,14 @@ function LeaderboardPanel({
                   {rank}
                 </span>
                 <span
+                  onClick={() => onFocusIdentity(p.identity)}
                   style={{
                     color: isMe ? "#00e5ff" : "#fff",
                     fontWeight: isMe ? 600 : 400,
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
+                    cursor: "pointer",
                   }}
                 >
                   {p.username}

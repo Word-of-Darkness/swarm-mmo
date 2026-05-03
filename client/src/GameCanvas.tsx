@@ -55,6 +55,7 @@ interface DragState {
 
 export interface GameCanvasHandle {
   focusPlayer: () => void;
+  focusIdentity: (identity: string) => void;
 }
 
 interface Props {
@@ -172,9 +173,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Expose focusPlayer to parent via ref
   useImperativeHandle(ref, () => ({
     focusPlayer() {
+      this.focusIdentity(myIdentity);
+    },
+    focusIdentity(identity: string) {
       // Find a planet owned by this player to center on
       for (const planet of conn.db.planet.iter()) {
-        if (planet.ownerId?.toHexString() === myIdentity) {
+        if (planet.ownerId?.toHexString() === identity) {
           cameraRef.current.x = planet.positionX * GRID_UNIT;
           cameraRef.current.y = planet.positionY * GRID_UNIT;
           cameraRef.current.zoom = 1;
@@ -183,7 +187,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
       // Fallback to home position
       for (const player of conn.db.player.iter()) {
-        if (player.identity.toHexString() === myIdentity) {
+        if (player.identity.toHexString() === identity) {
           cameraRef.current.x = player.homeX * GRID_UNIT;
           cameraRef.current.y = player.homeY * GRID_UNIT;
           cameraRef.current.zoom = 1;
