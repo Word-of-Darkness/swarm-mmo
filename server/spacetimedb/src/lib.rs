@@ -32,6 +32,7 @@ pub struct Player {
     pub eliminated: bool,
     pub verified: bool,
     pub premium: bool,
+    pub planet_count: u32,
 }
 
 #[table(accessor = player_email, private)]
@@ -130,8 +131,6 @@ pub struct UpgradeAutomation {
     pub owner_id: Identity,
 }
 
-const AUTOMATION_TICK_INTERVAL_MS: u64 = 10_000; // run automations every 10 seconds
-
 #[table(accessor = service_config, private)]
 pub struct ServiceConfig {
     #[primary_key]
@@ -139,12 +138,13 @@ pub struct ServiceConfig {
     pub service_identity: Identity,
 }
 
-#[table(accessor = automation_schedule, scheduled(run_automations))]
-pub struct AutomationSchedule {
+#[table(accessor = planet_automation_schedule, scheduled(process_planet_automation))]
+pub struct PlanetAutomationSchedule {
     #[primary_key]
     #[auto_inc]
     pub scheduled_id: u64,
     pub scheduled_at: ScheduleAt,
+    pub planet_id: u64,
 }
 
 fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
@@ -414,11 +414,6 @@ pub fn init(ctx: &ReducerContext) {
         scheduled_id: 0,
         scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(LEADERBOARD_UPDATE_INTERVAL_MS)),
     });
-    // Schedule the first automation tick
-    ctx.db.automation_schedule().insert(AutomationSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(AUTOMATION_TICK_INTERVAL_MS)),
-    });
 }
 
 #[reducer]
@@ -480,13 +475,6 @@ pub fn client_connected(ctx: &ReducerContext) {
             scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(LEADERBOARD_UPDATE_INTERVAL_MS)),
         });
     }
-    // Ensure the automation schedule exists
-    if ctx.db.automation_schedule().iter().next().is_none() {
-        ctx.db.automation_schedule().insert(AutomationSchedule {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(AUTOMATION_TICK_INTERVAL_MS)),
-        });
-    }
 
     let sender = ctx.sender();
     let needs_spawn = match ctx.db.player().identity().find(sender) {
@@ -545,6 +533,7 @@ pub fn client_connected(ctx: &ReducerContext) {
             eliminated: false,
             verified: false,
             premium: false,
+            planet_count: 1, // starts with home planet
         });
         spawn_region(ctx, &home_pos, Some(sender));
         // Insert initial leaderboard entry (home planet starts with 10 probes)
@@ -648,33 +637,50 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         ..target
     });
     ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
-    if let Some(prev) = prev_owner {
-        if Some(prev) != new_owner {
+
+    // Update planet_count for ownership changes
+    if ownership_changed {
+        if let Some(prev) = prev_owner {
+            if let Some(prev_player) = ctx.db.player().identity().find(prev) {
+                ctx.db.player().identity().update(Player {
+                    planet_count: prev_player.planet_count.saturating_sub(1),
+                    ..prev_player
+                });
+            }
             check_elimination(ctx, prev);
+        }
+        if let Some(new_id) = new_owner {
+            if let Some(new_player) = ctx.db.player().identity().find(new_id) {
+                ctx.db.player().identity().update(Player {
+                    planet_count: new_player.planet_count + 1,
+                    ..new_player
+                });
+            }
+        }
+    }
+
+    // Trigger automation check on target planet (probes were added/ownership changed)
+    if let Some(new_id) = new_owner {
+        if new_id == swarm.owner_id || ownership_changed {
+            try_run_planet_automation(ctx, swarm.target_planet_id);
         }
     }
 }
 
 fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
-    // Use the owner_id btree index via the swarm table's owner_id accessor
-    // to check for owned planets. Since owner_id is Option<Identity> and
-    // SpacetimeDB can't filter on Option, we check if the player owns any
-    // swarms (non-Option Identity, indexed) as a fast pre-check.
-    // If they have active swarms, they're not eliminated.
-    let has_swarms = ctx.db.swarm().owner_id().filter(player_identity).next().is_some();
-    if has_swarms {
+    let Some(player) = ctx.db.player().identity().find(player_identity) else {
+        return;
+    };
+    if player.planet_count > 0 {
         return;
     }
-    // Full scan only needed when player has no swarms (rare: only on last planet capture)
-    let has_planets = ctx.db.planet().iter()
-        .any(|p| p.owner_id == Some(player_identity));
-    if !has_planets {
-        if let Some(p) = ctx.db.player().identity().find(player_identity) {
-            ctx.db.player().identity().update(Player {
-                eliminated: true,
-                ..p
-            });
-        }
+    // No planets — check if player has swarms in transit
+    let has_swarms = ctx.db.swarm().owner_id().filter(player_identity).next().is_some();
+    if !has_swarms {
+        ctx.db.player().identity().update(Player {
+            eliminated: true,
+            ..player
+        });
     }
 }
 
@@ -779,6 +785,8 @@ pub fn set_attack_automation(
             target_planet_id,
         });
     }
+    // Schedule automation for this planet
+    schedule_planet_automation(ctx, source_planet_id);
     Ok(())
 }
 
@@ -819,6 +827,8 @@ pub fn set_upgrade_automation(
             owner_id: sender,
         });
     }
+    // Schedule automation for this planet
+    schedule_planet_automation(ctx, planet_id);
     Ok(())
 }
 
@@ -838,115 +848,164 @@ pub fn clear_upgrade_automation(
 }
 
 #[reducer]
-pub fn run_automations(ctx: &ReducerContext, _job: AutomationSchedule) {
+pub fn process_planet_automation(ctx: &ReducerContext, _job: PlanetAutomationSchedule) {
+    try_run_planet_automation(ctx, _job.planet_id);
+}
+
+/// Attempt to run automation for a single planet. Called on schedule and on swarm arrival.
+fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
+    let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else {
+        return;
+    };
+    let Some(owner_id) = planet.owner_id else {
+        return;
+    };
+    let Some(player) = ctx.db.player().identity().find(owner_id) else {
+        return;
+    };
+    if !player.premium {
+        return;
+    }
+
     let now = ctx.timestamp;
+    let (current_probes, new_tick) = apply_production(&planet, now);
 
-    // Collect premium player identities for gating
-    let premium_players: HashSet<Identity> = ctx.db.player().iter()
-        .filter(|p| p.premium)
-        .map(|p| p.identity)
-        .collect();
+    // --- Upgrade automation (priority: upgrade before attacking) ---
+    if let Some(_upgrade_auto) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
+        if planet.level < MAX_LEVEL {
+            let cost = upgrade_cost(planet.level);
+            if current_probes >= cost {
+                ctx.db.planet().planet_id().update(Planet {
+                    probe_count: current_probes - cost,
+                    level: planet.level + 1,
+                    last_update_tick: new_tick,
+                    ..planet
+                });
+                // After upgrade, schedule again for the next upgrade or attack
+                schedule_planet_automation(ctx, planet_id);
+                return;
+            }
+        } else {
+            // Max level reached, remove automation
+            ctx.db.upgrade_automation().planet_id().delete(planet_id);
+        }
+    }
 
-    // --- Attack automations ---
-    let attacks: Vec<AttackAutomation> = ctx.db.attack_automation().iter().collect();
-    for auto in attacks {
-        // Skip non-premium owners (keep config, just don't execute)
-        if !premium_players.contains(&auto.owner_id) {
-            continue;
-        }
-        let source = match ctx.db.planet().planet_id().find(auto.source_planet_id) {
-            Some(p) => p,
-            None => {
-                ctx.db.attack_automation().source_planet_id().delete(auto.source_planet_id);
-                continue;
+    // --- Attack automation ---
+    if let Some(attack_auto) = ctx.db.attack_automation().source_planet_id().find(planet_id) {
+        if attack_auto.owner_id != owner_id {
+            ctx.db.attack_automation().source_planet_id().delete(planet_id);
+        } else {
+            let cap = capacity_for_level(planet.level);
+            if current_probes >= cap {
+                let target = match ctx.db.planet().planet_id().find(attack_auto.target_planet_id) {
+                    Some(t) => t,
+                    None => {
+                        ctx.db.attack_automation().source_planet_id().delete(planet_id);
+                        schedule_planet_automation(ctx, planet_id);
+                        return;
+                    }
+                };
+                let dist_gu = distance_grid_units(
+                    planet.position_x, planet.position_y,
+                    target.position_x, target.position_y,
+                );
+                if (current_probes as f64) > dist_gu.floor() {
+                    let travel_time_ms = (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64;
+                    let arrival_time = now + std::time::Duration::from_millis(travel_time_ms);
+                    ctx.db.planet().planet_id().update(Planet {
+                        probe_count: 0,
+                        last_update_tick: new_tick,
+                        ..planet
+                    });
+                    let swarm = ctx.db.swarm().insert(Swarm {
+                        swarm_id: 0,
+                        owner_id,
+                        source_x: planet.position_x,
+                        source_y: planet.position_y,
+                        target_x: target.position_x,
+                        target_y: target.position_y,
+                        target_planet_id: attack_auto.target_planet_id,
+                        probe_count: current_probes,
+                        launch_time: now,
+                        arrival_time,
+                    });
+                    ctx.db.swarm_arrival_schedule().insert(SwarmArrivalSchedule {
+                        scheduled_id: 0,
+                        scheduled_at: ScheduleAt::Time(arrival_time),
+                        swarm_id: swarm.swarm_id,
+                    });
+                    // After draining, schedule for when planet refills
+                    schedule_planet_automation(ctx, planet_id);
+                    return;
+                }
             }
-        };
-        if source.owner_id != Some(auto.owner_id) {
-            ctx.db.attack_automation().source_planet_id().delete(auto.source_planet_id);
-            continue;
         }
-        let target = match ctx.db.planet().planet_id().find(auto.target_planet_id) {
-            Some(p) => p,
-            None => {
-                ctx.db.attack_automation().source_planet_id().delete(auto.source_planet_id);
-                continue;
-            }
-        };
-        let (current_probes, new_tick) = apply_production(&source, now);
-        let cap = capacity_for_level(source.level);
-        if current_probes < cap {
-            continue;
-        }
-        let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
-        if (current_probes as f64) <= dist_gu.floor() {
-            continue;
-        }
-        let travel_time_ms = (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64;
-        let arrival_time = now + std::time::Duration::from_millis(travel_time_ms);
-        ctx.db.planet().planet_id().update(Planet {
-            probe_count: 0,
-            last_update_tick: new_tick,
-            ..source
-        });
-        let swarm = ctx.db.swarm().insert(Swarm {
-            swarm_id: 0,
-            owner_id: auto.owner_id,
-            source_x: source.position_x,
-            source_y: source.position_y,
-            target_x: target.position_x,
-            target_y: target.position_y,
-            target_planet_id: auto.target_planet_id,
-            probe_count: current_probes,
-            launch_time: now,
-            arrival_time,
-        });
-        ctx.db.swarm_arrival_schedule().insert(SwarmArrivalSchedule {
+    }
+
+    // Conditions not met yet — schedule for when they will be
+    schedule_planet_automation(ctx, planet_id);
+}
+
+/// Calculate when automation should next fire for a planet and schedule it.
+/// Idempotent: won't insert if a schedule already exists for this planet.
+fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
+    // Don't duplicate — check if a schedule already exists for this planet
+    let already_scheduled = ctx.db.planet_automation_schedule().iter()
+        .any(|s| s.planet_id == planet_id);
+    if already_scheduled {
+        return;
+    }
+
+    let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else {
+        return;
+    };
+    let Some(owner_id) = planet.owner_id else {
+        return;
+    };
+    // Check if this planet has any automation at all
+    let has_attack = ctx.db.attack_automation().source_planet_id().find(planet_id).is_some();
+    let has_upgrade = ctx.db.upgrade_automation().planet_id().find(planet_id).is_some();
+    if !has_attack && !has_upgrade {
+        return;
+    }
+    // Check premium
+    let Some(player) = ctx.db.player().identity().find(owner_id) else {
+        return;
+    };
+    if !player.premium {
+        return;
+    }
+
+    let now = ctx.timestamp;
+    let (current_probes, _) = apply_production(&planet, now);
+
+    // Determine the probe threshold to trigger
+    let threshold = if has_upgrade && planet.level < MAX_LEVEL {
+        upgrade_cost(planet.level)
+    } else if has_attack {
+        capacity_for_level(planet.level)
+    } else {
+        return; // upgrade at max level, no attack — nothing to schedule
+    };
+
+    if current_probes >= threshold {
+        // Already at threshold — fire on next tick (short delay to avoid infinite loop)
+        ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
             scheduled_id: 0,
-            scheduled_at: ScheduleAt::Time(arrival_time),
-            swarm_id: swarm.swarm_id,
+            scheduled_at: ScheduleAt::Time(now + std::time::Duration::from_millis(100)),
+            planet_id,
+        });
+    } else {
+        // Calculate time until threshold is reached
+        let probes_needed = threshold - current_probes;
+        let ms_until_ready = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
+        ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
+            scheduled_id: 0,
+            scheduled_at: ScheduleAt::Time(now + std::time::Duration::from_millis(ms_until_ready)),
+            planet_id,
         });
     }
-
-    // --- Upgrade automations ---
-    let upgrades: Vec<UpgradeAutomation> = ctx.db.upgrade_automation().iter().collect();
-    for auto in upgrades {
-        // Skip non-premium owners (keep config, just don't execute)
-        if !premium_players.contains(&auto.owner_id) {
-            continue;
-        }
-        let planet = match ctx.db.planet().planet_id().find(auto.planet_id) {
-            Some(p) => p,
-            None => {
-                ctx.db.upgrade_automation().planet_id().delete(auto.planet_id);
-                continue;
-            }
-        };
-        if planet.owner_id != Some(auto.owner_id) {
-            ctx.db.upgrade_automation().planet_id().delete(auto.planet_id);
-            continue;
-        }
-        if planet.level >= MAX_LEVEL {
-            ctx.db.upgrade_automation().planet_id().delete(auto.planet_id);
-            continue;
-        }
-        let (current_probes, new_tick) = apply_production(&planet, now);
-        let cost = upgrade_cost(planet.level);
-        if current_probes < cost {
-            continue;
-        }
-        ctx.db.planet().planet_id().update(Planet {
-            probe_count: current_probes - cost,
-            level: planet.level + 1,
-            last_update_tick: new_tick,
-            ..planet
-        });
-    }
-
-    // Schedule next automation tick
-    ctx.db.automation_schedule().insert(AutomationSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(now + std::time::Duration::from_millis(AUTOMATION_TICK_INTERVAL_MS)),
-    });
 }
 
 
@@ -1045,6 +1104,7 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
         let old_id = old_email_record.identity;
         let old_player = ctx.db.player().identity().find(old_id)
             .ok_or("Old player not found")?;
+        let transferred_planet_count = old_player.planet_count;
 
         // Transfer all planets from old identity to sender
         let planet_ids: Vec<u64> = ctx.db.planet().iter()
@@ -1115,6 +1175,7 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
             .filter(|p| p.owner_id == Some(sender) && p.position_x == player.home_x && p.position_y == player.home_y)
             .map(|p| p.planet_id)
             .collect();
+        let orphan_count = orphan_planets.len() as u32;
         // Only remove the home planet that was just spawned for this new identity
         for pid in orphan_planets {
             if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
@@ -1139,6 +1200,7 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
             color: old_color,
             verified: true,
             premium: old_premium,
+            planet_count: transferred_planet_count.saturating_sub(orphan_count),
             ..player
         });
     } else if let Some(_existing_email) = ctx.db.player_email().identity().find(sender) {

@@ -20,4 +20,5 @@ export default __t.row({
   eliminated: __t.bool(),
   verified: __t.bool(),
   premium: __t.bool(),
+  planetCount: __t.u32().name("planet_count"),
 });

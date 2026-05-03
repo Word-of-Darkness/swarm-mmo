@@ -17,12 +17,6 @@ export const AttackAutomation = __t.object("AttackAutomation", {
 });
 export type AttackAutomation = __Infer<typeof AttackAutomation>;
 
-export const AutomationSchedule = __t.object("AutomationSchedule", {
-  scheduledId: __t.u64(),
-  scheduledAt: __t.scheduleAt(),
-});
-export type AutomationSchedule = __Infer<typeof AutomationSchedule>;
-
 export const Leaderboard = __t.object("Leaderboard", {
   identity: __t.identity(),
   totalProbes: __t.u32(),
@@ -55,6 +49,13 @@ export const Planet = __t.object("Planet", {
 });
 export type Planet = __Infer<typeof Planet>;
 
+export const PlanetAutomationSchedule = __t.object("PlanetAutomationSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  planetId: __t.u64(),
+});
+export type PlanetAutomationSchedule = __Infer<typeof PlanetAutomationSchedule>;
+
 export const Player = __t.object("Player", {
   identity: __t.identity(),
   username: __t.string(),
@@ -65,6 +66,7 @@ export const Player = __t.object("Player", {
   eliminated: __t.bool(),
   verified: __t.bool(),
   premium: __t.bool(),
+  planetCount: __t.u32(),
 });
 export type Player = __Infer<typeof Player>;
 
