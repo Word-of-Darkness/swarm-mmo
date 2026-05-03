@@ -605,18 +605,10 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         }
     }
 
-    // Probes arrived — delete stale schedule so try_run_planet_automation can reschedule correctly
+    // Probes arrived — re-evaluate automation immediately
     if let Some(new_id) = new_owner {
         if new_id == swarm.owner_id || ownership_changed {
-            // Clear existing schedule first so it doesn't hit the idempotency guard
-            let existing: Vec<u64> = ctx.db.planet_automation_schedule().planet_id()
-                .filter(swarm.target_planet_id)
-                .map(|s| s.scheduled_id)
-                .collect();
-            for id in existing {
-                ctx.db.planet_automation_schedule().scheduled_id().delete(id);
-            }
-            try_run_planet_automation(ctx, swarm.target_planet_id);
+            reschedule_planet_automation(ctx, swarm.target_planet_id);
         }
     }
 }
@@ -912,10 +904,11 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     schedule_planet_automation(ctx, planet_id);
 }
 
-/// Delete any existing automation schedule for a planet and recompute.
-/// Use this when probe counts change externally (swarm arrival, manual launch, upgrade).
+/// Delete any existing automation schedule for a planet and re-evaluate immediately.
+/// Use this when probe counts change externally (swarm arrival, manual launch, upgrade)
+/// or when automation is toggled. Fires immediately if conditions are already met.
 fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
-    // Delete all existing schedules for this planet so schedule_planet_automation can insert a fresh one
+    // Delete all existing schedules for this planet
     let existing: Vec<u64> = ctx.db.planet_automation_schedule().planet_id()
         .filter(planet_id)
         .map(|s| s.scheduled_id)
@@ -923,7 +916,8 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     for id in existing {
         ctx.db.planet_automation_schedule().scheduled_id().delete(id);
     }
-    schedule_planet_automation(ctx, planet_id);
+    // Run immediately — fires if conditions met, otherwise schedules for the correct future time
+    try_run_planet_automation(ctx, planet_id);
 }
 
 /// Calculate when automation should next fire for a planet and schedule it.
