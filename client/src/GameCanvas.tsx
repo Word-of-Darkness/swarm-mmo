@@ -407,42 +407,40 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Automation indicators
         if (isMine) {
-          // Attack automation indicator: small "▶" arrow pointing toward target
+          // Attack automation indicator: dotted line from source to target
           const attackAuto = conn.db.attack_automation.sourcePlanetId.find(planet.planetId);
           if (attackAuto) {
             const target = conn.db.planet.planetId.find(attackAuto.targetPlanetId);
             if (target) {
               const tx = target.positionX * GRID_UNIT;
               const ty = target.positionY * GRID_UNIT;
-              const angle = Math.atan2(ty - py, tx - px);
-              const indicatorDist = r + 10;
-              const ix = px + Math.cos(angle) * indicatorDist;
-              const iy = py + Math.sin(angle) * indicatorDist;
               ctx.save();
-              ctx.translate(ix, iy);
-              ctx.rotate(angle);
-              ctx.globalAlpha = 0.7;
-              ctx.fillStyle = myColor;
+              ctx.globalAlpha = 0.4;
+              ctx.strokeStyle = myColor;
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([6, 4]);
               ctx.beginPath();
-              ctx.moveTo(5, 0);
-              ctx.lineTo(-3, -3.5);
-              ctx.lineTo(-3, 3.5);
-              ctx.closePath();
-              ctx.fill();
+              ctx.moveTo(px, py);
+              ctx.lineTo(tx, ty);
+              ctx.stroke();
+              ctx.setLineDash([]);
               ctx.restore();
             }
           }
 
-          // Upgrade automation indicator: small "⬆" icon above planet
+          // Upgrade automation indicator: dotted circle around planet
           const upgradeAuto = conn.db.upgrade_automation.planetId.find(planet.planetId);
           if (upgradeAuto) {
-            ctx.globalAlpha = 0.7;
-            ctx.fillStyle = myColor;
-            ctx.font = `12px ${FONT_FAMILY}`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText("⬆", px, py - r - 14);
-            ctx.globalAlpha = 1;
+            ctx.save();
+            ctx.globalAlpha = 0.5;
+            ctx.strokeStyle = myColor;
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.arc(px, py, r + 6, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
           }
         }
 
