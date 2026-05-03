@@ -1,4 +1,4 @@
-import React from "react";
+import React, { forwardRef } from "react";
 
 const baseStyle: React.CSSProperties = {
   width: 44,
@@ -14,14 +14,14 @@ const baseStyle: React.CSSProperties = {
   padding: 0,
 };
 
-export default function RoundButton({
-  style,
-  children,
-  ...rest
-}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button style={{ ...baseStyle, ...style }} {...rest}>
-      {children}
-    </button>
-  );
-}
+const RoundButton = forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement>>(
+  function RoundButton({ style, children, ...rest }, ref) {
+    return (
+      <button ref={ref} style={{ ...baseStyle, ...style }} {...rest}>
+        {children}
+      </button>
+    );
+  }
+);
+
+export default RoundButton;

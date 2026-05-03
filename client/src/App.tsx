@@ -3,8 +3,10 @@ import { connect, onConnected, hasToken, getConnectedIdentity } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import RoundButton from "./RoundButton";
+import Popup from "./Popup";
 
 type Screen = "landing" | "login" | "game";
+type ActivePopup = "help" | "leaderboard" | "user" | null;
 
 async function sendVerificationEmail(email: string, token: string): Promise<void> {
   const res = await fetch("/api/send-verification-email", {
@@ -20,8 +22,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>("landing");
   const [conn, setConn] = useState<DbConnection | null>(null);
   const [myIdentity, setMyIdentity] = useState<string>("");
-  const [showLeaderboard, setShowLeaderboard] = useState(false);
-  const [showHelp, setShowHelp] = useState(false);
+  const [activePopup, setActivePopup] = useState<ActivePopup>(null);
   const connectingRef = useRef(false);
   const gameRef = useRef<GameCanvasHandle>(null);
 
@@ -70,13 +71,13 @@ export default function App() {
         conn={conn}
         myIdentity={myIdentity}
         onFocusPlayer={() => gameRef.current?.focusPlayer()}
-        onToggleLeaderboard={() => setShowLeaderboard((v) => !v)}
-        onToggleHelp={() => setShowHelp((v) => !v)}
+        activePopup={activePopup}
+        setActivePopup={setActivePopup}
       />
-      {showLeaderboard && (
-        <Leaderboard conn={conn} myIdentity={myIdentity} onClose={() => setShowLeaderboard(false)} />
+      {activePopup === "leaderboard" && (
+        <Leaderboard conn={conn} myIdentity={myIdentity} onClose={() => setActivePopup(null)} />
       )}
-      {showHelp && <HelpPanel onClose={() => setShowHelp(false)} />}
+      {activePopup === "help" && <HelpPanel onClose={() => setActivePopup(null)} />}
     </div>
   );
 }
@@ -289,8 +290,7 @@ function LoginScreen({ conn, onDone }: { conn: DbConnection; onDone: () => void 
   );
 }
 
-function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string }) {
-  const [open, setOpen] = useState(false);
+function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
   const [step, setStep] = useState<"idle" | "email" | "code">("idle");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -299,7 +299,6 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [, forceUpdate] = useState(0);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   // Re-render when player table changes (email verified, username set, etc.)
   useEffect(() => {
@@ -324,17 +323,6 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
       setError("");
     }
   }, [playerEmail, step]);
-
-  // Close menu on outside click
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    if (open) document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
 
   const handleRequestLink = async () => {
     if (!email.includes("@")) {
@@ -416,11 +404,14 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
     width: "100%",
   };
 
+  const btnRef = useRef<HTMLButtonElement>(null);
+
   return (
-    <div ref={menuRef} style={{ position: "relative" }}>
+    <div style={{ position: "relative" }}>
       {/* User icon button */}
       <RoundButton
-        onClick={() => setOpen((v) => !v)}
+        ref={btnRef}
+        onClick={() => setOpen(!open)}
         style={open ? { background: "#00e5ff" } : undefined}
         title="User menu"
       >
@@ -441,26 +432,7 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
 
       {/* Dropdown */}
       {open && (
-        <div
-          style={{
-            position: "absolute",
-            top: 52,
-            right: 0,
-            width: "min(240px, calc(100vw - 24px))",
-            background: "#13131d",
-            border: "1px solid #222",
-            borderRadius: 8,
-            padding: 16,
-            display: "flex",
-            flexDirection: "column",
-            gap: 10,
-            fontFamily: "'Helvetica Neue', sans-serif",
-            boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
-          }}
-        >
-          <div style={{ color: "#99a", fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "0.1em" }}>
-            {playerEmail ? "Account" : "Guest"}
-          </div>
+        <Popup title={playerEmail ? "Account" : "Guest"} onClose={() => setOpen(false)} width={240} ignoreRef={btnRef}>
 
           {/* Username display with inline edit (registered only) */}
           {playerEmail && editingName ? (
@@ -639,7 +611,7 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
           >
             Log out
           </button>
-        </div>
+        </Popup>
       )}
     </div>
   );
@@ -649,38 +621,7 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
 
 function HelpPanel({ onClose }: { onClose: () => void }) {
   return (
-    <div
-      style={{
-        position: "absolute",
-        top: 60,
-        right: 12,
-        width: "min(320px, calc(100vw - 24px))",
-        maxHeight: "calc(100vh - 80px)",
-        overflowY: "auto",
-        background: "#13131d",
-        border: "1px solid #222",
-        borderRadius: 8,
-        padding: 16,
-        fontFamily: "'Helvetica Neue', sans-serif",
-        boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
-        zIndex: 1001,
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ color: "#99a", fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "0.1em" }}>
-          How to Play
-        </div>
-        <button
-          onClick={onClose}
-          style={{ background: "none", border: "none", color: "#667", cursor: "pointer", fontSize: "1rem", padding: 0, lineHeight: 1 }}
-        >
-          ✕
-        </button>
-      </div>
-
+    <Popup title="How to Play" onClose={onClose} width={320}>
       <Section title="Goal">
         Conquer planets by sending probe swarms. Grow your empire, climb the leaderboard.
       </Section>
@@ -706,7 +647,7 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
         <KeyRow k="Scroll / +/−" desc="Zoom in/out" />
         <KeyRow k="Drag empty space" desc="Pan camera" />
       </Section>
-    </div>
+    </Popup>
   );
 }
 
@@ -732,19 +673,21 @@ function TopBar({
   conn,
   myIdentity,
   onFocusPlayer,
-  onToggleLeaderboard,
-  onToggleHelp,
+  activePopup,
+  setActivePopup,
 }: {
   conn: DbConnection;
   myIdentity: string;
   onFocusPlayer: () => void;
-  onToggleLeaderboard: () => void;
-  onToggleHelp: () => void;
+  activePopup: ActivePopup;
+  setActivePopup: (p: ActivePopup) => void;
 }) {
+  const toggle = (p: ActivePopup) => setActivePopup(activePopup === p ? null : p);
+
   return (
     <div style={{ position: "absolute", top: 12, right: 12, zIndex: 1000, display: "flex", gap: 8, alignItems: "flex-start" }}>
       {/* Help */}
-      <RoundButton onClick={onToggleHelp} title="How to play">
+      <RoundButton onClick={() => toggle("help")} title="How to play">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="10" />
           <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
@@ -764,7 +707,7 @@ function TopBar({
       </RoundButton>
 
       {/* Leaderboard */}
-      <RoundButton onClick={onToggleLeaderboard} title="Leaderboard">
+      <RoundButton onClick={() => toggle("leaderboard")} title="Leaderboard">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="4" y="14" width="4" height="7" rx="1" />
           <rect x="10" y="8" width="4" height="13" rx="1" />
@@ -773,7 +716,7 @@ function TopBar({
       </RoundButton>
 
       {/* User menu */}
-      <UserMenu conn={conn} myIdentity={myIdentity} />
+      <UserMenu conn={conn} myIdentity={myIdentity} open={activePopup === "user"} setOpen={(v) => setActivePopup(v ? "user" : null)} />
     </div>
   );
 }
@@ -823,45 +766,7 @@ function Leaderboard({
   const pageSlice = players.slice(clamped * PAGE_SIZE, (clamped + 1) * PAGE_SIZE);
 
   return (
-    <div
-      style={{
-        position: "absolute",
-        top: 60,
-        right: 12,
-        width: "min(280px, calc(100vw - 24px))",
-        maxHeight: "calc(100vh - 80px)",
-        background: "#13131d",
-        border: "1px solid #222",
-        borderRadius: 8,
-        padding: 16,
-        fontFamily: "'Helvetica Neue', sans-serif",
-        boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
-        zIndex: 1001,
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-      }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ color: "#99a", fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "0.1em" }}>
-          Leaderboard
-        </div>
-        <button
-          onClick={onClose}
-          style={{
-            background: "none",
-            border: "none",
-            color: "#667",
-            cursor: "pointer",
-            fontSize: "1rem",
-            padding: 0,
-            lineHeight: 1,
-          }}
-        >
-          ✕
-        </button>
-      </div>
-
+    <Popup title="Leaderboard" onClose={onClose} width={280}>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         {pageSlice.map((p, i) => {
           const rank = clamped * PAGE_SIZE + i + 1;
@@ -943,6 +848,6 @@ function Leaderboard({
           </button>
         </div>
       )}
-    </div>
+    </Popup>
   );
 }
