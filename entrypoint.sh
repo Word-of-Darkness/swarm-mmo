@@ -6,10 +6,18 @@ if [ -n "$SPACETIMEDB_INTERNAL_URL" ]; then
   MODULE_NAME="${VITE_MODULE_NAME:-swarm-mmo}"
 
   # Authenticate with a persistent token (owner identity) or fall back to server-issued login
+  TOKEN_FILE="/data/.spacetimedb_token"
   if [ -n "$SPACETIMEDB_TOKEN" ]; then
     spacetime login --token "$SPACETIMEDB_TOKEN"
+  elif [ -f "$TOKEN_FILE" ]; then
+    # Reuse token from a previous deploy (persisted on volume)
+    spacetime login --token "$(cat "$TOKEN_FILE")"
   else
     spacetime login --server-issued-login "$SPACETIMEDB_INTERNAL_URL"
+    # Persist the newly issued token to the volume for future deploys
+    if [ -d "/data" ]; then
+      grep '^spacetimedb_token' ~/.config/spacetime/cli.toml | head -1 | sed 's/.*= *"\(.*\)"/\1/' > "$TOKEN_FILE"
+    fi
   fi
 
   DELETE_FLAG=""
