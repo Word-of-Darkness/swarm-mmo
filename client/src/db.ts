@@ -57,14 +57,15 @@ export function connect() {
       currentChunkKeys = new Set<string>();
       activeSubscriptionHandle = null;
       // Initial subscription: leaderboard + automations (always global)
+      const identityHex = identity.toHexString();
       _conn.subscriptionBuilder()
         .onApplied(() => {
           if (onConnectedCb) onConnectedCb(_conn);
         })
         .subscribe([
           "SELECT * FROM leaderboard",
-          "SELECT * FROM attack_automation",
-          "SELECT * FROM upgrade_automation",
+          `SELECT * FROM attack_automation WHERE owner_id = x'${identityHex}'`,
+          `SELECT * FROM upgrade_automation WHERE owner_id = x'${identityHex}'`,
         ]);
     })
     .onDisconnect(() => {

@@ -144,6 +144,7 @@ pub struct PlanetAutomationSchedule {
     #[auto_inc]
     pub scheduled_id: u64,
     pub scheduled_at: ScheduleAt,
+    #[index(btree)]
     pub planet_id: u64,
 }
 
@@ -950,9 +951,11 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 /// Calculate when automation should next fire for a planet and schedule it.
 /// Idempotent: won't insert if a schedule already exists for this planet.
 fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
-    // Don't duplicate — check if a schedule already exists for this planet
-    let already_scheduled = ctx.db.planet_automation_schedule().iter()
-        .any(|s| s.planet_id == planet_id);
+    // Don't duplicate — check if a schedule already exists for this planet (O(1) via btree index)
+    let already_scheduled = ctx.db.planet_automation_schedule().planet_id()
+        .filter(planet_id)
+        .next()
+        .is_some();
     if already_scheduled {
         return;
     }
