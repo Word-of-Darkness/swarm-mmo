@@ -632,7 +632,7 @@ function LeaderboardPanel({
                 </span>
               </div>
               <span style={{ color: "#99a", flexShrink: 0, marginLeft: 8 }}>
-                {p.planets.toLocaleString()} ⌖
+                {p.planets.toLocaleString()}
               </span>
             </div>
           );
