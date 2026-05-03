@@ -426,7 +426,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 ctx.lineWidth = 1.5;
                 ctx.setLineDash([6, 4]);
                 // Animate dash offset to show direction (source → target)
-                ctx.lineDashOffset = -(now * 0.02) % 10;
+                ctx.lineDashOffset = -(now * 0.002) % 10;
                 ctx.beginPath();
                 ctx.moveTo(px, py);
                 ctx.lineTo(tx, ty);
@@ -446,7 +446,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ctx.lineWidth = 1.5;
             ctx.setLineDash([4, 3]);
             // Animate dash offset to rotate clockwise
-            ctx.lineDashOffset = -(now * 0.015) % 7;
+            ctx.lineDashOffset = -(now * 0.002) % 7;
             ctx.beginPath();
             ctx.arc(px, py, r + 6, 0, Math.PI * 2);
             ctx.stroke();
