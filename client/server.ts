@@ -25,6 +25,19 @@ const SERVICE_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
+// Allowed origins for Stripe redirect URLs
+const ALLOWED_ORIGINS = new Set([
+  `http://localhost:${PORT}`,
+  `http://localhost:5173`,
+  process.env.PUBLIC_URL,
+].filter(Boolean));
+
+function getSafeOrigin(req: express.Request): string {
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.has(origin)) return origin;
+  return `http://localhost:${PORT}`;
+}
+
 function storeVerificationCode(token: string, email: string, code: string): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -96,7 +109,8 @@ function getIdentityFromToken(token: string): Promise<string> {
       .onConnect((conn) => {
         clearTimeout(timeout);
         const id = conn.identity?.toHexString();
-        if (id) {
+        conn.disconnect();
+        if (id && /^[0-9a-f]+$/i.test(id)) {
           resolve(id);
         } else {
           reject(new Error("Could not determine identity"));
@@ -251,7 +265,7 @@ app.post("/api/create-checkout-session", async (req, res) => {
       customerId = customer.id;
     }
 
-    const origin = req.headers.origin || `http://localhost:${PORT}`;
+    const origin = getSafeOrigin(req);
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       mode: "subscription",
@@ -297,7 +311,7 @@ app.post("/api/create-portal-session", async (req, res) => {
       return;
     }
 
-    const origin = req.headers.origin || `http://localhost:${PORT}`;
+    const origin = getSafeOrigin(req);
     const portalSession = await stripe.billingPortal.sessions.create({
       customer: existingCustomers.data[0].id,
       return_url: origin,
