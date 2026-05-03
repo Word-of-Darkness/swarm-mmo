@@ -486,6 +486,49 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
           {playerEmail && step === "idle" && (
             <>
               <div style={{ color: "#667", fontSize: "0.8rem" }}>Verified</div>
+              {player?.premium ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div style={{ color: "#ffd700", fontSize: "0.8rem", fontWeight: 600 }}>★ Premium</div>
+                  <button
+                    onClick={async () => {
+                      try {
+                        const res = await fetch("/api/create-portal-session", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ token: localStorage.getItem("spacetimedb_token") }),
+                        });
+                        const data = await res.json();
+                        if (data.url) window.location.href = data.url;
+                        else setError(data.error || "Failed to open portal");
+                      } catch { setError("Failed to open subscription portal"); }
+                    }}
+                    style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+                  >
+                    Manage Subscription
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={async () => {
+                    setSending(true);
+                    try {
+                      const res = await fetch("/api/create-checkout-session", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ token: localStorage.getItem("spacetimedb_token") }),
+                      });
+                      const data = await res.json();
+                      if (data.url) window.location.href = data.url;
+                      else setError(data.error || "Failed to start checkout");
+                    } catch { setError("Failed to start checkout"); }
+                    finally { setSending(false); }
+                  }}
+                  disabled={sending}
+                  style={{ ...btnStyle, color: "#ffd700", borderColor: "#ffd700" }}
+                >
+                  {sending ? "Loading…" : "★ Subscribe to Premium"}
+                </button>
+              )}
               <button
                 onClick={() => setStep("email")}
                 style={{ ...btnStyle, color: "#667", borderColor: "#334" }}

@@ -64,6 +64,7 @@ export const Player = __t.object("Player", {
   homeY: __t.i32(),
   eliminated: __t.bool(),
   verified: __t.bool(),
+  premium: __t.bool(),
 });
 export type Player = __Infer<typeof Player>;
 
@@ -72,6 +73,12 @@ export const PlayerEmail = __t.object("PlayerEmail", {
   email: __t.string(),
 });
 export type PlayerEmail = __Infer<typeof PlayerEmail>;
+
+export const ServiceConfig = __t.object("ServiceConfig", {
+  key: __t.string(),
+  serviceIdentity: __t.identity(),
+});
+export type ServiceConfig = __Infer<typeof ServiceConfig>;
 
 export const Swarm = __t.object("Swarm", {
   swarmId: __t.u64(),

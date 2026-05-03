@@ -19,4 +19,5 @@ export default __t.row({
   homeY: __t.i32().name("home_y"),
   eliminated: __t.bool(),
   verified: __t.bool(),
+  premium: __t.bool(),
 });

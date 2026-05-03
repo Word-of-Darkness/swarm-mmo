@@ -31,6 +31,7 @@ pub struct Player {
     pub home_y: i32,
     pub eliminated: bool,
     pub verified: bool,
+    pub premium: bool,
 }
 
 #[table(accessor = player_email, private)]
@@ -130,6 +131,13 @@ pub struct UpgradeAutomation {
 }
 
 const AUTOMATION_TICK_INTERVAL_MS: u64 = 10_000; // run automations every 10 seconds
+
+#[table(accessor = service_config, private)]
+pub struct ServiceConfig {
+    #[primary_key]
+    pub key: String,
+    pub service_identity: Identity,
+}
 
 #[table(accessor = automation_schedule, scheduled(run_automations))]
 pub struct AutomationSchedule {
@@ -536,6 +544,7 @@ pub fn client_connected(ctx: &ReducerContext) {
             home_y: home_pos.y,
             eliminated: false,
             verified: false,
+            premium: false,
         });
         spawn_region(ctx, &home_pos, Some(sender));
         // Insert initial leaderboard entry (home planet starts with 10 probes)
@@ -697,12 +706,58 @@ pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String
 
 
 #[reducer]
+pub fn register_service(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+    if let Some(existing) = ctx.db.service_config().key().find(&key) {
+        if existing.service_identity == sender {
+            return Ok(()); // idempotent
+        }
+        return Err("Service identity already registered".to_string());
+    }
+    ctx.db.service_config().insert(ServiceConfig {
+        key,
+        service_identity: sender,
+    });
+    Ok(())
+}
+
+#[reducer]
+pub fn set_player_premium(
+    ctx: &ReducerContext,
+    identity_hex: String,
+    premium: bool,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+    let service = ctx.db.service_config().key().find(&key)
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+    // Find player by identity hex string
+    let player = ctx.db.player().iter()
+        .find(|p| p.identity.to_hex().to_string() == identity_hex)
+        .ok_or("Player not found")?;
+    ctx.db.player().identity().update(Player {
+        premium,
+        ..player
+    });
+    Ok(())
+}
+
+#[reducer]
 pub fn set_attack_automation(
     ctx: &ReducerContext,
     source_planet_id: u64,
     target_planet_id: u64,
 ) -> Result<(), String> {
     let sender = ctx.sender();
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    if !player.premium {
+        return Err("Premium subscription required for automation".to_string());
+    }
     let source = ctx.db.planet().planet_id().find(source_planet_id)
         .ok_or("Source planet not found")?;
     if source.owner_id != Some(sender) {
@@ -748,6 +803,11 @@ pub fn set_upgrade_automation(
     planet_id: u64,
 ) -> Result<(), String> {
     let sender = ctx.sender();
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    if !player.premium {
+        return Err("Premium subscription required for automation".to_string());
+    }
     let planet = ctx.db.planet().planet_id().find(planet_id)
         .ok_or("Planet not found")?;
     if planet.owner_id != Some(sender) {
@@ -781,9 +841,19 @@ pub fn clear_upgrade_automation(
 pub fn run_automations(ctx: &ReducerContext, _job: AutomationSchedule) {
     let now = ctx.timestamp;
 
+    // Collect premium player identities for gating
+    let premium_players: HashSet<Identity> = ctx.db.player().iter()
+        .filter(|p| p.premium)
+        .map(|p| p.identity)
+        .collect();
+
     // --- Attack automations ---
     let attacks: Vec<AttackAutomation> = ctx.db.attack_automation().iter().collect();
     for auto in attacks {
+        // Skip non-premium owners (keep config, just don't execute)
+        if !premium_players.contains(&auto.owner_id) {
+            continue;
+        }
         let source = match ctx.db.planet().planet_id().find(auto.source_planet_id) {
             Some(p) => p,
             None => {
@@ -840,6 +910,10 @@ pub fn run_automations(ctx: &ReducerContext, _job: AutomationSchedule) {
     // --- Upgrade automations ---
     let upgrades: Vec<UpgradeAutomation> = ctx.db.upgrade_automation().iter().collect();
     for auto in upgrades {
+        // Skip non-premium owners (keep config, just don't execute)
+        if !premium_players.contains(&auto.owner_id) {
+            continue;
+        }
         let planet = match ctx.db.planet().planet_id().find(auto.planet_id) {
             Some(p) => p,
             None => {
@@ -1056,6 +1130,7 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
             identity: sender,
             email,
         });
+        let old_premium = old_player.premium;
         ctx.db.player().identity().update(Player {
             username: old_username.clone(),
             username_lower: old_username.to_lowercase(),
@@ -1063,6 +1138,7 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
             home_y: old_home_y,
             color: old_color,
             verified: true,
+            premium: old_premium,
             ..player
         });
     } else if let Some(_existing_email) = ctx.db.player_email().identity().find(sender) {

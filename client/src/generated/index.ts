@@ -37,8 +37,10 @@ import {
 import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
+import RegisterServiceReducer from "./register_service_reducer";
 import RequestMagicLinkReducer from "./request_magic_link_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
+import SetPlayerPremiumReducer from "./set_player_premium_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
@@ -158,8 +160,10 @@ const reducersSchema = __reducers(
   __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
   __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
+  __reducerSchema("register_service", RegisterServiceReducer),
   __reducerSchema("request_magic_link", RequestMagicLinkReducer),
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
+  __reducerSchema("set_player_premium", SetPlayerPremiumReducer),
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),

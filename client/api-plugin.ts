@@ -3,11 +3,18 @@ import { resolve } from "path";
 import { config } from "dotenv";
 import { Resend } from "resend";
 import { DbConnection } from "./src/generated";
+import Stripe from "stripe";
 
 config({ path: resolve(__dirname, "..", ".env") });
 
 const SPACETIMEDB_URL = process.env.VITE_SPACETIMEDB_URL || "ws://localhost:3000";
 const MODULE_NAME = process.env.VITE_MODULE_NAME || "swarm-mmo";
+const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
+const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
+const STRIPE_PRICE_ID = process.env.STRIPE_PRICE_ID || "";
+const SERVICE_TOKEN = process.env.SERVICE_TOKEN || "";
+
+const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
 /**
  * Connect to SpacetimeDB with the user's token and call the
@@ -40,16 +47,58 @@ function storeVerificationCode(token: string, email: string, code: string): Prom
 }
 
 /**
- * Vite plugin that adds a POST /api/send-verification-email endpoint.
- * Generates a 6-digit code, sends it via Resend, and stores it in
- * SpacetimeDB server-side. The code is never returned to the client.
- *
- * Requires RESEND_API_KEY and RESEND_FROM_EMAIL env vars.
+ * Vite plugin that adds API endpoints for the dev server.
  */
 export default function apiPlugin(): Plugin {
+  let serviceConn: DbConnection | null = null;
+
+  function connectServiceAccount(): void {
+    if (!SERVICE_TOKEN) return;
+    DbConnection.builder()
+      .withUri(SPACETIMEDB_URL)
+      .withDatabaseName(MODULE_NAME)
+      .withToken(SERVICE_TOKEN)
+      .onConnect((conn) => {
+        serviceConn = conn;
+        conn.reducers.registerService({});
+      })
+      .onConnectError(() => {
+        setTimeout(connectServiceAccount, 5000);
+      })
+      .onDisconnect(() => {
+        serviceConn = null;
+        setTimeout(connectServiceAccount, 5000);
+      })
+      .build();
+  }
+
+  function getIdentityFromToken(token: string): Promise<string> {
+    return new Promise<string>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Timeout")), 10000);
+      DbConnection.builder()
+        .withUri(SPACETIMEDB_URL)
+        .withDatabaseName(MODULE_NAME)
+        .withToken(token)
+        .onConnect((conn) => {
+          clearTimeout(timeout);
+          const id = conn.identity?.toHexString();
+          if (id) resolve(id);
+          else reject(new Error("Could not determine identity"));
+        })
+        .onConnectError((_conn, err) => {
+          clearTimeout(timeout);
+          reject(new Error(String(err)));
+        })
+        .build();
+    });
+  }
+
   return {
-    name: "api-send-verification-email",
+    name: "api-plugin",
     configureServer(server) {
+      connectServiceAccount();
+
+      // --- Send verification email ---
       server.middlewares.use("/api/send-verification-email", async (req, res) => {
         if (req.method !== "POST") {
           res.writeHead(405, { "Content-Type": "application/json" });
@@ -86,7 +135,6 @@ export default function apiPlugin(): Plugin {
           return;
         }
 
-        // Generate 6-digit code
         const code = String(Math.floor(100000 + Math.random() * 900000));
 
         try {
@@ -103,7 +151,6 @@ export default function apiPlugin(): Plugin {
             </div>`,
           });
 
-          // Store the code in SpacetimeDB via the user's own identity
           await storeVerificationCode(token, email, code);
 
           res.writeHead(200, { "Content-Type": "application/json" });
@@ -117,6 +164,197 @@ export default function apiPlugin(): Plugin {
               details: err instanceof Error ? err.message : String(err),
             })
           );
+        }
+      });
+
+      // --- Stripe: Create Checkout Session ---
+      server.middlewares.use("/api/create-checkout-session", async (req, res) => {
+        if (req.method !== "POST") {
+          res.writeHead(405, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Method not allowed" }));
+          return;
+        }
+        if (!stripe || !STRIPE_PRICE_ID) {
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Stripe not configured" }));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(chunk as Buffer);
+        }
+        const body = JSON.parse(Buffer.concat(chunks).toString());
+        const token = body?.token;
+
+        if (!token || typeof token !== "string") {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Authentication token required" }));
+          return;
+        }
+
+        try {
+          const identityHex = await getIdentityFromToken(token);
+
+          const existingCustomers = await stripe.customers.search({
+            query: `metadata["identity_hex"]:"${identityHex}"`,
+          });
+
+          let customerId: string;
+          if (existingCustomers.data.length > 0) {
+            customerId = existingCustomers.data[0].id;
+          } else {
+            const customer = await stripe.customers.create({
+              metadata: { identity_hex: identityHex },
+            });
+            customerId = customer.id;
+          }
+
+          const origin = req.headers.origin || req.headers.referer?.replace(/\/$/, "") || "http://localhost:5173";
+          const session = await stripe.checkout.sessions.create({
+            customer: customerId,
+            mode: "subscription",
+            line_items: [{ price: STRIPE_PRICE_ID, quantity: 1 }],
+            success_url: `${origin}/?premium=success`,
+            cancel_url: `${origin}/?premium=cancelled`,
+            subscription_data: {
+              metadata: { identity_hex: identityHex },
+            },
+            metadata: { identity_hex: identityHex },
+          });
+
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ url: session.url }));
+        } catch (err: unknown) {
+          console.error("Create checkout session error:", err);
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Failed to create checkout session" }));
+        }
+      });
+
+      // --- Stripe: Webhook ---
+      server.middlewares.use("/api/stripe-webhook", async (req, res) => {
+        if (req.method !== "POST") {
+          res.writeHead(405, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Method not allowed" }));
+          return;
+        }
+        if (!stripe || !STRIPE_WEBHOOK_SECRET) {
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Stripe not configured" }));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(chunk as Buffer);
+        }
+        const rawBody = Buffer.concat(chunks);
+        const sig = req.headers["stripe-signature"];
+
+        if (!sig) {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Missing stripe-signature header" }));
+          return;
+        }
+
+        let event: Stripe.Event;
+        try {
+          event = stripe.webhooks.constructEvent(rawBody, sig, STRIPE_WEBHOOK_SECRET);
+        } catch (err: unknown) {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Invalid signature" }));
+          return;
+        }
+
+        try {
+          switch (event.type) {
+            case "checkout.session.completed": {
+              const session = event.data.object as Stripe.Checkout.Session;
+              const identityHex = session.metadata?.identity_hex;
+              if (identityHex && serviceConn) {
+                serviceConn.reducers.setPlayerPremium({ identityHex, premium: true });
+              }
+              break;
+            }
+            case "customer.subscription.deleted": {
+              const subscription = event.data.object as Stripe.Subscription;
+              const identityHex = subscription.metadata?.identity_hex;
+              if (identityHex && serviceConn) {
+                serviceConn.reducers.setPlayerPremium({ identityHex, premium: false });
+              }
+              break;
+            }
+            case "customer.subscription.updated": {
+              const subscription = event.data.object as Stripe.Subscription;
+              const identityHex = subscription.metadata?.identity_hex;
+              if (identityHex && serviceConn) {
+                const isActive = ["active", "trialing"].includes(subscription.status);
+                serviceConn.reducers.setPlayerPremium({ identityHex, premium: isActive });
+              }
+              break;
+            }
+          }
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ received: true }));
+        } catch (err) {
+          console.error("Webhook handler error:", err);
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Webhook handler failed" }));
+        }
+      });
+
+      // --- Stripe: Create Portal Session ---
+      server.middlewares.use("/api/create-portal-session", async (req, res) => {
+        if (req.method !== "POST") {
+          res.writeHead(405, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Method not allowed" }));
+          return;
+        }
+        if (!stripe) {
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Stripe not configured" }));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(chunk as Buffer);
+        }
+        const body = JSON.parse(Buffer.concat(chunks).toString());
+        const token = body?.token;
+
+        if (!token || typeof token !== "string") {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Authentication token required" }));
+          return;
+        }
+
+        try {
+          const identityHex = await getIdentityFromToken(token);
+
+          const existingCustomers = await stripe.customers.search({
+            query: `metadata["identity_hex"]:"${identityHex}"`,
+          });
+
+          if (existingCustomers.data.length === 0) {
+            res.writeHead(404, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "No subscription found" }));
+            return;
+          }
+
+          const origin = req.headers.origin || req.headers.referer?.replace(/\/$/, "") || "http://localhost:5173";
+          const portalSession = await stripe.billingPortal.sessions.create({
+            customer: existingCustomers.data[0].id,
+            return_url: origin,
+          });
+
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ url: portalSession.url }));
+        } catch (err: unknown) {
+          console.error("Create portal session error:", err);
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Failed to create portal session" }));
         }
       });
     },

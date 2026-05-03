@@ -822,6 +822,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (existing) {
       conn.reducers.clearAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId });
     } else {
+      const player = [...conn.db.player.iter()].find(p => p.identity.toHexString() === myIdentity);
+      if (!player?.premium) {
+        alert("Premium subscription required for automation");
+        return;
+      }
       conn.reducers.setAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId, targetPlanetId: sliderState.targetPlanetId });
     }
     setSliderState(null);
@@ -833,11 +838,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (existing) {
       conn.reducers.clearUpgradeAutomation({ planetId });
     } else {
+      const player = [...conn.db.player.iter()].find(p => p.identity.toHexString() === myIdentity);
+      if (!player?.premium) {
+        alert("Premium subscription required for automation");
+        return;
+      }
       conn.reducers.setUpgradeAutomation({ planetId });
     }
     setPlanetPopup(null);
     forceUpdate((n) => n + 1);
   };
+
+  const isPremium = (() => {
+    const player = [...conn.db.player.iter()].find(p => p.identity.toHexString() === myIdentity);
+    return player?.premium ?? false;
+  })();
 
   return (
     <>
@@ -856,6 +871,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onAutomate={handleAutoAttack}
           isAutomated={!!conn.db.attackAutomation.sourcePlanetId.find(sliderState.sourcePlanetId)}
           outOfRange={sliderState.outOfRange}
+          isPremium={isPremium}
         />
       )}
       {planetPopup && (
@@ -869,6 +885,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onClose={() => setPlanetPopup(null)}
           onAutoUpgrade={handleAutoUpgrade}
           isAutoUpgrade={!!conn.db.upgradeAutomation.planetId.find(planetPopup.planetId)}
+          isPremium={isPremium}
         />
       )}
     </>
@@ -887,6 +904,7 @@ function AttackRadialMenu({
   onAutomate,
   isAutomated,
   outOfRange,
+  isPremium,
 }: {
   min: number;
   max: number;
@@ -897,14 +915,16 @@ function AttackRadialMenu({
   onAutomate: () => void;
   isAutomated: boolean;
   outOfRange: boolean;
+  isPremium: boolean;
 }) {
+  const autoLabel = isAutomated ? "Auto ✓" : isPremium ? "Auto" : "Auto ★";
   const items: RadialMenuItem[] = [
     { label: "✕", action: onCancel },
     { label: "25%", action: () => onSend(Math.max(min, Math.floor(max * 0.25))), disabled: outOfRange },
     { label: "50%", action: () => onSend(Math.max(min, Math.floor(max * 0.5))), disabled: outOfRange },
     { label: "75%", action: () => onSend(Math.max(min, Math.floor(max * 0.75))), disabled: outOfRange },
     { label: "100%", action: () => onSend(max), disabled: outOfRange },
-    { label: isAutomated ? "Auto ✓" : "Auto", action: onAutomate, active: isAutomated },
+    { label: autoLabel, action: onAutomate, active: isAutomated },
   ];
 
   return <RadialMenu items={items} x={x} y={y} onClose={onCancel} />;
@@ -920,6 +940,7 @@ function PlanetRadialMenu({
   onClose,
   onAutoUpgrade,
   isAutoUpgrade,
+  isPremium,
 }: {
   conn: DbConnection;
   planetId: bigint;
@@ -930,6 +951,7 @@ function PlanetRadialMenu({
   onClose: () => void;
   onAutoUpgrade: (planetId: bigint) => void;
   isAutoUpgrade: boolean;
+  isPremium: boolean;
 }) {
   const planet = conn.db.planet.planetId.find(planetId);
   if (!planet) return null;
@@ -941,6 +963,7 @@ function PlanetRadialMenu({
   const cost = upgradeCost(planet.level);
   const canUpgrade = planet.level < 10 && probes >= cost;
 
+  const autoLabel = isAutoUpgrade ? "Auto ✓" : isPremium ? "Auto" : "Auto ★";
   const items: RadialMenuItem[] = [
     { label: "✕", action: onClose },
     {
@@ -950,7 +973,7 @@ function PlanetRadialMenu({
       disabled: !canUpgrade,
     },
     {
-      label: isAutoUpgrade ? "Auto ✓" : "Auto",
+      label: autoLabel,
       action: () => onAutoUpgrade(planetId),
       active: isAutoUpgrade,
     },
