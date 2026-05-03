@@ -17,6 +17,9 @@ const NOISE_FREQUENCY: f64 = 0.2;    // controls cluster size,  lower = larger c
 const NOISE_THRESHOLD: f64 = 0.2;    // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
 const VERIFICATION_CODE_LENGTH: usize = 6;
 const VERIFICATION_EXPIRY_MS: u64 = 600_000; // 10 minutes
+const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
+const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
+const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
 
 #[table(accessor = player, public)]
 pub struct Player {
@@ -33,6 +36,8 @@ pub struct Player {
     pub verified: bool,
     pub premium: bool,
     pub planet_count: u32,
+    pub last_active: Timestamp,
+    pub has_interacted: bool,
 }
 
 #[table(accessor = player_email, private)]
@@ -129,6 +134,14 @@ pub struct PlanetAutomationSchedule {
     pub scheduled_at: ScheduleAt,
     #[index(btree)]
     pub planet_id: u64,
+}
+
+#[table(accessor = guest_decay_schedule, scheduled(process_guest_decay))]
+pub struct GuestDecaySchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
 }
 
 fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
@@ -348,6 +361,19 @@ fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
     }
 }
 
+/// Update last_active timestamp for a player (marks them as active).
+fn touch_active(ctx: &ReducerContext, player_id: Identity) {
+    if let Some(p) = ctx.db.player().identity().find(player_id) {
+        if p.last_active != ctx.timestamp || !p.has_interacted {
+            ctx.db.player().identity().update(Player {
+                last_active: ctx.timestamp,
+                has_interacted: true,
+                ..p
+            });
+        }
+    }
+}
+
 fn random_f64(ctx: &ReducerContext, min: f64, max: f64) -> f64 {
     ctx.rng().gen_range(min..max)
 }
@@ -496,7 +522,9 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
 }
 
 #[reducer(init)]
-pub fn init(_ctx: &ReducerContext) {
+pub fn init(ctx: &ReducerContext) {
+    // Bootstrap the guest decay schedule
+    schedule_guest_decay(ctx);
 }
 
 /// Generate a unique "Guest-XXXXXXXX" username.
@@ -573,6 +601,8 @@ pub fn client_connected(ctx: &ReducerContext) {
             verified: false,
             premium: false,
             planet_count: 0,
+            last_active: ctx.timestamp,
+            has_interacted: false,
         });
         spawn_region(ctx, &home_pos, Some(sender));
         // Recount from DB to ensure accuracy (home planet may not have been created
@@ -583,6 +613,93 @@ pub fn client_connected(ctx: &ReducerContext) {
 
 #[reducer(client_disconnected)]
 pub fn client_disconnected(_ctx: &ReducerContext) {}
+
+/// Schedule the next guest decay check.
+fn schedule_guest_decay(ctx: &ReducerContext) {
+    let fire_at = ctx.timestamp + std::time::Duration::from_millis(GUEST_DECAY_CHECK_INTERVAL_MS);
+    ctx.db.guest_decay_schedule().insert(GuestDecaySchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(fire_at),
+    });
+}
+
+/// Periodic reducer: decay inactive guest players into unmanned planets.
+/// - Never interacted: decay after 1 hour
+/// - Previously active: decay after 7 days of inactivity
+#[reducer]
+pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
+    let now_ms = ctx.timestamp
+        .to_duration_since_unix_epoch()
+        .unwrap_or_default()
+        .as_millis() as u64;
+
+    // Find inactive guest players (not verified, not premium, not eliminated)
+    let inactive_guests: Vec<Identity> = ctx.db.player().iter()
+        .filter(|p| {
+            if p.verified || p.premium || p.eliminated {
+                return false;
+            }
+            let last_ms = p.last_active
+                .to_duration_since_unix_epoch()
+                .unwrap_or_default()
+                .as_millis() as u64;
+            let elapsed = now_ms.saturating_sub(last_ms);
+            if p.has_interacted {
+                elapsed >= GUEST_DECAY_INACTIVE_MS
+            } else {
+                elapsed >= GUEST_DECAY_NEVER_ACTIVE_MS
+            }
+        })
+        .map(|p| p.identity)
+        .collect();
+
+    for guest_id in inactive_guests {
+        // Release all their planets
+        let planet_ids: Vec<u64> = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(guest_id))
+            .map(|p| p.planet_id)
+            .collect();
+        for pid in planet_ids {
+            if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
+                ctx.db.planet().planet_id().update(Planet {
+                    owner_id: None,
+                    ..planet
+                });
+            }
+        }
+        // Delete their swarms
+        let swarm_ids: Vec<u64> = ctx.db.swarm().owner_id().filter(guest_id)
+            .map(|s| s.swarm_id)
+            .collect();
+        for sid in swarm_ids {
+            ctx.db.swarm().swarm_id().delete(sid);
+        }
+        // Clean up automations
+        let attack_ids: Vec<u64> = ctx.db.attack_automation().owner_id().filter(guest_id)
+            .map(|a| a.source_planet_id)
+            .collect();
+        for id in attack_ids {
+            ctx.db.attack_automation().source_planet_id().delete(id);
+        }
+        let upgrade_ids: Vec<u64> = ctx.db.upgrade_automation().owner_id().filter(guest_id)
+            .map(|a| a.planet_id)
+            .collect();
+        for id in upgrade_ids {
+            ctx.db.upgrade_automation().planet_id().delete(id);
+        }
+        // Mark as eliminated
+        if let Some(player) = ctx.db.player().identity().find(guest_id) {
+            ctx.db.player().identity().update(Player {
+                eliminated: true,
+                planet_count: 0,
+                ..player
+            });
+        }
+    }
+
+    // Reschedule for next check
+    schedule_guest_decay(ctx);
+}
 
 /// Shared logic for upgrading a planet. Used by both manual `upgrade_planet`
 /// and the automated upgrade in `try_run_planet_automation`.
@@ -686,6 +803,7 @@ pub fn launch_swarm(
     do_launch_swarm(ctx, sender, source, target_planet_id, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     // Probes left this planet — reschedule automation to the correct later time
     reschedule_planet_automation(ctx, source_planet_id);
+    touch_active(ctx, sender);
     Ok(())
 }
 
@@ -777,6 +895,7 @@ pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String
     do_upgrade_planet(ctx, planet, current_probes, new_tick)?;
     // Level and probe count changed — reschedule automation
     reschedule_planet_automation(ctx, planet_id);
+    touch_active(ctx, sender);
     Ok(())
 }
 
