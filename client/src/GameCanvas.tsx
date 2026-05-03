@@ -438,10 +438,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (upgradeAuto) {
             ctx.globalAlpha = 0.7;
             ctx.fillStyle = myColor;
-            ctx.font = `9px ${FONT_FAMILY}`;
+            ctx.font = `12px ${FONT_FAMILY}`;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText("⬆", px, py - r - 8);
+            ctx.fillText("⬆", px, py - r - 14);
             ctx.globalAlpha = 1;
           }
         }
