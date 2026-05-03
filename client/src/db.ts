@@ -17,6 +17,8 @@ let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
 const MAX_RECONNECT_DELAY = 30000;
+let tokenRetryCount = 0;
+const MAX_TOKEN_RETRIES = 3;
 
 export function getConnection(): DbConnection | null {
   return conn;
@@ -53,6 +55,7 @@ export function connect() {
       connectedIdentity = identity.toHexString();
       localStorage.setItem(TOKEN_KEY, newToken);
       reconnectDelay = 1000; // reset backoff on successful connect
+      tokenRetryCount = 0; // reset token retry counter
       // Reset chunk state so viewport re-subscribes after reconnect
       currentChunkKeys = new Set<string>();
       activeSubscriptionHandle = null;
@@ -75,9 +78,16 @@ export function connect() {
     .onConnectError((_conn, err) => {
       console.error("Connection error:", err);
       // If token is invalid (e.g. from a different SpacetimeDB instance), clear it and retry
+      // But retry a few times first in case the server is just restarting
       if (err.toString().includes("Failed to verify token")) {
-        localStorage.removeItem(TOKEN_KEY);
-        connect();
+        tokenRetryCount++;
+        if (tokenRetryCount >= MAX_TOKEN_RETRIES) {
+          localStorage.removeItem(TOKEN_KEY);
+          tokenRetryCount = 0;
+          connect();
+        } else {
+          scheduleReconnect();
+        }
       } else {
         scheduleReconnect();
       }
