@@ -855,7 +855,7 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                 ctx.db.planet().planet_id().update(Planet {
                     probe_count: current_probes - cost,
                     level: planet.level + 1,
-                    last_update_tick: new_tick,
+                    last_update_tick: now,
                     ..planet
                 });
                 // After upgrade, schedule again for the next upgrade or attack
@@ -892,7 +892,7 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                     let arrival_time = now + std::time::Duration::from_millis(travel_time_ms);
                     ctx.db.planet().planet_id().update(Planet {
                         probe_count: 0,
-                        last_update_tick: new_tick,
+                        last_update_tick: now,
                         ..planet
                     });
                     let swarm = ctx.db.swarm().insert(Swarm {
@@ -999,11 +999,11 @@ fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         });
     } else {
         // Calculate time until threshold is reached.
-        // Since planet state is materialized, new_tick == planet.last_update_tick
-        // and current_probes == planet.probe_count. The next probe arrives at
-        // new_tick + INTERVAL, so probes_needed probes arrive at:
+        // Production base is new_tick (= planet.last_update_tick after materialization).
+        // Add 1s buffer to ensure the scheduler fires AFTER the threshold is crossed,
+        // avoiding off-by-one from scheduler timing jitter.
         let probes_needed = threshold - current_probes;
-        let ms_until_ready = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
+        let ms_until_ready = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS + 1000;
         ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
             scheduled_id: 0,
             scheduled_at: ScheduleAt::Time(new_tick + std::time::Duration::from_millis(ms_until_ready)),
