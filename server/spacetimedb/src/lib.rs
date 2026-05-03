@@ -628,10 +628,14 @@ fn do_launch_swarm(
     if !can_swarm_survive(probe_count, dist_gu) {
         return Err("Swarm would be destroyed by attrition before arrival".to_string());
     }
+    let remaining = current_probes - probe_count;
+    // When all probes are sent, partial tick progress is meaningless — reset to now.
+    // When some remain, preserve partial progress so the next tick fires on time.
+    let tick_for_update = if remaining == 0 { ctx.timestamp } else { new_tick };
     let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu));
     ctx.db.planet().planet_id().update(Planet {
-        probe_count: current_probes - probe_count,
-        last_update_tick: new_tick,
+        probe_count: remaining,
+        last_update_tick: tick_for_update,
         ..source
     });
     let swarm = ctx.db.swarm().insert(Swarm {
