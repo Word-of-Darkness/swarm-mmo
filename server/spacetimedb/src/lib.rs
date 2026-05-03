@@ -487,6 +487,9 @@ pub fn launch_swarm(
     probe_count: u32,
 ) -> Result<(), String> {
     let sender = ctx.sender();
+    if source_planet_id == target_planet_id {
+        return Err("Cannot target the same planet".to_string());
+    }
     let source = ctx.db.planet().planet_id().find(source_planet_id)
         .ok_or("Source planet not found")?;
     if source.owner_id != Some(sender) {
@@ -713,6 +716,9 @@ pub fn set_attack_automation(
     }
     let _target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
+    if source_planet_id == target_planet_id {
+        return Err("Cannot target the same planet".to_string());
+    }
     // Upsert
     if ctx.db.attack_automation().source_planet_id().find(source_planet_id).is_some() {
         ctx.db.attack_automation().source_planet_id().update(AttackAutomation {
@@ -815,8 +821,11 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let (current_probes, new_tick) = apply_production(&planet, now);
 
     // --- Upgrade automation (priority: upgrade before attacking) ---
-    if let Some(_upgrade_auto) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
-        if planet.level < MAX_LEVEL {
+    if let Some(upgrade_auto) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
+        if upgrade_auto.owner_id != owner_id {
+            // Planet changed hands — stale automation from previous owner
+            ctx.db.upgrade_automation().planet_id().delete(planet_id);
+        } else if planet.level < MAX_LEVEL {
             let cost = upgrade_cost(planet.level);
             if current_probes >= cost {
                 ctx.db.planet().planet_id().update(Planet {
@@ -926,13 +935,26 @@ fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let now = ctx.timestamp;
     let (current_probes, _) = apply_production(&planet, now);
 
-    // Determine the probe threshold to trigger
-    let threshold = if has_upgrade && planet.level < MAX_LEVEL {
-        upgrade_cost(planet.level)
-    } else if has_attack {
-        capacity_for_level(planet.level)
-    } else {
-        return; // upgrade at max level, no attack — nothing to schedule
+    // Determine the probe threshold to trigger.
+    // Production caps at capacity, so any threshold above capacity is unreachable
+    // via production alone (only via incoming swarms, which trigger reactively).
+    let cap = capacity_for_level(planet.level);
+    let threshold = {
+        let mut t = u32::MAX;
+        if has_upgrade && planet.level < MAX_LEVEL {
+            let uc = upgrade_cost(planet.level);
+            if uc <= cap {
+                t = t.min(uc);
+            }
+            // If uc > cap, upgrade can only fire reactively via incoming swarms
+        }
+        if has_attack {
+            t = t.min(cap);
+        }
+        if t == u32::MAX {
+            return; // nothing achievable via production — rely on reactive triggers
+        }
+        t
     };
 
     if current_probes >= threshold {
