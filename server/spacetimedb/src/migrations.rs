@@ -4,6 +4,16 @@ use crate::*;
 
 #[reducer(update)]
 pub fn migration_update(ctx: &ReducerContext) {
+    // Clear deprecated leaderboard data
+    let ids: Vec<_> = ctx.db.leaderboard().iter().map(|r| r.identity).collect();
+    for id in ids {
+        ctx.db.leaderboard().identity().delete(id);
+    }
+    let schedule_ids: Vec<_> = ctx.db.leaderboard_update_schedule().iter().map(|r| r.scheduled_id).collect();
+    for id in schedule_ids {
+        ctx.db.leaderboard_update_schedule().scheduled_id().delete(id);
+    }
+
     // Recompute planet counts for all players
     let players: Vec<_> = ctx.db.player().iter().collect();
     let player_count = players.len();

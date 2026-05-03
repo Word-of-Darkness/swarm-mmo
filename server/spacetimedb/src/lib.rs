@@ -87,6 +87,25 @@ pub struct SwarmArrivalSchedule {
 
 mod migrations;
 
+#[table(accessor = leaderboard, public)]
+pub struct Leaderboard {
+    #[primary_key]
+    pub identity: Identity,
+    pub total_probes: u32,
+}
+
+#[table(accessor = leaderboard_update_schedule, scheduled(update_leaderboard))]
+pub struct LeaderboardUpdateSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+}
+
+#[reducer]
+pub fn update_leaderboard(_ctx: &ReducerContext, _job: LeaderboardUpdateSchedule) {
+}
+
 #[table(accessor = pending_verification, private)]
 pub struct PendingVerification {
     #[primary_key]
