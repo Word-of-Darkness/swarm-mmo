@@ -571,11 +571,19 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     } else {
         (current_probes - arriving_probes, target.owner_id)
     };
+    // Reset production timer when ownership changes or planet goes over capacity
+    let ownership_changed = new_owner != target.owner_id;
+    let over_capacity = new_count > capacity_for_level(target.level);
+    let final_tick = if ownership_changed || over_capacity {
+        ctx.timestamp
+    } else {
+        new_tick
+    };
     let prev_owner = target.owner_id;
     ctx.db.planet().planet_id().update(Planet {
         probe_count: new_count,
         owner_id: new_owner,
-        last_update_tick: new_tick,
+        last_update_tick: final_tick,
         ..target
     });
     ctx.db.swarm().swarm_id().delete(swarm.swarm_id);

@@ -79,6 +79,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     targetPlanetId: bigint;
     maxProbes: number;
     minProbes: number;
+    outOfRange: boolean;
     screenX: number;
     screenY: number;
   } | null>(null);
@@ -720,9 +721,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const attrition = Math.floor(distGU);
         const minProbes = attrition + 1;
 
-        if (maxProbes < minProbes) return; // not enough probes to reach
+        const outOfRange = maxProbes < minProbes;
 
-        if (quickPercent !== null) {
+        if (!outOfRange && quickPercent !== null) {
           // Quick send when number key held — skip slider
           const count = Math.max(minProbes, Math.floor((maxProbes * quickPercent) / 100));
           if (count <= maxProbes) {
@@ -737,6 +738,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             targetPlanetId: targetId,
             maxProbes,
             minProbes,
+            outOfRange,
             screenX: tsx,
             screenY: tsy,
           });
@@ -914,6 +916,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onCancel={() => setSliderState(null)}
           onAutomate={handleAutoAttack}
           isAutomated={attackAutomationsRef.current.has(sliderState.sourcePlanetId.toString())}
+          outOfRange={sliderState.outOfRange}
         />
       )}
       {planetPopup && (
@@ -962,6 +965,7 @@ function AttackRadialMenu({
   onCancel,
   onAutomate,
   isAutomated,
+  outOfRange,
 }: {
   min: number;
   max: number;
@@ -971,14 +975,15 @@ function AttackRadialMenu({
   onCancel: () => void;
   onAutomate: () => void;
   isAutomated: boolean;
+  outOfRange: boolean;
 }) {
   const RADIUS = 60;
   const items = [
     { label: "✕", action: onCancel },
-    { label: "25%", action: () => onSend(Math.max(min, Math.floor(max * 0.25))) },
-    { label: "50%", action: () => onSend(Math.max(min, Math.floor(max * 0.5))) },
-    { label: "75%", action: () => onSend(Math.max(min, Math.floor(max * 0.75))) },
-    { label: "100%", action: () => onSend(max) },
+    { label: "25%", action: () => onSend(Math.max(min, Math.floor(max * 0.25))), disabled: outOfRange },
+    { label: "50%", action: () => onSend(Math.max(min, Math.floor(max * 0.5))), disabled: outOfRange },
+    { label: "75%", action: () => onSend(Math.max(min, Math.floor(max * 0.75))), disabled: outOfRange },
+    { label: "100%", action: () => onSend(max), disabled: outOfRange },
     { label: isAutomated ? "Auto ✓" : "Auto", action: onAutomate, active: isAutomated },
   ];
 
