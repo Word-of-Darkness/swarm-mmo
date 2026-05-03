@@ -7,6 +7,9 @@ import { DbConnection } from "./src/generated/index.js";
 import httpProxy from "http-proxy";
 import { createServer } from "http";
 import Stripe from "stripe";
+import crypto from "crypto";
+import rateLimit from "express-rate-limit";
+import helmet from "helmet";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(__dirname, "..", ".env") });
@@ -187,8 +190,31 @@ app.post("/api/stripe-webhook", express.raw({ type: "application/json" }), async
 
 app.use(express.json());
 
+// Security headers
+app.use(helmet({
+  contentSecurityPolicy: false, // CSP would break inline styles; enable later with proper policy
+}));
+
+// Rate limiting: verification emails (most abuse-prone)
+const emailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // 5 requests per IP per window
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests. Try again later." },
+});
+
+// Rate limiting: general API calls
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 30, // 30 requests per IP per minute
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests. Try again later." },
+});
+
 // API endpoint
-app.post("/api/send-verification-email", async (req, res) => {
+app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
   const { email, token } = req.body;
 
   if (!email || typeof email !== "string" || !email.includes("@")) {
@@ -209,7 +235,7 @@ app.post("/api/send-verification-email", async (req, res) => {
     return;
   }
 
-  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const code = String(crypto.randomInt(100000, 1000000));
 
   try {
     const resend = new Resend(apiKey);
@@ -237,7 +263,7 @@ app.post("/api/send-verification-email", async (req, res) => {
 });
 
 // --- Stripe: Create Checkout Session ---
-app.post("/api/create-checkout-session", async (req, res) => {
+app.post("/api/create-checkout-session", apiLimiter, async (req, res) => {
   if (!stripe || !STRIPE_PRICE_ID) {
     res.status(500).json({ error: "Stripe not configured" });
     return;
@@ -288,7 +314,7 @@ app.post("/api/create-checkout-session", async (req, res) => {
 });
 
 // --- Stripe: Create Customer Portal Session ---
-app.post("/api/create-portal-session", async (req, res) => {
+app.post("/api/create-portal-session", apiLimiter, async (req, res) => {
   if (!stripe) {
     res.status(500).json({ error: "Stripe not configured" });
     return;
