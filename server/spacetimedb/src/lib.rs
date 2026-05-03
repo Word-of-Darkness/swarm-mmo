@@ -304,18 +304,11 @@ fn resolve_combat(
 /// Pure math: compute the probe threshold at which automation should fire.
 /// Returns None if no automation is active or threshold is unreachable via production.
 fn compute_automation_threshold(level: u32, has_attack: bool, has_upgrade: bool) -> Option<u32> {
-    let cap = capacity_for_level(level);
-    let mut threshold = u32::MAX;
-    if has_upgrade && level < MAX_LEVEL {
-        let uc = upgrade_cost(level);
-        if uc <= cap {
-            threshold = threshold.min(uc);
-        }
+    if (has_upgrade && level < MAX_LEVEL) || has_attack {
+        Some(capacity_for_level(level))
+    } else {
+        None
     }
-    if has_attack {
-        threshold = threshold.min(cap);
-    }
-    if threshold == u32::MAX { None } else { Some(threshold) }
 }
 
 /// Pure scheduling math — computes how many ms from `last_update_tick` until
@@ -331,20 +324,11 @@ fn compute_schedule_delay_ms(
     has_upgrade: bool,
 ) -> Option<u64> {
     let (current_probes, consumed_ms) = compute_production(probe_count, level, has_owner, elapsed_since_tick_ms);
-    let cap = capacity_for_level(level);
-    let mut threshold = u32::MAX;
-    if has_upgrade && level < MAX_LEVEL {
-        let uc = upgrade_cost(level);
-        if uc <= cap {
-            threshold = threshold.min(uc);
-        }
-    }
-    if has_attack {
-        threshold = threshold.min(cap);
-    }
-    if threshold == u32::MAX {
+    let threshold = if (has_upgrade && level < MAX_LEVEL) || has_attack {
+        capacity_for_level(level)
+    } else {
         return None;
-    }
+    };
     if current_probes >= threshold {
         return Some(consumed_ms); // fire now (at consumed_ms offset from last_update_tick)
     }
@@ -1008,20 +992,11 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 
     // ── 5. Try to act (upgrade has priority) ──
     if let Some(_) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
-        let mut cur_level = planet.level;
-        let mut cur_probes = current_probes;
-        let mut did_upgrade = false;
-        while cur_level < MAX_LEVEL {
-            let cost = upgrade_cost(cur_level);
-            if cur_probes < cost { break; }
-            cur_probes -= cost;
-            cur_level += 1;
-            did_upgrade = true;
-        }
-        if did_upgrade {
+        let cost = upgrade_cost(planet.level);
+        if planet.level < MAX_LEVEL && current_probes >= cost {
             ctx.db.planet().planet_id().update(Planet {
-                probe_count: cur_probes,
-                level: cur_level,
+                probe_count: current_probes - cost,
+                level: planet.level + 1,
                 last_update_tick: new_tick,
                 ..planet
             });
@@ -1395,9 +1370,9 @@ mod tests {
     }
 
     #[test]
-    fn threshold_upgrade_only_unreachable() {
-        // Level 1, cap=10, upgrade cost=20. Cost > cap → unreachable.
-        assert_eq!(compute_automation_threshold(1, false, true), None);
+    fn threshold_upgrade_only() {
+        // Level 1, cap=10. Upgrade fires at cap (same as attack).
+        assert_eq!(compute_automation_threshold(1, false, true), Some(10));
     }
 
     #[test]
@@ -1412,9 +1387,8 @@ mod tests {
     }
 
     #[test]
-    fn threshold_both_attack_wins() {
-        // Level 1: cap=10, upgrade cost=20. min(cap, cost)=10 but cost > cap so ignored.
-        // Threshold = cap = 10.
+    fn threshold_both() {
+        // Level 1: both attack and upgrade fire at cap=10.
         assert_eq!(compute_automation_threshold(1, true, true), Some(10));
     }
 
@@ -1470,18 +1444,18 @@ mod tests {
     }
 
     #[test]
-    fn schedule_upgrade_cost_below_cap() {
-        // Level 1, upgrade cost = (1+1)*10 = 20. Cap = 10.
-        // Cost > cap → unreachable via production. Should return None.
+    fn schedule_upgrade_fires_at_cap() {
+        // Level 1, cap=10. Upgrade fires at cap, same as attack.
+        // Need 10 probes → 10 * 60000 = 600000ms from last_update_tick.
         let delay = compute_schedule_delay_ms(0, 1, true, 0, false, true);
-        assert_eq!(delay, None);
+        assert_eq!(delay, Some(600_000));
     }
 
     #[test]
-    fn schedule_upgrade_cost_at_cap() {
-        // Level 2, cap=20, upgrade cost = (2+1)*10 = 30. Cost > cap → None.
+    fn schedule_upgrade_higher_level() {
+        // Level 2, cap=20. Need 20 probes → 20 * 60000.
         let delay = compute_schedule_delay_ms(0, 2, true, 0, false, true);
-        assert_eq!(delay, None);
+        assert_eq!(delay, Some(20 * 60_000));
     }
 
     #[test]
