@@ -14,6 +14,12 @@ if [ -n "$SPACETIMEDB_INTERNAL_URL" ]; then
 
   echo "Publishing module to $SPACETIMEDB_INTERNAL_URL as $MODULE_NAME..."
   spacetime publish -s "$SPACETIMEDB_INTERNAL_URL" -b ./module.wasm "$MODULE_NAME" -y || echo "Warning: publish failed, continuing with server startup"
+
+  # Export the token obtained from login so the Node server can use it as service account
+  if [ -z "$SPACETIMEDB_TOKEN" ]; then
+    SPACETIMEDB_TOKEN=$(grep -A2 '\[server\.' ~/.spacetime/config.toml | grep 'token' | head -1 | sed 's/.*= *"\(.*\)"/\1/')
+    export SPACETIMEDB_TOKEN
+  fi
 fi
 
 # Start the Express server
