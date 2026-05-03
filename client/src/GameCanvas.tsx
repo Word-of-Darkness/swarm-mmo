@@ -67,6 +67,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const dragRef = useRef<DragState | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number>(0);
+
+  // Automation state (refs to avoid re-renders from render loop reads)
+  const attackAutomationsRef = useRef<Map<string, bigint>>(new Map()); // sourcePlanetId -> targetPlanetId
+  const upgradeAutomationsRef = useRef<Set<string>>(new Set()); // planetId strings
+  const automationCooldownRef = useRef<Map<string, number>>(new Map()); // key -> last fire timestamp
+  const [, forceUpdate] = useState(0); // trigger re-render when automations change (for menu highlight)
   const [sliderState, setSliderState] = useState<{
     visible: boolean;
     sourcePlanetId: bigint;
@@ -94,6 +100,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const wx = (sx - lw / 2) / cam.zoom + cam.x;
       const wy = (sy - lh / 2) / cam.zoom + cam.y;
       return [wx, wy];
+    },
+    []
+  );
+
+  // Convert world coords to screen coords (CSS pixels)
+  const worldToScreen = useCallback(
+    (wx: number, wy: number): [number, number] => {
+      const cam = cameraRef.current;
+      const lw = window.innerWidth;
+      const lh = window.innerHeight;
+      const sx = (wx - cam.x) * cam.zoom + lw / 2;
+      const sy = (wy - cam.y) * cam.zoom + lh / 2;
+      return [sx, sy];
     },
     []
   );
@@ -369,6 +388,48 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
+        // Automation indicators
+        if (isMine) {
+          const planetKey = planet.planetId.toString();
+
+          // Attack automation indicator: small "▶" arrow pointing toward target
+          if (attackAutomationsRef.current.has(planetKey)) {
+            const targetId = attackAutomationsRef.current.get(planetKey)!;
+            const target = conn.db.planet.planetId.find(targetId);
+            if (target) {
+              const tx = target.positionX * GRID_UNIT;
+              const ty = target.positionY * GRID_UNIT;
+              const angle = Math.atan2(ty - py, tx - px);
+              const indicatorDist = r + 10;
+              const ix = px + Math.cos(angle) * indicatorDist;
+              const iy = py + Math.sin(angle) * indicatorDist;
+              ctx.save();
+              ctx.translate(ix, iy);
+              ctx.rotate(angle);
+              ctx.globalAlpha = 0.7;
+              ctx.fillStyle = myColor;
+              ctx.beginPath();
+              ctx.moveTo(5, 0);
+              ctx.lineTo(-3, -3.5);
+              ctx.lineTo(-3, 3.5);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
+          // Upgrade automation indicator: small "⬆" icon above planet
+          if (upgradeAutomationsRef.current.has(planetKey)) {
+            ctx.globalAlpha = 0.7;
+            ctx.fillStyle = myColor;
+            ctx.font = `9px ${FONT_FAMILY}`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("⬆", px, py - r - 8);
+            ctx.globalAlpha = 1;
+          }
+        }
+
       }
 
       // Draw swarms (attack lines) — on top of planets
@@ -480,6 +541,65 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       ctx.restore(); // world transform
       ctx.restore(); // DPR scale
 
+      // --- Automation execution (outside drawing transforms) ---
+      const AUTOMATION_COOLDOWN_MS = 1000;
+      const cooldowns = automationCooldownRef.current;
+
+      // Attack automations: send 100% probes when source reaches capacity
+      for (const [sourceKey, targetPlanetId] of attackAutomationsRef.current) {
+        const sourcePlanetId = BigInt(sourceKey);
+        const source = conn.db.planet.planetId.find(sourcePlanetId);
+        if (!source || source.ownerId?.toHexString() !== myIdentity) {
+          attackAutomationsRef.current.delete(sourceKey);
+          continue;
+        }
+        const target = conn.db.planet.planetId.find(targetPlanetId);
+        if (!target) {
+          attackAutomationsRef.current.delete(sourceKey);
+          continue;
+        }
+        const cap = capacityForLevel(source.level);
+        const probes = computeProbes(source, now);
+        if (probes < cap) continue;
+
+        const cooldownKey = `atk_${sourceKey}`;
+        const lastFire = cooldowns.get(cooldownKey) || 0;
+        if (now - lastFire < AUTOMATION_COOLDOWN_MS) continue;
+
+        const dx = target.positionX - source.positionX;
+        const dy = target.positionY - source.positionY;
+        const distGU = Math.sqrt(dx * dx + dy * dy);
+        const attrition = Math.floor(distGU);
+        if (probes <= attrition) continue;
+
+        conn.reducers.launchSwarm({ sourcePlanetId, targetPlanetId, probeCount: probes });
+        cooldowns.set(cooldownKey, now);
+      }
+
+      // Upgrade automations: upgrade when planet can afford it
+      for (const planetKey of upgradeAutomationsRef.current) {
+        const planetId = BigInt(planetKey);
+        const planet = conn.db.planet.planetId.find(planetId);
+        if (!planet || planet.ownerId?.toHexString() !== myIdentity) {
+          upgradeAutomationsRef.current.delete(planetKey);
+          continue;
+        }
+        if (planet.level >= 10) {
+          upgradeAutomationsRef.current.delete(planetKey);
+          continue;
+        }
+        const probes = computeProbes(planet, now);
+        const cost = upgradeCost(planet.level);
+        if (probes < cost) continue;
+
+        const cooldownKey = `upg_${planetKey}`;
+        const lastFire = cooldowns.get(cooldownKey) || 0;
+        if (now - lastFire < AUTOMATION_COOLDOWN_MS) continue;
+
+        conn.reducers.upgradePlanet({ planetId });
+        cooldowns.set(cooldownKey, now);
+      }
+
       animFrameRef.current = requestAnimationFrame(render);
     };
 
@@ -562,11 +682,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Treat as single click on planet — show planet info popup
         if (movedDist < CLICK_THRESHOLD) {
-          setPlanetPopup({
-            planetId: drag.sourcePlanetId,
-            screenX: e.clientX,
-            screenY: e.clientY,
-          });
+          const sourcePlanet = conn.db.planet.planetId.find(drag.sourcePlanetId);
+          if (sourcePlanet) {
+            const [sx, sy] = worldToScreen(sourcePlanet.positionX * GRID_UNIT, sourcePlanet.positionY * GRID_UNIT);
+            setPlanetPopup({
+              planetId: drag.sourcePlanetId,
+              screenX: sx,
+              screenY: sy,
+            });
+          }
           return;
         }
 
@@ -606,14 +730,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         } else {
           // Show slider by default (no Shift required)
+          const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
           setSliderState({
             visible: true,
             sourcePlanetId: drag.sourcePlanetId,
             targetPlanetId: targetId,
             maxProbes,
             minProbes,
-            screenX: e.clientX,
-            screenY: e.clientY,
+            screenX: tsx,
+            screenY: tsy,
           });
         }
       }
@@ -750,6 +875,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     setPlanetPopup(null);
   };
 
+  const handleAutoAttack = () => {
+    if (!sliderState) return;
+    const key = sliderState.sourcePlanetId.toString();
+    if (attackAutomationsRef.current.has(key)) {
+      attackAutomationsRef.current.delete(key);
+    } else {
+      attackAutomationsRef.current.set(key, sliderState.targetPlanetId);
+    }
+    setSliderState(null);
+    forceUpdate((n) => n + 1);
+  };
+
+  const handleAutoUpgrade = (planetId: bigint) => {
+    const key = planetId.toString();
+    if (upgradeAutomationsRef.current.has(key)) {
+      upgradeAutomationsRef.current.delete(key);
+    } else {
+      upgradeAutomationsRef.current.add(key);
+    }
+    setPlanetPopup(null);
+    forceUpdate((n) => n + 1);
+  };
+
   return (
     <>
       <canvas
@@ -764,6 +912,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           y={sliderState.screenY}
           onSend={handleSliderSend}
           onCancel={() => setSliderState(null)}
+          onAutomate={handleAutoAttack}
+          isAutomated={attackAutomationsRef.current.has(sliderState.sourcePlanetId.toString())}
         />
       )}
       {planetPopup && (
@@ -775,6 +925,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           myIdentity={myIdentity}
           onUpgrade={handleUpgrade}
           onClose={() => setPlanetPopup(null)}
+          onAutoUpgrade={handleAutoUpgrade}
+          isAutoUpgrade={upgradeAutomationsRef.current.has(planetPopup.planetId.toString())}
         />
       )}
     </>
@@ -808,6 +960,8 @@ function AttackRadialMenu({
   y,
   onSend,
   onCancel,
+  onAutomate,
+  isAutomated,
 }: {
   min: number;
   max: number;
@@ -815,6 +969,8 @@ function AttackRadialMenu({
   y: number;
   onSend: (n: number) => void;
   onCancel: () => void;
+  onAutomate: () => void;
+  isAutomated: boolean;
 }) {
   const RADIUS = 60;
   const items = [
@@ -823,7 +979,7 @@ function AttackRadialMenu({
     { label: "50%", action: () => onSend(Math.max(min, Math.floor(max * 0.5))) },
     { label: "75%", action: () => onSend(Math.max(min, Math.floor(max * 0.75))) },
     { label: "100%", action: () => onSend(max) },
-    { label: "Auto", action: undefined as (() => void) | undefined, disabled: true },
+    { label: isAutomated ? "Auto ✓" : "Auto", action: onAutomate, active: isAutomated },
   ];
 
   return (
@@ -847,6 +1003,7 @@ function AttackRadialMenu({
               top: by - 22,
               opacity: item.disabled ? 0.3 : 1,
               cursor: item.disabled ? "default" : "pointer",
+              ...(item.active ? { background: "rgba(0,255,200,0.25)", border: "1px solid rgba(0,255,200,0.6)" } : {}),
             }}
           >
             {item.label}
@@ -865,6 +1022,8 @@ function PlanetRadialMenu({
   myIdentity,
   onUpgrade,
   onClose,
+  onAutoUpgrade,
+  isAutoUpgrade,
 }: {
   conn: DbConnection;
   planetId: bigint;
@@ -873,6 +1032,8 @@ function PlanetRadialMenu({
   myIdentity: string;
   onUpgrade: (planetId: bigint) => void;
   onClose: () => void;
+  onAutoUpgrade: (planetId: bigint) => void;
+  isAutoUpgrade: boolean;
 }) {
   const planet = conn.db.planet.planetId.find(planetId);
   if (!planet) return null;
@@ -893,7 +1054,11 @@ function PlanetRadialMenu({
       action: canUpgrade ? () => onUpgrade(planetId) : undefined,
       disabled: !canUpgrade,
     },
-    { label: "Auto", action: undefined as (() => void) | undefined, disabled: true },
+    {
+      label: isAutoUpgrade ? "Auto ✓" : "Auto",
+      action: () => onAutoUpgrade(planetId),
+      active: isAutoUpgrade,
+    },
   ];
 
   return (
@@ -917,6 +1082,7 @@ function PlanetRadialMenu({
               top: by - 22,
               opacity: item.disabled ? 0.3 : 1,
               cursor: item.disabled ? "default" : "pointer",
+              ...(item.active ? { background: "rgba(0,255,200,0.25)", border: "1px solid rgba(0,255,200,0.6)" } : {}),
             }}
           >
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1.1 }}>
