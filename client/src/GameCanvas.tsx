@@ -12,7 +12,6 @@ import {
   PINK,
   NEUTRAL_COLOR,
   NEUTRAL_RING,
-  TEXT_COLOR,
   radiusForLevel,
   capacityForLevel,
   upgradeCost,
