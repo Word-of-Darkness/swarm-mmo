@@ -745,8 +745,8 @@ pub fn set_attack_automation(
             target_planet_id,
         });
     }
-    // Schedule automation for this planet
-    schedule_planet_automation(ctx, source_planet_id);
+    // Reschedule automation (clears any stale schedule and recomputes)
+    reschedule_planet_automation(ctx, source_planet_id);
     Ok(())
 }
 
@@ -787,8 +787,8 @@ pub fn set_upgrade_automation(
             owner_id: sender,
         });
     }
-    // Schedule automation for this planet
-    schedule_planet_automation(ctx, planet_id);
+    // Reschedule automation (clears any stale schedule and recomputes)
+    reschedule_planet_automation(ctx, planet_id);
     Ok(())
 }
 
