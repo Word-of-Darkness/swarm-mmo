@@ -97,6 +97,10 @@ function scheduleReconnect() {
  * Update chunk subscriptions based on the current viewport.
  * Call this from the render loop when the camera changes.
  */
+let lastSubCamX = NaN;
+let lastSubCamY = NaN;
+let lastSubZoom = NaN;
+
 export function updateChunkSubscriptions(
   camX: number,
   camY: number,
@@ -106,7 +110,15 @@ export function updateChunkSubscriptions(
 ) {
   if (!conn) return;
 
+  // Skip if camera hasn't moved enough to change chunk boundaries
   const GRID_UNIT = 120; // must match client constant
+  const chunkPixels = CHUNK_SIZE * GRID_UNIT;
+  const moveDist = Math.abs(camX - lastSubCamX) + Math.abs(camY - lastSubCamY);
+  const zoomChanged = zoom !== lastSubZoom;
+  if (!zoomChanged && moveDist < chunkPixels * 0.25) return;
+  lastSubCamX = camX;
+  lastSubCamY = camY;
+  lastSubZoom = zoom;
 
   const halfW = viewWidth / 2 / zoom;
   const halfH = viewHeight / 2 / zoom;

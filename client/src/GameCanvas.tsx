@@ -68,6 +68,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const dragRef = useRef<DragState | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number>(0);
+  const playerColorsRef = useRef<Map<string, string>>(new Map());
 
   const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
   const [sliderState, setSliderState] = useState<{
@@ -145,6 +146,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
     }
   }, [conn, myIdentity]);
+
+  // Keep player color map in sync with DB (avoids per-frame toHexString + Map rebuild)
+  useEffect(() => {
+    const rebuild = () => {
+      const map = new Map<string, string>();
+      for (const p of conn.db.player.iter()) {
+        map.set(p.identity.toHexString(), p.color);
+      }
+      playerColorsRef.current = map;
+    };
+    rebuild();
+    conn.db.player.onInsert(rebuild);
+    conn.db.player.onUpdate(rebuild);
+    conn.db.player.onDelete(rebuild);
+    return () => {
+      conn.db.player.removeOnInsert(rebuild);
+      conn.db.player.removeOnUpdate(rebuild);
+      conn.db.player.removeOnDelete(rebuild);
+    };
+  }, [conn]);
 
   // Expose focusPlayer to parent via ref
   useImperativeHandle(ref, () => ({
@@ -262,24 +283,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       const startX = Math.floor(left / gridSize) * gridSize;
       const startY = Math.floor(top / gridSize) * gridSize;
+      ctx.beginPath();
       for (let x = startX; x <= right; x += gridSize) {
-        ctx.beginPath();
         ctx.moveTo(x, top);
         ctx.lineTo(x, bottom);
-        ctx.stroke();
       }
       for (let y = startY; y <= bottom; y += gridSize) {
-        ctx.beginPath();
         ctx.moveTo(left, y);
         ctx.lineTo(right, y);
-        ctx.stroke();
       }
+      ctx.stroke();
 
-      // Build player color map
-      const playerColors = new Map<string, string>();
-      for (const p of conn.db.player.iter()) {
-        playerColors.set(p.identity.toHexString(), p.color);
-      }
+      // Build player color map (cached in ref, rebuilt only when player table changes)
+      const playerColors = playerColorsRef.current;
       const myColor = playerColors.get(myIdentity) || CYAN;
 
       // Draw planets
@@ -287,6 +303,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const px = planet.positionX * GRID_UNIT;
         const py = planet.positionY * GRID_UNIT;
         const r = radiusForLevel(planet.level);
+
+        // Viewport culling: skip planets entirely off-screen
+        if (px + r < left || px - r > right || py + r < top || py - r > bottom) continue;
 
         // Determine color
         let ringColor: string;
@@ -436,15 +455,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const tx = swarm.targetX * GRID_UNIT;
         const ty = swarm.targetY * GRID_UNIT;
 
+        // Viewport culling: skip if both endpoints are off-screen
+        const swMinX = Math.min(sx, tx);
+        const swMaxX = Math.max(sx, tx);
+        const swMinY = Math.min(sy, ty);
+        const swMaxY = Math.max(sy, ty);
+        if (swMaxX < left || swMinX > right || swMaxY < top || swMinY > bottom) continue;
+
         const launchMs = Number(swarm.launchTime.toMillis());
         const arrivalMs = Number(swarm.arrivalTime.toMillis());
         const totalMs = arrivalMs - launchMs;
         const progress = totalMs > 0 ? Math.min(1, (now - launchMs) / totalMs) : 1;
 
+        const ownerHex = swarm.ownerId.toHexString();
         const color =
-          swarm.ownerId.toHexString() === myIdentity
+          ownerHex === myIdentity
             ? myColor
-            : playerColors.get(swarm.ownerId.toHexString()) || PINK;
+            : playerColors.get(ownerHex) || PINK;
 
         // Dim full path
         ctx.globalAlpha = 0.1;
