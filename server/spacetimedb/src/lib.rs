@@ -85,9 +85,27 @@ pub struct SwarmArrivalSchedule {
     pub swarm_id: u64,
 }
 
+mod migrations;
 
+#[table(accessor = leaderboard, public)]
+pub struct Leaderboard {
+    #[primary_key]
+    pub identity: Identity,
+    pub total_probes: u32,
+}
 
+#[table(accessor = leaderboard_update_schedule, scheduled(process_leaderboard_update))]
+pub struct LeaderboardUpdateSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+}
 
+#[reducer]
+pub fn process_leaderboard_update(_ctx: &ReducerContext, _job: LeaderboardUpdateSchedule) {
+    // No-op: leaderboard is deprecated, pending data clear via migration
+}
 
 #[table(accessor = pending_verification, private)]
 pub struct PendingVerification {
