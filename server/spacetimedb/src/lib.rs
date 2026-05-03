@@ -953,7 +953,7 @@ fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     }
 
     let now = ctx.timestamp;
-    let (current_probes, _) = apply_production(&planet, now);
+    let (current_probes, new_tick) = apply_production(&planet, now);
 
     // Determine the probe threshold to trigger.
     // Production caps at capacity, so any threshold above capacity is unreachable
@@ -985,12 +985,14 @@ fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
             planet_id,
         });
     } else {
-        // Calculate time until threshold is reached
+        // Calculate time until threshold is reached.
+        // Use new_tick (not now) as base: new_tick accounts for consumed full ticks,
+        // so the next probe arrives at new_tick + INTERVAL regardless of partial progress.
         let probes_needed = threshold - current_probes;
         let ms_until_ready = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
         ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
             scheduled_id: 0,
-            scheduled_at: ScheduleAt::Time(now + std::time::Duration::from_millis(ms_until_ready)),
+            scheduled_at: ScheduleAt::Time(new_tick + std::time::Duration::from_millis(ms_until_ready)),
             planet_id,
         });
     }
