@@ -6,14 +6,22 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
+import ClearAttackAutomationReducer from "../clear_attack_automation_reducer";
+import ClearUpgradeAutomationReducer from "../clear_upgrade_automation_reducer";
 import LaunchSwarmReducer from "../launch_swarm_reducer";
 import RequestMagicLinkReducer from "../request_magic_link_reducer";
+import SetAttackAutomationReducer from "../set_attack_automation_reducer";
+import SetUpgradeAutomationReducer from "../set_upgrade_automation_reducer";
 import SetUsernameReducer from "../set_username_reducer";
 import UpgradePlanetReducer from "../upgrade_planet_reducer";
 import VerifyMagicLinkReducer from "../verify_magic_link_reducer";
 
+export type ClearAttackAutomationParams = __Infer<typeof ClearAttackAutomationReducer>;
+export type ClearUpgradeAutomationParams = __Infer<typeof ClearUpgradeAutomationReducer>;
 export type LaunchSwarmParams = __Infer<typeof LaunchSwarmReducer>;
 export type RequestMagicLinkParams = __Infer<typeof RequestMagicLinkReducer>;
+export type SetAttackAutomationParams = __Infer<typeof SetAttackAutomationReducer>;
+export type SetUpgradeAutomationParams = __Infer<typeof SetUpgradeAutomationReducer>;
 export type SetUsernameParams = __Infer<typeof SetUsernameReducer>;
 export type UpgradePlanetParams = __Infer<typeof UpgradePlanetReducer>;
 export type VerifyMagicLinkParams = __Infer<typeof VerifyMagicLinkReducer>;

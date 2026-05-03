@@ -71,11 +71,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const keysRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number>(0);
 
-  // Automation state (refs to avoid re-renders from render loop reads)
-  const attackAutomationsRef = useRef<Map<string, bigint>>(new Map()); // sourcePlanetId -> targetPlanetId
-  const upgradeAutomationsRef = useRef<Set<string>>(new Set()); // planetId strings
-  const automationCooldownRef = useRef<Map<string, number>>(new Map()); // key -> last fire timestamp
-  const [, forceUpdate] = useState(0); // trigger re-render when automations change (for menu highlight)
+  const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
   const [sliderState, setSliderState] = useState<{
     visible: boolean;
     sourcePlanetId: bigint;
@@ -394,12 +390,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Automation indicators
         if (isMine) {
-          const planetKey = planet.planetId.toString();
-
           // Attack automation indicator: small "▶" arrow pointing toward target
-          if (attackAutomationsRef.current.has(planetKey)) {
-            const targetId = attackAutomationsRef.current.get(planetKey)!;
-            const target = conn.db.planet.planetId.find(targetId);
+          const attackAuto = conn.db.attackAutomation.sourcePlanetId.find(planet.planetId);
+          if (attackAuto) {
+            const target = conn.db.planet.planetId.find(attackAuto.targetPlanetId);
             if (target) {
               const tx = target.positionX * GRID_UNIT;
               const ty = target.positionY * GRID_UNIT;
@@ -423,7 +417,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
 
           // Upgrade automation indicator: small "⬆" icon above planet
-          if (upgradeAutomationsRef.current.has(planetKey)) {
+          const upgradeAuto = conn.db.upgradeAutomation.planetId.find(planet.planetId);
+          if (upgradeAuto) {
             ctx.globalAlpha = 0.7;
             ctx.fillStyle = myColor;
             ctx.font = `9px ${FONT_FAMILY}`;
@@ -544,65 +539,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       ctx.restore(); // world transform
       ctx.restore(); // DPR scale
-
-      // --- Automation execution (outside drawing transforms) ---
-      const AUTOMATION_COOLDOWN_MS = 1000;
-      const cooldowns = automationCooldownRef.current;
-
-      // Attack automations: send 100% probes when source reaches capacity
-      for (const [sourceKey, targetPlanetId] of attackAutomationsRef.current) {
-        const sourcePlanetId = BigInt(sourceKey);
-        const source = conn.db.planet.planetId.find(sourcePlanetId);
-        if (!source || source.ownerId?.toHexString() !== myIdentity) {
-          attackAutomationsRef.current.delete(sourceKey);
-          continue;
-        }
-        const target = conn.db.planet.planetId.find(targetPlanetId);
-        if (!target) {
-          attackAutomationsRef.current.delete(sourceKey);
-          continue;
-        }
-        const cap = capacityForLevel(source.level);
-        const probes = computeProbes(source, now);
-        if (probes < cap) continue;
-
-        const cooldownKey = `atk_${sourceKey}`;
-        const lastFire = cooldowns.get(cooldownKey) || 0;
-        if (now - lastFire < AUTOMATION_COOLDOWN_MS) continue;
-
-        const dx = target.positionX - source.positionX;
-        const dy = target.positionY - source.positionY;
-        const distGU = Math.sqrt(dx * dx + dy * dy);
-        const attrition = Math.floor(distGU);
-        if (probes <= attrition) continue;
-
-        conn.reducers.launchSwarm({ sourcePlanetId, targetPlanetId, probeCount: probes });
-        cooldowns.set(cooldownKey, now);
-      }
-
-      // Upgrade automations: upgrade when planet can afford it
-      for (const planetKey of upgradeAutomationsRef.current) {
-        const planetId = BigInt(planetKey);
-        const planet = conn.db.planet.planetId.find(planetId);
-        if (!planet || planet.ownerId?.toHexString() !== myIdentity) {
-          upgradeAutomationsRef.current.delete(planetKey);
-          continue;
-        }
-        if (planet.level >= 10) {
-          upgradeAutomationsRef.current.delete(planetKey);
-          continue;
-        }
-        const probes = computeProbes(planet, now);
-        const cost = upgradeCost(planet.level);
-        if (probes < cost) continue;
-
-        const cooldownKey = `upg_${planetKey}`;
-        const lastFire = cooldowns.get(cooldownKey) || 0;
-        if (now - lastFire < AUTOMATION_COOLDOWN_MS) continue;
-
-        conn.reducers.upgradePlanet({ planetId });
-        cooldowns.set(cooldownKey, now);
-      }
 
       animFrameRef.current = requestAnimationFrame(render);
     };
@@ -882,22 +818,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   const handleAutoAttack = () => {
     if (!sliderState) return;
-    const key = sliderState.sourcePlanetId.toString();
-    if (attackAutomationsRef.current.has(key)) {
-      attackAutomationsRef.current.delete(key);
+    const existing = conn.db.attackAutomation.sourcePlanetId.find(sliderState.sourcePlanetId);
+    if (existing) {
+      conn.reducers.clearAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId });
     } else {
-      attackAutomationsRef.current.set(key, sliderState.targetPlanetId);
+      conn.reducers.setAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId, targetPlanetId: sliderState.targetPlanetId });
     }
     setSliderState(null);
     forceUpdate((n) => n + 1);
   };
 
   const handleAutoUpgrade = (planetId: bigint) => {
-    const key = planetId.toString();
-    if (upgradeAutomationsRef.current.has(key)) {
-      upgradeAutomationsRef.current.delete(key);
+    const existing = conn.db.upgradeAutomation.planetId.find(planetId);
+    if (existing) {
+      conn.reducers.clearUpgradeAutomation({ planetId });
     } else {
-      upgradeAutomationsRef.current.add(key);
+      conn.reducers.setUpgradeAutomation({ planetId });
     }
     setPlanetPopup(null);
     forceUpdate((n) => n + 1);
@@ -918,7 +854,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onSend={handleSliderSend}
           onCancel={() => setSliderState(null)}
           onAutomate={handleAutoAttack}
-          isAutomated={attackAutomationsRef.current.has(sliderState.sourcePlanetId.toString())}
+          isAutomated={!!conn.db.attackAutomation.sourcePlanetId.find(sliderState.sourcePlanetId)}
           outOfRange={sliderState.outOfRange}
         />
       )}
@@ -932,7 +868,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onUpgrade={handleUpgrade}
           onClose={() => setPlanetPopup(null)}
           onAutoUpgrade={handleAutoUpgrade}
-          isAutoUpgrade={upgradeAutomationsRef.current.has(planetPopup.planetId.toString())}
+          isAutoUpgrade={!!conn.db.upgradeAutomation.planetId.find(planetPopup.planetId)}
         />
       )}
     </>

@@ -34,8 +34,12 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
+import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
+import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
 import RequestMagicLinkReducer from "./request_magic_link_reducer";
+import SetAttackAutomationReducer from "./set_attack_automation_reducer";
+import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
 import VerifyMagicLinkReducer from "./verify_magic_link_reducer";
@@ -43,15 +47,31 @@ import VerifyMagicLinkReducer from "./verify_magic_link_reducer";
 // Import all procedure arg schemas
 
 // Import all table schema definitions
+import AttackAutomationRow from "./attack_automation_table";
 import LeaderboardRow from "./leaderboard_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import SwarmRow from "./swarm_table";
+import UpgradeAutomationRow from "./upgrade_automation_table";
 
 /** Type-only namespace exports for generated type groups. */
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  attack_automation: __table({
+    name: 'attack_automation',
+    indexes: [
+      { accessor: 'owner_id', name: 'attack_automation_owner_id_idx_btree', algorithm: 'btree', columns: [
+        'ownerId',
+      ] },
+      { accessor: 'source_planet_id', name: 'attack_automation_source_planet_id_idx_btree', algorithm: 'btree', columns: [
+        'sourcePlanetId',
+      ] },
+    ],
+    constraints: [
+      { name: 'attack_automation_source_planet_id_key', constraint: 'unique', columns: ['sourcePlanetId'] },
+    ],
+  }, AttackAutomationRow),
   leaderboard: __table({
     name: 'leaderboard',
     indexes: [
@@ -117,12 +137,30 @@ const tablesSchema = __schema({
       { name: 'swarm_swarm_id_key', constraint: 'unique', columns: ['swarmId'] },
     ],
   }, SwarmRow),
+  upgrade_automation: __table({
+    name: 'upgrade_automation',
+    indexes: [
+      { accessor: 'owner_id', name: 'upgrade_automation_owner_id_idx_btree', algorithm: 'btree', columns: [
+        'ownerId',
+      ] },
+      { accessor: 'planet_id', name: 'upgrade_automation_planet_id_idx_btree', algorithm: 'btree', columns: [
+        'planetId',
+      ] },
+    ],
+    constraints: [
+      { name: 'upgrade_automation_planet_id_key', constraint: 'unique', columns: ['planetId'] },
+    ],
+  }, UpgradeAutomationRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
+  __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
+  __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
   __reducerSchema("request_magic_link", RequestMagicLinkReducer),
+  __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
+  __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),
   __reducerSchema("verify_magic_link", VerifyMagicLinkReducer),

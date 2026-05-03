@@ -112,6 +112,33 @@ pub struct PendingVerification {
     pub expires_at: Timestamp,
 }
 
+#[table(accessor = attack_automation, public)]
+pub struct AttackAutomation {
+    #[primary_key]
+    pub source_planet_id: u64,
+    #[index(btree)]
+    pub owner_id: Identity,
+    pub target_planet_id: u64,
+}
+
+#[table(accessor = upgrade_automation, public)]
+pub struct UpgradeAutomation {
+    #[primary_key]
+    pub planet_id: u64,
+    #[index(btree)]
+    pub owner_id: Identity,
+}
+
+const AUTOMATION_TICK_INTERVAL_MS: u64 = 10_000; // run automations every 10 seconds
+
+#[table(accessor = automation_schedule, scheduled(run_automations))]
+pub struct AutomationSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+}
+
 fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
     let dx = (bx - ax) as f64;
     let dy = (by - ay) as f64;
@@ -379,6 +406,11 @@ pub fn init(ctx: &ReducerContext) {
         scheduled_id: 0,
         scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(LEADERBOARD_UPDATE_INTERVAL_MS)),
     });
+    // Schedule the first automation tick
+    ctx.db.automation_schedule().insert(AutomationSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(AUTOMATION_TICK_INTERVAL_MS)),
+    });
 }
 
 #[reducer]
@@ -440,6 +472,13 @@ pub fn client_connected(ctx: &ReducerContext) {
             scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(LEADERBOARD_UPDATE_INTERVAL_MS)),
         });
     }
+    // Ensure the automation schedule exists
+    if ctx.db.automation_schedule().iter().next().is_none() {
+        ctx.db.automation_schedule().insert(AutomationSchedule {
+            scheduled_id: 0,
+            scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(AUTOMATION_TICK_INTERVAL_MS)),
+        });
+    }
 
     let sender = ctx.sender();
     let needs_spawn = match ctx.db.player().identity().find(sender) {
@@ -464,6 +503,19 @@ pub fn client_connected(ctx: &ReducerContext) {
                 .collect();
             for sid in old_swarms {
                 ctx.db.swarm().swarm_id().delete(sid);
+            }
+            // Clean up automations
+            let old_attacks: Vec<u64> = ctx.db.attack_automation().owner_id().filter(sender)
+                .map(|a| a.source_planet_id)
+                .collect();
+            for id in old_attacks {
+                ctx.db.attack_automation().source_planet_id().delete(id);
+            }
+            let old_upgrades: Vec<u64> = ctx.db.upgrade_automation().owner_id().filter(sender)
+                .map(|a| a.planet_id)
+                .collect();
+            for id in old_upgrades {
+                ctx.db.upgrade_automation().planet_id().delete(id);
             }
             ctx.db.player().identity().delete(sender);
             true
@@ -645,6 +697,187 @@ pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String
 
 
 #[reducer]
+pub fn set_attack_automation(
+    ctx: &ReducerContext,
+    source_planet_id: u64,
+    target_planet_id: u64,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let source = ctx.db.planet().planet_id().find(source_planet_id)
+        .ok_or("Source planet not found")?;
+    if source.owner_id != Some(sender) {
+        return Err("You don't own the source planet".to_string());
+    }
+    let _target = ctx.db.planet().planet_id().find(target_planet_id)
+        .ok_or("Target planet not found")?;
+    // Upsert
+    if ctx.db.attack_automation().source_planet_id().find(source_planet_id).is_some() {
+        ctx.db.attack_automation().source_planet_id().update(AttackAutomation {
+            source_planet_id,
+            owner_id: sender,
+            target_planet_id,
+        });
+    } else {
+        ctx.db.attack_automation().insert(AttackAutomation {
+            source_planet_id,
+            owner_id: sender,
+            target_planet_id,
+        });
+    }
+    Ok(())
+}
+
+#[reducer]
+pub fn clear_attack_automation(
+    ctx: &ReducerContext,
+    source_planet_id: u64,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let auto = ctx.db.attack_automation().source_planet_id().find(source_planet_id)
+        .ok_or("No attack automation for this planet")?;
+    if auto.owner_id != sender {
+        return Err("Not your automation".to_string());
+    }
+    ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
+    Ok(())
+}
+
+#[reducer]
+pub fn set_upgrade_automation(
+    ctx: &ReducerContext,
+    planet_id: u64,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let planet = ctx.db.planet().planet_id().find(planet_id)
+        .ok_or("Planet not found")?;
+    if planet.owner_id != Some(sender) {
+        return Err("You don't own this planet".to_string());
+    }
+    if ctx.db.upgrade_automation().planet_id().find(planet_id).is_none() {
+        ctx.db.upgrade_automation().insert(UpgradeAutomation {
+            planet_id,
+            owner_id: sender,
+        });
+    }
+    Ok(())
+}
+
+#[reducer]
+pub fn clear_upgrade_automation(
+    ctx: &ReducerContext,
+    planet_id: u64,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let auto = ctx.db.upgrade_automation().planet_id().find(planet_id)
+        .ok_or("No upgrade automation for this planet")?;
+    if auto.owner_id != sender {
+        return Err("Not your automation".to_string());
+    }
+    ctx.db.upgrade_automation().planet_id().delete(planet_id);
+    Ok(())
+}
+
+#[reducer]
+pub fn run_automations(ctx: &ReducerContext, _job: AutomationSchedule) {
+    let now = ctx.timestamp;
+
+    // --- Attack automations ---
+    let attacks: Vec<AttackAutomation> = ctx.db.attack_automation().iter().collect();
+    for auto in attacks {
+        let source = match ctx.db.planet().planet_id().find(auto.source_planet_id) {
+            Some(p) => p,
+            None => {
+                ctx.db.attack_automation().source_planet_id().delete(auto.source_planet_id);
+                continue;
+            }
+        };
+        if source.owner_id != Some(auto.owner_id) {
+            ctx.db.attack_automation().source_planet_id().delete(auto.source_planet_id);
+            continue;
+        }
+        let target = match ctx.db.planet().planet_id().find(auto.target_planet_id) {
+            Some(p) => p,
+            None => {
+                ctx.db.attack_automation().source_planet_id().delete(auto.source_planet_id);
+                continue;
+            }
+        };
+        let (current_probes, new_tick) = apply_production(&source, now);
+        let cap = capacity_for_level(source.level);
+        if current_probes < cap {
+            continue;
+        }
+        let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
+        if (current_probes as f64) <= dist_gu.floor() {
+            continue;
+        }
+        let travel_time_ms = (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64;
+        let arrival_time = now + std::time::Duration::from_millis(travel_time_ms);
+        ctx.db.planet().planet_id().update(Planet {
+            probe_count: 0,
+            last_update_tick: new_tick,
+            ..source
+        });
+        let swarm = ctx.db.swarm().insert(Swarm {
+            swarm_id: 0,
+            owner_id: auto.owner_id,
+            source_x: source.position_x,
+            source_y: source.position_y,
+            target_x: target.position_x,
+            target_y: target.position_y,
+            target_planet_id: auto.target_planet_id,
+            probe_count: current_probes,
+            launch_time: now,
+            arrival_time,
+        });
+        ctx.db.swarm_arrival_schedule().insert(SwarmArrivalSchedule {
+            scheduled_id: 0,
+            scheduled_at: ScheduleAt::Time(arrival_time),
+            swarm_id: swarm.swarm_id,
+        });
+    }
+
+    // --- Upgrade automations ---
+    let upgrades: Vec<UpgradeAutomation> = ctx.db.upgrade_automation().iter().collect();
+    for auto in upgrades {
+        let planet = match ctx.db.planet().planet_id().find(auto.planet_id) {
+            Some(p) => p,
+            None => {
+                ctx.db.upgrade_automation().planet_id().delete(auto.planet_id);
+                continue;
+            }
+        };
+        if planet.owner_id != Some(auto.owner_id) {
+            ctx.db.upgrade_automation().planet_id().delete(auto.planet_id);
+            continue;
+        }
+        if planet.level >= MAX_LEVEL {
+            ctx.db.upgrade_automation().planet_id().delete(auto.planet_id);
+            continue;
+        }
+        let (current_probes, new_tick) = apply_production(&planet, now);
+        let cost = upgrade_cost(planet.level);
+        if current_probes < cost {
+            continue;
+        }
+        ctx.db.planet().planet_id().update(Planet {
+            probe_count: current_probes - cost,
+            level: planet.level + 1,
+            last_update_tick: new_tick,
+            ..planet
+        });
+    }
+
+    // Schedule next automation tick
+    ctx.db.automation_schedule().insert(AutomationSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(now + std::time::Duration::from_millis(AUTOMATION_TICK_INTERVAL_MS)),
+    });
+}
+
+
+
+#[reducer]
 pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String> {
     let sender = ctx.sender();
     let player = ctx.db.player().identity().find(sender)
@@ -763,6 +996,30 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
                 ctx.db.swarm().swarm_id().update(Swarm {
                     owner_id: sender,
                     ..swarm
+                });
+            }
+        }
+
+        // Transfer automations from old identity to sender
+        let old_attacks: Vec<u64> = ctx.db.attack_automation().owner_id().filter(old_id)
+            .map(|a| a.source_planet_id)
+            .collect();
+        for id in old_attacks {
+            if let Some(auto) = ctx.db.attack_automation().source_planet_id().find(id) {
+                ctx.db.attack_automation().source_planet_id().update(AttackAutomation {
+                    owner_id: sender,
+                    ..auto
+                });
+            }
+        }
+        let old_upgrades: Vec<u64> = ctx.db.upgrade_automation().owner_id().filter(old_id)
+            .map(|a| a.planet_id)
+            .collect();
+        for id in old_upgrades {
+            if let Some(auto) = ctx.db.upgrade_automation().planet_id().find(id) {
+                ctx.db.upgrade_automation().planet_id().update(UpgradeAutomation {
+                    owner_id: sender,
+                    ..auto
                 });
             }
         }

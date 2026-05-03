@@ -10,6 +10,19 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const AttackAutomation = __t.object("AttackAutomation", {
+  sourcePlanetId: __t.u64(),
+  ownerId: __t.identity(),
+  targetPlanetId: __t.u64(),
+});
+export type AttackAutomation = __Infer<typeof AttackAutomation>;
+
+export const AutomationSchedule = __t.object("AutomationSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type AutomationSchedule = __Infer<typeof AutomationSchedule>;
+
 export const Leaderboard = __t.object("Leaderboard", {
   identity: __t.identity(),
   totalProbes: __t.u32(),
@@ -80,4 +93,10 @@ export const SwarmArrivalSchedule = __t.object("SwarmArrivalSchedule", {
   swarmId: __t.u64(),
 });
 export type SwarmArrivalSchedule = __Infer<typeof SwarmArrivalSchedule>;
+
+export const UpgradeAutomation = __t.object("UpgradeAutomation", {
+  planetId: __t.u64(),
+  ownerId: __t.identity(),
+});
+export type UpgradeAutomation = __Infer<typeof UpgradeAutomation>;
 
