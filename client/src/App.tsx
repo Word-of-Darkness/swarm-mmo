@@ -20,6 +20,7 @@ export default function App() {
   const [conn, setConn] = useState<DbConnection | null>(null);
   const [myIdentity, setMyIdentity] = useState<string>("");
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const connectingRef = useRef(false);
   const gameRef = useRef<GameCanvasHandle>(null);
 
@@ -69,10 +70,12 @@ export default function App() {
         myIdentity={myIdentity}
         onFocusPlayer={() => gameRef.current?.focusPlayer()}
         onToggleLeaderboard={() => setShowLeaderboard((v) => !v)}
+        onToggleHelp={() => setShowHelp((v) => !v)}
       />
       {showLeaderboard && (
         <Leaderboard conn={conn} myIdentity={myIdentity} onClose={() => setShowLeaderboard(false)} />
       )}
+      {showHelp && <HelpPanel onClose={() => setShowHelp(false)} />}
     </div>
   );
 }
@@ -665,19 +668,111 @@ const iconBtnStyle: React.CSSProperties = {
   transition: "background 0.15s",
 };
 
+function HelpPanel({ onClose }: { onClose: () => void }) {
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: 60,
+        right: 12,
+        width: "min(320px, calc(100vw - 24px))",
+        maxHeight: "calc(100vh - 80px)",
+        overflowY: "auto",
+        background: "#13131d",
+        border: "1px solid #222",
+        borderRadius: 8,
+        padding: 16,
+        fontFamily: "'Helvetica Neue', sans-serif",
+        boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+        zIndex: 1001,
+        display: "flex",
+        flexDirection: "column",
+        gap: 12,
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ color: "#99a", fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "0.1em" }}>
+          How to Play
+        </div>
+        <button
+          onClick={onClose}
+          style={{ background: "none", border: "none", color: "#667", cursor: "pointer", fontSize: "1rem", padding: 0, lineHeight: 1 }}
+        >
+          ✕
+        </button>
+      </div>
+
+      <Section title="Goal">
+        Conquer planets by sending probe swarms. Grow your empire, climb the leaderboard.
+      </Section>
+
+      <Section title="Planets">
+        Owned planets produce <b>1 probe/min</b>. Capacity = level × 10. Click a planet to see info or upgrade it (costs next-level capacity in probes). Max level 10.
+      </Section>
+
+      <Section title="Attacking">
+        Drag from your planet to a target and release to open a probe slider. Swarms lose <b>1 probe per grid unit</b> traveled. If probes hit 0, the swarm is destroyed.
+      </Section>
+
+      <Section title="Capture">
+        Enemy/neutral probes are subtracted. If the count drops below 0, you capture the planet with the remainder.
+      </Section>
+
+      <Section title="Controls">
+        <KeyRow k="Drag planet" desc="Launch swarm" />
+        <KeyRow k="Hold 1–9 + drag" desc="Quick-send 10%–90%" />
+        <KeyRow k="Hold 0 + drag" desc="Quick-send 100%" />
+        <KeyRow k="Click own planet" desc="Planet info / upgrade" />
+        <KeyRow k="WASD / Arrows" desc="Pan camera" />
+        <KeyRow k="Scroll / +/−" desc="Zoom in/out" />
+        <KeyRow k="Drag empty space" desc="Pan camera" />
+      </Section>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div style={{ color: "#00e5ff", fontSize: "0.8rem", fontWeight: 600, marginBottom: 4 }}>{title}</div>
+      <div style={{ color: "#99a", fontSize: "0.78rem", lineHeight: 1.5 }}>{children}</div>
+    </div>
+  );
+}
+
+function KeyRow({ k, desc }: { k: string; desc: string }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}>
+      <span style={{ color: "#667", fontSize: "0.75rem", fontFamily: "monospace", whiteSpace: "nowrap" }}>{k}</span>
+      <span style={{ color: "#99a", fontSize: "0.75rem", textAlign: "right" }}>{desc}</span>
+    </div>
+  );
+}
+
 function TopBar({
   conn,
   myIdentity,
   onFocusPlayer,
   onToggleLeaderboard,
+  onToggleHelp,
 }: {
   conn: DbConnection;
   myIdentity: string;
   onFocusPlayer: () => void;
   onToggleLeaderboard: () => void;
+  onToggleHelp: () => void;
 }) {
   return (
     <div style={{ position: "absolute", top: 12, right: 12, zIndex: 1000, display: "flex", gap: 8, alignItems: "flex-start" }}>
+      {/* Help */}
+      <button onClick={onToggleHelp} style={iconBtnStyle} title="How to play">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+      </button>
+
       {/* Focus player */}
       <button onClick={onFocusPlayer} style={iconBtnStyle} title="Focus player">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
