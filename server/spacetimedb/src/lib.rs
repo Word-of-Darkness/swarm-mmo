@@ -1007,11 +1007,23 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 
     // ── 5. Try to act (upgrade has priority) ──
     if let Some(_) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
-        if planet.level < MAX_LEVEL {
-            let cost = upgrade_cost(planet.level);
-            if current_probes >= cost {
-                do_upgrade_planet(ctx, planet, current_probes, new_tick).ok();
-            }
+        let mut cur_level = planet.level;
+        let mut cur_probes = current_probes;
+        let mut did_upgrade = false;
+        while cur_level < MAX_LEVEL {
+            let cost = upgrade_cost(cur_level);
+            if cur_probes < cost { break; }
+            cur_probes -= cost;
+            cur_level += 1;
+            did_upgrade = true;
+        }
+        if did_upgrade {
+            ctx.db.planet().planet_id().update(Planet {
+                probe_count: cur_probes,
+                level: cur_level,
+                last_update_tick: new_tick,
+                ..planet
+            });
         }
     }
 
@@ -1024,11 +1036,15 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         let cap = capacity_for_level(planet.level);
         if current_probes >= cap {
             if let Some(target) = ctx.db.planet().planet_id().find(attack_auto.target_planet_id) {
-                do_launch_swarm(
+                let result = do_launch_swarm(
                     ctx, owner_id, planet,
                     attack_auto.target_planet_id, target.position_x, target.position_y,
                     current_probes, current_probes, last_tick,
-                ).ok();
+                );
+                if result.is_err() {
+                    // Launch impossible (attrition) — remove automation, target unreachable
+                    ctx.db.attack_automation().source_planet_id().delete(planet_id);
+                }
             } else {
                 // Target planet gone — remove stale automation
                 ctx.db.attack_automation().source_planet_id().delete(planet_id);
@@ -1043,7 +1059,9 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 }
 
 /// Insert a schedule for the next automation action on a planet.
-/// Assumes the planet's probe_count and last_update_tick are already materialized.
+/// Assumes the planet's probe_count and last_update_tick are already materialized,
+/// and that the caller already tried to act (so if probes >= threshold, the action
+/// either succeeded — draining the planet — or was impossible and automation was removed).
 fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
     let has_attack = ctx.db.attack_automation().source_planet_id().find(planet.planet_id).is_some();
     let has_upgrade = ctx.db.upgrade_automation().planet_id().find(planet.planet_id).is_some();
@@ -1053,22 +1071,23 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
     };
 
     if planet.probe_count >= threshold {
-        // Already at threshold — short delay to avoid re-entry
-        ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(100)),
-            planet_id: planet.planet_id,
-        });
-    } else {
-        // Simple math: planet is materialized, so probes_needed * interval from last_update_tick
-        let probes_needed = threshold - planet.probe_count;
-        let delay_ms = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
-        ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Time(planet.last_update_tick + std::time::Duration::from_millis(delay_ms)),
-            planet_id: planet.planet_id,
-        });
+        // Already at/above threshold but action wasn't taken (shouldn't normally happen).
+        // Don't busy-loop — rely on next reactive trigger (swarm arrival, etc.).
+        return;
     }
+
+    // Schedule at exactly when probes reach threshold.
+    // If this time is in the past or very near (scheduler fired slightly early),
+    // SpacetimeDB will fire it again immediately — correctly retrying.
+    let probes_needed = threshold - planet.probe_count;
+    let delay_ms = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
+    let fire_at = planet.last_update_tick + std::time::Duration::from_millis(delay_ms);
+
+    ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(fire_at),
+        planet_id: planet.planet_id,
+    });
 }
 
 
