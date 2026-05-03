@@ -12,6 +12,7 @@ const CHUNK_SIZE = 64; // grid units per chunk — larger chunks = fewer subscri
 
 let conn: DbConnection | null = null;
 let onConnectedCb: ((c: DbConnection) => void) | null = null;
+let onTokenInvalidCb: (() => void) | null = null;
 let currentChunkKeys = new Set<string>();
 let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -31,6 +32,10 @@ export function hasToken(): boolean {
 export function onConnected(cb: (c: DbConnection) => void) {
   onConnectedCb = cb;
   if (conn) cb(conn);
+}
+
+export function onTokenInvalid(cb: () => void) {
+  onTokenInvalidCb = cb;
 }
 
 let connectedIdentity: string = "";
@@ -84,7 +89,9 @@ export function connect() {
         if (tokenRetryCount >= MAX_TOKEN_RETRIES) {
           localStorage.removeItem(TOKEN_KEY);
           tokenRetryCount = 0;
-          connect();
+          if (onTokenInvalidCb) {
+            onTokenInvalidCb();
+          }
         } else {
           scheduleReconnect();
         }

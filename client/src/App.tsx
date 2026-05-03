@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { connect, onConnected, hasToken, getConnectedIdentity } from "./db";
+import { connect, onConnected, onTokenInvalid, hasToken, getConnectedIdentity } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import RoundButton from "./RoundButton";
@@ -32,6 +32,12 @@ export default function App() {
 
   // Auto-reconnect if we have a saved token
   useEffect(() => {
+    onTokenInvalid(() => {
+      setConn(null);
+      setMyIdentity("");
+      connectingRef.current = false;
+      setScreen("landing");
+    });
     if (hasToken()) {
       doConnect(() => setScreen("game"));
     }
