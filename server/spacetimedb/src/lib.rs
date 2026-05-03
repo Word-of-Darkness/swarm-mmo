@@ -605,11 +605,11 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         }
     }
 
-    // Probes arrived — re-evaluate automation immediately
-    if let Some(new_id) = new_owner {
-        if new_id == swarm.owner_id || ownership_changed {
-            reschedule_planet_automation(ctx, swarm.target_planet_id);
-        }
+    // Probes arrived — re-evaluate automation for this planet.
+    // Even if ownership didn't change, probe counts changed (defender lost probes
+    // or got reinforced), so the schedule needs recomputing.
+    if new_owner.is_some() {
+        reschedule_planet_automation(ctx, swarm.target_planet_id);
     }
 }
 
@@ -801,9 +801,8 @@ pub fn clear_upgrade_automation(
 
 #[reducer]
 pub fn process_planet_automation(ctx: &ReducerContext, _job: PlanetAutomationSchedule) {
-    // Delete the fired schedule row so schedule_planet_automation won't see it as "already scheduled"
-    ctx.db.planet_automation_schedule().scheduled_id().delete(_job.scheduled_id);
-    try_run_planet_automation(ctx, _job.planet_id);
+    // Use reschedule which does a thorough cleanup of all schedules + re-evaluate
+    reschedule_planet_automation(ctx, _job.planet_id);
 }
 
 /// Attempt to run automation for a single planet. Called on schedule and on swarm arrival.
@@ -823,6 +822,16 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 
     let now = ctx.timestamp;
     let (current_probes, new_tick) = apply_production(&planet, now);
+
+    // Always materialize the lazy production state to DB so that
+    // schedule_planet_automation reads fresh values from the database.
+    if new_tick != planet.last_update_tick || current_probes != planet.probe_count {
+        ctx.db.planet().planet_id().update(Planet {
+            probe_count: current_probes,
+            last_update_tick: new_tick,
+            ..planet
+        });
+    }
 
     // --- Upgrade automation (priority: upgrade before attacking) ---
     if let Some(upgrade_auto) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
@@ -921,17 +930,8 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 }
 
 /// Calculate when automation should next fire for a planet and schedule it.
-/// Idempotent: won't insert if a schedule already exists for this planet.
+/// Callers must ensure no existing schedule remains for this planet (via reschedule_planet_automation).
 fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
-    // Don't duplicate — check if a schedule already exists for this planet (O(1) via btree index)
-    let already_scheduled = ctx.db.planet_automation_schedule().planet_id()
-        .filter(planet_id)
-        .next()
-        .is_some();
-    if already_scheduled {
-        return;
-    }
-
     let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else {
         return;
     };
@@ -953,6 +953,8 @@ fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     }
 
     let now = ctx.timestamp;
+    // Planet state is fresh (materialized by try_run_planet_automation),
+    // so apply_production will return the stored values directly.
     let (current_probes, new_tick) = apply_production(&planet, now);
 
     // Determine the probe threshold to trigger.
@@ -986,8 +988,9 @@ fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         });
     } else {
         // Calculate time until threshold is reached.
-        // Use new_tick (not now) as base: new_tick accounts for consumed full ticks,
-        // so the next probe arrives at new_tick + INTERVAL regardless of partial progress.
+        // Since planet state is materialized, new_tick == planet.last_update_tick
+        // and current_probes == planet.probe_count. The next probe arrives at
+        // new_tick + INTERVAL, so probes_needed probes arrive at:
         let probes_needed = threshold - current_probes;
         let ms_until_ready = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
         ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
