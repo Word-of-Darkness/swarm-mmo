@@ -40,7 +40,12 @@ function getSafeOrigin(req: express.Request): string {
   // Derive origin from Host header (works behind reverse proxies like Railway)
   const host = req.headers.host;
   if (host) {
-    const proto = req.headers["x-forwarded-proto"] || req.protocol || "https";
+    // Ensure we always have a valid scheme
+    if (host.includes("railway.app") || host.includes("swarm-mmo.com")) {
+      return `https://${host}`;
+    }
+    const fwdProto = req.headers["x-forwarded-proto"];
+    const proto = (Array.isArray(fwdProto) ? fwdProto[0] : fwdProto?.split(",")[0]?.trim()) || req.protocol || "https";
     return `${proto}://${host}`;
   }
   return `http://localhost:${PORT}`;
