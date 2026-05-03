@@ -41,5 +41,5 @@ if [ -n "$SPACETIMEDB_INTERNAL_URL" ]; then
   fi
 fi
 
-# Start the Express server
-exec npx tsx server.ts
+# Start the Express server (exec directly to receive SIGTERM cleanly)
+exec node_modules/.bin/tsx server.ts

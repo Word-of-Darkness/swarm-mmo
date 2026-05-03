@@ -28,53 +28,60 @@ const SERVICE_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
-// Allowed origins for Stripe redirect URLs
-const ALLOWED_ORIGINS = new Set([
-  `http://localhost:${PORT}`,
-  `http://localhost:5173`,
-].filter(Boolean));
+// Allowed host patterns for Stripe redirect URLs (prevents open redirect via Host header)
+const ALLOWED_HOST_PATTERNS = [
+  /^localhost(:\d+)?$/,
+  /\.railway\.app$/,
+  /\.swarm-mmo\.com$/,
+  /^swarm-mmo\.com$/,
+];
 
 function getSafeOrigin(req: express.Request): string {
-  const origin = req.headers.origin;
-  if (origin && ALLOWED_ORIGINS.has(origin)) return origin;
-  // Derive origin from Host header (works behind reverse proxies like Railway)
   const host = req.headers.host;
-  if (host) {
-    // Ensure we always have a valid scheme
-    if (host.includes("railway.app") || host.includes("swarm-mmo.com")) {
-      return `https://${host}`;
-    }
+  if (host && ALLOWED_HOST_PATTERNS.some((p) => p.test(host))) {
     const fwdProto = req.headers["x-forwarded-proto"];
-    const proto = (Array.isArray(fwdProto) ? fwdProto[0] : fwdProto?.split(",")[0]?.trim()) || req.protocol || "https";
+    const proto = (Array.isArray(fwdProto) ? fwdProto[0] : fwdProto?.split(",")[0]?.trim()) || req.protocol || "http";
     return `${proto}://${host}`;
   }
   return `http://localhost:${PORT}`;
 }
 
-function storeVerificationCode(token: string, email: string, code: string): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
+/** Helper: create a temporary SpacetimeDB connection, run a callback, then disconnect. */
+function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
     const timeout = setTimeout(() => {
       reject(new Error("SpacetimeDB connection timeout"));
     }, 10000);
 
-    let connection: DbConnection | null = null;
-    connection = DbConnection.builder()
+    DbConnection.builder()
       .withUri(SPACETIMEDB_INTERNAL_URL)
       .withDatabaseName(MODULE_NAME)
       .withToken(token)
-      .onConnect((_conn) => {
-        _conn.reducers.requestMagicLink({ email, code });
-        setTimeout(() => {
-          clearTimeout(timeout);
-          _conn.disconnect();
-          resolve();
-        }, 500);
+      .onConnect((conn) => {
+        clearTimeout(timeout);
+        try {
+          const result = fn(conn);
+          // Give reducer calls time to dispatch before disconnecting
+          setTimeout(() => {
+            conn.disconnect();
+            resolve(result);
+          }, 500);
+        } catch (err) {
+          conn.disconnect();
+          reject(err);
+        }
       })
       .onConnectError((_conn, err) => {
         clearTimeout(timeout);
         reject(new Error(String(err)));
       })
       .build();
+  });
+}
+
+function storeVerificationCode(token: string, email: string, code: string): Promise<void> {
+  return withTempConnection(token, (conn) => {
+    conn.reducers.requestMagicLink({ email, code });
   });
 }
 
@@ -112,30 +119,12 @@ connectServiceAccount();
 
 /** Get the identity hex string for a user by connecting with their token */
 function getIdentityFromToken(token: string): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error("SpacetimeDB connection timeout"));
-    }, 10000);
-
-    DbConnection.builder()
-      .withUri(SPACETIMEDB_INTERNAL_URL)
-      .withDatabaseName(MODULE_NAME)
-      .withToken(token)
-      .onConnect((conn) => {
-        clearTimeout(timeout);
-        const id = conn.identity?.toHexString();
-        conn.disconnect();
-        if (id && /^[0-9a-f]+$/i.test(id)) {
-          resolve(id);
-        } else {
-          reject(new Error("Could not determine identity"));
-        }
-      })
-      .onConnectError((_conn, err) => {
-        clearTimeout(timeout);
-        reject(new Error(String(err)));
-      })
-      .build();
+  return withTempConnection(token, (conn) => {
+    const id = conn.identity?.toHexString();
+    if (id && /^[0-9a-f]+$/i.test(id)) {
+      return id;
+    }
+    throw new Error("Could not determine identity");
   });
 }
 
@@ -406,4 +395,12 @@ server.on("upgrade", (req, socket, head) => {
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
   console.log(`Proxying SpacetimeDB at ${SPACETIMEDB_INTERNAL_URL}`);
+});
+
+// Graceful shutdown on SIGTERM (Railway sends this when stopping containers)
+process.on("SIGTERM", () => {
+  console.log("SIGTERM received, shutting down gracefully...");
+  server.close();
+  if (serviceConn) serviceConn.disconnect();
+  process.exit(0);
 });
