@@ -1,4 +1,5 @@
 import { DbConnection } from "./generated";
+import { GRID_UNIT } from "./constants";
 
 // In production with the proxy, connect to the same host the page was served from
 const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL || 
@@ -129,7 +130,6 @@ export function updateChunkSubscriptions(
   if (!conn) return;
 
   // Skip if camera hasn't moved enough to change chunk boundaries
-  const GRID_UNIT = 120; // must match client constant
   const chunkPixels = CHUNK_SIZE * GRID_UNIT;
   const moveDist = Math.abs(camX - lastSubCamX) + Math.abs(camY - lastSubCamY);
   const zoomChanged = zoom !== lastSubZoom;

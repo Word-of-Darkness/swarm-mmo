@@ -69,7 +69,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const dragRef = useRef<DragState | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number>(0);
-  const playerColorsRef = useRef<Map<string, string>>(new Map());
+  const playerColorsRef = useRef<Map<string, { color: string; username: string }>>(new Map());
+  const myPlayerRef = useRef<{ premium: boolean } | null>(null);
 
   const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
   const [sliderState, setSliderState] = useState<{
@@ -150,14 +151,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     }
   }, [conn, myIdentity]);
 
-  // Keep player color map in sync with DB (avoids per-frame toHexString + Map rebuild)
+  // Keep player info map and myPlayer ref in sync with DB
   useEffect(() => {
     const rebuild = () => {
-      const map = new Map<string, string>();
+      const map = new Map<string, { color: string; username: string }>();
+      let foundMyPlayer: { premium: boolean } | null = null;
       for (const p of conn.db.player.iter()) {
-        map.set(p.identity.toHexString(), p.color);
+        const hex = p.identity.toHexString();
+        map.set(hex, { color: p.color, username: p.username });
+        if (hex === myIdentity) {
+          foundMyPlayer = { premium: p.premium };
+        }
       }
       playerColorsRef.current = map;
+      myPlayerRef.current = foundMyPlayer;
     };
     rebuild();
     conn.db.player.onInsert(rebuild);
@@ -168,7 +175,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.player.removeOnUpdate(rebuild);
       conn.db.player.removeOnDelete(rebuild);
     };
-  }, [conn]);
+  }, [conn, myIdentity]);
 
   // Expose focusPlayer to parent via ref
   useImperativeHandle(ref, () => ({
@@ -302,7 +309,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Build player color map (cached in ref, rebuilt only when player table changes)
       const playerColors = playerColorsRef.current;
-      const myColor = playerColors.get(myIdentity) || CYAN;
+      const myColor = playerColors.get(myIdentity)?.color || CYAN;
 
       // Draw planets
       for (const planet of conn.db.planet.iter()) {
@@ -326,7 +333,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           fillColor = "#0a1a2a";
         } else if (isOwned) {
           ringColor =
-            playerColors.get(planet.ownerId!.toHexString()) || PINK;
+            playerColors.get(planet.ownerId!.toHexString())?.color || PINK;
           fillColor = "#1a0a1a";
         } else {
           ringColor = NEUTRAL_RING;
@@ -486,7 +493,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const color =
           ownerHex === myIdentity
             ? myColor
-            : playerColors.get(ownerHex) || PINK;
+            : playerColors.get(ownerHex)?.color || PINK;
 
         // Dim full path
         ctx.globalAlpha = 0.1;
@@ -876,8 +883,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (existing) {
       conn.reducers.clearAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId });
     } else {
-      const player = [...conn.db.player.iter()].find(p => p.identity.toHexString() === myIdentity);
-      if (!player?.premium) {
+      if (!myPlayerRef.current?.premium) {
         alert("Premium subscription required for automation");
         return;
       }
@@ -892,8 +898,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (existing) {
       conn.reducers.clearUpgradeAutomation({ planetId });
     } else {
-      const player = [...conn.db.player.iter()].find(p => p.identity.toHexString() === myIdentity);
-      if (!player?.premium) {
+      if (!myPlayerRef.current?.premium) {
         alert("Premium subscription required for automation");
         return;
       }
@@ -903,10 +908,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     forceUpdate((n) => n + 1);
   };
 
-  const isPremium = (() => {
-    const player = [...conn.db.player.iter()].find(p => p.identity.toHexString() === myIdentity);
-    return player?.premium ?? false;
-  })();
+  const isPremium = myPlayerRef.current?.premium ?? false;
 
   return (
     <>
@@ -942,7 +944,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         />
       )}
       {selectedPlanetId != null && (
-        <SelectedPlanetInfo conn={conn} planetId={selectedPlanetId} />
+        <SelectedPlanetInfo conn={conn} planetId={selectedPlanetId} playerInfoMap={playerColorsRef.current} />
       )}
     </>
   );
@@ -1040,16 +1042,16 @@ function PlanetRadialMenu({
   return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
 }
 
-function SelectedPlanetInfo({ conn, planetId }: { conn: DbConnection; planetId: bigint }) {
+function SelectedPlanetInfo({ conn, planetId, playerInfoMap }: { conn: DbConnection; planetId: bigint; playerInfoMap: Map<string, { color: string; username: string }> }) {
   const planet = conn.db.planet.planetId.find(planetId);
   if (!planet || !planet.ownerId) return null;
 
   const ownerHex = planet.ownerId.toHexString();
-  const player = [...conn.db.player.iter()].find(p => p.identity.toHexString() === ownerHex);
+  const info = playerInfoMap.get(ownerHex);
 
-  if (!player) return null;
+  if (!info) return null;
 
-  const name = player.username || "Anonymous";
+  const name = info.username || "Anonymous";
 
   return (
     <div
@@ -1059,7 +1061,7 @@ function SelectedPlanetInfo({ conn, planetId }: { conn: DbConnection; planetId: 
         left: "50%",
         transform: "translateX(-50%)",
         pointerEvents: "none",
-        color: player.color,
+        color: info.color,
         fontWeight: 600,
         fontSize: 14,
         fontFamily: "'Helvetica Neue', sans-serif",

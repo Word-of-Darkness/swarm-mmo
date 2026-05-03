@@ -335,6 +335,19 @@ fn compute_schedule_delay_ms(
     Some(consumed_ms + ms_until_ready)
 }
 
+/// Recount owned planets from DB and update the player's planet_count.
+fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
+    let count = ctx.db.planet().iter()
+        .filter(|p| p.owner_id == Some(player_id))
+        .count() as u32;
+    if let Some(p) = ctx.db.player().identity().find(player_id) {
+        ctx.db.player().identity().update(Player {
+            planet_count: count,
+            ..p
+        });
+    }
+}
+
 fn random_f64(ctx: &ReducerContext, min: f64, max: f64) -> f64 {
     ctx.rng().gen_range(min..max)
 }
@@ -564,15 +577,7 @@ pub fn client_connected(ctx: &ReducerContext) {
         spawn_region(ctx, &home_pos, Some(sender));
         // Recount from DB to ensure accuracy (home planet may not have been created
         // if the position was already occupied by another region's planet)
-        let actual_count = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(sender))
-            .count() as u32;
-        if let Some(p) = ctx.db.player().identity().find(sender) {
-            ctx.db.player().identity().update(Player {
-                planet_count: actual_count,
-                ..p
-            });
-        }
+        recount_planets(ctx, sender);
     }
 }
 
@@ -727,27 +732,11 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     // Update planet_count for ownership changes (recount from DB for consistency)
     if ownership_changed {
         if let Some(prev) = prev_owner {
-            if let Some(prev_player) = ctx.db.player().identity().find(prev) {
-                let actual_count = ctx.db.planet().iter()
-                    .filter(|p| p.owner_id == Some(prev))
-                    .count() as u32;
-                ctx.db.player().identity().update(Player {
-                    planet_count: actual_count,
-                    ..prev_player
-                });
-            }
+            recount_planets(ctx, prev);
             check_elimination(ctx, prev);
         }
         if let Some(new_id) = new_owner {
-            if let Some(new_player) = ctx.db.player().identity().find(new_id) {
-                let actual_count = ctx.db.planet().iter()
-                    .filter(|p| p.owner_id == Some(new_id))
-                    .count() as u32;
-                ctx.db.player().identity().update(Player {
-                    planet_count: actual_count,
-                    ..new_player
-                });
-            }
+            recount_planets(ctx, new_id);
         }
     }
 
@@ -1264,6 +1253,7 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
         let actual_count = ctx.db.planet().iter()
             .filter(|p| p.owner_id == Some(sender))
             .count() as u32;
+        // Note: can't use recount_planets here because we also set other fields
         ctx.db.player().identity().update(Player {
             username: old_username.clone(),
             username_lower: old_username.to_lowercase(),
