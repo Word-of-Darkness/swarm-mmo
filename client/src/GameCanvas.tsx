@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, useState, forwardRef, useImperativeHandle } from "react";
 import { DbConnection } from "./generated";
 import { updateChunkSubscriptions } from "./db";
+import RoundButton from "./RoundButton";
 import {
   GRID_UNIT,
   BG_COLOR,
@@ -938,22 +939,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
 export default GameCanvas;
 
-const radialBtnBase: React.CSSProperties = {
-  width: 44,
-  height: 44,
-  borderRadius: "50%",
-  background: "rgba(255,255,255,0.08)",
-  border: "1px solid rgba(255,255,255,0.15)",
-  cursor: "pointer",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
+const radialBtnExtra: React.CSSProperties = {
   transition: "background 0.15s, transform 0.15s",
   color: TEXT_COLOR,
   fontSize: 11,
   fontWeight: 600,
   fontFamily: "'Helvetica Neue', sans-serif",
-  padding: 0,
 };
 
 function AttackRadialMenu({
@@ -997,12 +988,12 @@ function AttackRadialMenu({
         const bx = x + RADIUS * Math.cos(angle);
         const by = y + RADIUS * Math.sin(angle);
         return (
-          <button
+          <RoundButton
             key={i}
             onClick={(e) => { e.stopPropagation(); if (item.action) item.action(); }}
             disabled={item.disabled}
             style={{
-              ...radialBtnBase,
+              ...radialBtnExtra,
               position: "absolute",
               left: bx - 22,
               top: by - 22,
@@ -1012,7 +1003,7 @@ function AttackRadialMenu({
             }}
           >
             {item.label}
-          </button>
+          </RoundButton>
         );
       })}
     </div>
@@ -1076,12 +1067,12 @@ function PlanetRadialMenu({
         const bx = screenX + RADIUS * Math.cos(angle);
         const by = screenY + RADIUS * Math.sin(angle);
         return (
-          <button
+          <RoundButton
             key={i}
             onClick={(e) => { e.stopPropagation(); if (item.action) item.action(); }}
             disabled={item.disabled}
             style={{
-              ...radialBtnBase,
+              ...radialBtnExtra,
               position: "absolute",
               left: bx - 22,
               top: by - 22,
@@ -1094,7 +1085,7 @@ function PlanetRadialMenu({
               <span>{item.label}</span>
               {item.sublabel && <span style={{ fontSize: 9 }}>{item.sublabel}</span>}
             </div>
-          </button>
+          </RoundButton>
         );
       })}
     </div>

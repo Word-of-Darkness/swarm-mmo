@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { connect, onConnected, hasToken, getConnectedIdentity } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
+import RoundButton from "./RoundButton";
 
 type Screen = "landing" | "login" | "game";
 
@@ -418,20 +419,9 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
   return (
     <div ref={menuRef} style={{ position: "relative" }}>
       {/* User icon button */}
-      <button
+      <RoundButton
         onClick={() => setOpen((v) => !v)}
-        style={{
-          width: 44,
-          height: 44,
-          borderRadius: "50%",
-          background: open ? "#00e5ff" : "rgba(255,255,255,0.08)",
-          border: "1px solid rgba(255,255,255,0.15)",
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          transition: "background 0.15s",
-        }}
+        style={open ? { background: "#00e5ff" } : undefined}
         title="User menu"
       >
         <svg
@@ -447,7 +437,7 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
           <circle cx="12" cy="7" r="4" />
         </svg>
-      </button>
+      </RoundButton>
 
       {/* Dropdown */}
       {open && (
@@ -655,18 +645,7 @@ function UserMenu({ conn, myIdentity }: { conn: DbConnection; myIdentity: string
   );
 }
 
-const iconBtnStyle: React.CSSProperties = {
-  width: 44,
-  height: 44,
-  borderRadius: "50%",
-  background: "rgba(255,255,255,0.08)",
-  border: "1px solid rgba(255,255,255,0.15)",
-  cursor: "pointer",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  transition: "background 0.15s",
-};
+
 
 function HelpPanel({ onClose }: { onClose: () => void }) {
   return (
@@ -765,16 +744,16 @@ function TopBar({
   return (
     <div style={{ position: "absolute", top: 12, right: 12, zIndex: 1000, display: "flex", gap: 8, alignItems: "flex-start" }}>
       {/* Help */}
-      <button onClick={onToggleHelp} style={iconBtnStyle} title="How to play">
+      <RoundButton onClick={onToggleHelp} title="How to play">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="10" />
           <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
           <line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
-      </button>
+      </RoundButton>
 
       {/* Focus player */}
-      <button onClick={onFocusPlayer} style={iconBtnStyle} title="Focus player">
+      <RoundButton onClick={onFocusPlayer} title="Focus player">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="4" />
           <line x1="12" y1="2" x2="12" y2="6" />
@@ -782,16 +761,16 @@ function TopBar({
           <line x1="2" y1="12" x2="6" y2="12" />
           <line x1="18" y1="12" x2="22" y2="12" />
         </svg>
-      </button>
+      </RoundButton>
 
       {/* Leaderboard */}
-      <button onClick={onToggleLeaderboard} style={iconBtnStyle} title="Leaderboard">
+      <RoundButton onClick={onToggleLeaderboard} title="Leaderboard">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="4" y="14" width="4" height="7" rx="1" />
           <rect x="10" y="8" width="4" height="13" rx="1" />
           <rect x="16" y="3" width="4" height="18" rx="1" />
         </svg>
-      </button>
+      </RoundButton>
 
       {/* User menu */}
       <UserMenu conn={conn} myIdentity={myIdentity} />
