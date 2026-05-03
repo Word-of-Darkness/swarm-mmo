@@ -185,7 +185,7 @@ function LoginScreen({ conn, onDone }: { conn: DbConnection; onDone: () => void 
   );
 }
 
-function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
+function UserMenu({ open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
   return (
     <RoundButton
       onClick={() => setOpen(!open)}
