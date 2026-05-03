@@ -676,9 +676,10 @@ pub fn set_player_premium(
     if service.service_identity != sender {
         return Err("Not authorized".to_string());
     }
-    // Find player by identity hex string
-    let player = ctx.db.player().iter()
-        .find(|p| p.identity.to_hex().to_string() == identity_hex)
+    // Parse identity from hex and use primary key index (O(1) lookup)
+    let target_identity = Identity::from_hex(&identity_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+    let player = ctx.db.player().identity().find(target_identity)
         .ok_or("Player not found")?;
     ctx.db.player().identity().update(Player {
         premium,
