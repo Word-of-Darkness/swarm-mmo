@@ -868,7 +868,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onCancel={() => setSliderState(null)}
           onAutomate={handleAutoAttack}
           isAutomated={!!conn.db.attack_automation.sourcePlanetId.find(sliderState.sourcePlanetId)}
-          outOfRange={sliderState.outOfRange}
           isPremium={isPremium}
         />
       )}
@@ -901,7 +900,6 @@ function AttackRadialMenu({
   onCancel,
   onAutomate,
   isAutomated,
-  outOfRange,
   isPremium,
 }: {
   min: number;
@@ -912,17 +910,19 @@ function AttackRadialMenu({
   onCancel: () => void;
   onAutomate: () => void;
   isAutomated: boolean;
-  outOfRange: boolean;
   isPremium: boolean;
 }) {
   const autoLabel = isAutomated ? "Auto ✓" : isPremium ? "Auto" : "Auto ★";
+  const send25 = Math.floor(max * 0.25);
+  const send50 = Math.floor(max * 0.5);
+  const send75 = Math.floor(max * 0.75);
   const items: RadialMenuItem[] = [
     { label: "✕", action: onCancel },
-    { label: "25%", action: () => onSend(Math.max(min, Math.floor(max * 0.25))), disabled: outOfRange },
-    { label: "50%", action: () => onSend(Math.max(min, Math.floor(max * 0.5))), disabled: outOfRange },
-    { label: "75%", action: () => onSend(Math.max(min, Math.floor(max * 0.75))), disabled: outOfRange },
-    { label: "100%", action: () => onSend(max), disabled: outOfRange },
-    { label: autoLabel, action: onAutomate, active: isAutomated },
+    { label: "25%", action: () => onSend(send25), disabled: send25 < min },
+    { label: "50%", action: () => onSend(send50), disabled: send50 < min },
+    { label: "75%", action: () => onSend(send75), disabled: send75 < min },
+    { label: "100%", action: () => onSend(max), disabled: max < min },
+    { label: autoLabel, action: onAutomate, active: isAutomated, disabled: !isPremium },
   ];
 
   return <RadialMenu items={items} x={x} y={y} onClose={onCancel} />;
@@ -974,6 +974,7 @@ function PlanetRadialMenu({
       label: autoLabel,
       action: () => onAutoUpgrade(planetId),
       active: isAutoUpgrade,
+      disabled: !isPremium,
     },
   ];
 

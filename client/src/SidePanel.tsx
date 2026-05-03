@@ -1,0 +1,78 @@
+import React from "react";
+
+export default function SidePanel({
+  title,
+  open,
+  onClose,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className="side-panel"
+      style={{
+        position: "absolute",
+        top: 0,
+        right: 0,
+        height: "100%",
+        width: 340,
+        background: "rgba(10, 10, 20, 0.97)",
+        borderLeft: "1px solid #1a1a2e",
+        transform: open ? "translateX(0)" : "translateX(100%)",
+        transition: "transform 0.25s ease",
+        zIndex: 1100,
+        display: "flex",
+        flexDirection: "column",
+        pointerEvents: open ? "auto" : "none",
+        fontFamily: "'Helvetica Neue', sans-serif",
+      }}
+    >
+      {/* Header */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: "16px 16px 12px",
+          borderBottom: "1px solid #1a1a2e",
+          flexShrink: 0,
+        }}
+      >
+        <span style={{ color: "#00e5ff", fontWeight: 700, fontSize: "0.95rem" }}>{title}</span>
+        <button
+          onClick={onClose}
+          style={{
+            background: "none",
+            border: "none",
+            color: "#667",
+            cursor: "pointer",
+            fontSize: "1.2rem",
+            lineHeight: 1,
+            padding: "4px 8px",
+          }}
+          title="Close"
+        >
+          ✕
+        </button>
+      </div>
+
+      {/* Content */}
+      <div
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          padding: "16px",
+          display: "flex",
+          flexDirection: "column",
+          gap: 12,
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}

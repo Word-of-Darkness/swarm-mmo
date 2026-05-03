@@ -3,7 +3,7 @@ import { connect, onConnected, hasToken, getConnectedIdentity } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import RoundButton from "./RoundButton";
-import Popup from "./Popup";
+import SidePanel from "./SidePanel";
 
 type Screen = "landing" | "login" | "game";
 type ActivePopup = "help" | "leaderboard" | "user" | null;
@@ -65,7 +65,7 @@ export default function App() {
   if (!conn) return null;
 
   return (
-    <div style={{ position: "relative", width: "100vw", height: "100vh" }}>
+    <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden" }}>
       <GameCanvas ref={gameRef} conn={conn} myIdentity={myIdentity} />
       <TopBar
         conn={conn}
@@ -74,10 +74,9 @@ export default function App() {
         activePopup={activePopup}
         setActivePopup={setActivePopup}
       />
-      {activePopup === "leaderboard" && (
-        <Leaderboard conn={conn} myIdentity={myIdentity} onClose={() => setActivePopup(null)} />
-      )}
-      {activePopup === "help" && <HelpPanel onClose={() => setActivePopup(null)} />}
+      <HelpPanel open={activePopup === "help"} onClose={() => setActivePopup(null)} />
+      <LeaderboardPanel conn={conn} myIdentity={myIdentity} open={activePopup === "leaderboard"} onClose={() => setActivePopup(null)} />
+      <UserPanel conn={conn} myIdentity={myIdentity} open={activePopup === "user"} onClose={() => setActivePopup(null)} />
     </div>
   );
 }
@@ -291,6 +290,30 @@ function LoginScreen({ conn, onDone }: { conn: DbConnection; onDone: () => void 
 }
 
 function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
+  return (
+    <RoundButton
+      onClick={() => setOpen(!open)}
+      style={open ? { background: "#00e5ff" } : undefined}
+      title="User menu"
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={open ? "#000" : "#ccc"}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+        <circle cx="12" cy="7" r="4" />
+      </svg>
+    </RoundButton>
+  );
+}
+
+function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void }) {
   const [step, setStep] = useState<"idle" | "email" | "code">("idle");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -300,7 +323,6 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
   const [nameInput, setNameInput] = useState("");
   const [, forceUpdate] = useState(0);
 
-  // Re-render when player table changes (email verified, username set, etc.)
   useEffect(() => {
     const onPlayerChange = () => forceUpdate((n) => n + 1);
     conn.db.player.onInsert(onPlayerChange);
@@ -308,7 +330,6 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
     conn.db.player.onDelete(onPlayerChange);
   }, [conn]);
 
-  // Find player by iterating (Identity objects can't be found by hex string)
   const player = [...conn.db.player.iter()].find(
     (p) => p.identity.toHexString() === myIdentity
   );
@@ -316,7 +337,6 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
   const username = player?.username || "Guest";
   const displayName = username;
 
-  // Reset step when email becomes linked (e.g. after verification)
   useEffect(() => {
     if (playerEmail && (step === "code" || step === "email")) {
       setStep("idle");
@@ -349,10 +369,8 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
     setSending(true);
     setError("");
     conn.reducers.verifyMagicLink({ code });
-    // The onUpdate listener will detect the email change and reset the step
     setTimeout(() => {
       setSending(false);
-      // For email change (already verified), reset step manually
       if (playerEmail) {
         setStep("idle");
         setCode("");
@@ -404,281 +422,254 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
     width: "100%",
   };
 
-  const btnRef = useRef<HTMLButtonElement>(null);
-
   return (
-    <div style={{ position: "relative" }}>
-      {/* User icon button */}
-      <RoundButton
-        ref={btnRef}
-        onClick={() => setOpen(!open)}
-        style={open ? { background: "#00e5ff" } : undefined}
-        title="User menu"
-      >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke={open ? "#000" : "#ccc"}
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-          <circle cx="12" cy="7" r="4" />
-        </svg>
-      </RoundButton>
+    <SidePanel title={playerEmail ? "Account" : "Guest"} open={open} onClose={onClose}>
+      {/* Username display with inline edit (registered only) */}
+      {playerEmail && editingName ? (
+        <div style={{ display: "flex", gap: 6 }}>
+          <input
+            type="text"
+            placeholder="username"
+            maxLength={24}
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleSaveName();
+              if (e.key === "Escape") { setEditingName(false); setError(""); }
+            }}
+            style={inputStyle}
+            autoFocus
+          />
+          <button
+            onClick={handleSaveName}
+            disabled={sending}
+            style={{ ...btnStyle, width: "auto", padding: "7px 12px", flexShrink: 0 }}
+          >
+            {sending ? "…" : "✓"}
+          </button>
+        </div>
+      ) : (
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <div style={{ color: "#fff", fontSize: "0.9rem", fontWeight: 600 }}>{displayName}</div>
+          {playerEmail && (
+            <button
+              onClick={() => { setNameInput(username); setEditingName(true); setError(""); }}
+              style={{
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                padding: 2,
+                display: "flex",
+                alignItems: "center",
+              }}
+              title="Edit username"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#667" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                <path d="m15 5 4 4" />
+              </svg>
+            </button>
+          )}
+        </div>
+      )}
 
-      {/* Dropdown */}
-      {open && (
-        <Popup title={playerEmail ? "Account" : "Guest"} onClose={() => setOpen(false)} width={240} ignoreRef={btnRef}>
-
-          {/* Username display with inline edit (registered only) */}
-          {playerEmail && editingName ? (
-            <div style={{ display: "flex", gap: 6 }}>
-              <input
-                type="text"
-                placeholder="username"
-                maxLength={24}
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleSaveName();
-                  if (e.key === "Escape") { setEditingName(false); setError(""); }
-                }}
-                style={inputStyle}
-                autoFocus
-              />
+      {playerEmail && step === "idle" && (
+        <>
+          <div style={{ color: "#667", fontSize: "0.8rem" }}>Verified</div>
+          {player?.premium ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ color: "#ffd700", fontSize: "0.8rem", fontWeight: 600 }}>★ Premium</div>
               <button
-                onClick={handleSaveName}
-                disabled={sending}
-                style={{ ...btnStyle, width: "auto", padding: "7px 12px", flexShrink: 0 }}
+                onClick={async () => {
+                  try {
+                    const res = await fetch("/api/create-portal-session", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ token: localStorage.getItem("spacetimedb_token") }),
+                    });
+                    const data = await res.json();
+                    if (data.url) window.location.href = data.url;
+                    else setError(data.error || "Failed to open portal");
+                  } catch { setError("Failed to open subscription portal"); }
+                }}
+                style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
               >
-                {sending ? "…" : "✓"}
+                Manage Subscription
               </button>
             </div>
           ) : (
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <div style={{ color: "#fff", fontSize: "0.9rem", fontWeight: 600 }}>{displayName}</div>
-              {playerEmail && (
-                <button
-                  onClick={() => { setNameInput(username); setEditingName(true); setError(""); }}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    cursor: "pointer",
-                    padding: 2,
-                    display: "flex",
-                    alignItems: "center",
-                  }}
-                  title="Edit username"
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#667" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-                    <path d="m15 5 4 4" />
-                  </svg>
-                </button>
-              )}
-            </div>
-          )}
-
-          {playerEmail && step === "idle" && (
-            <>
-              <div style={{ color: "#667", fontSize: "0.8rem" }}>Verified</div>
-              {player?.premium ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <div style={{ color: "#ffd700", fontSize: "0.8rem", fontWeight: 600 }}>★ Premium</div>
-                  <button
-                    onClick={async () => {
-                      try {
-                        const res = await fetch("/api/create-portal-session", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ token: localStorage.getItem("spacetimedb_token") }),
-                        });
-                        const data = await res.json();
-                        if (data.url) window.location.href = data.url;
-                        else setError(data.error || "Failed to open portal");
-                      } catch { setError("Failed to open subscription portal"); }
-                    }}
-                    style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
-                  >
-                    Manage Subscription
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={async () => {
-                    setSending(true);
-                    try {
-                      const res = await fetch("/api/create-checkout-session", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ token: localStorage.getItem("spacetimedb_token") }),
-                      });
-                      const data = await res.json();
-                      if (data.url) window.location.href = data.url;
-                      else setError(data.error || "Failed to start checkout");
-                    } catch { setError("Failed to start checkout"); }
-                    finally { setSending(false); }
-                  }}
-                  disabled={sending}
-                  style={{ ...btnStyle, color: "#ffd700", borderColor: "#ffd700" }}
-                >
-                  {sending ? "Loading…" : "★ Subscribe to Premium"}
-                </button>
-              )}
-              <button
-                onClick={() => setStep("email")}
-                style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
-              >
-                Change Email
-              </button>
-            </>
-          )}
-
-          {playerEmail && step === "email" && (
-            <>
-              <input
-                type="email"
-                placeholder="new-email@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleRequestLink()}
-                style={inputStyle}
-                autoFocus
-              />
-              <button onClick={handleRequestLink} disabled={sending} style={btnStyle}>
-                {sending ? "Sending…" : "Send Code"}
-              </button>
-              <button
-                onClick={() => { setStep("idle"); setError(""); }}
-                style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
-              >
-                Cancel
-              </button>
-            </>
-          )}
-
-          {playerEmail && step === "code" && (
-            <>
-              <div style={{ color: "#667", fontSize: "0.75rem" }}>Check your email for a 6-digit code</div>
-              <input
-                type="text"
-                placeholder="000000"
-                maxLength={6}
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-                onKeyDown={(e) => e.key === "Enter" && handleVerify()}
-                style={inputStyle}
-                autoFocus
-              />
-              <button onClick={handleVerify} disabled={sending} style={btnStyle}>
-                {sending ? "Verifying…" : "Verify"}
-              </button>
-              <button
-                onClick={() => { setStep("idle"); setError(""); }}
-                style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
-              >
-                Cancel
-              </button>
-            </>
-          )}
-
-          {!playerEmail && step === "idle" && (
             <button
-              onClick={() => setStep("email")}
-              style={btnStyle}
+              onClick={async () => {
+                setSending(true);
+                try {
+                  const res = await fetch("/api/create-checkout-session", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ token: localStorage.getItem("spacetimedb_token") }),
+                  });
+                  const data = await res.json();
+                  if (data.url) window.location.href = data.url;
+                  else setError(data.error || "Failed to start checkout");
+                } catch { setError("Failed to start checkout"); }
+                finally { setSending(false); }
+              }}
+              disabled={sending}
+              style={{ ...btnStyle, color: "#ffd700", borderColor: "#ffd700" }}
             >
-              Link Email
+              {sending ? "Loading…" : "★ Subscribe to Premium"}
             </button>
           )}
-
-          {!playerEmail && step === "email" && (
-            <>
-              <input
-                type="email"
-                placeholder="email@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleRequestLink()}
-                style={inputStyle}
-                autoFocus
-              />
-              <button onClick={handleRequestLink} disabled={sending} style={btnStyle}>
-                {sending ? "Sending…" : "Send Code"}
-              </button>
-            </>
-          )}
-
-          {!playerEmail && step === "code" && (
-            <>
-              <div style={{ color: "#667", fontSize: "0.75rem" }}>Check your email for a 6-digit code</div>
-              <input
-                type="text"
-                placeholder="000000"
-                maxLength={6}
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-                onKeyDown={(e) => e.key === "Enter" && handleVerify()}
-                style={inputStyle}
-                autoFocus
-              />
-              <button onClick={handleVerify} disabled={sending} style={btnStyle}>
-                {sending ? "Verifying…" : "Verify"}
-              </button>
-            </>
-          )}
-
-          {error && <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>{error}</div>}
-
           <button
-            onClick={() => {
-              localStorage.removeItem("spacetimedb_token");
-              window.location.reload();
-            }}
-            style={{
-              fontSize: "0.75rem",
-              fontFamily: "'Helvetica Neue', sans-serif",
-              padding: "6px 0",
-              background: "none",
-              color: "#667",
-              border: "none",
-              cursor: "pointer",
-              textAlign: "center",
-              marginTop: 4,
-            }}
-            onMouseOver={(e) => (e.currentTarget.style.color = "#ff4444")}
-            onMouseOut={(e) => (e.currentTarget.style.color = "#667")}
+            onClick={() => setStep("email")}
+            style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
           >
-            Log out
+            Change Email
           </button>
-        </Popup>
+        </>
       )}
-    </div>
+
+      {playerEmail && step === "email" && (
+        <>
+          <input
+            type="email"
+            placeholder="new-email@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleRequestLink()}
+            style={inputStyle}
+            autoFocus
+          />
+          <button onClick={handleRequestLink} disabled={sending} style={btnStyle}>
+            {sending ? "Sending…" : "Send Code"}
+          </button>
+          <button
+            onClick={() => { setStep("idle"); setError(""); }}
+            style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+          >
+            Cancel
+          </button>
+        </>
+      )}
+
+      {playerEmail && step === "code" && (
+        <>
+          <div style={{ color: "#667", fontSize: "0.75rem" }}>Check your email for a 6-digit code</div>
+          <input
+            type="text"
+            placeholder="000000"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            onKeyDown={(e) => e.key === "Enter" && handleVerify()}
+            style={inputStyle}
+            autoFocus
+          />
+          <button onClick={handleVerify} disabled={sending} style={btnStyle}>
+            {sending ? "Verifying…" : "Verify"}
+          </button>
+          <button
+            onClick={() => { setStep("idle"); setError(""); }}
+            style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+          >
+            Cancel
+          </button>
+        </>
+      )}
+
+      {!playerEmail && step === "idle" && (
+        <button
+          onClick={() => setStep("email")}
+          style={btnStyle}
+        >
+          Link Email
+        </button>
+      )}
+
+      {!playerEmail && step === "email" && (
+        <>
+          <input
+            type="email"
+            placeholder="email@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleRequestLink()}
+            style={inputStyle}
+            autoFocus
+          />
+          <button onClick={handleRequestLink} disabled={sending} style={btnStyle}>
+            {sending ? "Sending…" : "Send Code"}
+          </button>
+        </>
+      )}
+
+      {!playerEmail && step === "code" && (
+        <>
+          <div style={{ color: "#667", fontSize: "0.75rem" }}>Check your email for a 6-digit code</div>
+          <input
+            type="text"
+            placeholder="000000"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            onKeyDown={(e) => e.key === "Enter" && handleVerify()}
+            style={inputStyle}
+            autoFocus
+          />
+          <button onClick={handleVerify} disabled={sending} style={btnStyle}>
+            {sending ? "Verifying…" : "Verify"}
+          </button>
+        </>
+      )}
+
+      {error && <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>{error}</div>}
+
+      <button
+        onClick={() => {
+          localStorage.removeItem("spacetimedb_token");
+          window.location.reload();
+        }}
+        style={{
+          fontSize: "0.75rem",
+          fontFamily: "'Helvetica Neue', sans-serif",
+          padding: "6px 0",
+          background: "none",
+          color: "#667",
+          border: "none",
+          cursor: "pointer",
+          textAlign: "center",
+          marginTop: 4,
+        }}
+        onMouseOver={(e) => (e.currentTarget.style.color = "#ff4444")}
+        onMouseOut={(e) => (e.currentTarget.style.color = "#667")}
+      >
+        Log out
+      </button>
+    </SidePanel>
   );
 }
 
 
 
-function HelpPanel({ onClose }: { onClose: () => void }) {
+function HelpPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Popup title="How to Play" onClose={onClose} width={320}>
+    <SidePanel title="How to Play" open={open} onClose={onClose}>
       <Section title="Goal">
-        Conquer planets by sending probe swarms. Grow your empire, climb the leaderboard.
+        Conquer planets by sending probe swarms. Grow your empire and climb the leaderboard!
       </Section>
 
       <Section title="Planets">
-        Owned planets produce <b>1 probe/min</b>. Capacity = level × 10. Click a planet to see info or upgrade it (costs next-level capacity in probes). Max level 10.
+        Each owned planet produces <b>1 probe per minute</b> up to its capacity.<br />
+        Capacity = level × 10 (e.g. level 3 → 30 probes max).<br />
+        Click your own planet to view info or upgrade it. Upgrading costs (next level × 10) probes. Max level is 10.
       </Section>
 
       <Section title="Attacking">
-        Drag from your planet to a target and release to open a probe slider. Swarms lose <b>1 probe per grid unit</b> traveled. If probes hit 0, the swarm is destroyed.
+        Drag from your planet toward a target and release to open a probe slider. Choose how many probes to send.<br />
+        Swarms lose <b>1 probe per grid unit</b> traveled — longer distances cost more probes. If a swarm reaches 0 probes en route, it is destroyed.
       </Section>
 
       <Section title="Capture">
-        Enemy/neutral probes are subtracted. If the count drops below 0, you capture the planet with the remainder.
+        When your swarm arrives, enemy or neutral probes are subtracted from your swarm. If the planet's count drops below 0, you capture it with the remaining probes.
       </Section>
 
       <Section title="Controls">
@@ -690,7 +681,14 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
         <KeyRow k="Scroll / +/−" desc="Zoom in/out" />
         <KeyRow k="Drag empty space" desc="Pan camera" />
       </Section>
-    </Popup>
+
+      <Section title="★ Premium Features">
+        Subscribe to Premium to unlock powerful automations:<br /><br />
+        <b>Attack Automation</b> — Automatically send probes from one of your planets to a target on a repeating schedule. Set it up via the radial menu on your planet.<br /><br />
+        <b>Upgrade Automation</b> — Automatically upgrade a planet whenever it has enough probes. Your empire grows while you're away.<br /><br />
+        Automations run every 10 seconds. Subscribe from the user menu (top-right).
+      </Section>
+    </SidePanel>
   );
 }
 
@@ -766,19 +764,20 @@ function TopBar({
 
 const PAGE_SIZE = 20;
 
-function Leaderboard({
+function LeaderboardPanel({
   conn,
   myIdentity,
+  open,
   onClose,
 }: {
   conn: DbConnection;
   myIdentity: string;
+  open: boolean;
   onClose: () => void;
 }) {
   const [page, setPage] = useState(0);
   const [, forceUpdate] = useState(0);
 
-  // Re-render when planet data changes (probe counts)
   useEffect(() => {
     const onChange = () => forceUpdate((n) => n + 1);
     conn.db.leaderboard.onInsert(onChange);
@@ -789,7 +788,6 @@ function Leaderboard({
     conn.db.player.onDelete(onChange);
   }, [conn]);
 
-  // Build sorted leaderboard from server-side leaderboard table
   const leaderboardMap = new Map<string, number>();
   for (const entry of conn.db.leaderboard.iter()) {
     leaderboardMap.set(entry.identity.toHexString(), entry.totalProbes);
@@ -809,7 +807,7 @@ function Leaderboard({
   const pageSlice = players.slice(clamped * PAGE_SIZE, (clamped + 1) * PAGE_SIZE);
 
   return (
-    <Popup title="Leaderboard" onClose={onClose} width={280}>
+    <SidePanel title="Leaderboard" open={open} onClose={onClose}>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         {pageSlice.map((p, i) => {
           const rank = clamped * PAGE_SIZE + i + 1;
@@ -891,6 +889,6 @@ function Leaderboard({
           </button>
         </div>
       )}
-    </Popup>
+    </SidePanel>
   );
 }

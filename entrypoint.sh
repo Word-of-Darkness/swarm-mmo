@@ -20,9 +20,11 @@ if [ -n "$SPACETIMEDB_INTERNAL_URL" ]; then
     fi
   fi
 
-  DELETE_FLAG=""
-  if [ "$DELETE_DATA" = "true" ]; then
-    DELETE_FLAG="--delete-data"
+  DELETE_FLAG="--delete-data=never"
+  if [ "$DELETE_DATA" = "always" ]; then
+    DELETE_FLAG="--delete-data=always"
+  elif [ "$DELETE_DATA" = "on-conflict" ]; then
+    DELETE_FLAG="--delete-data=on-conflict"
   fi
 
   echo "Publishing module to $SPACETIMEDB_INTERNAL_URL as $MODULE_NAME..."
