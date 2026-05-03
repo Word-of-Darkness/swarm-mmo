@@ -12,8 +12,13 @@ if [ -n "$SPACETIMEDB_INTERNAL_URL" ]; then
     spacetime login --server-issued-login "$SPACETIMEDB_INTERNAL_URL"
   fi
 
+  DELETE_FLAG=""
+  if [ "$DELETE_DATA" = "true" ]; then
+    DELETE_FLAG="--delete-data"
+  fi
+
   echo "Publishing module to $SPACETIMEDB_INTERNAL_URL as $MODULE_NAME..."
-  spacetime publish -s "$SPACETIMEDB_INTERNAL_URL" -b ./module.wasm "$MODULE_NAME" -y || echo "Warning: publish failed, continuing with server startup"
+  spacetime publish -s "$SPACETIMEDB_INTERNAL_URL" -b ./module.wasm "$MODULE_NAME" $DELETE_FLAG -y || echo "Warning: publish failed, continuing with server startup"
 
   # Export the token obtained from login so the Node server can use it as service account
   if [ -z "$SPACETIMEDB_TOKEN" ]; then
