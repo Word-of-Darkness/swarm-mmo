@@ -757,7 +757,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         style={{ display: "block", width: "100%", height: "100%", cursor: dragRef.current ? "grabbing" : "default" }}
       />
       {sliderState && (
-        <ProbeSlider
+        <AttackRadialMenu
           min={sliderState.minProbes}
           max={sliderState.maxProbes}
           x={sliderState.screenX}
@@ -767,7 +767,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         />
       )}
       {planetPopup && (
-        <PlanetInfoPopup
+        <PlanetRadialMenu
           conn={conn}
           planetId={planetPopup.planetId}
           screenX={planetPopup.screenX}
@@ -783,7 +783,25 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
 export default GameCanvas;
 
-function ProbeSlider({
+const radialBtnBase: React.CSSProperties = {
+  width: 44,
+  height: 44,
+  borderRadius: "50%",
+  background: "rgba(255,255,255,0.08)",
+  border: "1px solid rgba(255,255,255,0.15)",
+  cursor: "pointer",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  transition: "background 0.15s, transform 0.15s",
+  color: TEXT_COLOR,
+  fontSize: 11,
+  fontWeight: 600,
+  fontFamily: "'Helvetica Neue', sans-serif",
+  padding: 0,
+};
+
+function AttackRadialMenu({
   min,
   max,
   x,
@@ -798,85 +816,48 @@ function ProbeSlider({
   onSend: (n: number) => void;
   onCancel: () => void;
 }) {
-  const [value, setValue] = useState(Math.max(min, Math.ceil(max / 2)));
-  const popupWidth = 180;
-  const popupHeight = 90;
-  const clampedX = Math.max(8, Math.min(window.innerWidth - popupWidth - 8, x - popupWidth / 2));
-  const clampedY = Math.max(8, Math.min(window.innerHeight - popupHeight - 8, y - 60));
+  const RADIUS = 60;
+  const items = [
+    { label: "✕", action: onCancel },
+    { label: "25%", action: () => onSend(Math.max(min, Math.floor(max * 0.25))) },
+    { label: "50%", action: () => onSend(Math.max(min, Math.floor(max * 0.5))) },
+    { label: "75%", action: () => onSend(Math.max(min, Math.floor(max * 0.75))) },
+    { label: "100%", action: () => onSend(max) },
+    { label: "Auto", action: undefined as (() => void) | undefined, disabled: true },
+  ];
 
   return (
     <div
-      style={{
-        position: "fixed",
-        left: clampedX,
-        top: clampedY,
-        background: "rgba(8,8,15,0.95)",
-        border: `1px solid ${CYAN}`,
-        borderRadius: 8,
-        padding: "8px 12px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 6,
-        zIndex: 100,
-        minWidth: 160,
-      }}
-      onClick={(e) => e.stopPropagation()}
+      style={{ position: "fixed", inset: 0, zIndex: 100 }}
+      onClick={onCancel}
     >
-      <div
-        style={{
-          color: TEXT_COLOR,
-          fontSize: 12,
-          fontFamily: "'Helvetica Neue', sans-serif",
-          textAlign: "center",
-        }}
-      >
-        Send {value} / {max} probes (arrives: {value - min + 1})
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        value={value}
-        onChange={(e) => setValue(Number(e.target.value))}
-        style={{ width: "100%", accentColor: CYAN }}
-        autoFocus
-      />
-      <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
-        <button
-          onClick={() => onSend(value)}
-          style={{
-            background: CYAN,
-            color: "#000",
-            border: "none",
-            borderRadius: 4,
-            padding: "4px 12px",
-            fontFamily: "'Helvetica Neue', sans-serif",
-            fontWeight: "bold",
-            cursor: "pointer",
-          }}
-        >
-          Send
-        </button>
-        <button
-          onClick={onCancel}
-          style={{
-            background: "transparent",
-            color: TEXT_COLOR,
-            border: `1px solid ${TEXT_COLOR}`,
-            borderRadius: 4,
-            padding: "4px 12px",
-            fontFamily: "'Helvetica Neue', sans-serif",
-            cursor: "pointer",
-          }}
-        >
-          Cancel
-        </button>
-      </div>
+      {items.map((item, i) => {
+        const angle = (i / items.length) * Math.PI * 2 - Math.PI / 2;
+        const bx = x + RADIUS * Math.cos(angle);
+        const by = y + RADIUS * Math.sin(angle);
+        return (
+          <button
+            key={i}
+            onClick={(e) => { e.stopPropagation(); if (item.action) item.action(); }}
+            disabled={item.disabled}
+            style={{
+              ...radialBtnBase,
+              position: "absolute",
+              left: bx - 22,
+              top: by - 22,
+              opacity: item.disabled ? 0.3 : 1,
+              cursor: item.disabled ? "default" : "pointer",
+            }}
+          >
+            {item.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-function PlanetInfoPopup({
+function PlanetRadialMenu({
   conn,
   planetId,
   screenX,
@@ -900,75 +881,51 @@ function PlanetInfoPopup({
   if (!isMine) return null;
 
   const probes = computeProbes(planet, Date.now());
-  const cap = capacityForLevel(planet.level);
   const cost = upgradeCost(planet.level);
   const canUpgrade = planet.level < 10 && probes >= cost;
 
-  const popupWidth = 160;
-  const popupHeight = 100;
-  const clampedX = Math.max(8, Math.min(window.innerWidth - popupWidth - 8, screenX - popupWidth / 2));
-  const clampedY = Math.max(8, Math.min(window.innerHeight - popupHeight - 8, screenY - popupHeight - 20));
+  const RADIUS = 60;
+  const items = [
+    { label: "✕", action: onClose },
+    {
+      label: "⬆",
+      sublabel: `${cost}`,
+      action: canUpgrade ? () => onUpgrade(planetId) : undefined,
+      disabled: !canUpgrade,
+    },
+    { label: "Auto", action: undefined as (() => void) | undefined, disabled: true },
+  ];
 
   return (
     <div
-      style={{
-        position: "fixed",
-        left: clampedX,
-        top: clampedY,
-        background: "rgba(8,8,15,0.95)",
-        border: `1px solid ${CYAN}`,
-        borderRadius: 8,
-        padding: "10px 14px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 6,
-        zIndex: 100,
-        minWidth: popupWidth,
-        fontFamily: "'Helvetica Neue', sans-serif",
-      }}
-      onClick={(e) => e.stopPropagation()}
+      style={{ position: "fixed", inset: 0, zIndex: 100 }}
+      onClick={onClose}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ color: CYAN, fontSize: 13, fontWeight: 600 }}>
-          Level {planet.level}
-        </div>
-        <button
-          onClick={onClose}
-          style={{
-            background: "none",
-            border: "none",
-            color: "#667",
-            cursor: "pointer",
-            fontSize: 14,
-            padding: 0,
-            lineHeight: 1,
-          }}
-        >
-          ✕
-        </button>
-      </div>
-      <div style={{ color: TEXT_COLOR, fontSize: 12 }}>
-        Probes: {probes} / {cap}
-      </div>
-      {planet.level < 10 && (
-        <button
-          onClick={() => onUpgrade(planetId)}
-          disabled={!canUpgrade}
-          style={{
-            background: canUpgrade ? CYAN : "transparent",
-            color: canUpgrade ? "#000" : "#556",
-            border: canUpgrade ? "none" : "1px solid #334",
-            borderRadius: 4,
-            padding: "6px 12px",
-            fontSize: 12,
-            fontWeight: "bold",
-            fontFamily: "'Helvetica Neue', sans-serif",
-            cursor: canUpgrade ? "pointer" : "default",
-          }}
-        >
-          Upgrade (cost: {cost})
-        </button>
-      )}
+      {items.map((item, i) => {
+        const angle = (i / items.length) * Math.PI * 2 - Math.PI / 2;
+        const bx = screenX + RADIUS * Math.cos(angle);
+        const by = screenY + RADIUS * Math.sin(angle);
+        return (
+          <button
+            key={i}
+            onClick={(e) => { e.stopPropagation(); if (item.action) item.action(); }}
+            disabled={item.disabled}
+            style={{
+              ...radialBtnBase,
+              position: "absolute",
+              left: bx - 22,
+              top: by - 22,
+              opacity: item.disabled ? 0.3 : 1,
+              cursor: item.disabled ? "default" : "pointer",
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1.1 }}>
+              <span>{item.label}</span>
+              {item.sublabel && <span style={{ fontSize: 9 }}>{item.sublabel}</span>}
+            </div>
+          </button>
+        );
+      })}
     </div>
   );
 }
