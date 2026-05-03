@@ -301,8 +301,27 @@ fn resolve_combat(
     }
 }
 
+/// Pure math: compute the probe threshold at which automation should fire.
+/// Returns None if no automation is active or threshold is unreachable via production.
+fn compute_automation_threshold(level: u32, has_attack: bool, has_upgrade: bool) -> Option<u32> {
+    let cap = capacity_for_level(level);
+    let mut threshold = u32::MAX;
+    if has_upgrade && level < MAX_LEVEL {
+        let uc = upgrade_cost(level);
+        if uc <= cap {
+            threshold = threshold.min(uc);
+        }
+    }
+    if has_attack {
+        threshold = threshold.min(cap);
+    }
+    if threshold == u32::MAX { None } else { Some(threshold) }
+}
+
 /// Pure scheduling math — computes how many ms from `last_update_tick` until
 /// automation should fire. Returns None if no automation or threshold unreachable.
+/// Used in tests to validate the combined production + scheduling behavior.
+#[cfg(test)]
 fn compute_schedule_delay_ms(
     probe_count: u32,
     level: u32,
@@ -937,26 +956,33 @@ pub fn process_planet_automation(ctx: &ReducerContext, _job: PlanetAutomationSch
     reschedule_planet_automation(ctx, _job.planet_id);
 }
 
-/// Attempt to run automation for a single planet. Called on schedule and on swarm arrival.
-fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
-    let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else {
-        return;
-    };
-    let Some(owner_id) = planet.owner_id else {
-        return;
-    };
-    let Some(player) = ctx.db.player().identity().find(owner_id) else {
-        return;
-    };
-    if !player.premium {
-        return;
+/// Single entry point for all automation scheduling.
+/// 1. Clears existing schedules
+/// 2. Materializes probes (DB becomes fresh)
+/// 3. Cleans stale automations
+/// 4. Tries to act (upgrade first, then attack)
+/// 5. Schedules for the future based on materialized state
+///
+/// Called when: automation toggled, probes depart/arrive, planet upgraded,
+/// or a scheduled automation fires.
+fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
+    // ── 1. Clear all existing schedules ──
+    let existing: Vec<u64> = ctx.db.planet_automation_schedule().planet_id()
+        .filter(planet_id)
+        .map(|s| s.scheduled_id)
+        .collect();
+    for id in existing {
+        ctx.db.planet_automation_schedule().scheduled_id().delete(id);
     }
 
-    let now = ctx.timestamp;
-    let (current_probes, new_tick) = apply_production(&planet, now);
+    // ── 2. Validate: planet, owner, premium ──
+    let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else { return };
+    let Some(owner_id) = planet.owner_id else { return };
+    let Some(player) = ctx.db.player().identity().find(owner_id) else { return };
+    if !player.premium { return }
 
-    // Always materialize the lazy production state to DB so that
-    // schedule_planet_automation reads fresh values from the database.
+    // ── 3. Materialize probes ──
+    let (current_probes, new_tick) = apply_production(&planet, ctx.timestamp);
     if new_tick != planet.last_update_tick || current_probes != planet.probe_count {
         ctx.db.planet().planet_id().update(Planet {
             probe_count: current_probes,
@@ -965,121 +991,82 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         });
     }
 
-    // --- Upgrade automation (priority: upgrade before attacking) ---
-    if let Some(upgrade_auto) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
-        if upgrade_auto.owner_id != owner_id {
-            // Planet changed hands — stale automation from previous owner
+    // ── 4. Clean stale automations ──
+    if let Some(auto) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
+        if auto.owner_id != owner_id {
             ctx.db.upgrade_automation().planet_id().delete(planet_id);
         } else if planet.level >= MAX_LEVEL {
-            // Max level reached, remove automation
             ctx.db.upgrade_automation().planet_id().delete(planet_id);
-        } else {
+        }
+    }
+    if let Some(auto) = ctx.db.attack_automation().source_planet_id().find(planet_id) {
+        if auto.owner_id != owner_id {
+            ctx.db.attack_automation().source_planet_id().delete(planet_id);
+        }
+    }
+
+    // ── 5. Try to act (upgrade has priority) ──
+    if let Some(_) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
+        if planet.level < MAX_LEVEL {
             let cost = upgrade_cost(planet.level);
             if current_probes >= cost {
                 do_upgrade_planet(ctx, planet, current_probes, new_tick).ok();
-                // After upgrade, schedule again for the next upgrade or attack
-                schedule_planet_automation(ctx, planet_id);
-                return;
             }
         }
     }
 
-    // --- Attack automation ---
+    // Re-read planet: state may have changed from upgrade above
+    let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else { return };
+    let current_probes = planet.probe_count;
+    let last_tick = planet.last_update_tick;
+
     if let Some(attack_auto) = ctx.db.attack_automation().source_planet_id().find(planet_id) {
-        if attack_auto.owner_id != owner_id {
-            ctx.db.attack_automation().source_planet_id().delete(planet_id);
-        } else {
-            let cap = capacity_for_level(planet.level);
-            if current_probes >= cap {
-                let target = match ctx.db.planet().planet_id().find(attack_auto.target_planet_id) {
-                    Some(t) => t,
-                    None => {
-                        ctx.db.attack_automation().source_planet_id().delete(planet_id);
-                        schedule_planet_automation(ctx, planet_id);
-                        return;
-                    }
-                };
-                if do_launch_swarm(
+        let cap = capacity_for_level(planet.level);
+        if current_probes >= cap {
+            if let Some(target) = ctx.db.planet().planet_id().find(attack_auto.target_planet_id) {
+                do_launch_swarm(
                     ctx, owner_id, planet,
                     attack_auto.target_planet_id, target.position_x, target.position_y,
-                    current_probes, current_probes, new_tick,
-                ).is_ok() {
-                    // After draining, schedule for when planet refills
-                    schedule_planet_automation(ctx, planet_id);
-                    return;
-                }
+                    current_probes, current_probes, last_tick,
+                ).ok();
+            } else {
+                // Target planet gone — remove stale automation
+                ctx.db.attack_automation().source_planet_id().delete(planet_id);
             }
         }
     }
 
-    // Conditions not met yet — schedule for when they will be
-    schedule_planet_automation(ctx, planet_id);
+    // ── 6. Schedule next automation ──
+    // Re-read planet: state may have changed from attack above
+    let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else { return };
+    schedule_automation(ctx, planet);
 }
 
-/// Delete any existing automation schedule for a planet and re-evaluate immediately.
-/// Use this when probe counts change externally (swarm arrival, manual launch, upgrade)
-/// or when automation is toggled. Fires immediately if conditions are already met.
-fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
-    // Delete all existing schedules for this planet
-    let existing: Vec<u64> = ctx.db.planet_automation_schedule().planet_id()
-        .filter(planet_id)
-        .map(|s| s.scheduled_id)
-        .collect();
-    for id in existing {
-        ctx.db.planet_automation_schedule().scheduled_id().delete(id);
-    }
-    // Run immediately — fires if conditions met, otherwise schedules for the correct future time
-    try_run_planet_automation(ctx, planet_id);
-}
+/// Insert a schedule for the next automation action on a planet.
+/// Assumes the planet's probe_count and last_update_tick are already materialized.
+fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
+    let has_attack = ctx.db.attack_automation().source_planet_id().find(planet.planet_id).is_some();
+    let has_upgrade = ctx.db.upgrade_automation().planet_id().find(planet.planet_id).is_some();
 
-/// Calculate when automation should next fire for a planet and schedule it.
-/// Callers must ensure no existing schedule remains for this planet (via reschedule_planet_automation).
-fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
-    let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else {
-        return;
-    };
-    let Some(owner_id) = planet.owner_id else {
-        return;
-    };
-    // Check if this planet has any automation at all
-    let has_attack = ctx.db.attack_automation().source_planet_id().find(planet_id).is_some();
-    let has_upgrade = ctx.db.upgrade_automation().planet_id().find(planet_id).is_some();
-    if !has_attack && !has_upgrade {
-        return;
-    }
-    // Check premium
-    let Some(player) = ctx.db.player().identity().find(owner_id) else {
-        return;
-    };
-    if !player.premium {
-        return;
-    }
-
-    let now = ctx.timestamp;
-    let now_ms = now.to_duration_since_unix_epoch().unwrap_or_default().as_millis();
-    let tick_ms = planet.last_update_tick.to_duration_since_unix_epoch().unwrap_or_default().as_millis();
-    let elapsed_since_tick_ms = now_ms.saturating_sub(tick_ms) as u64;
-
-    let Some(delay_ms) = compute_schedule_delay_ms(
-        planet.probe_count, planet.level, true, elapsed_since_tick_ms, has_attack, has_upgrade,
-    ) else {
-        return; // nothing achievable via production — rely on reactive triggers
+    let Some(threshold) = compute_automation_threshold(planet.level, has_attack, has_upgrade) else {
+        return; // nothing reachable via production
     };
 
-    if delay_ms <= elapsed_since_tick_ms {
-        // Already at threshold — fire on next tick (short delay to avoid infinite loop)
+    if planet.probe_count >= threshold {
+        // Already at threshold — short delay to avoid re-entry
         ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
             scheduled_id: 0,
-            scheduled_at: ScheduleAt::Time(now + std::time::Duration::from_millis(100)),
-            planet_id,
+            scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(100)),
+            planet_id: planet.planet_id,
         });
     } else {
-        // Schedule at exactly the moment probes reach threshold.
-        // delay_ms is relative to last_update_tick.
+        // Simple math: planet is materialized, so probes_needed * interval from last_update_tick
+        let probes_needed = threshold - planet.probe_count;
+        let delay_ms = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
         ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
             scheduled_id: 0,
             scheduled_at: ScheduleAt::Time(planet.last_update_tick + std::time::Duration::from_millis(delay_ms)),
-            planet_id,
+            planet_id: planet.planet_id,
         });
     }
 }
@@ -1371,6 +1358,44 @@ mod tests {
         let (count, consumed) = compute_production(5, 1, true, 90_000);
         assert_eq!(count, 6);
         assert_eq!(consumed, 60_000);
+    }
+
+    // ─── compute_automation_threshold tests ─────────────────────────────
+
+    #[test]
+    fn threshold_attack_only() {
+        // Level 1, cap=10. Attack fires at cap.
+        assert_eq!(compute_automation_threshold(1, true, false), Some(10));
+    }
+
+    #[test]
+    fn threshold_attack_higher_level() {
+        // Level 3, cap=30.
+        assert_eq!(compute_automation_threshold(3, true, false), Some(30));
+    }
+
+    #[test]
+    fn threshold_upgrade_only_unreachable() {
+        // Level 1, cap=10, upgrade cost=20. Cost > cap → unreachable.
+        assert_eq!(compute_automation_threshold(1, false, true), None);
+    }
+
+    #[test]
+    fn threshold_no_automation() {
+        assert_eq!(compute_automation_threshold(1, false, false), None);
+    }
+
+    #[test]
+    fn threshold_max_level_upgrade() {
+        // At max level, upgrade not possible → None (only upgrade set)
+        assert_eq!(compute_automation_threshold(MAX_LEVEL, false, true), None);
+    }
+
+    #[test]
+    fn threshold_both_attack_wins() {
+        // Level 1: cap=10, upgrade cost=20. min(cap, cost)=10 but cost > cap so ignored.
+        // Threshold = cap = 10.
+        assert_eq!(compute_automation_threshold(1, true, true), Some(10));
     }
 
     // ─── compute_schedule_delay_ms tests ──────────────────────────────────
