@@ -573,35 +573,24 @@ function LeaderboardPanel({
 
   useEffect(() => {
     const onChange = () => forceUpdate((n) => n + 1);
-    conn.db.leaderboard.onInsert(onChange);
-    conn.db.leaderboard.onUpdate(onChange);
-    conn.db.leaderboard.onDelete(onChange);
     conn.db.player.onInsert(onChange);
     conn.db.player.onUpdate(onChange);
     conn.db.player.onDelete(onChange);
     return () => {
-      conn.db.leaderboard.removeOnInsert(onChange);
-      conn.db.leaderboard.removeOnUpdate(onChange);
-      conn.db.leaderboard.removeOnDelete(onChange);
       conn.db.player.removeOnInsert(onChange);
       conn.db.player.removeOnUpdate(onChange);
       conn.db.player.removeOnDelete(onChange);
     };
   }, [conn]);
 
-  const leaderboardMap = new Map<string, number>();
-  for (const entry of conn.db.leaderboard.iter()) {
-    leaderboardMap.set(entry.identity.toHexString(), entry.totalProbes);
-  }
-
   const players = [...conn.db.player.iter()]
     .filter((p) => !p.eliminated)
     .map((p) => ({
       identity: p.identity.toHexString(),
       username: p.username || "Guest",
-      probes: leaderboardMap.get(p.identity.toHexString()) || 0,
+      planets: p.planetCount,
     }))
-    .sort((a, b) => b.probes - a.probes);
+    .sort((a, b) => b.planets - a.planets);
 
   const totalPages = Math.max(1, Math.ceil(players.length / PAGE_SIZE));
   const clamped = Math.min(page, totalPages - 1);
@@ -643,7 +632,7 @@ function LeaderboardPanel({
                 </span>
               </div>
               <span style={{ color: "#99a", flexShrink: 0, marginLeft: 8 }}>
-                {p.probes.toLocaleString()}
+                {p.planets.toLocaleString()} ⌖
               </span>
             </div>
           );

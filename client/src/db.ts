@@ -63,7 +63,7 @@ export function connect() {
           if (onConnectedCb) onConnectedCb(_conn);
         })
         .subscribe([
-          "SELECT * FROM leaderboard",
+          "SELECT * FROM player WHERE eliminated = false",
           `SELECT * FROM attack_automation WHERE owner_id = x'${identityHex}'`,
           `SELECT * FROM upgrade_automation WHERE owner_id = x'${identityHex}'`,
         ]);
