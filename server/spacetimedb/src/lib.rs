@@ -573,12 +573,15 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     });
     ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
 
-    // Update planet_count for ownership changes
+    // Update planet_count for ownership changes (recount from DB for consistency)
     if ownership_changed {
         if let Some(prev) = prev_owner {
             if let Some(prev_player) = ctx.db.player().identity().find(prev) {
+                let actual_count = ctx.db.planet().iter()
+                    .filter(|p| p.owner_id == Some(prev))
+                    .count() as u32;
                 ctx.db.player().identity().update(Player {
-                    planet_count: prev_player.planet_count.saturating_sub(1),
+                    planet_count: actual_count,
                     ..prev_player
                 });
             }
@@ -586,8 +589,11 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         }
         if let Some(new_id) = new_owner {
             if let Some(new_player) = ctx.db.player().identity().find(new_id) {
+                let actual_count = ctx.db.planet().iter()
+                    .filter(|p| p.owner_id == Some(new_id))
+                    .count() as u32;
                 ctx.db.player().identity().update(Player {
-                    planet_count: new_player.planet_count + 1,
+                    planet_count: actual_count,
                     ..new_player
                 });
             }
@@ -785,6 +791,8 @@ pub fn clear_upgrade_automation(
 
 #[reducer]
 pub fn process_planet_automation(ctx: &ReducerContext, _job: PlanetAutomationSchedule) {
+    // Delete the fired schedule row so schedule_planet_automation won't see it as "already scheduled"
+    ctx.db.planet_automation_schedule().scheduled_id().delete(_job.scheduled_id);
     try_run_planet_automation(ctx, _job.planet_id);
 }
 
