@@ -720,10 +720,11 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     let (new_count, new_owner) = resolve_combat(
         current_probes, target.owner_id, arriving_probes, swarm.owner_id,
     );
-    // Reset production timer when ownership changes or planet goes over capacity
+    // Only reset production timer on ownership change (new owner starts fresh).
+    // Over-capacity is handled correctly by compute_production (decays 1/tick),
+    // and preserving new_tick keeps partial tick progress for scheduling.
     let ownership_changed = new_owner != target.owner_id;
-    let over_capacity = new_count > capacity_for_level(target.level);
-    let final_tick = if ownership_changed || over_capacity {
+    let final_tick = if ownership_changed {
         ctx.timestamp
     } else {
         new_tick
