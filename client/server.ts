@@ -38,7 +38,7 @@ const ALLOWED_ORIGINS = new Set([
 function getSafeOrigin(req: express.Request): string {
   const origin = req.headers.origin;
   if (origin && ALLOWED_ORIGINS.has(origin)) return origin;
-  return `http://localhost:${PORT}`;
+  return process.env.PUBLIC_URL || `http://localhost:${PORT}`;
 }
 
 function storeVerificationCode(token: string, email: string, code: string): Promise<void> {
