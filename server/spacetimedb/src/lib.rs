@@ -538,6 +538,80 @@ pub fn client_connected(ctx: &ReducerContext) {
 #[reducer(client_disconnected)]
 pub fn client_disconnected(_ctx: &ReducerContext) {}
 
+/// Shared logic for upgrading a planet. Used by both manual `upgrade_planet`
+/// and the automated upgrade in `try_run_planet_automation`.
+/// Assumes caller has already validated ownership and computed current_probes/new_tick.
+/// Returns Err if the upgrade is impossible (max level or insufficient probes).
+fn do_upgrade_planet(
+    ctx: &ReducerContext,
+    planet: Planet,
+    current_probes: u32,
+    new_tick: Timestamp,
+) -> Result<(), String> {
+    if planet.level >= MAX_LEVEL {
+        return Err("Planet is already at max level".to_string());
+    }
+    let cost = upgrade_cost(planet.level);
+    if current_probes < cost {
+        return Err(format!("Not enough probes. Need {} but have {}", cost, current_probes));
+    }
+    ctx.db.planet().planet_id().update(Planet {
+        probe_count: current_probes - cost,
+        level: planet.level + 1,
+        last_update_tick: new_tick,
+        ..planet
+    });
+    Ok(())
+}
+
+/// Shared logic for launching a swarm from a planet. Used by both manual `launch_swarm`
+/// and the automated attack in `try_run_planet_automation`.
+/// Assumes caller has already validated ownership and computed current_probes/new_tick.
+/// Returns Err if the launch is impossible (attrition).
+fn do_launch_swarm(
+    ctx: &ReducerContext,
+    owner_id: Identity,
+    source: Planet,
+    target_planet_id: u64,
+    target_x: i32,
+    target_y: i32,
+    probe_count: u32,
+    current_probes: u32,
+    new_tick: Timestamp,
+) -> Result<(), String> {
+    let source_x = source.position_x;
+    let source_y = source.position_y;
+    let dist_gu = distance_grid_units(source_x, source_y, target_x, target_y);
+    let travel_time_ms = (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64;
+    if probe_count as f64 <= dist_gu.floor() {
+        return Err("Swarm would be destroyed by attrition before arrival".to_string());
+    }
+    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_time_ms);
+    ctx.db.planet().planet_id().update(Planet {
+        probe_count: current_probes - probe_count,
+        last_update_tick: new_tick,
+        ..source
+    });
+    let swarm = ctx.db.swarm().insert(Swarm {
+        swarm_id: 0,
+        owner_id,
+        source_x,
+        source_y,
+        target_x,
+        target_y,
+        target_planet_id,
+        probe_count,
+        launch_time: ctx.timestamp,
+        arrival_time,
+    });
+    ctx.db.swarm_arrival_schedule().insert(SwarmArrivalSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(arrival_time),
+        swarm_id: swarm.swarm_id,
+    });
+    Ok(())
+}
+
 #[reducer]
 pub fn launch_swarm(
     ctx: &ReducerContext,
@@ -560,34 +634,7 @@ pub fn launch_swarm(
     }
     let target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
-    let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
-    let travel_time_ms = (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64;
-    if probe_count as f64 <= dist_gu.floor() {
-        return Err("Swarm would be destroyed by attrition before arrival".to_string());
-    }
-    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_time_ms);
-    ctx.db.planet().planet_id().update(Planet {
-        probe_count: current_probes - probe_count,
-        last_update_tick: new_tick,
-        ..source
-    });
-    let swarm = ctx.db.swarm().insert(Swarm {
-        swarm_id: 0,
-        owner_id: sender,
-        source_x: source.position_x,
-        source_y: source.position_y,
-        target_x: target.position_x,
-        target_y: target.position_y,
-        target_planet_id,
-        probe_count,
-        launch_time: ctx.timestamp,
-        arrival_time,
-    });
-    ctx.db.swarm_arrival_schedule().insert(SwarmArrivalSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(arrival_time),
-        swarm_id: swarm.swarm_id,
-    });
+    do_launch_swarm(ctx, sender, source, target_planet_id, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     // Probes left this planet — reschedule automation to the correct later time
     reschedule_planet_automation(ctx, source_planet_id);
     Ok(())
@@ -697,20 +744,8 @@ pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String
     if planet.owner_id != Some(sender) {
         return Err("You don't own this planet".to_string());
     }
-    if planet.level >= MAX_LEVEL {
-        return Err("Planet is already at max level".to_string());
-    }
     let (current_probes, new_tick) = apply_production(&planet, ctx.timestamp);
-    let cost = upgrade_cost(planet.level);
-    if current_probes < cost {
-        return Err(format!("Not enough probes. Need {} but have {}", cost, current_probes));
-    }
-    ctx.db.planet().planet_id().update(Planet {
-        probe_count: current_probes - cost,
-        level: planet.level + 1,
-        last_update_tick: new_tick,
-        ..planet
-    });
+    do_upgrade_planet(ctx, planet, current_probes, new_tick)?;
     // Level and probe count changed — reschedule automation
     reschedule_planet_automation(ctx, planet_id);
     Ok(())
@@ -901,22 +936,17 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         if upgrade_auto.owner_id != owner_id {
             // Planet changed hands — stale automation from previous owner
             ctx.db.upgrade_automation().planet_id().delete(planet_id);
-        } else if planet.level < MAX_LEVEL {
+        } else if planet.level >= MAX_LEVEL {
+            // Max level reached, remove automation
+            ctx.db.upgrade_automation().planet_id().delete(planet_id);
+        } else {
             let cost = upgrade_cost(planet.level);
             if current_probes >= cost {
-                ctx.db.planet().planet_id().update(Planet {
-                    probe_count: current_probes - cost,
-                    level: planet.level + 1,
-                    last_update_tick: new_tick,
-                    ..planet
-                });
+                do_upgrade_planet(ctx, planet, current_probes, new_tick).ok();
                 // After upgrade, schedule again for the next upgrade or attack
                 schedule_planet_automation(ctx, planet_id);
                 return;
             }
-        } else {
-            // Max level reached, remove automation
-            ctx.db.upgrade_automation().planet_id().delete(planet_id);
         }
     }
 
@@ -935,35 +965,11 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                         return;
                     }
                 };
-                let dist_gu = distance_grid_units(
-                    planet.position_x, planet.position_y,
-                    target.position_x, target.position_y,
-                );
-                if (current_probes as f64) > dist_gu.floor() {
-                    let travel_time_ms = (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64;
-                    let arrival_time = now + std::time::Duration::from_millis(travel_time_ms);
-                    ctx.db.planet().planet_id().update(Planet {
-                        probe_count: 0,
-                        last_update_tick: new_tick,
-                        ..planet
-                    });
-                    let swarm = ctx.db.swarm().insert(Swarm {
-                        swarm_id: 0,
-                        owner_id,
-                        source_x: planet.position_x,
-                        source_y: planet.position_y,
-                        target_x: target.position_x,
-                        target_y: target.position_y,
-                        target_planet_id: attack_auto.target_planet_id,
-                        probe_count: current_probes,
-                        launch_time: now,
-                        arrival_time,
-                    });
-                    ctx.db.swarm_arrival_schedule().insert(SwarmArrivalSchedule {
-                        scheduled_id: 0,
-                        scheduled_at: ScheduleAt::Time(arrival_time),
-                        swarm_id: swarm.swarm_id,
-                    });
+                if do_launch_swarm(
+                    ctx, owner_id, planet,
+                    attack_auto.target_planet_id, target.position_x, target.position_y,
+                    current_probes, current_probes, new_tick,
+                ).is_ok() {
                     // After draining, schedule for when planet refills
                     schedule_planet_automation(ctx, planet_id);
                     return;
