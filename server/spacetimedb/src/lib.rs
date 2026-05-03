@@ -228,22 +228,70 @@ fn apply_production(planet: &Planet, now: Timestamp) -> (u32, Timestamp) {
         .to_duration_since_unix_epoch()
         .unwrap_or_default()
         .as_millis();
-    let elapsed_ms = now_ms.saturating_sub(tick_ms);
-    let ticks = (elapsed_ms / PROBE_PRODUCTION_INTERVAL_MS as u128) as u32;
+    let (count, elapsed_consumed_ms) = compute_production(
+        planet.probe_count,
+        planet.level,
+        planet.owner_id.is_some(),
+        now_ms.saturating_sub(tick_ms) as u64,
+    );
+    if elapsed_consumed_ms == 0 {
+        return (count, planet.last_update_tick);
+    }
+    let new_tick = planet.last_update_tick + std::time::Duration::from_millis(elapsed_consumed_ms);
+    (count, new_tick)
+}
+
+/// Pure production math — no DB or Timestamp dependency, fully testable.
+/// Returns (new_probe_count, consumed_ms).
+fn compute_production(probe_count: u32, level: u32, has_owner: bool, elapsed_ms: u64) -> (u32, u64) {
+    let ticks = (elapsed_ms / PROBE_PRODUCTION_INTERVAL_MS) as u32;
     if ticks == 0 {
-        return (planet.probe_count, planet.last_update_tick);
+        return (probe_count, 0);
     }
     let consumed_ms = ticks as u64 * PROBE_PRODUCTION_INTERVAL_MS;
-    let new_tick = planet.last_update_tick + std::time::Duration::from_millis(consumed_ms);
-    let cap = capacity_for_level(planet.level);
-    let mut count = planet.probe_count;
+    let cap = capacity_for_level(level);
+    let mut count = probe_count;
     if count > cap {
         let decay = ticks.min(count - cap);
         count -= decay;
-    } else if planet.owner_id.is_some() {
+    } else if has_owner {
         count = (count + ticks).min(cap);
     }
-    (count, new_tick)
+    (count, consumed_ms)
+}
+
+/// Pure scheduling math — computes how many ms from `last_update_tick` until
+/// automation should fire. Returns None if threshold is already met or unreachable.
+#[cfg(test)]
+fn compute_schedule_delay_ms(
+    probe_count: u32,
+    level: u32,
+    has_owner: bool,
+    elapsed_since_tick_ms: u64,
+    has_attack: bool,
+    has_upgrade: bool,
+) -> Option<u64> {
+    let (current_probes, consumed_ms) = compute_production(probe_count, level, has_owner, elapsed_since_tick_ms);
+    let cap = capacity_for_level(level);
+    let mut threshold = u32::MAX;
+    if has_upgrade && level < MAX_LEVEL {
+        let uc = upgrade_cost(level);
+        if uc <= cap {
+            threshold = threshold.min(uc);
+        }
+    }
+    if has_attack {
+        threshold = threshold.min(cap);
+    }
+    if threshold == u32::MAX {
+        return None;
+    }
+    if current_probes >= threshold {
+        return Some(consumed_ms); // fire now (at consumed_ms offset from last_update_tick)
+    }
+    let probes_needed = threshold - current_probes;
+    let ms_until_ready = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
+    Some(consumed_ms + ms_until_ready)
 }
 
 fn random_f64(ctx: &ReducerContext, min: f64, max: f64) -> f64 {
@@ -765,6 +813,8 @@ pub fn clear_attack_automation(
         return Err("Not your automation".to_string());
     }
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
+    // Reschedule: may still have upgrade automation, or clear stale schedule
+    reschedule_planet_automation(ctx, source_planet_id);
     Ok(())
 }
 
@@ -807,6 +857,8 @@ pub fn clear_upgrade_automation(
         return Err("Not your automation".to_string());
     }
     ctx.db.upgrade_automation().planet_id().delete(planet_id);
+    // Reschedule: may still have attack automation, or clear stale schedule
+    reschedule_planet_automation(ctx, planet_id);
     Ok(())
 }
 
@@ -855,7 +907,7 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                 ctx.db.planet().planet_id().update(Planet {
                     probe_count: current_probes - cost,
                     level: planet.level + 1,
-                    last_update_tick: now,
+                    last_update_tick: new_tick,
                     ..planet
                 });
                 // After upgrade, schedule again for the next upgrade or attack
@@ -892,7 +944,7 @@ fn try_run_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                     let arrival_time = now + std::time::Duration::from_millis(travel_time_ms);
                     ctx.db.planet().planet_id().update(Planet {
                         probe_count: 0,
-                        last_update_tick: now,
+                        last_update_tick: new_tick,
                         ..planet
                     });
                     let swarm = ctx.db.swarm().insert(Swarm {
@@ -1000,10 +1052,10 @@ fn schedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     } else {
         // Calculate time until threshold is reached.
         // Production base is new_tick (= planet.last_update_tick after materialization).
-        // Add 1s buffer to ensure the scheduler fires AFTER the threshold is crossed,
-        // avoiding off-by-one from scheduler timing jitter.
+        // The scheduler fires at exactly the moment when probes reach the threshold.
+        // If it fires slightly early, try_run_planet_automation will harmlessly reschedule.
         let probes_needed = threshold - current_probes;
-        let ms_until_ready = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS + 1000;
+        let ms_until_ready = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
         ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
             scheduled_id: 0,
             scheduled_at: ScheduleAt::Time(new_tick + std::time::Duration::from_millis(ms_until_ready)),
@@ -1230,4 +1282,244 @@ pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), Strin
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ─── compute_production tests ─────────────────────────────────────────
+
+    #[test]
+    fn production_no_elapsed_time() {
+        let (count, consumed) = compute_production(5, 1, true, 0);
+        assert_eq!(count, 5);
+        assert_eq!(consumed, 0);
+    }
+
+    #[test]
+    fn production_partial_interval_no_tick() {
+        // 30s elapsed, interval is 60s → no tick
+        let (count, consumed) = compute_production(5, 1, true, 30_000);
+        assert_eq!(count, 5);
+        assert_eq!(consumed, 0);
+    }
+
+    #[test]
+    fn production_one_tick() {
+        // 60s elapsed, level 1 (cap=10), start at 5 → 6
+        let (count, consumed) = compute_production(5, 1, true, 60_000);
+        assert_eq!(count, 6);
+        assert_eq!(consumed, 60_000);
+    }
+
+    #[test]
+    fn production_capped_at_capacity() {
+        // 20 ticks, level 1 (cap=10), start at 5 → capped at 10
+        let (count, consumed) = compute_production(5, 1, true, 20 * 60_000);
+        assert_eq!(count, 10);
+        assert_eq!(consumed, 20 * 60_000);
+    }
+
+    #[test]
+    fn production_exact_to_cap() {
+        // 5 ticks, level 1 (cap=10), start at 5 → 10
+        let (count, consumed) = compute_production(5, 1, true, 5 * 60_000);
+        assert_eq!(count, 10);
+        assert_eq!(consumed, 5 * 60_000);
+    }
+
+    #[test]
+    fn production_over_capacity_decays() {
+        // Over cap (15 probes, cap=10), 3 ticks → decays to 12
+        let (count, consumed) = compute_production(15, 1, true, 3 * 60_000);
+        assert_eq!(count, 12);
+        assert_eq!(consumed, 3 * 60_000);
+    }
+
+    #[test]
+    fn production_no_owner_no_growth() {
+        // Unowned planet: no growth
+        let (count, consumed) = compute_production(5, 1, false, 10 * 60_000);
+        assert_eq!(count, 5);
+        assert_eq!(consumed, 10 * 60_000);
+    }
+
+    #[test]
+    fn production_partial_plus_full() {
+        // 90s elapsed = 1 full tick + 30s partial. Only 1 tick consumed.
+        let (count, consumed) = compute_production(5, 1, true, 90_000);
+        assert_eq!(count, 6);
+        assert_eq!(consumed, 60_000);
+    }
+
+    // ─── compute_schedule_delay_ms tests ──────────────────────────────────
+
+    #[test]
+    fn schedule_attack_from_zero_probes() {
+        // Level 1, cap=10, start at 0, no elapsed. Attack automation.
+        // Need 10 probes → 10 * 60000 = 600000ms from last_update_tick
+        let delay = compute_schedule_delay_ms(0, 1, true, 0, true, false);
+        assert_eq!(delay, Some(600_000));
+    }
+
+    #[test]
+    fn schedule_attack_from_zero_with_partial_elapsed() {
+        // Level 1, cap=10, start at 0, 30s elapsed (< 1 tick, no probes produced)
+        // Still need 10 probes, but consumed_ms=0 (no full ticks).
+        // Delay = 0 + 10*60000 = 600000ms from last_update_tick.
+        let delay = compute_schedule_delay_ms(0, 1, true, 30_000, true, false);
+        assert_eq!(delay, Some(600_000));
+    }
+
+    #[test]
+    fn schedule_attack_already_at_cap() {
+        // Planet already at cap → should fire immediately (delay = consumed_ms)
+        let delay = compute_schedule_delay_ms(10, 1, true, 0, true, false);
+        assert_eq!(delay, Some(0)); // consumed_ms=0, already at threshold
+    }
+
+    #[test]
+    fn schedule_attack_after_some_production() {
+        // Level 1, cap=10, start at 0, 3 full ticks elapsed (180s).
+        // Production: 0+3=3. Need 7 more. Delay = 180000 + 7*60000 = 600000.
+        let delay = compute_schedule_delay_ms(0, 1, true, 180_000, true, false);
+        assert_eq!(delay, Some(600_000));
+    }
+
+    #[test]
+    fn schedule_attack_with_partial_progress_preserved() {
+        // Level 1, cap=10. Planet has 7 probes, 0 elapsed.
+        // Need 3 more → 3*60000 = 180000ms
+        let delay = compute_schedule_delay_ms(7, 1, true, 0, true, false);
+        assert_eq!(delay, Some(180_000));
+    }
+
+    #[test]
+    fn schedule_attack_planet_drained_then_probes_arrive() {
+        // Scenario: attack drained planet to 0, then 3 probes arrived.
+        // Planet now has 3 probes, last_update_tick was set correctly.
+        // 0 elapsed since last_update_tick. Need 7 more.
+        let delay = compute_schedule_delay_ms(3, 1, true, 0, true, false);
+        assert_eq!(delay, Some(7 * 60_000));
+    }
+
+    #[test]
+    fn schedule_upgrade_cost_below_cap() {
+        // Level 1, upgrade cost = (1+1)*10 = 20. Cap = 10.
+        // Cost > cap → unreachable via production. Should return None.
+        let delay = compute_schedule_delay_ms(0, 1, true, 0, false, true);
+        assert_eq!(delay, None);
+    }
+
+    #[test]
+    fn schedule_upgrade_cost_at_cap() {
+        // Level 2, cap=20, upgrade cost = (2+1)*10 = 30. Cost > cap → None.
+        let delay = compute_schedule_delay_ms(0, 2, true, 0, false, true);
+        assert_eq!(delay, None);
+    }
+
+    #[test]
+    fn schedule_attack_higher_level() {
+        // Level 3, cap=30, start at 0. Need 30 probes. Delay = 30*60000.
+        let delay = compute_schedule_delay_ms(0, 3, true, 0, true, false);
+        assert_eq!(delay, Some(30 * 60_000));
+    }
+
+    #[test]
+    fn schedule_no_automation() {
+        // Neither attack nor upgrade → None
+        let delay = compute_schedule_delay_ms(5, 1, true, 0, false, false);
+        assert_eq!(delay, None);
+    }
+
+    #[test]
+    fn schedule_max_level_upgrade_only() {
+        // At max level, upgrade not possible → None
+        let delay = compute_schedule_delay_ms(5, MAX_LEVEL, true, 0, false, true);
+        assert_eq!(delay, None);
+    }
+
+    // ─── Scenario: full attack cycle timing ──────────────────────────────
+
+    #[test]
+    fn full_cycle_attack_drain_and_refill() {
+        // Level 1 planet, cap=10.
+        // 1) Attack fires when at cap=10. Planet drained to 0, last_update_tick=T.
+        // 2) Schedule next attack: from 0 probes, 0 elapsed.
+        let delay = compute_schedule_delay_ms(0, 1, true, 0, true, false);
+        assert_eq!(delay, Some(600_000)); // 10 minutes exactly
+
+        // 3) Scheduler fires at T+600000. apply_production computes:
+        let (probes, consumed) = compute_production(0, 1, true, 600_000);
+        assert_eq!(probes, 10); // exactly at cap
+        assert_eq!(consumed, 600_000);
+        // Attack condition met: probes >= cap ✓
+    }
+
+    #[test]
+    fn full_cycle_with_intermediate_arrival() {
+        // Level 1 planet, cap=10.
+        // 1) Attack fires at T0. Planet: probe_count=0, last_update_tick=T0.
+        //    Schedule at T0 + 600000.
+        // 2) At T0+150000 (2.5 ticks), friendly swarm arrives with 3 probes.
+        //    apply_production(0, level=1, true, 150000):
+        let (probes_at_arrival, consumed_at_arrival) = compute_production(0, 1, true, 150_000);
+        assert_eq!(probes_at_arrival, 2); // 2 full ticks
+        assert_eq!(consumed_at_arrival, 120_000); // 2 * 60000
+
+        //    After arrival: probe_count = 2 + 3 = 5, last_update_tick = T0 + 120000.
+        //    (Not over cap, no ownership change → use new_tick)
+        let new_probe_count = probes_at_arrival + 3;
+        assert_eq!(new_probe_count, 5);
+
+        // 3) reschedule_planet_automation runs. try_run_planet_automation:
+        //    apply_production(5, level=1, true, T_arrival - (T0+120000) = 150000-120000 = 30000):
+        let (probes_after_resched, consumed_resched) = compute_production(5, 1, true, 30_000);
+        assert_eq!(probes_after_resched, 5); // < 1 tick, no change
+        assert_eq!(consumed_resched, 0);
+
+        //    Materialize: no change (same values). Falls through to schedule_planet_automation.
+        //    schedule_planet_automation reads planet: probe_count=5, last_update_tick=T0+120000.
+        //    apply_production(5, 1, true, 30000) → (5, 0). new_tick = last_update_tick.
+        //    probes_needed = 10 - 5 = 5. Schedule at (T0+120000) + 5*60000 = T0+420000.
+        let delay = compute_schedule_delay_ms(5, 1, true, 30_000, true, false);
+        assert_eq!(delay, Some(5 * 60_000)); // 300000ms from last_update_tick
+
+        //    Absolute schedule time: T0 + 120000 + 300000 = T0 + 420000.
+        //    That's 420000 - 150000 = 270000ms (4.5 minutes) from the arrival time.
+        //    Verify: 5 probes need to grow to 10 = 5 more ticks.
+        //    Next tick after T0+120000 is T0+180000 (30s from arrival).
+        //    5th tick: T0+120000 + 5*60000 = T0+420000. ✓
+
+        // 4) Scheduler fires at T0+420000. apply_production from T0+120000:
+        let (probes_at_fire, _) = compute_production(5, 1, true, 420_000 - 120_000);
+        assert_eq!(probes_at_fire, 10); // 5 + 5 ticks = 10 = cap ✓
+    }
+
+    #[test]
+    fn scheduler_fires_1ms_early_harmless_reschedule() {
+        // Planet: probe_count=0, last_update_tick=T0. Schedule at T0+600000.
+        // Scheduler fires 1ms early: T0+599999.
+        let (probes, consumed) = compute_production(0, 1, true, 599_999);
+        assert_eq!(probes, 9); // only 9 ticks completed
+        assert_eq!(consumed, 9 * 60_000); // 540000
+
+        // Condition not met (9 < 10). Materializes: probe_count=9, last_update_tick=T0+540000.
+        // schedule_planet_automation: probes_needed=1, elapsed_since_tick=599999-540000=59999
+        let delay = compute_schedule_delay_ms(9, 1, true, 59_999, true, false);
+        assert_eq!(delay, Some(60_000)); // 1 more probe needed, from last_update_tick
+
+        // Reschedule at (T0+540000) + 60000 = T0+600000. Same as original! ✓
+    }
+
+    #[test]
+    fn scheduler_fires_late_still_works() {
+        // Planet: probe_count=0, last_update_tick=T0. Schedule at T0+600000.
+        // Scheduler fires 15s late: T0+615000.
+        let (probes, consumed) = compute_production(0, 1, true, 615_000);
+        assert_eq!(probes, 10); // 10 ticks completed (cap reached)
+        assert_eq!(consumed, 600_000);
+        // Attack fires immediately — 15s late but still fires. ✓
+    }
 }
