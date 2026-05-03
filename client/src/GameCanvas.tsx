@@ -407,28 +407,37 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Automation indicators
         if (isMine) {
-          // Attack automation indicator: dotted line from source to target
+          // Attack automation indicator: animated dotted line from source to target
+          // Skip if there's already a swarm in transit on the same path
           const attackAuto = conn.db.attack_automation.sourcePlanetId.find(planet.planetId);
           if (attackAuto) {
             const target = conn.db.planet.planetId.find(attackAuto.targetPlanetId);
             if (target) {
-              const tx = target.positionX * GRID_UNIT;
-              const ty = target.positionY * GRID_UNIT;
-              ctx.save();
-              ctx.globalAlpha = 0.4;
-              ctx.strokeStyle = myColor;
-              ctx.lineWidth = 1.5;
-              ctx.setLineDash([6, 4]);
-              ctx.beginPath();
-              ctx.moveTo(px, py);
-              ctx.lineTo(tx, ty);
-              ctx.stroke();
-              ctx.setLineDash([]);
-              ctx.restore();
+              const hasActiveSwarm = Array.from(conn.db.swarm.iter()).some(
+                s => s.sourceX === planet.positionX && s.sourceY === planet.positionY
+                  && s.targetX === target.positionX && s.targetY === target.positionY
+              );
+              if (!hasActiveSwarm) {
+                const tx = target.positionX * GRID_UNIT;
+                const ty = target.positionY * GRID_UNIT;
+                ctx.save();
+                ctx.globalAlpha = 0.4;
+                ctx.strokeStyle = myColor;
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([6, 4]);
+                // Animate dash offset to show direction (source → target)
+                ctx.lineDashOffset = -(now * 0.02) % 10;
+                ctx.beginPath();
+                ctx.moveTo(px, py);
+                ctx.lineTo(tx, ty);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.restore();
+              }
             }
           }
 
-          // Upgrade automation indicator: dotted circle around planet
+          // Upgrade automation indicator: animated rotating dotted circle around planet
           const upgradeAuto = conn.db.upgrade_automation.planetId.find(planet.planetId);
           if (upgradeAuto) {
             ctx.save();
@@ -436,6 +445,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ctx.strokeStyle = myColor;
             ctx.lineWidth = 1.5;
             ctx.setLineDash([4, 3]);
+            // Animate dash offset to rotate clockwise
+            ctx.lineDashOffset = -(now * 0.015) % 7;
             ctx.beginPath();
             ctx.arc(px, py, r + 6, 0, Math.PI * 2);
             ctx.stroke();
