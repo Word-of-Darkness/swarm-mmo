@@ -199,6 +199,12 @@ export default function VerificationForm({
           <button onClick={handleVerify} disabled={sending} style={btnStyle}>
             {sending ? "Verifying…" : "Verify"}
           </button>
+          <button
+            onClick={() => { setStep("email"); setCode(""); setError(""); }}
+            style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+          >
+            Re-enter Email
+          </button>
           {onCancel && (
             <button
               onClick={onCancel}
