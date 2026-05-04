@@ -15,8 +15,6 @@ const PLAYER_SPAWN_SPACING: i32 = 8; // grid units
 const SPAWN_SCAN_RADIUS: i32 = 8;    // scan area around home position
 const NOISE_FREQUENCY: f64 = 0.2;    // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
 const NOISE_THRESHOLD: f64 = 0.2;    // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
-const VERIFICATION_CODE_LENGTH: usize = 6;
-const VERIFICATION_EXPIRY_MS: u64 = 600_000; // 10 minutes
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
@@ -92,16 +90,6 @@ pub struct SwarmArrivalSchedule {
 }
 
 mod migrations;
-
-#[table(accessor = pending_verification, private)]
-pub struct PendingVerification {
-    #[primary_key]
-    pub identity: Identity,
-    pub email: String,
-    pub code: String,
-    pub attempts: u32,
-    pub expires_at: Timestamp,
-}
 
 #[table(accessor = attack_automation, public)]
 pub struct AttackAutomation {
@@ -1068,6 +1056,156 @@ pub fn set_player_premium(
     Ok(())
 }
 
+/// Service-only reducer: verify a player's email (or recover an existing account).
+/// Called by the Express server after validating the 6-digit code.
+#[reducer]
+pub fn verify_email(
+    ctx: &ReducerContext,
+    identity_hex: String,
+    email: String,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+    let service = ctx.db.service_config().key().find(&key)
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+
+    let target = Identity::from_hex(&identity_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+
+    // Check if another player already owns this email (account recovery)
+    let existing_owner = ctx.db.player_email().iter().find(|pe| {
+        pe.identity != target && pe.email == email
+    });
+
+    if let Some(old_email_record) = existing_owner {
+        let old_id = old_email_record.identity;
+        let old_player = ctx.db.player().identity().find(old_id)
+            .ok_or("Old player not found")?;
+
+        // Transfer all planets from old identity to target
+        let planet_ids: Vec<u64> = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(old_id))
+            .map(|p| p.planet_id)
+            .collect();
+        for pid in planet_ids {
+            if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
+                ctx.db.planet().planet_id().update(Planet {
+                    owner_id: Some(target),
+                    ..planet
+                });
+            }
+        }
+
+        // Transfer all swarms from old identity to target
+        let swarm_ids: Vec<u64> = ctx.db.swarm().iter()
+            .filter(|s| s.owner_id == old_id)
+            .map(|s| s.swarm_id)
+            .collect();
+        for sid in swarm_ids {
+            if let Some(swarm) = ctx.db.swarm().swarm_id().find(sid) {
+                ctx.db.swarm().swarm_id().update(Swarm {
+                    owner_id: target,
+                    ..swarm
+                });
+            }
+        }
+
+        // Transfer automations from old identity to target
+        let old_attacks: Vec<u64> = ctx.db.attack_automation().owner_id().filter(old_id)
+            .map(|a| a.source_planet_id)
+            .collect();
+        for id in old_attacks {
+            if let Some(auto) = ctx.db.attack_automation().source_planet_id().find(id) {
+                ctx.db.attack_automation().source_planet_id().update(AttackAutomation {
+                    owner_id: target,
+                    ..auto
+                });
+            }
+        }
+        let old_upgrades: Vec<u64> = ctx.db.upgrade_automation().owner_id().filter(old_id)
+            .map(|a| a.planet_id)
+            .collect();
+        for id in old_upgrades {
+            if let Some(auto) = ctx.db.upgrade_automation().planet_id().find(id) {
+                ctx.db.upgrade_automation().planet_id().update(UpgradeAutomation {
+                    owner_id: target,
+                    ..auto
+                });
+            }
+        }
+
+        // Copy over username and home_position, then delete old player
+        let old_username = old_player.username.clone();
+        let old_home_x = old_player.home_x;
+        let old_home_y = old_player.home_y;
+        let old_color = old_player.color.clone();
+        let old_premium = old_player.premium;
+        ctx.db.player_email().identity().delete(old_id);
+        ctx.db.player().identity().delete(old_id);
+
+        // Update current player with the recovered account data
+        let player = ctx.db.player().identity().find(target)
+            .ok_or("Player not found")?;
+
+        // Delete the new player's orphaned planets (the fresh spawn)
+        let orphan_planets: Vec<u64> = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(target) && p.position_x == player.home_x && p.position_y == player.home_y)
+            .map(|p| p.planet_id)
+            .collect();
+        for pid in orphan_planets {
+            if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
+                ctx.db.planet().planet_id().update(Planet {
+                    owner_id: None,
+                    probe_count: 0,
+                    ..planet
+                });
+            }
+        }
+
+        ctx.db.player_email().insert(PlayerEmail {
+            identity: target,
+            email,
+        });
+        let actual_count = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(target))
+            .count() as u32;
+        ctx.db.player().identity().update(Player {
+            username: old_username.clone(),
+            username_lower: old_username.to_lowercase(),
+            home_x: old_home_x,
+            home_y: old_home_y,
+            color: old_color,
+            verified: true,
+            premium: old_premium,
+            planet_count: actual_count,
+            ..player
+        });
+    } else if let Some(_existing_email) = ctx.db.player_email().identity().find(target) {
+        // Email change — update the existing email record
+        ctx.db.player_email().identity().update(PlayerEmail {
+            identity: target,
+            email,
+        });
+    } else {
+        // Fresh registration — just store email in private table
+        ctx.db.player_email().insert(PlayerEmail {
+            identity: target,
+            email,
+        });
+        let player = ctx.db.player().identity().find(target)
+            .ok_or("Player not found")?;
+        ctx.db.player().identity().update(Player {
+            verified: true,
+            ..player
+        });
+    }
+
+    Ok(())
+}
+
 #[reducer]
 pub fn set_attack_automation(
     ctx: &ReducerContext,
@@ -1339,196 +1477,6 @@ pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String
         username_lower: lower,
         ..player
     });
-    Ok(())
-}
-
-#[reducer]
-pub fn request_magic_link(ctx: &ReducerContext, email: String, code: String) -> Result<(), String> {
-    let sender = ctx.sender();
-    if email.is_empty() || !email.contains('@') {
-        return Err("Invalid email".to_string());
-    }
-    if code.len() != VERIFICATION_CODE_LENGTH || !code.chars().all(|c| c.is_ascii_digit()) {
-        return Err("Invalid verification code".to_string());
-    }
-    let expires_at = ctx.timestamp + std::time::Duration::from_millis(VERIFICATION_EXPIRY_MS);
-    // Upsert: delete any existing pending verification for this identity
-    if ctx.db.pending_verification().identity().find(sender).is_some() {
-        ctx.db.pending_verification().identity().delete(sender);
-    }
-    ctx.db.pending_verification().insert(PendingVerification {
-        identity: sender,
-        email: email.clone(),
-        code: code.clone(),
-        attempts: 0,
-        expires_at,
-    });
-    log::info!("Verification code stored for identity {}", sender);
-    Ok(())
-}
-
-#[reducer]
-pub fn verify_magic_link(ctx: &ReducerContext, code: String) -> Result<(), String> {
-    let sender = ctx.sender();
-    let pending = ctx.db.pending_verification().identity().find(sender)
-        .ok_or("No pending verification")?;
-    let now_ms = ctx.timestamp
-        .to_duration_since_unix_epoch()
-        .unwrap_or_default()
-        .as_millis();
-    let expires_ms = pending.expires_at
-        .to_duration_since_unix_epoch()
-        .unwrap_or_default()
-        .as_millis();
-    if now_ms > expires_ms {
-        ctx.db.pending_verification().identity().delete(sender);
-        return Err("Code expired".to_string());
-    }
-    if pending.attempts >= 5 {
-        ctx.db.pending_verification().identity().delete(sender);
-        return Err("Too many attempts. Request a new code.".to_string());
-    }
-    if pending.code != code {
-        ctx.db.pending_verification().identity().update(PendingVerification {
-            attempts: pending.attempts + 1,
-            ..pending
-        });
-        return Err("Invalid code".to_string());
-    }
-    let email = pending.email.clone();
-    ctx.db.pending_verification().identity().delete(sender);
-
-    // Check if another player already owns this email (account recovery)
-    let existing_owner = ctx.db.player_email().iter().find(|pe| {
-        pe.identity != sender && pe.email == email
-    });
-
-    if let Some(old_email_record) = existing_owner {
-        let old_id = old_email_record.identity;
-        let old_player = ctx.db.player().identity().find(old_id)
-            .ok_or("Old player not found")?;
-
-        // Transfer all planets from old identity to sender
-        let planet_ids: Vec<u64> = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(old_id))
-            .map(|p| p.planet_id)
-            .collect();
-        for pid in planet_ids {
-            if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
-                ctx.db.planet().planet_id().update(Planet {
-                    owner_id: Some(sender),
-                    ..planet
-                });
-            }
-        }
-
-        // Transfer all swarms from old identity to sender
-        let swarm_ids: Vec<u64> = ctx.db.swarm().iter()
-            .filter(|s| s.owner_id == old_id)
-            .map(|s| s.swarm_id)
-            .collect();
-        for sid in swarm_ids {
-            if let Some(swarm) = ctx.db.swarm().swarm_id().find(sid) {
-                ctx.db.swarm().swarm_id().update(Swarm {
-                    owner_id: sender,
-                    ..swarm
-                });
-            }
-        }
-
-        // Transfer automations from old identity to sender
-        let old_attacks: Vec<u64> = ctx.db.attack_automation().owner_id().filter(old_id)
-            .map(|a| a.source_planet_id)
-            .collect();
-        for id in old_attacks {
-            if let Some(auto) = ctx.db.attack_automation().source_planet_id().find(id) {
-                ctx.db.attack_automation().source_planet_id().update(AttackAutomation {
-                    owner_id: sender,
-                    ..auto
-                });
-            }
-        }
-        let old_upgrades: Vec<u64> = ctx.db.upgrade_automation().owner_id().filter(old_id)
-            .map(|a| a.planet_id)
-            .collect();
-        for id in old_upgrades {
-            if let Some(auto) = ctx.db.upgrade_automation().planet_id().find(id) {
-                ctx.db.upgrade_automation().planet_id().update(UpgradeAutomation {
-                    owner_id: sender,
-                    ..auto
-                });
-            }
-        }
-
-        // Copy over username and home_position, then delete old player
-        let old_username = old_player.username.clone();
-        let old_home_x = old_player.home_x;
-        let old_home_y = old_player.home_y;
-        let old_color = old_player.color.clone();
-        ctx.db.player_email().identity().delete(old_id);
-        ctx.db.player().identity().delete(old_id);
-
-        // Update current player with the recovered account data
-        let player = ctx.db.player().identity().find(sender)
-            .ok_or("Player not found")?;
-
-        // Delete the new player's orphaned planets (the fresh spawn)
-        let orphan_planets: Vec<u64> = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(sender) && p.position_x == player.home_x && p.position_y == player.home_y)
-            .map(|p| p.planet_id)
-            .collect();
-        // Only remove the home planet that was just spawned for this new identity
-        for pid in orphan_planets {
-            if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
-                ctx.db.planet().planet_id().update(Planet {
-                    owner_id: None,
-                    probe_count: 0,
-                    ..planet
-                });
-            }
-        }
-
-        ctx.db.player_email().insert(PlayerEmail {
-            identity: sender,
-            email,
-        });
-        let old_premium = old_player.premium;
-        // Recount from DB for accuracy after planet transfers and orphan removal
-        let actual_count = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(sender))
-            .count() as u32;
-        // Note: can't use recount_planets here because we also set other fields
-        ctx.db.player().identity().update(Player {
-            username: old_username.clone(),
-            username_lower: old_username.to_lowercase(),
-            home_x: old_home_x,
-            home_y: old_home_y,
-            color: old_color,
-            verified: true,
-            premium: old_premium,
-            planet_count: actual_count,
-            ..player
-        });
-    } else if let Some(_existing_email) = ctx.db.player_email().identity().find(sender) {
-        // Email change — update the existing email record
-        ctx.db.player_email().identity().update(PlayerEmail {
-            identity: sender,
-            email,
-        });
-    } else {
-        // Fresh registration — just store email in private table
-        ctx.db.player_email().insert(PlayerEmail {
-            identity: sender,
-            email,
-        });
-        let player = ctx.db.player().identity().find(sender)
-            .ok_or("Player not found")?;
-        ctx.db.player().identity().update(Player {
-            verified: true,
-            ..player
-        });
-    }
-
     Ok(())
 }
 

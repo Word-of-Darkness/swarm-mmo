@@ -46,6 +46,25 @@ function getSafeOrigin(req: express.Request): string {
   return `http://localhost:${PORT}`;
 }
 
+// --- In-memory verification code store ---
+interface PendingCode {
+  email: string;
+  code: string;
+  attempts: number;
+  expiresAt: number;
+}
+const pendingCodes = new Map<string, PendingCode>(); // keyed by identity hex
+const CODE_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_ATTEMPTS = 5;
+
+// Clean up expired codes periodically
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, val] of pendingCodes) {
+    if (now > val.expiresAt) pendingCodes.delete(key);
+  }
+}, 60_000);
+
 /** Helper: create a temporary SpacetimeDB connection, run a callback, then disconnect. */
 function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -76,12 +95,6 @@ function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Pr
         reject(new Error(String(err)));
       })
       .build();
-  });
-}
-
-function storeVerificationCode(token: string, email: string, code: string): Promise<void> {
-  return withTempConnection(token, (conn) => {
-    conn.reducers.requestMagicLink({ email, code });
   });
 }
 
@@ -238,6 +251,9 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
   const code = String(crypto.randomInt(100000, 1000000));
 
   try {
+    // Resolve identity from token
+    const identity = await getIdentityFromToken(token);
+
     const resend = new Resend(apiKey);
     await resend.emails.send({
       from: fromEmail,
@@ -251,7 +267,13 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
       </div>`,
     });
 
-    await storeVerificationCode(token, email, code);
+    // Store code in memory keyed by identity
+    pendingCodes.set(identity, {
+      email,
+      code,
+      attempts: 0,
+      expiresAt: Date.now() + CODE_EXPIRY_MS,
+    });
 
     res.json({ success: true });
   } catch (err: unknown) {
@@ -259,6 +281,63 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
     res.status(500).json({
       error: "Failed to send verification email",
     });
+  }
+});
+
+// --- Verify Code ---
+app.post("/api/verify-code", apiLimiter, async (req, res) => {
+  const { code, token } = req.body;
+
+  if (!code || typeof code !== "string" || code.length !== 6) {
+    res.status(400).json({ error: "Invalid code" });
+    return;
+  }
+
+  if (!token || typeof token !== "string") {
+    res.status(400).json({ error: "Authentication token required" });
+    return;
+  }
+
+  try {
+    const identity = await getIdentityFromToken(token);
+    const pending = pendingCodes.get(identity);
+
+    if (!pending) {
+      res.status(400).json({ error: "No pending verification. Request a new code." });
+      return;
+    }
+
+    if (Date.now() > pending.expiresAt) {
+      pendingCodes.delete(identity);
+      res.status(400).json({ error: "Code expired. Request a new code." });
+      return;
+    }
+
+    if (pending.attempts >= MAX_ATTEMPTS) {
+      pendingCodes.delete(identity);
+      res.status(400).json({ error: "Too many attempts. Request a new code." });
+      return;
+    }
+
+    if (pending.code !== code) {
+      pending.attempts++;
+      res.status(400).json({ error: "Invalid code" });
+      return;
+    }
+
+    // Code is valid — call service reducer to verify the email
+    if (!serviceConn) {
+      res.status(500).json({ error: "Service unavailable. Try again later." });
+      return;
+    }
+
+    pendingCodes.delete(identity);
+    serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email });
+
+    res.json({ success: true });
+  } catch (err: unknown) {
+    console.error("Verify code error:", err);
+    res.status(500).json({ error: "Verification failed" });
   }
 });
 

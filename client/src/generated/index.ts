@@ -41,13 +41,12 @@ import MarkLogsSeenReducer from "./mark_logs_seen_reducer";
 import MigrationUpdateReducer from "./migration_update_reducer";
 import PlayAsGuestReducer from "./play_as_guest_reducer";
 import RegisterServiceReducer from "./register_service_reducer";
-import RequestMagicLinkReducer from "./request_magic_link_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
 import SetPlayerPremiumReducer from "./set_player_premium_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
-import VerifyMagicLinkReducer from "./verify_magic_link_reducer";
+import VerifyEmailReducer from "./verify_email_reducer";
 
 // Import all procedure arg schemas
 
@@ -170,13 +169,12 @@ const reducersSchema = __reducers(
   __reducerSchema("migration_update", MigrationUpdateReducer),
   __reducerSchema("play_as_guest", PlayAsGuestReducer),
   __reducerSchema("register_service", RegisterServiceReducer),
-  __reducerSchema("request_magic_link", RequestMagicLinkReducer),
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
   __reducerSchema("set_player_premium", SetPlayerPremiumReducer),
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),
-  __reducerSchema("verify_magic_link", VerifyMagicLinkReducer),
+  __reducerSchema("verify_email", VerifyEmailReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */

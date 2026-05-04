@@ -13,13 +13,12 @@ import MarkLogsSeenReducer from "../mark_logs_seen_reducer";
 import MigrationUpdateReducer from "../migration_update_reducer";
 import PlayAsGuestReducer from "../play_as_guest_reducer";
 import RegisterServiceReducer from "../register_service_reducer";
-import RequestMagicLinkReducer from "../request_magic_link_reducer";
 import SetAttackAutomationReducer from "../set_attack_automation_reducer";
 import SetPlayerPremiumReducer from "../set_player_premium_reducer";
 import SetUpgradeAutomationReducer from "../set_upgrade_automation_reducer";
 import SetUsernameReducer from "../set_username_reducer";
 import UpgradePlanetReducer from "../upgrade_planet_reducer";
-import VerifyMagicLinkReducer from "../verify_magic_link_reducer";
+import VerifyEmailReducer from "../verify_email_reducer";
 
 export type ClearAttackAutomationParams = __Infer<typeof ClearAttackAutomationReducer>;
 export type ClearUpgradeAutomationParams = __Infer<typeof ClearUpgradeAutomationReducer>;
@@ -28,11 +27,10 @@ export type MarkLogsSeenParams = __Infer<typeof MarkLogsSeenReducer>;
 export type MigrationUpdateParams = __Infer<typeof MigrationUpdateReducer>;
 export type PlayAsGuestParams = __Infer<typeof PlayAsGuestReducer>;
 export type RegisterServiceParams = __Infer<typeof RegisterServiceReducer>;
-export type RequestMagicLinkParams = __Infer<typeof RequestMagicLinkReducer>;
 export type SetAttackAutomationParams = __Infer<typeof SetAttackAutomationReducer>;
 export type SetPlayerPremiumParams = __Infer<typeof SetPlayerPremiumReducer>;
 export type SetUpgradeAutomationParams = __Infer<typeof SetUpgradeAutomationReducer>;
 export type SetUsernameParams = __Infer<typeof SetUsernameReducer>;
 export type UpgradePlanetParams = __Infer<typeof UpgradePlanetReducer>;
-export type VerifyMagicLinkParams = __Infer<typeof VerifyMagicLinkReducer>;
+export type VerifyEmailParams = __Infer<typeof VerifyEmailReducer>;
 

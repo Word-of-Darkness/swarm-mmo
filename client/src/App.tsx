@@ -102,8 +102,16 @@ export default function App() {
     return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} />;
   }
 
-  if (screen === "login" && conn) {
-    return <LoginScreen conn={conn} onDone={() => setScreen("game")} />;
+  if (screen === "login") {
+    return <LoginScreen onDone={() => {
+      doConnect((c) => {
+        const id = getConnectedIdentity();
+        if (!hasPlayer(c, id)) {
+          c.reducers.playAsGuest({});
+        }
+        setScreen("game");
+      });
+    }} />;
   }
 
   if (!conn) return null;
@@ -203,7 +211,7 @@ function LandingScreen({ onPlay, onLogin }: { onPlay: () => void; onLogin: () =>
   );
 }
 
-function LoginScreen({ conn, onDone }: { conn: DbConnection; onDone: () => void }) {
+function LoginScreen({ onDone }: { onDone: () => void }) {
   return (
     <div
       style={{
@@ -220,10 +228,7 @@ function LoginScreen({ conn, onDone }: { conn: DbConnection; onDone: () => void 
     >
       <VerificationForm
         variant="page"
-        onVerify={(code) => {
-          conn.reducers.verifyMagicLink({ code });
-          setTimeout(() => onDone(), 500);
-        }}
+        onVerified={() => onDone()}
       />
       <a
         href="#"
@@ -459,9 +464,7 @@ function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; my
         <VerificationForm
           variant="panel"
           emailPlaceholder={playerEmail ? "new-email@example.com" : "email@example.com"}
-          onVerify={(code) => {
-            conn.reducers.verifyMagicLink({ code });
-          }}
+          onVerified={() => setStep("idle")}
           onCancel={playerEmail ? () => { setStep("idle"); setError(""); } : undefined}
           error={error}
           onErrorClear={() => setError("")}

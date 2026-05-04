@@ -35,15 +35,6 @@ export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
 });
 export type GuestDecaySchedule = __Infer<typeof GuestDecaySchedule>;
 
-export const PendingVerification = __t.object("PendingVerification", {
-  identity: __t.identity(),
-  email: __t.string(),
-  code: __t.string(),
-  attempts: __t.u32(),
-  expiresAt: __t.timestamp(),
-});
-export type PendingVerification = __Infer<typeof PendingVerification>;
-
 export const Planet = __t.object("Planet", {
   planetId: __t.u64(),
   ownerId: __t.option(__t.identity()),

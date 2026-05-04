@@ -16,35 +16,16 @@ const SPACETIMEDB_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
-/**
- * Connect to SpacetimeDB with the user's token and call the
- * requestMagicLink reducer so the verification code never leaves the server.
- */
-function storeVerificationCode(token: string, email: string, code: string): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error("SpacetimeDB connection timeout"));
-    }, 10000);
-
-    DbConnection.builder()
-      .withUri(SPACETIMEDB_URL)
-      .withDatabaseName(MODULE_NAME)
-      .withToken(token)
-      .onConnect((_conn) => {
-        _conn.reducers.requestMagicLink({ email, code });
-        // Allow time for the reducer call to flush over WebSocket
-        setTimeout(() => {
-          clearTimeout(timeout);
-          resolve();
-        }, 500);
-      })
-      .onConnectError((_conn, err) => {
-        clearTimeout(timeout);
-        reject(new Error(String(err)));
-      })
-      .build();
-  });
+// --- In-memory verification code store ---
+interface PendingCode {
+  email: string;
+  code: string;
+  attempts: number;
+  expiresAt: number;
 }
+const pendingCodes = new Map<string, PendingCode>();
+const CODE_EXPIRY_MS = 10 * 60 * 1000;
+const MAX_ATTEMPTS = 5;
 
 /**
  * Vite plugin that adds API endpoints for the dev server.
@@ -138,6 +119,8 @@ export default function apiPlugin(): Plugin {
         const code = String(Math.floor(100000 + Math.random() * 900000));
 
         try {
+          const identity = await getIdentityFromToken(token);
+
           const resend = new Resend(apiKey);
           await resend.emails.send({
             from: fromEmail,
@@ -151,7 +134,12 @@ export default function apiPlugin(): Plugin {
             </div>`,
           });
 
-          await storeVerificationCode(token, email, code);
+          pendingCodes.set(identity, {
+            email,
+            code,
+            attempts: 0,
+            expiresAt: Date.now() + CODE_EXPIRY_MS,
+          });
 
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ success: true }));
@@ -164,6 +152,83 @@ export default function apiPlugin(): Plugin {
               details: err instanceof Error ? err.message : String(err),
             })
           );
+        }
+      });
+
+      // --- Verify code ---
+      server.middlewares.use("/api/verify-code", async (req, res) => {
+        if (req.method !== "POST") {
+          res.writeHead(405, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Method not allowed" }));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(chunk as Buffer);
+        }
+        const body = JSON.parse(Buffer.concat(chunks).toString());
+        const code = body?.code;
+        const token = body?.token;
+
+        if (!code || typeof code !== "string" || code.length !== 6) {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Invalid code" }));
+          return;
+        }
+
+        if (!token || typeof token !== "string") {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Authentication token required" }));
+          return;
+        }
+
+        try {
+          const identity = await getIdentityFromToken(token);
+          const pending = pendingCodes.get(identity);
+
+          if (!pending) {
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "No pending verification. Request a new code." }));
+            return;
+          }
+
+          if (Date.now() > pending.expiresAt) {
+            pendingCodes.delete(identity);
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "Code expired. Request a new code." }));
+            return;
+          }
+
+          if (pending.attempts >= MAX_ATTEMPTS) {
+            pendingCodes.delete(identity);
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "Too many attempts. Request a new code." }));
+            return;
+          }
+
+          if (pending.code !== code) {
+            pending.attempts++;
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "Invalid code" }));
+            return;
+          }
+
+          if (!serviceConn) {
+            res.writeHead(500, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "Service unavailable. Try again later." }));
+            return;
+          }
+
+          pendingCodes.delete(identity);
+          serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email });
+
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ success: true }));
+        } catch (err: unknown) {
+          console.error("Verify code error:", err);
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Verification failed" }));
         }
       });
 

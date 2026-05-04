@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 
 interface Props {
-  /** Called with the 6-digit code when user submits verification */
-  onVerify: (code: string) => void;
+  /** Called when verification succeeds */
+  onVerified: () => void;
   /** Called to cancel the flow (optional — hides cancel button if omitted) */
   onCancel?: () => void;
   /** Placeholder for the email input */
@@ -26,7 +26,7 @@ async function sendVerificationEmail(email: string, token: string): Promise<void
 }
 
 export default function VerificationForm({
-  onVerify,
+  onVerified,
   onCancel,
   emailPlaceholder = "email@example.com",
   variant = "panel",
@@ -67,7 +67,7 @@ export default function VerificationForm({
     }
   };
 
-  const handleVerify = () => {
+  const handleVerify = async () => {
     if (code.length !== 6) {
       setError("Enter the 6-digit code");
       return;
@@ -75,12 +75,25 @@ export default function VerificationForm({
     setSending(true);
     setError("");
     onErrorClear?.();
-    onVerify(code);
-    // Clean up session storage only after submitting — if verification fails,
-    // the parent will show an error and the user can retry with the same code input.
-    sessionStorage.removeItem("verification_step");
-    sessionStorage.removeItem("verification_email");
-    setTimeout(() => setSending(false), 500);
+    try {
+      const res = await fetch("/api/verify-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, token: localStorage.getItem("spacetimedb_token") || "" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Verification failed");
+        return;
+      }
+      sessionStorage.removeItem("verification_step");
+      sessionStorage.removeItem("verification_email");
+      onVerified();
+    } catch {
+      setError("Verification failed");
+    } finally {
+      setSending(false);
+    }
   };
 
   const isPage = variant === "page";

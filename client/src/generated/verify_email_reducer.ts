@@ -10,6 +10,7 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {
-  code: __t.string(),
-};
+export default __t.row({
+  identityHex: __t.string().name("identity_hex"),
+  email: __t.string(),
+});
