@@ -1,6 +1,16 @@
 import { DbConnection } from "./generated";
 import { GRID_UNIT } from "./constants";
 
+const HEX_RE = /^[0-9a-f]+$/i;
+function assertHex(value: string): string {
+  if (!HEX_RE.test(value)) throw new Error("Invalid hex identity");
+  return value;
+}
+function assertInt(value: number): number {
+  if (!Number.isFinite(value)) throw new Error("Invalid numeric value for SQL");
+  return Math.floor(value);
+}
+
 // In production with the proxy, connect to the same host the page was served from
 const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL || 
   (typeof window !== "undefined" && window.location.protocol === "https:" 
@@ -66,7 +76,7 @@ export function connect() {
       currentChunkKeys = new Set<string>();
       activeSubscriptionHandle = null;
       // Initial subscription: leaderboard + automations (always global)
-      const identityHex = identity.toHexString();
+      const identityHex = assertHex(identity.toHexString());
       _conn.subscriptionBuilder()
         .onApplied(() => {
           if (onConnectedCb) onConnectedCb(_conn);
@@ -183,15 +193,19 @@ export function updateChunkSubscriptions(
     gMinY = Math.min(gMinY, y0);
     gMaxY = Math.max(gMaxY, y0 + CHUNK_SIZE);
   }
+  const sMinX = assertInt(gMinX);
+  const sMaxX = assertInt(gMaxX);
+  const sMinY = assertInt(gMinY);
+  const sMaxY = assertInt(gMaxY);
   const queries = [
     // Planets in viewport
-    `SELECT * FROM planet WHERE position_x >= ${gMinX} AND position_x < ${gMaxX} AND position_y >= ${gMinY} AND position_y < ${gMaxY}`,
+    `SELECT * FROM planet WHERE position_x >= ${sMinX} AND position_x < ${sMaxX} AND position_y >= ${sMinY} AND position_y < ${sMaxY}`,
     // Swarms with source in viewport
-    `SELECT * FROM swarm WHERE source_x >= ${gMinX} AND source_x < ${gMaxX} AND source_y >= ${gMinY} AND source_y < ${gMaxY}`,
+    `SELECT * FROM swarm WHERE source_x >= ${sMinX} AND source_x < ${sMaxX} AND source_y >= ${sMinY} AND source_y < ${sMaxY}`,
     // Swarms with target in viewport
-    `SELECT * FROM swarm WHERE target_x >= ${gMinX} AND target_x < ${gMaxX} AND target_y >= ${gMinY} AND target_y < ${gMaxY}`,
+    `SELECT * FROM swarm WHERE target_x >= ${sMinX} AND target_x < ${sMaxX} AND target_y >= ${sMinY} AND target_y < ${sMaxY}`,
     // Players (non-eliminated) with home in wider viewport area
-    `SELECT * FROM player WHERE eliminated = false AND home_x >= ${gMinX - CHUNK_SIZE} AND home_x < ${gMaxX + CHUNK_SIZE} AND home_y >= ${gMinY - CHUNK_SIZE} AND home_y < ${gMaxY + CHUNK_SIZE}`,
+    `SELECT * FROM player WHERE eliminated = false AND home_x >= ${sMinX - CHUNK_SIZE} AND home_x < ${sMaxX + CHUNK_SIZE} AND home_y >= ${sMinY - CHUNK_SIZE} AND home_y < ${sMaxY + CHUNK_SIZE}`,
   ];
 
   // Keep old subscription alive until new one has applied to avoid flickering

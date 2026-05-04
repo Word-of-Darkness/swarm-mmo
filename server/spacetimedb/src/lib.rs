@@ -583,39 +583,45 @@ pub fn client_connected(_ctx: &ReducerContext) {
     // No-op: players must explicitly call play_as_guest or log in.
 }
 
-/// Clean up an eliminated player's old data (planets, swarms, automations).
-fn cleanup_eliminated_player(ctx: &ReducerContext, sender: Identity) {
+/// Release all assets owned by a player: planets become neutral, swarms and automations are deleted.
+/// If `reset_probes` is true, released planets also have their probe_count set to 0.
+fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes: bool) {
     let old_planets: Vec<u64> = ctx.db.planet().iter()
-        .filter(|p| p.owner_id == Some(sender))
+        .filter(|p| p.owner_id == Some(player_id))
         .map(|p| p.planet_id)
         .collect();
     for pid in old_planets {
         if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
             ctx.db.planet().planet_id().update(Planet {
                 owner_id: None,
-                probe_count: 0,
+                probe_count: if reset_probes { 0 } else { planet.probe_count },
                 ..planet
             });
         }
     }
-    let old_swarms: Vec<u64> = ctx.db.swarm().owner_id().filter(sender)
+    let old_swarms: Vec<u64> = ctx.db.swarm().owner_id().filter(player_id)
         .map(|s| s.swarm_id)
         .collect();
     for sid in old_swarms {
         ctx.db.swarm().swarm_id().delete(sid);
     }
-    let old_attacks: Vec<u64> = ctx.db.attack_automation().owner_id().filter(sender)
+    let old_attacks: Vec<u64> = ctx.db.attack_automation().owner_id().filter(player_id)
         .map(|a| a.source_planet_id)
         .collect();
     for id in old_attacks {
         ctx.db.attack_automation().source_planet_id().delete(id);
     }
-    let old_upgrades: Vec<u64> = ctx.db.upgrade_automation().owner_id().filter(sender)
+    let old_upgrades: Vec<u64> = ctx.db.upgrade_automation().owner_id().filter(player_id)
         .map(|a| a.planet_id)
         .collect();
     for id in old_upgrades {
         ctx.db.upgrade_automation().planet_id().delete(id);
     }
+}
+
+/// Clean up an eliminated player's old data (planets, swarms, automations).
+fn cleanup_eliminated_player(ctx: &ReducerContext, sender: Identity) {
+    release_player_assets(ctx, sender, true);
     ctx.db.player().identity().delete(sender);
 }
 
@@ -700,39 +706,7 @@ pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
         .collect();
 
     for guest_id in inactive_guests {
-        // Release all their planets
-        let planet_ids: Vec<u64> = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(guest_id))
-            .map(|p| p.planet_id)
-            .collect();
-        for pid in planet_ids {
-            if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
-                ctx.db.planet().planet_id().update(Planet {
-                    owner_id: None,
-                    ..planet
-                });
-            }
-        }
-        // Delete their swarms
-        let swarm_ids: Vec<u64> = ctx.db.swarm().owner_id().filter(guest_id)
-            .map(|s| s.swarm_id)
-            .collect();
-        for sid in swarm_ids {
-            ctx.db.swarm().swarm_id().delete(sid);
-        }
-        // Clean up automations
-        let attack_ids: Vec<u64> = ctx.db.attack_automation().owner_id().filter(guest_id)
-            .map(|a| a.source_planet_id)
-            .collect();
-        for id in attack_ids {
-            ctx.db.attack_automation().source_planet_id().delete(id);
-        }
-        let upgrade_ids: Vec<u64> = ctx.db.upgrade_automation().owner_id().filter(guest_id)
-            .map(|a| a.planet_id)
-            .collect();
-        for id in upgrade_ids {
-            ctx.db.upgrade_automation().planet_id().delete(id);
-        }
+        release_player_assets(ctx, guest_id, false);
         // Mark as eliminated
         if let Some(player) = ctx.db.player().identity().find(guest_id) {
             ctx.db.player().identity().update(Player {

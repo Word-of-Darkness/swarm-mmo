@@ -1,8 +1,7 @@
 import { useEffect, useRef, useCallback, useState, forwardRef, useImperativeHandle } from "react";
 import { DbConnection } from "./generated";
 import { updateChunkSubscriptions } from "./db";
-import RadialMenu from "./RadialMenu";
-import type { RadialMenuItem } from "./RadialMenu";
+import { AttackRadialMenu, PlanetRadialMenu, computeProbes } from "./PlanetMenus";
 import {
   GRID_UNIT,
   BG_COLOR,
@@ -18,23 +17,6 @@ import {
 
 const FONT_FAMILY = "'Helvetica Neue', sans-serif";
 const PRODUCTION_INTERVAL_MS = 60000;
-
-/** Client-side mirror of server apply_production logic */
-function computeProbes(planet: { probeCount: number; level: number; ownerId: unknown; lastUpdateTick: { toMillis(): bigint } }, now: number): number {
-  const cap = capacityForLevel(planet.level);
-  let count = planet.probeCount;
-  const lastTickMs = Number(planet.lastUpdateTick.toMillis());
-  const elapsedMs = Math.max(0, now - lastTickMs);
-  const fullTicks = Math.floor(elapsedMs / PRODUCTION_INTERVAL_MS);
-  if (fullTicks > 0 && planet.ownerId != null) {
-    if (count > cap) {
-      count = Math.max(cap, count - fullTicks);
-    } else {
-      count = Math.min(cap, count + fullTicks);
-    }
-  }
-  return count;
-}
 
 interface Camera {
   x: number;
@@ -955,93 +937,3 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
 export default GameCanvas;
 
-function AttackRadialMenu({
-  min,
-  max,
-  x,
-  y,
-  onSend,
-  onCancel,
-  onAutomate,
-  isAutomated,
-  isPremium,
-}: {
-  min: number;
-  max: number;
-  x: number;
-  y: number;
-  onSend: (n: number) => void;
-  onCancel: () => void;
-  onAutomate: () => void;
-  isAutomated: boolean;
-  isPremium: boolean;
-}) {
-  const autoLabel = isAutomated ? "Auto ✓" : isPremium ? "Auto" : "Auto ★";
-  const send25 = Math.floor(max * 0.25);
-  const send50 = Math.floor(max * 0.5);
-  const send75 = Math.floor(max * 0.75);
-  const items: RadialMenuItem[] = [
-    { label: "✕", action: onCancel },
-    { label: "25%", action: () => onSend(send25), disabled: send25 < min },
-    { label: "50%", action: () => onSend(send50), disabled: send50 < min },
-    { label: "75%", action: () => onSend(send75), disabled: send75 < min },
-    { label: "100%", action: () => onSend(max), disabled: max < min },
-    { label: autoLabel, action: onAutomate, active: isAutomated, disabled: !isPremium },
-  ];
-
-  return <RadialMenu items={items} x={x} y={y} onClose={onCancel} />;
-}
-
-function PlanetRadialMenu({
-  conn,
-  planetId,
-  screenX,
-  screenY,
-  myIdentity,
-  onUpgrade,
-  onClose,
-  onAutoUpgrade,
-  isAutoUpgrade,
-  isPremium,
-}: {
-  conn: DbConnection;
-  planetId: bigint;
-  screenX: number;
-  screenY: number;
-  myIdentity: string;
-  onUpgrade: (planetId: bigint) => void;
-  onClose: () => void;
-  onAutoUpgrade: (planetId: bigint) => void;
-  isAutoUpgrade: boolean;
-  isPremium: boolean;
-}) {
-  const planet = conn.db.planet.planetId.find(planetId);
-  if (!planet) return null;
-
-  const isMine = planet.ownerId?.toHexString() === myIdentity;
-  if (!isMine) return null;
-
-  const probes = computeProbes(planet, Date.now());
-  const isMaxLevel = planet.level >= 10;
-  const cost = upgradeCost(planet.level);
-  const canUpgrade = !isMaxLevel && probes >= cost;
-
-  const autoLabel = isAutoUpgrade ? "Auto ✓" : isPremium ? "Auto" : "Auto ★";
-  const items: RadialMenuItem[] = [
-    { label: "✕", action: onClose },
-    {
-      label: "⬆",
-      sublabel: isMaxLevel ? "MAX" : `${cost}`,
-      action: canUpgrade ? () => onUpgrade(planetId) : undefined,
-      disabled: !canUpgrade,
-    },
-    {
-      label: autoLabel,
-      action: () => onAutoUpgrade(planetId),
-      active: isAutoUpgrade,
-      disabled: !isPremium,
-    },
-  ];
-
-  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
-}
