@@ -7,7 +7,7 @@ import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
 
 type Screen = "landing" | "login" | "game";
-type ActivePopup = "help" | "leaderboard" | "user" | null;
+type ActivePopup = "help" | "leaderboard" | "logs" | "user" | null;
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("landing");
@@ -90,6 +90,7 @@ export default function App() {
       />
       <HelpPanel open={activePopup === "help"} onClose={() => setActivePopup(null)} />
       <LeaderboardPanel conn={conn} myIdentity={myIdentity} open={activePopup === "leaderboard"} onClose={() => setActivePopup(null)} onFocusIdentity={(id) => gameRef.current?.focusIdentity(id)} />
+      <LogsPanel conn={conn} myIdentity={myIdentity} open={activePopup === "logs"} onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} />
       <UserPanel conn={conn} myIdentity={myIdentity} open={activePopup === "user"} onClose={() => setActivePopup(null)} />
     </div>
   );
@@ -572,6 +573,9 @@ function TopBar({
         </svg>
       </RoundButton>
 
+      {/* Logs */}
+      <LogsButton conn={conn} myIdentity={myIdentity} active={activePopup === "logs"} onClick={() => toggle("logs")} />
+
       {/* User menu */}
       <UserMenu conn={conn} myIdentity={myIdentity} open={activePopup === "user"} setOpen={(v) => setActivePopup(v ? "user" : null)} />
     </div>
@@ -708,4 +712,169 @@ function LeaderboardPanel({
       )}
     </SidePanel>
   );
+}
+
+// ── Logs ──────────────────────────────────────────────────────────────────────
+
+function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
+  const [hasUnread, setHasUnread] = useState(false);
+
+  useEffect(() => {
+    const check = () => {
+      const player = [...conn.db.player.iter()].find(
+        (p) => p.identity.toHexString() === myIdentity
+      );
+      const lastSeen = player ? Number(player.lastSeenLogId) : 0;
+      const hasNew = [...conn.db.gameLog.iter()].some(
+        (l) => l.playerId.toHexString() === myIdentity && Number(l.logId) > lastSeen
+      );
+      setHasUnread(hasNew);
+    };
+    check();
+    conn.db.gameLog.onInsert(check);
+    conn.db.gameLog.onDelete(check);
+    conn.db.player.onUpdate(check);
+    return () => {
+      conn.db.gameLog.removeOnInsert(check);
+      conn.db.gameLog.removeOnDelete(check);
+      conn.db.player.removeOnUpdate(check);
+    };
+  }, [conn, myIdentity]);
+
+  return (
+    <div style={{ position: "relative" }}>
+      <RoundButton onClick={onClick} title="Logs">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={active ? "#000" : "#ccc"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+      </RoundButton>
+      {hasUnread && (
+        <div style={{
+          position: "absolute",
+          top: 4,
+          right: 4,
+          width: 8,
+          height: 8,
+          borderRadius: "50%",
+          background: "#00e5ff",
+          pointerEvents: "none",
+        }} />
+      )}
+    </div>
+  );
+}
+
+function LogsPanel({
+  conn,
+  myIdentity,
+  open,
+  onClose,
+  onFocusPlanet,
+}: {
+  conn: DbConnection;
+  myIdentity: string;
+  open: boolean;
+  onClose: () => void;
+  onFocusPlanet: (x: number, y: number) => void;
+}) {
+  const [, forceUpdate] = useState(0);
+
+  useEffect(() => {
+    const onChange = () => forceUpdate((n) => n + 1);
+    conn.db.gameLog.onInsert(onChange);
+    conn.db.gameLog.onDelete(onChange);
+    return () => {
+      conn.db.gameLog.removeOnInsert(onChange);
+      conn.db.gameLog.removeOnDelete(onChange);
+    };
+  }, [conn]);
+
+  // Mark logs as seen when opening
+  useEffect(() => {
+    if (open) {
+      conn.reducers.markLogsSeen({});
+    }
+  }, [open, conn]);
+
+  const logs = [...conn.db.gameLog.iter()]
+    .filter((l) => l.playerId.toHexString() === myIdentity)
+    .sort((a, b) => Number(b.logId) - Number(a.logId));
+
+  return (
+    <SidePanel title="Logs" open={open} onClose={onClose}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        {logs.map((log) => (
+          <LogCard
+            key={Number(log.logId)}
+            logType={log.logType}
+            detail={log.detail}
+            timestamp={log.timestamp}
+            onClick={() => onFocusPlanet(log.planetX, log.planetY)}
+          />
+        ))}
+        {logs.length === 0 && (
+          <div style={{ color: "#556", fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
+            No logs yet
+          </div>
+        )}
+      </div>
+    </SidePanel>
+  );
+}
+
+function LogCard({ logType, detail, timestamp, onClick }: { logType: string; detail: string; timestamp: { toMillis(): bigint }; onClick: () => void }) {
+  const iconMap: Record<string, { icon: string; color: string }> = {
+    attacked: { icon: "⚔️", color: "#ff4444" },
+    conquered: { icon: "🏆", color: "#44ff88" },
+    lost: { icon: "💀", color: "#ff4444" },
+  };
+  const { icon, color } = iconMap[logType] || { icon: "📋", color: "#99a" };
+
+  const timeAgo = formatTimeAgo(Number(timestamp.toMillis()));
+
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        padding: "8px 10px",
+        borderRadius: 6,
+        background: "rgba(255,255,255,0.03)",
+        border: "1px solid #1a1a2e",
+        cursor: "pointer",
+        transition: "background 0.15s",
+      }}
+      onMouseOver={(e) => (e.currentTarget.style.background = "rgba(0,229,255,0.06)")}
+      onMouseOut={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.03)")}
+    >
+      <span style={{ fontSize: "1.1rem", flexShrink: 0 }}>{icon}</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ color, fontSize: "0.78rem", fontWeight: 600, textTransform: "capitalize" }}>
+          {logType === "attacked" ? "Planet Attacked" : logType === "conquered" ? "Planet Conquered" : "Planet Lost"}
+        </div>
+        <div style={{ color: "#99a", fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {detail}
+        </div>
+      </div>
+      <span style={{ color: "#556", fontSize: "0.68rem", flexShrink: 0, whiteSpace: "nowrap" }}>
+        {timeAgo}
+      </span>
+    </div>
+  );
+}
+
+function formatTimeAgo(ms: number): string {
+  const now = Date.now();
+  const diff = Math.max(0, now - ms);
+  const seconds = Math.floor(diff / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
 }

@@ -17,6 +17,18 @@ export const AttackAutomation = __t.object("AttackAutomation", {
 });
 export type AttackAutomation = __Infer<typeof AttackAutomation>;
 
+export const GameLog = __t.object("GameLog", {
+  logId: __t.u64(),
+  playerId: __t.identity(),
+  logType: __t.string(),
+  planetId: __t.u64(),
+  planetX: __t.i32(),
+  planetY: __t.i32(),
+  timestamp: __t.timestamp(),
+  detail: __t.string(),
+});
+export type GameLog = __Infer<typeof GameLog>;
+
 export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
@@ -63,6 +75,7 @@ export const Player = __t.object("Player", {
   planetCount: __t.u32(),
   lastActive: __t.timestamp(),
   hasInteracted: __t.bool(),
+  lastSeenLogId: __t.u64(),
 });
 export type Player = __Infer<typeof Player>;
 

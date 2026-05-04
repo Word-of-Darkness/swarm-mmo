@@ -38,6 +38,7 @@ pub struct Player {
     pub planet_count: u32,
     pub last_active: Timestamp,
     pub has_interacted: bool,
+    pub last_seen_log_id: u64,
 }
 
 #[table(accessor = player_email, private)]
@@ -142,6 +143,23 @@ pub struct GuestDecaySchedule {
     #[auto_inc]
     pub scheduled_id: u64,
     pub scheduled_at: ScheduleAt,
+}
+
+const MAX_LOGS_PER_PLAYER: usize = 50;
+
+#[table(accessor = game_log, public)]
+pub struct GameLog {
+    #[primary_key]
+    #[auto_inc]
+    pub log_id: u64,
+    #[index(btree)]
+    pub player_id: Identity,
+    pub log_type: String,
+    pub planet_id: u64,
+    pub planet_x: i32,
+    pub planet_y: i32,
+    pub timestamp: Timestamp,
+    pub detail: String,
 }
 
 fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
@@ -614,6 +632,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         planet_count: 0,
         last_active: ctx.timestamp,
         has_interacted: false,
+        last_seen_log_id: 0,
     });
     spawn_region(ctx, &home_pos, Some(sender));
     recount_planets(ctx, sender);
@@ -855,6 +874,44 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     });
     ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
 
+    // ── Game Logs ──
+    let is_enemy_attack = Some(swarm.owner_id) != prev_owner && prev_owner.is_some();
+    if is_enemy_attack {
+        // "attacked" log for the defender
+        if let Some(defender_id) = prev_owner {
+            let attacker_name = username_for_identity(ctx, swarm.owner_id);
+            insert_log(
+                ctx, defender_id, "attacked",
+                swarm.target_planet_id, target.position_x, target.position_y,
+                format!("{} sent {} probes", attacker_name, arriving_probes),
+            );
+        }
+    }
+    if ownership_changed {
+        // "conquered" log for the new owner
+        if let Some(new_id) = new_owner {
+            let detail = if let Some(prev_id) = prev_owner {
+                format!("Taken from {}", username_for_identity(ctx, prev_id))
+            } else {
+                "Captured neutral planet".to_string()
+            };
+            insert_log(
+                ctx, new_id, "conquered",
+                swarm.target_planet_id, target.position_x, target.position_y,
+                detail,
+            );
+        }
+        // "lost" log for the previous owner
+        if let Some(prev_id) = prev_owner {
+            let attacker_name = username_for_identity(ctx, swarm.owner_id);
+            insert_log(
+                ctx, prev_id, "lost",
+                swarm.target_planet_id, target.position_x, target.position_y,
+                format!("Lost to {}", attacker_name),
+            );
+        }
+    }
+
     // Update planet_count for ownership changes (recount from DB for consistency)
     if ownership_changed {
         if let Some(prev) = prev_owner {
@@ -889,6 +946,66 @@ fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
             ..player
         });
     }
+}
+
+// ── Game Logs ─────────────────────────────────────────────────────────────────
+
+fn insert_log(
+    ctx: &ReducerContext,
+    player_id: Identity,
+    log_type: &str,
+    planet_id: u64,
+    planet_x: i32,
+    planet_y: i32,
+    detail: String,
+) {
+    ctx.db.game_log().insert(GameLog {
+        log_id: 0,
+        player_id,
+        log_type: log_type.to_string(),
+        planet_id,
+        planet_x,
+        planet_y,
+        timestamp: ctx.timestamp,
+        detail,
+    });
+
+    // Prune oldest logs beyond the cap
+    let mut logs: Vec<u64> = ctx.db.game_log().player_id().filter(player_id)
+        .map(|l| l.log_id)
+        .collect();
+    if logs.len() > MAX_LOGS_PER_PLAYER {
+        logs.sort_unstable();
+        let to_remove = logs.len() - MAX_LOGS_PER_PLAYER;
+        for &id in &logs[..to_remove] {
+            ctx.db.game_log().log_id().delete(id);
+        }
+    }
+}
+
+fn username_for_identity(ctx: &ReducerContext, identity: Identity) -> String {
+    ctx.db.player().identity().find(identity)
+        .map(|p| if p.username.is_empty() { "Guest".to_string() } else { p.username })
+        .unwrap_or_else(|| "Unknown".to_string())
+}
+
+#[reducer]
+pub fn mark_logs_seen(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = ctx.sender();
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+
+    // Find the highest log_id for this player
+    let max_log_id = ctx.db.game_log().player_id().filter(sender)
+        .map(|l| l.log_id)
+        .max()
+        .unwrap_or(0);
+
+    ctx.db.player().identity().update(Player {
+        last_seen_log_id: max_log_id,
+        ..player
+    });
+    Ok(())
 }
 
 #[reducer]

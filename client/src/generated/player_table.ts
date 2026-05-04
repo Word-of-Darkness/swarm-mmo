@@ -23,4 +23,5 @@ export default __t.row({
   planetCount: __t.u32().name("planet_count"),
   lastActive: __t.timestamp().name("last_active"),
   hasInteracted: __t.bool().name("has_interacted"),
+  lastSeenLogId: __t.u64().name("last_seen_log_id"),
 });

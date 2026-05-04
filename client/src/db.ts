@@ -75,6 +75,7 @@ export function connect() {
           "SELECT * FROM player WHERE eliminated = false",
           `SELECT * FROM attack_automation WHERE owner_id = x'${identityHex}'`,
           `SELECT * FROM upgrade_automation WHERE owner_id = x'${identityHex}'`,
+          `SELECT * FROM game_log WHERE player_id = x'${identityHex}'`,
         ]);
     })
     .onDisconnect(() => {

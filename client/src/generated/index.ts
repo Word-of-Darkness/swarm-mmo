@@ -37,6 +37,7 @@ import {
 import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
+import MarkLogsSeenReducer from "./mark_logs_seen_reducer";
 import MigrationUpdateReducer from "./migration_update_reducer";
 import PlayAsGuestReducer from "./play_as_guest_reducer";
 import RegisterServiceReducer from "./register_service_reducer";
@@ -52,6 +53,7 @@ import VerifyMagicLinkReducer from "./verify_magic_link_reducer";
 
 // Import all table schema definitions
 import AttackAutomationRow from "./attack_automation_table";
+import GameLogRow from "./game_log_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import SwarmRow from "./swarm_table";
@@ -75,6 +77,20 @@ const tablesSchema = __schema({
       { name: 'attack_automation_source_planet_id_key', constraint: 'unique', columns: ['sourcePlanetId'] },
     ],
   }, AttackAutomationRow),
+  game_log: __table({
+    name: 'game_log',
+    indexes: [
+      { accessor: 'log_id', name: 'game_log_log_id_idx_btree', algorithm: 'btree', columns: [
+        'logId',
+      ] },
+      { accessor: 'player_id', name: 'game_log_player_id_idx_btree', algorithm: 'btree', columns: [
+        'playerId',
+      ] },
+    ],
+    constraints: [
+      { name: 'game_log_log_id_key', constraint: 'unique', columns: ['logId'] },
+    ],
+  }, GameLogRow),
   planet: __table({
     name: 'planet',
     indexes: [
@@ -150,6 +166,7 @@ const reducersSchema = __reducers(
   __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
   __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
+  __reducerSchema("mark_logs_seen", MarkLogsSeenReducer),
   __reducerSchema("migration_update", MigrationUpdateReducer),
   __reducerSchema("play_as_guest", PlayAsGuestReducer),
   __reducerSchema("register_service", RegisterServiceReducer),

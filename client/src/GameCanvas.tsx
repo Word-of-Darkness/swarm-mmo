@@ -56,6 +56,7 @@ interface DragState {
 export interface GameCanvasHandle {
   focusPlayer: () => void;
   focusIdentity: (identity: string) => void;
+  focusPlanet: (x: number, y: number) => void;
 }
 
 interface Props {
@@ -201,6 +202,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           break;
         }
       }
+    },
+    focusPlanet(x: number, y: number) {
+      cameraRef.current.x = x * GRID_UNIT;
+      cameraRef.current.y = y * GRID_UNIT;
+      cameraRef.current.zoom = 1;
     },
   }), [conn, myIdentity]);
 
