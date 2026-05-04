@@ -1022,15 +1022,16 @@ function PlanetRadialMenu({
   if (!isMine) return null;
 
   const probes = computeProbes(planet, Date.now());
+  const isMaxLevel = planet.level >= 10;
   const cost = upgradeCost(planet.level);
-  const canUpgrade = planet.level < 10 && probes >= cost;
+  const canUpgrade = !isMaxLevel && probes >= cost;
 
   const autoLabel = isAutoUpgrade ? "Auto ✓" : isPremium ? "Auto" : "Auto ★";
   const items: RadialMenuItem[] = [
     { label: "✕", action: onClose },
     {
       label: "⬆",
-      sublabel: `${cost}`,
+      sublabel: isMaxLevel ? "MAX" : `${cost}`,
       action: canUpgrade ? () => onUpgrade(planetId) : undefined,
       disabled: !canUpgrade,
     },
