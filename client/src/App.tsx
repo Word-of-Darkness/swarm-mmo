@@ -30,7 +30,13 @@ export default function App() {
   const gameRef = useRef<GameCanvasHandle>(null);
 
   const doConnect = (cb?: (c: DbConnection) => void) => {
-    if (connectingRef.current) return;
+    if (connectingRef.current) {
+      // Already connected — invoke callback with existing connection
+      if (conn) {
+        if (cb) cb(conn);
+      }
+      return;
+    }
     connectingRef.current = true;
 
     connect();
@@ -71,8 +77,20 @@ export default function App() {
 
   const handlePlay = () => {
     doConnect((c) => {
+      const id = getConnectedIdentity();
+      if (hasPlayer(c, id)) {
+        setScreen("game");
+        return;
+      }
+      // Wait for player row to appear before showing game
+      const onPlayerInsert = (player: { identity: { toHexString(): string }; eliminated: boolean }) => {
+        if (player.identity.toHexString() === id && !player.eliminated) {
+          c.db.player.removeOnInsert(onPlayerInsert);
+          setScreen("game");
+        }
+      };
+      c.db.player.onInsert(onPlayerInsert);
       c.reducers.playAsGuest({});
-      setScreen("game");
     });
   };
 

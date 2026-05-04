@@ -75,9 +75,11 @@ export default function VerificationForm({
     setSending(true);
     setError("");
     onErrorClear?.();
+    onVerify(code);
+    // Clean up session storage only after submitting — if verification fails,
+    // the parent will show an error and the user can retry with the same code input.
     sessionStorage.removeItem("verification_step");
     sessionStorage.removeItem("verification_email");
-    onVerify(code);
     setTimeout(() => setSending(false), 500);
   };
 
