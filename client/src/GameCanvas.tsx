@@ -62,9 +62,10 @@ export interface GameCanvasHandle {
 interface Props {
   conn: DbConnection;
   myIdentity: string;
+  onPlayerSelect?: (identity: string) => void;
 }
 
-const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ conn, myIdentity }, ref) {
+const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ conn, myIdentity, onPlayerSelect }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
   const dragRef = useRef<DragState | null>(null);
@@ -90,8 +91,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     screenX: number;
     screenY: number;
   } | null>(null);
-
-  const [selectedPlanetId, setSelectedPlanetId] = useState<bigint | null>(null);
 
   const hasCenteredRef = useRef(false);
 
@@ -613,7 +612,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const handleMouseDown = (e: MouseEvent) => {
       // Dismiss popups on any new click
       setPlanetPopup(null);
-      setSelectedPlanetId(null);
 
       const [wx, wy] = screenToWorld(e.clientX, e.clientY);
       const planetId = findPlanetAt(wx, wy);
@@ -675,7 +673,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientY - drag.startScreenY
         );
         if (movedDist < CLICK_THRESHOLD) {
-          setSelectedPlanetId(drag.sourcePlanetId);
+          const planet = conn.db.planet.planetId.find(drag.sourcePlanetId);
+          if (planet?.ownerId && onPlayerSelect) {
+            onPlayerSelect(planet.ownerId.toHexString());
+          }
         }
       }
 
@@ -696,7 +697,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               screenX: sx,
               screenY: sy,
             });
-            setSelectedPlanetId(drag.sourcePlanetId);
           }
           return;
         }
@@ -949,9 +949,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           isPremium={isPremium}
         />
       )}
-      {selectedPlanetId != null && (
-        <SelectedPlanetInfo conn={conn} planetId={selectedPlanetId} playerInfoMap={playerColorsRef.current} />
-      )}
     </>
   );
 });
@@ -1046,34 +1043,4 @@ function PlanetRadialMenu({
   ];
 
   return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
-}
-
-function SelectedPlanetInfo({ conn, planetId, playerInfoMap }: { conn: DbConnection; planetId: bigint; playerInfoMap: Map<string, { color: string; username: string }> }) {
-  const planet = conn.db.planet.planetId.find(planetId);
-  if (!planet || !planet.ownerId) return null;
-
-  const ownerHex = planet.ownerId.toHexString();
-  const info = playerInfoMap.get(ownerHex);
-
-  if (!info) return null;
-
-  const name = info.username || "Anonymous";
-
-  return (
-    <div
-      style={{
-        position: "absolute",
-        bottom: 24,
-        left: "50%",
-        transform: "translateX(-50%)",
-        pointerEvents: "none",
-        color: info.color,
-        fontWeight: 600,
-        fontSize: 14,
-        fontFamily: "'Helvetica Neue', sans-serif",
-      }}
-    >
-      {name}
-    </div>
-  );
 }

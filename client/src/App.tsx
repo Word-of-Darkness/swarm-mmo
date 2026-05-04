@@ -5,9 +5,10 @@ import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import RoundButton from "./RoundButton";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
+import PlayerPanel from "./PlayerPanel";
 
 type Screen = "landing" | "login" | "game";
-type ActivePopup = "help" | "leaderboard" | "logs" | "user" | null;
+type ActivePopup = "help" | "leaderboard" | "logs" | "user" | "player" | null;
 
 export default function App() {
   const [screen, setScreenRaw] = useState<Screen>(() => {
@@ -26,6 +27,7 @@ export default function App() {
   const [conn, setConn] = useState<DbConnection | null>(null);
   const [myIdentity, setMyIdentity] = useState<string>("");
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
+  const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
   const connectingRef = useRef(false);
   const gameRef = useRef<GameCanvasHandle>(null);
 
@@ -116,9 +118,14 @@ export default function App() {
 
   if (!conn) return null;
 
+  const openPlayerPanel = (identity: string) => {
+    setViewedPlayerIdentity(identity);
+    setActivePopup("player");
+  };
+
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden" }}>
-      <GameCanvas ref={gameRef} conn={conn} myIdentity={myIdentity} />
+      <GameCanvas ref={gameRef} conn={conn} myIdentity={myIdentity} onPlayerSelect={openPlayerPanel} />
       <TopBar
         conn={conn}
         myIdentity={myIdentity}
@@ -127,9 +134,10 @@ export default function App() {
         setActivePopup={setActivePopup}
       />
       <HelpPanel open={activePopup === "help"} onClose={() => setActivePopup(null)} />
-      <LeaderboardPanel conn={conn} myIdentity={myIdentity} open={activePopup === "leaderboard"} onClose={() => setActivePopup(null)} onFocusIdentity={(id) => gameRef.current?.focusIdentity(id)} />
-      <LogsPanel conn={conn} myIdentity={myIdentity} open={activePopup === "logs"} onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} />
+      <LeaderboardPanel conn={conn} myIdentity={myIdentity} open={activePopup === "leaderboard"} onClose={() => setActivePopup(null)} onFocusIdentity={openPlayerPanel} />
+      <LogsPanel conn={conn} myIdentity={myIdentity} open={activePopup === "logs"} onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} onViewPlayer={openPlayerPanel} />
       <UserPanel conn={conn} myIdentity={myIdentity} open={activePopup === "user"} onClose={() => setActivePopup(null)} />
+      <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open={activePopup === "player"} onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />
     </div>
   );
 }
@@ -804,12 +812,14 @@ function LogsPanel({
   open,
   onClose,
   onFocusPlanet,
+  onViewPlayer,
 }: {
   conn: DbConnection;
   myIdentity: string;
   open: boolean;
   onClose: () => void;
   onFocusPlanet: (x: number, y: number) => void;
+  onViewPlayer: (identity: string) => void;
 }) {
   const [, forceUpdate] = useState(0);
 
@@ -837,15 +847,29 @@ function LogsPanel({
   return (
     <SidePanel title="Logs" open={open} onClose={onClose}>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {logs.map((log) => (
-          <LogCard
-            key={Number(log.logId)}
-            logType={log.logType}
-            detail={log.detail}
-            timestamp={log.timestamp}
-            onClick={() => onFocusPlanet(log.planetX, log.planetY)}
-          />
-        ))}
+        {logs.map((log) => {
+          const isAllianceLog = log.logType === "alliance_request" || log.logType === "alliance_accepted" || log.logType === "alliance_rejected";
+          const handleClick = () => {
+            if (isAllianceLog) {
+              // detail format: "PlayerName|identityHex"
+              const parts = log.detail.split("|");
+              if (parts.length === 2) {
+                onViewPlayer(parts[1]);
+              }
+            } else {
+              onFocusPlanet(log.planetX, log.planetY);
+            }
+          };
+          return (
+            <LogCard
+              key={Number(log.logId)}
+              logType={log.logType}
+              detail={isAllianceLog ? log.detail.split("|")[0] : log.detail}
+              timestamp={log.timestamp}
+              onClick={handleClick}
+            />
+          );
+        })}
         {logs.length === 0 && (
           <div style={{ color: "#556", fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
             No logs yet
@@ -861,6 +885,9 @@ function LogCard({ logType, detail, timestamp, onClick }: { logType: string; det
     attacked: { icon: "⚔️", color: "#ff4444" },
     conquered: { icon: "🏆", color: "#44ff88" },
     lost: { icon: "💀", color: "#ff4444" },
+    alliance_request: { icon: "🤝", color: "#00e5ff" },
+    alliance_accepted: { icon: "✅", color: "#44ff88" },
+    alliance_rejected: { icon: "❌", color: "#ff4444" },
   };
   const { icon, color } = iconMap[logType] || { icon: "📋", color: "#99a" };
 
@@ -886,7 +913,7 @@ function LogCard({ logType, detail, timestamp, onClick }: { logType: string; det
       <span style={{ fontSize: "1.1rem", flexShrink: 0 }}>{icon}</span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ color, fontSize: "0.78rem", fontWeight: 600, textTransform: "capitalize" }}>
-          {logType === "attacked" ? "Planet Attacked" : logType === "conquered" ? "Planet Conquered" : "Planet Lost"}
+          {logType === "attacked" ? "Planet Attacked" : logType === "conquered" ? "Planet Conquered" : logType === "lost" ? "Planet Lost" : logType === "alliance_request" ? "Alliance Request" : logType === "alliance_accepted" ? "Alliance Accepted" : logType === "alliance_rejected" ? "Alliance Rejected" : logType}
         </div>
         <div style={{ color: "#99a", fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {detail}

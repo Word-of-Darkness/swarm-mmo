@@ -150,6 +150,30 @@ pub struct GameLog {
     pub detail: String,
 }
 
+#[table(accessor = alliance, public)]
+pub struct Alliance {
+    #[primary_key]
+    #[auto_inc]
+    pub alliance_id: u64,
+    #[index(btree)]
+    pub player_a: Identity,
+    #[index(btree)]
+    pub player_b: Identity,
+    pub timestamp: Timestamp,
+}
+
+#[table(accessor = alliance_request, public)]
+pub struct AllianceRequest {
+    #[primary_key]
+    #[auto_inc]
+    pub request_id: u64,
+    #[index(btree)]
+    pub from_player: Identity,
+    #[index(btree)]
+    pub to_player: Identity,
+    pub timestamp: Timestamp,
+}
+
 fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
     let dx = (bx - ax) as f64;
     let dy = (by - ay) as f64;
@@ -298,15 +322,22 @@ fn can_swarm_survive(probe_count: u32, dist_gu: f64) -> bool {
     probe_count as f64 > dist_gu.floor()
 }
 
+/// Check if two players are allied.
+fn are_allied(ctx: &ReducerContext, a: Identity, b: Identity) -> bool {
+    ctx.db.alliance().player_a().filter(a).any(|al| al.player_b == b)
+        || ctx.db.alliance().player_a().filter(b).any(|al| al.player_b == a)
+}
+
 /// Pure combat resolution. Returns (resulting_probe_count, resulting_owner).
-/// If attacker_owner == defender_owner, probes are reinforcements.
+/// If attacker_owner == defender_owner or they are allied, probes are reinforcements.
 fn resolve_combat(
     defender_probes: u32,
     defender_owner: Option<Identity>,
     arriving_probes: u32,
     attacker_owner: Identity,
+    allied: bool,
 ) -> (u32, Option<Identity>) {
-    if defender_owner == Some(attacker_owner) {
+    if defender_owner == Some(attacker_owner) || allied {
         // Friendly reinforcement
         (defender_probes + arriving_probes, defender_owner)
     } else if arriving_probes > defender_probes {
@@ -841,8 +872,9 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         return;
     }
     let (current_probes, new_tick) = apply_production(&target, ctx.timestamp);
+    let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
     let (new_count, new_owner) = resolve_combat(
-        current_probes, target.owner_id, arriving_probes, swarm.owner_id,
+        current_probes, target.owner_id, arriving_probes, swarm.owner_id, allied,
     );
     // Only reset production timer on ownership change (new owner starts fresh).
     // Over-capacity is handled correctly by compute_production (decays 1/tick),
@@ -1480,6 +1512,118 @@ pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String
     Ok(())
 }
 
+// ── Alliance Reducers ─────────────────────────────────────────────────────────
+
+#[reducer]
+pub fn request_alliance(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
+    let sender = ctx.sender();
+    let target = Identity::from_hex(&target_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+    if sender == target {
+        return Err("Cannot ally with yourself".to_string());
+    }
+    let _sender_player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    let target_player = ctx.db.player().identity().find(target)
+        .ok_or("Target player not found")?;
+    // Check if already allied
+    if are_allied(ctx, sender, target) {
+        return Err("Already allied".to_string());
+    }
+    // Check if a pending request already exists (either direction)
+    let already_requested = ctx.db.alliance_request().from_player().filter(sender)
+        .any(|r| r.to_player == target)
+        || ctx.db.alliance_request().from_player().filter(target)
+            .any(|r| r.to_player == sender);
+    if already_requested {
+        return Err("Alliance request already pending".to_string());
+    }
+    ctx.db.alliance_request().insert(AllianceRequest {
+        request_id: 0,
+        from_player: sender,
+        to_player: target,
+        timestamp: ctx.timestamp,
+    });
+    // Log for the target player
+    let sender_name = username_for_identity(ctx, sender);
+    insert_log(
+        ctx, target, "alliance_request",
+        0, target_player.home_x, target_player.home_y,
+        format!("{}|{}", sender_name, sender),
+    );
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
+pub fn accept_alliance(ctx: &ReducerContext, request_id: u64) -> Result<(), String> {
+    let sender = ctx.sender();
+    let request = ctx.db.alliance_request().request_id().find(request_id)
+        .ok_or("Alliance request not found")?;
+    if request.to_player != sender {
+        return Err("Not your request to accept".to_string());
+    }
+    // Create alliance
+    ctx.db.alliance().insert(Alliance {
+        alliance_id: 0,
+        player_a: request.from_player,
+        player_b: request.to_player,
+        timestamp: ctx.timestamp,
+    });
+    // Delete the request
+    ctx.db.alliance_request().request_id().delete(request_id);
+    // Log for the requester
+    let acceptor_name = username_for_identity(ctx, sender);
+    let requester = ctx.db.player().identity().find(request.from_player);
+    let (px, py) = requester.map_or((0, 0), |p| (p.home_x, p.home_y));
+    insert_log(
+        ctx, request.from_player, "alliance_accepted",
+        0, px, py,
+        format!("{}|{}", acceptor_name, sender),
+    );
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
+pub fn reject_alliance(ctx: &ReducerContext, request_id: u64) -> Result<(), String> {
+    let sender = ctx.sender();
+    let request = ctx.db.alliance_request().request_id().find(request_id)
+        .ok_or("Alliance request not found")?;
+    if request.to_player != sender {
+        return Err("Not your request to reject".to_string());
+    }
+    // Delete the request
+    ctx.db.alliance_request().request_id().delete(request_id);
+    // Log for the requester
+    let rejector_name = username_for_identity(ctx, sender);
+    let requester = ctx.db.player().identity().find(request.from_player);
+    let (px, py) = requester.map_or((0, 0), |p| (p.home_x, p.home_y));
+    insert_log(
+        ctx, request.from_player, "alliance_rejected",
+        0, px, py,
+        format!("{}|{}", rejector_name, sender),
+    );
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
+pub fn cancel_alliance(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
+    let sender = ctx.sender();
+    let target = Identity::from_hex(&target_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+    // Find and delete the alliance (could be in either direction)
+    let alliance = ctx.db.alliance().player_a().filter(sender)
+        .find(|a| a.player_b == target)
+        .or_else(|| ctx.db.alliance().player_a().filter(target)
+            .find(|a| a.player_b == sender));
+    let alliance = alliance.ok_or("No alliance with this player")?;
+    ctx.db.alliance().alliance_id().delete(alliance.alliance_id);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1818,7 +1962,7 @@ mod tests {
     #[test]
     fn combat_friendly_reinforcement() {
         let owner = Identity::from_byte_array([1; 32]);
-        let (count, result_owner) = resolve_combat(5, Some(owner), 3, owner);
+        let (count, result_owner) = resolve_combat(5, Some(owner), 3, owner, false);
         assert_eq!(count, 8);
         assert_eq!(result_owner, Some(owner));
     }
@@ -1827,7 +1971,7 @@ mod tests {
     fn combat_attacker_wins() {
         let defender = Identity::from_byte_array([1; 32]);
         let attacker = Identity::from_byte_array([2; 32]);
-        let (count, result_owner) = resolve_combat(5, Some(defender), 8, attacker);
+        let (count, result_owner) = resolve_combat(5, Some(defender), 8, attacker, false);
         assert_eq!(count, 3); // 8 - 5
         assert_eq!(result_owner, Some(attacker));
     }
@@ -1836,7 +1980,7 @@ mod tests {
     fn combat_defender_holds() {
         let defender = Identity::from_byte_array([1; 32]);
         let attacker = Identity::from_byte_array([2; 32]);
-        let (count, result_owner) = resolve_combat(10, Some(defender), 4, attacker);
+        let (count, result_owner) = resolve_combat(10, Some(defender), 4, attacker, false);
         assert_eq!(count, 6); // 10 - 4
         assert_eq!(result_owner, Some(defender));
     }
@@ -1845,7 +1989,7 @@ mod tests {
     fn combat_equal_forces_defender_holds() {
         let defender = Identity::from_byte_array([1; 32]);
         let attacker = Identity::from_byte_array([2; 32]);
-        let (count, result_owner) = resolve_combat(5, Some(defender), 5, attacker);
+        let (count, result_owner) = resolve_combat(5, Some(defender), 5, attacker, false);
         assert_eq!(count, 0);
         assert_eq!(result_owner, Some(defender));
     }
@@ -1853,7 +1997,7 @@ mod tests {
     #[test]
     fn combat_attack_unowned_planet() {
         let attacker = Identity::from_byte_array([2; 32]);
-        let (count, result_owner) = resolve_combat(3, None, 7, attacker);
+        let (count, result_owner) = resolve_combat(3, None, 7, attacker, false);
         assert_eq!(count, 4); // 7 - 3
         assert_eq!(result_owner, Some(attacker));
     }
@@ -1861,7 +2005,7 @@ mod tests {
     #[test]
     fn combat_attack_unowned_loses() {
         let attacker = Identity::from_byte_array([2; 32]);
-        let (count, result_owner) = resolve_combat(10, None, 4, attacker);
+        let (count, result_owner) = resolve_combat(10, None, 4, attacker, false);
         assert_eq!(count, 6);
         assert_eq!(result_owner, None);
     }
@@ -2049,7 +2193,7 @@ mod tests {
         // Friendly reinforcement: 7 + 5 = 12 probes (over cap!)
         let arriving = 5u32;
         let owner = Identity::from_byte_array([1; 32]);
-        let (after_combat, result_owner) = resolve_combat(probes_at_arrival, Some(owner), arriving, owner);
+        let (after_combat, result_owner) = resolve_combat(probes_at_arrival, Some(owner), arriving, owner, false);
         assert_eq!(after_combat, 12);
         assert_eq!(result_owner, Some(owner));
 

@@ -6,6 +6,8 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
+import AcceptAllianceReducer from "../accept_alliance_reducer";
+import CancelAllianceReducer from "../cancel_alliance_reducer";
 import ClearAttackAutomationReducer from "../clear_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "../clear_upgrade_automation_reducer";
 import LaunchSwarmReducer from "../launch_swarm_reducer";
@@ -13,6 +15,8 @@ import MarkLogsSeenReducer from "../mark_logs_seen_reducer";
 import MigrationUpdateReducer from "../migration_update_reducer";
 import PlayAsGuestReducer from "../play_as_guest_reducer";
 import RegisterServiceReducer from "../register_service_reducer";
+import RejectAllianceReducer from "../reject_alliance_reducer";
+import RequestAllianceReducer from "../request_alliance_reducer";
 import SetAttackAutomationReducer from "../set_attack_automation_reducer";
 import SetPlayerPremiumReducer from "../set_player_premium_reducer";
 import SetUpgradeAutomationReducer from "../set_upgrade_automation_reducer";
@@ -20,6 +24,8 @@ import SetUsernameReducer from "../set_username_reducer";
 import UpgradePlanetReducer from "../upgrade_planet_reducer";
 import VerifyEmailReducer from "../verify_email_reducer";
 
+export type AcceptAllianceParams = __Infer<typeof AcceptAllianceReducer>;
+export type CancelAllianceParams = __Infer<typeof CancelAllianceReducer>;
 export type ClearAttackAutomationParams = __Infer<typeof ClearAttackAutomationReducer>;
 export type ClearUpgradeAutomationParams = __Infer<typeof ClearUpgradeAutomationReducer>;
 export type LaunchSwarmParams = __Infer<typeof LaunchSwarmReducer>;
@@ -27,6 +33,8 @@ export type MarkLogsSeenParams = __Infer<typeof MarkLogsSeenReducer>;
 export type MigrationUpdateParams = __Infer<typeof MigrationUpdateReducer>;
 export type PlayAsGuestParams = __Infer<typeof PlayAsGuestReducer>;
 export type RegisterServiceParams = __Infer<typeof RegisterServiceReducer>;
+export type RejectAllianceParams = __Infer<typeof RejectAllianceReducer>;
+export type RequestAllianceParams = __Infer<typeof RequestAllianceReducer>;
 export type SetAttackAutomationParams = __Infer<typeof SetAttackAutomationReducer>;
 export type SetPlayerPremiumParams = __Infer<typeof SetPlayerPremiumReducer>;
 export type SetUpgradeAutomationParams = __Infer<typeof SetUpgradeAutomationReducer>;
