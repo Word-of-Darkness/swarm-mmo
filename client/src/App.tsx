@@ -83,7 +83,7 @@ export default function App() {
         return;
       }
       // Wait for player row to appear before showing game
-      const onPlayerInsert = (player: { identity: { toHexString(): string }; eliminated: boolean }) => {
+      const onPlayerInsert = (_ctx: unknown, player: { identity: { toHexString(): string }; eliminated: boolean }) => {
         if (player.identity.toHexString() === id && !player.eliminated) {
           c.db.player.removeOnInsert(onPlayerInsert);
           setScreen("game");
@@ -758,18 +758,18 @@ function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
         (p) => p.identity.toHexString() === myIdentity
       );
       const lastSeen = player ? Number(player.lastSeenLogId) : 0;
-      const hasNew = [...conn.db.gameLog.iter()].some(
+      const hasNew = [...conn.db.game_log.iter()].some(
         (l) => l.playerId.toHexString() === myIdentity && Number(l.logId) > lastSeen
       );
       setHasUnread(hasNew);
     };
     check();
-    conn.db.gameLog.onInsert(check);
-    conn.db.gameLog.onDelete(check);
+    conn.db.game_log.onInsert(check);
+    conn.db.game_log.onDelete(check);
     conn.db.player.onUpdate(check);
     return () => {
-      conn.db.gameLog.removeOnInsert(check);
-      conn.db.gameLog.removeOnDelete(check);
+      conn.db.game_log.removeOnInsert(check);
+      conn.db.game_log.removeOnDelete(check);
       conn.db.player.removeOnUpdate(check);
     };
   }, [conn, myIdentity]);
@@ -815,11 +815,11 @@ function LogsPanel({
 
   useEffect(() => {
     const onChange = () => forceUpdate((n) => n + 1);
-    conn.db.gameLog.onInsert(onChange);
-    conn.db.gameLog.onDelete(onChange);
+    conn.db.game_log.onInsert(onChange);
+    conn.db.game_log.onDelete(onChange);
     return () => {
-      conn.db.gameLog.removeOnInsert(onChange);
-      conn.db.gameLog.removeOnDelete(onChange);
+      conn.db.game_log.removeOnInsert(onChange);
+      conn.db.game_log.removeOnDelete(onChange);
     };
   }, [conn]);
 
@@ -830,7 +830,7 @@ function LogsPanel({
     }
   }, [open, conn]);
 
-  const logs = [...conn.db.gameLog.iter()]
+  const logs = [...conn.db.game_log.iter()]
     .filter((l) => l.playerId.toHexString() === myIdentity)
     .sort((a, b) => Number(b.logId) - Number(a.logId));
 
