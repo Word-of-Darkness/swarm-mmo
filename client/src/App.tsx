@@ -17,7 +17,7 @@ export default function App() {
   const connectingRef = useRef(false);
   const gameRef = useRef<GameCanvasHandle>(null);
 
-  const doConnect = (cb?: () => void) => {
+  const doConnect = (cb?: (c: DbConnection) => void) => {
     if (connectingRef.current) return;
     connectingRef.current = true;
 
@@ -26,8 +26,15 @@ export default function App() {
       setConn(c);
       const id = getConnectedIdentity();
       setMyIdentity(id);
-      if (cb) cb();
+      if (cb) cb(c);
     });
+  };
+
+  // Check if the current identity has a player row in the local cache
+  const hasPlayer = (c: DbConnection, identity: string): boolean => {
+    return [...c.db.player.iter()].some(
+      (p) => p.identity.toHexString() === identity && !p.eliminated
+    );
   };
 
   // Auto-reconnect if we have a saved token
@@ -39,12 +46,22 @@ export default function App() {
       setScreen("landing");
     });
     if (hasToken()) {
-      doConnect(() => setScreen("game"));
+      doConnect((c) => {
+        const id = getConnectedIdentity();
+        if (hasPlayer(c, id)) {
+          setScreen("game");
+        } else {
+          setScreen("landing");
+        }
+      });
     }
   }, []);
 
   const handlePlay = () => {
-    doConnect(() => setScreen("game"));
+    doConnect((c) => {
+      c.reducers.playAsGuest({});
+      setScreen("game");
+    });
   };
 
   const handleLogin = () => {

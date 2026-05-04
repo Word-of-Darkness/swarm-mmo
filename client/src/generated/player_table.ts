@@ -21,4 +21,6 @@ export default __t.row({
   verified: __t.bool(),
   premium: __t.bool(),
   planetCount: __t.u32().name("planet_count"),
+  lastActive: __t.timestamp().name("last_active"),
+  hasInteracted: __t.bool().name("has_interacted"),
 });

@@ -17,17 +17,11 @@ export const AttackAutomation = __t.object("AttackAutomation", {
 });
 export type AttackAutomation = __Infer<typeof AttackAutomation>;
 
-export const Leaderboard = __t.object("Leaderboard", {
-  identity: __t.identity(),
-  totalProbes: __t.u32(),
-});
-export type Leaderboard = __Infer<typeof Leaderboard>;
-
-export const LeaderboardUpdateSchedule = __t.object("LeaderboardUpdateSchedule", {
+export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
 });
-export type LeaderboardUpdateSchedule = __Infer<typeof LeaderboardUpdateSchedule>;
+export type GuestDecaySchedule = __Infer<typeof GuestDecaySchedule>;
 
 export const PendingVerification = __t.object("PendingVerification", {
   identity: __t.identity(),
@@ -67,6 +61,8 @@ export const Player = __t.object("Player", {
   verified: __t.bool(),
   premium: __t.bool(),
   planetCount: __t.u32(),
+  lastActive: __t.timestamp(),
+  hasInteracted: __t.bool(),
 });
 export type Player = __Infer<typeof Player>;
 

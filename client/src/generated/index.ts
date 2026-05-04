@@ -37,6 +37,8 @@ import {
 import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
+import MigrationUpdateReducer from "./migration_update_reducer";
+import PlayAsGuestReducer from "./play_as_guest_reducer";
 import RegisterServiceReducer from "./register_service_reducer";
 import RequestMagicLinkReducer from "./request_magic_link_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
@@ -50,7 +52,6 @@ import VerifyMagicLinkReducer from "./verify_magic_link_reducer";
 
 // Import all table schema definitions
 import AttackAutomationRow from "./attack_automation_table";
-import LeaderboardRow from "./leaderboard_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import SwarmRow from "./swarm_table";
@@ -74,17 +75,6 @@ const tablesSchema = __schema({
       { name: 'attack_automation_source_planet_id_key', constraint: 'unique', columns: ['sourcePlanetId'] },
     ],
   }, AttackAutomationRow),
-  leaderboard: __table({
-    name: 'leaderboard',
-    indexes: [
-      { accessor: 'identity', name: 'leaderboard_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
-      ] },
-    ],
-    constraints: [
-      { name: 'leaderboard_identity_key', constraint: 'unique', columns: ['identity'] },
-    ],
-  }, LeaderboardRow),
   planet: __table({
     name: 'planet',
     indexes: [
@@ -160,6 +150,8 @@ const reducersSchema = __reducers(
   __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
   __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
+  __reducerSchema("migration_update", MigrationUpdateReducer),
+  __reducerSchema("play_as_guest", PlayAsGuestReducer),
   __reducerSchema("register_service", RegisterServiceReducer),
   __reducerSchema("request_magic_link", RequestMagicLinkReducer),
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),

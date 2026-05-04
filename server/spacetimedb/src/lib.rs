@@ -542,73 +542,81 @@ fn generate_guest_username(ctx: &ReducerContext) -> String {
 }
 
 #[reducer(client_connected)]
-pub fn client_connected(ctx: &ReducerContext) {
-    let sender = ctx.sender();
-    let needs_spawn = match ctx.db.player().identity().find(sender) {
-        None => true,
-        Some(p) if p.eliminated => {
-            // Clean up old planets and swarms for eliminated player
-            let old_planets: Vec<u64> = ctx.db.planet().iter()
-                .filter(|p| p.owner_id == Some(sender))
-                .map(|p| p.planet_id)
-                .collect();
-            for pid in old_planets {
-                if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
-                    ctx.db.planet().planet_id().update(Planet {
-                        owner_id: None,
-                        probe_count: 0,
-                        ..planet
-                    });
-                }
-            }
-            let old_swarms: Vec<u64> = ctx.db.swarm().owner_id().filter(sender)
-                .map(|s| s.swarm_id)
-                .collect();
-            for sid in old_swarms {
-                ctx.db.swarm().swarm_id().delete(sid);
-            }
-            // Clean up automations
-            let old_attacks: Vec<u64> = ctx.db.attack_automation().owner_id().filter(sender)
-                .map(|a| a.source_planet_id)
-                .collect();
-            for id in old_attacks {
-                ctx.db.attack_automation().source_planet_id().delete(id);
-            }
-            let old_upgrades: Vec<u64> = ctx.db.upgrade_automation().owner_id().filter(sender)
-                .map(|a| a.planet_id)
-                .collect();
-            for id in old_upgrades {
-                ctx.db.upgrade_automation().planet_id().delete(id);
-            }
-            ctx.db.player().identity().delete(sender);
-            true
+pub fn client_connected(_ctx: &ReducerContext) {
+    // No-op: players must explicitly call play_as_guest or log in.
+}
+
+/// Clean up an eliminated player's old data (planets, swarms, automations).
+fn cleanup_eliminated_player(ctx: &ReducerContext, sender: Identity) {
+    let old_planets: Vec<u64> = ctx.db.planet().iter()
+        .filter(|p| p.owner_id == Some(sender))
+        .map(|p| p.planet_id)
+        .collect();
+    for pid in old_planets {
+        if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
+            ctx.db.planet().planet_id().update(Planet {
+                owner_id: None,
+                probe_count: 0,
+                ..planet
+            });
         }
-        Some(_) => false,
-    };
-    if needs_spawn {
-        let home_pos = find_spawn_position(ctx);
-        let color = generate_color(ctx);
-        let username = generate_guest_username(ctx);
-        let username_lower = username.to_lowercase();
-        ctx.db.player().insert(Player {
-            identity: sender,
-            username,
-            username_lower,
-            color,
-            home_x: home_pos.x,
-            home_y: home_pos.y,
-            eliminated: false,
-            verified: false,
-            premium: false,
-            planet_count: 0,
-            last_active: ctx.timestamp,
-            has_interacted: false,
-        });
-        spawn_region(ctx, &home_pos, Some(sender));
-        // Recount from DB to ensure accuracy (home planet may not have been created
-        // if the position was already occupied by another region's planet)
-        recount_planets(ctx, sender);
     }
+    let old_swarms: Vec<u64> = ctx.db.swarm().owner_id().filter(sender)
+        .map(|s| s.swarm_id)
+        .collect();
+    for sid in old_swarms {
+        ctx.db.swarm().swarm_id().delete(sid);
+    }
+    let old_attacks: Vec<u64> = ctx.db.attack_automation().owner_id().filter(sender)
+        .map(|a| a.source_planet_id)
+        .collect();
+    for id in old_attacks {
+        ctx.db.attack_automation().source_planet_id().delete(id);
+    }
+    let old_upgrades: Vec<u64> = ctx.db.upgrade_automation().owner_id().filter(sender)
+        .map(|a| a.planet_id)
+        .collect();
+    for id in old_upgrades {
+        ctx.db.upgrade_automation().planet_id().delete(id);
+    }
+    ctx.db.player().identity().delete(sender);
+}
+
+/// Spawn a new guest player. Called explicitly by the client when the user
+/// chooses to play as a guest from the landing screen.
+#[reducer]
+pub fn play_as_guest(ctx: &ReducerContext) {
+    let sender = ctx.sender();
+
+    // If player already exists and is not eliminated, nothing to do
+    if let Some(p) = ctx.db.player().identity().find(sender) {
+        if !p.eliminated {
+            return;
+        }
+        // Clean up eliminated player data before re-spawning
+        cleanup_eliminated_player(ctx, sender);
+    }
+
+    let home_pos = find_spawn_position(ctx);
+    let color = generate_color(ctx);
+    let username = generate_guest_username(ctx);
+    let username_lower = username.to_lowercase();
+    ctx.db.player().insert(Player {
+        identity: sender,
+        username,
+        username_lower,
+        color,
+        home_x: home_pos.x,
+        home_y: home_pos.y,
+        eliminated: false,
+        verified: false,
+        premium: false,
+        planet_count: 0,
+        last_active: ctx.timestamp,
+        has_interacted: false,
+    });
+    spawn_region(ctx, &home_pos, Some(sender));
+    recount_planets(ctx, sender);
 }
 
 #[reducer(client_disconnected)]
