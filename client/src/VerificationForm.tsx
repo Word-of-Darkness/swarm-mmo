@@ -33,11 +33,18 @@ export default function VerificationForm({
   error: externalError,
   onErrorClear,
 }: Props) {
-  const [step, setStep] = useState<"email" | "code">("email");
-  const [email, setEmail] = useState("");
+  const [step, setStepRaw] = useState<"email" | "code">(() => {
+    return sessionStorage.getItem("verification_step") === "code" ? "code" : "email";
+  });
+  const [email, setEmail] = useState(() => sessionStorage.getItem("verification_email") || "");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+
+  const setStep = (s: "email" | "code") => {
+    setStepRaw(s);
+    sessionStorage.setItem("verification_step", s);
+  };
 
   const displayError = externalError || error;
 
@@ -51,6 +58,7 @@ export default function VerificationForm({
     onErrorClear?.();
     try {
       await sendVerificationEmail(email, localStorage.getItem("spacetimedb_token") || "");
+      sessionStorage.setItem("verification_email", email);
       setStep("code");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to send email");
@@ -67,6 +75,8 @@ export default function VerificationForm({
     setSending(true);
     setError("");
     onErrorClear?.();
+    sessionStorage.removeItem("verification_step");
+    sessionStorage.removeItem("verification_email");
     onVerify(code);
     setTimeout(() => setSending(false), 500);
   };

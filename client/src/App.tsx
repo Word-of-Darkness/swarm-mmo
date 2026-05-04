@@ -10,7 +10,19 @@ type Screen = "landing" | "login" | "game";
 type ActivePopup = "help" | "leaderboard" | "logs" | "user" | null;
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>("landing");
+  const [screen, setScreenRaw] = useState<Screen>(() => {
+    const saved = sessionStorage.getItem("app_screen");
+    if (saved === "login") return "login";
+    return "landing";
+  });
+  const setScreen = (s: Screen) => {
+    setScreenRaw(s);
+    if (s === "login") {
+      sessionStorage.setItem("app_screen", "login");
+    } else {
+      sessionStorage.removeItem("app_screen");
+    }
+  };
   const [conn, setConn] = useState<DbConnection | null>(null);
   const [myIdentity, setMyIdentity] = useState<string>("");
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
