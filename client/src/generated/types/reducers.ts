@@ -29,6 +29,7 @@ import StorePendingCodeReducer from "../store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "../unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "../upgrade_planet_reducer";
 import VerifyEmailReducer from "../verify_email_reducer";
+import WithdrawAllianceRequestReducer from "../withdraw_alliance_request_reducer";
 
 export type AcceptAllianceParams = __Infer<typeof AcceptAllianceReducer>;
 export type CancelAllianceParams = __Infer<typeof CancelAllianceReducer>;
@@ -53,4 +54,5 @@ export type StorePendingCodeParams = __Infer<typeof StorePendingCodeReducer>;
 export type UnregisterPushSubscriptionParams = __Infer<typeof UnregisterPushSubscriptionReducer>;
 export type UpgradePlanetParams = __Infer<typeof UpgradePlanetReducer>;
 export type VerifyEmailParams = __Infer<typeof VerifyEmailReducer>;
+export type WithdrawAllianceRequestParams = __Infer<typeof WithdrawAllianceRequestReducer>;
 

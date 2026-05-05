@@ -65,6 +65,12 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
     conn.reducers.requestAlliance({ targetHex: viewedIdentity });
   };
 
+  const handleWithdrawRequest = () => {
+    if (outgoingRequest) {
+      conn.reducers.withdrawAllianceRequest({ requestId: outgoingRequest.requestId });
+    }
+  };
+
   const handleCancelAlliance = () => {
     conn.reducers.cancelAlliance({ targetHex: viewedIdentity });
   };
@@ -149,7 +155,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
 
           {outgoingRequest && (
             <button
-              onClick={handleCancelAlliance}
+              onClick={handleWithdrawRequest}
               style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
             >
               Cancel Alliance Request

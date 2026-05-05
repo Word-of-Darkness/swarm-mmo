@@ -46,12 +46,13 @@ export default function App() {
     connectingRef.current = true;
 
     connect();
-    onConnected((c) => {
+    onConnected((c, reconnect) => {
       setConn(c);
       const id = getConnectedIdentity();
       setMyIdentity(id);
       initPushIfEnabled();
-      if (cb) cb(c);
+      // On reconnect, don't re-evaluate the screen — keep user where they were
+      if (!reconnect && cb) cb(c);
     });
   };
 

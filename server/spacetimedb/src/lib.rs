@@ -1997,6 +1997,19 @@ pub fn reject_alliance(ctx: &ReducerContext, request_id: u64) -> Result<(), Stri
 }
 
 #[reducer]
+pub fn withdraw_alliance_request(ctx: &ReducerContext, request_id: u64) -> Result<(), String> {
+    let sender = ctx.sender();
+    let request = ctx.db.alliance_request().request_id().find(request_id)
+        .ok_or("Alliance request not found")?;
+    if request.from_player != sender {
+        return Err("Not your request to withdraw".to_string());
+    }
+    ctx.db.alliance_request().request_id().delete(request_id);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
 pub fn cancel_alliance(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
     let sender = ctx.sender();
     let target = Identity::from_hex(&target_hex)

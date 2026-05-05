@@ -22,7 +22,8 @@ const TOKEN_KEY = "spacetimedb_token";
 const CHUNK_SIZE = 64; // grid units per chunk — larger chunks = fewer subscription queries
 
 let conn: DbConnection | null = null;
-let onConnectedCb: ((c: DbConnection) => void) | null = null;
+let isReconnect = false;
+let onConnectedCb: ((c: DbConnection, reconnect: boolean) => void) | null = null;
 let onTokenInvalidCb: (() => void) | null = null;
 let currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false };
 let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
@@ -40,9 +41,9 @@ export function hasToken(): boolean {
   return !!localStorage.getItem(TOKEN_KEY);
 }
 
-export function onConnected(cb: (c: DbConnection) => void) {
+export function onConnected(cb: (c: DbConnection, reconnect: boolean) => void) {
   onConnectedCb = cb;
-  if (conn) cb(conn);
+  if (conn) cb(conn, false);
 }
 
 export function onTokenInvalid(cb: () => void) {
@@ -77,9 +78,10 @@ export function connect() {
       activeSubscriptionHandle = null;
       // Initial subscription: leaderboard + automations (always global)
       const identityHex = assertHex(identity.toHexString());
+      const wasReconnect = isReconnect;
       _conn.subscriptionBuilder()
         .onApplied(() => {
-          if (onConnectedCb) onConnectedCb(_conn);
+          if (onConnectedCb) onConnectedCb(_conn, wasReconnect);
         })
         .subscribe([
           "SELECT * FROM player WHERE eliminated = false",
@@ -92,6 +94,8 @@ export function connect() {
     })
     .onDisconnect(() => {
       console.warn("Disconnected from SpacetimeDB, reconnecting...");
+      conn = null;
+      isReconnect = true;
       scheduleReconnect();
     })
     .onConnectError((_conn, err) => {
@@ -125,6 +129,21 @@ function scheduleReconnect() {
     reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
     connect();
   }, reconnectDelay);
+}
+
+// On mobile, immediately reconnect when page becomes visible again
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !conn) {
+      // Reset backoff and reconnect immediately when user returns
+      reconnectDelay = 1000;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      connect();
+    }
+  });
 }
 
 /**

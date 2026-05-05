@@ -57,6 +57,7 @@ import StorePendingCodeReducer from "./store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "./unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
 import VerifyEmailReducer from "./verify_email_reducer";
+import WithdrawAllianceRequestReducer from "./withdraw_alliance_request_reducer";
 
 // Import all procedure arg schemas
 
@@ -243,6 +244,7 @@ const reducersSchema = __reducers(
   __reducerSchema("unregister_push_subscription", UnregisterPushSubscriptionReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),
   __reducerSchema("verify_email", VerifyEmailReducer),
+  __reducerSchema("withdraw_alliance_request", WithdrawAllianceRequestReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
