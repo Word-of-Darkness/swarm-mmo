@@ -420,7 +420,18 @@ app.use(express.json());
 
 // Security headers
 app.use(helmet({
-  contentSecurityPolicy: false, // CSP would break inline styles; enable later with proper policy
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      connectSrc: ["'self'", "wss:", "ws:"],
+      imgSrc: ["'self'", "data:"],
+      fontSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+    },
+  },
 }));
 
 // Rate limiting: verification emails (most abuse-prone)
