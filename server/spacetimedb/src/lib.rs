@@ -713,6 +713,8 @@ pub fn play_as_guest(ctx: &ReducerContext) {
     let color = generate_color(ctx);
     let username = generate_guest_username(ctx);
     let username_lower = username.to_lowercase();
+    // If email was verified before player creation (login-before-play), mark verified
+    let already_verified = ctx.db.player_email().identity().find(sender).is_some();
     ctx.db.player().insert(Player {
         identity: sender,
         username,
@@ -721,7 +723,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         home_x: home_pos.x,
         home_y: home_pos.y,
         eliminated: false,
-        verified: false,
+        verified: already_verified,
         premium: false,
         planet_count: 0,
         last_active: ctx.timestamp,
@@ -1503,12 +1505,13 @@ pub fn verify_email(
             identity: target,
             email,
         });
-        let player = ctx.db.player().identity().find(target)
-            .ok_or("Player not found")?;
-        ctx.db.player().identity().update(Player {
-            verified: true,
-            ..player
-        });
+        // Player may not exist yet (login-before-play flow); mark verified if present
+        if let Some(player) = ctx.db.player().identity().find(target) {
+            ctx.db.player().identity().update(Player {
+                verified: true,
+                ..player
+            });
+        }
     }
 
     Ok(())

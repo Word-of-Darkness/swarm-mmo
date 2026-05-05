@@ -75,25 +75,38 @@ async function fetchPushSubscriptions(identityHex: string): Promise<PushSubscrip
   });
   if (!res.ok) return [];
   const data = await res.json();
+  console.log(`[Push] SQL response structure:`, JSON.stringify(data[0]?.schema ?? data[0], null, 2)?.slice(0, 2000));
+  if (Array.isArray(data[0]?.rows) && data[0].rows.length > 0) {
+    console.log(`[Push] First row:`, JSON.stringify(data[0].rows[0]));
+  }
   const subs: PushSubscriptionData[] = [];
   if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
-    const elements: Array<{ name: string | { some: string } }> = data[0].schema?.elements ?? [];
-    const colIdx: Record<string, number> = {};
-    for (let i = 0; i < elements.length; i++) {
-      const n = elements[i].name;
-      colIdx[typeof n === "object" && n !== null && "some" in n ? n.some : String(n)] = i;
-    }
-    console.log(`[Push] SQL schema columns:`, JSON.stringify(elements.map(e => e.name)));
-    for (const row of data[0].rows) {
-      if (Array.isArray(row)) {
-        const rawP256dh = row[colIdx["p256dh"]];
-        const rawAuth = row[colIdx["auth"]];
-        console.log(`[Push] Raw p256dh (type=${typeof rawP256dh}):`, JSON.stringify(rawP256dh));
-        console.log(`[Push] Raw auth (type=${typeof rawAuth}):`, JSON.stringify(rawAuth));
+    // Handle both array-of-arrays and array-of-objects row formats
+    const firstRow = data[0].rows[0];
+    if (firstRow && !Array.isArray(firstRow) && typeof firstRow === "object") {
+      // Object row format: each row is { col_name: value }
+      for (const row of data[0].rows) {
         subs.push({
-          endpoint: String(row[colIdx["endpoint"]]),
-          keys: { p256dh: String(row[colIdx["p256dh"]]), auth: String(row[colIdx["auth"]]) },
+          endpoint: String(row.endpoint ?? row["endpoint"]),
+          keys: { p256dh: String(row.p256dh ?? row["p256dh"]), auth: String(row.auth ?? row["auth"]) },
         });
+      }
+    } else {
+      // Array row format: use schema elements for column indices
+      const elements: Array<{ name: string | { some: string } }> = data[0].schema?.elements ?? [];
+      const colIdx: Record<string, number> = {};
+      for (let i = 0; i < elements.length; i++) {
+        const n = elements[i].name;
+        colIdx[typeof n === "object" && n !== null && "some" in n ? n.some : String(n)] = i;
+      }
+      console.log(`[Push] colIdx:`, JSON.stringify(colIdx));
+      for (const row of data[0].rows) {
+        if (Array.isArray(row)) {
+          subs.push({
+            endpoint: String(row[colIdx["endpoint"]]),
+            keys: { p256dh: String(row[colIdx["p256dh"]]), auth: String(row[colIdx["auth"]]) },
+          });
+        }
       }
     }
   }
