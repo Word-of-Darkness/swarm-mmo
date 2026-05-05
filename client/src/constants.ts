@@ -8,6 +8,14 @@ export const NEUTRAL_RING = "#2a2a4e";
 export const TEXT_COLOR = "#c0c0d0";
 export const FONT_FAMILY = "'Helvetica Neue', sans-serif";
 
+// Log type constants (must match server-side LOG_TYPE_* values)
+export const LOG_TYPE_ATTACKED = "attacked";
+export const LOG_TYPE_CONQUERED = "conquered";
+export const LOG_TYPE_LOST = "lost";
+export const LOG_TYPE_ALLIANCE_REQUEST = "alliance_request";
+export const LOG_TYPE_ALLIANCE_ACCEPTED = "alliance_accepted";
+export const LOG_TYPE_ALLIANCE_REJECTED = "alliance_rejected";
+
 export function radiusForLevel(level: number): number {
   return 12 + (level - 1) * 4;
 }

@@ -19,6 +19,14 @@ const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
 
+// Log type constants (must match client-side LOG_TYPE_* values)
+const LOG_TYPE_ATTACKED: &str = "attacked";
+const LOG_TYPE_CONQUERED: &str = "conquered";
+const LOG_TYPE_LOST: &str = "lost";
+const LOG_TYPE_ALLIANCE_REQUEST: &str = "alliance_request";
+const LOG_TYPE_ALLIANCE_ACCEPTED: &str = "alliance_accepted";
+const LOG_TYPE_ALLIANCE_REJECTED: &str = "alliance_rejected";
+
 #[table(accessor = player, public)]
 pub struct Player {
     #[primary_key]
@@ -875,7 +883,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         if let Some(defender_id) = prev_owner {
             let attacker_name = username_for_identity(ctx, swarm.owner_id);
             insert_log(
-                ctx, defender_id, "attacked",
+                ctx, defender_id, LOG_TYPE_ATTACKED,
                 swarm.target_planet_id, target.position_x, target.position_y,
                 format!("{} sent {} probes", attacker_name, arriving_probes),
             );
@@ -890,7 +898,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
                 "Captured neutral planet".to_string()
             };
             insert_log(
-                ctx, new_id, "conquered",
+                ctx, new_id, LOG_TYPE_CONQUERED,
                 swarm.target_planet_id, target.position_x, target.position_y,
                 detail,
             );
@@ -899,7 +907,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         if let Some(prev_id) = prev_owner {
             let attacker_name = username_for_identity(ctx, swarm.owner_id);
             insert_log(
-                ctx, prev_id, "lost",
+                ctx, prev_id, LOG_TYPE_LOST,
                 swarm.target_planet_id, target.position_x, target.position_y,
                 format!("Lost to {}", attacker_name),
             );
@@ -1521,7 +1529,7 @@ pub fn request_alliance(ctx: &ReducerContext, target_hex: String) -> Result<(), 
     // Log for the target player
     let sender_name = username_for_identity(ctx, sender);
     insert_log(
-        ctx, target, "alliance_request",
+        ctx, target, LOG_TYPE_ALLIANCE_REQUEST,
         0, target_player.home_x, target_player.home_y,
         format!("{}|{}", sender_name, sender),
     );
@@ -1551,7 +1559,7 @@ pub fn accept_alliance(ctx: &ReducerContext, request_id: u64) -> Result<(), Stri
     let requester = ctx.db.player().identity().find(request.from_player);
     let (px, py) = requester.map_or((0, 0), |p| (p.home_x, p.home_y));
     insert_log(
-        ctx, request.from_player, "alliance_accepted",
+        ctx, request.from_player, LOG_TYPE_ALLIANCE_ACCEPTED,
         0, px, py,
         format!("{}|{}", acceptor_name, sender),
     );
@@ -1574,7 +1582,7 @@ pub fn reject_alliance(ctx: &ReducerContext, request_id: u64) -> Result<(), Stri
     let requester = ctx.db.player().identity().find(request.from_player);
     let (px, py) = requester.map_or((0, 0), |p| (p.home_x, p.home_y));
     insert_log(
-        ctx, request.from_player, "alliance_rejected",
+        ctx, request.from_player, LOG_TYPE_ALLIANCE_REJECTED,
         0, px, py,
         format!("{}|{}", rejector_name, sender),
     );

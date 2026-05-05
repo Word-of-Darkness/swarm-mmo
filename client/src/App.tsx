@@ -6,7 +6,7 @@ import RoundButton from "./RoundButton";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
 import PlayerPanel from "./PlayerPanel";
-import { FONT_FAMILY, CYAN } from "./constants";
+import { FONT_FAMILY, CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_ALLIANCE_REQUEST, LOG_TYPE_ALLIANCE_ACCEPTED, LOG_TYPE_ALLIANCE_REJECTED } from "./constants";
 
 type Screen = "landing" | "login" | "game";
 type ActivePopup = "help" | "leaderboard" | "logs" | "user" | "player" | null;
@@ -849,7 +849,7 @@ function LogsPanel({
     <SidePanel title="Logs" open={open} onClose={onClose}>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {logs.map((log) => {
-          const isAllianceLog = log.logType === "alliance_request" || log.logType === "alliance_accepted" || log.logType === "alliance_rejected";
+          const isAllianceLog = log.logType === LOG_TYPE_ALLIANCE_REQUEST || log.logType === LOG_TYPE_ALLIANCE_ACCEPTED || log.logType === LOG_TYPE_ALLIANCE_REJECTED;
           const handleClick = () => {
             if (isAllianceLog) {
               // detail format: "PlayerName|identityHex"
@@ -884,17 +884,17 @@ function LogsPanel({
 function LogIcon({ type, color }: { type: string; color: string }) {
   const props = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: color, strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   switch (type) {
-    case "attacked":
+    case LOG_TYPE_ATTACKED:
       return <svg {...props}><path d="M14.5 17.5L3 6V3h3l11.5 11.5" /><path d="M13 7l4-4 4 4-4 4" /><path d="M7 13l-4 4 4 4 4-4" /></svg>;
-    case "conquered":
+    case LOG_TYPE_CONQUERED:
       return <svg {...props}><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg>;
-    case "lost":
+    case LOG_TYPE_LOST:
       return <svg {...props}><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>;
-    case "alliance_request":
+    case LOG_TYPE_ALLIANCE_REQUEST:
       return <svg {...props}><path d="M17 21v-2a4 4 0 0 0-3-3.87" /><path d="M7 21v-2a4 4 0 0 1 3-3.87" /><circle cx="12" cy="7" r="4" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>;
-    case "alliance_accepted":
+    case LOG_TYPE_ALLIANCE_ACCEPTED:
       return <svg {...props}><polyline points="20 6 9 17 4 12" /></svg>;
-    case "alliance_rejected":
+    case LOG_TYPE_ALLIANCE_REJECTED:
       return <svg {...props}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>;
     default:
       return <svg {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>;
@@ -902,12 +902,12 @@ function LogIcon({ type, color }: { type: string; color: string }) {
 }
 
 const logColorMap: Record<string, string> = {
-  attacked: "#ff4444",
-  conquered: "#44ff88",
-  lost: "#ff4444",
-  alliance_request: CYAN,
-  alliance_accepted: "#44ff88",
-  alliance_rejected: "#ff4444",
+  [LOG_TYPE_ATTACKED]: "#ff4444",
+  [LOG_TYPE_CONQUERED]: "#44ff88",
+  [LOG_TYPE_LOST]: "#ff4444",
+  [LOG_TYPE_ALLIANCE_REQUEST]: CYAN,
+  [LOG_TYPE_ALLIANCE_ACCEPTED]: "#44ff88",
+  [LOG_TYPE_ALLIANCE_REJECTED]: "#ff4444",
 };
 
 function LogCard({ logType, detail, timestamp, onClick }: { logType: string; detail: string; timestamp: { toMillis(): bigint }; onClick: () => void }) {
@@ -935,7 +935,7 @@ function LogCard({ logType, detail, timestamp, onClick }: { logType: string; det
       <span style={{ flexShrink: 0, display: "flex", alignItems: "center" }}><LogIcon type={logType} color={color} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ color, fontSize: "0.78rem", fontWeight: 600, textTransform: "capitalize" }}>
-          {logType === "attacked" ? "Planet Attacked" : logType === "conquered" ? "Planet Conquered" : logType === "lost" ? "Planet Lost" : logType === "alliance_request" ? "Alliance Request" : logType === "alliance_accepted" ? "Alliance Accepted" : logType === "alliance_rejected" ? "Alliance Rejected" : logType}
+          {logType === LOG_TYPE_ATTACKED ? "Planet Attacked" : logType === LOG_TYPE_CONQUERED ? "Planet Conquered" : logType === LOG_TYPE_LOST ? "Planet Lost" : logType === LOG_TYPE_ALLIANCE_REQUEST ? "Alliance Request" : logType === LOG_TYPE_ALLIANCE_ACCEPTED ? "Alliance Accepted" : logType === LOG_TYPE_ALLIANCE_REJECTED ? "Alliance Rejected" : logType}
         </div>
         <div style={{ color: "#99a", fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {detail}
