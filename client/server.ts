@@ -97,6 +97,7 @@ function setupLogNotifications(conn: DbConnection) {
   if (!VAPID_PUBLIC_KEY) return;
 
   conn.db.game_log.onInsert((log) => {
+    if (!log.playerId) return;
     const playerHex = log.playerId.toHexString();
     fetchPushSubscriptions(playerHex).then((subs) => {
       if (subs.length === 0) return;
