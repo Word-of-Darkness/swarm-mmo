@@ -475,7 +475,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 const tx = target.positionX * GRID_UNIT;
                 const ty = target.positionY * GRID_UNIT;
                 ctx.save();
-                ctx.globalAlpha = 0.1;
+                ctx.globalAlpha = 0.25;
                 ctx.strokeStyle = myColor;
                 ctx.lineWidth = 1.5;
                 ctx.setLineDash([6, 4]);
@@ -495,14 +495,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const upgradeAuto = conn.db.upgrade_automation.planetId.find(planet.planetId);
           if (upgradeAuto) {
             ctx.save();
-            ctx.globalAlpha = 0.1;
+            ctx.globalAlpha = 0.25;
             ctx.strokeStyle = myColor;
-            ctx.lineWidth = 1.5;
+            ctx.lineWidth = 2;
             ctx.setLineDash([4, 3]);
             // Animate dash offset to rotate clockwise
             ctx.lineDashOffset = -(now * 0.002) % 7;
             ctx.beginPath();
-            ctx.arc(px, py, r + 6, 0, Math.PI * 2);
+            ctx.arc(px, py, r + 4, 0, Math.PI * 2);
             ctx.stroke();
             ctx.setLineDash([]);
             ctx.restore();
