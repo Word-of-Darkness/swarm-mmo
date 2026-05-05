@@ -21,12 +21,16 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
   const username = player?.username || "Guest";
   const displayName = username;
 
+  const [prevPlayerEmail, setPrevPlayerEmail] = useState(playerEmail);
   useEffect(() => {
-    if (playerEmail && step === "verify") {
-      setStep("idle");
-      setError("");
+    if (playerEmail !== prevPlayerEmail) {
+      setPrevPlayerEmail(playerEmail);
+      if (playerEmail && step === "verify") {
+        setStep("idle");
+        setError("");
+      }
     }
-  }, [playerEmail, step]);
+  }, [playerEmail, prevPlayerEmail, step]);
 
   const handleSaveName = () => {
     const trimmed = nameInput.trim();

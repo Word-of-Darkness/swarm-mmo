@@ -93,15 +93,28 @@ async function fetchPushSubscriptions(identityHex: string): Promise<PushSubscrip
 }
 
 // --- Game log push notifications (subscription-based) ---
+let logNotificationsReady = false;
+
 function setupLogNotifications(conn: DbConnection) {
-  if (!VAPID_PUBLIC_KEY) return;
+  if (!VAPID_PUBLIC_KEY) {
+    console.warn("Push notifications disabled: no VAPID_PUBLIC_KEY");
+    return;
+  }
 
   conn.db.game_log.onInsert((_ctx, log) => {
+    // Skip logs from initial subscription load
+    if (!logNotificationsReady) return;
+
     if (!log.playerId) return;
     const playerHex = log.playerId.toHexString();
+    console.log(`[Push] New game_log: type=${log.logType} player=${playerHex.slice(0, 8)}...`);
     fetchPushSubscriptions(playerHex).then((subs) => {
-      if (subs.length === 0) return;
+      if (subs.length === 0) {
+        console.log(`[Push] No push subscriptions for player ${playerHex.slice(0, 8)}...`);
+        return;
+      }
 
+      console.log(`[Push] Sending to ${subs.length} subscription(s)`);
       const logTitle = getLogTitle(log.logType);
       const payload = JSON.stringify({
         title: "SWARM",
@@ -110,7 +123,8 @@ function setupLogNotifications(conn: DbConnection) {
       });
 
       for (const sub of subs) {
-        webpush.sendNotification(sub, payload).catch((err: { statusCode?: number }) => {
+        webpush.sendNotification(sub, payload).catch((err: { statusCode?: number; message?: string }) => {
+          console.error(`[Push] sendNotification failed: ${err.message || err.statusCode}`);
           if (err.statusCode === 410 || err.statusCode === 404) {
             if (serviceConn) {
               serviceConn.reducers.unregisterPushSubscription({
@@ -121,7 +135,9 @@ function setupLogNotifications(conn: DbConnection) {
           }
         });
       }
-    }).catch(() => {});
+    }).catch((err: unknown) => {
+      console.error("[Push] fetchPushSubscriptions error:", err);
+    });
   });
 }
 
@@ -337,6 +353,7 @@ function connectServiceAccount(): void {
       conn.subscriptionBuilder()
         .onApplied(() => {
           console.log("Service subscriptions applied");
+          logNotificationsReady = true;
         })
         .subscribe([
           "SELECT * FROM game_state",
@@ -367,6 +384,7 @@ function connectServiceAccount(): void {
     })
     .onDisconnect(() => {
       serviceConn = null;
+      logNotificationsReady = false;
       console.warn("Service account disconnected, reconnecting...");
       setTimeout(connectServiceAccount, 5000);
     })
