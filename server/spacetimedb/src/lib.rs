@@ -347,6 +347,9 @@ fn compute_production(probe_count: u32, level: u32, has_owner: bool, elapsed_ms:
     }
     let consumed_ms = ticks as u64 * PROBE_PRODUCTION_INTERVAL_MS;
     let cap = capacity_for_level(level);
+    if cap == 0 {
+        return (probe_count, consumed_ms);
+    }
     let mut count = probe_count;
     if count > cap {
         // Adaptive decay: rate increases the further over capacity
@@ -901,7 +904,9 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         return;
     };
     let Some(target) = ctx.db.planet().planet_id().find(swarm.target_planet_id) else {
+        let owner_id = swarm.owner_id;
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+        check_elimination(ctx, owner_id);
         return;
     };
     let dist_gu = distance_grid_units(
@@ -910,7 +915,9 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     );
     let arriving_probes = compute_arriving_probes(swarm.probe_count, dist_gu);
     if arriving_probes == 0 {
+        let owner_id = swarm.owner_id;
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+        check_elimination(ctx, owner_id);
         return;
     }
     let (current_probes, new_tick) = apply_production(&target, ctx.timestamp);
