@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Swarm MMO - Firefly Map Redesign</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #08080f; overflow: hidden; }
+  canvas { display: block; }
+  #info {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    color: #c0c0d0;
+    font: 12px 'Helvetica Neue', sans-serif;
+    background: #0e0e1ecc;
+    border: 1px solid #2a2a4e;
+    border-radius: 8px;
+    padding: 12px 16px;
+    pointer-events: none;
+    z-index: 10;
+    max-width: 320px;
+  }
+  #info h2 { color: #00e5ff; font-size: 14px; margin-bottom: 6px; }
+  #info ul { padding-left: 14px; color: #888; font-size: 11px; line-height: 1.6; }
+  #info li b { color: #c0c0d0; }
+</style>
+</head>
+<body>
+<div id="info">
+  <h2>Firefly Map Redesign</h2>
+  <ul>
+    <li><b>Planets:</b> Dark cores with firefly probes orbiting</li>
+    <li><b>Swarms in transit:</b> Firefly clusters traveling along dim paths</li>
+    <li><b>Attack automation:</b> Dim firefly trail connecting source to target</li>
+    <li><b>Upgrade automation:</b> Spiraling firefly ring around planet</li>
+    <li><b>Production:</b> Fireflies spawning from planet core</li>
+    <li><b>Upgrade ready:</b> Fireflies pulse brighter</li>
+  </ul>
+</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+// Colors
+const BG = "#08080f";
+const GRID_COLOR = "#0e0e1e";
+const CYAN = "#00e5ff";
+const PINK = "#ff2d78";
+const ORANGE = "#ff8844";
+const GREEN = "#44ff88";
+const PURPLE = "#aa44ff";
+const NEUTRAL_COLOR = "#1a1a2e";
+const NEUTRAL_RING = "#2a2a4e";
+const FONT = "'Helvetica Neue', sans-serif";
+const GRID_UNIT = 120;
+
+function resize() {
+  canvas.width = window.innerWidth * devicePixelRatio;
+  canvas.height = window.innerHeight * devicePixelRatio;
+  canvas.style.width = window.innerWidth + "px";
+  canvas.style.height = window.innerHeight + "px";
+}
+resize();
+window.addEventListener("resize", resize);
+
+// Mock game state
+const planets = [
+  // My planets
+  { x: 3, y: 3, level: 8, probes: 65, owner: "me", color: CYAN },
+  { x: 5, y: 2, level: 4, probes: 30, owner: "me", color: CYAN },
+  { x: 4, y: 5, level: 12, probes: 120, owner: "me", color: CYAN },
+  { x: 2, y: 5, level: 3, probes: 28, owner: "me", color: CYAN },
+  // Enemy planets
+  { x: 7, y: 3, level: 6, probes: 45, owner: "enemy1", color: PINK },
+  { x: 8, y: 5, level: 10, probes: 90, owner: "enemy2", color: ORANGE },
+  { x: 6, y: 6, level: 5, probes: 35, owner: "enemy1", color: PINK },
+  // Neutral planets
+  { x: 5, y: 4, level: 2, probes: 12, owner: null, color: NEUTRAL_RING },
+  { x: 1, y: 2, level: 1, probes: 5, owner: null, color: NEUTRAL_RING },
+  { x: 8, y: 2, level: 3, probes: 18, owner: null, color: NEUTRAL_RING },
+  { x: 6, y: 1, level: 2, probes: 8, owner: null, color: NEUTRAL_RING },
+  { x: 3, y: 7, level: 2, probes: 10, owner: null, color: NEUTRAL_RING },
+];
+
+const swarms = [
+  { sx: 3, sy: 3, tx: 5, ty: 4, probes: 30, owner: "me", color: CYAN, progress: 0 },
+  { sx: 7, sy: 3, tx: 5, ty: 2, probes: 20, owner: "enemy1", color: PINK, progress: 0 },
+  { sx: 8, sy: 5, tx: 6, ty: 6, probes: 50, owner: "enemy2", color: ORANGE, progress: 0 },
+];
+
+const attackAutomations = [
+  { sx: 5, sy: 2, tx: 6, ty: 1 },   // my planet -> neutral
+  { sx: 4, sy: 5, tx: 5, ty: 4 },   // my planet -> neutral
+];
+
+const upgradeAutomations = [
+  { x: 3, y: 3 },  // planet at 3,3 has upgrade auto
+  { x: 4, y: 5 },  // planet at 4,5 has upgrade auto
+];
+
+// Planet ready to upgrade (probes >= cost)
+function canUpgrade(planet) {
+  if (planet.owner !== "me") return false;
+  const cost = (planet.level + 1) * 10;
+  return planet.probes >= cost;
+}
+
+function radiusForLevel(level) {
+  return 12 + (level - 1) * 0.36;
+}
+
+// Camera
+const camera = { x: 5 * GRID_UNIT, y: 4 * GRID_UNIT, zoom: 1.1 };
+
+// ── FIREFLY HELPERS ──
+
+// Deterministic pseudo-random
+function hash(seed) {
+  let x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function drawFirefly(ctx, x, y, radius, alpha, color) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  // Glow
+  if (alpha > 0.5) {
+    ctx.globalAlpha = alpha * 0.2;
+    ctx.beginPath();
+    ctx.arc(x, y, radius + 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// ── DRAWING FUNCTIONS ──
+
+function drawGrid(t) {
+  const w = canvas.width / devicePixelRatio;
+  const h = canvas.height / devicePixelRatio;
+  const startX = Math.floor((camera.x - w / 2 / camera.zoom) / GRID_UNIT) * GRID_UNIT;
+  const endX = Math.ceil((camera.x + w / 2 / camera.zoom) / GRID_UNIT) * GRID_UNIT;
+  const startY = Math.floor((camera.y - h / 2 / camera.zoom) / GRID_UNIT) * GRID_UNIT;
+  const endY = Math.ceil((camera.y + h / 2 / camera.zoom) / GRID_UNIT) * GRID_UNIT;
+
+  ctx.strokeStyle = GRID_COLOR;
+  ctx.lineWidth = 0.5;
+  ctx.globalAlpha = 0.4;
+  for (let x = startX; x <= endX; x += GRID_UNIT) {
+    ctx.beginPath(); ctx.moveTo(x, startY); ctx.lineTo(x, endY); ctx.stroke();
+  }
+  for (let y = startY; y <= endY; y += GRID_UNIT) {
+    ctx.beginPath(); ctx.moveTo(startX, y); ctx.lineTo(endX, y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawPlanet(planet, t) {
+  const px = planet.x * GRID_UNIT;
+  const py = planet.y * GRID_UNIT;
+  const r = radiusForLevel(planet.level);
+  const color = planet.color;
+  const count = planet.probes;
+  const isOwned = planet.owner !== null;
+  const isMine = planet.owner === "me";
+
+  // Planet dark core
+  ctx.beginPath();
+  ctx.arc(px, py, r, 0, Math.PI * 2);
+  const coreColor = isMine ? "#060d18" : isOwned ? "#120610" : "#0d0d1a";
+  ctx.fillStyle = coreColor;
+  ctx.fill();
+
+  // Subtle core ring
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 0.8;
+  ctx.globalAlpha = 0.3;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // ── FIREFLY PROBES around planet ──
+  const numFireflies = Math.min(50, 3 + Math.floor(count / 6));
+  const baseRange = r + 5;
+  const maxRange = r + 6 + Math.min(count, 200) / 200 * 20;
+
+  for (let i = 0; i < numFireflies; i++) {
+    const seed = i * 97.531 + planet.x * 13 + planet.y * 7;
+    const baseAngle = hash(seed) * Math.PI * 2;
+    const baseDist = baseRange + hash(seed + 1) * (maxRange - baseRange);
+
+    // Gentle wandering
+    const wanderX = Math.sin(t * 0.0018 + seed) * 3;
+    const wanderY = Math.cos(t * 0.0022 + seed * 1.3) * 3;
+    const orbitSpeed = 0.0006 + hash(seed + 2) * 0.0004;
+
+    const x = px + Math.cos(baseAngle + t * orbitSpeed) * baseDist + wanderX;
+    const y = py + Math.sin(baseAngle + t * orbitSpeed) * baseDist + wanderY;
+
+    // Blink
+    const blink = Math.max(0, Math.sin(t * (0.003 + hash(seed + 3) * 0.004) + seed * 2));
+    const dotR = 1 + blink * 1.2 + (count > 100 ? 0.5 : 0);
+    const alpha = 0.15 + blink * 0.7;
+
+    drawFirefly(ctx, x, y, dotR, alpha, color);
+  }
+
+  // ── PRODUCTION: spawning firefly animation ──
+  if (isOwned) {
+    // Show 1-3 spawning fireflies drifting outward
+    const spawnPhase = (t % 3000) / 3000;
+    const numSpawning = Math.min(3, Math.ceil(count / 40));
+    for (let i = 0; i < numSpawning; i++) {
+      const phase = (spawnPhase + i / numSpawning) % 1;
+      const angle = hash(planet.x * 100 + planet.y * 200 + i) * Math.PI * 2 + t * 0.0005;
+      const dist = r * 0.5 + phase * (maxRange - r * 0.5);
+      const alpha = phase < 0.2 ? phase / 0.2 : (1 - phase) * 0.8;
+      const x = px + Math.cos(angle) * dist;
+      const y = py + Math.sin(angle) * dist;
+      drawFirefly(ctx, x, y, 1.5, alpha * 0.6, color);
+    }
+  }
+
+  // ── UPGRADE READY: brighter pulsing fireflies ──
+  if (canUpgrade(planet)) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 0.004);
+    // Extra bright ring of fireflies
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2 + t * 0.002;
+      const dist = r + 4 + pulse * 3;
+      const x = px + Math.cos(angle) * dist;
+      const y = py + Math.sin(angle) * dist;
+      drawFirefly(ctx, x, y, 2, 0.4 + pulse * 0.5, color);
+    }
+  }
+
+  // ── PROBE COUNT ──
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = color;
+  ctx.font = `bold ${Math.max(11, r * 0.5)}px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(count), px, py);
+  ctx.globalAlpha = 1;
+}
+
+function drawSwarm(swarm, t) {
+  const sx = swarm.sx * GRID_UNIT;
+  const sy = swarm.sy * GRID_UNIT;
+  const tx = swarm.tx * GRID_UNIT;
+  const ty = swarm.ty * GRID_UNIT;
+  const color = swarm.color;
+  const progress = swarm.progress;
+  const count = swarm.probes;
+
+  const headX = sx + (tx - sx) * progress;
+  const headY = sy + (ty - sy) * progress;
+
+  // Dim path: scattered faint fireflies along the full line
+  const pathLen = Math.sqrt((tx-sx)**2 + (ty-sy)**2);
+  const numPathDots = Math.min(15, Math.floor(pathLen / 20));
+  for (let i = 0; i < numPathDots; i++) {
+    const p = i / numPathDots;
+    const seed = i * 31.7 + swarm.sx * 5 + swarm.sy * 3;
+    const offset = Math.sin(t * 0.002 + seed) * 3;
+    const angle = Math.atan2(ty - sy, tx - sx) + Math.PI / 2;
+    const x = sx + (tx-sx)*p + Math.cos(angle)*offset;
+    const y = sy + (ty-sy)*p + Math.sin(angle)*offset;
+    const blink = Math.max(0, Math.sin(t * 0.003 + seed * 2));
+    ctx.globalAlpha = blink * 0.1;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y, 0.8, 0, Math.PI*2); ctx.fill();
+  }
+
+  // ── FIREFLY CLUSTER at swarm head ──
+  const numFireflies = Math.min(25, 3 + Math.floor(count / 8));
+  const clusterRadius = 4 + Math.min(count, 100) / 100 * 12;
+
+  for (let i = 0; i < numFireflies; i++) {
+    const seed = i * 73.37 + swarm.sx * 11 + swarm.tx * 7;
+    const baseAngle = hash(seed) * Math.PI * 2;
+    const dist = hash(seed + 1) * clusterRadius;
+    const wanderX = Math.sin(t * 0.004 + seed) * 2.5;
+    const wanderY = Math.cos(t * 0.005 + seed * 1.4) * 2.5;
+
+    const x = headX + Math.cos(baseAngle + t * 0.003) * dist + wanderX;
+    const y = headY + Math.sin(baseAngle + t * 0.003) * dist + wanderY;
+
+    const blink = Math.max(0, Math.sin(t * (0.005 + hash(seed+2)*0.003) + seed));
+    const dotR = 1 + blink * 1.3;
+    const alpha = 0.2 + blink * 0.75;
+
+    drawFirefly(ctx, x, y, dotR, alpha, color);
+  }
+
+  // Central bright dot
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(headX, headY, 2, 0, Math.PI*2); ctx.fill();
+
+  // Remaining label
+  const totalDist = pathLen / GRID_UNIT;
+  const traveled = totalDist * progress;
+  const remaining = Math.max(1, count - Math.floor(traveled));
+  ctx.globalAlpha = 0.65;
+  ctx.fillStyle = color;
+  ctx.font = `10px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.fillText(String(remaining), headX, headY - 10);
+  ctx.globalAlpha = 1;
+}
+
+function drawAttackAutomation(auto, t) {
+  const sx = auto.sx * GRID_UNIT;
+  const sy = auto.sy * GRID_UNIT;
+  const tx = auto.tx * GRID_UNIT;
+  const ty = auto.ty * GRID_UNIT;
+
+  const pathLen = Math.sqrt((tx-sx)**2 + (ty-sy)**2);
+  const angle = Math.atan2(ty-sy, tx-sx);
+  const perpAngle = angle + Math.PI / 2;
+
+  // Scattered dim fireflies drifting along the automation path (source -> target direction)
+  const numFireflies = Math.min(12, Math.floor(pathLen / 25));
+  const speed = 0.0002;
+
+  for (let i = 0; i < numFireflies; i++) {
+    const seed = i * 53.17 + auto.sx * 9 + auto.ty * 5;
+    const p = ((t * speed + i / numFireflies) % 1);
+    const perpOffset = (hash(seed) - 0.5) * 8;
+    const wanderPerp = Math.sin(t * 0.002 + seed) * 2;
+
+    const x = sx + (tx-sx)*p + Math.cos(perpAngle) * (perpOffset + wanderPerp);
+    const y = sy + (ty-sy)*p + Math.sin(perpAngle) * (perpOffset + wanderPerp);
+
+    const blink = Math.max(0, Math.sin(t * 0.004 + seed * 3));
+    const alpha = blink * 0.35;
+    const dotR = 0.8 + blink * 0.8;
+
+    drawFirefly(ctx, x, y, dotR, alpha, CYAN);
+  }
+
+  // Small arrow indicator at midpoint
+  const mx = (sx + tx) / 2;
+  const my = (sy + ty) / 2;
+  const arrowPulse = 0.15 + 0.15 * Math.sin(t * 0.003);
+  ctx.globalAlpha = arrowPulse;
+  ctx.strokeStyle = CYAN;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(mx - Math.cos(angle) * 6, my - Math.sin(angle) * 6);
+  ctx.lineTo(mx + Math.cos(angle) * 6, my + Math.sin(angle) * 6);
+  ctx.stroke();
+  // Arrowhead
+  ctx.beginPath();
+  ctx.moveTo(mx + Math.cos(angle)*6, my + Math.sin(angle)*6);
+  ctx.lineTo(mx + Math.cos(angle)*6 - Math.cos(angle-0.5)*5, my + Math.sin(angle)*6 - Math.sin(angle-0.5)*5);
+  ctx.moveTo(mx + Math.cos(angle)*6, my + Math.sin(angle)*6);
+  ctx.lineTo(mx + Math.cos(angle)*6 - Math.cos(angle+0.5)*5, my + Math.sin(angle)*6 - Math.sin(angle+0.5)*5);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function drawUpgradeAutomation(auto, t) {
+  const planet = planets.find(p => p.x === auto.x && p.y === auto.y);
+  if (!planet) return;
+
+  const px = planet.x * GRID_UNIT;
+  const py = planet.y * GRID_UNIT;
+  const r = radiusForLevel(planet.level);
+
+  // Spiraling fireflies orbiting the planet in a tight ring (distinct from probe fireflies)
+  const numSpiral = 6;
+  const spiralR = r + 3;
+  const spiralSpeed = 0.003;
+
+  for (let i = 0; i < numSpiral; i++) {
+    const angle = (i / numSpiral) * Math.PI * 2 + t * spiralSpeed;
+    const wobbleR = spiralR + Math.sin(t * 0.005 + i * 2) * 1.5;
+    const x = px + Math.cos(angle) * wobbleR;
+    const y = py + Math.sin(angle) * wobbleR;
+
+    // Upward sparkle effect (indicating upgrade/growth)
+    const sparkleY = y - Math.abs(Math.sin(t * 0.004 + i)) * 4;
+
+    const blink = 0.3 + 0.7 * Math.max(0, Math.sin(t * 0.006 + i * 1.5));
+    drawFirefly(ctx, x, sparkleY, 1.2, blink * 0.5, CYAN);
+  }
+
+  // Subtle upward drifting particles (upgrade symbolism)
+  for (let i = 0; i < 3; i++) {
+    const seed = i * 41 + auto.x * 7 + auto.y * 3;
+    const phase = ((t * 0.001 + hash(seed)) % 1);
+    const angle = hash(seed + 1) * Math.PI * 2;
+    const dist = r * 0.6;
+    const x = px + Math.cos(angle) * dist + Math.sin(t * 0.002 + seed) * 2;
+    const y = py - phase * (r + 10);
+    const alpha = (1 - phase) * 0.4;
+    if (phase > 0.1) {
+      drawFirefly(ctx, x, y, 1, alpha, CYAN);
+    }
+  }
+}
+
+// ── MAIN RENDER ──
+function render(t) {
+  const w = canvas.width / devicePixelRatio;
+  const h = canvas.height / devicePixelRatio;
+
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, w, h);
+
+  // Camera transform
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(camera.zoom, camera.zoom);
+  ctx.translate(-camera.x, -camera.y);
+
+  // Grid
+  drawGrid(t);
+
+  // Attack automations (below planets)
+  for (const auto of attackAutomations) {
+    drawAttackAutomation(auto, t);
+  }
+
+  // Planets
+  for (const planet of planets) {
+    drawPlanet(planet, t);
+  }
+
+  // Upgrade automations (on top of planets)
+  for (const auto of upgradeAutomations) {
+    drawUpgradeAutomation(auto, t);
+  }
+
+  // Swarms (on top of everything)
+  for (const swarm of swarms) {
+    drawSwarm(swarm, t);
+  }
+
+  ctx.restore();
+
+  // Animate swarm progress
+  for (const swarm of swarms) {
+    const speed = 0.00015 + (swarm.probes > 30 ? 0.00005 : 0);
+    swarm.progress += speed;
+    if (swarm.progress > 1) swarm.progress = 0;
+  }
+
+  requestAnimationFrame(render);
+}
+
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
