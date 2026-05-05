@@ -63,6 +63,16 @@ pub struct PlayerEmail {
     pub email: String,
 }
 
+#[table(accessor = pending_verification, private)]
+pub struct PendingVerification {
+    #[primary_key]
+    pub identity: Identity,
+    pub email: String,
+    pub code: String,
+    pub attempts: u32,
+    pub expires_at: Timestamp,
+}
+
 #[table(accessor = push_subscription, private)]
 pub struct PushSubscription {
     #[primary_key]

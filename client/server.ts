@@ -29,6 +29,20 @@ const SERVICE_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
+// --- Startup environment validation ---
+const REQUIRED_SECRETS = ["UNSUBSCRIBE_SECRET", "SPACETIMEDB_TOKEN"] as const;
+const missing = REQUIRED_SECRETS.filter((key) => !process.env[key]);
+if (STRIPE_SECRET_KEY && !STRIPE_WEBHOOK_SECRET) {
+  missing.push("STRIPE_WEBHOOK_SECRET" as never);
+}
+if (STRIPE_SECRET_KEY && !STRIPE_PRICE_ID) {
+  missing.push("STRIPE_PRICE_ID" as never);
+}
+if (missing.length > 0) {
+  console.error(`FATAL: Missing required environment variables: ${missing.join(", ")}`);
+  process.exit(1);
+}
+
 // --- Web Push configuration ---
 const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || "";
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || "";
@@ -140,24 +154,92 @@ function getSafeOrigin(req: express.Request): string {
   return `http://localhost:${PORT}`;
 }
 
-// --- In-memory verification code store ---
+// --- Verification code store (persisted in SpacetimeDB) ---
+const CODE_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_ATTEMPTS = 5;
+
 interface PendingCode {
   email: string;
   code: string;
   attempts: number;
   expiresAt: number;
 }
-const pendingCodes = new Map<string, PendingCode>(); // keyed by identity hex
-const CODE_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
-const MAX_ATTEMPTS = 5;
 
-// Clean up expired codes periodically
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, val] of pendingCodes) {
-    if (now > val.expiresAt) pendingCodes.delete(key);
+/** Store a verification code in SpacetimeDB via SQL. */
+async function storePendingCode(identityHex: string, email: string, code: string): Promise<void> {
+  if (!/^[0-9a-f]+$/i.test(identityHex)) throw new Error("Invalid identity hex");
+  const expiresAtMs = Date.now() + CODE_EXPIRY_MS;
+  // SpacetimeDB Timestamp is microseconds since epoch
+  const expiresAtUs = BigInt(expiresAtMs) * 1000n;
+  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
+
+  // Delete any existing code for this identity first
+  await fetch(url, {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
+    body: `DELETE FROM pending_verification WHERE identity = x'${identityHex}'`,
+  });
+
+  // Insert new code
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
+    body: `INSERT INTO pending_verification (identity, email, code, attempts, expires_at) VALUES (x'${identityHex}', '${email.replace(/'/g, "''")}', '${code}', 0, ${expiresAtUs})`,
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to store verification code: ${res.status}`);
   }
-}, 60_000);
+}
+
+/** Fetch a pending verification code from SpacetimeDB. */
+async function fetchPendingCode(identityHex: string): Promise<PendingCode | null> {
+  if (!/^[0-9a-f]+$/i.test(identityHex)) return null;
+  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
+    body: `SELECT * FROM pending_verification WHERE identity = x'${identityHex}'`,
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!Array.isArray(data) || data.length === 0 || !Array.isArray(data[0].rows) || data[0].rows.length === 0) {
+    return null;
+  }
+  const elements: Array<{ name: string }> = data[0].schema?.elements ?? [];
+  const colIdx: Record<string, number> = {};
+  for (let i = 0; i < elements.length; i++) colIdx[elements[i].name] = i;
+  const row = data[0].rows[0];
+  // expires_at is in microseconds
+  const expiresAtUs = BigInt(row[colIdx["expires_at"]]);
+  return {
+    email: String(row[colIdx["email"]]),
+    code: String(row[colIdx["code"]]),
+    attempts: Number(row[colIdx["attempts"]]),
+    expiresAt: Number(expiresAtUs / 1000n),
+  };
+}
+
+/** Increment the attempts counter for a pending code. */
+async function incrementPendingAttempts(identityHex: string): Promise<void> {
+  if (!/^[0-9a-f]+$/i.test(identityHex)) return;
+  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
+  await fetch(url, {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
+    body: `UPDATE pending_verification SET attempts = attempts + 1 WHERE identity = x'${identityHex}'`,
+  });
+}
+
+/** Delete a pending verification code from SpacetimeDB. */
+async function deletePendingCode(identityHex: string): Promise<void> {
+  if (!/^[0-9a-f]+$/i.test(identityHex)) return;
+  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
+  await fetch(url, {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
+    body: `DELETE FROM pending_verification WHERE identity = x'${identityHex}'`,
+  });
+}
 
 /** Escape HTML special characters to prevent injection in email templates. */
 function escapeHtml(str: string): string {
@@ -493,13 +575,8 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
       </div>`,
     });
 
-    // Store code in memory keyed by identity
-    pendingCodes.set(identity, {
-      email,
-      code,
-      attempts: 0,
-      expiresAt: Date.now() + CODE_EXPIRY_MS,
-    });
+    // Store code in SpacetimeDB keyed by identity
+    await storePendingCode(identity, email, code);
 
     res.json({ success: true });
   } catch (err: unknown) {
@@ -526,7 +603,7 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
 
   try {
     const identity = await getIdentityFromToken(token);
-    const pending = pendingCodes.get(identity);
+    const pending = await fetchPendingCode(identity);
 
     if (!pending) {
       res.status(400).json({ error: "No pending verification. Request a new code." });
@@ -534,19 +611,19 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
     }
 
     if (Date.now() > pending.expiresAt) {
-      pendingCodes.delete(identity);
+      await deletePendingCode(identity);
       res.status(400).json({ error: "Code expired. Request a new code." });
       return;
     }
 
     if (pending.attempts >= MAX_ATTEMPTS) {
-      pendingCodes.delete(identity);
+      await deletePendingCode(identity);
       res.status(400).json({ error: "Too many attempts. Request a new code." });
       return;
     }
 
     if (pending.code !== code) {
-      pending.attempts++;
+      await incrementPendingAttempts(identity);
       res.status(400).json({ error: "Invalid code" });
       return;
     }
@@ -557,7 +634,7 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
       return;
     }
 
-    pendingCodes.delete(identity);
+    await deletePendingCode(identity);
     await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email });
 
     res.json({ success: true });
@@ -658,7 +735,7 @@ app.post("/api/create-portal-session", apiLimiter, async (req, res) => {
 });
 
 // --- Email Unsubscribe ---
-const UNSUBSCRIBE_SECRET = process.env.UNSUBSCRIBE_SECRET || "swarm-unsubscribe-default-secret";
+const UNSUBSCRIBE_SECRET = process.env.UNSUBSCRIBE_SECRET!;
 
 function createUnsubscribeToken(identityHex: string): string {
   const hmac = crypto.createHmac("sha256", UNSUBSCRIBE_SECRET);
