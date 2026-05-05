@@ -112,7 +112,9 @@ function connectServiceAccount(): void {
     .withToken(SERVICE_TOKEN)
     .onConnect((conn) => {
       serviceConn = conn;
-      conn.reducers.registerService({});
+      conn.reducers.registerService({}).catch((err: unknown) => {
+        console.error("registerService reducer failed (module may be outdated):", err);
+      });
       console.log("Service account connected to SpacetimeDB");
     })
     .onConnectError((_conn, err) => {

@@ -104,6 +104,8 @@ export function connect() {
           if (onTokenInvalidCb) {
             onTokenInvalidCb();
           }
+          // Reconnect with cleared token so user gets a fresh identity
+          scheduleReconnect();
         } else {
           scheduleReconnect();
         }

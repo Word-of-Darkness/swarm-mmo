@@ -42,8 +42,11 @@ pub struct Player {
     pub verified: bool,
     pub premium: bool,
     pub planet_count: u32,
+    #[default(Timestamp::UNIX_EPOCH)]
     pub last_active: Timestamp,
+    #[default(false)]
     pub has_interacted: bool,
+    #[default(0u64)]
     pub last_seen_log_id: u64,
 }
 
