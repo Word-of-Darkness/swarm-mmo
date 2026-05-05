@@ -24,7 +24,7 @@ const CHUNK_SIZE = 64; // grid units per chunk — larger chunks = fewer subscri
 let conn: DbConnection | null = null;
 let onConnectedCb: ((c: DbConnection) => void) | null = null;
 let onTokenInvalidCb: (() => void) | null = null;
-let currentChunkKeys = new Set<string>();
+let currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false };
 let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
@@ -73,7 +73,7 @@ export function connect() {
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
       // Reset chunk state so viewport re-subscribes after reconnect
-      currentChunkKeys = new Set<string>();
+      currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false };
       activeSubscriptionHandle = null;
       // Initial subscription: leaderboard + automations (always global)
       const identityHex = assertHex(identity.toHexString());
@@ -166,39 +166,16 @@ export function updateChunkSubscriptions(
   const minCY = Math.floor(top / CHUNK_SIZE) - 1;
   const maxCY = Math.floor(bottom / CHUNK_SIZE) + 1;
 
-  const neededChunks = new Set<string>();
-  for (let cx = minCX; cx <= maxCX; cx++) {
-    for (let cy = minCY; cy <= maxCY; cy++) {
-      neededChunks.add(`${cx},${cy}`);
-    }
-  }
+  // Skip if bounding box hasn't changed
+  if (currentBounds.valid &&
+      minCX === currentBounds.minCX && maxCX === currentBounds.maxCX &&
+      minCY === currentBounds.minCY && maxCY === currentBounds.maxCY) return;
 
-  // Find new chunks to subscribe
-  const toAdd: string[] = [];
-  for (const key of neededChunks) {
-    if (!currentChunkKeys.has(key)) {
-      toAdd.push(key);
-    }
-  }
-
-  if (toAdd.length === 0 && neededChunks.size === currentChunkKeys.size) return;
-
-  // Build a single bounding-box query covering the entire viewport (uses btree index on position_x)
-  const allChunks = [...neededChunks];
-  let gMinX = Infinity, gMaxX = -Infinity, gMinY = Infinity, gMaxY = -Infinity;
-  for (const key of allChunks) {
-    const [cx, cy] = key.split(",").map(Number);
-    const x0 = cx * CHUNK_SIZE;
-    const y0 = cy * CHUNK_SIZE;
-    gMinX = Math.min(gMinX, x0);
-    gMaxX = Math.max(gMaxX, x0 + CHUNK_SIZE);
-    gMinY = Math.min(gMinY, y0);
-    gMaxY = Math.max(gMaxY, y0 + CHUNK_SIZE);
-  }
-  const sMinX = assertInt(gMinX);
-  const sMaxX = assertInt(gMaxX);
-  const sMinY = assertInt(gMinY);
-  const sMaxY = assertInt(gMaxY);
+  // Compute bounding box directly from chunk indices
+  const sMinX = assertInt(minCX * CHUNK_SIZE);
+  const sMaxX = assertInt((maxCX + 1) * CHUNK_SIZE);
+  const sMinY = assertInt(minCY * CHUNK_SIZE);
+  const sMaxY = assertInt((maxCY + 1) * CHUNK_SIZE);
   const queries = [
     // Planets in viewport
     `SELECT * FROM planet WHERE position_x >= ${sMinX} AND position_x < ${sMaxX} AND position_y >= ${sMinY} AND position_y < ${sMaxY}`,
@@ -229,5 +206,5 @@ export function updateChunkSubscriptions(
     })
     .subscribe(queries) as any;
 
-  currentChunkKeys = neededChunks;
+  currentBounds = { minCX, maxCX, minCY, maxCY, valid: true };
 }

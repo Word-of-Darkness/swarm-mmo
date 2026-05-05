@@ -706,9 +706,16 @@ function LeaderboardPanel({
 }) {
   const [page, setPage] = useState(0);
   const [, forceUpdate] = useState(0);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const onChange = () => forceUpdate((n) => n + 1);
+    const onChange = () => {
+      if (debounceRef.current) return;
+      debounceRef.current = setTimeout(() => {
+        debounceRef.current = null;
+        forceUpdate((n) => n + 1);
+      }, 200);
+    };
     conn.db.player.onInsert(onChange);
     conn.db.player.onUpdate(onChange);
     conn.db.player.onDelete(onChange);
@@ -716,6 +723,7 @@ function LeaderboardPanel({
       conn.db.player.removeOnInsert(onChange);
       conn.db.player.removeOnUpdate(onChange);
       conn.db.player.removeOnDelete(onChange);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
     };
   }, [conn]);
 
@@ -899,14 +907,22 @@ function LogsPanel({
   onViewPlayer: (identity: string) => void;
 }) {
   const [, forceUpdate] = useState(0);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const onChange = () => forceUpdate((n) => n + 1);
+    const onChange = () => {
+      if (debounceRef.current) return;
+      debounceRef.current = setTimeout(() => {
+        debounceRef.current = null;
+        forceUpdate((n) => n + 1);
+      }, 200);
+    };
     conn.db.game_log.onInsert(onChange);
     conn.db.game_log.onDelete(onChange);
     return () => {
       conn.db.game_log.removeOnInsert(onChange);
       conn.db.game_log.removeOnDelete(onChange);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
     };
   }, [conn]);
 

@@ -54,6 +54,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const animFrameRef = useRef<number>(0);
   const playerColorsRef = useRef<Map<string, { color: string; username: string }>>(new Map());
   const myPlayerRef = useRef<{ premium: boolean } | null>(null);
+  // Spatial grid index for fast planet lookup by world position
+  const planetGridRef = useRef<Map<string, { id: bigint; x: number; y: number; level: number }>>(new Map());
+  // Cached set of active swarm paths (source→target) for render loop
+  const activeSwarmPathsRef = useRef<Set<string>>(new Set());
 
   const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
   const [sliderState, setSliderState] = useState<{
@@ -101,17 +105,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     []
   );
 
-  // Find planet under cursor
+  // Find planet under cursor using spatial grid index
   const findPlanetAt = useCallback(
     (wx: number, wy: number) => {
+      // Convert world coords to grid coords and check nearby cells
+      const gx = wx / GRID_UNIT;
+      const gy = wy / GRID_UNIT;
+      const searchRadius = 2; // check nearby grid cells
       let closest: { id: bigint; dist: number } | null = null;
-      for (const planet of conn.db.planet.iter()) {
-        const dx = planet.positionX * GRID_UNIT - wx;
-        const dy = planet.positionY * GRID_UNIT - wy;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const r = radiusForLevel(planet.level);
-        if (dist <= r * 2.0 && (!closest || dist < closest.dist)) {
-          closest = { id: planet.planetId, dist };
+      const grid = planetGridRef.current;
+      for (let dx = -searchRadius; dx <= searchRadius; dx++) {
+        for (let dy = -searchRadius; dy <= searchRadius; dy++) {
+          const key = `${Math.round(gx) + dx},${Math.round(gy) + dy}`;
+          const entry = grid.get(key);
+          if (!entry) continue;
+          const px = entry.x * GRID_UNIT;
+          const py = entry.y * GRID_UNIT;
+          const ddx = px - wx;
+          const ddy = py - wy;
+          const dist = Math.sqrt(ddx * ddx + ddy * ddy);
+          const r = radiusForLevel(entry.level);
+          if (dist <= r * 2.0 && (!closest || dist < closest.dist)) {
+            closest = { id: entry.id, dist };
+          }
         }
       }
       return closest?.id ?? null;
@@ -157,6 +173,46 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.player.removeOnDelete(rebuild);
     };
   }, [conn, myIdentity]);
+
+  // Maintain spatial grid index for planets (rebuilt on planet table changes)
+  useEffect(() => {
+    const rebuildGrid = () => {
+      const grid = new Map<string, { id: bigint; x: number; y: number; level: number }>();
+      for (const p of conn.db.planet.iter()) {
+        // Key by grid cell (each planet occupies exactly one cell)
+        const key = `${p.positionX},${p.positionY}`;
+        grid.set(key, { id: p.planetId, x: p.positionX, y: p.positionY, level: p.level });
+      }
+      planetGridRef.current = grid;
+    };
+    rebuildGrid();
+    conn.db.planet.onInsert(rebuildGrid);
+    conn.db.planet.onUpdate(rebuildGrid);
+    conn.db.planet.onDelete(rebuildGrid);
+    return () => {
+      conn.db.planet.removeOnInsert(rebuildGrid);
+      conn.db.planet.removeOnUpdate(rebuildGrid);
+      conn.db.planet.removeOnDelete(rebuildGrid);
+    };
+  }, [conn]);
+
+  // Maintain cached set of active swarm paths for fast lookup in render loop
+  useEffect(() => {
+    const rebuildSwarmPaths = () => {
+      const paths = new Set<string>();
+      for (const s of conn.db.swarm.iter()) {
+        paths.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
+      }
+      activeSwarmPathsRef.current = paths;
+    };
+    rebuildSwarmPaths();
+    conn.db.swarm.onInsert(rebuildSwarmPaths);
+    conn.db.swarm.onDelete(rebuildSwarmPaths);
+    return () => {
+      conn.db.swarm.removeOnInsert(rebuildSwarmPaths);
+      conn.db.swarm.removeOnDelete(rebuildSwarmPaths);
+    };
+  }, [conn]);
 
   // Expose focusPlayer to parent via ref
   useImperativeHandle(ref, () => ({
@@ -412,10 +468,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (attackAuto) {
             const target = conn.db.planet.planetId.find(attackAuto.targetPlanetId);
             if (target) {
-              const hasActiveSwarm = Array.from(conn.db.swarm.iter()).some(
-                s => s.sourceX === planet.positionX && s.sourceY === planet.positionY
-                  && s.targetX === target.positionX && s.targetY === target.positionY
-              );
+              const swarmKey = `${planet.positionX},${planet.positionY}->${target.positionX},${target.positionY}`;
+              const hasActiveSwarm = activeSwarmPathsRef.current.has(swarmKey);
               if (!hasActiveSwarm) {
                 const tx = target.positionX * GRID_UNIT;
                 const ty = target.positionY * GRID_UNIT;
