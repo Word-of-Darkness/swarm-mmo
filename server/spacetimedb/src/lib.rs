@@ -1287,6 +1287,86 @@ pub fn set_player_premium(
     Ok(())
 }
 
+/// Service-only reducer: store a pending verification code.
+#[reducer]
+pub fn store_pending_code(
+    ctx: &ReducerContext,
+    identity_hex: String,
+    email: String,
+    code: String,
+    expires_at_us: u64,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+    let service = ctx.db.service_config().key().find(&key)
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+
+    let target = Identity::from_hex(&identity_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+
+    // Delete any existing code for this identity
+    ctx.db.pending_verification().identity().delete(target);
+
+    // Insert new code
+    ctx.db.pending_verification().insert(PendingVerification {
+        identity: target,
+        email,
+        code,
+        attempts: 0,
+        expires_at: Timestamp::from_micros_since_unix_epoch(expires_at_us as i64),
+    });
+    Ok(())
+}
+
+/// Service-only reducer: increment attempts for a pending verification code.
+#[reducer]
+pub fn increment_pending_attempts(
+    ctx: &ReducerContext,
+    identity_hex: String,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+    let service = ctx.db.service_config().key().find(&key)
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+
+    let target = Identity::from_hex(&identity_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+
+    if let Some(pending) = ctx.db.pending_verification().identity().find(target) {
+        ctx.db.pending_verification().identity().update(PendingVerification {
+            attempts: pending.attempts + 1,
+            ..pending
+        });
+    }
+    Ok(())
+}
+
+/// Service-only reducer: delete a pending verification code.
+#[reducer]
+pub fn delete_pending_code(
+    ctx: &ReducerContext,
+    identity_hex: String,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+    let service = ctx.db.service_config().key().find(&key)
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+
+    let target = Identity::from_hex(&identity_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+    ctx.db.pending_verification().identity().delete(target);
+    Ok(())
+}
+
 /// Service-only reducer: verify a player's email (or recover an existing account).
 /// Called by the Express server after validating the 6-digit code.
 #[reducer]

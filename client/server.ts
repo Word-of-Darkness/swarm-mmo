@@ -182,30 +182,14 @@ interface PendingCode {
   expiresAt: number;
 }
 
-/** Store a verification code in SpacetimeDB via SQL. */
+/** Store a verification code in SpacetimeDB via reducer. */
 async function storePendingCode(identityHex: string, email: string, code: string): Promise<void> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) throw new Error("Invalid identity hex");
+  if (!serviceConn) throw new Error("Service connection not ready");
   const expiresAtMs = Date.now() + CODE_EXPIRY_MS;
   // SpacetimeDB Timestamp is microseconds since epoch
-  const expiresAtUs = BigInt(expiresAtMs) * 1000n;
-  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
-
-  // Delete any existing code for this identity first
-  await fetch(url, {
-    method: "POST",
-    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
-    body: `DELETE FROM pending_verification WHERE identity = x'${identityHex}'`,
-  });
-
-  // Insert new code
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
-    body: `INSERT INTO pending_verification (identity, email, code, attempts, expires_at) VALUES (x'${identityHex}', '${email.replace(/'/g, "''")}', '${code}', 0, ${expiresAtUs})`,
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to store verification code: ${res.status}`);
-  }
+  const expiresAtUs = BigInt(expiresAtMs) * BigInt(1000);
+  await serviceConn.reducers.storePendingCode({ identityHex, email, code, expiresAtUs });
 }
 
 /** Fetch a pending verification code from SpacetimeDB. */
@@ -239,23 +223,15 @@ async function fetchPendingCode(identityHex: string): Promise<PendingCode | null
 /** Increment the attempts counter for a pending code. */
 async function incrementPendingAttempts(identityHex: string): Promise<void> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) return;
-  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
-  await fetch(url, {
-    method: "POST",
-    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
-    body: `UPDATE pending_verification SET attempts = attempts + 1 WHERE identity = x'${identityHex}'`,
-  });
+  if (!serviceConn) return;
+  await serviceConn.reducers.incrementPendingAttempts({ identityHex });
 }
 
 /** Delete a pending verification code from SpacetimeDB. */
 async function deletePendingCode(identityHex: string): Promise<void> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) return;
-  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
-  await fetch(url, {
-    method: "POST",
-    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
-    body: `DELETE FROM pending_verification WHERE identity = x'${identityHex}'`,
-  });
+  if (!serviceConn) return;
+  await serviceConn.reducers.deletePendingCode({ identityHex });
 }
 
 /** Escape HTML special characters to prevent injection in email templates. */
