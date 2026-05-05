@@ -46,6 +46,7 @@ import RegisterServiceReducer from "./register_service_reducer";
 import RejectAllianceReducer from "./reject_alliance_reducer";
 import RequestAllianceReducer from "./request_alliance_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
+import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
 import SetPlayerPremiumReducer from "./set_player_premium_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
@@ -59,6 +60,7 @@ import AllianceRow from "./alliance_table";
 import AllianceRequestRow from "./alliance_request_table";
 import AttackAutomationRow from "./attack_automation_table";
 import GameLogRow from "./game_log_table";
+import GameStateRow from "./game_state_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import SwarmRow from "./swarm_table";
@@ -130,6 +132,17 @@ const tablesSchema = __schema({
       { name: 'game_log_log_id_key', constraint: 'unique', columns: ['logId'] },
     ],
   }, GameLogRow),
+  game_state: __table({
+    name: 'game_state',
+    indexes: [
+      { accessor: 'id', name: 'game_state_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'game_state_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, GameStateRow),
   planet: __table({
     name: 'planet',
     indexes: [
@@ -214,6 +227,7 @@ const reducersSchema = __reducers(
   __reducerSchema("reject_alliance", RejectAllianceReducer),
   __reducerSchema("request_alliance", RequestAllianceReducer),
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
+  __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),
   __reducerSchema("set_player_premium", SetPlayerPremiumReducer),
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),

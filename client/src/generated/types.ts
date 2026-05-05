@@ -45,6 +45,14 @@ export const GameLog = __t.object("GameLog", {
 });
 export type GameLog = __Infer<typeof GameLog>;
 
+export const GameState = __t.object("GameState", {
+  id: __t.u32(),
+  winnerIdentity: __t.option(__t.identity()),
+  winnerName: __t.string(),
+  worldNumber: __t.u32(),
+});
+export type GameState = __Infer<typeof GameState>;
+
 export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
@@ -83,6 +91,8 @@ export const Player = __t.object("Player", {
   lastActive: __t.timestamp(),
   hasInteracted: __t.bool(),
   lastSeenLogId: __t.u64(),
+  winCount: __t.u32(),
+  emailUnsubscribed: __t.bool(),
 });
 export type Player = __Infer<typeof Player>;
 
@@ -124,4 +134,10 @@ export const UpgradeAutomation = __t.object("UpgradeAutomation", {
   ownerId: __t.identity(),
 });
 export type UpgradeAutomation = __Infer<typeof UpgradeAutomation>;
+
+export const WorldResetSchedule = __t.object("WorldResetSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type WorldResetSchedule = __Infer<typeof WorldResetSchedule>;
 

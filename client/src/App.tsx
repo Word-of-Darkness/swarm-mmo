@@ -482,6 +482,20 @@ function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; my
 
       {step === "idle" && error && <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>{error}</div>}
 
+      {playerEmail && (
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: "#99a", cursor: "pointer", marginTop: 8 }}>
+          <input
+            type="checkbox"
+            checked={!player?.emailUnsubscribed}
+            onChange={(e) => {
+              conn.reducers.setEmailUnsubscribed({ identityHex: myIdentity, unsubscribed: !e.target.checked });
+            }}
+            style={{ accentColor: CYAN }}
+          />
+          Receive world reset emails
+        </label>
+      )}
+
       <button
         onClick={() => {
           localStorage.removeItem("spacetimedb_token");
@@ -660,8 +674,11 @@ function LeaderboardPanel({
       identity: p.identity.toHexString(),
       username: p.username || "Guest",
       planets: p.planetCount,
+      winCount: p.winCount,
     }))
     .sort((a, b) => b.planets - a.planets);
+
+  const totalOwned = players.reduce((sum, p) => sum + p.planets, 0);
 
   const totalPages = Math.max(1, Math.ceil(players.length / PAGE_SIZE));
   const clamped = Math.min(page, totalPages - 1);
@@ -704,8 +721,16 @@ function LeaderboardPanel({
                   {p.username}
                 </span>
               </div>
-              <span style={{ color: "#99a", flexShrink: 0, marginLeft: 8 }}>
+              <span style={{ color: "#99a", flexShrink: 0, marginLeft: 8, display: "flex", gap: 6, alignItems: "center" }}>
                 {p.planets.toLocaleString()}
+                <span style={{ color: totalOwned > 0 && p.planets / totalOwned > 0.5 ? "#ff4444" : "#556", fontSize: "0.7rem" }}>
+                  ({totalOwned > 0 ? Math.round((p.planets / totalOwned) * 100) : 0}%)
+                </span>
+                {p.winCount > 0 && (
+                  <span style={{ color: "#ffd700", fontSize: "0.7rem" }} title={`${p.winCount} win${p.winCount > 1 ? "s" : ""}`}>
+                    W{p.winCount}
+                  </span>
+                )}
               </span>
             </div>
           );

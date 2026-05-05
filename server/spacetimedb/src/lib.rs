@@ -18,6 +18,8 @@ const NOISE_THRESHOLD: f64 = 0.2;    // higher = sparser, minimum noise value to
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
+const WIN_PLANET_THRESHOLD: u32 = 100;
+const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
 
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = "attacked";
@@ -48,6 +50,10 @@ pub struct Player {
     pub has_interacted: bool,
     #[default(0u64)]
     pub last_seen_log_id: u64,
+    #[default(0u32)]
+    pub win_count: u32,
+    #[default(false)]
+    pub email_unsubscribed: bool,
 }
 
 #[table(accessor = player_email, private)]
@@ -138,6 +144,23 @@ pub struct PlanetAutomationSchedule {
 
 #[table(accessor = guest_decay_schedule, scheduled(process_guest_decay))]
 pub struct GuestDecaySchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+}
+
+#[table(accessor = game_state, public)]
+pub struct GameState {
+    #[primary_key]
+    pub id: u32,
+    pub winner_identity: Option<Identity>,
+    pub winner_name: String,
+    pub world_number: u32,
+}
+
+#[table(accessor = world_reset_schedule, scheduled(process_world_reset))]
+pub struct WorldResetSchedule {
     #[primary_key]
     #[auto_inc]
     pub scheduled_id: u64,
@@ -669,6 +692,8 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         last_active: ctx.timestamp,
         has_interacted: false,
         last_seen_log_id: 0,
+        win_count: 0,
+        email_unsubscribed: false,
     });
     spawn_region(ctx, &home_pos, Some(sender));
     recount_planets(ctx, sender);
@@ -718,11 +743,11 @@ pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
 
     for guest_id in inactive_guests {
         release_player_assets(ctx, guest_id, false);
+        recount_planets(ctx, guest_id);
         // Mark as eliminated
         if let Some(player) = ctx.db.player().identity().find(guest_id) {
             ctx.db.player().identity().update(Player {
                 eliminated: true,
-                planet_count: 0,
                 ..player
             });
         }
@@ -925,6 +950,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         }
         if let Some(new_id) = new_owner {
             recount_planets(ctx, new_id);
+            check_win_condition(ctx, new_id);
         }
     }
 
@@ -951,6 +977,155 @@ fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
             ..player
         });
     }
+}
+
+fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
+    let Some(player) = ctx.db.player().identity().find(player_id) else { return; };
+    if player.planet_count < WIN_PLANET_THRESHOLD { return; }
+
+    // Check if a winner already exists
+    if let Some(state) = ctx.db.game_state().id().find(0) {
+        if state.winner_identity.is_some() { return; }
+    }
+
+    // Sum planet_count across all non-eliminated players
+    let total_owned: u32 = ctx.db.player().iter()
+        .filter(|p| !p.eliminated)
+        .map(|p| p.planet_count)
+        .sum();
+
+    if total_owned == 0 { return; }
+    if (player.planet_count as f64 / total_owned as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
+
+    // Player wins!
+    let winner_name = player.username.clone();
+    let now = ctx.timestamp;
+
+    // Update or insert GameState
+    if let Some(state) = ctx.db.game_state().id().find(0) {
+        ctx.db.game_state().id().update(GameState {
+            winner_identity: Some(player_id),
+            winner_name: winner_name.clone(),
+            ..state
+        });
+    } else {
+        ctx.db.game_state().insert(GameState {
+            id: 0,
+            winner_identity: Some(player_id),
+            winner_name: winner_name.clone(),
+            world_number: 1,
+        });
+    }
+
+    // Increment win_count
+    let updated_player = ctx.db.player().identity().find(player_id).unwrap();
+    ctx.db.player().identity().update(Player {
+        win_count: updated_player.win_count + 1,
+        ..updated_player
+    });
+
+    // Schedule world reset immediately (separate reducer so state change is observable)
+    ctx.db.world_reset_schedule().insert(WorldResetSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(now),
+    });
+}
+
+#[reducer]
+pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
+    // Delete all game data
+    let all_planets: Vec<u64> = ctx.db.planet().iter().map(|p| p.planet_id).collect();
+    for pid in all_planets {
+        ctx.db.planet().planet_id().delete(pid);
+    }
+
+    let all_swarms: Vec<u64> = ctx.db.swarm().iter().map(|s| s.swarm_id).collect();
+    for sid in all_swarms {
+        ctx.db.swarm().swarm_id().delete(sid);
+    }
+
+    let all_swarm_schedules: Vec<u64> = ctx.db.swarm_arrival_schedule().iter().map(|s| s.scheduled_id).collect();
+    for sid in all_swarm_schedules {
+        ctx.db.swarm_arrival_schedule().scheduled_id().delete(sid);
+    }
+
+    let all_attacks: Vec<u64> = ctx.db.attack_automation().iter().map(|a| a.source_planet_id).collect();
+    for id in all_attacks {
+        ctx.db.attack_automation().source_planet_id().delete(id);
+    }
+
+    let all_upgrades: Vec<u64> = ctx.db.upgrade_automation().iter().map(|a| a.planet_id).collect();
+    for id in all_upgrades {
+        ctx.db.upgrade_automation().planet_id().delete(id);
+    }
+
+    let all_planet_schedules: Vec<u64> = ctx.db.planet_automation_schedule().iter().map(|s| s.scheduled_id).collect();
+    for sid in all_planet_schedules {
+        ctx.db.planet_automation_schedule().scheduled_id().delete(sid);
+    }
+
+    let all_alliances: Vec<u64> = ctx.db.alliance().iter().map(|a| a.alliance_id).collect();
+    for aid in all_alliances {
+        ctx.db.alliance().alliance_id().delete(aid);
+    }
+
+    let all_requests: Vec<u64> = ctx.db.alliance_request().iter().map(|r| r.request_id).collect();
+    for rid in all_requests {
+        ctx.db.alliance_request().request_id().delete(rid);
+    }
+
+    let all_logs: Vec<u64> = ctx.db.game_log().iter().map(|l| l.log_id).collect();
+    for lid in all_logs {
+        ctx.db.game_log().log_id().delete(lid);
+    }
+
+    // Reset all players (keep identity, username, color, verified, premium, win_count, email_unsubscribed)
+    let player_ids: Vec<Identity> = ctx.db.player().iter().map(|p| p.identity).collect();
+    for pid in &player_ids {
+        if let Some(p) = ctx.db.player().identity().find(*pid) {
+            ctx.db.player().identity().update(Player {
+                eliminated: false,
+                planet_count: 0,
+                has_interacted: false,
+                last_seen_log_id: 0,
+                home_x: 0,
+                home_y: 0,
+                last_active: ctx.timestamp,
+                ..p
+            });
+        }
+    }
+
+    // Re-spawn each player with a fresh position and region
+    for pid in &player_ids {
+        let home_pos = find_spawn_position(ctx);
+        if let Some(p) = ctx.db.player().identity().find(*pid) {
+            ctx.db.player().identity().update(Player {
+                home_x: home_pos.x,
+                home_y: home_pos.y,
+                ..p
+            });
+        }
+        spawn_region(ctx, &home_pos, Some(*pid));
+        recount_planets(ctx, *pid);
+    }
+
+    // Update GameState: clear winner, increment world_number
+    if let Some(state) = ctx.db.game_state().id().find(0) {
+        ctx.db.game_state().id().update(GameState {
+            winner_identity: None,
+            winner_name: String::new(),
+            world_number: state.world_number + 1,
+            ..state
+        });
+    }
+
+    // Clear old guest decay schedules and re-schedule
+    let old_decay: Vec<u64> = ctx.db.guest_decay_schedule().iter().map(|s| s.scheduled_id).collect();
+    for sid in old_decay {
+        ctx.db.guest_decay_schedule().scheduled_id().delete(sid);
+    }
+    schedule_guest_decay(ctx);
 }
 
 // ── Game Logs ─────────────────────────────────────────────────────────────────
@@ -1186,9 +1361,6 @@ pub fn verify_email(
             identity: target,
             email,
         });
-        let actual_count = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(target))
-            .count() as u32;
         ctx.db.player().identity().update(Player {
             username: old_username.clone(),
             username_lower: old_username.to_lowercase(),
@@ -1197,9 +1369,9 @@ pub fn verify_email(
             color: old_color,
             verified: true,
             premium: old_premium,
-            planet_count: actual_count,
             ..player
         });
+        recount_planets(ctx, target);
     } else if let Some(_existing_email) = ctx.db.player_email().identity().find(target) {
         // Email change — update the existing email record
         ctx.db.player_email().identity().update(PlayerEmail {
@@ -1492,6 +1664,32 @@ pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String
     ctx.db.player().identity().update(Player {
         username: trimmed,
         username_lower: lower,
+        ..player
+    });
+    Ok(())
+}
+
+#[reducer]
+pub fn set_email_unsubscribed(ctx: &ReducerContext, identity_hex: String, unsubscribed: bool) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+
+    // Determine target: service can unsubscribe any player, players can only unsubscribe themselves
+    let target = if let Some(service) = ctx.db.service_config().key().find(&key) {
+        if service.service_identity == sender {
+            Identity::from_hex(&identity_hex)
+                .map_err(|_| "Invalid identity hex".to_string())?
+        } else {
+            sender
+        }
+    } else {
+        sender
+    };
+
+    let player = ctx.db.player().identity().find(target)
+        .ok_or("Player not found")?;
+    ctx.db.player().identity().update(Player {
+        email_unsubscribed: unsubscribed,
         ..player
     });
     Ok(())

@@ -23,4 +23,14 @@ pub fn migration_update(ctx: &ReducerContext) {
     if ctx.db.guest_decay_schedule().iter().next().is_none() {
         schedule_guest_decay(ctx);
     }
+
+    // Initialize GameState singleton if it doesn't exist
+    if ctx.db.game_state().id().find(0).is_none() {
+        ctx.db.game_state().insert(GameState {
+            id: 0,
+            winner_identity: None,
+            winner_name: String::new(),
+            world_number: 1,
+        });
+    }
 }

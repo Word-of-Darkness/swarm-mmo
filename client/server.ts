@@ -57,6 +57,10 @@ const pendingCodes = new Map<string, PendingCode>(); // keyed by identity hex
 const CODE_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_ATTEMPTS = 5;
 
+// --- Email registry: maps identity hex → email for notification purposes ---
+// Populated when players verify their email. Survives as long as the server process.
+const emailRegistry = new Map<string, string>(); // identityHex → email
+
 // Clean up expired codes periodically
 setInterval(() => {
   const now = Date.now();
@@ -115,6 +119,28 @@ function connectServiceAccount(): void {
       conn.reducers.registerService({}).catch((err: unknown) => {
         console.error("registerService reducer failed (module may be outdated):", err);
       });
+
+      // Subscribe to game_state and player tables for world reset notifications
+      conn.subscriptionBuilder()
+        .onApplied(() => {
+          console.log("Service subscriptions applied");
+        })
+        .subscribe([
+          "SELECT * FROM game_state",
+          "SELECT * FROM player",
+        ]);
+
+      // Watch for GameState updates (world resets)
+      conn.db.game_state.onUpdate((_oldState, newState) => {
+        // Winner was just cleared and world_number incremented = world just reset
+        if (newState.winnerIdentity === null || newState.winnerIdentity === undefined) {
+          return;
+        }
+        // A winner was set — send notification emails when world resets
+        // (We send on winner announcement so players know a new world is coming)
+        sendWorldResetEmails(conn, newState.winnerName, newState.worldNumber);
+      });
+
       console.log("Service account connected to SpacetimeDB");
     })
     .onConnectError((_conn, err) => {
@@ -128,6 +154,52 @@ function connectServiceAccount(): void {
       setTimeout(connectServiceAccount, 5000);
     })
     .build();
+}
+
+async function sendWorldResetEmails(conn: DbConnection, winnerName: string, worldNumber: number) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@swarm.game";
+  if (!apiKey) {
+    console.warn("RESEND_API_KEY not configured — skipping world reset emails");
+    return;
+  }
+
+  const resend = new Resend(apiKey);
+
+  // Get list of verified, non-unsubscribed players (include eliminated — they want to know about new world)
+  const players = [...conn.db.player.iter()].filter(
+    (p) => p.verified && !p.emailUnsubscribed
+  );
+
+  let sentCount = 0;
+  for (const player of players) {
+    const identityHex = player.identity.toHexString();
+    const email = emailRegistry.get(identityHex);
+    if (!email) continue;
+
+    const unsubscribeToken = createUnsubscribeToken(identityHex);
+    const unsubscribeUrl = `${process.env.PUBLIC_URL || "http://localhost:8080"}/api/unsubscribe?token=${unsubscribeToken}`;
+
+    try {
+      await resend.emails.send({
+        from: fromEmail,
+        to: email,
+        subject: `SWARM - ${winnerName} won World ${worldNumber}! New world starting...`,
+        html: `<div style="font-family:sans-serif;max-width:500px;margin:0 auto;padding:32px;background:#08080f;color:#fff;border-radius:12px;">
+          <h2 style="color:#00e5ff;margin:0 0 16px;">SWARM</h2>
+          <p style="color:#ccc;margin:0 0 12px;"><strong>${winnerName}</strong> has achieved dominance and won World ${worldNumber}!</p>
+          <p style="color:#ccc;margin:0 0 24px;">A new world is starting. All players receive fresh planets and a new chance to conquer.</p>
+          <p style="color:#ccc;margin:0 0 24px;">Jump back in and claim your territory!</p>
+          <hr style="border:none;border-top:1px solid #333;margin:24px 0;">
+          <p style="color:#556;font-size:0.75rem;margin:0;"><a href="${unsubscribeUrl}" style="color:#556;">Unsubscribe from world notifications</a></p>
+        </div>`,
+      });
+      sentCount++;
+    } catch (err) {
+      console.error(`Failed to send world reset email to ${email}:`, err);
+    }
+  }
+  console.log(`Sent ${sentCount} world reset notification emails for World ${worldNumber + 1}`);
 }
 
 connectServiceAccount();
@@ -336,6 +408,9 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
     pendingCodes.delete(identity);
     serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email });
 
+    // Track email for world reset notifications
+    emailRegistry.set(identity, pending.email);
+
     res.json({ success: true });
   } catch (err: unknown) {
     console.error("Verify code error:", err);
@@ -431,6 +506,61 @@ app.post("/api/create-portal-session", apiLimiter, async (req, res) => {
     console.error("Create portal session error:", err);
     res.status(500).json({ error: "Failed to create portal session" });
   }
+});
+
+// --- Email Unsubscribe ---
+const UNSUBSCRIBE_SECRET = process.env.UNSUBSCRIBE_SECRET || "swarm-unsubscribe-default-secret";
+
+function createUnsubscribeToken(identityHex: string): string {
+  const hmac = crypto.createHmac("sha256", UNSUBSCRIBE_SECRET);
+  hmac.update(identityHex);
+  return identityHex + "." + hmac.digest("hex");
+}
+
+function verifyUnsubscribeToken(token: string): string | null {
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [identityHex, signature] = parts;
+  if (!/^[0-9a-f]+$/i.test(identityHex) || !/^[0-9a-f]+$/i.test(signature)) return null;
+  const hmac = crypto.createHmac("sha256", UNSUBSCRIBE_SECRET);
+  hmac.update(identityHex);
+  const expected = hmac.digest("hex");
+  if (signature.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"))) {
+    return null;
+  }
+  return identityHex;
+}
+
+app.get("/api/unsubscribe", (req, res) => {
+  const token = req.query.token;
+  if (!token || typeof token !== "string") {
+    res.status(400).send("<h1>Invalid link</h1>");
+    return;
+  }
+
+  const identityHex = verifyUnsubscribeToken(token);
+  if (!identityHex) {
+    res.status(400).send("<h1>Invalid or expired link</h1>");
+    return;
+  }
+
+  if (!serviceConn) {
+    res.status(500).send("<h1>Service unavailable, try again later</h1>");
+    return;
+  }
+
+  serviceConn.reducers.setEmailUnsubscribed({ identityHex, unsubscribed: true }).catch((err: unknown) => {
+    console.error("Failed to unsubscribe player:", err);
+  });
+
+  res.send(`<html><body style="font-family:sans-serif;background:#08080f;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
+    <div style="text-align:center;">
+      <h1 style="color:#00e5ff;">Unsubscribed</h1>
+      <p>You will no longer receive world reset emails.</p>
+      <p style="color:#556;font-size:0.85rem;">You can re-subscribe from your in-game settings.</p>
+    </div>
+  </body></html>`);
 });
 
 // Serve static Vite build
