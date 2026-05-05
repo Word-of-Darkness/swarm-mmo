@@ -65,9 +65,14 @@ setInterval(() => {
   }
 }, 60_000);
 
+/** Escape HTML special characters to prevent injection in email templates. */
+function escapeHtml(str: string): string {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 /** Fetch all emails from the private player_email table via SpacetimeDB HTTP SQL API. */
 async function fetchEmailsFromDb(): Promise<Map<string, string>> {
-  const url = `${SPACETIMEDB_INTERNAL_URL.replace("ws://", "http://").replace("wss://", "https://")}/v1/database/${MODULE_NAME}/sql`;
+  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -82,12 +87,18 @@ async function fetchEmailsFromDb(): Promise<Map<string, string>> {
   }
   const data = await res.json();
   const emailMap = new Map<string, string>();
-  // Response format: [{ schema: { elements: [...] }, rows: [[identity_hex, email], ...] }]
   if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
+    // Determine column indices from schema
+    const elements: Array<{ name: string }> = data[0].schema?.elements ?? [];
+    let identityIdx = 0;
+    let emailIdx = 1;
+    for (let i = 0; i < elements.length; i++) {
+      if (elements[i].name === "identity") identityIdx = i;
+      if (elements[i].name === "email") emailIdx = i;
+    }
     for (const row of data[0].rows) {
-      // row is [identity_hex_string, email_string]
-      if (Array.isArray(row) && row.length >= 2) {
-        emailMap.set(String(row[0]), String(row[1]));
+      if (Array.isArray(row) && row.length > Math.max(identityIdx, emailIdx)) {
+        emailMap.set(String(row[identityIdx]), String(row[emailIdx]));
       }
     }
   }
@@ -208,13 +219,18 @@ async function sendWorldResetEmails(conn: DbConnection, winnerName: string, worl
     const unsubscribeUrl = `${process.env.PUBLIC_URL || "http://localhost:8080"}/api/unsubscribe?token=${unsubscribeToken}`;
 
     try {
+      const safeWinner = escapeHtml(winnerName);
       await resend.emails.send({
         from: fromEmail,
         to: email,
-        subject: `SWARM - ${winnerName} won World ${worldNumber}! New world starting...`,
+        subject: `SWARM - ${safeWinner} won World ${worldNumber}! New world starting...`,
+        headers: {
+          "List-Unsubscribe": `<${unsubscribeUrl}>`,
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
         html: `<div style="font-family:sans-serif;max-width:500px;margin:0 auto;padding:32px;background:#08080f;color:#fff;border-radius:12px;">
           <h2 style="color:#00e5ff;margin:0 0 16px;">SWARM</h2>
-          <p style="color:#ccc;margin:0 0 12px;"><strong>${winnerName}</strong> has achieved dominance and won World ${worldNumber}!</p>
+          <p style="color:#ccc;margin:0 0 12px;"><strong>${safeWinner}</strong> has achieved dominance and won World ${worldNumber}!</p>
           <p style="color:#ccc;margin:0 0 24px;">A new world is starting. All players receive fresh planets and a new chance to conquer.</p>
           <p style="color:#ccc;margin:0 0 24px;">Jump back in and claim your territory!</p>
           <hr style="border:none;border-top:1px solid #333;margin:24px 0;">
@@ -433,7 +449,7 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
     }
 
     pendingCodes.delete(identity);
-    serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email });
+    await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email });
 
     res.json({ success: true });
   } catch (err: unknown) {
