@@ -57,10 +57,6 @@ const pendingCodes = new Map<string, PendingCode>(); // keyed by identity hex
 const CODE_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_ATTEMPTS = 5;
 
-// --- Email registry: maps identity hex → email for notification purposes ---
-// Populated when players verify their email. Survives as long as the server process.
-const emailRegistry = new Map<string, string>(); // identityHex → email
-
 // Clean up expired codes periodically
 setInterval(() => {
   const now = Date.now();
@@ -68,6 +64,35 @@ setInterval(() => {
     if (now > val.expiresAt) pendingCodes.delete(key);
   }
 }, 60_000);
+
+/** Fetch all emails from the private player_email table via SpacetimeDB HTTP SQL API. */
+async function fetchEmailsFromDb(): Promise<Map<string, string>> {
+  const url = `${SPACETIMEDB_INTERNAL_URL.replace("ws://", "http://").replace("wss://", "https://")}/v1/database/${MODULE_NAME}/sql`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${SERVICE_TOKEN}`,
+      "Content-Type": "text/plain",
+    },
+    body: "SELECT * FROM player_email",
+  });
+  if (!res.ok) {
+    console.error(`Failed to fetch emails from SpacetimeDB: ${res.status} ${res.statusText}`);
+    return new Map();
+  }
+  const data = await res.json();
+  const emailMap = new Map<string, string>();
+  // Response format: [{ schema: { elements: [...] }, rows: [[identity_hex, email], ...] }]
+  if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
+    for (const row of data[0].rows) {
+      // row is [identity_hex_string, email_string]
+      if (Array.isArray(row) && row.length >= 2) {
+        emailMap.set(String(row[0]), String(row[1]));
+      }
+    }
+  }
+  return emailMap;
+}
 
 /** Helper: create a temporary SpacetimeDB connection, run a callback, then disconnect. */
 function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Promise<T> {
@@ -171,10 +196,12 @@ async function sendWorldResetEmails(conn: DbConnection, winnerName: string, worl
     (p) => p.verified && !p.emailUnsubscribed
   );
 
+  const emailMap = await fetchEmailsFromDb();
+
   let sentCount = 0;
   for (const player of players) {
     const identityHex = player.identity.toHexString();
-    const email = emailRegistry.get(identityHex);
+    const email = emailMap.get(identityHex);
     if (!email) continue;
 
     const unsubscribeToken = createUnsubscribeToken(identityHex);
@@ -407,9 +434,6 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
 
     pendingCodes.delete(identity);
     serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email });
-
-    // Track email for world reset notifications
-    emailRegistry.set(identity, pending.email);
 
     res.json({ success: true });
   } catch (err: unknown) {
