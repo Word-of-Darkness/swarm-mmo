@@ -1,0 +1,196 @@
+import { useEffect, useState } from "react";
+import { DbConnection } from "./generated";
+import SidePanel from "./SidePanel";
+import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_ALLIANCE_REQUEST, LOG_TYPE_ALLIANCE_ACCEPTED, LOG_TYPE_ALLIANCE_REJECTED } from "./constants";
+import { isPushSupported, isPushEnabled, subscribeToPush, unsubscribeFromPush } from "./pushNotifications";
+import { useDbChange } from "./useDbChange";
+
+export default function LogsPanel({
+  conn,
+  myIdentity,
+  open,
+  onClose,
+  onFocusPlanet,
+  onViewPlayer,
+}: {
+  conn: DbConnection;
+  myIdentity: string;
+  open: boolean;
+  onClose: () => void;
+  onFocusPlanet: (x: number, y: number) => void;
+  onViewPlayer: (identity: string) => void;
+}) {
+  useDbChange([conn.db.game_log]);
+
+  // Mark logs as seen when opening
+  useEffect(() => {
+    if (open) {
+      conn.reducers.markLogsSeen({});
+    }
+  }, [open, conn]);
+
+  const logs = [...conn.db.game_log.iter()]
+    .filter((l) => l.playerId.toHexString() === myIdentity)
+    .sort((a, b) => Number(b.logId) - Number(a.logId));
+
+  return (
+    <SidePanel title="Logs" open={open} onClose={onClose}>
+      {isPushSupported() && <PushToggle />}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        {logs.map((log) => {
+          const isAllianceLog = log.logType === LOG_TYPE_ALLIANCE_REQUEST || log.logType === LOG_TYPE_ALLIANCE_ACCEPTED || log.logType === LOG_TYPE_ALLIANCE_REJECTED;
+          const handleClick = () => {
+            if (isAllianceLog) {
+              const parts = log.detail.split("|");
+              if (parts.length === 2) {
+                onViewPlayer(parts[1]);
+              }
+            } else {
+              onFocusPlanet(log.planetX, log.planetY);
+            }
+          };
+          return (
+            <LogCard
+              key={Number(log.logId)}
+              logType={log.logType}
+              detail={isAllianceLog ? log.detail.split("|")[0] : log.detail}
+              timestamp={log.timestamp}
+              onClick={handleClick}
+            />
+          );
+        })}
+        {logs.length === 0 && (
+          <div style={{ color: "#556", fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
+            No logs yet
+          </div>
+        )}
+      </div>
+    </SidePanel>
+  );
+}
+
+function PushToggle() {
+  const [enabled, setEnabled] = useState(isPushEnabled());
+  const [loading, setLoading] = useState(false);
+
+  const handleToggle = async () => {
+    setLoading(true);
+    if (!enabled) {
+      const ok = await subscribeToPush();
+      setEnabled(ok);
+    } else {
+      await unsubscribeFromPush();
+      setEnabled(false);
+    }
+    setLoading(false);
+  };
+
+  return (
+    <div
+      onClick={loading ? undefined : handleToggle}
+      style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.78rem", color: "#99a", cursor: loading ? "wait" : "pointer", padding: "8px 0" }}
+    >
+      <div style={{
+        width: 34,
+        height: 18,
+        borderRadius: 9,
+        background: enabled ? CYAN : "#333",
+        position: "relative",
+        transition: "background 0.2s",
+        flexShrink: 0,
+        opacity: loading ? 0.5 : 1,
+      }}>
+        <div style={{
+          width: 14,
+          height: 14,
+          borderRadius: "50%",
+          background: "#fff",
+          position: "absolute",
+          top: 2,
+          left: enabled ? 18 : 2,
+          transition: "left 0.2s",
+        }} />
+      </div>
+      Push notifications
+    </div>
+  );
+}
+
+function LogIcon({ type, color }: { type: string; color: string }) {
+  const props = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: color, strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  switch (type) {
+    case LOG_TYPE_ATTACKED:
+      return <svg {...props}><path d="M14.5 17.5L3 6V3h3l11.5 11.5" /><path d="M13 7l4-4 4 4-4 4" /><path d="M7 13l-4 4 4 4 4-4" /></svg>;
+    case LOG_TYPE_CONQUERED:
+      return <svg {...props}><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg>;
+    case LOG_TYPE_LOST:
+      return <svg {...props}><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>;
+    case LOG_TYPE_ALLIANCE_REQUEST:
+      return <svg {...props}><path d="M17 21v-2a4 4 0 0 0-3-3.87" /><path d="M7 21v-2a4 4 0 0 1 3-3.87" /><circle cx="12" cy="7" r="4" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>;
+    case LOG_TYPE_ALLIANCE_ACCEPTED:
+      return <svg {...props}><polyline points="20 6 9 17 4 12" /></svg>;
+    case LOG_TYPE_ALLIANCE_REJECTED:
+      return <svg {...props}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>;
+    default:
+      return <svg {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>;
+  }
+}
+
+const logColorMap: Record<string, string> = {
+  [LOG_TYPE_ATTACKED]: "#ff4444",
+  [LOG_TYPE_CONQUERED]: "#44ff88",
+  [LOG_TYPE_LOST]: "#ff4444",
+  [LOG_TYPE_ALLIANCE_REQUEST]: CYAN,
+  [LOG_TYPE_ALLIANCE_ACCEPTED]: "#44ff88",
+  [LOG_TYPE_ALLIANCE_REJECTED]: "#ff4444",
+};
+
+function LogCard({ logType, detail, timestamp, onClick }: { logType: string; detail: string; timestamp: { toMillis(): bigint }; onClick: () => void }) {
+  const color = logColorMap[logType] || "#99a";
+  const timeAgo = formatTimeAgo(Number(timestamp.toMillis()));
+
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        padding: "8px 10px",
+        borderRadius: 6,
+        background: "rgba(255,255,255,0.03)",
+        border: "1px solid #1a1a2e",
+        cursor: "pointer",
+        transition: "background 0.15s",
+      }}
+      onMouseOver={(e) => (e.currentTarget.style.background = "rgba(0,229,255,0.06)")}
+      onMouseOut={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.03)")}
+    >
+      <span style={{ flexShrink: 0, display: "flex", alignItems: "center" }}><LogIcon type={logType} color={color} /></span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ color, fontSize: "0.78rem", fontWeight: 600, textTransform: "capitalize" }}>
+          {logType === LOG_TYPE_ATTACKED ? "Planet Attacked" : logType === LOG_TYPE_CONQUERED ? "Planet Conquered" : logType === LOG_TYPE_LOST ? "Planet Lost" : logType === LOG_TYPE_ALLIANCE_REQUEST ? "Alliance Request" : logType === LOG_TYPE_ALLIANCE_ACCEPTED ? "Alliance Accepted" : logType === LOG_TYPE_ALLIANCE_REJECTED ? "Alliance Rejected" : logType}
+        </div>
+        <div style={{ color: "#99a", fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {detail}
+        </div>
+      </div>
+      <span style={{ color: "#556", fontSize: "0.68rem", flexShrink: 0, whiteSpace: "nowrap" }}>
+        {timeAgo}
+      </span>
+    </div>
+  );
+}
+
+function formatTimeAgo(ms: number): string {
+  const now = Date.now();
+  const diff = Math.max(0, now - ms);
+  const seconds = Math.floor(diff / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
