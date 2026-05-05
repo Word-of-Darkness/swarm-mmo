@@ -210,8 +210,16 @@ async function fetchPendingCode(identityHex: string): Promise<PendingCode | null
   const colIdx: Record<string, number> = {};
   for (let i = 0; i < elements.length; i++) colIdx[elements[i].name] = i;
   const row = data[0].rows[0];
-  // expires_at is in microseconds
-  const expiresAtUs = BigInt(row[colIdx["expires_at"]]);
+  console.log("[fetchPendingCode] schema elements:", JSON.stringify(elements.map(e => e.name)));
+  console.log("[fetchPendingCode] row:", JSON.stringify(row));
+  // expires_at may be returned as a raw number or as {"microseconds": n}
+  const expiresAtKey = "expires_at" in colIdx ? "expires_at" : "expiresAt";
+  const rawExpiresAt = row[colIdx[expiresAtKey]];
+  const expiresAtUs = BigInt(
+    typeof rawExpiresAt === "object" && rawExpiresAt !== null && "microseconds" in rawExpiresAt
+      ? rawExpiresAt.microseconds
+      : rawExpiresAt ?? 0
+  );
   return {
     email: String(row[colIdx["email"]]),
     code: String(row[colIdx["code"]]),
