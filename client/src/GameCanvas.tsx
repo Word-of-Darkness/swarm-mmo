@@ -751,6 +751,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
+        // If "A" is held, set attack automation instead of launching
+        if (keys.has("a") || keys.has("A")) {
+          if (!myPlayerRef.current?.premium) {
+            alert("Premium subscription required for automation");
+            return;
+          }
+          conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId });
+          forceUpdate((n) => n + 1);
+          return;
+        }
+
         const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
         if (!source) return;
         const target = conn.db.planet.planetId.find(targetId);
