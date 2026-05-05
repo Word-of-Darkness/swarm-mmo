@@ -10,7 +10,7 @@ pub struct Vec2 {
 
 const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const CAPACITY_PER_LEVEL: u32 = 10;
-const MAX_LEVEL: u32 = 10;
+const MAX_LEVEL: u32 = 100;
 const PLAYER_SPAWN_SPACING: i32 = 8; // grid units
 const SPAWN_SCAN_RADIUS: i32 = 8;    // scan area around home position
 const NOISE_FREQUENCY: f64 = 0.2;    // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
@@ -339,8 +339,18 @@ fn compute_production(probe_count: u32, level: u32, has_owner: bool, elapsed_ms:
     let cap = capacity_for_level(level);
     let mut count = probe_count;
     if count > cap {
-        let decay = ticks.min(count - cap);
-        count -= decay;
+        // Adaptive decay: rate increases the further over capacity
+        // (cap, 2*cap] -> -1/tick, (2*cap, 3*cap] -> -2/tick, etc.
+        for _ in 0..ticks {
+            if count <= cap {
+                break;
+            }
+            let rate = (count - 1) / cap; // integer division gives bracket
+            count = count.saturating_sub(rate);
+            if count < cap {
+                count = cap;
+            }
+        }
     } else if has_owner {
         count = (count + ticks).min(cap);
     }

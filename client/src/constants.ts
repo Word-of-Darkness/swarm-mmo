@@ -16,8 +16,10 @@ export const LOG_TYPE_ALLIANCE_REQUEST = "alliance_request";
 export const LOG_TYPE_ALLIANCE_ACCEPTED = "alliance_accepted";
 export const LOG_TYPE_ALLIANCE_REJECTED = "alliance_rejected";
 
+export const MAX_LEVEL = 100;
+
 export function radiusForLevel(level: number): number {
-  return 12 + (level - 1) * 4;
+  return 12 + (level - 1) * 0.4;
 }
 
 export function capacityForLevel(level: number): number {

@@ -11,6 +11,7 @@ import {
   NEUTRAL_COLOR,
   NEUTRAL_RING,
   FONT_FAMILY,
+  MAX_LEVEL,
   radiusForLevel,
   capacityForLevel,
   upgradeCost,
@@ -445,7 +446,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.fillText(String(displayProbes), px, py);
 
         // Pulsating ring when upgrade is affordable
-        if (isMine && planet.level < 10) {
+        if (isMine && planet.level < MAX_LEVEL) {
           const cost = upgradeCost(planet.level);
           if (displayProbes >= cost) {
             const pulse = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(now * 0.005));

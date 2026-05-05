@@ -1,7 +1,7 @@
 import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
-import { upgradeCost, capacityForLevel } from "./constants";
+import { upgradeCost, capacityForLevel, MAX_LEVEL } from "./constants";
 
 const PRODUCTION_INTERVAL_MS = 60000;
 
@@ -14,7 +14,12 @@ export function computeProbes(planet: { probeCount: number; level: number; owner
   const fullTicks = Math.floor(elapsedMs / PRODUCTION_INTERVAL_MS);
   if (fullTicks > 0 && planet.ownerId != null) {
     if (count > cap) {
-      count = Math.max(cap, count - fullTicks);
+      // Adaptive decay: rate increases the further over capacity
+      for (let i = 0; i < fullTicks; i++) {
+        if (count <= cap) break;
+        const rate = Math.floor((count - 1) / cap);
+        count = Math.max(cap, count - rate);
+      }
     } else {
       count = Math.min(cap, count + fullTicks);
     }
@@ -89,7 +94,7 @@ export function PlanetRadialMenu({
   if (!isMine) return null;
 
   const probes = computeProbes(planet, Date.now());
-  const isMaxLevel = planet.level >= 10;
+  const isMaxLevel = planet.level >= MAX_LEVEL;
   const cost = upgradeCost(planet.level);
   const canUpgrade = !isMaxLevel && probes >= cost;
 
