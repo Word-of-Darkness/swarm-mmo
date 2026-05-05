@@ -6,6 +6,7 @@ import RoundButton from "./RoundButton";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
 import PlayerPanel from "./PlayerPanel";
+import InstallPrompt from "./InstallPrompt";
 import { isPushSupported, isPushEnabled, subscribeToPush, unsubscribeFromPush, initPushIfEnabled } from "./pushNotifications";
 import { FONT_FAMILY, CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_ALLIANCE_REQUEST, LOG_TYPE_ALLIANCE_ACCEPTED, LOG_TYPE_ALLIANCE_REJECTED } from "./constants";
 
@@ -141,6 +142,7 @@ export default function App() {
       <LogsPanel conn={conn} myIdentity={myIdentity} open={activePopup === "logs"} onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} onViewPlayer={openPlayerPanel} />
       <UserPanel conn={conn} myIdentity={myIdentity} open={activePopup === "user"} onClose={() => setActivePopup(null)} />
       <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open={activePopup === "player"} onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />
+      <InstallPrompt />
     </div>
   );
 }
@@ -498,8 +500,6 @@ function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; my
         </label>
       )}
 
-      {isPushSupported() && <PushToggle />}
-
       <button
         onClick={() => {
           localStorage.removeItem("spacetimedb_token");
@@ -529,9 +529,9 @@ function PushToggle() {
   const [enabled, setEnabled] = useState(isPushEnabled());
   const [loading, setLoading] = useState(false);
 
-  const handleToggle = async (checked: boolean) => {
+  const handleToggle = async () => {
     setLoading(true);
-    if (checked) {
+    if (!enabled) {
       const ok = await subscribeToPush();
       setEnabled(ok);
     } else {
@@ -542,16 +542,33 @@ function PushToggle() {
   };
 
   return (
-    <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: "#99a", cursor: loading ? "wait" : "pointer", marginTop: 4 }}>
-      <input
-        type="checkbox"
-        checked={enabled}
-        disabled={loading}
-        onChange={(e) => handleToggle(e.target.checked)}
-        style={{ accentColor: CYAN }}
-      />
-      Push notifications for logs
-    </label>
+    <div
+      onClick={loading ? undefined : handleToggle}
+      style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.78rem", color: "#99a", cursor: loading ? "wait" : "pointer", padding: "8px 0" }}
+    >
+      <div style={{
+        width: 34,
+        height: 18,
+        borderRadius: 9,
+        background: enabled ? CYAN : "#333",
+        position: "relative",
+        transition: "background 0.2s",
+        flexShrink: 0,
+        opacity: loading ? 0.5 : 1,
+      }}>
+        <div style={{
+          width: 14,
+          height: 14,
+          borderRadius: "50%",
+          background: "#fff",
+          position: "absolute",
+          top: 2,
+          left: enabled ? 18 : 2,
+          transition: "left 0.2s",
+        }} />
+      </div>
+      Push notifications
+    </div>
   );
 }
 
@@ -906,6 +923,7 @@ function LogsPanel({
 
   return (
     <SidePanel title="Logs" open={open} onClose={onClose}>
+      {isPushSupported() && <PushToggle />}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {logs.map((log) => {
           const isAllianceLog = log.logType === LOG_TYPE_ALLIANCE_REQUEST || log.logType === LOG_TYPE_ALLIANCE_ACCEPTED || log.logType === LOG_TYPE_ALLIANCE_REJECTED;

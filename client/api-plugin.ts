@@ -4,12 +4,20 @@ import { config } from "dotenv";
 import { Resend } from "resend";
 import { DbConnection } from "./src/generated";
 import Stripe from "stripe";
+import webpush from "web-push";
 
 config({ path: resolve(__dirname, "..", ".env") });
 
 const SPACETIMEDB_URL = process.env.VITE_SPACETIMEDB_URL || "ws://localhost:3000";
 const MODULE_NAME = process.env.VITE_MODULE_NAME || "swarm-mmo";
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
+const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || "";
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || "";
+const VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:noreply@swarm-mmo.com";
+
+if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+  webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+}
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
 const STRIPE_PRICE_ID = process.env.STRIPE_PRICE_ID || "";
 const SPACETIMEDB_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
@@ -420,6 +428,113 @@ export default function apiPlugin(): Plugin {
           console.error("Create portal session error:", err);
           res.writeHead(500, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: "Failed to create portal session" }));
+        }
+      });
+
+      // --- Push: VAPID public key ---
+      server.middlewares.use("/api/push/vapid-public-key", (_req, res) => {
+        if (!VAPID_PUBLIC_KEY) {
+          res.writeHead(503, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Push notifications not configured" }));
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ key: VAPID_PUBLIC_KEY }));
+      });
+
+      // --- Push: Subscribe ---
+      server.middlewares.use("/api/push/subscribe", async (req, res) => {
+        if (req.method !== "POST") {
+          res.writeHead(405, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Method not allowed" }));
+          return;
+        }
+        if (!VAPID_PUBLIC_KEY) {
+          res.writeHead(503, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Push notifications not configured" }));
+          return;
+        }
+        if (!serviceConn) {
+          res.writeHead(503, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Service unavailable" }));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(chunk as Buffer);
+        }
+        const body = JSON.parse(Buffer.concat(chunks).toString());
+        const { token, subscription } = body;
+
+        if (!token || typeof token !== "string") {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Authentication token required" }));
+          return;
+        }
+        if (!subscription || !subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys?.auth) {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Invalid push subscription" }));
+          return;
+        }
+
+        try {
+          const identityHex = await getIdentityFromToken(token);
+          await serviceConn.reducers.registerPushSubscription({
+            identityHex,
+            endpoint: subscription.endpoint,
+            p256Dh: subscription.keys.p256dh,
+            auth: subscription.keys.auth,
+          });
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ success: true }));
+        } catch (err) {
+          console.error("Push subscribe error:", err);
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Failed to subscribe" }));
+        }
+      });
+
+      // --- Push: Unsubscribe ---
+      server.middlewares.use("/api/push/unsubscribe", async (req, res) => {
+        if (req.method !== "POST") {
+          res.writeHead(405, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Method not allowed" }));
+          return;
+        }
+        if (!serviceConn) {
+          res.writeHead(503, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Service unavailable" }));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(chunk as Buffer);
+        }
+        const body = JSON.parse(Buffer.concat(chunks).toString());
+        const { token, endpoint } = body;
+
+        if (!token || typeof token !== "string") {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Authentication token required" }));
+          return;
+        }
+        if (!endpoint || typeof endpoint !== "string") {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Endpoint required" }));
+          return;
+        }
+
+        try {
+          const identityHex = await getIdentityFromToken(token);
+          await serviceConn.reducers.unregisterPushSubscription({ identityHex, endpoint });
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ success: true }));
+        } catch (err) {
+          console.error("Push unsubscribe error:", err);
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Failed to unsubscribe" }));
         }
       });
     },
