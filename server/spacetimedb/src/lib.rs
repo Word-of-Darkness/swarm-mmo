@@ -1459,38 +1459,57 @@ pub fn verify_email(
         ctx.db.player_email().identity().delete(old_id);
         ctx.db.player().identity().delete(old_id);
 
-        // Update current player with the recovered account data
-        let player = ctx.db.player().identity().find(target)
-            .ok_or("Player not found")?;
-
-        // Delete the new player's orphaned planets (the fresh spawn)
-        let orphan_planets: Vec<u64> = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(target) && p.position_x == player.home_x && p.position_y == player.home_y)
-            .map(|p| p.planet_id)
-            .collect();
-        for pid in orphan_planets {
-            if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
-                ctx.db.planet().planet_id().update(Planet {
-                    owner_id: None,
-                    probe_count: 0,
-                    ..planet
-                });
+        // Update current player with the recovered account data (or create if not yet playing)
+        if let Some(player) = ctx.db.player().identity().find(target) {
+            // Delete the new player's orphaned planets (the fresh spawn)
+            let orphan_planets: Vec<u64> = ctx.db.planet().iter()
+                .filter(|p| p.owner_id == Some(target) && p.position_x == player.home_x && p.position_y == player.home_y)
+                .map(|p| p.planet_id)
+                .collect();
+            for pid in orphan_planets {
+                if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
+                    ctx.db.planet().planet_id().update(Planet {
+                        owner_id: None,
+                        probe_count: 0,
+                        ..planet
+                    });
+                }
             }
+
+            ctx.db.player().identity().update(Player {
+                username: old_username.clone(),
+                username_lower: old_username.to_lowercase(),
+                home_x: old_home_x,
+                home_y: old_home_y,
+                color: old_color,
+                verified: true,
+                premium: old_premium,
+                ..player
+            });
+        } else {
+            // Target hasn't called play_as_guest yet — create the player record directly
+            ctx.db.player().insert(Player {
+                identity: target,
+                username: old_username.clone(),
+                username_lower: old_username.to_lowercase(),
+                home_x: old_home_x,
+                home_y: old_home_y,
+                color: old_color,
+                planet_count: 0,
+                verified: true,
+                premium: old_premium,
+                eliminated: false,
+                last_active: ctx.timestamp,
+                has_interacted: false,
+                last_seen_log_id: 0,
+                win_count: old_player.win_count,
+                email_unsubscribed: false,
+            });
         }
 
         ctx.db.player_email().insert(PlayerEmail {
             identity: target,
             email,
-        });
-        ctx.db.player().identity().update(Player {
-            username: old_username.clone(),
-            username_lower: old_username.to_lowercase(),
-            home_x: old_home_x,
-            home_y: old_home_y,
-            color: old_color,
-            verified: true,
-            premium: old_premium,
-            ..player
         });
         recount_planets(ctx, target);
     } else if let Some(_existing_email) = ctx.db.player_email().identity().find(target) {
