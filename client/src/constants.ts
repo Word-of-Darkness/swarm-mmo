@@ -19,7 +19,7 @@ export const LOG_TYPE_ALLIANCE_REJECTED = "alliance_rejected";
 export const MAX_LEVEL = 100;
 
 export function radiusForLevel(level: number): number {
-  return 12 + (level - 1) * 0.4;
+  return 12 + (level - 1) * 0.36;
 }
 
 export function capacityForLevel(level: number): number {
