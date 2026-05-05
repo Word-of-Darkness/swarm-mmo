@@ -23,7 +23,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
   return (
     <SidePanel title="How to Play" open={open} onClose={onClose}>
       <Section title="Goal">
-        Conquer planets by sending probe swarms. Grow your empire and climb the leaderboard!
+        Conquer planets by sending probe swarms. Own <b>100+ planets</b> and more than <b>50%</b> of all planets held by active players to win the round. The world then resets and a new round begins.
       </Section>
 
       <Section title="Planets">
@@ -39,24 +39,31 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Capture">
-        When your swarm arrives, enemy or neutral probes are subtracted from your swarm. If the planet's count drops below 0, you capture it with the remaining probes.
+        When your swarm arrives, enemy or neutral probes are subtracted from your swarm. If the planet's count drops below 0, you capture it with the remaining probes.<br />
+        Sending probes to your own planet or an allied planet reinforces it instead.
+      </Section>
+
+      <Section title="Alliances">
+        Request an alliance with another player from the player panel. If they accept, you become allies — your swarms reinforce each other's planets instead of attacking them.
       </Section>
 
       <Section title="Controls">
         <KeyRow k="Drag planet" desc="Launch swarm" />
         <KeyRow k="Hold 1-9 + drag" desc="Quick-send 10%-90%" />
         <KeyRow k="Hold 0 + drag" desc="Quick-send 100%" />
-        <KeyRow k="Click own planet" desc="Planet info / upgrade" />
+        <KeyRow k="Hold A + drag" desc="Set attack automation" />
+        <KeyRow k="Click own planet" desc="Planet menu (upgrade/auto)" />
         <KeyRow k="WASD / Arrows" desc="Pan camera" />
         <KeyRow k="Scroll / +/-" desc="Zoom in/out" />
         <KeyRow k="Drag empty space" desc="Pan camera" />
+        <KeyRow k="Edge of screen" desc="Pan while dragging swarm" />
       </Section>
 
       <Section title="Premium Features">
         Subscribe to Premium to unlock powerful automations:<br /><br />
-        <b>Attack Automation</b> — Automatically send probes from one of your planets to a target on a repeating schedule. Set it up via the radial menu on your planet.<br /><br />
+        <b>Attack Automation</b> — Automatically send probes from one of your planets to a target whenever the source planet reaches capacity. Set it up by holding A while dragging, or via the radial menu.<br /><br />
         <b>Upgrade Automation</b> — Automatically upgrade a planet whenever it has enough probes. Your empire grows while you're away.<br /><br />
-        Automations run every 10 seconds. Subscribe from the user menu (top-right).
+        Automations are checked every production tick (60 seconds). Subscribe from the user menu (top-right).
       </Section>
     </SidePanel>
   );
