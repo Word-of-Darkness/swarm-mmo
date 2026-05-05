@@ -77,9 +77,12 @@ async function fetchPushSubscriptions(identityHex: string): Promise<PushSubscrip
   const data = await res.json();
   const subs: PushSubscriptionData[] = [];
   if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
-    const elements: Array<{ name: string }> = data[0].schema?.elements ?? [];
+    const elements: Array<{ name: string | { some: string } }> = data[0].schema?.elements ?? [];
     const colIdx: Record<string, number> = {};
-    for (let i = 0; i < elements.length; i++) colIdx[elements[i].name] = i;
+    for (let i = 0; i < elements.length; i++) {
+      const n = elements[i].name;
+      colIdx[typeof n === "object" && n !== null && "some" in n ? n.some : String(n)] = i;
+    }
     for (const row of data[0].rows) {
       if (Array.isArray(row)) {
         subs.push({
@@ -206,19 +209,19 @@ async function fetchPendingCode(identityHex: string): Promise<PendingCode | null
   if (!Array.isArray(data) || data.length === 0 || !Array.isArray(data[0].rows) || data[0].rows.length === 0) {
     return null;
   }
-  const elements: Array<{ name: string }> = data[0].schema?.elements ?? [];
+  // Schema elements have shape: {name: {some: "col_name"}, ...} or {name: "col_name", ...}
+  const elements: Array<{ name: string | { some: string } }> = data[0].schema?.elements ?? [];
   const colIdx: Record<string, number> = {};
-  for (let i = 0; i < elements.length; i++) colIdx[elements[i].name] = i;
+  for (let i = 0; i < elements.length; i++) {
+    const n = elements[i].name;
+    const colName = typeof n === "object" && n !== null && "some" in n ? n.some : String(n);
+    colIdx[colName] = i;
+  }
   const row = data[0].rows[0];
-  console.log("[fetchPendingCode] schema elements:", JSON.stringify(elements.map(e => e.name)));
-  console.log("[fetchPendingCode] row:", JSON.stringify(row));
-  // expires_at may be returned as a raw number or as {"microseconds": n}
-  const expiresAtKey = "expires_at" in colIdx ? "expires_at" : "expiresAt";
-  const rawExpiresAt = row[colIdx[expiresAtKey]];
+  // Timestamp is serialized as [microseconds] array
+  const rawExpiresAt = row[colIdx["expires_at"]];
   const expiresAtUs = BigInt(
-    typeof rawExpiresAt === "object" && rawExpiresAt !== null && "microseconds" in rawExpiresAt
-      ? rawExpiresAt.microseconds
-      : rawExpiresAt ?? 0
+    Array.isArray(rawExpiresAt) ? rawExpiresAt[0] : rawExpiresAt ?? 0
   );
   return {
     email: String(row[colIdx["email"]]),
@@ -266,12 +269,14 @@ async function fetchEmailsFromDb(): Promise<Map<string, string>> {
   const emailMap = new Map<string, string>();
   if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
     // Determine column indices from schema
-    const elements: Array<{ name: string }> = data[0].schema?.elements ?? [];
+    const elements: Array<{ name: string | { some: string } }> = data[0].schema?.elements ?? [];
     let identityIdx = 0;
     let emailIdx = 1;
     for (let i = 0; i < elements.length; i++) {
-      if (elements[i].name === "identity") identityIdx = i;
-      if (elements[i].name === "email") emailIdx = i;
+      const n = elements[i].name;
+      const colName = typeof n === "object" && n !== null && "some" in n ? n.some : String(n);
+      if (colName === "identity") identityIdx = i;
+      if (colName === "email") emailIdx = i;
     }
     for (const row of data[0].rows) {
       if (Array.isArray(row) && row.length > Math.max(identityIdx, emailIdx)) {
