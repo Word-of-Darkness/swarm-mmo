@@ -83,8 +83,13 @@ async function fetchPushSubscriptions(identityHex: string): Promise<PushSubscrip
       const n = elements[i].name;
       colIdx[typeof n === "object" && n !== null && "some" in n ? n.some : String(n)] = i;
     }
+    console.log(`[Push] SQL schema columns:`, JSON.stringify(elements.map(e => e.name)));
     for (const row of data[0].rows) {
       if (Array.isArray(row)) {
+        const rawP256dh = row[colIdx["p256dh"]];
+        const rawAuth = row[colIdx["auth"]];
+        console.log(`[Push] Raw p256dh (type=${typeof rawP256dh}):`, JSON.stringify(rawP256dh));
+        console.log(`[Push] Raw auth (type=${typeof rawAuth}):`, JSON.stringify(rawAuth));
         subs.push({
           endpoint: String(row[colIdx["endpoint"]]),
           keys: { p256dh: String(row[colIdx["p256dh"]]), auth: String(row[colIdx["auth"]]) },
@@ -117,7 +122,32 @@ function setupLogNotifications(conn: DbConnection) {
         return;
       }
 
-      console.log(`[Push] Sending to ${subs.length} subscription(s)`);
+      // Filter out subscriptions with invalid keys
+      const validSubs = subs.filter((sub) => {
+        try {
+          const p256dhBytes = Buffer.from(sub.keys.p256dh, "base64url");
+          const authBytes = Buffer.from(sub.keys.auth, "base64url");
+          if (p256dhBytes.length !== 65) {
+            console.error(`[Push] Invalid p256dh length: ${p256dhBytes.length} bytes (raw value: "${sub.keys.p256dh}")`);
+            return false;
+          }
+          if (authBytes.length !== 16) {
+            console.error(`[Push] Invalid auth length: ${authBytes.length} bytes (raw value: "${sub.keys.auth}")`);
+            return false;
+          }
+          return true;
+        } catch (e) {
+          console.error(`[Push] Invalid subscription keys:`, e);
+          return false;
+        }
+      });
+
+      if (validSubs.length === 0) {
+        console.log(`[Push] No valid subscriptions for player ${playerHex.slice(0, 8)}...`);
+        return;
+      }
+
+      console.log(`[Push] Sending to ${validSubs.length} subscription(s)`);
       const logTitle = getLogTitle(log.logType);
       const payload = JSON.stringify({
         title: "SWARM",
@@ -125,7 +155,7 @@ function setupLogNotifications(conn: DbConnection) {
         tag: `swarm-log-${log.logId}`,
       });
 
-      for (const sub of subs) {
+      for (const sub of validSubs) {
         webpush.sendNotification(sub, payload).catch((err: { statusCode?: number; message?: string }) => {
           console.error(`[Push] sendNotification failed: ${err.message || err.statusCode}`);
           if (err.statusCode === 410 || err.statusCode === 404) {

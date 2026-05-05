@@ -1533,11 +1533,12 @@ pub fn register_push_subscription(
     let target = Identity::from_hex(&identity_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
 
-    // Check for duplicate endpoint
-    let already_exists = ctx.db.push_subscription().identity().filter(target)
-        .any(|s| s.endpoint == endpoint);
-    if already_exists {
-        return Ok(());
+    // Check for existing endpoint — update keys if found (they may change on re-subscribe)
+    let existing: Option<u64> = ctx.db.push_subscription().identity().filter(target)
+        .find(|s| s.endpoint == endpoint)
+        .map(|s| s.sub_id);
+    if let Some(id) = existing {
+        ctx.db.push_subscription().sub_id().delete(id);
     }
 
     ctx.db.push_subscription().insert(PushSubscription {

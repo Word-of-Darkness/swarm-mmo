@@ -148,9 +148,12 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
           )}
 
           {outgoingRequest && (
-            <div style={{ color: "#667", fontSize: "0.8rem", fontStyle: "italic" }}>
-              Alliance request pending…
-            </div>
+            <button
+              onClick={handleCancelAlliance}
+              style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
+            >
+              Cancel Alliance Request
+            </button>
           )}
 
           {incomingRequest && (
