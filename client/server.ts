@@ -75,10 +75,6 @@ async function fetchPushSubscriptions(identityHex: string): Promise<PushSubscrip
   });
   if (!res.ok) return [];
   const data = await res.json();
-  console.log(`[Push] SQL response structure:`, JSON.stringify(data[0]?.schema ?? data[0], null, 2)?.slice(0, 2000));
-  if (Array.isArray(data[0]?.rows) && data[0].rows.length > 0) {
-    console.log(`[Push] First row:`, JSON.stringify(data[0].rows[0]));
-  }
   const subs: PushSubscriptionData[] = [];
   if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
     // Handle both array-of-arrays and array-of-objects row formats
@@ -86,9 +82,11 @@ async function fetchPushSubscriptions(identityHex: string): Promise<PushSubscrip
     if (firstRow && !Array.isArray(firstRow) && typeof firstRow === "object") {
       // Object row format: each row is { col_name: value }
       for (const row of data[0].rows) {
+        const p256dh = row.p256dh ?? row["p256dh"] ?? row.p_256_dh ?? row["p_256_dh"];
+        const auth = row.auth ?? row["auth"];
         subs.push({
           endpoint: String(row.endpoint ?? row["endpoint"]),
-          keys: { p256dh: String(row.p256dh ?? row["p256dh"]), auth: String(row.auth ?? row["auth"]) },
+          keys: { p256dh: String(p256dh), auth: String(auth) },
         });
       }
     } else {
@@ -99,12 +97,15 @@ async function fetchPushSubscriptions(identityHex: string): Promise<PushSubscrip
         const n = elements[i].name;
         colIdx[typeof n === "object" && n !== null && "some" in n ? n.some : String(n)] = i;
       }
-      console.log(`[Push] colIdx:`, JSON.stringify(colIdx));
+      // SpacetimeDB snake_cases "p256dh" to "p_256_dh"
+      const p256dhIdx = colIdx["p256dh"] ?? colIdx["p_256_dh"];
+      const authIdx = colIdx["auth"];
+      const endpointIdx = colIdx["endpoint"];
       for (const row of data[0].rows) {
         if (Array.isArray(row)) {
           subs.push({
-            endpoint: String(row[colIdx["endpoint"]]),
-            keys: { p256dh: String(row[colIdx["p256dh"]]), auth: String(row[colIdx["auth"]]) },
+            endpoint: String(row[endpointIdx]),
+            keys: { p256dh: String(row[p256dhIdx]), auth: String(row[authIdx]) },
           });
         }
       }
