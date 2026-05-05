@@ -6,6 +6,7 @@ import RoundButton from "./RoundButton";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
 import PlayerPanel from "./PlayerPanel";
+import { FONT_FAMILY, CYAN } from "./constants";
 
 type Screen = "landing" | "login" | "game";
 type ActivePopup = "help" | "leaderboard" | "logs" | "user" | "player" | null;
@@ -153,7 +154,7 @@ function LandingScreen({ onPlay, onLogin }: { onPlay: () => void; onLogin: () =>
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        fontFamily: "'Helvetica Neue', sans-serif",
+        fontFamily: FONT_FAMILY,
         overflow: "hidden",
       }}
     >
@@ -161,7 +162,7 @@ function LandingScreen({ onPlay, onLogin }: { onPlay: () => void; onLogin: () =>
         style={{
           fontSize: "clamp(2.5rem, 8vw, 6rem)",
           fontWeight: 900,
-          color: "#00e5ff",
+          color: CYAN,
           textShadow: "0 0 40px rgba(0,229,255,0.5), 0 0 80px rgba(0,229,255,0.2)",
           letterSpacing: "0.2em",
           marginBottom: 40,
@@ -174,24 +175,24 @@ function LandingScreen({ onPlay, onLogin }: { onPlay: () => void; onLogin: () =>
         onClick={onPlay}
         style={{
           fontSize: "1.5rem",
-          fontFamily: "'Helvetica Neue', sans-serif",
+          fontFamily: FONT_FAMILY,
           fontWeight: "bold",
           padding: "16px 48px",
           background: "transparent",
-          color: "#00e5ff",
-          border: "2px solid #00e5ff",
+          color: CYAN,
+          border: `2px solid ${CYAN}`,
           borderRadius: 8,
           cursor: "pointer",
           letterSpacing: "0.15em",
           transition: "all 0.2s",
         }}
         onMouseOver={(e) => {
-          e.currentTarget.style.background = "#00e5ff";
+          e.currentTarget.style.background = CYAN;
           e.currentTarget.style.color = "#000";
         }}
         onMouseOut={(e) => {
           e.currentTarget.style.background = "transparent";
-          e.currentTarget.style.color = "#00e5ff";
+          e.currentTarget.style.color = CYAN;
         }}
       >
         PLAY
@@ -210,7 +211,7 @@ function LandingScreen({ onPlay, onLogin }: { onPlay: () => void; onLogin: () =>
           textDecoration: "none",
           transition: "color 0.2s",
         }}
-        onMouseOver={(e) => (e.currentTarget.style.color = "#00e5ff")}
+        onMouseOver={(e) => (e.currentTarget.style.color = CYAN)}
         onMouseOut={(e) => (e.currentTarget.style.color = "#667")}
       >
         Login
@@ -230,7 +231,7 @@ function LoginScreen({ onDone }: { onDone: () => void }) {
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        fontFamily: "'Helvetica Neue', sans-serif",
+        fontFamily: FONT_FAMILY,
         gap: 16,
       }}
     >
@@ -256,7 +257,7 @@ function UserMenu({ open, setOpen }: { conn: DbConnection; myIdentity: string; o
   return (
     <RoundButton
       onClick={() => setOpen(!open)}
-      style={open ? { background: "#00e5ff" } : undefined}
+      style={open ? { background: CYAN } : undefined}
       title="User menu"
     >
       <svg
@@ -328,7 +329,7 @@ function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; my
 
   const inputStyle: React.CSSProperties = {
     fontSize: "0.85rem",
-    fontFamily: "'Helvetica Neue', sans-serif",
+    fontFamily: FONT_FAMILY,
     padding: "8px 10px",
     background: "#111118",
     color: "#fff",
@@ -341,12 +342,12 @@ function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; my
 
   const btnStyle: React.CSSProperties = {
     fontSize: "0.8rem",
-    fontFamily: "'Helvetica Neue', sans-serif",
+    fontFamily: FONT_FAMILY,
     fontWeight: "bold",
     padding: "7px 16px",
     background: "transparent",
-    color: "#00e5ff",
-    border: "1px solid #00e5ff",
+    color: CYAN,
+    border: `1px solid ${CYAN}`,
     borderRadius: 4,
     cursor: "pointer",
     letterSpacing: "0.05em",
@@ -488,7 +489,7 @@ function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; my
         }}
         style={{
           fontSize: "0.75rem",
-          fontFamily: "'Helvetica Neue', sans-serif",
+          fontFamily: FONT_FAMILY,
           padding: "6px 0",
           background: "none",
           color: "#667",
@@ -553,7 +554,7 @@ function HelpPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <div style={{ color: "#00e5ff", fontSize: "0.8rem", fontWeight: 600, marginBottom: 4 }}>{title}</div>
+      <div style={{ color: CYAN, fontSize: "0.8rem", fontWeight: 600, marginBottom: 4 }}>{title}</div>
       <div style={{ color: "#99a", fontSize: "0.78rem", lineHeight: 1.5 }}>{children}</div>
     </div>
   );
@@ -692,7 +693,7 @@ function LeaderboardPanel({
                 <span
                   onClick={() => onFocusIdentity(p.identity)}
                   style={{
-                    color: isMe ? "#00e5ff" : "#fff",
+                    color: isMe ? CYAN : "#fff",
                     fontWeight: isMe ? 600 : 400,
                     overflow: "hidden",
                     textOverflow: "ellipsis",
@@ -724,7 +725,7 @@ function LeaderboardPanel({
             style={{
               background: "none",
               border: "none",
-              color: clamped === 0 ? "#333" : "#00e5ff",
+              color: clamped === 0 ? "#333" : CYAN,
               cursor: clamped === 0 ? "default" : "pointer",
               fontSize: "0.85rem",
               fontWeight: "bold",
@@ -741,7 +742,7 @@ function LeaderboardPanel({
             style={{
               background: "none",
               border: "none",
-              color: clamped >= totalPages - 1 ? "#333" : "#00e5ff",
+              color: clamped >= totalPages - 1 ? "#333" : CYAN,
               cursor: clamped >= totalPages - 1 ? "default" : "pointer",
               fontSize: "0.85rem",
               fontWeight: "bold",
@@ -798,7 +799,7 @@ function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
           width: 8,
           height: 8,
           borderRadius: "50%",
-          background: "#00e5ff",
+          background: CYAN,
           pointerEvents: "none",
         }} />
       )}
@@ -904,7 +905,7 @@ const logColorMap: Record<string, string> = {
   attacked: "#ff4444",
   conquered: "#44ff88",
   lost: "#ff4444",
-  alliance_request: "#00e5ff",
+  alliance_request: CYAN,
   alliance_accepted: "#44ff88",
   alliance_rejected: "#ff4444",
 };

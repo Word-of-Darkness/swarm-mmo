@@ -6,6 +6,7 @@ export const PINK = "#ff2d78";
 export const NEUTRAL_COLOR = "#1a1a2e";
 export const NEUTRAL_RING = "#2a2a4e";
 export const TEXT_COLOR = "#c0c0d0";
+export const FONT_FAMILY = "'Helvetica Neue', sans-serif";
 
 export function radiusForLevel(level: number): number {
   return 12 + (level - 1) * 4;

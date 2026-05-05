@@ -1,13 +1,13 @@
 import React from "react";
 import RoundButton from "./RoundButton";
-import { TEXT_COLOR } from "./constants";
+import { TEXT_COLOR, FONT_FAMILY } from "./constants";
 
 const radialBtnStyle: React.CSSProperties = {
   transition: "background 0.15s, transform 0.15s",
   color: TEXT_COLOR,
   fontSize: 11,
   fontWeight: 600,
-  fontFamily: "'Helvetica Neue', sans-serif",
+  fontFamily: FONT_FAMILY,
 };
 
 export interface RadialMenuItem {

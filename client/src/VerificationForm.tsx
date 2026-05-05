@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { FONT_FAMILY, CYAN } from "./constants";
 
 interface Props {
   /** Called when verification succeeds */
@@ -101,7 +102,7 @@ export default function VerificationForm({
   const inputStyle: React.CSSProperties = isPage
     ? {
         fontSize: "1.2rem",
-        fontFamily: "'Helvetica Neue', sans-serif",
+        fontFamily: FONT_FAMILY,
         padding: "12px 16px",
         background: "transparent",
         color: "#fff",
@@ -113,7 +114,7 @@ export default function VerificationForm({
       }
     : {
         fontSize: "0.85rem",
-        fontFamily: "'Helvetica Neue', sans-serif",
+        fontFamily: FONT_FAMILY,
         padding: "8px 10px",
         background: "#111118",
         color: "#fff",
@@ -127,24 +128,24 @@ export default function VerificationForm({
   const btnStyle: React.CSSProperties = isPage
     ? {
         fontSize: "1rem",
-        fontFamily: "'Helvetica Neue', sans-serif",
+        fontFamily: FONT_FAMILY,
         fontWeight: "bold",
         padding: "10px 32px",
         background: "transparent",
-        color: "#00e5ff",
-        border: "1px solid #00e5ff",
+        color: CYAN,
+        border: `1px solid ${CYAN}`,
         borderRadius: 6,
         cursor: "pointer",
         letterSpacing: "0.1em",
       }
     : {
         fontSize: "0.8rem",
-        fontFamily: "'Helvetica Neue', sans-serif",
+        fontFamily: FONT_FAMILY,
         fontWeight: "bold",
         padding: "7px 16px",
         background: "transparent",
-        color: "#00e5ff",
-        border: "1px solid #00e5ff",
+        color: CYAN,
+        border: `1px solid ${CYAN}`,
         borderRadius: 4,
         cursor: "pointer",
         letterSpacing: "0.05em",

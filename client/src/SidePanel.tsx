@@ -1,4 +1,5 @@
 import React from "react";
+import { FONT_FAMILY, CYAN } from "./constants";
 
 export default function SidePanel({
   title,
@@ -28,7 +29,7 @@ export default function SidePanel({
         display: "flex",
         flexDirection: "column",
         pointerEvents: open ? "auto" : "none",
-        fontFamily: "'Helvetica Neue', sans-serif",
+        fontFamily: FONT_FAMILY,
       }}
     >
       {/* Header */}
@@ -42,7 +43,7 @@ export default function SidePanel({
           flexShrink: 0,
         }}
       >
-        <span style={{ color: "#00e5ff", fontWeight: 700, fontSize: "0.95rem" }}>{title}</span>
+        <span style={{ color: CYAN, fontWeight: 700, fontSize: "0.95rem" }}>{title}</span>
         <button
           onClick={onClose}
           style={{

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
+import { FONT_FAMILY, CYAN } from "./constants";
 
 interface Props {
   conn: DbConnection;
@@ -82,12 +83,12 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
 
   const btnStyle: React.CSSProperties = {
     fontSize: "0.8rem",
-    fontFamily: "'Helvetica Neue', sans-serif",
+    fontFamily: FONT_FAMILY,
     fontWeight: "bold",
     padding: "7px 16px",
     background: "transparent",
-    color: "#00e5ff",
-    border: "1px solid #00e5ff",
+    color: CYAN,
+    border: `1px solid ${CYAN}`,
     borderRadius: 4,
     cursor: "pointer",
     letterSpacing: "0.05em",
@@ -154,7 +155,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
 
           {incomingRequest && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ color: "#00e5ff", fontSize: "0.8rem" }}>
+              <div style={{ color: CYAN, fontSize: "0.8rem" }}>
                 Wants to ally with you
               </div>
               <div style={{ display: "flex", gap: 6 }}>

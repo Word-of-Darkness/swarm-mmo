@@ -10,12 +10,11 @@ import {
   PINK,
   NEUTRAL_COLOR,
   NEUTRAL_RING,
+  FONT_FAMILY,
   radiusForLevel,
   capacityForLevel,
   upgradeCost,
 } from "./constants";
-
-const FONT_FAMILY = "'Helvetica Neue', sans-serif";
 const PRODUCTION_INTERVAL_MS = 60000;
 
 interface Camera {
