@@ -14,6 +14,7 @@ import LaunchSwarmReducer from "../launch_swarm_reducer";
 import MarkLogsSeenReducer from "../mark_logs_seen_reducer";
 import MigrationUpdateReducer from "../migration_update_reducer";
 import PlayAsGuestReducer from "../play_as_guest_reducer";
+import RegisterPushSubscriptionReducer from "../register_push_subscription_reducer";
 import RegisterServiceReducer from "../register_service_reducer";
 import RejectAllianceReducer from "../reject_alliance_reducer";
 import RequestAllianceReducer from "../request_alliance_reducer";
@@ -22,6 +23,7 @@ import SetEmailUnsubscribedReducer from "../set_email_unsubscribed_reducer";
 import SetPlayerPremiumReducer from "../set_player_premium_reducer";
 import SetUpgradeAutomationReducer from "../set_upgrade_automation_reducer";
 import SetUsernameReducer from "../set_username_reducer";
+import UnregisterPushSubscriptionReducer from "../unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "../upgrade_planet_reducer";
 import VerifyEmailReducer from "../verify_email_reducer";
 
@@ -33,6 +35,7 @@ export type LaunchSwarmParams = __Infer<typeof LaunchSwarmReducer>;
 export type MarkLogsSeenParams = __Infer<typeof MarkLogsSeenReducer>;
 export type MigrationUpdateParams = __Infer<typeof MigrationUpdateReducer>;
 export type PlayAsGuestParams = __Infer<typeof PlayAsGuestReducer>;
+export type RegisterPushSubscriptionParams = __Infer<typeof RegisterPushSubscriptionReducer>;
 export type RegisterServiceParams = __Infer<typeof RegisterServiceReducer>;
 export type RejectAllianceParams = __Infer<typeof RejectAllianceReducer>;
 export type RequestAllianceParams = __Infer<typeof RequestAllianceReducer>;
@@ -41,6 +44,7 @@ export type SetEmailUnsubscribedParams = __Infer<typeof SetEmailUnsubscribedRedu
 export type SetPlayerPremiumParams = __Infer<typeof SetPlayerPremiumReducer>;
 export type SetUpgradeAutomationParams = __Infer<typeof SetUpgradeAutomationReducer>;
 export type SetUsernameParams = __Infer<typeof SetUsernameReducer>;
+export type UnregisterPushSubscriptionParams = __Infer<typeof UnregisterPushSubscriptionReducer>;
 export type UpgradePlanetParams = __Infer<typeof UpgradePlanetReducer>;
 export type VerifyEmailParams = __Infer<typeof VerifyEmailReducer>;
 

@@ -63,6 +63,18 @@ pub struct PlayerEmail {
     pub email: String,
 }
 
+#[table(accessor = push_subscription, private)]
+pub struct PushSubscription {
+    #[primary_key]
+    #[auto_inc]
+    pub sub_id: u64,
+    #[index(btree)]
+    pub identity: Identity,
+    pub endpoint: String,
+    pub p256dh: String,
+    pub auth: String,
+}
+
 #[table(accessor = planet, public)]
 pub struct Planet {
     #[primary_key]
@@ -1392,6 +1404,69 @@ pub fn verify_email(
         });
     }
 
+    Ok(())
+}
+
+#[reducer]
+pub fn register_push_subscription(
+    ctx: &ReducerContext,
+    identity_hex: String,
+    endpoint: String,
+    p256dh: String,
+    auth: String,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+    let service = ctx.db.service_config().key().find(&key)
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+
+    let target = Identity::from_hex(&identity_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+
+    // Check for duplicate endpoint
+    let already_exists = ctx.db.push_subscription().identity().filter(target)
+        .any(|s| s.endpoint == endpoint);
+    if already_exists {
+        return Ok(());
+    }
+
+    ctx.db.push_subscription().insert(PushSubscription {
+        sub_id: 0,
+        identity: target,
+        endpoint,
+        p256dh,
+        auth,
+    });
+    Ok(())
+}
+
+#[reducer]
+pub fn unregister_push_subscription(
+    ctx: &ReducerContext,
+    identity_hex: String,
+    endpoint: String,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+    let service = ctx.db.service_config().key().find(&key)
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+
+    let target = Identity::from_hex(&identity_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+
+    let to_delete: Vec<u64> = ctx.db.push_subscription().identity().filter(target)
+        .filter(|s| s.endpoint == endpoint)
+        .map(|s| s.sub_id)
+        .collect();
+    for id in to_delete {
+        ctx.db.push_subscription().sub_id().delete(id);
+    }
     Ok(())
 }
 

@@ -102,6 +102,15 @@ export const PlayerEmail = __t.object("PlayerEmail", {
 });
 export type PlayerEmail = __Infer<typeof PlayerEmail>;
 
+export const PushSubscription = __t.object("PushSubscription", {
+  subId: __t.u64(),
+  identity: __t.identity(),
+  endpoint: __t.string(),
+  p256Dh: __t.string(),
+  auth: __t.string(),
+});
+export type PushSubscription = __Infer<typeof PushSubscription>;
+
 export const ServiceConfig = __t.object("ServiceConfig", {
   key: __t.string(),
   serviceIdentity: __t.identity(),

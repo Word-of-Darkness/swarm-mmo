@@ -6,6 +6,7 @@ import RoundButton from "./RoundButton";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
 import PlayerPanel from "./PlayerPanel";
+import { isPushSupported, isPushEnabled, subscribeToPush, unsubscribeFromPush, initPushIfEnabled } from "./pushNotifications";
 import { FONT_FAMILY, CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_ALLIANCE_REQUEST, LOG_TYPE_ALLIANCE_ACCEPTED, LOG_TYPE_ALLIANCE_REJECTED } from "./constants";
 
 type Screen = "landing" | "login" | "game";
@@ -47,6 +48,7 @@ export default function App() {
       setConn(c);
       const id = getConnectedIdentity();
       setMyIdentity(id);
+      initPushIfEnabled();
       if (cb) cb(c);
     });
   };
@@ -496,6 +498,8 @@ function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; my
         </label>
       )}
 
+      {isPushSupported() && <PushToggle />}
+
       <button
         onClick={() => {
           localStorage.removeItem("spacetimedb_token");
@@ -518,6 +522,36 @@ function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; my
         Log out
       </button>
     </SidePanel>
+  );
+}
+
+function PushToggle() {
+  const [enabled, setEnabled] = useState(isPushEnabled());
+  const [loading, setLoading] = useState(false);
+
+  const handleToggle = async (checked: boolean) => {
+    setLoading(true);
+    if (checked) {
+      const ok = await subscribeToPush();
+      setEnabled(ok);
+    } else {
+      await unsubscribeFromPush();
+      setEnabled(false);
+    }
+    setLoading(false);
+  };
+
+  return (
+    <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: "#99a", cursor: loading ? "wait" : "pointer", marginTop: 4 }}>
+      <input
+        type="checkbox"
+        checked={enabled}
+        disabled={loading}
+        onChange={(e) => handleToggle(e.target.checked)}
+        style={{ accentColor: CYAN }}
+      />
+      Push notifications for logs
+    </label>
   );
 }
 

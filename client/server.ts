@@ -10,6 +10,7 @@ import Stripe from "stripe";
 import crypto from "crypto";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
+import webpush from "web-push";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(__dirname, "..", ".env") });
@@ -27,6 +28,99 @@ const STRIPE_PRICE_ID = process.env.STRIPE_PRICE_ID || "";
 const SERVICE_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
+
+// --- Web Push configuration ---
+const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || "";
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || "";
+const VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:noreply@swarm-mmo.com";
+
+if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+  webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+  console.log("Web Push configured with VAPID keys");
+} else {
+  console.warn("VAPID keys not configured — push notifications disabled");
+}
+
+// --- Push subscription helpers (stored in SpacetimeDB) ---
+interface PushSubscriptionData {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+/** Fetch push subscriptions for a specific player from the private push_subscription table. */
+async function fetchPushSubscriptions(identityHex: string): Promise<PushSubscriptionData[]> {
+  if (!/^[0-9a-f]+$/i.test(identityHex)) return [];
+  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${SERVICE_TOKEN}`,
+      "Content-Type": "text/plain",
+    },
+    body: `SELECT * FROM push_subscription WHERE identity = x'${identityHex}'`,
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  const subs: PushSubscriptionData[] = [];
+  if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
+    const elements: Array<{ name: string }> = data[0].schema?.elements ?? [];
+    const colIdx: Record<string, number> = {};
+    for (let i = 0; i < elements.length; i++) colIdx[elements[i].name] = i;
+    for (const row of data[0].rows) {
+      if (Array.isArray(row)) {
+        subs.push({
+          endpoint: String(row[colIdx["endpoint"]]),
+          keys: { p256dh: String(row[colIdx["p256dh"]]), auth: String(row[colIdx["auth"]]) },
+        });
+      }
+    }
+  }
+  return subs;
+}
+
+// --- Game log push notifications (subscription-based) ---
+function setupLogNotifications(conn: DbConnection) {
+  if (!VAPID_PUBLIC_KEY) return;
+
+  conn.db.game_log.onInsert((log) => {
+    const playerHex = log.playerId.toHexString();
+    fetchPushSubscriptions(playerHex).then((subs) => {
+      if (subs.length === 0) return;
+
+      const logTitle = getLogTitle(log.logType);
+      const payload = JSON.stringify({
+        title: "SWARM",
+        body: `${logTitle}: ${log.detail.split("|")[0]}`,
+        tag: `swarm-log-${log.logId}`,
+      });
+
+      for (const sub of subs) {
+        webpush.sendNotification(sub, payload).catch((err: { statusCode?: number }) => {
+          if (err.statusCode === 410 || err.statusCode === 404) {
+            if (serviceConn) {
+              serviceConn.reducers.unregisterPushSubscription({
+                identityHex: playerHex,
+                endpoint: sub.endpoint,
+              }).catch(() => {});
+            }
+          }
+        });
+      }
+    }).catch(() => {});
+  });
+}
+
+function getLogTitle(logType: string): string {
+  switch (logType) {
+    case "attacked": return "Planet under attack";
+    case "conquered": return "Planet conquered";
+    case "lost": return "Planet lost";
+    case "alliance_request": return "Alliance request";
+    case "alliance_accepted": return "Alliance accepted";
+    case "alliance_rejected": return "Alliance rejected";
+    default: return "New event";
+  }
+}
 
 // Allowed host patterns for Stripe redirect URLs (prevents open redirect via Host header)
 const ALLOWED_HOST_PATTERNS = [
@@ -156,7 +250,7 @@ function connectServiceAccount(): void {
         console.error("registerService reducer failed (module may be outdated):", err);
       });
 
-      // Subscribe to game_state and player tables for world reset notifications
+      // Subscribe to game_state, player, and game_log tables
       conn.subscriptionBuilder()
         .onApplied(() => {
           console.log("Service subscriptions applied");
@@ -164,6 +258,7 @@ function connectServiceAccount(): void {
         .subscribe([
           "SELECT * FROM game_state",
           "SELECT * FROM player",
+          "SELECT * FROM game_log",
         ]);
 
       // Watch for GameState updates (world resets)
@@ -176,6 +271,9 @@ function connectServiceAccount(): void {
         // (We send on winner announcement so players know a new world is coming)
         sendWorldResetEmails(conn, newState.winnerName, newState.worldNumber);
       });
+
+      // Push notifications for new game logs
+      setupLogNotifications(conn);
 
       console.log("Service account connected to SpacetimeDB");
     })
@@ -601,6 +699,77 @@ app.get("/api/unsubscribe", (req, res) => {
       <p style="color:#556;font-size:0.85rem;">You can re-subscribe from your in-game settings.</p>
     </div>
   </body></html>`);
+});
+
+// --- Push Notification Endpoints ---
+app.get("/api/push/vapid-public-key", (_req, res) => {
+  if (!VAPID_PUBLIC_KEY) {
+    res.status(503).json({ error: "Push notifications not configured" });
+    return;
+  }
+  res.json({ key: VAPID_PUBLIC_KEY });
+});
+
+app.post("/api/push/subscribe", apiLimiter, async (req, res) => {
+  if (!VAPID_PUBLIC_KEY) {
+    res.status(503).json({ error: "Push notifications not configured" });
+    return;
+  }
+
+  if (!serviceConn) {
+    res.status(503).json({ error: "Service unavailable" });
+    return;
+  }
+
+  const { token, subscription } = req.body;
+  if (!token || typeof token !== "string") {
+    res.status(400).json({ error: "Authentication token required" });
+    return;
+  }
+  if (!subscription || !subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys?.auth) {
+    res.status(400).json({ error: "Invalid push subscription" });
+    return;
+  }
+
+  try {
+    const identityHex = await getIdentityFromToken(token);
+    await serviceConn.reducers.registerPushSubscription({
+      identityHex,
+      endpoint: subscription.endpoint,
+      p256dh: subscription.keys.p256dh,
+      auth: subscription.keys.auth,
+    });
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Push subscribe error:", err);
+    res.status(500).json({ error: "Failed to subscribe" });
+  }
+});
+
+app.post("/api/push/unsubscribe", apiLimiter, async (req, res) => {
+  if (!serviceConn) {
+    res.status(503).json({ error: "Service unavailable" });
+    return;
+  }
+
+  const { token, endpoint } = req.body;
+  if (!token || typeof token !== "string") {
+    res.status(400).json({ error: "Authentication token required" });
+    return;
+  }
+  if (!endpoint || typeof endpoint !== "string") {
+    res.status(400).json({ error: "Endpoint required" });
+    return;
+  }
+
+  try {
+    const identityHex = await getIdentityFromToken(token);
+    await serviceConn.reducers.unregisterPushSubscription({ identityHex, endpoint });
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Push unsubscribe error:", err);
+    res.status(500).json({ error: "Failed to unsubscribe" });
+  }
 });
 
 // Serve static Vite build
