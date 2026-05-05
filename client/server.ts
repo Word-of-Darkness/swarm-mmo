@@ -96,7 +96,7 @@ async function fetchPushSubscriptions(identityHex: string): Promise<PushSubscrip
 function setupLogNotifications(conn: DbConnection) {
   if (!VAPID_PUBLIC_KEY) return;
 
-  conn.db.game_log.onInsert((log) => {
+  conn.db.game_log.onInsert((_ctx, log) => {
     if (!log.playerId) return;
     const playerHex = log.playerId.toHexString();
     fetchPushSubscriptions(playerHex).then((subs) => {
@@ -345,7 +345,7 @@ function connectServiceAccount(): void {
         ]);
 
       // Watch for GameState updates (world resets)
-      conn.db.game_state.onUpdate((_oldState, newState) => {
+      conn.db.game_state.onUpdate((_ctx, _oldState, newState) => {
         // Winner was just cleared and world_number incremented = world just reset
         if (newState.winnerIdentity === null || newState.winnerIdentity === undefined) {
           return;
@@ -825,7 +825,7 @@ app.post("/api/push/subscribe", apiLimiter, async (req, res) => {
     await serviceConn.reducers.registerPushSubscription({
       identityHex,
       endpoint: subscription.endpoint,
-      p256dh: subscription.keys.p256dh,
+      p256Dh: subscription.keys.p256dh,
       auth: subscription.keys.auth,
     });
     res.json({ success: true });
