@@ -916,7 +916,12 @@ app.post("/api/push/unsubscribe", apiLimiter, async (req, res) => {
 app.use(express.static(resolve(__dirname, "dist")));
 
 // WebSocket proxy — only allow safe SpacetimeDB routes
-const proxy = httpProxy.createProxyServer({ ws: true, changeOrigin: true });
+const proxy = httpProxy.createProxyServer({
+  ws: true,
+  changeOrigin: true,
+  proxyTimeout: 0,
+  timeout: 0,
+});
 
 proxy.on("error", (err, _req, res) => {
   console.error("Proxy error:", err.message);
@@ -924,6 +929,15 @@ proxy.on("error", (err, _req, res) => {
     (res as import("http").ServerResponse).writeHead(502, { "Content-Type": "text/plain" });
     (res as import("http").ServerResponse).end("Bad Gateway");
   }
+});
+
+// Enable TCP keep-alive on proxied WebSocket connections to prevent Railway from dropping idle sockets
+proxy.on("open", (proxySocket) => {
+  proxySocket.setKeepAlive(true, 30000);
+});
+
+proxy.on("proxyReqWs", (_proxyReq, _req, socket) => {
+  socket.setKeepAlive(true, 30000);
 });
 
 // Proxy allowed SpacetimeDB HTTP routes (identity endpoint required by TS SDK)
@@ -937,6 +951,9 @@ app.get("/{*splat}", (_req, res) => {
 });
 
 const server = createServer(app);
+// Disable server-level socket timeout to keep WebSocket connections alive
+server.keepAliveTimeout = 0;
+server.headersTimeout = 0;
 
 // Only proxy WebSocket upgrades for allowed paths
 server.on("upgrade", (req, socket, head) => {
@@ -946,6 +963,7 @@ server.on("upgrade", (req, socket, head) => {
   const isSubscribe = /^\/v1\/database\/[^/]+\/subscribe/.test(url);
   const isIdentity = url.startsWith("/v1/identity");
   if (isSubscribe || isIdentity) {
+    socket.setKeepAlive(true, 30000);
     proxy.ws(req, socket, head, { target: SPACETIMEDB_INTERNAL_URL });
   } else {
     socket.destroy();
