@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_ALLIANCE_REQUEST, LOG_TYPE_ALLIANCE_ACCEPTED, LOG_TYPE_ALLIANCE_REJECTED } from "./constants";
+import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_ALLIANCE_REQUEST, LOG_TYPE_ALLIANCE_ACCEPTED, LOG_TYPE_ALLIANCE_REJECTED, LOG_TYPE_SUPPORTED } from "./constants";
 import { isPushSupported, isPushEnabled, subscribeToPush, unsubscribeFromPush } from "./pushNotifications";
 import { useDbChange } from "./useDbChange";
 
@@ -131,6 +131,8 @@ function LogIcon({ type, color }: { type: string; color: string }) {
       return <svg {...props}><polyline points="20 6 9 17 4 12" /></svg>;
     case LOG_TYPE_ALLIANCE_REJECTED:
       return <svg {...props}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>;
+    case LOG_TYPE_SUPPORTED:
+      return <svg {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>;
     default:
       return <svg {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>;
   }
@@ -143,6 +145,7 @@ const logColorMap: Record<string, string> = {
   [LOG_TYPE_ALLIANCE_REQUEST]: CYAN,
   [LOG_TYPE_ALLIANCE_ACCEPTED]: "#44ff88",
   [LOG_TYPE_ALLIANCE_REJECTED]: "#ff4444",
+  [LOG_TYPE_SUPPORTED]: "#44ff88",
 };
 
 function LogCard({ logType, detail, timestamp, onClick }: { logType: string; detail: string; timestamp: { toMillis(): bigint }; onClick: () => void }) {
@@ -169,7 +172,7 @@ function LogCard({ logType, detail, timestamp, onClick }: { logType: string; det
       <span style={{ flexShrink: 0, display: "flex", alignItems: "center" }}><LogIcon type={logType} color={color} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ color, fontSize: "0.78rem", fontWeight: 600, textTransform: "capitalize" }}>
-          {logType === LOG_TYPE_ATTACKED ? "Planet Attacked" : logType === LOG_TYPE_CONQUERED ? "Planet Conquered" : logType === LOG_TYPE_LOST ? "Planet Lost" : logType === LOG_TYPE_ALLIANCE_REQUEST ? "Alliance Request" : logType === LOG_TYPE_ALLIANCE_ACCEPTED ? "Alliance Accepted" : logType === LOG_TYPE_ALLIANCE_REJECTED ? "Alliance Rejected" : logType}
+          {logType === LOG_TYPE_ATTACKED ? "Planet Attacked" : logType === LOG_TYPE_CONQUERED ? "Planet Conquered" : logType === LOG_TYPE_LOST ? "Planet Lost" : logType === LOG_TYPE_ALLIANCE_REQUEST ? "Alliance Request" : logType === LOG_TYPE_ALLIANCE_ACCEPTED ? "Alliance Accepted" : logType === LOG_TYPE_ALLIANCE_REJECTED ? "Alliance Rejected" : logType === LOG_TYPE_SUPPORTED ? "Planet Supported" : logType}
         </div>
         <div style={{ color: "#99a", fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {detail}

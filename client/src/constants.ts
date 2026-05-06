@@ -15,6 +15,7 @@ export const LOG_TYPE_LOST = "lost";
 export const LOG_TYPE_ALLIANCE_REQUEST = "alliance_request";
 export const LOG_TYPE_ALLIANCE_ACCEPTED = "alliance_accepted";
 export const LOG_TYPE_ALLIANCE_REJECTED = "alliance_rejected";
+export const LOG_TYPE_SUPPORTED = "supported";
 
 export const MAX_LEVEL = 100;
 

@@ -28,6 +28,7 @@ const LOG_TYPE_LOST: &str = "lost";
 const LOG_TYPE_ALLIANCE_REQUEST: &str = "alliance_request";
 const LOG_TYPE_ALLIANCE_ACCEPTED: &str = "alliance_accepted";
 const LOG_TYPE_ALLIANCE_REJECTED: &str = "alliance_rejected";
+const LOG_TYPE_SUPPORTED: &str = "supported";
 
 #[table(accessor = player, public)]
 pub struct Player {
@@ -946,7 +947,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
 
     // ── Game Logs ──
-    let is_enemy_attack = Some(swarm.owner_id) != prev_owner && prev_owner.is_some();
+    let is_enemy_attack = Some(swarm.owner_id) != prev_owner && prev_owner.is_some() && !allied;
     if is_enemy_attack {
         // "attacked" log for the defender
         if let Some(defender_id) = prev_owner {
@@ -955,6 +956,16 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
                 ctx, defender_id, LOG_TYPE_ATTACKED,
                 swarm.target_planet_id, target.position_x, target.position_y,
                 format!("{} sent {} probes", attacker_name, arriving_probes),
+            );
+        }
+    }
+    if allied {
+        if let Some(defender_id) = prev_owner {
+            let supporter_name = username_for_identity(ctx, swarm.owner_id);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_SUPPORTED,
+                swarm.target_planet_id, target.position_x, target.position_y,
+                format!("{} sent {} probes", supporter_name, arriving_probes),
             );
         }
     }

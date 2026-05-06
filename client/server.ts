@@ -196,6 +196,7 @@ function getLogTitle(logType: string): string {
     case "alliance_request": return "Alliance request";
     case "alliance_accepted": return "Alliance accepted";
     case "alliance_rejected": return "Alliance rejected";
+    case "supported": return "Planet supported";
     default: return "New event";
   }
 }
