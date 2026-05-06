@@ -9,6 +9,7 @@ import LeaderboardPanel from "./LeaderboardPanel";
 import LogsPanel from "./LogsPanel";
 import UserPanel from "./UserPanel";
 import PlayerPanel from "./PlayerPanel";
+import QuestPanel from "./QuestPanel";
 import InstallPrompt from "./InstallPrompt";
 import { initPushIfEnabled } from "./pushNotifications";
 
@@ -141,6 +142,7 @@ export default function App() {
       <LogsPanel conn={conn} myIdentity={myIdentity} open={activePopup === "logs"} onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} onViewPlayer={openPlayerPanel} />
       <UserPanel conn={conn} myIdentity={myIdentity} open={activePopup === "user"} onClose={() => setActivePopup(null)} />
       <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open={activePopup === "player"} onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />
+      <QuestPanel conn={conn} myIdentity={myIdentity} />
       <InstallPrompt />
     </div>
   );
