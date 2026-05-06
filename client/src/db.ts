@@ -90,6 +90,7 @@ export function connect() {
           `SELECT * FROM game_log WHERE player_id = x'${identityHex}'`,
           `SELECT * FROM alliance WHERE player_a = x'${identityHex}' OR player_b = x'${identityHex}'`,
           `SELECT * FROM alliance_request WHERE from_player = x'${identityHex}' OR to_player = x'${identityHex}'`,
+          "SELECT * FROM game_state",
         ]);
     })
     .onDisconnect(() => {

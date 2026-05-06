@@ -689,12 +689,6 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
     }
 }
 
-/// Clean up an eliminated player's old data (planets, swarms, automations).
-fn cleanup_eliminated_player(ctx: &ReducerContext, sender: Identity) {
-    release_player_assets(ctx, sender, true);
-    ctx.db.player().identity().delete(sender);
-}
-
 /// Spawn a new guest player. Called explicitly by the client when the user
 /// chooses to play as a guest from the landing screen.
 #[reducer]
@@ -706,8 +700,23 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         if !p.eliminated {
             return;
         }
-        // Clean up eliminated player data before re-spawning
-        cleanup_eliminated_player(ctx, sender);
+        // Release any leftover assets (planets, swarms, automations)
+        release_player_assets(ctx, sender, true);
+        // Respawn in-place, preserving username, color, verified, premium, win_count, etc.
+        let home_pos = find_spawn_position(ctx);
+        ctx.db.player().identity().update(Player {
+            eliminated: false,
+            home_x: home_pos.x,
+            home_y: home_pos.y,
+            planet_count: 0,
+            last_active: ctx.timestamp,
+            has_interacted: false,
+            last_seen_log_id: 0,
+            ..p
+        });
+        spawn_region(ctx, &home_pos, Some(sender));
+        recount_planets(ctx, sender);
+        return;
     }
 
     let home_pos = find_spawn_position(ctx);
@@ -1131,12 +1140,12 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
         ctx.db.game_log().log_id().delete(lid);
     }
 
-    // Reset all players (keep identity, username, color, verified, premium, win_count, email_unsubscribed)
+    // Mark all players as eliminated so they respawn on-demand when they next interact
     let player_ids: Vec<Identity> = ctx.db.player().iter().map(|p| p.identity).collect();
     for pid in &player_ids {
         if let Some(p) = ctx.db.player().identity().find(*pid) {
             ctx.db.player().identity().update(Player {
-                eliminated: false,
+                eliminated: true,
                 planet_count: 0,
                 has_interacted: false,
                 last_seen_log_id: 0,
@@ -1146,20 +1155,6 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
                 ..p
             });
         }
-    }
-
-    // Re-spawn each player with a fresh position and region
-    for pid in &player_ids {
-        let home_pos = find_spawn_position(ctx);
-        if let Some(p) = ctx.db.player().identity().find(*pid) {
-            ctx.db.player().identity().update(Player {
-                home_x: home_pos.x,
-                home_y: home_pos.y,
-                ..p
-            });
-        }
-        spawn_region(ctx, &home_pos, Some(*pid));
-        recount_planets(ctx, *pid);
     }
 
     // Update GameState: clear winner, increment world_number

@@ -406,6 +406,14 @@ function connectServiceAccount(): void {
         sendWorldResetEmails(conn, newState.winnerName, newState.worldNumber);
       });
 
+      // Handle first-ever win (insert, not update)
+      conn.db.game_state.onInsert((_ctx, newState) => {
+        if (newState.winnerIdentity === null || newState.winnerIdentity === undefined) {
+          return;
+        }
+        sendWorldResetEmails(conn, newState.winnerName, newState.worldNumber);
+      });
+
       // Push notifications for new game logs
       setupLogNotifications(conn);
 

@@ -12,6 +12,7 @@ import PlayerPanel from "./PlayerPanel";
 import QuestPanel from "./QuestPanel";
 import InstallPrompt from "./InstallPrompt";
 import { initPushIfEnabled } from "./pushNotifications";
+import { FONT_FAMILY, CYAN } from "./constants";
 
 type Screen = "landing" | "login" | "game";
 type ActivePopup = "help" | "leaderboard" | "logs" | "user" | "player" | null;
@@ -34,6 +35,8 @@ export default function App() {
   const [myIdentity, setMyIdentity] = useState<string>("");
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
+  const [winnerName, setWinnerName] = useState<string | null>(null);
+  const [winWorldNumber, setWinWorldNumber] = useState<number>(0);
   const connectingRef = useRef(false);
   const gameRef = useRef<GameCanvasHandle>(null);
 
@@ -63,6 +66,41 @@ export default function App() {
     );
   };
 
+  // Watch game_state and player elimination when connected
+  useEffect(() => {
+    if (!conn || !myIdentity) return;
+
+    // Check current game_state on mount
+    const currentState = [...conn.db.game_state.iter()][0];
+    if (currentState?.winnerIdentity && currentState.winnerName) {
+      setWinnerName(currentState.winnerName);
+      setWinWorldNumber(currentState.worldNumber);
+    }
+
+    // Watch for winner announcements
+    const onStateInsert = (_ctx: unknown, state: { winnerIdentity: unknown; winnerName: string; worldNumber: number }) => {
+      if (state.winnerIdentity) {
+        setWinnerName(state.winnerName);
+        setWinWorldNumber(state.worldNumber);
+      }
+    };
+    const onStateUpdate = (_ctx: unknown, _old: unknown, state: { winnerIdentity: unknown; winnerName: string; worldNumber: number }) => {
+      if (state.winnerIdentity) {
+        setWinnerName(state.winnerName);
+        setWinWorldNumber(state.worldNumber);
+      }
+      // Don't clear overlay on reset — keep it until user clicks respawn
+    };
+
+    conn.db.game_state.onInsert(onStateInsert);
+    conn.db.game_state.onUpdate(onStateUpdate);
+
+    return () => {
+      conn.db.game_state.removeOnInsert(onStateInsert);
+      conn.db.game_state.removeOnUpdate(onStateUpdate);
+    };
+  }, [conn, myIdentity, screen]);
+
   useEffect(() => {
     onTokenInvalid(() => {
       setConn(null);
@@ -83,6 +121,7 @@ export default function App() {
   }, []);
 
   const handlePlay = () => {
+    setWinnerName(null);
     doConnect((c) => {
       const id = getConnectedIdentity();
       if (hasPlayer(c, id)) {
@@ -92,10 +131,19 @@ export default function App() {
       const onPlayerInsert = (_ctx: unknown, player: { identity: { toHexString(): string }; eliminated: boolean }) => {
         if (player.identity.toHexString() === id && !player.eliminated) {
           c.db.player.removeOnInsert(onPlayerInsert);
+          c.db.player.removeOnUpdate(onPlayerUpdate);
+          setScreen("game");
+        }
+      };
+      const onPlayerUpdate = (_ctx: unknown, _old: unknown, player: { identity: { toHexString(): string }; eliminated: boolean }) => {
+        if (player.identity.toHexString() === id && !player.eliminated) {
+          c.db.player.removeOnInsert(onPlayerInsert);
+          c.db.player.removeOnUpdate(onPlayerUpdate);
           setScreen("game");
         }
       };
       c.db.player.onInsert(onPlayerInsert);
+      c.db.player.onUpdate(onPlayerUpdate);
       c.reducers.playAsGuest({});
     });
   };
@@ -144,6 +192,70 @@ export default function App() {
       <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open={activePopup === "player"} onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />
       <QuestPanel conn={conn} myIdentity={myIdentity} />
       <InstallPrompt />
+      {winnerName && (
+        <div style={{
+          position: "absolute",
+          inset: 0,
+          background: "rgba(8, 8, 15, 0.92)",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          zIndex: 9999,
+          fontFamily: FONT_FAMILY,
+        }}>
+          <h1 style={{
+            fontSize: "clamp(1.5rem, 5vw, 3rem)",
+            fontWeight: 900,
+            color: CYAN,
+            textShadow: "0 0 40px rgba(0,229,255,0.5)",
+            letterSpacing: "0.1em",
+            marginBottom: 16,
+            textAlign: "center",
+          }}>
+            {winnerName} won World {winWorldNumber}
+          </h1>
+          <p style={{
+            color: "#ccc",
+            fontSize: "1.1rem",
+            marginBottom: 32,
+            textAlign: "center",
+          }}>
+            A new world is starting. Claim your territory!
+          </p>
+          <button
+            onClick={() => {
+              setWinnerName(null);
+              if (conn) {
+                conn.reducers.playAsGuest({});
+              }
+            }}
+            style={{
+              fontSize: "1.3rem",
+              fontFamily: FONT_FAMILY,
+              fontWeight: "bold",
+              padding: "14px 44px",
+              background: "transparent",
+              color: CYAN,
+              border: `2px solid ${CYAN}`,
+              borderRadius: 8,
+              cursor: "pointer",
+              letterSpacing: "0.12em",
+              transition: "all 0.2s",
+            }}
+            onMouseOver={(e) => {
+              e.currentTarget.style.background = CYAN;
+              e.currentTarget.style.color = "#000";
+            }}
+            onMouseOut={(e) => {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.color = CYAN;
+            }}
+          >
+            RESPAWN
+          </button>
+        </div>
+      )}
     </div>
   );
 }
