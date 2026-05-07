@@ -10,7 +10,7 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default __t.row({
-  identity: __t.identity().primaryKey(),
-  totalProbes: __t.u32().name("total_probes"),
-});
+export default {
+  identityHex: __t.string(),
+  unsubscribed: __t.bool(),
+};

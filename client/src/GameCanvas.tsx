@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, useState, forwardRef, useImperativeHandle } from "react";
 import { DbConnection } from "./generated";
 import { updateChunkSubscriptions } from "./db";
+import { AttackRadialMenu, PlanetRadialMenu, computeProbes } from "./PlanetMenus";
 import {
   GRID_UNIT,
   BG_COLOR,
@@ -9,31 +10,14 @@ import {
   PINK,
   NEUTRAL_COLOR,
   NEUTRAL_RING,
-  TEXT_COLOR,
+  NEUTRAL_TEXT,
+  FONT_FAMILY,
+  MAX_LEVEL,
   radiusForLevel,
   capacityForLevel,
   upgradeCost,
 } from "./constants";
-
-const FONT_FAMILY = "'Helvetica Neue', sans-serif";
 const PRODUCTION_INTERVAL_MS = 60000;
-
-/** Client-side mirror of server apply_production logic */
-function computeProbes(planet: { probeCount: number; level: number; ownerId: unknown; lastUpdateTick: { toMillis(): bigint } }, now: number): number {
-  const cap = capacityForLevel(planet.level);
-  let count = planet.probeCount;
-  const lastTickMs = Number(planet.lastUpdateTick.toMillis());
-  const elapsedMs = Math.max(0, now - lastTickMs);
-  const fullTicks = Math.floor(elapsedMs / PRODUCTION_INTERVAL_MS);
-  if (fullTicks > 0 && planet.ownerId != null) {
-    if (count > cap) {
-      count = Math.max(cap, count - fullTicks);
-    } else {
-      count = Math.min(cap, count + fullTicks);
-    }
-  }
-  return count;
-}
 
 interface Camera {
   x: number;
@@ -54,25 +38,37 @@ interface DragState {
 
 export interface GameCanvasHandle {
   focusPlayer: () => void;
+  focusIdentity: (identity: string) => void;
+  focusPlanet: (x: number, y: number) => void;
 }
 
 interface Props {
   conn: DbConnection;
   myIdentity: string;
+  onPlayerSelect?: (identity: string) => void;
 }
 
-const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ conn, myIdentity }, ref) {
+const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ conn, myIdentity, onPlayerSelect }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
   const dragRef = useRef<DragState | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number>(0);
+  const playerColorsRef = useRef<Map<string, { color: string; username: string }>>(new Map());
+  const myPlayerRef = useRef<{ premium: boolean } | null>(null);
+  // Spatial grid index for fast planet lookup by world position
+  const planetGridRef = useRef<Map<string, { id: bigint; x: number; y: number; level: number }>>(new Map());
+  // Cached set of active swarm paths (source→target) for render loop
+  const activeSwarmPathsRef = useRef<Set<string>>(new Set());
+
+  const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
   const [sliderState, setSliderState] = useState<{
     visible: boolean;
     sourcePlanetId: bigint;
     targetPlanetId: bigint;
     maxProbes: number;
     minProbes: number;
+    outOfRange: boolean;
     screenX: number;
     screenY: number;
   } | null>(null);
@@ -98,17 +94,42 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     []
   );
 
-  // Find planet under cursor
+  // Convert world coords to screen coords (CSS pixels)
+  const worldToScreen = useCallback(
+    (wx: number, wy: number): [number, number] => {
+      const cam = cameraRef.current;
+      const lw = window.innerWidth;
+      const lh = window.innerHeight;
+      const sx = (wx - cam.x) * cam.zoom + lw / 2;
+      const sy = (wy - cam.y) * cam.zoom + lh / 2;
+      return [sx, sy];
+    },
+    []
+  );
+
+  // Find planet under cursor using spatial grid index
   const findPlanetAt = useCallback(
     (wx: number, wy: number) => {
+      // Convert world coords to grid coords and check nearby cells
+      const gx = wx / GRID_UNIT;
+      const gy = wy / GRID_UNIT;
+      const searchRadius = 2; // check nearby grid cells
       let closest: { id: bigint; dist: number } | null = null;
-      for (const planet of conn.db.planet.iter()) {
-        const dx = planet.positionX * GRID_UNIT - wx;
-        const dy = planet.positionY * GRID_UNIT - wy;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const r = radiusForLevel(planet.level);
-        if (dist <= r * 2.0 && (!closest || dist < closest.dist)) {
-          closest = { id: planet.planetId, dist };
+      const grid = planetGridRef.current;
+      for (let dx = -searchRadius; dx <= searchRadius; dx++) {
+        for (let dy = -searchRadius; dy <= searchRadius; dy++) {
+          const key = `${Math.round(gx) + dx},${Math.round(gy) + dy}`;
+          const entry = grid.get(key);
+          if (!entry) continue;
+          const px = entry.x * GRID_UNIT;
+          const py = entry.y * GRID_UNIT;
+          const ddx = px - wx;
+          const ddy = py - wy;
+          const dist = Math.sqrt(ddx * ddx + ddy * ddy);
+          const r = radiusForLevel(entry.level);
+          if (dist <= r * 2.0 && (!closest || dist < closest.dist)) {
+            closest = { id: entry.id, dist };
+          }
         }
       }
       return closest?.id ?? null;
@@ -121,20 +142,89 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (hasCenteredRef.current) return;
     for (const player of conn.db.player.iter()) {
       if (player.identity.toHexString() === myIdentity) {
-        cameraRef.current.x = player.homePosition.x * GRID_UNIT;
-        cameraRef.current.y = player.homePosition.y * GRID_UNIT;
+        cameraRef.current.x = player.homeX * GRID_UNIT;
+        cameraRef.current.y = player.homeY * GRID_UNIT;
         hasCenteredRef.current = true;
         break;
       }
     }
   }, [conn, myIdentity]);
 
+  // Keep player info map and myPlayer ref in sync with DB
+  useEffect(() => {
+    const rebuild = () => {
+      const map = new Map<string, { color: string; username: string }>();
+      let foundMyPlayer: { premium: boolean } | null = null;
+      for (const p of conn.db.player.iter()) {
+        const hex = p.identity.toHexString();
+        map.set(hex, { color: p.color, username: p.username });
+        if (hex === myIdentity) {
+          foundMyPlayer = { premium: p.premium };
+        }
+      }
+      playerColorsRef.current = map;
+      myPlayerRef.current = foundMyPlayer;
+    };
+    rebuild();
+    conn.db.player.onInsert(rebuild);
+    conn.db.player.onUpdate(rebuild);
+    conn.db.player.onDelete(rebuild);
+    return () => {
+      conn.db.player.removeOnInsert(rebuild);
+      conn.db.player.removeOnUpdate(rebuild);
+      conn.db.player.removeOnDelete(rebuild);
+    };
+  }, [conn, myIdentity]);
+
+  // Maintain spatial grid index for planets (rebuilt on planet table changes)
+  useEffect(() => {
+    const rebuildGrid = () => {
+      const grid = new Map<string, { id: bigint; x: number; y: number; level: number }>();
+      for (const p of conn.db.planet.iter()) {
+        // Key by grid cell (each planet occupies exactly one cell)
+        const key = `${p.positionX},${p.positionY}`;
+        grid.set(key, { id: p.planetId, x: p.positionX, y: p.positionY, level: p.level });
+      }
+      planetGridRef.current = grid;
+    };
+    rebuildGrid();
+    conn.db.planet.onInsert(rebuildGrid);
+    conn.db.planet.onUpdate(rebuildGrid);
+    conn.db.planet.onDelete(rebuildGrid);
+    return () => {
+      conn.db.planet.removeOnInsert(rebuildGrid);
+      conn.db.planet.removeOnUpdate(rebuildGrid);
+      conn.db.planet.removeOnDelete(rebuildGrid);
+    };
+  }, [conn]);
+
+  // Maintain cached set of active swarm paths for fast lookup in render loop
+  useEffect(() => {
+    const rebuildSwarmPaths = () => {
+      const paths = new Set<string>();
+      for (const s of conn.db.swarm.iter()) {
+        paths.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
+      }
+      activeSwarmPathsRef.current = paths;
+    };
+    rebuildSwarmPaths();
+    conn.db.swarm.onInsert(rebuildSwarmPaths);
+    conn.db.swarm.onDelete(rebuildSwarmPaths);
+    return () => {
+      conn.db.swarm.removeOnInsert(rebuildSwarmPaths);
+      conn.db.swarm.removeOnDelete(rebuildSwarmPaths);
+    };
+  }, [conn]);
+
   // Expose focusPlayer to parent via ref
   useImperativeHandle(ref, () => ({
     focusPlayer() {
+      this.focusIdentity(myIdentity);
+    },
+    focusIdentity(identity: string) {
       // Find a planet owned by this player to center on
       for (const planet of conn.db.planet.iter()) {
-        if (planet.ownerId?.toHexString() === myIdentity) {
+        if (planet.ownerId?.toHexString() === identity) {
           cameraRef.current.x = planet.positionX * GRID_UNIT;
           cameraRef.current.y = planet.positionY * GRID_UNIT;
           cameraRef.current.zoom = 1;
@@ -143,13 +233,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
       // Fallback to home position
       for (const player of conn.db.player.iter()) {
-        if (player.identity.toHexString() === myIdentity) {
-          cameraRef.current.x = player.homePosition.x * GRID_UNIT;
-          cameraRef.current.y = player.homePosition.y * GRID_UNIT;
+        if (player.identity.toHexString() === identity) {
+          cameraRef.current.x = player.homeX * GRID_UNIT;
+          cameraRef.current.y = player.homeY * GRID_UNIT;
           cameraRef.current.zoom = 1;
           break;
         }
       }
+    },
+    focusPlanet(x: number, y: number) {
+      cameraRef.current.x = x * GRID_UNIT;
+      cameraRef.current.y = y * GRID_UNIT;
+      cameraRef.current.zoom = 1;
     },
   }), [conn, myIdentity]);
 
@@ -245,31 +340,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       const startX = Math.floor(left / gridSize) * gridSize;
       const startY = Math.floor(top / gridSize) * gridSize;
+      ctx.beginPath();
       for (let x = startX; x <= right; x += gridSize) {
-        ctx.beginPath();
         ctx.moveTo(x, top);
         ctx.lineTo(x, bottom);
-        ctx.stroke();
       }
       for (let y = startY; y <= bottom; y += gridSize) {
-        ctx.beginPath();
         ctx.moveTo(left, y);
         ctx.lineTo(right, y);
-        ctx.stroke();
       }
+      ctx.stroke();
 
-      // Build player color map
-      const playerColors = new Map<string, string>();
-      for (const p of conn.db.player.iter()) {
-        playerColors.set(p.identity.toHexString(), p.color);
-      }
-      const myColor = playerColors.get(myIdentity) || CYAN;
+      // Build player color map (cached in ref, rebuilt only when player table changes)
+      const playerColors = playerColorsRef.current;
+      const myColor = playerColors.get(myIdentity)?.color || CYAN;
 
       // Draw planets
       for (const planet of conn.db.planet.iter()) {
         const px = planet.positionX * GRID_UNIT;
         const py = planet.positionY * GRID_UNIT;
         const r = radiusForLevel(planet.level);
+
+        // Viewport culling: skip planets entirely off-screen
+        if (px + r < left || px - r > right || py + r < top || py - r > bottom) continue;
 
         // Determine color
         let ringColor: string;
@@ -284,7 +377,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           fillColor = "#0a1a2a";
         } else if (isOwned) {
           ringColor =
-            playerColors.get(planet.ownerId!.toHexString()) || PINK;
+            playerColors.get(planet.ownerId!.toHexString())?.color || PINK;
           fillColor = "#1a0a1a";
         } else {
           ringColor = NEUTRAL_RING;
@@ -346,15 +439,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
-        // Probe count text (use owner color)
-        ctx.fillStyle = ringColor;
+        // Probe count text (use owner color, brighter for neutrals)
+        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
         ctx.font = `${Math.max(12, r * 0.55)}px ${FONT_FAMILY}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(displayProbes), px, py);
 
         // Pulsating ring when upgrade is affordable
-        if (isMine && planet.level < 10) {
+        if (isMine && planet.level < MAX_LEVEL) {
           const cost = upgradeCost(planet.level);
           if (displayProbes >= cost) {
             const pulse = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(now * 0.005));
@@ -369,6 +462,54 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
+        // Automation indicators
+        if (isMine) {
+          // Attack automation indicator: animated dotted line from source to target
+          // Skip if there's already a swarm in transit on the same path
+          const attackAuto = conn.db.attack_automation.sourcePlanetId.find(planet.planetId);
+          if (attackAuto) {
+            const target = conn.db.planet.planetId.find(attackAuto.targetPlanetId);
+            if (target) {
+              const swarmKey = `${planet.positionX},${planet.positionY}->${target.positionX},${target.positionY}`;
+              const hasActiveSwarm = activeSwarmPathsRef.current.has(swarmKey);
+              if (!hasActiveSwarm) {
+                const tx = target.positionX * GRID_UNIT;
+                const ty = target.positionY * GRID_UNIT;
+                ctx.save();
+                ctx.globalAlpha = 0.25;
+                ctx.strokeStyle = myColor;
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([6, 4]);
+                // Animate dash offset to show direction (source → target)
+                ctx.lineDashOffset = -(now * 0.002) % 10;
+                ctx.beginPath();
+                ctx.moveTo(px, py);
+                ctx.lineTo(tx, ty);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.restore();
+              }
+            }
+          }
+
+          // Upgrade automation indicator: animated rotating dotted circle around planet
+          const upgradeAuto = conn.db.upgrade_automation.planetId.find(planet.planetId);
+          if (upgradeAuto) {
+            ctx.save();
+            ctx.globalAlpha = 0.25;
+            ctx.strokeStyle = myColor;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 3]);
+            // Animate dash offset to rotate clockwise
+            ctx.lineDashOffset = -(now * 0.002) % 7;
+            ctx.beginPath();
+            ctx.arc(px, py, r + 4, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+        }
+
       }
 
       // Draw swarms (attack lines) — on top of planets
@@ -378,15 +519,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const tx = swarm.targetX * GRID_UNIT;
         const ty = swarm.targetY * GRID_UNIT;
 
+        // Viewport culling: skip if both endpoints are off-screen
+        const swMinX = Math.min(sx, tx);
+        const swMaxX = Math.max(sx, tx);
+        const swMinY = Math.min(sy, ty);
+        const swMaxY = Math.max(sy, ty);
+        if (swMaxX < left || swMinX > right || swMaxY < top || swMinY > bottom) continue;
+
         const launchMs = Number(swarm.launchTime.toMillis());
         const arrivalMs = Number(swarm.arrivalTime.toMillis());
         const totalMs = arrivalMs - launchMs;
         const progress = totalMs > 0 ? Math.min(1, (now - launchMs) / totalMs) : 1;
 
+        const ownerHex = swarm.ownerId.toHexString();
         const color =
-          swarm.ownerId.toHexString() === myIdentity
+          ownerHex === myIdentity
             ? myColor
-            : playerColors.get(swarm.ownerId.toHexString()) || PINK;
+            : playerColors.get(ownerHex)?.color || PINK;
 
         // Dim full path
         ctx.globalAlpha = 0.1;
@@ -465,7 +614,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Show attrition preview
         if (attrition > 0) {
-          ctx.fillStyle = wouldFail ? "#ff6666" : "#ff6666";
+          ctx.fillStyle = wouldFail ? "#ff6666" : "#ffaa44";
           ctx.font = `12px ${FONT_FAMILY}`;
           ctx.textAlign = "center";
           const label = `-${attrition}`;
@@ -522,11 +671,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
-      // Pan
+      // Pan (also stores planet under cursor for click detection)
       dragRef.current = {
         type: "pan",
         startScreenX: e.clientX,
         startScreenY: e.clientY,
+        sourcePlanetId: planetId ?? undefined,
         currentScreenX: e.clientX,
         currentScreenY: e.clientY,
       };
@@ -553,6 +703,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       if (!drag) return;
 
+      // Detect click on non-owned planet (pan with no movement)
+      if (drag.type === "pan" && drag.sourcePlanetId !== undefined) {
+        const movedDist = Math.hypot(
+          e.clientX - drag.startScreenX,
+          e.clientY - drag.startScreenY
+        );
+        if (movedDist < CLICK_THRESHOLD) {
+          const planet = conn.db.planet.planetId.find(drag.sourcePlanetId);
+          if (planet?.ownerId && onPlayerSelect) {
+            onPlayerSelect(planet.ownerId.toHexString());
+          }
+        }
+      }
+
       // If it was a launch drag, check if it was actually a click (no movement)
       if (drag.type === "launch" && drag.sourcePlanetId !== undefined) {
         const movedDist = Math.hypot(
@@ -562,11 +726,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Treat as single click on planet — show planet info popup
         if (movedDist < CLICK_THRESHOLD) {
-          setPlanetPopup({
-            planetId: drag.sourcePlanetId,
-            screenX: e.clientX,
-            screenY: e.clientY,
-          });
+          const sourcePlanet = conn.db.planet.planetId.find(drag.sourcePlanetId);
+          if (sourcePlanet) {
+            const [sx, sy] = worldToScreen(sourcePlanet.positionX * GRID_UNIT, sourcePlanet.positionY * GRID_UNIT);
+            setPlanetPopup({
+              planetId: drag.sourcePlanetId,
+              screenX: sx,
+              screenY: sy,
+            });
+          }
           return;
         }
 
@@ -585,6 +753,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
+        // If "A" is held, set attack automation instead of launching
+        if (keys.has("a") || keys.has("A")) {
+          if (!myPlayerRef.current?.premium) {
+            alert("Premium subscription required for automation");
+            return;
+          }
+          conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId });
+          forceUpdate((n) => n + 1);
+          return;
+        }
+
         const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
         if (!source) return;
         const target = conn.db.planet.planetId.find(targetId);
@@ -596,9 +775,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const attrition = Math.floor(distGU);
         const minProbes = attrition + 1;
 
-        if (maxProbes < minProbes) return; // not enough probes to reach
+        const outOfRange = maxProbes < minProbes;
 
-        if (quickPercent !== null) {
+        if (!outOfRange && quickPercent !== null) {
           // Quick send when number key held — skip slider
           const count = Math.max(minProbes, Math.floor((maxProbes * quickPercent) / 100));
           if (count <= maxProbes) {
@@ -606,14 +785,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         } else {
           // Show slider by default (no Shift required)
+          const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
           setSliderState({
             visible: true,
             sourcePlanetId: drag.sourcePlanetId,
             targetPlanetId: targetId,
             maxProbes,
             minProbes,
-            screenX: e.clientX,
-            screenY: e.clientY,
+            outOfRange,
+            screenX: tsx,
+            screenY: tsy,
           });
         }
       }
@@ -750,6 +931,39 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     setPlanetPopup(null);
   };
 
+  const handleAutoAttack = () => {
+    if (!sliderState) return;
+    const existing = conn.db.attack_automation.sourcePlanetId.find(sliderState.sourcePlanetId);
+    if (existing) {
+      conn.reducers.clearAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId });
+    } else {
+      if (!myPlayerRef.current?.premium) {
+        alert("Premium subscription required for automation");
+        return;
+      }
+      conn.reducers.setAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId, targetPlanetId: sliderState.targetPlanetId });
+    }
+    setSliderState(null);
+    forceUpdate((n) => n + 1);
+  };
+
+  const handleAutoUpgrade = (planetId: bigint) => {
+    const existing = conn.db.upgrade_automation.planetId.find(planetId);
+    if (existing) {
+      conn.reducers.clearUpgradeAutomation({ planetId });
+    } else {
+      if (!myPlayerRef.current?.premium) {
+        alert("Premium subscription required for automation");
+        return;
+      }
+      conn.reducers.setUpgradeAutomation({ planetId });
+    }
+    setPlanetPopup(null);
+    forceUpdate((n) => n + 1);
+  };
+
+  const isPremium = myPlayerRef.current?.premium ?? false;
+
   return (
     <>
       <canvas
@@ -757,17 +971,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         style={{ display: "block", width: "100%", height: "100%", cursor: dragRef.current ? "grabbing" : "default" }}
       />
       {sliderState && (
-        <ProbeSlider
+        <AttackRadialMenu
           min={sliderState.minProbes}
           max={sliderState.maxProbes}
           x={sliderState.screenX}
           y={sliderState.screenY}
           onSend={handleSliderSend}
           onCancel={() => setSliderState(null)}
+          onAutomate={handleAutoAttack}
+          isAutomated={!!conn.db.attack_automation.sourcePlanetId.find(sliderState.sourcePlanetId)}
+          isPremium={isPremium}
         />
       )}
       {planetPopup && (
-        <PlanetInfoPopup
+        <PlanetRadialMenu
           conn={conn}
           planetId={planetPopup.planetId}
           screenX={planetPopup.screenX}
@@ -775,6 +992,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           myIdentity={myIdentity}
           onUpgrade={handleUpgrade}
           onClose={() => setPlanetPopup(null)}
+          onAutoUpgrade={handleAutoUpgrade}
+          isAutoUpgrade={!!conn.db.upgrade_automation.planetId.find(planetPopup.planetId)}
+          isPremium={isPremium}
         />
       )}
     </>
@@ -783,192 +1003,3 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
 export default GameCanvas;
 
-function ProbeSlider({
-  min,
-  max,
-  x,
-  y,
-  onSend,
-  onCancel,
-}: {
-  min: number;
-  max: number;
-  x: number;
-  y: number;
-  onSend: (n: number) => void;
-  onCancel: () => void;
-}) {
-  const [value, setValue] = useState(Math.max(min, Math.ceil(max / 2)));
-  const popupWidth = 180;
-  const popupHeight = 90;
-  const clampedX = Math.max(8, Math.min(window.innerWidth - popupWidth - 8, x - popupWidth / 2));
-  const clampedY = Math.max(8, Math.min(window.innerHeight - popupHeight - 8, y - 60));
-
-  return (
-    <div
-      style={{
-        position: "fixed",
-        left: clampedX,
-        top: clampedY,
-        background: "rgba(8,8,15,0.95)",
-        border: `1px solid ${CYAN}`,
-        borderRadius: 8,
-        padding: "8px 12px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 6,
-        zIndex: 100,
-        minWidth: 160,
-      }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div
-        style={{
-          color: TEXT_COLOR,
-          fontSize: 12,
-          fontFamily: "'Helvetica Neue', sans-serif",
-          textAlign: "center",
-        }}
-      >
-        Send {value} / {max} probes (arrives: {value - min + 1})
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        value={value}
-        onChange={(e) => setValue(Number(e.target.value))}
-        style={{ width: "100%", accentColor: CYAN }}
-        autoFocus
-      />
-      <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
-        <button
-          onClick={() => onSend(value)}
-          style={{
-            background: CYAN,
-            color: "#000",
-            border: "none",
-            borderRadius: 4,
-            padding: "4px 12px",
-            fontFamily: "'Helvetica Neue', sans-serif",
-            fontWeight: "bold",
-            cursor: "pointer",
-          }}
-        >
-          Send
-        </button>
-        <button
-          onClick={onCancel}
-          style={{
-            background: "transparent",
-            color: TEXT_COLOR,
-            border: `1px solid ${TEXT_COLOR}`,
-            borderRadius: 4,
-            padding: "4px 12px",
-            fontFamily: "'Helvetica Neue', sans-serif",
-            cursor: "pointer",
-          }}
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function PlanetInfoPopup({
-  conn,
-  planetId,
-  screenX,
-  screenY,
-  myIdentity,
-  onUpgrade,
-  onClose,
-}: {
-  conn: DbConnection;
-  planetId: bigint;
-  screenX: number;
-  screenY: number;
-  myIdentity: string;
-  onUpgrade: (planetId: bigint) => void;
-  onClose: () => void;
-}) {
-  const planet = conn.db.planet.planetId.find(planetId);
-  if (!planet) return null;
-
-  const isMine = planet.ownerId?.toHexString() === myIdentity;
-  if (!isMine) return null;
-
-  const probes = computeProbes(planet, Date.now());
-  const cap = capacityForLevel(planet.level);
-  const cost = upgradeCost(planet.level);
-  const canUpgrade = planet.level < 10 && probes >= cost;
-
-  const popupWidth = 160;
-  const popupHeight = 100;
-  const clampedX = Math.max(8, Math.min(window.innerWidth - popupWidth - 8, screenX - popupWidth / 2));
-  const clampedY = Math.max(8, Math.min(window.innerHeight - popupHeight - 8, screenY - popupHeight - 20));
-
-  return (
-    <div
-      style={{
-        position: "fixed",
-        left: clampedX,
-        top: clampedY,
-        background: "rgba(8,8,15,0.95)",
-        border: `1px solid ${CYAN}`,
-        borderRadius: 8,
-        padding: "10px 14px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 6,
-        zIndex: 100,
-        minWidth: popupWidth,
-        fontFamily: "'Helvetica Neue', sans-serif",
-      }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ color: CYAN, fontSize: 13, fontWeight: 600 }}>
-          Level {planet.level}
-        </div>
-        <button
-          onClick={onClose}
-          style={{
-            background: "none",
-            border: "none",
-            color: "#667",
-            cursor: "pointer",
-            fontSize: 14,
-            padding: 0,
-            lineHeight: 1,
-          }}
-        >
-          ✕
-        </button>
-      </div>
-      <div style={{ color: TEXT_COLOR, fontSize: 12 }}>
-        Probes: {probes} / {cap}
-      </div>
-      {planet.level < 10 && (
-        <button
-          onClick={() => onUpgrade(planetId)}
-          disabled={!canUpgrade}
-          style={{
-            background: canUpgrade ? CYAN : "transparent",
-            color: canUpgrade ? "#000" : "#556",
-            border: canUpgrade ? "none" : "1px solid #334",
-            borderRadius: 4,
-            padding: "6px 12px",
-            fontSize: 12,
-            fontWeight: "bold",
-            fontFamily: "'Helvetica Neue', sans-serif",
-            cursor: canUpgrade ? "pointer" : "default",
-          }}
-        >
-          Upgrade (cost: {cost})
-        </button>
-      )}
-    </div>
-  );
-}

@@ -1,14 +1,27 @@
 export const GRID_UNIT = 120;
 export const BG_COLOR = "#08080f";
-export const GRID_COLOR = "#0e0e1e";
+export const GRID_COLOR = "#1a1a30";
 export const CYAN = "#00e5ff";
 export const PINK = "#ff2d78";
-export const NEUTRAL_COLOR = "#1a1a2e";
-export const NEUTRAL_RING = "#2a2a4e";
+export const NEUTRAL_COLOR = "#22223a";
+export const NEUTRAL_RING = "#3d3d66";
+export const NEUTRAL_TEXT = "#6060a0";
 export const TEXT_COLOR = "#c0c0d0";
+export const FONT_FAMILY = "'Helvetica Neue', sans-serif";
+
+// Log type constants (must match server-side LOG_TYPE_* values)
+export const LOG_TYPE_ATTACKED = "attacked";
+export const LOG_TYPE_CONQUERED = "conquered";
+export const LOG_TYPE_LOST = "lost";
+export const LOG_TYPE_ALLIANCE_REQUEST = "alliance_request";
+export const LOG_TYPE_ALLIANCE_ACCEPTED = "alliance_accepted";
+export const LOG_TYPE_ALLIANCE_REJECTED = "alliance_rejected";
+export const LOG_TYPE_SUPPORTED = "supported";
+
+export const MAX_LEVEL = 100;
 
 export function radiusForLevel(level: number): number {
-  return 12 + (level - 1) * 4;
+  return 12 + (level - 1) * 0.36;
 }
 
 export function capacityForLevel(level: number): number {

@@ -10,7 +10,7 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {
-  email: __t.string(),
-  code: __t.string(),
-};
+export default __t.row({
+  planetId: __t.u64().primaryKey().name("planet_id"),
+  ownerId: __t.identity().name("owner_id"),
+});

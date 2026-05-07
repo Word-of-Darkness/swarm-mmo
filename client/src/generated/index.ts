@@ -34,35 +34,121 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
+import AcceptAllianceReducer from "./accept_alliance_reducer";
+import CancelAllianceReducer from "./cancel_alliance_reducer";
+import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
+import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
+import DeletePendingCodeReducer from "./delete_pending_code_reducer";
+import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
-import RequestMagicLinkReducer from "./request_magic_link_reducer";
+import MarkLogsSeenReducer from "./mark_logs_seen_reducer";
+import MigrationUpdateReducer from "./migration_update_reducer";
+import PlayAsGuestReducer from "./play_as_guest_reducer";
+import RegisterPushSubscriptionReducer from "./register_push_subscription_reducer";
+import RegisterServiceReducer from "./register_service_reducer";
+import RejectAllianceReducer from "./reject_alliance_reducer";
+import RequestAllianceReducer from "./request_alliance_reducer";
+import SetAttackAutomationReducer from "./set_attack_automation_reducer";
+import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
+import SetPlayerPremiumReducer from "./set_player_premium_reducer";
+import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
+import StorePendingCodeReducer from "./store_pending_code_reducer";
+import UnregisterPushSubscriptionReducer from "./unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
-import VerifyMagicLinkReducer from "./verify_magic_link_reducer";
+import VerifyEmailReducer from "./verify_email_reducer";
+import WithdrawAllianceRequestReducer from "./withdraw_alliance_request_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
-import LeaderboardRow from "./leaderboard_table";
+import AllianceRow from "./alliance_table";
+import AllianceRequestRow from "./alliance_request_table";
+import AttackAutomationRow from "./attack_automation_table";
+import GameLogRow from "./game_log_table";
+import GameStateRow from "./game_state_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import SwarmRow from "./swarm_table";
+import UpgradeAutomationRow from "./upgrade_automation_table";
 
 /** Type-only namespace exports for generated type groups. */
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
-  leaderboard: __table({
-    name: 'leaderboard',
+  alliance: __table({
+    name: 'alliance',
     indexes: [
-      { accessor: 'identity', name: 'leaderboard_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
+      { accessor: 'alliance_id', name: 'alliance_alliance_id_idx_btree', algorithm: 'btree', columns: [
+        'allianceId',
+      ] },
+      { accessor: 'player_a', name: 'alliance_player_a_idx_btree', algorithm: 'btree', columns: [
+        'playerA',
+      ] },
+      { accessor: 'player_b', name: 'alliance_player_b_idx_btree', algorithm: 'btree', columns: [
+        'playerB',
       ] },
     ],
     constraints: [
-      { name: 'leaderboard_identity_key', constraint: 'unique', columns: ['identity'] },
+      { name: 'alliance_alliance_id_key', constraint: 'unique', columns: ['allianceId'] },
     ],
-  }, LeaderboardRow),
+  }, AllianceRow),
+  alliance_request: __table({
+    name: 'alliance_request',
+    indexes: [
+      { accessor: 'from_player', name: 'alliance_request_from_player_idx_btree', algorithm: 'btree', columns: [
+        'fromPlayer',
+      ] },
+      { accessor: 'request_id', name: 'alliance_request_request_id_idx_btree', algorithm: 'btree', columns: [
+        'requestId',
+      ] },
+      { accessor: 'to_player', name: 'alliance_request_to_player_idx_btree', algorithm: 'btree', columns: [
+        'toPlayer',
+      ] },
+    ],
+    constraints: [
+      { name: 'alliance_request_request_id_key', constraint: 'unique', columns: ['requestId'] },
+    ],
+  }, AllianceRequestRow),
+  attack_automation: __table({
+    name: 'attack_automation',
+    indexes: [
+      { accessor: 'owner_id', name: 'attack_automation_owner_id_idx_btree', algorithm: 'btree', columns: [
+        'ownerId',
+      ] },
+      { accessor: 'source_planet_id', name: 'attack_automation_source_planet_id_idx_btree', algorithm: 'btree', columns: [
+        'sourcePlanetId',
+      ] },
+    ],
+    constraints: [
+      { name: 'attack_automation_source_planet_id_key', constraint: 'unique', columns: ['sourcePlanetId'] },
+    ],
+  }, AttackAutomationRow),
+  game_log: __table({
+    name: 'game_log',
+    indexes: [
+      { accessor: 'log_id', name: 'game_log_log_id_idx_btree', algorithm: 'btree', columns: [
+        'logId',
+      ] },
+      { accessor: 'player_id', name: 'game_log_player_id_idx_btree', algorithm: 'btree', columns: [
+        'playerId',
+      ] },
+    ],
+    constraints: [
+      { name: 'game_log_log_id_key', constraint: 'unique', columns: ['logId'] },
+    ],
+  }, GameLogRow),
+  game_state: __table({
+    name: 'game_state',
+    indexes: [
+      { accessor: 'id', name: 'game_state_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'game_state_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, GameStateRow),
   planet: __table({
     name: 'planet',
     indexes: [
@@ -83,6 +169,9 @@ const tablesSchema = __schema({
   player: __table({
     name: 'player',
     indexes: [
+      { accessor: 'home_x', name: 'player_home_x_idx_btree', algorithm: 'btree', columns: [
+        'homeX',
+      ] },
       { accessor: 'identity', name: 'player_identity_idx_btree', algorithm: 'btree', columns: [
         'identity',
       ] },
@@ -114,15 +203,48 @@ const tablesSchema = __schema({
       { name: 'swarm_swarm_id_key', constraint: 'unique', columns: ['swarmId'] },
     ],
   }, SwarmRow),
+  upgrade_automation: __table({
+    name: 'upgrade_automation',
+    indexes: [
+      { accessor: 'owner_id', name: 'upgrade_automation_owner_id_idx_btree', algorithm: 'btree', columns: [
+        'ownerId',
+      ] },
+      { accessor: 'planet_id', name: 'upgrade_automation_planet_id_idx_btree', algorithm: 'btree', columns: [
+        'planetId',
+      ] },
+    ],
+    constraints: [
+      { name: 'upgrade_automation_planet_id_key', constraint: 'unique', columns: ['planetId'] },
+    ],
+  }, UpgradeAutomationRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
+  __reducerSchema("accept_alliance", AcceptAllianceReducer),
+  __reducerSchema("cancel_alliance", CancelAllianceReducer),
+  __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
+  __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
+  __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
+  __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
-  __reducerSchema("request_magic_link", RequestMagicLinkReducer),
+  __reducerSchema("mark_logs_seen", MarkLogsSeenReducer),
+  __reducerSchema("migration_update", MigrationUpdateReducer),
+  __reducerSchema("play_as_guest", PlayAsGuestReducer),
+  __reducerSchema("register_push_subscription", RegisterPushSubscriptionReducer),
+  __reducerSchema("register_service", RegisterServiceReducer),
+  __reducerSchema("reject_alliance", RejectAllianceReducer),
+  __reducerSchema("request_alliance", RequestAllianceReducer),
+  __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
+  __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),
+  __reducerSchema("set_player_premium", SetPlayerPremiumReducer),
+  __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),
+  __reducerSchema("store_pending_code", StorePendingCodeReducer),
+  __reducerSchema("unregister_push_subscription", UnregisterPushSubscriptionReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),
-  __reducerSchema("verify_magic_link", VerifyMagicLinkReducer),
+  __reducerSchema("verify_email", VerifyEmailReducer),
+  __reducerSchema("withdraw_alliance_request", WithdrawAllianceRequestReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */

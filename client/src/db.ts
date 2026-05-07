@@ -1,4 +1,15 @@
 import { DbConnection } from "./generated";
+import { GRID_UNIT } from "./constants";
+
+const HEX_RE = /^[0-9a-f]+$/i;
+function assertHex(value: string): string {
+  if (!HEX_RE.test(value)) throw new Error("Invalid hex identity");
+  return value;
+}
+function assertInt(value: number): number {
+  if (!Number.isFinite(value)) throw new Error("Invalid numeric value for SQL");
+  return Math.floor(value);
+}
 
 // In production with the proxy, connect to the same host the page was served from
 const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL || 
@@ -8,15 +19,19 @@ const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL ||
 const MODULE_NAME = import.meta.env.VITE_MODULE_NAME || "swarm-mmo";
 const TOKEN_KEY = "spacetimedb_token";
 
-const CHUNK_SIZE = 32; // grid units per chunk — larger chunks = fewer subscription queries
+const CHUNK_SIZE = 64; // grid units per chunk — larger chunks = fewer subscription queries
 
 let conn: DbConnection | null = null;
-let onConnectedCb: ((c: DbConnection) => void) | null = null;
-let currentChunkKeys = new Set<string>();
+let isReconnect = false;
+let onConnectedCb: ((c: DbConnection, reconnect: boolean) => void) | null = null;
+let onTokenInvalidCb: (() => void) | null = null;
+let currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false };
 let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
 const MAX_RECONNECT_DELAY = 30000;
+let tokenRetryCount = 0;
+const MAX_TOKEN_RETRIES = 3;
 
 export function getConnection(): DbConnection | null {
   return conn;
@@ -26,9 +41,13 @@ export function hasToken(): boolean {
   return !!localStorage.getItem(TOKEN_KEY);
 }
 
-export function onConnected(cb: (c: DbConnection) => void) {
+export function onConnected(cb: (c: DbConnection, reconnect: boolean) => void) {
   onConnectedCb = cb;
-  if (conn) cb(conn);
+  if (conn) cb(conn, false);
+}
+
+export function onTokenInvalid(cb: () => void) {
+  onTokenInvalidCb = cb;
 }
 
 let connectedIdentity: string = "";
@@ -53,26 +72,50 @@ export function connect() {
       connectedIdentity = identity.toHexString();
       localStorage.setItem(TOKEN_KEY, newToken);
       reconnectDelay = 1000; // reset backoff on successful connect
+      tokenRetryCount = 0; // reset token retry counter
       // Reset chunk state so viewport re-subscribes after reconnect
-      currentChunkKeys = new Set<string>();
+      currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false };
       activeSubscriptionHandle = null;
-      // Initial subscription: player + leaderboard tables (always global)
+      // Initial subscription: leaderboard + automations (always global)
+      const identityHex = assertHex(identity.toHexString());
+      const wasReconnect = isReconnect;
       _conn.subscriptionBuilder()
         .onApplied(() => {
-          if (onConnectedCb) onConnectedCb(_conn);
+          if (onConnectedCb) onConnectedCb(_conn, wasReconnect);
         })
-        .subscribe(["SELECT * FROM player", "SELECT * FROM leaderboard"]);
+        .subscribe([
+          "SELECT * FROM player WHERE eliminated = false",
+          `SELECT * FROM attack_automation WHERE owner_id = x'${identityHex}'`,
+          `SELECT * FROM upgrade_automation WHERE owner_id = x'${identityHex}'`,
+          `SELECT * FROM game_log WHERE player_id = x'${identityHex}'`,
+          `SELECT * FROM alliance WHERE player_a = x'${identityHex}' OR player_b = x'${identityHex}'`,
+          `SELECT * FROM alliance_request WHERE from_player = x'${identityHex}' OR to_player = x'${identityHex}'`,
+          "SELECT * FROM game_state",
+        ]);
     })
     .onDisconnect(() => {
       console.warn("Disconnected from SpacetimeDB, reconnecting...");
+      conn = null;
+      isReconnect = true;
       scheduleReconnect();
     })
     .onConnectError((_conn, err) => {
       console.error("Connection error:", err);
       // If token is invalid (e.g. from a different SpacetimeDB instance), clear it and retry
+      // But retry a few times first in case the server is just restarting
       if (err.toString().includes("Failed to verify token")) {
-        localStorage.removeItem(TOKEN_KEY);
-        connect();
+        tokenRetryCount++;
+        if (tokenRetryCount >= MAX_TOKEN_RETRIES) {
+          localStorage.removeItem(TOKEN_KEY);
+          tokenRetryCount = 0;
+          if (onTokenInvalidCb) {
+            onTokenInvalidCb();
+          }
+          // Reconnect with cleared token so user gets a fresh identity
+          scheduleReconnect();
+        } else {
+          scheduleReconnect();
+        }
       } else {
         scheduleReconnect();
       }
@@ -89,10 +132,29 @@ function scheduleReconnect() {
   }, reconnectDelay);
 }
 
+// On mobile, immediately reconnect when page becomes visible again
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !conn) {
+      // Reset backoff and reconnect immediately when user returns
+      reconnectDelay = 1000;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      connect();
+    }
+  });
+}
+
 /**
  * Update chunk subscriptions based on the current viewport.
  * Call this from the render loop when the camera changes.
  */
+let lastSubCamX = NaN;
+let lastSubCamY = NaN;
+let lastSubZoom = NaN;
+
 export function updateChunkSubscriptions(
   camX: number,
   camY: number,
@@ -102,7 +164,14 @@ export function updateChunkSubscriptions(
 ) {
   if (!conn) return;
 
-  const GRID_UNIT = 120; // must match client constant
+  // Skip if camera hasn't moved enough to change chunk boundaries
+  const chunkPixels = CHUNK_SIZE * GRID_UNIT;
+  const moveDist = Math.abs(camX - lastSubCamX) + Math.abs(camY - lastSubCamY);
+  const zoomChanged = zoom !== lastSubZoom;
+  if (!zoomChanged && moveDist < chunkPixels * 0.25) return;
+  lastSubCamX = camX;
+  lastSubCamY = camY;
+  lastSubZoom = zoom;
 
   const halfW = viewWidth / 2 / zoom;
   const halfH = viewHeight / 2 / zoom;
@@ -119,42 +188,25 @@ export function updateChunkSubscriptions(
   const minCY = Math.floor(top / CHUNK_SIZE) - 1;
   const maxCY = Math.floor(bottom / CHUNK_SIZE) + 1;
 
-  const neededChunks = new Set<string>();
-  for (let cx = minCX; cx <= maxCX; cx++) {
-    for (let cy = minCY; cy <= maxCY; cy++) {
-      neededChunks.add(`${cx},${cy}`);
-    }
-  }
+  // Skip if bounding box hasn't changed
+  if (currentBounds.valid &&
+      minCX === currentBounds.minCX && maxCX === currentBounds.maxCX &&
+      minCY === currentBounds.minCY && maxCY === currentBounds.maxCY) return;
 
-  // Find new chunks to subscribe
-  const toAdd: string[] = [];
-  for (const key of neededChunks) {
-    if (!currentChunkKeys.has(key)) {
-      toAdd.push(key);
-    }
-  }
-
-  if (toAdd.length === 0 && neededChunks.size === currentChunkKeys.size) return;
-
-  // Build a single bounding-box query covering the entire viewport (uses btree index on position_x)
-  const allChunks = [...neededChunks];
-  let gMinX = Infinity, gMaxX = -Infinity, gMinY = Infinity, gMaxY = -Infinity;
-  for (const key of allChunks) {
-    const [cx, cy] = key.split(",").map(Number);
-    const x0 = cx * CHUNK_SIZE;
-    const y0 = cy * CHUNK_SIZE;
-    gMinX = Math.min(gMinX, x0);
-    gMaxX = Math.max(gMaxX, x0 + CHUNK_SIZE);
-    gMinY = Math.min(gMinY, y0);
-    gMaxY = Math.max(gMaxY, y0 + CHUNK_SIZE);
-  }
+  // Compute bounding box directly from chunk indices
+  const sMinX = assertInt(minCX * CHUNK_SIZE);
+  const sMaxX = assertInt((maxCX + 1) * CHUNK_SIZE);
+  const sMinY = assertInt(minCY * CHUNK_SIZE);
+  const sMaxY = assertInt((maxCY + 1) * CHUNK_SIZE);
   const queries = [
     // Planets in viewport
-    `SELECT * FROM planet WHERE position_x >= ${gMinX} AND position_x < ${gMaxX} AND position_y >= ${gMinY} AND position_y < ${gMaxY}`,
+    `SELECT * FROM planet WHERE position_x >= ${sMinX} AND position_x < ${sMaxX} AND position_y >= ${sMinY} AND position_y < ${sMaxY}`,
     // Swarms with source in viewport
-    `SELECT * FROM swarm WHERE source_x >= ${gMinX} AND source_x < ${gMaxX} AND source_y >= ${gMinY} AND source_y < ${gMaxY}`,
+    `SELECT * FROM swarm WHERE source_x >= ${sMinX} AND source_x < ${sMaxX} AND source_y >= ${sMinY} AND source_y < ${sMaxY}`,
     // Swarms with target in viewport
-    `SELECT * FROM swarm WHERE target_x >= ${gMinX} AND target_x < ${gMaxX} AND target_y >= ${gMinY} AND target_y < ${gMaxY}`,
+    `SELECT * FROM swarm WHERE target_x >= ${sMinX} AND target_x < ${sMaxX} AND target_y >= ${sMinY} AND target_y < ${sMaxY}`,
+    // Players (non-eliminated) with home in wider viewport area
+    `SELECT * FROM player WHERE eliminated = false AND home_x >= ${sMinX - CHUNK_SIZE} AND home_x < ${sMaxX + CHUNK_SIZE} AND home_y >= ${sMinY - CHUNK_SIZE} AND home_y < ${sMaxY + CHUNK_SIZE}`,
   ];
 
   // Keep old subscription alive until new one has applied to avoid flickering
@@ -176,5 +228,5 @@ export function updateChunkSubscriptions(
     })
     .subscribe(queries) as any;
 
-  currentChunkKeys = neededChunks;
+  currentBounds = { minCX, maxCX, minCY, maxCY, valid: true };
 }

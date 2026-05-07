@@ -10,17 +10,54 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export const Leaderboard = __t.object("Leaderboard", {
-  identity: __t.identity(),
-  totalProbes: __t.u32(),
+export const Alliance = __t.object("Alliance", {
+  allianceId: __t.u64(),
+  playerA: __t.identity(),
+  playerB: __t.identity(),
+  timestamp: __t.timestamp(),
 });
-export type Leaderboard = __Infer<typeof Leaderboard>;
+export type Alliance = __Infer<typeof Alliance>;
 
-export const LeaderboardUpdateSchedule = __t.object("LeaderboardUpdateSchedule", {
+export const AllianceRequest = __t.object("AllianceRequest", {
+  requestId: __t.u64(),
+  fromPlayer: __t.identity(),
+  toPlayer: __t.identity(),
+  timestamp: __t.timestamp(),
+});
+export type AllianceRequest = __Infer<typeof AllianceRequest>;
+
+export const AttackAutomation = __t.object("AttackAutomation", {
+  sourcePlanetId: __t.u64(),
+  ownerId: __t.identity(),
+  targetPlanetId: __t.u64(),
+});
+export type AttackAutomation = __Infer<typeof AttackAutomation>;
+
+export const GameLog = __t.object("GameLog", {
+  logId: __t.u64(),
+  playerId: __t.identity(),
+  logType: __t.string(),
+  planetId: __t.u64(),
+  planetX: __t.i32(),
+  planetY: __t.i32(),
+  timestamp: __t.timestamp(),
+  detail: __t.string(),
+});
+export type GameLog = __Infer<typeof GameLog>;
+
+export const GameState = __t.object("GameState", {
+  id: __t.u32(),
+  winnerIdentity: __t.option(__t.identity()),
+  winnerName: __t.string(),
+  worldNumber: __t.u32(),
+});
+export type GameState = __Infer<typeof GameState>;
+
+export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
 });
-export type LeaderboardUpdateSchedule = __Infer<typeof LeaderboardUpdateSchedule>;
+export type GuestDecaySchedule = __Infer<typeof GuestDecaySchedule>;
 
 export const PendingVerification = __t.object("PendingVerification", {
   identity: __t.identity(),
@@ -42,16 +79,29 @@ export const Planet = __t.object("Planet", {
 });
 export type Planet = __Infer<typeof Planet>;
 
+export const PlanetAutomationSchedule = __t.object("PlanetAutomationSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  planetId: __t.u64(),
+});
+export type PlanetAutomationSchedule = __Infer<typeof PlanetAutomationSchedule>;
+
 export const Player = __t.object("Player", {
   identity: __t.identity(),
   username: __t.string(),
   usernameLower: __t.string(),
   color: __t.string(),
-  get homePosition() {
-    return Vec2;
-  },
+  homeX: __t.i32(),
+  homeY: __t.i32(),
   eliminated: __t.bool(),
   verified: __t.bool(),
+  premium: __t.bool(),
+  planetCount: __t.u32(),
+  lastActive: __t.timestamp(),
+  hasInteracted: __t.bool(),
+  lastSeenLogId: __t.u64(),
+  winCount: __t.u32(),
+  emailUnsubscribed: __t.bool(),
 });
 export type Player = __Infer<typeof Player>;
 
@@ -60,6 +110,21 @@ export const PlayerEmail = __t.object("PlayerEmail", {
   email: __t.string(),
 });
 export type PlayerEmail = __Infer<typeof PlayerEmail>;
+
+export const PushSubscription = __t.object("PushSubscription", {
+  subId: __t.u64(),
+  identity: __t.identity(),
+  endpoint: __t.string(),
+  p256Dh: __t.string(),
+  auth: __t.string(),
+});
+export type PushSubscription = __Infer<typeof PushSubscription>;
+
+export const ServiceConfig = __t.object("ServiceConfig", {
+  key: __t.string(),
+  serviceIdentity: __t.identity(),
+});
+export type ServiceConfig = __Infer<typeof ServiceConfig>;
 
 export const Swarm = __t.object("Swarm", {
   swarmId: __t.u64(),
@@ -82,9 +147,15 @@ export const SwarmArrivalSchedule = __t.object("SwarmArrivalSchedule", {
 });
 export type SwarmArrivalSchedule = __Infer<typeof SwarmArrivalSchedule>;
 
-export const Vec2 = __t.object("Vec2", {
-  x: __t.i32(),
-  y: __t.i32(),
+export const UpgradeAutomation = __t.object("UpgradeAutomation", {
+  planetId: __t.u64(),
+  ownerId: __t.identity(),
 });
-export type Vec2 = __Infer<typeof Vec2>;
+export type UpgradeAutomation = __Infer<typeof UpgradeAutomation>;
+
+export const WorldResetSchedule = __t.object("WorldResetSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type WorldResetSchedule = __Infer<typeof WorldResetSchedule>;
 

@@ -10,6 +10,9 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {
-  code: __t.string(),
-};
+export default __t.row({
+  allianceId: __t.u64().primaryKey().name("alliance_id"),
+  playerA: __t.identity().name("player_a"),
+  playerB: __t.identity().name("player_b"),
+  timestamp: __t.timestamp(),
+});
