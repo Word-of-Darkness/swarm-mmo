@@ -592,9 +592,9 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
         false
     };
 
-    // Search radius grows with player count to ensure space
+    // Fixed search radius: spawn near existing players, not far away
     let base_radius = min_dist;
-    let max_radius = min_dist * (2.0 + players.len() as f64 * 0.5);
+    let max_radius = min_dist * 3.0;
 
     for _ in 0..200 {
         let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
@@ -615,16 +615,14 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
             return Vec2 { x: cx, y: cy };
         }
     }
-    // Fallback: pick something far from all players
+    // Fallback: pick a spot near a random player at minimum spacing
+    let idx = ctx.rng().gen_range(0..players.len());
+    let ax = players[idx].x as f64;
+    let ay = players[idx].y as f64;
     let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
-    let dist = max_radius * 1.5;
-    let sx: f64 = players.iter().map(|p| p.x as f64).sum();
-    let sy: f64 = players.iter().map(|p| p.y as f64).sum();
-    let ax = sx / players.len() as f64;
-    let ay = sy / players.len() as f64;
     Vec2 {
-        x: (ax + angle.cos() * dist).round() as i32,
-        y: (ay + angle.sin() * dist).round() as i32,
+        x: (ax + angle.cos() * min_dist).round() as i32,
+        y: (ay + angle.sin() * min_dist).round() as i32,
     }
 }
 
