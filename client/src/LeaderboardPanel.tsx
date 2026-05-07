@@ -81,8 +81,11 @@ export default function LeaderboardPanel({
                   ({totalOwned > 0 ? Math.round((p.planets / totalOwned) * 100) : 0}%)
                 </span>
                 {p.winCount > 0 && (
-                  <span style={{ color: "#ffd700", fontSize: "0.7rem" }} title={`${p.winCount} win${p.winCount > 1 ? "s" : ""}`}>
-                    W{p.winCount}
+                  <span style={{ color: "#ffd700", fontSize: "0.7rem", display: "inline-flex", alignItems: "center", gap: 2 }} title={`${p.winCount} win${p.winCount > 1 ? "s" : ""}`}>
+                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M4 2h8v1h3v3c0 1.5-1 2.5-2.5 3-.4 1.2-1.3 2.1-2.5 2.5V13h2v1H4v-1h2v-1.5C4.8 11.1 3.9 10.2 3.5 9 2 8.5 1 7.5 1 6V3h3V2z" fill="currentColor"/>
+                    </svg>
+                    {p.winCount}
                   </span>
                 )}
               </span>
