@@ -51,7 +51,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <KeyRow k="Drag planet" desc="Launch swarm" />
         <KeyRow k="Hold 1-9 + drag" desc="Quick-send 10%-90%" />
         <KeyRow k="Hold 0 + drag" desc="Quick-send 100%" />
-        <KeyRow k="Hold A + drag" desc="Set attack automation" />
+        <KeyRow k="Hold SPACE + drag" desc="Set attack automation" />
         <KeyRow k="Click own planet" desc="Planet menu (upgrade/auto)" />
         <KeyRow k="WASD / Arrows" desc="Pan camera" />
         <KeyRow k="Scroll / +/-" desc="Zoom in/out" />
