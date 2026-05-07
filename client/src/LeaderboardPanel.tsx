@@ -40,64 +40,73 @@ export default function LeaderboardPanel({
 
   return (
     <SidePanel title="Leaderboard" open={open} onClose={onClose}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        {pageSlice.map((p, i) => {
-          const rank = clamped * PAGE_SIZE + i + 1;
-          const isMe = p.identity === myIdentity;
-          return (
-            <div
-              key={p.identity}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "5px 8px",
-                borderRadius: 4,
-                background: isMe ? "rgba(0,229,255,0.08)" : "transparent",
-                fontSize: "0.82rem",
-              }}
-            >
-              <div style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
-                <span style={{ color: "#556", width: 24, textAlign: "right", flexShrink: 0 }}>
-                  {rank}
-                </span>
-                <span
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
+        <thead>
+          <tr style={{ color: "#556", fontSize: "0.7rem", textAlign: "right" }}>
+            <th style={{ textAlign: "right", padding: "2px 4px", fontWeight: 400, width: 24 }}>#</th>
+            <th style={{ textAlign: "left", padding: "2px 8px", fontWeight: 400 }}>Player</th>
+            <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Planets</th>
+            <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>%</th>
+            <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Wins</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pageSlice.map((p, i) => {
+            const rank = clamped * PAGE_SIZE + i + 1;
+            const isMe = p.identity === myIdentity;
+            const pct = totalOwned > 0 ? Math.round((p.planets / totalOwned) * 100) : 0;
+            return (
+              <tr
+                key={p.identity}
+                style={{
+                  background: isMe ? "rgba(0,229,255,0.08)" : "transparent",
+                  borderRadius: 4,
+                }}
+              >
+                <td style={{ color: "#556", textAlign: "right", padding: "5px 4px" }}>{rank}</td>
+                <td
                   onClick={() => onFocusIdentity(p.identity)}
                   style={{
                     color: isMe ? CYAN : "#fff",
                     fontWeight: isMe ? 600 : 400,
+                    padding: "5px 8px",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
+                    maxWidth: 0,
                     cursor: "pointer",
                   }}
                 >
                   {p.username}
-                </span>
-              </div>
-              <span style={{ color: "#99a", flexShrink: 0, marginLeft: 8, display: "flex", gap: 6, alignItems: "center" }}>
-                {p.planets.toLocaleString()}
-                <span style={{ color: totalOwned > 0 && p.planets / totalOwned > 0.5 ? "#ff4444" : "#556", fontSize: "0.7rem" }}>
-                  ({totalOwned > 0 ? Math.round((p.planets / totalOwned) * 100) : 0}%)
-                </span>
-                {p.winCount > 0 && (
-                  <span style={{ color: "#ffd700", fontSize: "0.7rem", display: "inline-flex", alignItems: "center", gap: 2 }} title={`${p.winCount} win${p.winCount > 1 ? "s" : ""}`}>
-                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M4 2h8v1h3v3c0 1.5-1 2.5-2.5 3-.4 1.2-1.3 2.1-2.5 2.5V13h2v1H4v-1h2v-1.5C4.8 11.1 3.9 10.2 3.5 9 2 8.5 1 7.5 1 6V3h3V2z" fill="currentColor"/>
-                    </svg>
-                    {p.winCount}
-                  </span>
-                )}
-              </span>
-            </div>
-          );
-        })}
-        {players.length === 0 && (
-          <div style={{ color: "#556", fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
-            No players yet
-          </div>
-        )}
-      </div>
+                </td>
+                <td style={{ color: "#99a", textAlign: "right", padding: "5px 8px" }}>
+                  {p.planets.toLocaleString()}
+                </td>
+                <td style={{ color: pct > 50 ? "#ff4444" : "#556", textAlign: "right", padding: "5px 8px", fontSize: "0.7rem" }}>
+                  {pct}%
+                </td>
+                <td style={{ textAlign: "right", padding: "5px 8px" }}>
+                  {p.winCount > 0 ? (
+                    <span style={{ color: "#ffd700", fontSize: "0.7rem", display: "inline-flex", alignItems: "center", gap: 2 }} title={`${p.winCount} win${p.winCount > 1 ? "s" : ""}`}>
+                      <svg width="10" height="10" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M4 2h8v1h3v3c0 1.5-1 2.5-2.5 3-.4 1.2-1.3 2.1-2.5 2.5V13h2v1H4v-1h2v-1.5C4.8 11.1 3.9 10.2 3.5 9 2 8.5 1 7.5 1 6V3h3V2z" fill="currentColor"/>
+                      </svg>
+                      {p.winCount}
+                    </span>
+                  ) : (
+                    <span style={{ color: "#333" }}>-</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {players.length === 0 && (
+        <div style={{ color: "#556", fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
+          No players yet
+        </div>
+      )}
 
       {totalPages > 1 && (
         <div style={{ display: "flex", justifyContent: "center", gap: 12, alignItems: "center", marginTop: 4 }}>
