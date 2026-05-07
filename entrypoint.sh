@@ -27,6 +27,12 @@ if [ -n "$SPACETIMEDB_INTERNAL_URL" ]; then
     DELETE_FLAG="--delete-data=on-conflict"
   fi
 
+  # If DELETE_DB is set, delete the existing database first to reset ownership
+  if [ "$DELETE_DB" = "true" ]; then
+    echo "Deleting existing database $MODULE_NAME..."
+    spacetime delete -s "$SPACETIMEDB_INTERNAL_URL" "$MODULE_NAME" -y || echo "Warning: delete failed (database may not exist)"
+  fi
+
   echo "Publishing module to $SPACETIMEDB_INTERNAL_URL as $MODULE_NAME..."
   spacetime publish -s "$SPACETIMEDB_INTERNAL_URL" -b ./module.wasm "$MODULE_NAME" $DELETE_FLAG -y || echo "Warning: publish failed, continuing with server startup"
 

@@ -20,7 +20,7 @@ export default function SidePanel({
         top: 0,
         right: 0,
         height: "100%",
-        width: 340,
+        width: 400,
         background: "rgba(10, 10, 20, 0.97)",
         borderLeft: "1px solid #1a1a2e",
         transform: open ? "translateX(0)" : "translateX(100%)",
