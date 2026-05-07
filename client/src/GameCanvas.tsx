@@ -10,6 +10,7 @@ import {
   PINK,
   NEUTRAL_COLOR,
   NEUTRAL_RING,
+  NEUTRAL_TEXT,
   FONT_FAMILY,
   MAX_LEVEL,
   radiusForLevel,
@@ -438,8 +439,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
-        // Probe count text (use owner color)
-        ctx.fillStyle = ringColor;
+        // Probe count text (use owner color, brighter for neutrals)
+        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
         ctx.font = `${Math.max(12, r * 0.55)}px ${FONT_FAMILY}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
