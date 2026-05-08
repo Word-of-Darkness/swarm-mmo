@@ -753,8 +753,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
-        // If "A" is held, set attack automation instead of launching
-        if (keys.has("a") || keys.has("A")) {
+        // If SPACE is held, set attack automation instead of launching
+        if (keys.has(" ")) {
           if (!myPlayerRef.current?.premium) {
             alert("Premium subscription required for automation");
             return;

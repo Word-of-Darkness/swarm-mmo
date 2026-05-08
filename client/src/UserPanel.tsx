@@ -213,7 +213,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
             }}
             style={{ accentColor: CYAN }}
           />
-          Receive world reset emails
+          Receive mail when a new round starts
         </label>
       )}
 

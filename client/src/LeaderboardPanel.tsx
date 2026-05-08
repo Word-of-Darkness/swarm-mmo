@@ -73,7 +73,7 @@ export default function LeaderboardPanel({
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
-                    maxWidth: 0,
+                    maxWidth: 120,
                     cursor: "pointer",
                   }}
                 >
