@@ -137,6 +137,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     [conn]
   );
 
+  // Find planet in grid cell (for zoomed-out view hit testing)
+  const findPlanetInGridCell = useCallback(
+    (wx: number, wy: number): bigint | null => {
+      const gx = Math.round(wx / GRID_UNIT);
+      const gy = Math.round(wy / GRID_UNIT);
+      const key = `${gx},${gy}`;
+      const entry = planetGridRef.current.get(key);
+      return entry?.id ?? null;
+    },
+    []
+  );
+
   // Center camera on home (only on first load)
   useEffect(() => {
     if (hasCenteredRef.current) return;
@@ -354,7 +366,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Build player color map (cached in ref, rebuilt only when player table changes)
       const playerColors = playerColorsRef.current;
       const myColor = playerColors.get(myIdentity)?.color || CYAN;
+      const isZoomedOut = cam.zoom < 0.25;
 
+      if (!isZoomedOut) {
       // Draw planets
       for (const planet of conn.db.planet.iter()) {
         const px = planet.positionX * GRID_UNIT;
@@ -512,7 +526,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       }
 
-      // Draw swarms (attack lines) — on top of planets
+      // Draw swarms (attack lines) — on top of planets (hidden when zoomed out)
+      if (!isZoomedOut)
       for (const swarm of conn.db.swarm.iter()) {
         const sx = swarm.sourceX * GRID_UNIT;
         const sy = swarm.sourceY * GRID_UNIT;
@@ -585,6 +600,41 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = 1;
       }
 
+      } else {
+      // Zoomed-out simplified grid view: colored squares per planet
+      const squareSize = GRID_UNIT * 0.92;
+      for (const planet of conn.db.planet.iter()) {
+        const px = planet.positionX * GRID_UNIT;
+        const py = planet.positionY * GRID_UNIT;
+
+        // Viewport culling
+        if (px + GRID_UNIT / 2 < left || px - GRID_UNIT / 2 > right ||
+            py + GRID_UNIT / 2 < top || py - GRID_UNIT / 2 > bottom) continue;
+
+        const isOwned = planet.ownerId != null;
+        const isMine = isOwned && planet.ownerId!.toHexString() === myIdentity;
+
+        let color: string;
+        if (isMine) {
+          color = myColor;
+        } else if (isOwned) {
+          color = playerColors.get(planet.ownerId!.toHexString())?.color || PINK;
+        } else {
+          color = NEUTRAL_RING;
+        }
+
+        ctx.fillStyle = color;
+        ctx.globalAlpha = isOwned ? 0.7 : 0.15;
+        ctx.fillRect(
+          px - squareSize / 2,
+          py - squareSize / 2,
+          squareSize,
+          squareSize
+        );
+        ctx.globalAlpha = 1;
+      }
+      }
+
       // Draw drag line
       const activeDrag = dragRef.current;
       if (activeDrag && activeDrag.type === "launch" && activeDrag.sourceWorldX !== undefined) {
@@ -651,9 +701,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       setPlanetPopup(null);
 
       const [wx, wy] = screenToWorld(e.clientX, e.clientY);
-      const planetId = findPlanetAt(wx, wy);
+      const isZoomedOut = cameraRef.current.zoom < 0.25;
+      const planetId = isZoomedOut ? findPlanetInGridCell(wx, wy) : findPlanetAt(wx, wy);
 
-      if (planetId !== null) {
+      if (planetId !== null && !isZoomedOut) {
         // Check if we own it
         const planet = conn.db.planet.planetId.find(planetId);
         if (planet && planet.ownerId?.toHexString() === myIdentity) {
@@ -913,7 +964,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("touchmove", handleTouchMove);
       canvas.removeEventListener("touchend", handleTouchEnd);
     };
-  }, [conn, myIdentity, screenToWorld, findPlanetAt]);
+  }, [conn, myIdentity, screenToWorld, findPlanetAt, findPlanetInGridCell]);
 
   const handleSliderSend = (count: number) => {
     if (sliderState && count > 0) {
