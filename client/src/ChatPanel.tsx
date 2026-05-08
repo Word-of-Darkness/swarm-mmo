@@ -23,15 +23,15 @@ export default function ChatPanel({
   const scrollRef = useRef<HTMLDivElement>(null);
   const wasAtBottomRef = useRef(true);
 
+  const messages = [...conn.db.chat_message.iter()]
+    .sort((a, b) => Number(a.messageId) - Number(b.messageId));
+
   // Mark chat as seen when opening or when new messages arrive while open
   useEffect(() => {
     if (open && messages.length > 0) {
       conn.reducers.markChatSeen({});
     }
   }, [open, conn, messages.length]);
-
-  const messages = [...conn.db.chat_message.iter()]
-    .sort((a, b) => Number(a.messageId) - Number(b.messageId));
 
   // Auto-scroll to bottom when new messages arrive (only if already at bottom)
   useEffect(() => {
