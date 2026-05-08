@@ -51,6 +51,8 @@ pub struct Player {
     pub has_interacted: bool,
     #[default(0u64)]
     pub last_seen_log_id: u64,
+    #[default(0u64)]
+    pub last_seen_chat_id: u64,
     #[default(0u32)]
     pub win_count: u32,
     #[default(false)]
@@ -191,6 +193,20 @@ pub struct WorldResetSchedule {
 }
 
 const MAX_LOGS_PER_PLAYER: usize = 50;
+const MAX_CHAT_MESSAGES: usize = 100;
+const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
+
+#[table(accessor = chat_message, public)]
+pub struct ChatMessage {
+    #[primary_key]
+    #[auto_inc]
+    pub message_id: u64,
+    #[index(btree)]
+    pub sender_identity: Identity,
+    pub sender_name: String,
+    pub content: String,
+    pub timestamp: Timestamp,
+}
 
 #[table(accessor = game_log, public)]
 pub struct GameLog {
@@ -710,6 +726,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
             last_active: ctx.timestamp,
             has_interacted: false,
             last_seen_log_id: 0,
+            last_seen_chat_id: 0,
             ..p
         });
         spawn_region(ctx, &home_pos, Some(sender));
@@ -737,6 +754,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         last_active: ctx.timestamp,
         has_interacted: false,
         last_seen_log_id: 0,
+        last_seen_chat_id: 0,
         win_count: 0,
         email_unsubscribed: false,
     });
@@ -1138,6 +1156,11 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
         ctx.db.game_log().log_id().delete(lid);
     }
 
+    let all_chat: Vec<u64> = ctx.db.chat_message().iter().map(|m| m.message_id).collect();
+    for mid in all_chat {
+        ctx.db.chat_message().message_id().delete(mid);
+    }
+
     // Mark all players as eliminated so they respawn on-demand when they next interact
     let player_ids: Vec<Identity> = ctx.db.player().iter().map(|p| p.identity).collect();
     for pid in &player_ids {
@@ -1147,6 +1170,7 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
                 planet_count: 0,
                 has_interacted: false,
                 last_seen_log_id: 0,
+                last_seen_chat_id: 0,
                 home_x: 0,
                 home_y: 0,
                 last_active: ctx.timestamp,
@@ -1228,6 +1252,66 @@ pub fn mark_logs_seen(ctx: &ReducerContext) -> Result<(), String> {
 
     ctx.db.player().identity().update(Player {
         last_seen_log_id: max_log_id,
+        ..player
+    });
+    Ok(())
+}
+
+#[reducer]
+pub fn send_chat_message(ctx: &ReducerContext, content: String) -> Result<(), String> {
+    let sender = ctx.sender();
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    if player.eliminated {
+        return Err("Eliminated players cannot chat".to_string());
+    }
+
+    let trimmed = content.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Message cannot be empty".to_string());
+    }
+    if trimmed.len() > MAX_CHAT_MESSAGE_LENGTH {
+        return Err(format!("Message too long (max {} characters)", MAX_CHAT_MESSAGE_LENGTH));
+    }
+
+    let sender_name = if player.username.is_empty() { "Guest".to_string() } else { player.username.clone() };
+
+    ctx.db.chat_message().insert(ChatMessage {
+        message_id: 0,
+        sender_identity: sender,
+        sender_name,
+        content: trimmed,
+        timestamp: ctx.timestamp,
+    });
+
+    // Prune oldest messages beyond the cap
+    let mut ids: Vec<u64> = ctx.db.chat_message().iter()
+        .map(|m| m.message_id)
+        .collect();
+    if ids.len() > MAX_CHAT_MESSAGES {
+        ids.sort_unstable();
+        let to_remove = ids.len() - MAX_CHAT_MESSAGES;
+        for &id in &ids[..to_remove] {
+            ctx.db.chat_message().message_id().delete(id);
+        }
+    }
+
+    Ok(())
+}
+
+#[reducer]
+pub fn mark_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = ctx.sender();
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+
+    let max_message_id = ctx.db.chat_message().iter()
+        .map(|m| m.message_id)
+        .max()
+        .unwrap_or(0);
+
+    ctx.db.player().identity().update(Player {
+        last_seen_chat_id: max_message_id,
         ..player
     });
     Ok(())
@@ -1506,6 +1590,7 @@ pub fn verify_email(
                 last_active: ctx.timestamp,
                 has_interacted: false,
                 last_seen_log_id: 0,
+                last_seen_chat_id: 0,
                 win_count: old_player.win_count,
                 email_unsubscribed: false,
             });

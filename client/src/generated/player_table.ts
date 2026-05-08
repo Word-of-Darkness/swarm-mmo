@@ -24,6 +24,7 @@ export default __t.row({
   lastActive: __t.timestamp().name("last_active"),
   hasInteracted: __t.bool().name("has_interacted"),
   lastSeenLogId: __t.u64().name("last_seen_log_id"),
+  lastSeenChatId: __t.u64().name("last_seen_chat_id"),
   winCount: __t.u32().name("win_count"),
   emailUnsubscribed: __t.bool().name("email_unsubscribed"),
 });

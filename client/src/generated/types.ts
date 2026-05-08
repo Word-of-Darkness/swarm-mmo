@@ -33,6 +33,15 @@ export const AttackAutomation = __t.object("AttackAutomation", {
 });
 export type AttackAutomation = __Infer<typeof AttackAutomation>;
 
+export const ChatMessage = __t.object("ChatMessage", {
+  messageId: __t.u64(),
+  senderIdentity: __t.identity(),
+  senderName: __t.string(),
+  content: __t.string(),
+  timestamp: __t.timestamp(),
+});
+export type ChatMessage = __Infer<typeof ChatMessage>;
+
 export const GameLog = __t.object("GameLog", {
   logId: __t.u64(),
   playerId: __t.identity(),
@@ -100,6 +109,7 @@ export const Player = __t.object("Player", {
   lastActive: __t.timestamp(),
   hasInteracted: __t.bool(),
   lastSeenLogId: __t.u64(),
+  lastSeenChatId: __t.u64(),
   winCount: __t.u32(),
   emailUnsubscribed: __t.bool(),
 });

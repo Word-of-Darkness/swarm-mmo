@@ -13,6 +13,7 @@ import ClearUpgradeAutomationReducer from "../clear_upgrade_automation_reducer";
 import DeletePendingCodeReducer from "../delete_pending_code_reducer";
 import IncrementPendingAttemptsReducer from "../increment_pending_attempts_reducer";
 import LaunchSwarmReducer from "../launch_swarm_reducer";
+import MarkChatSeenReducer from "../mark_chat_seen_reducer";
 import MarkLogsSeenReducer from "../mark_logs_seen_reducer";
 import MigrationUpdateReducer from "../migration_update_reducer";
 import PlayAsGuestReducer from "../play_as_guest_reducer";
@@ -20,6 +21,7 @@ import RegisterPushSubscriptionReducer from "../register_push_subscription_reduc
 import RegisterServiceReducer from "../register_service_reducer";
 import RejectAllianceReducer from "../reject_alliance_reducer";
 import RequestAllianceReducer from "../request_alliance_reducer";
+import SendChatMessageReducer from "../send_chat_message_reducer";
 import SetAttackAutomationReducer from "../set_attack_automation_reducer";
 import SetEmailUnsubscribedReducer from "../set_email_unsubscribed_reducer";
 import SetPlayerPremiumReducer from "../set_player_premium_reducer";
@@ -38,6 +40,7 @@ export type ClearUpgradeAutomationParams = __Infer<typeof ClearUpgradeAutomation
 export type DeletePendingCodeParams = __Infer<typeof DeletePendingCodeReducer>;
 export type IncrementPendingAttemptsParams = __Infer<typeof IncrementPendingAttemptsReducer>;
 export type LaunchSwarmParams = __Infer<typeof LaunchSwarmReducer>;
+export type MarkChatSeenParams = __Infer<typeof MarkChatSeenReducer>;
 export type MarkLogsSeenParams = __Infer<typeof MarkLogsSeenReducer>;
 export type MigrationUpdateParams = __Infer<typeof MigrationUpdateReducer>;
 export type PlayAsGuestParams = __Infer<typeof PlayAsGuestReducer>;
@@ -45,6 +48,7 @@ export type RegisterPushSubscriptionParams = __Infer<typeof RegisterPushSubscrip
 export type RegisterServiceParams = __Infer<typeof RegisterServiceReducer>;
 export type RejectAllianceParams = __Infer<typeof RejectAllianceReducer>;
 export type RequestAllianceParams = __Infer<typeof RequestAllianceReducer>;
+export type SendChatMessageParams = __Infer<typeof SendChatMessageReducer>;
 export type SetAttackAutomationParams = __Infer<typeof SetAttackAutomationReducer>;
 export type SetEmailUnsubscribedParams = __Infer<typeof SetEmailUnsubscribedReducer>;
 export type SetPlayerPremiumParams = __Infer<typeof SetPlayerPremiumReducer>;

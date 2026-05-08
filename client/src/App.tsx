@@ -10,12 +10,13 @@ import LogsPanel from "./LogsPanel";
 import UserPanel from "./UserPanel";
 import PlayerPanel from "./PlayerPanel";
 import QuestPanel from "./QuestPanel";
+import ChatPanel from "./ChatPanel";
 import InstallPrompt from "./InstallPrompt";
 import { initPushIfEnabled } from "./pushNotifications";
 import { FONT_FAMILY, CYAN } from "./constants";
 
 type Screen = "landing" | "login" | "game";
-type ActivePopup = "help" | "leaderboard" | "logs" | "user" | "player" | null;
+type ActivePopup = "help" | "leaderboard" | "logs" | "chat" | "user" | "player" | null;
 
 export default function App() {
   const [screen, setScreenRaw] = useState<Screen>(() => {
@@ -188,6 +189,7 @@ export default function App() {
       <HelpPanel open={activePopup === "help"} onClose={() => setActivePopup(null)} />
       <LeaderboardPanel conn={conn} myIdentity={myIdentity} open={activePopup === "leaderboard"} onClose={() => setActivePopup(null)} onFocusIdentity={openPlayerPanel} />
       <LogsPanel conn={conn} myIdentity={myIdentity} open={activePopup === "logs"} onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} onViewPlayer={openPlayerPanel} />
+      <ChatPanel conn={conn} myIdentity={myIdentity} open={activePopup === "chat"} onClose={() => setActivePopup(null)} />
       <UserPanel conn={conn} myIdentity={myIdentity} open={activePopup === "user"} onClose={() => setActivePopup(null)} />
       <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open={activePopup === "player"} onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />
       <QuestPanel conn={conn} myIdentity={myIdentity} />

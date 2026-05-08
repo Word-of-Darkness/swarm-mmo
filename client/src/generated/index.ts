@@ -41,6 +41,7 @@ import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
 import DeletePendingCodeReducer from "./delete_pending_code_reducer";
 import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
+import MarkChatSeenReducer from "./mark_chat_seen_reducer";
 import MarkLogsSeenReducer from "./mark_logs_seen_reducer";
 import MigrationUpdateReducer from "./migration_update_reducer";
 import PlayAsGuestReducer from "./play_as_guest_reducer";
@@ -48,6 +49,7 @@ import RegisterPushSubscriptionReducer from "./register_push_subscription_reduce
 import RegisterServiceReducer from "./register_service_reducer";
 import RejectAllianceReducer from "./reject_alliance_reducer";
 import RequestAllianceReducer from "./request_alliance_reducer";
+import SendChatMessageReducer from "./send_chat_message_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
 import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
 import SetPlayerPremiumReducer from "./set_player_premium_reducer";
@@ -65,6 +67,7 @@ import WithdrawAllianceRequestReducer from "./withdraw_alliance_request_reducer"
 import AllianceRow from "./alliance_table";
 import AllianceRequestRow from "./alliance_request_table";
 import AttackAutomationRow from "./attack_automation_table";
+import ChatMessageRow from "./chat_message_table";
 import GameLogRow from "./game_log_table";
 import GameStateRow from "./game_state_table";
 import PlanetRow from "./planet_table";
@@ -124,6 +127,20 @@ const tablesSchema = __schema({
       { name: 'attack_automation_source_planet_id_key', constraint: 'unique', columns: ['sourcePlanetId'] },
     ],
   }, AttackAutomationRow),
+  chat_message: __table({
+    name: 'chat_message',
+    indexes: [
+      { accessor: 'message_id', name: 'chat_message_message_id_idx_btree', algorithm: 'btree', columns: [
+        'messageId',
+      ] },
+      { accessor: 'sender_identity', name: 'chat_message_sender_identity_idx_btree', algorithm: 'btree', columns: [
+        'senderIdentity',
+      ] },
+    ],
+    constraints: [
+      { name: 'chat_message_message_id_key', constraint: 'unique', columns: ['messageId'] },
+    ],
+  }, ChatMessageRow),
   game_log: __table({
     name: 'game_log',
     indexes: [
@@ -228,6 +245,7 @@ const reducersSchema = __reducers(
   __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
   __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
+  __reducerSchema("mark_chat_seen", MarkChatSeenReducer),
   __reducerSchema("mark_logs_seen", MarkLogsSeenReducer),
   __reducerSchema("migration_update", MigrationUpdateReducer),
   __reducerSchema("play_as_guest", PlayAsGuestReducer),
@@ -235,6 +253,7 @@ const reducersSchema = __reducers(
   __reducerSchema("register_service", RegisterServiceReducer),
   __reducerSchema("reject_alliance", RejectAllianceReducer),
   __reducerSchema("request_alliance", RequestAllianceReducer),
+  __reducerSchema("send_chat_message", SendChatMessageReducer),
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
   __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),
   __reducerSchema("set_player_premium", SetPlayerPremiumReducer),
