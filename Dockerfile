@@ -2,7 +2,7 @@
 FROM rust:slim AS server-build
 RUN rustup target add wasm32-unknown-unknown
 RUN apt-get update && apt-get install -y curl ca-certificates && \
-    curl -fsSL https://install.spacetimedb.com | sh -s -- -y && \
+    curl -fsSL https://install.spacetimedb.com | sh -s -- -y --version 2.2.0 && \
     apt-get remove -y curl && rm -rf /var/lib/apt/lists/*
 ENV PATH="/root/.local/bin:$PATH"
 ENV SPACETIMEDB_NIX_BUILD_GIT_COMMIT="docker-build"
