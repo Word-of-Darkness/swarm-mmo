@@ -741,6 +741,7 @@ app.post("/api/create-checkout-session", apiLimiter, async (req, res) => {
       customer: customerId,
       mode: "subscription",
       line_items: [{ price: STRIPE_PRICE_ID, quantity: 1 }],
+      allow_promotion_codes: true,
       success_url: `${origin}/?premium=success`,
       cancel_url: `${origin}/?premium=cancelled`,
       subscription_data: {
