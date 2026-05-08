@@ -109,9 +109,9 @@ export const Player = __t.object("Player", {
   lastActive: __t.timestamp(),
   hasInteracted: __t.bool(),
   lastSeenLogId: __t.u64(),
-  lastSeenChatId: __t.u64(),
   winCount: __t.u32(),
   emailUnsubscribed: __t.bool(),
+  lastSeenChatId: __t.u64(),
 });
 export type Player = __Infer<typeof Player>;
 

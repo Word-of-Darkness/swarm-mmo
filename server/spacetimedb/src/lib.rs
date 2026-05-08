@@ -51,12 +51,12 @@ pub struct Player {
     pub has_interacted: bool,
     #[default(0u64)]
     pub last_seen_log_id: u64,
-    #[default(0u64)]
-    pub last_seen_chat_id: u64,
     #[default(0u32)]
     pub win_count: u32,
     #[default(false)]
     pub email_unsubscribed: bool,
+    #[default(0u64)]
+    pub last_seen_chat_id: u64,
 }
 
 #[table(accessor = player_email, private)]
