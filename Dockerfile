@@ -9,7 +9,7 @@ ENV SPACETIMEDB_NIX_BUILD_GIT_COMMIT="docker-build"
 WORKDIR /app
 COPY server/spacetimedb/ .
 RUN spacetime build
-RUN spacetime generate --lang typescript --out-dir /generated
+RUN spacetime generate --lang typescript --out-dir /generated --module-path /app
 
 # Stage 2: Build the frontend (uses bindings generated from the WASM module)
 FROM node:22-slim AS client-build
