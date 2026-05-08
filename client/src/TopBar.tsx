@@ -5,27 +5,47 @@ import { useDbChange } from "./useDbChange";
 
 type ActivePopup = "help" | "leaderboard" | "logs" | "user" | "player" | null;
 
-function UserMenu({ open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
+function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
+  useDbChange([conn.db.player]);
+  const player = [...conn.db.player.iter()].find(
+    (p) => p.identity.toHexString() === myIdentity
+  );
+  const isGuest = !(player?.verified ?? false);
+
   return (
-    <RoundButton
-      onClick={() => setOpen(!open)}
-      style={open ? { background: CYAN } : undefined}
-      title="User menu"
-    >
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke={open ? "#000" : "#ccc"}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+    <div style={{ position: "relative" }}>
+      <RoundButton
+        onClick={() => setOpen(!open)}
+        style={open ? { background: CYAN } : undefined}
+        title="User menu"
       >
-        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-        <circle cx="12" cy="7" r="4" />
-      </svg>
-    </RoundButton>
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke={open ? "#000" : "#ccc"}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+      </RoundButton>
+      {isGuest && (
+        <div style={{
+          position: "absolute",
+          top: 4,
+          right: 4,
+          width: 8,
+          height: 8,
+          borderRadius: "50%",
+          background: "#ff9900",
+          pointerEvents: "none",
+        }} />
+      )}
+    </div>
   );
 }
 

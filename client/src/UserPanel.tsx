@@ -182,12 +182,25 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
       )}
 
       {!playerEmail && step === "idle" && (
-        <button
-          onClick={() => setStep("verify")}
-          style={btnStyle}
-        >
-          Link Email
-        </button>
+        <>
+          <div style={{
+            background: "rgba(255, 153, 0, 0.1)",
+            border: "1px solid rgba(255, 153, 0, 0.3)",
+            borderRadius: 6,
+            padding: "10px 12px",
+            fontSize: "0.78rem",
+            color: "#cc8800",
+            lineHeight: 1.4,
+          }}>
+            Guest accounts are not permanent. You may lose access after a while. Link an email to keep your account.
+          </div>
+          <button
+            onClick={() => setStep("verify")}
+            style={btnStyle}
+          >
+            Link Email
+          </button>
+        </>
       )}
 
       {step === "verify" && (
