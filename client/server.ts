@@ -373,8 +373,11 @@ async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> 
   return results;
 }
 
-/** Return the first valid token for this email, optionally excluding an identity. */
-async function fetchValidTokenByEmail(email: string, excludeIdentity?: string): Promise<string | null> {
+/** Return the first stored token for this email, optionally excluding an identity.
+ *  We do NOT validate the token server-side because that requires opening a
+ *  WebSocket connection which is unreliable from this Node process and adds
+ *  latency. The client has retry/recovery if a returned token is rejected. */
+async function fetchStoredTokenByEmail(email: string, excludeIdentity?: string): Promise<string | null> {
   const rows = await fetchEmailAccountRows(email);
   const exclude = excludeIdentity?.toLowerCase();
   for (const row of rows) {
@@ -383,21 +386,7 @@ async function fetchValidTokenByEmail(email: string, excludeIdentity?: string): 
       continue;
     }
     if (exclude && row.identity === exclude) continue;
-    try {
-      const resolvedIdentity = (await getIdentityFromToken(row.token)).toLowerCase();
-      if (resolvedIdentity === row.identity) {
-        return row.token;
-      }
-      console.warn(
-        `[auth] stored token for ${row.identity.slice(0, 8)} resolved to ` +
-        `different identity ${resolvedIdentity.slice(0, 8)}; skipping`
-      );
-    } catch (err) {
-      console.warn(
-        `[auth] stored token for ${row.identity.slice(0, 8)} failed validation: ` +
-        (err instanceof Error ? err.message : String(err))
-      );
-    }
+    return row.token;
   }
   return null;
 }
@@ -458,8 +447,14 @@ function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Pr
       reject(new Error("SpacetimeDB connection timeout"));
     }, 10000);
 
+    // SpacetimeDB SDK requires ws(s):// for the URI; normalize from the
+    // potentially http(s):// internal URL.
+    const wsUri = SPACETIMEDB_INTERNAL_URL
+      .replace(/^https:\/\//i, "wss://")
+      .replace(/^http:\/\//i, "ws://");
+
     DbConnection.builder()
-      .withUri(SPACETIMEDB_INTERNAL_URL)
+      .withUri(wsUri)
       .withDatabaseName(MODULE_NAME)
       .withToken(token)
       .onConnect((conn) => {
@@ -827,21 +822,27 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
       `withToken=${otherAccounts.filter((a) => !!a.token).length}`
     );
 
-    // Existing account login flow: return token only if valid; never migrate identity here.
+    // Existing account login flow: return stored token if available so both devices share identity.
     if (otherAccounts.length > 0) {
-      const existingToken = await fetchValidTokenByEmail(pending.email, currentIdentity);
+      const existingToken = await fetchStoredTokenByEmail(pending.email, currentIdentity);
       if (existingToken) {
         res.json({ success: true, token: existingToken });
         return;
       }
 
-      res.status(409).json({
-        error: "Account session is outdated. Open the account once on an already logged-in device, then try again.",
-      });
-      return;
+      // No stored token (e.g. account predates token storage). Fall through to
+      // verify_email migration so the user can still log in. This may
+      // disconnect a previously-connected first device but is preferable to
+      // leaving the user stuck. Subsequent multi-device logins for this
+      // account will work seamlessly because verify_email below stores the
+      // current token.
+      console.warn(
+        `[auth] No stored token for existing account on email ${pending.email}; ` +
+        `falling back to verify_email migration`
+      );
     }
 
-    // Fresh registration or same-identity verify flow.
+    // Fresh registration, same-identity verify, or stale-account migration fallback.
     await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email, token });
 
     res.json({ success: true });
