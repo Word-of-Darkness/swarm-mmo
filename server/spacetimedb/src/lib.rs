@@ -64,6 +64,7 @@ pub struct PlayerEmail {
     #[primary_key]
     pub identity: Identity,
     pub email: String,
+    pub token: Option<String>,
 }
 
 #[table(accessor = pending_verification, private)]
@@ -1464,6 +1465,7 @@ pub fn verify_email(
     ctx: &ReducerContext,
     identity_hex: String,
     email: String,
+    token: String,
 ) -> Result<(), String> {
     let sender = ctx.sender();
     let key = "service".to_string();
@@ -1599,6 +1601,7 @@ pub fn verify_email(
         ctx.db.player_email().insert(PlayerEmail {
             identity: target,
             email,
+            token: Some(token),
         });
         recount_planets(ctx, target);
     } else if let Some(_existing_email) = ctx.db.player_email().identity().find(target) {
@@ -1606,12 +1609,14 @@ pub fn verify_email(
         ctx.db.player_email().identity().update(PlayerEmail {
             identity: target,
             email,
+            token: Some(token),
         });
     } else {
         // Fresh registration — just store email in private table
         ctx.db.player_email().insert(PlayerEmail {
             identity: target,
             email,
+            token: Some(token),
         });
         // Player may not exist yet (login-before-play flow); mark verified if present
         if let Some(player) = ctx.db.player().identity().find(target) {

@@ -290,6 +290,31 @@ async function deletePendingCode(identityHex: string): Promise<void> {
   await serviceConn.reducers.deletePendingCode({ identityHex });
 }
 
+/** Fetch the stored authentication token for an account by email address.
+ *  Returns the token string if found and non-empty, null otherwise. */
+async function fetchTokenByEmail(email: string): Promise<string | null> {
+  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
+    body: `SELECT token FROM player_email WHERE email = '${email.replace(/'/g, "''")}'`,
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!Array.isArray(data) || data.length === 0 || !Array.isArray(data[0].rows) || data[0].rows.length === 0) {
+    return null;
+  }
+  const row = data[0].rows[0];
+  // Token column may be a direct value or nested in an array
+  const tokenVal = Array.isArray(row) ? row[0] : (row.token ?? row["token"]);
+  // Option<String> is serialized as { some: "..." } or null
+  const token = typeof tokenVal === "object" && tokenVal !== null && "some" in tokenVal
+    ? String(tokenVal.some)
+    : typeof tokenVal === "string" ? tokenVal : null;
+  if (!token || token.length === 0) return null;
+  return token;
+}
+
 /** Escape HTML special characters to prevent injection in email templates. */
 function escapeHtml(str: string): string {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -691,7 +716,17 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
     }
 
     await deletePendingCode(identity);
-    await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email });
+
+    // Check if this email already has a stored token (existing verified account)
+    // If so, return the token so the client can reconnect as the same identity
+    const existingToken = await fetchTokenByEmail(pending.email);
+    if (existingToken) {
+      res.json({ success: true, token: existingToken });
+      return;
+    }
+
+    // No existing token — proceed with verify_email reducer (fresh registration or legacy migration)
+    await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email, token });
 
     res.json({ success: true });
   } catch (err: unknown) {

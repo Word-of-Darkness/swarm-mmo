@@ -159,6 +159,8 @@ export default function App() {
 
   if (screen === "login") {
     return <LoginScreen onDone={() => {
+      // Reset connecting state so doConnect re-evaluates after potential token swap
+      connectingRef.current = false;
       doConnect((c) => {
         const id = getConnectedIdentity();
         if (!hasPlayer(c, id)) {

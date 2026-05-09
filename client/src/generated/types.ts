@@ -118,6 +118,7 @@ export type Player = __Infer<typeof Player>;
 export const PlayerEmail = __t.object("PlayerEmail", {
   identity: __t.identity(),
   email: __t.string(),
+  token: __t.option(__t.string()),
 });
 export type PlayerEmail = __Infer<typeof PlayerEmail>;
 

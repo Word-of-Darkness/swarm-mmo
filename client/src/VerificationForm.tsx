@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { FONT_FAMILY, CYAN } from "./constants";
+import { reconnectWithToken } from "./db";
 
 interface Props {
   /** Called when verification succeeds */
@@ -86,6 +87,10 @@ export default function VerificationForm({
       if (!res.ok) {
         setError(data.error || "Verification failed");
         return;
+      }
+      // If the server returned a token, reconnect as the existing account's identity
+      if (data.token) {
+        reconnectWithToken(data.token);
       }
       sessionStorage.removeItem("verification_step");
       sessionStorage.removeItem("verification_email");

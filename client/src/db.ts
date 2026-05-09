@@ -133,6 +133,20 @@ function scheduleReconnect() {
   }, reconnectDelay);
 }
 
+export function reconnectWithToken(token: string) {
+  localStorage.setItem(TOKEN_KEY, token);
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  if (conn) {
+    conn.disconnect();
+    conn = null;
+  }
+  isReconnect = false;
+  connect();
+}
+
 // On mobile, immediately reconnect when page becomes visible again
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
