@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { CYAN, FONT_FAMILY } from "./constants";
@@ -23,8 +23,11 @@ export default function ChatPanel({
   const scrollRef = useRef<HTMLDivElement>(null);
   const wasAtBottomRef = useRef(true);
 
-  const messages = [...conn.db.chat_message.iter()]
-    .sort((a, b) => Number(a.messageId) - Number(b.messageId));
+  const messages = useMemo(
+    () => [...conn.db.chat_message.iter()].sort((a, b) => Number(a.messageId) - Number(b.messageId)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [[...conn.db.chat_message.iter()].length]
+  );
 
   // Mark chat as seen when opening or when new messages arrive while open
   useEffect(() => {

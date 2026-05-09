@@ -61,6 +61,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const planetGridRef = useRef<Map<string, { id: bigint; x: number; y: number; level: number }>>(new Map());
   // Cached set of active swarm paths (source→target) for render loop
   const activeSwarmPathsRef = useRef<Set<string>>(new Set());
+  // Cached automation maps to avoid per-planet DB lookups in render loop
+  const attackAutoRef = useRef<Set<bigint>>(new Set());
+  const attackAutoTargetRef = useRef<Map<bigint, bigint>>(new Map());
+  const upgradeAutoRef = useRef<Set<bigint>>(new Set());
+  // Track whether tab is visible for pausing RAF
+  const tabVisibleRef = useRef(!document.hidden);
 
   const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
   const [sliderState, setSliderState] = useState<{
@@ -189,45 +195,99 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     };
   }, [conn, myIdentity]);
 
-  // Maintain spatial grid index for planets (rebuilt on planet table changes)
+  // Maintain spatial grid index for planets incrementally
   useEffect(() => {
-    const rebuildGrid = () => {
-      const grid = new Map<string, { id: bigint; x: number; y: number; level: number }>();
-      for (const p of conn.db.planet.iter()) {
-        // Key by grid cell (each planet occupies exactly one cell)
-        const key = `${p.positionX},${p.positionY}`;
-        grid.set(key, { id: p.planetId, x: p.positionX, y: p.positionY, level: p.level });
-      }
-      planetGridRef.current = grid;
+    const grid = new Map<string, { id: bigint; x: number; y: number; level: number }>();
+    for (const p of conn.db.planet.iter()) {
+      const key = `${p.positionX},${p.positionY}`;
+      grid.set(key, { id: p.planetId, x: p.positionX, y: p.positionY, level: p.level });
+    }
+    planetGridRef.current = grid;
+
+    const onInsert = (_ctx: unknown, p: { planetId: bigint; positionX: number; positionY: number; level: number }) => {
+      const key = `${p.positionX},${p.positionY}`;
+      planetGridRef.current.set(key, { id: p.planetId, x: p.positionX, y: p.positionY, level: p.level });
     };
-    rebuildGrid();
-    conn.db.planet.onInsert(rebuildGrid);
-    conn.db.planet.onUpdate(rebuildGrid);
-    conn.db.planet.onDelete(rebuildGrid);
+    const onUpdate = (_ctx: unknown, old: { positionX: number; positionY: number }, p: { planetId: bigint; positionX: number; positionY: number; level: number }) => {
+      const oldKey = `${old.positionX},${old.positionY}`;
+      const newKey = `${p.positionX},${p.positionY}`;
+      if (oldKey !== newKey) planetGridRef.current.delete(oldKey);
+      planetGridRef.current.set(newKey, { id: p.planetId, x: p.positionX, y: p.positionY, level: p.level });
+    };
+    const onDelete = (_ctx: unknown, p: { positionX: number; positionY: number }) => {
+      planetGridRef.current.delete(`${p.positionX},${p.positionY}`);
+    };
+    conn.db.planet.onInsert(onInsert);
+    conn.db.planet.onUpdate(onUpdate);
+    conn.db.planet.onDelete(onDelete);
     return () => {
-      conn.db.planet.removeOnInsert(rebuildGrid);
-      conn.db.planet.removeOnUpdate(rebuildGrid);
-      conn.db.planet.removeOnDelete(rebuildGrid);
+      conn.db.planet.removeOnInsert(onInsert);
+      conn.db.planet.removeOnUpdate(onUpdate);
+      conn.db.planet.removeOnDelete(onDelete);
     };
   }, [conn]);
 
-  // Maintain cached set of active swarm paths for fast lookup in render loop
+  // Maintain cached set of active swarm paths incrementally
   useEffect(() => {
-    const rebuildSwarmPaths = () => {
-      const paths = new Set<string>();
-      for (const s of conn.db.swarm.iter()) {
-        paths.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
-      }
-      activeSwarmPathsRef.current = paths;
+    const paths = new Set<string>();
+    for (const s of conn.db.swarm.iter()) {
+      paths.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
+    }
+    activeSwarmPathsRef.current = paths;
+
+    const onInsert = (_ctx: unknown, s: { sourceX: number; sourceY: number; targetX: number; targetY: number }) => {
+      activeSwarmPathsRef.current.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
     };
-    rebuildSwarmPaths();
-    conn.db.swarm.onInsert(rebuildSwarmPaths);
-    conn.db.swarm.onDelete(rebuildSwarmPaths);
+    const onDelete = (_ctx: unknown, s: { sourceX: number; sourceY: number; targetX: number; targetY: number }) => {
+      activeSwarmPathsRef.current.delete(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
+    };
+    conn.db.swarm.onInsert(onInsert);
+    conn.db.swarm.onDelete(onDelete);
     return () => {
-      conn.db.swarm.removeOnInsert(rebuildSwarmPaths);
-      conn.db.swarm.removeOnDelete(rebuildSwarmPaths);
+      conn.db.swarm.removeOnInsert(onInsert);
+      conn.db.swarm.removeOnDelete(onDelete);
     };
   }, [conn]);
+
+  // Cache automation states to avoid per-planet DB lookups in render loop
+  useEffect(() => {
+    const rebuildAttack = () => {
+      const ids = new Set<bigint>();
+      const targets = new Map<bigint, bigint>();
+      for (const a of conn.db.attack_automation.iter()) {
+        ids.add(a.sourcePlanetId);
+        targets.set(a.sourcePlanetId, a.targetPlanetId);
+      }
+      attackAutoRef.current = ids;
+      attackAutoTargetRef.current = targets;
+    };
+    const rebuildUpgrade = () => {
+      const ids = new Set<bigint>();
+      for (const a of conn.db.upgrade_automation.iter()) {
+        ids.add(a.planetId);
+      }
+      upgradeAutoRef.current = ids;
+    };
+    rebuildAttack();
+    rebuildUpgrade();
+    conn.db.attack_automation.onInsert(rebuildAttack);
+    conn.db.attack_automation.onDelete(rebuildAttack);
+    conn.db.upgrade_automation.onInsert(rebuildUpgrade);
+    conn.db.upgrade_automation.onDelete(rebuildUpgrade);
+    return () => {
+      conn.db.attack_automation.removeOnInsert(rebuildAttack);
+      conn.db.attack_automation.removeOnDelete(rebuildAttack);
+      conn.db.upgrade_automation.removeOnInsert(rebuildUpgrade);
+      conn.db.upgrade_automation.removeOnDelete(rebuildUpgrade);
+    };
+  }, [conn]);
+
+  // Track tab visibility to pause rendering when hidden
+  useEffect(() => {
+    const handler = () => { tabVisibleRef.current = !document.hidden; };
+    document.addEventListener("visibilitychange", handler);
+    return () => document.removeEventListener("visibilitychange", handler);
+  }, []);
 
   // Expose focusPlayer to parent via ref
   useImperativeHandle(ref, () => ({
@@ -266,8 +326,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext("2d")!;
 
+    // Cap DPR on mobile to reduce fill-rate cost (3x DPR phones create huge backing buffers)
+    const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const maxDpr = isMobile ? 2 : Infinity;
+    const getClampedDpr = () => Math.min(window.devicePixelRatio || 1, maxDpr);
+
     const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = getClampedDpr();
       canvas.width = window.innerWidth * dpr;
       canvas.height = window.innerHeight * dpr;
       canvas.style.width = window.innerWidth + "px";
@@ -280,8 +345,25 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const EDGE_PAN_ZONE = 50;
     const EDGE_PAN_SPEED = 8;
     let lastChunkUpdate = 0;
+    // Throttle to ~30 FPS on mobile to save battery/CPU
+    const MIN_FRAME_MS = isMobile ? 33 : 0;
+    let lastFrameTime = 0;
 
     const render = () => {
+      // Skip rendering when tab is hidden
+      if (tabVisibleRef.current === false) {
+        animFrameRef.current = requestAnimationFrame(render);
+        return;
+      }
+      // Mobile FPS cap
+      if (MIN_FRAME_MS > 0) {
+        const now_ = performance.now();
+        if (now_ - lastFrameTime < MIN_FRAME_MS) {
+          animFrameRef.current = requestAnimationFrame(render);
+          return;
+        }
+        lastFrameTime = now_;
+      }
       // Handle keyboard pan
       const keys = keysRef.current;
       if (keys.has("ArrowLeft") || keys.has("a"))
@@ -313,7 +395,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
 
       const cam = cameraRef.current;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = getClampedDpr();
       const w = canvas.width;
       const h = canvas.height;
       // Logical (CSS pixel) dimensions for coordinate math
@@ -477,13 +559,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
-        // Automation indicators
+        // Automation indicators (using cached sets instead of per-planet DB lookups)
         if (isMine) {
           // Attack automation indicator: animated dotted line from source to target
-          // Skip if there's already a swarm in transit on the same path
-          const attackAuto = conn.db.attack_automation.sourcePlanetId.find(planet.planetId);
-          if (attackAuto) {
-            const target = conn.db.planet.planetId.find(attackAuto.targetPlanetId);
+          if (attackAutoRef.current.has(planet.planetId)) {
+            const targetId = attackAutoTargetRef.current.get(planet.planetId);
+            const target = targetId != null ? conn.db.planet.planetId.find(targetId) : undefined;
             if (target) {
               const swarmKey = `${planet.positionX},${planet.positionY}->${target.positionX},${target.positionY}`;
               const hasActiveSwarm = activeSwarmPathsRef.current.has(swarmKey);
@@ -495,7 +576,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 ctx.strokeStyle = myColor;
                 ctx.lineWidth = 1.5;
                 ctx.setLineDash([6, 4]);
-                // Animate dash offset to show direction (source → target)
                 ctx.lineDashOffset = -(now * 0.002) % 10;
                 ctx.beginPath();
                 ctx.moveTo(px, py);
@@ -508,14 +588,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
 
           // Upgrade automation indicator: animated rotating dotted circle around planet
-          const upgradeAuto = conn.db.upgrade_automation.planetId.find(planet.planetId);
-          if (upgradeAuto) {
+          if (upgradeAutoRef.current.has(planet.planetId)) {
             ctx.save();
             ctx.globalAlpha = 0.25;
             ctx.strokeStyle = myColor;
             ctx.lineWidth = 2;
             ctx.setLineDash([4, 3]);
-            // Animate dash offset to rotate clockwise
             ctx.lineDashOffset = -(now * 0.002) % 7;
             ctx.beginPath();
             ctx.arc(px, py, r + 4, 0, Math.PI * 2);
