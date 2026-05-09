@@ -1458,6 +1458,35 @@ pub fn delete_pending_code(
     Ok(())
 }
 
+/// Service-only reducer: refresh the stored auth token for an existing email account.
+/// Used to keep `player_email.token` in sync with the device's current valid token,
+/// so that other devices logging in with the same email can fetch a still-valid token.
+#[reducer]
+pub fn set_player_email_token(
+    ctx: &ReducerContext,
+    identity_hex: String,
+    token: String,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+    let service = ctx.db.service_config().key().find(&key)
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+
+    let target = Identity::from_hex(&identity_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+
+    if let Some(existing) = ctx.db.player_email().identity().find(target) {
+        ctx.db.player_email().identity().update(PlayerEmail {
+            token: Some(token),
+            ..existing
+        });
+    }
+    Ok(())
+}
+
 /// Service-only reducer: verify a player's email (or recover an existing account).
 /// Called by the Express server after validating the 6-digit code.
 #[reducer]

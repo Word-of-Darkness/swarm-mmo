@@ -297,12 +297,27 @@ async function deletePendingCode(identityHex: string): Promise<void> {
 
 function parseOptionString(value: unknown): string | null {
   if (typeof value === "string") return value;
-  if (typeof value === "object" && value !== null) {
-    if ("some" in value && (value as { some: unknown }).some != null) {
-      return String((value as { some: unknown }).some);
-    }
-    if ("Some" in value && (value as { Some: unknown }).Some != null) {
-      return String((value as { Some: unknown }).Some);
+  if (value == null) return null;
+  if (typeof value !== "object") return null;
+
+  // Array form: Some(value) is sometimes serialized as [value], None as []
+  if (Array.isArray(value)) {
+    if (value.length === 0) return null;
+    if (typeof value[0] === "string") return value[0];
+    return null;
+  }
+
+  // Sum-type form: { some: ... }, { Some: ... }, or variant index { "0": ... }
+  const obj = value as Record<string, unknown>;
+  for (const key of ["some", "Some", "0"]) {
+    if (!(key in obj)) continue;
+    const inner = obj[key];
+    if (inner == null) return null;
+    if (typeof inner === "string") return inner;
+    if (Array.isArray(inner)) {
+      if (inner.length === 0) return null;
+      if (typeof inner[0] === "string") return inner[0];
+      return null;
     }
   }
   return null;
@@ -363,34 +378,42 @@ async function fetchValidTokenByEmail(email: string, excludeIdentity?: string): 
   const rows = await fetchEmailAccountRows(email);
   const exclude = excludeIdentity?.toLowerCase();
   for (const row of rows) {
-    if (!row.token || row.token.length === 0) continue;
+    if (!row.token || row.token.length === 0) {
+      console.log(`[auth] account ${row.identity.slice(0, 8)} has no stored token`);
+      continue;
+    }
     if (exclude && row.identity === exclude) continue;
     try {
       const resolvedIdentity = (await getIdentityFromToken(row.token)).toLowerCase();
       if (resolvedIdentity === row.identity) {
         return row.token;
       }
-    } catch {
-      // Ignore stale tokens and continue searching.
+      console.warn(
+        `[auth] stored token for ${row.identity.slice(0, 8)} resolved to ` +
+        `different identity ${resolvedIdentity.slice(0, 8)}; skipping`
+      );
+    } catch (err) {
+      console.warn(
+        `[auth] stored token for ${row.identity.slice(0, 8)} failed validation: ` +
+        (err instanceof Error ? err.message : String(err))
+      );
     }
   }
   return null;
 }
 
-/** Update the stored auth token for an identity if that identity has an email record. */
+/** Update the stored auth token for an identity if that identity has an email record.
+ *  Goes through the service reducer because raw SQL DML is not honored by the
+ *  SpacetimeDB SQL HTTP endpoint — only reducers can persist writes. */
 async function storeTokenForIdentity(identityHex: string, token: string): Promise<void> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) return;
   if (!token || typeof token !== "string") return;
-  const safeToken = token.replace(/'/g, "''");
-  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
-  await fetch(url, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${SERVICE_TOKEN}`,
-      "Content-Type": "text/plain",
-    },
-    body: `UPDATE player_email SET token = '${safeToken}' WHERE identity = x'${identityHex}'`,
-  });
+  if (!serviceConn) return;
+  try {
+    await serviceConn.reducers.setPlayerEmailToken({ identityHex, token });
+  } catch (err) {
+    console.warn("[auth] setPlayerEmailToken failed:", err);
+  }
 }
 
 /** Escape HTML special characters to prevent injection in email templates. */
@@ -797,10 +820,15 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
 
     const currentIdentity = identity.toLowerCase();
     const emailAccounts = await fetchEmailAccountRows(pending.email);
-    const hasOtherIdentity = emailAccounts.some((a) => a.identity !== currentIdentity);
+    const otherAccounts = emailAccounts.filter((a) => a.identity !== currentIdentity);
+    console.log(
+      `[auth] verify-code email=${pending.email} currentIdentity=${currentIdentity.slice(0, 8)} ` +
+      `accounts=${emailAccounts.length} other=${otherAccounts.length} ` +
+      `withToken=${otherAccounts.filter((a) => !!a.token).length}`
+    );
 
     // Existing account login flow: return token only if valid; never migrate identity here.
-    if (hasOtherIdentity) {
+    if (otherAccounts.length > 0) {
       const existingToken = await fetchValidTokenByEmail(pending.email, currentIdentity);
       if (existingToken) {
         res.json({ success: true, token: existingToken });
