@@ -391,20 +391,6 @@ async function fetchStoredTokenByEmail(email: string, excludeIdentity?: string):
   return null;
 }
 
-/** Update the stored auth token for an identity if that identity has an email record.
- *  Goes through the service reducer because raw SQL DML is not honored by the
- *  SpacetimeDB SQL HTTP endpoint — only reducers can persist writes. */
-async function storeTokenForIdentity(identityHex: string, token: string): Promise<void> {
-  if (!/^[0-9a-f]+$/i.test(identityHex)) return;
-  if (!token || typeof token !== "string") return;
-  if (!serviceConn) return;
-  try {
-    await serviceConn.reducers.setPlayerEmailToken({ identityHex, token });
-  } catch (err) {
-    console.warn("[auth] setPlayerEmailToken failed:", err);
-  }
-}
-
 /** Escape HTML special characters to prevent injection in email templates. */
 function escapeHtml(str: string): string {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

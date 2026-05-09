@@ -71,6 +71,10 @@ export function connect() {
     .onConnect((_conn, identity, newToken) => {
       connectedIdentity = identity.toHexString();
       localStorage.setItem(TOKEN_KEY, newToken);
+      // Persist token to player_email so other devices can recover it on login.
+      try { _conn.reducers.setMyEmailToken({ token: newToken }); } catch (err) {
+        console.warn("[auth] setMyEmailToken failed:", err);
+      }
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
       // Reset chunk state so viewport re-subscribes after reconnect
