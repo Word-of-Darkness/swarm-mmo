@@ -600,7 +600,7 @@ async function sendWorldResetEmails(_conn: DbConnection, winnerName: string, wor
           <h2 style="color:#00e5ff;margin:0 0 16px;">SWARM</h2>
           <p style="color:#ccc;margin:0 0 12px;"><strong>${safeWinner}</strong> has achieved dominance and won World ${worldNumber}!</p>
           <p style="color:#ccc;margin:0 0 24px;">A new world is starting. All players receive fresh planets and a new chance to conquer.</p>
-          <p style="color:#ccc;margin:0 0 24px;">Jump back in and claim your territory!</p>
+          <p style="color:#ccc;margin:0 0 24px;"><a href="https://www.swarm-mmo.com" style="color:#00e5ff;text-decoration:underline;">Jump back in and claim your territory!</a></p>
           <hr style="border:none;border-top:1px solid #333;margin:24px 0;">
           <p style="color:#556;font-size:0.75rem;margin:0;"><a href="${unsubscribeUrl}" style="color:#556;">Unsubscribe from world notifications</a></p>
         </div>`,
