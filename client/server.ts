@@ -307,9 +307,13 @@ async function fetchTokenByEmail(email: string): Promise<string | null> {
   const row = data[0].rows[0];
   // Token column may be a direct value or nested in an array
   const tokenVal = Array.isArray(row) ? row[0] : (row.token ?? row["token"]);
-  // Option<String> is serialized as { some: "..." } or null
-  const token = typeof tokenVal === "object" && tokenVal !== null && "some" in tokenVal
-    ? String(tokenVal.some)
+  // Option<String> may be serialized as { some: "..." } or { Some: "..." } or null
+  const token = typeof tokenVal === "object" && tokenVal !== null
+    ? ("some" in tokenVal
+        ? String((tokenVal as { some: unknown }).some)
+        : "Some" in tokenVal
+          ? String((tokenVal as { Some: unknown }).Some)
+          : null)
     : typeof tokenVal === "string" ? tokenVal : null;
   if (!token || token.length === 0) return null;
   return token;
@@ -717,15 +721,21 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
 
     await deletePendingCode(identity);
 
-    // Check if this email already has a stored token (existing verified account)
-    // If so, return the token so the client can reconnect as the same identity
+    // Check if this email already has a stored token (existing verified account).
+    // Some historic tokens can be stale; only return it if still valid.
     const existingToken = await fetchTokenByEmail(pending.email);
     if (existingToken) {
-      res.json({ success: true, token: existingToken });
-      return;
+      try {
+        await getIdentityFromToken(existingToken);
+        res.json({ success: true, token: existingToken });
+        return;
+      } catch {
+        console.warn("[auth] Stored token is stale; falling back to current session token");
+      }
     }
 
-    // No existing token — proceed with verify_email reducer (fresh registration or legacy migration)
+    // No valid existing token — proceed with verify_email reducer (fresh registration,
+    // legacy migration, or stale-token recovery) using the current session token.
     await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email, token });
 
     res.json({ success: true });
