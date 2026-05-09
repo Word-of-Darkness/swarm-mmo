@@ -63,7 +63,6 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         Subscribe to Premium to unlock powerful automations:<br /><br />
         <b>Attack Automation</b> — Automatically send probes from one of your planets to a target whenever the source planet reaches capacity. Set it up by holding A while dragging, or via the radial menu.<br /><br />
         <b>Upgrade Automation</b> — Automatically upgrade a planet whenever it has enough probes. Your empire grows while you're away.<br /><br />
-        Automations are checked every production tick (60 seconds). Subscribe from the user menu (top-right).
       </Section>
     </SidePanel>
   );

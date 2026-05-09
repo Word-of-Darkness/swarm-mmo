@@ -18,6 +18,7 @@ import {
   upgradeCost,
 } from "./constants";
 const PRODUCTION_INTERVAL_MS = 60000;
+const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 
 interface Camera {
   x: number;
@@ -366,7 +367,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Build player color map (cached in ref, rebuilt only when player table changes)
       const playerColors = playerColorsRef.current;
       const myColor = playerColors.get(myIdentity)?.color || CYAN;
-      const isZoomedOut = cam.zoom < 0.25;
+      const isZoomedOut = cam.zoom < ZOOMED_OUT_GRID_THRESHOLD;
 
       if (!isZoomedOut) {
       // Draw planets
@@ -701,7 +702,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       setPlanetPopup(null);
 
       const [wx, wy] = screenToWorld(e.clientX, e.clientY);
-      const isZoomedOut = cameraRef.current.zoom < 0.25;
+      const isZoomedOut = cameraRef.current.zoom < ZOOMED_OUT_GRID_THRESHOLD;
       const planetId = isZoomedOut ? findPlanetInGridCell(wx, wy) : findPlanetAt(wx, wy);
 
       if (planetId !== null && !isZoomedOut) {
