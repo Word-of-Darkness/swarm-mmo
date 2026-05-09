@@ -11,6 +11,5 @@ import {
 } from "spacetimedb";
 
 export default {
-  identityHex: __t.string(),
   token: __t.string(),
 };
