@@ -64,6 +64,7 @@ pub struct PlayerEmail {
     #[primary_key]
     pub identity: Identity,
     pub email: String,
+    #[default(None::<String>)]
     pub token: Option<String>,
 }
 
