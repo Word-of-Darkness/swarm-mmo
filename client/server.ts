@@ -1086,24 +1086,6 @@ app.post("/api/push/subscribe", apiLimiter, async (req, res) => {
   }
 });
 
-// Keep the account token fresh after each successful client connection.
-app.post("/api/sync-auth-token", apiLimiter, async (req, res) => {
-  const { token } = req.body;
-  if (!token || typeof token !== "string") {
-    res.status(400).json({ error: "Authentication token required" });
-    return;
-  }
-
-  try {
-    const identityHex = await getIdentityFromToken(token);
-    await storeTokenForIdentity(identityHex, token);
-    res.json({ success: true });
-  } catch (err) {
-    console.error("Sync auth token error:", err);
-    res.status(500).json({ error: "Failed to sync auth token" });
-  }
-});
-
 app.post("/api/push/unsubscribe", apiLimiter, async (req, res) => {
   if (!serviceConn) {
     res.status(503).json({ error: "Service unavailable" });

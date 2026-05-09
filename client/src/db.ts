@@ -56,18 +56,6 @@ export function getConnectedIdentity(): string {
   return connectedIdentity;
 }
 
-async function syncAuthToken(token: string) {
-  try {
-    await fetch("/api/sync-auth-token", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
-    });
-  } catch {
-    // Best-effort only. Login/connection must continue even if this fails.
-  }
-}
-
 export function connect() {
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
@@ -83,7 +71,6 @@ export function connect() {
     .onConnect((_conn, identity, newToken) => {
       connectedIdentity = identity.toHexString();
       localStorage.setItem(TOKEN_KEY, newToken);
-      void syncAuthToken(newToken);
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
       // Reset chunk state so viewport re-subscribes after reconnect
