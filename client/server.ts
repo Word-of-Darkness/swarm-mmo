@@ -319,6 +319,22 @@ async function fetchTokenByEmail(email: string): Promise<string | null> {
   return token;
 }
 
+/** Update the stored auth token for an identity if that identity has an email record. */
+async function storeTokenForIdentity(identityHex: string, token: string): Promise<void> {
+  if (!/^[0-9a-f]+$/i.test(identityHex)) return;
+  if (!token || typeof token !== "string") return;
+  const safeToken = token.replace(/'/g, "''");
+  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
+  await fetch(url, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${SERVICE_TOKEN}`,
+      "Content-Type": "text/plain",
+    },
+    body: `UPDATE player_email SET token = '${safeToken}' WHERE identity = x'${identityHex}'`,
+  });
+}
+
 /** Escape HTML special characters to prevent injection in email templates. */
 function escapeHtml(str: string): string {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -721,21 +737,28 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
 
     await deletePendingCode(identity);
 
-    // Check if this email already has a stored token (existing verified account).
-    // Some historic tokens can be stale; only return it if still valid.
-    const existingToken = await fetchTokenByEmail(pending.email);
-    if (existingToken) {
-      try {
-        await getIdentityFromToken(existingToken);
-        res.json({ success: true, token: existingToken });
-        return;
-      } catch {
-        console.warn("[auth] Stored token is stale; falling back to current session token");
+    const existingIdentity = await findIdentityByEmail(pending.email);
+
+    // Existing account login flow: return token only if valid; never migrate identity here.
+    if (existingIdentity && existingIdentity !== identity.toLowerCase()) {
+      const existingToken = await fetchTokenByEmail(pending.email);
+      if (existingToken) {
+        try {
+          await getIdentityFromToken(existingToken);
+          res.json({ success: true, token: existingToken });
+          return;
+        } catch {
+          console.warn("[auth] Stored token is stale for existing account; refusing identity migration");
+        }
       }
+
+      res.status(409).json({
+        error: "Account session is outdated. Open the account once on an already logged-in device, then try again.",
+      });
+      return;
     }
 
-    // No valid existing token — proceed with verify_email reducer (fresh registration,
-    // legacy migration, or stale-token recovery) using the current session token.
+    // Fresh registration or same-identity verify flow.
     await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email, token });
 
     res.json({ success: true });
@@ -976,6 +999,24 @@ app.post("/api/push/subscribe", apiLimiter, async (req, res) => {
   } catch (err) {
     console.error("Push subscribe error:", err);
     res.status(500).json({ error: "Failed to subscribe" });
+  }
+});
+
+// Keep the account token fresh after each successful client connection.
+app.post("/api/sync-auth-token", apiLimiter, async (req, res) => {
+  const { token } = req.body;
+  if (!token || typeof token !== "string") {
+    res.status(400).json({ error: "Authentication token required" });
+    return;
+  }
+
+  try {
+    const identityHex = await getIdentityFromToken(token);
+    await storeTokenForIdentity(identityHex, token);
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Sync auth token error:", err);
+    res.status(500).json({ error: "Failed to sync auth token" });
   }
 });
 
