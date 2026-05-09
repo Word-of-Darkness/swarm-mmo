@@ -230,6 +230,11 @@ interface PendingCode {
   expiresAt: number;
 }
 
+interface EmailAccountRow {
+  identity: string;
+  token: string | null;
+}
+
 /** Store a verification code in SpacetimeDB via reducer. */
 async function storePendingCode(identityHex: string, email: string, code: string): Promise<void> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) throw new Error("Invalid identity hex");
@@ -290,33 +295,86 @@ async function deletePendingCode(identityHex: string): Promise<void> {
   await serviceConn.reducers.deletePendingCode({ identityHex });
 }
 
-/** Fetch the stored authentication token for an account by email address.
- *  Returns the token string if found and non-empty, null otherwise. */
-async function fetchTokenByEmail(email: string): Promise<string | null> {
+function parseOptionString(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (typeof value === "object" && value !== null) {
+    if ("some" in value && (value as { some: unknown }).some != null) {
+      return String((value as { some: unknown }).some);
+    }
+    if ("Some" in value && (value as { Some: unknown }).Some != null) {
+      return String((value as { Some: unknown }).Some);
+    }
+  }
+  return null;
+}
+
+function parseIdentityHex(value: unknown): string | null {
+  if (typeof value === "string") return value.replace(/^0x/i, "").toLowerCase();
+  if (Array.isArray(value) && value.length === 1 && typeof value[0] === "string") {
+    return String(value[0]).replace(/^0x/i, "").toLowerCase();
+  }
+  return null;
+}
+
+/** Fetch all account rows for an email (identity + optional token). */
+async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> {
   const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
   const res = await fetch(url, {
     method: "POST",
     headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
-    body: `SELECT token FROM player_email WHERE email = '${email.replace(/'/g, "''")}'`,
+    body: `SELECT identity, token FROM player_email WHERE email = '${email.replace(/'/g, "''")}'`,
   });
-  if (!res.ok) return null;
+  if (!res.ok) return [];
   const data = await res.json();
   if (!Array.isArray(data) || data.length === 0 || !Array.isArray(data[0].rows) || data[0].rows.length === 0) {
-    return null;
+    return [];
   }
-  const row = data[0].rows[0];
-  // Token column may be a direct value or nested in an array
-  const tokenVal = Array.isArray(row) ? row[0] : (row.token ?? row["token"]);
-  // Option<String> may be serialized as { some: "..." } or { Some: "..." } or null
-  const token = typeof tokenVal === "object" && tokenVal !== null
-    ? ("some" in tokenVal
-        ? String((tokenVal as { some: unknown }).some)
-        : "Some" in tokenVal
-          ? String((tokenVal as { Some: unknown }).Some)
-          : null)
-    : typeof tokenVal === "string" ? tokenVal : null;
-  if (!token || token.length === 0) return null;
-  return token;
+
+  const rows = data[0].rows as unknown[];
+  const results: EmailAccountRow[] = [];
+  const elements: Array<{ name: string | { some: string } }> = data[0].schema?.elements ?? [];
+  const colIdx: Record<string, number> = {};
+  for (let i = 0; i < elements.length; i++) {
+    const n = elements[i].name;
+    const colName = typeof n === "object" && n !== null && "some" in n ? n.some : String(n);
+    colIdx[colName] = i;
+  }
+
+  for (const row of rows) {
+    if (Array.isArray(row)) {
+      const identity = parseIdentityHex(row[colIdx["identity"]]);
+      const token = parseOptionString(row[colIdx["token"]]);
+      if (identity) results.push({ identity, token });
+      continue;
+    }
+    if (typeof row === "object" && row !== null) {
+      const obj = row as Record<string, unknown>;
+      const identity = parseIdentityHex(obj.identity ?? obj["identity"]);
+      const token = parseOptionString(obj.token ?? obj["token"]);
+      if (identity) results.push({ identity, token });
+    }
+  }
+
+  return results;
+}
+
+/** Return the first valid token for this email, optionally excluding an identity. */
+async function fetchValidTokenByEmail(email: string, excludeIdentity?: string): Promise<string | null> {
+  const rows = await fetchEmailAccountRows(email);
+  const exclude = excludeIdentity?.toLowerCase();
+  for (const row of rows) {
+    if (!row.token || row.token.length === 0) continue;
+    if (exclude && row.identity === exclude) continue;
+    try {
+      const resolvedIdentity = (await getIdentityFromToken(row.token)).toLowerCase();
+      if (resolvedIdentity === row.identity) {
+        return row.token;
+      }
+    } catch {
+      // Ignore stale tokens and continue searching.
+    }
+  }
+  return null;
 }
 
 /** Update the stored auth token for an identity if that identity has an email record. */
@@ -737,19 +795,16 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
 
     await deletePendingCode(identity);
 
-    const existingIdentity = await findIdentityByEmail(pending.email);
+    const currentIdentity = identity.toLowerCase();
+    const emailAccounts = await fetchEmailAccountRows(pending.email);
+    const hasOtherIdentity = emailAccounts.some((a) => a.identity !== currentIdentity);
 
     // Existing account login flow: return token only if valid; never migrate identity here.
-    if (existingIdentity && existingIdentity !== identity.toLowerCase()) {
-      const existingToken = await fetchTokenByEmail(pending.email);
+    if (hasOtherIdentity) {
+      const existingToken = await fetchValidTokenByEmail(pending.email, currentIdentity);
       if (existingToken) {
-        try {
-          await getIdentityFromToken(existingToken);
-          res.json({ success: true, token: existingToken });
-          return;
-        } catch {
-          console.warn("[auth] Stored token is stale for existing account; refusing identity migration");
-        }
+        res.json({ success: true, token: existingToken });
+        return;
       }
 
       res.status(409).json({
