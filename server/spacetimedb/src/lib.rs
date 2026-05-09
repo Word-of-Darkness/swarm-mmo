@@ -1480,6 +1480,32 @@ pub fn set_my_email_token(
     Ok(())
 }
 
+/// Service-only reducer: store an auth token for a given identity in player_email.
+/// Called by the Express server when it receives a client's token via API endpoints.
+#[reducer]
+pub fn set_player_email_token(
+    ctx: &ReducerContext,
+    identity_hex: String,
+    token: String,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+    let service = ctx.db.service_config().key().find(&key)
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+    let target = Identity::from_hex(&identity_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+    if let Some(existing) = ctx.db.player_email().identity().find(target) {
+        ctx.db.player_email().identity().update(PlayerEmail {
+            token: Some(token),
+            ..existing
+        });
+    }
+    Ok(())
+}
+
 /// Service-only reducer: verify a player's email (or recover an existing account).
 /// Called by the Express server after validating the 6-digit code.
 #[reducer]

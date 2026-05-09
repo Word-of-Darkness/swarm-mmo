@@ -53,6 +53,7 @@ import SendChatMessageReducer from "./send_chat_message_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
 import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
 import SetMyEmailTokenReducer from "./set_my_email_token_reducer";
+import SetPlayerEmailTokenReducer from "./set_player_email_token_reducer";
 import SetPlayerPremiumReducer from "./set_player_premium_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
@@ -258,6 +259,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
   __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),
   __reducerSchema("set_my_email_token", SetMyEmailTokenReducer),
+  __reducerSchema("set_player_email_token", SetPlayerEmailTokenReducer),
   __reducerSchema("set_player_premium", SetPlayerPremiumReducer),
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),

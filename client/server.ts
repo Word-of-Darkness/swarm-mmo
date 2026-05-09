@@ -1,6 +1,7 @@
 import express from "express";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
+
 import { config } from "dotenv";
 import { Resend } from "resend";
 import { DbConnection } from "./src/generated/index.js";
@@ -28,6 +29,16 @@ const STRIPE_PRICE_ID = process.env.STRIPE_PRICE_ID || "";
 const SERVICE_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
+
+/** Store a player's auth token in SpacetimeDB player_email via service reducer. */
+function storeTokenForIdentity(identityHex: string, token: string): void {
+  if (!/^[0-9a-f]+$/i.test(identityHex)) return;
+  if (!token || typeof token !== "string") return;
+  if (!serviceConn) return;
+  serviceConn.reducers.setPlayerEmailToken({ identityHex, token }).catch((err: unknown) => {
+    console.warn(`[auth] setPlayerEmailToken failed for ${identityHex.slice(0, 8)}:`, err);
+  });
+}
 
 // --- Startup environment validation ---
 const REQUIRED_SECRETS = ["UNSUBSCRIBE_SECRET", "SPACETIMEDB_TOKEN"] as const;
@@ -373,6 +384,20 @@ async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> 
   return results;
 }
 
+/** Check if a player_email row exists for a given identity (used by register-token validation). */
+async function fetchEmailAccountRows_byIdentity(identityHex: string): Promise<boolean> {
+  if (!/^[0-9a-f]+$/i.test(identityHex)) return false;
+  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
+    body: `SELECT identity FROM player_email WHERE identity = x'${identityHex}'`,
+  });
+  if (!res.ok) return false;
+  const data = await res.json();
+  return Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows) && data[0].rows.length > 0;
+}
+
 /** Return the first stored token for this email, optionally excluding an identity.
  *  We do NOT validate the token server-side because that requires opening a
  *  WebSocket connection which is unreliable from this Node process and adds
@@ -697,6 +722,27 @@ const apiLimiter = rateLimit({
   message: { error: "Too many requests. Try again later." },
 });
 
+// API endpoint: register auth token for multi-device login.
+// Client calls this on every connect so the Express server can persist the token in SpacetimeDB.
+app.post("/api/register-token", apiLimiter, async (req, res) => {
+  const { token, identity } = req.body;
+  if (!token || typeof token !== "string" || !identity || typeof identity !== "string") {
+    res.json({ ok: false });
+    return;
+  }
+  if (!/^[0-9a-f]+$/i.test(identity)) {
+    res.json({ ok: false });
+    return;
+  }
+  // Only store if this identity actually has a player_email row (i.e. is verified).
+  // This prevents attackers from poisoning tokens for arbitrary identities.
+  const hasEmail = await fetchEmailAccountRows_byIdentity(identity);
+  if (hasEmail) {
+    storeTokenForIdentity(identity, token);
+  }
+  res.json({ ok: true });
+});
+
 // API endpoint
 app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
   const { email, token } = req.body;
@@ -722,8 +768,9 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
   const code = String(crypto.randomInt(100000, 1000000));
 
   try {
-    // Resolve identity from token
+    // Resolve identity from token and persist it for multi-device login
     const identity = await getIdentityFromToken(token);
+    storeTokenForIdentity(identity, token);
 
     const resend = new Resend(apiKey);
     await resend.emails.send({
@@ -766,6 +813,7 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
 
   try {
     const identity = await getIdentityFromToken(token);
+    storeTokenForIdentity(identity, token);
     const pending = await fetchPendingCode(identity);
 
     if (!pending) {
@@ -816,12 +864,8 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
         return;
       }
 
-      // No stored token (e.g. account predates token storage). Fall through to
-      // verify_email migration so the user can still log in. This may
-      // disconnect a previously-connected first device but is preferable to
-      // leaving the user stuck. Subsequent multi-device logins for this
-      // account will work seamlessly because verify_email below stores the
-      // current token.
+      // No stored token (e.g. other device hasn't loaded the page yet).
+      // Fall through to verify_email migration so the user can still log in.
       console.warn(
         `[auth] No stored token for existing account on email ${pending.email}; ` +
         `falling back to verify_email migration`
