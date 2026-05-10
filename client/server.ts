@@ -67,7 +67,6 @@ const VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:noreply@swarm-mmo.com
 
 if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
   webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-  console.log("Web Push configured with VAPID keys");
 } else {
   console.warn("VAPID keys not configured — push notifications disabled");
 }
@@ -146,10 +145,8 @@ function setupLogNotifications(conn: DbConnection) {
 
     if (!log.playerId) return;
     const playerHex = log.playerId.toHexString();
-    console.log(`[Push] New game_log: type=${log.logType} player=${playerHex.slice(0, 8)}...`);
     fetchPushSubscriptions(playerHex).then((subs) => {
       if (subs.length === 0) {
-        console.log(`[Push] No push subscriptions for player ${playerHex.slice(0, 8)}...`);
         return;
       }
 
@@ -174,11 +171,9 @@ function setupLogNotifications(conn: DbConnection) {
       });
 
       if (validSubs.length === 0) {
-        console.log(`[Push] No valid subscriptions for player ${playerHex.slice(0, 8)}...`);
         return;
       }
 
-      console.log(`[Push] Sending to ${validSubs.length} subscription(s)`);
       const logTitle = getLogTitle(log.logType);
       const payload = JSON.stringify({
         title: "SWARM",
@@ -413,7 +408,6 @@ async function fetchStoredTokenByEmail(email: string, excludeIdentity?: string):
   const exclude = excludeIdentity?.toLowerCase();
   for (const row of rows) {
     if (!row.token || row.token.length === 0) {
-      console.log(`[auth] account ${row.identity.slice(0, 8)} has no stored token`);
       continue;
     }
     if (exclude && row.identity === exclude) continue;
@@ -520,7 +514,6 @@ function connectServiceAccount(): void {
       // Subscribe to game_state, player, and game_log tables
       conn.subscriptionBuilder()
         .onApplied(() => {
-          console.log("Service subscriptions applied");
           logNotificationsReady = true;
         })
         .subscribe([
@@ -537,7 +530,6 @@ function connectServiceAccount(): void {
         }
         if (worldResetEmailsSent.has(newState.worldNumber)) return;
         worldResetEmailsSent.add(newState.worldNumber);
-        console.log(`[email] game_state winner announced for World ${newState.worldNumber} — sending reset emails`);
         sendWorldResetEmails(conn, newState.winnerName, newState.worldNumber);
       });
 
@@ -550,14 +542,11 @@ function connectServiceAccount(): void {
         }
         if (worldResetEmailsSent.has(newState.worldNumber)) return;
         worldResetEmailsSent.add(newState.worldNumber);
-        console.log(`[email] game_state winner first-insert for World ${newState.worldNumber} — sending reset emails`);
         sendWorldResetEmails(conn, newState.winnerName, newState.worldNumber);
       });
 
       // Push notifications for new game logs
       setupLogNotifications(conn);
-
-      console.log("Service account connected to SpacetimeDB");
     })
     .onConnectError((_conn, err) => {
       console.error("Service account connection failed:", err);
@@ -585,7 +574,6 @@ async function sendWorldResetEmails(_conn: DbConnection, winnerName: string, wor
 
   // Fetch emails directly via SQL JOIN — avoids identity encoding issues
   const recipients = await fetchWorldResetRecipients();
-  console.log(`[email] sendWorldResetEmails: ${recipients.length} recipients for World ${worldNumber}`);
 
   let sentCount = 0;
   for (const email of recipients) {
@@ -616,7 +604,6 @@ async function sendWorldResetEmails(_conn: DbConnection, winnerName: string, wor
       console.error(`Failed to send world reset email to ${email}:`, err);
     }
   }
-  console.log(`[email] World ${worldNumber} reset emails: sent=${sentCount}/${recipients.length}`);
 }
 
 connectServiceAccount();
@@ -856,11 +843,6 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
     const currentIdentity = identity.toLowerCase();
     const emailAccounts = await fetchEmailAccountRows(pending.email);
     const otherAccounts = emailAccounts.filter((a) => a.identity !== currentIdentity);
-    console.log(
-      `[auth] verify-code email=${pending.email} currentIdentity=${currentIdentity.slice(0, 8)} ` +
-      `accounts=${emailAccounts.length} other=${otherAccounts.length} ` +
-      `withToken=${otherAccounts.filter((a) => !!a.token).length}`
-    );
 
     // Existing account login flow: return stored token if available so both devices share identity.
     if (otherAccounts.length > 0) {
@@ -873,7 +855,6 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
           const mapped = tokenMap.get(account.identity);
           if (mapped) {
             existingToken = mapped;
-            console.log(`[auth] Found in-memory token for ${account.identity.slice(0, 8)}`);
             break;
           }
         }
@@ -1221,13 +1202,10 @@ server.on("upgrade", (req, socket, head) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-  console.log(`Proxying SpacetimeDB at ${SPACETIMEDB_INTERNAL_URL}`);
 });
 
 // Graceful shutdown on SIGTERM (Railway sends this when stopping containers)
 process.on("SIGTERM", () => {
-  console.log("SIGTERM received, shutting down gracefully...");
   server.close();
   if (serviceConn) serviceConn.disconnect();
   process.exit(0);
