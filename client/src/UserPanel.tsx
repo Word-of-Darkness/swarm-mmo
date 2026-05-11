@@ -190,6 +190,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
                 {formatDuration(energy)} / 12h
               </div>
             </div>
+            <div style={{ color: "#667", fontSize: "0.68rem" }}>Shields your planets and pauses production while you are away.</div>
             {/* Bar */}
             <div style={{ position: "relative", height: 8, background: "#111118", borderRadius: 4, overflow: "hidden" }}>
               <div style={{
