@@ -11,10 +11,11 @@ pub struct Vec2 {
 const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const CAPACITY_PER_LEVEL: u32 = 10;
 const MAX_LEVEL: u32 = 100;
-const PLAYER_SPAWN_SPACING: i32 = 8; // grid units
-const SPAWN_SCAN_RADIUS: i32 = 8;    // scan area around home position
-const NOISE_FREQUENCY: f64 = 0.2;    // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
-const NOISE_THRESHOLD: f64 = 0.2;    // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
+const PLAYER_SPAWN_SPACING: i32 = 32; // grid units
+const SPAWN_SCAN_RADIUS: i32 = 32;    // scan area around home position
+const NOISE_FREQUENCY: f64 = 0.05;   // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
+const NOISE_THRESHOLD: f64 = 0.2;   // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
+const MAX_SPAWN_PROBABILITY: f64 = 0.4; // cap spawn chance even in densest cluster cores to create gaps
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
@@ -727,8 +728,8 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
             let noise = noise_at(x, y);
             if noise < NOISE_THRESHOLD { continue; }
 
-            // Higher noise = higher spawn chance
-            let probability = ((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)).min(1.0);
+            // Higher noise = higher spawn chance, capped to create gaps
+            let probability = (((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)) * MAX_SPAWN_PROBABILITY).min(MAX_SPAWN_PROBABILITY);
             let roll: f64 = random_f64(ctx, 0.0, 1.0);
             if roll < probability {
                 ctx.db.planet().insert(Planet {
@@ -2996,5 +2997,99 @@ mod tests {
 
         // Both cycles produce identical timing: exactly 10 minutes per cycle.
         assert_eq!(delay1, delay2);
+    }
+
+    #[test]
+    fn print_example_map() {
+        // Visualize the noise-based planet spawning over a region.
+        // '#' = planet would spawn (noise >= threshold AND probability check passed)
+        // '~' = noise above threshold but probability rejected (gap)
+        // '.' = noise positive but below threshold
+        // ' ' = noise negative (empty space)
+        // 'H' = example home position (center)
+        // Player spawn spacing ring shown as 'o'
+        use std::fmt::Write;
+        let half = 40i32; // map goes from -half to +half
+        let home = Vec2 { x: 0, y: 0 };
+        let mut out = String::new();
+
+        writeln!(out).unwrap();
+        writeln!(out, "=== Example Map ({}x{}) ===", half * 2 + 1, half * 2 + 1).unwrap();
+        writeln!(out, "NOISE_FREQUENCY = {}", NOISE_FREQUENCY).unwrap();
+        writeln!(out, "NOISE_THRESHOLD = {}", NOISE_THRESHOLD).unwrap();
+        writeln!(out, "MAX_SPAWN_PROBABILITY = {}", MAX_SPAWN_PROBABILITY).unwrap();
+        writeln!(out, "SPAWN_SCAN_RADIUS = {}", SPAWN_SCAN_RADIUS).unwrap();
+        writeln!(out, "PLAYER_SPAWN_SPACING = {}", PLAYER_SPAWN_SPACING).unwrap();
+        writeln!(out).unwrap();
+
+        // Deterministic pseudo-random for reproducible map preview
+        let pseudo_rand = |x: i32, y: i32| -> f64 {
+            let h = ((x.wrapping_mul(374761393)) ^ (y.wrapping_mul(668265263))).wrapping_add(1274126177);
+            let h = h ^ (h >> 13);
+            let h = h.wrapping_mul(1103515245);
+            (h as u32) as f64 / u32::MAX as f64
+        };
+
+        let mut planet_count = 0u32;
+        let mut gap_count = 0u32;
+        let mut total_cells = 0u32;
+
+        // Column header (tens digit)
+        write!(out, "     ").unwrap();
+        for x in -half..=half {
+            if x % 10 == 0 {
+                write!(out, "{}", (x / 10).abs() % 10).unwrap();
+            } else {
+                write!(out, " ").unwrap();
+            }
+        }
+        writeln!(out).unwrap();
+
+        for y in -half..=half {
+            write!(out, "{:4} ", y).unwrap();
+            for x in -half..=half {
+                total_cells += 1;
+                let noise = noise_at(x, y);
+                let dist = ((x - home.x) as f64).hypot((y - home.y) as f64);
+
+                let spawn_prob = if noise >= NOISE_THRESHOLD {
+                    (((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)) * MAX_SPAWN_PROBABILITY).min(MAX_SPAWN_PROBABILITY)
+                } else {
+                    0.0
+                };
+                let would_spawn = noise >= NOISE_THRESHOLD && pseudo_rand(x, y) < spawn_prob;
+
+                if x == home.x && y == home.y {
+                    write!(out, "H").unwrap();
+                } else if (dist - PLAYER_SPAWN_SPACING as f64).abs() < 0.7 {
+                    if would_spawn {
+                        planet_count += 1;
+                        write!(out, "O").unwrap();
+                    } else {
+                        write!(out, "o").unwrap();
+                    }
+                } else if would_spawn {
+                    planet_count += 1;
+                    write!(out, "#").unwrap();
+                } else if noise >= NOISE_THRESHOLD {
+                    gap_count += 1;
+                    write!(out, "~").unwrap(); // above threshold but rejected
+                } else if noise >= 0.0 {
+                    write!(out, ".").unwrap();
+                } else {
+                    write!(out, " ").unwrap();
+                }
+            }
+            writeln!(out).unwrap();
+        }
+
+        writeln!(out).unwrap();
+        writeln!(out, "Legend: H=home, #=planet, O=planet on spacing ring, o=spacing ring, ~=gap (noise ok, prob rejected), .=low noise, ' '=negative noise").unwrap();
+        writeln!(out, "Planets spawned: {} / {} cells ({:.1}%)", planet_count, total_cells, planet_count as f64 / total_cells as f64 * 100.0).unwrap();
+        writeln!(out, "Gaps in clusters: {}", gap_count).unwrap();
+        writeln!(out, "Player spawn spacing ring radius: {} grid units", PLAYER_SPAWN_SPACING).unwrap();
+
+        // Write to stderr to display when run with `cargo test -- --nocapture`
+        std::io::Write::write_all(&mut std::io::stderr(), out.as_bytes()).unwrap();
     }
 }
