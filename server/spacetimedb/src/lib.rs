@@ -11,7 +11,7 @@ pub struct Vec2 {
 const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const CAPACITY_PER_LEVEL: u32 = 10;
 const MAX_LEVEL: u32 = 100;
-const PLAYER_SPAWN_SPACING: i32 = 32; // grid units
+const PLAYER_SPAWN_SPACING: i32 = 24; // grid units
 const SPAWN_SCAN_RADIUS: i32 = 24;    // scan area around home position
 const NOISE_FREQUENCY: f64 = 0.05;   // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
 const NOISE_THRESHOLD: f64 = 0.2;   // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
@@ -353,6 +353,19 @@ fn perlin2d(x: f64, y: f64) -> f64 {
 /// Sample noise at grid position, returns value in roughly [-0.7, 0.7]
 fn noise_at(x: i32, y: i32) -> f64 {
     perlin2d(x as f64 * NOISE_FREQUENCY, y as f64 * NOISE_FREQUENCY)
+}
+
+/// Deterministic hash of a grid position to a value in [0, 1).
+/// Used to decide planet spawns without randomness so that overlapping
+/// spawn_region calls produce identical results for the same coordinates.
+fn position_hash(x: i32, y: i32) -> f64 {
+    // Simple integer hash (splitmix-style) producing a uniform [0,1) value
+    let mut h = (x as u64).wrapping_mul(0x9E3779B97F4A7C15)
+        .wrapping_add((y as u64).wrapping_mul(0x6C62272E07BB0142));
+    h = (h ^ (h >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94D049BB133111EB);
+    h = h ^ (h >> 31);
+    (h & 0x000F_FFFF_FFFF_FFFF) as f64 / 0x0010_0000_0000_0000u64 as f64
 }
 
 /// Returns (materialized_count, new_last_update_tick).
@@ -717,7 +730,7 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
         occupied.insert((center.x, center.y));
     }
 
-    // Scan grid cells around center, use noise to decide spawns
+    // Scan grid cells around center, use noise for deterministic spawn decisions
     for dx in -SPAWN_SCAN_RADIUS..=SPAWN_SCAN_RADIUS {
         for dy in -SPAWN_SCAN_RADIUS..=SPAWN_SCAN_RADIUS {
             if dx == 0 && dy == 0 { continue; } // already placed center
@@ -728,21 +741,23 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
             let noise = noise_at(x, y);
             if noise < NOISE_THRESHOLD { continue; }
 
-            // Higher noise = higher spawn chance, capped to create gaps
+            // Deterministic spawn decision based on position hash so that
+            // every call to spawn_region produces the same planets for the
+            // same coordinates, preserving gaps without random rolls.
             let probability = (((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)) * MAX_SPAWN_PROBABILITY).min(MAX_SPAWN_PROBABILITY);
-            let roll: f64 = random_f64(ctx, 0.0, 1.0);
-            if roll < probability {
-                ctx.db.planet().insert(Planet {
-                    planet_id: 0,
-                    owner_id: None,
-                    position_x: x,
-                    position_y: y,
-                    probe_count: random_u32(ctx, 1, 5),
-                    level: 1,
-                    last_update_tick: ctx.timestamp,
-                });
-                occupied.insert((x, y));
-            }
+            let hash = position_hash(x, y);
+            if hash >= probability { continue; }
+
+            ctx.db.planet().insert(Planet {
+                planet_id: 0,
+                owner_id: None,
+                position_x: x,
+                position_y: y,
+                probe_count: random_u32(ctx, 1, 5),
+                level: 1,
+                last_update_tick: ctx.timestamp,
+            });
+            occupied.insert((x, y));
         }
     }
 }
