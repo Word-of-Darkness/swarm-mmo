@@ -11,11 +11,11 @@ pub struct Vec2 {
 const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const CAPACITY_PER_LEVEL: u32 = 10;
 const MAX_LEVEL: u32 = 100;
-const PLAYER_SPAWN_SPACING: i32 = 12; // grid units
-const SPAWN_SCAN_RADIUS: i32 = 12;    // scan area around home position
-const NOISE_FREQUENCY: f64 = 0.05;   // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
+const PLAYER_SPAWN_SPACING: i32 = 10; // grid units
+const SPAWN_SCAN_RADIUS: i32 = 10;    // scan area around home position
+const NOISE_FREQUENCY: f64 = 0.1;   // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
 const NOISE_THRESHOLD: f64 = 0.2;   // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
-const MAX_SPAWN_PROBABILITY: f64 = 0.4; // cap spawn chance even in densest cluster cores to create gaps
+const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest cluster cores to create gaps
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
