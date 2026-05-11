@@ -56,7 +56,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const keysRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number>(0);
   const playerColorsRef = useRef<Map<string, { color: string; username: string }>>(new Map());
-  const myPlayerRef = useRef<{ premium: boolean } | null>(null);
+  const myPlayerRef = useRef<{ premium: boolean; hibernating: boolean } | null>(null);
   // Spatial grid index for fast planet lookup by world position
   const planetGridRef = useRef<Map<string, { id: bigint; x: number; y: number; level: number }>>(new Map());
   // Cached set of active swarm paths (source→target) for render loop
@@ -173,12 +173,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   useEffect(() => {
     const rebuild = () => {
       const map = new Map<string, { color: string; username: string }>();
-      let foundMyPlayer: { premium: boolean } | null = null;
+      let foundMyPlayer: { premium: boolean; hibernating: boolean } | null = null;
       for (const p of conn.db.player.iter()) {
         const hex = p.identity.toHexString();
         map.set(hex, { color: p.color, username: p.username });
         if (hex === myIdentity) {
-          foundMyPlayer = { premium: p.premium };
+          foundMyPlayer = { premium: p.premium, hibernating: p.hibernating };
         }
       }
       playerColorsRef.current = map;
@@ -494,9 +494,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Compute client-side lazy production
         const cap = capacityForLevel(planet.level);
-        let displayProbes = computeProbes(planet, now);
+        const ownerHibernating = isMine && (myPlayerRef.current?.hibernating ?? false);
+        let displayProbes = computeProbes(planet, now, ownerHibernating);
         let fraction = 0;
-        if (isOwned) {
+        if (isOwned && !ownerHibernating) {
           const lastTickMs = Number(planet.lastUpdateTick.toMillis());
           const elapsedMs = now - lastTickMs;
           // Fractional progress toward next tick (for arc animation)
@@ -727,7 +728,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const sourcePlanet = activeDrag.sourcePlanetId != null
           ? conn.db.planet.planetId.find(activeDrag.sourcePlanetId)
           : null;
-        const sourceProbes = sourcePlanet ? computeProbes(sourcePlanet, now) : 0;
+        const sourceProbes = sourcePlanet ? computeProbes(sourcePlanet, now, myPlayerRef.current?.hibernating) : 0;
         const wouldFail = sourceProbes <= attrition;
 
         ctx.strokeStyle = wouldFail ? "#ff6666" : myColor;
@@ -898,7 +899,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (!source) return;
         const target = conn.db.planet.planetId.find(targetId);
         if (!target) return;
-        const maxProbes = computeProbes(source, Date.now());
+        const maxProbes = computeProbes(source, Date.now(), myPlayerRef.current?.hibernating);
         const dx = target.positionX - source.positionX;
         const dy = target.positionY - source.positionY;
         const distGU = Math.sqrt(dx * dx + dy * dy);

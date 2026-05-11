@@ -58,6 +58,7 @@ import SetPlayerPremiumReducer from "./set_player_premium_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
 import StorePendingCodeReducer from "./store_pending_code_reducer";
+import ToggleHibernationReducer from "./toggle_hibernation_reducer";
 import UnregisterPushSubscriptionReducer from "./unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
 import VerifyEmailReducer from "./verify_email_reducer";
@@ -264,6 +265,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),
   __reducerSchema("store_pending_code", StorePendingCodeReducer),
+  __reducerSchema("toggle_hibernation", ToggleHibernationReducer),
   __reducerSchema("unregister_push_subscription", UnregisterPushSubscriptionReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),
   __reducerSchema("verify_email", VerifyEmailReducer),
