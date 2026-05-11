@@ -102,6 +102,15 @@ export default function App() {
     };
   }, [conn, myIdentity, screen]);
 
+  // Auto-focus player when entering the game screen (spawn / respawn)
+  useEffect(() => {
+    if (screen === "game") {
+      // Delay to allow GameCanvas to mount and populate data
+      const timer = setTimeout(() => gameRef.current?.focusPlayer(), 100);
+      return () => clearTimeout(timer);
+    }
+  }, [screen]);
+
   useEffect(() => {
     onTokenInvalid(() => {
       setConn(null);
@@ -232,6 +241,7 @@ export default function App() {
               setWinnerName(null);
               if (conn) {
                 conn.reducers.playAsGuest({});
+                setTimeout(() => gameRef.current?.focusPlayer(), 500);
               }
             }}
             style={{
