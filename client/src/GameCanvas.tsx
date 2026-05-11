@@ -18,6 +18,8 @@ import {
   upgradeCost,
 } from "./constants";
 const PRODUCTION_INTERVAL_MS = 60000;
+const MIN_ZOOM = 0.05;
+const MAX_ZOOM = 5;
 const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 
 interface Camera {
@@ -965,14 +967,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Pinch-to-zoom
         const factor = 1 - e.deltaY * 0.01;
         cameraRef.current.zoom = Math.max(
-          0.1,
-          Math.min(5, cameraRef.current.zoom * factor)
+          MIN_ZOOM,
+          Math.min(MAX_ZOOM, cameraRef.current.zoom * factor)
         );
       } else {
         const factor = e.deltaY > 0 ? 0.9 : 1.1;
         cameraRef.current.zoom = Math.max(
-          0.1,
-          Math.min(5, cameraRef.current.zoom * factor)
+          MIN_ZOOM,
+          Math.min(MAX_ZOOM, cameraRef.current.zoom * factor)
         );
       }
     };
@@ -982,9 +984,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       keysRef.current.add(e.key);
       if (e.key === "=" || e.key === "+") {
-        cameraRef.current.zoom = Math.min(5, cameraRef.current.zoom * 1.1);
+        cameraRef.current.zoom = Math.min(MAX_ZOOM, cameraRef.current.zoom * 1.1);
       } else if (e.key === "-") {
-        cameraRef.current.zoom = Math.max(0.1, cameraRef.current.zoom * 0.9);
+        cameraRef.current.zoom = Math.max(MIN_ZOOM, cameraRef.current.zoom * 0.9);
       }
     };
 
@@ -1037,7 +1039,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         };
         if (lastTouchDist > 0) {
           const scale = dist / lastTouchDist;
-          cameraRef.current.zoom = Math.max(0.1, Math.min(5, cameraRef.current.zoom * scale));
+          cameraRef.current.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cameraRef.current.zoom * scale));
         }
         const dx = center.x - lastTouchCenter.x;
         const dy = center.y - lastTouchCenter.y;
