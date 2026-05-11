@@ -55,7 +55,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const dragRef = useRef<DragState | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number>(0);
-  const playerColorsRef = useRef<Map<string, { color: string; username: string }>>(new Map());
+  const playerColorsRef = useRef<Map<string, { color: string; username: string; hibernating: boolean }>>(new Map());
   const myPlayerRef = useRef<{ premium: boolean; hibernating: boolean } | null>(null);
   // Spatial grid index for fast planet lookup by world position
   const planetGridRef = useRef<Map<string, { id: bigint; x: number; y: number; level: number }>>(new Map());
@@ -172,11 +172,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Keep player info map and myPlayer ref in sync with DB
   useEffect(() => {
     const rebuild = () => {
-      const map = new Map<string, { color: string; username: string }>();
+      const map = new Map<string, { color: string; username: string; hibernating: boolean }>();
       let foundMyPlayer: { premium: boolean; hibernating: boolean } | null = null;
       for (const p of conn.db.player.iter()) {
         const hex = p.identity.toHexString();
-        map.set(hex, { color: p.color, username: p.username });
+        map.set(hex, { color: p.color, username: p.username, hibernating: p.hibernating });
         if (hex === myIdentity) {
           foundMyPlayer = { premium: p.premium, hibernating: p.hibernating };
         }
@@ -492,9 +492,36 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
+        // Shield glow for hibernating players' planets
+        const ownerHex = isOwned ? planet.ownerId!.toHexString() : null;
+        const isOwnerHibernating = ownerHex ? (playerColors.get(ownerHex)?.hibernating ?? false) : false;
+        if (isOwnerHibernating) {
+          const shieldPulse = 0.15 + 0.1 * Math.sin(now * 0.002);
+          const shieldRadius = r + 3 + 1.5 * Math.sin(now * 0.003);
+          const shieldColor = ringColor;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(px, py, shieldRadius, 0, Math.PI * 2);
+          ctx.strokeStyle = shieldColor;
+          ctx.lineWidth = 2;
+          ctx.globalAlpha = shieldPulse + 0.15;
+          ctx.stroke();
+          // Inner inverted shadow (bright center glow)
+          ctx.globalAlpha = 0.12;
+          ctx.fillStyle = shieldColor;
+          ctx.beginPath();
+          ctx.arc(px, py, r * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.06;
+          ctx.beginPath();
+          ctx.arc(px, py, shieldRadius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
         // Compute client-side lazy production
         const cap = capacityForLevel(planet.level);
-        const ownerHibernating = isMine && (myPlayerRef.current?.hibernating ?? false);
+        const ownerHibernating = isOwnerHibernating;
         let displayProbes = computeProbes(planet, now, ownerHibernating);
         let fraction = 0;
         if (isOwned && !ownerHibernating) {
