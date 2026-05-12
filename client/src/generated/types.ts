@@ -113,7 +113,6 @@ export const Player = __t.object("Player", {
   verified: __t.bool(),
   premium: __t.bool(),
   planetCount: __t.u32(),
-  weightedPlanetCount: __t.u32(),
   lastActive: __t.timestamp(),
   hasInteracted: __t.bool(),
   lastSeenLogId: __t.u64(),
@@ -124,6 +123,7 @@ export const Player = __t.object("Player", {
   hibernationEnergyMs: __t.u64(),
   hibernationEnergyUpdatedAt: __t.timestamp(),
   lastHibernationToggle: __t.timestamp(),
+  weightedPlanetCount: __t.u32(),
 });
 export type Player = __Infer<typeof Player>;
 

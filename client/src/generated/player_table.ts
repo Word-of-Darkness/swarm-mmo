@@ -21,7 +21,6 @@ export default __t.row({
   verified: __t.bool(),
   premium: __t.bool(),
   planetCount: __t.u32().name("planet_count"),
-  weightedPlanetCount: __t.u32().name("weighted_planet_count"),
   lastActive: __t.timestamp().name("last_active"),
   hasInteracted: __t.bool().name("has_interacted"),
   lastSeenLogId: __t.u64().name("last_seen_log_id"),
@@ -32,4 +31,5 @@ export default __t.row({
   hibernationEnergyMs: __t.u64().name("hibernation_energy_ms"),
   hibernationEnergyUpdatedAt: __t.timestamp().name("hibernation_energy_updated_at"),
   lastHibernationToggle: __t.timestamp().name("last_hibernation_toggle"),
+  weightedPlanetCount: __t.u32().name("weighted_planet_count"),
 });
