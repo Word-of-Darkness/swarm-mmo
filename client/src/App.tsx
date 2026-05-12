@@ -10,12 +10,13 @@ import LogsPanel from "./LogsPanel";
 import UserPanel from "./UserPanel";
 import PlayerPanel from "./PlayerPanel";
 import QuestPanel from "./QuestPanel";
+import ChatPanel from "./ChatPanel";
 import InstallPrompt from "./InstallPrompt";
 import { initPushIfEnabled } from "./pushNotifications";
 import { FONT_FAMILY, CYAN } from "./constants";
 
 type Screen = "landing" | "login" | "game";
-type ActivePopup = "help" | "leaderboard" | "logs" | "user" | "player" | null;
+type ActivePopup = "help" | "leaderboard" | "logs" | "chat" | "user" | "player" | null;
 
 export default function App() {
   const [screen, setScreenRaw] = useState<Screen>(() => {
@@ -101,6 +102,15 @@ export default function App() {
     };
   }, [conn, myIdentity, screen]);
 
+  // Auto-focus player when entering the game screen (spawn / respawn)
+  useEffect(() => {
+    if (screen === "game") {
+      // Delay to allow GameCanvas to mount and populate data
+      const timer = setTimeout(() => gameRef.current?.focusPlayer(), 100);
+      return () => clearTimeout(timer);
+    }
+  }, [screen]);
+
   useEffect(() => {
     onTokenInvalid(() => {
       setConn(null);
@@ -158,6 +168,8 @@ export default function App() {
 
   if (screen === "login") {
     return <LoginScreen onDone={() => {
+      // Reset connecting state so doConnect re-evaluates after potential token swap
+      connectingRef.current = false;
       doConnect((c) => {
         const id = getConnectedIdentity();
         if (!hasPlayer(c, id)) {
@@ -185,11 +197,12 @@ export default function App() {
         activePopup={activePopup}
         setActivePopup={setActivePopup}
       />
-      <HelpPanel open={activePopup === "help"} onClose={() => setActivePopup(null)} />
-      <LeaderboardPanel conn={conn} myIdentity={myIdentity} open={activePopup === "leaderboard"} onClose={() => setActivePopup(null)} onFocusIdentity={openPlayerPanel} />
-      <LogsPanel conn={conn} myIdentity={myIdentity} open={activePopup === "logs"} onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} onViewPlayer={openPlayerPanel} />
-      <UserPanel conn={conn} myIdentity={myIdentity} open={activePopup === "user"} onClose={() => setActivePopup(null)} />
-      <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open={activePopup === "player"} onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />
+      {activePopup === "help" && <HelpPanel open onClose={() => setActivePopup(null)} />}
+      {activePopup === "leaderboard" && <LeaderboardPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusIdentity={openPlayerPanel} />}
+      {activePopup === "logs" && <LogsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} onViewPlayer={openPlayerPanel} />}
+      {activePopup === "chat" && <ChatPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
+      {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
+      {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
       <QuestPanel conn={conn} myIdentity={myIdentity} />
       <InstallPrompt />
       {winnerName && (
@@ -228,6 +241,7 @@ export default function App() {
               setWinnerName(null);
               if (conn) {
                 conn.reducers.playAsGuest({});
+                setTimeout(() => gameRef.current?.focusPlayer(), 500);
               }
             }}
             style={{

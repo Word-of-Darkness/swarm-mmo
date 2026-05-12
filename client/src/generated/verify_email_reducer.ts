@@ -13,4 +13,5 @@ import {
 export default {
   identityHex: __t.string(),
   email: __t.string(),
+  token: __t.string(),
 };

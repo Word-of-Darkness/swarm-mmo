@@ -10,16 +10,20 @@ pub struct Vec2 {
 
 const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const CAPACITY_PER_LEVEL: u32 = 10;
-const MAX_LEVEL: u32 = 100;
-const PLAYER_SPAWN_SPACING: i32 = 8; // grid units
-const SPAWN_SCAN_RADIUS: i32 = 8;    // scan area around home position
-const NOISE_FREQUENCY: f64 = 0.2;    // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
-const NOISE_THRESHOLD: f64 = 0.2;    // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
+const MAX_LEVEL: u32 = 10;
+const PLAYER_SPAWN_SPACING: i32 = 10; // grid units
+const SPAWN_SCAN_RADIUS: i32 = 10;    // scan area around home position
+const NOISE_FREQUENCY: f64 = 0.1;   // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
+const NOISE_THRESHOLD: f64 = 0.2;   // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
+const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest cluster cores to create gaps
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
 const WIN_PLANET_THRESHOLD: u32 = 100;
 const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
+const HIBERNATION_MAX_MS: u64 = 43_200_000; // 12 hours
+const HIBERNATION_MIN_ENTER_MS: u64 = 21_600_000; // 6 hours
+const HIBERNATION_TOGGLE_COOLDOWN_MS: u64 = 21_600_000; // 6 hours
 
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = "attacked";
@@ -55,6 +59,18 @@ pub struct Player {
     pub win_count: u32,
     #[default(false)]
     pub email_unsubscribed: bool,
+    #[default(0u64)]
+    pub last_seen_chat_id: u64,
+    #[default(false)]
+    pub hibernating: bool,
+    #[default(43_200_000u64)]
+    pub hibernation_energy_ms: u64,
+    #[default(Timestamp::UNIX_EPOCH)]
+    pub hibernation_energy_updated_at: Timestamp,
+    #[default(Timestamp::UNIX_EPOCH)]
+    pub last_hibernation_toggle: Timestamp,
+    #[default(0u32)]
+    pub weighted_planet_count: u32,
 }
 
 #[table(accessor = player_email, private)]
@@ -62,6 +78,8 @@ pub struct PlayerEmail {
     #[primary_key]
     pub identity: Identity,
     pub email: String,
+    #[default(None::<String>)]
+    pub token: Option<String>,
 }
 
 #[table(accessor = pending_verification, private)]
@@ -173,6 +191,16 @@ pub struct GuestDecaySchedule {
     pub scheduled_at: ScheduleAt,
 }
 
+#[table(accessor = hibernation_expiry_schedule, scheduled(process_hibernation_expiry))]
+pub struct HibernationExpirySchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    #[index(btree)]
+    pub identity: Identity,
+}
+
 #[table(accessor = game_state, public)]
 pub struct GameState {
     #[primary_key]
@@ -191,6 +219,20 @@ pub struct WorldResetSchedule {
 }
 
 const MAX_LOGS_PER_PLAYER: usize = 50;
+const MAX_CHAT_MESSAGES: usize = 100;
+const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
+
+#[table(accessor = chat_message, public)]
+pub struct ChatMessage {
+    #[primary_key]
+    #[auto_inc]
+    pub message_id: u64,
+    #[index(btree)]
+    pub sender_identity: Identity,
+    pub sender_name: String,
+    pub content: String,
+    pub timestamp: Timestamp,
+}
 
 #[table(accessor = game_log, public)]
 pub struct GameLog {
@@ -238,11 +280,14 @@ fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
 }
 
 fn capacity_for_level(level: u32) -> u32 {
-    level * CAPACITY_PER_LEVEL
+    if level == 0 {
+        return 0;
+    }
+    CAPACITY_PER_LEVEL * (1u32 << (level - 1))
 }
 
 fn upgrade_cost(current_level: u32) -> u32 {
-    (current_level + 1) * CAPACITY_PER_LEVEL
+    capacity_for_level(current_level + 1)
 }
 
 // ── Perlin noise (2D, deterministic) ──────────────────────────────────────────
@@ -313,6 +358,19 @@ fn perlin2d(x: f64, y: f64) -> f64 {
 /// Sample noise at grid position, returns value in roughly [-0.7, 0.7]
 fn noise_at(x: i32, y: i32) -> f64 {
     perlin2d(x as f64 * NOISE_FREQUENCY, y as f64 * NOISE_FREQUENCY)
+}
+
+/// Deterministic hash of a grid position to a value in [0, 1).
+/// Used to decide planet spawns without randomness so that overlapping
+/// spawn_region calls produce identical results for the same coordinates.
+fn position_hash(x: i32, y: i32) -> f64 {
+    // Simple integer hash (splitmix-style) producing a uniform [0,1) value
+    let mut h = (x as u64).wrapping_mul(0x9E3779B97F4A7C15)
+        .wrapping_add((y as u64).wrapping_mul(0x6C62272E07BB0142));
+    h = (h ^ (h >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94D049BB133111EB);
+    h = h ^ (h >> 31);
+    (h & 0x000F_FFFF_FFFF_FFFF) as f64 / 0x0010_0000_0000_0000u64 as f64
 }
 
 /// Returns (materialized_count, new_last_update_tick).
@@ -455,14 +513,18 @@ fn compute_schedule_delay_ms(
     Some(consumed_ms + ms_until_ready)
 }
 
-/// Recount owned planets from DB and update the player's planet_count.
+/// Recount owned planets from DB and update the player's planet_count and weighted_planet_count.
 fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
-    let count = ctx.db.planet().iter()
-        .filter(|p| p.owner_id == Some(player_id))
-        .count() as u32;
+    let mut count = 0u32;
+    let mut weighted = 0u32;
+    for planet in ctx.db.planet().iter().filter(|p| p.owner_id == Some(player_id)) {
+        count += 1;
+        weighted += planet.level;
+    }
     if let Some(p) = ctx.db.player().identity().find(player_id) {
         ctx.db.player().identity().update(Player {
             planet_count: count,
+            weighted_planet_count: weighted,
             ..p
         });
     }
@@ -478,6 +540,156 @@ fn touch_active(ctx: &ReducerContext, player_id: Identity) {
                 ..p
             });
         }
+    }
+}
+
+/// Compute current hibernation energy for a player given the current timestamp.
+/// Returns the energy in milliseconds, clamped to [0, HIBERNATION_MAX_MS].
+fn compute_hibernation_energy(player: &Player, now: Timestamp) -> u64 {
+    let elapsed_ms = now.to_duration_since_unix_epoch().unwrap_or_default().as_millis() as u64
+        - player.hibernation_energy_updated_at.to_duration_since_unix_epoch().unwrap_or_default().as_millis() as u64;
+    if player.hibernating {
+        // Draining
+        player.hibernation_energy_ms.saturating_sub(elapsed_ms)
+    } else {
+        // Recharging
+        (player.hibernation_energy_ms + elapsed_ms).min(HIBERNATION_MAX_MS)
+    }
+}
+
+#[reducer]
+pub fn toggle_hibernation(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = ctx.sender();
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+
+    // Check cooldown
+    let since_toggle_ms = ctx.timestamp.to_duration_since_unix_epoch().unwrap_or_default().as_millis() as u64
+        - player.last_hibernation_toggle.to_duration_since_unix_epoch().unwrap_or_default().as_millis() as u64;
+    if since_toggle_ms < HIBERNATION_TOGGLE_COOLDOWN_MS {
+        return Err("Must wait 6 hours between hibernation toggles".to_string());
+    }
+
+    let current_energy = compute_hibernation_energy(&player, ctx.timestamp);
+
+    if !player.hibernating {
+        // Entering hibernation
+        if current_energy < HIBERNATION_MIN_ENTER_MS {
+            return Err("Need at least 6 hours of hibernation energy to enter".to_string());
+        }
+
+        // Materialize all owned planets (freeze production)
+        let owned_planets: Vec<u64> = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(sender))
+            .map(|p| p.planet_id)
+            .collect();
+        for pid in &owned_planets {
+            if let Some(planet) = ctx.db.planet().planet_id().find(*pid) {
+                let (current_probes, _) = apply_production(&planet, ctx.timestamp);
+                ctx.db.planet().planet_id().update(Planet {
+                    probe_count: current_probes,
+                    last_update_tick: ctx.timestamp,
+                    ..planet
+                });
+            }
+        }
+
+        // Cancel automation schedules
+        let sched_ids: Vec<u64> = ctx.db.planet_automation_schedule().iter()
+            .filter(|s| owned_planets.contains(&s.planet_id))
+            .map(|s| s.scheduled_id)
+            .collect();
+        for id in sched_ids {
+            ctx.db.planet_automation_schedule().scheduled_id().delete(id);
+        }
+
+        ctx.db.player().identity().update(Player {
+            hibernating: true,
+            hibernation_energy_ms: current_energy,
+            hibernation_energy_updated_at: ctx.timestamp,
+            last_hibernation_toggle: ctx.timestamp,
+            ..player
+        });
+
+        // Schedule auto-exit when energy depletes
+        let expiry_at = ctx.timestamp + std::time::Duration::from_millis(current_energy);
+        ctx.db.hibernation_expiry_schedule().insert(HibernationExpirySchedule {
+            scheduled_id: 0,
+            scheduled_at: ScheduleAt::Time(expiry_at),
+            identity: sender,
+        });
+    } else {
+        // Exiting hibernation
+        // Reset planet production clocks so no burst of probes
+        let owned_planets: Vec<u64> = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(sender))
+            .map(|p| p.planet_id)
+            .collect();
+        for pid in &owned_planets {
+            if let Some(planet) = ctx.db.planet().planet_id().find(*pid) {
+                ctx.db.planet().planet_id().update(Planet {
+                    last_update_tick: ctx.timestamp,
+                    ..planet
+                });
+            }
+        }
+
+        ctx.db.player().identity().update(Player {
+            hibernating: false,
+            hibernation_energy_ms: current_energy,
+            hibernation_energy_updated_at: ctx.timestamp,
+            last_hibernation_toggle: ctx.timestamp,
+            ..player
+        });
+
+        // Cancel any pending expiry schedule
+        let expiry_ids: Vec<u64> = ctx.db.hibernation_expiry_schedule().identity()
+            .filter(sender)
+            .map(|s| s.scheduled_id)
+            .collect();
+        for id in expiry_ids {
+            ctx.db.hibernation_expiry_schedule().scheduled_id().delete(id);
+        }
+
+        // Reschedule automations
+        for pid in owned_planets {
+            reschedule_planet_automation(ctx, pid);
+        }
+    }
+    Ok(())
+}
+
+/// Auto-exit hibernation when energy is fully depleted.
+#[reducer]
+pub fn process_hibernation_expiry(ctx: &ReducerContext, job: HibernationExpirySchedule) {
+    let Some(player) = ctx.db.player().identity().find(job.identity) else { return };
+    if !player.hibernating { return }
+
+    // Reset planet production clocks
+    let owned_planets: Vec<u64> = ctx.db.planet().iter()
+        .filter(|p| p.owner_id == Some(job.identity))
+        .map(|p| p.planet_id)
+        .collect();
+    for pid in &owned_planets {
+        if let Some(planet) = ctx.db.planet().planet_id().find(*pid) {
+            ctx.db.planet().planet_id().update(Planet {
+                last_update_tick: ctx.timestamp,
+                ..planet
+            });
+        }
+    }
+
+    ctx.db.player().identity().update(Player {
+        hibernating: false,
+        hibernation_energy_ms: 0,
+        hibernation_energy_updated_at: ctx.timestamp,
+        last_hibernation_toggle: ctx.timestamp,
+        ..player
+    });
+
+    // Reschedule automations
+    for pid in owned_planets {
+        reschedule_planet_automation(ctx, pid);
     }
 }
 
@@ -527,7 +739,7 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
         occupied.insert((center.x, center.y));
     }
 
-    // Scan grid cells around center, use noise to decide spawns
+    // Scan grid cells around center, use noise for deterministic spawn decisions
     for dx in -SPAWN_SCAN_RADIUS..=SPAWN_SCAN_RADIUS {
         for dy in -SPAWN_SCAN_RADIUS..=SPAWN_SCAN_RADIUS {
             if dx == 0 && dy == 0 { continue; } // already placed center
@@ -538,21 +750,23 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
             let noise = noise_at(x, y);
             if noise < NOISE_THRESHOLD { continue; }
 
-            // Higher noise = higher spawn chance
-            let probability = ((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)).min(1.0);
-            let roll: f64 = random_f64(ctx, 0.0, 1.0);
-            if roll < probability {
-                ctx.db.planet().insert(Planet {
-                    planet_id: 0,
-                    owner_id: None,
-                    position_x: x,
-                    position_y: y,
-                    probe_count: random_u32(ctx, 1, 5),
-                    level: 1,
-                    last_update_tick: ctx.timestamp,
-                });
-                occupied.insert((x, y));
-            }
+            // Deterministic spawn decision based on position hash so that
+            // every call to spawn_region produces the same planets for the
+            // same coordinates, preserving gaps without random rolls.
+            let probability = (((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)) * MAX_SPAWN_PROBABILITY).min(MAX_SPAWN_PROBABILITY);
+            let hash = position_hash(x, y);
+            if hash >= probability { continue; }
+
+            ctx.db.planet().insert(Planet {
+                planet_id: 0,
+                owner_id: None,
+                position_x: x,
+                position_y: y,
+                probe_count: random_u32(ctx, 1, 5),
+                level: 1,
+                last_update_tick: ctx.timestamp,
+            });
+            occupied.insert((x, y));
         }
     }
 }
@@ -707,9 +921,15 @@ pub fn play_as_guest(ctx: &ReducerContext) {
             home_x: home_pos.x,
             home_y: home_pos.y,
             planet_count: 0,
+            weighted_planet_count: 0,
             last_active: ctx.timestamp,
             has_interacted: false,
             last_seen_log_id: 0,
+            last_seen_chat_id: 0,
+            hibernating: false,
+            hibernation_energy_ms: HIBERNATION_MAX_MS,
+            hibernation_energy_updated_at: ctx.timestamp,
+            last_hibernation_toggle: Timestamp::UNIX_EPOCH,
             ..p
         });
         spawn_region(ctx, &home_pos, Some(sender));
@@ -734,11 +954,17 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         verified: already_verified,
         premium: false,
         planet_count: 0,
+        weighted_planet_count: 0,
         last_active: ctx.timestamp,
         has_interacted: false,
         last_seen_log_id: 0,
+        last_seen_chat_id: 0,
         win_count: 0,
         email_unsubscribed: false,
+        hibernating: false,
+        hibernation_energy_ms: HIBERNATION_MAX_MS,
+        hibernation_energy_updated_at: ctx.timestamp,
+        last_hibernation_toggle: Timestamp::UNIX_EPOCH,
     });
     spawn_region(ctx, &home_pos, Some(sender));
     recount_planets(ctx, sender);
@@ -887,6 +1113,11 @@ pub fn launch_swarm(
     probe_count: u32,
 ) -> Result<(), String> {
     let sender = ctx.sender();
+    let launcher = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    if launcher.hibernating {
+        return Err("Cannot attack while hibernating".to_string());
+    }
     if source_planet_id == target_planet_id {
         return Err("Cannot target the same planet".to_string());
     }
@@ -929,6 +1160,17 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
         check_elimination(ctx, owner_id);
         return;
+    }
+    // Hibernating targets are protected — destroy the swarm
+    if let Some(def_id) = target.owner_id {
+        if let Some(defender) = ctx.db.player().identity().find(def_id) {
+            if defender.hibernating {
+                let owner_id = swarm.owner_id;
+                ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+                check_elimination(ctx, owner_id);
+                return;
+            }
+        }
     }
     let (current_probes, new_tick) = apply_production(&target, ctx.timestamp);
     let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
@@ -1047,14 +1289,14 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
         if state.winner_identity.is_some() { return; }
     }
 
-    // Sum planet_count across all non-eliminated players
+    // Sum weighted_planet_count across all non-eliminated players
     let total_owned: u32 = ctx.db.player().iter()
         .filter(|p| !p.eliminated)
-        .map(|p| p.planet_count)
+        .map(|p| p.weighted_planet_count)
         .sum();
 
     if total_owned == 0 { return; }
-    if (player.planet_count as f64 / total_owned as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
+    if (player.weighted_planet_count as f64 / total_owned as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
 
     // Player wins!
     let winner_name = player.username.clone();
@@ -1138,6 +1380,11 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
         ctx.db.game_log().log_id().delete(lid);
     }
 
+    let all_chat: Vec<u64> = ctx.db.chat_message().iter().map(|m| m.message_id).collect();
+    for mid in all_chat {
+        ctx.db.chat_message().message_id().delete(mid);
+    }
+
     // Mark all players as eliminated so they respawn on-demand when they next interact
     let player_ids: Vec<Identity> = ctx.db.player().iter().map(|p| p.identity).collect();
     for pid in &player_ids {
@@ -1145,8 +1392,10 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
             ctx.db.player().identity().update(Player {
                 eliminated: true,
                 planet_count: 0,
+                weighted_planet_count: 0,
                 has_interacted: false,
                 last_seen_log_id: 0,
+                last_seen_chat_id: 0,
                 home_x: 0,
                 home_y: 0,
                 last_active: ctx.timestamp,
@@ -1234,8 +1483,73 @@ pub fn mark_logs_seen(ctx: &ReducerContext) -> Result<(), String> {
 }
 
 #[reducer]
+pub fn send_chat_message(ctx: &ReducerContext, content: String) -> Result<(), String> {
+    let sender = ctx.sender();
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    if player.eliminated {
+        return Err("Eliminated players cannot chat".to_string());
+    }
+
+    let trimmed = content.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Message cannot be empty".to_string());
+    }
+    if trimmed.len() > MAX_CHAT_MESSAGE_LENGTH {
+        return Err(format!("Message too long (max {} characters)", MAX_CHAT_MESSAGE_LENGTH));
+    }
+
+    let sender_name = if player.username.is_empty() { "Guest".to_string() } else { player.username.clone() };
+
+    ctx.db.chat_message().insert(ChatMessage {
+        message_id: 0,
+        sender_identity: sender,
+        sender_name,
+        content: trimmed,
+        timestamp: ctx.timestamp,
+    });
+
+    // Prune oldest messages beyond the cap
+    let mut ids: Vec<u64> = ctx.db.chat_message().iter()
+        .map(|m| m.message_id)
+        .collect();
+    if ids.len() > MAX_CHAT_MESSAGES {
+        ids.sort_unstable();
+        let to_remove = ids.len() - MAX_CHAT_MESSAGES;
+        for &id in &ids[..to_remove] {
+            ctx.db.chat_message().message_id().delete(id);
+        }
+    }
+
+    Ok(())
+}
+
+#[reducer]
+pub fn mark_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = ctx.sender();
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+
+    let max_message_id = ctx.db.chat_message().iter()
+        .map(|m| m.message_id)
+        .max()
+        .unwrap_or(0);
+
+    ctx.db.player().identity().update(Player {
+        last_seen_chat_id: max_message_id,
+        ..player
+    });
+    Ok(())
+}
+
+#[reducer]
 pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String> {
     let sender = ctx.sender();
+    let upgrader = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    if upgrader.hibernating {
+        return Err("Cannot upgrade while hibernating".to_string());
+    }
     let planet = ctx.db.planet().planet_id().find(planet_id)
         .ok_or("Planet not found")?;
     if planet.owner_id != Some(sender) {
@@ -1243,7 +1557,8 @@ pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String
     }
     let (current_probes, new_tick) = apply_production(&planet, ctx.timestamp);
     do_upgrade_planet(ctx, planet, current_probes, new_tick)?;
-    // Level and probe count changed — reschedule automation
+    // Level changed — update weighted count and reschedule automation
+    recount_planets(ctx, sender);
     reschedule_planet_automation(ctx, planet_id);
     touch_active(ctx, sender);
     Ok(())
@@ -1373,6 +1688,54 @@ pub fn delete_pending_code(
     Ok(())
 }
 
+/// Allow a connected player to refresh the stored auth token for their own
+/// email account. The client calls this reducer on every successful connect
+/// with its current token, so other devices logging in with the same email
+/// can recover a still-valid token from `player_email.token`.
+///
+/// Identity is taken from `ctx.sender()` so the caller can only update their
+/// own row.
+#[reducer]
+pub fn set_my_email_token(
+    ctx: &ReducerContext,
+    token: String,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    if let Some(existing) = ctx.db.player_email().identity().find(sender) {
+        ctx.db.player_email().identity().update(PlayerEmail {
+            token: Some(token),
+            ..existing
+        });
+    }
+    Ok(())
+}
+
+/// Service-only reducer: store an auth token for a given identity in player_email.
+/// Called by the Express server when it receives a client's token via API endpoints.
+#[reducer]
+pub fn set_player_email_token(
+    ctx: &ReducerContext,
+    identity_hex: String,
+    token: String,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let key = "service".to_string();
+    let service = ctx.db.service_config().key().find(&key)
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+    let target = Identity::from_hex(&identity_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+    if let Some(existing) = ctx.db.player_email().identity().find(target) {
+        ctx.db.player_email().identity().update(PlayerEmail {
+            token: Some(token),
+            ..existing
+        });
+    }
+    Ok(())
+}
+
 /// Service-only reducer: verify a player's email (or recover an existing account).
 /// Called by the Express server after validating the 6-digit code.
 #[reducer]
@@ -1380,6 +1743,7 @@ pub fn verify_email(
     ctx: &ReducerContext,
     identity_hex: String,
     email: String,
+    token: String,
 ) -> Result<(), String> {
     let sender = ctx.sender();
     let key = "service".to_string();
@@ -1500,20 +1864,27 @@ pub fn verify_email(
                 home_y: old_home_y,
                 color: old_color,
                 planet_count: 0,
+                weighted_planet_count: 0,
                 verified: true,
                 premium: old_premium,
                 eliminated: false,
                 last_active: ctx.timestamp,
                 has_interacted: false,
                 last_seen_log_id: 0,
+                last_seen_chat_id: 0,
                 win_count: old_player.win_count,
                 email_unsubscribed: false,
+                hibernating: false,
+                hibernation_energy_ms: HIBERNATION_MAX_MS,
+                hibernation_energy_updated_at: ctx.timestamp,
+                last_hibernation_toggle: Timestamp::UNIX_EPOCH,
             });
         }
 
         ctx.db.player_email().insert(PlayerEmail {
             identity: target,
             email,
+            token: Some(token),
         });
         recount_planets(ctx, target);
     } else if let Some(_existing_email) = ctx.db.player_email().identity().find(target) {
@@ -1521,12 +1892,14 @@ pub fn verify_email(
         ctx.db.player_email().identity().update(PlayerEmail {
             identity: target,
             email,
+            token: Some(token),
         });
     } else {
         // Fresh registration — just store email in private table
         ctx.db.player_email().insert(PlayerEmail {
             identity: target,
             email,
+            token: Some(token),
         });
         // Player may not exist yet (login-before-play flow); mark verified if present
         if let Some(player) = ctx.db.player().identity().find(target) {
@@ -1616,6 +1989,9 @@ pub fn set_attack_automation(
     if !player.premium {
         return Err("Premium subscription required for automation".to_string());
     }
+    if player.hibernating {
+        return Err("Cannot set automation while hibernating".to_string());
+    }
     let source = ctx.db.planet().planet_id().find(source_planet_id)
         .ok_or("Source planet not found")?;
     if source.owner_id != Some(sender) {
@@ -1672,6 +2048,9 @@ pub fn set_upgrade_automation(
         .ok_or("Player not found")?;
     if !player.premium {
         return Err("Premium subscription required for automation".to_string());
+    }
+    if player.hibernating {
+        return Err("Cannot set automation while hibernating".to_string());
     }
     let planet = ctx.db.planet().planet_id().find(planet_id)
         .ok_or("Planet not found")?;
@@ -1736,6 +2115,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let Some(owner_id) = planet.owner_id else { return };
     let Some(player) = ctx.db.player().identity().find(owner_id) else { return };
     if !player.premium { return }
+    if player.hibernating { return }
 
     // ── 3. Materialize probes ──
     let (current_probes, new_tick) = apply_production(&planet, ctx.timestamp);
@@ -1781,6 +2161,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                 last_update_tick: new_tick,
                 ..planet
             });
+            recount_planets(ctx, owner_id);
         }
     }
 
@@ -2108,8 +2489,8 @@ mod tests {
 
     #[test]
     fn threshold_attack_higher_level() {
-        // Level 3, cap=30.
-        assert_eq!(compute_automation_threshold(3, true, false), Some(30));
+        // Level 3, cap=40.
+        assert_eq!(compute_automation_threshold(3, true, false), Some(40));
     }
 
     #[test]
@@ -2203,9 +2584,9 @@ mod tests {
 
     #[test]
     fn schedule_attack_higher_level() {
-        // Level 3, cap=30, start at 0. Need 30 probes. Delay = 30*60000.
+        // Level 3, cap=40, start at 0. Need 40 probes. Delay = 40*60000.
         let delay = compute_schedule_delay_ms(0, 3, true, 0, true, false);
-        assert_eq!(delay, Some(30 * 60_000));
+        assert_eq!(delay, Some(40 * 60_000));
     }
 
     #[test]
@@ -2443,17 +2824,17 @@ mod tests {
 
     #[test]
     fn upgrade_multi_level_two_steps() {
-        // Level 1: cost=20, level 2: cost=30. Total=50.
-        // With 50 probes → level 3, 0 left.
-        let (level, probes) = simulate_multi_upgrade(1, 50);
+        // Level 1: cost=20, level 2: cost=40. Total=60.
+        // With 60 probes → level 3, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 60);
         assert_eq!(level, 3);
         assert_eq!(probes, 0);
     }
 
     #[test]
     fn upgrade_multi_level_partial_remainder() {
-        // Level 1: cost=20, level 2: cost=30. Total for 2 upgrades=50.
-        // With 45 probes → level 2 (cost 20 paid), 25 left < 30 for next.
+        // Level 1: cost=20, level 2: cost=40. Total for 2 upgrades=60.
+        // With 45 probes → level 2 (cost 20 paid), 25 left < 40 for next.
         let (level, probes) = simulate_multi_upgrade(1, 45);
         assert_eq!(level, 2);
         assert_eq!(probes, 25);
@@ -2461,9 +2842,9 @@ mod tests {
 
     #[test]
     fn upgrade_multi_level_many_steps() {
-        // Level 1 through 5: costs are 20, 30, 40, 50, 60 = 200 total.
-        // With 200 probes → level 6, 0 left.
-        let (level, probes) = simulate_multi_upgrade(1, 200);
+        // Level 1 through 5: costs are 20, 40, 80, 160, 320 = 620 total.
+        // With 620 probes → level 6, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 620);
         assert_eq!(level, 6);
         assert_eq!(probes, 0);
     }
@@ -2478,16 +2859,16 @@ mod tests {
 
     #[test]
     fn upgrade_multi_level_caps_at_max() {
-        // Level 9, cost=100. With 1000 probes → level 10 (MAX), 900 left.
-        let (level, probes) = simulate_multi_upgrade(9, 1000);
+        // Level 9, cost=5120. With 20000 probes → level 10 (MAX), 14880 left.
+        let (level, probes) = simulate_multi_upgrade(9, 20_000);
         assert_eq!(level, MAX_LEVEL);
-        assert_eq!(probes, 900);
+        assert_eq!(probes, 14_880);
     }
 
     #[test]
     fn upgrade_multi_level_all_from_level_1_to_max() {
-        // Costs: 20+30+40+50+60+70+80+90+100 = 540 (levels 1→10)
-        let (level, probes) = simulate_multi_upgrade(1, 540);
+        // Costs: 20+40+80+160+320+640+1280+2560+5120 = 10220 (levels 1→10)
+        let (level, probes) = simulate_multi_upgrade(1, 10_220);
         assert_eq!(level, MAX_LEVEL);
         assert_eq!(probes, 0);
     }
@@ -2646,5 +3027,99 @@ mod tests {
 
         // Both cycles produce identical timing: exactly 10 minutes per cycle.
         assert_eq!(delay1, delay2);
+    }
+
+    #[test]
+    fn print_example_map() {
+        // Visualize the noise-based planet spawning over a region.
+        // '#' = planet would spawn (noise >= threshold AND probability check passed)
+        // '~' = noise above threshold but probability rejected (gap)
+        // '.' = noise positive but below threshold
+        // ' ' = noise negative (empty space)
+        // 'H' = example home position (center)
+        // Player spawn spacing ring shown as 'o'
+        use std::fmt::Write;
+        let half = 40i32; // map goes from -half to +half
+        let home = Vec2 { x: 0, y: 0 };
+        let mut out = String::new();
+
+        writeln!(out).unwrap();
+        writeln!(out, "=== Example Map ({}x{}) ===", half * 2 + 1, half * 2 + 1).unwrap();
+        writeln!(out, "NOISE_FREQUENCY = {}", NOISE_FREQUENCY).unwrap();
+        writeln!(out, "NOISE_THRESHOLD = {}", NOISE_THRESHOLD).unwrap();
+        writeln!(out, "MAX_SPAWN_PROBABILITY = {}", MAX_SPAWN_PROBABILITY).unwrap();
+        writeln!(out, "SPAWN_SCAN_RADIUS = {}", SPAWN_SCAN_RADIUS).unwrap();
+        writeln!(out, "PLAYER_SPAWN_SPACING = {}", PLAYER_SPAWN_SPACING).unwrap();
+        writeln!(out).unwrap();
+
+        // Deterministic pseudo-random for reproducible map preview
+        let pseudo_rand = |x: i32, y: i32| -> f64 {
+            let h = ((x.wrapping_mul(374761393)) ^ (y.wrapping_mul(668265263))).wrapping_add(1274126177);
+            let h = h ^ (h >> 13);
+            let h = h.wrapping_mul(1103515245);
+            (h as u32) as f64 / u32::MAX as f64
+        };
+
+        let mut planet_count = 0u32;
+        let mut gap_count = 0u32;
+        let mut total_cells = 0u32;
+
+        // Column header (tens digit)
+        write!(out, "     ").unwrap();
+        for x in -half..=half {
+            if x % 10 == 0 {
+                write!(out, "{}", (x / 10).abs() % 10).unwrap();
+            } else {
+                write!(out, " ").unwrap();
+            }
+        }
+        writeln!(out).unwrap();
+
+        for y in -half..=half {
+            write!(out, "{:4} ", y).unwrap();
+            for x in -half..=half {
+                total_cells += 1;
+                let noise = noise_at(x, y);
+                let dist = ((x - home.x) as f64).hypot((y - home.y) as f64);
+
+                let spawn_prob = if noise >= NOISE_THRESHOLD {
+                    (((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)) * MAX_SPAWN_PROBABILITY).min(MAX_SPAWN_PROBABILITY)
+                } else {
+                    0.0
+                };
+                let would_spawn = noise >= NOISE_THRESHOLD && pseudo_rand(x, y) < spawn_prob;
+
+                if x == home.x && y == home.y {
+                    write!(out, "H").unwrap();
+                } else if (dist - PLAYER_SPAWN_SPACING as f64).abs() < 0.7 {
+                    if would_spawn {
+                        planet_count += 1;
+                        write!(out, "O").unwrap();
+                    } else {
+                        write!(out, "o").unwrap();
+                    }
+                } else if would_spawn {
+                    planet_count += 1;
+                    write!(out, "#").unwrap();
+                } else if noise >= NOISE_THRESHOLD {
+                    gap_count += 1;
+                    write!(out, "~").unwrap(); // above threshold but rejected
+                } else if noise >= 0.0 {
+                    write!(out, ".").unwrap();
+                } else {
+                    write!(out, " ").unwrap();
+                }
+            }
+            writeln!(out).unwrap();
+        }
+
+        writeln!(out).unwrap();
+        writeln!(out, "Legend: H=home, #=planet, O=planet on spacing ring, o=spacing ring, ~=gap (noise ok, prob rejected), .=low noise, ' '=negative noise").unwrap();
+        writeln!(out, "Planets spawned: {} / {} cells ({:.1}%)", planet_count, total_cells, planet_count as f64 / total_cells as f64 * 100.0).unwrap();
+        writeln!(out, "Gaps in clusters: {}", gap_count).unwrap();
+        writeln!(out, "Player spawn spacing ring radius: {} grid units", PLAYER_SPAWN_SPACING).unwrap();
+
+        // Write to stderr to display when run with `cargo test -- --nocapture`
+        std::io::Write::write_all(&mut std::io::stderr(), out.as_bytes()).unwrap();
     }
 }

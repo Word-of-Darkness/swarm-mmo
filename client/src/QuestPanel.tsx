@@ -13,7 +13,7 @@ const QUESTS: Quest[] = [
   {
     id: "attack_nearest",
     title: "Conquer a Planet",
-    description: "Drag from your planet to attack the nearest planet",
+    description: "To attack, drag and drop from your planet onto a target planet, then click 100% to send all probes",
     isComplete: (conn, myIdentity) => {
       const count = [...conn.db.planet.iter()].filter(
         (p) => p.ownerId && p.ownerId.toHexString() === myIdentity
@@ -24,7 +24,7 @@ const QUESTS: Quest[] = [
   {
     id: "upgrade_planet",
     title: "Upgrade a Planet",
-    description: "Upgrade one of your planets to the next level",
+    description: "Send probes from your other planets until one planet reaches 20, then click it and press Upgrade",
     isComplete: (conn, myIdentity) => {
       return [...conn.db.planet.iter()].some(
         (p) => p.ownerId && p.ownerId.toHexString() === myIdentity && p.level > 1

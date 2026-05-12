@@ -1,16 +1,4 @@
-# Stage 1: Build the frontend
-FROM node:22-slim AS client-build
-WORKDIR /app
-ARG VITE_SPACETIMEDB_URL
-ARG VITE_MODULE_NAME
-ENV VITE_SPACETIMEDB_URL=$VITE_SPACETIMEDB_URL
-ENV VITE_MODULE_NAME=$VITE_MODULE_NAME
-COPY client/package*.json ./
-RUN npm ci
-COPY client/ .
-RUN npm run build
-
-# Stage 2: Build the SpacetimeDB WASM module
+# Stage 1: Build the SpacetimeDB WASM module and generate TypeScript bindings
 FROM rust:slim AS server-build
 RUN rustup target add wasm32-unknown-unknown
 RUN apt-get update && apt-get install -y curl ca-certificates && \
@@ -21,6 +9,20 @@ ENV SPACETIMEDB_NIX_BUILD_GIT_COMMIT="docker-build"
 WORKDIR /app
 COPY server/spacetimedb/ .
 RUN spacetime build
+RUN spacetime generate --lang typescript --out-dir /generated --module-path /app
+
+# Stage 2: Build the frontend (uses bindings generated from the WASM module)
+FROM node:22-slim AS client-build
+WORKDIR /app
+ARG VITE_SPACETIMEDB_URL
+ARG VITE_MODULE_NAME
+ENV VITE_SPACETIMEDB_URL=$VITE_SPACETIMEDB_URL
+ENV VITE_MODULE_NAME=$VITE_MODULE_NAME
+COPY client/package*.json ./
+RUN npm ci
+COPY client/ .
+COPY --from=server-build /generated ./src/generated
+RUN npm run build
 
 # Stage 3: Production runtime
 FROM node:22-slim
@@ -38,9 +40,9 @@ RUN npm ci --omit=dev && npm install tsx
 # Frontend build output
 COPY --from=client-build /app/dist ./dist
 
-# Server + generated types
+# Server + generated types (from build, not git)
 COPY client/server.ts ./
-COPY client/src/generated ./src/generated
+COPY --from=server-build /generated ./src/generated
 
 # Pre-built WASM module
 COPY --from=server-build /app/target/wasm32-unknown-unknown/release/server.wasm ./module.wasm

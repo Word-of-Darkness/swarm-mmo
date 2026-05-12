@@ -71,6 +71,14 @@ export function connect() {
     .onConnect((_conn, identity, newToken) => {
       connectedIdentity = identity.toHexString();
       localStorage.setItem(TOKEN_KEY, newToken);
+      // Register token with Express server for multi-device login recovery.
+      fetch("/api/register-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: newToken, identity: identity.toHexString() }),
+      }).catch(() => {});
+      // Also persist to SpacetimeDB player_email (belt-and-suspenders).
+      try { _conn.reducers.setMyEmailToken({ token: newToken }); } catch {}
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
       // Reset chunk state so viewport re-subscribes after reconnect
@@ -91,6 +99,7 @@ export function connect() {
           `SELECT * FROM alliance WHERE player_a = x'${identityHex}' OR player_b = x'${identityHex}'`,
           `SELECT * FROM alliance_request WHERE from_player = x'${identityHex}' OR to_player = x'${identityHex}'`,
           "SELECT * FROM game_state",
+          "SELECT * FROM chat_message",
         ]);
     })
     .onDisconnect(() => {
@@ -130,6 +139,20 @@ function scheduleReconnect() {
     reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
     connect();
   }, reconnectDelay);
+}
+
+export function reconnectWithToken(token: string) {
+  localStorage.setItem(TOKEN_KEY, token);
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  if (conn) {
+    conn.disconnect();
+    conn = null;
+  }
+  isReconnect = false;
+  connect();
 }
 
 // On mobile, immediately reconnect when page becomes visible again
@@ -205,8 +228,6 @@ export function updateChunkSubscriptions(
     `SELECT * FROM swarm WHERE source_x >= ${sMinX} AND source_x < ${sMaxX} AND source_y >= ${sMinY} AND source_y < ${sMaxY}`,
     // Swarms with target in viewport
     `SELECT * FROM swarm WHERE target_x >= ${sMinX} AND target_x < ${sMaxX} AND target_y >= ${sMinY} AND target_y < ${sMaxY}`,
-    // Players (non-eliminated) with home in wider viewport area
-    `SELECT * FROM player WHERE eliminated = false AND home_x >= ${sMinX - CHUNK_SIZE} AND home_x < ${sMaxX + CHUNK_SIZE} AND home_y >= ${sMinY - CHUNK_SIZE} AND home_y < ${sMaxY + CHUNK_SIZE}`,
   ];
 
   // Keep old subscription alive until new one has applied to avoid flickering

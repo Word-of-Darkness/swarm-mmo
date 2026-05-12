@@ -34,7 +34,12 @@ if [ -n "$SPACETIMEDB_INTERNAL_URL" ]; then
   fi
 
   echo "Publishing module to $SPACETIMEDB_INTERNAL_URL as $MODULE_NAME..."
-  spacetime publish -s "$SPACETIMEDB_INTERNAL_URL" -b ./module.wasm "$MODULE_NAME" $DELETE_FLAG -y || echo "Warning: publish failed, continuing with server startup"
+  spacetime publish -s "$SPACETIMEDB_INTERNAL_URL" -b ./module.wasm "$MODULE_NAME" $DELETE_FLAG -y
+  PUBLISH_EXIT=$?
+  if [ $PUBLISH_EXIT -ne 0 ]; then
+    echo "FATAL: publish failed with exit code $PUBLISH_EXIT — aborting to prevent schema mismatch"
+    exit 1
+  fi
 
   # Run migrations after successful publish
   echo "Running migrations..."

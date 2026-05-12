@@ -3,29 +3,49 @@ import RoundButton from "./RoundButton";
 import { CYAN } from "./constants";
 import { useDbChange } from "./useDbChange";
 
-type ActivePopup = "help" | "leaderboard" | "logs" | "user" | "player" | null;
+type ActivePopup = "help" | "leaderboard" | "logs" | "chat" | "user" | "player" | null;
 
-function UserMenu({ open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
+function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
+  useDbChange([conn.db.player]);
+  const player = [...conn.db.player.iter()].find(
+    (p) => p.identity.toHexString() === myIdentity
+  );
+  const isGuest = !(player?.verified ?? false);
+
   return (
-    <RoundButton
-      onClick={() => setOpen(!open)}
-      style={open ? { background: CYAN } : undefined}
-      title="User menu"
-    >
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke={open ? "#000" : "#ccc"}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+    <div style={{ position: "relative" }}>
+      <RoundButton
+        onClick={() => setOpen(!open)}
+        style={open ? { background: CYAN } : undefined}
+        title="User menu"
       >
-        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-        <circle cx="12" cy="7" r="4" />
-      </svg>
-    </RoundButton>
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke={open ? "#000" : "#ccc"}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+      </RoundButton>
+      {isGuest && (
+        <div style={{
+          position: "absolute",
+          top: 4,
+          right: 4,
+          width: 8,
+          height: 8,
+          borderRadius: "50%",
+          background: "#ff9900",
+          pointerEvents: "none",
+        }} />
+      )}
+    </div>
   );
 }
 
@@ -46,6 +66,40 @@ function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={active ? "#000" : "#ccc"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
           <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+      </RoundButton>
+      {hasUnread && (
+        <div style={{
+          position: "absolute",
+          top: 4,
+          right: 4,
+          width: 8,
+          height: 8,
+          borderRadius: "50%",
+          background: CYAN,
+          pointerEvents: "none",
+        }} />
+      )}
+    </div>
+  );
+}
+
+function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
+  useDbChange([conn.db.chat_message, conn.db.player]);
+
+  const player = [...conn.db.player.iter()].find(
+    (p) => p.identity.toHexString() === myIdentity
+  );
+  const lastSeen = player ? Number(player.lastSeenChatId) : 0;
+  const hasUnread = [...conn.db.chat_message.iter()].some(
+    (m) => Number(m.messageId) > lastSeen
+  );
+
+  return (
+    <div style={{ position: "relative" }}>
+      <RoundButton onClick={onClick} title="Chat">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={active ? "#000" : "#ccc"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
       </RoundButton>
       {hasUnread && (
@@ -108,6 +162,8 @@ export default function TopBar({
       </RoundButton>
 
       <LogsButton conn={conn} myIdentity={myIdentity} active={activePopup === "logs"} onClick={() => toggle("logs")} />
+
+      <ChatButton conn={conn} myIdentity={myIdentity} active={activePopup === "chat"} onClick={() => toggle("chat")} />
 
       <UserMenu conn={conn} myIdentity={myIdentity} open={activePopup === "user"} setOpen={(v) => setActivePopup(v ? "user" : null)} />
     </div>
