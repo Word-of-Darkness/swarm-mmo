@@ -23,10 +23,11 @@ export default function ChatPanel({
   const scrollRef = useRef<HTMLDivElement>(null);
   const wasAtBottomRef = useRef(true);
 
+  const allMessages = [...conn.db.chat_message.iter()];
   const messages = useMemo(
-    () => [...conn.db.chat_message.iter()].sort((a, b) => Number(a.messageId) - Number(b.messageId)),
+    () => allMessages.sort((a, b) => Number(a.messageId) - Number(b.messageId)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [[...conn.db.chat_message.iter()].length]
+    [allMessages.length, allMessages[allMessages.length - 1]?.messageId]
   );
 
   // Mark chat as seen when opening or when new messages arrive while open
