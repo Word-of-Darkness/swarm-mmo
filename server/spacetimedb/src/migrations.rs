@@ -53,4 +53,9 @@ pub fn migration_update(ctx: &ReducerContext) {
             });
         }
     }
+
+    // Backfill weighted_planet_count for existing players
+    for player in ctx.db.player().iter().collect::<Vec<_>>() {
+        recount_planets(ctx, player.identity);
+    }
 }
