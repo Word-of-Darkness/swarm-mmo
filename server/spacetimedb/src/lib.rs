@@ -49,6 +49,8 @@ pub struct Player {
     pub verified: bool,
     pub premium: bool,
     pub planet_count: u32,
+    #[default(0u32)]
+    pub weighted_planet_count: u32,
     #[default(Timestamp::UNIX_EPOCH)]
     pub last_active: Timestamp,
     #[default(false)]
@@ -511,14 +513,18 @@ fn compute_schedule_delay_ms(
     Some(consumed_ms + ms_until_ready)
 }
 
-/// Recount owned planets from DB and update the player's planet_count.
+/// Recount owned planets from DB and update the player's planet_count and weighted_planet_count.
 fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
-    let count = ctx.db.planet().iter()
-        .filter(|p| p.owner_id == Some(player_id))
-        .count() as u32;
+    let mut count = 0u32;
+    let mut weighted = 0u32;
+    for planet in ctx.db.planet().iter().filter(|p| p.owner_id == Some(player_id)) {
+        count += 1;
+        weighted += planet.level;
+    }
     if let Some(p) = ctx.db.player().identity().find(player_id) {
         ctx.db.player().identity().update(Player {
             planet_count: count,
+            weighted_planet_count: weighted,
             ..p
         });
     }
@@ -915,6 +921,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
             home_x: home_pos.x,
             home_y: home_pos.y,
             planet_count: 0,
+            weighted_planet_count: 0,
             last_active: ctx.timestamp,
             has_interacted: false,
             last_seen_log_id: 0,
@@ -947,6 +954,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         verified: already_verified,
         premium: false,
         planet_count: 0,
+        weighted_planet_count: 0,
         last_active: ctx.timestamp,
         has_interacted: false,
         last_seen_log_id: 0,
@@ -1281,14 +1289,14 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
         if state.winner_identity.is_some() { return; }
     }
 
-    // Sum planet_count across all non-eliminated players
+    // Sum weighted_planet_count across all non-eliminated players
     let total_owned: u32 = ctx.db.player().iter()
         .filter(|p| !p.eliminated)
-        .map(|p| p.planet_count)
+        .map(|p| p.weighted_planet_count)
         .sum();
 
     if total_owned == 0 { return; }
-    if (player.planet_count as f64 / total_owned as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
+    if (player.weighted_planet_count as f64 / total_owned as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
 
     // Player wins!
     let winner_name = player.username.clone();
@@ -1384,6 +1392,7 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
             ctx.db.player().identity().update(Player {
                 eliminated: true,
                 planet_count: 0,
+                weighted_planet_count: 0,
                 has_interacted: false,
                 last_seen_log_id: 0,
                 last_seen_chat_id: 0,
@@ -1548,7 +1557,8 @@ pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String
     }
     let (current_probes, new_tick) = apply_production(&planet, ctx.timestamp);
     do_upgrade_planet(ctx, planet, current_probes, new_tick)?;
-    // Level and probe count changed — reschedule automation
+    // Level changed — update weighted count and reschedule automation
+    recount_planets(ctx, sender);
     reschedule_planet_automation(ctx, planet_id);
     touch_active(ctx, sender);
     Ok(())
@@ -1854,6 +1864,7 @@ pub fn verify_email(
                 home_y: old_home_y,
                 color: old_color,
                 planet_count: 0,
+                weighted_planet_count: 0,
                 verified: true,
                 premium: old_premium,
                 eliminated: false,
@@ -2150,6 +2161,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                 last_update_tick: new_tick,
                 ..planet
             });
+            recount_planets(ctx, owner_id);
         }
     }
 

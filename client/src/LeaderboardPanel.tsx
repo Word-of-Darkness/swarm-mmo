@@ -28,11 +28,12 @@ export default function LeaderboardPanel({
       identity: p.identity.toHexString(),
       username: p.username || "Guest",
       planets: p.planetCount,
+      dominance: p.weightedPlanetCount,
       winCount: p.winCount,
     }))
     .sort((a, b) => b.planets - a.planets);
 
-  const totalOwned = players.reduce((sum, p) => sum + p.planets, 0);
+  const totalDominance = players.reduce((sum, p) => sum + p.dominance, 0);
 
   const totalPages = Math.max(1, Math.ceil(players.length / PAGE_SIZE));
   const clamped = Math.min(page, totalPages - 1);
@@ -54,7 +55,7 @@ export default function LeaderboardPanel({
           {pageSlice.map((p, i) => {
             const rank = clamped * PAGE_SIZE + i + 1;
             const isMe = p.identity === myIdentity;
-            const pct = totalOwned > 0 ? Math.round((p.planets / totalOwned) * 100) : 0;
+            const pct = totalDominance > 0 ? Math.round((p.dominance / totalDominance) * 100) : 0;
             return (
               <tr
                 key={p.identity}
