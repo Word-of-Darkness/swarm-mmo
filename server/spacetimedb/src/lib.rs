@@ -651,10 +651,13 @@ pub fn toggle_hibernation(ctx: &ReducerContext) -> Result<(), String> {
             ctx.db.hibernation_expiry_schedule().scheduled_id().delete(id);
         }
 
-        // Reschedule automations
+        // Reschedule automations for own planets
         for pid in owned_planets {
             reschedule_planet_automation(ctx, pid);
         }
+
+        // Reschedule attack automations that target this player's planets
+        reschedule_attackers_targeting(ctx, sender);
     }
     Ok(())
 }
@@ -687,9 +690,28 @@ pub fn process_hibernation_expiry(ctx: &ReducerContext, job: HibernationExpirySc
         ..player
     });
 
-    // Reschedule automations
+    // Reschedule automations for own planets
     for pid in owned_planets {
         reschedule_planet_automation(ctx, pid);
+    }
+
+    // Reschedule attack automations that target this player's planets
+    reschedule_attackers_targeting(ctx, job.identity);
+}
+
+/// Reschedule attack automations whose target planets are owned by `player_id`.
+/// Called when a player exits hibernation so pending attackers can resume.
+fn reschedule_attackers_targeting(ctx: &ReducerContext, player_id: Identity) {
+    let target_planet_ids: Vec<u64> = ctx.db.planet().iter()
+        .filter(|p| p.owner_id == Some(player_id))
+        .map(|p| p.planet_id)
+        .collect();
+    let source_ids: Vec<u64> = ctx.db.attack_automation().iter()
+        .filter(|a| target_planet_ids.contains(&a.target_planet_id))
+        .map(|a| a.source_planet_id)
+        .collect();
+    for sid in source_ids {
+        reschedule_planet_automation(ctx, sid);
     }
 }
 
@@ -1132,6 +1154,14 @@ pub fn launch_swarm(
     }
     let target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
+    // Block attacks on hibernating targets
+    if let Some(def_id) = target.owner_id {
+        if let Some(defender) = ctx.db.player().identity().find(def_id) {
+            if defender.hibernating {
+                return Err("Cannot attack a hibernating player".to_string());
+            }
+        }
+    }
     do_launch_swarm(ctx, sender, source, target_planet_id, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     // Probes left this planet — reschedule automation to the correct later time
     reschedule_planet_automation(ctx, source_planet_id);
@@ -2174,14 +2204,22 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         let cap = capacity_for_level(planet.level);
         if current_probes >= cap {
             if let Some(target) = ctx.db.planet().planet_id().find(attack_auto.target_planet_id) {
-                let result = do_launch_swarm(
-                    ctx, owner_id, planet,
-                    attack_auto.target_planet_id, target.position_x, target.position_y,
-                    current_probes, current_probes, last_tick,
-                );
-                if result.is_err() {
-                    // Launch impossible (attrition) — remove automation, target unreachable
-                    ctx.db.attack_automation().source_planet_id().delete(planet_id);
+                // Skip if target owner is hibernating
+                let target_hibernating = target.owner_id
+                    .and_then(|def_id| ctx.db.player().identity().find(def_id))
+                    .map_or(false, |def| def.hibernating);
+                if target_hibernating {
+                    // Don't launch, but keep the automation — target may wake up later
+                } else {
+                    let result = do_launch_swarm(
+                        ctx, owner_id, planet,
+                        attack_auto.target_planet_id, target.position_x, target.position_y,
+                        current_probes, current_probes, last_tick,
+                    );
+                    if result.is_err() {
+                        // Launch impossible (attrition) — remove automation, target unreachable
+                        ctx.db.attack_automation().source_planet_id().delete(planet_id);
+                    }
                 }
             } else {
                 // Target planet gone — remove stale automation
