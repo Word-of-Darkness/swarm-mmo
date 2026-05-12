@@ -10,7 +10,7 @@ pub struct Vec2 {
 
 const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const CAPACITY_PER_LEVEL: u32 = 10;
-const MAX_LEVEL: u32 = 100;
+const MAX_LEVEL: u32 = 10;
 const PLAYER_SPAWN_SPACING: i32 = 10; // grid units
 const SPAWN_SCAN_RADIUS: i32 = 10;    // scan area around home position
 const NOISE_FREQUENCY: f64 = 0.1;   // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
@@ -278,11 +278,14 @@ fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
 }
 
 fn capacity_for_level(level: u32) -> u32 {
-    level * CAPACITY_PER_LEVEL
+    if level == 0 {
+        return 0;
+    }
+    CAPACITY_PER_LEVEL * (1u32 << (level - 1))
 }
 
 fn upgrade_cost(current_level: u32) -> u32 {
-    (current_level + 1) * CAPACITY_PER_LEVEL
+    capacity_for_level(current_level + 1)
 }
 
 // ── Perlin noise (2D, deterministic) ──────────────────────────────────────────
@@ -2474,8 +2477,8 @@ mod tests {
 
     #[test]
     fn threshold_attack_higher_level() {
-        // Level 3, cap=30.
-        assert_eq!(compute_automation_threshold(3, true, false), Some(30));
+        // Level 3, cap=40.
+        assert_eq!(compute_automation_threshold(3, true, false), Some(40));
     }
 
     #[test]
@@ -2569,9 +2572,9 @@ mod tests {
 
     #[test]
     fn schedule_attack_higher_level() {
-        // Level 3, cap=30, start at 0. Need 30 probes. Delay = 30*60000.
+        // Level 3, cap=40, start at 0. Need 40 probes. Delay = 40*60000.
         let delay = compute_schedule_delay_ms(0, 3, true, 0, true, false);
-        assert_eq!(delay, Some(30 * 60_000));
+        assert_eq!(delay, Some(40 * 60_000));
     }
 
     #[test]
@@ -2809,17 +2812,17 @@ mod tests {
 
     #[test]
     fn upgrade_multi_level_two_steps() {
-        // Level 1: cost=20, level 2: cost=30. Total=50.
-        // With 50 probes → level 3, 0 left.
-        let (level, probes) = simulate_multi_upgrade(1, 50);
+        // Level 1: cost=20, level 2: cost=40. Total=60.
+        // With 60 probes → level 3, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 60);
         assert_eq!(level, 3);
         assert_eq!(probes, 0);
     }
 
     #[test]
     fn upgrade_multi_level_partial_remainder() {
-        // Level 1: cost=20, level 2: cost=30. Total for 2 upgrades=50.
-        // With 45 probes → level 2 (cost 20 paid), 25 left < 30 for next.
+        // Level 1: cost=20, level 2: cost=40. Total for 2 upgrades=60.
+        // With 45 probes → level 2 (cost 20 paid), 25 left < 40 for next.
         let (level, probes) = simulate_multi_upgrade(1, 45);
         assert_eq!(level, 2);
         assert_eq!(probes, 25);
@@ -2827,9 +2830,9 @@ mod tests {
 
     #[test]
     fn upgrade_multi_level_many_steps() {
-        // Level 1 through 5: costs are 20, 30, 40, 50, 60 = 200 total.
-        // With 200 probes → level 6, 0 left.
-        let (level, probes) = simulate_multi_upgrade(1, 200);
+        // Level 1 through 5: costs are 20, 40, 80, 160, 320 = 620 total.
+        // With 620 probes → level 6, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 620);
         assert_eq!(level, 6);
         assert_eq!(probes, 0);
     }
@@ -2844,16 +2847,16 @@ mod tests {
 
     #[test]
     fn upgrade_multi_level_caps_at_max() {
-        // Level 9, cost=100. With 1000 probes → level 10 (MAX), 900 left.
-        let (level, probes) = simulate_multi_upgrade(9, 1000);
+        // Level 9, cost=5120. With 20000 probes → level 10 (MAX), 14880 left.
+        let (level, probes) = simulate_multi_upgrade(9, 20_000);
         assert_eq!(level, MAX_LEVEL);
-        assert_eq!(probes, 900);
+        assert_eq!(probes, 14_880);
     }
 
     #[test]
     fn upgrade_multi_level_all_from_level_1_to_max() {
-        // Costs: 20+30+40+50+60+70+80+90+100 = 540 (levels 1→10)
-        let (level, probes) = simulate_multi_upgrade(1, 540);
+        // Costs: 20+40+80+160+320+640+1280+2560+5120 = 10220 (levels 1→10)
+        let (level, probes) = simulate_multi_upgrade(1, 10_220);
         assert_eq!(level, MAX_LEVEL);
         assert_eq!(probes, 0);
     }

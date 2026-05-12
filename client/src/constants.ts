@@ -18,16 +18,22 @@ export const LOG_TYPE_ALLIANCE_ACCEPTED = "alliance_accepted";
 export const LOG_TYPE_ALLIANCE_REJECTED = "alliance_rejected";
 export const LOG_TYPE_SUPPORTED = "supported";
 
-export const MAX_LEVEL = 100;
+export const MAX_LEVEL = 10;
+
+const MIN_PLANET_RADIUS = 12;
+const MAX_PLANET_RADIUS = 12 + (100 - 1) * 0.36;
 
 export function radiusForLevel(level: number): number {
-  return 12 + (level - 1) * 0.36;
+  if (level <= 1 || MAX_LEVEL <= 1) return MIN_PLANET_RADIUS;
+  const progress = (Math.min(level, MAX_LEVEL) - 1) / (MAX_LEVEL - 1);
+  return MIN_PLANET_RADIUS + progress * (MAX_PLANET_RADIUS - MIN_PLANET_RADIUS);
 }
 
 export function capacityForLevel(level: number): number {
-  return level * 10;
+  if (level <= 0) return 0;
+  return 10 * 2 ** (level - 1);
 }
 
 export function upgradeCost(level: number): number {
-  return (level + 1) * 10;
+  return capacityForLevel(level + 1);
 }
