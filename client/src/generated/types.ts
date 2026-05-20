@@ -113,6 +113,7 @@ export const Player = __t.object("Player", {
   emailUnsubscribed: __t.bool(),
   lastSeenChatId: __t.u64(),
   weightedPlanetCount: __t.u32(),
+  sunCount: __t.u32(),
 });
 export type Player = __Infer<typeof Player>;
 
@@ -137,6 +138,45 @@ export const ServiceConfig = __t.object("ServiceConfig", {
   serviceIdentity: __t.identity(),
 });
 export type ServiceConfig = __Infer<typeof ServiceConfig>;
+
+export const Sun = __t.object("Sun", {
+  sunId: __t.u64(),
+  positionX: __t.i32(),
+  positionY: __t.i32(),
+  ownerId: __t.option(__t.identity()),
+  probeCount: __t.u32(),
+  lastUpdateTick: __t.timestamp(),
+});
+export type Sun = __Infer<typeof Sun>;
+
+export const SunProductionSchedule = __t.object("SunProductionSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  sunId: __t.u64(),
+});
+export type SunProductionSchedule = __Infer<typeof SunProductionSchedule>;
+
+export const SunSwarm = __t.object("SunSwarm", {
+  swarmId: __t.u64(),
+  ownerId: __t.identity(),
+  sourceSunId: __t.u64(),
+  sourceX: __t.i32(),
+  sourceY: __t.i32(),
+  targetX: __t.i32(),
+  targetY: __t.i32(),
+  targetSunId: __t.u64(),
+  probeCount: __t.u32(),
+  launchTime: __t.timestamp(),
+  arrivalTime: __t.timestamp(),
+});
+export type SunSwarm = __Infer<typeof SunSwarm>;
+
+export const SunSwarmArrivalSchedule = __t.object("SunSwarmArrivalSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  swarmId: __t.u64(),
+});
+export type SunSwarmArrivalSchedule = __Infer<typeof SunSwarmArrivalSchedule>;
 
 export const Swarm = __t.object("Swarm", {
   swarmId: __t.u64(),

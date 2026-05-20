@@ -19,6 +19,7 @@ import {
   hueToColor,
 } from "./constants";
 const PRODUCTION_INTERVAL_MS = 60000;
+const SUN_RADIUS_GU = 8; // Sun influence radius in grid units
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 5;
 const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
@@ -34,6 +35,7 @@ interface DragState {
   startScreenX: number;
   startScreenY: number;
   sourcePlanetId?: bigint;
+  sourceSunId?: bigint;
   sourceWorldX?: number;
   sourceWorldY?: number;
   currentScreenX: number;
@@ -157,6 +159,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       return entry?.id ?? null;
     },
     []
+  );
+
+  // Find sun under cursor
+  const findSunAt = useCallback(
+    (wx: number, wy: number): bigint | null => {
+      let closest: { id: bigint; dist: number } | null = null;
+      for (const sun of conn.db.sun.iter()) {
+        const sx = sun.positionX * GRID_UNIT;
+        const sy = sun.positionY * GRID_UNIT;
+        const dx = sx - wx;
+        const dy = sy - wy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const r = radiusForLevel(1) * 2.0;
+        if (dist <= r && (!closest || dist < closest.dist)) {
+          closest = { id: sun.sunId, dist };
+        }
+      }
+      return closest?.id ?? null;
+    },
+    [conn]
   );
 
   // Center camera on home (only on first load)
@@ -682,6 +704,133 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = 1;
       }
 
+      // Draw suns (same as planets but with glow + radius indicator)
+      for (const sun of conn.db.sun.iter()) {
+        const px = sun.positionX * GRID_UNIT;
+        const py = sun.positionY * GRID_UNIT;
+        const r = radiusForLevel(1); // suns use level-1 size
+
+        // Viewport culling (include radius circle in check)
+        const radiusPx = SUN_RADIUS_GU * GRID_UNIT;
+        if (px - radiusPx > right || px + radiusPx < left || py - radiusPx > bottom || py + radiusPx < top) continue;
+
+        const isOwned = sun.ownerId != null;
+        const isMine = isOwned && sun.ownerId!.toHexString() === myIdentity;
+
+        let ringColor: string;
+        let fillColor: string;
+        if (isMine) {
+          ringColor = myColor;
+          fillColor = "#0a1a2a";
+        } else if (isOwned) {
+          ringColor = playerColors.get(sun.ownerId!.toHexString())?.color || PINK;
+          fillColor = "#1a0a1a";
+        } else {
+          ringColor = NEUTRAL_RING;
+          fillColor = NEUTRAL_COLOR;
+        }
+
+        // Glow effect (canvas shadow)
+        ctx.save();
+        ctx.shadowColor = isOwned ? ringColor : "#ffdd44";
+        ctx.shadowBlur = 18;
+
+        // Sun body (same as planet)
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.restore(); // remove shadow for subsequent draws
+
+        // Probe count text
+        const displayProbes = sun.probeCount;
+        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
+        ctx.font = `${Math.max(12, r * 0.55)}px ${FONT_FAMILY}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(displayProbes), px, py);
+
+        // Dashed radius circle
+        ctx.save();
+        ctx.globalAlpha = isOwned ? 0.3 : 0.12;
+        ctx.strokeStyle = isOwned ? ringColor : "#ffdd44";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // Draw sun swarms (gold color)
+      for (const swarm of conn.db.sun_swarm.iter()) {
+        const sx = swarm.sourceX * GRID_UNIT;
+        const sy = swarm.sourceY * GRID_UNIT;
+        const tx = swarm.targetX * GRID_UNIT;
+        const ty = swarm.targetY * GRID_UNIT;
+
+        // Viewport culling
+        const swMinX = Math.min(sx, tx);
+        const swMaxX = Math.max(sx, tx);
+        const swMinY = Math.min(sy, ty);
+        const swMaxY = Math.max(sy, ty);
+        if (swMaxX < left || swMinX > right || swMaxY < top || swMinY > bottom) continue;
+
+        const launchMs = Number(swarm.launchTime.toMillis());
+        const arrivalMs = Number(swarm.arrivalTime.toMillis());
+        const totalMs = arrivalMs - launchMs;
+        const progress = totalMs > 0 ? Math.min(1, (now - launchMs) / totalMs) : 1;
+
+        const color = "#ffbb00"; // gold/amber for super-probes
+
+        // Dim full path
+        ctx.globalAlpha = 0.1;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+
+        // Bright segment
+        const headX = sx + (tx - sx) * progress;
+        const headY = sy + (ty - sy) * progress;
+        ctx.globalAlpha = 0.27;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(headX, headY);
+        ctx.stroke();
+
+        // Remaining probes after attrition
+        const totalDistGU = Math.sqrt(
+          ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy))
+        ) / GRID_UNIT;
+        const traveledGU = totalDistGU * progress;
+        const remaining = Math.max(1, swarm.probeCount - Math.floor(traveledGU));
+
+        // Dot at swarm position
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(headX, headY, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Remaining label
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = color;
+        ctx.font = `${Math.max(10, 11)}px ${FONT_FAMILY}`;
+        ctx.textAlign = "center";
+        ctx.fillText(String(remaining), headX, headY - 7);
+
+        ctx.globalAlpha = 1;
+      }
+
       } else {
       // Zoomed-out simplified grid view: colored squares per planet
       const squareSize = GRID_UNIT * 0.92;
@@ -727,10 +876,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const attrition = Math.floor(distGU);
 
         // Check if source has enough probes for at least 1 to arrive
-        const sourcePlanet = activeDrag.sourcePlanetId != null
-          ? conn.db.planet.planetId.find(activeDrag.sourcePlanetId)
-          : null;
-        const sourceProbes = sourcePlanet ? computeProbes(sourcePlanet, now) : 0;
+        let sourceProbes = 0;
+        if (activeDrag.sourceSunId != null) {
+          const sourceSun = conn.db.sun.sun_id.find(activeDrag.sourceSunId);
+          sourceProbes = sourceSun ? sourceSun.probeCount : 0;
+        } else if (activeDrag.sourcePlanetId != null) {
+          const sourcePlanet = conn.db.planet.planetId.find(activeDrag.sourcePlanetId);
+          sourceProbes = sourcePlanet ? computeProbes(sourcePlanet, now) : 0;
+        }
         const wouldFail = sourceProbes <= attrition;
 
         ctx.strokeStyle = wouldFail ? "#ff6666" : myColor;
@@ -784,6 +937,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       const [wx, wy] = screenToWorld(e.clientX, e.clientY);
       const isZoomedOut = cameraRef.current.zoom < ZOOMED_OUT_GRID_THRESHOLD;
+
+      // Check if clicking on an owned sun first (suns take priority)
+      if (!isZoomedOut) {
+        const sunId = findSunAt(wx, wy);
+        if (sunId !== null) {
+          const sun = conn.db.sun.sun_id.find(sunId);
+          if (sun && sun.ownerId?.toHexString() === myIdentity) {
+            dragRef.current = {
+              type: "launch",
+              startScreenX: e.clientX,
+              startScreenY: e.clientY,
+              sourceSunId: sunId,
+              sourceWorldX: sun.positionX * GRID_UNIT,
+              sourceWorldY: sun.positionY * GRID_UNIT,
+              currentScreenX: e.clientX,
+              currentScreenY: e.clientY,
+            };
+            return;
+          }
+        }
+      }
+
       const planetId = isZoomedOut ? findPlanetInGridCell(wx, wy) : findPlanetAt(wx, wy);
 
       if (planetId !== null && !isZoomedOut) {
@@ -848,6 +1023,39 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             onPlayerSelect(planet.ownerId.toHexString());
           }
         }
+      }
+
+      // Sun-to-sun launch
+      if (drag.type === "launch" && drag.sourceSunId !== undefined) {
+        const movedDist = Math.hypot(
+          e.clientX - drag.startScreenX,
+          e.clientY - drag.startScreenY
+        );
+        if (movedDist < CLICK_THRESHOLD) return; // was just a click
+
+        const [wx, wy] = screenToWorld(e.clientX, e.clientY);
+        const targetSunId = findSunAt(wx, wy);
+        if (targetSunId === null || targetSunId === drag.sourceSunId) return;
+
+        const source = conn.db.sun.sun_id.find(drag.sourceSunId);
+        if (!source) return;
+
+        // Launch all super-probes by default (or use number keys for percentage)
+        const maxProbes = source.probeCount;
+        if (maxProbes <= 0) return;
+
+        const keys = keysRef.current;
+        let percent = 100;
+        for (let d = 0; d <= 9; d++) {
+          if (keys.has(String(d))) {
+            percent = d === 0 ? 100 : d * 10;
+            break;
+          }
+        }
+
+        const count = Math.max(1, Math.floor((maxProbes * percent) / 100));
+        conn.reducers.launchSunSwarm({ sourceSunId: drag.sourceSunId, targetSunId, probeCount: count });
+        return;
       }
 
       // If it was a launch drag, check if it was actually a click (no movement)
@@ -1042,7 +1250,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("touchmove", handleTouchMove);
       canvas.removeEventListener("touchend", handleTouchEnd);
     };
-  }, [conn, myIdentity, screenToWorld, findPlanetAt, findPlanetInGridCell]);
+  }, [conn, myIdentity, screenToWorld, findPlanetAt, findPlanetInGridCell, findSunAt]);
 
   const handleSliderSend = (count: number) => {
     if (sliderState && count > 0) {

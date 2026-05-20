@@ -28,4 +28,5 @@ export default __t.row({
   emailUnsubscribed: __t.bool().name("email_unsubscribed"),
   lastSeenChatId: __t.u64().name("last_seen_chat_id"),
   weightedPlanetCount: __t.u32().name("weighted_planet_count"),
+  sunCount: __t.u32().name("sun_count"),
 });

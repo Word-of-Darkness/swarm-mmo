@@ -28,12 +28,12 @@ export default function LeaderboardPanel({
       identity: p.identity.toHexString(),
       username: p.username || "Guest",
       planets: p.planetCount,
-      dominance: p.weightedPlanetCount,
+      suns: p.sunCount,
       winCount: p.winCount,
     }))
     .sort((a, b) => b.planets - a.planets);
 
-  const totalDominance = players.reduce((sum, p) => sum + p.dominance, 0);
+  const totalSuns = players.reduce((sum, p) => sum + p.suns, 0);
 
   const totalPages = Math.max(1, Math.ceil(players.length / PAGE_SIZE));
   const clamped = Math.min(page, totalPages - 1);
@@ -47,6 +47,7 @@ export default function LeaderboardPanel({
             <th style={{ textAlign: "right", padding: "2px 4px", fontWeight: 400, width: 24 }}>#</th>
             <th style={{ textAlign: "left", padding: "2px 8px", fontWeight: 400 }}>Player</th>
             <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Planets</th>
+            <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Suns</th>
             <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>%</th>
             <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Wins</th>
           </tr>
@@ -55,7 +56,7 @@ export default function LeaderboardPanel({
           {pageSlice.map((p, i) => {
             const rank = clamped * PAGE_SIZE + i + 1;
             const isMe = p.identity === myIdentity;
-            const pct = totalDominance > 0 ? Math.round((p.dominance / totalDominance) * 100) : 0;
+            const pct = totalSuns > 0 ? Math.round((p.suns / totalSuns) * 100) : 0;
             return (
               <tr
                 key={p.identity}
@@ -82,6 +83,9 @@ export default function LeaderboardPanel({
                 </td>
                 <td style={{ color: "#99a", textAlign: "right", padding: "5px 8px" }}>
                   {p.planets.toLocaleString()}
+                </td>
+                <td style={{ color: "#99a", textAlign: "right", padding: "5px 8px" }}>
+                  {p.suns}
                 </td>
                 <td style={{ color: pct > 50 ? "#ff4444" : "#556", textAlign: "right", padding: "5px 8px", fontSize: "0.7rem" }}>
                   {pct}%

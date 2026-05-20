@@ -40,6 +40,7 @@ import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
 import DeletePendingCodeReducer from "./delete_pending_code_reducer";
 import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
+import LaunchSunSwarmReducer from "./launch_sun_swarm_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
 import MarkChatSeenReducer from "./mark_chat_seen_reducer";
 import MarkLogsSeenReducer from "./mark_logs_seen_reducer";
@@ -75,6 +76,8 @@ import GameLogRow from "./game_log_table";
 import GameStateRow from "./game_state_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
+import SunRow from "./sun_table";
+import SunSwarmRow from "./sun_swarm_table";
 import SwarmRow from "./swarm_table";
 import UpgradeAutomationRow from "./upgrade_automation_table";
 
@@ -203,6 +206,37 @@ const tablesSchema = __schema({
       { name: 'player_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
   }, PlayerRow),
+  sun: __table({
+    name: 'sun',
+    indexes: [
+      { accessor: 'position_x', name: 'sun_position_x_idx_btree', algorithm: 'btree', columns: [
+        'positionX',
+      ] },
+      { accessor: 'sun_id', name: 'sun_sun_id_idx_btree', algorithm: 'btree', columns: [
+        'sunId',
+      ] },
+    ],
+    constraints: [
+      { name: 'sun_sun_id_key', constraint: 'unique', columns: ['sunId'] },
+    ],
+  }, SunRow),
+  sun_swarm: __table({
+    name: 'sun_swarm',
+    indexes: [
+      { accessor: 'owner_id', name: 'sun_swarm_owner_id_idx_btree', algorithm: 'btree', columns: [
+        'ownerId',
+      ] },
+      { accessor: 'swarm_id', name: 'sun_swarm_swarm_id_idx_btree', algorithm: 'btree', columns: [
+        'swarmId',
+      ] },
+      { accessor: 'target_x', name: 'sun_swarm_target_x_idx_btree', algorithm: 'btree', columns: [
+        'targetX',
+      ] },
+    ],
+    constraints: [
+      { name: 'sun_swarm_swarm_id_key', constraint: 'unique', columns: ['swarmId'] },
+    ],
+  }, SunSwarmRow),
   swarm: __table({
     name: 'swarm',
     indexes: [
@@ -247,6 +281,7 @@ const reducersSchema = __reducers(
   __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
   __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
   __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),
+  __reducerSchema("launch_sun_swarm", LaunchSunSwarmReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
   __reducerSchema("mark_chat_seen", MarkChatSeenReducer),
   __reducerSchema("mark_logs_seen", MarkLogsSeenReducer),

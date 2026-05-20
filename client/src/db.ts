@@ -228,6 +228,12 @@ export function updateChunkSubscriptions(
     `SELECT * FROM swarm WHERE source_x >= ${sMinX} AND source_x < ${sMaxX} AND source_y >= ${sMinY} AND source_y < ${sMaxY}`,
     // Swarms with target in viewport
     `SELECT * FROM swarm WHERE target_x >= ${sMinX} AND target_x < ${sMaxX} AND target_y >= ${sMinY} AND target_y < ${sMaxY}`,
+    // Suns in viewport
+    `SELECT * FROM sun WHERE position_x >= ${sMinX} AND position_x < ${sMaxX} AND position_y >= ${sMinY} AND position_y < ${sMaxY}`,
+    // Sun swarms with source in viewport
+    `SELECT * FROM sun_swarm WHERE source_x >= ${sMinX} AND source_x < ${sMaxX} AND source_y >= ${sMinY} AND source_y < ${sMaxY}`,
+    // Sun swarms with target in viewport
+    `SELECT * FROM sun_swarm WHERE target_x >= ${sMinX} AND target_x < ${sMaxX} AND target_y >= ${sMinY} AND target_y < ${sMaxY}`,
   ];
 
   // Keep old subscription alive until new one has applied to avoid flickering

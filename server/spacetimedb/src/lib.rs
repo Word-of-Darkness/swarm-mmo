@@ -20,7 +20,14 @@ const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
 const WIN_PLANET_THRESHOLD: u32 = 1000;
+const WIN_SUN_THRESHOLD: u32 = 10;
 const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
+
+// Sun constants
+const SUN_GRID_SIZE: i32 = 16;
+const SUN_NOISE_THRESHOLD: f64 = 0.35;
+const SUN_RADIUS: i32 = 8;
+const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = "attacked";
@@ -61,6 +68,9 @@ pub struct Player {
 
     #[default(0u32)]
     pub weighted_planet_count: u32,
+
+    #[default(0u32)]
+    pub sun_count: u32,
 }
 
 #[table(accessor = player_email, private)]
@@ -255,6 +265,59 @@ pub struct AllianceRequest {
     pub timestamp: Timestamp,
 }
 
+// ── Sun tables ────────────────────────────────────────────────────────────────
+
+#[table(accessor = sun, public)]
+pub struct Sun {
+    #[primary_key]
+    #[auto_inc]
+    pub sun_id: u64,
+    #[index(btree)]
+    pub position_x: i32,
+    pub position_y: i32,
+    pub owner_id: Option<Identity>,
+    pub probe_count: u32,
+    pub last_update_tick: Timestamp,
+}
+
+#[table(accessor = sun_swarm, public)]
+pub struct SunSwarm {
+    #[primary_key]
+    #[auto_inc]
+    pub swarm_id: u64,
+    #[index(btree)]
+    pub owner_id: Identity,
+    pub source_sun_id: u64,
+    pub source_x: i32,
+    pub source_y: i32,
+    #[index(btree)]
+    pub target_x: i32,
+    pub target_y: i32,
+    pub target_sun_id: u64,
+    pub probe_count: u32,
+    pub launch_time: Timestamp,
+    pub arrival_time: Timestamp,
+}
+
+#[table(accessor = sun_swarm_arrival_schedule, scheduled(process_sun_swarm_arrival))]
+pub struct SunSwarmArrivalSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub swarm_id: u64,
+}
+
+#[table(accessor = sun_production_schedule, scheduled(process_sun_production))]
+pub struct SunProductionSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    #[index(btree)]
+    pub sun_id: u64,
+}
+
 fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
     let dx = (bx - ax) as f64;
     let dy = (by - ay) as f64;
@@ -358,6 +421,11 @@ fn position_hash(x: i32, y: i32) -> f64 {
 /// Returns (materialized_count, new_last_update_tick).
 /// The timestamp advances by exactly the consumed ticks, preserving partial progress.
 fn apply_production(planet: &Planet, now: Timestamp) -> (u32, Timestamp) {
+    apply_production_with_interval(planet, now, PROBE_PRODUCTION_INTERVAL_MS)
+}
+
+/// Like apply_production but with a custom interval (for sun production boost).
+fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: u64) -> (u32, Timestamp) {
     let now_ms = now
         .to_duration_since_unix_epoch()
         .unwrap_or_default()
@@ -366,11 +434,12 @@ fn apply_production(planet: &Planet, now: Timestamp) -> (u32, Timestamp) {
         .to_duration_since_unix_epoch()
         .unwrap_or_default()
         .as_millis();
-    let (count, elapsed_consumed_ms) = compute_production(
+    let (count, elapsed_consumed_ms) = compute_production_with_interval(
         planet.probe_count,
         planet.level,
         planet.owner_id.is_some(),
         now_ms.saturating_sub(tick_ms) as u64,
+        interval_ms,
     );
     if elapsed_consumed_ms == 0 {
         return (count, planet.last_update_tick);
@@ -382,11 +451,16 @@ fn apply_production(planet: &Planet, now: Timestamp) -> (u32, Timestamp) {
 /// Pure production math — no DB or Timestamp dependency, fully testable.
 /// Returns (new_probe_count, consumed_ms).
 fn compute_production(probe_count: u32, level: u32, has_owner: bool, elapsed_ms: u64) -> (u32, u64) {
-    let ticks = (elapsed_ms / PROBE_PRODUCTION_INTERVAL_MS) as u32;
+    compute_production_with_interval(probe_count, level, has_owner, elapsed_ms, PROBE_PRODUCTION_INTERVAL_MS)
+}
+
+/// Pure production math with custom interval.
+fn compute_production_with_interval(probe_count: u32, level: u32, has_owner: bool, elapsed_ms: u64, interval_ms: u64) -> (u32, u64) {
+    let ticks = (elapsed_ms / interval_ms) as u32;
     if ticks == 0 {
         return (probe_count, 0);
     }
-    let consumed_ms = ticks as u64 * PROBE_PRODUCTION_INTERVAL_MS;
+    let consumed_ms = ticks as u64 * interval_ms;
     let cap = capacity_for_level(level);
     if cap == 0 {
         return (probe_count, consumed_ms);
@@ -512,6 +586,250 @@ fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
     }
 }
 
+/// Recount owned suns for a player and update their sun_count.
+fn recount_suns(ctx: &ReducerContext, player_id: Identity) {
+    let count = ctx.db.sun().iter().filter(|s| s.owner_id == Some(player_id)).count() as u32;
+    if let Some(p) = ctx.db.player().identity().find(player_id) {
+        ctx.db.player().identity().update(Player {
+            sun_count: count,
+            ..p
+        });
+    }
+}
+
+/// Get all allies of a player (not including the player themselves).
+fn get_allies(ctx: &ReducerContext, player_id: Identity) -> Vec<Identity> {
+    let mut allies = Vec::new();
+    for a in ctx.db.alliance().player_a().filter(player_id) {
+        allies.push(a.player_b);
+    }
+    for a in ctx.db.alliance().player_b().filter(player_id) {
+        allies.push(a.player_a);
+    }
+    allies
+}
+
+/// Get the alliance group (player + all allies).
+fn get_alliance_group(ctx: &ReducerContext, player_id: Identity) -> Vec<Identity> {
+    let mut group = get_allies(ctx, player_id);
+    group.push(player_id);
+    group
+}
+
+/// Check if a planet is within the radius of a sun and return boosted production interval.
+/// Returns the effective production interval for a planet (halved if boosted by a sun).
+fn effective_production_interval(ctx: &ReducerContext, planet: &Planet) -> u64 {
+    if let Some(owner_id) = planet.owner_id {
+        for s in ctx.db.sun().iter() {
+            if s.owner_id.is_none() { continue; }
+            let sun_owner = s.owner_id.unwrap();
+            let dist = distance_grid_units(planet.position_x, planet.position_y, s.position_x, s.position_y);
+            if dist <= SUN_RADIUS as f64 {
+                // Check if planet owner is the sun owner or an ally of the sun owner
+                if sun_owner == owner_id || are_allied(ctx, sun_owner, owner_id) {
+                    return PROBE_PRODUCTION_INTERVAL_MS / 2;
+                }
+            }
+        }
+    }
+    PROBE_PRODUCTION_INTERVAL_MS
+}
+
+/// Compute the sun's capacity (number of allied planets in its radius).
+fn sun_capacity(ctx: &ReducerContext, sun: &Sun) -> u32 {
+    let Some(owner_id) = sun.owner_id else { return 0; };
+    let group = get_alliance_group(ctx, owner_id);
+    let mut count = 0u32;
+    for planet in ctx.db.planet().position_x()
+        .filter((sun.position_x - SUN_RADIUS)..=(sun.position_x + SUN_RADIUS))
+        .filter(|p| p.position_y >= sun.position_y - SUN_RADIUS && p.position_y <= sun.position_y + SUN_RADIUS)
+    {
+        if let Some(pid) = planet.owner_id {
+            if group.contains(&pid) {
+                let dist = distance_grid_units(planet.position_x, planet.position_y, sun.position_x, sun.position_y);
+                if dist <= SUN_RADIUS as f64 {
+                    count += 1;
+                }
+            }
+        }
+    }
+    count
+}
+
+/// Check and update sun ownership based on planet majority in its radius.
+/// Returns true if ownership changed.
+fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
+    let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return false; };
+
+    // Count all planets in radius
+    let mut total_planets = 0u32;
+    let mut player_counts: HashMap<Identity, u32> = HashMap::new();
+
+    for planet in ctx.db.planet().position_x()
+        .filter((sun.position_x - SUN_RADIUS)..=(sun.position_x + SUN_RADIUS))
+        .filter(|p| p.position_y >= sun.position_y - SUN_RADIUS && p.position_y <= sun.position_y + SUN_RADIUS)
+    {
+        let dist = distance_grid_units(planet.position_x, planet.position_y, sun.position_x, sun.position_y);
+        if dist > SUN_RADIUS as f64 { continue; }
+        total_planets += 1;
+        if let Some(owner) = planet.owner_id {
+            *player_counts.entry(owner).or_insert(0) += 1;
+        }
+    }
+
+    if total_planets == 0 { return false; }
+
+    // For each player, compute their alliance group's total planets in radius
+    let mut group_counts: HashMap<Identity, u32> = HashMap::new();
+    let mut processed_groups: HashSet<Identity> = HashSet::new();
+
+    for &player_id in player_counts.keys() {
+        if processed_groups.contains(&player_id) { continue; }
+        let group = get_alliance_group(ctx, player_id);
+        let group_total: u32 = group.iter()
+            .filter_map(|id| player_counts.get(id))
+            .sum();
+        for &member in &group {
+            group_counts.insert(member, group_total);
+            processed_groups.insert(member);
+        }
+    }
+
+    // Find the player whose group has majority (>50%)
+    let majority_threshold = total_planets as f64 * 0.5;
+    let mut best_candidate: Option<Identity> = None;
+    let mut best_individual_count = 0u32;
+
+    for (&player_id, &group_total) in &group_counts {
+        if (group_total as f64) > majority_threshold {
+            let individual = player_counts.get(&player_id).copied().unwrap_or(0);
+            if best_candidate.is_none() || individual > best_individual_count {
+                best_candidate = Some(player_id);
+                best_individual_count = individual;
+            }
+        }
+    }
+
+    let new_owner = best_candidate;
+    let old_owner = sun.owner_id;
+
+    if new_owner == old_owner {
+        return false;
+    }
+
+    // Ownership changed
+    ctx.db.sun().sun_id().update(Sun {
+        owner_id: new_owner,
+        probe_count: 0,
+        last_update_tick: ctx.timestamp,
+        ..sun
+    });
+
+    // Update sun counts
+    if let Some(old) = old_owner {
+        recount_suns(ctx, old);
+    }
+    if let Some(new_id) = new_owner {
+        recount_suns(ctx, new_id);
+        schedule_sun_production(ctx, sun_id);
+        check_win_condition(ctx, new_id);
+    }
+
+    // Cancel any existing production schedule for this sun
+    if old_owner.is_some() {
+        cancel_sun_production_schedule(ctx, sun_id);
+    }
+
+    true
+}
+
+/// Schedule sun production tick.
+fn schedule_sun_production(ctx: &ReducerContext, sun_id: u64) {
+    // Cancel existing schedule first
+    cancel_sun_production_schedule(ctx, sun_id);
+
+    let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return; };
+    if sun.owner_id.is_none() { return; }
+
+    let cap = sun_capacity(ctx, &sun);
+    if sun.probe_count >= cap { return; }
+
+    let fire_at = ctx.timestamp + std::time::Duration::from_millis(SUN_PRODUCTION_INTERVAL_MS);
+    ctx.db.sun_production_schedule().insert(SunProductionSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(fire_at),
+        sun_id,
+    });
+}
+
+/// Cancel sun production schedule for a given sun.
+fn cancel_sun_production_schedule(ctx: &ReducerContext, sun_id: u64) {
+    let schedules: Vec<u64> = ctx.db.sun_production_schedule().sun_id().filter(sun_id)
+        .map(|s| s.scheduled_id)
+        .collect();
+    for sid in schedules {
+        ctx.db.sun_production_schedule().scheduled_id().delete(sid);
+    }
+}
+
+/// Check all suns that might be affected by a planet ownership change at (px, py).
+fn check_suns_near_planet(ctx: &ReducerContext, px: i32, py: i32) {
+    let sun_ids: Vec<u64> = ctx.db.sun().position_x()
+        .filter((px - SUN_RADIUS)..=(px + SUN_RADIUS))
+        .filter(|s| s.position_y >= py - SUN_RADIUS && s.position_y <= py + SUN_RADIUS)
+        .filter(|s| distance_grid_units(s.position_x, s.position_y, px, py) <= SUN_RADIUS as f64)
+        .map(|s| s.sun_id)
+        .collect();
+
+    for sun_id in sun_ids {
+        if check_sun_ownership(ctx, sun_id) {
+            // Ownership changed — reschedule production for planets in radius
+            if let Some(sun) = ctx.db.sun().sun_id().find(sun_id) {
+                reschedule_planets_near_sun(ctx, &sun);
+            }
+        }
+    }
+}
+
+/// Reschedule automation for all owned planets within a sun's radius
+/// (their production interval may have changed due to boost).
+fn reschedule_planets_near_sun(ctx: &ReducerContext, sun: &Sun) {
+    let planet_ids: Vec<u64> = ctx.db.planet().position_x()
+        .filter((sun.position_x - SUN_RADIUS)..=(sun.position_x + SUN_RADIUS))
+        .filter(|p| p.position_y >= sun.position_y - SUN_RADIUS && p.position_y <= sun.position_y + SUN_RADIUS)
+        .filter(|p| {
+            p.owner_id.is_some() &&
+            distance_grid_units(p.position_x, p.position_y, sun.position_x, sun.position_y) <= SUN_RADIUS as f64
+        })
+        .map(|p| p.planet_id)
+        .collect();
+
+    for pid in planet_ids {
+        reschedule_planet_automation(ctx, pid);
+    }
+}
+
+/// Check all suns affected by an alliance change between two players.
+fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, player_b: Identity) {
+    // Find all suns where either player (or their allies) has planets in radius
+    let sun_ids: Vec<u64> = ctx.db.sun().iter().map(|s| s.sun_id).collect();
+    for sun_id in sun_ids {
+        if check_sun_ownership(ctx, sun_id) {
+            if let Some(sun) = ctx.db.sun().sun_id().find(sun_id) {
+                reschedule_planets_near_sun(ctx, &sun);
+            }
+        }
+    }
+    // Also reschedule sun production since capacity depends on alliances
+    for s in ctx.db.sun().iter() {
+        if let Some(owner) = s.owner_id {
+            if owner == player_a || owner == player_b || are_allied(ctx, owner, player_a) || are_allied(ctx, owner, player_b) {
+                schedule_sun_production(ctx, s.sun_id);
+            }
+        }
+    }
+}
+
 /// Update last_active timestamp for a player (marks them as active).
 fn touch_active(ctx: &ReducerContext, player_id: Identity) {
     if let Some(p) = ctx.db.player().identity().find(player_id) {
@@ -624,6 +942,77 @@ fn count_predicted_planets_in_radius(cx: i32, cy: i32, radius: i32) -> u32 {
         }
     }
     count
+}
+
+// ── Sun placement logic ───────────────────────────────────────────────────────
+
+/// Deterministically find the sun position for a given 16x16 block.
+/// Returns Some((x, y)) if the block has a valid sun position (local noise maximum above threshold).
+fn sun_position_for_block(block_x: i32, block_y: i32) -> Option<(i32, i32)> {
+    let base_x = block_x * SUN_GRID_SIZE;
+    let base_y = block_y * SUN_GRID_SIZE;
+    let mut best_noise = SUN_NOISE_THRESHOLD;
+    let mut best_pos: Option<(i32, i32)> = None;
+
+    for dx in 0..SUN_GRID_SIZE {
+        for dy in 0..SUN_GRID_SIZE {
+            let x = base_x + dx;
+            let y = base_y + dy;
+            let n = noise_at(x, y);
+            if n > best_noise {
+                best_noise = n;
+                best_pos = Some((x, y));
+            }
+        }
+    }
+    best_pos
+}
+
+/// Check if a given position is a valid sun position (deterministic).
+fn is_sun_position(x: i32, y: i32) -> bool {
+    let block_x = x.div_euclid(SUN_GRID_SIZE);
+    let block_y = y.div_euclid(SUN_GRID_SIZE);
+    sun_position_for_block(block_x, block_y) == Some((x, y))
+}
+
+/// Spawn suns in a region (called alongside spawn_region).
+/// Checks all blocks that overlap with the scan area.
+fn spawn_suns_in_region(ctx: &ReducerContext, center: &Vec2) {
+    let x_min = center.x - SPAWN_SCAN_RADIUS;
+    let x_max = center.x + SPAWN_SCAN_RADIUS;
+    let y_min = center.y - SPAWN_SCAN_RADIUS;
+    let y_max = center.y + SPAWN_SCAN_RADIUS;
+
+    let block_x_min = x_min.div_euclid(SUN_GRID_SIZE);
+    let block_x_max = x_max.div_euclid(SUN_GRID_SIZE);
+    let block_y_min = y_min.div_euclid(SUN_GRID_SIZE);
+    let block_y_max = y_max.div_euclid(SUN_GRID_SIZE);
+
+    // Check which sun positions already exist in this area
+    let existing_suns: HashSet<(i32, i32)> = ctx.db.sun().position_x()
+        .filter(x_min..=x_max)
+        .filter(|s| s.position_y >= y_min && s.position_y <= y_max)
+        .map(|s| (s.position_x, s.position_y))
+        .collect();
+
+    for bx in block_x_min..=block_x_max {
+        for by in block_y_min..=block_y_max {
+            if let Some((sx, sy)) = sun_position_for_block(bx, by) {
+                if sx >= x_min && sx <= x_max && sy >= y_min && sy <= y_max {
+                    if !existing_suns.contains(&(sx, sy)) {
+                        ctx.db.sun().insert(Sun {
+                            sun_id: 0,
+                            position_x: sx,
+                            position_y: sy,
+                            owner_id: None,
+                            probe_count: 0,
+                            last_update_tick: ctx.timestamp,
+                        });
+                    }
+                }
+            }
+        }
+    }
 }
 
 const MIN_CLUSTER_PLANETS: u32 = 3;
@@ -807,6 +1196,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
             ..p
         });
         spawn_region(ctx, &home_pos, Some(sender));
+        spawn_suns_in_region(ctx, &home_pos);
         recount_planets(ctx, sender);
         return;
     }
@@ -829,6 +1219,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         premium: false,
         planet_count: 0,
         weighted_planet_count: 0,
+        sun_count: 0,
         last_active: ctx.timestamp,
         has_interacted: false,
         last_seen_log_id: 0,
@@ -837,6 +1228,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         email_unsubscribed: false,
     });
     spawn_region(ctx, &home_pos, Some(sender));
+    spawn_suns_in_region(ctx, &home_pos);
     recount_planets(ctx, sender);
 }
 
@@ -1109,6 +1501,8 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
             recount_planets(ctx, new_id);
             check_win_condition(ctx, new_id);
         }
+        // Check if any suns near this planet need ownership update
+        check_suns_near_planet(ctx, target.position_x, target.position_y);
     }
 
     // Probes arrived — re-evaluate automation for this planet.
@@ -1139,20 +1533,21 @@ fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
 fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
     let Some(player) = ctx.db.player().identity().find(player_id) else { return; };
     if player.planet_count < WIN_PLANET_THRESHOLD { return; }
+    if player.sun_count < WIN_SUN_THRESHOLD { return; }
 
     // Check if a winner already exists
     if let Some(state) = ctx.db.game_state().id().find(0) {
         if state.winner_identity.is_some() { return; }
     }
 
-    // Sum weighted_planet_count across all non-eliminated players
-    let total_owned: u32 = ctx.db.player().iter()
+    // Sun-based dominance: player's suns / total owned suns
+    let total_owned_suns: u32 = ctx.db.player().iter()
         .filter(|p| !p.eliminated)
-        .map(|p| p.weighted_planet_count)
+        .map(|p| p.sun_count)
         .sum();
 
-    if total_owned == 0 { return; }
-    if (player.weighted_planet_count as f64 / total_owned as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
+    if total_owned_suns == 0 { return; }
+    if (player.sun_count as f64 / total_owned_suns as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
 
     // Player wins!
     let winner_name = player.username.clone();
@@ -1221,6 +1616,27 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
         ctx.db.planet_automation_schedule().scheduled_id().delete(sid);
     }
 
+    // Delete all suns and sun swarms
+    let all_suns: Vec<u64> = ctx.db.sun().iter().map(|s| s.sun_id).collect();
+    for sid in all_suns {
+        ctx.db.sun().sun_id().delete(sid);
+    }
+
+    let all_sun_swarms: Vec<u64> = ctx.db.sun_swarm().iter().map(|s| s.swarm_id).collect();
+    for sid in all_sun_swarms {
+        ctx.db.sun_swarm().swarm_id().delete(sid);
+    }
+
+    let all_sun_swarm_schedules: Vec<u64> = ctx.db.sun_swarm_arrival_schedule().iter().map(|s| s.scheduled_id).collect();
+    for sid in all_sun_swarm_schedules {
+        ctx.db.sun_swarm_arrival_schedule().scheduled_id().delete(sid);
+    }
+
+    let all_sun_prod_schedules: Vec<u64> = ctx.db.sun_production_schedule().iter().map(|s| s.scheduled_id).collect();
+    for sid in all_sun_prod_schedules {
+        ctx.db.sun_production_schedule().scheduled_id().delete(sid);
+    }
+
     let all_alliances: Vec<u64> = ctx.db.alliance().iter().map(|a| a.alliance_id).collect();
     for aid in all_alliances {
         ctx.db.alliance().alliance_id().delete(aid);
@@ -1249,6 +1665,7 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
                 eliminated: true,
                 planet_count: 0,
                 weighted_planet_count: 0,
+                sun_count: 0,
                 has_interacted: false,
                 last_seen_log_id: 0,
                 last_seen_chat_id: 0,
@@ -1276,6 +1693,149 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
         ctx.db.guest_decay_schedule().scheduled_id().delete(sid);
     }
     schedule_guest_decay(ctx);
+}
+
+// ── Sun Reducers ──────────────────────────────────────────────────────────────
+
+#[reducer]
+pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) {
+    let Some(sun) = ctx.db.sun().sun_id().find(job.sun_id) else { return; };
+    if sun.owner_id.is_none() { return; }
+
+    let cap = sun_capacity(ctx, &sun);
+    if cap == 0 { return; }
+
+    let new_count = if sun.probe_count >= cap {
+        // Adaptive decay similar to planets
+        let rate = (sun.probe_count - 1) / cap.max(1);
+        sun.probe_count.saturating_sub(rate).max(cap)
+    } else {
+        (sun.probe_count + 1).min(cap)
+    };
+
+    ctx.db.sun().sun_id().update(Sun {
+        probe_count: new_count,
+        last_update_tick: ctx.timestamp,
+        ..sun
+    });
+
+    // Schedule next production tick
+    schedule_sun_production(ctx, job.sun_id);
+}
+
+#[reducer]
+pub fn launch_sun_swarm(
+    ctx: &ReducerContext,
+    source_sun_id: u64,
+    target_sun_id: u64,
+    probe_count: u32,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let _player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+
+    if source_sun_id == target_sun_id {
+        return Err("Cannot target the same sun".to_string());
+    }
+
+    let source = ctx.db.sun().sun_id().find(source_sun_id)
+        .ok_or("Source sun not found")?;
+    if source.owner_id != Some(sender) {
+        return Err("You don't own the source sun".to_string());
+    }
+
+    if probe_count == 0 || probe_count > source.probe_count {
+        return Err("Not enough super-probes".to_string());
+    }
+
+    let target = ctx.db.sun().sun_id().find(target_sun_id)
+        .ok_or("Target sun not found")?;
+
+    let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
+    if !can_swarm_survive(probe_count, dist_gu) {
+        return Err("Swarm would not survive the distance".to_string());
+    }
+
+    let remaining = source.probe_count - probe_count;
+    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu));
+
+    ctx.db.sun().sun_id().update(Sun {
+        probe_count: remaining,
+        last_update_tick: ctx.timestamp,
+        ..source
+    });
+
+    let swarm = ctx.db.sun_swarm().insert(SunSwarm {
+        swarm_id: 0,
+        owner_id: sender,
+        source_sun_id,
+        source_x: source.position_x,
+        source_y: source.position_y,
+        target_x: target.position_x,
+        target_y: target.position_y,
+        target_sun_id,
+        probe_count,
+        launch_time: ctx.timestamp,
+        arrival_time,
+    });
+
+    ctx.db.sun_swarm_arrival_schedule().insert(SunSwarmArrivalSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(arrival_time),
+        swarm_id: swarm.swarm_id,
+    });
+
+    // Reschedule production since probes left
+    schedule_sun_production(ctx, source_sun_id);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
+pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSchedule) {
+    let Some(swarm) = ctx.db.sun_swarm().swarm_id().find(job.swarm_id) else { return; };
+    let Some(target) = ctx.db.sun().sun_id().find(swarm.target_sun_id) else {
+        ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
+        return;
+    };
+
+    let dist_gu = distance_grid_units(
+        swarm.source_x, swarm.source_y,
+        target.position_x, target.position_y,
+    );
+    let arriving_probes = compute_arriving_probes(swarm.probe_count, dist_gu);
+    ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
+
+    if arriving_probes == 0 { return; }
+
+    // Combat: same logic as planet combat
+    let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
+    let (new_count, _new_owner) = resolve_combat(
+        target.probe_count, target.owner_id, arriving_probes, swarm.owner_id, allied,
+    );
+
+    // Sun ownership is NOT flipped by combat — only by planet majority.
+    // Combat only destroys/adds super-probes.
+    if allied || target.owner_id == Some(swarm.owner_id) {
+        // Friendly reinforcement
+        ctx.db.sun().sun_id().update(Sun {
+            probe_count: new_count,
+            last_update_tick: ctx.timestamp,
+            ..target
+        });
+    } else {
+        // Enemy attack — subtract probes but don't change owner
+        let defender_probes = target.probe_count;
+        let remaining = defender_probes.saturating_sub(arriving_probes);
+        ctx.db.sun().sun_id().update(Sun {
+            probe_count: remaining,
+            last_update_tick: ctx.timestamp,
+            ..target
+        });
+    }
+
+    // Reschedule production for the target sun
+    schedule_sun_production(ctx, swarm.target_sun_id);
 }
 
 // ── Game Logs ─────────────────────────────────────────────────────────────────
@@ -1718,6 +2278,7 @@ pub fn verify_email(
                 color: old_color,
                 planet_count: 0,
                 weighted_planet_count: 0,
+                sun_count: 0,
                 verified: true,
                 premium: old_premium,
                 eliminated: false,
@@ -1952,8 +2513,9 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let Some(owner_id) = planet.owner_id else { return };
     let Some(_player) = ctx.db.player().identity().find(owner_id) else { return };
 
-    // ── 3. Materialize probes ──
-    let (current_probes, new_tick) = apply_production(&planet, ctx.timestamp);
+    // ── 3. Materialize probes (using effective interval which may be boosted by sun) ──
+    let interval = effective_production_interval(ctx, &planet);
+    let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval);
     if new_tick != planet.last_update_tick || current_probes != planet.probe_count {
         ctx.db.planet().planet_id().update(Planet {
             probe_count: current_probes,
@@ -2053,7 +2615,8 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
     // If this time is in the past or very near (scheduler fired slightly early),
     // SpacetimeDB will fire it again immediately — correctly retrying.
     let probes_needed = threshold - planet.probe_count;
-    let delay_ms = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
+    let interval = effective_production_interval(ctx, &planet);
+    let delay_ms = probes_needed as u64 * interval;
     let fire_at = planet.last_update_tick + std::time::Duration::from_millis(delay_ms);
 
     ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
@@ -2204,6 +2767,8 @@ pub fn accept_alliance(ctx: &ReducerContext, request_id: u64) -> Result<(), Stri
         0, px, py,
         format!("{}|{}", acceptor_name, sender),
     );
+    // Check if alliance formation affects sun ownership
+    check_suns_for_alliance_change(ctx, request.from_player, sender);
     touch_active(ctx, sender);
     Ok(())
 }
@@ -2256,6 +2821,8 @@ pub fn cancel_alliance(ctx: &ReducerContext, target_hex: String) -> Result<(), S
             .find(|a| a.player_b == sender));
     let alliance = alliance.ok_or("No alliance with this player")?;
     ctx.db.alliance().alliance_id().delete(alliance.alliance_id);
+    // Check if alliance breakup affects sun ownership
+    check_suns_for_alliance_change(ctx, sender, target);
     touch_active(ctx, sender);
     Ok(())
 }

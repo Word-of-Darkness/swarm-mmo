@@ -12,6 +12,7 @@ import ClearAttackAutomationReducer from "../clear_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "../clear_upgrade_automation_reducer";
 import DeletePendingCodeReducer from "../delete_pending_code_reducer";
 import IncrementPendingAttemptsReducer from "../increment_pending_attempts_reducer";
+import LaunchSunSwarmReducer from "../launch_sun_swarm_reducer";
 import LaunchSwarmReducer from "../launch_swarm_reducer";
 import MarkChatSeenReducer from "../mark_chat_seen_reducer";
 import MarkLogsSeenReducer from "../mark_logs_seen_reducer";
@@ -42,6 +43,7 @@ export type ClearAttackAutomationParams = __Infer<typeof ClearAttackAutomationRe
 export type ClearUpgradeAutomationParams = __Infer<typeof ClearUpgradeAutomationReducer>;
 export type DeletePendingCodeParams = __Infer<typeof DeletePendingCodeReducer>;
 export type IncrementPendingAttemptsParams = __Infer<typeof IncrementPendingAttemptsReducer>;
+export type LaunchSunSwarmParams = __Infer<typeof LaunchSunSwarmReducer>;
 export type LaunchSwarmParams = __Infer<typeof LaunchSwarmReducer>;
 export type MarkChatSeenParams = __Infer<typeof MarkChatSeenReducer>;
 export type MarkLogsSeenParams = __Infer<typeof MarkLogsSeenReducer>;
