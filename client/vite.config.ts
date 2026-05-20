@@ -1,17 +1,22 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+const expressPort = process.env.VITE_TEST_EXPRESS_PORT || '8080';
+const spacetimePort = process.env.VITE_SPACETIMEDB_URL 
+  ? new URL(process.env.VITE_SPACETIMEDB_URL.replace('ws://', 'http://')).port || '3000'
+  : '3000';
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: `http://localhost:${expressPort}`,
         changeOrigin: true,
       },
       '/v1': {
-        target: 'http://localhost:3000',
+        target: `http://localhost:${spacetimePort}`,
         changeOrigin: true,
         ws: true,
       },

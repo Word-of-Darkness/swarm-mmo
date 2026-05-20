@@ -1,0 +1,142 @@
+import { execSync, spawn, type ChildProcess } from "child_process";
+import { resolve, dirname } from "path";
+import { fileURLToPath } from "url";
+import net from "net";
+import os from "os";
+import fs from "fs";
+import { config } from "dotenv";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+// Load .env from project root for RESEND_API_KEY etc.
+config({ path: resolve(__dirname, "../../.env") });
+
+const TEST_SPACETIMEDB_PORT = 3001;
+const TEST_EXPRESS_PORT = 8081;
+const TEST_VITE_PORT = 5174;
+const TEST_DB_NAME = "swarm-mmo-test";
+const ROOT = resolve(__dirname, "../..");
+const SERVER_DIR = resolve(ROOT, "server/spacetimedb");
+const SPACETIME_BIN = resolve(os.homedir(), ".local/bin/spacetime");
+const TEST_DATA_DIR = resolve(os.tmpdir(), "spacetimedb-e2e-test");
+
+let spacetimeProcess: ChildProcess | null = null;
+let viteProcess: ChildProcess | null = null;
+let expressProcess: ChildProcess | null = null;
+
+function waitForPort(port: number, timeout = 30000): Promise<void> {
+  const start = Date.now();
+  return new Promise((resolve, reject) => {
+    const tryConnect = () => {
+      if (Date.now() - start > timeout) {
+        reject(new Error(`Timeout waiting for port ${port}`));
+        return;
+      }
+      const socket = net.createConnection({ port, host: "localhost" });
+      socket.on("connect", () => {
+        socket.destroy();
+        resolve();
+      });
+      socket.on("error", () => {
+        socket.destroy();
+        setTimeout(tryConnect, 200);
+      });
+    };
+    tryConnect();
+  });
+}
+
+async function globalSetup() {
+  // Clean up any leftover test data dir
+  if (fs.existsSync(TEST_DATA_DIR)) {
+    fs.rmSync(TEST_DATA_DIR, { recursive: true });
+  }
+  fs.mkdirSync(TEST_DATA_DIR, { recursive: true });
+
+  // Kill anything on test ports from previous runs
+  try { execSync(`lsof -ti :${TEST_SPACETIMEDB_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch {}
+  try { execSync(`lsof -ti :${TEST_VITE_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch {}
+  try { execSync(`lsof -ti :${TEST_EXPRESS_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch {}
+
+  console.log("[e2e] Building SpacetimeDB module...");
+  execSync(`${SPACETIME_BIN} build`, { cwd: SERVER_DIR, stdio: "pipe" });
+
+  console.log("[e2e] Starting SpacetimeDB standalone on port", TEST_SPACETIMEDB_PORT);
+  spacetimeProcess = spawn(
+    SPACETIME_BIN,
+    ["start", "--listen-addr", `127.0.0.1:${TEST_SPACETIMEDB_PORT}`, "--in-memory", "--data-dir", TEST_DATA_DIR],
+    { stdio: "pipe", detached: false }
+  );
+
+  // Store PID for teardown
+  process.env.TEST_SPACETIMEDB_PID = String(spacetimeProcess.pid);
+
+  await waitForPort(TEST_SPACETIMEDB_PORT);
+  console.log("[e2e] SpacetimeDB is up");
+
+  console.log("[e2e] Publishing module...");
+  execSync(
+    `${SPACETIME_BIN} publish ${TEST_DB_NAME} --server http://127.0.0.1:${TEST_SPACETIMEDB_PORT} --module-path "${SERVER_DIR}"`,
+    { stdio: "pipe" }
+  );
+  console.log("[e2e] Module published");
+
+  console.log("[e2e] Starting Express API server on port", TEST_EXPRESS_PORT);
+  const tsxBin = resolve(ROOT, "client/node_modules/.bin/tsx");
+  expressProcess = spawn(tsxBin, ["server.ts"], {
+    cwd: resolve(ROOT, "client"),
+    stdio: ["pipe", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      PORT: String(TEST_EXPRESS_PORT),
+      VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
+      VITE_MODULE_NAME: TEST_DB_NAME,
+      SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
+      // Use a dummy token — in-memory SpacetimeDB accepts any token
+      SPACETIMEDB_TOKEN: process.env.SPACETIMEDB_TOKEN || "test-service-token",
+      UNSUBSCRIBE_SECRET: process.env.UNSUBSCRIBE_SECRET || "test-unsubscribe-secret",
+      RESEND_API_KEY: process.env.RESEND_API_KEY || "",
+      RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL || "noreply@test.swarm.game",
+    },
+  });
+  expressProcess.stdout?.on("data", (d) => process.stdout.write(`[express] ${d}`));
+  expressProcess.stderr?.on("data", (d) => process.stderr.write(`[express:err] ${d}`));
+
+  await waitForPort(TEST_EXPRESS_PORT);
+  console.log("[e2e] Express API server is up");
+
+  console.log("[e2e] Starting Vite dev server on port", TEST_VITE_PORT);
+  const viteBin = resolve(ROOT, "client/node_modules/.bin/vite");
+  viteProcess = spawn(viteBin, ["--port", String(TEST_VITE_PORT), "--strictPort"], {
+    cwd: resolve(ROOT, "client"),
+    stdio: ["pipe", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
+      VITE_MODULE_NAME: TEST_DB_NAME,
+      VITE_TEST_EXPRESS_PORT: String(TEST_EXPRESS_PORT),
+    },
+  });
+
+  // Log vite output for debugging
+  viteProcess.stdout?.on("data", (d) => process.stdout.write(`[vite] ${d}`));
+  viteProcess.stderr?.on("data", (d) => process.stderr.write(`[vite:err] ${d}`));
+
+  process.env.TEST_VITE_PID = String(viteProcess.pid);
+
+  await waitForPort(TEST_VITE_PORT);
+  console.log("[e2e] Vite dev server is up");
+
+  // Write PIDs to a temp file for teardown (globalTeardown runs in a separate process)
+  fs.writeFileSync(
+    resolve(__dirname, ".e2e-pids.json"),
+    JSON.stringify({
+      spacetimedb: spacetimeProcess.pid,
+      vite: viteProcess.pid,
+      express: expressProcess.pid,
+    })
+  );
+}
+
+export default globalSetup;
