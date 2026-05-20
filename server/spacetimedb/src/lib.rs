@@ -19,7 +19,7 @@ const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest clus
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
-const WIN_PLANET_THRESHOLD: u32 = 100;
+const WIN_PLANET_THRESHOLD: u32 = 1000;
 const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
 
 // Log type constants (must match client-side LOG_TYPE_* values)

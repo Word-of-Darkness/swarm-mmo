@@ -53,7 +53,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Conquer planets by sending probe swarms. Own <b>100+ planets</b> and more than <b>50%</b> of total dominance to win the round. Dominance is weighted by planet level (a level 1 planet counts as 1, level 2 as 2, etc.). The world then resets and a new round begins.
+        Conquer planets by sending probe swarms. Own <b>1000+ planets</b> and more than <b>50%</b> of total dominance to win the round. Dominance is weighted by planet level (a level 1 planet counts as 1, level 2 as 2, etc.). The world then resets and a new round begins.
       </Section>
 
       <Section title="Planets">

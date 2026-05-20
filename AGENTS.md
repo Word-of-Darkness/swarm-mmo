@@ -6,3 +6,4 @@
 - Always ensure that `npm run build` actually works and throws no errors
 - Also follow ./server/AGENTS.md
 - After changing the tables/reducers, regenerate the bindings with `spacetime generate --lang typescript --out-dir client/src/generated --module-path server/spacetimedb`
+- Each feature should be covered by playwright tests
