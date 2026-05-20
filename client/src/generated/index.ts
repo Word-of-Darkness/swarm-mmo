@@ -51,6 +51,7 @@ import RejectAllianceReducer from "./reject_alliance_reducer";
 import RequestAllianceReducer from "./request_alliance_reducer";
 import SendChatMessageReducer from "./send_chat_message_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
+import SetColorReducer from "./set_color_reducer";
 import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
 import SetMyEmailTokenReducer from "./set_my_email_token_reducer";
 import SetPlayerEmailTokenReducer from "./set_player_email_token_reducer";
@@ -258,6 +259,7 @@ const reducersSchema = __reducers(
   __reducerSchema("request_alliance", RequestAllianceReducer),
   __reducerSchema("send_chat_message", SendChatMessageReducer),
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
+  __reducerSchema("set_color", SetColorReducer),
   __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),
   __reducerSchema("set_my_email_token", SetMyEmailTokenReducer),
   __reducerSchema("set_player_email_token", SetPlayerEmailTokenReducer),

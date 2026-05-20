@@ -41,7 +41,7 @@ pub struct Player {
     pub username: String,
     #[index(btree)]
     pub username_lower: String,
-    pub color: String,
+    pub color: u16,
     #[index(btree)]
     pub home_x: i32,
     pub home_y: i32,
@@ -723,9 +723,8 @@ fn random_u32(ctx: &ReducerContext, min: u32, max: u32) -> u32 {
     ctx.rng().gen_range(min..=max)
 }
 
-fn generate_color(ctx: &ReducerContext) -> String {
-    let hue = ctx.rng().gen_range(0u32..360);
-    format!("hsl({}, 80%, 60%)", hue)
+fn generate_color(ctx: &ReducerContext) -> u16 {
+    ctx.rng().gen_range(0u16..360)
 }
 
 /// Spawn planets in a region using Perlin noise for density.
@@ -1852,7 +1851,7 @@ pub fn verify_email(
         let old_username = old_player.username.clone();
         let old_home_x = old_player.home_x;
         let old_home_y = old_player.home_y;
-        let old_color = old_player.color.clone();
+        let old_color = old_player.color;
         let old_premium = old_player.premium;
         ctx.db.player_email().identity().delete(old_id);
         ctx.db.player().identity().delete(old_id);
@@ -2292,6 +2291,21 @@ pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String
     ctx.db.player().identity().update(Player {
         username: trimmed,
         username_lower: lower,
+        ..player
+    });
+    Ok(())
+}
+
+#[reducer]
+pub fn set_color(ctx: &ReducerContext, hue: u16) -> Result<(), String> {
+    let sender = ctx.sender();
+    if hue >= 360 {
+        return Err("Hue must be 0–359".to_string());
+    }
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    ctx.db.player().identity().update(Player {
+        color: hue,
         ..player
     });
     Ok(())

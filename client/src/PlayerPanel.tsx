@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { FONT_FAMILY, CYAN } from "./constants";
+import { FONT_FAMILY, CYAN, hueToColor } from "./constants";
 
 interface Props {
   conn: DbConnection;
@@ -109,7 +109,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
             width: 12,
             height: 12,
             borderRadius: "50%",
-            background: player.color,
+            background: hueToColor(player.color),
             flexShrink: 0,
           }}
         />

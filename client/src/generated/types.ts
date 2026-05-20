@@ -106,7 +106,7 @@ export const Player = __t.object("Player", {
   identity: __t.identity(),
   username: __t.string(),
   usernameLower: __t.string(),
-  color: __t.string(),
+  color: __t.u16(),
   homeX: __t.i32(),
   homeY: __t.i32(),
   eliminated: __t.bool(),

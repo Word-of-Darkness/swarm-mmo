@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
-import { FONT_FAMILY, CYAN } from "./constants";
+import { FONT_FAMILY, CYAN, hueToColor } from "./constants";
 import { useDbChange } from "./useDbChange";
 
 const HIBERNATION_MAX_MS = 43_200_000; // 12 hours
@@ -157,6 +157,36 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
               </svg>
             </button>
           )}
+        </div>
+      )}
+
+      {/* Color picker */}
+      {player && step === "idle" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{ color: "#99a", fontSize: "0.75rem" }}>Color</div>
+            <div style={{
+              width: 14,
+              height: 14,
+              borderRadius: "50%",
+              background: hueToColor(player.color),
+              flexShrink: 0,
+            }} />
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={359}
+            value={player.color}
+            onChange={(e) => {
+              conn.reducers.setColor({ hue: parseInt(e.target.value) });
+            }}
+            style={{
+              width: "100%",
+              accentColor: hueToColor(player.color),
+              cursor: "pointer",
+            }}
+          />
         </div>
       )}
 

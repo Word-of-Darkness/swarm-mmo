@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, FONT_FAMILY } from "./constants";
+import { CYAN, FONT_FAMILY, hueToColor } from "./constants";
 import { useDbChange } from "./useDbChange";
 
 const MAX_MESSAGE_LENGTH = 200;
@@ -69,7 +69,7 @@ export default function ChatPanel({
   // Build a color map from players
   const playerColors = new Map<string, string>();
   for (const p of conn.db.player.iter()) {
-    playerColors.set(p.identity.toHexString(), p.color);
+    playerColors.set(p.identity.toHexString(), hueToColor(p.color));
   }
 
   return (

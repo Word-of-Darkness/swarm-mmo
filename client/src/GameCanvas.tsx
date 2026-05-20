@@ -16,6 +16,7 @@ import {
   radiusForLevel,
   capacityForLevel,
   upgradeCost,
+  hueToColor,
 } from "./constants";
 const PRODUCTION_INTERVAL_MS = 60000;
 const MIN_ZOOM = 0.05;
@@ -178,7 +179,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       let foundMyPlayer: { premium: boolean; hibernating: boolean } | null = null;
       for (const p of conn.db.player.iter()) {
         const hex = p.identity.toHexString();
-        map.set(hex, { color: p.color, username: p.username, hibernating: p.hibernating });
+        map.set(hex, { color: hueToColor(p.color), username: p.username, hibernating: p.hibernating });
         if (hex === myIdentity) {
           foundMyPlayer = { premium: p.premium, hibernating: p.hibernating };
         }

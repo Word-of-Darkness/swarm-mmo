@@ -9,6 +9,10 @@ export const NEUTRAL_TEXT = "#6060a0";
 export const TEXT_COLOR = "#c0c0d0";
 export const FONT_FAMILY = "'Helvetica Neue', sans-serif";
 
+export function hueToColor(hue: number): string {
+  return `hsl(${hue}, 80%, 60%)`;
+}
+
 // Log type constants (must match server-side LOG_TYPE_* values)
 export const LOG_TYPE_ATTACKED = "attacked";
 export const LOG_TYPE_CONQUERED = "conquered";

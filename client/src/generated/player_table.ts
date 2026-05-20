@@ -14,7 +14,7 @@ export default __t.row({
   identity: __t.identity().primaryKey(),
   username: __t.string(),
   usernameLower: __t.string().name("username_lower"),
-  color: __t.string(),
+  color: __t.u16(),
   homeX: __t.i32().name("home_x"),
   homeY: __t.i32().name("home_y"),
   eliminated: __t.bool(),
