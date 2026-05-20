@@ -93,17 +93,6 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <b>Attack Automation</b> — Automatically send probes from one of your planets to a target whenever the source planet reaches capacity. Set it up by holding A while dragging, or via the radial menu.<br /><br />
         <b>Upgrade Automation</b> — Automatically upgrade a planet whenever it has enough probes. Your empire grows while you're away.<br /><br />
       </Section>
-
-      <Section title="Hibernation">
-        Send your swarm into hibernation from the account panel. While hibernating:
-        <ul style={{ margin: "8px 0", paddingLeft: 20 }}>
-          <li>You cannot attack or upgrade</li>
-          <li>All automations are paused</li>
-          <li>Planets stop producing probes</li>
-          <li>Your planets are shielded from incoming attacks</li>
-        </ul>
-        Hibernation drains from a 12-hour energy pool. Energy recharges 1:1 while you are active. You need at least 6 hours of energy to enter, and must wait 6 hours between toggles. Hibernation ends automatically when energy runs out.
-      </Section>
     </SidePanel>
   );
 }

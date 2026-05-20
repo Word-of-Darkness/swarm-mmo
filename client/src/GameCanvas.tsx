@@ -58,8 +58,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const dragRef = useRef<DragState | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number>(0);
-  const playerColorsRef = useRef<Map<string, { color: string; username: string; hibernating: boolean }>>(new Map());
-  const myPlayerRef = useRef<{ hibernating: boolean } | null>(null);
+  const playerColorsRef = useRef<Map<string, { color: string; username: string }>>(new Map());
+  const myPlayerRef = useRef<object | null>(null);
   // Spatial grid index for fast planet lookup by world position
   const planetGridRef = useRef<Map<string, { id: bigint; x: number; y: number; level: number }>>(new Map());
   // Cached set of active swarm paths (source→target) for render loop
@@ -175,13 +175,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Keep player info map and myPlayer ref in sync with DB
   useEffect(() => {
     const rebuild = () => {
-      const map = new Map<string, { color: string; username: string; hibernating: boolean }>();
-      let foundMyPlayer: { hibernating: boolean } | null = null;
+      const map = new Map<string, { color: string; username: string }>();
+      let foundMyPlayer: object | null = null;
       for (const p of conn.db.player.iter()) {
         const hex = p.identity.toHexString();
-        map.set(hex, { color: hueToColor(p.color), username: p.username, hibernating: p.hibernating });
+        map.set(hex, { color: hueToColor(p.color), username: p.username });
         if (hex === myIdentity) {
-          foundMyPlayer = { hibernating: p.hibernating };
+          foundMyPlayer = {};
         }
       }
       playerColorsRef.current = map;
@@ -495,39 +495,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Shield glow for hibernating players' planets
-        const ownerHex = isOwned ? planet.ownerId!.toHexString() : null;
-        const isOwnerHibernating = ownerHex ? (playerColors.get(ownerHex)?.hibernating ?? false) : false;
-        if (isOwnerHibernating) {
-          const shieldPulse = 0.15 + 0.1 * Math.sin(now * 0.002);
-          const shieldRadius = r + 3 + 1.5 * Math.sin(now * 0.003);
-          const shieldColor = ringColor;
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(px, py, shieldRadius, 0, Math.PI * 2);
-          ctx.strokeStyle = shieldColor;
-          ctx.lineWidth = 2;
-          ctx.globalAlpha = shieldPulse + 0.15;
-          ctx.stroke();
-          // Inner inverted shadow (bright center glow)
-          ctx.globalAlpha = 0.12;
-          ctx.fillStyle = shieldColor;
-          ctx.beginPath();
-          ctx.arc(px, py, r * 0.7, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = 0.06;
-          ctx.beginPath();
-          ctx.arc(px, py, shieldRadius, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-
         // Compute client-side lazy production
         const cap = capacityForLevel(planet.level);
-        const ownerHibernating = isOwnerHibernating;
-        let displayProbes = computeProbes(planet, now, ownerHibernating);
+        let displayProbes = computeProbes(planet, now);
         let fraction = 0;
-        if (isOwned && !ownerHibernating) {
+        if (isOwned) {
           const lastTickMs = Number(planet.lastUpdateTick.toMillis());
           const elapsedMs = now - lastTickMs;
           // Fractional progress toward next tick (for arc animation)
@@ -758,7 +730,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const sourcePlanet = activeDrag.sourcePlanetId != null
           ? conn.db.planet.planetId.find(activeDrag.sourcePlanetId)
           : null;
-        const sourceProbes = sourcePlanet ? computeProbes(sourcePlanet, now, myPlayerRef.current?.hibernating) : 0;
+        const sourceProbes = sourcePlanet ? computeProbes(sourcePlanet, now) : 0;
         const wouldFail = sourceProbes <= attrition;
 
         ctx.strokeStyle = wouldFail ? "#ff6666" : myColor;
@@ -925,7 +897,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (!source) return;
         const target = conn.db.planet.planetId.find(targetId);
         if (!target) return;
-        const maxProbes = computeProbes(source, Date.now(), myPlayerRef.current?.hibernating);
+        const maxProbes = computeProbes(source, Date.now());
         const dx = target.positionX - source.positionX;
         const dy = target.positionY - source.positionY;
         const distGU = Math.sqrt(dx * dx + dy * dy);

@@ -68,13 +68,6 @@ export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
 });
 export type GuestDecaySchedule = __Infer<typeof GuestDecaySchedule>;
 
-export const HibernationExpirySchedule = __t.object("HibernationExpirySchedule", {
-  scheduledId: __t.u64(),
-  scheduledAt: __t.scheduleAt(),
-  identity: __t.identity(),
-});
-export type HibernationExpirySchedule = __Infer<typeof HibernationExpirySchedule>;
-
 export const PendingVerification = __t.object("PendingVerification", {
   identity: __t.identity(),
   email: __t.string(),
@@ -119,10 +112,6 @@ export const Player = __t.object("Player", {
   winCount: __t.u32(),
   emailUnsubscribed: __t.bool(),
   lastSeenChatId: __t.u64(),
-  hibernating: __t.bool(),
-  hibernationEnergyMs: __t.u64(),
-  hibernationEnergyUpdatedAt: __t.timestamp(),
-  lastHibernationToggle: __t.timestamp(),
   weightedPlanetCount: __t.u32(),
 });
 export type Player = __Infer<typeof Player>;

@@ -27,9 +27,5 @@ export default __t.row({
   winCount: __t.u32().name("win_count"),
   emailUnsubscribed: __t.bool().name("email_unsubscribed"),
   lastSeenChatId: __t.u64().name("last_seen_chat_id"),
-  hibernating: __t.bool(),
-  hibernationEnergyMs: __t.u64().name("hibernation_energy_ms"),
-  hibernationEnergyUpdatedAt: __t.timestamp().name("hibernation_energy_updated_at"),
-  lastHibernationToggle: __t.timestamp().name("last_hibernation_toggle"),
   weightedPlanetCount: __t.u32().name("weighted_planet_count"),
 });

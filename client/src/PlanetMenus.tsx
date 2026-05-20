@@ -6,8 +6,7 @@ import { upgradeCost, capacityForLevel, MAX_LEVEL } from "./constants";
 const PRODUCTION_INTERVAL_MS = 60000;
 
 /** Client-side mirror of server apply_production logic */
-export function computeProbes(planet: { probeCount: number; level: number; ownerId: unknown; lastUpdateTick: { toMillis(): bigint } }, now: number, hibernating?: boolean): number {
-  if (hibernating) return planet.probeCount;
+export function computeProbes(planet: { probeCount: number; level: number; ownerId: unknown; lastUpdateTick: { toMillis(): bigint } }, now: number): number {
   const cap = capacityForLevel(planet.level);
   let count = planet.probeCount;
   const lastTickMs = Number(planet.lastUpdateTick.toMillis());

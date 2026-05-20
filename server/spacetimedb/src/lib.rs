@@ -21,9 +21,6 @@ const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
 const WIN_PLANET_THRESHOLD: u32 = 100;
 const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
-const HIBERNATION_MAX_MS: u64 = 43_200_000; // 12 hours
-const HIBERNATION_MIN_ENTER_MS: u64 = 21_600_000; // 6 hours
-const HIBERNATION_TOGGLE_COOLDOWN_MS: u64 = 21_600_000; // 6 hours
 
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = "attacked";
@@ -61,14 +58,7 @@ pub struct Player {
     pub email_unsubscribed: bool,
     #[default(0u64)]
     pub last_seen_chat_id: u64,
-    #[default(false)]
-    pub hibernating: bool,
-    #[default(43_200_000u64)]
-    pub hibernation_energy_ms: u64,
-    #[default(Timestamp::UNIX_EPOCH)]
-    pub hibernation_energy_updated_at: Timestamp,
-    #[default(Timestamp::UNIX_EPOCH)]
-    pub last_hibernation_toggle: Timestamp,
+
     #[default(0u32)]
     pub weighted_planet_count: u32,
 }
@@ -191,15 +181,7 @@ pub struct GuestDecaySchedule {
     pub scheduled_at: ScheduleAt,
 }
 
-#[table(accessor = hibernation_expiry_schedule, scheduled(process_hibernation_expiry))]
-pub struct HibernationExpirySchedule {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-    #[index(btree)]
-    pub identity: Identity,
-}
+
 
 #[table(accessor = game_state, public)]
 pub struct GameState {
@@ -543,178 +525,6 @@ fn touch_active(ctx: &ReducerContext, player_id: Identity) {
     }
 }
 
-/// Compute current hibernation energy for a player given the current timestamp.
-/// Returns the energy in milliseconds, clamped to [0, HIBERNATION_MAX_MS].
-fn compute_hibernation_energy(player: &Player, now: Timestamp) -> u64 {
-    let elapsed_ms = now.to_duration_since_unix_epoch().unwrap_or_default().as_millis() as u64
-        - player.hibernation_energy_updated_at.to_duration_since_unix_epoch().unwrap_or_default().as_millis() as u64;
-    if player.hibernating {
-        // Draining
-        player.hibernation_energy_ms.saturating_sub(elapsed_ms)
-    } else {
-        // Recharging
-        (player.hibernation_energy_ms + elapsed_ms).min(HIBERNATION_MAX_MS)
-    }
-}
-
-#[reducer]
-pub fn toggle_hibernation(ctx: &ReducerContext) -> Result<(), String> {
-    let sender = ctx.sender();
-    let player = ctx.db.player().identity().find(sender)
-        .ok_or("Player not found")?;
-
-    // Check cooldown
-    let since_toggle_ms = ctx.timestamp.to_duration_since_unix_epoch().unwrap_or_default().as_millis() as u64
-        - player.last_hibernation_toggle.to_duration_since_unix_epoch().unwrap_or_default().as_millis() as u64;
-    if since_toggle_ms < HIBERNATION_TOGGLE_COOLDOWN_MS {
-        return Err("Must wait 6 hours between hibernation toggles".to_string());
-    }
-
-    let current_energy = compute_hibernation_energy(&player, ctx.timestamp);
-
-    if !player.hibernating {
-        // Entering hibernation
-        if current_energy < HIBERNATION_MIN_ENTER_MS {
-            return Err("Need at least 6 hours of hibernation energy to enter".to_string());
-        }
-
-        // Materialize all owned planets (freeze production)
-        let owned_planets: Vec<u64> = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(sender))
-            .map(|p| p.planet_id)
-            .collect();
-        for pid in &owned_planets {
-            if let Some(planet) = ctx.db.planet().planet_id().find(*pid) {
-                let (current_probes, _) = apply_production(&planet, ctx.timestamp);
-                ctx.db.planet().planet_id().update(Planet {
-                    probe_count: current_probes,
-                    last_update_tick: ctx.timestamp,
-                    ..planet
-                });
-            }
-        }
-
-        // Cancel automation schedules
-        let sched_ids: Vec<u64> = ctx.db.planet_automation_schedule().iter()
-            .filter(|s| owned_planets.contains(&s.planet_id))
-            .map(|s| s.scheduled_id)
-            .collect();
-        for id in sched_ids {
-            ctx.db.planet_automation_schedule().scheduled_id().delete(id);
-        }
-
-        ctx.db.player().identity().update(Player {
-            hibernating: true,
-            hibernation_energy_ms: current_energy,
-            hibernation_energy_updated_at: ctx.timestamp,
-            last_hibernation_toggle: ctx.timestamp,
-            ..player
-        });
-
-        // Schedule auto-exit when energy depletes
-        let expiry_at = ctx.timestamp + std::time::Duration::from_millis(current_energy);
-        ctx.db.hibernation_expiry_schedule().insert(HibernationExpirySchedule {
-            scheduled_id: 0,
-            scheduled_at: ScheduleAt::Time(expiry_at),
-            identity: sender,
-        });
-    } else {
-        // Exiting hibernation
-        // Reset planet production clocks so no burst of probes
-        let owned_planets: Vec<u64> = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(sender))
-            .map(|p| p.planet_id)
-            .collect();
-        for pid in &owned_planets {
-            if let Some(planet) = ctx.db.planet().planet_id().find(*pid) {
-                ctx.db.planet().planet_id().update(Planet {
-                    last_update_tick: ctx.timestamp,
-                    ..planet
-                });
-            }
-        }
-
-        ctx.db.player().identity().update(Player {
-            hibernating: false,
-            hibernation_energy_ms: current_energy,
-            hibernation_energy_updated_at: ctx.timestamp,
-            last_hibernation_toggle: ctx.timestamp,
-            ..player
-        });
-
-        // Cancel any pending expiry schedule
-        let expiry_ids: Vec<u64> = ctx.db.hibernation_expiry_schedule().identity()
-            .filter(sender)
-            .map(|s| s.scheduled_id)
-            .collect();
-        for id in expiry_ids {
-            ctx.db.hibernation_expiry_schedule().scheduled_id().delete(id);
-        }
-
-        // Reschedule automations for own planets
-        for pid in owned_planets {
-            reschedule_planet_automation(ctx, pid);
-        }
-
-        // Reschedule attack automations that target this player's planets
-        reschedule_attackers_targeting(ctx, sender);
-    }
-    Ok(())
-}
-
-/// Auto-exit hibernation when energy is fully depleted.
-#[reducer]
-pub fn process_hibernation_expiry(ctx: &ReducerContext, job: HibernationExpirySchedule) {
-    let Some(player) = ctx.db.player().identity().find(job.identity) else { return };
-    if !player.hibernating { return }
-
-    // Reset planet production clocks
-    let owned_planets: Vec<u64> = ctx.db.planet().iter()
-        .filter(|p| p.owner_id == Some(job.identity))
-        .map(|p| p.planet_id)
-        .collect();
-    for pid in &owned_planets {
-        if let Some(planet) = ctx.db.planet().planet_id().find(*pid) {
-            ctx.db.planet().planet_id().update(Planet {
-                last_update_tick: ctx.timestamp,
-                ..planet
-            });
-        }
-    }
-
-    ctx.db.player().identity().update(Player {
-        hibernating: false,
-        hibernation_energy_ms: 0,
-        hibernation_energy_updated_at: ctx.timestamp,
-        last_hibernation_toggle: ctx.timestamp,
-        ..player
-    });
-
-    // Reschedule automations for own planets
-    for pid in owned_planets {
-        reschedule_planet_automation(ctx, pid);
-    }
-
-    // Reschedule attack automations that target this player's planets
-    reschedule_attackers_targeting(ctx, job.identity);
-}
-
-/// Reschedule attack automations whose target planets are owned by `player_id`.
-/// Called when a player exits hibernation so pending attackers can resume.
-fn reschedule_attackers_targeting(ctx: &ReducerContext, player_id: Identity) {
-    let target_planet_ids: Vec<u64> = ctx.db.planet().iter()
-        .filter(|p| p.owner_id == Some(player_id))
-        .map(|p| p.planet_id)
-        .collect();
-    let source_ids: Vec<u64> = ctx.db.attack_automation().iter()
-        .filter(|a| target_planet_ids.contains(&a.target_planet_id))
-        .map(|a| a.source_planet_id)
-        .collect();
-    for sid in source_ids {
-        reschedule_planet_automation(ctx, sid);
-    }
-}
-
 fn random_f64(ctx: &ReducerContext, min: f64, max: f64) -> f64 {
     ctx.rng().gen_range(min..max)
 }
@@ -947,10 +757,6 @@ pub fn play_as_guest(ctx: &ReducerContext) {
             has_interacted: false,
             last_seen_log_id: 0,
             last_seen_chat_id: 0,
-            hibernating: false,
-            hibernation_energy_ms: HIBERNATION_MAX_MS,
-            hibernation_energy_updated_at: ctx.timestamp,
-            last_hibernation_toggle: Timestamp::UNIX_EPOCH,
             ..p
         });
         spawn_region(ctx, &home_pos, Some(sender));
@@ -982,10 +788,6 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         last_seen_chat_id: 0,
         win_count: 0,
         email_unsubscribed: false,
-        hibernating: false,
-        hibernation_energy_ms: HIBERNATION_MAX_MS,
-        hibernation_energy_updated_at: ctx.timestamp,
-        last_hibernation_toggle: Timestamp::UNIX_EPOCH,
     });
     spawn_region(ctx, &home_pos, Some(sender));
     recount_planets(ctx, sender);
@@ -1134,11 +936,8 @@ pub fn launch_swarm(
     probe_count: u32,
 ) -> Result<(), String> {
     let sender = ctx.sender();
-    let launcher = ctx.db.player().identity().find(sender)
+    let _launcher = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    if launcher.hibernating {
-        return Err("Cannot attack while hibernating".to_string());
-    }
     if source_planet_id == target_planet_id {
         return Err("Cannot target the same planet".to_string());
     }
@@ -1153,14 +952,6 @@ pub fn launch_swarm(
     }
     let target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
-    // Block attacks on hibernating targets
-    if let Some(def_id) = target.owner_id {
-        if let Some(defender) = ctx.db.player().identity().find(def_id) {
-            if defender.hibernating {
-                return Err("Cannot attack a hibernating player".to_string());
-            }
-        }
-    }
     do_launch_swarm(ctx, sender, source, target_planet_id, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     // Probes left this planet — reschedule automation to the correct later time
     reschedule_planet_automation(ctx, source_planet_id);
@@ -1189,17 +980,6 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
         check_elimination(ctx, owner_id);
         return;
-    }
-    // Hibernating targets are protected — destroy the swarm
-    if let Some(def_id) = target.owner_id {
-        if let Some(defender) = ctx.db.player().identity().find(def_id) {
-            if defender.hibernating {
-                let owner_id = swarm.owner_id;
-                ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
-                check_elimination(ctx, owner_id);
-                return;
-            }
-        }
     }
     let (current_probes, new_tick) = apply_production(&target, ctx.timestamp);
     let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
@@ -1574,11 +1354,8 @@ pub fn mark_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String> {
     let sender = ctx.sender();
-    let upgrader = ctx.db.player().identity().find(sender)
+    let _upgrader = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    if upgrader.hibernating {
-        return Err("Cannot upgrade while hibernating".to_string());
-    }
     let planet = ctx.db.planet().planet_id().find(planet_id)
         .ok_or("Planet not found")?;
     if planet.owner_id != Some(sender) {
@@ -1903,10 +1680,6 @@ pub fn verify_email(
                 last_seen_chat_id: 0,
                 win_count: old_player.win_count,
                 email_unsubscribed: false,
-                hibernating: false,
-                hibernation_energy_ms: HIBERNATION_MAX_MS,
-                hibernation_energy_updated_at: ctx.timestamp,
-                last_hibernation_toggle: Timestamp::UNIX_EPOCH,
             });
         }
 
@@ -2013,11 +1786,8 @@ pub fn set_attack_automation(
     target_planet_id: u64,
 ) -> Result<(), String> {
     let sender = ctx.sender();
-    let player = ctx.db.player().identity().find(sender)
+    let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    if player.hibernating {
-        return Err("Cannot set automation while hibernating".to_string());
-    }
     let source = ctx.db.planet().planet_id().find(source_planet_id)
         .ok_or("Source planet not found")?;
     if source.owner_id != Some(sender) {
@@ -2070,11 +1840,8 @@ pub fn set_upgrade_automation(
     planet_id: u64,
 ) -> Result<(), String> {
     let sender = ctx.sender();
-    let player = ctx.db.player().identity().find(sender)
+    let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    if player.hibernating {
-        return Err("Cannot set automation while hibernating".to_string());
-    }
     let planet = ctx.db.planet().planet_id().find(planet_id)
         .ok_or("Planet not found")?;
     if planet.owner_id != Some(sender) {
@@ -2136,8 +1903,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     // ── 2. Validate: planet, owner ──
     let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else { return };
     let Some(owner_id) = planet.owner_id else { return };
-    let Some(player) = ctx.db.player().identity().find(owner_id) else { return };
-    if player.hibernating { return }
+    let Some(_player) = ctx.db.player().identity().find(owner_id) else { return };
 
     // ── 3. Materialize probes ──
     let (current_probes, new_tick) = apply_production(&planet, ctx.timestamp);
@@ -2196,22 +1962,14 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         let cap = capacity_for_level(planet.level);
         if current_probes >= cap {
             if let Some(target) = ctx.db.planet().planet_id().find(attack_auto.target_planet_id) {
-                // Skip if target owner is hibernating
-                let target_hibernating = target.owner_id
-                    .and_then(|def_id| ctx.db.player().identity().find(def_id))
-                    .map_or(false, |def| def.hibernating);
-                if target_hibernating {
-                    // Don't launch, but keep the automation — target may wake up later
-                } else {
-                    let result = do_launch_swarm(
-                        ctx, owner_id, planet,
-                        attack_auto.target_planet_id, target.position_x, target.position_y,
-                        current_probes, current_probes, last_tick,
-                    );
-                    if result.is_err() {
-                        // Launch impossible (attrition) — remove automation, target unreachable
-                        ctx.db.attack_automation().source_planet_id().delete(planet_id);
-                    }
+                let result = do_launch_swarm(
+                    ctx, owner_id, planet,
+                    attack_auto.target_planet_id, target.position_x, target.position_y,
+                    current_probes, current_probes, last_tick,
+                );
+                if result.is_err() {
+                    // Launch impossible (attrition) — remove automation, target unreachable
+                    ctx.db.attack_automation().source_planet_id().delete(planet_id);
                 }
             } else {
                 // Target planet gone — remove stale automation
