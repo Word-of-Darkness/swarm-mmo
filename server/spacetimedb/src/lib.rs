@@ -2015,9 +2015,6 @@ pub fn set_attack_automation(
     let sender = ctx.sender();
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    if !player.premium {
-        return Err("Premium subscription required for automation".to_string());
-    }
     if player.hibernating {
         return Err("Cannot set automation while hibernating".to_string());
     }
@@ -2075,9 +2072,6 @@ pub fn set_upgrade_automation(
     let sender = ctx.sender();
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    if !player.premium {
-        return Err("Premium subscription required for automation".to_string());
-    }
     if player.hibernating {
         return Err("Cannot set automation while hibernating".to_string());
     }
@@ -2139,11 +2133,10 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         ctx.db.planet_automation_schedule().scheduled_id().delete(id);
     }
 
-    // ── 2. Validate: planet, owner, premium ──
+    // ── 2. Validate: planet, owner ──
     let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else { return };
     let Some(owner_id) = planet.owner_id else { return };
     let Some(player) = ctx.db.player().identity().find(owner_id) else { return };
-    if !player.premium { return }
     if player.hibernating { return }
 
     // ── 3. Materialize probes ──

@@ -59,7 +59,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const keysRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number>(0);
   const playerColorsRef = useRef<Map<string, { color: string; username: string; hibernating: boolean }>>(new Map());
-  const myPlayerRef = useRef<{ premium: boolean; hibernating: boolean } | null>(null);
+  const myPlayerRef = useRef<{ hibernating: boolean } | null>(null);
   // Spatial grid index for fast planet lookup by world position
   const planetGridRef = useRef<Map<string, { id: bigint; x: number; y: number; level: number }>>(new Map());
   // Cached set of active swarm paths (source→target) for render loop
@@ -176,12 +176,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   useEffect(() => {
     const rebuild = () => {
       const map = new Map<string, { color: string; username: string; hibernating: boolean }>();
-      let foundMyPlayer: { premium: boolean; hibernating: boolean } | null = null;
+      let foundMyPlayer: { hibernating: boolean } | null = null;
       for (const p of conn.db.player.iter()) {
         const hex = p.identity.toHexString();
         map.set(hex, { color: hueToColor(p.color), username: p.username, hibernating: p.hibernating });
         if (hex === myIdentity) {
-          foundMyPlayer = { premium: p.premium, hibernating: p.hibernating };
+          foundMyPlayer = { hibernating: p.hibernating };
         }
       }
       playerColorsRef.current = map;
@@ -916,10 +916,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // If SPACE is held, set attack automation instead of launching
         if (keys.has(" ")) {
-          if (!myPlayerRef.current?.premium) {
-            alert("Premium subscription required for automation");
-            return;
-          }
           conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId });
           forceUpdate((n) => n + 1);
           return;
@@ -1098,10 +1094,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (existing) {
       conn.reducers.clearAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId });
     } else {
-      if (!myPlayerRef.current?.premium) {
-        alert("Premium subscription required for automation");
-        return;
-      }
       conn.reducers.setAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId, targetPlanetId: sliderState.targetPlanetId });
     }
     setSliderState(null);
@@ -1113,17 +1105,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (existing) {
       conn.reducers.clearUpgradeAutomation({ planetId });
     } else {
-      if (!myPlayerRef.current?.premium) {
-        alert("Premium subscription required for automation");
-        return;
-      }
       conn.reducers.setUpgradeAutomation({ planetId });
     }
     setPlanetPopup(null);
     forceUpdate((n) => n + 1);
   };
-
-  const isPremium = myPlayerRef.current?.premium ?? false;
 
   return (
     <>
@@ -1141,7 +1127,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onCancel={() => setSliderState(null)}
           onAutomate={handleAutoAttack}
           isAutomated={!!conn.db.attack_automation.sourcePlanetId.find(sliderState.sourcePlanetId)}
-          isPremium={isPremium}
         />
       )}
       {planetPopup && (
@@ -1155,7 +1140,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onClose={() => setPlanetPopup(null)}
           onAutoUpgrade={handleAutoUpgrade}
           isAutoUpgrade={!!conn.db.upgrade_automation.planetId.find(planetPopup.planetId)}
-          isPremium={isPremium}
         />
       )}
     </>

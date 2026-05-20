@@ -37,7 +37,6 @@ export function AttackRadialMenu({
   onCancel,
   onAutomate,
   isAutomated,
-  isPremium,
 }: {
   min: number;
   max: number;
@@ -47,9 +46,8 @@ export function AttackRadialMenu({
   onCancel: () => void;
   onAutomate: () => void;
   isAutomated: boolean;
-  isPremium: boolean;
 }) {
-  const autoLabel = isAutomated ? "Auto \u2713" : isPremium ? "Auto" : "Auto \u2605";
+  const autoLabel = isAutomated ? "Auto \u2713" : "Auto";
   const send25 = Math.floor(max * 0.25);
   const send50 = Math.floor(max * 0.5);
   const send75 = Math.floor(max * 0.75);
@@ -59,7 +57,7 @@ export function AttackRadialMenu({
     { label: "50%", action: () => onSend(send50), disabled: send50 < min },
     { label: "75%", action: () => onSend(send75), disabled: send75 < min },
     { label: "100%", action: () => onSend(max), disabled: max < min },
-    { label: autoLabel, action: onAutomate, active: isAutomated, disabled: !isPremium },
+    { label: autoLabel, action: onAutomate, active: isAutomated },
   ];
 
   return <RadialMenu items={items} x={x} y={y} onClose={onCancel} />;
@@ -75,7 +73,6 @@ export function PlanetRadialMenu({
   onClose,
   onAutoUpgrade,
   isAutoUpgrade,
-  isPremium,
 }: {
   conn: DbConnection;
   planetId: bigint;
@@ -86,7 +83,6 @@ export function PlanetRadialMenu({
   onClose: () => void;
   onAutoUpgrade: (planetId: bigint) => void;
   isAutoUpgrade: boolean;
-  isPremium: boolean;
 }) {
   const planet = conn.db.planet.planetId.find(planetId);
   if (!planet) return null;
@@ -99,7 +95,7 @@ export function PlanetRadialMenu({
   const cost = upgradeCost(planet.level);
   const canUpgrade = !isMaxLevel && probes >= cost;
 
-  const autoLabel = isAutoUpgrade ? "Auto \u2713" : isPremium ? "Auto" : "Auto \u2605";
+  const autoLabel = isAutoUpgrade ? "Auto \u2713" : "Auto";
   const items: RadialMenuItem[] = [
     { label: "\u2715", action: onClose },
     {
@@ -112,7 +108,6 @@ export function PlanetRadialMenu({
       label: autoLabel,
       action: () => onAutoUpgrade(planetId),
       active: isAutoUpgrade,
-      disabled: !isPremium,
     },
   ];
 
