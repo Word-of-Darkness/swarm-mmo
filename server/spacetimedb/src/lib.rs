@@ -602,6 +602,33 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
     }
 }
 
+/// Count how many planets would deterministically spawn within `radius` grid
+/// units of a position, using the same noise + position_hash logic as spawn_region.
+/// The center cell itself is always counted (spawn_region always places a home planet).
+fn count_predicted_planets_in_radius(cx: i32, cy: i32, radius: i32) -> u32 {
+    let mut count = 1u32; // center planet is always placed
+    for dx in -radius..=radius {
+        for dy in -radius..=radius {
+            if dx == 0 && dy == 0 { continue; }
+            let dist_sq = (dx * dx + dy * dy) as f64;
+            if dist_sq > (radius * radius) as f64 { continue; }
+            let x = cx + dx;
+            let y = cy + dy;
+            let noise = noise_at(x, y);
+            if noise < NOISE_THRESHOLD { continue; }
+            let probability = (((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)) * MAX_SPAWN_PROBABILITY).min(MAX_SPAWN_PROBABILITY);
+            let hash = position_hash(x, y);
+            if hash < probability {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+const MIN_CLUSTER_PLANETS: u32 = 3;
+const CLUSTER_CHECK_RADIUS: i32 = 5;
+
 fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
     let min_dist = PLAYER_SPAWN_SPACING as f64;
     let players: Vec<Vec2> = ctx.db.player().iter().map(|p| Vec2 { x: p.home_x, y: p.home_y }).collect();
@@ -656,11 +683,31 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
         // Prefer positions with positive noise (inside a cluster)
         if noise_at(cx, cy) < 0.0 { continue; }
 
+        // Ensure the spawn is in a cluster with enough planets nearby
+        if count_predicted_planets_in_radius(cx, cy, CLUSTER_CHECK_RADIUS) < MIN_CLUSTER_PLANETS {
+            continue;
+        }
+
         if !is_too_close(cx, cy) {
             return Vec2 { x: cx, y: cy };
         }
     }
-    // Fallback: pick a spot near a random player at minimum spacing
+    // Fallback: try additional attempts with relaxed spacing but still require cluster density
+    for _ in 0..100 {
+        let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
+        let dist = random_f64(ctx, base_radius, max_radius * 2.0);
+        let idx = ctx.rng().gen_range(0..players.len());
+        let ax = players[idx].x as f64;
+        let ay = players[idx].y as f64;
+        let cx = (ax + angle.cos() * dist).round() as i32;
+        let cy = (ay + angle.sin() * dist).round() as i32;
+        if count_predicted_planets_in_radius(cx, cy, CLUSTER_CHECK_RADIUS) >= MIN_CLUSTER_PLANETS
+            && !is_too_close(cx, cy)
+        {
+            return Vec2 { x: cx, y: cy };
+        }
+    }
+    // Ultimate fallback: pick a spot near a random player at minimum spacing
     let idx = ctx.rng().gen_range(0..players.len());
     let ax = players[idx].x as f64;
     let ay = players[idx].y as f64;
