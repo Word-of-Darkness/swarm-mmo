@@ -81,6 +81,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const attackAutoRef = useRef<Set<bigint>>(new Set());
   const attackAutoTargetRef = useRef<Map<bigint, bigint>>(new Map());
   const upgradeAutoRef = useRef<Set<bigint>>(new Set());
+  // Cached sun automation maps
+  const sunAttackAutoRef = useRef<Set<bigint>>(new Set());
+  const sunAttackAutoTargetRef = useRef<Map<bigint, bigint>>(new Map());
   // Track whether tab is visible for pausing RAF
   const tabVisibleRef = useRef(!document.hidden);
 
@@ -89,6 +92,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     visible: boolean;
     sourcePlanetId: bigint;
     targetPlanetId: bigint;
+    maxProbes: number;
+    minProbes: number;
+    outOfRange: boolean;
+    screenX: number;
+    screenY: number;
+  } | null>(null);
+
+  const [sunSliderState, setSunSliderState] = useState<{
+    visible: boolean;
+    sourceSunId: bigint;
+    targetSunId: bigint;
     maxProbes: number;
     minProbes: number;
     outOfRange: boolean;
@@ -150,7 +164,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const ddy = py - wy;
           const dist = Math.sqrt(ddx * ddx + ddy * ddy);
           const r = radiusForLevel(entry.level);
-          if (dist <= r * 2.0 && (!closest || dist < closest.dist)) {
+          if (dist <= r && (!closest || dist < closest.dist)) {
             closest = { id: entry.id, dist };
           }
         }
@@ -182,7 +196,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dx = sx - wx;
         const dy = sy - wy;
         const dist = Math.sqrt(dx * dx + dy * dy);
-        const r = radiusForLevel(1) * 2.0;
+        const r = SUN_BODY_RADIUS_PX;
         if (dist <= r && (!closest || dist < closest.dist)) {
           closest = { id: sun.sunId, dist };
         }
@@ -310,11 +324,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     conn.db.attack_automation.onDelete(rebuildAttack);
     conn.db.upgrade_automation.onInsert(rebuildUpgrade);
     conn.db.upgrade_automation.onDelete(rebuildUpgrade);
+
+    const rebuildSunAttack = () => {
+      const ids = new Set<bigint>();
+      const targets = new Map<bigint, bigint>();
+      for (const a of conn.db.sun_attack_automation.iter()) {
+        ids.add(a.sourceSunId);
+        targets.set(a.sourceSunId, a.targetSunId);
+      }
+      sunAttackAutoRef.current = ids;
+      sunAttackAutoTargetRef.current = targets;
+    };
+    rebuildSunAttack();
+    conn.db.sun_attack_automation.onInsert(rebuildSunAttack);
+    conn.db.sun_attack_automation.onDelete(rebuildSunAttack);
+
     return () => {
       conn.db.attack_automation.removeOnInsert(rebuildAttack);
       conn.db.attack_automation.removeOnDelete(rebuildAttack);
       conn.db.upgrade_automation.removeOnInsert(rebuildUpgrade);
       conn.db.upgrade_automation.removeOnDelete(rebuildUpgrade);
+      conn.db.sun_attack_automation.removeOnInsert(rebuildSunAttack);
+      conn.db.sun_attack_automation.removeOnDelete(rebuildSunAttack);
     };
   }, [conn]);
 
@@ -493,21 +524,27 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         for (const sun of conn.db.sun.iter()) {
           const px = sun.positionX * GRID_UNIT;
           const py = sun.positionY * GRID_UNIT;
-          const r = SUN_BODY_RADIUS_PX;
           const radiusPx = SUN_RADIUS_GU * GRID_UNIT;
 
           // Viewport culling (include radius circle in check)
           if (px - radiusPx > right || px + radiusPx < left || py - radiusPx > bottom || py + radiusPx < top) continue;
 
           const isOwned = sun.ownerId != null;
+          const isMine = isOwned && sun.ownerId!.toHexString() === myIdentity;
+          const sunColor = isMine ? myColor : isOwned ? (playerColors.get(sun.ownerId!.toHexString())?.color || PINK) : "#888888";
 
-          // Cyan glow extends to the dashed radius boundary.
-          const glowGradient = ctx.createRadialGradient(px, py, r, px, py, radiusPx);
-          glowGradient.addColorStop(0, "#00e5ff33");
-          glowGradient.addColorStop(0.7, "#00e5ff12");
-          glowGradient.addColorStop(1, "#00e5ff00");
+          // Glow: draw multiple concentric circles with decreasing opacity
           ctx.save();
-          ctx.fillStyle = glowGradient;
+          ctx.fillStyle = sunColor;
+          ctx.globalAlpha = 0.12;
+          ctx.beginPath();
+          ctx.arc(px, py, radiusPx * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.06;
+          ctx.beginPath();
+          ctx.arc(px, py, radiusPx * 0.75, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.03;
           ctx.beginPath();
           ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
           ctx.fill();
@@ -516,7 +553,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Dashed radius circle
           ctx.save();
           ctx.globalAlpha = isOwned ? 0.34 : 0.24;
-          ctx.strokeStyle = CYAN;
+          ctx.strokeStyle = sunColor;
           ctx.lineWidth = 1;
           ctx.setLineDash([8, 6]);
           ctx.beginPath();
@@ -681,35 +718,41 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       }
 
-      // Draw swarms (attack lines) — on top of planets (hidden when zoomed out)
-      if (!isZoomedOut)
-      for (const swarm of conn.db.swarm.iter()) {
-        const sx = swarm.sourceX * GRID_UNIT;
-        const sy = swarm.sourceY * GRID_UNIT;
-        const tx = swarm.targetX * GRID_UNIT;
-        const ty = swarm.targetY * GRID_UNIT;
+      // Shared swarm rendering helper
+      const drawSwarm = (
+        sourceX: number, sourceY: number, targetX: number, targetY: number,
+        launchTime: bigint, arrivalTime: bigint, probeCount: number, ownerId: string,
+        isSuper = false,
+      ) => {
+        const sx = sourceX * GRID_UNIT;
+        const sy = sourceY * GRID_UNIT;
+        const tx = targetX * GRID_UNIT;
+        const ty = targetY * GRID_UNIT;
 
-        // Viewport culling: skip if both endpoints are off-screen
+        // Viewport culling
         const swMinX = Math.min(sx, tx);
         const swMaxX = Math.max(sx, tx);
         const swMinY = Math.min(sy, ty);
         const swMaxY = Math.max(sy, ty);
-        if (swMaxX < left || swMinX > right || swMaxY < top || swMinY > bottom) continue;
+        if (swMaxX < left || swMinX > right || swMaxY < top || swMinY > bottom) return;
 
-        const launchMs = Number(swarm.launchTime.toMillis());
-        const arrivalMs = Number(swarm.arrivalTime.toMillis());
+        const launchMs = Number(launchTime);
+        const arrivalMs = Number(arrivalTime);
         const progress = computeSwarmProgress(launchMs, arrivalMs, now);
 
-        const ownerHex = swarm.ownerId.toHexString();
         const color =
-          ownerHex === myIdentity
+          ownerId === myIdentity
             ? myColor
-            : playerColors.get(ownerHex)?.color || PINK;
+            : playerColors.get(ownerId)?.color || PINK;
+
+        const pathWidth = isSuper ? 2 : 1;
+        const brightWidth = isSuper ? 3 : 1.5;
+        const dotRadius = isSuper ? 4.5 : 2.5;
 
         // Dim full path
         ctx.globalAlpha = 0.1;
         ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = pathWidth;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(tx, ty);
@@ -719,40 +762,45 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const head = computeSwarmHeadPosition(sx, sy, tx, ty, progress);
         const headX = head.x;
         const headY = head.y;
-
         ctx.globalAlpha = 0.27;
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = brightWidth;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(headX, headY);
         ctx.stroke();
 
-        // Compute remaining probes after partial attrition
+        // Remaining probes after partial attrition
         const totalDistGU = Math.sqrt(
           ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy))
         ) / GRID_UNIT;
         const traveledGU = totalDistGU * progress;
-        const remaining = computeRemainingProbes(swarm.probeCount, traveledGU);
+        const remaining = computeRemainingProbes(probeCount, traveledGU);
 
-        // Single dot at swarm position
+        // Dot at swarm position
         ctx.globalAlpha = 1;
         ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.arc(headX, headY, 2.5, 0, Math.PI * 2);
+        ctx.arc(headX, headY, dotRadius, 0, Math.PI * 2);
         ctx.fill();
 
         // Remaining probe count label
         ctx.globalAlpha = 0.6;
         ctx.fillStyle = color;
-        ctx.font = `${Math.max(10, 11)}px ${FONT_FAMILY}`;
+        ctx.font = `${Math.max(10, isSuper ? 13 : 11)}px ${FONT_FAMILY}`;
         ctx.textAlign = "center";
-        ctx.fillText(
-          String(remaining),
-          headX,
-          headY - 7
-        );
+        ctx.fillText(String(remaining), headX, headY - (isSuper ? 9 : 7));
 
         ctx.globalAlpha = 1;
+      };
+
+      // Draw swarms (attack lines) — on top of planets (hidden when zoomed out)
+      if (!isZoomedOut)
+      for (const swarm of conn.db.swarm.iter()) {
+        drawSwarm(
+          swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
+          swarm.launchTime.toMillis(), swarm.arrivalTime.toMillis(),
+          swarm.probeCount, swarm.ownerId.toHexString(),
+        );
       }
 
       // My alliance group (me + allies) for sun control indicator.
@@ -811,9 +859,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.textBaseline = "middle";
         ctx.fillText(String(displayProbes), px, py);
 
-        // Alliance control indicator: % and controlled/total planets in radius.
+        // Build owner alliance group to compute sun production capacity.
+        const ownerGroup = new Set<string>();
+        if (sun.ownerId) {
+          const ownerHex = sun.ownerId.toHexString();
+          ownerGroup.add(ownerHex);
+          for (const alliance of conn.db.alliance.iter()) {
+            const a = alliance.playerA.toHexString();
+            const b = alliance.playerB.toHexString();
+            if (a === ownerHex) ownerGroup.add(b);
+            if (b === ownerHex) ownerGroup.add(a);
+          }
+        }
+
+        // Alliance control indicator counts and owner-group capacity in radius.
         let totalInRadius = 0;
         let controlledInRadius = 0;
+        let ownerGroupInRadius = 0;
         for (const planet of conn.db.planet.iter()) {
           const dx = planet.positionX - sun.positionX;
           const dy = planet.positionY - sun.positionY;
@@ -824,78 +886,93 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (planet.ownerId && myGroup.has(planet.ownerId.toHexString())) {
             controlledInRadius += 1;
           }
+          if (planet.ownerId && ownerGroup.has(planet.ownerId.toHexString())) {
+            ownerGroupInRadius += 1;
+          }
         }
-        const controlPct = totalInRadius > 0 ? Math.round((controlledInRadius / totalInRadius) * 100) : 0;
-        ctx.fillStyle = CYAN;
-        ctx.font = `600 ${Math.max(10, r * 0.17)}px ${FONT_FAMILY}`;
+
+        // Sun production progress arc.
+        if (isOwned && ownerGroupInRadius > 0) {
+          const lastTickMs = Number(sun.lastUpdateTick.toMillis());
+          const elapsedMs = Math.max(0, now - lastTickMs);
+          const fraction = computeProductionFraction(elapsedMs);
+          const cap = ownerGroupInRadius;
+
+          if (displayProbes < cap) {
+            ctx.beginPath();
+            ctx.arc(px, py, r + 5, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2);
+            ctx.strokeStyle = `${ringColor}88`;
+            ctx.lineWidth = 2;
+            ctx.lineCap = "round";
+            ctx.stroke();
+            ctx.lineCap = "butt";
+          } else if (displayProbes > cap) {
+            ctx.beginPath();
+            ctx.arc(
+              px,
+              py,
+              r + 5,
+              -Math.PI / 2 + Math.PI * 2 - fraction * Math.PI * 2,
+              -Math.PI / 2 + Math.PI * 2
+            );
+            ctx.strokeStyle = `${ringColor}88`;
+            ctx.lineWidth = 2;
+            ctx.lineCap = "round";
+            ctx.stroke();
+            ctx.lineCap = "butt";
+          }
+        }
+
+        // Alliance control indicator (my group): show current/max only.
+        ctx.fillStyle = `${myColor}cc`;
+        ctx.font = `600 ${Math.max(10, r * 0.2)}px ${FONT_FAMILY}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(`${controlPct}% (${controlledInRadius}/${totalInRadius})`, px, py + r * 0.28);
+        ctx.fillText(`${controlledInRadius}/${totalInRadius}`, px, py + r * 0.58);
 
       }
 
-      // Draw sun swarms (gold color)
-      for (const swarm of conn.db.sun_swarm.iter()) {
-        const sx = swarm.sourceX * GRID_UNIT;
-        const sy = swarm.sourceY * GRID_UNIT;
-        const tx = swarm.targetX * GRID_UNIT;
-        const ty = swarm.targetY * GRID_UNIT;
-
-        // Viewport culling
-        const swMinX = Math.min(sx, tx);
-        const swMaxX = Math.max(sx, tx);
-        const swMinY = Math.min(sy, ty);
-        const swMaxY = Math.max(sy, ty);
-        if (swMaxX < left || swMinX > right || swMaxY < top || swMinY > bottom) continue;
-
-        const launchMs = Number(swarm.launchTime.toMillis());
-        const arrivalMs = Number(swarm.arrivalTime.toMillis());
-        const progress = computeSwarmProgress(launchMs, arrivalMs, now);
-
-        const color = "#ffbb00"; // gold/amber for super-probes
-
-        // Dim full path
-        ctx.globalAlpha = 0.1;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
+      // Draw sun automation indicators (dashed lines between suns)
+      for (const [sourceSunId, targetSunId] of sunAttackAutoTargetRef.current) {
+        const sourceSun = conn.db.sun.sun_id.find(sourceSunId);
+        const targetSun = conn.db.sun.sun_id.find(targetSunId);
+        if (!sourceSun || !targetSun) continue;
+        if (sourceSun.ownerId?.toHexString() !== myIdentity) continue;
+        const sx = sourceSun.positionX * GRID_UNIT;
+        const sy = sourceSun.positionY * GRID_UNIT;
+        const tx = targetSun.positionX * GRID_UNIT;
+        const ty = targetSun.positionY * GRID_UNIT;
+        // Skip if there's an active swarm on this path
+        let hasActiveSwarm = false;
+        for (const sw of conn.db.sun_swarm.iter()) {
+          if (sw.sourceX === sourceSun.positionX && sw.sourceY === sourceSun.positionY &&
+              sw.targetX === targetSun.positionX && sw.targetY === targetSun.positionY) {
+            hasActiveSwarm = true;
+            break;
+          }
+        }
+        if (hasActiveSwarm) continue;
+        ctx.save();
+        ctx.globalAlpha = 0.25;
+        ctx.strokeStyle = myColor;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 4]);
+        ctx.lineDashOffset = -(now * 0.002) % 10;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(tx, ty);
         ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
 
-        // Bright segment
-        const head = computeSwarmHeadPosition(sx, sy, tx, ty, progress);
-        const headX = head.x;
-        const headY = head.y;
-        ctx.globalAlpha = 0.27;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(headX, headY);
-        ctx.stroke();
-
-        // Remaining probes after attrition
-        const totalDistGU = Math.sqrt(
-          ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy))
-        ) / GRID_UNIT;
-        const traveledGU = totalDistGU * progress;
-        const remaining = computeRemainingProbes(swarm.probeCount, traveledGU);
-
-        // Dot at swarm position
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.arc(headX, headY, 3, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Remaining label
-        ctx.globalAlpha = 0.6;
-        ctx.fillStyle = color;
-        ctx.font = `${Math.max(10, 11)}px ${FONT_FAMILY}`;
-        ctx.textAlign = "center";
-        ctx.fillText(String(remaining), headX, headY - 7);
-
-        ctx.globalAlpha = 1;
+      // Draw sun swarms
+      for (const swarm of conn.db.sun_swarm.iter()) {
+        drawSwarm(
+          swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
+          swarm.launchTime.toMillis(), swarm.arrivalTime.toMillis(),
+          swarm.probeCount, swarm.ownerId.toHexString(), true,
+        );
       }
 
       } else {
@@ -1106,22 +1183,55 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         const source = conn.db.sun.sun_id.find(drag.sourceSunId);
         if (!source) return;
+        const target = conn.db.sun.sun_id.find(targetSunId);
+        if (!target) return;
 
-        // Launch all super-probes by default (or use number keys for percentage)
         const maxProbes = source.probeCount;
         if (maxProbes <= 0) return;
 
+        const dx = target.positionX - source.positionX;
+        const dy = target.positionY - source.positionY;
+        const distGU = Math.sqrt(dx * dx + dy * dy);
+        const minProbes = computeMinProbes(distGU);
+        const outOfRange = maxProbes < minProbes;
+
+        // Check for quick % send via held number key
         const keys = keysRef.current;
-        let percent = 100;
+        let quickPercent: number | null = null;
         for (let d = 0; d <= 9; d++) {
           if (keys.has(String(d))) {
-            percent = d === 0 ? 100 : d * 10;
+            quickPercent = d === 0 ? 100 : d * 10;
             break;
           }
         }
 
-        const count = Math.max(1, Math.floor((maxProbes * percent) / 100));
-        conn.reducers.launchSunSwarm({ sourceSunId: drag.sourceSunId, targetSunId, probeCount: count });
+        // If SPACE is held, set sun attack automation
+        if (keys.has(" ")) {
+          conn.reducers.setSunAttackAutomation({ sourceSunId: drag.sourceSunId, targetSunId });
+          forceUpdate((n) => n + 1);
+          return;
+        }
+
+        if (!outOfRange && quickPercent !== null) {
+          // Quick send when number key held — skip slider
+          const count = computeSendCount(maxProbes, quickPercent, minProbes);
+          if (count <= maxProbes) {
+            conn.reducers.launchSunSwarm({ sourceSunId: drag.sourceSunId, targetSunId, probeCount: count });
+          }
+        } else {
+          // Show radial menu
+          const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
+          setSunSliderState({
+            visible: true,
+            sourceSunId: drag.sourceSunId,
+            targetSunId,
+            maxProbes,
+            minProbes,
+            outOfRange,
+            screenX: tsx,
+            screenY: tsy,
+          });
+        }
         return;
       }
 
@@ -1346,6 +1456,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     forceUpdate((n) => n + 1);
   };
 
+  const handleSunSliderSend = (count: number) => {
+    if (sunSliderState && count > 0) {
+      conn.reducers.launchSunSwarm({
+        sourceSunId: sunSliderState.sourceSunId,
+        targetSunId: sunSliderState.targetSunId,
+        probeCount: count,
+      });
+    }
+    setSunSliderState(null);
+  };
+
+  const handleSunAutoAttack = () => {
+    if (!sunSliderState) return;
+    const existing = conn.db.sun_attack_automation.sourceSunId.find(sunSliderState.sourceSunId);
+    if (existing) {
+      conn.reducers.clearSunAttackAutomation({ sourceSunId: sunSliderState.sourceSunId });
+    } else {
+      conn.reducers.setSunAttackAutomation({ sourceSunId: sunSliderState.sourceSunId, targetSunId: sunSliderState.targetSunId });
+    }
+    setSunSliderState(null);
+    forceUpdate((n) => n + 1);
+  };
+
   const handleAutoUpgrade = (planetId: bigint) => {
     const existing = conn.db.upgrade_automation.planetId.find(planetId);
     if (existing) {
@@ -1373,6 +1506,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onCancel={() => setSliderState(null)}
           onAutomate={handleAutoAttack}
           isAutomated={!!conn.db.attack_automation.sourcePlanetId.find(sliderState.sourcePlanetId)}
+        />
+      )}
+      {sunSliderState && (
+        <AttackRadialMenu
+          min={sunSliderState.minProbes}
+          max={sunSliderState.maxProbes}
+          x={sunSliderState.screenX}
+          y={sunSliderState.screenY}
+          onSend={handleSunSliderSend}
+          onCancel={() => setSunSliderState(null)}
+          onAutomate={handleSunAutoAttack}
+          isAutomated={!!conn.db.sun_attack_automation.sourceSunId.find(sunSliderState.sourceSunId)}
         />
       )}
       {planetPopup && (

@@ -37,6 +37,7 @@ import {
 import AcceptAllianceReducer from "./accept_alliance_reducer";
 import CancelAllianceReducer from "./cancel_alliance_reducer";
 import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
+import ClearSunAttackAutomationReducer from "./clear_sun_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
 import DeletePendingCodeReducer from "./delete_pending_code_reducer";
 import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
@@ -57,6 +58,7 @@ import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
 import SetMyEmailTokenReducer from "./set_my_email_token_reducer";
 import SetPlayerEmailTokenReducer from "./set_player_email_token_reducer";
 import SetPlayerPremiumReducer from "./set_player_premium_reducer";
+import SetSunAttackAutomationReducer from "./set_sun_attack_automation_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
 import StorePendingCodeReducer from "./store_pending_code_reducer";
@@ -77,6 +79,7 @@ import GameStateRow from "./game_state_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import SunRow from "./sun_table";
+import SunAttackAutomationRow from "./sun_attack_automation_table";
 import SunSwarmRow from "./sun_swarm_table";
 import SwarmRow from "./swarm_table";
 import UpgradeAutomationRow from "./upgrade_automation_table";
@@ -220,6 +223,20 @@ const tablesSchema = __schema({
       { name: 'sun_sun_id_key', constraint: 'unique', columns: ['sunId'] },
     ],
   }, SunRow),
+  sun_attack_automation: __table({
+    name: 'sun_attack_automation',
+    indexes: [
+      { accessor: 'owner_id', name: 'sun_attack_automation_owner_id_idx_btree', algorithm: 'btree', columns: [
+        'ownerId',
+      ] },
+      { accessor: 'source_sun_id', name: 'sun_attack_automation_source_sun_id_idx_btree', algorithm: 'btree', columns: [
+        'sourceSunId',
+      ] },
+    ],
+    constraints: [
+      { name: 'sun_attack_automation_source_sun_id_key', constraint: 'unique', columns: ['sourceSunId'] },
+    ],
+  }, SunAttackAutomationRow),
   sun_swarm: __table({
     name: 'sun_swarm',
     indexes: [
@@ -278,6 +295,7 @@ const reducersSchema = __reducers(
   __reducerSchema("accept_alliance", AcceptAllianceReducer),
   __reducerSchema("cancel_alliance", CancelAllianceReducer),
   __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
+  __reducerSchema("clear_sun_attack_automation", ClearSunAttackAutomationReducer),
   __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
   __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
   __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),
@@ -298,6 +316,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_my_email_token", SetMyEmailTokenReducer),
   __reducerSchema("set_player_email_token", SetPlayerEmailTokenReducer),
   __reducerSchema("set_player_premium", SetPlayerPremiumReducer),
+  __reducerSchema("set_sun_attack_automation", SetSunAttackAutomationReducer),
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),
   __reducerSchema("store_pending_code", StorePendingCodeReducer),

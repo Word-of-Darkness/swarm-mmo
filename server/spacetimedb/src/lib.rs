@@ -37,6 +37,10 @@ const LOG_TYPE_ALLIANCE_REQUEST: &str = "alliance_request";
 const LOG_TYPE_ALLIANCE_ACCEPTED: &str = "alliance_accepted";
 const LOG_TYPE_ALLIANCE_REJECTED: &str = "alliance_rejected";
 const LOG_TYPE_SUPPORTED: &str = "supported";
+const LOG_TYPE_SUN_ATTACKED: &str = "sun_attacked";
+const LOG_TYPE_SUN_CONQUERED: &str = "sun_conquered";
+const LOG_TYPE_SUN_LOST: &str = "sun_lost";
+const LOG_TYPE_SUN_SUPPORTED: &str = "sun_supported";
 
 #[table(accessor = player, public)]
 pub struct Player {
@@ -310,6 +314,25 @@ pub struct SunSwarmArrivalSchedule {
 
 #[table(accessor = sun_production_schedule, scheduled(process_sun_production))]
 pub struct SunProductionSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    #[index(btree)]
+    pub sun_id: u64,
+}
+
+#[table(accessor = sun_attack_automation, public)]
+pub struct SunAttackAutomation {
+    #[primary_key]
+    pub source_sun_id: u64,
+    #[index(btree)]
+    pub owner_id: Identity,
+    pub target_sun_id: u64,
+}
+
+#[table(accessor = sun_automation_schedule, scheduled(process_sun_automation))]
+pub struct SunAutomationSchedule {
     #[primary_key]
     #[auto_inc]
     pub scheduled_id: u64,
@@ -724,6 +747,40 @@ fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
         last_update_tick: ctx.timestamp,
         ..sun
     });
+
+    // ── Game Logs for sun ownership changes ──
+    if let Some(new_id) = new_owner {
+        let detail = if let Some(prev_id) = old_owner {
+            format!("Taken from {}", username_for_identity(ctx, prev_id))
+        } else {
+            "Captured neutral sun".to_string()
+        };
+        insert_log(
+            ctx,
+            new_id,
+            LOG_TYPE_SUN_CONQUERED,
+            sun.sun_id,
+            sun.position_x,
+            sun.position_y,
+            detail,
+        );
+    }
+    if let Some(prev_id) = old_owner {
+        let detail = if let Some(new_id) = new_owner {
+            format!("Lost to {}", username_for_identity(ctx, new_id))
+        } else {
+            "Sun became neutral".to_string()
+        };
+        insert_log(
+            ctx,
+            prev_id,
+            LOG_TYPE_SUN_LOST,
+            sun.sun_id,
+            sun.position_x,
+            sun.position_y,
+            detail,
+        );
+    }
 
     // Update sun counts
     if let Some(old) = old_owner {
@@ -1750,6 +1807,10 @@ pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) 
 
     // Schedule next production tick
     schedule_sun_production(ctx, job.sun_id);
+    // Check if automation should fire now that probes changed
+    if ctx.db.sun_attack_automation().source_sun_id().find(job.sun_id).is_some() {
+        reschedule_sun_automation(ctx, job.sun_id);
+    }
 }
 
 #[reducer]
@@ -1816,6 +1877,8 @@ pub fn launch_sun_swarm(
 
     // Reschedule production since probes left
     schedule_sun_production(ctx, source_sun_id);
+    // Reschedule automation since probes changed
+    reschedule_sun_automation(ctx, source_sun_id);
     touch_active(ctx, sender);
     Ok(())
 }
@@ -1843,6 +1906,35 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
         target.probe_count, target.owner_id, arriving_probes, swarm.owner_id, allied,
     );
 
+    // ── Game Logs ──
+    if allied {
+        if let Some(defender_id) = target.owner_id {
+            let supporter_name = username_for_identity(ctx, swarm.owner_id);
+            insert_log(
+                ctx,
+                defender_id,
+                LOG_TYPE_SUN_SUPPORTED,
+                target.sun_id,
+                target.position_x,
+                target.position_y,
+                format!("{} sent {} super-probes", supporter_name, arriving_probes),
+            );
+        }
+    } else if let Some(defender_id) = target.owner_id {
+        if swarm.owner_id != defender_id {
+            let attacker_name = username_for_identity(ctx, swarm.owner_id);
+            insert_log(
+                ctx,
+                defender_id,
+                LOG_TYPE_SUN_ATTACKED,
+                target.sun_id,
+                target.position_x,
+                target.position_y,
+                format!("{} sent {} super-probes", attacker_name, arriving_probes),
+            );
+        }
+    }
+
     // Sun ownership is NOT flipped by combat — only by planet majority.
     // Combat only destroys/adds super-probes.
     if allied || target.owner_id == Some(swarm.owner_id) {
@@ -1865,6 +1957,161 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
 
     // Reschedule production for the target sun
     schedule_sun_production(ctx, swarm.target_sun_id);
+    // Reschedule sun automation (target may now have enough probes to act)
+    reschedule_sun_automation(ctx, swarm.target_sun_id);
+}
+
+// ── Sun Attack Automation ─────────────────────────────────────────────────────
+
+#[reducer]
+pub fn set_sun_attack_automation(
+    ctx: &ReducerContext,
+    source_sun_id: u64,
+    target_sun_id: u64,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let _player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    let source = ctx.db.sun().sun_id().find(source_sun_id)
+        .ok_or("Source sun not found")?;
+    if source.owner_id != Some(sender) {
+        return Err("You don't own the source sun".to_string());
+    }
+    let _target = ctx.db.sun().sun_id().find(target_sun_id)
+        .ok_or("Target sun not found")?;
+    if source_sun_id == target_sun_id {
+        return Err("Cannot target the same sun".to_string());
+    }
+    // Upsert
+    if ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id).is_some() {
+        ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
+            source_sun_id,
+            owner_id: sender,
+            target_sun_id,
+        });
+    } else {
+        ctx.db.sun_attack_automation().insert(SunAttackAutomation {
+            source_sun_id,
+            owner_id: sender,
+            target_sun_id,
+        });
+    }
+    reschedule_sun_automation(ctx, source_sun_id);
+    Ok(())
+}
+
+#[reducer]
+pub fn clear_sun_attack_automation(
+    ctx: &ReducerContext,
+    source_sun_id: u64,
+) -> Result<(), String> {
+    let sender = ctx.sender();
+    let auto = ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id)
+        .ok_or("No attack automation for this sun")?;
+    if auto.owner_id != sender {
+        return Err("Not your automation".to_string());
+    }
+    ctx.db.sun_attack_automation().source_sun_id().delete(source_sun_id);
+    reschedule_sun_automation(ctx, source_sun_id);
+    Ok(())
+}
+
+#[reducer]
+pub fn process_sun_automation(ctx: &ReducerContext, _job: SunAutomationSchedule) {
+    reschedule_sun_automation(ctx, _job.sun_id);
+}
+
+/// Reschedule sun automation: try to launch if at capacity, otherwise schedule for later.
+fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
+    // 1. Clear existing schedules
+    let existing: Vec<u64> = ctx.db.sun_automation_schedule().sun_id()
+        .filter(sun_id)
+        .map(|s| s.scheduled_id)
+        .collect();
+    for id in existing {
+        ctx.db.sun_automation_schedule().scheduled_id().delete(id);
+    }
+
+    // 2. Validate
+    let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return };
+    let Some(owner_id) = sun.owner_id else { return };
+
+    // 3. Clean stale automation
+    if let Some(auto) = ctx.db.sun_attack_automation().source_sun_id().find(sun_id) {
+        if auto.owner_id != owner_id {
+            ctx.db.sun_attack_automation().source_sun_id().delete(sun_id);
+            return;
+        }
+    } else {
+        return; // No automation set
+    }
+
+    let auto = ctx.db.sun_attack_automation().source_sun_id().find(sun_id).unwrap();
+    let cap = sun_capacity(ctx, &sun);
+    if cap == 0 { return; }
+
+    // 4. Try to act: launch when at capacity
+    if sun.probe_count >= cap {
+        let Some(target) = ctx.db.sun().sun_id().find(auto.target_sun_id) else {
+            // Target gone — remove stale automation
+            ctx.db.sun_attack_automation().source_sun_id().delete(sun_id);
+            return;
+        };
+        let dist_gu = distance_grid_units(sun.position_x, sun.position_y, target.position_x, target.position_y);
+        if !can_swarm_survive(sun.probe_count, dist_gu) {
+            // Unreachable — remove automation
+            ctx.db.sun_attack_automation().source_sun_id().delete(sun_id);
+            return;
+        }
+
+        // Launch all probes
+        let remaining = 0u32;
+        let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu));
+        ctx.db.sun().sun_id().update(Sun {
+            probe_count: remaining,
+            last_update_tick: ctx.timestamp,
+            ..sun
+        });
+        let swarm = ctx.db.sun_swarm().insert(SunSwarm {
+            swarm_id: 0,
+            owner_id: owner_id,
+            source_sun_id: sun_id,
+            source_x: sun.position_x,
+            source_y: sun.position_y,
+            target_x: target.position_x,
+            target_y: target.position_y,
+            target_sun_id: auto.target_sun_id,
+            probe_count: sun.probe_count,
+            launch_time: ctx.timestamp,
+            arrival_time,
+        });
+        ctx.db.sun_swarm_arrival_schedule().insert(SunSwarmArrivalSchedule {
+            scheduled_id: 0,
+            scheduled_at: ScheduleAt::Time(arrival_time),
+            swarm_id: swarm.swarm_id,
+        });
+        schedule_sun_production(ctx, sun_id);
+        // Re-read sun state after launch for scheduling
+        let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return };
+        schedule_sun_automation(ctx, &sun, cap);
+        return;
+    }
+
+    // 5. Schedule for when probes reach capacity
+    schedule_sun_automation(ctx, &sun, cap);
+}
+
+/// Insert a schedule for the next sun automation action.
+fn schedule_sun_automation(ctx: &ReducerContext, sun: &Sun, cap: u32) {
+    if sun.probe_count >= cap { return; }
+    let probes_needed = cap - sun.probe_count;
+    let delay_ms = probes_needed as u64 * SUN_PRODUCTION_INTERVAL_MS;
+    let fire_at = sun.last_update_tick + std::time::Duration::from_millis(delay_ms);
+    ctx.db.sun_automation_schedule().insert(SunAutomationSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(fire_at),
+        sun_id: sun.sun_id,
+    });
 }
 
 // ── Game Logs ─────────────────────────────────────────────────────────────────

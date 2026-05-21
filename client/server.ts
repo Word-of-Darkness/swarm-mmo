@@ -205,6 +205,10 @@ function getLogTitle(logType: string): string {
     case "attacked": return "Planet under attack";
     case "conquered": return "Planet conquered";
     case "lost": return "Planet lost";
+    case "sun_attacked": return "Sun under attack";
+    case "sun_conquered": return "Sun conquered";
+    case "sun_lost": return "Sun lost";
+    case "sun_supported": return "Sun supported";
     case "alliance_request": return "Alliance request";
     case "alliance_accepted": return "Alliance accepted";
     case "alliance_rejected": return "Alliance rejected";

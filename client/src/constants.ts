@@ -21,6 +21,10 @@ export const LOG_TYPE_ALLIANCE_REQUEST = "alliance_request";
 export const LOG_TYPE_ALLIANCE_ACCEPTED = "alliance_accepted";
 export const LOG_TYPE_ALLIANCE_REJECTED = "alliance_rejected";
 export const LOG_TYPE_SUPPORTED = "supported";
+export const LOG_TYPE_SUN_ATTACKED = "sun_attacked";
+export const LOG_TYPE_SUN_CONQUERED = "sun_conquered";
+export const LOG_TYPE_SUN_LOST = "sun_lost";
+export const LOG_TYPE_SUN_SUPPORTED = "sun_supported";
 
 export const MAX_LEVEL = 10;
 

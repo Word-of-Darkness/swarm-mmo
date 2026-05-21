@@ -95,6 +95,7 @@ export function connect() {
           "SELECT * FROM player WHERE eliminated = false",
           `SELECT * FROM attack_automation WHERE owner_id = x'${identityHex}'`,
           `SELECT * FROM upgrade_automation WHERE owner_id = x'${identityHex}'`,
+          `SELECT * FROM sun_attack_automation WHERE owner_id = x'${identityHex}'`,
           `SELECT * FROM game_log WHERE player_id = x'${identityHex}'`,
           `SELECT * FROM alliance WHERE player_a = x'${identityHex}' OR player_b = x'${identityHex}'`,
           `SELECT * FROM alliance_request WHERE from_player = x'${identityHex}' OR to_player = x'${identityHex}'`,
