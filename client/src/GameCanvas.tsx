@@ -487,6 +487,46 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const myColor = playerColors.get(myIdentity)?.color || CYAN;
       const isZoomedOut = cam.zoom < ZOOMED_OUT_GRID_THRESHOLD;
 
+      // Draw sun background layer (glow + dashed influence radius) behind all entities
+      // but in front of the grid.
+      if (!isZoomedOut) {
+        for (const sun of conn.db.sun.iter()) {
+          const px = sun.positionX * GRID_UNIT;
+          const py = sun.positionY * GRID_UNIT;
+          const r = SUN_BODY_RADIUS_PX;
+          const radiusPx = SUN_RADIUS_GU * GRID_UNIT;
+
+          // Viewport culling (include radius circle in check)
+          if (px - radiusPx > right || px + radiusPx < left || py - radiusPx > bottom || py + radiusPx < top) continue;
+
+          const isOwned = sun.ownerId != null;
+
+          // Cyan glow extends to the dashed radius boundary.
+          const glowGradient = ctx.createRadialGradient(px, py, r, px, py, radiusPx);
+          glowGradient.addColorStop(0, "#00e5ff33");
+          glowGradient.addColorStop(0.7, "#00e5ff12");
+          glowGradient.addColorStop(1, "#00e5ff00");
+          ctx.save();
+          ctx.fillStyle = glowGradient;
+          ctx.beginPath();
+          ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // Dashed radius circle
+          ctx.save();
+          ctx.globalAlpha = isOwned ? 0.34 : 0.24;
+          ctx.strokeStyle = CYAN;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      }
+
       if (!isZoomedOut) {
       // Draw planets
       for (const planet of conn.db.planet.iter()) {
@@ -750,18 +790,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           fillColor = NEUTRAL_COLOR;
         }
 
-        // Cyan glow extends to the dashed radius boundary.
-        const glowGradient = ctx.createRadialGradient(px, py, r, px, py, radiusPx);
-        glowGradient.addColorStop(0, "#00e5ff33");
-        glowGradient.addColorStop(0.7, "#00e5ff12");
-        glowGradient.addColorStop(1, "#00e5ff00");
-        ctx.save();
-        ctx.fillStyle = glowGradient;
-        ctx.beginPath();
-        ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
         ctx.save();
 
         // Sun body (same as planet)
@@ -804,17 +832,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.textBaseline = "middle";
         ctx.fillText(`${controlPct}% (${controlledInRadius}/${totalInRadius})`, px, py + r * 0.28);
 
-        // Dashed radius circle
-        ctx.save();
-        ctx.globalAlpha = isOwned ? 0.34 : 0.24;
-        ctx.strokeStyle = CYAN;
-        ctx.lineWidth = 1;
-        ctx.setLineDash([8, 6]);
-        ctx.beginPath();
-        ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
       }
 
       // Draw sun swarms (gold color)
