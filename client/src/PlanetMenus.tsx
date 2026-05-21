@@ -1,31 +1,8 @@
 import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
-import { upgradeCost, capacityForLevel, MAX_LEVEL } from "./constants";
-
-const PRODUCTION_INTERVAL_MS = 60000;
-
-/** Client-side mirror of server apply_production logic */
-export function computeProbes(planet: { probeCount: number; level: number; ownerId: unknown; lastUpdateTick: { toMillis(): bigint } }, now: number): number {
-  const cap = capacityForLevel(planet.level);
-  let count = planet.probeCount;
-  const lastTickMs = Number(planet.lastUpdateTick.toMillis());
-  const elapsedMs = Math.max(0, now - lastTickMs);
-  const fullTicks = Math.floor(elapsedMs / PRODUCTION_INTERVAL_MS);
-  if (fullTicks > 0 && planet.ownerId != null) {
-    if (count > cap) {
-      // Adaptive decay: rate increases the further over capacity
-      for (let i = 0; i < fullTicks; i++) {
-        if (count <= cap) break;
-        const rate = Math.floor((count - 1) / cap);
-        count = Math.max(cap, count - rate);
-      }
-    } else {
-      count = Math.min(cap, count + fullTicks);
-    }
-  }
-  return count;
-}
+import { upgradeCost, MAX_LEVEL } from "./constants";
+import { computeProbes } from "./gameLogic";
 
 export function AttackRadialMenu({
   min,
@@ -89,7 +66,8 @@ export function PlanetRadialMenu({
   const isMine = planet.ownerId?.toHexString() === myIdentity;
   if (!isMine) return null;
 
-  const probes = computeProbes(planet, Date.now());
+  const elapsedMs = Math.max(0, Date.now() - Number(planet.lastUpdateTick.toMillis()));
+  const probes = computeProbes(planet.probeCount, planet.level, true, elapsedMs);
   const isMaxLevel = planet.level >= MAX_LEVEL;
   const cost = upgradeCost(planet.level);
   const canUpgrade = !isMaxLevel && probes >= cost;

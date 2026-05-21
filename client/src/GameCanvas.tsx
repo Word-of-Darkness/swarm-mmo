@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback, useState, forwardRef, useImperativeHandle } from "react";
 import { DbConnection } from "./generated";
 import { updateChunkSubscriptions } from "./db";
-import { AttackRadialMenu, PlanetRadialMenu, computeProbes } from "./PlanetMenus";
+import { AttackRadialMenu, PlanetRadialMenu } from "./PlanetMenus";
 import {
   GRID_UNIT,
   BG_COLOR,
@@ -18,7 +18,17 @@ import {
   upgradeCost,
   hueToColor,
 } from "./constants";
-const PRODUCTION_INTERVAL_MS = 60000;
+import {
+  computeProbes,
+  computeRemainingProbes,
+  computeSwarmProgress,
+  computeSwarmHeadPosition,
+  computeProductionFraction,
+  computeAttrition,
+  computeMinProbes,
+  computeSendCount,
+  canSwarmSurvive,
+} from "./gameLogic";
 const SUN_RADIUS_GU = 8; // Sun influence radius in grid units
 const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
 const MIN_ZOOM = 0.05;
@@ -520,13 +530,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Compute client-side lazy production
         const cap = capacityForLevel(planet.level);
-        let displayProbes = computeProbes(planet, now);
+        const lastTickMs = Number(planet.lastUpdateTick.toMillis());
+        const elapsedMs = Math.max(0, now - lastTickMs);
+        let displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs);
         let fraction = 0;
         if (isOwned) {
-          const lastTickMs = Number(planet.lastUpdateTick.toMillis());
-          const elapsedMs = now - lastTickMs;
           // Fractional progress toward next tick (for arc animation)
-          fraction = Math.min(1, (elapsedMs % PRODUCTION_INTERVAL_MS) / PRODUCTION_INTERVAL_MS);
+          fraction = computeProductionFraction(elapsedMs);
         }
 
         // Production clock arc (for owned planets)
@@ -648,8 +658,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         const launchMs = Number(swarm.launchTime.toMillis());
         const arrivalMs = Number(swarm.arrivalTime.toMillis());
-        const totalMs = arrivalMs - launchMs;
-        const progress = totalMs > 0 ? Math.min(1, (now - launchMs) / totalMs) : 1;
+        const progress = computeSwarmProgress(launchMs, arrivalMs, now);
 
         const ownerHex = swarm.ownerId.toHexString();
         const color =
@@ -667,8 +676,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.stroke();
 
         // Bright segment: source to swarm position
-        const headX = sx + (tx - sx) * progress;
-        const headY = sy + (ty - sy) * progress;
+        const head = computeSwarmHeadPosition(sx, sy, tx, ty, progress);
+        const headX = head.x;
+        const headY = head.y;
 
         ctx.globalAlpha = 0.27;
         ctx.lineWidth = 1.5;
@@ -682,7 +692,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy))
         ) / GRID_UNIT;
         const traveledGU = totalDistGU * progress;
-        const remaining = Math.max(1, swarm.probeCount - Math.floor(traveledGU));
+        const remaining = computeRemainingProbes(swarm.probeCount, traveledGU);
 
         // Single dot at swarm position
         ctx.globalAlpha = 1;
@@ -823,8 +833,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         const launchMs = Number(swarm.launchTime.toMillis());
         const arrivalMs = Number(swarm.arrivalTime.toMillis());
-        const totalMs = arrivalMs - launchMs;
-        const progress = totalMs > 0 ? Math.min(1, (now - launchMs) / totalMs) : 1;
+        const progress = computeSwarmProgress(launchMs, arrivalMs, now);
 
         const color = "#ffbb00"; // gold/amber for super-probes
 
@@ -838,8 +847,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.stroke();
 
         // Bright segment
-        const headX = sx + (tx - sx) * progress;
-        const headY = sy + (ty - sy) * progress;
+        const head = computeSwarmHeadPosition(sx, sy, tx, ty, progress);
+        const headX = head.x;
+        const headY = head.y;
         ctx.globalAlpha = 0.27;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -852,7 +862,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy))
         ) / GRID_UNIT;
         const traveledGU = totalDistGU * progress;
-        const remaining = Math.max(1, swarm.probeCount - Math.floor(traveledGU));
+        const remaining = computeRemainingProbes(swarm.probeCount, traveledGU);
 
         // Dot at swarm position
         ctx.globalAlpha = 1;
@@ -913,7 +923,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dxDrag = mx - activeDrag.sourceWorldX;
         const dyDrag = my - activeDrag.sourceWorldY!;
         const distGU = Math.sqrt(dxDrag * dxDrag + dyDrag * dyDrag) / GRID_UNIT;
-        const attrition = Math.floor(distGU);
+        const attrition = computeAttrition(distGU);
 
         // Check if source has enough probes for at least 1 to arrive
         let sourceProbes = 0;
@@ -922,9 +932,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           sourceProbes = sourceSun ? sourceSun.probeCount : 0;
         } else if (activeDrag.sourcePlanetId != null) {
           const sourcePlanet = conn.db.planet.planetId.find(activeDrag.sourcePlanetId);
-          sourceProbes = sourcePlanet ? computeProbes(sourcePlanet, now) : 0;
+          sourceProbes = sourcePlanet ? computeProbes(sourcePlanet.probeCount, sourcePlanet.level, sourcePlanet.ownerId != null, Math.max(0, now - Number(sourcePlanet.lastUpdateTick.toMillis()))) : 0;
         }
-        const wouldFail = sourceProbes <= attrition;
+        const wouldFail = !canSwarmSurvive(sourceProbes, distGU);
 
         ctx.strokeStyle = wouldFail ? "#ff6666" : myColor;
         ctx.lineWidth = 1;
@@ -1145,18 +1155,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (!source) return;
         const target = conn.db.planet.planetId.find(targetId);
         if (!target) return;
-        const maxProbes = computeProbes(source, Date.now());
+        const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())));
         const dx = target.positionX - source.positionX;
         const dy = target.positionY - source.positionY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
-        const attrition = Math.floor(distGU);
-        const minProbes = attrition + 1;
+        const minProbes = computeMinProbes(distGU);
 
         const outOfRange = maxProbes < minProbes;
 
         if (!outOfRange && quickPercent !== null) {
           // Quick send when number key held — skip slider
-          const count = Math.max(minProbes, Math.floor((maxProbes * quickPercent) / 100));
+          const count = computeSendCount(maxProbes, quickPercent, minProbes);
           if (count <= maxProbes) {
             conn.reducers.launchSwarm({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, probeCount: count });
           }

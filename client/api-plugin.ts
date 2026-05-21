@@ -5,6 +5,7 @@ import { Resend } from "resend";
 import { DbConnection } from "./src/generated";
 import Stripe from "stripe";
 import webpush from "web-push";
+import crypto from "crypto";
 
 config({ path: resolve(__dirname, "..", ".env") });
 
@@ -186,7 +187,7 @@ export default function apiPlugin(): Plugin {
           return;
         }
 
-        const code = String(Math.floor(100000 + Math.random() * 900000));
+        const code = String(crypto.randomInt(100000, 1000000));
 
         try {
           const identity = await getIdentityFromToken(token);
