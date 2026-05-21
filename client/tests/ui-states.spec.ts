@@ -1,5 +1,7 @@
 import { test, expect } from "./helpers/base-test";
-import { enterGame } from "./helpers/test-utils";
+import { enterGame, resetModuleState } from "./helpers/test-utils";
+
+test.beforeAll(async () => { await resetModuleState(); });
 
 test.describe("UI States", () => {
   test("no winner overlay on fresh game", async ({ page }) => {

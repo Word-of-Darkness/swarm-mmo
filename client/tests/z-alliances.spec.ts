@@ -1,5 +1,7 @@
 import { test, expect } from "./helpers/base-test";
-import { enterGame } from "./helpers/test-utils";
+import { enterGame, resetModuleState } from "./helpers/test-utils";
+
+test.beforeAll(async () => { await resetModuleState(); });
 
 test.describe("Alliance System", () => {
   test("can view another player via leaderboard", async ({ browser }) => {
@@ -110,13 +112,27 @@ test.describe("Alliance System", () => {
     await enterGame(page2);
     await page1.waitForTimeout(3000);
 
+    // Get player names by opening user menu briefly
+    await page1.locator("[title='User menu']").click();
+    await page1.waitForTimeout(500);
+    const p1Name = await page1.locator(".side-panel").getByText(/Guest-/i).first().textContent();
+    await page1.locator(".side-panel button:has-text('✕')").click();
+    await page1.waitForTimeout(300);
+
+    await page2.locator("[title='User menu']").click();
+    await page2.waitForTimeout(500);
+    const p2Name = await page2.locator(".side-panel").getByText(/Guest-/i).first().textContent();
+    await page2.locator(".side-panel button:has-text('✕')").click();
+    await page2.waitForTimeout(300);
+
     // Player 1 requests alliance with Player 2 via leaderboard
     await page1.locator("[title='Leaderboard']").click();
     await page1.waitForTimeout(1000);
 
-    const cells1 = page1.locator(".side-panel table tbody td[style*='cursor: pointer']");
-    if ((await cells1.count()) >= 2) {
-      await cells1.nth(1).click();
+    // Click specifically on player 2's name in the leaderboard
+    const p2Cell = page1.locator(".side-panel table tbody td[style*='cursor: pointer']").filter({ hasText: p2Name! });
+    if ((await p2Cell.count()) > 0) {
+      await p2Cell.first().click();
       await page1.waitForTimeout(500);
 
       const requestBtn = page1.getByRole("button", { name: "Request Alliance" });
@@ -124,18 +140,16 @@ test.describe("Alliance System", () => {
         await requestBtn.click();
         await page1.waitForTimeout(2000);
 
-        // Player 2 opens leaderboard and clicks on Player 1
+        // Player 2 opens leaderboard and clicks on Player 1 specifically
         await page2.locator("[title='Leaderboard']").click();
         await page2.waitForTimeout(1000);
 
-        const cells2 = page2.locator(".side-panel table tbody td[style*='cursor: pointer']");
-        if ((await cells2.count()) >= 2) {
-          await cells2.nth(1).click();
-          await page2.waitForTimeout(1000);
+        const p1Cell = page2.locator(".side-panel table tbody td[style*='cursor: pointer']").filter({ hasText: p1Name! });
+        if ((await p1Cell.count()) > 0) {
+          await p1Cell.first().click();
 
-          // Should see "Accept" or "Wants to ally with you"
-          const hasRequest = await page2.getByText(/Accept|Wants to ally/i).first().isVisible({ timeout: 5000 }).catch(() => false);
-          expect(hasRequest).toBeTruthy();
+          // Should see "Accept" or "Wants to ally with you" (use auto-retry assertion)
+          await expect(page2.getByText(/Accept|Wants to ally/i).first()).toBeVisible({ timeout: 15000 });
         }
       }
     }

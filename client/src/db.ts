@@ -257,3 +257,17 @@ export function updateChunkSubscriptions(
 
   currentBounds = { minCX, maxCX, minCY, maxCY, valid: true };
 }
+
+// Expose disconnect for test cleanup (prevents WebSocket connection accumulation)
+if (typeof window !== "undefined") {
+  (window as unknown as { __cleanupSpacetimeDb?: () => void }).__cleanupSpacetimeDb = () => {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (conn) {
+      conn.disconnect();
+      conn = null;
+    }
+  };
+}

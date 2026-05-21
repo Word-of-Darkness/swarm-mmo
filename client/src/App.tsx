@@ -39,12 +39,15 @@ export default function App() {
   const [winnerName, setWinnerName] = useState<string | null>(null);
   const [winWorldNumber, setWinWorldNumber] = useState<number>(0);
   const connectingRef = useRef(false);
+  const pendingCallbacksRef = useRef<((c: DbConnection) => void)[]>([]);
   const gameRef = useRef<GameCanvasHandle>(null);
 
   const doConnect = (cb?: (c: DbConnection) => void) => {
     if (connectingRef.current) {
       if (conn) {
         if (cb) cb(conn);
+      } else if (cb) {
+        pendingCallbacksRef.current.push(cb);
       }
       return;
     }
@@ -58,6 +61,11 @@ export default function App() {
       initPushIfEnabled();
       // On reconnect, don't re-evaluate the screen — keep user where they were
       if (!reconnect && cb) cb(c);
+      // Flush any pending callbacks queued while connection was in progress
+      if (!reconnect) {
+        const pending = pendingCallbacksRef.current.splice(0);
+        for (const pendingCb of pending) pendingCb(c);
+      }
     });
   };
 

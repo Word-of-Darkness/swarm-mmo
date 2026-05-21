@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame } from "./helpers/test-utils";
+import { enterGame, resetModuleState } from "./helpers/test-utils";
+
+test.beforeAll(async () => { await resetModuleState(); });
 
 test.describe("Guest Flow", () => {
   test("guest player spawns with a home planet", async ({ page }) => {
