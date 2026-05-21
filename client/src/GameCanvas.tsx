@@ -705,6 +705,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = 1;
       }
 
+      // My alliance group (me + allies) for sun control indicator.
+      const myGroup = new Set<string>([myIdentity]);
+      for (const alliance of conn.db.alliance.iter()) {
+        const a = alliance.playerA.toHexString();
+        const b = alliance.playerB.toHexString();
+        if (a === myIdentity) myGroup.add(b);
+        if (b === myIdentity) myGroup.add(a);
+      }
+
       // Draw suns (same as planets but with glow + radius indicator)
       for (const sun of conn.db.sun.iter()) {
         const px = sun.positionX * GRID_UNIT;
@@ -733,8 +742,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Cyan glow extends to the dashed radius boundary.
         const glowGradient = ctx.createRadialGradient(px, py, r, px, py, radiusPx);
-        glowGradient.addColorStop(0, "#00e5ff55");
-        glowGradient.addColorStop(0.7, "#00e5ff22");
+        glowGradient.addColorStop(0, "#00e5ff33");
+        glowGradient.addColorStop(0.7, "#00e5ff12");
         glowGradient.addColorStop(1, "#00e5ff00");
         ctx.save();
         ctx.fillStyle = glowGradient;
@@ -763,6 +772,27 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(displayProbes), px, py);
+
+        // Alliance control indicator: % and controlled/total planets in radius.
+        let totalInRadius = 0;
+        let controlledInRadius = 0;
+        for (const planet of conn.db.planet.iter()) {
+          const dx = planet.positionX - sun.positionX;
+          const dy = planet.positionY - sun.positionY;
+          if (Math.abs(dx) > SUN_RADIUS_GU || Math.abs(dy) > SUN_RADIUS_GU) continue;
+          if (Math.sqrt(dx * dx + dy * dy) > SUN_RADIUS_GU) continue;
+
+          totalInRadius += 1;
+          if (planet.ownerId && myGroup.has(planet.ownerId.toHexString())) {
+            controlledInRadius += 1;
+          }
+        }
+        const controlPct = totalInRadius > 0 ? Math.round((controlledInRadius / totalInRadius) * 100) : 0;
+        ctx.fillStyle = CYAN;
+        ctx.font = `600 ${Math.max(10, r * 0.17)}px ${FONT_FAMILY}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`${controlPct}% (${controlledInRadius}/${totalInRadius})`, px, py + r * 0.28);
 
         // Dashed radius circle
         ctx.save();

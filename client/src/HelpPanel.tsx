@@ -53,7 +53,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Conquer planets by sending probe swarms. Own <b>1000+ planets</b> and more than <b>50%</b> of total dominance to win the round. Dominance is weighted by planet level (a level 1 planet counts as 1, level 2 as 2, etc.). The world then resets and a new round begins.
+        Conquer planets and control suns. To win a round, you need <b>1000+ planets</b>, <b>10+ suns</b>, and more than <b>50%</b> sun dominance (your suns / all owned suns). The world then resets and a new round begins.
       </Section>
 
       <Section title="Planets">
@@ -75,6 +75,12 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Alliances">
         Request an alliance with another player from the player panel. If they accept, you become allies — your swarms reinforce each other's planets instead of attacking them.
+      </Section>
+
+      <Section title="Suns">
+        Suns are special objectives with a dashed radius. Control of a sun is based on <b>planet majority inside that radius</b>: if a player (or alliance group) holds more than 50% of planets there, that sun is owned by them.<br />
+        Owned suns produce super-probes up to a capacity based on allied planets in range. You can launch sun swarms between suns to damage or reinforce super-probe counts.<br />
+        Suns also boost nearby allied planets: planets inside a friendly sun radius produce probes <b>2x faster</b>.
       </Section>
 
       <Section title="Controls">
