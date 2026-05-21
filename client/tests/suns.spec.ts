@@ -110,4 +110,40 @@ test.describe("Suns", () => {
     // Canvas should still be visible and not have crashed
     await expect(canvas).toBeVisible();
   });
+
+  test("suns are not placed closer than one sun diameter", async ({ browser }) => {
+    const ctx1 = await browser.newContext();
+    const ctx2 = await browser.newContext();
+    const ctx3 = await browser.newContext();
+    const page1 = await ctx1.newPage();
+    const page2 = await ctx2.newPage();
+    const page3 = await ctx3.newPage();
+
+    // Spawn multiple players so more regions (and suns) are generated.
+    await enterGame(page1);
+    await enterGame(page2);
+    await enterGame(page3);
+    await page1.waitForTimeout(4000);
+
+    const suns = await querySql("SELECT position_x, position_y FROM sun");
+    const positions = suns.map((row) => {
+      const x = Number(Array.isArray(row) ? row[0] : row.position_x);
+      const y = Number(Array.isArray(row) ? row[1] : row.position_y);
+      return { x, y };
+    });
+
+    const minSunDiameter = 16;
+    for (let i = 0; i < positions.length; i++) {
+      for (let j = i + 1; j < positions.length; j++) {
+        const dx = positions[i].x - positions[j].x;
+        const dy = positions[i].y - positions[j].y;
+        const dist = Math.hypot(dx, dy);
+        expect(dist).toBeGreaterThanOrEqual(minSunDiameter);
+      }
+    }
+
+    await ctx1.close();
+    await ctx2.close();
+    await ctx3.close();
+  });
 });

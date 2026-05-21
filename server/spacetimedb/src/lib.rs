@@ -25,7 +25,7 @@ const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
 
 // Sun constants
 const SUN_GRID_SIZE: i32 = 16;
-const SUN_NOISE_THRESHOLD: f64 = 0.35;
+const SUN_PEAK_MIN_HEIGHT: f64 = 0.35;
 const SUN_RADIUS: i32 = 8;
 const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 
@@ -946,13 +946,13 @@ fn count_predicted_planets_in_radius(cx: i32, cy: i32, radius: i32) -> u32 {
 
 // ── Sun placement logic ───────────────────────────────────────────────────────
 
-/// Deterministically find the sun position for a given 16x16 block.
-/// Returns Some((x, y)) if the block has a valid sun position (local noise maximum above threshold).
-fn sun_position_for_block(block_x: i32, block_y: i32) -> Option<(i32, i32)> {
+/// Deterministically find the highest terrain peak for a given 16x16 block.
+/// Returns Some((x, y, height)) if the peak height is above SUN_PEAK_MIN_HEIGHT.
+fn sun_peak_for_block(block_x: i32, block_y: i32) -> Option<(i32, i32, f64)> {
     let base_x = block_x * SUN_GRID_SIZE;
     let base_y = block_y * SUN_GRID_SIZE;
-    let mut best_noise = SUN_NOISE_THRESHOLD;
-    let mut best_pos: Option<(i32, i32)> = None;
+    let mut best_noise = SUN_PEAK_MIN_HEIGHT;
+    let mut best_pos: Option<(i32, i32, f64)> = None;
 
     for dx in 0..SUN_GRID_SIZE {
         for dy in 0..SUN_GRID_SIZE {
@@ -961,11 +961,40 @@ fn sun_position_for_block(block_x: i32, block_y: i32) -> Option<(i32, i32)> {
             let n = noise_at(x, y);
             if n > best_noise {
                 best_noise = n;
-                best_pos = Some((x, y));
+                best_pos = Some((x, y, n));
             }
         }
     }
     best_pos
+}
+
+/// Deterministically find the final sun position for a given 16x16 block.
+/// The block's highest peak wins only if it is not within SUN_GRID_SIZE of a
+/// stronger neighboring block peak. This avoids nearby clustered suns while
+/// preserving deterministic placement.
+fn sun_position_for_block(block_x: i32, block_y: i32) -> Option<(i32, i32)> {
+    let (sx, sy, sn) = sun_peak_for_block(block_x, block_y)?;
+
+    for nx in (block_x - 1)..=(block_x + 1) {
+        for ny in (block_y - 1)..=(block_y + 1) {
+            if nx == block_x && ny == block_y {
+                continue;
+            }
+
+            if let Some((ox, oy, on)) = sun_peak_for_block(nx, ny) {
+                let dist = distance_grid_units(sx, sy, ox, oy);
+                if dist < SUN_GRID_SIZE as f64 {
+                    let neighbor_wins = on > sn
+                        || ((on - sn).abs() < f64::EPSILON && (ox < sx || (ox == sx && oy < sy)));
+                    if neighbor_wins {
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+
+    Some((sx, sy))
 }
 
 /// Check if a given position is a valid sun position (deterministic).
@@ -2830,6 +2859,40 @@ pub fn cancel_alliance(ctx: &ReducerContext, target_hex: String) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sun_peak_must_be_above_min_height() {
+        // For each sampled block, if a peak is returned it must be above the threshold.
+        for bx in -4..=4 {
+            for by in -4..=4 {
+                if let Some((_x, _y, height)) = sun_peak_for_block(bx, by) {
+                    assert!(height > SUN_PEAK_MIN_HEIGHT);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn nearby_sun_peaks_are_suppressed() {
+        // Final sun positions should never be closer than the 16-gu sun diameter.
+        let mut positions: Vec<(i32, i32)> = Vec::new();
+        for bx in -6..=6 {
+            for by in -6..=6 {
+                if let Some((x, y)) = sun_position_for_block(bx, by) {
+                    positions.push((x, y));
+                }
+            }
+        }
+
+        for i in 0..positions.len() {
+            for j in (i + 1)..positions.len() {
+                let (ax, ay) = positions[i];
+                let (bx, by) = positions[j];
+                let dist = distance_grid_units(ax, ay, bx, by);
+                assert!(dist >= SUN_GRID_SIZE as f64);
+            }
+        }
+    }
 
     // ─── compute_production tests ─────────────────────────────────────────
 

@@ -20,6 +20,7 @@ import {
 } from "./constants";
 const PRODUCTION_INTERVAL_MS = 60000;
 const SUN_RADIUS_GU = 8; // Sun influence radius in grid units
+const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 5;
 const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
@@ -708,7 +709,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       for (const sun of conn.db.sun.iter()) {
         const px = sun.positionX * GRID_UNIT;
         const py = sun.positionY * GRID_UNIT;
-        const r = radiusForLevel(1); // suns use level-1 size
+        const r = SUN_BODY_RADIUS_PX;
 
         // Viewport culling (include radius circle in check)
         const radiusPx = SUN_RADIUS_GU * GRID_UNIT;
@@ -730,10 +731,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           fillColor = NEUTRAL_COLOR;
         }
 
-        // Glow effect (canvas shadow)
+        // Cyan glow extends to the dashed radius boundary.
+        const glowGradient = ctx.createRadialGradient(px, py, r, px, py, radiusPx);
+        glowGradient.addColorStop(0, "#00e5ff55");
+        glowGradient.addColorStop(0.7, "#00e5ff22");
+        glowGradient.addColorStop(1, "#00e5ff00");
         ctx.save();
-        ctx.shadowColor = isOwned ? ringColor : "#ffdd44";
-        ctx.shadowBlur = 18;
+        ctx.fillStyle = glowGradient;
+        ctx.beginPath();
+        ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
 
         // Sun body (same as planet)
         ctx.beginPath();
@@ -756,8 +766,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Dashed radius circle
         ctx.save();
-        ctx.globalAlpha = isOwned ? 0.3 : 0.12;
-        ctx.strokeStyle = isOwned ? ringColor : "#ffdd44";
+        ctx.globalAlpha = isOwned ? 0.34 : 0.24;
+        ctx.strokeStyle = CYAN;
         ctx.lineWidth = 1;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
