@@ -8,6 +8,6 @@ REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
   spacetime build
 )
 
-spacetime publish swarm-mmo-staging --server staging --module-path "$REPO_ROOT/server/spacetimedb"
+spacetime publish swarm-mmo --server staging --module-path "$REPO_ROOT/server/spacetimedb"
 
 echo "Done."
