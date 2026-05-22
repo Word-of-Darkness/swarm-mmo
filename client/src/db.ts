@@ -23,6 +23,7 @@ const CHUNK_SIZE = 64; // grid units per chunk — larger chunks = fewer subscri
 
 let conn: DbConnection | null = null;
 let isReconnect = false;
+let subscriptionReady = false;
 let onConnectedCb: ((c: DbConnection, reconnect: boolean) => void) | null = null;
 let onTokenInvalidCb: (() => void) | null = null;
 let currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false };
@@ -43,7 +44,7 @@ export function hasToken(): boolean {
 
 export function onConnected(cb: (c: DbConnection, reconnect: boolean) => void) {
   onConnectedCb = cb;
-  if (conn) cb(conn, false);
+  if (conn && subscriptionReady) cb(conn, false);
 }
 
 export function onTokenInvalid(cb: () => void) {
@@ -61,6 +62,7 @@ export function connect() {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
+  subscriptionReady = false;
 
   const token = localStorage.getItem(TOKEN_KEY) || undefined;
 
@@ -89,6 +91,7 @@ export function connect() {
       const wasReconnect = isReconnect;
       _conn.subscriptionBuilder()
         .onApplied(() => {
+          subscriptionReady = true;
           if (onConnectedCb) onConnectedCb(_conn, wasReconnect);
         })
         .subscribe([
@@ -106,6 +109,7 @@ export function connect() {
     .onDisconnect(() => {
       console.warn("Disconnected from SpacetimeDB, reconnecting...");
       conn = null;
+      subscriptionReady = false;
       isReconnect = true;
       scheduleReconnect();
     })
