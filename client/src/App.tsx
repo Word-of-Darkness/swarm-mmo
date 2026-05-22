@@ -45,7 +45,7 @@ export default function App() {
 
   const doConnect = (cb?: (c: DbConnection) => void) => {
     if (connectingRef.current) {
-      if (connRef.current) {
+      if (connRef.current && getConnectedIdentity()) {
         if (cb) cb(connRef.current);
       } else if (cb) {
         pendingCallbacksRef.current.push(cb);
@@ -142,7 +142,6 @@ export default function App() {
 
   const handlePlay = () => {
     setWinnerName(null);
-    connectingRef.current = false;
     doConnect((c) => {
       const id = getConnectedIdentity();
       if (!hasPlayer(c, id)) {

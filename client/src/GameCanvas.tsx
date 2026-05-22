@@ -902,7 +902,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
 
         // Alliance control indicator (my group): show current/max only.
-        ctx.fillStyle = `${myColor}cc`;
+        ctx.fillStyle = isOwned ? `${myColor}cc` : `${NEUTRAL_TEXT}cc`;
         ctx.font = `600 ${Math.max(10, r * 0.2)}px ${FONT_FAMILY}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
