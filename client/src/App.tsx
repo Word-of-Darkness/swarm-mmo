@@ -39,13 +39,14 @@ export default function App() {
   const [winnerName, setWinnerName] = useState<string | null>(null);
   const [winWorldNumber, setWinWorldNumber] = useState<number>(0);
   const connectingRef = useRef(false);
+  const connRef = useRef<DbConnection | null>(null);
   const pendingCallbacksRef = useRef<((c: DbConnection) => void)[]>([]);
   const gameRef = useRef<GameCanvasHandle>(null);
 
   const doConnect = (cb?: (c: DbConnection) => void) => {
     if (connectingRef.current) {
-      if (conn) {
-        if (cb) cb(conn);
+      if (connRef.current) {
+        if (cb) cb(connRef.current);
       } else if (cb) {
         pendingCallbacksRef.current.push(cb);
       }
@@ -55,6 +56,7 @@ export default function App() {
 
     connect();
     onConnected((c, reconnect) => {
+      connRef.current = c;
       setConn(c);
       const id = getConnectedIdentity();
       setMyIdentity(id);
