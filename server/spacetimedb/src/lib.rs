@@ -658,7 +658,7 @@ fn effective_production_interval(ctx: &ReducerContext, planet: &Planet) -> u64 {
     PROBE_PRODUCTION_INTERVAL_MS
 }
 
-/// Compute the sun's capacity (number of allied planets in its radius).
+/// Compute the sun's capacity (sum of levels of allied planets in its radius).
 fn sun_capacity(ctx: &ReducerContext, sun: &Sun) -> u32 {
     let Some(owner_id) = sun.owner_id else { return 0; };
     let group = get_alliance_group(ctx, owner_id);
@@ -671,7 +671,7 @@ fn sun_capacity(ctx: &ReducerContext, sun: &Sun) -> u32 {
             if group.contains(&pid) {
                 let dist = distance_grid_units(planet.position_x, planet.position_y, sun.position_x, sun.position_y);
                 if dist <= SUN_RADIUS as f64 {
-                    count += 1;
+                    count += planet.level;
                 }
             }
         }
@@ -684,7 +684,7 @@ fn sun_capacity(ctx: &ReducerContext, sun: &Sun) -> u32 {
 fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
     let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return false; };
 
-    // Count all planets in radius
+    // Count all planets in radius, weighted by level
     let mut total_planets = 0u32;
     let mut player_counts: HashMap<Identity, u32> = HashMap::new();
 
@@ -694,9 +694,9 @@ fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
     {
         let dist = distance_grid_units(planet.position_x, planet.position_y, sun.position_x, sun.position_y);
         if dist > SUN_RADIUS as f64 { continue; }
-        total_planets += 1;
+        total_planets += planet.level;
         if let Some(owner) = planet.owner_id {
-            *player_counts.entry(owner).or_insert(0) += 1;
+            *player_counts.entry(owner).or_insert(0) += planet.level;
         }
     }
 

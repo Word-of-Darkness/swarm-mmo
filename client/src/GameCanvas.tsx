@@ -518,8 +518,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const myColor = playerColors.get(myIdentity)?.color || CYAN;
       const isZoomedOut = cam.zoom < ZOOMED_OUT_GRID_THRESHOLD;
 
-      // Draw sun background layer (glow + dashed influence radius) behind all entities
-      // but in front of the grid.
+      // Draw sun background layer: single semi-transparent filled circle showing influence radius.
       if (!isZoomedOut) {
         for (const sun of conn.db.sun.iter()) {
           const px = sun.positionX * GRID_UNIT;
@@ -533,33 +532,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const isMine = isOwned && sun.ownerId!.toHexString() === myIdentity;
           const sunColor = isMine ? myColor : isOwned ? (playerColors.get(sun.ownerId!.toHexString())?.color || PINK) : "#888888";
 
-          // Glow: draw multiple concentric circles with decreasing opacity
           ctx.save();
+          ctx.globalAlpha = 0.07;
           ctx.fillStyle = sunColor;
-          ctx.globalAlpha = 0.12;
-          ctx.beginPath();
-          ctx.arc(px, py, radiusPx * 0.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = 0.06;
-          ctx.beginPath();
-          ctx.arc(px, py, radiusPx * 0.75, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = 0.03;
           ctx.beginPath();
           ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
-
-          // Dashed radius circle
-          ctx.save();
-          ctx.globalAlpha = isOwned ? 0.34 : 0.24;
-          ctx.strokeStyle = sunColor;
-          ctx.lineWidth = 1;
-          ctx.setLineDash([8, 6]);
-          ctx.beginPath();
-          ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
           ctx.restore();
         }
       }
@@ -872,7 +850,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
-        // Alliance control indicator counts and owner-group capacity in radius.
+        // Alliance control indicator counts and owner-group capacity in radius (weighted by level).
         let totalInRadius = 0;
         let controlledInRadius = 0;
         let ownerGroupInRadius = 0;
@@ -882,12 +860,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (Math.abs(dx) > SUN_RADIUS_GU || Math.abs(dy) > SUN_RADIUS_GU) continue;
           if (Math.sqrt(dx * dx + dy * dy) > SUN_RADIUS_GU) continue;
 
-          totalInRadius += 1;
+          totalInRadius += planet.level;
           if (planet.ownerId && myGroup.has(planet.ownerId.toHexString())) {
-            controlledInRadius += 1;
+            controlledInRadius += planet.level;
           }
           if (planet.ownerId && ownerGroup.has(planet.ownerId.toHexString())) {
-            ownerGroupInRadius += 1;
+            ownerGroupInRadius += planet.level;
           }
         }
 
