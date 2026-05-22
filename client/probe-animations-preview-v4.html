@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Probe Animation Preview v4</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #08080f;
+    color: #c0c0d0;
+    font-family: 'Helvetica Neue', sans-serif;
+    padding: 20px;
+    min-height: 100vh;
+  }
+  h1 { color: #00e5ff; margin-bottom: 6px; font-size: 22px; }
+  p.desc { color: #888; margin-bottom: 20px; font-size: 13px; }
+  .controls-panel {
+    max-width: 1100px;
+    margin: 0 auto 24px;
+    background: #0a0a16;
+    border: 1px solid #2a2a4e;
+    border-radius: 10px;
+    padding: 16px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: flex-end;
+  }
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .control-group label {
+    font-size: 11px;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .control-group select,
+  .control-group input[type=range] {
+    background: #12122a;
+    border: 1px solid #2a2a4e;
+    color: #c0c0d0;
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 13px;
+    outline: none;
+  }
+  .control-group select { min-width: 180px; cursor: pointer; }
+  .control-group input[type=range] { width: 140px; cursor: pointer; }
+  .control-group .val {
+    font-size: 12px;
+    color: #00e5ff;
+    min-width: 36px;
+    text-align: center;
+  }
+  .hue-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .hue-swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid #333;
+  }
+  input[type=range].hue-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(to right,
+      hsl(0,100%,50%), hsl(60,100%,50%), hsl(120,100%,50%),
+      hsl(180,100%,50%), hsl(240,100%,50%), hsl(300,100%,50%), hsl(360,100%,50%)
+    );
+    border: none;
+    outline: none;
+  }
+  input[type=range].hue-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: white;
+    border: 2px solid #333;
+    cursor: pointer;
+  }
+  .preview-area {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .preview-card {
+    background: #0a0a16;
+    border: 1px solid #2a2a4e;
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .preview-card h3 {
+    font-size: 13px;
+    color: #ff2d78;
+    margin-bottom: 8px;
+  }
+  .preview-card canvas {
+    display: block;
+    width: 100%;
+    border-radius: 6px;
+    background: #06060c;
+  }
+</style>
+</head>
+<body>
+<h1>Probe Animation Preview v4</h1>
+<p class="desc">Previews all entity types: Normal Probes (planet swarms), Super Probes (sun swarms), Planet, and Sun. Includes 5 new animation styles.</p>
+
+<div class="controls-panel">
+  <div class="control-group">
+    <label>Animation Style</label>
+    <select id="styleSelect"></select>
+  </div>
+  <div class="control-group">
+    <label>Color Hue</label>
+    <div class="hue-row">
+      <input type="range" class="hue-slider" id="hueSlider" min="0" max="360" value="187">
+      <div class="hue-swatch" id="hueSwatch"></div>
+    </div>
+  </div>
+  <div class="control-group">
+    <label>Probes: <span class="val" id="countVal">50</span></label>
+    <input type="range" id="countSlider" min="1" max="500" value="50">
+  </div>
+  <div class="control-group">
+    <label>Planet Level: <span class="val" id="levelVal">3</span></label>
+    <input type="range" id="levelSlider" min="1" max="10" value="3">
+  </div>
+</div>
+
+<div class="preview-area">
+  <div class="preview-card">
+    <h3>Planet (Normal Probes)</h3>
+    <canvas id="planetCanvas" width="500" height="280"></canvas>
+  </div>
+  <div class="preview-card">
+    <h3>Normal Probe Swarm (Transit)</h3>
+    <canvas id="transitCanvas" width="500" height="280"></canvas>
+  </div>
+  <div class="preview-card">
+    <h3>Sun (Super Probes)</h3>
+    <canvas id="sunCanvas" width="500" height="280"></canvas>
+  </div>
+  <div class="preview-card">
+    <h3>Super Probe Swarm (Transit)</h3>
+    <canvas id="superTransitCanvas" width="500" height="280"></canvas>
+  </div>
+</div>
+
+<script>
+// --- Color utilities ---
+function hslToHex(h, s, l) {
+  s /= 100; l /= 100;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => {
+    const k = (n + h / 30) % 12;
+    const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+    return Math.round(255 * color).toString(16).padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+function getColor(hue, lightness = 60) {
+  return hslToHex(hue, 100, lightness);
+}
+
+// --- Drawing helpers ---
+function drawPlanetBase(ctx, cx, cy, r, color) {
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = "#0a1a2a";
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+function drawSunBase(ctx, cx, cy, r, color) {
+  // Sun influence radius (semi-transparent fill)
+  ctx.save();
+  ctx.globalAlpha = 0.07;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  // Sun body
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = "#0a1a2a";
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+function drawCount(ctx, cx, cy, count, color, fontSize = 14) {
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = color;
+  ctx.font = `bold ${fontSize}px 'Helvetica Neue'`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(count), cx, cy);
+}
+
+function drawEndpoints(ctx, sx, sy, tx, ty, srcColor, dstColor, srcR, dstR) {
+  ctx.beginPath(); ctx.arc(sx, sy, srcR || 12, 0, Math.PI * 2);
+  ctx.fillStyle = "#0a1a2a"; ctx.fill();
+  ctx.strokeStyle = srcColor; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.beginPath(); ctx.arc(tx, ty, dstR || 12, 0, Math.PI * 2);
+  ctx.fillStyle = "#0a1a2a"; ctx.fill();
+  ctx.strokeStyle = dstColor; ctx.lineWidth = 1.5; ctx.stroke();
+}
+
+function drawDimPath(ctx, sx, sy, tx, ty, color, lineWidth = 1) {
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(tx, ty);
+  ctx.strokeStyle = color; ctx.globalAlpha = 0.08; ctx.lineWidth = lineWidth; ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function drawTransitLabel(ctx, x, y, count, color, offset = 10) {
+  ctx.globalAlpha = 0.8;
+  ctx.fillStyle = color;
+  ctx.font = "11px 'Helvetica Neue'";
+  ctx.textAlign = "center";
+  ctx.fillText(String(count), x, y - offset);
+  ctx.globalAlpha = 1;
+}
+
+function drawProductionArc(ctx, cx, cy, r, fraction, color) {
+  if (fraction <= 0) return;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 4, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2);
+  ctx.strokeStyle = color + "88";
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  ctx.stroke();
+  ctx.lineCap = "butt";
+}
+
+// --- Animation Styles (all dot-based) ---
+const styles = [
+  {
+    name: "Orbital Rings",
+    desc: "Dots orbit in concentric rings",
+    planet(ctx, w, h, t, count, color, level) {
+      const cx = w/2, cy = h/2, planetR = 12 + level * 4;
+      drawPlanetBase(ctx, cx, cy, planetR, color);
+      drawProductionArc(ctx, cx, cy, planetR, (t * 0.0002) % 1, color);
+      const rings = Math.min(4, Math.max(1, Math.ceil(count / 100)));
+      const probesPerRing = Math.ceil(count / rings);
+      for (let ring = 0; ring < rings; ring++) {
+        const orbitR = planetR + 10 + ring * 12;
+        const speed = (0.001 + ring * 0.0003) * (1 + count / 200);
+        const numDots = Math.min(probesPerRing, 18 + ring * 4);
+        for (let i = 0; i < numDots; i++) {
+          const angle = (i / numDots) * Math.PI * 2 + t * speed * (ring % 2 === 0 ? 1 : -1);
+          const x = cx + Math.cos(angle) * orbitR;
+          const y = cy + Math.sin(angle) * orbitR;
+          ctx.beginPath(); ctx.arc(x, y, 1.5 + (count/500), 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.4 + 0.5 * Math.sin(t * 0.003 + i);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color);
+    },
+    transit(ctx, w, h, t, count, color, isSuper) {
+      const sx = 50, sy = h/2, tx = w-50, ty = h/2;
+      const dotR = isSuper ? 4.5 : 2.5;
+      drawEndpoints(ctx, sx, sy, tx, ty, color, "#ff2d78", isSuper ? 18 : 12, isSuper ? 18 : 12);
+      drawDimPath(ctx, sx, sy, tx, ty, color, isSuper ? 2 : 1);
+      const progress = ((t * 0.0003 * (1 + count/400)) % 1);
+      const headX = sx + (tx-sx)*progress;
+      const headY = sy + (ty-sy)*progress;
+      const rings = Math.min(3, Math.max(1, Math.ceil(count/150)));
+      for (let ring = 0; ring < rings; ring++) {
+        const orbitR = (isSuper ? 8 : 5) + ring * (isSuper ? 7 : 5);
+        const speed = (0.004 + ring*0.001) * (1 + count/200);
+        const numDots = Math.min(10 + ring*3, Math.ceil(count / rings / 5));
+        for (let i = 0; i < numDots; i++) {
+          const angle = (i/numDots)*Math.PI*2 + t*speed*(ring%2===0?1:-1);
+          const x = headX + Math.cos(angle)*orbitR;
+          const y = headY + Math.sin(angle)*orbitR;
+          ctx.beginPath(); ctx.arc(x, y, isSuper ? 2.5 : 1.5, 0, Math.PI*2);
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.4 + 0.5*Math.sin(t*0.003+i);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(headX, headY, dotR, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+      drawTransitLabel(ctx, headX, headY, count, color, isSuper ? 12 : 9);
+    },
+    sun(ctx, w, h, t, count, color, cap) {
+      const cx = w/2, cy = h/2, sunR = 24;
+      drawSunBase(ctx, cx, cy, sunR, color);
+      const rings = Math.min(3, Math.max(1, Math.ceil(count / 4)));
+      for (let ring = 0; ring < rings; ring++) {
+        const orbitR = sunR + 10 + ring * 14;
+        const speed = (0.0008 + ring * 0.0002);
+        const numDots = Math.min(8, 3 + ring * 2);
+        for (let i = 0; i < numDots; i++) {
+          const angle = (i / numDots) * Math.PI * 2 + t * speed * (ring % 2 === 0 ? 1 : -1);
+          const x = cx + Math.cos(angle) * orbitR;
+          const y = cy + Math.sin(angle) * orbitR;
+          ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI*2);
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.5 + 0.4 * Math.sin(t * 0.002 + i);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color, 16);
+      drawCount(ctx, cx, cy + sunR * 0.7, `${count}/${cap}`, color + "cc", 10);
+    }
+  },
+  {
+    name: "Pulsating Cloud",
+    desc: "Breathing dot cloud around the body",
+    planet(ctx, w, h, t, count, color, level) {
+      const cx = w/2, cy = h/2, planetR = 12 + level * 4;
+      drawPlanetBase(ctx, cx, cy, planetR, color);
+      drawProductionArc(ctx, cx, cy, planetR, (t * 0.0002) % 1, color);
+      const numP = Math.min(80, 5 + Math.floor(count/5));
+      const cloudR = planetR + 10 + (count/500)*30;
+      const pulse = 1 + 0.12*Math.sin(t*0.003);
+      for (let i = 0; i < numP; i++) {
+        const seed = i * 137.508;
+        const angle = seed % (Math.PI*2);
+        const dist = (planetR + 4 + ((seed*0.618)%(cloudR-planetR)))*pulse;
+        const wobble = Math.sin(t*0.002+i*0.5)*3;
+        const x = cx + Math.cos(angle+t*0.0005)*(dist+wobble);
+        const y = cy + Math.sin(angle+t*0.0005)*(dist+wobble);
+        ctx.beginPath(); ctx.arc(x, y, 1.2 + (count/500)*1.5, 0, Math.PI*2);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.3 + 0.4*Math.sin(t*0.004+i*0.3);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color);
+    },
+    transit(ctx, w, h, t, count, color, isSuper) {
+      const sx = 50, sy = h/2, tx = w-50, ty = h/2;
+      const dotR = isSuper ? 4.5 : 2.5;
+      drawEndpoints(ctx, sx, sy, tx, ty, color, "#ff2d78", isSuper ? 18 : 12, isSuper ? 18 : 12);
+      drawDimPath(ctx, sx, sy, tx, ty, color, isSuper ? 2 : 1);
+      const progress = ((t * 0.0003 * (1 + count/400)) % 1);
+      const headX = sx + (tx-sx)*progress;
+      const headY = sy + (ty-sy)*progress;
+      const numP = Math.min(30, 3 + Math.floor(count/10));
+      const cloudR = isSuper ? 14 : 8;
+      const pulse = 1 + 0.15*Math.sin(t*0.004);
+      for (let i = 0; i < numP; i++) {
+        const seed = i*137.508;
+        const angle = seed%(Math.PI*2);
+        const dist = (3+((seed*0.618)%cloudR))*pulse;
+        const wobble = Math.sin(t*0.003+i*0.5)*2;
+        const x = headX + Math.cos(angle+t*0.001)*(dist+wobble);
+        const y = headY + Math.sin(angle+t*0.001)*(dist+wobble);
+        ctx.beginPath(); ctx.arc(x, y, isSuper ? 2.5 : 1.5, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.3+0.5*Math.sin(t*0.005+i*0.4); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(headX, headY, dotR, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+      drawTransitLabel(ctx, headX, headY, count, color, isSuper ? 12 : 9);
+    },
+    sun(ctx, w, h, t, count, color, cap) {
+      const cx = w/2, cy = h/2, sunR = 24;
+      drawSunBase(ctx, cx, cy, sunR, color);
+      const numP = Math.min(20, 2 + count*2);
+      const cloudR = sunR + 10 + (count/20)*15;
+      const pulse = 1 + 0.1*Math.sin(t*0.002);
+      for (let i = 0; i < numP; i++) {
+        const seed = i*137.508;
+        const angle = seed%(Math.PI*2);
+        const dist = (sunR+5+((seed*0.618)%(cloudR-sunR)))*pulse;
+        const x = cx + Math.cos(angle+t*0.0004)*dist;
+        const y = cy + Math.sin(angle+t*0.0004)*dist;
+        ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.3+0.5*Math.sin(t*0.003+i*0.3); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color, 16);
+      drawCount(ctx, cx, cy + sunR * 0.7, `${count}/${cap}`, color + "cc", 10);
+    }
+  },
+  {
+    name: "Hexagonal Grid",
+    desc: "Dots arranged in rotating hexagonal patterns",
+    planet(ctx, w, h, t, count, color, level) {
+      const cx = w/2, cy = h/2, planetR = 12 + level * 4;
+      drawPlanetBase(ctx, cx, cy, planetR, color);
+      drawProductionArc(ctx, cx, cy, planetR, (t * 0.0002) % 1, color);
+      const layers = Math.min(3, Math.max(1, Math.ceil(count/120)));
+      for (let layer = 0; layer < layers; layer++) {
+        const r = planetR + 10 + layer*12;
+        const sides = 6 + layer * 3;
+        const rotation = t * (0.001+layer*0.0004)*(layer%2===0?1:-1);
+        for (let i = 0; i < sides; i++) {
+          const angle = rotation + (i/sides)*Math.PI*2;
+          const x = cx + Math.cos(angle)*r;
+          const y = cy + Math.sin(angle)*r;
+          const blink = Math.max(0, Math.sin(t*0.004 + i*1.2 + layer*2));
+          ctx.beginPath(); ctx.arc(x, y, 1.8 + blink*1.2, 0, Math.PI*2);
+          ctx.fillStyle = color; ctx.globalAlpha = 0.3 + blink*0.6; ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color);
+    },
+    transit(ctx, w, h, t, count, color, isSuper) {
+      const sx = 50, sy = h/2, tx = w-50, ty = h/2;
+      const dotR = isSuper ? 4.5 : 2.5;
+      drawEndpoints(ctx, sx, sy, tx, ty, color, "#ff2d78", isSuper ? 18 : 12, isSuper ? 18 : 12);
+      drawDimPath(ctx, sx, sy, tx, ty, color, isSuper ? 2 : 1);
+      const progress = ((t * 0.0003 * (1 + count/400)) % 1);
+      const headX = sx + (tx-sx)*progress;
+      const headY = sy + (ty-sy)*progress;
+      const r = isSuper ? 12 : 7;
+      const sides = 6;
+      const rotation = t * 0.003;
+      for (let i = 0; i < sides; i++) {
+        const angle = rotation + (i/sides)*Math.PI*2;
+        const x = headX + Math.cos(angle)*r;
+        const y = headY + Math.sin(angle)*r;
+        const blink = Math.max(0, Math.sin(t*0.005 + i*1.5));
+        ctx.beginPath(); ctx.arc(x, y, (isSuper ? 2.5 : 1.8) + blink, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.4 + blink*0.5; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(headX, headY, dotR, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+      drawTransitLabel(ctx, headX, headY, count, color, isSuper ? 12 : 9);
+    },
+    sun(ctx, w, h, t, count, color, cap) {
+      const cx = w/2, cy = h/2, sunR = 24;
+      drawSunBase(ctx, cx, cy, sunR, color);
+      const layers = Math.min(2, Math.max(1, count));
+      for (let layer = 0; layer < layers; layer++) {
+        const r = sunR + 12 + layer*14;
+        const sides = 6 + layer * 2;
+        const rotation = t * (0.0006+layer*0.0003)*(layer%2===0?1:-1);
+        for (let i = 0; i < sides; i++) {
+          const angle = rotation + (i/sides)*Math.PI*2;
+          const x = cx + Math.cos(angle)*r;
+          const y = cy + Math.sin(angle)*r;
+          const blink = Math.max(0, Math.sin(t*0.003 + i*1.2 + layer*2));
+          ctx.beginPath(); ctx.arc(x, y, 3 + blink*1.5, 0, Math.PI*2);
+          ctx.fillStyle = color; ctx.globalAlpha = 0.4 + blink*0.5; ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color, 16);
+      drawCount(ctx, cx, cy + sunR * 0.7, `${count}/${cap}`, color + "cc", 10);
+    }
+  },
+  {
+    name: "Firefly Swarm",
+    desc: "Blinking wandering dots",
+    planet(ctx, w, h, t, count, color, level) {
+      const cx = w/2, cy = h/2, planetR = 12 + level * 4;
+      drawPlanetBase(ctx, cx, cy, planetR, color);
+      drawProductionArc(ctx, cx, cy, planetR, (t * 0.0002) % 1, color);
+      const numF = Math.min(60, 3 + Math.floor(count/6));
+      const range = planetR + 10 + (count/500)*25;
+      for (let i = 0; i < numF; i++) {
+        const seed = i * 97.531;
+        const baseAngle = seed % 6.28;
+        const baseDist = planetR + 4 + (seed*0.3)%(range-planetR);
+        const wanderX = Math.sin(t*0.002+seed)*5;
+        const wanderY = Math.cos(t*0.0025+seed*1.3)*5;
+        const x = cx + Math.cos(baseAngle+t*0.0008)*baseDist + wanderX;
+        const y = cy + Math.sin(baseAngle+t*0.0008)*baseDist + wanderY;
+        const blink = Math.max(0, Math.sin(t*0.005+seed*2));
+        ctx.beginPath(); ctx.arc(x, y, 1.5 + blink*1.5, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.2+blink*0.8; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color);
+    },
+    transit(ctx, w, h, t, count, color, isSuper) {
+      const sx = 50, sy = h/2, tx = w-50, ty = h/2;
+      const dotR = isSuper ? 4.5 : 2.5;
+      drawEndpoints(ctx, sx, sy, tx, ty, color, "#ff2d78", isSuper ? 18 : 12, isSuper ? 18 : 12);
+      drawDimPath(ctx, sx, sy, tx, ty, color, isSuper ? 2 : 1);
+      const progress = ((t * 0.0003 * (1 + count/400)) % 1);
+      const headX = sx + (tx-sx)*progress;
+      const headY = sy + (ty-sy)*progress;
+      const numF = Math.min(25, 3 + Math.floor(count/12));
+      const range = isSuper ? 14 : 8;
+      for (let i = 0; i < numF; i++) {
+        const seed = i * 97.531;
+        const baseAngle = seed % 6.28;
+        const baseDist = 3 + (seed*0.3)%range;
+        const wanderX = Math.sin(t*0.003+seed)*3;
+        const wanderY = Math.cos(t*0.004+seed*1.3)*3;
+        const x = headX + Math.cos(baseAngle+t*0.002)*baseDist + wanderX;
+        const y = headY + Math.sin(baseAngle+t*0.002)*baseDist + wanderY;
+        const blink = Math.max(0, Math.sin(t*0.006+seed*2));
+        ctx.beginPath(); ctx.arc(x, y, (isSuper?2.5:1.5)+blink*1.5, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.2+blink*0.8; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(headX, headY, dotR, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+      drawTransitLabel(ctx, headX, headY, count, color, isSuper ? 12 : 9);
+    },
+    sun(ctx, w, h, t, count, color, cap) {
+      const cx = w/2, cy = h/2, sunR = 24;
+      drawSunBase(ctx, cx, cy, sunR, color);
+      const numF = Math.min(15, 2 + count*2);
+      const range = sunR + 8 + (count/10)*10;
+      for (let i = 0; i < numF; i++) {
+        const seed = i*97.531;
+        const baseAngle = seed%6.28;
+        const baseDist = sunR+4+(seed*0.3)%(range-sunR);
+        const wanderX = Math.sin(t*0.0015+seed)*4;
+        const wanderY = Math.cos(t*0.002+seed*1.3)*4;
+        const x = cx + Math.cos(baseAngle+t*0.0006)*baseDist + wanderX;
+        const y = cy + Math.sin(baseAngle+t*0.0006)*baseDist + wanderY;
+        const blink = Math.max(0, Math.sin(t*0.004+seed*2));
+        ctx.beginPath(); ctx.arc(x, y, 2.5+blink*2, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.3+blink*0.7; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color, 16);
+      drawCount(ctx, cx, cy + sunR * 0.7, `${count}/${cap}`, color + "cc", 10);
+    }
+  },
+  {
+    name: "Radar Sweep",
+    desc: "Dots fade in/out as a sweep passes over them",
+    planet(ctx, w, h, t, count, color, level) {
+      const cx = w/2, cy = h/2, planetR = 12 + level * 4;
+      drawPlanetBase(ctx, cx, cy, planetR, color);
+      drawProductionArc(ctx, cx, cy, planetR, (t * 0.0002) % 1, color);
+      const sweepAngle = t * 0.002;
+      const range = planetR + 12 + (count/500)*30;
+      const numDots = Math.min(50, 5+Math.floor(count/8));
+      for (let i = 0; i < numDots; i++) {
+        const seed = i*67.123;
+        const dotAngle = (seed*2.618)%(Math.PI*2);
+        const dotDist = planetR+5+(seed*0.7)%(range-planetR-5);
+        let angleDiff = ((dotAngle-sweepAngle)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);
+        const fade = angleDiff < 0.8 ? 1 : Math.max(0, 1-(angleDiff-0.8)/3);
+        if (fade > 0.05) {
+          const x = cx+Math.cos(dotAngle)*dotDist;
+          const y = cy+Math.sin(dotAngle)*dotDist;
+          ctx.beginPath(); ctx.arc(x, y, 1.5 + fade*1, 0, Math.PI*2);
+          ctx.fillStyle = color; ctx.globalAlpha = fade*0.8; ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color);
+    },
+    transit(ctx, w, h, t, count, color, isSuper) {
+      const sx = 50, sy = h/2, tx = w-50, ty = h/2;
+      const dotR = isSuper ? 4.5 : 2.5;
+      drawEndpoints(ctx, sx, sy, tx, ty, color, "#ff2d78", isSuper ? 18 : 12, isSuper ? 18 : 12);
+      drawDimPath(ctx, sx, sy, tx, ty, color, isSuper ? 2 : 1);
+      const progress = ((t * 0.0003 * (1 + count/400)) % 1);
+      const headX = sx + (tx-sx)*progress;
+      const headY = sy + (ty-sy)*progress;
+      // Dots around head that sweep in/out
+      const sweepAngle = t * 0.004;
+      const range = isSuper ? 14 : 8;
+      const numDots = isSuper ? 10 : 6;
+      for (let i = 0; i < numDots; i++) {
+        const dotAngle = (i/numDots)*Math.PI*2;
+        let angleDiff = ((dotAngle-sweepAngle)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);
+        const fade = angleDiff < 1.2 ? 1 : Math.max(0, 1-(angleDiff-1.2)/2);
+        if (fade > 0.05) {
+          const x = headX + Math.cos(dotAngle)*range;
+          const y = headY + Math.sin(dotAngle)*range;
+          ctx.beginPath(); ctx.arc(x, y, (isSuper ? 2.5 : 1.8) + fade, 0, Math.PI*2);
+          ctx.fillStyle = color; ctx.globalAlpha = fade*0.7; ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(headX, headY, dotR, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+      drawTransitLabel(ctx, headX, headY, count, color, isSuper ? 12 : 9);
+    },
+    sun(ctx, w, h, t, count, color, cap) {
+      const cx = w/2, cy = h/2, sunR = 24;
+      drawSunBase(ctx, cx, cy, sunR, color);
+      const sweepAngle = t * 0.001;
+      const range = sunR + 20;
+      const numDots = Math.min(16, 4 + count*2);
+      for (let i = 0; i < numDots; i++) {
+        const seed = i*67.123;
+        const dotAngle = (seed*2.618)%(Math.PI*2);
+        const dotDist = sunR+5+(seed*0.5)%(range-sunR-5);
+        let angleDiff = ((dotAngle-sweepAngle)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);
+        const fade = angleDiff < 1 ? 1 : Math.max(0, 1-(angleDiff-1)/2.5);
+        if (fade > 0.05) {
+          const x = cx+Math.cos(dotAngle)*dotDist;
+          const y = cy+Math.sin(dotAngle)*dotDist;
+          ctx.beginPath(); ctx.arc(x, y, 3 + fade, 0, Math.PI*2);
+          ctx.fillStyle = color; ctx.globalAlpha = fade*0.7; ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color, 16);
+      drawCount(ctx, cx, cy + sunR * 0.7, `${count}/${cap}`, color + "cc", 10);
+    }
+  },
+
+  // === 5 NEW ANIMATIONS ===
+
+  {
+    name: "Spiral Galaxy",
+    desc: "Dots spiral outward in galaxy arms",
+    planet(ctx, w, h, t, count, color, level) {
+      const cx = w/2, cy = h/2, planetR = 12 + level * 4;
+      drawPlanetBase(ctx, cx, cy, planetR, color);
+      drawProductionArc(ctx, cx, cy, planetR, (t * 0.0002) % 1, color);
+      const arms = 3;
+      const numPerArm = Math.min(30, Math.ceil(count / arms));
+      const maxDist = planetR + 10 + (count/500)*35;
+      for (let arm = 0; arm < arms; arm++) {
+        const armOffset = (arm / arms) * Math.PI * 2;
+        for (let i = 0; i < numPerArm; i++) {
+          const frac = i / numPerArm;
+          const dist = planetR + 4 + frac * (maxDist - planetR);
+          const angle = armOffset + frac * Math.PI * 1.5 + t * 0.001;
+          const x = cx + Math.cos(angle) * dist;
+          const y = cy + Math.sin(angle) * dist;
+          ctx.beginPath(); ctx.arc(x, y, 1.2 + frac * 1.2, 0, Math.PI*2);
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.7 - frac * 0.4;
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color);
+    },
+    transit(ctx, w, h, t, count, color, isSuper) {
+      const sx = 50, sy = h/2, tx = w-50, ty = h/2;
+      const dotR = isSuper ? 4.5 : 2.5;
+      drawEndpoints(ctx, sx, sy, tx, ty, color, "#ff2d78", isSuper ? 18 : 12, isSuper ? 18 : 12);
+      drawDimPath(ctx, sx, sy, tx, ty, color, isSuper ? 2 : 1);
+      const progress = ((t * 0.0003 * (1 + count/400)) % 1);
+      const headX = sx + (tx-sx)*progress;
+      const headY = sy + (ty-sy)*progress;
+      // Spiral trail of dots behind
+      const trailLen = isSuper ? 18 : 12;
+      for (let i = 0; i < trailLen; i++) {
+        const frac = i / trailLen;
+        const angle = t * 0.005 + frac * Math.PI * 2;
+        const r = (isSuper ? 7 : 4) * (1 - frac * 0.5);
+        const bx = headX - (tx-sx) * frac * 0.04;
+        const by = headY + Math.sin(angle) * r;
+        ctx.beginPath(); ctx.arc(bx, by, (isSuper ? 2.5 : 1.5) * (1 - frac * 0.5), 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.7 * (1 - frac); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(headX, headY, dotR, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+      drawTransitLabel(ctx, headX, headY, count, color, isSuper ? 12 : 9);
+    },
+    sun(ctx, w, h, t, count, color, cap) {
+      const cx = w/2, cy = h/2, sunR = 24;
+      drawSunBase(ctx, cx, cy, sunR, color);
+      const arms = 2;
+      const numPerArm = Math.min(12, 2 + count*2);
+      const maxDist = sunR + 22;
+      for (let arm = 0; arm < arms; arm++) {
+        const armOffset = (arm / arms) * Math.PI * 2;
+        for (let i = 0; i < numPerArm; i++) {
+          const frac = i / numPerArm;
+          const dist = sunR + 4 + frac * (maxDist - sunR);
+          const angle = armOffset + frac * Math.PI * 1.2 + t * 0.0006;
+          const x = cx + Math.cos(angle) * dist;
+          const y = cy + Math.sin(angle) * dist;
+          ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI*2);
+          ctx.fillStyle = color; ctx.globalAlpha = 0.6 - frac * 0.3; ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color, 16);
+      drawCount(ctx, cx, cy + sunR * 0.7, `${count}/${cap}`, color + "cc", 10);
+    }
+  },
+  {
+    name: "Electric Scatter",
+    desc: "Dots jitter erratically along radial paths",
+    planet(ctx, w, h, t, count, color, level) {
+      const cx = w/2, cy = h/2, planetR = 12 + level * 4;
+      drawPlanetBase(ctx, cx, cy, planetR, color);
+      drawProductionArc(ctx, cx, cy, planetR, (t * 0.0002) % 1, color);
+      const numDots = Math.min(50, 3 + Math.floor(count/8));
+      const range = planetR + 8 + (count/500)*28;
+      for (let i = 0; i < numDots; i++) {
+        const seed = i * 41.17;
+        const baseAngle = (seed * 2.618) % (Math.PI*2) + t*0.0005;
+        const baseDist = planetR + 3 + (seed*0.4)%(range-planetR);
+        // Jittery movement
+        const jitterX = Math.sin(t*0.01 + seed*7) * 4;
+        const jitterY = Math.cos(t*0.012 + seed*5) * 4;
+        const x = cx + Math.cos(baseAngle)*baseDist + jitterX;
+        const y = cy + Math.sin(baseAngle)*baseDist + jitterY;
+        const flash = Math.abs(Math.sin(t*0.006 + seed*3));
+        ctx.beginPath(); ctx.arc(x, y, 1.3 + flash*1.5, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.2 + flash*0.7; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color);
+    },
+    transit(ctx, w, h, t, count, color, isSuper) {
+      const sx = 50, sy = h/2, tx = w-50, ty = h/2;
+      const dotR = isSuper ? 4.5 : 2.5;
+      drawEndpoints(ctx, sx, sy, tx, ty, color, "#ff2d78", isSuper ? 18 : 12, isSuper ? 18 : 12);
+      drawDimPath(ctx, sx, sy, tx, ty, color, isSuper ? 2 : 1);
+      const progress = ((t * 0.0003 * (1 + count/400)) % 1);
+      const headX = sx + (tx-sx)*progress;
+      const headY = sy + (ty-sy)*progress;
+      // Jittery dots along the path
+      const numDots = isSuper ? 14 : 8;
+      for (let i = 0; i < numDots; i++) {
+        const seed = i * 41.17;
+        const frac = (i / numDots) * progress;
+        const bx = sx + (tx-sx)*frac;
+        const by = sy + (ty-sy)*frac;
+        const jitterX = Math.sin(t*0.01 + seed*7) * (isSuper ? 6 : 3);
+        const jitterY = Math.cos(t*0.012 + seed*5) * (isSuper ? 6 : 3);
+        const flash = Math.abs(Math.sin(t*0.008 + seed*3));
+        ctx.beginPath(); ctx.arc(bx + jitterX, by + jitterY, (isSuper ? 2.5 : 1.5) + flash, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.3 + flash*0.6; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(headX, headY, dotR, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+      drawTransitLabel(ctx, headX, headY, count, color, isSuper ? 12 : 9);
+    },
+    sun(ctx, w, h, t, count, color, cap) {
+      const cx = w/2, cy = h/2, sunR = 24;
+      drawSunBase(ctx, cx, cy, sunR, color);
+      const numDots = Math.min(12, 2 + count*2);
+      const range = sunR + 18;
+      for (let i = 0; i < numDots; i++) {
+        const seed = i*41.17;
+        const baseAngle = (seed*2.618)%(Math.PI*2) + t*0.0003;
+        const baseDist = sunR+4+(seed*0.4)%(range-sunR);
+        const jitterX = Math.sin(t*0.008 + seed*7) * 5;
+        const jitterY = Math.cos(t*0.009 + seed*5) * 5;
+        const x = cx + Math.cos(baseAngle)*baseDist + jitterX;
+        const y = cy + Math.sin(baseAngle)*baseDist + jitterY;
+        const flash = Math.abs(Math.sin(t*0.005 + seed*3));
+        ctx.beginPath(); ctx.arc(x, y, 3 + flash*1.5, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.3 + flash*0.6; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color, 16);
+      drawCount(ctx, cx, cy + sunR * 0.7, `${count}/${cap}`, color + "cc", 10);
+    }
+  },
+  {
+    name: "Gravity Well",
+    desc: "Dots bounce inward and rebound outward",
+    planet(ctx, w, h, t, count, color, level) {
+      const cx = w/2, cy = h/2, planetR = 12 + level * 4;
+      drawPlanetBase(ctx, cx, cy, planetR, color);
+      drawProductionArc(ctx, cx, cy, planetR, (t * 0.0002) % 1, color);
+      const numP = Math.min(60, 4 + Math.floor(count/8));
+      const maxR = planetR + 12 + (count/500)*30;
+      for (let i = 0; i < numP; i++) {
+        const seed = i * 53.71;
+        const angle = (seed * 2.39) % (Math.PI*2) + t*0.0003;
+        const cycle = ((t * 0.002 + seed) % 4) / 4;
+        const dist = planetR + 2 + Math.abs(Math.sin(cycle * Math.PI)) * (maxR - planetR);
+        const x = cx + Math.cos(angle) * dist;
+        const y = cy + Math.sin(angle) * dist;
+        const size = 1 + (1 - dist/maxR) * 1.8;
+        ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI*2);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.2 + 0.6 * (1 - dist/maxR);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color);
+    },
+    transit(ctx, w, h, t, count, color, isSuper) {
+      const sx = 50, sy = h/2, tx = w-50, ty = h/2;
+      const dotR = isSuper ? 4.5 : 2.5;
+      drawEndpoints(ctx, sx, sy, tx, ty, color, "#ff2d78", isSuper ? 18 : 12, isSuper ? 18 : 12);
+      drawDimPath(ctx, sx, sy, tx, ty, color, isSuper ? 2 : 1);
+      const progress = ((t * 0.0003 * (1 + count/400)) % 1);
+      const headX = sx + (tx-sx)*progress;
+      const headY = sy + (ty-sy)*progress;
+      const numP = Math.min(16, 3 + Math.floor(count/30));
+      for (let i = 0; i < numP; i++) {
+        const seed = i * 53.71;
+        const angle = (seed * 2.39) % (Math.PI*2) + t * 0.004;
+        const bounce = Math.abs(Math.sin(t*0.003 + seed));
+        const r = (isSuper ? 5 : 3) + bounce * (isSuper ? 12 : 7);
+        const x = headX + Math.cos(angle) * r;
+        const y = headY + Math.sin(angle) * r;
+        const size = (isSuper ? 2.5 : 1.5) * (1 - bounce*0.4);
+        ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.3 + 0.6*(1-bounce); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(headX, headY, dotR, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+      drawTransitLabel(ctx, headX, headY, count, color, isSuper ? 12 : 9);
+    },
+    sun(ctx, w, h, t, count, color, cap) {
+      const cx = w/2, cy = h/2, sunR = 24;
+      drawSunBase(ctx, cx, cy, sunR, color);
+      const numP = Math.min(12, 2 + count*2);
+      const maxR = sunR + 20;
+      for (let i = 0; i < numP; i++) {
+        const seed = i*53.71;
+        const angle = (seed*2.39)%(Math.PI*2) + t*0.0002;
+        const cycle = ((t*0.0015+seed)%4)/4;
+        const dist = sunR+2 + Math.abs(Math.sin(cycle*Math.PI))*(maxR-sunR);
+        const x = cx + Math.cos(angle)*dist;
+        const y = cy + Math.sin(angle)*dist;
+        const size = 3 * (1 - (dist-sunR)/(maxR-sunR)*0.5);
+        ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.3+0.5*(1-dist/maxR); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color, 16);
+      drawCount(ctx, cx, cy + sunR * 0.7, `${count}/${cap}`, color + "cc", 10);
+    }
+  },
+  {
+    name: "Ripple Dots",
+    desc: "Dots placed along expanding concentric waves",
+    planet(ctx, w, h, t, count, color, level) {
+      const cx = w/2, cy = h/2, planetR = 12 + level * 4;
+      drawPlanetBase(ctx, cx, cy, planetR, color);
+      drawProductionArc(ctx, cx, cy, planetR, (t * 0.0002) % 1, color);
+      const numRipples = Math.min(4, 1 + Math.floor(count/80));
+      const maxR = planetR + 12 + (count/500)*35;
+      for (let r = 0; r < numRipples; r++) {
+        const cycle = ((t * 0.001 + r * (1/numRipples)) % 1);
+        const rippleR = planetR + cycle * (maxR - planetR);
+        const fade = 1 - cycle;
+        const dotsOnRing = Math.min(16, 4 + Math.floor(count/40));
+        for (let i = 0; i < dotsOnRing; i++) {
+          const angle = (i / dotsOnRing) * Math.PI * 2 + r * 0.5;
+          const x = cx + Math.cos(angle) * rippleR;
+          const y = cy + Math.sin(angle) * rippleR;
+          ctx.beginPath(); ctx.arc(x, y, 1.2 + fade*1.3, 0, Math.PI*2);
+          ctx.fillStyle = color; ctx.globalAlpha = fade * 0.7; ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color);
+    },
+    transit(ctx, w, h, t, count, color, isSuper) {
+      const sx = 50, sy = h/2, tx = w-50, ty = h/2;
+      const dotR = isSuper ? 4.5 : 2.5;
+      drawEndpoints(ctx, sx, sy, tx, ty, color, "#ff2d78", isSuper ? 18 : 12, isSuper ? 18 : 12);
+      drawDimPath(ctx, sx, sy, tx, ty, color, isSuper ? 2 : 1);
+      const progress = ((t * 0.0003 * (1 + count/400)) % 1);
+      const headX = sx + (tx-sx)*progress;
+      const headY = sy + (ty-sy)*progress;
+      // Expanding dot rings around head
+      for (let r = 0; r < 3; r++) {
+        const cycle = ((t * 0.003 + r * 0.33) % 1);
+        const rippleR = (isSuper ? 4 : 2) + cycle * (isSuper ? 16 : 10);
+        const fade = 1 - cycle;
+        const dotsOnRing = isSuper ? 8 : 5;
+        for (let i = 0; i < dotsOnRing; i++) {
+          const angle = (i / dotsOnRing) * Math.PI * 2 + r;
+          const x = headX + Math.cos(angle) * rippleR;
+          const y = headY + Math.sin(angle) * rippleR;
+          ctx.beginPath(); ctx.arc(x, y, (isSuper ? 2 : 1.3) * fade, 0, Math.PI*2);
+          ctx.fillStyle = color; ctx.globalAlpha = fade * 0.6; ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(headX, headY, dotR, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+      drawTransitLabel(ctx, headX, headY, count, color, isSuper ? 12 : 9);
+    },
+    sun(ctx, w, h, t, count, color, cap) {
+      const cx = w/2, cy = h/2, sunR = 24;
+      drawSunBase(ctx, cx, cy, sunR, color);
+      const numRipples = Math.min(3, 1 + count);
+      const maxR = sunR + 25;
+      for (let r = 0; r < numRipples; r++) {
+        const cycle = ((t*0.0008 + r*(1/numRipples)) % 1);
+        const rippleR = sunR + cycle*(maxR-sunR);
+        const fade = 1 - cycle;
+        const dotsOnRing = 8;
+        for (let i = 0; i < dotsOnRing; i++) {
+          const angle = (i / dotsOnRing) * Math.PI * 2 + r*0.7;
+          const x = cx + Math.cos(angle) * rippleR;
+          const y = cy + Math.sin(angle) * rippleR;
+          ctx.beginPath(); ctx.arc(x, y, 3 * fade, 0, Math.PI*2);
+          ctx.fillStyle = color; ctx.globalAlpha = fade * 0.6; ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color, 16);
+      drawCount(ctx, cx, cy + sunR * 0.7, `${count}/${cap}`, color + "cc", 10);
+    }
+  },
+  {
+    name: "Double Helix",
+    desc: "Two interleaved strands of orbiting dots",
+    planet(ctx, w, h, t, count, color, level) {
+      const cx = w/2, cy = h/2, planetR = 12 + level * 4;
+      drawPlanetBase(ctx, cx, cy, planetR, color);
+      drawProductionArc(ctx, cx, cy, planetR, (t * 0.0002) % 1, color);
+      const numNodes = Math.min(24, 4 + Math.floor(count/20));
+      const helixR = planetR + 8 + (count/500)*20;
+      const rotation = t * 0.001;
+      for (let i = 0; i < numNodes; i++) {
+        const frac = i / numNodes;
+        const angle = frac * Math.PI * 4 + rotation;
+        const vertAngle = frac * Math.PI * 2;
+        // Strand 1
+        const x1 = cx + Math.cos(vertAngle) * helixR;
+        const y1 = cy + Math.sin(vertAngle) * helixR;
+        const z1 = Math.sin(angle);
+        const size1 = 1.5 + z1 * 1;
+        ctx.beginPath(); ctx.arc(x1, y1, Math.max(0.5, size1), 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.3 + z1 * 0.4; ctx.fill();
+        // Strand 2
+        const x2 = cx + Math.cos(vertAngle + Math.PI) * helixR;
+        const y2 = cy + Math.sin(vertAngle + Math.PI) * helixR;
+        const z2 = Math.sin(angle + Math.PI);
+        const size2 = 1.5 + z2 * 1;
+        ctx.beginPath(); ctx.arc(x2, y2, Math.max(0.5, size2), 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.3 + z2 * 0.4; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color);
+    },
+    transit(ctx, w, h, t, count, color, isSuper) {
+      const sx = 50, sy = h/2, tx = w-50, ty = h/2;
+      const dotR = isSuper ? 4.5 : 2.5;
+      drawEndpoints(ctx, sx, sy, tx, ty, color, "#ff2d78", isSuper ? 18 : 12, isSuper ? 18 : 12);
+      drawDimPath(ctx, sx, sy, tx, ty, color, isSuper ? 2 : 1);
+      const progress = ((t * 0.0003 * (1 + count/400)) % 1);
+      const headX = sx + (tx-sx)*progress;
+      const headY = sy + (ty-sy)*progress;
+      // Two helix strands as dots trailing behind
+      const trailNodes = isSuper ? 16 : 10;
+      const amplitude = isSuper ? 8 : 5;
+      for (let i = 0; i < trailNodes; i++) {
+        const frac = i / trailNodes;
+        const px = headX - (tx-sx) * frac * 0.06;
+        const py1 = sy + Math.sin(t * 0.005 + frac * Math.PI * 3) * amplitude;
+        const py2 = sy + Math.sin(t * 0.005 + frac * Math.PI * 3 + Math.PI) * amplitude;
+        const fade = 1 - frac;
+        ctx.beginPath(); ctx.arc(px, py1, (isSuper ? 2.5 : 1.5) * fade, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.6 * fade; ctx.fill();
+        ctx.beginPath(); ctx.arc(px, py2, (isSuper ? 2.5 : 1.5) * fade, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.4 * fade; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(headX, headY, dotR, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+      drawTransitLabel(ctx, headX, headY, count, color, isSuper ? 12 : 9);
+    },
+    sun(ctx, w, h, t, count, color, cap) {
+      const cx = w/2, cy = h/2, sunR = 24;
+      drawSunBase(ctx, cx, cy, sunR, color);
+      const numNodes = Math.min(16, 4 + count*2);
+      const helixR = sunR + 12;
+      const rotation = t * 0.0007;
+      for (let i = 0; i < numNodes; i++) {
+        const frac = i / numNodes;
+        const angle = frac * Math.PI * 4 + rotation;
+        const vertAngle = frac * Math.PI * 2;
+        const x1 = cx + Math.cos(vertAngle) * helixR;
+        const y1 = cy + Math.sin(vertAngle) * helixR;
+        const z1 = Math.sin(angle);
+        ctx.beginPath(); ctx.arc(x1, y1, 2.5 + z1, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.3 + z1*0.4; ctx.fill();
+        const x2 = cx + Math.cos(vertAngle+Math.PI) * helixR;
+        const y2 = cy + Math.sin(vertAngle+Math.PI) * helixR;
+        const z2 = Math.sin(angle+Math.PI);
+        ctx.beginPath(); ctx.arc(x2, y2, 2.5 + z2, 0, Math.PI*2);
+        ctx.fillStyle = color; ctx.globalAlpha = 0.3 + z2*0.4; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      drawCount(ctx, cx, cy, count, color, 16);
+      drawCount(ctx, cx, cy + sunR * 0.7, `${count}/${cap}`, color + "cc", 10);
+    }
+  }
+];
+
+// --- UI wiring ---
+const styleSelect = document.getElementById("styleSelect");
+const hueSlider = document.getElementById("hueSlider");
+const hueSwatch = document.getElementById("hueSwatch");
+const countSlider = document.getElementById("countSlider");
+const countVal = document.getElementById("countVal");
+const levelSlider = document.getElementById("levelSlider");
+const levelVal = document.getElementById("levelVal");
+
+styles.forEach((s, i) => {
+  const opt = document.createElement("option");
+  opt.value = i;
+  opt.textContent = s.name + " — " + s.desc;
+  styleSelect.appendChild(opt);
+});
+
+let selectedStyle = 0;
+let hue = 187;
+let count = 50;
+let level = 3;
+
+styleSelect.addEventListener("change", () => { selectedStyle = +styleSelect.value; });
+hueSlider.addEventListener("input", () => {
+  hue = +hueSlider.value;
+  hueSwatch.style.background = `hsl(${hue}, 80%, 60%)`;
+});
+countSlider.addEventListener("input", () => {
+  count = +countSlider.value;
+  countVal.textContent = count;
+});
+levelSlider.addEventListener("input", () => {
+  level = +levelSlider.value;
+  levelVal.textContent = level;
+});
+hueSwatch.style.background = `hsl(${hue}, 80%, 60%)`;
+
+// --- Animation loop ---
+const planetCanvas = document.getElementById("planetCanvas");
+const transitCanvas = document.getElementById("transitCanvas");
+const sunCanvas = document.getElementById("sunCanvas");
+const superTransitCanvas = document.getElementById("superTransitCanvas");
+
+function frame(t) {
+  const color = getColor(hue, 60);
+  const style = styles[selectedStyle];
+  const sunCap = Math.max(1, level * 2); // simulate sun capacity based on level
+
+  // Planet canvas
+  {
+    const ctx = planetCanvas.getContext("2d");
+    const w = planetCanvas.width, h = planetCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+    style.planet(ctx, w, h, t, count, color, level);
+  }
+
+  // Normal probe transit
+  {
+    const ctx = transitCanvas.getContext("2d");
+    const w = transitCanvas.width, h = transitCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+    style.transit(ctx, w, h, t, count, color, false);
+  }
+
+  // Sun canvas
+  {
+    const ctx = sunCanvas.getContext("2d");
+    const w = sunCanvas.width, h = sunCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+    style.sun(ctx, w, h, t, Math.min(count, sunCap), color, sunCap);
+  }
+
+  // Super probe transit
+  {
+    const ctx = superTransitCanvas.getContext("2d");
+    const w = superTransitCanvas.width, h = superTransitCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+    style.transit(ctx, w, h, t, Math.ceil(count / 10), color, true);
+  }
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

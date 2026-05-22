@@ -142,29 +142,13 @@ export default function App() {
 
   const handlePlay = () => {
     setWinnerName(null);
+    connectingRef.current = false;
     doConnect((c) => {
       const id = getConnectedIdentity();
-      if (hasPlayer(c, id)) {
-        setScreen("game");
-        return;
+      if (!hasPlayer(c, id)) {
+        c.reducers.playAsGuest({});
       }
-      const onPlayerInsert = (_ctx: unknown, player: { identity: { toHexString(): string }; eliminated: boolean }) => {
-        if (player.identity.toHexString() === id && !player.eliminated) {
-          c.db.player.removeOnInsert(onPlayerInsert);
-          c.db.player.removeOnUpdate(onPlayerUpdate);
-          setScreen("game");
-        }
-      };
-      const onPlayerUpdate = (_ctx: unknown, _old: unknown, player: { identity: { toHexString(): string }; eliminated: boolean }) => {
-        if (player.identity.toHexString() === id && !player.eliminated) {
-          c.db.player.removeOnInsert(onPlayerInsert);
-          c.db.player.removeOnUpdate(onPlayerUpdate);
-          setScreen("game");
-        }
-      };
-      c.db.player.onInsert(onPlayerInsert);
-      c.db.player.onUpdate(onPlayerUpdate);
-      c.reducers.playAsGuest({});
+      setScreen("game");
     });
   };
 
