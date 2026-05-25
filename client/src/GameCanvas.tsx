@@ -1086,6 +1086,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             };
             return;
           }
+          // Non-owned sun: treat as pan but record sun for click detection
+          if (sun && sun.ownerId) {
+            dragRef.current = {
+              type: "pan",
+              startScreenX: e.clientX,
+              startScreenY: e.clientY,
+              sourceSunId: sunId,
+              currentScreenX: e.clientX,
+              currentScreenY: e.clientY,
+            };
+            return;
+          }
         }
       }
 
@@ -1140,6 +1152,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       dragRef.current = null;
 
       if (!drag) return;
+
+      // Detect click on non-owned sun (pan with no movement)
+      if (drag.type === "pan" && drag.sourceSunId !== undefined) {
+        const movedDist = Math.hypot(
+          e.clientX - drag.startScreenX,
+          e.clientY - drag.startScreenY
+        );
+        if (movedDist < CLICK_THRESHOLD) {
+          const sun = conn.db.sun.sun_id.find(drag.sourceSunId);
+          if (sun?.ownerId && onPlayerSelect) {
+            onPlayerSelect(sun.ownerId.toHexString());
+          }
+        }
+        return;
+      }
 
       // Detect click on non-owned planet (pan with no movement)
       if (drag.type === "pan" && drag.sourcePlanetId !== undefined) {
