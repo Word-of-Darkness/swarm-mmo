@@ -102,7 +102,7 @@ export function connect() {
           `SELECT * FROM game_log WHERE player_id = x'${identityHex}'`,
           "SELECT * FROM clan",
           "SELECT * FROM clan_member",
-          `SELECT * FROM clan_invite WHERE to_player = x'${identityHex}'`,
+          "SELECT * FROM clan_invite",
           "SELECT * FROM game_state",
           "SELECT * FROM chat_message",
         ]);
