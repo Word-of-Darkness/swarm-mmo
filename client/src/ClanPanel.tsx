@@ -14,6 +14,7 @@ interface Props {
 
 export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlayer }: Props) {
   const [clanName, setClanName] = useState("");
+  const [inviteUsername, setInviteUsername] = useState("");
   const [error, setError] = useState("");
   useDbChange([conn.db.clan, conn.db.clan_member, conn.db.clan_invite, conn.db.player]);
 
@@ -71,6 +72,32 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
   const handleRejectInvite = (inviteId: bigint) => {
     conn.reducers.rejectClanInvite({ inviteId });
   };
+
+  const handleInviteByUsername = () => {
+    setError("");
+    const trimmed = inviteUsername.trim();
+    if (!trimmed) return;
+    const target = [...conn.db.player.iter()].find(
+      (p) => p.username.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (!target) {
+      setError("Player not found");
+      return;
+    }
+    conn.reducers.inviteToClan({ targetHex: target.identity.toHexString() });
+    setInviteUsername("");
+  };
+
+  const handleWithdrawInvite = (inviteId: bigint) => {
+    conn.reducers.withdrawClanInvite({ inviteId });
+  };
+
+  // Outgoing invites from my clan
+  const outgoingInvites = myClan
+    ? [...conn.db.clan_invite.iter()].filter(
+        (inv) => Number(inv.clanId) === Number(myClan.clanId)
+      )
+    : [];
 
   return (
     <SidePanel title="Clan" open={open} onClose={onClose}>
@@ -215,6 +242,81 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                 );
               })}
           </div>
+
+          {/* Outgoing invites + invite by username (leader only) */}
+          {isLeader && (
+            <>
+              <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600, marginTop: 4 }}>INVITE PLAYER</div>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  type="text"
+                  value={inviteUsername}
+                  onChange={(e) => setInviteUsername(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleInviteByUsername()}
+                  placeholder="Username"
+                  maxLength={30}
+                  style={{
+                    fontFamily: FONT_FAMILY,
+                    fontSize: "0.8rem",
+                    padding: "6px 10px",
+                    background: "rgba(255,255,255,0.05)",
+                    border: "1px solid #333",
+                    borderRadius: 4,
+                    color: "#fff",
+                    outline: "none",
+                    flex: 1,
+                  }}
+                />
+                <button onClick={handleInviteByUsername} style={{ ...btnStyle, width: "auto", padding: "6px 12px" }}>
+                  Invite
+                </button>
+              </div>
+              {error && <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>{error}</div>}
+              {outgoingInvites.length > 0 && (
+                <div>
+                  <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600, marginTop: 4, marginBottom: 4 }}>PENDING INVITES</div>
+                  {outgoingInvites.map((inv) => {
+                    const target = [...conn.db.player.iter()].find(
+                      (p) => p.identity.toHexString() === inv.toPlayer.toHexString()
+                    );
+                    return (
+                      <div
+                        key={Number(inv.inviteId)}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          padding: "4px 6px",
+                          marginBottom: 3,
+                          borderRadius: 3,
+                          background: "rgba(0,229,255,0.04)",
+                        }}
+                      >
+                        <span style={{ color: "#fff", fontSize: "0.82rem" }}>
+                          {target?.username || "Unknown"}
+                        </span>
+                        <button
+                          onClick={() => handleWithdrawInvite(inv.inviteId)}
+                          style={{
+                            fontSize: "0.65rem",
+                            fontFamily: FONT_FAMILY,
+                            padding: "2px 6px",
+                            background: "transparent",
+                            color: "#ff4444",
+                            border: "1px solid #ff4444",
+                            borderRadius: 3,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
 
           {/* Leave / Disband */}
           {isLeader ? (
