@@ -34,23 +34,26 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
-import AcceptAllianceReducer from "./accept_alliance_reducer";
-import CancelAllianceReducer from "./cancel_alliance_reducer";
+import AcceptClanInviteReducer from "./accept_clan_invite_reducer";
 import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
 import ClearSunAttackAutomationReducer from "./clear_sun_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
+import CreateClanReducer from "./create_clan_reducer";
 import DeletePendingCodeReducer from "./delete_pending_code_reducer";
+import DisbandClanReducer from "./disband_clan_reducer";
 import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
+import InviteToClanReducer from "./invite_to_clan_reducer";
+import KickFromClanReducer from "./kick_from_clan_reducer";
 import LaunchSunSwarmReducer from "./launch_sun_swarm_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
+import LeaveClanReducer from "./leave_clan_reducer";
 import MarkChatSeenReducer from "./mark_chat_seen_reducer";
 import MarkLogsSeenReducer from "./mark_logs_seen_reducer";
 import MigrationUpdateReducer from "./migration_update_reducer";
 import PlayAsGuestReducer from "./play_as_guest_reducer";
 import RegisterPushSubscriptionReducer from "./register_push_subscription_reducer";
 import RegisterServiceReducer from "./register_service_reducer";
-import RejectAllianceReducer from "./reject_alliance_reducer";
-import RequestAllianceReducer from "./request_alliance_reducer";
+import RejectClanInviteReducer from "./reject_clan_invite_reducer";
 import SendChatMessageReducer from "./send_chat_message_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
 import SetColorReducer from "./set_color_reducer";
@@ -65,15 +68,16 @@ import StorePendingCodeReducer from "./store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "./unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
 import VerifyEmailReducer from "./verify_email_reducer";
-import WithdrawAllianceRequestReducer from "./withdraw_alliance_request_reducer";
+import WithdrawClanInviteReducer from "./withdraw_clan_invite_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
-import AllianceRow from "./alliance_table";
-import AllianceRequestRow from "./alliance_request_table";
 import AttackAutomationRow from "./attack_automation_table";
 import ChatMessageRow from "./chat_message_table";
+import ClanRow from "./clan_table";
+import ClanInviteRow from "./clan_invite_table";
+import ClanMemberRow from "./clan_member_table";
 import GameLogRow from "./game_log_table";
 import GameStateRow from "./game_state_table";
 import PlanetRow from "./planet_table";
@@ -88,40 +92,6 @@ import UpgradeAutomationRow from "./upgrade_automation_table";
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
-  alliance: __table({
-    name: 'alliance',
-    indexes: [
-      { accessor: 'alliance_id', name: 'alliance_alliance_id_idx_btree', algorithm: 'btree', columns: [
-        'allianceId',
-      ] },
-      { accessor: 'player_a', name: 'alliance_player_a_idx_btree', algorithm: 'btree', columns: [
-        'playerA',
-      ] },
-      { accessor: 'player_b', name: 'alliance_player_b_idx_btree', algorithm: 'btree', columns: [
-        'playerB',
-      ] },
-    ],
-    constraints: [
-      { name: 'alliance_alliance_id_key', constraint: 'unique', columns: ['allianceId'] },
-    ],
-  }, AllianceRow),
-  alliance_request: __table({
-    name: 'alliance_request',
-    indexes: [
-      { accessor: 'from_player', name: 'alliance_request_from_player_idx_btree', algorithm: 'btree', columns: [
-        'fromPlayer',
-      ] },
-      { accessor: 'request_id', name: 'alliance_request_request_id_idx_btree', algorithm: 'btree', columns: [
-        'requestId',
-      ] },
-      { accessor: 'to_player', name: 'alliance_request_to_player_idx_btree', algorithm: 'btree', columns: [
-        'toPlayer',
-      ] },
-    ],
-    constraints: [
-      { name: 'alliance_request_request_id_key', constraint: 'unique', columns: ['requestId'] },
-    ],
-  }, AllianceRequestRow),
   attack_automation: __table({
     name: 'attack_automation',
     indexes: [
@@ -150,6 +120,54 @@ const tablesSchema = __schema({
       { name: 'chat_message_message_id_key', constraint: 'unique', columns: ['messageId'] },
     ],
   }, ChatMessageRow),
+  clan: __table({
+    name: 'clan',
+    indexes: [
+      { accessor: 'clan_id', name: 'clan_clan_id_idx_btree', algorithm: 'btree', columns: [
+        'clanId',
+      ] },
+      { accessor: 'name_lower', name: 'clan_name_lower_idx_btree', algorithm: 'btree', columns: [
+        'nameLower',
+      ] },
+    ],
+    constraints: [
+      { name: 'clan_clan_id_key', constraint: 'unique', columns: ['clanId'] },
+    ],
+  }, ClanRow),
+  clan_invite: __table({
+    name: 'clan_invite',
+    indexes: [
+      { accessor: 'clan_id', name: 'clan_invite_clan_id_idx_btree', algorithm: 'btree', columns: [
+        'clanId',
+      ] },
+      { accessor: 'invite_id', name: 'clan_invite_invite_id_idx_btree', algorithm: 'btree', columns: [
+        'inviteId',
+      ] },
+      { accessor: 'to_player', name: 'clan_invite_to_player_idx_btree', algorithm: 'btree', columns: [
+        'toPlayer',
+      ] },
+    ],
+    constraints: [
+      { name: 'clan_invite_invite_id_key', constraint: 'unique', columns: ['inviteId'] },
+    ],
+  }, ClanInviteRow),
+  clan_member: __table({
+    name: 'clan_member',
+    indexes: [
+      { accessor: 'clan_id', name: 'clan_member_clan_id_idx_btree', algorithm: 'btree', columns: [
+        'clanId',
+      ] },
+      { accessor: 'member_id', name: 'clan_member_member_id_idx_btree', algorithm: 'btree', columns: [
+        'memberId',
+      ] },
+      { accessor: 'player_id', name: 'clan_member_player_id_idx_btree', algorithm: 'btree', columns: [
+        'playerId',
+      ] },
+    ],
+    constraints: [
+      { name: 'clan_member_member_id_key', constraint: 'unique', columns: ['memberId'] },
+    ],
+  }, ClanMemberRow),
   game_log: __table({
     name: 'game_log',
     indexes: [
@@ -292,23 +310,26 @@ const tablesSchema = __schema({
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
-  __reducerSchema("accept_alliance", AcceptAllianceReducer),
-  __reducerSchema("cancel_alliance", CancelAllianceReducer),
+  __reducerSchema("accept_clan_invite", AcceptClanInviteReducer),
   __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
   __reducerSchema("clear_sun_attack_automation", ClearSunAttackAutomationReducer),
   __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
+  __reducerSchema("create_clan", CreateClanReducer),
   __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
+  __reducerSchema("disband_clan", DisbandClanReducer),
   __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),
+  __reducerSchema("invite_to_clan", InviteToClanReducer),
+  __reducerSchema("kick_from_clan", KickFromClanReducer),
   __reducerSchema("launch_sun_swarm", LaunchSunSwarmReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
+  __reducerSchema("leave_clan", LeaveClanReducer),
   __reducerSchema("mark_chat_seen", MarkChatSeenReducer),
   __reducerSchema("mark_logs_seen", MarkLogsSeenReducer),
   __reducerSchema("migration_update", MigrationUpdateReducer),
   __reducerSchema("play_as_guest", PlayAsGuestReducer),
   __reducerSchema("register_push_subscription", RegisterPushSubscriptionReducer),
   __reducerSchema("register_service", RegisterServiceReducer),
-  __reducerSchema("reject_alliance", RejectAllianceReducer),
-  __reducerSchema("request_alliance", RequestAllianceReducer),
+  __reducerSchema("reject_clan_invite", RejectClanInviteReducer),
   __reducerSchema("send_chat_message", SendChatMessageReducer),
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
   __reducerSchema("set_color", SetColorReducer),
@@ -323,7 +344,7 @@ const reducersSchema = __reducers(
   __reducerSchema("unregister_push_subscription", UnregisterPushSubscriptionReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),
   __reducerSchema("verify_email", VerifyEmailReducer),
-  __reducerSchema("withdraw_alliance_request", WithdrawAllianceRequestReducer),
+  __reducerSchema("withdraw_clan_invite", WithdrawClanInviteReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */

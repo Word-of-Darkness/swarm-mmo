@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_ALLIANCE_REQUEST, LOG_TYPE_ALLIANCE_ACCEPTED, LOG_TYPE_ALLIANCE_REJECTED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED } from "./constants";
+import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED } from "./constants";
 import { isPushSupported, isPushEnabled, subscribeToPush, unsubscribeFromPush } from "./pushNotifications";
 import { useDbChange } from "./useDbChange";
 
@@ -11,14 +11,12 @@ export default function LogsPanel({
   open,
   onClose,
   onFocusPlanet,
-  onViewPlayer,
 }: {
   conn: DbConnection;
   myIdentity: string;
   open: boolean;
   onClose: () => void;
   onFocusPlanet: (x: number, y: number) => void;
-  onViewPlayer: (identity: string) => void;
 }) {
   useDbChange([conn.db.game_log]);
 
@@ -38,13 +36,11 @@ export default function LogsPanel({
       {isPushSupported() && <PushToggle />}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {logs.map((log) => {
-          const isAllianceLog = log.logType === LOG_TYPE_ALLIANCE_REQUEST || log.logType === LOG_TYPE_ALLIANCE_ACCEPTED || log.logType === LOG_TYPE_ALLIANCE_REJECTED;
+          const isClanLog = log.logType === LOG_TYPE_CLAN_INVITE || log.logType === LOG_TYPE_CLAN_JOINED || log.logType === LOG_TYPE_CLAN_KICKED;
           const handleClick = () => {
-            if (isAllianceLog) {
-              const parts = log.detail.split("|");
-              if (parts.length === 2) {
-                onViewPlayer(parts[1]);
-              }
+            if (isClanLog) {
+              // detail format: "clanName|playerName" or "clanName|leaderName"
+              // no player navigation needed
             } else {
               onFocusPlanet(log.planetX, log.planetY);
             }
@@ -53,7 +49,7 @@ export default function LogsPanel({
             <LogCard
               key={Number(log.logId)}
               logType={log.logType}
-              detail={isAllianceLog ? log.detail.split("|")[0] : log.detail}
+              detail={isClanLog ? log.detail.split("|").join(" — ") : log.detail}
               timestamp={log.timestamp}
               onClick={handleClick}
             />
@@ -125,11 +121,11 @@ function LogIcon({ type, color }: { type: string; color: string }) {
       return <svg {...props}><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg>;
     case LOG_TYPE_LOST:
       return <svg {...props}><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>;
-    case LOG_TYPE_ALLIANCE_REQUEST:
+    case LOG_TYPE_CLAN_INVITE:
       return <svg {...props}><path d="M17 21v-2a4 4 0 0 0-3-3.87" /><path d="M7 21v-2a4 4 0 0 1 3-3.87" /><circle cx="12" cy="7" r="4" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>;
-    case LOG_TYPE_ALLIANCE_ACCEPTED:
+    case LOG_TYPE_CLAN_JOINED:
       return <svg {...props}><polyline points="20 6 9 17 4 12" /></svg>;
-    case LOG_TYPE_ALLIANCE_REJECTED:
+    case LOG_TYPE_CLAN_KICKED:
       return <svg {...props}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>;
     case LOG_TYPE_SUPPORTED:
       return <svg {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>;
@@ -150,9 +146,9 @@ const logColorMap: Record<string, string> = {
   [LOG_TYPE_ATTACKED]: "#ff4444",
   [LOG_TYPE_CONQUERED]: "#44ff88",
   [LOG_TYPE_LOST]: "#ff4444",
-  [LOG_TYPE_ALLIANCE_REQUEST]: CYAN,
-  [LOG_TYPE_ALLIANCE_ACCEPTED]: "#44ff88",
-  [LOG_TYPE_ALLIANCE_REJECTED]: "#ff4444",
+  [LOG_TYPE_CLAN_INVITE]: CYAN,
+  [LOG_TYPE_CLAN_JOINED]: "#44ff88",
+  [LOG_TYPE_CLAN_KICKED]: "#ff4444",
   [LOG_TYPE_SUPPORTED]: "#44ff88",
   [LOG_TYPE_SUN_ATTACKED]: "#ff8844",
   [LOG_TYPE_SUN_CONQUERED]: "#ffd166",
@@ -184,7 +180,7 @@ function LogCard({ logType, detail, timestamp, onClick }: { logType: string; det
       <span style={{ flexShrink: 0, display: "flex", alignItems: "center" }}><LogIcon type={logType} color={color} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ color, fontSize: "0.78rem", fontWeight: 600, textTransform: "capitalize" }}>
-          {logType === LOG_TYPE_ATTACKED ? "Planet Attacked" : logType === LOG_TYPE_CONQUERED ? "Planet Conquered" : logType === LOG_TYPE_LOST ? "Planet Lost" : logType === LOG_TYPE_ALLIANCE_REQUEST ? "Alliance Request" : logType === LOG_TYPE_ALLIANCE_ACCEPTED ? "Alliance Accepted" : logType === LOG_TYPE_ALLIANCE_REJECTED ? "Alliance Rejected" : logType === LOG_TYPE_SUPPORTED ? "Planet Supported" : logType === LOG_TYPE_SUN_ATTACKED ? "Sun Attacked" : logType === LOG_TYPE_SUN_CONQUERED ? "Sun Conquered" : logType === LOG_TYPE_SUN_LOST ? "Sun Lost" : logType === LOG_TYPE_SUN_SUPPORTED ? "Sun Supported" : logType}
+          {logType === LOG_TYPE_ATTACKED ? "Planet Attacked" : logType === LOG_TYPE_CONQUERED ? "Planet Conquered" : logType === LOG_TYPE_LOST ? "Planet Lost" : logType === LOG_TYPE_CLAN_INVITE ? "Clan Invite" : logType === LOG_TYPE_CLAN_JOINED ? "Joined Clan" : logType === LOG_TYPE_CLAN_KICKED ? "Kicked from Clan" : logType === LOG_TYPE_SUPPORTED ? "Planet Supported" : logType === LOG_TYPE_SUN_ATTACKED ? "Sun Attacked" : logType === LOG_TYPE_SUN_CONQUERED ? "Sun Conquered" : logType === LOG_TYPE_SUN_LOST ? "Sun Lost" : logType === LOG_TYPE_SUN_SUPPORTED ? "Sun Supported" : logType}
         </div>
         <div style={{ color: "#99a", fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {detail}

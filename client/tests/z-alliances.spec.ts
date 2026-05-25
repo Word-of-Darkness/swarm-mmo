@@ -3,35 +3,36 @@ import { enterGame, resetModuleState } from "./helpers/test-utils";
 
 test.beforeAll(async () => { await resetModuleState(); });
 
-test.describe("Alliance System", () => {
-  test("can view another player via leaderboard", async ({ browser }) => {
-    // Create two players
+test.describe("Clan System", () => {
+  test("can open clan panel and create a clan", async ({ browser }) => {
     const ctx1 = await browser.newContext();
-    const ctx2 = await browser.newContext();
     const page1 = await ctx1.newPage();
-    const page2 = await ctx2.newPage();
 
     await enterGame(page1);
-    await enterGame(page2);
+    await page1.waitForTimeout(2000);
 
-    // Wait for both to be registered
-    await page1.waitForTimeout(3000);
+    // Open clan panel
+    await page1.locator("[title='Clan']").click();
+    await page1.waitForTimeout(500);
 
-    // Player 1 opens leaderboard
-    await page1.locator("[title='Leaderboard']").click();
-    await page1.waitForTimeout(1000);
+    // Should see create clan form
+    await expect(page1.getByPlaceholder("Clan name")).toBeVisible({ timeout: 5000 });
+    await expect(page1.getByRole("button", { name: "Create Clan" })).toBeVisible();
 
-    // Should see at least 2 players in the leaderboard table
-    const rows = page1.locator(".side-panel table tbody tr");
-    await expect(rows.first()).toBeVisible({ timeout: 5000 });
-    const count = await rows.count();
-    expect(count).toBeGreaterThanOrEqual(2);
+    // Create a clan
+    await page1.getByPlaceholder("Clan name").fill("TestClan");
+    await page1.getByRole("button", { name: "Create Clan" }).click();
+    await page1.waitForTimeout(2000);
+
+    // Should now see clan info with member list
+    await expect(page1.getByText("TestClan")).toBeVisible({ timeout: 5000 });
+    await expect(page1.getByText("MEMBERS")).toBeVisible();
+    await expect(page1.getByText("LEADER")).toBeVisible();
 
     await ctx1.close();
-    await ctx2.close();
   });
 
-  test("can open player panel from leaderboard", async ({ browser }) => {
+  test("leader can invite another player to clan", async ({ browser }) => {
     const ctx1 = await browser.newContext();
     const ctx2 = await browser.newContext();
     const page1 = await ctx1.newPage();
@@ -41,40 +42,18 @@ test.describe("Alliance System", () => {
     await enterGame(page2);
     await page1.waitForTimeout(3000);
 
-    // Player 1 opens leaderboard and clicks on a player name
-    await page1.locator("[title='Leaderboard']").click();
-    await page1.waitForTimeout(1000);
+    // Player 1 creates a clan
+    await page1.locator("[title='Clan']").click();
+    await page1.waitForTimeout(500);
+    await page1.getByPlaceholder("Clan name").fill("InviteClan");
+    await page1.getByRole("button", { name: "Create Clan" }).click();
+    await page1.waitForTimeout(2000);
 
-    // Find clickable player names in the leaderboard table
-    const playerCells = page1.locator(".side-panel table tbody td[style*='cursor: pointer']");
-    const cellCount = await playerCells.count();
+    // Close clan panel
+    await page1.locator(".side-panel button:has-text('✕')").click();
+    await page1.waitForTimeout(300);
 
-    if (cellCount > 0) {
-      // Click the first clickable player name (skipping self if possible)
-      const targetIdx = cellCount > 1 ? 1 : 0;
-      await playerCells.nth(targetIdx).click();
-      await page1.waitForTimeout(1000);
-
-      // Should open player panel with alliance options or player info
-      const hasPlayerInfo = await page1.getByText(/Focus on Map|Request Alliance|Allied/i).first().isVisible({ timeout: 5000 }).catch(() => false);
-      expect(hasPlayerInfo).toBeTruthy();
-    }
-
-    await ctx1.close();
-    await ctx2.close();
-  });
-
-  test("can request alliance with another player", async ({ browser }) => {
-    const ctx1 = await browser.newContext();
-    const ctx2 = await browser.newContext();
-    const page1 = await ctx1.newPage();
-    const page2 = await ctx2.newPage();
-
-    await enterGame(page1);
-    await enterGame(page2);
-    await page1.waitForTimeout(3000);
-
-    // Player 1 opens leaderboard, finds Player 2, requests alliance
+    // Player 1 opens leaderboard and finds Player 2
     await page1.locator("[title='Leaderboard']").click();
     await page1.waitForTimeout(1000);
 
@@ -86,14 +65,14 @@ test.describe("Alliance System", () => {
       await playerCells.nth(1).click();
       await page1.waitForTimeout(1000);
 
-      const requestBtn = page1.getByRole("button", { name: "Request Alliance" });
-      if (await requestBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await requestBtn.click();
+      const inviteBtn = page1.getByRole("button", { name: "Invite to Clan" });
+      if (await inviteBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await inviteBtn.click();
         await page1.waitForTimeout(1000);
 
-        // Should now show cancellation option
+        // Should now show cancel option
         await expect(
-          page1.getByText(/Cancel Alliance Request/i)
+          page1.getByText(/Cancel Clan Invite/i)
         ).toBeVisible({ timeout: 5000 });
       }
     }
@@ -102,7 +81,7 @@ test.describe("Alliance System", () => {
     await ctx2.close();
   });
 
-  test("alliance request appears for other player", async ({ browser }) => {
+  test("invited player can accept clan invite", async ({ browser }) => {
     const ctx1 = await browser.newContext();
     const ctx2 = await browser.newContext();
     const page1 = await ctx1.newPage();
@@ -112,44 +91,49 @@ test.describe("Alliance System", () => {
     await enterGame(page2);
     await page1.waitForTimeout(3000);
 
-    // Get player names by opening user menu briefly
-    await page1.locator("[title='User menu']").click();
-    await page1.waitForTimeout(500);
-    const p1Name = await page1.locator(".side-panel").getByText(/Guest-/i).first().textContent();
-    await page1.locator(".side-panel button:has-text('✕')").click();
-    await page1.waitForTimeout(300);
-
+    // Get player 2's name
     await page2.locator("[title='User menu']").click();
     await page2.waitForTimeout(500);
     const p2Name = await page2.locator(".side-panel").getByText(/Guest-/i).first().textContent();
     await page2.locator(".side-panel button:has-text('✕')").click();
     await page2.waitForTimeout(300);
 
-    // Player 1 requests alliance with Player 2 via leaderboard
+    // Player 1 creates a clan
+    await page1.locator("[title='Clan']").click();
+    await page1.waitForTimeout(500);
+    await page1.getByPlaceholder("Clan name").fill("JoinClan");
+    await page1.getByRole("button", { name: "Create Clan" }).click();
+    await page1.waitForTimeout(2000);
+    await page1.locator(".side-panel button:has-text('✕')").click();
+    await page1.waitForTimeout(300);
+
+    // Player 1 invites Player 2 via leaderboard
     await page1.locator("[title='Leaderboard']").click();
     await page1.waitForTimeout(1000);
 
-    // Click specifically on player 2's name in the leaderboard
     const p2Cell = page1.locator(".side-panel table tbody td[style*='cursor: pointer']").filter({ hasText: p2Name! });
     if ((await p2Cell.count()) > 0) {
       await p2Cell.first().click();
       await page1.waitForTimeout(500);
 
-      const requestBtn = page1.getByRole("button", { name: "Request Alliance" });
-      if (await requestBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await requestBtn.click();
+      const inviteBtn = page1.getByRole("button", { name: "Invite to Clan" });
+      if (await inviteBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await inviteBtn.click();
         await page1.waitForTimeout(2000);
 
-        // Player 2 opens leaderboard and clicks on Player 1 specifically
-        await page2.locator("[title='Leaderboard']").click();
+        // Player 2 opens clan panel and sees the invite
+        await page2.locator("[title='Clan']").click();
         await page2.waitForTimeout(1000);
 
-        const p1Cell = page2.locator(".side-panel table tbody td[style*='cursor: pointer']").filter({ hasText: p1Name! });
-        if ((await p1Cell.count()) > 0) {
-          await p1Cell.first().click();
+        // Should see pending invite with Join button
+        await expect(page2.getByText(/JoinClan/i).first()).toBeVisible({ timeout: 15000 });
+        const joinBtn = page2.getByRole("button", { name: "Join" });
+        if (await joinBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+          await joinBtn.click();
+          await page2.waitForTimeout(2000);
 
-          // Should see "Accept" or "Wants to ally with you" (use auto-retry assertion)
-          await expect(page2.getByText(/Accept|Wants to ally/i).first()).toBeVisible({ timeout: 15000 });
+          // Player 2 should now be in the clan
+          await expect(page2.getByText("MEMBERS")).toBeVisible({ timeout: 5000 });
         }
       }
     }

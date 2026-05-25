@@ -20,18 +20,22 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
     conn.db.player.onInsert(onChange);
     conn.db.player.onUpdate(onChange);
     conn.db.player.onDelete(onChange);
-    conn.db.alliance.onInsert(onChange);
-    conn.db.alliance.onDelete(onChange);
-    conn.db.alliance_request.onInsert(onChange);
-    conn.db.alliance_request.onDelete(onChange);
+    conn.db.clan.onInsert(onChange);
+    conn.db.clan.onDelete(onChange);
+    conn.db.clan_member.onInsert(onChange);
+    conn.db.clan_member.onDelete(onChange);
+    conn.db.clan_invite.onInsert(onChange);
+    conn.db.clan_invite.onDelete(onChange);
     return () => {
       conn.db.player.removeOnInsert(onChange);
       conn.db.player.removeOnUpdate(onChange);
       conn.db.player.removeOnDelete(onChange);
-      conn.db.alliance.removeOnInsert(onChange);
-      conn.db.alliance.removeOnDelete(onChange);
-      conn.db.alliance_request.removeOnInsert(onChange);
-      conn.db.alliance_request.removeOnDelete(onChange);
+      conn.db.clan.removeOnInsert(onChange);
+      conn.db.clan.removeOnDelete(onChange);
+      conn.db.clan_member.removeOnInsert(onChange);
+      conn.db.clan_member.removeOnDelete(onChange);
+      conn.db.clan_invite.removeOnInsert(onChange);
+      conn.db.clan_invite.removeOnDelete(onChange);
     };
   }, [conn]);
 
@@ -46,44 +50,62 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
   const isMe = viewedIdentity === myIdentity;
   const username = player.username || "Guest";
 
-  // Check alliance status
-  const isAllied = [...conn.db.alliance.iter()].some(
-    (a) =>
-      (a.playerA.toHexString() === myIdentity && a.playerB.toHexString() === viewedIdentity) ||
-      (a.playerB.toHexString() === myIdentity && a.playerA.toHexString() === viewedIdentity)
+  // My clan info
+  const myMembership = [...conn.db.clan_member.iter()].find(
+    (m) => m.playerId.toHexString() === myIdentity
   );
+  const myClan = myMembership
+    ? [...conn.db.clan.iter()].find((c) => Number(c.clanId) === Number(myMembership.clanId))
+    : null;
+  const isLeader = myClan?.leader.toHexString() === myIdentity;
 
-  // Check pending request (either direction)
-  const outgoingRequest = [...conn.db.alliance_request.iter()].find(
-    (r) => r.fromPlayer.toHexString() === myIdentity && r.toPlayer.toHexString() === viewedIdentity
+  // Viewed player's clan info
+  const viewedMembership = [...conn.db.clan_member.iter()].find(
+    (m) => m.playerId.toHexString() === viewedIdentity
   );
-  const incomingRequest = [...conn.db.alliance_request.iter()].find(
-    (r) => r.fromPlayer.toHexString() === viewedIdentity && r.toPlayer.toHexString() === myIdentity
-  );
+  const viewedClan = viewedMembership
+    ? [...conn.db.clan.iter()].find((c) => Number(c.clanId) === Number(viewedMembership.clanId))
+    : null;
 
-  const handleRequestAlliance = () => {
-    conn.reducers.requestAlliance({ targetHex: viewedIdentity });
+  const inSameClan = myClan && viewedClan && Number(myClan.clanId) === Number(viewedClan.clanId);
+
+  // Pending invite from my clan to this player
+  const pendingInvite = myClan
+    ? [...conn.db.clan_invite.iter()].find(
+        (inv) => Number(inv.clanId) === Number(myClan.clanId) && inv.toPlayer.toHexString() === viewedIdentity
+      )
+    : null;
+
+  // Pending invite from their clan to me
+  const incomingInvite = viewedClan
+    ? [...conn.db.clan_invite.iter()].find(
+        (inv) => Number(inv.clanId) === Number(viewedClan.clanId) && inv.toPlayer.toHexString() === myIdentity
+      )
+    : null;
+
+  const handleInvite = () => {
+    conn.reducers.inviteToClan({ targetHex: viewedIdentity });
   };
 
-  const handleWithdrawRequest = () => {
-    if (outgoingRequest) {
-      conn.reducers.withdrawAllianceRequest({ requestId: outgoingRequest.requestId });
+  const handleWithdrawInvite = () => {
+    if (pendingInvite) {
+      conn.reducers.withdrawClanInvite({ inviteId: pendingInvite.inviteId });
     }
   };
 
-  const handleCancelAlliance = () => {
-    conn.reducers.cancelAlliance({ targetHex: viewedIdentity });
+  const handleKick = () => {
+    conn.reducers.kickFromClan({ targetHex: viewedIdentity });
   };
 
-  const handleAccept = () => {
-    if (incomingRequest) {
-      conn.reducers.acceptAlliance({ requestId: incomingRequest.requestId });
+  const handleAcceptInvite = () => {
+    if (incomingInvite) {
+      conn.reducers.acceptClanInvite({ inviteId: incomingInvite.inviteId });
     }
   };
 
-  const handleReject = () => {
-    if (incomingRequest) {
-      conn.reducers.rejectAlliance({ requestId: incomingRequest.requestId });
+  const handleRejectInvite = () => {
+    if (incomingInvite) {
+      conn.reducers.rejectClanInvite({ inviteId: incomingInvite.inviteId });
     }
   };
 
@@ -116,6 +138,18 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
         <div style={{ color: "#fff", fontSize: "0.95rem", fontWeight: 600 }}>{username}</div>
       </div>
 
+      {viewedClan && (
+        <div style={{ color: "#99a", fontSize: "0.8rem", display: "flex", alignItems: "center", gap: 4 }}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#99a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          {viewedClan.name}
+        </div>
+      )}
+
       <div style={{ color: "#99a", fontSize: "0.8rem" }}>
         Planets: {player.planetCount.toLocaleString()}
       </div>
@@ -132,53 +166,59 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
 
       {!isMe && (
         <>
-          {isAllied && (
+          {/* Same clan — show status + kick button for leader */}
+          {inSameClan && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ color: "#44ff88", fontSize: "0.8rem", fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#44ff88" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-3-3.87" /><path d="M7 21v-2a4 4 0 0 1 3-3.87" /><circle cx="12" cy="7" r="4" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
-                Allied
+                Clan Member
               </div>
-              <button
-                onClick={handleCancelAlliance}
-                style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
-              >
-                Break Alliance
-              </button>
+              {isLeader && (
+                <button
+                  onClick={handleKick}
+                  style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
+                >
+                  Kick from Clan
+                </button>
+              )}
             </div>
           )}
 
-          {!isAllied && !outgoingRequest && !incomingRequest && (
-            <button onClick={handleRequestAlliance} style={btnStyle}>
-              Request Alliance
+          {/* Not in same clan + I'm a leader + they're not in any clan: invite */}
+          {!inSameClan && isLeader && !viewedClan && !pendingInvite && (
+            <button onClick={handleInvite} style={btnStyle}>
+              Invite to Clan
             </button>
           )}
 
-          {outgoingRequest && (
+          {/* Pending invite sent by me */}
+          {!inSameClan && pendingInvite && (
             <button
-              onClick={handleWithdrawRequest}
+              onClick={handleWithdrawInvite}
               style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
             >
-              Cancel Alliance Request
+              Cancel Clan Invite
             </button>
           )}
 
-          {incomingRequest && (
+          {/* Incoming invite from their clan */}
+          {incomingInvite && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ color: CYAN, fontSize: "0.8rem" }}>
-                Wants to ally with you
+                Invited you to join {viewedClan?.name || "their clan"}
               </div>
               <div style={{ display: "flex", gap: 6 }}>
                 <button
-                  onClick={handleAccept}
+                  onClick={handleAcceptInvite}
                   style={{ ...btnStyle, color: "#44ff88", borderColor: "#44ff88" }}
                 >
-                  Accept
+                  Join
                 </button>
                 <button
-                  onClick={handleReject}
+                  onClick={handleRejectInvite}
                   style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
                 >
-                  Reject
+                  Decline
                 </button>
               </div>
             </div>

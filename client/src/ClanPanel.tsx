@@ -1,0 +1,239 @@
+import { useState } from "react";
+import { DbConnection } from "./generated";
+import SidePanel from "./SidePanel";
+import { FONT_FAMILY, CYAN, hueToColor } from "./constants";
+import { useDbChange } from "./useDbChange";
+
+interface Props {
+  conn: DbConnection;
+  myIdentity: string;
+  open: boolean;
+  onClose: () => void;
+  onViewPlayer: (identity: string) => void;
+}
+
+export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlayer }: Props) {
+  const [clanName, setClanName] = useState("");
+  const [error, setError] = useState("");
+  useDbChange([conn.db.clan, conn.db.clan_member, conn.db.clan_invite, conn.db.player]);
+
+  const myMembership = [...conn.db.clan_member.iter()].find(
+    (m) => m.playerId.toHexString() === myIdentity
+  );
+
+  const myClan = myMembership
+    ? [...conn.db.clan.iter()].find((c) => Number(c.clanId) === Number(myMembership.clanId))
+    : null;
+
+  const isLeader = myClan?.leader.toHexString() === myIdentity;
+
+  // Pending invites for me
+  const pendingInvites = [...conn.db.clan_invite.iter()].filter(
+    (inv) => inv.toPlayer.toHexString() === myIdentity
+  );
+
+  const btnStyle: React.CSSProperties = {
+    fontSize: "0.8rem",
+    fontFamily: FONT_FAMILY,
+    fontWeight: "bold",
+    padding: "7px 16px",
+    background: "transparent",
+    color: CYAN,
+    border: `1px solid ${CYAN}`,
+    borderRadius: 4,
+    cursor: "pointer",
+    letterSpacing: "0.05em",
+    width: "100%",
+  };
+
+  const handleCreate = () => {
+    setError("");
+    if (!clanName.trim()) {
+      setError("Name cannot be empty");
+      return;
+    }
+    conn.reducers.createClan({ name: clanName.trim() });
+    setClanName("");
+  };
+
+  const handleLeave = () => {
+    conn.reducers.leaveClan({});
+  };
+
+  const handleDisband = () => {
+    conn.reducers.disbandClan({});
+  };
+
+  const handleAcceptInvite = (inviteId: bigint) => {
+    conn.reducers.acceptClanInvite({ inviteId });
+  };
+
+  const handleRejectInvite = (inviteId: bigint) => {
+    conn.reducers.rejectClanInvite({ inviteId });
+  };
+
+  return (
+    <SidePanel title="Clan" open={open} onClose={onClose}>
+      {/* Pending invites */}
+      {pendingInvites.length > 0 && (
+        <div style={{ marginBottom: 12 }}>
+          <div style={{ color: "#99a", fontSize: "0.75rem", marginBottom: 6, fontWeight: 600 }}>
+            PENDING INVITES
+          </div>
+          {pendingInvites.map((inv) => {
+            const clan = [...conn.db.clan.iter()].find(
+              (c) => Number(c.clanId) === Number(inv.clanId)
+            );
+            return (
+              <div key={Number(inv.inviteId)} style={{ marginBottom: 8, padding: "6px 8px", background: "rgba(0,229,255,0.05)", borderRadius: 4 }}>
+                <div style={{ color: "#fff", fontSize: "0.82rem", marginBottom: 4 }}>
+                  {clan?.name || "Unknown Clan"}
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    onClick={() => handleAcceptInvite(inv.inviteId)}
+                    style={{ ...btnStyle, color: "#44ff88", borderColor: "#44ff88", width: "auto", flex: 1 }}
+                  >
+                    Join
+                  </button>
+                  <button
+                    onClick={() => handleRejectInvite(inv.inviteId)}
+                    style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444", width: "auto", flex: 1 }}
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* No clan — create form */}
+      {!myClan && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ color: "#99a", fontSize: "0.8rem" }}>You are not in a clan.</div>
+          <input
+            type="text"
+            value={clanName}
+            onChange={(e) => setClanName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleCreate()}
+            placeholder="Clan name"
+            maxLength={20}
+            style={{
+              fontFamily: FONT_FAMILY,
+              fontSize: "0.85rem",
+              padding: "7px 12px",
+              background: "rgba(255,255,255,0.05)",
+              border: `1px solid #333`,
+              borderRadius: 4,
+              color: "#fff",
+              outline: "none",
+            }}
+          />
+          {error && <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>{error}</div>}
+          <button onClick={handleCreate} style={btnStyle}>
+            Create Clan
+          </button>
+        </div>
+      )}
+
+      {/* In a clan — show info */}
+      {myClan && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{ color: CYAN, fontSize: "1rem", fontWeight: 700 }}>{myClan.name}</div>
+            {isLeader && (
+              <span style={{ color: "#ffd700", fontSize: "0.7rem", fontWeight: 600 }}>LEADER</span>
+            )}
+          </div>
+
+          {/* Member list */}
+          <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600 }}>MEMBERS</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            {[...conn.db.clan_member.iter()]
+              .filter((m) => Number(m.clanId) === Number(myClan.clanId))
+              .map((m) => {
+                const player = [...conn.db.player.iter()].find(
+                  (p) => p.identity.toHexString() === m.playerId.toHexString()
+                );
+                const isMemberLeader = m.playerId.toHexString() === myClan.leader.toHexString();
+                const isMe = m.playerId.toHexString() === myIdentity;
+                return (
+                  <div
+                    key={Number(m.memberId)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "4px 6px",
+                      borderRadius: 3,
+                      background: isMe ? "rgba(0,229,255,0.06)" : "transparent",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: "50%",
+                        background: player ? hueToColor(player.color) : "#555",
+                        flexShrink: 0,
+                      }}
+                    />
+                    <div
+                      onClick={() => onViewPlayer(m.playerId.toHexString())}
+                      style={{
+                        color: isMe ? CYAN : "#fff",
+                        fontSize: "0.82rem",
+                        cursor: "pointer",
+                        flex: 1,
+                      }}
+                    >
+                      {player?.username || "Guest"}
+                    </div>
+                    {isMemberLeader && (
+                      <span style={{ color: "#ffd700", fontSize: "0.65rem" }}>★</span>
+                    )}
+                    {isLeader && !isMe && (
+                      <button
+                        onClick={() => conn.reducers.kickFromClan({ targetHex: m.playerId.toHexString() })}
+                        style={{
+                          fontSize: "0.65rem",
+                          fontFamily: FONT_FAMILY,
+                          padding: "2px 6px",
+                          background: "transparent",
+                          color: "#ff4444",
+                          border: "1px solid #ff4444",
+                          borderRadius: 3,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Kick
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+
+          {/* Leave / Disband */}
+          {isLeader ? (
+            <button
+              onClick={handleDisband}
+              style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
+            >
+              Disband Clan
+            </button>
+          ) : (
+            <button
+              onClick={handleLeave}
+              style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
+            >
+              Leave Clan
+            </button>
+          )}
+        </div>
+      )}
+    </SidePanel>
+  );
+}

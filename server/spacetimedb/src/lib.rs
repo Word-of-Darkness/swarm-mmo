@@ -33,9 +33,10 @@ const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const LOG_TYPE_ATTACKED: &str = "attacked";
 const LOG_TYPE_CONQUERED: &str = "conquered";
 const LOG_TYPE_LOST: &str = "lost";
-const LOG_TYPE_ALLIANCE_REQUEST: &str = "alliance_request";
-const LOG_TYPE_ALLIANCE_ACCEPTED: &str = "alliance_accepted";
-const LOG_TYPE_ALLIANCE_REJECTED: &str = "alliance_rejected";
+const LOG_TYPE_CLAN_INVITE: &str = "clan_invite";
+const LOG_TYPE_CLAN_JOINED: &str = "clan_joined";
+const LOG_TYPE_CLAN_KICKED: &str = "clan_kicked";
+const MAX_CLAN_NAME_LENGTH: usize = 20;
 const LOG_TYPE_SUPPORTED: &str = "supported";
 const LOG_TYPE_SUN_ATTACKED: &str = "sun_attacked";
 const LOG_TYPE_SUN_CONQUERED: &str = "sun_conquered";
@@ -245,27 +246,42 @@ pub struct GameLog {
     pub detail: String,
 }
 
-#[table(accessor = alliance, public)]
-pub struct Alliance {
+#[table(accessor = clan, public)]
+pub struct Clan {
     #[primary_key]
     #[auto_inc]
-    pub alliance_id: u64,
+    pub clan_id: u64,
+    pub name: String,
     #[index(btree)]
-    pub player_a: Identity,
+    pub name_lower: String,
+    pub leader: Identity,
+    pub timestamp: Timestamp,
+    #[default(0u32)]
+    pub win_count: u32,
+}
+
+#[table(accessor = clan_member, public)]
+pub struct ClanMember {
+    #[primary_key]
+    #[auto_inc]
+    pub member_id: u64,
     #[index(btree)]
-    pub player_b: Identity,
+    pub clan_id: u64,
+    #[index(btree)]
+    pub player_id: Identity,
     pub timestamp: Timestamp,
 }
 
-#[table(accessor = alliance_request, public)]
-pub struct AllianceRequest {
+#[table(accessor = clan_invite, public)]
+pub struct ClanInvite {
     #[primary_key]
     #[auto_inc]
-    pub request_id: u64,
+    pub invite_id: u64,
     #[index(btree)]
-    pub from_player: Identity,
+    pub clan_id: u64,
     #[index(btree)]
     pub to_player: Identity,
+    pub from_player: Identity,
     pub timestamp: Timestamp,
 }
 
@@ -529,10 +545,15 @@ fn can_swarm_survive(probe_count: u32, dist_gu: f64) -> bool {
     probe_count as f64 > dist_gu.floor()
 }
 
-/// Check if two players are allied.
+/// Check if two players are in the same clan.
 fn are_allied(ctx: &ReducerContext, a: Identity, b: Identity) -> bool {
-    ctx.db.alliance().player_a().filter(a).any(|al| al.player_b == b)
-        || ctx.db.alliance().player_a().filter(b).any(|al| al.player_b == a)
+    if a == b { return true; }
+    let a_membership = ctx.db.clan_member().player_id().filter(a).next();
+    let b_membership = ctx.db.clan_member().player_id().filter(b).next();
+    match (a_membership, b_membership) {
+        (Some(am), Some(bm)) => am.clan_id == bm.clan_id,
+        _ => false,
+    }
 }
 
 /// Pure combat resolution. Returns (resulting_probe_count, resulting_owner).
@@ -622,21 +643,23 @@ fn recount_suns(ctx: &ReducerContext, player_id: Identity) {
 
 /// Get all allies of a player (not including the player themselves).
 fn get_allies(ctx: &ReducerContext, player_id: Identity) -> Vec<Identity> {
-    let mut allies = Vec::new();
-    for a in ctx.db.alliance().player_a().filter(player_id) {
-        allies.push(a.player_b);
-    }
-    for a in ctx.db.alliance().player_b().filter(player_id) {
-        allies.push(a.player_a);
-    }
-    allies
+    let Some(membership) = ctx.db.clan_member().player_id().filter(player_id).next() else {
+        return Vec::new();
+    };
+    ctx.db.clan_member().clan_id().filter(membership.clan_id)
+        .filter(|m| m.player_id != player_id)
+        .map(|m| m.player_id)
+        .collect()
 }
 
-/// Get the alliance group (player + all allies).
+/// Get the clan group (player + all clan members).
 fn get_alliance_group(ctx: &ReducerContext, player_id: Identity) -> Vec<Identity> {
-    let mut group = get_allies(ctx, player_id);
-    group.push(player_id);
-    group
+    let Some(membership) = ctx.db.clan_member().player_id().filter(player_id).next() else {
+        return vec![player_id];
+    };
+    ctx.db.clan_member().clan_id().filter(membership.clan_id)
+        .map(|m| m.player_id)
+        .collect()
 }
 
 /// Check if a planet is within the radius of a sun and return boosted production interval.
@@ -680,9 +703,13 @@ fn sun_capacity(ctx: &ReducerContext, sun: &Sun) -> u32 {
 }
 
 /// Check and update sun ownership based on planet majority in its radius.
+/// Only claims unowned suns — once owned, only combat can change ownership.
 /// Returns true if ownership changed.
 fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
     let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return false; };
+
+    // Planet majority only claims neutral suns; combat handles the rest.
+    if sun.owner_id.is_some() { return false; }
 
     // Count all planets in radius, weighted by level
     let mut total_planets = 0u32;
@@ -866,7 +893,7 @@ fn reschedule_planets_near_sun(ctx: &ReducerContext, sun: &Sun) {
     }
 }
 
-/// Check all suns affected by an alliance change between two players.
+/// Check all suns affected by a clan membership change between two players.
 fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, player_b: Identity) {
     // Find all suns where either player (or their allies) has planets in radius
     let sun_ids: Vec<u64> = ctx.db.sun().iter().map(|s| s.sun_id).collect();
@@ -877,7 +904,7 @@ fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, play
             }
         }
     }
-    // Also reschedule sun production since capacity depends on alliances
+    // Also reschedule sun production since capacity depends on clan membership
     for s in ctx.db.sun().iter() {
         if let Some(owner) = s.owner_id {
             if owner == player_a || owner == player_b || are_allied(ctx, owner, player_a) || are_allied(ctx, owner, player_b) {
@@ -1617,26 +1644,42 @@ fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
 }
 
 fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
-    let Some(player) = ctx.db.player().identity().find(player_id) else { return; };
-    if player.planet_count < WIN_PLANET_THRESHOLD { return; }
-    if player.sun_count < WIN_SUN_THRESHOLD { return; }
+    // Only clan members can win
+    let Some(membership) = ctx.db.clan_member().player_id().filter(player_id).next() else { return; };
+    let clan_id = membership.clan_id;
+
+    // Aggregate clan stats
+    let mut clan_planets: u32 = 0;
+    let mut clan_suns: u32 = 0;
+    for member in ctx.db.clan_member().clan_id().filter(clan_id) {
+        if let Some(p) = ctx.db.player().identity().find(member.player_id) {
+            if !p.eliminated {
+                clan_planets += p.planet_count;
+                clan_suns += p.sun_count;
+            }
+        }
+    }
+
+    if clan_planets < WIN_PLANET_THRESHOLD { return; }
+    if clan_suns < WIN_SUN_THRESHOLD { return; }
 
     // Check if a winner already exists
     if let Some(state) = ctx.db.game_state().id().find(0) {
         if state.winner_identity.is_some() { return; }
     }
 
-    // Sun-based dominance: player's suns / total owned suns
+    // Sun-based dominance: clan's suns / total owned suns
     let total_owned_suns: u32 = ctx.db.player().iter()
         .filter(|p| !p.eliminated)
         .map(|p| p.sun_count)
         .sum();
 
     if total_owned_suns == 0 { return; }
-    if (player.sun_count as f64 / total_owned_suns as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
+    if (clan_suns as f64 / total_owned_suns as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
 
-    // Player wins!
-    let winner_name = player.username.clone();
+    // Clan wins!
+    let Some(clan) = ctx.db.clan().clan_id().find(clan_id) else { return; };
+    let winner_name = clan.name.clone();
     let now = ctx.timestamp;
 
     // Update or insert GameState
@@ -1655,12 +1698,21 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
         });
     }
 
-    // Increment win_count
-    let updated_player = ctx.db.player().identity().find(player_id).unwrap();
-    ctx.db.player().identity().update(Player {
-        win_count: updated_player.win_count + 1,
-        ..updated_player
+    // Increment clan win_count
+    ctx.db.clan().clan_id().update(Clan {
+        win_count: clan.win_count + 1,
+        ..clan
     });
+
+    // Increment win_count for all clan members
+    for member in ctx.db.clan_member().clan_id().filter(clan_id) {
+        if let Some(p) = ctx.db.player().identity().find(member.player_id) {
+            ctx.db.player().identity().update(Player {
+                win_count: p.win_count + 1,
+                ..p
+            });
+        }
+    }
 
     // Schedule world reset immediately (separate reducer so state change is observable)
     ctx.db.world_reset_schedule().insert(WorldResetSchedule {
@@ -1723,15 +1775,7 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
         ctx.db.sun_production_schedule().scheduled_id().delete(sid);
     }
 
-    let all_alliances: Vec<u64> = ctx.db.alliance().iter().map(|a| a.alliance_id).collect();
-    for aid in all_alliances {
-        ctx.db.alliance().alliance_id().delete(aid);
-    }
-
-    let all_requests: Vec<u64> = ctx.db.alliance_request().iter().map(|r| r.request_id).collect();
-    for rid in all_requests {
-        ctx.db.alliance_request().request_id().delete(rid);
-    }
+    // Clans, members, and invites persist across world resets
 
     let all_logs: Vec<u64> = ctx.db.game_log().iter().map(|l| l.log_id).collect();
     for lid in all_logs {
@@ -1902,7 +1946,7 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
 
     // Combat: same logic as planet combat
     let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
-    let (new_count, _new_owner) = resolve_combat(
+    let (new_count, new_owner) = resolve_combat(
         target.probe_count, target.owner_id, arriving_probes, swarm.owner_id, allied,
     );
 
@@ -1935,24 +1979,61 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
         }
     }
 
-    // Sun ownership is NOT flipped by combat — only by planet majority.
-    // Combat only destroys/adds super-probes.
-    if allied || target.owner_id == Some(swarm.owner_id) {
-        // Friendly reinforcement
-        ctx.db.sun().sun_id().update(Sun {
-            probe_count: new_count,
-            last_update_tick: ctx.timestamp,
-            ..target
-        });
-    } else {
-        // Enemy attack — subtract probes but don't change owner
-        let defender_probes = target.probe_count;
-        let remaining = defender_probes.saturating_sub(arriving_probes);
-        ctx.db.sun().sun_id().update(Sun {
-            probe_count: remaining,
-            last_update_tick: ctx.timestamp,
-            ..target
-        });
+    // Combat can flip sun ownership (like planets).
+    let old_owner = target.owner_id;
+    let target_sun_id = target.sun_id;
+    let target_pos_x = target.position_x;
+    let target_pos_y = target.position_y;
+
+    ctx.db.sun().sun_id().update(Sun {
+        probe_count: new_count,
+        owner_id: new_owner,
+        last_update_tick: ctx.timestamp,
+        ..target
+    });
+
+    // Handle ownership change from combat
+    if new_owner != old_owner {
+        if let Some(new_id) = new_owner {
+            let detail = if old_owner.is_some() {
+                format!("Conquered by super-probes from {}", username_for_identity(ctx, swarm.owner_id))
+            } else {
+                "Captured neutral sun with super-probes".to_string()
+            };
+            insert_log(
+                ctx,
+                new_id,
+                LOG_TYPE_SUN_CONQUERED,
+                target_sun_id,
+                target_pos_x,
+                target_pos_y,
+                detail,
+            );
+        }
+        if let Some(prev_id) = old_owner {
+            let detail = format!("Lost to super-probe attack from {}", username_for_identity(ctx, swarm.owner_id));
+            insert_log(
+                ctx,
+                prev_id,
+                LOG_TYPE_SUN_LOST,
+                target_sun_id,
+                target_pos_x,
+                target_pos_y,
+                detail,
+            );
+        }
+
+        // Update sun counts
+        if let Some(old) = old_owner {
+            recount_suns(ctx, old);
+        }
+        if let Some(new_id) = new_owner {
+            recount_suns(ctx, new_id);
+            check_win_condition(ctx, new_id);
+        }
+
+        // Reschedule production for planets near this sun (boost may have changed)
+        reschedule_planets_near_sun(ctx, &ctx.db.sun().sun_id().find(target_sun_id).unwrap());
     }
 
     // Reschedule production for the target sun
@@ -2974,131 +3055,302 @@ pub fn set_email_unsubscribed(ctx: &ReducerContext, identity_hex: String, unsubs
     Ok(())
 }
 
-// ── Alliance Reducers ─────────────────────────────────────────────────────────
+// ── Clan Reducers ─────────────────────────────────────────────────────────────
 
 #[reducer]
-pub fn request_alliance(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
+pub fn create_clan(ctx: &ReducerContext, name: String) -> Result<(), String> {
+    let sender = ctx.sender();
+    let _player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+
+    // Validate name
+    let trimmed = name.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Clan name cannot be empty".to_string());
+    }
+    if trimmed.len() > MAX_CLAN_NAME_LENGTH {
+        return Err(format!("Clan name must be at most {} characters", MAX_CLAN_NAME_LENGTH));
+    }
+
+    // Check uniqueness (case-insensitive)
+    let name_lower = trimmed.to_lowercase();
+    if ctx.db.clan().name_lower().filter(&name_lower).next().is_some() {
+        return Err("A clan with that name already exists".to_string());
+    }
+
+    // Check player is not already in a clan
+    if ctx.db.clan_member().player_id().filter(sender).next().is_some() {
+        return Err("You are already in a clan".to_string());
+    }
+
+    // Create clan
+    let clan = ctx.db.clan().insert(Clan {
+        clan_id: 0,
+        name: trimmed,
+        name_lower,
+        leader: sender,
+        timestamp: ctx.timestamp,
+        win_count: 0,
+    });
+
+    // Add founder as member
+    ctx.db.clan_member().insert(ClanMember {
+        member_id: 0,
+        clan_id: clan.clan_id,
+        player_id: sender,
+        timestamp: ctx.timestamp,
+    });
+
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
+pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
     let sender = ctx.sender();
     let target = Identity::from_hex(&target_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
+
     if sender == target {
-        return Err("Cannot ally with yourself".to_string());
+        return Err("Cannot invite yourself".to_string());
     }
-    let _sender_player = ctx.db.player().identity().find(sender)
-        .ok_or("Player not found")?;
-    let target_player = ctx.db.player().identity().find(target)
+
+    let _target_player = ctx.db.player().identity().find(target)
         .ok_or("Target player not found")?;
-    // Check if already allied
-    if are_allied(ctx, sender, target) {
-        return Err("Already allied".to_string());
+
+    // Sender must be in a clan and be the leader
+    let membership = ctx.db.clan_member().player_id().filter(sender).next()
+        .ok_or("You are not in a clan")?;
+    let clan = ctx.db.clan().clan_id().find(membership.clan_id)
+        .ok_or("Clan not found")?;
+    if clan.leader != sender {
+        return Err("Only the clan leader can invite players".to_string());
     }
-    // Check if a pending request already exists (either direction)
-    let already_requested = ctx.db.alliance_request().from_player().filter(sender)
-        .any(|r| r.to_player == target)
-        || ctx.db.alliance_request().from_player().filter(target)
-            .any(|r| r.to_player == sender);
-    if already_requested {
-        return Err("Alliance request already pending".to_string());
+
+    // Target must not already be in a clan
+    if ctx.db.clan_member().player_id().filter(target).next().is_some() {
+        return Err("Target player is already in a clan".to_string());
     }
-    ctx.db.alliance_request().insert(AllianceRequest {
-        request_id: 0,
-        from_player: sender,
+
+    // Check if invite already pending
+    if ctx.db.clan_invite().to_player().filter(target)
+        .any(|inv| inv.clan_id == clan.clan_id)
+    {
+        return Err("Invite already pending for this player".to_string());
+    }
+
+    ctx.db.clan_invite().insert(ClanInvite {
+        invite_id: 0,
+        clan_id: clan.clan_id,
         to_player: target,
+        from_player: sender,
         timestamp: ctx.timestamp,
     });
+
     // Log for the target player
     let sender_name = username_for_identity(ctx, sender);
     insert_log(
-        ctx, target, LOG_TYPE_ALLIANCE_REQUEST,
-        0, target_player.home_x, target_player.home_y,
-        format!("{}|{}", sender_name, sender),
+        ctx, target, LOG_TYPE_CLAN_INVITE,
+        0, _target_player.home_x, _target_player.home_y,
+        format!("{}|{}", clan.name, sender_name),
     );
+
     touch_active(ctx, sender);
     Ok(())
 }
 
 #[reducer]
-pub fn accept_alliance(ctx: &ReducerContext, request_id: u64) -> Result<(), String> {
+pub fn accept_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), String> {
     let sender = ctx.sender();
-    let request = ctx.db.alliance_request().request_id().find(request_id)
-        .ok_or("Alliance request not found")?;
-    if request.to_player != sender {
-        return Err("Not your request to accept".to_string());
+    let invite = ctx.db.clan_invite().invite_id().find(invite_id)
+        .ok_or("Clan invite not found")?;
+    if invite.to_player != sender {
+        return Err("Not your invite to accept".to_string());
     }
-    // Create alliance
-    ctx.db.alliance().insert(Alliance {
-        alliance_id: 0,
-        player_a: request.from_player,
-        player_b: request.to_player,
+
+    // Ensure player is not already in a clan
+    if ctx.db.clan_member().player_id().filter(sender).next().is_some() {
+        return Err("You are already in a clan".to_string());
+    }
+
+    // Ensure clan still exists
+    let clan = ctx.db.clan().clan_id().find(invite.clan_id)
+        .ok_or("Clan no longer exists")?;
+
+    // Add player to clan
+    ctx.db.clan_member().insert(ClanMember {
+        member_id: 0,
+        clan_id: clan.clan_id,
+        player_id: sender,
         timestamp: ctx.timestamp,
     });
-    // Delete the request
-    ctx.db.alliance_request().request_id().delete(request_id);
-    // Log for the requester
-    let acceptor_name = username_for_identity(ctx, sender);
-    let requester = ctx.db.player().identity().find(request.from_player);
-    let (px, py) = requester.map_or((0, 0), |p| (p.home_x, p.home_y));
-    insert_log(
-        ctx, request.from_player, LOG_TYPE_ALLIANCE_ACCEPTED,
-        0, px, py,
-        format!("{}|{}", acceptor_name, sender),
-    );
-    // Check if alliance formation affects sun ownership
-    check_suns_for_alliance_change(ctx, request.from_player, sender);
-    touch_active(ctx, sender);
-    Ok(())
-}
 
-#[reducer]
-pub fn reject_alliance(ctx: &ReducerContext, request_id: u64) -> Result<(), String> {
-    let sender = ctx.sender();
-    let request = ctx.db.alliance_request().request_id().find(request_id)
-        .ok_or("Alliance request not found")?;
-    if request.to_player != sender {
-        return Err("Not your request to reject".to_string());
+    // Delete the invite
+    ctx.db.clan_invite().invite_id().delete(invite_id);
+
+    // Also delete any other pending invites for this player
+    let other_invites: Vec<u64> = ctx.db.clan_invite().to_player().filter(sender)
+        .map(|inv| inv.invite_id)
+        .collect();
+    for id in other_invites {
+        ctx.db.clan_invite().invite_id().delete(id);
     }
-    // Delete the request
-    ctx.db.alliance_request().request_id().delete(request_id);
-    // Log for the requester
-    let rejector_name = username_for_identity(ctx, sender);
-    let requester = ctx.db.player().identity().find(request.from_player);
-    let (px, py) = requester.map_or((0, 0), |p| (p.home_x, p.home_y));
+
+    // Log for the clan leader
+    let joiner_name = username_for_identity(ctx, sender);
+    let leader = ctx.db.player().identity().find(clan.leader);
+    let (px, py) = leader.map_or((0, 0), |p| (p.home_x, p.home_y));
     insert_log(
-        ctx, request.from_player, LOG_TYPE_ALLIANCE_REJECTED,
+        ctx, clan.leader, LOG_TYPE_CLAN_JOINED,
         0, px, py,
-        format!("{}|{}", rejector_name, sender),
+        format!("{}|{}", joiner_name, sender),
     );
+
+    // Check if clan membership change affects sun ownership
+    check_suns_for_alliance_change(ctx, sender, clan.leader);
     touch_active(ctx, sender);
     Ok(())
 }
 
 #[reducer]
-pub fn withdraw_alliance_request(ctx: &ReducerContext, request_id: u64) -> Result<(), String> {
+pub fn reject_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), String> {
     let sender = ctx.sender();
-    let request = ctx.db.alliance_request().request_id().find(request_id)
-        .ok_or("Alliance request not found")?;
-    if request.from_player != sender {
-        return Err("Not your request to withdraw".to_string());
+    let invite = ctx.db.clan_invite().invite_id().find(invite_id)
+        .ok_or("Clan invite not found")?;
+    if invite.to_player != sender {
+        return Err("Not your invite to reject".to_string());
     }
-    ctx.db.alliance_request().request_id().delete(request_id);
+    ctx.db.clan_invite().invite_id().delete(invite_id);
     touch_active(ctx, sender);
     Ok(())
 }
 
 #[reducer]
-pub fn cancel_alliance(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
+pub fn withdraw_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), String> {
+    let sender = ctx.sender();
+    let invite = ctx.db.clan_invite().invite_id().find(invite_id)
+        .ok_or("Clan invite not found")?;
+
+    // Must be the clan leader
+    let clan = ctx.db.clan().clan_id().find(invite.clan_id)
+        .ok_or("Clan not found")?;
+    if clan.leader != sender {
+        return Err("Only the clan leader can withdraw invites".to_string());
+    }
+
+    ctx.db.clan_invite().invite_id().delete(invite_id);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
+pub fn leave_clan(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = ctx.sender();
+    let membership = ctx.db.clan_member().player_id().filter(sender).next()
+        .ok_or("You are not in a clan")?;
+    let clan = ctx.db.clan().clan_id().find(membership.clan_id)
+        .ok_or("Clan not found")?;
+
+    if clan.leader == sender {
+        return Err("The leader cannot leave the clan. Use disband instead.".to_string());
+    }
+
+    let leader_id = clan.leader;
+    ctx.db.clan_member().member_id().delete(membership.member_id);
+
+    // Check if leaving affects sun ownership
+    check_suns_for_alliance_change(ctx, sender, leader_id);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
+pub fn kick_from_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
     let sender = ctx.sender();
     let target = Identity::from_hex(&target_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
-    // Find and delete the alliance (could be in either direction)
-    let alliance = ctx.db.alliance().player_a().filter(sender)
-        .find(|a| a.player_b == target)
-        .or_else(|| ctx.db.alliance().player_a().filter(target)
-            .find(|a| a.player_b == sender));
-    let alliance = alliance.ok_or("No alliance with this player")?;
-    ctx.db.alliance().alliance_id().delete(alliance.alliance_id);
-    // Check if alliance breakup affects sun ownership
-    check_suns_for_alliance_change(ctx, sender, target);
+
+    // Sender must be in a clan and be the leader
+    let sender_membership = ctx.db.clan_member().player_id().filter(sender).next()
+        .ok_or("You are not in a clan")?;
+    let clan = ctx.db.clan().clan_id().find(sender_membership.clan_id)
+        .ok_or("Clan not found")?;
+    if clan.leader != sender {
+        return Err("Only the clan leader can kick members".to_string());
+    }
+
+    if target == sender {
+        return Err("Cannot kick yourself".to_string());
+    }
+
+    // Find target's membership in this clan
+    let target_membership = ctx.db.clan_member().player_id().filter(target)
+        .find(|m| m.clan_id == clan.clan_id)
+        .ok_or("Target is not in your clan")?;
+
+    ctx.db.clan_member().member_id().delete(target_membership.member_id);
+
+    // Log for the kicked player
+    let leader_name = username_for_identity(ctx, sender);
+    let target_player = ctx.db.player().identity().find(target);
+    let (px, py) = target_player.map_or((0, 0), |p| (p.home_x, p.home_y));
+    insert_log(
+        ctx, target, LOG_TYPE_CLAN_KICKED,
+        0, px, py,
+        format!("{}|{}", clan.name, leader_name),
+    );
+
+    // Check if kicking affects sun ownership
+    check_suns_for_alliance_change(ctx, target, sender);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
+pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = ctx.sender();
+    let membership = ctx.db.clan_member().player_id().filter(sender).next()
+        .ok_or("You are not in a clan")?;
+    let clan = ctx.db.clan().clan_id().find(membership.clan_id)
+        .ok_or("Clan not found")?;
+
+    if clan.leader != sender {
+        return Err("Only the clan leader can disband the clan".to_string());
+    }
+
+    let clan_id = clan.clan_id;
+
+    // Collect all member identities for sun recalculation
+    let member_ids: Vec<Identity> = ctx.db.clan_member().clan_id().filter(clan_id)
+        .map(|m| m.player_id)
+        .collect();
+
+    // Delete all members
+    let member_ids_to_delete: Vec<u64> = ctx.db.clan_member().clan_id().filter(clan_id)
+        .map(|m| m.member_id)
+        .collect();
+    for id in member_ids_to_delete {
+        ctx.db.clan_member().member_id().delete(id);
+    }
+
+    // Delete all pending invites for this clan
+    let invite_ids: Vec<u64> = ctx.db.clan_invite().clan_id().filter(clan_id)
+        .map(|inv| inv.invite_id)
+        .collect();
+    for id in invite_ids {
+        ctx.db.clan_invite().invite_id().delete(id);
+    }
+
+    // Delete the clan
+    ctx.db.clan().clan_id().delete(clan_id);
+
+    // Check sun ownership for all former members
+    if member_ids.len() > 1 {
+        for i in 1..member_ids.len() {
+            check_suns_for_alliance_change(ctx, member_ids[0], member_ids[i]);
+        }
+    }
+
     touch_active(ctx, sender);
     Ok(())
 }

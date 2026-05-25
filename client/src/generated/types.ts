@@ -10,22 +10,6 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export const Alliance = __t.object("Alliance", {
-  allianceId: __t.u64(),
-  playerA: __t.identity(),
-  playerB: __t.identity(),
-  timestamp: __t.timestamp(),
-});
-export type Alliance = __Infer<typeof Alliance>;
-
-export const AllianceRequest = __t.object("AllianceRequest", {
-  requestId: __t.u64(),
-  fromPlayer: __t.identity(),
-  toPlayer: __t.identity(),
-  timestamp: __t.timestamp(),
-});
-export type AllianceRequest = __Infer<typeof AllianceRequest>;
-
 export const AttackAutomation = __t.object("AttackAutomation", {
   sourcePlanetId: __t.u64(),
   ownerId: __t.identity(),
@@ -41,6 +25,33 @@ export const ChatMessage = __t.object("ChatMessage", {
   timestamp: __t.timestamp(),
 });
 export type ChatMessage = __Infer<typeof ChatMessage>;
+
+export const Clan = __t.object("Clan", {
+  clanId: __t.u64(),
+  name: __t.string(),
+  nameLower: __t.string(),
+  leader: __t.identity(),
+  timestamp: __t.timestamp(),
+  winCount: __t.u32(),
+});
+export type Clan = __Infer<typeof Clan>;
+
+export const ClanInvite = __t.object("ClanInvite", {
+  inviteId: __t.u64(),
+  clanId: __t.u64(),
+  toPlayer: __t.identity(),
+  fromPlayer: __t.identity(),
+  timestamp: __t.timestamp(),
+});
+export type ClanInvite = __Infer<typeof ClanInvite>;
+
+export const ClanMember = __t.object("ClanMember", {
+  memberId: __t.u64(),
+  clanId: __t.u64(),
+  playerId: __t.identity(),
+  timestamp: __t.timestamp(),
+});
+export type ClanMember = __Infer<typeof ClanMember>;
 
 export const GameLog = __t.object("GameLog", {
   logId: __t.u64(),

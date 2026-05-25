@@ -11,8 +11,10 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  requestId: __t.u64().primaryKey().name("request_id"),
-  fromPlayer: __t.identity().name("from_player"),
-  toPlayer: __t.identity().name("to_player"),
+  clanId: __t.u64().primaryKey().name("clan_id"),
+  name: __t.string(),
+  nameLower: __t.string().name("name_lower"),
+  leader: __t.identity(),
   timestamp: __t.timestamp(),
+  winCount: __t.u32().name("win_count"),
 });

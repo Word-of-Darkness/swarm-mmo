@@ -73,14 +73,14 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         Sending probes to your own planet or an allied planet reinforces it instead.
       </Section>
 
-      <Section title="Alliances">
-        Request an alliance with another player from the player panel. If they accept, you become allies — your swarms reinforce each other's planets instead of attacking them.
+      <Section title="Clans">
+        Create a clan from the clan panel, or accept an invite from another player. Clan members are allies — swarms reinforce each other's planets instead of attacking them. The clan leader can invite and kick members.
       </Section>
 
       <Section title="Suns">
-        Suns are special objectives with a dashed radius. Control of a sun is based on <b>planet majority inside that radius</b>: if a player (or alliance group) holds more than 50% of planets there, that sun is owned by them.<br />
-        Owned suns produce super-probes up to a capacity based on allied planets in range. You can launch sun swarms between suns to damage or reinforce super-probe counts.<br />
-        Suns also boost nearby allied planets: planets inside a friendly sun radius produce probes <b>2x faster</b>.
+        Suns are special objectives with a dashed radius. Control of a sun is based on <b>planet majority inside that radius</b>: if a player (or their clan) holds more than 50% of planets there, that sun is owned by them.<br />
+        Owned suns produce super-probes up to a capacity based on clan planets in range. You can launch sun swarms between suns to damage or reinforce super-probe counts.<br />
+        Suns also boost nearby clan planets: planets inside a friendly sun radius produce probes <b>2x faster</b>.
       </Section>
 
       <Section title="Controls">

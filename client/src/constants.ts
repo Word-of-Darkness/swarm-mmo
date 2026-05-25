@@ -17,9 +17,9 @@ export function hueToColor(hue: number): string {
 export const LOG_TYPE_ATTACKED = "attacked";
 export const LOG_TYPE_CONQUERED = "conquered";
 export const LOG_TYPE_LOST = "lost";
-export const LOG_TYPE_ALLIANCE_REQUEST = "alliance_request";
-export const LOG_TYPE_ALLIANCE_ACCEPTED = "alliance_accepted";
-export const LOG_TYPE_ALLIANCE_REJECTED = "alliance_rejected";
+export const LOG_TYPE_CLAN_INVITE = "clan_invite";
+export const LOG_TYPE_CLAN_JOINED = "clan_joined";
+export const LOG_TYPE_CLAN_KICKED = "clan_kicked";
 export const LOG_TYPE_SUPPORTED = "supported";
 export const LOG_TYPE_SUN_ATTACKED = "sun_attacked";
 export const LOG_TYPE_SUN_CONQUERED = "sun_conquered";

@@ -75,6 +75,13 @@ async function globalSetup() {
   await waitForPort(TEST_SPACETIMEDB_PORT);
   console.log("[e2e] SpacetimeDB is up");
 
+  // Generate a fresh identity for the in-memory test server
+  console.log("[e2e] Generating identity for test server...");
+  execSync(
+    `${SPACETIME_BIN} login --server-issued-login http://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
+    { stdio: "pipe" }
+  );
+
   console.log("[e2e] Publishing module...");
   execSync(
     `${SPACETIME_BIN} publish ${TEST_DB_NAME} --server http://127.0.0.1:${TEST_SPACETIMEDB_PORT} --module-path "${SERVER_DIR}"`,

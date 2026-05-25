@@ -11,5 +11,5 @@ import {
 } from "spacetimedb";
 
 export default {
-  requestId: __t.u64(),
+  inviteId: __t.u64(),
 };

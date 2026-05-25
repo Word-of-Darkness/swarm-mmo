@@ -781,13 +781,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         );
       }
 
-      // My alliance group (me + allies) for sun control indicator.
+      // My clan group (me + clan members) for sun control indicator.
       const myGroup = new Set<string>([myIdentity]);
-      for (const alliance of conn.db.alliance.iter()) {
-        const a = alliance.playerA.toHexString();
-        const b = alliance.playerB.toHexString();
-        if (a === myIdentity) myGroup.add(b);
-        if (b === myIdentity) myGroup.add(a);
+      const myMembership = [...conn.db.clan_member.iter()].find(
+        (m) => m.playerId.toHexString() === myIdentity
+      );
+      if (myMembership) {
+        for (const member of conn.db.clan_member.iter()) {
+          if (Number(member.clanId) === Number(myMembership.clanId)) {
+            myGroup.add(member.playerId.toHexString());
+          }
+        }
       }
 
       // Draw suns (same as planets but with glow + radius indicator)
@@ -837,16 +841,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.textBaseline = "middle";
         ctx.fillText(String(displayProbes), px, py);
 
-        // Build owner alliance group to compute sun production capacity.
+        // Build owner clan group to compute sun production capacity.
         const ownerGroup = new Set<string>();
         if (sun.ownerId) {
           const ownerHex = sun.ownerId.toHexString();
           ownerGroup.add(ownerHex);
-          for (const alliance of conn.db.alliance.iter()) {
-            const a = alliance.playerA.toHexString();
-            const b = alliance.playerB.toHexString();
-            if (a === ownerHex) ownerGroup.add(b);
-            if (b === ownerHex) ownerGroup.add(a);
+          const ownerMembership = [...conn.db.clan_member.iter()].find(
+            (m) => m.playerId.toHexString() === ownerHex
+          );
+          if (ownerMembership) {
+            for (const member of conn.db.clan_member.iter()) {
+              if (Number(member.clanId) === Number(ownerMembership.clanId)) {
+                ownerGroup.add(member.playerId.toHexString());
+              }
+            }
           }
         }
 

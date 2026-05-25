@@ -100,8 +100,9 @@ export function connect() {
           `SELECT * FROM upgrade_automation WHERE owner_id = x'${identityHex}'`,
           `SELECT * FROM sun_attack_automation WHERE owner_id = x'${identityHex}'`,
           `SELECT * FROM game_log WHERE player_id = x'${identityHex}'`,
-          `SELECT * FROM alliance WHERE player_a = x'${identityHex}' OR player_b = x'${identityHex}'`,
-          `SELECT * FROM alliance_request WHERE from_player = x'${identityHex}' OR to_player = x'${identityHex}'`,
+          "SELECT * FROM clan",
+          "SELECT * FROM clan_member",
+          `SELECT * FROM clan_invite WHERE to_player = x'${identityHex}'`,
           "SELECT * FROM game_state",
           "SELECT * FROM chat_message",
         ]);
