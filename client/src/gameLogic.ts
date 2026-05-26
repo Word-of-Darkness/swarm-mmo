@@ -83,9 +83,10 @@ export function computeSwarmHeadPosition(
 /**
  * Compute the fractional production progress toward the next tick.
  * Used for the production clock arc animation.
+ * Accepts an optional custom interval (for sun-boosted planets).
  */
-export function computeProductionFraction(elapsedMs: number): number {
-  return Math.min(1, (elapsedMs % PRODUCTION_INTERVAL_MS) / PRODUCTION_INTERVAL_MS);
+export function computeProductionFraction(elapsedMs: number, intervalMs: number = PRODUCTION_INTERVAL_MS): number {
+  return Math.min(1, (elapsedMs % intervalMs) / intervalMs);
 }
 
 /**

@@ -66,6 +66,7 @@ import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
 import StorePendingCodeReducer from "./store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "./unregister_push_subscription_reducer";
+import UpgradeClanTechReducer from "./upgrade_clan_tech_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
 import VerifyEmailReducer from "./verify_email_reducer";
 import WithdrawClanInviteReducer from "./withdraw_clan_invite_reducer";
@@ -78,6 +79,7 @@ import ChatMessageRow from "./chat_message_table";
 import ClanRow from "./clan_table";
 import ClanInviteRow from "./clan_invite_table";
 import ClanMemberRow from "./clan_member_table";
+import ClanUpgradeRow from "./clan_upgrade_table";
 import GameLogRow from "./game_log_table";
 import GameStateRow from "./game_state_table";
 import PlanetRow from "./planet_table";
@@ -168,6 +170,20 @@ const tablesSchema = __schema({
       { name: 'clan_member_member_id_key', constraint: 'unique', columns: ['memberId'] },
     ],
   }, ClanMemberRow),
+  clan_upgrade: __table({
+    name: 'clan_upgrade',
+    indexes: [
+      { accessor: 'clan_id', name: 'clan_upgrade_clan_id_idx_btree', algorithm: 'btree', columns: [
+        'clanId',
+      ] },
+      { accessor: 'upgrade_id', name: 'clan_upgrade_upgrade_id_idx_btree', algorithm: 'btree', columns: [
+        'upgradeId',
+      ] },
+    ],
+    constraints: [
+      { name: 'clan_upgrade_upgrade_id_key', constraint: 'unique', columns: ['upgradeId'] },
+    ],
+  }, ClanUpgradeRow),
   game_log: __table({
     name: 'game_log',
     indexes: [
@@ -342,6 +358,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_username", SetUsernameReducer),
   __reducerSchema("store_pending_code", StorePendingCodeReducer),
   __reducerSchema("unregister_push_subscription", UnregisterPushSubscriptionReducer),
+  __reducerSchema("upgrade_clan_tech", UpgradeClanTechReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),
   __reducerSchema("verify_email", VerifyEmailReducer),
   __reducerSchema("withdraw_clan_invite", WithdrawClanInviteReducer),

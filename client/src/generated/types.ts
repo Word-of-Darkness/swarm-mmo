@@ -33,6 +33,7 @@ export const Clan = __t.object("Clan", {
   leader: __t.identity(),
   timestamp: __t.timestamp(),
   winCount: __t.u32(),
+  energy: __t.u64(),
 });
 export type Clan = __Infer<typeof Clan>;
 
@@ -52,6 +53,14 @@ export const ClanMember = __t.object("ClanMember", {
   timestamp: __t.timestamp(),
 });
 export type ClanMember = __Infer<typeof ClanMember>;
+
+export const ClanUpgrade = __t.object("ClanUpgrade", {
+  upgradeId: __t.u64(),
+  clanId: __t.u64(),
+  upgradeType: __t.u8(),
+  level: __t.u32(),
+});
+export type ClanUpgrade = __Infer<typeof ClanUpgrade>;
 
 export const GameLog = __t.object("GameLog", {
   logId: __t.u64(),

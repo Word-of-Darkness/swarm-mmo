@@ -80,7 +80,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       <Section title="Suns">
         Suns are special objectives with a dashed radius. Control of a sun is based on <b>planet majority inside that radius</b>: if a player (or their clan) holds more than 50% of planets there, that sun is owned by them.<br />
         Owned suns produce super-probes up to a capacity based on clan planets in range. You can launch sun swarms between suns to damage or reinforce super-probe counts.<br />
-        Suns also boost nearby clan planets: planets inside a friendly sun radius produce probes <b>2x faster</b>.
+        Owned suns also generate <b>1 energy per minute</b> for the owning clan. Clan energy can be spent on tech tree upgrades (Velocity, Construction, Capacity) that boost planets near friendly suns.
       </Section>
 
       <Section title="Controls">

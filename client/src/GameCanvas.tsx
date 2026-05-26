@@ -28,6 +28,7 @@ import {
   computeMinProbes,
   computeSendCount,
   canSwarmSurvive,
+  PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
 const SUN_RADIUS_GU = 8; // Sun influence radius in grid units
 const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
@@ -543,6 +544,54 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
 
       if (!isZoomedOut) {
+      // Pre-compute clan upgrade multipliers for production interval and capacity.
+      // Build a lookup: clan_id -> { constructionLevel, capacityLevel }
+      const clanUpgrades = new Map<number, { construction: number; capacity: number }>();
+      for (const u of conn.db.clan_upgrade.iter()) {
+        const cid = Number(u.clanId);
+        const entry = clanUpgrades.get(cid) || { construction: 0, capacity: 0 };
+        if (u.upgradeType === 1) entry.construction = u.level;
+        else if (u.upgradeType === 2) entry.capacity = u.level;
+        clanUpgrades.set(cid, entry);
+      }
+
+      // Build player -> clanId lookup
+      const playerClanMap = new Map<string, number>();
+      for (const m of conn.db.clan_member.iter()) {
+        playerClanMap.set(m.playerId.toHexString(), Number(m.clanId));
+      }
+
+      // Collect friendly suns per clan (clan_id -> sun positions)
+      const clanSuns = new Map<number, Array<{ x: number; y: number }>>();
+      for (const sun of conn.db.sun.iter()) {
+        if (!sun.ownerId) continue;
+        const sunOwnerClan = playerClanMap.get(sun.ownerId.toHexString());
+        if (sunOwnerClan !== undefined) {
+          const arr = clanSuns.get(sunOwnerClan) || [];
+          arr.push({ x: sun.positionX, y: sun.positionY });
+          clanSuns.set(sunOwnerClan, arr);
+        }
+      }
+
+      // Helper: get effective production interval for a planet
+      const getEffectiveInterval = (ownerId: string, planetX: number, planetY: number): number => {
+        const clanId = playerClanMap.get(ownerId);
+        if (clanId === undefined) return PRODUCTION_INTERVAL_MS;
+        const suns = clanSuns.get(clanId);
+        if (!suns) return PRODUCTION_INTERVAL_MS;
+        for (const s of suns) {
+          const dx = planetX - s.x;
+          const dy = planetY - s.y;
+          if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) {
+            const upgrades = clanUpgrades.get(clanId);
+            const level = upgrades?.construction ?? 0;
+            if (level === 0) return PRODUCTION_INTERVAL_MS;
+            return PRODUCTION_INTERVAL_MS / (1 + 0.01 * level);
+          }
+        }
+        return PRODUCTION_INTERVAL_MS;
+      };
+
       // Draw planets
       for (const planet of conn.db.planet.iter()) {
         const px = planet.positionX * GRID_UNIT;
@@ -591,7 +640,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let fraction = 0;
         if (isOwned) {
           // Fractional progress toward next tick (for arc animation)
-          fraction = computeProductionFraction(elapsedMs);
+          const interval = getEffectiveInterval(planet.ownerId!.toHexString(), planet.positionX, planet.positionY);
+          fraction = computeProductionFraction(elapsedMs, interval);
         }
 
         // Production clock arc (for owned planets)

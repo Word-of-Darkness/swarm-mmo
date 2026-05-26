@@ -28,6 +28,8 @@ const SUN_GRID_SIZE: i32 = 16;
 const SUN_PEAK_MIN_HEIGHT: f64 = 0.35;
 const SUN_RADIUS: i32 = 8;
 const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
+const MAX_UPGRADE_LEVEL: u32 = 100;
+const UPGRADE_COST_PER_LEVEL: u64 = 100;
 
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = "attacked";
@@ -258,6 +260,19 @@ pub struct Clan {
     pub timestamp: Timestamp,
     #[default(0u32)]
     pub win_count: u32,
+    #[default(0u64)]
+    pub energy: u64,
+}
+
+#[table(accessor = clan_upgrade, public)]
+pub struct ClanUpgrade {
+    #[primary_key]
+    #[auto_inc]
+    pub upgrade_id: u64,
+    #[index(btree)]
+    pub clan_id: u64,
+    pub upgrade_type: u8,
+    pub level: u32,
 }
 
 #[table(accessor = clan_member, public)]
@@ -460,11 +475,11 @@ fn position_hash(x: i32, y: i32) -> f64 {
 /// Returns (materialized_count, new_last_update_tick).
 /// The timestamp advances by exactly the consumed ticks, preserving partial progress.
 fn apply_production(planet: &Planet, now: Timestamp) -> (u32, Timestamp) {
-    apply_production_with_interval(planet, now, PROBE_PRODUCTION_INTERVAL_MS)
+    apply_production_with_interval(planet, now, PROBE_PRODUCTION_INTERVAL_MS, capacity_for_level(planet.level))
 }
 
-/// Like apply_production but with a custom interval (for sun production boost).
-fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: u64) -> (u32, Timestamp) {
+/// Like apply_production but with a custom interval and capacity.
+fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: u64, cap: u32) -> (u32, Timestamp) {
     let now_ms = now
         .to_duration_since_unix_epoch()
         .unwrap_or_default()
@@ -475,7 +490,7 @@ fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: 
         .as_millis();
     let (count, elapsed_consumed_ms) = compute_production_with_interval(
         planet.probe_count,
-        planet.level,
+        cap,
         planet.owner_id.is_some(),
         now_ms.saturating_sub(tick_ms) as u64,
         interval_ms,
@@ -490,17 +505,17 @@ fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: 
 /// Pure production math — no DB or Timestamp dependency, fully testable.
 /// Returns (new_probe_count, consumed_ms).
 fn compute_production(probe_count: u32, level: u32, has_owner: bool, elapsed_ms: u64) -> (u32, u64) {
-    compute_production_with_interval(probe_count, level, has_owner, elapsed_ms, PROBE_PRODUCTION_INTERVAL_MS)
+    let cap = capacity_for_level(level);
+    compute_production_with_interval(probe_count, cap, has_owner, elapsed_ms, PROBE_PRODUCTION_INTERVAL_MS)
 }
 
-/// Pure production math with custom interval.
-fn compute_production_with_interval(probe_count: u32, level: u32, has_owner: bool, elapsed_ms: u64, interval_ms: u64) -> (u32, u64) {
+/// Pure production math with custom interval and capacity.
+fn compute_production_with_interval(probe_count: u32, cap: u32, has_owner: bool, elapsed_ms: u64, interval_ms: u64) -> (u32, u64) {
     let ticks = (elapsed_ms / interval_ms) as u32;
     if ticks == 0 {
         return (probe_count, 0);
     }
     let consumed_ms = ticks as u64 * interval_ms;
-    let cap = capacity_for_level(level);
     if cap == 0 {
         return (probe_count, consumed_ms);
     }
@@ -662,23 +677,60 @@ fn get_alliance_group(ctx: &ReducerContext, player_id: Identity) -> Vec<Identity
         .collect()
 }
 
-/// Check if a planet is within the radius of a sun and return boosted production interval.
-/// Returns the effective production interval for a planet (halved if boosted by a sun).
-fn effective_production_interval(ctx: &ReducerContext, planet: &Planet) -> u64 {
-    if let Some(owner_id) = planet.owner_id {
-        for s in ctx.db.sun().iter() {
-            if s.owner_id.is_none() { continue; }
-            let sun_owner = s.owner_id.unwrap();
-            let dist = distance_grid_units(planet.position_x, planet.position_y, s.position_x, s.position_y);
-            if dist <= SUN_RADIUS as f64 {
-                // Check if planet owner is the sun owner or an ally of the sun owner
-                if sun_owner == owner_id || are_allied(ctx, sun_owner, owner_id) {
-                    return PROBE_PRODUCTION_INTERVAL_MS / 2;
-                }
+/// Get a clan's upgrade level for a given type (0=Velocity, 1=Construction, 2=Capacity).
+fn get_clan_upgrade_level(ctx: &ReducerContext, clan_id: u64, upgrade_type: u8) -> u32 {
+    ctx.db.clan_upgrade().clan_id().filter(clan_id)
+        .find(|u| u.upgrade_type == upgrade_type)
+        .map(|u| u.level)
+        .unwrap_or(0)
+}
+
+/// Get the clan_id for a player (if they are in a clan).
+fn get_player_clan_id(ctx: &ReducerContext, player_id: Identity) -> Option<u64> {
+    ctx.db.clan_member().player_id().filter(player_id).next().map(|m| m.clan_id)
+}
+
+/// Check if a planet is near a friendly/allied sun and return the clan_id if so.
+fn planet_near_friendly_sun(ctx: &ReducerContext, planet: &Planet) -> Option<u64> {
+    let owner_id = planet.owner_id?;
+    let clan_id = get_player_clan_id(ctx, owner_id)?;
+    for s in ctx.db.sun().position_x()
+        .filter((planet.position_x - SUN_RADIUS)..=(planet.position_x + SUN_RADIUS))
+        .filter(|s| s.position_y >= planet.position_y - SUN_RADIUS && s.position_y <= planet.position_y + SUN_RADIUS)
+    {
+        if s.owner_id.is_none() { continue; }
+        let sun_owner = s.owner_id.unwrap();
+        let dist = distance_grid_units(planet.position_x, planet.position_y, s.position_x, s.position_y);
+        if dist <= SUN_RADIUS as f64 {
+            if sun_owner == owner_id || are_allied(ctx, sun_owner, owner_id) {
+                return Some(clan_id);
             }
         }
     }
+    None
+}
+
+/// Returns the effective production interval for a planet.
+/// If near a friendly sun, applies clan construction upgrade bonus.
+fn effective_production_interval(ctx: &ReducerContext, planet: &Planet) -> u64 {
+    if let Some(clan_id) = planet_near_friendly_sun(ctx, planet) {
+        let level = get_clan_upgrade_level(ctx, clan_id, 1); // 1 = Construction
+        let multiplier = 1.0 + 0.01 * level as f64;
+        return (PROBE_PRODUCTION_INTERVAL_MS as f64 / multiplier) as u64;
+    }
     PROBE_PRODUCTION_INTERVAL_MS
+}
+
+/// Returns the effective capacity for a planet.
+/// If near a friendly sun, applies clan capacity upgrade bonus.
+fn effective_capacity(ctx: &ReducerContext, planet: &Planet) -> u32 {
+    let base = capacity_for_level(planet.level);
+    if let Some(clan_id) = planet_near_friendly_sun(ctx, planet) {
+        let level = get_clan_upgrade_level(ctx, clan_id, 2); // 2 = Capacity
+        let multiplier = 1.0 + 0.01 * level as f64;
+        return (base as f64 * multiplier) as u32;
+    }
+    base
 }
 
 /// Compute the sun's capacity (sum of levels of allied planets in its radius).
@@ -1454,7 +1506,17 @@ fn do_launch_swarm(
     // When all probes are sent, partial tick progress is meaningless — reset to now.
     // When some remain, preserve partial progress so the next tick fires on time.
     let tick_for_update = if remaining == 0 { ctx.timestamp } else { new_tick };
-    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu));
+
+    // Apply velocity upgrade if source planet is near a friendly sun
+    let base_travel_ms = compute_travel_time_ms(dist_gu);
+    let travel_ms = if let Some(clan_id) = planet_near_friendly_sun(ctx, &source) {
+        let vel_level = get_clan_upgrade_level(ctx, clan_id, 0); // 0 = Velocity
+        let multiplier = 1.0 + 0.01 * vel_level as f64;
+        (base_travel_ms as f64 / multiplier) as u64
+    } else {
+        base_travel_ms
+    };
+    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_ms);
     ctx.db.planet().planet_id().update(Planet {
         probe_count: remaining,
         last_update_tick: tick_for_update,
@@ -1848,6 +1910,17 @@ pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) 
         last_update_tick: ctx.timestamp,
         ..sun
     });
+
+    // Add 1 energy to the owning clan
+    let owner_id = sun.owner_id.unwrap();
+    if let Some(membership) = ctx.db.clan_member().player_id().filter(owner_id).next() {
+        if let Some(clan) = ctx.db.clan().clan_id().find(membership.clan_id) {
+            ctx.db.clan().clan_id().update(Clan {
+                energy: clan.energy + 1,
+                ..clan
+            });
+        }
+    }
 
     // Schedule next production tick
     schedule_sun_production(ctx, job.sun_id);
@@ -2870,9 +2943,10 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let Some(owner_id) = planet.owner_id else { return };
     let Some(_player) = ctx.db.player().identity().find(owner_id) else { return };
 
-    // ── 3. Materialize probes (using effective interval which may be boosted by sun) ──
+    // ── 3. Materialize probes (using effective interval and capacity which may be boosted by sun) ──
     let interval = effective_production_interval(ctx, &planet);
-    let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval);
+    let cap = effective_capacity(ctx, &planet);
+    let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval, cap);
     if new_tick != planet.last_update_tick || current_probes != planet.probe_count {
         ctx.db.planet().planet_id().update(Planet {
             probe_count: current_probes,
@@ -2925,7 +2999,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let last_tick = planet.last_update_tick;
 
     if let Some(attack_auto) = ctx.db.attack_automation().source_planet_id().find(planet_id) {
-        let cap = capacity_for_level(planet.level);
+        let cap = effective_capacity(ctx, &planet);
         if current_probes >= cap {
             if let Some(target) = ctx.db.planet().planet_id().find(attack_auto.target_planet_id) {
                 let result = do_launch_swarm(
@@ -2958,7 +3032,9 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
     let has_attack = ctx.db.attack_automation().source_planet_id().find(planet.planet_id).is_some();
     let has_upgrade = ctx.db.upgrade_automation().planet_id().find(planet.planet_id).is_some();
 
-    let Some(threshold) = compute_automation_threshold(planet.level, has_attack, has_upgrade) else {
+    let threshold = if (has_upgrade && planet.level < MAX_LEVEL) || has_attack {
+        effective_capacity(ctx, &planet)
+    } else {
         return; // nothing reachable via production
     };
 
@@ -3091,6 +3167,7 @@ pub fn create_clan(ctx: &ReducerContext, name: String) -> Result<(), String> {
         leader: sender,
         timestamp: ctx.timestamp,
         win_count: 0,
+        energy: 0,
     });
 
     // Add founder as member
@@ -3341,6 +3418,14 @@ pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
         ctx.db.clan_invite().invite_id().delete(id);
     }
 
+    // Delete all upgrades for this clan
+    let upgrade_ids: Vec<u64> = ctx.db.clan_upgrade().clan_id().filter(clan_id)
+        .map(|u| u.upgrade_id)
+        .collect();
+    for id in upgrade_ids {
+        ctx.db.clan_upgrade().upgrade_id().delete(id);
+    }
+
     // Delete the clan
     ctx.db.clan().clan_id().delete(clan_id);
 
@@ -3348,6 +3433,76 @@ pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
     if member_ids.len() > 1 {
         for i in 1..member_ids.len() {
             check_suns_for_alliance_change(ctx, member_ids[0], member_ids[i]);
+        }
+    }
+
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
+pub fn upgrade_clan_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), String> {
+    let sender = ctx.sender();
+    if upgrade_type > 2 {
+        return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Capacity)".to_string());
+    }
+
+    let membership = ctx.db.clan_member().player_id().filter(sender).next()
+        .ok_or("You are not in a clan")?;
+    let clan = ctx.db.clan().clan_id().find(membership.clan_id)
+        .ok_or("Clan not found")?;
+
+    if clan.leader != sender {
+        return Err("Only the clan leader can purchase upgrades".to_string());
+    }
+
+    // Find existing upgrade level
+    let current_level = ctx.db.clan_upgrade().clan_id().filter(clan.clan_id)
+        .find(|u| u.upgrade_type == upgrade_type)
+        .map(|u| u.level)
+        .unwrap_or(0);
+
+    if current_level >= MAX_UPGRADE_LEVEL {
+        return Err("Upgrade already at max level".to_string());
+    }
+
+    let cost = UPGRADE_COST_PER_LEVEL * (current_level as u64 + 1);
+    if clan.energy < cost {
+        return Err(format!("Not enough energy (need {}, have {})", cost, clan.energy));
+    }
+
+    // Deduct energy
+    ctx.db.clan().clan_id().update(Clan {
+        energy: clan.energy - cost,
+        ..clan
+    });
+
+    // Update or insert upgrade
+    if let Some(existing) = ctx.db.clan_upgrade().clan_id().filter(clan.clan_id)
+        .find(|u| u.upgrade_type == upgrade_type)
+    {
+        ctx.db.clan_upgrade().upgrade_id().update(ClanUpgrade {
+            level: existing.level + 1,
+            ..existing
+        });
+    } else {
+        ctx.db.clan_upgrade().insert(ClanUpgrade {
+            upgrade_id: 0,
+            clan_id: clan.clan_id,
+            upgrade_type,
+            level: 1,
+        });
+    }
+
+    // If construction or capacity upgrade, reschedule planets near allied suns
+    if upgrade_type == 1 || upgrade_type == 2 {
+        let group = get_alliance_group(ctx, sender);
+        for sun in ctx.db.sun().iter() {
+            if let Some(sun_owner) = sun.owner_id {
+                if group.contains(&sun_owner) {
+                    reschedule_planets_near_sun(ctx, &sun);
+                }
+            }
         }
     }
 
