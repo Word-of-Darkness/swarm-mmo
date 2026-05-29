@@ -1831,6 +1831,9 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     if new_owner.is_some() {
         reschedule_planet_automation(ctx, swarm.target_planet_id);
     }
+
+    // Check if the attacker should be eliminated (last swarm consumed, no planets)
+    check_elimination(ctx, swarm.owner_id);
 }
 
 fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
@@ -2271,6 +2274,9 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
     schedule_sun_production(ctx, swarm.target_sun_id);
     // Reschedule sun automation (target may now have enough probes to act)
     reschedule_sun_automation(ctx, swarm.target_sun_id);
+
+    // Check if the swarm owner should be eliminated (last swarm consumed, no planets)
+    check_elimination(ctx, swarm.owner_id);
 }
 
 // ── Sun Attack Automation ─────────────────────────────────────────────────────
@@ -2815,6 +2821,46 @@ pub fn verify_email(
         for id in old_upgrades {
             if let Some(auto) = ctx.db.upgrade_automation().planet_id().find(id) {
                 ctx.db.upgrade_automation().planet_id().update(UpgradeAutomation {
+                    owner_id: target,
+                    ..auto
+                });
+            }
+        }
+
+        // Transfer suns from old identity to target
+        let sun_ids: Vec<u64> = ctx.db.sun().iter()
+            .filter(|s| s.owner_id == Some(old_id))
+            .map(|s| s.sun_id)
+            .collect();
+        for sid in sun_ids {
+            if let Some(sun) = ctx.db.sun().sun_id().find(sid) {
+                ctx.db.sun().sun_id().update(Sun {
+                    owner_id: Some(target),
+                    ..sun
+                });
+            }
+        }
+
+        // Transfer sun swarms from old identity to target
+        let sun_swarm_ids: Vec<u64> = ctx.db.sun_swarm().owner_id().filter(old_id)
+            .map(|s| s.swarm_id)
+            .collect();
+        for sid in sun_swarm_ids {
+            if let Some(sw) = ctx.db.sun_swarm().swarm_id().find(sid) {
+                ctx.db.sun_swarm().swarm_id().update(SunSwarm {
+                    owner_id: target,
+                    ..sw
+                });
+            }
+        }
+
+        // Transfer sun attack automations from old identity to target
+        let sun_attack_ids: Vec<u64> = ctx.db.sun_attack_automation().owner_id().filter(old_id)
+            .map(|a| a.source_sun_id)
+            .collect();
+        for id in sun_attack_ids {
+            if let Some(auto) = ctx.db.sun_attack_automation().source_sun_id().find(id) {
+                ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
                     owner_id: target,
                     ..auto
                 });
