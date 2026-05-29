@@ -19,8 +19,8 @@ const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest clus
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
-const WIN_SUN_THRESHOLD: u32 = 20;
-const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
+const WIN_SUN_THRESHOLD: u32 = 30;
+const WIN_DOMINANCE_THRESHOLD: f64 = 0.7;
 
 // Sun constants
 const SUN_GRID_SIZE: i32 = 16;
@@ -38,6 +38,7 @@ const LOG_TYPE_CLAN_INVITE: &str = "clan_invite";
 const LOG_TYPE_CLAN_JOINED: &str = "clan_joined";
 const LOG_TYPE_CLAN_KICKED: &str = "clan_kicked";
 const MAX_CLAN_NAME_LENGTH: usize = 20;
+const MAX_CLAN_MEMBERS: usize = 10;
 const LOG_TYPE_SUPPORTED: &str = "supported";
 const LOG_TYPE_SUN_ATTACKED: &str = "sun_attacked";
 const LOG_TYPE_SUN_CONQUERED: &str = "sun_conquered";
@@ -3415,6 +3416,12 @@ pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
         return Err("Target player is already in a clan".to_string());
     }
 
+    // Check clan is not full
+    let member_count = ctx.db.clan_member().clan_id().filter(clan.clan_id).count();
+    if member_count >= MAX_CLAN_MEMBERS {
+        return Err(format!("Clan is full (max {} members)", MAX_CLAN_MEMBERS));
+    }
+
     // Check if invite already pending
     if ctx.db.clan_invite().to_player().filter(target)
         .any(|inv| inv.clan_id == clan.clan_id)
@@ -3459,6 +3466,12 @@ pub fn accept_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), St
     // Ensure clan still exists
     let clan = ctx.db.clan().clan_id().find(invite.clan_id)
         .ok_or("Clan no longer exists")?;
+
+    // Check clan is not full
+    let member_count = ctx.db.clan_member().clan_id().filter(clan.clan_id).count();
+    if member_count >= MAX_CLAN_MEMBERS {
+        return Err(format!("Clan is full (max {} members)", MAX_CLAN_MEMBERS));
+    }
 
     // Add player to clan
     ctx.db.clan_member().insert(ClanMember {

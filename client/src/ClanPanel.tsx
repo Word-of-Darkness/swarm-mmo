@@ -176,7 +176,10 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
           </div>
 
           {/* Member list */}
-          <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600 }}>MEMBERS</div>
+          <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600 }}>MEMBERS {(() => {
+            const count = [...conn.db.clan_member.iter()].filter((m) => Number(m.clanId) === Number(myClan.clanId)).length;
+            return <span style={{ color: "#556" }}>({count}/10)</span>;
+          })()}</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             {[...conn.db.clan_member.iter()]
               .filter((m) => Number(m.clanId) === Number(myClan.clanId))

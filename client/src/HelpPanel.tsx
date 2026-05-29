@@ -53,7 +53,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Grow your clan and control suns to win. Your clan wins a round when it has <b>20+ suns</b> and more than <b>50% sun dominance</b> (your clan's suns divided by all verified players' suns). Guest players are not counted. After a win, the world resets and a new round starts.
+        Grow your clan and control suns to win. Your clan wins a round when it has <b>30+ suns</b> and more than <b>70% sun dominance</b> (your clan's suns divided by all verified players' suns). Guest players are not counted. After a win, the world resets and a new round starts.
       </Section>
 
       <Section title="Planets">
