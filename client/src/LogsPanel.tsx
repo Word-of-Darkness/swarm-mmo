@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED } from "./constants";
+import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING } from "./constants";
 import { isPushSupported, isPushEnabled, subscribeToPush, unsubscribeFromPush } from "./pushNotifications";
 import { useDbChange } from "./useDbChange";
 
@@ -137,6 +137,10 @@ function LogIcon({ type, color }: { type: string; color: string }) {
       return <svg {...props}><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>;
     case LOG_TYPE_SUN_SUPPORTED:
       return <svg {...props}><path d="M12 3l1.5 4.5H18l-3.5 2.5L16 15l-4-2.5L8 15l1.5-5L6 7.5h4.5L12 3z" /></svg>;
+    case LOG_TYPE_INCOMING:
+      return <svg {...props}><path d="M12 2v10" /><path d="M8 8l4 4 4-4" /><path d="M4 18h16" /><path d="M4 22h16" /></svg>;
+    case LOG_TYPE_SUN_INCOMING:
+      return <svg {...props}><path d="M12 2v10" /><path d="M8 8l4 4 4-4" /><circle cx="12" cy="19" r="3" /></svg>;
     default:
       return <svg {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>;
   }
@@ -154,6 +158,8 @@ const logColorMap: Record<string, string> = {
   [LOG_TYPE_SUN_CONQUERED]: "#ffd166",
   [LOG_TYPE_SUN_LOST]: "#ff8844",
   [LOG_TYPE_SUN_SUPPORTED]: "#ffd166",
+  [LOG_TYPE_INCOMING]: "#ffaa44",
+  [LOG_TYPE_SUN_INCOMING]: "#ffaa44",
 };
 
 function LogCard({ logType, detail, timestamp, onClick }: { logType: string; detail: string; timestamp: { toMillis(): bigint }; onClick: () => void }) {
@@ -180,7 +186,7 @@ function LogCard({ logType, detail, timestamp, onClick }: { logType: string; det
       <span style={{ flexShrink: 0, display: "flex", alignItems: "center" }}><LogIcon type={logType} color={color} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ color, fontSize: "0.78rem", fontWeight: 600, textTransform: "capitalize" }}>
-          {logType === LOG_TYPE_ATTACKED ? "Planet Attacked" : logType === LOG_TYPE_CONQUERED ? "Planet Conquered" : logType === LOG_TYPE_LOST ? "Planet Lost" : logType === LOG_TYPE_CLAN_INVITE ? "Clan Invite" : logType === LOG_TYPE_CLAN_JOINED ? "Joined Clan" : logType === LOG_TYPE_CLAN_KICKED ? "Kicked from Clan" : logType === LOG_TYPE_SUPPORTED ? "Planet Supported" : logType === LOG_TYPE_SUN_ATTACKED ? "Sun Attacked" : logType === LOG_TYPE_SUN_CONQUERED ? "Sun Conquered" : logType === LOG_TYPE_SUN_LOST ? "Sun Lost" : logType === LOG_TYPE_SUN_SUPPORTED ? "Sun Supported" : logType}
+          {logType === LOG_TYPE_ATTACKED ? "Planet Attacked" : logType === LOG_TYPE_CONQUERED ? "Planet Conquered" : logType === LOG_TYPE_LOST ? "Planet Lost" : logType === LOG_TYPE_CLAN_INVITE ? "Clan Invite" : logType === LOG_TYPE_CLAN_JOINED ? "Joined Clan" : logType === LOG_TYPE_CLAN_KICKED ? "Kicked from Clan" : logType === LOG_TYPE_SUPPORTED ? "Planet Supported" : logType === LOG_TYPE_SUN_ATTACKED ? "Sun Attacked" : logType === LOG_TYPE_SUN_CONQUERED ? "Sun Conquered" : logType === LOG_TYPE_SUN_LOST ? "Sun Lost" : logType === LOG_TYPE_SUN_SUPPORTED ? "Sun Supported" : logType === LOG_TYPE_INCOMING ? "Incoming Attack" : logType === LOG_TYPE_SUN_INCOMING ? "Sun Incoming Attack" : logType}
         </div>
         <div style={{ color: "#99a", fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {detail}

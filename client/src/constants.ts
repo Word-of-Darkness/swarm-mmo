@@ -25,6 +25,8 @@ export const LOG_TYPE_SUN_ATTACKED = "sun_attacked";
 export const LOG_TYPE_SUN_CONQUERED = "sun_conquered";
 export const LOG_TYPE_SUN_LOST = "sun_lost";
 export const LOG_TYPE_SUN_SUPPORTED = "sun_supported";
+export const LOG_TYPE_INCOMING = "incoming";
+export const LOG_TYPE_SUN_INCOMING = "sun_incoming";
 
 export const MAX_LEVEL = 10;
 

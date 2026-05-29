@@ -44,6 +44,8 @@ const LOG_TYPE_SUN_ATTACKED: &str = "sun_attacked";
 const LOG_TYPE_SUN_CONQUERED: &str = "sun_conquered";
 const LOG_TYPE_SUN_LOST: &str = "sun_lost";
 const LOG_TYPE_SUN_SUPPORTED: &str = "sun_supported";
+const LOG_TYPE_INCOMING: &str = "incoming";
+const LOG_TYPE_SUN_INCOMING: &str = "sun_incoming";
 
 #[table(accessor = player, public)]
 pub struct Player {
@@ -1571,6 +1573,21 @@ fn do_launch_swarm(
         scheduled_at: ScheduleAt::Time(arrival_time),
         swarm_id: swarm.swarm_id,
     });
+
+    // Log "incoming" for the defender if this is a hostile launch
+    if let Some(target_planet) = ctx.db.planet().planet_id().find(target_planet_id) {
+        if let Some(defender_id) = target_planet.owner_id {
+            if defender_id != owner_id && !are_allied(ctx, owner_id, defender_id) {
+                let attacker_name = username_for_identity(ctx, owner_id);
+                insert_log(
+                    ctx, defender_id, LOG_TYPE_INCOMING,
+                    target_planet_id, target_x, target_y,
+                    format!("{} launched {} probes", attacker_name, probe_count),
+                );
+            }
+        }
+    }
+
     Ok(())
 }
 
@@ -2029,6 +2046,18 @@ pub fn launch_sun_swarm(
         scheduled_at: ScheduleAt::Time(arrival_time),
         swarm_id: swarm.swarm_id,
     });
+
+    // Log "incoming" for the defender if this is a hostile launch
+    if let Some(defender_id) = target.owner_id {
+        if defender_id != sender && !are_allied(ctx, sender, defender_id) {
+            let attacker_name = username_for_identity(ctx, sender);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_SUN_INCOMING,
+                target_sun_id, target.position_x, target.position_y,
+                format!("{} launched {} probes", attacker_name, probe_count),
+            );
+        }
+    }
 
     // Reschedule production since probes left
     schedule_sun_production(ctx, source_sun_id);
