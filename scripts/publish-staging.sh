@@ -15,4 +15,6 @@ fi
 
 spacetime publish swarm-mmo --server staging --module-path "$REPO_ROOT/server/spacetimedb"
 
+spacetime call swarm-mmo migration_update --server staging
+
 echo "Done."

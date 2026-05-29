@@ -11,6 +11,8 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
   const [sending, setSending] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState("");
+  const [restartConfirm, setRestartConfirm] = useState(false);
+  const [restartInput, setRestartInput] = useState("");
 
   useDbChange([conn.db.player]);
 
@@ -283,6 +285,77 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
       >
         Log out
       </button>
+
+      {!restartConfirm ? (
+        <button
+          onClick={() => setRestartConfirm(true)}
+          style={{
+            fontSize: "0.75rem",
+            fontFamily: FONT_FAMILY,
+            padding: "6px 0",
+            background: "none",
+            color: "#667",
+            border: "none",
+            cursor: "pointer",
+            textAlign: "center",
+            marginTop: 4,
+          }}
+          onMouseOver={(e) => (e.currentTarget.style.color = "#ff4444")}
+          onMouseOut={(e) => (e.currentTarget.style.color = "#667")}
+        >
+          Restart
+        </button>
+      ) : (
+        <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>
+            This will eliminate you and restart on a fresh planet. Type "restart" to confirm.
+          </div>
+          <input
+            type="text"
+            placeholder='Type "restart"'
+            value={restartInput}
+            onChange={(e) => setRestartInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && restartInput === "restart") {
+                conn.reducers.restartPlayer({});
+                setRestartConfirm(false);
+                setRestartInput("");
+              }
+              if (e.key === "Escape") {
+                setRestartConfirm(false);
+                setRestartInput("");
+              }
+            }}
+            style={inputStyle}
+            autoFocus
+          />
+          <div style={{ display: "flex", gap: 6 }}>
+            <button
+              onClick={() => {
+                if (restartInput === "restart") {
+                  conn.reducers.restartPlayer({});
+                  setRestartConfirm(false);
+                  setRestartInput("");
+                }
+              }}
+              disabled={restartInput !== "restart"}
+              style={{
+                ...btnStyle,
+                color: restartInput === "restart" ? "#ff4444" : "#444",
+                borderColor: restartInput === "restart" ? "#ff4444" : "#334",
+              }}
+            >
+              Confirm Restart
+            </button>
+            <button
+              onClick={() => { setRestartConfirm(false); setRestartInput(""); }}
+              style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </SidePanel>
   );
 }

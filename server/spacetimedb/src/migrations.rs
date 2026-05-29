@@ -2,7 +2,7 @@ use spacetimedb::{reducer, ReducerContext};
 
 use crate::*;
 
-#[reducer(update)]
+#[reducer]
 pub fn migration_update(ctx: &ReducerContext) {
 
     // Release orphaned suns whose owner_id points to an eliminated or non-existent player

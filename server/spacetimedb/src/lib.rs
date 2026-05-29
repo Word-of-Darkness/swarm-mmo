@@ -1506,6 +1506,23 @@ pub fn play_as_guest(ctx: &ReducerContext) {
     recount_planets(ctx, sender);
 }
 
+/// Voluntarily restart: eliminate the player so they can respawn fresh.
+#[reducer]
+pub fn restart_player(ctx: &ReducerContext) {
+    let sender = ctx.sender();
+    let Some(player) = ctx.db.player().identity().find(sender) else {
+        return;
+    };
+    if player.eliminated {
+        return;
+    }
+    release_player_assets(ctx, sender, true);
+    ctx.db.player().identity().update(Player {
+        eliminated: true,
+        ..player
+    });
+}
+
 #[reducer(client_disconnected)]
 pub fn client_disconnected(_ctx: &ReducerContext) {}
 

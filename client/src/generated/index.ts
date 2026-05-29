@@ -54,6 +54,7 @@ import PlayAsGuestReducer from "./play_as_guest_reducer";
 import RegisterPushSubscriptionReducer from "./register_push_subscription_reducer";
 import RegisterServiceReducer from "./register_service_reducer";
 import RejectClanInviteReducer from "./reject_clan_invite_reducer";
+import RestartPlayerReducer from "./restart_player_reducer";
 import SendChatMessageReducer from "./send_chat_message_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
 import SetColorReducer from "./set_color_reducer";
@@ -74,6 +75,8 @@ import WithdrawClanInviteReducer from "./withdraw_clan_invite_reducer";
 // Import all procedure arg schemas
 
 // Import all table schema definitions
+import AllianceRow from "./alliance_table";
+import AllianceRequestRow from "./alliance_request_table";
 import AttackAutomationRow from "./attack_automation_table";
 import ChatMessageRow from "./chat_message_table";
 import ClanRow from "./clan_table";
@@ -94,6 +97,40 @@ import UpgradeAutomationRow from "./upgrade_automation_table";
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  alliance: __table({
+    name: 'alliance',
+    indexes: [
+      { accessor: 'alliance_id', name: 'alliance_alliance_id_idx_btree', algorithm: 'btree', columns: [
+        'allianceId',
+      ] },
+      { accessor: 'player_a', name: 'alliance_player_a_idx_btree', algorithm: 'btree', columns: [
+        'playerA',
+      ] },
+      { accessor: 'player_b', name: 'alliance_player_b_idx_btree', algorithm: 'btree', columns: [
+        'playerB',
+      ] },
+    ],
+    constraints: [
+      { name: 'alliance_alliance_id_key', constraint: 'unique', columns: ['allianceId'] },
+    ],
+  }, AllianceRow),
+  alliance_request: __table({
+    name: 'alliance_request',
+    indexes: [
+      { accessor: 'from_player', name: 'alliance_request_from_player_idx_btree', algorithm: 'btree', columns: [
+        'fromPlayer',
+      ] },
+      { accessor: 'request_id', name: 'alliance_request_request_id_idx_btree', algorithm: 'btree', columns: [
+        'requestId',
+      ] },
+      { accessor: 'to_player', name: 'alliance_request_to_player_idx_btree', algorithm: 'btree', columns: [
+        'toPlayer',
+      ] },
+    ],
+    constraints: [
+      { name: 'alliance_request_request_id_key', constraint: 'unique', columns: ['requestId'] },
+    ],
+  }, AllianceRequestRow),
   attack_automation: __table({
     name: 'attack_automation',
     indexes: [
@@ -346,6 +383,7 @@ const reducersSchema = __reducers(
   __reducerSchema("register_push_subscription", RegisterPushSubscriptionReducer),
   __reducerSchema("register_service", RegisterServiceReducer),
   __reducerSchema("reject_clan_invite", RejectClanInviteReducer),
+  __reducerSchema("restart_player", RestartPlayerReducer),
   __reducerSchema("send_chat_message", SendChatMessageReducer),
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
   __reducerSchema("set_color", SetColorReducer),

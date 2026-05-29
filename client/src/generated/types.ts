@@ -10,6 +10,22 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const Alliance = __t.object("Alliance", {
+  allianceId: __t.u64(),
+  playerA: __t.identity(),
+  playerB: __t.identity(),
+  timestamp: __t.timestamp(),
+});
+export type Alliance = __Infer<typeof Alliance>;
+
+export const AllianceRequest = __t.object("AllianceRequest", {
+  requestId: __t.u64(),
+  fromPlayer: __t.identity(),
+  toPlayer: __t.identity(),
+  timestamp: __t.timestamp(),
+});
+export type AllianceRequest = __Infer<typeof AllianceRequest>;
+
 export const AttackAutomation = __t.object("AttackAutomation", {
   sourcePlanetId: __t.u64(),
   ownerId: __t.identity(),
