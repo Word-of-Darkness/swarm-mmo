@@ -53,34 +53,44 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Conquer planets and control suns. To win a round, your <b>clan</b> needs <b>1000+ planets</b>, <b>10+ suns</b>, and more than <b>50%</b> sun dominance (clan suns / all verified players' suns). Guest players do not count towards dominance. The world then resets and a new round begins.
+        Grow your clan and control suns to win. Your clan wins a round when it has <b>1000+ planets</b>, <b>10+ suns</b>, and more than <b>50% sun dominance</b> (your clan's suns divided by all verified players' suns). Guest players are not counted. After a win, the world resets and a new round starts.
       </Section>
 
       <Section title="Planets">
-        Each owned planet produces <b>1 probe per minute</b> up to its capacity.<br />
-        Capacity doubles with each level (10, 20, 40, 80, ... up to 5120 at level 10).<br />
-        Over capacity, probes decay faster the more you exceed it: -1/min up to 2x cap, -2/min up to 3x cap, etc.<br />
-        Click your own planet to view info or upgrade it. Upgrading costs the next level's capacity in probes. Max level is 10.
+        Each planet you own makes <b>1 probe per minute</b> until it reaches its capacity.<br />
+        Capacity doubles per level: 10, 20, 40, 80, ... up to 5120 at level 10.<br />
+        If probes go over capacity, they slowly decay. The more over capacity, the faster they decay.<br />
+        Click your own planet to see its info or upgrade it. Upgrading costs probes equal to the next level's capacity. Max level is 10.
       </Section>
 
       <Section title="Attacking">
-        Drag from your planet toward a target and release to open a probe slider. Choose how many probes to send.<br />
-        Swarms lose <b>1 probe per grid unit</b> traveled — longer distances cost more probes. If a swarm reaches 0 probes en route, it is destroyed.
+        Drag from your planet to a target, then release to choose how many probes to send.<br />
+        Swarms lose <b>1 probe per grid unit</b> traveled. Longer distance means more probes lost on the way. If a swarm runs out of probes before arriving, it is destroyed.
       </Section>
 
       <Section title="Capture">
-        When your swarm arrives, enemy or neutral probes are subtracted from your swarm. If the planet's count drops below 0, you capture it with the remaining probes.<br />
-        Sending probes to your own planet or an allied planet reinforces it instead.
+        When your swarm arrives at an enemy or neutral planet, its probes fight the defenders. If you have more probes left, you capture the planet.<br />
+        Sending probes to your own or an ally's planet reinforces it instead.
       </Section>
 
       <Section title="Clans">
-        Create a clan from the clan panel, or accept an invite from another player. Clan members are allies — swarms reinforce each other's planets instead of attacking them. The clan leader can invite and kick members.
+        Create a clan from the clan panel, or accept an invite from another player. Clan members are allies: swarms sent to ally planets reinforce them instead of attacking. The clan leader can invite and kick members.
       </Section>
 
       <Section title="Suns">
-        Suns are special objectives with a dashed radius. Control of a sun is based on <b>planet majority inside that radius</b>: if a player (or their clan) holds more than 50% of planets there, that sun is owned by them.<br />
-        Owned suns produce super-probes up to a capacity based on clan planets in range. You can launch sun swarms between suns to damage or reinforce super-probe counts.<br />
-        Owned suns also generate <b>1 energy per minute</b> for the owning clan. Clan energy can be spent on tech tree upgrades (Velocity, Construction, Capacity) that boost planets near friendly suns.
+        Suns are special objectives shown with a dashed circle (radius).<br />
+        <b>Claiming:</b> A neutral sun is claimed when you (or your clan) own more than 50% of planets inside its radius. Once a sun is owned, only combat can change who owns it.<br />
+        <b>Super-probes:</b> Each owned sun produces <b>1 super-probe per minute</b> up to a capacity. Capacity equals the sum of planet levels your clan has inside the sun's radius.<br />
+        <b>Sun swarms:</b> You can send super-probes from one sun to another. They work like normal swarms (lose probes over distance, fight on arrival). Drag from a sun you own to another sun to launch.<br />
+        <b>Energy:</b> Each owned sun also gives your clan <b>1 energy per minute</b>. Energy is spent on tech upgrades in the clan panel.
+      </Section>
+
+      <Section title="Tech Upgrades">
+        Your clan can spend energy on three upgrades (up to level 100 each). Each level gives +1% bonus. Upgrades only apply to planets near a friendly sun.<br />
+        <b>Velocity:</b> Swarms from boosted planets travel faster.<br />
+        <b>Construction:</b> Boosted planets produce probes faster.<br />
+        <b>Capacity:</b> Boosted planets hold more probes.<br />
+        Cost: 100 energy per level (100, 200, 300, ...).
       </Section>
 
       <Section title="Controls">
@@ -89,6 +99,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <KeyRow k="Hold 0 + drag" desc="Quick-send 100%" />
         <KeyRow k="Hold SPACE + drag" desc="Set attack automation" />
         <KeyRow k="Click own planet" desc="Planet menu (upgrade/auto)" />
+        <KeyRow k="Drag sun" desc="Launch sun swarm" />
         <KeyRow k="WASD / Arrows" desc="Pan camera" />
         <KeyRow k="Scroll / +/-" desc="Zoom in/out" />
         <KeyRow k="Drag empty space" desc="Pan camera" />
@@ -96,8 +107,9 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Automation">
-        <b>Attack Automation</b> — Automatically send probes from one of your planets to a target whenever the source planet reaches capacity. Set it up by holding SPACE while dragging, or via the radial menu.<br /><br />
-        <b>Upgrade Automation</b> — Automatically upgrade a planet whenever it has enough probes. Your empire grows while you're away.<br /><br />
+        <b>Attack Automation:</b> Probes are sent automatically from one of your planets to a target whenever the source reaches capacity. Set it by holding SPACE while dragging, or use the radial menu.<br /><br />
+        <b>Sun Attack Automation:</b> Same as above but for suns. Super-probes are sent automatically from one sun to another when the source sun reaches capacity.<br /><br />
+        <b>Upgrade Automation:</b> A planet upgrades itself automatically when it has enough probes. Your empire keeps growing while you are away.
       </Section>
     </SidePanel>
   );
