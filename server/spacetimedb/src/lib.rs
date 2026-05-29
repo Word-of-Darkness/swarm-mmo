@@ -19,7 +19,6 @@ const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest clus
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
-const WIN_PLANET_THRESHOLD: u32 = 1000;
 const WIN_SUN_THRESHOLD: u32 = 10;
 const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
 
@@ -1764,18 +1763,15 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
     let clan_id = membership.clan_id;
 
     // Aggregate clan stats
-    let mut clan_planets: u32 = 0;
     let mut clan_suns: u32 = 0;
     for member in ctx.db.clan_member().clan_id().filter(clan_id) {
         if let Some(p) = ctx.db.player().identity().find(member.player_id) {
             if !p.eliminated {
-                clan_planets += p.planet_count;
                 clan_suns += p.sun_count;
             }
         }
     }
 
-    if clan_planets < WIN_PLANET_THRESHOLD { return; }
     if clan_suns < WIN_SUN_THRESHOLD { return; }
 
     // Check if a winner already exists
