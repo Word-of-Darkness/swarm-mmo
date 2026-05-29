@@ -253,6 +253,31 @@ pub struct GameLog {
     pub detail: String,
 }
 
+// Legacy tables — kept to avoid SpacetimeDB migration errors while rows exist
+#[table(accessor = alliance, public)]
+pub struct Alliance {
+    #[primary_key]
+    #[auto_inc]
+    pub alliance_id: u64,
+    #[index(btree)]
+    pub player_a: Identity,
+    #[index(btree)]
+    pub player_b: Identity,
+    pub timestamp: Timestamp,
+}
+
+#[table(accessor = alliance_request, public)]
+pub struct AllianceRequest {
+    #[primary_key]
+    #[auto_inc]
+    pub request_id: u64,
+    #[index(btree)]
+    pub from_player: Identity,
+    #[index(btree)]
+    pub to_player: Identity,
+    pub timestamp: Timestamp,
+}
+
 #[table(accessor = clan, public)]
 pub struct Clan {
     #[primary_key]
