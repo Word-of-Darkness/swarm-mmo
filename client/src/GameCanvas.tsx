@@ -144,6 +144,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const tabVisibleRef = useRef(!document.hidden);
 
   const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
+  const [isDragging, setIsDragging] = useState(false);
   const [sliderState, setSliderState] = useState<{
     visible: boolean;
     sourcePlanetId: bigint;
@@ -959,14 +960,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         ctx.restore(); // remove shadow for subsequent draws
 
-        // Probe count text
-        const displayProbes = sun.probeCount;
-        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
-        ctx.font = `${Math.max(12, r * 0.55)}px ${FONT_FAMILY}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(displayProbes), px, py);
-
         // Build owner clan group to compute sun production capacity.
         const ownerGroup = new Set<string>();
         if (sun.ownerId) {
@@ -1003,11 +996,24 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
+        // Interpolate sun probe count (same logic as planets)
+        const sunLastTickMs = Number(sun.lastUpdateTick.toMillis());
+        const sunElapsedMs = Math.max(0, now - sunLastTickMs);
+        const sunCap = isOwned ? ownerGroupInRadius : 0;
+        const displayProbes = isOwned && sunCap > 0
+          ? computeProbes(sun.probeCount, 1, true, sunElapsedMs, PRODUCTION_INTERVAL_MS, sunCap)
+          : sun.probeCount;
+
+        // Probe count text
+        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
+        ctx.font = `${Math.max(12, r * 0.55)}px ${FONT_FAMILY}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(displayProbes), px, py);
+
         // Sun production progress arc.
         if (isOwned && ownerGroupInRadius > 0) {
-          const lastTickMs = Number(sun.lastUpdateTick.toMillis());
-          const elapsedMs = Math.max(0, now - lastTickMs);
-          const fraction = computeProductionFraction(elapsedMs);
+          const fraction = computeProductionFraction(sunElapsedMs);
           const cap = ownerGroupInRadius;
 
           if (displayProbes < cap) {
@@ -1194,6 +1200,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const handleMouseDown = (e: MouseEvent) => {
       // Dismiss popups on any new click
       setPlanetPopup(null);
+      setIsDragging(true);
 
       const [wx, wy] = screenToWorld(e.clientX, e.clientY);
       const isZoomedOut = cameraRef.current.zoom < ZOOMED_OUT_GRID_THRESHOLD;
@@ -1280,6 +1287,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const handleMouseUp = (e: MouseEvent) => {
       const drag = dragRef.current;
       dragRef.current = null;
+      setIsDragging(false);
 
       if (!drag) return;
 
@@ -1638,7 +1646,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     <>
       <canvas
         ref={canvasRef}
-        style={{ display: "block", width: "100%", height: "100%", cursor: dragRef.current ? "grabbing" : "default" }}
+        style={{ display: "block", width: "100%", height: "100%", cursor: isDragging ? "grabbing" : "default" }}
       />
       {sliderState && (
         <AttackRadialMenu
