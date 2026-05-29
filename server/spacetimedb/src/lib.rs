@@ -1840,9 +1840,11 @@ fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
     if player.planet_count > 0 {
         return;
     }
-    // No planets — check if player has swarms in transit
+    // No planets — check if player has swarms in transit (planet or sun)
     let has_swarms = ctx.db.swarm().owner_id().filter(player_identity).next().is_some();
-    if !has_swarms {
+    let has_sun_swarms = ctx.db.sun_swarm().owner_id().filter(player_identity).next().is_some();
+    if !has_swarms && !has_sun_swarms {
+        release_player_assets(ctx, player_identity, false);
         ctx.db.player().identity().update(Player {
             eliminated: true,
             ..player
