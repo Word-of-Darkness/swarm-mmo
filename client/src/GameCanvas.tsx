@@ -119,9 +119,10 @@ interface Props {
   conn: DbConnection;
   myIdentity: string;
   onPlayerSelect?: (identity: string) => void;
+  onZoomStateChange?: (isZoomedOut: boolean) => void;
 }
 
-const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ conn, myIdentity, onPlayerSelect }, ref) {
+const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ conn, myIdentity, onPlayerSelect, onZoomStateChange }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
   const dragRef = useRef<DragState | null>(null);
@@ -153,6 +154,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const mapModeRef = useRef(mapMode);
   useEffect(() => { mapModeRef.current = mapMode; localStorage.setItem("mapMode", mapMode); }, [mapMode]);
   const [isZoomedOutState, setIsZoomedOutState] = useState(false);
+  useEffect(() => { onZoomStateChange?.(isZoomedOutState); }, [isZoomedOutState, onZoomStateChange]);
   const isZoomedOutRef = useRef(false);
   const [sliderState, setSliderState] = useState<{
     visible: boolean;
@@ -1815,28 +1817,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           borderRadius: 6,
           padding: "8px 10px",
           border: "1px solid #222",
-          opacity: isPremium ? 1 : 0.5,
-          pointerEvents: isPremium ? "auto" : "none",
         }}>
-          {!isPremium && (
-            <div style={{ color: "#ffd700", fontSize: "0.65rem", fontWeight: "bold", marginBottom: 2 }}>
-              PREMIUM
-            </div>
-          )}
           {(["default", "strategic", "logistics"] as const).map((mode) => (
-            <label key={mode} style={{ display: "flex", alignItems: "center", gap: 6, cursor: isPremium ? "pointer" : "default", color: mapMode === mode ? "#fff" : "#667" }}>
+            <label key={mode} style={{ display: "flex", alignItems: "center", gap: 6, cursor: isPremium ? "pointer" : "default", color: mapMode === mode ? "#fff" : "#667", opacity: isPremium || mode === "default" ? 1 : 0.5 }}>
               <input
                 type="radio"
                 name="mapMode"
                 value={mode}
                 checked={mapMode === mode}
-                onChange={() => setMapMode(mode)}
-                disabled={!isPremium}
+                onChange={() => { if (isPremium || mode === "default") setMapMode(mode); }}
+                disabled={!isPremium && mode !== "default"}
                 style={{ accentColor: CYAN, margin: 0 }}
               />
               {mode === "default" ? "Default" : mode === "strategic" ? "Strategic" : "Logistics"}
             </label>
           ))}
+          {!isPremium && (
+            <div style={{ color: "#ffd700", fontSize: "0.62rem", marginTop: 4, opacity: 0.8 }}>
+              Strategic/Logistics maps are premium features
+            </div>
+          )}
         </div>
       )}
       {sliderState && (

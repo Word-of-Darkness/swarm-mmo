@@ -39,6 +39,7 @@ export default function App() {
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
   const [winnerName, setWinnerName] = useState<string | null>(null);
   const [winWorldNumber, setWinWorldNumber] = useState<number>(0);
+  const [isMinimapActive, setIsMinimapActive] = useState(false);
   const connectingRef = useRef(false);
   const connRef = useRef<DbConnection | null>(null);
   const pendingCallbacksRef = useRef<((c: DbConnection) => void)[]>([]);
@@ -192,7 +193,7 @@ export default function App() {
 
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden" }}>
-      <GameCanvas ref={gameRef} conn={conn} myIdentity={myIdentity} onPlayerSelect={openPlayerPanel} />
+      <GameCanvas ref={gameRef} conn={conn} myIdentity={myIdentity} onPlayerSelect={openPlayerPanel} onZoomStateChange={setIsMinimapActive} />
       <TopBar
         conn={conn}
         myIdentity={myIdentity}
@@ -207,7 +208,7 @@ export default function App() {
       {activePopup === "clan" && <ClanPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onViewPlayer={openPlayerPanel} />}
       {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
       {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
-      <QuestPanel conn={conn} myIdentity={myIdentity} />
+      {!isMinimapActive && <QuestPanel conn={conn} myIdentity={myIdentity} />}
       <InstallPrompt />
       {winnerName && (
         <div style={{

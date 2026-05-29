@@ -111,6 +111,12 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <b>Sun Attack Automation:</b> Same as above but for suns. Super-probes are sent automatically from one sun to another when the source sun reaches capacity.<br /><br />
         <b>Upgrade Automation:</b> A planet upgrades itself automatically when it has enough probes. Your empire keeps growing while you are away.
       </Section>
+
+      <Section title="Premium Features">
+        Premium players get access to:<br />
+        <b>Strategic Map:</b> Highlights hostile swarms targeting your planets/suns, helping you react quickly to incoming attacks.<br />
+        <b>Logistics Map:</b> Shows automation routes and resource flow across your empire for better planning.
+      </Section>
     </SidePanel>
   );
 }
