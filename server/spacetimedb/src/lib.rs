@@ -963,32 +963,55 @@ fn reschedule_planets_near_sun(ctx: &ReducerContext, sun: &Sun) {
 
 /// Check all suns affected by a clan membership change between two players.
 fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, player_b: Identity) {
-    // Find all suns where either player (or their allies) has planets in radius
-    let sun_ids: Vec<u64> = ctx.db.sun().iter().map(|s| s.sun_id).collect();
-    for sun_id in sun_ids {
-        if check_sun_ownership(ctx, sun_id) {
-            if let Some(sun) = ctx.db.sun().sun_id().find(sun_id) {
-                reschedule_planets_near_sun(ctx, &sun);
+    // 1. Check neutral suns near planets of either player for ownership change.
+    // Only neutral suns can be claimed by planet majority, so we only need to
+    // check suns spatially near the affected players' planets.
+    let mut checked_suns: HashSet<u64> = HashSet::new();
+    let mut affected_planets: Vec<(i32, i32)> = Vec::new();
+    for p in ctx.db.planet().iter().filter(|p| p.owner_id == Some(player_a) || p.owner_id == Some(player_b)) {
+        affected_planets.push((p.position_x, p.position_y));
+    }
+    for &(px, py) in &affected_planets {
+        let nearby_suns: Vec<u64> = ctx.db.sun().position_x()
+            .filter((px - SUN_RADIUS)..=(px + SUN_RADIUS))
+            .filter(|s| s.position_y >= py - SUN_RADIUS && s.position_y <= py + SUN_RADIUS)
+            .filter(|s| distance_grid_units(s.position_x, s.position_y, px, py) <= SUN_RADIUS as f64)
+            .map(|s| s.sun_id)
+            .collect();
+        for sun_id in nearby_suns {
+            if checked_suns.insert(sun_id) {
+                if check_sun_ownership(ctx, sun_id) {
+                    if let Some(sun) = ctx.db.sun().sun_id().find(sun_id) {
+                        reschedule_planets_near_sun(ctx, &sun);
+                    }
+                }
             }
         }
     }
-    // Reschedule planets of the affected players that are near any owned sun,
-    // even if sun ownership didn't change — the "friendly sun" status of their
-    // planets may have changed (gained or lost clan-based bonus).
-    for s in ctx.db.sun().iter() {
-        if s.owner_id.is_none() { continue; }
-        let sun_owner = s.owner_id.unwrap();
-        // Only care about suns owned by someone allied with either affected player
-        if sun_owner == player_a || sun_owner == player_b
-            || are_allied(ctx, sun_owner, player_a) || are_allied(ctx, sun_owner, player_b) {
-            reschedule_planets_near_sun(ctx, &s);
-        }
-    }
-    // Also reschedule sun production since capacity depends on clan membership
-    for s in ctx.db.sun().iter() {
-        if let Some(owner) = s.owner_id {
-            if owner == player_a || owner == player_b || are_allied(ctx, owner, player_a) || are_allied(ctx, owner, player_b) {
-                schedule_sun_production(ctx, s.sun_id);
+
+    // 2. Reschedule planets and production for suns near affected players.
+    // Alliance status changed, so "friendly sun" bonus may have changed for
+    // planets near suns owned by either player's alliance group.
+    let group_a = get_alliance_group(ctx, player_a);
+    let group_b = if group_a.contains(&player_b) {
+        Vec::new() // player_b is already in group_a
+    } else {
+        get_alliance_group(ctx, player_b)
+    };
+    let all_members: Vec<Identity> = group_a.iter().chain(group_b.iter()).copied().collect();
+
+    let mut rescheduled_suns: HashSet<u64> = HashSet::new();
+    for &(px, py) in &affected_planets {
+        for sun in ctx.db.sun().position_x()
+            .filter((px - SUN_RADIUS)..=(px + SUN_RADIUS))
+            .filter(|s| s.position_y >= py - SUN_RADIUS && s.position_y <= py + SUN_RADIUS)
+            .filter(|s| distance_grid_units(s.position_x, s.position_y, px, py) <= SUN_RADIUS as f64)
+        {
+            if sun.owner_id.is_none() { continue; }
+            let sun_owner = sun.owner_id.unwrap();
+            if all_members.contains(&sun_owner) && rescheduled_suns.insert(sun.sun_id) {
+                reschedule_planets_near_sun(ctx, &sun);
+                schedule_sun_production(ctx, sun.sun_id);
             }
         }
     }
@@ -3562,10 +3585,20 @@ pub fn upgrade_clan_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), S
     // If construction or capacity upgrade, reschedule planets near allied suns
     if upgrade_type == 1 || upgrade_type == 2 {
         let group = get_alliance_group(ctx, sender);
-        for sun in ctx.db.sun().iter() {
-            if let Some(sun_owner) = sun.owner_id {
-                if group.contains(&sun_owner) {
-                    reschedule_planets_near_sun(ctx, &sun);
+        // Find suns near group members' planets using spatial index
+        let mut rescheduled_suns: HashSet<u64> = HashSet::new();
+        for &member in &group {
+            for planet in ctx.db.planet().iter().filter(|p| p.owner_id == Some(member)) {
+                for sun in ctx.db.sun().position_x()
+                    .filter((planet.position_x - SUN_RADIUS)..=(planet.position_x + SUN_RADIUS))
+                    .filter(|s| s.position_y >= planet.position_y - SUN_RADIUS && s.position_y <= planet.position_y + SUN_RADIUS)
+                    .filter(|s| distance_grid_units(s.position_x, s.position_y, planet.position_x, planet.position_y) <= SUN_RADIUS as f64)
+                {
+                    if sun.owner_id.is_some() && group.contains(&sun.owner_id.unwrap())
+                        && rescheduled_suns.insert(sun.sun_id)
+                    {
+                        reschedule_planets_near_sun(ctx, &sun);
+                    }
                 }
             }
         }
