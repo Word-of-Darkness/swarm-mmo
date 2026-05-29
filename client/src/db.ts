@@ -25,12 +25,15 @@ let conn: DbConnection | null = null;
 let isReconnect = false;
 let subscriptionReady = false;
 let onConnectedCb: ((c: DbConnection, reconnect: boolean) => void) | null = null;
+let onConnectFailedCb: (() => void) | null = null;
 let onTokenInvalidCb: (() => void) | null = null;
 let currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false };
 let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
 const MAX_RECONNECT_DELAY = 30000;
+const CONNECT_TIMEOUT = 10000; // 10s timeout for initial connection
 let tokenRetryCount = 0;
 const MAX_TOKEN_RETRIES = 3;
 
@@ -45,6 +48,10 @@ export function hasToken(): boolean {
 export function onConnected(cb: (c: DbConnection, reconnect: boolean) => void) {
   onConnectedCb = cb;
   if (conn && subscriptionReady) cb(conn, false);
+}
+
+export function onConnectFailed(cb: () => void) {
+  onConnectFailedCb = cb;
 }
 
 export function onTokenInvalid(cb: () => void) {
@@ -62,7 +69,19 @@ export function connect() {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
+  if (connectTimeoutTimer) {
+    clearTimeout(connectTimeoutTimer);
+    connectTimeoutTimer = null;
+  }
   subscriptionReady = false;
+
+  // Timeout: if connection doesn't establish within CONNECT_TIMEOUT, notify and retry
+  connectTimeoutTimer = setTimeout(() => {
+    connectTimeoutTimer = null;
+    console.warn("Connection timed out, retrying...");
+    if (onConnectFailedCb) onConnectFailedCb();
+    scheduleReconnect();
+  }, CONNECT_TIMEOUT);
 
   const token = localStorage.getItem(TOKEN_KEY) || undefined;
 
@@ -71,6 +90,10 @@ export function connect() {
     .withDatabaseName(MODULE_NAME)
     .withToken(token)
     .onConnect((_conn, identity, newToken) => {
+      if (connectTimeoutTimer) {
+        clearTimeout(connectTimeoutTimer);
+        connectTimeoutTimer = null;
+      }
       connectedIdentity = identity.toHexString();
       localStorage.setItem(TOKEN_KEY, newToken);
       // Register token with Express server for multi-device login recovery.
@@ -116,7 +139,12 @@ export function connect() {
       scheduleReconnect();
     })
     .onConnectError((_conn, err) => {
+      if (connectTimeoutTimer) {
+        clearTimeout(connectTimeoutTimer);
+        connectTimeoutTimer = null;
+      }
       console.error("Connection error:", err);
+      if (onConnectFailedCb) onConnectFailedCb();
       // If token is invalid (e.g. from a different SpacetimeDB instance), clear it and retry
       // But retry a few times first in case the server is just restarting
       if (err.toString().includes("Failed to verify token")) {

@@ -1,12 +1,31 @@
+import { useState, useEffect } from "react";
 import { FONT_FAMILY, CYAN } from "./constants";
 import VerificationForm from "./VerificationForm";
 
-export function LandingScreen({ onPlay, onLogin }: { onPlay: () => void; onLogin: () => void }) {
+export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void }) {
+  const [loading, setLoading] = useState(false);
+
+  // Reset loading state when connection fails
+  useEffect(() => {
+    if (connectFailed) setLoading(false);
+  }, [connectFailed]);
+
+  const handlePlay = () => {
+    if (loading) return;
+    setLoading(true);
+    onPlay();
+  };
+
+  const handleRetry = () => {
+    setLoading(true);
+    if (onRetry) onRetry();
+  };
+
   return (
     <div
       style={{
         width: "100vw",
-        height: "100vh",
+        height: "100dvh",
         background: "#08080f",
         display: "flex",
         flexDirection: "column",
@@ -29,32 +48,64 @@ export function LandingScreen({ onPlay, onLogin }: { onPlay: () => void; onLogin
       >
         SWARM
       </h1>
-      <button
-        onClick={onPlay}
-        style={{
-          fontSize: "1.5rem",
-          fontFamily: FONT_FAMILY,
-          fontWeight: "bold",
-          padding: "16px 48px",
-          background: "transparent",
-          color: CYAN,
-          border: `2px solid ${CYAN}`,
-          borderRadius: 8,
-          cursor: "pointer",
-          letterSpacing: "0.15em",
-          transition: "all 0.2s",
-        }}
-        onMouseOver={(e) => {
-          e.currentTarget.style.background = CYAN;
-          e.currentTarget.style.color = "#000";
-        }}
-        onMouseOut={(e) => {
-          e.currentTarget.style.background = "transparent";
-          e.currentTarget.style.color = CYAN;
-        }}
-      >
-        PLAY
-      </button>
+      {connectFailed ? (
+        <>
+          <p style={{ color: "#f44", fontSize: "0.95rem", marginBottom: 16 }}>
+            Connection failed. Server may be down.
+          </p>
+          <button
+            onClick={handleRetry}
+            style={{
+              fontSize: "1.5rem",
+              fontFamily: FONT_FAMILY,
+              fontWeight: "bold",
+              padding: "16px 48px",
+              background: loading ? CYAN : "transparent",
+              color: loading ? "#000" : CYAN,
+              border: `2px solid ${CYAN}`,
+              borderRadius: 8,
+              cursor: loading ? "default" : "pointer",
+              letterSpacing: "0.15em",
+              transition: "background 0.2s, color 0.2s",
+              WebkitTapHighlightColor: "transparent",
+            }}
+          >
+            {loading ? "CONNECTING..." : "RETRY"}
+          </button>
+        </>
+      ) : (
+        <button
+          onClick={handlePlay}
+          style={{
+            fontSize: "1.5rem",
+            fontFamily: FONT_FAMILY,
+            fontWeight: "bold",
+            padding: "16px 48px",
+            background: loading ? CYAN : "transparent",
+            color: loading ? "#000" : CYAN,
+            border: `2px solid ${CYAN}`,
+            borderRadius: 8,
+            cursor: loading ? "default" : "pointer",
+            letterSpacing: "0.15em",
+            transition: "background 0.2s, color 0.2s",
+            WebkitTapHighlightColor: "transparent",
+          }}
+          onMouseOver={(e) => {
+            if (!loading) {
+              e.currentTarget.style.background = CYAN;
+              e.currentTarget.style.color = "#000";
+            }
+          }}
+          onMouseOut={(e) => {
+            if (!loading) {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.color = CYAN;
+            }
+          }}
+        >
+          {loading ? "CONNECTING..." : "PLAY"}
+        </button>
+      )}
       <a
         href="#"
         onClick={(e) => {

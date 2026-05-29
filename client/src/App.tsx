@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { connect, onConnected, onTokenInvalid, hasToken, getConnectedIdentity } from "./db";
+import { connect, onConnected, onConnectFailed, onTokenInvalid, hasToken, getConnectedIdentity } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import { LandingScreen, LoginScreen } from "./LandingScreen";
@@ -35,6 +35,7 @@ export default function App() {
   };
   const [conn, setConn] = useState<DbConnection | null>(null);
   const [myIdentity, setMyIdentity] = useState<string>("");
+  const [connectFailed, setConnectFailed] = useState(false);
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
   const [winnerName, setWinnerName] = useState<string | null>(null);
@@ -55,11 +56,16 @@ export default function App() {
       return;
     }
     connectingRef.current = true;
+    setConnectFailed(false);
 
     connect();
+    onConnectFailed(() => {
+      setConnectFailed(true);
+    });
     onConnected((c, reconnect) => {
       connRef.current = c;
       setConn(c);
+      setConnectFailed(false);
       const id = getConnectedIdentity();
       setMyIdentity(id);
       initPushIfEnabled();
@@ -144,6 +150,7 @@ export default function App() {
 
   const handlePlay = () => {
     setWinnerName(null);
+    setConnectFailed(false);
     doConnect((c) => {
       const id = getConnectedIdentity();
       if (!hasPlayer(c, id)) {
@@ -151,6 +158,12 @@ export default function App() {
       }
       setScreen("game");
     });
+  };
+
+  const handleRetry = () => {
+    connectingRef.current = false;
+    setConnectFailed(false);
+    handlePlay();
   };
 
   // Handle premium success/cancelled URL params
@@ -167,7 +180,7 @@ export default function App() {
   };
 
   if (screen === "landing") {
-    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} />;
+    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} />;
   }
 
   if (screen === "login") {
