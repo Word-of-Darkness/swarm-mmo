@@ -115,7 +115,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       <Section title="Premium Features">
         Premium players get access to:<br />
         <b>Strategic Map:</b> Highlights hostile swarms targeting your planets/suns, helping you react quickly to incoming attacks.<br />
-        <b>Logistics Map:</b> Shows automation routes and resource flow across your empire for better planning.
+        <b>Logistics Map:</b> Highlights planets missing automations by blinking them, helping you spot gaps in your empire's coverage.
       </Section>
     </SidePanel>
   );
