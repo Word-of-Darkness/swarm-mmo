@@ -79,6 +79,7 @@ export const GameState = __t.object("GameState", {
   winnerIdentity: __t.option(__t.identity()),
   winnerName: __t.string(),
   worldNumber: __t.u32(),
+  worldSeed: __t.u64(),
 });
 export type GameState = __Infer<typeof GameState>;
 

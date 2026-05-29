@@ -58,6 +58,31 @@ describe("computeProbes", () => {
     // Level 1, 5 probes, 5 ticks → exactly at cap
     expect(computeProbes(5, 1, true, 5 * PRODUCTION_INTERVAL_MS)).toBe(10);
   });
+
+  it("uses custom interval for sun-boosted production", () => {
+    // Half interval (30s) → 1 tick at 30s elapsed instead of 60s
+    expect(computeProbes(5, 1, true, 30_000, 30_000)).toBe(6);
+    // Still no tick at 29s with 30s interval
+    expect(computeProbes(5, 1, true, 29_000, 30_000)).toBe(5);
+  });
+
+  it("uses custom effective capacity", () => {
+    // Level 1 base cap=10, but effective cap=15
+    // 20 ticks → caps at 15 instead of 10
+    expect(computeProbes(5, 1, true, 20 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 15)).toBe(15);
+  });
+
+  it("decays to custom effective capacity", () => {
+    // Over effective cap (20 probes, effective cap=15)
+    // Tick 1: rate = floor(19/15) = 1, count = 19
+    // Tick 2: rate = floor(18/15) = 1, count = 18
+    expect(computeProbes(20, 1, true, 2 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 15)).toBe(18);
+  });
+
+  it("uses both custom interval and effective capacity together", () => {
+    // 30s interval, cap=15, start at 10, 5 ticks (150s elapsed at 30s interval)
+    expect(computeProbes(10, 1, true, 150_000, 30_000, 15)).toBe(15);
+  });
 });
 
 describe("computeAttrition", () => {

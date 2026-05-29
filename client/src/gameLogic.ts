@@ -6,16 +6,19 @@ const PRODUCTION_INTERVAL_MS = 60000;
  * Client-side mirror of server apply_production logic.
  * Pure function: computes the current probe count for a planet based on
  * its stored state and elapsed time.
+ * Accepts optional `intervalMs` and `effectiveCap` for sun-boosted planets.
  */
 export function computeProbes(
   probeCount: number,
   level: number,
   hasOwner: boolean,
-  elapsedMs: number
+  elapsedMs: number,
+  intervalMs: number = PRODUCTION_INTERVAL_MS,
+  effectiveCap?: number,
 ): number {
-  const cap = capacityForLevel(level);
+  const cap = effectiveCap ?? capacityForLevel(level);
   let count = probeCount;
-  const fullTicks = Math.floor(elapsedMs / PRODUCTION_INTERVAL_MS);
+  const fullTicks = Math.floor(elapsedMs / intervalMs);
   if (fullTicks > 0 && hasOwner) {
     if (count > cap) {
       // Adaptive decay: rate increases the further over capacity

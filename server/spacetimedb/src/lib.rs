@@ -207,6 +207,9 @@ pub struct GameState {
     pub winner_identity: Option<Identity>,
     pub winner_name: String,
     pub world_number: u32,
+    /// Seed used for deterministic map generation. A new random value is
+    /// generated on each world reset so every world has a unique layout.
+    pub world_seed: u64,
 }
 
 #[table(accessor = world_reset_schedule, scheduled(process_world_reset))]
@@ -454,18 +457,29 @@ fn perlin2d(x: f64, y: f64) -> f64 {
     )
 }
 
-/// Sample noise at grid position, returns value in roughly [-0.7, 0.7]
-fn noise_at(x: i32, y: i32) -> f64 {
-    perlin2d(x as f64 * NOISE_FREQUENCY, y as f64 * NOISE_FREQUENCY)
+/// Sample noise at grid position, returns value in roughly [-0.7, 0.7].
+/// `world_seed` shifts sampling into a different part of the noise field
+/// so that each world has a unique map layout.
+fn noise_at(x: i32, y: i32, world_seed: u64) -> f64 {
+    // Derive a large, well-distributed (x, y) offset from the world seed.
+    let h1 = world_seed.wrapping_mul(0x9E3779B97F4A7C15);
+    let h1 = h1 ^ (h1 >> 30);
+    let h2 = h1.wrapping_mul(0xBF58476D1CE4E5B9);
+    let h2 = h2 ^ (h2 >> 27);
+    let x_off = (h1 & 0x7FFF) as i32;
+    let y_off = (h2 & 0x7FFF) as i32;
+    perlin2d((x + x_off) as f64 * NOISE_FREQUENCY, (y + y_off) as f64 * NOISE_FREQUENCY)
 }
 
 /// Deterministic hash of a grid position to a value in [0, 1).
 /// Used to decide planet spawns without randomness so that overlapping
 /// spawn_region calls produce identical results for the same coordinates.
-fn position_hash(x: i32, y: i32) -> f64 {
+/// `world_seed` ensures a different layout each world.
+fn position_hash(x: i32, y: i32, world_seed: u64) -> f64 {
     // Simple integer hash (splitmix-style) producing a uniform [0,1) value
     let mut h = (x as u64).wrapping_mul(0x9E3779B97F4A7C15)
-        .wrapping_add((y as u64).wrapping_mul(0x6C62272E07BB0142));
+        .wrapping_add((y as u64).wrapping_mul(0x6C62272E07BB0142))
+        .wrapping_add(world_seed);
     h = (h ^ (h >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
     h = (h ^ (h >> 27)).wrapping_mul(0x94D049BB133111EB);
     h = h ^ (h >> 31);
@@ -956,6 +970,18 @@ fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, play
             }
         }
     }
+    // Reschedule planets of the affected players that are near any owned sun,
+    // even if sun ownership didn't change — the "friendly sun" status of their
+    // planets may have changed (gained or lost clan-based bonus).
+    for s in ctx.db.sun().iter() {
+        if s.owner_id.is_none() { continue; }
+        let sun_owner = s.owner_id.unwrap();
+        // Only care about suns owned by someone allied with either affected player
+        if sun_owner == player_a || sun_owner == player_b
+            || are_allied(ctx, sun_owner, player_a) || are_allied(ctx, sun_owner, player_b) {
+            reschedule_planets_near_sun(ctx, &s);
+        }
+    }
     // Also reschedule sun production since capacity depends on clan membership
     for s in ctx.db.sun().iter() {
         if let Some(owner) = s.owner_id {
@@ -994,6 +1020,8 @@ fn generate_color(ctx: &ReducerContext) -> u16 {
 /// Spawn planets in a region using Perlin noise for density.
 /// The home position always gets a planet owned by `owner`.
 fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
+    let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
+
     // Pre-load occupied positions in the bounding box using the btree index on position_x
     let x_min = center.x - SPAWN_SCAN_RADIUS;
     let x_max = center.x + SPAWN_SCAN_RADIUS;
@@ -1032,14 +1060,14 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
             let y = center.y + dy;
             if occupied.contains(&(x, y)) { continue; }
 
-            let noise = noise_at(x, y);
+            let noise = noise_at(x, y, world_seed);
             if noise < NOISE_THRESHOLD { continue; }
 
             // Deterministic spawn decision based on position hash so that
             // every call to spawn_region produces the same planets for the
             // same coordinates, preserving gaps without random rolls.
             let probability = (((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)) * MAX_SPAWN_PROBABILITY).min(MAX_SPAWN_PROBABILITY);
-            let hash = position_hash(x, y);
+            let hash = position_hash(x, y, world_seed);
             if hash >= probability { continue; }
 
             ctx.db.planet().insert(Planet {
@@ -1059,7 +1087,7 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
 /// Count how many planets would deterministically spawn within `radius` grid
 /// units of a position, using the same noise + position_hash logic as spawn_region.
 /// The center cell itself is always counted (spawn_region always places a home planet).
-fn count_predicted_planets_in_radius(cx: i32, cy: i32, radius: i32) -> u32 {
+fn count_predicted_planets_in_radius(cx: i32, cy: i32, radius: i32, world_seed: u64) -> u32 {
     let mut count = 1u32; // center planet is always placed
     for dx in -radius..=radius {
         for dy in -radius..=radius {
@@ -1068,10 +1096,10 @@ fn count_predicted_planets_in_radius(cx: i32, cy: i32, radius: i32) -> u32 {
             if dist_sq > (radius * radius) as f64 { continue; }
             let x = cx + dx;
             let y = cy + dy;
-            let noise = noise_at(x, y);
+            let noise = noise_at(x, y, world_seed);
             if noise < NOISE_THRESHOLD { continue; }
             let probability = (((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)) * MAX_SPAWN_PROBABILITY).min(MAX_SPAWN_PROBABILITY);
-            let hash = position_hash(x, y);
+            let hash = position_hash(x, y, world_seed);
             if hash < probability {
                 count += 1;
             }
@@ -1084,7 +1112,7 @@ fn count_predicted_planets_in_radius(cx: i32, cy: i32, radius: i32) -> u32 {
 
 /// Deterministically find the highest terrain peak for a given 16x16 block.
 /// Returns Some((x, y, height)) if the peak height is above SUN_PEAK_MIN_HEIGHT.
-fn sun_peak_for_block(block_x: i32, block_y: i32) -> Option<(i32, i32, f64)> {
+fn sun_peak_for_block(block_x: i32, block_y: i32, world_seed: u64) -> Option<(i32, i32, f64)> {
     let base_x = block_x * SUN_GRID_SIZE;
     let base_y = block_y * SUN_GRID_SIZE;
     let mut best_noise = SUN_PEAK_MIN_HEIGHT;
@@ -1094,7 +1122,7 @@ fn sun_peak_for_block(block_x: i32, block_y: i32) -> Option<(i32, i32, f64)> {
         for dy in 0..SUN_GRID_SIZE {
             let x = base_x + dx;
             let y = base_y + dy;
-            let n = noise_at(x, y);
+            let n = noise_at(x, y, world_seed);
             if n > best_noise {
                 best_noise = n;
                 best_pos = Some((x, y, n));
@@ -1108,8 +1136,8 @@ fn sun_peak_for_block(block_x: i32, block_y: i32) -> Option<(i32, i32, f64)> {
 /// The block's highest peak wins only if it is not within SUN_GRID_SIZE of a
 /// stronger neighboring block peak. This avoids nearby clustered suns while
 /// preserving deterministic placement.
-fn sun_position_for_block(block_x: i32, block_y: i32) -> Option<(i32, i32)> {
-    let (sx, sy, sn) = sun_peak_for_block(block_x, block_y)?;
+fn sun_position_for_block(block_x: i32, block_y: i32, world_seed: u64) -> Option<(i32, i32)> {
+    let (sx, sy, sn) = sun_peak_for_block(block_x, block_y, world_seed)?;
 
     for nx in (block_x - 1)..=(block_x + 1) {
         for ny in (block_y - 1)..=(block_y + 1) {
@@ -1117,7 +1145,7 @@ fn sun_position_for_block(block_x: i32, block_y: i32) -> Option<(i32, i32)> {
                 continue;
             }
 
-            if let Some((ox, oy, on)) = sun_peak_for_block(nx, ny) {
+            if let Some((ox, oy, on)) = sun_peak_for_block(nx, ny, world_seed) {
                 let dist = distance_grid_units(sx, sy, ox, oy);
                 if dist < SUN_GRID_SIZE as f64 {
                     let neighbor_wins = on > sn
@@ -1134,15 +1162,17 @@ fn sun_position_for_block(block_x: i32, block_y: i32) -> Option<(i32, i32)> {
 }
 
 /// Check if a given position is a valid sun position (deterministic).
-fn is_sun_position(x: i32, y: i32) -> bool {
+fn is_sun_position(x: i32, y: i32, world_seed: u64) -> bool {
     let block_x = x.div_euclid(SUN_GRID_SIZE);
     let block_y = y.div_euclid(SUN_GRID_SIZE);
-    sun_position_for_block(block_x, block_y) == Some((x, y))
+    sun_position_for_block(block_x, block_y, world_seed) == Some((x, y))
 }
 
 /// Spawn suns in a region (called alongside spawn_region).
 /// Checks all blocks that overlap with the scan area.
 fn spawn_suns_in_region(ctx: &ReducerContext, center: &Vec2) {
+    let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
+
     let x_min = center.x - SPAWN_SCAN_RADIUS;
     let x_max = center.x + SPAWN_SCAN_RADIUS;
     let y_min = center.y - SPAWN_SCAN_RADIUS;
@@ -1162,7 +1192,7 @@ fn spawn_suns_in_region(ctx: &ReducerContext, center: &Vec2) {
 
     for bx in block_x_min..=block_x_max {
         for by in block_y_min..=block_y_max {
-            if let Some((sx, sy)) = sun_position_for_block(bx, by) {
+            if let Some((sx, sy)) = sun_position_for_block(bx, by, world_seed) {
                 if sx >= x_min && sx <= x_max && sy >= y_min && sy <= y_max {
                     if !existing_suns.contains(&(sx, sy)) {
                         ctx.db.sun().insert(Sun {
@@ -1184,6 +1214,7 @@ const MIN_CLUSTER_PLANETS: u32 = 3;
 const CLUSTER_CHECK_RADIUS: i32 = 5;
 
 fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
+    let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
     let min_dist = PLAYER_SPAWN_SPACING as f64;
     let players: Vec<Vec2> = ctx.db.player().iter().map(|p| Vec2 { x: p.home_x, y: p.home_y }).collect();
 
@@ -1235,10 +1266,10 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
         let cy = (ay + angle.sin() * dist).round() as i32;
 
         // Prefer positions with positive noise (inside a cluster)
-        if noise_at(cx, cy) < 0.0 { continue; }
+        if noise_at(cx, cy, world_seed) < 0.0 { continue; }
 
         // Ensure the spawn is in a cluster with enough planets nearby
-        if count_predicted_planets_in_radius(cx, cy, CLUSTER_CHECK_RADIUS) < MIN_CLUSTER_PLANETS {
+        if count_predicted_planets_in_radius(cx, cy, CLUSTER_CHECK_RADIUS, world_seed) < MIN_CLUSTER_PLANETS {
             continue;
         }
 
@@ -1255,7 +1286,7 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
         let ay = players[idx].y as f64;
         let cx = (ax + angle.cos() * dist).round() as i32;
         let cy = (ay + angle.sin() * dist).round() as i32;
-        if count_predicted_planets_in_radius(cx, cy, CLUSTER_CHECK_RADIUS) >= MIN_CLUSTER_PLANETS
+        if count_predicted_planets_in_radius(cx, cy, CLUSTER_CHECK_RADIUS, world_seed) >= MIN_CLUSTER_PLANETS
             && !is_too_close(cx, cy)
         {
             return Vec2 { x: cx, y: cy };
@@ -1560,7 +1591,9 @@ pub fn launch_swarm(
     if source.owner_id != Some(sender) {
         return Err("You don't own the source planet".to_string());
     }
-    let (current_probes, new_tick) = apply_production(&source, ctx.timestamp);
+    let src_interval = effective_production_interval(ctx, &source);
+    let src_cap = effective_capacity(ctx, &source);
+    let (current_probes, new_tick) = apply_production_with_interval(&source, ctx.timestamp, src_interval, src_cap);
     if probe_count == 0 || probe_count > current_probes {
         return Err("Not enough probes".to_string());
     }
@@ -1595,7 +1628,9 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         check_elimination(ctx, owner_id);
         return;
     }
-    let (current_probes, new_tick) = apply_production(&target, ctx.timestamp);
+    let interval = effective_production_interval(ctx, &target);
+    let cap = effective_capacity(ctx, &target);
+    let (current_probes, new_tick) = apply_production_with_interval(&target, ctx.timestamp, interval, cap);
     let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
     let (new_count, new_owner) = resolve_combat(
         current_probes, target.owner_id, arriving_probes, swarm.owner_id, allied,
@@ -1757,6 +1792,7 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
             winner_identity: Some(player_id),
             winner_name: winner_name.clone(),
             world_number: 1,
+            world_seed: ctx.rng().r#gen::<u64>(),
         });
     }
 
@@ -1869,12 +1905,13 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
         }
     }
 
-    // Update GameState: clear winner, increment world_number
+    // Update GameState: clear winner, increment world_number, generate new map seed
     if let Some(state) = ctx.db.game_state().id().find(0) {
         ctx.db.game_state().id().update(GameState {
             winner_identity: None,
             winner_name: String::new(),
             world_number: state.world_number + 1,
+            world_seed: ctx.rng().r#gen::<u64>(),
             ..state
         });
     }
@@ -2398,7 +2435,9 @@ pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String
     if planet.owner_id != Some(sender) {
         return Err("You don't own this planet".to_string());
     }
-    let (current_probes, new_tick) = apply_production(&planet, ctx.timestamp);
+    let up_interval = effective_production_interval(ctx, &planet);
+    let up_cap = effective_capacity(ctx, &planet);
+    let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, up_interval, up_cap);
     do_upgrade_planet(ctx, planet, current_probes, new_tick)?;
     // Level changed — update weighted count and reschedule automation
     recount_planets(ctx, sender);
@@ -3519,7 +3558,7 @@ mod tests {
         // For each sampled block, if a peak is returned it must be above the threshold.
         for bx in -4..=4 {
             for by in -4..=4 {
-                if let Some((_x, _y, height)) = sun_peak_for_block(bx, by) {
+                if let Some((_x, _y, height)) = sun_peak_for_block(bx, by, 0) {
                     assert!(height > SUN_PEAK_MIN_HEIGHT);
                 }
             }
@@ -3532,7 +3571,7 @@ mod tests {
         let mut positions: Vec<(i32, i32)> = Vec::new();
         for bx in -6..=6 {
             for by in -6..=6 {
-                if let Some((x, y)) = sun_position_for_block(bx, by) {
+                if let Some((x, y)) = sun_position_for_block(bx, by, 0) {
                     positions.push((x, y));
                 }
             }
@@ -4213,7 +4252,7 @@ mod tests {
             write!(out, "{:4} ", y).unwrap();
             for x in -half..=half {
                 total_cells += 1;
-                let noise = noise_at(x, y);
+                let noise = noise_at(x, y, 0);
                 let dist = ((x - home.x) as f64).hypot((y - home.y) as f64);
 
                 let spawn_prob = if noise >= NOISE_THRESHOLD {

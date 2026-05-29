@@ -36,6 +36,61 @@ const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 5;
 const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 
+/**
+ * Compute the effective production interval and capacity for a planet,
+ * accounting for sun proximity and clan upgrades.
+ * Returns [interval, cap]. If the planet has no owner, returns base values.
+ */
+function computeEffectiveStats(conn: DbConnection, planet: { positionX: number; positionY: number; level: number; ownerId: { toHexString(): string } | null | undefined }): [number, number] {
+  const baseCap = capacityForLevel(planet.level);
+  if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, baseCap];
+  const ownerHex = planet.ownerId.toHexString();
+
+  // Find owner's clan
+  let clanId: number | undefined;
+  for (const m of conn.db.clan_member.iter()) {
+    if (m.playerId.toHexString() === ownerHex) {
+      clanId = Number(m.clanId);
+      break;
+    }
+  }
+  if (clanId === undefined) return [PRODUCTION_INTERVAL_MS, baseCap];
+
+  // Check if near a friendly sun (same clan)
+  let nearSun = false;
+  for (const sun of conn.db.sun.iter()) {
+    if (!sun.ownerId) continue;
+    const sunOwnerHex = sun.ownerId.toHexString();
+    let sunClan: number | undefined;
+    for (const m of conn.db.clan_member.iter()) {
+      if (m.playerId.toHexString() === sunOwnerHex) {
+        sunClan = Number(m.clanId);
+        break;
+      }
+    }
+    if (sunClan !== clanId) continue;
+    const dx = planet.positionX - sun.positionX;
+    const dy = planet.positionY - sun.positionY;
+    if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) {
+      nearSun = true;
+      break;
+    }
+  }
+  if (!nearSun) return [PRODUCTION_INTERVAL_MS, baseCap];
+
+  // Fetch clan upgrades
+  let constructionLevel = 0;
+  let capacityLevel = 0;
+  for (const u of conn.db.clan_upgrade.iter()) {
+    if (Number(u.clanId) !== clanId) continue;
+    if (u.upgradeType === 1) constructionLevel = u.level;
+    else if (u.upgradeType === 2) capacityLevel = u.level;
+  }
+  const interval = constructionLevel > 0 ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * constructionLevel)) : PRODUCTION_INTERVAL_MS;
+  const cap = capacityLevel > 0 ? Math.floor(baseCap * (1 + 0.01 * capacityLevel)) : baseCap;
+  return [interval, cap];
+}
+
 interface Camera {
   x: number;
   y: number;
@@ -586,10 +641,30 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const upgrades = clanUpgrades.get(clanId);
             const level = upgrades?.construction ?? 0;
             if (level === 0) return PRODUCTION_INTERVAL_MS;
-            return PRODUCTION_INTERVAL_MS / (1 + 0.01 * level);
+            return Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * level));
           }
         }
         return PRODUCTION_INTERVAL_MS;
+      };
+
+      // Helper: get effective capacity for a planet (base capacity * clan capacity upgrade if near friendly sun)
+      const getEffectiveCapacity = (ownerId: string, planetX: number, planetY: number, level: number): number => {
+        const base = capacityForLevel(level);
+        const clanId = playerClanMap.get(ownerId);
+        if (clanId === undefined) return base;
+        const suns = clanSuns.get(clanId);
+        if (!suns) return base;
+        for (const s of suns) {
+          const dx = planetX - s.x;
+          const dy = planetY - s.y;
+          if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) {
+            const upgrades = clanUpgrades.get(clanId);
+            const capLevel = upgrades?.capacity ?? 0;
+            if (capLevel === 0) return base;
+            return Math.floor(base * (1 + 0.01 * capLevel));
+          }
+        }
+        return base;
       };
 
       // Draw planets
@@ -633,14 +708,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.stroke();
 
         // Compute client-side lazy production
-        const cap = capacityForLevel(planet.level);
+        const ownerHex = isOwned ? planet.ownerId!.toHexString() : "";
+        const interval = isOwned ? getEffectiveInterval(ownerHex, planet.positionX, planet.positionY) : PRODUCTION_INTERVAL_MS;
+        const cap = isOwned ? getEffectiveCapacity(ownerHex, planet.positionX, planet.positionY, planet.level) : capacityForLevel(planet.level);
         const lastTickMs = Number(planet.lastUpdateTick.toMillis());
         const elapsedMs = Math.max(0, now - lastTickMs);
-        let displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs);
+        let displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs, interval, cap);
         let fraction = 0;
         if (isOwned) {
           // Fractional progress toward next tick (for arc animation)
-          const interval = getEffectiveInterval(planet.ownerId!.toHexString(), planet.positionX, planet.positionY);
           fraction = computeProductionFraction(elapsedMs, interval);
         }
 
@@ -1062,7 +1138,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           sourceProbes = sourceSun ? sourceSun.probeCount : 0;
         } else if (activeDrag.sourcePlanetId != null) {
           const sourcePlanet = conn.db.planet.planetId.find(activeDrag.sourcePlanetId);
-          sourceProbes = sourcePlanet ? computeProbes(sourcePlanet.probeCount, sourcePlanet.level, sourcePlanet.ownerId != null, Math.max(0, now - Number(sourcePlanet.lastUpdateTick.toMillis()))) : 0;
+          if (sourcePlanet) {
+            const [spInterval, spCap] = computeEffectiveStats(conn, sourcePlanet);
+            const spElapsed = Math.max(0, now - Number(sourcePlanet.lastUpdateTick.toMillis()));
+            sourceProbes = computeProbes(sourcePlanet.probeCount, sourcePlanet.level, sourcePlanet.ownerId != null, spElapsed, spInterval, spCap);
+          }
         }
         const wouldFail = !canSwarmSurvive(sourceProbes, distGU);
 
@@ -1345,7 +1425,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (!source) return;
         const target = conn.db.planet.planetId.find(targetId);
         if (!target) return;
-        const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())));
+        const [srcInterval, srcCap] = computeEffectiveStats(conn, source);
+        const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcCap);
         const dx = target.positionX - source.positionX;
         const dy = target.positionY - source.positionY;
         const distGU = Math.sqrt(dx * dx + dy * dy);

@@ -15,4 +15,5 @@ export default __t.row({
   winnerIdentity: __t.option(__t.identity()).name("winner_identity"),
   winnerName: __t.string().name("winner_name"),
   worldNumber: __t.u32().name("world_number"),
+  worldSeed: __t.u64().name("world_seed"),
 });

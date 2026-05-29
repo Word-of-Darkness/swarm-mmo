@@ -16,6 +16,7 @@ pub fn migration_update(ctx: &ReducerContext) {
             winner_identity: None,
             winner_name: String::new(),
             world_number: 1,
+            world_seed: 0,
         });
     }
 
