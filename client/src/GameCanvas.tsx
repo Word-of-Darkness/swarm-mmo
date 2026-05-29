@@ -1265,7 +1265,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const isMine = isOwned && sun.ownerId!.toHexString() === myIdentity;
         const ownerHex = isOwned ? sun.ownerId!.toHexString() : "";
 
-        const color = resolveEntityColor(isMine, isOwned, ownerHex, "#ffcc00");
+        const color = resolveEntityColor(isMine, isOwned, ownerHex, NEUTRAL_RING);
         let alpha = isOwned ? 0.9 : 0.4;
         let shouldBlink = false;
 

@@ -30,16 +30,10 @@ const SERVICE_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
-// In-memory identity→token map. Populated on every client connect via /api/register-token.
-// Not persisted — clients reconnect after restart and re-populate within seconds.
-// Tokens live in the client's localStorage; this map only enables cross-device recovery.
-const tokenMap = new Map<string, string>();
-
-/** Store a player's auth token both in-memory and in SpacetimeDB (when available). */
+/** Store a player's auth token in SpacetimeDB (when available). */
 function storeTokenForIdentity(identityHex: string, token: string): void {
   if (!/^[0-9a-f]+$/i.test(identityHex)) return;
   if (!token || typeof token !== "string") return;
-  tokenMap.set(identityHex.toLowerCase(), token);
   if (!serviceConn) return;
   serviceConn.reducers.setPlayerEmailToken({ identityHex, token }).catch((err: unknown) => {
     console.warn(`[auth] setPlayerEmailToken failed for ${identityHex.slice(0, 8)}:`, err);
@@ -515,14 +509,13 @@ function connectServiceAccount(): void {
         console.error("registerService reducer failed (module may be outdated):", err);
       });
 
-      // Subscribe to game_state, player, and game_log tables
+      // Subscribe to game_state and game_log tables
       conn.subscriptionBuilder()
         .onApplied(() => {
           logNotificationsReady = true;
         })
         .subscribe([
           "SELECT * FROM game_state",
-          "SELECT * FROM player",
           "SELECT * FROM game_log",
         ]);
 
@@ -850,19 +843,8 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
 
     // Existing account login flow: return stored token if available so both devices share identity.
     if (otherAccounts.length > 0) {
-      // 1. Check SpacetimeDB player_email.token
-      let existingToken = await fetchStoredTokenByEmail(pending.email, currentIdentity);
-
-      // 2. Fall back to in-memory token map (works even before module is published)
-      if (!existingToken) {
-        for (const account of otherAccounts) {
-          const mapped = tokenMap.get(account.identity);
-          if (mapped) {
-            existingToken = mapped;
-            break;
-          }
-        }
-      }
+      // Check SpacetimeDB player_email.token
+      const existingToken = await fetchStoredTokenByEmail(pending.email, currentIdentity);
 
       if (existingToken) {
         res.json({ success: true, token: existingToken });
