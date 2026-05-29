@@ -103,6 +103,7 @@ export function connect() {
           "SELECT * FROM clan",
           "SELECT * FROM clan_member",
           "SELECT * FROM clan_invite",
+          "SELECT * FROM clan_upgrade",
           "SELECT * FROM game_state",
           "SELECT * FROM chat_message",
         ]);
