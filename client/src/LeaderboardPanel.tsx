@@ -77,8 +77,6 @@ export default function LeaderboardPanel({
     .filter((c) => c.members > 0)
     .sort((a, b) => b.planets - a.planets);
 
-  const totalClanSuns = clans.reduce((sum, c) => sum + c.suns, 0);
-
   const items = tab === "players" ? players : clans;
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const clamped = Math.min(page, totalPages - 1);

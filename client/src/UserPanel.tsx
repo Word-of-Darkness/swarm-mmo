@@ -214,6 +214,54 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
         </label>
       )}
 
+      {/* Premium subscription */}
+      {player?.premium ? (
+        <div style={{ marginTop: 12 }}>
+          <div style={{ color: "#ffd700", fontSize: "0.8rem", fontWeight: "bold", marginBottom: 4 }}>
+            PREMIUM
+          </div>
+          <button
+            onClick={async () => {
+              setSending(true);
+              const token = localStorage.getItem("spacetimedb_token");
+              const res = await fetch("/api/create-portal-session", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ token }),
+              });
+              const { url } = await res.json();
+              if (url) window.location.href = url;
+              setSending(false);
+            }}
+            disabled={sending}
+            style={{ ...btnStyle, color: "#ffd700", borderColor: "#ffd700" }}
+          >
+            Manage Subscription
+          </button>
+        </div>
+      ) : (
+        <div style={{ marginTop: 12 }}>
+          <button
+            onClick={async () => {
+              setSending(true);
+              const token = localStorage.getItem("spacetimedb_token");
+              const res = await fetch("/api/create-checkout-session", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ token }),
+              });
+              const { url } = await res.json();
+              if (url) window.location.href = url;
+              setSending(false);
+            }}
+            disabled={sending}
+            style={{ ...btnStyle, color: "#ffd700", borderColor: "#ffd700" }}
+          >
+            Upgrade to Premium
+          </button>
+        </div>
+      )}
+
       <button
         onClick={() => {
           localStorage.removeItem("spacetimedb_token");

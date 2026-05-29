@@ -145,6 +145,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
   const [isDragging, setIsDragging] = useState(false);
+  const [mapMode, setMapMode] = useState<"default" | "strategic" | "logistics">(() => {
+    const saved = localStorage.getItem("mapMode");
+    if (saved === "strategic" || saved === "logistics") return saved;
+    return "default";
+  });
+  const mapModeRef = useRef(mapMode);
+  useEffect(() => { mapModeRef.current = mapMode; localStorage.setItem("mapMode", mapMode); }, [mapMode]);
+  const [isZoomedOutState, setIsZoomedOutState] = useState(false);
+  const isZoomedOutRef = useRef(false);
   const [sliderState, setSliderState] = useState<{
     visible: boolean;
     sourcePlanetId: bigint;
@@ -574,6 +583,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const playerColors = playerColorsRef.current;
       const myColor = playerColors.get(myIdentity)?.color || CYAN;
       const isZoomedOut = cam.zoom < ZOOMED_OUT_GRID_THRESHOLD;
+      if (isZoomedOut !== isZoomedOutRef.current) {
+        isZoomedOutRef.current = isZoomedOut;
+        setIsZoomedOutState(isZoomedOut);
+      }
+      const currentMapMode = mapModeRef.current;
 
       // Draw sun background layer: single semi-transparent filled circle showing influence radius.
       if (!isZoomedOut) {
@@ -1108,7 +1122,90 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       } else {
       // Zoomed-out simplified grid view: colored squares per planet
-      const squareSize = GRID_UNIT * 0.92;
+      const squareSize = GRID_UNIT * 0.6;
+
+      // Build clan membership map for strategic/logistics modes
+      const zoomedPlayerClanMap = new Map<string, number>();
+      let myClanId: number | undefined;
+      if (currentMapMode !== "default") {
+        for (const m of conn.db.clan_member.iter()) {
+          const hex = m.playerId.toHexString();
+          zoomedPlayerClanMap.set(hex, Number(m.clanId));
+          if (hex === myIdentity) myClanId = Number(m.clanId);
+        }
+      }
+
+      // Build set of planets/suns under hostile attack for strategic mode (blink targets)
+      // Only blink if the incoming swarm owner is NOT in the same clan as the target owner
+      const attackedPlanets = new Set<string>(); // posX,posY keys
+      const attackedSuns = new Set<string>();
+      if (currentMapMode === "strategic") {
+        for (const swarm of conn.db.swarm.iter()) {
+          const swarmOwnerClan = zoomedPlayerClanMap.get(swarm.ownerId.toHexString());
+          // Find the target planet's owner clan
+          const targetKey = `${swarm.targetX},${swarm.targetY}`;
+          const targetEntry = planetGridRef.current.get(targetKey);
+          if (targetEntry) {
+            const targetPlanet = conn.db.planet.planetId.find(targetEntry.id);
+            if (targetPlanet?.ownerId) {
+              const targetClan = zoomedPlayerClanMap.get(targetPlanet.ownerId.toHexString());
+              // Hostile if different clan (or either has no clan)
+              if (swarmOwnerClan === undefined || targetClan === undefined || swarmOwnerClan !== targetClan) {
+                attackedPlanets.add(targetKey);
+              }
+            }
+          }
+        }
+        // Build sun position lookup for O(1) target resolution
+        const sunByPos = new Map<string, { ownerId: { toHexString(): string } | null }>();
+        for (const sun of conn.db.sun.iter()) {
+          sunByPos.set(`${sun.positionX},${sun.positionY}`, { ownerId: sun.ownerId ?? null });
+        }
+        for (const swarm of conn.db.sun_swarm.iter()) {
+          const swarmOwnerClan = zoomedPlayerClanMap.get(swarm.ownerId.toHexString());
+          const targetKey = `${swarm.targetX},${swarm.targetY}`;
+          const targetSun = sunByPos.get(targetKey);
+          if (targetSun?.ownerId) {
+            const targetClan = zoomedPlayerClanMap.get(targetSun.ownerId.toHexString());
+            if (swarmOwnerClan === undefined || targetClan === undefined || swarmOwnerClan !== targetClan) {
+              attackedSuns.add(targetKey);
+            }
+          }
+        }
+      }
+
+      // Build automation lookup sets for logistics mode
+      const autoAttackPlanets = new Set<bigint>();
+      const autoUpgradePlanets = new Set<bigint>();
+      if (currentMapMode === "logistics") {
+        for (const a of conn.db.attack_automation.iter()) {
+          autoAttackPlanets.add(a.sourcePlanetId);
+        }
+        for (const u of conn.db.upgrade_automation.iter()) {
+          autoUpgradePlanets.add(u.planetId);
+        }
+      }
+
+      const blinkAlpha = Math.sin(now / 300) * 0.35 + 0.55;
+
+      // Shared helper: resolve color for a zoomed-out entity based on map mode
+      const resolveEntityColor = (
+        isMine: boolean, isOwned: boolean, ownerHex: string, neutralColor: string
+      ): string => {
+        if (currentMapMode === "strategic") {
+          if (isMine) return "#3388ff";
+          if (isOwned) {
+            const ownerClan = zoomedPlayerClanMap.get(ownerHex);
+            return (myClanId !== undefined && ownerClan === myClanId) ? "#33ff88" : "#ff3333";
+          }
+          return neutralColor;
+        }
+        // default and logistics use the same color scheme
+        if (isMine) return myColor;
+        if (isOwned) return playerColors.get(ownerHex)?.color || PINK;
+        return neutralColor;
+      };
+
       for (const planet of conn.db.planet.iter()) {
         const px = planet.positionX * GRID_UNIT;
         const py = planet.positionY * GRID_UNIT;
@@ -1119,24 +1216,64 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         const isOwned = planet.ownerId != null;
         const isMine = isOwned && planet.ownerId!.toHexString() === myIdentity;
+        const ownerHex = isOwned ? planet.ownerId!.toHexString() : "";
 
-        let color: string;
-        if (isMine) {
-          color = myColor;
-        } else if (isOwned) {
-          color = playerColors.get(planet.ownerId!.toHexString())?.color || PINK;
+        const color = resolveEntityColor(isMine, isOwned, ownerHex, NEUTRAL_RING);
+        let alpha: number;
+        let shouldBlink = false;
+
+        if (currentMapMode === "strategic") {
+          const cap = capacityForLevel(planet.level);
+          alpha = isOwned ? Math.max(0.2, Math.min(1.0, planet.probeCount / cap)) : 0.15;
+          if (isOwned && attackedPlanets.has(`${planet.positionX},${planet.positionY}`)) {
+            shouldBlink = true;
+          }
+        } else if (currentMapMode === "logistics") {
+          const [, effCap] = computeEffectiveStats(conn, planet);
+          alpha = isOwned ? Math.max(0.2, Math.min(1.0, planet.probeCount / effCap)) : 0.15;
+          if (isMine) {
+            const hasAttackAuto = autoAttackPlanets.has(planet.planetId);
+            const hasUpgradeAuto = autoUpgradePlanets.has(planet.planetId);
+            if (!hasAttackAuto && !hasUpgradeAuto) {
+              shouldBlink = true;
+            } else if (hasUpgradeAuto && planet.level >= MAX_LEVEL) {
+              shouldBlink = true;
+            }
+          }
         } else {
-          color = NEUTRAL_RING;
+          alpha = isOwned ? 0.7 : 0.15;
         }
 
         ctx.fillStyle = color;
-        ctx.globalAlpha = isOwned ? 0.7 : 0.15;
-        ctx.fillRect(
-          px - squareSize / 2,
-          py - squareSize / 2,
-          squareSize,
-          squareSize
-        );
+        ctx.globalAlpha = shouldBlink ? alpha * blinkAlpha : alpha;
+        ctx.fillRect(px - squareSize / 2, py - squareSize / 2, squareSize, squareSize);
+        ctx.globalAlpha = 1;
+      }
+
+      // Draw suns as larger squares in zoomed-out view
+      const sunSquareSize = GRID_UNIT * 0.92;
+      for (const sun of conn.db.sun.iter()) {
+        const px = sun.positionX * GRID_UNIT;
+        const py = sun.positionY * GRID_UNIT;
+
+        if (px + GRID_UNIT < left || px - GRID_UNIT > right ||
+            py + GRID_UNIT < top || py - GRID_UNIT > bottom) continue;
+
+        const isOwned = sun.ownerId != null;
+        const isMine = isOwned && sun.ownerId!.toHexString() === myIdentity;
+        const ownerHex = isOwned ? sun.ownerId!.toHexString() : "";
+
+        const color = resolveEntityColor(isMine, isOwned, ownerHex, "#ffcc00");
+        let alpha = isOwned ? 0.9 : 0.4;
+        let shouldBlink = false;
+
+        if (currentMapMode === "strategic" && isOwned && attackedSuns.has(`${sun.positionX},${sun.positionY}`)) {
+          shouldBlink = true;
+        }
+
+        ctx.fillStyle = color;
+        ctx.globalAlpha = shouldBlink ? alpha * blinkAlpha : alpha;
+        ctx.fillRect(px - sunSquareSize / 2, py - sunSquareSize / 2, sunSquareSize, sunSquareSize);
         ctx.globalAlpha = 1;
       }
       }
@@ -1655,12 +1792,53 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     forceUpdate((n) => n + 1);
   };
 
+  const isPremium = [...conn.db.player.iter()].find(p => p.identity.toHexString() === myIdentity)?.premium ?? false;
+
   return (
     <>
       <canvas
         ref={canvasRef}
         style={{ display: "block", width: "100%", height: "100%", cursor: isDragging ? "grabbing" : "default" }}
       />
+      {isZoomedOutState && (
+        <div style={{
+          position: "absolute",
+          bottom: 16,
+          left: 16,
+          display: "flex",
+          flexDirection: "column",
+          gap: 4,
+          fontFamily: FONT_FAMILY,
+          fontSize: "0.72rem",
+          zIndex: 10,
+          background: "rgba(8, 8, 15, 0.85)",
+          borderRadius: 6,
+          padding: "8px 10px",
+          border: "1px solid #222",
+          opacity: isPremium ? 1 : 0.5,
+          pointerEvents: isPremium ? "auto" : "none",
+        }}>
+          {!isPremium && (
+            <div style={{ color: "#ffd700", fontSize: "0.65rem", fontWeight: "bold", marginBottom: 2 }}>
+              PREMIUM
+            </div>
+          )}
+          {(["default", "strategic", "logistics"] as const).map((mode) => (
+            <label key={mode} style={{ display: "flex", alignItems: "center", gap: 6, cursor: isPremium ? "pointer" : "default", color: mapMode === mode ? "#fff" : "#667" }}>
+              <input
+                type="radio"
+                name="mapMode"
+                value={mode}
+                checked={mapMode === mode}
+                onChange={() => setMapMode(mode)}
+                disabled={!isPremium}
+                style={{ accentColor: CYAN, margin: 0 }}
+              />
+              {mode === "default" ? "Default" : mode === "strategic" ? "Strategic" : "Logistics"}
+            </label>
+          ))}
+        </div>
+      )}
       {sliderState && (
         <AttackRadialMenu
           min={sliderState.minProbes}

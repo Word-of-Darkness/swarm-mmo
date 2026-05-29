@@ -152,6 +152,15 @@ export default function App() {
     });
   };
 
+  // Handle premium success/cancelled URL params
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const premiumStatus = params.get("premium");
+    if (premiumStatus === "success" || premiumStatus === "cancelled") {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
+
   const handleLogin = () => {
     doConnect(() => setScreen("login"));
   };
