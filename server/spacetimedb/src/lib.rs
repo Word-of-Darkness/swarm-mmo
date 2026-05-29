@@ -1731,7 +1731,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
             );
         }
     }
-    if allied {
+    if allied && Some(swarm.owner_id) != prev_owner {
         if let Some(defender_id) = prev_owner {
             let supporter_name = username_for_identity(ctx, swarm.owner_id);
             insert_log(
@@ -2135,7 +2135,7 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
     );
 
     // ── Game Logs ──
-    if allied {
+    if allied && Some(swarm.owner_id) != target.owner_id {
         if let Some(defender_id) = target.owner_id {
             let supporter_name = username_for_identity(ctx, swarm.owner_id);
             insert_log(
