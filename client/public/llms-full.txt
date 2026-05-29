@@ -1,0 +1,129 @@
+# Swarm MMO — Complete Reference
+
+> A free, persistent browser-based space MMO strategy game where players conquer the galaxy through strategic probe deployment.
+
+## Overview
+
+Swarm MMO is a massively multiplayer online real-time strategy game that runs entirely in the browser. The game features a persistent 2D universe where players own planets, produce probes, and launch swarms to conquer territory. The world continues evolving even when players are offline.
+
+**URL**: https://swarm-mmo.com
+**Price**: Free (no pay-to-win)
+**Platforms**: Any modern web browser (desktop and mobile), installable as PWA
+**Account**: Optional — play immediately as guest, link email to save progress
+
+---
+
+## Core Gameplay
+
+### World Structure
+
+- The game world is an infinite 2D plane divided into a spatial grid
+- Planets are grouped into **solar systems** (clusters of planets)
+- The world generates procedurally as new players join
+- Each player spawns in their own home solar system with sufficient distance from other players
+
+### Planets
+
+- Rendered as circles with size proportional to level (1-10)
+- Each planet has a **probe count** displayed on it
+- Planets are either neutral (grey) or owned by a player (player's unique color)
+- All owned planets produce **1 probe per minute** regardless of level
+- A clock-like arc shows progress toward the next probe
+- Maximum capacity = level x 10 probes
+- **Overpopulation**: If probes exceed capacity, 1 probe decays per minute until at capacity
+
+### Upgrading Planets
+
+- Planets can be upgraded through 10 levels
+- Upgrade cost = next level's capacity (e.g., upgrading to L2 costs 20 probes)
+- When probe count reaches upgrade cost, an upgrade icon appears
+- Double-click the planet to upgrade (consumes the probes)
+- Higher level = more capacity but same production rate
+
+### Combat
+
+- **Launching**: Drag from owned planet to target, use slider to choose probe count
+- **Travel attrition**: Swarms lose 1 probe per grid unit traveled (distance matters strategically)
+- **Friendly arrival**: Probes add to target planet's count
+- **Enemy/neutral arrival**: Probes subtract from target planet's count
+- **Capture**: If probe count drops below 0, ownership transfers; remaining probes become the new owner's
+
+### Player Lifecycle
+
+- Players persist indefinitely with no inactivity timeout
+- If all planets are captured, the player is eliminated
+- On next visit after elimination, they start fresh with a new home system
+
+### Clans & Social
+
+- Players can form or join clans for cooperative gameplay
+- Clan members share strategic coordination
+- Alliance system between clans
+- In-game chat for communication
+- Leaderboard tracking top players and clans
+
+---
+
+## Accounts & Sessions
+
+- **Guest play**: Start immediately with a temporary SpacetimeDB identity. No sign-up friction.
+- **Email linking**: Enter email to receive a magic-link code (via Resend). Links identity to email for persistence across devices.
+- **Login**: Request a new magic link to restore linked identity
+- **Sessions**: Never expire. Identity token stored in local storage indefinitely.
+
+---
+
+## User Interface
+
+The design philosophy is **minimal** — no clutter, no chrome. The game world IS the interface.
+
+- Full viewport canvas, no persistent HUD or sidebars
+- Direct manipulation: drag to launch, pinch/scroll to zoom, pan to navigate
+- Probe slider appears contextually after drag interaction
+- Panels (chat, leaderboard, clans, quests) accessible via minimal radial menu
+- Works as Progressive Web App with push notifications
+
+---
+
+## Frequently Asked Questions
+
+### What is Swarm MMO?
+Swarm MMO is a free, persistent browser-based space strategy game. Players own planets, produce probes, launch swarms to conquer enemy territory, and compete for galactic domination in real time with hundreds of other players.
+
+### Is Swarm MMO free to play?
+Yes, completely free. No download, no installation, no credit card required. There are no pay-to-win mechanics.
+
+### How do I start playing?
+Visit https://swarm-mmo.com and click Play. You start immediately as a guest with your own solar system. No account creation needed.
+
+### What platforms does it support?
+Any modern web browser on desktop or mobile (Chrome, Firefox, Safari, Edge). It can be installed as a PWA on your home screen for a native app experience.
+
+### Do I need to create an account?
+No. You play immediately as a guest. Optionally link an email address (magic link, no password) to save progress across devices.
+
+### What happens when I'm offline?
+Your planets continue producing probes and can be attacked by other players. The game world is persistent and runs 24/7.
+
+### How does combat work?
+Drag from your planet to a target and choose how many probes to send. Probes travel in a straight line, losing 1 probe per grid unit (attrition). On arrival, they subtract from enemy planets or add to friendly ones. If a planet reaches 0, it's captured.
+
+### Can I play with friends?
+Yes. Form or join a clan to coordinate with other players. The alliance system lets clans cooperate on a larger scale.
+
+### What makes Swarm MMO different from other strategy games?
+- Persistent world that runs 24/7 even when you're offline
+- Zero friction start (no account, no download)
+- Minimalist design focused on the game world itself
+- Real-time multiplayer with immediate feedback
+- Strategic depth through attrition mechanics and upgrade paths
+
+---
+
+## Technical Architecture
+
+- **Backend**: SpacetimeDB (persistence, game state, real-time sync)
+- **Frontend**: React with HTML5 Canvas rendering
+- **Networking**: SpacetimeDB subscription model for real-time state push
+- **Dynamic loading**: Spatial chunking (8x8 grid cells), viewport-based subscription
+- **PWA**: Service worker with network-first strategy, push notifications

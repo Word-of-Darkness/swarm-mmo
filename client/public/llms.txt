@@ -1,0 +1,49 @@
+# Swarm MMO
+
+> A free, persistent browser-based space MMO strategy game.
+
+## What is Swarm MMO?
+
+Swarm MMO is a real-time multiplayer space strategy game that runs entirely in the browser. Players own planets, produce probes, launch swarms to conquer territory, and compete for galactic domination. The game world is persistent — your planets keep producing even when you are offline.
+
+## Key Features
+
+- Free to play, no download required
+- Works on desktop and mobile browsers (PWA installable)
+- Persistent universe that runs 24/7
+- Real-time multiplayer with hundreds of concurrent players
+- Clan system with alliances and cooperative gameplay
+- Infinite procedurally generated galaxy
+- No pay-to-win mechanics
+
+## How to Play
+
+1. Visit https://swarm-mmo.com and press Play to start as a guest
+2. You spawn with a home solar system containing planets
+3. Planets produce probes over time (1 per minute)
+4. Drag from your planet to a target to launch a swarm of probes
+5. Overwhelm neutral or enemy planets to conquer them
+6. Upgrade planets by accumulating probes and double-clicking
+7. Expand across solar systems to grow your territory
+8. Form or join clans for cooperative play
+
+## Game Mechanics
+
+- **Planets**: Circular territories with levels 1-10, each producing probes
+- **Probes**: Units that travel between planets; used for attacking and reinforcing
+- **Travel attrition**: Swarms lose 1 probe per grid unit traveled
+- **Upgrades**: Spend probes to increase a planet's capacity (10 levels)
+- **Capture**: When a planet's probes reach 0 from an attack, ownership transfers
+- **Clans**: Join forces with other players, share territory, coordinate attacks
+
+## Technical Details
+
+- Built with SpacetimeDB for real-time state synchronization
+- React frontend with canvas-based rendering
+- Progressive Web App with offline support
+- No account required to start; optional email linking for persistence
+
+## Links
+
+- Play: https://swarm-mmo.com
+- Homepage: https://swarm-mmo.com
