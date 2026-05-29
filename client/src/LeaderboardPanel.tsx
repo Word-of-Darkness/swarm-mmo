@@ -25,14 +25,16 @@ export default function LeaderboardPanel({
   const [tab, setTab] = useState<Tab>("players");
   useDbChange([conn.db.player, conn.db.clan, conn.db.clan_member]);
 
-  // Build clan lookup: playerId -> clanName
+  // Build clan lookup: clanId -> clanName, then playerId -> clanName
+  const clanNameById = new Map<number, string>();
+  for (const clan of conn.db.clan.iter()) {
+    clanNameById.set(Number(clan.clanId), clan.name);
+  }
   const clanNameByPlayer = new Map<string, string>();
   for (const member of conn.db.clan_member.iter()) {
-    const clan = [...conn.db.clan.iter()].find(
-      (c) => Number(c.clanId) === Number(member.clanId)
-    );
-    if (clan) {
-      clanNameByPlayer.set(member.playerId.toHexString(), clan.name);
+    const name = clanNameById.get(Number(member.clanId));
+    if (name) {
+      clanNameByPlayer.set(member.playerId.toHexString(), name);
     }
   }
 
@@ -43,25 +45,28 @@ export default function LeaderboardPanel({
       username: p.username || "Guest",
       planets: p.planetCount,
       suns: p.sunCount,
-      winCount: p.winCount,
+      verified: p.verified,
       clanName: clanNameByPlayer.get(p.identity.toHexString()) || null,
     }))
     .sort((a, b) => b.planets - a.planets);
 
-  const totalSuns = players.reduce((sum, p) => sum + p.suns, 0);
+  const totalSuns = players.filter((p) => p.verified).reduce((sum, p) => sum + p.suns, 0);
 
   // Clan aggregation
-  const clanStats = new Map<number, { name: string; members: number; planets: number; suns: number; wins: number }>();
+  const clanStats = new Map<number, { name: string; members: number; planets: number; suns: number }>();
   for (const clan of conn.db.clan.iter()) {
-    clanStats.set(Number(clan.clanId), { name: clan.name, members: 0, planets: 0, suns: 0, wins: clan.winCount });
+    clanStats.set(Number(clan.clanId), { name: clan.name, members: 0, planets: 0, suns: 0 });
+  }
+  // Build player lookup by identity for O(1) access
+  const playerByIdentity = new Map<string, { planetCount: number; sunCount: number; eliminated: boolean }>();
+  for (const p of conn.db.player.iter()) {
+    playerByIdentity.set(p.identity.toHexString(), { planetCount: p.planetCount, sunCount: p.sunCount, eliminated: p.eliminated });
   }
   for (const member of conn.db.clan_member.iter()) {
     const stat = clanStats.get(Number(member.clanId));
     if (!stat) continue;
     stat.members++;
-    const player = [...conn.db.player.iter()].find(
-      (p) => p.identity.toHexString() === member.playerId.toHexString()
-    );
+    const player = playerByIdentity.get(member.playerId.toHexString());
     if (player && !player.eliminated) {
       stat.planets += player.planetCount;
       stat.suns += player.sunCount;
@@ -105,7 +110,7 @@ export default function LeaderboardPanel({
       </div>
 
       {tab === "players" && <PlayersTable players={players} totalSuns={totalSuns} page={clamped} myIdentity={myIdentity} onFocusIdentity={onFocusIdentity} />}
-      {tab === "clans" && <ClansTable clans={clans} totalSuns={totalClanSuns} page={clamped} />}
+      {tab === "clans" && <ClansTable clans={clans} totalSuns={totalSuns} page={clamped} />}
 
       {items.length === 0 && (
         <div style={{ color: "#556", fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
@@ -159,7 +164,7 @@ function PlayersTable({
   myIdentity,
   onFocusIdentity,
 }: {
-  players: { identity: string; username: string; planets: number; suns: number; winCount: number; clanName: string | null }[];
+  players: { identity: string; username: string; planets: number; suns: number; verified: boolean; clanName: string | null }[];
   totalSuns: number;
   page: number;
   myIdentity: string;
@@ -175,14 +180,13 @@ function PlayersTable({
           <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Planets</th>
           <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Suns</th>
           <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>%</th>
-          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Wins</th>
         </tr>
       </thead>
       <tbody>
         {pageSlice.map((p, i) => {
           const rank = page * PAGE_SIZE + i + 1;
           const isMe = p.identity === myIdentity;
-          const pct = totalSuns > 0 ? Math.round((p.suns / totalSuns) * 100) : 0;
+          const pct = p.verified && totalSuns > 0 ? Math.round((p.suns / totalSuns) * 100) : 0;
           return (
             <tr
               key={p.identity}
@@ -219,18 +223,6 @@ function PlayersTable({
               <td style={{ color: pct > 50 ? "#ff4444" : "#556", textAlign: "right", padding: "5px 8px", fontSize: "0.7rem" }}>
                 {pct}%
               </td>
-              <td style={{ textAlign: "right", padding: "5px 8px" }}>
-                {p.winCount > 0 ? (
-                  <span style={{ color: "#ffd700", fontSize: "0.7rem", display: "inline-flex", alignItems: "center", gap: 2 }} title={`${p.winCount} win${p.winCount > 1 ? "s" : ""}`}>
-                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M4 2h8v1h3v3c0 1.5-1 2.5-2.5 3-.4 1.2-1.3 2.1-2.5 2.5V13h2v1H4v-1h2v-1.5C4.8 11.1 3.9 10.2 3.5 9 2 8.5 1 7.5 1 6V3h3V2z" fill="currentColor"/>
-                    </svg>
-                    {p.winCount}
-                  </span>
-                ) : (
-                  <span style={{ color: "#333" }}>-</span>
-                )}
-              </td>
             </tr>
           );
         })}
@@ -244,7 +236,7 @@ function ClansTable({
   totalSuns,
   page,
 }: {
-  clans: { id: number; name: string; members: number; planets: number; suns: number; wins: number }[];
+  clans: { id: number; name: string; members: number; planets: number; suns: number }[];
   totalSuns: number;
   page: number;
 }) {
@@ -259,7 +251,6 @@ function ClansTable({
           <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Planets</th>
           <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Suns</th>
           <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>%</th>
-          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Wins</th>
         </tr>
       </thead>
       <tbody>
@@ -283,9 +274,6 @@ function ClansTable({
               </td>
               <td style={{ color: pct > 50 ? "#ff4444" : "#556", textAlign: "right", padding: "5px 8px", fontSize: "0.7rem" }}>
                 {pct}%
-              </td>
-              <td style={{ color: c.wins > 0 ? "#ffd700" : "#556", textAlign: "right", padding: "5px 8px" }}>
-                {c.wins}
               </td>
             </tr>
           );

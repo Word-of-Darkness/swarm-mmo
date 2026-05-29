@@ -910,15 +910,58 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // My clan group (me + clan members) for sun control indicator.
       const myGroup = new Set<string>([myIdentity]);
-      const myMembership = [...conn.db.clan_member.iter()].find(
-        (m) => m.playerId.toHexString() === myIdentity
-      );
-      if (myMembership) {
-        for (const member of conn.db.clan_member.iter()) {
-          if (Number(member.clanId) === Number(myMembership.clanId)) {
-            myGroup.add(member.playerId.toHexString());
+      const myClanId = playerClanMap.get(myIdentity);
+      if (myClanId !== undefined) {
+        for (const m of conn.db.clan_member.iter()) {
+          if (Number(m.clanId) === myClanId) {
+            myGroup.add(m.playerId.toHexString());
           }
         }
+      }
+
+      // Pre-build clan member sets: clanId -> Set<playerHex>
+      const clanMemberSets = new Map<number, Set<string>>();
+      for (const m of conn.db.clan_member.iter()) {
+        const cid = Number(m.clanId);
+        let s = clanMemberSets.get(cid);
+        if (!s) { s = new Set(); clanMemberSets.set(cid, s); }
+        s.add(m.playerId.toHexString());
+      }
+
+      // Pre-compute per-sun planet stats to avoid O(suns*planets) in render loop.
+      // For each sun, compute totalInRadius, controlledInRadius (myGroup), ownerGroupInRadius.
+      const sunStats = new Map<bigint, { total: number; controlled: number; ownerGroup: number }>();
+      for (const sun of conn.db.sun.iter()) {
+        const radiusGU = SUN_RADIUS_GU;
+        let total = 0, controlled = 0, ownerGroup = 0;
+
+        // Build owner group for this sun
+        let ownerGroupSet: Set<string> | undefined;
+        if (sun.ownerId) {
+          const ownerHex = sun.ownerId.toHexString();
+          const ownerClan = playerClanMap.get(ownerHex);
+          if (ownerClan !== undefined) {
+            ownerGroupSet = clanMemberSets.get(ownerClan);
+          }
+          if (!ownerGroupSet) {
+            ownerGroupSet = new Set([ownerHex]);
+          }
+        }
+
+        for (const planet of conn.db.planet.iter()) {
+          const dx = planet.positionX - sun.positionX;
+          const dy = planet.positionY - sun.positionY;
+          if (Math.abs(dx) > radiusGU || Math.abs(dy) > radiusGU) continue;
+          if (Math.sqrt(dx * dx + dy * dy) > radiusGU) continue;
+
+          total += planet.level;
+          if (planet.ownerId) {
+            const pHex = planet.ownerId.toHexString();
+            if (myGroup.has(pHex)) controlled += planet.level;
+            if (ownerGroupSet && ownerGroupSet.has(pHex)) ownerGroup += planet.level;
+          }
+        }
+        sunStats.set(sun.sunId, { total, controlled, ownerGroup });
       }
 
       // Draw suns (same as planets but with glow + radius indicator)
@@ -960,41 +1003,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         ctx.restore(); // remove shadow for subsequent draws
 
-        // Build owner clan group to compute sun production capacity.
-        const ownerGroup = new Set<string>();
-        if (sun.ownerId) {
-          const ownerHex = sun.ownerId.toHexString();
-          ownerGroup.add(ownerHex);
-          const ownerMembership = [...conn.db.clan_member.iter()].find(
-            (m) => m.playerId.toHexString() === ownerHex
-          );
-          if (ownerMembership) {
-            for (const member of conn.db.clan_member.iter()) {
-              if (Number(member.clanId) === Number(ownerMembership.clanId)) {
-                ownerGroup.add(member.playerId.toHexString());
-              }
-            }
-          }
-        }
-
-        // Alliance control indicator counts and owner-group capacity in radius (weighted by level).
-        let totalInRadius = 0;
-        let controlledInRadius = 0;
-        let ownerGroupInRadius = 0;
-        for (const planet of conn.db.planet.iter()) {
-          const dx = planet.positionX - sun.positionX;
-          const dy = planet.positionY - sun.positionY;
-          if (Math.abs(dx) > SUN_RADIUS_GU || Math.abs(dy) > SUN_RADIUS_GU) continue;
-          if (Math.sqrt(dx * dx + dy * dy) > SUN_RADIUS_GU) continue;
-
-          totalInRadius += planet.level;
-          if (planet.ownerId && myGroup.has(planet.ownerId.toHexString())) {
-            controlledInRadius += planet.level;
-          }
-          if (planet.ownerId && ownerGroup.has(planet.ownerId.toHexString())) {
-            ownerGroupInRadius += planet.level;
-          }
-        }
+        // Look up pre-computed sun stats
+        const stats = sunStats.get(sun.sunId) || { total: 0, controlled: 0, ownerGroup: 0 };
+        const totalInRadius = stats.total;
+        const controlledInRadius = stats.controlled;
+        const ownerGroupInRadius = stats.ownerGroup;
 
         // Interpolate sun probe count (same logic as planets)
         const sunLastTickMs = Number(sun.lastUpdateTick.toMillis());

@@ -53,7 +53,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Conquer planets and control suns. To win a round, you need <b>1000+ planets</b>, <b>10+ suns</b>, and more than <b>50%</b> sun dominance (your suns / all owned suns). The world then resets and a new round begins.
+        Conquer planets and control suns. To win a round, your <b>clan</b> needs <b>1000+ planets</b>, <b>10+ suns</b>, and more than <b>50%</b> sun dominance (clan suns / all verified players' suns). Guest players do not count towards dominance. The world then resets and a new round begins.
       </Section>
 
       <Section title="Planets">

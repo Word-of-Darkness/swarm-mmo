@@ -209,6 +209,7 @@ pub struct GameState {
     pub world_number: u32,
     /// Seed used for deterministic map generation. A new random value is
     /// generated on each world reset so every world has a unique layout.
+    #[default(0u64)]
     pub world_seed: u64,
 }
 
@@ -1765,9 +1766,9 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
         if state.winner_identity.is_some() { return; }
     }
 
-    // Sun-based dominance: clan's suns / total owned suns
+    // Sun-based dominance: clan's suns / total owned suns (guests excluded)
     let total_owned_suns: u32 = ctx.db.player().iter()
-        .filter(|p| !p.eliminated)
+        .filter(|p| !p.eliminated && p.verified)
         .map(|p| p.sun_count)
         .sum();
 

@@ -329,9 +329,9 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
             const conLevel = getLevel(1);
             const capLevel = getLevel(2);
             const upgradeDefs = [
-              { type: 0, name: "Velocity", level: velLevel, desc: `${(1 + 0.01 * velLevel).toFixed(2)}x swarm speed` },
-              { type: 1, name: "Construction", level: conLevel, desc: `${(1 + 0.01 * conLevel).toFixed(2)}x production rate` },
-              { type: 2, name: "Capacity", level: capLevel, desc: `${(1 + 0.01 * capLevel).toFixed(2)}x probe storage` },
+              { type: 0, name: "Velocity", level: velLevel, desc: `${(1 + 0.01 * velLevel).toFixed(2)}x swarm speed`, next: `${(1 + 0.01 * (velLevel + 1)).toFixed(2)}x` },
+              { type: 1, name: "Construction", level: conLevel, desc: `${(1 + 0.01 * conLevel).toFixed(2)}x production rate`, next: `${(1 + 0.01 * (conLevel + 1)).toFixed(2)}x` },
+              { type: 2, name: "Capacity", level: capLevel, desc: `${(1 + 0.01 * capLevel).toFixed(2)}x probe storage`, next: `${(1 + 0.01 * (capLevel + 1)).toFixed(2)}x` },
             ];
             return (
               <div style={{ marginTop: 4 }}>
@@ -359,7 +359,10 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                           <div style={{ color: "#fff", fontSize: "0.8rem", fontWeight: 600 }}>
                             {u.name} <span style={{ color: "#99a", fontWeight: 400 }}>Lv {u.level}</span>
                           </div>
-                          <div style={{ color: "#77a", fontSize: "0.7rem" }}>{u.desc}</div>
+                          <div style={{ color: "#77a", fontSize: "0.7rem" }}>
+                            {u.desc}
+                            {!atMax && <span style={{ color: "#556" }}>{" -> "}{u.next}</span>}
+                          </div>
                         </div>
                         {isLeader && !atMax && (
                           <button
