@@ -11,8 +11,8 @@ pub struct Vec2 {
 const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const CAPACITY_PER_LEVEL: u32 = 10;
 const MAX_LEVEL: u32 = 10;
-const PLAYER_SPAWN_SPACING: i32 = 10; // grid units
-const SPAWN_SCAN_RADIUS: i32 = 10;    // scan area around home position
+const PLAYER_SPAWN_SPACING: i32 = 15; // grid units
+const SPAWN_SCAN_RADIUS: i32 = 15;    // scan area around home position
 const NOISE_FREQUENCY: f64 = 0.1;   // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
 const NOISE_THRESHOLD: f64 = 0.2;   // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
 const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest cluster cores to create gaps
@@ -1411,6 +1411,34 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
         .collect();
     for id in old_upgrades {
         ctx.db.upgrade_automation().planet_id().delete(id);
+    }
+    // Release suns: set owner_id to None and reset probe_count
+    let old_suns: Vec<u64> = ctx.db.sun().iter()
+        .filter(|s| s.owner_id == Some(player_id))
+        .map(|s| s.sun_id)
+        .collect();
+    for sid in old_suns {
+        if let Some(sun) = ctx.db.sun().sun_id().find(sid) {
+            ctx.db.sun().sun_id().update(Sun {
+                owner_id: None,
+                probe_count: 0,
+                ..sun
+            });
+        }
+    }
+    // Delete sun swarms owned by the player
+    let old_sun_swarms: Vec<u64> = ctx.db.sun_swarm().owner_id().filter(player_id)
+        .map(|s| s.swarm_id)
+        .collect();
+    for sid in old_sun_swarms {
+        ctx.db.sun_swarm().swarm_id().delete(sid);
+    }
+    // Delete sun attack automations owned by the player
+    let old_sun_attacks: Vec<u64> = ctx.db.sun_attack_automation().owner_id().filter(player_id)
+        .map(|a| a.source_sun_id)
+        .collect();
+    for id in old_sun_attacks {
+        ctx.db.sun_attack_automation().source_sun_id().delete(id);
     }
 }
 
