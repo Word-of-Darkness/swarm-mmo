@@ -731,7 +731,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               -Math.PI / 2,
               -Math.PI / 2 + fraction * Math.PI * 2
             );
-            ctx.strokeStyle = (isMine ? myColor : ringColor) + "88";
+            ctx.strokeStyle = ringColor;
             ctx.lineWidth = 2;
             ctx.lineCap = "round";
             ctx.stroke();
@@ -745,7 +745,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               -Math.PI / 2 + Math.PI * 2 - fraction * Math.PI * 2,
               -Math.PI / 2 + Math.PI * 2
             );
-            ctx.strokeStyle = (isMine ? myColor : ringColor) + "88";
+            ctx.strokeStyle = ringColor;
             ctx.lineWidth = 2;
             ctx.lineCap = "round";
             ctx.stroke();
@@ -1013,7 +1013,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (displayProbes < cap) {
             ctx.beginPath();
             ctx.arc(px, py, r + 5, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2);
-            ctx.strokeStyle = `${ringColor}88`;
+            ctx.strokeStyle = ringColor;
             ctx.lineWidth = 2;
             ctx.lineCap = "round";
             ctx.stroke();
@@ -1027,7 +1027,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               -Math.PI / 2 + Math.PI * 2 - fraction * Math.PI * 2,
               -Math.PI / 2 + Math.PI * 2
             );
-            ctx.strokeStyle = `${ringColor}88`;
+            ctx.strokeStyle = ringColor;
             ctx.lineWidth = 2;
             ctx.lineCap = "round";
             ctx.stroke();
