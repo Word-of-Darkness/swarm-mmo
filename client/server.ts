@@ -397,20 +397,36 @@ async function fetchEmailAccountRows_byIdentity(identityHex: string): Promise<bo
   return Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows) && data[0].rows.length > 0;
 }
 
-/** Return the first stored token for this email, optionally excluding an identity.
- *  We do NOT validate the token server-side because that requires opening a
- *  WebSocket connection which is unreliable from this Node process and adds
- *  latency. The client has retry/recovery if a returned token is rejected. */
+/**
+ * Return a stored token for this email that can be validated against the
+ * recorded account identity.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function fetchStoredTokenByEmail(email: string, excludeIdentity?: string): Promise<string | null> {
   const rows = await fetchEmailAccountRows(email);
   const exclude = excludeIdentity?.toLowerCase();
+
   for (const row of rows) {
     if (!row.token || row.token.length === 0) {
       continue;
     }
     if (exclude && row.identity === exclude) continue;
-    return row.token;
+
+    try {
+      const tokenIdentity = (await getIdentityFromToken(row.token)).toLowerCase();
+      if (tokenIdentity !== row.identity) {
+        console.warn(
+          `[auth] Ignoring stored token for ${row.identity.slice(0, 8)}: token resolves to different identity`
+        );
+        continue;
+      }
+      return row.token;
+    } catch {
+      // Ignore stale or invalid candidates and continue scanning all rows.
+      continue;
+    }
   }
+
   return null;
 }
 
@@ -835,34 +851,20 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
       return;
     }
 
-    await deletePendingCode(identity);
-
     const currentIdentity = identity.toLowerCase();
     const emailAccounts = await fetchEmailAccountRows(pending.email);
     const otherAccounts = emailAccounts.filter((a) => a.identity !== currentIdentity);
 
-    // Existing account login flow: return stored token if available so both devices share identity.
-    if (otherAccounts.length > 0) {
-      // Check SpacetimeDB player_email.token
-      const existingToken = await fetchStoredTokenByEmail(pending.email, currentIdentity);
-
-      if (existingToken) {
-        res.json({ success: true, token: existingToken });
-        return;
-      }
-
-      // No stored token (e.g. other device hasn't loaded the page yet).
-      // Fall through to verify_email migration so the user can still log in.
-      console.warn(
-        `[auth] No stored token for existing account on email ${pending.email}; ` +
-        `falling back to verify_email migration`
-      );
-    }
-
-    // Fresh registration, same-identity verify, or stale-account migration fallback.
+    // Verify the email. When the email already belongs to another account,
+    // verify_email creates an identity_link aliasing this device to that
+    // primary account (instead of swapping or migrating identities). This
+    // device keeps its own SpacetimeDB identity but acts as the primary.
     await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email, token });
+    await deletePendingCode(identity);
 
-    res.json({ success: true });
+    // Signal the client to reconnect so it re-resolves its primary identity
+    // from the freshly created identity_link.
+    res.json({ success: true, linked: otherAccounts.length > 0 });
   } catch (err: unknown) {
     console.error("Verify code error:", err);
     res.status(500).json({ error: "Verification failed" });
@@ -991,34 +993,14 @@ function verifyUnsubscribeToken(token: string): string | null {
   return email;
 }
 
-/** Look up a player's identity hex by their email via SQL. */
-async function findIdentityByEmail(email: string): Promise<string | null> {
-  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
-  const safeEmail = email.replace(/'/g, "''");
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${SERVICE_TOKEN}`,
-      "Content-Type": "text/plain",
-    },
-    body: `SELECT identity FROM player_email WHERE email = '${safeEmail}'`,
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
-  if (!Array.isArray(data) || data.length === 0 || !Array.isArray(data[0].rows) || data[0].rows.length === 0) {
-    return null;
+/** Look up all unique account identities for an email. */
+async function findIdentitiesByEmail(email: string): Promise<string[]> {
+  const rows = await fetchEmailAccountRows(email);
+  const unique = new Set<string>();
+  for (const row of rows) {
+    if (row.identity) unique.add(row.identity);
   }
-  const row = data[0].rows[0];
-  const raw = Array.isArray(row) ? row[0] : (row as Record<string, unknown>).identity;
-  // Handle various identity serializations
-  if (typeof raw === "string") {
-    return raw.replace(/^0x/i, "").toLowerCase();
-  }
-  if (Array.isArray(raw) && raw.length === 1 && typeof raw[0] === "string") {
-    return String(raw[0]).replace(/^0x/i, "").toLowerCase();
-  }
-  console.error(`[email] findIdentityByEmail unexpected identity format: ${JSON.stringify(raw)}`);
-  return null;
+  return Array.from(unique);
 }
 
 app.get("/api/unsubscribe", async (req, res) => {
@@ -1039,15 +1021,23 @@ app.get("/api/unsubscribe", async (req, res) => {
     return;
   }
 
-  const identityHex = await findIdentityByEmail(email);
-  if (!identityHex) {
+  const identityHexes = await findIdentitiesByEmail(email);
+  if (identityHexes.length === 0) {
     res.status(400).send("<h1>Account not found</h1>");
     return;
   }
 
-  serviceConn.reducers.setEmailUnsubscribed({ identityHex, unsubscribed: true }).catch((err: unknown) => {
-    console.error("Failed to unsubscribe player:", err);
-  });
+  const results = await Promise.allSettled(
+    identityHexes.map((identityHex) =>
+      serviceConn!.reducers.setEmailUnsubscribed({ identityHex, unsubscribed: true })
+    )
+  );
+
+  if (results.every((r) => r.status === "rejected")) {
+    console.error("Failed to unsubscribe all matching identities for email", email);
+    res.status(500).send("<h1>Could not process unsubscribe right now</h1>");
+    return;
+  }
 
   res.send(`<html><body style="font-family:sans-serif;background:#08080f;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
     <div style="text-align:center;">

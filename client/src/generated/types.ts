@@ -105,6 +105,12 @@ export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
 });
 export type GuestDecaySchedule = __Infer<typeof GuestDecaySchedule>;
 
+export const IdentityLink = __t.object("IdentityLink", {
+  identity: __t.identity(),
+  primaryIdentity: __t.identity(),
+});
+export type IdentityLink = __Infer<typeof IdentityLink>;
+
 export const PendingVerification = __t.object("PendingVerification", {
   identity: __t.identity(),
   email: __t.string(),

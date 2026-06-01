@@ -141,25 +141,53 @@ export async function getToken(page: Page): Promise<string> {
 }
 
 /**
- * Fetches a pending verification code from SpacetimeDB via the SQL HTTP API.
- * This allows us to verify the email flow without needing to read actual emails.
+ * Reads the SpacetimeDB service token used by the Express test server. The
+ * same token is injected into the Express process by global-setup, so calling
+ * service reducers with it resolves to the registered service identity.
  */
-export async function fetchPendingCode(identityHex: string): Promise<string | null> {
-  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/sql`;
+export function getServiceToken(): string {
+  // Prefer the owner token captured by global-setup (publisher identity, which
+  // can read private tables and is registered as the service identity).
+  try {
+    const tokenPath = resolve(__dirname, "../.e2e-service-token");
+    const token = fs.readFileSync(tokenPath, "utf-8").trim();
+    if (token) return token;
+  } catch {
+    // fall through
+  }
+  if (process.env.SPACETIMEDB_TOKEN) return process.env.SPACETIMEDB_TOKEN;
+  try {
+    const envPath = resolve(__dirname, "../../../.env");
+    const contents = fs.readFileSync(envPath, "utf-8");
+    const match = contents.match(/^\s*SPACETIMEDB_TOKEN\s*=\s*(.+)\s*$/m);
+    if (match) return match[1].replace(/^["']|["']$/g, "").trim();
+  } catch {
+    // fall through
+  }
+  return "test-service-token";
+}
+
+/**
+ * Seeds a pending verification code directly via the service-only
+ * store_pending_code reducer over the SpacetimeDB HTTP API. This bypasses the
+ * Resend email dependency so the verification flow can be tested end-to-end.
+ * Returns true on success.
+ */
+export async function seedPendingCode(identityHex: string, email: string, code: string): Promise<boolean> {
+  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/call/store_pending_code`;
+  const expiresAtUs = (Date.now() + 10 * 60 * 1000) * 1000; // now + 10 minutes
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "text/plain" },
-    body: `SELECT code FROM pending_code WHERE identity_hex = '${identityHex}'`,
+    headers: {
+      "Authorization": `Bearer ${getServiceToken()}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify([identityHex, email, code, expiresAtUs]),
   });
-  if (!res.ok) return null;
-  const data = await res.json();
-  if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows) && data[0].rows.length > 0) {
-    const row = data[0].rows[0];
-    // Row can be an array or object
-    if (Array.isArray(row)) return String(row[0]);
-    return String(row.code ?? row["code"]);
-  }
-  return null;
+  const text = await res.text();
+  // An empty 200 means the reducer committed successfully. A non-empty body or
+  // a non-2xx status indicates an authorization or argument error.
+  return res.ok && text.trim() === "";
 }
 
 /**

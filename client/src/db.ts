@@ -58,10 +58,33 @@ export function onTokenInvalid(cb: () => void) {
   onTokenInvalidCb = cb;
 }
 
-let connectedIdentity: string = "";
+// The raw identity assigned to this device/connection by SpacetimeDB.
+let rawIdentity: string = "";
+// The canonical "primary" identity this device acts as. For unlinked devices
+// this equals rawIdentity; for aliased devices it is the linked account's
+// identity (resolved from the identity_link table on connect).
+let primaryIdentity: string = "";
 
+// Returns the identity the player effectively acts as (the primary identity).
+// All "is this mine?" checks and owner-scoped subscriptions use this so that a
+// linked secondary device sees and controls the same account as the primary.
 export function getConnectedIdentity(): string {
-  return connectedIdentity;
+  return primaryIdentity || rawIdentity;
+}
+
+// Returns the raw per-device identity assigned by SpacetimeDB (used for
+// device-local concerns like token storage), regardless of aliasing.
+export function getRawIdentity(): string {
+  return rawIdentity;
+}
+
+// Mirror the resolved identities onto window so e2e tests can assert which
+// account a device is acting as. No-op effect in normal app usage.
+function exposeIdentitiesForTests() {
+  if (typeof window === "undefined") return;
+  const w = window as unknown as { __testIdentity?: string; __testRawIdentity?: string };
+  w.__testRawIdentity = rawIdentity;
+  w.__testIdentity = primaryIdentity || rawIdentity;
 }
 
 export function connect() {
@@ -94,7 +117,9 @@ export function connect() {
         clearTimeout(connectTimeoutTimer);
         connectTimeoutTimer = null;
       }
-      connectedIdentity = identity.toHexString();
+      rawIdentity = identity.toHexString();
+      primaryIdentity = rawIdentity; // default until identity_link resolves below
+      exposeIdentitiesForTests();
       localStorage.setItem(TOKEN_KEY, newToken);
       // Register token with Express server for multi-device login recovery.
       fetch("/api/register-token", {
@@ -109,26 +134,45 @@ export function connect() {
       // Reset chunk state so viewport re-subscribes after reconnect
       currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false };
       activeSubscriptionHandle = null;
-      // Initial subscription: leaderboard + automations (always global)
-      const identityHex = assertHex(identity.toHexString());
+      const selfHex = assertHex(identity.toHexString());
       const wasReconnect = isReconnect;
+      // Phase 1: resolve this device's primary identity from identity_link
+      // before subscribing to any owner/player-scoped data. A linked secondary
+      // device must read/write the primary account's rows, not its own.
       _conn.subscriptionBuilder()
         .onApplied(() => {
-          subscriptionReady = true;
-          if (onConnectedCb) onConnectedCb(_conn, wasReconnect);
+          let primaryHex = selfHex;
+          for (const link of _conn.db.identity_link.iter()) {
+            if (link.identity.toHexString() === selfHex) {
+              primaryHex = assertHex(link.primaryIdentity.toHexString());
+              break;
+            }
+          }
+          primaryIdentity = primaryHex;
+          exposeIdentitiesForTests();
+          // Phase 2: subscribe to global + owner-scoped data using the
+          // resolved primary identity.
+          _conn.subscriptionBuilder()
+            .onApplied(() => {
+              subscriptionReady = true;
+              if (onConnectedCb) onConnectedCb(_conn, wasReconnect);
+            })
+            .subscribe([
+              "SELECT * FROM player WHERE eliminated = false",
+              `SELECT * FROM attack_automation WHERE owner_id = x'${primaryHex}'`,
+              `SELECT * FROM upgrade_automation WHERE owner_id = x'${primaryHex}'`,
+              `SELECT * FROM sun_attack_automation WHERE owner_id = x'${primaryHex}'`,
+              `SELECT * FROM game_log WHERE player_id = x'${primaryHex}'`,
+              "SELECT * FROM clan",
+              "SELECT * FROM clan_member",
+              "SELECT * FROM clan_invite",
+              "SELECT * FROM clan_upgrade",
+              "SELECT * FROM game_state",
+              "SELECT * FROM chat_message",
+            ]);
         })
         .subscribe([
-          "SELECT * FROM player WHERE eliminated = false",
-          `SELECT * FROM attack_automation WHERE owner_id = x'${identityHex}'`,
-          `SELECT * FROM upgrade_automation WHERE owner_id = x'${identityHex}'`,
-          `SELECT * FROM sun_attack_automation WHERE owner_id = x'${identityHex}'`,
-          `SELECT * FROM game_log WHERE player_id = x'${identityHex}'`,
-          "SELECT * FROM clan",
-          "SELECT * FROM clan_member",
-          "SELECT * FROM clan_invite",
-          "SELECT * FROM clan_upgrade",
-          "SELECT * FROM game_state",
-          "SELECT * FROM chat_message",
+          `SELECT * FROM identity_link WHERE identity = x'${selfHex}'`,
         ]);
     })
     .onDisconnect(() => {

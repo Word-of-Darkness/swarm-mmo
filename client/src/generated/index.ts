@@ -85,6 +85,7 @@ import ClanMemberRow from "./clan_member_table";
 import ClanUpgradeRow from "./clan_upgrade_table";
 import GameLogRow from "./game_log_table";
 import GameStateRow from "./game_state_table";
+import IdentityLinkRow from "./identity_link_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import SunRow from "./sun_table";
@@ -246,6 +247,20 @@ const tablesSchema = __schema({
       { name: 'game_state_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, GameStateRow),
+  identity_link: __table({
+    name: 'identity_link',
+    indexes: [
+      { accessor: 'identity', name: 'identity_link_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+      { accessor: 'primary_identity', name: 'identity_link_primary_identity_idx_btree', algorithm: 'btree', columns: [
+        'primaryIdentity',
+      ] },
+    ],
+    constraints: [
+      { name: 'identity_link_identity_key', constraint: 'unique', columns: ['identity'] },
+    ],
+  }, IdentityLinkRow),
   planet: __table({
     name: 'planet',
     indexes: [

@@ -37,6 +37,87 @@ interface PendingCode {
   expiresAt: number;
 }
 
+interface EmailAccountRow {
+  identity: string;
+  token: string | null;
+}
+
+function parseOptionString(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (value == null) return null;
+  if (typeof value !== "object") return null;
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) return null;
+    if (typeof value[0] === "string") return value[0];
+    return null;
+  }
+
+  const obj = value as Record<string, unknown>;
+  for (const key of ["some", "Some", "0"]) {
+    if (!(key in obj)) continue;
+    const inner = obj[key];
+    if (inner == null) return null;
+    if (typeof inner === "string") return inner;
+    if (Array.isArray(inner)) {
+      if (inner.length === 0) return null;
+      if (typeof inner[0] === "string") return inner[0];
+      return null;
+    }
+  }
+  return null;
+}
+
+function parseIdentityHex(value: unknown): string | null {
+  if (typeof value === "string") return value.replace(/^0x/i, "").toLowerCase();
+  if (Array.isArray(value) && value.length === 1 && typeof value[0] === "string") {
+    return String(value[0]).replace(/^0x/i, "").toLowerCase();
+  }
+  return null;
+}
+
+async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> {
+  const url = `${SPACETIMEDB_HTTP_URL}/v1/database/${MODULE_NAME}/sql`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${SPACETIMEDB_TOKEN}`, "Content-Type": "text/plain" },
+    body: `SELECT identity, token FROM player_email WHERE email = '${email.replace(/'/g, "''")}'`,
+  });
+  if (!res.ok) return [];
+
+  const data = await res.json();
+  if (!Array.isArray(data) || data.length === 0 || !Array.isArray(data[0].rows) || data[0].rows.length === 0) {
+    return [];
+  }
+
+  const rows = data[0].rows as unknown[];
+  const results: EmailAccountRow[] = [];
+  const elements: Array<{ name: string | { some: string } }> = data[0].schema?.elements ?? [];
+  const colIdx: Record<string, number> = {};
+  for (let i = 0; i < elements.length; i++) {
+    const n = elements[i].name;
+    const colName = typeof n === "object" && n !== null && "some" in n ? n.some : String(n);
+    colIdx[colName] = i;
+  }
+
+  for (const row of rows) {
+    if (Array.isArray(row)) {
+      const identity = parseIdentityHex(row[colIdx["identity"]]);
+      const token = parseOptionString(row[colIdx["token"]]);
+      if (identity) results.push({ identity, token });
+      continue;
+    }
+    if (typeof row === "object" && row !== null) {
+      const obj = row as Record<string, unknown>;
+      const identity = parseIdentityHex(obj.identity ?? obj["identity"]);
+      const token = parseOptionString(obj.token ?? obj["token"]);
+      if (identity) results.push({ identity, token });
+    }
+  }
+
+  return results;
+}
+
 async function storePendingCode(identityHex: string, email: string, code: string): Promise<void> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) throw new Error("Invalid identity hex");
   const expiresAtUs = BigInt(Date.now() + CODE_EXPIRY_MS) * 1000n;
@@ -143,6 +224,29 @@ export default function apiPlugin(): Plugin {
         })
         .build();
     });
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async function fetchStoredTokenByEmail(email: string, excludeIdentity?: string): Promise<string | null> {
+    const rows = await fetchEmailAccountRows(email);
+    const exclude = excludeIdentity?.toLowerCase();
+
+    for (const row of rows) {
+      if (!row.token || row.token.length === 0) continue;
+      if (exclude && row.identity === exclude) continue;
+
+      try {
+        const tokenIdentity = (await getIdentityFromToken(row.token)).toLowerCase();
+        if (tokenIdentity !== row.identity) {
+          continue;
+        }
+        return row.token;
+      } catch {
+        continue;
+      }
+    }
+
+    return null;
   }
 
   return {
@@ -286,11 +390,19 @@ export default function apiPlugin(): Plugin {
             return;
           }
 
+          const currentIdentity = identity.toLowerCase();
+          const emailAccounts = await fetchEmailAccountRows(pending.email);
+          const otherAccounts = emailAccounts.filter((a) => a.identity !== currentIdentity);
+
+          // Verify the email. When the email already belongs to another
+          // account, verify_email creates an identity_link aliasing this
+          // device to that primary account. This device keeps its own
+          // identity but acts as the primary.
+          await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email, token });
           await deletePendingCode(identity);
-          serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email });
 
           res.writeHead(200, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ success: true }));
+          res.end(JSON.stringify({ success: true, linked: otherAccounts.length > 0 }));
         } catch (err: unknown) {
           console.error("Verify code error:", err);
           res.writeHead(500, { "Content-Type": "application/json" });

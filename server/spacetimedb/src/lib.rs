@@ -113,6 +113,21 @@ pub struct PushSubscription {
     pub auth: String,
 }
 
+/// Maps a device identity to the canonical "primary" identity of an account.
+///
+/// A player may sign in on multiple devices via email verification. Each device
+/// keeps its own distinct SpacetimeDB identity (derived from its auth token),
+/// but every game action resolves to the account's primary identity through
+/// `acting_identity`. Public so each client can read its own link row (filtered
+/// by `identity`) to learn which identity owns its assets for subscriptions.
+#[table(accessor = identity_link, public)]
+pub struct IdentityLink {
+    #[primary_key]
+    pub identity: Identity,
+    #[index(btree)]
+    pub primary_identity: Identity,
+}
+
 #[table(accessor = planet, public)]
 pub struct Planet {
     #[primary_key]
@@ -1407,6 +1422,79 @@ pub fn client_connected(_ctx: &ReducerContext) {
 
 /// Release all assets owned by a player: planets become neutral, swarms and automations are deleted.
 /// If `reset_probes` is true, released planets also have their probe_count set to 0.
+/// Resolve the caller's effective ("primary") identity.
+///
+/// Device identities that have been linked to an account via email
+/// verification resolve to the account's primary identity; unlinked identities
+/// resolve to themselves. Use this instead of `ctx.sender()` in every
+/// player-action reducer so a player sees the same world on every device.
+fn acting_identity(ctx: &ReducerContext) -> Identity {
+    let sender = ctx.sender();
+    match ctx.db.identity_link().identity().find(sender) {
+        Some(link) => link.primary_identity,
+        None => sender,
+    }
+}
+
+/// Completely remove a player's standalone footprint from the world.
+///
+/// Used when a device's guest account is discarded after being linked to an
+/// existing account via email verification. Releases world assets and cleans up
+/// clan membership/leadership, pending invites, and private account rows so no
+/// orphaned references to `identity` remain.
+fn purge_standalone_account(ctx: &ReducerContext, identity: Identity) {
+    // Release world assets (planets, swarms, suns, automations).
+    release_player_assets(ctx, identity, true);
+
+    // Clean up clan membership / leadership.
+    if let Some(membership) = ctx.db.clan_member().player_id().filter(identity).next() {
+        let clan_id = membership.clan_id;
+        match ctx.db.clan().clan_id().find(clan_id) {
+            Some(clan) if clan.leader == identity => {
+                // Disband the clan this identity led.
+                let member_rows: Vec<u64> = ctx.db.clan_member().clan_id().filter(clan_id)
+                    .map(|m| m.member_id)
+                    .collect();
+                for id in member_rows {
+                    ctx.db.clan_member().member_id().delete(id);
+                }
+                let invite_rows: Vec<u64> = ctx.db.clan_invite().clan_id().filter(clan_id)
+                    .map(|inv| inv.invite_id)
+                    .collect();
+                for id in invite_rows {
+                    ctx.db.clan_invite().invite_id().delete(id);
+                }
+                let upgrade_rows: Vec<u64> = ctx.db.clan_upgrade().clan_id().filter(clan_id)
+                    .map(|u| u.upgrade_id)
+                    .collect();
+                for id in upgrade_rows {
+                    ctx.db.clan_upgrade().upgrade_id().delete(id);
+                }
+                ctx.db.clan().clan_id().delete(clan_id);
+            }
+            _ => {
+                ctx.db.clan_member().member_id().delete(membership.member_id);
+            }
+        }
+    }
+
+    // Remove any invites addressed to or sent by this identity.
+    let invites: Vec<u64> = ctx.db.clan_invite().iter()
+        .filter(|inv| inv.to_player == identity || inv.from_player == identity)
+        .map(|inv| inv.invite_id)
+        .collect();
+    for id in invites {
+        ctx.db.clan_invite().invite_id().delete(id);
+    }
+
+    // Remove private account rows for this device identity.
+    ctx.db.player_email().identity().delete(identity);
+    ctx.db.pending_verification().identity().delete(identity);
+
+    // Finally remove the player row.
+    ctx.db.player().identity().delete(identity);
+}
+
 fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes: bool) {
     let old_planets: Vec<u64> = ctx.db.planet().iter()
         .filter(|p| p.owner_id == Some(player_id))
@@ -1473,7 +1561,7 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
 /// chooses to play as a guest from the landing screen.
 #[reducer]
 pub fn play_as_guest(ctx: &ReducerContext) {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
 
     // If player already exists and is not eliminated, nothing to do
     if let Some(p) = ctx.db.player().identity().find(sender) {
@@ -1536,7 +1624,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
 /// Voluntarily restart: eliminate the player so they can respawn fresh.
 #[reducer]
 pub fn restart_player(ctx: &ReducerContext) {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let Some(player) = ctx.db.player().identity().find(sender) else {
         return;
     };
@@ -1717,7 +1805,7 @@ pub fn launch_swarm(
     target_planet_id: u64,
     probe_count: u32,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let _launcher = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     if source_planet_id == target_planet_id {
@@ -2113,7 +2201,7 @@ pub fn launch_sun_swarm(
     target_sun_id: u64,
     probe_count: u32,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
 
@@ -2314,7 +2402,7 @@ pub fn set_sun_attack_automation(
     source_sun_id: u64,
     target_sun_id: u64,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let source = ctx.db.sun().sun_id().find(source_sun_id)
@@ -2350,7 +2438,7 @@ pub fn clear_sun_attack_automation(
     ctx: &ReducerContext,
     source_sun_id: u64,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let auto = ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id)
         .ok_or("No attack automation for this sun")?;
     if auto.owner_id != sender {
@@ -2502,7 +2590,7 @@ fn username_for_identity(ctx: &ReducerContext, identity: Identity) -> String {
 
 #[reducer]
 pub fn mark_logs_seen(ctx: &ReducerContext) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
 
@@ -2521,7 +2609,7 @@ pub fn mark_logs_seen(ctx: &ReducerContext) -> Result<(), String> {
 
 #[reducer]
 pub fn send_chat_message(ctx: &ReducerContext, content: String) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     if player.eliminated {
@@ -2563,7 +2651,7 @@ pub fn send_chat_message(ctx: &ReducerContext, content: String) -> Result<(), St
 
 #[reducer]
 pub fn mark_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
 
@@ -2581,7 +2669,7 @@ pub fn mark_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
 
 #[reducer]
 pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let _upgrader = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let planet = ctx.db.planet().planet_id().find(planet_id)
@@ -2792,14 +2880,45 @@ pub fn verify_email(
     let target = Identity::from_hex(&identity_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
 
-    // If another identity already owns this email, do not perform any identity
-    // migration here. Recovery must happen by reusing the original session token.
+    // If another identity already owns this email, link this device's identity
+    // to that account instead of migrating ownership. The device keeps its own
+    // identity/token, but every reducer resolves it to the account's primary
+    // identity via `acting_identity`, so the player sees the same world.
     let existing_owner = ctx.db.player_email().iter().find(|pe| {
         pe.identity != target && pe.email == email
     });
 
-    if existing_owner.is_some() {
-        return Err("Email already linked to another account".to_string());
+    if let Some(owner) = existing_owner {
+        // Resolve the true primary in case the owning row is itself an alias.
+        let primary = match ctx.db.identity_link().identity().find(owner.identity) {
+            Some(link) => link.primary_identity,
+            None => owner.identity,
+        };
+
+        // Refresh any stale link for this device identity.
+        ctx.db.identity_link().identity().delete(target);
+
+        if target != primary {
+            ctx.db.identity_link().insert(IdentityLink {
+                identity: target,
+                primary_identity: primary,
+            });
+            // Discard this device's standalone guest account; the linked
+            // account is authoritative from now on.
+            purge_standalone_account(ctx, target);
+        }
+
+        // Ensure the account's primary player is marked verified.
+        if let Some(player) = ctx.db.player().identity().find(primary) {
+            if !player.verified {
+                ctx.db.player().identity().update(Player {
+                    verified: true,
+                    ..player
+                });
+            }
+        }
+
+        return Ok(());
     } else if let Some(_existing_email) = ctx.db.player_email().identity().find(target) {
         // Email change — update the existing email record
         ctx.db.player_email().identity().update(PlayerEmail {
@@ -2896,7 +3015,7 @@ pub fn set_attack_automation(
     source_planet_id: u64,
     target_planet_id: u64,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let source = ctx.db.planet().planet_id().find(source_planet_id)
@@ -2933,7 +3052,7 @@ pub fn clear_attack_automation(
     ctx: &ReducerContext,
     source_planet_id: u64,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let auto = ctx.db.attack_automation().source_planet_id().find(source_planet_id)
         .ok_or("No attack automation for this planet")?;
     if auto.owner_id != sender {
@@ -2950,7 +3069,7 @@ pub fn set_upgrade_automation(
     ctx: &ReducerContext,
     planet_id: u64,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let planet = ctx.db.planet().planet_id().find(planet_id)
@@ -2974,7 +3093,7 @@ pub fn clear_upgrade_automation(
     ctx: &ReducerContext,
     planet_id: u64,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let auto = ctx.db.upgrade_automation().planet_id().find(planet_id)
         .ok_or("No upgrade automation for this planet")?;
     if auto.owner_id != sender {
@@ -3136,7 +3255,7 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
 
 #[reducer]
 pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     if !player.verified {
@@ -3165,7 +3284,7 @@ pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String
 
 #[reducer]
 pub fn set_color(ctx: &ReducerContext, hue: u16) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     if hue >= 360 {
         return Err("Hue must be 0–359".to_string());
     }
@@ -3181,6 +3300,7 @@ pub fn set_color(ctx: &ReducerContext, hue: u16) -> Result<(), String> {
 #[reducer]
 pub fn set_email_unsubscribed(ctx: &ReducerContext, identity_hex: String, unsubscribed: bool) -> Result<(), String> {
     let sender = ctx.sender();
+    let actor = acting_identity(ctx);
     let key = "service".to_string();
 
     // Determine target: service can unsubscribe any player, players can only unsubscribe themselves
@@ -3189,10 +3309,10 @@ pub fn set_email_unsubscribed(ctx: &ReducerContext, identity_hex: String, unsubs
             Identity::from_hex(&identity_hex)
                 .map_err(|_| "Invalid identity hex".to_string())?
         } else {
-            sender
+            actor
         }
     } else {
-        sender
+        actor
     };
 
     let player = ctx.db.player().identity().find(target)
@@ -3208,7 +3328,7 @@ pub fn set_email_unsubscribed(ctx: &ReducerContext, identity_hex: String, unsubs
 
 #[reducer]
 pub fn create_clan(ctx: &ReducerContext, name: String) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
 
@@ -3257,7 +3377,7 @@ pub fn create_clan(ctx: &ReducerContext, name: String) -> Result<(), String> {
 
 #[reducer]
 pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let target = Identity::from_hex(&target_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
 
@@ -3317,7 +3437,7 @@ pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
 
 #[reducer]
 pub fn accept_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let invite = ctx.db.clan_invite().invite_id().find(invite_id)
         .ok_or("Clan invite not found")?;
     if invite.to_player != sender {
@@ -3376,7 +3496,7 @@ pub fn accept_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), St
 
 #[reducer]
 pub fn reject_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let invite = ctx.db.clan_invite().invite_id().find(invite_id)
         .ok_or("Clan invite not found")?;
     if invite.to_player != sender {
@@ -3389,7 +3509,7 @@ pub fn reject_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), St
 
 #[reducer]
 pub fn withdraw_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let invite = ctx.db.clan_invite().invite_id().find(invite_id)
         .ok_or("Clan invite not found")?;
 
@@ -3407,7 +3527,7 @@ pub fn withdraw_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), 
 
 #[reducer]
 pub fn leave_clan(ctx: &ReducerContext) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let membership = ctx.db.clan_member().player_id().filter(sender).next()
         .ok_or("You are not in a clan")?;
     let clan = ctx.db.clan().clan_id().find(membership.clan_id)
@@ -3428,7 +3548,7 @@ pub fn leave_clan(ctx: &ReducerContext) -> Result<(), String> {
 
 #[reducer]
 pub fn kick_from_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let target = Identity::from_hex(&target_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
 
@@ -3470,7 +3590,7 @@ pub fn kick_from_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
 
 #[reducer]
 pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     let membership = ctx.db.clan_member().player_id().filter(sender).next()
         .ok_or("You are not in a clan")?;
     let clan = ctx.db.clan().clan_id().find(membership.clan_id)
@@ -3527,7 +3647,7 @@ pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
 
 #[reducer]
 pub fn upgrade_clan_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), String> {
-    let sender = ctx.sender();
+    let sender = acting_identity(ctx);
     if upgrade_type > 2 {
         return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Capacity)".to_string());
     }

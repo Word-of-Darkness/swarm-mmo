@@ -88,9 +88,10 @@ export default function VerificationForm({
         setError(data.error || "Verification failed");
         return;
       }
-      // If the server returned a token, reconnect as the existing account's identity
-      if (data.token) {
-        reconnectWithToken(data.token);
+      // If this device was linked as an alias of an existing account, reconnect
+      // with its own token so the primary identity resolves on (re)connect.
+      if (data.linked) {
+        reconnectWithToken(localStorage.getItem("spacetimedb_token") || "");
       }
       sessionStorage.removeItem("verification_step");
       sessionStorage.removeItem("verification_email");

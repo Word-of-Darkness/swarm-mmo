@@ -40,6 +40,16 @@ async function globalTeardown() {
 
     fs.unlinkSync(pidsFile);
   }
+
+  // Remove the captured service token file.
+  const tokenFile = resolve(__dirname, ".e2e-service-token");
+  if (fs.existsSync(tokenFile)) {
+    try {
+      fs.unlinkSync(tokenFile);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export default globalTeardown;

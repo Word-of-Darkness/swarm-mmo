@@ -89,6 +89,17 @@ async function globalSetup() {
   );
   console.log("[e2e] Module published");
 
+  // Capture the CLI owner token. The publisher identity owns the database and
+  // is the only identity that can read PRIVATE tables (e.g. pending_verification)
+  // via the SQL endpoint. Express and the tests must use this same token so the
+  // service identity == owner, mirroring production where the service token
+  // publishes the module.
+  const loginOut = execSync(`${SPACETIME_BIN} login show --token`, { encoding: "utf-8" });
+  const tokenMatch = loginOut.match(/is\s+(ey[A-Za-z0-9_\-.]+)/);
+  const ownerToken = tokenMatch ? tokenMatch[1] : (process.env.SPACETIMEDB_TOKEN || "test-service-token");
+  fs.writeFileSync(resolve(__dirname, ".e2e-service-token"), ownerToken);
+  console.log("[e2e] Captured owner token for service operations");
+
   console.log("[e2e] Starting Express API server on port", TEST_EXPRESS_PORT);
   const tsxBin = resolve(ROOT, "client/node_modules/.bin/tsx");
   expressProcess = spawn(tsxBin, ["server.ts"], {
@@ -100,8 +111,8 @@ async function globalSetup() {
       VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
       VITE_MODULE_NAME: TEST_DB_NAME,
       SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
-      // Use a dummy token — in-memory SpacetimeDB accepts any token
-      SPACETIMEDB_TOKEN: process.env.SPACETIMEDB_TOKEN || "test-service-token",
+      // Use the owner token so the service connection can read private tables.
+      SPACETIMEDB_TOKEN: ownerToken,
       UNSUBSCRIBE_SECRET: process.env.UNSUBSCRIBE_SECRET || "test-unsubscribe-secret",
       RESEND_API_KEY: process.env.RESEND_API_KEY || "",
       RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL || "noreply@test.swarm.game",
