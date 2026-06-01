@@ -940,6 +940,25 @@ fn schedule_sun_production(ctx: &ReducerContext, sun_id: u64) {
     });
 }
 
+/// Ensure sun production is running when there is room to grow.
+/// Unlike `schedule_sun_production`, this leaves an existing schedule untouched
+/// (so it doesn't reset the production timer) and only starts a new schedule
+/// when none exists yet. Used after planet ownership changes near an
+/// already-owned sun, where the capacity may have increased even though sun
+/// ownership did not change.
+fn ensure_sun_production_scheduled(ctx: &ReducerContext, sun_id: u64) {
+    let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return; };
+    if sun.owner_id.is_none() { return; }
+    // Already producing — leave the existing schedule alone.
+    if ctx.db.sun_production_schedule().sun_id().filter(sun_id).next().is_some() {
+        return;
+    }
+    let cap = sun_capacity(ctx, &sun);
+    if sun.probe_count < cap {
+        schedule_sun_production(ctx, sun_id);
+    }
+}
+
 /// Cancel sun production schedule for a given sun.
 fn cancel_sun_production_schedule(ctx: &ReducerContext, sun_id: u64) {
     let schedules: Vec<u64> = ctx.db.sun_production_schedule().sun_id().filter(sun_id)
@@ -965,6 +984,13 @@ fn check_suns_near_planet(ctx: &ReducerContext, px: i32, py: i32) {
             if let Some(sun) = ctx.db.sun().sun_id().find(sun_id) {
                 reschedule_planets_near_sun(ctx, &sun);
             }
+        } else {
+            // Ownership unchanged, but a captured planet may have raised the
+            // sun's capacity (e.g. a super-probe sun captured with 0 allied
+            // planets nearby, then planets captured afterwards). Restart
+            // production so its probe_count grows toward the new capacity
+            // instead of staying stuck at the stale value.
+            ensure_sun_production_scheduled(ctx, sun_id);
         }
     }
 }
@@ -2766,174 +2792,14 @@ pub fn verify_email(
     let target = Identity::from_hex(&identity_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
 
-    // Check if another player already owns this email (account recovery)
+    // If another identity already owns this email, do not perform any identity
+    // migration here. Recovery must happen by reusing the original session token.
     let existing_owner = ctx.db.player_email().iter().find(|pe| {
         pe.identity != target && pe.email == email
     });
 
-    if let Some(old_email_record) = existing_owner {
-        let old_id = old_email_record.identity;
-        let old_player = ctx.db.player().identity().find(old_id)
-            .ok_or("Old player not found")?;
-
-        // Transfer all planets from old identity to target
-        let planet_ids: Vec<u64> = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(old_id))
-            .map(|p| p.planet_id)
-            .collect();
-        for pid in planet_ids {
-            if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
-                ctx.db.planet().planet_id().update(Planet {
-                    owner_id: Some(target),
-                    ..planet
-                });
-            }
-        }
-
-        // Transfer all swarms from old identity to target
-        let swarm_ids: Vec<u64> = ctx.db.swarm().iter()
-            .filter(|s| s.owner_id == old_id)
-            .map(|s| s.swarm_id)
-            .collect();
-        for sid in swarm_ids {
-            if let Some(swarm) = ctx.db.swarm().swarm_id().find(sid) {
-                ctx.db.swarm().swarm_id().update(Swarm {
-                    owner_id: target,
-                    ..swarm
-                });
-            }
-        }
-
-        // Transfer automations from old identity to target
-        let old_attacks: Vec<u64> = ctx.db.attack_automation().owner_id().filter(old_id)
-            .map(|a| a.source_planet_id)
-            .collect();
-        for id in old_attacks {
-            if let Some(auto) = ctx.db.attack_automation().source_planet_id().find(id) {
-                ctx.db.attack_automation().source_planet_id().update(AttackAutomation {
-                    owner_id: target,
-                    ..auto
-                });
-            }
-        }
-        let old_upgrades: Vec<u64> = ctx.db.upgrade_automation().owner_id().filter(old_id)
-            .map(|a| a.planet_id)
-            .collect();
-        for id in old_upgrades {
-            if let Some(auto) = ctx.db.upgrade_automation().planet_id().find(id) {
-                ctx.db.upgrade_automation().planet_id().update(UpgradeAutomation {
-                    owner_id: target,
-                    ..auto
-                });
-            }
-        }
-
-        // Transfer suns from old identity to target
-        let sun_ids: Vec<u64> = ctx.db.sun().iter()
-            .filter(|s| s.owner_id == Some(old_id))
-            .map(|s| s.sun_id)
-            .collect();
-        for sid in sun_ids {
-            if let Some(sun) = ctx.db.sun().sun_id().find(sid) {
-                ctx.db.sun().sun_id().update(Sun {
-                    owner_id: Some(target),
-                    ..sun
-                });
-            }
-        }
-
-        // Transfer sun swarms from old identity to target
-        let sun_swarm_ids: Vec<u64> = ctx.db.sun_swarm().owner_id().filter(old_id)
-            .map(|s| s.swarm_id)
-            .collect();
-        for sid in sun_swarm_ids {
-            if let Some(sw) = ctx.db.sun_swarm().swarm_id().find(sid) {
-                ctx.db.sun_swarm().swarm_id().update(SunSwarm {
-                    owner_id: target,
-                    ..sw
-                });
-            }
-        }
-
-        // Transfer sun attack automations from old identity to target
-        let sun_attack_ids: Vec<u64> = ctx.db.sun_attack_automation().owner_id().filter(old_id)
-            .map(|a| a.source_sun_id)
-            .collect();
-        for id in sun_attack_ids {
-            if let Some(auto) = ctx.db.sun_attack_automation().source_sun_id().find(id) {
-                ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
-                    owner_id: target,
-                    ..auto
-                });
-            }
-        }
-
-        // Copy over username and home_position, then delete old player
-        let old_username = old_player.username.clone();
-        let old_home_x = old_player.home_x;
-        let old_home_y = old_player.home_y;
-        let old_color = old_player.color;
-        let old_premium = old_player.premium;
-        ctx.db.player_email().identity().delete(old_id);
-        ctx.db.player().identity().delete(old_id);
-
-        // Update current player with the recovered account data (or create if not yet playing)
-        if let Some(player) = ctx.db.player().identity().find(target) {
-            // Delete the new player's orphaned planets (the fresh spawn)
-            let orphan_planets: Vec<u64> = ctx.db.planet().iter()
-                .filter(|p| p.owner_id == Some(target) && p.position_x == player.home_x && p.position_y == player.home_y)
-                .map(|p| p.planet_id)
-                .collect();
-            for pid in orphan_planets {
-                if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
-                    ctx.db.planet().planet_id().update(Planet {
-                        owner_id: None,
-                        probe_count: 0,
-                        ..planet
-                    });
-                }
-            }
-
-            ctx.db.player().identity().update(Player {
-                username: old_username.clone(),
-                username_lower: old_username.to_lowercase(),
-                home_x: old_home_x,
-                home_y: old_home_y,
-                color: old_color,
-                verified: true,
-                premium: old_premium,
-                ..player
-            });
-        } else {
-            // Target hasn't called play_as_guest yet — create the player record directly
-            ctx.db.player().insert(Player {
-                identity: target,
-                username: old_username.clone(),
-                username_lower: old_username.to_lowercase(),
-                home_x: old_home_x,
-                home_y: old_home_y,
-                color: old_color,
-                planet_count: 0,
-                weighted_planet_count: 0,
-                sun_count: 0,
-                verified: true,
-                premium: old_premium,
-                eliminated: false,
-                last_active: ctx.timestamp,
-                has_interacted: false,
-                last_seen_log_id: 0,
-                last_seen_chat_id: 0,
-                win_count: old_player.win_count,
-                email_unsubscribed: false,
-            });
-        }
-
-        ctx.db.player_email().insert(PlayerEmail {
-            identity: target,
-            email,
-            token: Some(token),
-        });
-        recount_planets(ctx, target);
+    if existing_owner.is_some() {
+        return Err("Email already linked to another account".to_string());
     } else if let Some(_existing_email) = ctx.db.player_email().identity().find(target) {
         // Email change — update the existing email record
         ctx.db.player_email().identity().update(PlayerEmail {
