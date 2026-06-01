@@ -430,6 +430,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       this.focusIdentity(myIdentity);
     },
     focusIdentity(identity: string) {
+      // Find a sun owned by this player to center on (suns are higher value)
+      for (const sun of conn.db.sun.iter()) {
+        if (sun.ownerId?.toHexString() === identity) {
+          cameraRef.current.x = sun.positionX * GRID_UNIT;
+          cameraRef.current.y = sun.positionY * GRID_UNIT;
+          cameraRef.current.zoom = 1;
+          return;
+        }
+      }
       // Find a planet owned by this player to center on
       for (const planet of conn.db.planet.iter()) {
         if (planet.ownerId?.toHexString() === identity) {
