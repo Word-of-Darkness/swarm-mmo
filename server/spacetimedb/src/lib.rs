@@ -1022,10 +1022,11 @@ fn schedule_sun_production(ctx: &ReducerContext, sun_id: u64) {
     if sun.owner_id.is_none() { return; }
 
     let cap = sun_capacity(ctx, &sun);
-    // Stop scheduling only at equilibrium. Below cap we keep ticking to grow,
-    // above cap we keep ticking to decay back down; halting on `>= cap` would
-    // leave over-cap suns stuck above capacity until another event touches them.
-    if sun.probe_count == cap { return; }
+    // Keep ticking whenever the sun has capacity, even at equilibrium
+    // (`probe_count == cap`). Each tick also grants the owner energy, so the sun
+    // must keep producing even when the drone count is full. Only a sun with no
+    // capacity (`cap == 0`) yields neither probes nor energy, so we stop there.
+    if cap == 0 { return; }
 
     let fire_at = ctx.timestamp + std::time::Duration::from_millis(SUN_PRODUCTION_INTERVAL_MS);
     ctx.db.sun_production_schedule().insert(SunProductionSchedule {
@@ -1049,7 +1050,7 @@ fn ensure_sun_production_scheduled(ctx: &ReducerContext, sun_id: u64) {
         return;
     }
     let cap = sun_capacity(ctx, &sun);
-    if sun.probe_count < cap {
+    if cap > 0 {
         schedule_sun_production(ctx, sun_id);
     }
 }

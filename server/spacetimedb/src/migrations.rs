@@ -4,7 +4,7 @@ use crate::*;
 
 #[reducer]
 pub fn migration_update(ctx: &ReducerContext) {
-
+    /*
     // ── Move the energy/upgrade system from clans to individuals ──────────────
     // Energy and tech upgrades used to be owned by clans (`Clan.energy`,
     // `ClanUpgrade`). They now belong to individual players (`Player.energy`,
@@ -19,6 +19,7 @@ pub fn migration_update(ctx: &ReducerContext) {
     //
     // Snapshot the clans first so we never mutate the `clan` table while
     // iterating it.
+    
     let clans: Vec<(u64, u64)> = ctx.db.clan().iter()
         .map(|c| (c.clan_id, c.energy))
         .collect();
@@ -105,4 +106,5 @@ pub fn migration_update(ctx: &ReducerContext) {
             });
         }
     }
+    */
 }
