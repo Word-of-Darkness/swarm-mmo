@@ -39,6 +39,9 @@ const LOG_TYPE_CLAN_JOINED: &str = "clan_joined";
 const LOG_TYPE_CLAN_KICKED: &str = "clan_kicked";
 const MAX_CLAN_NAME_LENGTH: usize = 20;
 const MAX_CLAN_MEMBERS: usize = 10;
+/// Clan member roles. The owner is identified by `Clan.leader`, not by a role.
+const CLAN_ROLE_MEMBER: u8 = 0;
+const CLAN_ROLE_LEADER: u8 = 1;
 const LOG_TYPE_SUPPORTED: &str = "supported";
 const LOG_TYPE_SUN_ATTACKED: &str = "sun_attacked";
 const LOG_TYPE_SUN_CONQUERED: &str = "sun_conquered";
@@ -348,6 +351,10 @@ pub struct ClanMember {
     #[index(btree)]
     pub player_id: Identity,
     pub timestamp: Timestamp,
+    /// Member rank within the clan: 0 = member, 1 = leader. The clan owner is
+    /// identified by `Clan.leader` and is not represented here.
+    #[default(0u8)]
+    pub role: u8,
 }
 
 #[table(accessor = clan_invite, public)]
@@ -3450,16 +3457,33 @@ pub fn create_clan(ctx: &ReducerContext, name: String) -> Result<(), String> {
         energy: 0,
     });
 
-    // Add founder as member
+    // Add founder as member (owner is tracked via Clan.leader)
     ctx.db.clan_member().insert(ClanMember {
         member_id: 0,
         clan_id: clan.clan_id,
         player_id: sender,
         timestamp: ctx.timestamp,
+        role: CLAN_ROLE_MEMBER,
     });
 
     touch_active(ctx, sender);
     Ok(())
+}
+
+/// Returns true if `sender` is the owner (`Clan.leader`) or an elected leader
+/// (member with `role == CLAN_ROLE_LEADER`) of the given clan.
+fn is_clan_manager(ctx: &ReducerContext, clan_id: u64, sender: Identity) -> bool {
+    if let Some(clan) = ctx.db.clan().clan_id().find(clan_id) {
+        if clan.leader == sender {
+            return true;
+        }
+    }
+    if let Some(member) = ctx.db.clan_member().player_id().filter(sender).next() {
+        if member.clan_id == clan_id && member.role == CLAN_ROLE_LEADER {
+            return true;
+        }
+    }
+    false
 }
 
 #[reducer]
@@ -3475,13 +3499,13 @@ pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
     let _target_player = ctx.db.player().identity().find(target)
         .ok_or("Target player not found")?;
 
-    // Sender must be in a clan and be the leader
+    // Sender must be in a clan and be the owner or a leader
     let membership = ctx.db.clan_member().player_id().filter(sender).next()
         .ok_or("You are not in a clan")?;
     let clan = ctx.db.clan().clan_id().find(membership.clan_id)
         .ok_or("Clan not found")?;
-    if clan.leader != sender {
-        return Err("Only the clan leader can invite players".to_string());
+    if !is_clan_manager(ctx, clan.clan_id, sender) {
+        return Err("Only clan leaders can invite players".to_string());
     }
 
     // Target must not already be in a clan
@@ -3552,6 +3576,7 @@ pub fn accept_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), St
         clan_id: clan.clan_id,
         player_id: sender,
         timestamp: ctx.timestamp,
+        role: CLAN_ROLE_MEMBER,
     });
 
     // Delete the invite
@@ -3600,11 +3625,11 @@ pub fn withdraw_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), 
     let invite = ctx.db.clan_invite().invite_id().find(invite_id)
         .ok_or("Clan invite not found")?;
 
-    // Must be the clan leader
+    // Must be the clan owner or a leader
     let clan = ctx.db.clan().clan_id().find(invite.clan_id)
         .ok_or("Clan not found")?;
-    if clan.leader != sender {
-        return Err("Only the clan leader can withdraw invites".to_string());
+    if !is_clan_manager(ctx, clan.clan_id, sender) {
+        return Err("Only clan leaders can withdraw invites".to_string());
     }
 
     ctx.db.clan_invite().invite_id().delete(invite_id);
@@ -3671,6 +3696,46 @@ pub fn kick_from_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
 
     // Check if kicking affects sun ownership
     check_suns_for_alliance_change(ctx, target, sender);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+/// Sets a clan member's role (promote to leader or demote to member). Owner only.
+#[reducer]
+pub fn set_clan_member_role(ctx: &ReducerContext, target_hex: String, role: u8) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if role != CLAN_ROLE_MEMBER && role != CLAN_ROLE_LEADER {
+        return Err("Invalid role".to_string());
+    }
+    let target = Identity::from_hex(&target_hex)
+        .map_err(|_| "Invalid identity hex".to_string())?;
+
+    // Sender must be in a clan and be the owner
+    let sender_membership = ctx.db.clan_member().player_id().filter(sender).next()
+        .ok_or("You are not in a clan")?;
+    let clan = ctx.db.clan().clan_id().find(sender_membership.clan_id)
+        .ok_or("Clan not found")?;
+    if clan.leader != sender {
+        return Err("Only the clan owner can change member roles".to_string());
+    }
+
+    if target == sender {
+        return Err("The owner role cannot be changed".to_string());
+    }
+
+    let target_membership = ctx.db.clan_member().player_id().filter(target)
+        .find(|m| m.clan_id == clan.clan_id)
+        .ok_or("Target is not in your clan")?;
+
+    if target_membership.role == role {
+        return Ok(());
+    }
+
+    ctx.db.clan_member().member_id().update(ClanMember {
+        role,
+        ..target_membership
+    });
+
     touch_active(ctx, sender);
     Ok(())
 }
@@ -3744,8 +3809,8 @@ pub fn upgrade_clan_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), S
     let clan = ctx.db.clan().clan_id().find(membership.clan_id)
         .ok_or("Clan not found")?;
 
-    if clan.leader != sender {
-        return Err("Only the clan leader can purchase upgrades".to_string());
+    if !is_clan_manager(ctx, clan.clan_id, sender) {
+        return Err("Only clan leaders can purchase upgrades".to_string());
     }
 
     // Find existing upgrade level

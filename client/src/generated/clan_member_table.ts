@@ -15,4 +15,5 @@ export default __t.row({
   clanId: __t.u64().name("clan_id"),
   playerId: __t.identity().name("player_id"),
   timestamp: __t.timestamp(),
+  role: __t.u8(),
 });

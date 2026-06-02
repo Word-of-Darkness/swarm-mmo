@@ -26,7 +26,10 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
     ? [...conn.db.clan.iter()].find((c) => Number(c.clanId) === Number(myMembership.clanId))
     : null;
 
-  const isLeader = myClan?.leader.toHexString() === myIdentity;
+  const isOwner = myClan?.leader.toHexString() === myIdentity;
+  const myRole = myMembership?.role ?? 0;
+  // Owners and elected leaders can invite, withdraw invites, and buy upgrades.
+  const isManager = isOwner || myRole === 1;
 
   // Pending invites for me
   const pendingInvites = [...conn.db.clan_invite.iter()].filter(
@@ -170,9 +173,11 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <div style={{ color: CYAN, fontSize: "1rem", fontWeight: 700 }}>{myClan.name}</div>
-            {isLeader && (
-              <span style={{ color: "#ffd700", fontSize: "0.7rem", fontWeight: 600 }}>LEADER</span>
-            )}
+            {isOwner ? (
+              <span style={{ color: "#ffd700", fontSize: "0.7rem", fontWeight: 600 }}>OWNER</span>
+            ) : myRole === 1 ? (
+              <span style={{ color: "#7fdfff", fontSize: "0.7rem", fontWeight: 600 }}>LEADER</span>
+            ) : null}
           </div>
 
           {/* Member list */}
@@ -187,7 +192,8 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                 const player = [...conn.db.player.iter()].find(
                   (p) => p.identity.toHexString() === m.playerId.toHexString()
                 );
-                const isMemberLeader = m.playerId.toHexString() === myClan.leader.toHexString();
+                const isMemberOwner = m.playerId.toHexString() === myClan.leader.toHexString();
+                const isMemberLeader = m.role === 1;
                 const isMe = m.playerId.toHexString() === myIdentity;
                 return (
                   <div
@@ -221,10 +227,35 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                     >
                       {player?.username || "Guest"}
                     </div>
-                    {isMemberLeader && (
-                      <span style={{ color: "#ffd700", fontSize: "0.65rem" }}>★</span>
+                    {isMemberOwner ? (
+                      <span style={{ color: "#ffd700", fontSize: "0.65rem", fontWeight: 600 }} title="Owner">OWNER</span>
+                    ) : isMemberLeader ? (
+                      <span style={{ color: "#7fdfff", fontSize: "0.65rem", fontWeight: 600 }} title="Leader">LEADER</span>
+                    ) : null}
+                    {isOwner && !isMe && !isMemberOwner && (
+                      <button
+                        onClick={() =>
+                          conn.reducers.setClanMemberRole({
+                            targetHex: m.playerId.toHexString(),
+                            role: isMemberLeader ? 0 : 1,
+                          })
+                        }
+                        title={isMemberLeader ? "Demote to member" : "Promote to leader"}
+                        style={{
+                          fontSize: "0.65rem",
+                          fontFamily: FONT_FAMILY,
+                          padding: "2px 6px",
+                          background: "transparent",
+                          color: "#7fdfff",
+                          border: "1px solid #7fdfff",
+                          borderRadius: 3,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {isMemberLeader ? "Demote" : "Promote"}
+                      </button>
                     )}
-                    {isLeader && !isMe && (
+                    {isOwner && !isMe && (
                       <button
                         onClick={() => conn.reducers.kickFromClan({ targetHex: m.playerId.toHexString() })}
                         style={{
@@ -246,8 +277,8 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
               })}
           </div>
 
-          {/* Outgoing invites + invite by username (leader only) */}
-          {isLeader && (
+          {/* Outgoing invites + invite by username (owner & leaders only) */}
+          {isManager && (
             <>
               <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600, marginTop: 4 }}>INVITE PLAYER</div>
               <div style={{ display: "flex", gap: 6 }}>
@@ -367,7 +398,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                             {!atMax && <span style={{ color: "#556" }}>{" -> "}{u.next}</span>}
                           </div>
                         </div>
-                        {isLeader && !atMax && (
+                        {isManager && !atMax && (
                           <button
                             onClick={() => conn.reducers.upgradeClanTech({ upgradeType: u.type })}
                             disabled={!canAfford}
@@ -401,7 +432,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
           })()}
 
           {/* Leave / Disband */}
-          {isLeader ? (
+          {isOwner ? (
             <button
               onClick={handleDisband}
               style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}

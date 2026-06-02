@@ -59,6 +59,7 @@ import RestartPlayerReducer from "./restart_player_reducer";
 import SendChatMessageReducer from "./send_chat_message_reducer";
 import SendClanChatMessageReducer from "./send_clan_chat_message_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
+import SetClanMemberRoleReducer from "./set_clan_member_role_reducer";
 import SetColorReducer from "./set_color_reducer";
 import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
 import SetMyEmailTokenReducer from "./set_my_email_token_reducer";
@@ -423,6 +424,7 @@ const reducersSchema = __reducers(
   __reducerSchema("send_chat_message", SendChatMessageReducer),
   __reducerSchema("send_clan_chat_message", SendClanChatMessageReducer),
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
+  __reducerSchema("set_clan_member_role", SetClanMemberRoleReducer),
   __reducerSchema("set_color", SetColorReducer),
   __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),
   __reducerSchema("set_my_email_token", SetMyEmailTokenReducer),

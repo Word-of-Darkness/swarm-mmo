@@ -77,6 +77,7 @@ export const ClanMember = __t.object("ClanMember", {
   clanId: __t.u64(),
   playerId: __t.identity(),
   timestamp: __t.timestamp(),
+  role: __t.u8(),
 });
 export type ClanMember = __Infer<typeof ClanMember>;
 

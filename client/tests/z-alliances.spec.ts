@@ -27,7 +27,7 @@ test.describe("Clan System", () => {
     // Should now see clan info with member list
     await expect(page1.getByText("TestClan")).toBeVisible({ timeout: 5000 });
     await expect(page1.getByText("MEMBERS")).toBeVisible();
-    await expect(page1.getByText("LEADER")).toBeVisible();
+    await expect(page1.getByText("OWNER").first()).toBeVisible();
 
     await ctx1.close();
   });
