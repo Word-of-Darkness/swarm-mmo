@@ -1313,6 +1313,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
         const wouldFail = !canSwarmSurvive(sourceProbes, distGU);
 
+        // Max-reach range indicator: a swarm survives while distGU < sourceProbes
+        // grid units, so the reachable radius is sourceProbes grid units.
+        if (sourceProbes > 0) {
+          const rangeRadius = sourceProbes * GRID_UNIT;
+          ctx.strokeStyle = wouldFail ? "#ff6666" : myColor;
+          ctx.lineWidth = 1;
+          ctx.globalAlpha = 0.25;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.arc(activeDrag.sourceWorldX, activeDrag.sourceWorldY!, rangeRadius, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+        }
+
         ctx.strokeStyle = wouldFail ? "#ff6666" : myColor;
         ctx.lineWidth = 1;
         ctx.globalAlpha = 0.6;
