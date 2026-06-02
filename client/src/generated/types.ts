@@ -169,6 +169,7 @@ export const Player = __t.object("Player", {
   weightedPlanetCount: __t.u32(),
   sunCount: __t.u32(),
   lastSeenClanChatId: __t.u64(),
+  energy: __t.u64(),
 });
 export type Player = __Infer<typeof Player>;
 
@@ -178,6 +179,14 @@ export const PlayerEmail = __t.object("PlayerEmail", {
   token: __t.option(__t.string()),
 });
 export type PlayerEmail = __Infer<typeof PlayerEmail>;
+
+export const PlayerUpgrade = __t.object("PlayerUpgrade", {
+  upgradeId: __t.u64(),
+  playerId: __t.identity(),
+  upgradeType: __t.u8(),
+  level: __t.u32(),
+});
+export type PlayerUpgrade = __Infer<typeof PlayerUpgrade>;
 
 export const PushSubscription = __t.object("PushSubscription", {
   subId: __t.u64(),

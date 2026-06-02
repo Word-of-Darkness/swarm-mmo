@@ -42,8 +42,8 @@ import SetUpgradeAutomationReducer from "../set_upgrade_automation_reducer";
 import SetUsernameReducer from "../set_username_reducer";
 import StorePendingCodeReducer from "../store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "../unregister_push_subscription_reducer";
-import UpgradeClanTechReducer from "../upgrade_clan_tech_reducer";
 import UpgradePlanetReducer from "../upgrade_planet_reducer";
+import UpgradePlayerTechReducer from "../upgrade_player_tech_reducer";
 import VerifyEmailReducer from "../verify_email_reducer";
 import WithdrawClanInviteReducer from "../withdraw_clan_invite_reducer";
 
@@ -83,8 +83,8 @@ export type SetUpgradeAutomationParams = __Infer<typeof SetUpgradeAutomationRedu
 export type SetUsernameParams = __Infer<typeof SetUsernameReducer>;
 export type StorePendingCodeParams = __Infer<typeof StorePendingCodeReducer>;
 export type UnregisterPushSubscriptionParams = __Infer<typeof UnregisterPushSubscriptionReducer>;
-export type UpgradeClanTechParams = __Infer<typeof UpgradeClanTechReducer>;
 export type UpgradePlanetParams = __Infer<typeof UpgradePlanetReducer>;
+export type UpgradePlayerTechParams = __Infer<typeof UpgradePlayerTechReducer>;
 export type VerifyEmailParams = __Infer<typeof VerifyEmailReducer>;
 export type WithdrawClanInviteParams = __Infer<typeof WithdrawClanInviteReducer>;
 

@@ -44,10 +44,12 @@ const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 interface DerivedData {
   /** player identity hex -> clan id */
   playerClanMap: Map<string, number>;
-  /** clan id -> { construction, capacity } upgrade levels */
-  clanUpgrades: Map<number, { construction: number; capacity: number }>;
+  /** player identity hex -> { velocity, construction, capacity } upgrade levels */
+  playerUpgrades: Map<string, { velocity: number; construction: number; capacity: number }>;
   /** clan id -> positions of suns owned by that clan */
   clanSuns: Map<number, Array<{ x: number; y: number }>>;
+  /** owner hex -> positions of suns owned by clan-less ("solo") players */
+  soloSuns: Map<string, Array<{ x: number; y: number }>>;
   /** clan id -> set of member identity hexes */
   clanMemberSets: Map<number, Set<string>>;
   /** my identity + clanmates (for sun control indicator) */
@@ -57,14 +59,15 @@ interface DerivedData {
 }
 
 function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
-  // Clan upgrade multipliers: clan id -> { construction, capacity }
-  const clanUpgrades = new Map<number, { construction: number; capacity: number }>();
-  for (const u of conn.db.clan_upgrade.iter()) {
-    const cid = Number(u.clanId);
-    const entry = clanUpgrades.get(cid) || { construction: 0, capacity: 0 };
-    if (u.upgradeType === 1) entry.construction = u.level;
+  // Per-player upgrade levels: owner hex -> { velocity, construction, capacity }
+  const playerUpgrades = new Map<string, { velocity: number; construction: number; capacity: number }>();
+  for (const u of conn.db.player_upgrade.iter()) {
+    const hex = u.playerId.toHexString();
+    const entry = playerUpgrades.get(hex) || { velocity: 0, construction: 0, capacity: 0 };
+    if (u.upgradeType === 0) entry.velocity = u.level;
+    else if (u.upgradeType === 1) entry.construction = u.level;
     else if (u.upgradeType === 2) entry.capacity = u.level;
-    clanUpgrades.set(cid, entry);
+    playerUpgrades.set(hex, entry);
   }
 
   // Player -> clan id, and clan id -> member set
@@ -79,15 +82,22 @@ function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
     s.add(hex);
   }
 
-  // Friendly suns per clan
+  // Friendly suns: grouped per clan for clan members, and per owner for
+  // clan-less players (so soloists still benefit from their own suns).
   const clanSuns = new Map<number, Array<{ x: number; y: number }>>();
+  const soloSuns = new Map<string, Array<{ x: number; y: number }>>();
   for (const sun of conn.db.sun.iter()) {
     if (!sun.ownerId) continue;
-    const sunOwnerClan = playerClanMap.get(sun.ownerId.toHexString());
+    const ownerHex = sun.ownerId.toHexString();
+    const sunOwnerClan = playerClanMap.get(ownerHex);
     if (sunOwnerClan !== undefined) {
       const arr = clanSuns.get(sunOwnerClan) || [];
       arr.push({ x: sun.positionX, y: sun.positionY });
       clanSuns.set(sunOwnerClan, arr);
+    } else {
+      const arr = soloSuns.get(ownerHex) || [];
+      arr.push({ x: sun.positionX, y: sun.positionY });
+      soloSuns.set(ownerHex, arr);
     }
   }
 
@@ -125,13 +135,26 @@ function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
     sunStats.set(sun.sunId, { total, controlled, ownerGroup });
   }
 
-  return { playerClanMap, clanUpgrades, clanSuns, clanMemberSets, myGroup, sunStats };
+  return { playerClanMap, playerUpgrades, clanSuns, soloSuns, clanMemberSets, myGroup, sunStats };
+}
+
+/**
+ * Friendly suns whose radius confers a tech bonus to a planet owned by `ownerHex`.
+ * Clan members share their clan's suns; clan-less players use their own suns.
+ */
+function friendlySunsForOwner(
+  derived: DerivedData,
+  ownerHex: string,
+): Array<{ x: number; y: number }> | undefined {
+  const clanId = derived.playerClanMap.get(ownerHex);
+  if (clanId !== undefined) return derived.clanSuns.get(clanId);
+  return derived.soloSuns.get(ownerHex);
 }
 
 /**
  * Effective production interval and capacity for a planet, derived from cached
- * clan/sun aggregates. Returns [interval, cap]; base values for unowned planets
- * or owners not near a friendly sun.
+ * upgrade/sun aggregates. Returns [interval, cap]; base values for unowned
+ * planets or owners not near a friendly sun.
  */
 function effectiveStats(
   derived: DerivedData,
@@ -139,9 +162,8 @@ function effectiveStats(
 ): [number, number] {
   const base = capacityForLevel(planet.level);
   if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, base];
-  const clanId = derived.playerClanMap.get(planet.ownerId.toHexString());
-  if (clanId === undefined) return [PRODUCTION_INTERVAL_MS, base];
-  const suns = derived.clanSuns.get(clanId);
+  const ownerHex = planet.ownerId.toHexString();
+  const suns = friendlySunsForOwner(derived, ownerHex);
   if (!suns) return [PRODUCTION_INTERVAL_MS, base];
   let nearSun = false;
   for (const s of suns) {
@@ -150,7 +172,7 @@ function effectiveStats(
     if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) { nearSun = true; break; }
   }
   if (!nearSun) return [PRODUCTION_INTERVAL_MS, base];
-  const up = derived.clanUpgrades.get(clanId);
+  const up = derived.playerUpgrades.get(ownerHex);
   const interval = up && up.construction > 0
     ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * up.construction))
     : PRODUCTION_INTERVAL_MS;
@@ -504,9 +526,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     conn.db.clan_member.onInsert(markDirty);
     conn.db.clan_member.onUpdate(markDirty);
     conn.db.clan_member.onDelete(markDirty);
-    conn.db.clan_upgrade.onInsert(markDirty);
-    conn.db.clan_upgrade.onUpdate(markDirty);
-    conn.db.clan_upgrade.onDelete(markDirty);
+    conn.db.player_upgrade.onInsert(markDirty);
+    conn.db.player_upgrade.onUpdate(markDirty);
+    conn.db.player_upgrade.onDelete(markDirty);
     return () => {
       conn.db.planet.removeOnInsert(markDirty);
       conn.db.planet.removeOnUpdate(markDirty);
@@ -517,9 +539,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.clan_member.removeOnInsert(markDirty);
       conn.db.clan_member.removeOnUpdate(markDirty);
       conn.db.clan_member.removeOnDelete(markDirty);
-      conn.db.clan_upgrade.removeOnInsert(markDirty);
-      conn.db.clan_upgrade.removeOnUpdate(markDirty);
-      conn.db.clan_upgrade.removeOnDelete(markDirty);
+      conn.db.player_upgrade.removeOnInsert(markDirty);
+      conn.db.player_upgrade.removeOnUpdate(markDirty);
+      conn.db.player_upgrade.removeOnDelete(markDirty);
     };
   }, [conn]);
 
@@ -713,7 +735,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         derivedDirtyRef.current = false;
       }
       const derived = derivedRef.current;
-      const { playerClanMap, clanUpgrades, clanSuns, sunStats } = derived;
+      const { sunStats } = derived;
 
       // Draw sun background layer: single semi-transparent filled circle showing influence radius.
       if (!isZoomedOut) {
@@ -740,21 +762,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
 
       if (!isZoomedOut) {
-      // clanUpgrades, playerClanMap and clanSuns come from the cached `derived`
+      // playerUpgrades and friendly suns come from the cached `derived`
       // aggregates built once per change above (not rebuilt every frame).
 
       // Helper: get effective production interval for a planet
       const getEffectiveInterval = (ownerId: string, planetX: number, planetY: number): number => {
-        const clanId = playerClanMap.get(ownerId);
-        if (clanId === undefined) return PRODUCTION_INTERVAL_MS;
-        const suns = clanSuns.get(clanId);
+        const suns = friendlySunsForOwner(derived, ownerId);
         if (!suns) return PRODUCTION_INTERVAL_MS;
         for (const s of suns) {
           const dx = planetX - s.x;
           const dy = planetY - s.y;
           if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) {
-            const upgrades = clanUpgrades.get(clanId);
-            const level = upgrades?.construction ?? 0;
+            const level = derived.playerUpgrades.get(ownerId)?.construction ?? 0;
             if (level === 0) return PRODUCTION_INTERVAL_MS;
             return Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * level));
           }
@@ -762,19 +781,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return PRODUCTION_INTERVAL_MS;
       };
 
-      // Helper: get effective capacity for a planet (base capacity * clan capacity upgrade if near friendly sun)
+      // Helper: get effective capacity for a planet (base capacity * capacity upgrade if near friendly sun)
       const getEffectiveCapacity = (ownerId: string, planetX: number, planetY: number, level: number): number => {
         const base = capacityForLevel(level);
-        const clanId = playerClanMap.get(ownerId);
-        if (clanId === undefined) return base;
-        const suns = clanSuns.get(clanId);
+        const suns = friendlySunsForOwner(derived, ownerId);
         if (!suns) return base;
         for (const s of suns) {
           const dx = planetX - s.x;
           const dy = planetY - s.y;
           if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) {
-            const upgrades = clanUpgrades.get(clanId);
-            const capLevel = upgrades?.capacity ?? 0;
+            const capLevel = derived.playerUpgrades.get(ownerId)?.capacity ?? 0;
             if (capLevel === 0) return base;
             return Math.floor(base * (1 + 0.01 * capLevel));
           }

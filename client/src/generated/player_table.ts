@@ -30,4 +30,5 @@ export default __t.row({
   weightedPlanetCount: __t.u32().name("weighted_planet_count"),
   sunCount: __t.u32().name("sun_count"),
   lastSeenClanChatId: __t.u64().name("last_seen_clan_chat_id"),
+  energy: __t.u64(),
 });

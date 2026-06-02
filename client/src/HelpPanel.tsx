@@ -82,11 +82,11 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <b>Claiming:</b> A neutral sun is claimed when you (or your clan) own more than 50% of planets inside its radius. Once a sun is owned, only combat can change who owns it.<br />
         <b>Super-probes:</b> Each owned sun produces <b>1 super-probe per minute</b> up to a capacity. Capacity equals the sum of planet levels your clan has inside the sun's radius.<br />
         <b>Sun swarms:</b> You can send super-probes from one sun to another. They work like normal swarms (lose probes over distance, fight on arrival). Drag from a sun you own to another sun to launch.<br />
-        <b>Energy:</b> Each owned sun also gives your clan <b>1 energy per minute</b>. Energy is spent on tech upgrades in the clan panel.
+        <b>Energy:</b> Each owned sun also gives you <b>1 energy per minute</b>. Energy is spent on your personal tech upgrades in the player panel.
       </Section>
 
       <Section title="Tech Upgrades">
-        Your clan can spend energy on three upgrades (up to level 100 each). Each level gives +1% bonus. Upgrades only apply to planets near a friendly sun.<br />
+        You can spend your energy on three upgrades (up to level 100 each). Each level gives +1% bonus. Upgrades only apply to your planets near a friendly sun.<br />
         <b>Velocity:</b> Swarms from boosted planets travel faster.<br />
         <b>Construction:</b> Boosted planets produce probes faster.<br />
         <b>Capacity:</b> Boosted planets hold more probes.<br />

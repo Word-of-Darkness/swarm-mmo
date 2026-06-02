@@ -86,6 +86,11 @@ pub struct Player {
 
     #[default(0u64)]
     pub last_seen_clan_chat_id: u64,
+
+    /// Energy earned from owned suns (1 per sun per production tick). Spent on
+    /// individual tech upgrades (see `PlayerUpgrade` / `upgrade_player_tech`).
+    #[default(0u64)]
+    pub energy: u64,
 }
 
 #[table(accessor = player_email, private)]
@@ -338,6 +343,20 @@ pub struct ClanUpgrade {
     pub upgrade_id: u64,
     #[index(btree)]
     pub clan_id: u64,
+    pub upgrade_type: u8,
+    pub level: u32,
+}
+
+/// Per-player tech upgrades (0=Velocity, 1=Construction, 2=Capacity).
+/// Replaces the old clan-wide `ClanUpgrade` system; upgrades are now bought and
+/// owned by individual players using their own `Player.energy`.
+#[table(accessor = player_upgrade, public)]
+pub struct PlayerUpgrade {
+    #[primary_key]
+    #[auto_inc]
+    pub upgrade_id: u64,
+    #[index(btree)]
+    pub player_id: Identity,
     pub upgrade_type: u8,
     pub level: u32,
 }
@@ -759,17 +778,12 @@ fn get_alliance_group(ctx: &ReducerContext, player_id: Identity) -> Vec<Identity
         .collect()
 }
 
-/// Get a clan's upgrade level for a given type (0=Velocity, 1=Construction, 2=Capacity).
-fn get_clan_upgrade_level(ctx: &ReducerContext, clan_id: u64, upgrade_type: u8) -> u32 {
-    ctx.db.clan_upgrade().clan_id().filter(clan_id)
+/// Get a player's upgrade level for a given type (0=Velocity, 1=Construction, 2=Capacity).
+fn get_player_upgrade_level(ctx: &ReducerContext, player_id: Identity, upgrade_type: u8) -> u32 {
+    ctx.db.player_upgrade().player_id().filter(player_id)
         .find(|u| u.upgrade_type == upgrade_type)
         .map(|u| u.level)
         .unwrap_or(0)
-}
-
-/// Get the clan_id for a player (if they are in a clan).
-fn get_player_clan_id(ctx: &ReducerContext, player_id: Identity) -> Option<u64> {
-    ctx.db.clan_member().player_id().filter(player_id).next().map(|m| m.clan_id)
 }
 
 /// Collect all suns whose center lies within SUN_RADIUS grid units of (cx, cy).
@@ -794,25 +808,26 @@ fn planets_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Planet> {
         .collect()
 }
 
-/// Check if a planet is near a friendly/allied sun and return the clan_id if so.
-fn planet_near_friendly_sun(ctx: &ReducerContext, planet: &Planet) -> Option<u64> {
+/// Check if a planet is near a friendly/allied sun and return the planet owner's
+/// identity if so. Tech-upgrade bonuses now belong to the individual planet
+/// owner (not their clan), so the owner is returned for an upgrade-level lookup.
+fn planet_near_friendly_sun(ctx: &ReducerContext, planet: &Planet) -> Option<Identity> {
     let owner_id = planet.owner_id?;
-    let clan_id = get_player_clan_id(ctx, owner_id)?;
     for s in suns_in_radius(ctx, planet.position_x, planet.position_y) {
         if s.owner_id.is_none() { continue; }
         let sun_owner = s.owner_id.unwrap();
         if sun_owner == owner_id || are_allied(ctx, sun_owner, owner_id) {
-            return Some(clan_id);
+            return Some(owner_id);
         }
     }
     None
 }
 
 /// Returns the effective production interval for a planet.
-/// If near a friendly sun, applies clan construction upgrade bonus.
+/// If near a friendly sun, applies the owner's construction upgrade bonus.
 fn effective_production_interval(ctx: &ReducerContext, planet: &Planet) -> u64 {
-    if let Some(clan_id) = planet_near_friendly_sun(ctx, planet) {
-        let level = get_clan_upgrade_level(ctx, clan_id, 1); // 1 = Construction
+    if let Some(owner_id) = planet_near_friendly_sun(ctx, planet) {
+        let level = get_player_upgrade_level(ctx, owner_id, 1); // 1 = Construction
         let multiplier = 1.0 + 0.01 * level as f64;
         return (PROBE_PRODUCTION_INTERVAL_MS as f64 / multiplier) as u64;
     }
@@ -820,11 +835,11 @@ fn effective_production_interval(ctx: &ReducerContext, planet: &Planet) -> u64 {
 }
 
 /// Returns the effective capacity for a planet.
-/// If near a friendly sun, applies clan capacity upgrade bonus.
+/// If near a friendly sun, applies the owner's capacity upgrade bonus.
 fn effective_capacity(ctx: &ReducerContext, planet: &Planet) -> u32 {
     let base = capacity_for_level(planet.level);
-    if let Some(clan_id) = planet_near_friendly_sun(ctx, planet) {
-        let level = get_clan_upgrade_level(ctx, clan_id, 2); // 2 = Capacity
+    if let Some(owner_id) = planet_near_friendly_sun(ctx, planet) {
+        let level = get_player_upgrade_level(ctx, owner_id, 2); // 2 = Capacity
         let multiplier = 1.0 + 0.01 * level as f64;
         return (base as f64 * multiplier) as u32;
     }
@@ -1563,6 +1578,14 @@ fn purge_standalone_account(ctx: &ReducerContext, identity: Identity) {
     ctx.db.player_email().identity().delete(identity);
     ctx.db.pending_verification().identity().delete(identity);
 
+    // Remove this player's individual tech upgrades.
+    let player_upgrades: Vec<u64> = ctx.db.player_upgrade().player_id().filter(identity)
+        .map(|u| u.upgrade_id)
+        .collect();
+    for id in player_upgrades {
+        ctx.db.player_upgrade().upgrade_id().delete(id);
+    }
+
     // Finally remove the player row.
     ctx.db.player().identity().delete(identity);
 }
@@ -1688,6 +1711,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         last_seen_clan_chat_id: 0,
         win_count: 0,
         email_unsubscribed: false,
+        energy: 0,
     });
     spawn_region(ctx, &home_pos, Some(sender));
     spawn_suns_in_region(ctx, &home_pos);
@@ -1823,8 +1847,8 @@ fn do_launch_swarm(
 
     // Apply velocity upgrade if source planet is near a friendly sun
     let base_travel_ms = compute_travel_time_ms(dist_gu);
-    let travel_ms = if let Some(clan_id) = planet_near_friendly_sun(ctx, &source) {
-        let vel_level = get_clan_upgrade_level(ctx, clan_id, 0); // 0 = Velocity
+    let travel_ms = if let Some(owner) = planet_near_friendly_sun(ctx, &source) {
+        let vel_level = get_player_upgrade_level(ctx, owner, 0); // 0 = Velocity
         let multiplier = 1.0 + 0.01 * vel_level as f64;
         (base_travel_ms as f64 / multiplier) as u64
     } else {
@@ -2250,15 +2274,13 @@ pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) 
         ..sun
     });
 
-    // Add 1 energy to the owning clan
+    // Add 1 energy to the owning player
     let owner_id = sun.owner_id.unwrap();
-    if let Some(membership) = ctx.db.clan_member().player_id().filter(owner_id).next() {
-        if let Some(clan) = ctx.db.clan().clan_id().find(membership.clan_id) {
-            ctx.db.clan().clan_id().update(Clan {
-                energy: clan.energy + 1,
-                ..clan
-            });
-        }
+    if let Some(player) = ctx.db.player().identity().find(owner_id) {
+        ctx.db.player().identity().update(Player {
+            energy: player.energy + 1,
+            ..player
+        });
     }
 
     // Schedule next production tick
@@ -3849,74 +3871,60 @@ pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
 }
 
 #[reducer]
-pub fn upgrade_clan_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), String> {
+pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), String> {
     let sender = acting_identity(ctx);
     if upgrade_type > 2 {
         return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Capacity)".to_string());
     }
 
-    let membership = ctx.db.clan_member().player_id().filter(sender).next()
-        .ok_or("You are not in a clan")?;
-    let clan = ctx.db.clan().clan_id().find(membership.clan_id)
-        .ok_or("Clan not found")?;
-
-    if !is_clan_manager(ctx, clan.clan_id, sender) {
-        return Err("Only clan leaders can purchase upgrades".to_string());
-    }
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
 
     // Find existing upgrade level
-    let current_level = ctx.db.clan_upgrade().clan_id().filter(clan.clan_id)
-        .find(|u| u.upgrade_type == upgrade_type)
-        .map(|u| u.level)
-        .unwrap_or(0);
+    let current_level = get_player_upgrade_level(ctx, sender, upgrade_type);
 
     if current_level >= MAX_UPGRADE_LEVEL {
         return Err("Upgrade already at max level".to_string());
     }
 
     let cost = UPGRADE_COST_PER_LEVEL * (current_level as u64 + 1);
-    if clan.energy < cost {
-        return Err(format!("Not enough energy (need {}, have {})", cost, clan.energy));
+    if player.energy < cost {
+        return Err(format!("Not enough energy (need {}, have {})", cost, player.energy));
     }
 
     // Deduct energy
-    ctx.db.clan().clan_id().update(Clan {
-        energy: clan.energy - cost,
-        ..clan
+    ctx.db.player().identity().update(Player {
+        energy: player.energy - cost,
+        ..player
     });
 
     // Update or insert upgrade
-    if let Some(existing) = ctx.db.clan_upgrade().clan_id().filter(clan.clan_id)
+    if let Some(existing) = ctx.db.player_upgrade().player_id().filter(sender)
         .find(|u| u.upgrade_type == upgrade_type)
     {
-        ctx.db.clan_upgrade().upgrade_id().update(ClanUpgrade {
+        ctx.db.player_upgrade().upgrade_id().update(PlayerUpgrade {
             level: existing.level + 1,
             ..existing
         });
     } else {
-        ctx.db.clan_upgrade().insert(ClanUpgrade {
+        ctx.db.player_upgrade().insert(PlayerUpgrade {
             upgrade_id: 0,
-            clan_id: clan.clan_id,
+            player_id: sender,
             upgrade_type,
             level: 1,
         });
     }
 
-    // If construction or capacity upgrade, reschedule planets near allied suns
+    // If construction or capacity upgrade, reschedule this player's planets that
+    // sit near a friendly sun so their production/capacity reflects the new level.
     if upgrade_type == 1 || upgrade_type == 2 {
-        let group = get_alliance_group(ctx, sender);
-        // Find suns near group members' planets using spatial index
-        let mut rescheduled_suns: HashSet<u64> = HashSet::new();
-        for &member in &group {
-            for planet in ctx.db.planet().iter().filter(|p| p.owner_id == Some(member)) {
-                for sun in suns_in_radius(ctx, planet.position_x, planet.position_y) {
-                    if sun.owner_id.is_some() && group.contains(&sun.owner_id.unwrap())
-                        && rescheduled_suns.insert(sun.sun_id)
-                    {
-                        reschedule_planets_near_sun(ctx, &sun);
-                    }
-                }
-            }
+        let planet_ids: Vec<u64> = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(sender))
+            .filter(|p| planet_near_friendly_sun(ctx, p).is_some())
+            .map(|p| p.planet_id)
+            .collect();
+        for pid in planet_ids {
+            reschedule_planet_automation(ctx, pid);
         }
     }
 
