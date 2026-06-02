@@ -861,6 +861,37 @@ fn sun_capacity(ctx: &ReducerContext, sun: &Sun) -> u32 {
     count
 }
 
+/// Lazily materialize a sun's probe count up to `now`, mirroring the scheduled
+/// `process_sun_production` logic. Returns `(current_probe_count, advanced_tick)`.
+///
+/// The production schedule may legitimately stop (at equilibrium, or when the
+/// sun temporarily has zero capacity), which leaves `probe_count` /
+/// `last_update_tick` stale on the DB row while the client keeps extrapolating
+/// the displayed count from `last_update_tick`. Recomputing here keeps the
+/// authoritative value in agreement with what the player sees, so actions like
+/// launching a swarm validate against the real current count.
+fn apply_sun_production(sun: &Sun, now: Timestamp, cap: u32) -> (u32, Timestamp) {
+    let now_ms = now
+        .to_duration_since_unix_epoch()
+        .unwrap_or_default()
+        .as_millis();
+    let tick_ms = sun.last_update_tick
+        .to_duration_since_unix_epoch()
+        .unwrap_or_default()
+        .as_millis();
+    let (count, consumed_ms) = compute_production_with_interval(
+        sun.probe_count,
+        cap,
+        sun.owner_id.is_some(),
+        now_ms.saturating_sub(tick_ms) as u64,
+        SUN_PRODUCTION_INTERVAL_MS,
+    );
+    if consumed_ms == 0 {
+        return (count, sun.last_update_tick);
+    }
+    (count, sun.last_update_tick + std::time::Duration::from_millis(consumed_ms))
+}
+
 /// Check and update sun ownership based on planet majority in its radius.
 /// Only claims unowned suns — once owned, only combat can change ownership.
 /// Returns true if ownership changed.
@@ -2312,6 +2343,18 @@ pub fn launch_sun_swarm(
         return Err("You don't own the source sun".to_string());
     }
 
+    // Bring the source sun's probe count up to date before validating. The
+    // production schedule can stall (equilibrium, or zero capacity), which
+    // leaves the stored count behind what the client extrapolates and displays.
+    // Materializing here keeps validation in sync with what the player sees.
+    let source_cap = sun_capacity(ctx, &source);
+    let (current_probes, materialized_tick) = apply_sun_production(&source, ctx.timestamp, source_cap);
+    let source = Sun {
+        probe_count: current_probes,
+        last_update_tick: materialized_tick,
+        ..source
+    };
+
     if probe_count == 0 || probe_count > source.probe_count {
         return Err("Not enough super-probes".to_string());
     }
@@ -2332,6 +2375,10 @@ pub fn launch_sun_swarm(
         last_update_tick: ctx.timestamp,
         ..source
     });
+
+    // Restart production so the source sun regrows toward capacity even if its
+    // schedule had previously stalled.
+    schedule_sun_production(ctx, source_sun_id);
 
     let swarm = ctx.db.sun_swarm().insert(SunSwarm {
         swarm_id: 0,
