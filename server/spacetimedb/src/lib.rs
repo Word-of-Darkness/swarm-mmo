@@ -1147,20 +1147,47 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
         .map(|p| (p.position_x, p.position_y))
         .collect();
 
-    // Always place the home/center planet
-    if !occupied.contains(&(center.x, center.y)) {
-        let (probe_count, level, planet_owner) = if owner.is_some() {
-            (10u32, 1u32, owner) // start at capacity for level 1
+    // Always ensure the home/center planet exists. When spawning for an owner,
+    // the player must end up owning their home planet — even if a (neutral)
+    // planet already happens to occupy the chosen home tile. Otherwise the
+    // player would spawn looking at a gray, unowned planet and be unable to act.
+    if let Some(planet_owner) = owner {
+        if let Some(existing) = ctx.db.planet().position_x().filter(center.x..=center.x)
+            .find(|p| p.position_y == center.y)
+        {
+            // A planet already occupies the home tile. Take it over as the
+            // player's home only if it is currently neutral (unowned) — never
+            // steal another player's planet.
+            if existing.owner_id.is_none() {
+                ctx.db.planet().planet_id().update(Planet {
+                    owner_id: Some(planet_owner),
+                    probe_count: 10, // start at capacity for level 1
+                    level: 1,
+                    last_update_tick: ctx.timestamp,
+                    ..existing
+                });
+                occupied.insert((center.x, center.y));
+            }
         } else {
-            (random_u32(ctx, 1, 5), 1u32, None)
-        };
+            ctx.db.planet().insert(Planet {
+                planet_id: 0,
+                owner_id: Some(planet_owner),
+                position_x: center.x,
+                position_y: center.y,
+                probe_count: 10, // start at capacity for level 1
+                level: 1,
+                last_update_tick: ctx.timestamp,
+            });
+            occupied.insert((center.x, center.y));
+        }
+    } else if !occupied.contains(&(center.x, center.y)) {
         ctx.db.planet().insert(Planet {
             planet_id: 0,
-            owner_id: planet_owner,
+            owner_id: None,
             position_x: center.x,
             position_y: center.y,
-            probe_count,
-            level,
+            probe_count: random_u32(ctx, 1, 5),
+            level: 1,
             last_update_tick: ctx.timestamp,
         });
         occupied.insert((center.x, center.y));
