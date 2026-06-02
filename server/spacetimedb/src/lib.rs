@@ -772,21 +772,37 @@ fn get_player_clan_id(ctx: &ReducerContext, player_id: Identity) -> Option<u64> 
     ctx.db.clan_member().player_id().filter(player_id).next().map(|m| m.clan_id)
 }
 
+/// Collect all suns whose center lies within SUN_RADIUS grid units of (cx, cy).
+/// Uses the position_x index to bound the scan to a small box, then filters by
+/// the exact circular distance. Centralizes the spatial-query idiom that was
+/// previously copy-pasted across the module.
+fn suns_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Sun> {
+    ctx.db.sun().position_x()
+        .filter((cx - SUN_RADIUS)..=(cx + SUN_RADIUS))
+        .filter(|s| s.position_y >= cy - SUN_RADIUS && s.position_y <= cy + SUN_RADIUS)
+        .filter(|s| distance_grid_units(s.position_x, s.position_y, cx, cy) <= SUN_RADIUS as f64)
+        .collect()
+}
+
+/// Collect all planets whose center lies within SUN_RADIUS grid units of (cx, cy).
+/// See `suns_in_radius` for the indexing strategy.
+fn planets_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Planet> {
+    ctx.db.planet().position_x()
+        .filter((cx - SUN_RADIUS)..=(cx + SUN_RADIUS))
+        .filter(|p| p.position_y >= cy - SUN_RADIUS && p.position_y <= cy + SUN_RADIUS)
+        .filter(|p| distance_grid_units(p.position_x, p.position_y, cx, cy) <= SUN_RADIUS as f64)
+        .collect()
+}
+
 /// Check if a planet is near a friendly/allied sun and return the clan_id if so.
 fn planet_near_friendly_sun(ctx: &ReducerContext, planet: &Planet) -> Option<u64> {
     let owner_id = planet.owner_id?;
     let clan_id = get_player_clan_id(ctx, owner_id)?;
-    for s in ctx.db.sun().position_x()
-        .filter((planet.position_x - SUN_RADIUS)..=(planet.position_x + SUN_RADIUS))
-        .filter(|s| s.position_y >= planet.position_y - SUN_RADIUS && s.position_y <= planet.position_y + SUN_RADIUS)
-    {
+    for s in suns_in_radius(ctx, planet.position_x, planet.position_y) {
         if s.owner_id.is_none() { continue; }
         let sun_owner = s.owner_id.unwrap();
-        let dist = distance_grid_units(planet.position_x, planet.position_y, s.position_x, s.position_y);
-        if dist <= SUN_RADIUS as f64 {
-            if sun_owner == owner_id || are_allied(ctx, sun_owner, owner_id) {
-                return Some(clan_id);
-            }
+        if sun_owner == owner_id || are_allied(ctx, sun_owner, owner_id) {
+            return Some(clan_id);
         }
     }
     None
@@ -820,16 +836,10 @@ fn sun_capacity(ctx: &ReducerContext, sun: &Sun) -> u32 {
     let Some(owner_id) = sun.owner_id else { return 0; };
     let group = get_alliance_group(ctx, owner_id);
     let mut count = 0u32;
-    for planet in ctx.db.planet().position_x()
-        .filter((sun.position_x - SUN_RADIUS)..=(sun.position_x + SUN_RADIUS))
-        .filter(|p| p.position_y >= sun.position_y - SUN_RADIUS && p.position_y <= sun.position_y + SUN_RADIUS)
-    {
+    for planet in planets_in_radius(ctx, sun.position_x, sun.position_y) {
         if let Some(pid) = planet.owner_id {
             if group.contains(&pid) {
-                let dist = distance_grid_units(planet.position_x, planet.position_y, sun.position_x, sun.position_y);
-                if dist <= SUN_RADIUS as f64 {
-                    count += planet.level;
-                }
+                count += planet.level;
             }
         }
     }
@@ -849,12 +859,7 @@ fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
     let mut total_planets = 0u32;
     let mut player_counts: HashMap<Identity, u32> = HashMap::new();
 
-    for planet in ctx.db.planet().position_x()
-        .filter((sun.position_x - SUN_RADIUS)..=(sun.position_x + SUN_RADIUS))
-        .filter(|p| p.position_y >= sun.position_y - SUN_RADIUS && p.position_y <= sun.position_y + SUN_RADIUS)
-    {
-        let dist = distance_grid_units(planet.position_x, planet.position_y, sun.position_x, sun.position_y);
-        if dist > SUN_RADIUS as f64 { continue; }
+    for planet in planets_in_radius(ctx, sun.position_x, sun.position_y) {
         total_planets += planet.level;
         if let Some(owner) = planet.owner_id {
             *player_counts.entry(owner).or_insert(0) += planet.level;
@@ -971,7 +976,10 @@ fn schedule_sun_production(ctx: &ReducerContext, sun_id: u64) {
     if sun.owner_id.is_none() { return; }
 
     let cap = sun_capacity(ctx, &sun);
-    if sun.probe_count >= cap { return; }
+    // Stop scheduling only at equilibrium. Below cap we keep ticking to grow,
+    // above cap we keep ticking to decay back down; halting on `>= cap` would
+    // leave over-cap suns stuck above capacity until another event touches them.
+    if sun.probe_count == cap { return; }
 
     let fire_at = ctx.timestamp + std::time::Duration::from_millis(SUN_PRODUCTION_INTERVAL_MS);
     ctx.db.sun_production_schedule().insert(SunProductionSchedule {
@@ -1012,10 +1020,8 @@ fn cancel_sun_production_schedule(ctx: &ReducerContext, sun_id: u64) {
 
 /// Check all suns that might be affected by a planet ownership change at (px, py).
 fn check_suns_near_planet(ctx: &ReducerContext, px: i32, py: i32) {
-    let sun_ids: Vec<u64> = ctx.db.sun().position_x()
-        .filter((px - SUN_RADIUS)..=(px + SUN_RADIUS))
-        .filter(|s| s.position_y >= py - SUN_RADIUS && s.position_y <= py + SUN_RADIUS)
-        .filter(|s| distance_grid_units(s.position_x, s.position_y, px, py) <= SUN_RADIUS as f64)
+    let sun_ids: Vec<u64> = suns_in_radius(ctx, px, py)
+        .into_iter()
         .map(|s| s.sun_id)
         .collect();
 
@@ -1039,13 +1045,9 @@ fn check_suns_near_planet(ctx: &ReducerContext, px: i32, py: i32) {
 /// Reschedule automation for all owned planets within a sun's radius
 /// (their production interval may have changed due to boost).
 fn reschedule_planets_near_sun(ctx: &ReducerContext, sun: &Sun) {
-    let planet_ids: Vec<u64> = ctx.db.planet().position_x()
-        .filter((sun.position_x - SUN_RADIUS)..=(sun.position_x + SUN_RADIUS))
-        .filter(|p| p.position_y >= sun.position_y - SUN_RADIUS && p.position_y <= sun.position_y + SUN_RADIUS)
-        .filter(|p| {
-            p.owner_id.is_some() &&
-            distance_grid_units(p.position_x, p.position_y, sun.position_x, sun.position_y) <= SUN_RADIUS as f64
-        })
+    let planet_ids: Vec<u64> = planets_in_radius(ctx, sun.position_x, sun.position_y)
+        .into_iter()
+        .filter(|p| p.owner_id.is_some())
         .map(|p| p.planet_id)
         .collect();
 
@@ -1065,10 +1067,8 @@ fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, play
         affected_planets.push((p.position_x, p.position_y));
     }
     for &(px, py) in &affected_planets {
-        let nearby_suns: Vec<u64> = ctx.db.sun().position_x()
-            .filter((px - SUN_RADIUS)..=(px + SUN_RADIUS))
-            .filter(|s| s.position_y >= py - SUN_RADIUS && s.position_y <= py + SUN_RADIUS)
-            .filter(|s| distance_grid_units(s.position_x, s.position_y, px, py) <= SUN_RADIUS as f64)
+        let nearby_suns: Vec<u64> = suns_in_radius(ctx, px, py)
+            .into_iter()
             .map(|s| s.sun_id)
             .collect();
         for sun_id in nearby_suns {
@@ -1095,11 +1095,7 @@ fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, play
 
     let mut rescheduled_suns: HashSet<u64> = HashSet::new();
     for &(px, py) in &affected_planets {
-        for sun in ctx.db.sun().position_x()
-            .filter((px - SUN_RADIUS)..=(px + SUN_RADIUS))
-            .filter(|s| s.position_y >= py - SUN_RADIUS && s.position_y <= py + SUN_RADIUS)
-            .filter(|s| distance_grid_units(s.position_x, s.position_y, px, py) <= SUN_RADIUS as f64)
-        {
+        for sun in suns_in_radius(ctx, px, py) {
             if sun.owner_id.is_none() { continue; }
             let sun_owner = sun.owner_id.unwrap();
             if all_members.contains(&sun_owner) && rescheduled_suns.insert(sun.sun_id) {
@@ -2025,11 +2021,13 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
     let Some(membership) = ctx.db.clan_member().player_id().filter(player_id).next() else { return; };
     let clan_id = membership.clan_id;
 
-    // Aggregate clan stats
+    // Aggregate clan stats. Only count verified, non-eliminated players so the
+    // numerator uses the same population as `total_owned_suns` below (guests /
+    // unverified members are excluded from both sides of the dominance ratio).
     let mut clan_suns: u32 = 0;
     for member in ctx.db.clan_member().clan_id().filter(clan_id) {
         if let Some(p) = ctx.db.player().identity().find(member.player_id) {
-            if !p.eliminated {
+            if !p.eliminated && p.verified {
                 clan_suns += p.sun_count;
             }
         }
@@ -2157,10 +2155,8 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
         ctx.db.game_log().log_id().delete(lid);
     }
 
-    let all_chat: Vec<u64> = ctx.db.chat_message().iter().map(|m| m.message_id).collect();
-    for mid in all_chat {
-        ctx.db.chat_message().message_id().delete(mid);
-    }
+    // Global chat (chat_message) and clan chat (clan_chat_message) persist across
+    // world resets so players keep their conversation history.
 
     // Mark all players as eliminated so they respawn on-demand when they next interact
     let player_ids: Vec<Identity> = ctx.db.player().iter().map(|p| p.identity).collect();
@@ -2172,8 +2168,10 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
                 weighted_planet_count: 0,
                 sun_count: 0,
                 has_interacted: false,
+                // Logs are wiped each world, so reset the log read pointer.
+                // Chat persists across resets, so keep the chat read pointers
+                // (last_seen_chat_id / last_seen_clan_chat_id) untouched.
                 last_seen_log_id: 0,
-                last_seen_chat_id: 0,
                 home_x: 0,
                 home_y: 0,
                 last_active: ctx.timestamp,
@@ -3884,11 +3882,7 @@ pub fn upgrade_clan_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), S
         let mut rescheduled_suns: HashSet<u64> = HashSet::new();
         for &member in &group {
             for planet in ctx.db.planet().iter().filter(|p| p.owner_id == Some(member)) {
-                for sun in ctx.db.sun().position_x()
-                    .filter((planet.position_x - SUN_RADIUS)..=(planet.position_x + SUN_RADIUS))
-                    .filter(|s| s.position_y >= planet.position_y - SUN_RADIUS && s.position_y <= planet.position_y + SUN_RADIUS)
-                    .filter(|s| distance_grid_units(s.position_x, s.position_y, planet.position_x, planet.position_y) <= SUN_RADIUS as f64)
-                {
+                for sun in suns_in_radius(ctx, planet.position_x, planet.position_y) {
                     if sun.owner_id.is_some() && group.contains(&sun.owner_id.unwrap())
                         && rescheduled_suns.insert(sun.sun_id)
                     {

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, FONT_FAMILY, hueToColor } from "./constants";
+import { CYAN, FONT_FAMILY, hueToColor, formatTimeAgo } from "./constants";
 import { useDbChange } from "./useDbChange";
+import { getMyClanMembership } from "./dbHelpers";
 
 const MAX_MESSAGE_LENGTH = 200;
 
@@ -19,7 +20,7 @@ export default function ChatPanel({
   open: boolean;
   onClose: () => void;
 }) {
-  useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player, conn.db.clan_member]);
+  const dbVersion = useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player, conn.db.clan_member]);
 
   const [tab, setTab] = useState<Tab>("global");
   const [draft, setDraft] = useState("");
@@ -27,10 +28,11 @@ export default function ChatPanel({
   const wasAtBottomRef = useRef(true);
 
   // Check if player is in a clan
-  const myClanMembership = [...conn.db.clan_member.iter()].find(
-    (m) => m.playerId.toHexString() === myIdentity
-  );
-  const myClanId = myClanMembership ? Number(myClanMembership.clanId) : null;
+  const myClanId = useMemo(() => {
+    const membership = getMyClanMembership(conn, myIdentity);
+    return membership ? Number(membership.clanId) : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conn, myIdentity, dbVersion]);
 
   const allGlobalMessages = [...conn.db.chat_message.iter()];
   const globalMessages = useMemo(
@@ -234,15 +236,3 @@ export default function ChatPanel({
   );
 }
 
-function formatTimeAgo(ms: number): string {
-  const now = Date.now();
-  const diff = Math.max(0, now - ms);
-  const seconds = Math.floor(diff / 1000);
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
-}

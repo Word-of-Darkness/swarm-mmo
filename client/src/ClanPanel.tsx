@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { FONT_FAMILY, CYAN, hueToColor } from "./constants";
 import { useDbChange } from "./useDbChange";
+import { getMyClan } from "./dbHelpers";
 
 interface Props {
   conn: DbConnection;
@@ -16,15 +17,15 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
   const [clanName, setClanName] = useState("");
   const [inviteUsername, setInviteUsername] = useState("");
   const [error, setError] = useState("");
-  useDbChange([conn.db.clan, conn.db.clan_member, conn.db.clan_invite, conn.db.player, conn.db.clan_upgrade]);
+  const dbVersion = useDbChange([conn.db.clan, conn.db.clan_member, conn.db.clan_invite, conn.db.player, conn.db.clan_upgrade]);
 
-  const myMembership = [...conn.db.clan_member.iter()].find(
-    (m) => m.playerId.toHexString() === myIdentity
+  const myClanInfo = useMemo(
+    () => getMyClan(conn, myIdentity),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [conn, myIdentity, dbVersion]
   );
-
-  const myClan = myMembership
-    ? [...conn.db.clan.iter()].find((c) => Number(c.clanId) === Number(myMembership.clanId))
-    : null;
+  const myMembership = myClanInfo?.membership;
+  const myClan = myClanInfo?.clan ?? null;
 
   const isOwner = myClan?.leader.toHexString() === myIdentity;
   const myRole = myMembership?.role ?? 0;
@@ -32,9 +33,37 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
   const isManager = isOwner || myRole === 1;
 
   // Pending invites for me
-  const pendingInvites = [...conn.db.clan_invite.iter()].filter(
-    (inv) => inv.toPlayer.toHexString() === myIdentity
+  const pendingInvites = useMemo(
+    () => [...conn.db.clan_invite.iter()].filter((inv) => inv.toPlayer.toHexString() === myIdentity),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [conn, myIdentity, dbVersion]
   );
+
+  // Resolved member rows for my clan (player lookup done once instead of per-row).
+  const clanMembers = useMemo(() => {
+    if (!myClan) return [];
+    const playerByHex = new Map<string, { username: string; color: number }>();
+    for (const p of conn.db.player.iter()) {
+      playerByHex.set(p.identity.toHexString(), { username: p.username || "Guest", color: p.color });
+    }
+    const leaderHex = myClan.leader.toHexString();
+    return [...conn.db.clan_member.iter()]
+      .filter((m) => Number(m.clanId) === Number(myClan.clanId))
+      .map((m) => {
+        const hex = m.playerId.toHexString();
+        const player = playerByHex.get(hex);
+        return {
+          memberId: Number(m.memberId),
+          playerIdHex: hex,
+          username: player?.username ?? "Guest",
+          color: player?.color ?? null,
+          isMemberOwner: hex === leaderHex,
+          isMemberLeader: m.role === 1,
+          isMe: hex === myIdentity,
+        };
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conn, myClan, myIdentity, dbVersion]);
 
   const btnStyle: React.CSSProperties = {
     fontSize: "0.8rem",
@@ -181,23 +210,17 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
           </div>
 
           {/* Member list */}
-          <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600 }}>MEMBERS {(() => {
-            const count = [...conn.db.clan_member.iter()].filter((m) => Number(m.clanId) === Number(myClan.clanId)).length;
-            return <span style={{ color: "#556" }}>({count}/10)</span>;
-          })()}</div>
+          <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600 }}>MEMBERS{" "}
+            <span style={{ color: "#556" }}>({clanMembers.length}/10)</span>
+          </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {[...conn.db.clan_member.iter()]
-              .filter((m) => Number(m.clanId) === Number(myClan.clanId))
-              .map((m) => {
-                const player = [...conn.db.player.iter()].find(
-                  (p) => p.identity.toHexString() === m.playerId.toHexString()
-                );
-                const isMemberOwner = m.playerId.toHexString() === myClan.leader.toHexString();
-                const isMemberLeader = m.role === 1;
-                const isMe = m.playerId.toHexString() === myIdentity;
+            {clanMembers.map((m) => {
+                const isMemberOwner = m.isMemberOwner;
+                const isMemberLeader = m.isMemberLeader;
+                const isMe = m.isMe;
                 return (
                   <div
-                    key={Number(m.memberId)}
+                    key={m.memberId}
                     style={{
                       display: "flex",
                       alignItems: "center",
@@ -212,12 +235,12 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                         width: 8,
                         height: 8,
                         borderRadius: "50%",
-                        background: player ? hueToColor(player.color) : "#555",
+                        background: m.color !== null ? hueToColor(m.color) : "#555",
                         flexShrink: 0,
                       }}
                     />
                     <div
-                      onClick={() => onViewPlayer(m.playerId.toHexString())}
+                      onClick={() => onViewPlayer(m.playerIdHex)}
                       style={{
                         color: isMe ? CYAN : "#fff",
                         fontSize: "0.82rem",
@@ -225,7 +248,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                         flex: 1,
                       }}
                     >
-                      {player?.username || "Guest"}
+                      {m.username}
                     </div>
                     {isMemberOwner ? (
                       <span style={{ color: "#ffd700", fontSize: "0.65rem", fontWeight: 600 }} title="Owner">OWNER</span>
@@ -236,7 +259,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                       <button
                         onClick={() =>
                           conn.reducers.setClanMemberRole({
-                            targetHex: m.playerId.toHexString(),
+                            targetHex: m.playerIdHex,
                             role: isMemberLeader ? 0 : 1,
                           })
                         }
@@ -257,7 +280,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                     )}
                     {isOwner && !isMe && (
                       <button
-                        onClick={() => conn.reducers.kickFromClan({ targetHex: m.playerId.toHexString() })}
+                        onClick={() => conn.reducers.kickFromClan({ targetHex: m.playerIdHex })}
                         style={{
                           fontSize: "0.65rem",
                           fontFamily: FONT_FAMILY,

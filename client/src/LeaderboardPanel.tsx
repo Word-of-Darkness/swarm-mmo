@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { CYAN, FONT_FAMILY } from "./constants";
@@ -23,59 +23,64 @@ export default function LeaderboardPanel({
 }) {
   const [page, setPage] = useState(0);
   const [tab, setTab] = useState<Tab>("players");
-  useDbChange([conn.db.player, conn.db.clan, conn.db.clan_member]);
+  const dbVersion = useDbChange([conn.db.player, conn.db.clan, conn.db.clan_member]);
 
-  // Build clan lookup: clanId -> clanName, then playerId -> clanName
-  const clanNameById = new Map<number, string>();
-  for (const clan of conn.db.clan.iter()) {
-    clanNameById.set(Number(clan.clanId), clan.name);
-  }
-  const clanNameByPlayer = new Map<string, string>();
-  for (const member of conn.db.clan_member.iter()) {
-    const name = clanNameById.get(Number(member.clanId));
-    if (name) {
-      clanNameByPlayer.set(member.playerId.toHexString(), name);
+  const { players, clans, totalSuns } = useMemo(() => {
+    // Build clan lookup: clanId -> clanName, then playerId -> clanName
+    const clanNameById = new Map<number, string>();
+    for (const clan of conn.db.clan.iter()) {
+      clanNameById.set(Number(clan.clanId), clan.name);
     }
-  }
-
-  const players = [...conn.db.player.iter()]
-    .filter((p) => !p.eliminated)
-    .map((p) => ({
-      identity: p.identity.toHexString(),
-      username: p.username || "Guest",
-      planets: p.planetCount,
-      suns: p.sunCount,
-      verified: p.verified,
-      clanName: clanNameByPlayer.get(p.identity.toHexString()) || null,
-    }))
-    .sort((a, b) => b.planets - a.planets);
-
-  const totalSuns = players.filter((p) => p.verified).reduce((sum, p) => sum + p.suns, 0);
-
-  // Clan aggregation
-  const clanStats = new Map<number, { name: string; members: number; planets: number; suns: number }>();
-  for (const clan of conn.db.clan.iter()) {
-    clanStats.set(Number(clan.clanId), { name: clan.name, members: 0, planets: 0, suns: 0 });
-  }
-  // Build player lookup by identity for O(1) access
-  const playerByIdentity = new Map<string, { planetCount: number; sunCount: number; eliminated: boolean }>();
-  for (const p of conn.db.player.iter()) {
-    playerByIdentity.set(p.identity.toHexString(), { planetCount: p.planetCount, sunCount: p.sunCount, eliminated: p.eliminated });
-  }
-  for (const member of conn.db.clan_member.iter()) {
-    const stat = clanStats.get(Number(member.clanId));
-    if (!stat) continue;
-    stat.members++;
-    const player = playerByIdentity.get(member.playerId.toHexString());
-    if (player && !player.eliminated) {
-      stat.planets += player.planetCount;
-      stat.suns += player.sunCount;
+    const clanNameByPlayer = new Map<string, string>();
+    for (const member of conn.db.clan_member.iter()) {
+      const name = clanNameById.get(Number(member.clanId));
+      if (name) {
+        clanNameByPlayer.set(member.playerId.toHexString(), name);
+      }
     }
-  }
-  const clans = [...clanStats.entries()]
-    .map(([id, s]) => ({ id, ...s }))
-    .filter((c) => c.members > 0)
-    .sort((a, b) => b.planets - a.planets);
+
+    const players = [...conn.db.player.iter()]
+      .filter((p) => !p.eliminated)
+      .map((p) => ({
+        identity: p.identity.toHexString(),
+        username: p.username || "Guest",
+        planets: p.planetCount,
+        suns: p.sunCount,
+        verified: p.verified,
+        clanName: clanNameByPlayer.get(p.identity.toHexString()) || null,
+      }))
+      .sort((a, b) => b.planets - a.planets);
+
+    const totalSuns = players.filter((p) => p.verified).reduce((sum, p) => sum + p.suns, 0);
+
+    // Clan aggregation
+    const clanStats = new Map<number, { name: string; members: number; planets: number; suns: number }>();
+    for (const clan of conn.db.clan.iter()) {
+      clanStats.set(Number(clan.clanId), { name: clan.name, members: 0, planets: 0, suns: 0 });
+    }
+    // Build player lookup by identity for O(1) access
+    const playerByIdentity = new Map<string, { planetCount: number; sunCount: number; eliminated: boolean }>();
+    for (const p of conn.db.player.iter()) {
+      playerByIdentity.set(p.identity.toHexString(), { planetCount: p.planetCount, sunCount: p.sunCount, eliminated: p.eliminated });
+    }
+    for (const member of conn.db.clan_member.iter()) {
+      const stat = clanStats.get(Number(member.clanId));
+      if (!stat) continue;
+      stat.members++;
+      const player = playerByIdentity.get(member.playerId.toHexString());
+      if (player && !player.eliminated) {
+        stat.planets += player.planetCount;
+        stat.suns += player.sunCount;
+      }
+    }
+    const clans = [...clanStats.entries()]
+      .map(([id, s]) => ({ id, ...s }))
+      .filter((c) => c.members > 0)
+      .sort((a, b) => b.planets - a.planets);
+
+    return { players, clans, totalSuns };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conn, dbVersion]);
 
   const items = tab === "players" ? players : clans;
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));

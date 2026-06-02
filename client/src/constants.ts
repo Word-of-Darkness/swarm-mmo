@@ -47,3 +47,17 @@ export function capacityForLevel(level: number): number {
 export function upgradeCost(level: number): number {
   return capacityForLevel(level + 1);
 }
+
+/** Format a past timestamp (ms since epoch) as a short relative string. */
+export function formatTimeAgo(ms: number): string {
+  const now = Date.now();
+  const diff = Math.max(0, now - ms);
+  const seconds = Math.floor(diff / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
