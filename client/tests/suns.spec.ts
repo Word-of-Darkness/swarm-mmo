@@ -146,4 +146,43 @@ test.describe("Suns", () => {
     await ctx2.close();
     await ctx3.close();
   });
+
+  test("no planet shares a sun's exact cell (no ghost planets)", async ({ browser }) => {
+    const ctx1 = await browser.newContext();
+    const ctx2 = await browser.newContext();
+    const ctx3 = await browser.newContext();
+    const page1 = await ctx1.newPage();
+    const page2 = await ctx2.newPage();
+    const page3 = await ctx3.newPage();
+
+    // Spawn multiple players so several regions (planets + suns) are generated.
+    await enterGame(page1);
+    await enterGame(page2);
+    await enterGame(page3);
+    await page1.waitForTimeout(4000);
+
+    const suns = await querySql("SELECT position_x, position_y FROM sun");
+    const sunCells = new Set(
+      suns.map((row) => {
+        const x = Number(Array.isArray(row) ? row[0] : row.position_x);
+        const y = Number(Array.isArray(row) ? row[1] : row.position_y);
+        return `${x},${y}`;
+      })
+    );
+
+    const planets = await querySql("SELECT position_x, position_y FROM planet");
+    const collisions = planets.filter((row) => {
+      const x = Number(Array.isArray(row) ? row[0] : row.position_x);
+      const y = Number(Array.isArray(row) ? row[1] : row.position_y);
+      return sunCells.has(`${x},${y}`);
+    });
+
+    // A planet on a sun's cell would be hidden under the sun ("ghost planet"):
+    // unselectable and permanently counted in the sun's radius.
+    expect(collisions.length).toBe(0);
+
+    await ctx1.close();
+    await ctx2.close();
+    await ctx3.close();
+  });
 });

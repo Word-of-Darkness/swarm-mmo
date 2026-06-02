@@ -846,6 +846,23 @@ fn effective_capacity(ctx: &ReducerContext, planet: &Planet) -> u32 {
     base
 }
 
+/// Remove a neutral "ghost" planet sitting on a sun's exact cell.
+///
+/// Suns are drawn on top of planets, so a planet sharing a sun's tile is hidden
+/// and can never be selected, captured, or upgraded. Such a stuck neutral planet
+/// also permanently counts toward the in-radius planet total, preventing a sun's
+/// surroundings from ever reaching full control. Only unowned planets are removed
+/// so a player's planet is never destroyed.
+fn clear_ghost_planet_on_sun(ctx: &ReducerContext, sun_x: i32, sun_y: i32) {
+    let ghosts: Vec<u64> = ctx.db.planet().position_x().filter(sun_x..=sun_x)
+        .filter(|p| p.position_y == sun_y && p.owner_id.is_none())
+        .map(|p| p.planet_id)
+        .collect();
+    for pid in ghosts {
+        ctx.db.planet().planet_id().delete(pid);
+    }
+}
+
 /// Compute the sun's capacity (sum of levels of allied planets in its radius).
 fn sun_capacity(ctx: &ReducerContext, sun: &Sun) -> u32 {
     let Some(owner_id) = sun.owner_id else { return 0; };
@@ -1073,6 +1090,11 @@ fn check_suns_near_planet(ctx: &ReducerContext, px: i32, py: i32) {
         .collect();
 
     for sun_id in sun_ids {
+        // Heal pre-existing worlds: drop any neutral ghost planet hidden under
+        // the sun before evaluating ownership/control.
+        if let Some(sun) = ctx.db.sun().sun_id().find(sun_id) {
+            clear_ghost_planet_on_sun(ctx, sun.position_x, sun.position_y);
+        }
         if check_sun_ownership(ctx, sun_id) {
             // Ownership changed — reschedule production for planets in radius
             if let Some(sun) = ctx.db.sun().sun_id().find(sun_id) {
@@ -1247,6 +1269,9 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
             let x = center.x + dx;
             let y = center.y + dy;
             if occupied.contains(&(x, y)) { continue; }
+            // Never place a planet on a sun's cell — it would be hidden under the
+            // sun's body as an unselectable "ghost" planet.
+            if is_sun_position(x, y, world_seed) { continue; }
 
             let noise = noise_at(x, y, world_seed);
             if noise < NOISE_THRESHOLD { continue; }
@@ -1383,6 +1408,9 @@ fn spawn_suns_in_region(ctx: &ReducerContext, center: &Vec2) {
             if let Some((sx, sy)) = sun_position_for_block(bx, by, world_seed) {
                 if sx >= x_min && sx <= x_max && sy >= y_min && sy <= y_max {
                     if !existing_suns.contains(&(sx, sy)) {
+                        // Clear any neutral planet already on this cell so the sun
+                        // does not hide it as an unselectable "ghost" planet.
+                        clear_ghost_planet_on_sun(ctx, sx, sy);
                         ctx.db.sun().insert(Sun {
                             sun_id: 0,
                             position_x: sx,
