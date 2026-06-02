@@ -6,6 +6,8 @@ import { useDbChange } from "./useDbChange";
 
 const MAX_MESSAGE_LENGTH = 200;
 
+type Tab = "global" | "clan";
+
 export default function ChatPanel({
   conn,
   myIdentity,
@@ -17,25 +19,49 @@ export default function ChatPanel({
   open: boolean;
   onClose: () => void;
 }) {
-  useDbChange([conn.db.chat_message, conn.db.player]);
+  useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player, conn.db.clan_member]);
 
+  const [tab, setTab] = useState<Tab>("global");
   const [draft, setDraft] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const wasAtBottomRef = useRef(true);
 
-  const allMessages = [...conn.db.chat_message.iter()];
-  const messages = useMemo(
-    () => allMessages.sort((a, b) => Number(a.messageId) - Number(b.messageId)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allMessages.length, allMessages[allMessages.length - 1]?.messageId]
+  // Check if player is in a clan
+  const myClanMembership = [...conn.db.clan_member.iter()].find(
+    (m) => m.playerId.toHexString() === myIdentity
   );
+  const myClanId = myClanMembership ? Number(myClanMembership.clanId) : null;
+
+  const allGlobalMessages = [...conn.db.chat_message.iter()];
+  const globalMessages = useMemo(
+    () => allGlobalMessages.sort((a, b) => Number(a.messageId) - Number(b.messageId)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allGlobalMessages.length, allGlobalMessages[allGlobalMessages.length - 1]?.messageId]
+  );
+
+  const allClanMessages = [...conn.db.clan_chat_message.iter()].filter(
+    (m) => myClanId !== null && Number(m.clanId) === myClanId
+  );
+  const clanMessages = useMemo(
+    () => allClanMessages.sort((a, b) => Number(a.messageId) - Number(b.messageId)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allClanMessages.length, allClanMessages[allClanMessages.length - 1]?.messageId]
+  );
+
+  const messages = tab === "global" ? globalMessages : clanMessages;
 
   // Mark chat as seen when opening or when new messages arrive while open
   useEffect(() => {
-    if (open && messages.length > 0) {
+    if (open && tab === "global" && globalMessages.length > 0) {
       conn.reducers.markChatSeen({});
     }
-  }, [open, conn, messages.length]);
+  }, [open, tab, conn, globalMessages.length]);
+
+  useEffect(() => {
+    if (open && tab === "clan" && clanMessages.length > 0) {
+      conn.reducers.markClanChatSeen({});
+    }
+  }, [open, tab, conn, clanMessages.length]);
 
   // Auto-scroll to bottom when new messages arrive (only if already at bottom)
   useEffect(() => {
@@ -55,7 +81,11 @@ export default function ChatPanel({
   const handleSend = () => {
     const trimmed = draft.trim();
     if (!trimmed) return;
-    conn.reducers.sendChatMessage({ content: trimmed });
+    if (tab === "global") {
+      conn.reducers.sendChatMessage({ content: trimmed });
+    } else {
+      conn.reducers.sendClanChatMessage({ content: trimmed });
+    }
     setDraft("");
   };
 
@@ -72,8 +102,36 @@ export default function ChatPanel({
     playerColors.set(p.identity.toHexString(), hueToColor(p.color));
   }
 
+  const tabBtnStyle = (active: boolean): React.CSSProperties => ({
+    flex: 1,
+    padding: "5px 0",
+    fontSize: "0.75rem",
+    fontFamily: FONT_FAMILY,
+    fontWeight: 600,
+    background: active ? "rgba(0,229,255,0.12)" : "transparent",
+    color: active ? CYAN : "#667",
+    border: "none",
+    borderBottom: active ? `2px solid ${CYAN}` : "2px solid transparent",
+    cursor: "pointer",
+    letterSpacing: "0.05em",
+  });
+
   return (
     <SidePanel title="Chat" open={open} onClose={onClose}>
+      {/* Tab toggle */}
+      <div style={{ display: "flex", marginBottom: 8 }}>
+        <button style={tabBtnStyle(tab === "global")} onClick={() => setTab("global")}>
+          Global
+        </button>
+        <button
+          style={{ ...tabBtnStyle(tab === "clan"), opacity: myClanId === null ? 0.4 : 1 }}
+          onClick={() => { if (myClanId !== null) setTab("clan"); }}
+          title={myClanId === null ? "Join a clan to use clan chat" : undefined}
+        >
+          Clan
+        </button>
+      </div>
+
       <div
         ref={scrollRef}
         onScroll={handleScroll}
@@ -118,7 +176,9 @@ export default function ChatPanel({
         })}
         {messages.length === 0 && (
           <div style={{ color: "#556", fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
-            No messages yet
+            {tab === "clan" && myClanId === null
+              ? "Join a clan to use clan chat"
+              : "No messages yet"}
           </div>
         )}
       </div>
@@ -136,8 +196,9 @@ export default function ChatPanel({
           value={draft}
           onChange={(e) => setDraft(e.target.value.slice(0, MAX_MESSAGE_LENGTH))}
           onKeyDown={handleKeyDown}
-          placeholder="Type a message..."
+          placeholder={tab === "clan" ? "Message your clan..." : "Type a message..."}
           maxLength={MAX_MESSAGE_LENGTH}
+          disabled={tab === "clan" && myClanId === null}
           style={{
             flex: 1,
             background: "rgba(255,255,255,0.05)",
@@ -152,7 +213,7 @@ export default function ChatPanel({
         />
         <button
           onClick={handleSend}
-          disabled={!draft.trim()}
+          disabled={!draft.trim() || (tab === "clan" && myClanId === null)}
           style={{
             background: draft.trim() ? CYAN : "#333",
             color: draft.trim() ? "#000" : "#666",

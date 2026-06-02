@@ -85,15 +85,24 @@ function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
 }
 
 function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
-  useDbChange([conn.db.chat_message, conn.db.player]);
+  useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player, conn.db.clan_member]);
 
   const player = [...conn.db.player.iter()].find(
     (p) => p.identity.toHexString() === myIdentity
   );
-  const lastSeen = player ? Number(player.lastSeenChatId) : 0;
-  const hasUnread = [...conn.db.chat_message.iter()].some(
-    (m) => Number(m.messageId) > lastSeen
+  const lastSeenChat = player ? Number(player.lastSeenChatId) : 0;
+  const lastSeenClanChat = player ? Number(player.lastSeenClanChatId) : 0;
+  const hasUnreadGlobal = [...conn.db.chat_message.iter()].some(
+    (m) => Number(m.messageId) > lastSeenChat
   );
+  const myClanMembership = [...conn.db.clan_member.iter()].find(
+    (m) => m.playerId.toHexString() === myIdentity
+  );
+  const myClanId = myClanMembership ? Number(myClanMembership.clanId) : null;
+  const hasUnreadClan = myClanId !== null && [...conn.db.clan_chat_message.iter()].some(
+    (m) => Number(m.clanId) === myClanId && Number(m.messageId) > lastSeenClanChat
+  );
+  const hasUnread = hasUnreadGlobal || hasUnreadClan;
 
   return (
     <div style={{ position: "relative" }}>

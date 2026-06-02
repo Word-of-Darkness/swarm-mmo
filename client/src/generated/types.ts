@@ -53,6 +53,16 @@ export const Clan = __t.object("Clan", {
 });
 export type Clan = __Infer<typeof Clan>;
 
+export const ClanChatMessage = __t.object("ClanChatMessage", {
+  messageId: __t.u64(),
+  clanId: __t.u64(),
+  senderIdentity: __t.identity(),
+  senderName: __t.string(),
+  content: __t.string(),
+  timestamp: __t.timestamp(),
+});
+export type ClanChatMessage = __Infer<typeof ClanChatMessage>;
+
 export const ClanInvite = __t.object("ClanInvite", {
   inviteId: __t.u64(),
   clanId: __t.u64(),
@@ -155,6 +165,7 @@ export const Player = __t.object("Player", {
   winCount: __t.u32(),
   emailUnsubscribed: __t.bool(),
   lastSeenChatId: __t.u64(),
+  lastSeenClanChatId: __t.u64(),
   weightedPlanetCount: __t.u32(),
   sunCount: __t.u32(),
 });

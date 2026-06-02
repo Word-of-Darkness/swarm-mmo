@@ -48,6 +48,7 @@ import LaunchSunSwarmReducer from "./launch_sun_swarm_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
 import LeaveClanReducer from "./leave_clan_reducer";
 import MarkChatSeenReducer from "./mark_chat_seen_reducer";
+import MarkClanChatSeenReducer from "./mark_clan_chat_seen_reducer";
 import MarkLogsSeenReducer from "./mark_logs_seen_reducer";
 import MigrationUpdateReducer from "./migration_update_reducer";
 import PlayAsGuestReducer from "./play_as_guest_reducer";
@@ -56,6 +57,7 @@ import RegisterServiceReducer from "./register_service_reducer";
 import RejectClanInviteReducer from "./reject_clan_invite_reducer";
 import RestartPlayerReducer from "./restart_player_reducer";
 import SendChatMessageReducer from "./send_chat_message_reducer";
+import SendClanChatMessageReducer from "./send_clan_chat_message_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
 import SetColorReducer from "./set_color_reducer";
 import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
@@ -80,6 +82,7 @@ import AllianceRequestRow from "./alliance_request_table";
 import AttackAutomationRow from "./attack_automation_table";
 import ChatMessageRow from "./chat_message_table";
 import ClanRow from "./clan_table";
+import ClanChatMessageRow from "./clan_chat_message_table";
 import ClanInviteRow from "./clan_invite_table";
 import ClanMemberRow from "./clan_member_table";
 import ClanUpgradeRow from "./clan_upgrade_table";
@@ -174,6 +177,23 @@ const tablesSchema = __schema({
       { name: 'clan_clan_id_key', constraint: 'unique', columns: ['clanId'] },
     ],
   }, ClanRow),
+  clan_chat_message: __table({
+    name: 'clan_chat_message',
+    indexes: [
+      { accessor: 'clan_id', name: 'clan_chat_message_clan_id_idx_btree', algorithm: 'btree', columns: [
+        'clanId',
+      ] },
+      { accessor: 'message_id', name: 'clan_chat_message_message_id_idx_btree', algorithm: 'btree', columns: [
+        'messageId',
+      ] },
+      { accessor: 'sender_identity', name: 'clan_chat_message_sender_identity_idx_btree', algorithm: 'btree', columns: [
+        'senderIdentity',
+      ] },
+    ],
+    constraints: [
+      { name: 'clan_chat_message_message_id_key', constraint: 'unique', columns: ['messageId'] },
+    ],
+  }, ClanChatMessageRow),
   clan_invite: __table({
     name: 'clan_invite',
     indexes: [
@@ -392,6 +412,7 @@ const reducersSchema = __reducers(
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
   __reducerSchema("leave_clan", LeaveClanReducer),
   __reducerSchema("mark_chat_seen", MarkChatSeenReducer),
+  __reducerSchema("mark_clan_chat_seen", MarkClanChatSeenReducer),
   __reducerSchema("mark_logs_seen", MarkLogsSeenReducer),
   __reducerSchema("migration_update", MigrationUpdateReducer),
   __reducerSchema("play_as_guest", PlayAsGuestReducer),
@@ -400,6 +421,7 @@ const reducersSchema = __reducers(
   __reducerSchema("reject_clan_invite", RejectClanInviteReducer),
   __reducerSchema("restart_player", RestartPlayerReducer),
   __reducerSchema("send_chat_message", SendChatMessageReducer),
+  __reducerSchema("send_clan_chat_message", SendClanChatMessageReducer),
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
   __reducerSchema("set_color", SetColorReducer),
   __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),

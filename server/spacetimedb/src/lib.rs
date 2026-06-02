@@ -74,6 +74,8 @@ pub struct Player {
     pub email_unsubscribed: bool,
     #[default(0u64)]
     pub last_seen_chat_id: u64,
+    #[default(0u64)]
+    pub last_seen_clan_chat_id: u64,
 
     #[default(0u32)]
     pub weighted_planet_count: u32,
@@ -240,6 +242,7 @@ pub struct WorldResetSchedule {
 
 const MAX_LOGS_PER_PLAYER: usize = 50;
 const MAX_CHAT_MESSAGES: usize = 100;
+const MAX_CLAN_CHAT_MESSAGES: usize = 100;
 const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
 
 #[table(accessor = chat_message, public)]
@@ -247,6 +250,20 @@ pub struct ChatMessage {
     #[primary_key]
     #[auto_inc]
     pub message_id: u64,
+    #[index(btree)]
+    pub sender_identity: Identity,
+    pub sender_name: String,
+    pub content: String,
+    pub timestamp: Timestamp,
+}
+
+#[table(accessor = clan_chat_message, public)]
+pub struct ClanChatMessage {
+    #[primary_key]
+    #[auto_inc]
+    pub message_id: u64,
+    #[index(btree)]
+    pub clan_id: u64,
     #[index(btree)]
     pub sender_identity: Identity,
     pub sender_name: String,
@@ -1613,6 +1630,7 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         has_interacted: false,
         last_seen_log_id: 0,
         last_seen_chat_id: 0,
+        last_seen_clan_chat_id: 0,
         win_count: 0,
         email_unsubscribed: false,
     });
@@ -2662,6 +2680,75 @@ pub fn mark_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
 
     ctx.db.player().identity().update(Player {
         last_seen_chat_id: max_message_id,
+        ..player
+    });
+    Ok(())
+}
+
+#[reducer]
+pub fn send_clan_chat_message(ctx: &ReducerContext, content: String) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    if player.eliminated {
+        return Err("Eliminated players cannot chat".to_string());
+    }
+
+    let membership = ctx.db.clan_member().player_id().filter(sender).next()
+        .ok_or("You are not in a clan")?;
+    let clan_id = membership.clan_id;
+
+    let trimmed = content.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Message cannot be empty".to_string());
+    }
+    if trimmed.len() > MAX_CHAT_MESSAGE_LENGTH {
+        return Err(format!("Message too long (max {} characters)", MAX_CHAT_MESSAGE_LENGTH));
+    }
+
+    let sender_name = if player.username.is_empty() { "Guest".to_string() } else { player.username.clone() };
+
+    ctx.db.clan_chat_message().insert(ClanChatMessage {
+        message_id: 0,
+        clan_id,
+        sender_identity: sender,
+        sender_name,
+        content: trimmed,
+        timestamp: ctx.timestamp,
+    });
+
+    // Prune oldest clan messages beyond the cap
+    let mut ids: Vec<u64> = ctx.db.clan_chat_message().clan_id().filter(clan_id)
+        .map(|m| m.message_id)
+        .collect();
+    if ids.len() > MAX_CLAN_CHAT_MESSAGES {
+        ids.sort_unstable();
+        let to_remove = ids.len() - MAX_CLAN_CHAT_MESSAGES;
+        for &id in &ids[..to_remove] {
+            ctx.db.clan_chat_message().message_id().delete(id);
+        }
+    }
+
+    Ok(())
+}
+
+#[reducer]
+pub fn mark_clan_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+
+    let membership = ctx.db.clan_member().player_id().filter(sender).next();
+    let max_message_id = match membership {
+        Some(m) => ctx.db.clan_chat_message().clan_id().filter(m.clan_id)
+            .map(|msg| msg.message_id)
+            .max()
+            .unwrap_or(0),
+        None => 0,
+    };
+
+    ctx.db.player().identity().update(Player {
+        last_seen_clan_chat_id: max_message_id,
         ..player
     });
     Ok(())

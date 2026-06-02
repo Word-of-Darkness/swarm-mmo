@@ -169,6 +169,7 @@ export function connect() {
               "SELECT * FROM clan_upgrade",
               "SELECT * FROM game_state",
               "SELECT * FROM chat_message",
+              `SELECT clan_chat_message.* FROM clan_chat_message JOIN clan_member ON clan_chat_message.clan_id = clan_member.clan_id WHERE clan_member.player_id = x'${primaryHex}'`,
             ]);
         })
         .subscribe([
