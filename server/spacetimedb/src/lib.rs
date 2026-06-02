@@ -951,6 +951,7 @@ fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
         recount_suns(ctx, new_id);
         schedule_sun_production(ctx, sun_id);
         check_win_condition(ctx, new_id);
+        maybe_spawn_region_on_sun_capture(ctx);
     }
 
     // Cancel any existing production schedule for this sun
@@ -1329,6 +1330,29 @@ fn spawn_suns_in_region(ctx: &ReducerContext, center: &Vec2) {
 
 const MIN_CLUSTER_PLANETS: u32 = 3;
 const CLUSTER_CHECK_RADIUS: i32 = 5;
+
+/// Called whenever a sun is captured. Spawns a fresh, unowned region (planets +
+/// suns) — just like a player spawn but without an actual player — when the
+/// world is running low on suns and most existing suns are already occupied.
+///
+/// Conditions for spawning:
+/// - There are fewer than twice the win-condition number of suns, AND
+/// - More than 50% of suns are occupied.
+fn maybe_spawn_region_on_sun_capture(ctx: &ReducerContext) {
+    let total_suns = ctx.db.sun().count() as u32;
+    if total_suns == 0 { return; }
+
+    // Stop growing the world once there are enough suns to sustain play.
+    if total_suns >= 2 * WIN_SUN_THRESHOLD { return; }
+
+    let occupied_suns = ctx.db.sun().iter().filter(|s| s.owner_id.is_some()).count() as u32;
+    if (occupied_suns as f64) <= (total_suns as f64) * 0.5 { return; }
+
+    // Spawn a new region without an owner, mirroring player-spawn placement.
+    let pos = find_spawn_position(ctx);
+    spawn_region(ctx, &pos, None);
+    spawn_suns_in_region(ctx, &pos);
+}
 
 fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
     let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
@@ -2405,6 +2429,7 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
         if let Some(new_id) = new_owner {
             recount_suns(ctx, new_id);
             check_win_condition(ctx, new_id);
+            maybe_spawn_region_on_sun_capture(ctx);
         }
 
         // Reschedule production for planets near this sun (boost may have changed)
