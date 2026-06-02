@@ -166,9 +166,9 @@ export const Player = __t.object("Player", {
   winCount: __t.u32(),
   emailUnsubscribed: __t.bool(),
   lastSeenChatId: __t.u64(),
-  lastSeenClanChatId: __t.u64(),
   weightedPlanetCount: __t.u32(),
   sunCount: __t.u32(),
+  lastSeenClanChatId: __t.u64(),
 });
 export type Player = __Infer<typeof Player>;
 

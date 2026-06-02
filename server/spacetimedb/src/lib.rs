@@ -77,14 +77,15 @@ pub struct Player {
     pub email_unsubscribed: bool,
     #[default(0u64)]
     pub last_seen_chat_id: u64,
-    #[default(0u64)]
-    pub last_seen_clan_chat_id: u64,
 
     #[default(0u32)]
     pub weighted_planet_count: u32,
 
     #[default(0u32)]
     pub sun_count: u32,
+
+    #[default(0u64)]
+    pub last_seen_clan_chat_id: u64,
 }
 
 #[table(accessor = player_email, private)]
