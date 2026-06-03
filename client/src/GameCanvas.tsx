@@ -892,7 +892,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.fillText(String(displayProbes), px, py);
 
         // Capacity indicator below the swarm number (mirrors sun display, single value).
-        ctx.fillStyle = (!isMine && !isOwned) ? `${NEUTRAL_TEXT}cc` : `${ringColor}cc`;
+        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
         ctx.font = `600 ${Math.max(10, r * 0.2)}px ${FONT_FAMILY}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
