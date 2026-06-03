@@ -1901,9 +1901,10 @@ fn do_launch_swarm(
         return Err("Swarm would be destroyed by attrition before arrival".to_string());
     }
     let remaining = current_probes - probe_count;
-    // When all probes are sent, partial tick progress is meaningless — reset to now.
-    // When some remain, preserve partial progress so the next tick fires on time.
-    let tick_for_update = if remaining == 0 { ctx.timestamp } else { new_tick };
+    // Preserve partial production/decay progress: `new_tick` has only advanced by
+    // whole consumed ticks, so the sub-interval remainder carries over. Launching
+    // probes must not reset the production timer.
+    let tick_for_update = new_tick;
 
     // Apply velocity upgrade if source planet is near a friendly sun
     let base_travel_ms = compute_travel_time_ms(dist_gu);
@@ -2017,15 +2018,11 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     let (new_count, new_owner) = resolve_combat(
         current_probes, target.owner_id, arriving_probes, swarm.owner_id, allied,
     );
-    // Only reset production timer on ownership change (new owner starts fresh).
-    // Over-capacity is handled correctly by compute_production (decays 1/tick),
-    // and preserving new_tick keeps partial tick progress for scheduling.
+    // Preserve partial production/decay progress through combat: `new_tick` only
+    // advanced by whole consumed ticks, so the sub-interval remainder carries over
+    // even when ownership changes. Probes arriving must not reset the timer.
     let ownership_changed = new_owner != target.owner_id;
-    let final_tick = if ownership_changed {
-        ctx.timestamp
-    } else {
-        new_tick
-    };
+    let final_tick = new_tick;
     let prev_owner = target.owner_id;
     ctx.db.planet().planet_id().update(Planet {
         probe_count: new_count,
@@ -2399,15 +2396,13 @@ pub fn launch_sun_swarm(
     let remaining = source.probe_count - probe_count;
     let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu));
 
+    // Preserve partial production/decay progress: `materialized_tick` only advanced
+    // by whole consumed ticks. Launching probes must not reset the production timer.
     ctx.db.sun().sun_id().update(Sun {
         probe_count: remaining,
-        last_update_tick: ctx.timestamp,
+        last_update_tick: materialized_tick,
         ..source
     });
-
-    // Restart production so the source sun regrows toward capacity even if its
-    // schedule had previously stalled.
-    schedule_sun_production(ctx, source_sun_id);
 
     let swarm = ctx.db.sun_swarm().insert(SunSwarm {
         swarm_id: 0,
@@ -2466,10 +2461,17 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
 
     if arriving_probes == 0 { return; }
 
+    // Materialize the defender sun's production up to now so combat uses the real
+    // current count and partial production/decay progress is preserved. `new_tick`
+    // only advances by whole consumed intervals, so arriving probes never reset
+    // the production timer.
+    let target_cap = sun_capacity(ctx, &target);
+    let (current_probes, new_tick) = apply_sun_production(&target, ctx.timestamp, target_cap);
+
     // Combat: same logic as planet combat
     let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
     let (new_count, new_owner) = resolve_combat(
-        target.probe_count, target.owner_id, arriving_probes, swarm.owner_id, allied,
+        current_probes, target.owner_id, arriving_probes, swarm.owner_id, allied,
     );
 
     // ── Game Logs ──
@@ -2510,7 +2512,7 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
     ctx.db.sun().sun_id().update(Sun {
         probe_count: new_count,
         owner_id: new_owner,
-        last_update_tick: ctx.timestamp,
+        last_update_tick: new_tick,
         ..target
     });
 
