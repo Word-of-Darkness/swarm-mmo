@@ -855,10 +855,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
           const isOwned = sun.ownerId != null;
           const isMine = isOwned && sun.ownerId!.toHexString() === myIdentity;
-          const sunColor = isMine ? myColor : isOwned ? (playerColors.get(sun.ownerId!.toHexString())?.color || PINK) : "#888888";
+          const sunColor = isMine ? myColor : isOwned ? (playerColors.get(sun.ownerId!.toHexString())?.color || PINK) : "#b0b0c0";
 
           ctx.save();
-          ctx.globalAlpha = 0.07;
+          ctx.globalAlpha = 0.11;
           ctx.fillStyle = sunColor;
           ctx.beginPath();
           ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
@@ -1093,12 +1093,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ? myColor
             : playerColors.get(ownerId)?.color || PINK;
 
-        const pathWidth = isSuper ? 2 : 1;
-        const brightWidth = isSuper ? 3 : 1.5;
+        const pathWidth = isSuper ? 3 : 1.75;
+        const brightWidth = isSuper ? 4.5 : 2.75;
         const dotRadius = isSuper ? 4.5 : 2.5;
 
         // Dim full path
-        ctx.globalAlpha = 0.1;
+        ctx.globalAlpha = 0.2;
         ctx.strokeStyle = color;
         ctx.lineWidth = pathWidth;
         ctx.beginPath();
@@ -1110,7 +1110,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const head = computeSwarmHeadPosition(sx, sy, tx, ty, progress);
         const headX = head.x;
         const headY = head.y;
-        ctx.globalAlpha = 0.27;
+        ctx.globalAlpha = 0.5;
         ctx.lineWidth = brightWidth;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
@@ -1541,17 +1541,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
 
-        // Show attrition preview
-        if (attrition > 0) {
-          ctx.fillStyle = wouldFail ? "#ff6666" : "#ffaa44";
+        // Show attrition (range loss) at the cursor so it's always visible
+        {
+          ctx.fillStyle = wouldFail ? "#ff6666" : attrition > 0 ? "#ffaa44" : myColor;
           ctx.font = `12px ${FONT_FAMILY}`;
-          ctx.textAlign = "center";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
           const label = `-${attrition}`;
-          ctx.fillText(
-            label,
-            (activeDrag.sourceWorldX + mx) / 2,
-            (activeDrag.sourceWorldY! + my) / 2 - 12
-          );
+          ctx.fillText(label, mx + 12 / cam.zoom, my - 12 / cam.zoom);
+          ctx.textBaseline = "alphabetic";
+          ctx.textAlign = "center";
         }
       }
 
