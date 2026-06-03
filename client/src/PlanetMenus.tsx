@@ -88,6 +88,8 @@ export function PlanetRadialMenu({
   onClose,
   onAutoUpgrade,
   isAutoUpgrade,
+  onSelect,
+  isSelected,
 }: {
   conn: DbConnection;
   planetId: bigint;
@@ -98,6 +100,8 @@ export function PlanetRadialMenu({
   onClose: () => void;
   onAutoUpgrade: (planetId: bigint) => void;
   isAutoUpgrade: boolean;
+  onSelect: (planetId: bigint) => void;
+  isSelected: boolean;
 }) {
   const planet = conn.db.planet.planetId.find(planetId);
   if (!planet) return null;
@@ -125,6 +129,50 @@ export function PlanetRadialMenu({
       label: autoLabel,
       action: () => onAutoUpgrade(planetId),
       active: isAutoUpgrade,
+    },
+    {
+      label: "\u25EF",
+      sublabel: isSelected ? "Sel \u2713" : "Select",
+      action: () => onSelect(planetId),
+      active: isSelected,
+    },
+  ];
+
+  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
+}
+
+export function SunRadialMenu({
+  conn,
+  sunId,
+  screenX,
+  screenY,
+  myIdentity,
+  onClose,
+  onSelect,
+  isSelected,
+}: {
+  conn: DbConnection;
+  sunId: bigint;
+  screenX: number;
+  screenY: number;
+  myIdentity: string;
+  onClose: () => void;
+  onSelect: (sunId: bigint) => void;
+  isSelected: boolean;
+}) {
+  const sun = conn.db.sun.sun_id.find(sunId);
+  if (!sun) return null;
+
+  const isMine = sun.ownerId?.toHexString() === myIdentity;
+  if (!isMine) return null;
+
+  const items: RadialMenuItem[] = [
+    { label: "\u2715", action: onClose },
+    {
+      label: "\u25EF",
+      sublabel: isSelected ? "Sel \u2713" : "Select",
+      action: () => onSelect(sunId),
+      active: isSelected,
     },
   ];
 
