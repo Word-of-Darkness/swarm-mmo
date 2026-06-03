@@ -18,18 +18,21 @@ export function computeProbes(
 ): number {
   const cap = effectiveCap ?? capacityForLevel(level);
   let count = probeCount;
-  const fullTicks = Math.floor(elapsedMs / intervalMs);
-  if (fullTicks > 0 && hasOwner) {
-    if (count > cap) {
-      // Adaptive decay: rate increases the further over capacity
-      for (let i = 0; i < fullTicks; i++) {
+  if (count > cap) {
+    // Over-capacity decay is upgrade-independent: it ticks on the fixed base
+    // interval (never the Construction-shortened production interval) and its
+    // rate depends only on how far over capacity we are.
+    const decayTicks = Math.floor(elapsedMs / PRODUCTION_INTERVAL_MS);
+    if (decayTicks > 0 && hasOwner) {
+      for (let i = 0; i < decayTicks; i++) {
         if (count <= cap) break;
         const rate = Math.floor((count - 1) / cap);
         count = Math.max(cap, count - rate);
       }
-    } else {
-      count = Math.min(cap, count + fullTicks);
     }
+  } else if (hasOwner) {
+    const fullTicks = Math.floor(elapsedMs / intervalMs);
+    if (fullTicks > 0) count = Math.min(cap, count + fullTicks);
   }
   return count;
 }

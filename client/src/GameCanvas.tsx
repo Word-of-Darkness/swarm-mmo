@@ -953,8 +953,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs, interval, cap);
         let fraction = 0;
         if (isOwned) {
-          // Fractional progress toward next tick (for arc animation)
-          fraction = computeProductionFraction(elapsedMs, interval);
+          // Fractional progress toward next tick (for arc animation). Decaying
+          // planets (over capacity) tick on the fixed base interval, producing
+          // ones on the (possibly Construction-shortened) production interval.
+          const fracInterval = displayProbes > cap ? PRODUCTION_INTERVAL_MS : interval;
+          fraction = computeProductionFraction(elapsedMs, fracInterval);
         }
 
         // Production clock arc (for owned planets)

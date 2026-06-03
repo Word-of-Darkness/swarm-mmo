@@ -608,6 +608,7 @@ fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: 
         planet.owner_id.is_some(),
         now_ms.saturating_sub(tick_ms) as u64,
         interval_ms,
+        PROBE_PRODUCTION_INTERVAL_MS,
     );
     if elapsed_consumed_ms == 0 {
         return (count, planet.last_update_tick);
@@ -620,23 +621,29 @@ fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: 
 /// Returns (new_probe_count, consumed_ms).
 fn compute_production(probe_count: u32, level: u32, has_owner: bool, elapsed_ms: u64) -> (u32, u64) {
     let cap = capacity_for_level(level);
-    compute_production_with_interval(probe_count, cap, has_owner, elapsed_ms, PROBE_PRODUCTION_INTERVAL_MS)
+    compute_production_with_interval(probe_count, cap, has_owner, elapsed_ms, PROBE_PRODUCTION_INTERVAL_MS, PROBE_PRODUCTION_INTERVAL_MS)
 }
 
 /// Pure production math with custom interval and capacity.
-fn compute_production_with_interval(probe_count: u32, cap: u32, has_owner: bool, elapsed_ms: u64, interval_ms: u64) -> (u32, u64) {
-    let ticks = (elapsed_ms / interval_ms) as u32;
-    if ticks == 0 {
-        return (probe_count, 0);
-    }
-    let consumed_ms = ticks as u64 * interval_ms;
-    if cap == 0 {
-        return (probe_count, consumed_ms);
-    }
-    let mut count = probe_count;
-    if count > cap {
-        // Adaptive decay: rate increases the further over capacity
+fn compute_production_with_interval(
+    probe_count: u32,
+    cap: u32,
+    has_owner: bool,
+    elapsed_ms: u64,
+    interval_ms: u64,
+    decay_interval_ms: u64,
+) -> (u32, u64) {
+    if cap != 0 && probe_count > cap {
+        // Over-capacity decay is upgrade-independent: it always ticks on the
+        // fixed `decay_interval_ms` (never the Construction-shortened production
+        // interval) and its rate depends only on how far over capacity we are.
         // (cap, 2*cap] -> -1/tick, (2*cap, 3*cap] -> -2/tick, etc.
+        let ticks = (elapsed_ms / decay_interval_ms) as u32;
+        if ticks == 0 {
+            return (probe_count, 0);
+        }
+        let consumed_ms = ticks as u64 * decay_interval_ms;
+        let mut count = probe_count;
         for _ in 0..ticks {
             if count <= cap {
                 break;
@@ -647,9 +654,24 @@ fn compute_production_with_interval(probe_count: u32, cap: u32, has_owner: bool,
                 count = cap;
             }
         }
-    } else if has_owner {
-        count = (count + ticks).min(cap);
+        return (count, consumed_ms);
     }
+
+    // Production (or idle) uses the production interval, which the Construction
+    // upgrade may shorten.
+    let ticks = (elapsed_ms / interval_ms) as u32;
+    if ticks == 0 {
+        return (probe_count, 0);
+    }
+    let consumed_ms = ticks as u64 * interval_ms;
+    if cap == 0 {
+        return (probe_count, consumed_ms);
+    }
+    let count = if has_owner {
+        (probe_count + ticks).min(cap)
+    } else {
+        probe_count
+    };
     (count, consumed_ms)
 }
 
@@ -914,6 +936,7 @@ fn apply_sun_production(sun: &Sun, now: Timestamp, cap: u32) -> (u32, Timestamp)
         cap,
         sun.owner_id.is_some(),
         now_ms.saturating_sub(tick_ms) as u64,
+        SUN_PRODUCTION_INTERVAL_MS,
         SUN_PRODUCTION_INTERVAL_MS,
     );
     if consumed_ms == 0 {
