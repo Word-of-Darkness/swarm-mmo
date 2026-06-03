@@ -124,6 +124,19 @@ pub struct PushSubscription {
     pub auth: String,
 }
 
+/// Per-player log subscription preferences, keyed by primary identity.
+///
+/// `disabled_types` is a comma-separated list of `log_type` values the player has
+/// unsubscribed from. Suppressed types are never written to `game_log` (see
+/// `insert_log`), so they neither appear in the Logs panel nor trigger a push
+/// notification. No row → every type subscribed (the default).
+#[table(accessor = log_preference, public)]
+pub struct LogPreference {
+    #[primary_key]
+    pub identity: Identity,
+    pub disabled_types: String,
+}
+
 /// Maps a device identity to the canonical "primary" identity of an account.
 ///
 /// A player may sign in on multiple devices via email verification. Each device
@@ -2734,6 +2747,14 @@ fn insert_log(
     planet_y: i32,
     detail: String,
 ) {
+    // Skip generation if the player has unsubscribed from this log type. The row
+    // is never created, so it neither shows in the Logs panel nor pushes.
+    if let Some(pref) = ctx.db.log_preference().identity().find(player_id) {
+        if pref.disabled_types.split(',').any(|t| t == log_type) {
+            return;
+        }
+    }
+
     ctx.db.game_log().insert(GameLog {
         log_id: 0,
         player_id,
@@ -2780,6 +2801,27 @@ pub fn mark_logs_seen(ctx: &ReducerContext) -> Result<(), String> {
         last_seen_log_id: max_log_id,
         ..player
     });
+    Ok(())
+}
+
+/// Set the caller's log subscription preferences.
+///
+/// `disabled_types` is a comma-separated list of `log_type` values to unsubscribe
+/// from. Pass an empty string to subscribe to everything.
+#[reducer]
+pub fn set_log_preferences(ctx: &ReducerContext, disabled_types: String) -> Result<(), String> {
+    let id = acting_identity(ctx);
+    if let Some(existing) = ctx.db.log_preference().identity().find(id) {
+        ctx.db.log_preference().identity().update(LogPreference {
+            disabled_types,
+            ..existing
+        });
+    } else {
+        ctx.db.log_preference().insert(LogPreference {
+            identity: id,
+            disabled_types,
+        });
+    }
     Ok(())
 }
 

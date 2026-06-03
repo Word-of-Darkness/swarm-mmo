@@ -163,6 +163,7 @@ export function connect() {
               `SELECT * FROM upgrade_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM sun_attack_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM game_log WHERE player_id = x'${primaryHex}'`,
+              `SELECT * FROM log_preference WHERE identity = x'${primaryHex}'`,
               "SELECT * FROM clan",
               "SELECT * FROM clan_member",
               "SELECT * FROM clan_invite",

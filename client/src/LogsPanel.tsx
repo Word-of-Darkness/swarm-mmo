@@ -18,7 +18,7 @@ export default function LogsPanel({
   onClose: () => void;
   onFocusPlanet: (x: number, y: number) => void;
 }) {
-  useDbChange([conn.db.game_log]);
+  useDbChange([conn.db.game_log, conn.db.log_preference]);
 
   // Mark logs as seen when opening
   useEffect(() => {
@@ -27,12 +27,28 @@ export default function LogsPanel({
     }
   }, [open, conn]);
 
+  // Log types the player has unsubscribed from. Unsubscribed types are not
+  // generated server-side, but already-stored entries are hidden here too so the
+  // panel reflects the setting immediately.
+  const pref = [...conn.db.log_preference.iter()].find(
+    (p) => p.identity.toHexString() === myIdentity,
+  );
+  const disabled = new Set(
+    (pref?.disabledTypes ?? "").split(",").filter((t) => t.length > 0),
+  );
+
+  const setDisabled = (next: Set<string>) => {
+    conn.reducers.setLogPreferences({ disabledTypes: [...next].join(",") });
+  };
+
   const logs = [...conn.db.game_log.iter()]
     .filter((l) => l.playerId.toHexString() === myIdentity)
+    .filter((l) => !disabled.has(l.logType))
     .sort((a, b) => Number(b.logId) - Number(a.logId));
 
   return (
     <SidePanel title="Logs" open={open} onClose={onClose}>
+      <SubscriptionsSection disabled={disabled} onChange={setDisabled} />
       {isPushSupported() && <PushToggle />}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {logs.map((log) => {
@@ -112,6 +128,69 @@ function PushToggle() {
   );
 }
 
+function SubscriptionsSection({ disabled, onChange }: { disabled: Set<string>; onChange: (next: Set<string>) => void }) {
+  const [expanded, setExpanded] = useState(false);
+
+  const toggle = (type: string) => {
+    const next = new Set(disabled);
+    if (next.has(type)) next.delete(type);
+    else next.add(type);
+    onChange(next);
+  };
+
+  return (
+    <div style={{ borderBottom: "1px solid #1a1a2e", marginBottom: 8 }}>
+      <div
+        onClick={() => setExpanded((e) => !e)}
+        style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: "#99a", cursor: "pointer", padding: "8px 0" }}
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#99a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }}>
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+        Subscriptions
+      </div>
+      {expanded && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingBottom: 8 }}>
+          {ALL_LOG_TYPES.map((type) => {
+            const enabled = !disabled.has(type);
+            const color = logColorMap[type] || "#99a";
+            return (
+              <div
+                key={type}
+                onClick={() => toggle(type)}
+                style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.74rem", color: enabled ? "#ccd" : "#667", cursor: "pointer", padding: "4px 0" }}
+              >
+                <span style={{ flexShrink: 0, display: "flex", alignItems: "center", opacity: enabled ? 1 : 0.4 }}><LogIcon type={type} color={color} /></span>
+                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{logTitleMap[type] || type}</span>
+                <div style={{
+                  width: 30,
+                  height: 16,
+                  borderRadius: 8,
+                  background: enabled ? CYAN : "#333",
+                  position: "relative",
+                  transition: "background 0.2s",
+                  flexShrink: 0,
+                }}>
+                  <div style={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: "50%",
+                    background: "#fff",
+                    position: "absolute",
+                    top: 2,
+                    left: enabled ? 16 : 2,
+                    transition: "left 0.2s",
+                  }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function LogIcon({ type, color }: { type: string; color: string }) {
   const props = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: color, strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   switch (type) {
@@ -162,6 +241,39 @@ const logColorMap: Record<string, string> = {
   [LOG_TYPE_SUN_INCOMING]: "#ffaa44",
 };
 
+const logTitleMap: Record<string, string> = {
+  [LOG_TYPE_ATTACKED]: "Planet Attacked",
+  [LOG_TYPE_CONQUERED]: "Planet Conquered",
+  [LOG_TYPE_LOST]: "Planet Lost",
+  [LOG_TYPE_SUPPORTED]: "Planet Supported",
+  [LOG_TYPE_INCOMING]: "Incoming Attack",
+  [LOG_TYPE_SUN_ATTACKED]: "Sun Attacked",
+  [LOG_TYPE_SUN_CONQUERED]: "Sun Conquered",
+  [LOG_TYPE_SUN_LOST]: "Sun Lost",
+  [LOG_TYPE_SUN_SUPPORTED]: "Sun Supported",
+  [LOG_TYPE_SUN_INCOMING]: "Sun Incoming Attack",
+  [LOG_TYPE_CLAN_INVITE]: "Clan Invite",
+  [LOG_TYPE_CLAN_JOINED]: "Joined Clan",
+  [LOG_TYPE_CLAN_KICKED]: "Kicked from Clan",
+};
+
+// Ordered list of all log types shown in the subscription settings.
+const ALL_LOG_TYPES: string[] = [
+  LOG_TYPE_ATTACKED,
+  LOG_TYPE_CONQUERED,
+  LOG_TYPE_LOST,
+  LOG_TYPE_SUPPORTED,
+  LOG_TYPE_INCOMING,
+  LOG_TYPE_SUN_ATTACKED,
+  LOG_TYPE_SUN_CONQUERED,
+  LOG_TYPE_SUN_LOST,
+  LOG_TYPE_SUN_SUPPORTED,
+  LOG_TYPE_SUN_INCOMING,
+  LOG_TYPE_CLAN_INVITE,
+  LOG_TYPE_CLAN_JOINED,
+  LOG_TYPE_CLAN_KICKED,
+];
+
 function LogCard({ logType, detail, timestamp, onClick }: { logType: string; detail: string; timestamp: { toMillis(): bigint }; onClick: () => void }) {
   const color = logColorMap[logType] || "#99a";
   const timeAgo = formatTimeAgo(Number(timestamp.toMillis()));
@@ -186,7 +298,7 @@ function LogCard({ logType, detail, timestamp, onClick }: { logType: string; det
       <span style={{ flexShrink: 0, display: "flex", alignItems: "center" }}><LogIcon type={logType} color={color} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ color, fontSize: "0.78rem", fontWeight: 600, textTransform: "capitalize" }}>
-          {logType === LOG_TYPE_ATTACKED ? "Planet Attacked" : logType === LOG_TYPE_CONQUERED ? "Planet Conquered" : logType === LOG_TYPE_LOST ? "Planet Lost" : logType === LOG_TYPE_CLAN_INVITE ? "Clan Invite" : logType === LOG_TYPE_CLAN_JOINED ? "Joined Clan" : logType === LOG_TYPE_CLAN_KICKED ? "Kicked from Clan" : logType === LOG_TYPE_SUPPORTED ? "Planet Supported" : logType === LOG_TYPE_SUN_ATTACKED ? "Sun Attacked" : logType === LOG_TYPE_SUN_CONQUERED ? "Sun Conquered" : logType === LOG_TYPE_SUN_LOST ? "Sun Lost" : logType === LOG_TYPE_SUN_SUPPORTED ? "Sun Supported" : logType === LOG_TYPE_INCOMING ? "Incoming Attack" : logType === LOG_TYPE_SUN_INCOMING ? "Sun Incoming Attack" : logType}
+          {logTitleMap[logType] || logType}
         </div>
         <div style={{ color: "#99a", fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {detail}

@@ -62,6 +62,7 @@ import SetAttackAutomationReducer from "./set_attack_automation_reducer";
 import SetClanMemberRoleReducer from "./set_clan_member_role_reducer";
 import SetColorReducer from "./set_color_reducer";
 import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
+import SetLogPreferencesReducer from "./set_log_preferences_reducer";
 import SetMyEmailTokenReducer from "./set_my_email_token_reducer";
 import SetPlayerEmailTokenReducer from "./set_player_email_token_reducer";
 import SetPlayerPremiumReducer from "./set_player_premium_reducer";
@@ -90,6 +91,7 @@ import ClanUpgradeRow from "./clan_upgrade_table";
 import GameLogRow from "./game_log_table";
 import GameStateRow from "./game_state_table";
 import IdentityLinkRow from "./identity_link_table";
+import LogPreferenceRow from "./log_preference_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import PlayerUpgradeRow from "./player_upgrade_table";
@@ -283,6 +285,17 @@ const tablesSchema = __schema({
       { name: 'identity_link_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
   }, IdentityLinkRow),
+  log_preference: __table({
+    name: 'log_preference',
+    indexes: [
+      { accessor: 'identity', name: 'log_preference_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'log_preference_identity_key', constraint: 'unique', columns: ['identity'] },
+    ],
+  }, LogPreferenceRow),
   planet: __table({
     name: 'planet',
     indexes: [
@@ -442,6 +455,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_clan_member_role", SetClanMemberRoleReducer),
   __reducerSchema("set_color", SetColorReducer),
   __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),
+  __reducerSchema("set_log_preferences", SetLogPreferencesReducer),
   __reducerSchema("set_my_email_token", SetMyEmailTokenReducer),
   __reducerSchema("set_player_email_token", SetPlayerEmailTokenReducer),
   __reducerSchema("set_player_premium", SetPlayerPremiumReducer),

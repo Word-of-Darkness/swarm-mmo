@@ -34,6 +34,7 @@ import SetAttackAutomationReducer from "../set_attack_automation_reducer";
 import SetClanMemberRoleReducer from "../set_clan_member_role_reducer";
 import SetColorReducer from "../set_color_reducer";
 import SetEmailUnsubscribedReducer from "../set_email_unsubscribed_reducer";
+import SetLogPreferencesReducer from "../set_log_preferences_reducer";
 import SetMyEmailTokenReducer from "../set_my_email_token_reducer";
 import SetPlayerEmailTokenReducer from "../set_player_email_token_reducer";
 import SetPlayerPremiumReducer from "../set_player_premium_reducer";
@@ -75,6 +76,7 @@ export type SetAttackAutomationParams = __Infer<typeof SetAttackAutomationReduce
 export type SetClanMemberRoleParams = __Infer<typeof SetClanMemberRoleReducer>;
 export type SetColorParams = __Infer<typeof SetColorReducer>;
 export type SetEmailUnsubscribedParams = __Infer<typeof SetEmailUnsubscribedReducer>;
+export type SetLogPreferencesParams = __Infer<typeof SetLogPreferencesReducer>;
 export type SetMyEmailTokenParams = __Infer<typeof SetMyEmailTokenReducer>;
 export type SetPlayerEmailTokenParams = __Infer<typeof SetPlayerEmailTokenReducer>;
 export type SetPlayerPremiumParams = __Infer<typeof SetPlayerPremiumReducer>;

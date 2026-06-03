@@ -122,6 +122,12 @@ export const IdentityLink = __t.object("IdentityLink", {
 });
 export type IdentityLink = __Infer<typeof IdentityLink>;
 
+export const LogPreference = __t.object("LogPreference", {
+  identity: __t.identity(),
+  disabledTypes: __t.string(),
+});
+export type LogPreference = __Infer<typeof LogPreference>;
+
 export const PendingVerification = __t.object("PendingVerification", {
   identity: __t.identity(),
   email: __t.string(),
