@@ -2161,41 +2161,60 @@ fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
 }
 
 fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
-    // Only clan members can win
-    let Some(membership) = ctx.db.clan_member().player_id().filter(player_id).next() else { return; };
-    let clan_id = membership.clan_id;
+    // A win can be claimed either by a clan (aggregating all members) or by a
+    // solo player who is not in a clan. Both use the same threshold + dominance
+    // condition; the only difference is whether the numerator is the clan's
+    // combined suns or the single player's suns.
+    let clan_membership = ctx.db.clan_member().player_id().filter(player_id).next();
 
-    // Aggregate clan stats. Only count verified, non-eliminated players so the
-    // numerator uses the same population as `total_owned_suns` below (guests /
-    // unverified members are excluded from both sides of the dominance ratio).
-    let mut clan_suns: u32 = 0;
-    for member in ctx.db.clan_member().clan_id().filter(clan_id) {
-        if let Some(p) = ctx.db.player().identity().find(member.player_id) {
-            if !p.eliminated && p.verified {
-                clan_suns += p.sun_count;
+    // `winner_suns` is the numerator for the dominance ratio. Only count
+    // verified, non-eliminated players so it uses the same population as
+    // `total_owned_suns` below (guests / unverified are excluded from both sides).
+    let winner_suns: u32 = if let Some(ref membership) = clan_membership {
+        let mut clan_suns: u32 = 0;
+        for member in ctx.db.clan_member().clan_id().filter(membership.clan_id) {
+            if let Some(p) = ctx.db.player().identity().find(member.player_id) {
+                if !p.eliminated && p.verified {
+                    clan_suns += p.sun_count;
+                }
             }
         }
-    }
+        clan_suns
+    } else {
+        match ctx.db.player().identity().find(player_id) {
+            Some(p) if !p.eliminated && p.verified => p.sun_count,
+            _ => return,
+        }
+    };
 
-    if clan_suns < WIN_SUN_THRESHOLD { return; }
+    if winner_suns < WIN_SUN_THRESHOLD { return; }
 
     // Check if a winner already exists
     if let Some(state) = ctx.db.game_state().id().find(0) {
         if state.winner_identity.is_some() { return; }
     }
 
-    // Sun-based dominance: clan's suns / total owned suns (guests excluded)
+    // Sun-based dominance: winner's suns / total owned suns (guests excluded)
     let total_owned_suns: u32 = ctx.db.player().iter()
         .filter(|p| !p.eliminated && p.verified)
         .map(|p| p.sun_count)
         .sum();
 
     if total_owned_suns == 0 { return; }
-    if (clan_suns as f64 / total_owned_suns as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
+    if (winner_suns as f64 / total_owned_suns as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
 
-    // Clan wins!
-    let Some(clan) = ctx.db.clan().clan_id().find(clan_id) else { return; };
-    let winner_name = clan.name.clone();
+    // Determine the winner's display name (clan name or player username).
+    let winner_name = if let Some(ref membership) = clan_membership {
+        match ctx.db.clan().clan_id().find(membership.clan_id) {
+            Some(clan) => clan.name.clone(),
+            None => return,
+        }
+    } else {
+        match ctx.db.player().identity().find(player_id) {
+            Some(p) => p.username.clone(),
+            None => return,
+        }
+    };
     let now = ctx.timestamp;
 
     // Update or insert GameState
@@ -2215,15 +2234,27 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
         });
     }
 
-    // Increment clan win_count
-    ctx.db.clan().clan_id().update(Clan {
-        win_count: clan.win_count + 1,
-        ..clan
-    });
+    if let Some(ref membership) = clan_membership {
+        // Increment clan win_count
+        if let Some(clan) = ctx.db.clan().clan_id().find(membership.clan_id) {
+            ctx.db.clan().clan_id().update(Clan {
+                win_count: clan.win_count + 1,
+                ..clan
+            });
+        }
 
-    // Increment win_count for all clan members
-    for member in ctx.db.clan_member().clan_id().filter(clan_id) {
-        if let Some(p) = ctx.db.player().identity().find(member.player_id) {
+        // Increment win_count for all clan members
+        for member in ctx.db.clan_member().clan_id().filter(membership.clan_id) {
+            if let Some(p) = ctx.db.player().identity().find(member.player_id) {
+                ctx.db.player().identity().update(Player {
+                    win_count: p.win_count + 1,
+                    ..p
+                });
+            }
+        }
+    } else {
+        // Solo winner: increment just this player's win_count
+        if let Some(p) = ctx.db.player().identity().find(player_id) {
             ctx.db.player().identity().update(Player {
                 win_count: p.win_count + 1,
                 ..p
