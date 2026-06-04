@@ -116,6 +116,12 @@ export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
 });
 export type GuestDecaySchedule = __Infer<typeof GuestDecaySchedule>;
 
+export const GuestFingerprint = __t.object("GuestFingerprint", {
+  fingerprint: __t.string(),
+  identity: __t.identity(),
+});
+export type GuestFingerprint = __Infer<typeof GuestFingerprint>;
+
 export const IdentityLink = __t.object("IdentityLink", {
   identity: __t.identity(),
   primaryIdentity: __t.identity(),

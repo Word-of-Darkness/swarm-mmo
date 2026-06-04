@@ -16,6 +16,7 @@
     "generate:og": "node scripts/generate-og-image.mjs"
   },
   "dependencies": {
+    "@fingerprintjs/fingerprintjs": "^5.2.0",
     "@types/express": "^5.0.6",
     "@types/http-proxy": "^1.17.17",
     "dotenv": "^17.4.2",

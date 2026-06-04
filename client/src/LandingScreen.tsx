@@ -2,13 +2,13 @@ import { useState, useEffect } from "react";
 import { FONT_FAMILY, CYAN } from "./constants";
 import VerificationForm from "./VerificationForm";
 
-export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void }) {
+export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestError }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void; guestError?: string | null }) {
   const [loading, setLoading] = useState(false);
 
-  // Reset loading state when connection fails
+  // Reset loading state when connection fails or a guest session is rejected
   useEffect(() => {
-    if (connectFailed) setLoading(false);
-  }, [connectFailed]);
+    if (connectFailed || guestError) setLoading(false);
+  }, [connectFailed, guestError]);
 
   const handlePlay = () => {
     if (loading) return;
@@ -74,6 +74,12 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry }: { onP
           </button>
         </>
       ) : (
+        <>
+        {guestError && (
+          <p style={{ color: "#f44", fontSize: "0.95rem", marginBottom: 16, maxWidth: 360, textAlign: "center" }}>
+            {guestError}
+          </p>
+        )}
         <button
           onClick={handlePlay}
           style={{
@@ -105,6 +111,7 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry }: { onP
         >
           {loading ? "CONNECTING..." : "PLAY"}
         </button>
+        </>
       )}
       <a
         href="#"

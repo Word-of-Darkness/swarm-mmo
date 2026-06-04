@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { connect, onConnected, onConnectFailed, onTokenInvalid, hasToken, getConnectedIdentity } from "./db";
+import { connect, onConnected, onConnectFailed, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import { LandingScreen, LoginScreen } from "./LandingScreen";
@@ -36,6 +36,7 @@ export default function App() {
   const [conn, setConn] = useState<DbConnection | null>(null);
   const [myIdentity, setMyIdentity] = useState<string>("");
   const [connectFailed, setConnectFailed] = useState(false);
+  const [guestError, setGuestError] = useState<string | null>(null);
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
   const [winnerName, setWinnerName] = useState<string | null>(null);
@@ -151,12 +152,23 @@ export default function App() {
   const handlePlay = () => {
     setWinnerName(null);
     setConnectFailed(false);
-    doConnect((c) => {
+    setGuestError(null);
+    doConnect(async (c) => {
       const id = getConnectedIdentity();
-      if (!hasPlayer(c, id)) {
-        c.reducers.playAsGuest({});
+      if (hasPlayer(c, id)) {
+        setScreen("game");
+        return;
       }
-      setScreen("game");
+      try {
+        const fingerprint = await getFingerprint();
+        await c.reducers.playAsGuest({ fingerprint });
+        setScreen("game");
+      } catch (err) {
+        // Server rejected the guest (one-per-fingerprint cap) or the call
+        // failed — stay on the landing screen and surface the reason.
+        setGuestError(err instanceof Error ? err.message : "Could not start a guest session.");
+        connectingRef.current = false;
+      }
     });
   };
 
@@ -180,19 +192,31 @@ export default function App() {
   };
 
   if (screen === "landing") {
-    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} />;
+    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} guestError={guestError} />;
   }
 
   if (screen === "login") {
     return <LoginScreen onDone={() => {
       // Reset connecting state so doConnect re-evaluates after potential token swap
       connectingRef.current = false;
-      doConnect((c) => {
+      setGuestError(null);
+      doConnect(async (c) => {
         const id = getConnectedIdentity();
-        if (!hasPlayer(c, id)) {
-          c.reducers.playAsGuest({});
+        if (hasPlayer(c, id)) {
+          setScreen("game");
+          return;
         }
-        setScreen("game");
+        try {
+          const fingerprint = await getFingerprint();
+          await c.reducers.playAsGuest({ fingerprint });
+          setScreen("game");
+        } catch (err) {
+          // Guest rejected (one-per-fingerprint cap) — bounce back to landing
+          // with the reason; the user can log in with their email instead.
+          setGuestError(err instanceof Error ? err.message : "Could not start a guest session.");
+          connectingRef.current = false;
+          setScreen("landing");
+        }
       });
     }} />;
   }
@@ -258,7 +282,12 @@ export default function App() {
             onClick={() => {
               setWinnerName(null);
               if (conn) {
-                conn.reducers.playAsGuest({});
+                // Respawn after a world win: the player row already exists, so
+                // the fingerprint cap never rejects here. Still pass the
+                // fingerprint to keep this device's mapping fresh.
+                getFingerprint().then((fingerprint) =>
+                  conn.reducers.playAsGuest({ fingerprint })
+                ).catch(() => {});
                 setTimeout(() => gameRef.current?.focusPlayer(), 500);
               }
             }}

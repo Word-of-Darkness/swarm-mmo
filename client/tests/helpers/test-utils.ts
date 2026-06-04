@@ -93,6 +93,13 @@ export async function resetModuleState() {
  * By default, reuses the existing token if available (fewer connections to SpacetimeDB).
  */
 export async function enterGame(page: Page, { freshIdentity = false } = {}) {
+  // Give each browser context a unique fingerprint. Without this, every context
+  // on the same machine computes the same FingerprintJS visitorId, and the
+  // server's one-guest-per-fingerprint cap would reject all but the first guest.
+  const fp = "test" + Array.from({ length: 28 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  await page.addInitScript((value) => {
+    (window as unknown as { __testFingerprint?: string }).__testFingerprint = value;
+  }, fp);
   await page.goto("/");
   if (freshIdentity) {
     await page.evaluate(() => localStorage.clear());

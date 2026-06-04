@@ -112,6 +112,17 @@ pub struct PendingVerification {
     pub expires_at: Timestamp,
 }
 
+/// Maps a client-supplied browser fingerprint to the guest account created on
+/// that device. Enforces "one guest account per fingerprint": `play_as_guest`
+/// refuses to create a second guest for a fingerprint that already owns a live
+/// player. Private — clients never read other devices' fingerprints.
+#[table(accessor = guest_fingerprint, private)]
+pub struct GuestFingerprint {
+    #[primary_key]
+    pub fingerprint: String,
+    pub identity: Identity,
+}
+
 #[table(accessor = push_subscription, private)]
 pub struct PushSubscription {
     #[primary_key]
@@ -1598,6 +1609,44 @@ fn generate_guest_username(ctx: &ReducerContext) -> String {
     format!("Guest-{}", id)
 }
 
+const MAX_FINGERPRINT_LEN: usize = 64;
+
+/// Validate and normalize a client-supplied fingerprint.
+///
+/// Returns `None` when the fingerprint is missing or malformed (e.g. a privacy
+/// browser blocked fingerprinting). A `None` fingerprint bypasses the
+/// one-guest-per-device cap rather than locking the user out entirely.
+fn sanitize_fingerprint(fingerprint: &str) -> Option<String> {
+    let fp = fingerprint.trim();
+    if fp.is_empty() || fp.len() > MAX_FINGERPRINT_LEN {
+        return None;
+    }
+    if !fp.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    Some(fp.to_string())
+}
+
+/// Upsert the fingerprint -> guest-identity mapping used by the per-device cap.
+fn record_guest_fingerprint(ctx: &ReducerContext, fingerprint: &str, identity: Identity) {
+    match ctx.db.guest_fingerprint().fingerprint().find(&fingerprint.to_string()) {
+        Some(row) => {
+            if row.identity != identity {
+                ctx.db.guest_fingerprint().fingerprint().update(GuestFingerprint {
+                    identity,
+                    ..row
+                });
+            }
+        }
+        None => {
+            ctx.db.guest_fingerprint().insert(GuestFingerprint {
+                fingerprint: fingerprint.to_string(),
+                identity,
+            });
+        }
+    }
+}
+
 #[reducer(client_connected)]
 pub fn client_connected(_ctx: &ReducerContext) {
     // No-op: players must explicitly call play_as_guest or log in.
@@ -1673,6 +1722,16 @@ fn purge_standalone_account(ctx: &ReducerContext, identity: Identity) {
     // Remove private account rows for this device identity.
     ctx.db.player_email().identity().delete(identity);
     ctx.db.pending_verification().identity().delete(identity);
+
+    // Drop any guest-fingerprint mapping pointing at this account so a stale
+    // entry can't block a future guest on the same device.
+    let stale_fingerprints: Vec<String> = ctx.db.guest_fingerprint().iter()
+        .filter(|gf| gf.identity == identity)
+        .map(|gf| gf.fingerprint)
+        .collect();
+    for fp in stale_fingerprints {
+        ctx.db.guest_fingerprint().fingerprint().delete(fp);
+    }
 
     // Remove this player's individual tech upgrades.
     let player_upgrades: Vec<u64> = ctx.db.player_upgrade().player_id().filter(identity)
@@ -1755,13 +1814,19 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
 /// Spawn a new guest player. Called explicitly by the client when the user
 /// chooses to play as a guest from the landing screen.
 #[reducer]
-pub fn play_as_guest(ctx: &ReducerContext) {
+pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    let fp = sanitize_fingerprint(&fingerprint);
 
     // If player already exists and is not eliminated, nothing to do
     if let Some(p) = ctx.db.player().identity().find(sender) {
+        // Keep this device's mapping fresh so the cap also protects accounts
+        // that were created before fingerprinting existed.
+        if let Some(ref fp) = fp {
+            record_guest_fingerprint(ctx, fp, sender);
+        }
         if !p.eliminated {
-            return;
+            return Ok(());
         }
         // Release any leftover assets (planets, swarms, automations)
         release_player_assets(ctx, sender, true);
@@ -1782,7 +1847,22 @@ pub fn play_as_guest(ctx: &ReducerContext) {
         spawn_region(ctx, &home_pos, Some(sender));
         spawn_suns_in_region(ctx, &home_pos);
         recount_planets(ctx, sender);
-        return;
+        return Ok(());
+    }
+
+    // Brand-new device with no player yet: enforce one guest per fingerprint.
+    // Reject when this fingerprint already owns a still-existing player.
+    if let Some(ref fp) = fp {
+        if let Some(existing) = ctx.db.guest_fingerprint().fingerprint().find(&fp.to_string()) {
+            if existing.identity != sender
+                && ctx.db.player().identity().find(existing.identity).is_some()
+            {
+                return Err(
+                    "A guest account already exists on this device. Log in with your email to continue."
+                        .to_string(),
+                );
+            }
+        }
     }
 
     let home_pos = find_spawn_position(ctx);
@@ -1816,6 +1896,12 @@ pub fn play_as_guest(ctx: &ReducerContext) {
     spawn_region(ctx, &home_pos, Some(sender));
     spawn_suns_in_region(ctx, &home_pos);
     recount_planets(ctx, sender);
+
+    // Record this device's fingerprint so future guest creations are capped.
+    if let Some(ref fp) = fp {
+        record_guest_fingerprint(ctx, fp, sender);
+    }
+    Ok(())
 }
 
 /// Voluntarily restart: eliminate the player so they can respawn fresh.

@@ -1,5 +1,35 @@
 import { DbConnection } from "./generated";
 import { GRID_UNIT } from "./constants";
+import FingerprintJS from "@fingerprintjs/fingerprintjs";
+
+// Browser fingerprint used to cap guest accounts at one per device (see the
+// `play_as_guest` reducer). Derived from device characteristics, so it survives
+// clearing storage / incognito — the main way duplicate guests are spawned.
+// Cached in-memory per session; recomputing always yields the same visitorId.
+// Returns "" if fingerprinting fails (privacy browsers), which the server
+// treats as "no cap" rather than locking the user out.
+let fingerprintPromise: Promise<string> | null = null;
+export function getFingerprint(): Promise<string> {
+  // E2E tests inject a unique fingerprint per browser context so distinct test
+  // players aren't rejected by the one-guest-per-fingerprint cap (every context
+  // on one machine otherwise computes the same visitorId).
+  if (typeof window !== "undefined") {
+    const override = (window as unknown as { __testFingerprint?: string }).__testFingerprint;
+    if (override) return Promise.resolve(override);
+  }
+  if (!fingerprintPromise) {
+    fingerprintPromise = (async () => {
+      try {
+        const agent = await FingerprintJS.load();
+        const result = await agent.get();
+        return result.visitorId;
+      } catch {
+        return "";
+      }
+    })();
+  }
+  return fingerprintPromise;
+}
 
 const HEX_RE = /^[0-9a-f]+$/i;
 function assertHex(value: string): string {
