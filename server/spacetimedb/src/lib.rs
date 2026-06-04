@@ -1732,6 +1732,10 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
             });
         }
     }
+    // The player no longer owns any suns; refresh their cached sun_count so it
+    // doesn't stay frozen at the pre-release value (otherwise the win condition
+    // and "owned suns" totals over-count released/respawned players).
+    recount_suns(ctx, player_id);
     // Delete sun swarms owned by the player
     let old_sun_swarms: Vec<u64> = ctx.db.sun_swarm().owner_id().filter(player_id)
         .map(|s| s.swarm_id)
