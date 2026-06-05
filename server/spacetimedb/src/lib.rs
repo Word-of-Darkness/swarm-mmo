@@ -27,6 +27,10 @@ const SUN_GRID_SIZE: i32 = 16;
 const SUN_PEAK_MIN_HEIGHT: f64 = 0.35;
 const SUN_RADIUS: i32 = 8;
 const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
+// Solar Discharge: spend super-probes on a friendly sun to neutralize every enemy
+// planet within the sun's radius.
+const SOLAR_DISCHARGE_COST: u32 = 100;
+const SOLAR_DISCHARGE_DURATION_MS: u64 = 1_500; // visual blast lifetime
 const MAX_UPGRADE_LEVEL: u32 = 100;
 const UPGRADE_COST_PER_LEVEL: u64 = 100;
 
@@ -465,6 +469,30 @@ pub struct SunSwarmArrivalSchedule {
     pub scheduled_id: u64,
     pub scheduled_at: ScheduleAt,
     pub swarm_id: u64,
+}
+
+// Transient visual effect for a Solar Discharge. Public so clients can render the
+// expanding blast; a scheduled cleanup deletes it after SOLAR_DISCHARGE_DURATION_MS.
+#[table(accessor = solar_discharge_effect, public)]
+pub struct SolarDischargeEffect {
+    #[primary_key]
+    #[auto_inc]
+    pub effect_id: u64,
+    pub owner_id: Identity,
+    #[index(btree)]
+    pub center_x: i32,
+    pub center_y: i32,
+    pub radius: i32,
+    pub start_time: Timestamp,
+}
+
+#[table(accessor = solar_discharge_cleanup, scheduled(cleanup_solar_discharge))]
+pub struct SolarDischargeCleanup {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub effect_id: u64,
 }
 
 #[table(accessor = sun_production_schedule, scheduled(process_sun_production))]
@@ -2647,6 +2675,102 @@ pub fn launch_sun_swarm(
     reschedule_sun_automation(ctx, source_sun_id);
     touch_active(ctx, sender);
     Ok(())
+}
+
+/// Solar Discharge: spend SOLAR_DISCHARGE_COST super-probes on a friendly (own) sun to
+/// neutralize every enemy planet within the sun's radius (owner -> None, probes -> 0).
+#[reducer]
+pub fn solar_discharge(ctx: &ReducerContext, sun_id: u64) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let _player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+
+    let sun = ctx.db.sun().sun_id().find(sun_id)
+        .ok_or("Sun not found")?;
+    if sun.owner_id != Some(sender) {
+        return Err("You don't own this sun".to_string());
+    }
+
+    // Materialize the stored probe count, matching what the client extrapolates and
+    // displays (see launch_sun_swarm), before validating the cost.
+    let cap = sun_capacity(ctx, &sun);
+    let (current_probes, tick) = apply_sun_production(&sun, ctx.timestamp, cap);
+    if current_probes < SOLAR_DISCHARGE_COST {
+        return Err("Not enough super-probes".to_string());
+    }
+
+    // Spend the cost. Preserve `tick` as last_update_tick so partial production/decay
+    // progress isn't reset.
+    ctx.db.sun().sun_id().update(Sun {
+        probe_count: current_probes - SOLAR_DISCHARGE_COST,
+        last_update_tick: tick,
+        ..sun
+    });
+
+    // Neutralize every enemy (owned, non-allied) planet in the sun's radius.
+    let attacker_name = username_for_identity(ctx, sender);
+    let mut affected_owners: HashSet<Identity> = HashSet::new();
+    let mut neutralized_coords: Vec<(i32, i32)> = Vec::new();
+    for planet in planets_in_radius(ctx, sun.position_x, sun.position_y) {
+        let Some(owner) = planet.owner_id else { continue; }; // skip neutral
+        if owner == sender || are_allied(ctx, sender, owner) { continue; } // skip friendly
+        affected_owners.insert(owner);
+        let planet_x = planet.position_x;
+        let planet_y = planet.position_y;
+        let planet_id = planet.planet_id;
+        neutralized_coords.push((planet_x, planet_y));
+        ctx.db.planet().planet_id().update(Planet {
+            owner_id: None,
+            probe_count: 0,
+            ..planet
+        });
+        insert_log(
+            ctx, owner, LOG_TYPE_LOST,
+            planet_id, planet_x, planet_y,
+            format!("{} solar-discharged your planet", attacker_name),
+        );
+    }
+
+    // Mass ownership change — mirror the combat-capture path (see process_swarm_arrival):
+    // refresh each former owner's planet count and check whether losing these planets
+    // eliminates them, then re-evaluate sun ownership around every neutralized planet.
+    // `check_suns_near_planet` scans suns near each planet (a neutralized edge planet can
+    // belong to a sun farther than SUN_RADIUS from this one) and reschedules production.
+    for owner in &affected_owners {
+        recount_planets(ctx, *owner);
+        check_elimination(ctx, *owner);
+    }
+    for (px, py) in neutralized_coords {
+        check_suns_near_planet(ctx, px, py);
+    }
+
+    // Spawn the transient visual blast and schedule its cleanup.
+    let effect = ctx.db.solar_discharge_effect().insert(SolarDischargeEffect {
+        effect_id: 0,
+        owner_id: sender,
+        center_x: sun.position_x,
+        center_y: sun.position_y,
+        radius: SUN_RADIUS,
+        start_time: ctx.timestamp,
+    });
+    ctx.db.solar_discharge_cleanup().insert(SolarDischargeCleanup {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(
+            ctx.timestamp + std::time::Duration::from_millis(SOLAR_DISCHARGE_DURATION_MS),
+        ),
+        effect_id: effect.effect_id,
+    });
+
+    // Probes changed — reschedule production and automation for this sun.
+    schedule_sun_production(ctx, sun_id);
+    reschedule_sun_automation(ctx, sun_id);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
+pub fn cleanup_solar_discharge(ctx: &ReducerContext, job: SolarDischargeCleanup) {
+    ctx.db.solar_discharge_effect().effect_id().delete(&job.effect_id);
 }
 
 #[reducer]

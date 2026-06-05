@@ -81,7 +81,8 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         Suns are special objectives shown with a dashed circle (radius).<br />
         <b>Claiming:</b> A sun is claimed when you (or your clan) hold more than 50% of the planet levels inside its radius. This also takes over a sun already owned by someone else, so you can capture an enemy's sun by building a planet majority around it — or by combat. If nobody has a majority, the current owner keeps the sun.<br />
         <b>Super-probes:</b> Each owned sun produces <b>1 super-probe per minute</b> up to a capacity. Capacity equals the sum of planet levels your clan has inside the sun's radius.<br />
-        <b>Sun swarms:</b> You can send super-probes from one sun to another. They work like normal swarms (lose probes over distance, fight on arrival). Drag from a sun you own to another sun to launch.
+        <b>Sun swarms:</b> You can send super-probes from one sun to another. They work like normal swarms (lose probes over distance, fight on arrival). Drag from a sun you own to another sun to launch.<br />
+        <b>Solar Discharge:</b> Click a sun you own and choose the <b>⚡</b> action to spend <b>100 super-probes</b> and neutralize every enemy planet inside the sun's radius at once — they lose all probes and become unowned. Allied and neutral planets are unaffected.
       </Section>
 
       <Section title="Energy">
@@ -106,6 +107,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <KeyRow k="Hold SPACE + drag" desc="Set attack automation" />
         <KeyRow k="Click own planet" desc="Planet menu (upgrade/auto)" />
         <KeyRow k="Drag sun" desc="Launch sun swarm" />
+        <KeyRow k="Click own sun" desc="Sun menu (⚡ solar discharge)" />
         <KeyRow k="WASD / Arrows" desc="Pan camera" />
         <KeyRow k="Scroll / +/-" desc="Zoom in/out" />
         <KeyRow k="Drag empty space" desc="Pan camera" />

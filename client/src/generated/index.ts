@@ -70,6 +70,7 @@ import SetPlayerPremiumReducer from "./set_player_premium_reducer";
 import SetSunAttackAutomationReducer from "./set_sun_attack_automation_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
+import SolarDischargeReducer from "./solar_discharge_reducer";
 import StorePendingCodeReducer from "./store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "./unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
@@ -96,6 +97,7 @@ import LogPreferenceRow from "./log_preference_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import PlayerUpgradeRow from "./player_upgrade_table";
+import SolarDischargeEffectRow from "./solar_discharge_effect_table";
 import SunRow from "./sun_table";
 import SunAttackAutomationRow from "./sun_attack_automation_table";
 import SunSwarmRow from "./sun_swarm_table";
@@ -345,6 +347,20 @@ const tablesSchema = __schema({
       { name: 'player_upgrade_upgrade_id_key', constraint: 'unique', columns: ['upgradeId'] },
     ],
   }, PlayerUpgradeRow),
+  solar_discharge_effect: __table({
+    name: 'solar_discharge_effect',
+    indexes: [
+      { accessor: 'center_x', name: 'solar_discharge_effect_center_x_idx_btree', algorithm: 'btree', columns: [
+        'centerX',
+      ] },
+      { accessor: 'effect_id', name: 'solar_discharge_effect_effect_id_idx_btree', algorithm: 'btree', columns: [
+        'effectId',
+      ] },
+    ],
+    constraints: [
+      { name: 'solar_discharge_effect_effect_id_key', constraint: 'unique', columns: ['effectId'] },
+    ],
+  }, SolarDischargeEffectRow),
   sun: __table({
     name: 'sun',
     indexes: [
@@ -464,6 +480,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_sun_attack_automation", SetSunAttackAutomationReducer),
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),
+  __reducerSchema("solar_discharge", SolarDischargeReducer),
   __reducerSchema("store_pending_code", StorePendingCodeReducer),
   __reducerSchema("unregister_push_subscription", UnregisterPushSubscriptionReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),

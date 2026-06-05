@@ -1349,6 +1349,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       }
 
+      // Solar Discharge blasts: an expanding, fading ring over the discharge sun.
+      // Lifetime matches SOLAR_DISCHARGE_DURATION_MS on the server (1500ms); the row
+      // is deleted by a scheduled cleanup, so it simply stops being drawn.
+      for (const effect of conn.db.solar_discharge_effect.iter()) {
+        const age = now - Number(effect.startTime.toMillis());
+        const t = Math.min(1, Math.max(0, age / 1500));
+        const cx = effect.centerX * GRID_UNIT;
+        const cy = effect.centerY * GRID_UNIT;
+        const ownerHex = effect.ownerId.toHexString();
+        const color = ownerHex === myIdentity
+          ? myColor
+          : (playerColors.get(ownerHex)?.color || PINK);
+        ctx.save();
+        ctx.globalAlpha = 1 - t;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3 / cam.zoom; // keep ~3 CSS px regardless of zoom
+        ctx.beginPath();
+        ctx.arc(cx, cy, effect.radius * GRID_UNIT * t, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Draw sun automation indicators (dashed lines between suns)
       for (const [sourceSunId, targetSunId] of sunAttackAutoTargetRef.current) {
         const sourceSun = conn.db.sun.sun_id.find(sourceSunId);

@@ -351,6 +351,8 @@ export function updateChunkSubscriptions(
     `SELECT * FROM sun_swarm WHERE source_x >= ${sMinX} AND source_x < ${sMaxX} AND source_y >= ${sMinY} AND source_y < ${sMaxY}`,
     // Sun swarms with target in viewport
     `SELECT * FROM sun_swarm WHERE target_x >= ${sMinX} AND target_x < ${sMaxX} AND target_y >= ${sMinY} AND target_y < ${sMaxY}`,
+    // Solar discharge blasts in viewport
+    `SELECT * FROM solar_discharge_effect WHERE center_x >= ${sMinX} AND center_x < ${sMaxX} AND center_y >= ${sMinY} AND center_y < ${sMaxY}`,
   ];
 
   // Keep old subscription alive until new one has applied to avoid flickering

@@ -141,6 +141,44 @@ export function PlanetRadialMenu({
   return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
 }
 
+// Cost of a Solar Discharge in super-probes. Must match SOLAR_DISCHARGE_COST on the
+// server (server/spacetimedb/src/lib.rs).
+const SOLAR_DISCHARGE_COST = 100;
+
+// Available super-probes on an owned sun, extrapolated the same way the canvas displays
+// them: capacity = sum of planet levels held by the owner's clan group within the sun's
+// radius, then production applied since the last update tick.
+function availableSuperProbes(
+  conn: DbConnection,
+  sun: { sunId: bigint; positionX: number; positionY: number; probeCount: number; lastUpdateTick: { toMillis(): number | bigint }; ownerId: { toHexString(): string } | null | undefined },
+): number {
+  const ownerId = sun.ownerId;
+  if (!ownerId) return sun.probeCount;
+  const ownerHex = ownerId.toHexString();
+  // The owner's clan group (owner + clan members), if any.
+  let ownerClan: number | undefined;
+  for (const m of conn.db.clan_member.iter()) {
+    if (m.playerId.toHexString() === ownerHex) { ownerClan = Number(m.clanId); break; }
+  }
+  const groupSet = new Set<string>([ownerHex]);
+  if (ownerClan !== undefined) {
+    for (const m of conn.db.clan_member.iter()) {
+      if (Number(m.clanId) === ownerClan) groupSet.add(m.playerId.toHexString());
+    }
+  }
+  let cap = 0;
+  for (const planet of conn.db.planet.iter()) {
+    if (!planet.ownerId) continue;
+    if (!groupSet.has(planet.ownerId.toHexString())) continue;
+    const dx = planet.positionX - sun.positionX;
+    const dy = planet.positionY - sun.positionY;
+    if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) cap += planet.level;
+  }
+  if (cap <= 0) return sun.probeCount;
+  const elapsedMs = Math.max(0, Date.now() - Number(sun.lastUpdateTick.toMillis()));
+  return computeProbes(sun.probeCount, 1, true, elapsedMs, PRODUCTION_INTERVAL_MS, cap);
+}
+
 export function SunRadialMenu({
   conn,
   sunId,
@@ -166,6 +204,9 @@ export function SunRadialMenu({
   const isMine = sun.ownerId?.toHexString() === myIdentity;
   if (!isMine) return null;
 
+  const probes = availableSuperProbes(conn, sun);
+  const canDischarge = probes >= SOLAR_DISCHARGE_COST;
+
   const items: RadialMenuItem[] = [
     { label: "\u2715", action: onClose },
     {
@@ -173,6 +214,15 @@ export function SunRadialMenu({
       sublabel: isSelected ? "Sel \u2713" : "Select",
       action: () => onSelect(sunId),
       active: isSelected,
+    },
+    {
+      // Solar Discharge: neutralize all enemy planets within the sun's radius.
+      label: "\u26A1",
+      sublabel: canDischarge ? "Discharge" : `${SOLAR_DISCHARGE_COST}\u26A1`,
+      action: canDischarge
+        ? () => { conn.reducers.solarDischarge({ sunId }); onClose(); }
+        : undefined,
+      disabled: !canDischarge,
     },
   ];
 

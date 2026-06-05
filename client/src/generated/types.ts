@@ -216,6 +216,23 @@ export const ServiceConfig = __t.object("ServiceConfig", {
 });
 export type ServiceConfig = __Infer<typeof ServiceConfig>;
 
+export const SolarDischargeCleanup = __t.object("SolarDischargeCleanup", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  effectId: __t.u64(),
+});
+export type SolarDischargeCleanup = __Infer<typeof SolarDischargeCleanup>;
+
+export const SolarDischargeEffect = __t.object("SolarDischargeEffect", {
+  effectId: __t.u64(),
+  ownerId: __t.identity(),
+  centerX: __t.i32(),
+  centerY: __t.i32(),
+  radius: __t.i32(),
+  startTime: __t.timestamp(),
+});
+export type SolarDischargeEffect = __Infer<typeof SolarDischargeEffect>;
+
 export const Sun = __t.object("Sun", {
   sunId: __t.u64(),
   positionX: __t.i32(),
