@@ -1005,15 +1005,23 @@ fn apply_sun_production(sun: &Sun, now: Timestamp, cap: u32) -> (u32, Timestamp)
     (count, sun.last_update_tick + std::time::Duration::from_millis(consumed_ms))
 }
 
-/// Check and update sun ownership based on planet majority in its radius.
-/// Only claims unowned suns — once owned, only combat can change ownership.
+/// Check and update sun ownership based on control in its radius.
+///
+/// Control = every planet level in the radius, plus the sun's stored super-probes
+/// (the "garrison"), which count for the sun's current owner. Whoever (you or your
+/// clan) holds more than half of that total control owns the sun. This single rule
+/// covers both paths the help text describes:
+///   * A neutral sun has no garrison, so it reduces to ">50% of the planet levels".
+///   * An owned sun adds its garrison to the owner's side, so a challenger must
+///     out-weigh everyone else's planet levels *plus* the garrison to take it.
+///
+/// Because the garrison is credited to the owner and is reset to 0 on a takeover,
+/// the formula is a stable fixed point — it cannot flip-flop. Sun-swarm combat wears
+/// the garrison down (making a planet takeover easier) and reinforcement builds it up
+/// (making the sun harder to lose), so probes and planets compose instead of fighting.
 /// Returns true if ownership changed.
 fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
     let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return false; };
-
-    // Planet majority can claim neutral suns and take over owned ones when a player/clan
-    // holds >50% of the planet levels in the area. Combat is still the only path that
-    // works without a planet majority (see fallback to current owner below).
 
     // Count all planets in radius, weighted by level
     let mut total_planets = 0u32;
@@ -1028,7 +1036,21 @@ fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
 
     if total_planets == 0 { return false; }
 
-    // For each player, compute their alliance group's total planets in radius
+    // The sun's stored super-probes defend its current owner: credit the live garrison
+    // to the owner's control and add it to the total. A neutral sun has no garrison, so
+    // this leaves the pure planet-majority rule untouched. Resetting the garrison to 0 on
+    // a takeover (below) is what keeps this formula from flip-flopping.
+    let garrison = {
+        let capacity = sun_capacity(ctx, &sun);
+        let (current_probes, _) = apply_sun_production(&sun, ctx.timestamp, capacity);
+        current_probes
+    };
+    if let Some(owner) = sun.owner_id {
+        *player_counts.entry(owner).or_insert(0) += garrison;
+    }
+    let total_control = total_planets + garrison;
+
+    // For each player, compute their alliance group's total control in radius
     let mut group_counts: HashMap<Identity, u32> = HashMap::new();
     let mut processed_groups: HashSet<Identity> = HashSet::new();
 
@@ -1044,8 +1066,8 @@ fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
         }
     }
 
-    // Find the player whose group has majority (>50%)
-    let majority_threshold = total_planets as f64 * 0.5;
+    // Find the group that controls more than half of (planet levels + garrison).
+    let majority_threshold = total_control as f64 * 0.5;
     let mut best_candidate: Option<Identity> = None;
     let mut best_individual_count = 0u32;
 
@@ -1059,7 +1081,8 @@ fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
         }
     }
 
-    // A new >50% majority holder takes the sun; otherwise the current owner keeps it.
+    // A challenger that controls more than half takes the sun; otherwise the current
+    // owner keeps it (its garrison plus planets keep it above the threshold).
     let new_owner = best_candidate.or(sun.owner_id);
     let old_owner = sun.owner_id;
 
