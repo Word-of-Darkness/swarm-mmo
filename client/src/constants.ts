@@ -9,6 +9,25 @@ export const NEUTRAL_TEXT = "#7878b8";
 export const TEXT_COLOR = "#c0c0d0";
 export const FONT_FAMILY = "'Helvetica Neue', sans-serif";
 
+// Strategic-map relation palette (self / ally / enemy). Shared by entity squares
+// and movement lines so the colors stay in sync.
+export const STRATEGIC_SELF_COLOR = "#3388ff";
+export const STRATEGIC_ALLY_COLOR = "#33ff88";
+export const STRATEGIC_ENEMY_COLOR = "#ff3333";
+
+export type StrategicRelation = "self" | "ally" | "enemy";
+
+export function strategicColor(relation: StrategicRelation): string {
+  switch (relation) {
+    case "self":
+      return STRATEGIC_SELF_COLOR;
+    case "ally":
+      return STRATEGIC_ALLY_COLOR;
+    case "enemy":
+      return STRATEGIC_ENEMY_COLOR;
+  }
+}
+
 export function hueToColor(hue: number): string {
   return `hsl(${hue}, 80%, 60%)`;
 }

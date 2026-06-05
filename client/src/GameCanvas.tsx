@@ -17,6 +17,8 @@ import {
   capacityForLevel,
   upgradeCost,
   hueToColor,
+  strategicColor,
+  type StrategicRelation,
 } from "./constants";
 import {
   computeProbes,
@@ -1335,6 +1337,25 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
+      // Shared per-frame lookups for strategic/logistics modes. The SpacetimeDB
+      // `.find()` accessor is an O(n) scan, so resolving owners per-swarm with it is
+      // O(swarms * planets) and was the source of strategic-map lag. Build O(1) maps
+      // once instead (position -> owner hex, id -> position).
+      const planetOwnerHexByPos = new Map<string, string | null>(); // posX,posY -> owner hex
+      const planetPosById = new Map<bigint, { x: number; y: number }>();
+      const sunOwnerHexByPos = new Map<string, string | null>();
+      const sunPosById = new Map<bigint, { x: number; y: number }>();
+      if (currentMapMode !== "default") {
+        for (const p of conn.db.planet.iter()) {
+          planetOwnerHexByPos.set(`${p.positionX},${p.positionY}`, p.ownerId ? p.ownerId.toHexString() : null);
+          planetPosById.set(p.planetId, { x: p.positionX, y: p.positionY });
+        }
+        for (const s of conn.db.sun.iter()) {
+          sunOwnerHexByPos.set(`${s.positionX},${s.positionY}`, s.ownerId ? s.ownerId.toHexString() : null);
+          sunPosById.set(s.sunId, { x: s.positionX, y: s.positionY });
+        }
+      }
+
       // Build set of planets/suns under hostile attack for strategic mode (blink targets)
       // Only blink if the incoming swarm owner is NOT in the same clan as the target owner
       const attackedPlanets = new Set<string>(); // posX,posY keys
@@ -1342,31 +1363,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (currentMapMode === "strategic") {
         for (const swarm of conn.db.swarm.iter()) {
           const swarmOwnerClan = zoomedPlayerClanMap.get(swarm.ownerId.toHexString());
-          // Find the target planet's owner clan
           const targetKey = `${swarm.targetX},${swarm.targetY}`;
-          const targetEntry = planetGridRef.current.get(targetKey);
-          if (targetEntry) {
-            const targetPlanet = conn.db.planet.planetId.find(targetEntry.id);
-            if (targetPlanet?.ownerId) {
-              const targetClan = zoomedPlayerClanMap.get(targetPlanet.ownerId.toHexString());
-              // Hostile if different clan (or either has no clan)
-              if (swarmOwnerClan === undefined || targetClan === undefined || swarmOwnerClan !== targetClan) {
-                attackedPlanets.add(targetKey);
-              }
+          const targetOwnerHex = planetOwnerHexByPos.get(targetKey);
+          if (targetOwnerHex) {
+            const targetClan = zoomedPlayerClanMap.get(targetOwnerHex);
+            // Hostile if different clan (or either has no clan)
+            if (swarmOwnerClan === undefined || targetClan === undefined || swarmOwnerClan !== targetClan) {
+              attackedPlanets.add(targetKey);
             }
           }
-        }
-        // Build sun position lookup for O(1) target resolution
-        const sunByPos = new Map<string, { ownerId: { toHexString(): string } | null }>();
-        for (const sun of conn.db.sun.iter()) {
-          sunByPos.set(`${sun.positionX},${sun.positionY}`, { ownerId: sun.ownerId ?? null });
         }
         for (const swarm of conn.db.sun_swarm.iter()) {
           const swarmOwnerClan = zoomedPlayerClanMap.get(swarm.ownerId.toHexString());
           const targetKey = `${swarm.targetX},${swarm.targetY}`;
-          const targetSun = sunByPos.get(targetKey);
-          if (targetSun?.ownerId) {
-            const targetClan = zoomedPlayerClanMap.get(targetSun.ownerId.toHexString());
+          const targetOwnerHex = sunOwnerHexByPos.get(targetKey);
+          if (targetOwnerHex) {
+            const targetClan = zoomedPlayerClanMap.get(targetOwnerHex);
             if (swarmOwnerClan === undefined || targetClan === undefined || swarmOwnerClan !== targetClan) {
               attackedSuns.add(targetKey);
             }
@@ -1404,16 +1416,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.restore();
       };
 
+      // Shared relation helper: classify an owner (by identity hex) relative to me.
+      // Anything not me and not in my clan — including unowned/unknown — is "enemy".
+      const strategicRelationOf = (ownerHex: string | null): StrategicRelation => {
+        if (!ownerHex) return "enemy";
+        if (ownerHex === myIdentity) return "self";
+        const ownerClan = zoomedPlayerClanMap.get(ownerHex);
+        return (myClanId !== undefined && ownerClan === myClanId) ? "ally" : "enemy";
+      };
+
       // Shared helper: resolve color for a zoomed-out entity based on map mode
       const resolveEntityColor = (
         isMine: boolean, isOwned: boolean, ownerHex: string, neutralColor: string
       ): string => {
         if (currentMapMode === "strategic") {
-          if (isMine) return "#3388ff";
-          if (isOwned) {
-            const ownerClan = zoomedPlayerClanMap.get(ownerHex);
-            return (myClanId !== undefined && ownerClan === myClanId) ? "#33ff88" : "#ff3333";
-          }
+          if (isMine) return strategicColor("self");
+          if (isOwned) return strategicColor(strategicRelationOf(ownerHex));
           return neutralColor;
         }
         // default and logistics use the same color scheme
@@ -1493,6 +1511,112 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = shouldBlink ? alpha * blinkAlpha : alpha;
         ctx.fillRect(px - sunSquareSize / 2, py - sunSquareSize / 2, sunSquareSize, sunSquareSize);
         ctx.globalAlpha = 1;
+      }
+
+      // --- Movement lines: attack lines (strategic) / supply lines (logistics) ---
+      if (currentMapMode === "strategic" || currentMapMode === "logistics") {
+        const isFriendly = (rel: StrategicRelation): boolean => rel === "self" || rel === "ally";
+        const senderColor = (hex: string): string =>
+          hex === myIdentity ? myColor : (playerColors.get(hex)?.color || PINK);
+
+        // Probe-count -> line opacity, mirroring the planet-square intensity (0.2 .. 1.0).
+        const planetLineIntensity = (probeCount: number, srcX: number, srcY: number): number => {
+          const lvl = planetGridRef.current.get(`${srcX},${srcY}`)?.level ?? MAX_LEVEL;
+          const cap = capacityForLevel(lvl);
+          return Math.max(0.2, Math.min(1.0, cap > 0 ? probeCount / cap : 0.2));
+        };
+        // Suns have no static capacity; normalize against the largest in-flight sun swarm.
+        let maxSunSwarmProbes = 1;
+        for (const sw of conn.db.sun_swarm.iter()) {
+          if (sw.probeCount > maxSunSwarmProbes) maxSunSwarmProbes = sw.probeCount;
+        }
+        const sunLineIntensity = (probeCount: number): number =>
+          Math.max(0.2, Math.min(1.0, probeCount / maxSunSwarmProbes));
+
+        const drawMapLine = (
+          gx1: number, gy1: number, gx2: number, gy2: number,
+          color: string, dashed: boolean, blink: boolean, intensity: number,
+        ) => {
+          const x1 = gx1 * GRID_UNIT, y1 = gy1 * GRID_UNIT;
+          const x2 = gx2 * GRID_UNIT, y2 = gy2 * GRID_UNIT;
+          // Cull lines whose bounding box is fully off-screen
+          if (Math.max(x1, x2) < left || Math.min(x1, x2) > right ||
+              Math.max(y1, y2) < top || Math.min(y1, y2) > bottom) return;
+          ctx.save();
+          ctx.strokeStyle = color;
+          if (dashed) {
+            ctx.setLineDash([8, 6]);
+            ctx.lineDashOffset = -(now * 0.004) % 14;
+          }
+          if (blink) {
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 6 + blinkGlow * 16;
+            ctx.globalAlpha = blinkAlpha * intensity;
+            ctx.lineWidth = 2 + blinkGlow * 2.5;
+          } else {
+            ctx.globalAlpha = dashed ? 0.7 : intensity;
+            ctx.lineWidth = dashed ? 1.5 : 2;
+          }
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        if (currentMapMode === "strategic") {
+          // Every in-flight swarm is an attack line, colored by sender relation.
+          // Blink lines that are a hostile strike against you or an ally.
+          for (const swarm of conn.db.swarm.iter()) {
+            const senderRel = strategicRelationOf(swarm.ownerId.toHexString());
+            const targetRel = strategicRelationOf(planetOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null);
+            const blink = senderRel === "enemy" && isFriendly(targetRel);
+            drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
+              strategicColor(senderRel), false, blink,
+              planetLineIntensity(swarm.probeCount, swarm.sourceX, swarm.sourceY));
+          }
+          for (const swarm of conn.db.sun_swarm.iter()) {
+            const senderRel = strategicRelationOf(swarm.ownerId.toHexString());
+            const targetRel = strategicRelationOf(sunOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null);
+            const blink = senderRel === "enemy" && isFriendly(targetRel);
+            drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
+              strategicColor(senderRel), false, blink,
+              sunLineIntensity(swarm.probeCount));
+          }
+        } else {
+          // Logistics: supply lines = friendly sender -> friendly target, in the sender's color.
+          for (const swarm of conn.db.swarm.iter()) {
+            if (!isFriendly(strategicRelationOf(swarm.ownerId.toHexString()))) continue;
+            if (!isFriendly(strategicRelationOf(planetOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null))) continue;
+            drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
+              senderColor(swarm.ownerId.toHexString()), false, false,
+              planetLineIntensity(swarm.probeCount, swarm.sourceX, swarm.sourceY));
+          }
+          for (const swarm of conn.db.sun_swarm.iter()) {
+            if (!isFriendly(strategicRelationOf(swarm.ownerId.toHexString()))) continue;
+            if (!isFriendly(strategicRelationOf(sunOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null))) continue;
+            drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
+              senderColor(swarm.ownerId.toHexString()), false, false,
+              sunLineIntensity(swarm.probeCount));
+          }
+          // Existing automations as dashed lines (friendly-owned, source -> target).
+          for (const a of conn.db.attack_automation.iter()) {
+            const ownerHex = a.ownerId.toHexString();
+            if (!isFriendly(strategicRelationOf(ownerHex))) continue;
+            const src = planetPosById.get(a.sourcePlanetId);
+            const tgt = planetPosById.get(a.targetPlanetId);
+            if (!src || !tgt) continue;
+            drawMapLine(src.x, src.y, tgt.x, tgt.y, senderColor(ownerHex), true, false, 1);
+          }
+          for (const a of conn.db.sun_attack_automation.iter()) {
+            const ownerHex = a.ownerId.toHexString();
+            if (!isFriendly(strategicRelationOf(ownerHex))) continue;
+            const src = sunPosById.get(a.sourceSunId);
+            const tgt = sunPosById.get(a.targetSunId);
+            if (!src || !tgt) continue;
+            drawMapLine(src.x, src.y, tgt.x, tgt.y, senderColor(ownerHex), true, false, 1);
+          }
+        }
       }
       }
 
