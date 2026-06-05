@@ -43,15 +43,34 @@ const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 // a sun's radius is constant, so these label fonts never change — building the
 // template string (and forcing the canvas to reparse the font) for every entity
 // on every frame was pure overhead. Indexed by level for planets.
+// Shared label scaling so planets and suns look identical at a given body radius.
+// The primary number (probe / super-probe count, drawn at the body centre) and the
+// secondary number (capacity, sun control, sun dominance, drawn above/below) each use
+// ONE size formula for both entity types — the only difference between a planet and a
+// sun label is the body radius fed in. Both sizes have a floor so they stay legible on
+// the smallest planets, even when zoomed out (the whole scene scales uniformly).
+const PROBE_PX = (r: number) => Math.max(12, r * 0.55);
+const SUB_PX = (r: number) => Math.max(10, r * 0.28);
+const PROBE_FONT = (r: number) => `${PROBE_PX(r)}px ${FONT_FAMILY}`;
+const SUB_FONT = (r: number) => `600 ${SUB_PX(r)}px ${FONT_FAMILY}`;
+// Vertical offset of a secondary label from the body centre. It is at least the
+// radius-relative offset (so big suns/planets push the labels out proportionally), but
+// never smaller than what is needed to clear the centre number — half the centre font
+// plus half the secondary font — so the two numbers never overlap on tiny planets where
+// the font floors dominate.
+const LABEL_OFFSET = (r: number) => Math.max(r * 0.58, (PROBE_PX(r) + SUB_PX(r)) / 2);
 const PLANET_PROBE_FONT_BY_LEVEL: string[] = [];
 const PLANET_CAP_FONT_BY_LEVEL: string[] = [];
+const PLANET_LABEL_OFFSET_BY_LEVEL: number[] = [];
 for (let lvl = 0; lvl <= MAX_LEVEL; lvl++) {
   const r = radiusForLevel(lvl);
-  PLANET_PROBE_FONT_BY_LEVEL[lvl] = `${Math.max(12, r * 0.55)}px ${FONT_FAMILY}`;
-  PLANET_CAP_FONT_BY_LEVEL[lvl] = `600 ${r * 0.28}px ${FONT_FAMILY}`;
+  PLANET_PROBE_FONT_BY_LEVEL[lvl] = PROBE_FONT(r);
+  PLANET_CAP_FONT_BY_LEVEL[lvl] = SUB_FONT(r);
+  PLANET_LABEL_OFFSET_BY_LEVEL[lvl] = LABEL_OFFSET(r);
 }
-const SUN_PROBE_FONT = `${Math.max(12, SUN_BODY_RADIUS_PX * 0.55)}px ${FONT_FAMILY}`;
-const SUN_CONTROL_FONT = `600 ${Math.max(10, SUN_BODY_RADIUS_PX * 0.2)}px ${FONT_FAMILY}`;
+const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
+const SUN_LABEL_OFFSET = LABEL_OFFSET(SUN_BODY_RADIUS_PX);
+const SUN_CONTROL_FONT = SUB_FONT(SUN_BODY_RADIUS_PX);
 
 /**
  * Aggregates derived from the clan/sun/planet tables that are expensive to
@@ -1075,7 +1094,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.font = PLANET_CAP_FONT_BY_LEVEL[planet.level];
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(String(cap), px, py + r * 0.58);
+        ctx.fillText(String(cap), px, py + PLANET_LABEL_OFFSET_BY_LEVEL[planet.level]);
 
         // Pulsating ring when upgrade is affordable
         if (isMine && planet.level < MAX_LEVEL) {
@@ -1334,11 +1353,27 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
 
         // Alliance control indicator (my group): show current/max only.
-        ctx.fillStyle = isOwned ? `${ringColor}cc` : `${NEUTRAL_TEXT}cc`;
+        ctx.fillStyle = isOwned ? ringColor : NEUTRAL_TEXT;
         ctx.font = SUN_CONTROL_FONT;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(`${controlledInRadius}/${totalInRadius}`, px, py + r * 0.58);
+        ctx.fillText(`${controlledInRadius}/${totalInRadius}`, px, py + SUN_LABEL_OFFSET);
+
+        // Owner's dominance above the probe count: their share of total control in the
+        // radius, where control = planet levels + the sun's super-probes (which count for
+        // the owner). This is the value the takeover rule checks — above 50% holds the sun.
+        if (isOwned) {
+          const ownerControl = ownerGroupInRadius + displayProbes;
+          const totalControl = totalInRadius + displayProbes;
+          if (totalControl > 0) {
+            const dominancePercent = Math.round((ownerControl / totalControl) * 100);
+            ctx.fillStyle = ringColor;
+            ctx.font = SUN_CONTROL_FONT;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(`${dominancePercent}%`, px, py - SUN_LABEL_OFFSET);
+          }
+        }
 
         // Owner's cosmetic animation (premium-only; rendered for all viewers)
         if (isOwned) {
