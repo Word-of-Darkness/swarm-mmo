@@ -182,6 +182,7 @@ export const Player = __t.object("Player", {
   sunCount: __t.u32(),
   lastSeenClanChatId: __t.u64(),
   energy: __t.u64(),
+  animation: __t.u8(),
 });
 export type Player = __Infer<typeof Player>;
 

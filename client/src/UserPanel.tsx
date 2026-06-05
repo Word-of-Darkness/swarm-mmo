@@ -3,6 +3,7 @@ import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
 import { FONT_FAMILY, CYAN } from "./constants";
+import { ANIMATIONS } from "./animations";
 import { useDbChange } from "./useDbChange";
 
 // Number of active premium subscriptions needed to fully cover server costs.
@@ -164,6 +165,35 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
             }}
             aria-label="Color hue"
           />
+        </div>
+      )}
+
+      {/* Animation picker (premium-only) */}
+      {player && step === "idle" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8, opacity: player.premium ? 1 : 0.5 }}>
+          <div style={{ color: "#99a", fontSize: "0.75rem" }}>Animation</div>
+          <select
+            value={player.animation}
+            disabled={!player.premium}
+            onChange={(e) => {
+              if (!player.premium) return;
+              conn.reducers.setAnimation({ animation: parseInt(e.target.value, 10) });
+            }}
+            style={{
+              ...inputStyle,
+              cursor: player.premium ? "pointer" : "default",
+            }}
+            aria-label="Entity animation"
+          >
+            {ANIMATIONS.map((a) => (
+              <option key={a.id} value={a.id}>{a.label}</option>
+            ))}
+          </select>
+          {!player.premium && (
+            <div style={{ color: "#99a", fontSize: "0.7rem" }}>
+              Animations are a premium feature
+            </div>
+          )}
         </div>
       )}
 

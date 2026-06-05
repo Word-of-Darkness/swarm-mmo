@@ -30,6 +30,11 @@ const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const MAX_UPGRADE_LEVEL: u32 = 100;
 const UPGRADE_COST_PER_LEVEL: u64 = 100;
 
+/// Number of available entity animation styles (must match the client
+/// `ANIMATIONS` registry length). Index 0 is "None"; non-zero styles are a
+/// premium-only cosmetic. Bump this when adding a new style.
+const ANIMATION_COUNT: u8 = 2;
+
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = "attacked";
 const LOG_TYPE_CONQUERED: &str = "conquered";
@@ -91,6 +96,11 @@ pub struct Player {
     /// individual tech upgrades (see `PlayerUpgrade` / `upgrade_player_tech`).
     #[default(0u64)]
     pub energy: u64,
+
+    /// Cosmetic animation style applied to this player's entities. 0 = none;
+    /// non-zero styles are premium-only. Indexes the client `ANIMATIONS` registry.
+    #[default(0u8)]
+    pub animation: u8,
 }
 
 #[table(accessor = player_email, private)]
@@ -1892,6 +1902,7 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         win_count: 0,
         email_unsubscribed: false,
         energy: 0,
+        animation: 0,
     });
     spawn_region(ctx, &home_pos, Some(sender));
     spawn_suns_in_region(ctx, &home_pos);
@@ -3723,6 +3734,24 @@ pub fn set_color(ctx: &ReducerContext, hue: u16) -> Result<(), String> {
         .ok_or("Player not found")?;
     ctx.db.player().identity().update(Player {
         color: hue,
+        ..player
+    });
+    Ok(())
+}
+
+#[reducer]
+pub fn set_animation(ctx: &ReducerContext, animation: u8) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if animation >= ANIMATION_COUNT {
+        return Err("Unknown animation".to_string());
+    }
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    if animation != 0 && !player.premium {
+        return Err("Animations are a premium feature".to_string());
+    }
+    ctx.db.player().identity().update(Player {
+        animation,
         ..player
     });
     Ok(())

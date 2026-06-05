@@ -30,6 +30,7 @@ import {
   canSwarmSurvive,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
+import { getAnimation } from "./animations";
 const SUN_RADIUS_GU = 8; // Sun influence radius in grid units
 const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
 const MIN_ZOOM = 0.05;
@@ -219,7 +220,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const dragRef = useRef<DragState | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number>(0);
-  const playerColorsRef = useRef<Map<string, { color: string; username: string }>>(new Map());
+  const playerColorsRef = useRef<Map<string, { color: string; username: string; animation: number }>>(new Map());
   const myPlayerRef = useRef<object | null>(null);
   // Spatial grid index for fast planet lookup by world position
   const planetGridRef = useRef<Map<string, { id: bigint; x: number; y: number; level: number }>>(new Map());
@@ -490,11 +491,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Keep player info map and myPlayer ref in sync with DB
   useEffect(() => {
     const rebuild = () => {
-      const map = new Map<string, { color: string; username: string }>();
+      const map = new Map<string, { color: string; username: string; animation: number }>();
       let foundMyPlayer: object | null = null;
       for (const p of conn.db.player.iter()) {
         const hex = p.identity.toHexString();
-        map.set(hex, { color: hueToColor(p.color), username: p.username });
+        map.set(hex, { color: hueToColor(p.color), username: p.username, animation: p.animation });
         if (hex === myIdentity) {
           foundMyPlayer = {};
         }
@@ -1067,6 +1068,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
+        // Owner's cosmetic animation (premium-only; rendered for all viewers)
+        if (isOwned) {
+          getAnimation(playerColors.get(ownerHex)?.animation ?? 0).drawBody?.(
+            ctx, px, py, r, displayProbes, ringColor, now,
+          );
+        }
+
       }
 
       // Shared swarm rendering helper
@@ -1142,6 +1150,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.fillText(String(remaining), headX, headY - (isSuper ? 9 : 7));
 
         ctx.globalAlpha = 1;
+
+        // Owner's cosmetic animation (premium-only; rendered for all viewers)
+        getAnimation(playerColors.get(ownerId)?.animation ?? 0).drawTransit?.(
+          ctx, headX, headY, remaining, color, now, isSuper,
+        );
       };
 
       // Draw swarms (attack lines) — on top of planets (hidden when zoomed out)
@@ -1254,6 +1267,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(`${controlledInRadius}/${totalInRadius}`, px, py + r * 0.58);
+
+        // Owner's cosmetic animation (premium-only; rendered for all viewers)
+        if (isOwned) {
+          getAnimation(playerColors.get(sun.ownerId!.toHexString())?.animation ?? 0).drawBody?.(
+            ctx, px, py, r, displayProbes, ringColor, now,
+          );
+        }
 
       }
 
