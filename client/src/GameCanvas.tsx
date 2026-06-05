@@ -1386,7 +1386,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
-      const blinkAlpha = Math.sin(now / 300) * 0.35 + 0.55;
+      // Strong, fast pulse for strategic/logistics blink targets.
+      // blinkAlpha swings the full 0.15..1.0 range; blinkGlow (0..1) drives a pulsing halo.
+      const blinkPhase = Math.sin(now / 180);
+      const blinkAlpha = blinkPhase * 0.425 + 0.575; // ~0.15 .. 1.0
+      const blinkGlow = blinkPhase * 0.5 + 0.5; // 0 .. 1
+
+      // Draw a pulsing glow halo behind a blinking square to make it pop.
+      const drawBlinkHalo = (px: number, py: number, size: number, color: string) => {
+        const grow = size * (0.5 + blinkGlow * 0.9);
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 12 + blinkGlow * 18;
+        ctx.globalAlpha = 0.25 + blinkGlow * 0.45;
+        ctx.fillRect(px - (size + grow) / 2, py - (size + grow) / 2, size + grow, size + grow);
+        ctx.restore();
+      };
 
       // Shared helper: resolve color for a zoomed-out entity based on map mode
       const resolveEntityColor = (
@@ -1444,6 +1460,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           alpha = isOwned ? 0.7 : 0.15;
         }
 
+        if (shouldBlink) drawBlinkHalo(px, py, squareSize, color);
         ctx.fillStyle = color;
         ctx.globalAlpha = shouldBlink ? alpha * blinkAlpha : alpha;
         ctx.fillRect(px - squareSize / 2, py - squareSize / 2, squareSize, squareSize);
@@ -1471,6 +1488,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           shouldBlink = true;
         }
 
+        if (shouldBlink) drawBlinkHalo(px, py, sunSquareSize, color);
         ctx.fillStyle = color;
         ctx.globalAlpha = shouldBlink ? alpha * blinkAlpha : alpha;
         ctx.fillRect(px - sunSquareSize / 2, py - sunSquareSize / 2, sunSquareSize, sunSquareSize);
