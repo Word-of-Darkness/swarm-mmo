@@ -1,14 +1,19 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { FONT_FAMILY, CYAN } from "./constants";
 import VerificationForm from "./VerificationForm";
 
 export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestError }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void; guestError?: string | null }) {
   const [loading, setLoading] = useState(false);
 
-  // Reset loading state when connection fails or a guest session is rejected
-  useEffect(() => {
-    if (connectFailed || guestError) setLoading(false);
-  }, [connectFailed, guestError]);
+  // Reset loading state when connection fails or a guest session is rejected.
+  // Adjusting state during render (instead of in an effect) is the documented
+  // pattern for reacting to a changed prop.
+  const hasError = Boolean(connectFailed || guestError);
+  const [prevHasError, setPrevHasError] = useState(hasError);
+  if (hasError !== prevHasError) {
+    setPrevHasError(hasError);
+    if (hasError) setLoading(false);
+  }
 
   const handlePlay = () => {
     if (loading) return;

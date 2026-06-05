@@ -14,7 +14,6 @@ const TEST_EXPRESS_PORT = 8081;
 const TEST_DB_NAME = "swarm-mmo-test";
 const SPACETIME_BIN = resolve(os.homedir(), ".local/bin/spacetime");
 const WASM_PATH = resolve(__dirname, "../../../server/spacetimedb/target/wasm32-unknown-unknown/release/server.wasm");
-const SERVER_DIR = resolve(__dirname, "../../../server/spacetimedb");
 const PID_FILE = resolve(__dirname, "../.e2e-pids.json");
 const TEST_DATA_DIR = resolve(os.tmpdir(), "spacetimedb-e2e-test");
 
@@ -51,7 +50,7 @@ export async function resetModuleState() {
   // Kill SpacetimeDB process
   try {
     process.kill(pids.spacetimedb, "SIGKILL");
-  } catch {}
+  } catch { /* process already gone */ }
 
   // Wait for port to be free
   await new Promise((r) => setTimeout(r, 500));

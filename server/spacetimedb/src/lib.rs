@@ -637,11 +637,6 @@ fn position_hash(x: i32, y: i32, world_seed: u64) -> f64 {
 
 /// Returns (materialized_count, new_last_update_tick).
 /// The timestamp advances by exactly the consumed ticks, preserving partial progress.
-fn apply_production(planet: &Planet, now: Timestamp) -> (u32, Timestamp) {
-    apply_production_with_interval(planet, now, PROBE_PRODUCTION_INTERVAL_MS, capacity_for_level(planet.level))
-}
-
-/// Like apply_production but with a custom interval and capacity.
 fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: u64, cap: u32) -> (u32, Timestamp) {
     let now_ms = now
         .to_duration_since_unix_epoch()
@@ -668,6 +663,7 @@ fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: 
 
 /// Pure production math — no DB or Timestamp dependency, fully testable.
 /// Returns (new_probe_count, consumed_ms).
+#[cfg(test)]
 fn compute_production(probe_count: u32, level: u32, has_owner: bool, elapsed_ms: u64) -> (u32, u64) {
     let cap = capacity_for_level(level);
     compute_production_with_interval(probe_count, cap, has_owner, elapsed_ms, PROBE_PRODUCTION_INTERVAL_MS, PROBE_PRODUCTION_INTERVAL_MS)
@@ -779,6 +775,7 @@ fn resolve_combat(
 
 /// Pure math: compute the probe threshold at which automation should fire.
 /// Returns None if no automation is active or threshold is unreachable via production.
+#[cfg(test)]
 fn compute_automation_threshold(level: u32, has_attack: bool, has_upgrade: bool) -> Option<u32> {
     if (has_upgrade && level < MAX_LEVEL) || has_attack {
         Some(capacity_for_level(level))
@@ -839,17 +836,6 @@ fn recount_suns(ctx: &ReducerContext, player_id: Identity) {
             ..p
         });
     }
-}
-
-/// Get all allies of a player (not including the player themselves).
-fn get_allies(ctx: &ReducerContext, player_id: Identity) -> Vec<Identity> {
-    let Some(membership) = ctx.db.clan_member().player_id().filter(player_id).next() else {
-        return Vec::new();
-    };
-    ctx.db.clan_member().clan_id().filter(membership.clan_id)
-        .filter(|m| m.player_id != player_id)
-        .map(|m| m.player_id)
-        .collect()
 }
 
 /// Get the clan group (player + all clan members).
@@ -4958,7 +4944,6 @@ mod tests {
         // DB state: probe_count=9, last_update_tick = T0 (15s ago).
         // User adds automation now (at T0 + 15000ms).
         let level = 1u32;
-        let cap = capacity_for_level(level);
         let probe_count = 9u32;
         let elapsed_since_tick_ms = 15_000u64; // 15s into current tick
 
@@ -4991,7 +4976,6 @@ mod tests {
         // Planet at level 1, 7 probes, last_update_tick = T0.
         // At T0+30000 (30s later), a friendly swarm arrives with 5 probes.
         let level = 1u32;
-        let cap = capacity_for_level(level);
         let initial_probes = 7u32;
 
         // Automation is already set. Current schedule:

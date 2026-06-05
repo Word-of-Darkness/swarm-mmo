@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./helpers/base-test";
+import { test, expect } from "./helpers/base-test";
 import { enterGame, resetModuleState } from "./helpers/test-utils";
 
 test.beforeAll(async () => { await resetModuleState(); });

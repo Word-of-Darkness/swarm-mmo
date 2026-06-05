@@ -59,6 +59,10 @@ const SUB_FONT = (r: number) => `600 ${SUB_PX(r)}px ${FONT_FAMILY}`;
 // plus half the secondary font — so the two numbers never overlap on tiny planets where
 // the font floors dominate.
 const LABEL_OFFSET = (r: number) => Math.max(r * 0.58, (PROBE_PX(r) + SUB_PX(r)) / 2);
+// Approximate half-height of a rendered digit as a fraction of its font px (digits sit
+// at ~0.7 of the em with textBaseline "middle"). Used to keep the secondary label inside
+// the body outline.
+const GLYPH_HALF = 0.35;
 const PLANET_PROBE_FONT_BY_LEVEL: string[] = [];
 const PLANET_CAP_FONT_BY_LEVEL: string[] = [];
 const PLANET_LABEL_OFFSET_BY_LEVEL: number[] = [];
@@ -66,7 +70,11 @@ for (let lvl = 0; lvl <= MAX_LEVEL; lvl++) {
   const r = radiusForLevel(lvl);
   PLANET_PROBE_FONT_BY_LEVEL[lvl] = PROBE_FONT(r);
   PLANET_CAP_FONT_BY_LEVEL[lvl] = SUB_FONT(r);
-  PLANET_LABEL_OFFSET_BY_LEVEL[lvl] = LABEL_OFFSET(r);
+  // On the smallest planets the font floors push the natural offset past the body
+  // outline, so the capacity number spilled over the planet line. Clamp the offset so the
+  // secondary number's bottom edge (offset + half a glyph) stays inside the body.
+  const maxOffset = r - GLYPH_HALF * SUB_PX(r);
+  PLANET_LABEL_OFFSET_BY_LEVEL[lvl] = Math.min(LABEL_OFFSET(r), maxOffset);
 }
 const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
 const SUN_LABEL_OFFSET = LABEL_OFFSET(SUN_BODY_RADIUS_PX);
@@ -410,7 +418,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
       return closest?.id ?? null;
     },
-    [conn]
+    []
   );
 
   // Find planet in grid cell (for zoomed-out view hit testing)
@@ -1039,7 +1047,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const cap = isOwned ? getEffectiveCapacity(ownerHex, planet.positionX, planet.positionY, planet.level) : capacityForLevel(planet.level);
         const lastTickMs = Number(planet.lastUpdateTick.toMillis());
         const elapsedMs = Math.max(0, now - lastTickMs);
-        let displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs, interval, cap);
+        const displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs, interval, cap);
         let fraction = 0;
         if (isOwned) {
           // Fractional progress toward next tick (for arc animation). Decaying
@@ -1605,7 +1613,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ownerHex = isOwned ? sun.ownerId!.toHexString() : "";
 
         const color = resolveEntityColor(isMine, isOwned, ownerHex, NEUTRAL_RING);
-        let alpha = isOwned ? 0.9 : 0.4;
+        const alpha = isOwned ? 0.9 : 0.4;
         let shouldBlink = false;
 
         if (currentMapMode === "strategic" && isOwned && attackedSuns.has(`${sun.positionX},${sun.positionY}`)) {
@@ -2283,7 +2291,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("touchmove", handleTouchMove);
       canvas.removeEventListener("touchend", handleTouchEnd);
     };
-  }, [conn, myIdentity, screenToWorld, findPlanetAt, findPlanetInGridCell, findSunAt, openPlanetAttackMenu, openSunAttackMenu]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openPlanetAttackMenu, openSunAttackMenu, onPlayerSelect]);
 
   const handleSliderSend = (count: number) => {
     if (sliderState && count > 0) {
@@ -2433,6 +2441,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onAutoUpgrade={handleAutoUpgrade}
           isAutoUpgrade={!!conn.db.upgrade_automation.planetId.find(planetPopup.planetId)}
           onSelect={handlePlanetSelectToggle}
+          // Selection is held in a ref (not state) because the canvas loop reads
+          // it imperatively; toggling selection closes this popup, so reading the
+          // ref at open time is correct and reactive state is unnecessary.
+          // eslint-disable-next-line react-hooks/refs
           isSelected={selectedPlanetIdRef.current === planetPopup.planetId}
         />
       )}
@@ -2445,6 +2457,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           myIdentity={myIdentity}
           onClose={() => setSunPopup(null)}
           onSelect={handleSunSelectToggle}
+          // See note above: selection lives in a ref read by the canvas loop;
+          // toggling closes this popup, so reading the ref at open time is correct.
+          // eslint-disable-next-line react-hooks/refs
           isSelected={selectedSunIdRef.current === sunPopup.sunId}
         />
       )}

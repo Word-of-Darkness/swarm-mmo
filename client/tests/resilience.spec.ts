@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./helpers/base-test";
+import { test, expect } from "./helpers/base-test";
 import { enterGame } from "./helpers/test-utils";
 
 test.describe("Connection Resilience", () => {

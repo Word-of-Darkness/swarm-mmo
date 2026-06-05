@@ -90,25 +90,25 @@ export default function App() {
   useEffect(() => {
     if (!conn || !myIdentity) return;
 
-    // Check current game_state on mount
-    const currentState = [...conn.db.game_state.iter()][0];
-    if (currentState?.winnerIdentity && currentState.winnerName) {
-      setWinnerName(currentState.winnerName);
-      setWinWorldNumber(currentState.worldNumber);
-    }
-
-    // Watch for winner announcements
-    const onStateInsert = (_ctx: unknown, state: { winnerIdentity: unknown; winnerName: string; worldNumber: number }) => {
+    const applyWinner = (state: { winnerIdentity: unknown; winnerName: string; worldNumber: number }) => {
       if (state.winnerIdentity) {
         setWinnerName(state.winnerName);
         setWinWorldNumber(state.worldNumber);
       }
     };
+
+    // Sync with the current game_state from SpacetimeDB on mount. Reading an
+    // external store and seeding local state is the documented exception to
+    // the no-setState-in-effect rule.
+    const currentState = [...conn.db.game_state.iter()][0];
+    if (currentState) applyWinner(currentState);
+
+    // Watch for winner announcements
+    const onStateInsert = (_ctx: unknown, state: { winnerIdentity: unknown; winnerName: string; worldNumber: number }) => {
+      applyWinner(state);
+    };
     const onStateUpdate = (_ctx: unknown, _old: unknown, state: { winnerIdentity: unknown; winnerName: string; worldNumber: number }) => {
-      if (state.winnerIdentity) {
-        setWinnerName(state.winnerName);
-        setWinWorldNumber(state.worldNumber);
-      }
+      applyWinner(state);
       // Don't clear overlay on reset — keep it until user clicks respawn
     };
 

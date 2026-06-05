@@ -35,19 +35,21 @@ export default function ChatPanel({
   }, [conn, myIdentity, dbVersion]);
 
   const allGlobalMessages = [...conn.db.chat_message.iter()];
+  const lastGlobalMessageId = allGlobalMessages[allGlobalMessages.length - 1]?.messageId;
   const globalMessages = useMemo(
     () => allGlobalMessages.sort((a, b) => Number(a.messageId) - Number(b.messageId)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allGlobalMessages.length, allGlobalMessages[allGlobalMessages.length - 1]?.messageId]
+    [allGlobalMessages.length, lastGlobalMessageId]
   );
 
   const allClanMessages = [...conn.db.clan_chat_message.iter()].filter(
     (m) => myClanId !== null && Number(m.clanId) === myClanId
   );
+  const lastClanMessageId = allClanMessages[allClanMessages.length - 1]?.messageId;
   const clanMessages = useMemo(
     () => allClanMessages.sort((a, b) => Number(a.messageId) - Number(b.messageId)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allClanMessages.length, allClanMessages[allClanMessages.length - 1]?.messageId]
+    [allClanMessages.length, lastClanMessageId]
   );
 
   const messages = tab === "global" ? globalMessages : clanMessages;

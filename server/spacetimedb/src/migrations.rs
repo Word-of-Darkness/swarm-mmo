@@ -1,8 +1,12 @@
 use spacetimedb::{reducer, ReducerContext};
 
+// Kept in scope for the commented-out migration body below, which is re-enabled
+// and adapted per deploy when a data migration is needed.
+#[allow(unused_imports)]
 use crate::*;
 
 #[reducer]
+#[allow(unused_variables)]
 pub fn migration_update(ctx: &ReducerContext) {
     /*
     // ── Move the energy/upgrade system from clans to individuals ──────────────

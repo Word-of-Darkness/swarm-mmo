@@ -109,6 +109,9 @@ export function PlanetRadialMenu({
   const isMine = planet.ownerId?.toHexString() === myIdentity;
   if (!isMine) return null;
 
+  // Live sub-tick probe estimate; the menu re-renders frequently so reading the
+  // clock here is intentional (same computation as estimateSunProbes below).
+  // eslint-disable-next-line react-hooks/purity
   const elapsedMs = Math.max(0, Date.now() - Number(planet.lastUpdateTick.toMillis()));
   const [effInterval, effCap] = getEffectiveStatsForPlanet(conn, planet);
   const probes = computeProbes(planet.probeCount, planet.level, true, elapsedMs, effInterval, effCap);

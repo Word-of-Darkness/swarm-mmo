@@ -588,7 +588,6 @@ async function sendWorldResetEmails(_conn: DbConnection, winnerName: string, wor
   // Fetch emails directly via SQL JOIN — avoids identity encoding issues
   const recipients = await fetchWorldResetRecipients();
 
-  let sentCount = 0;
   for (const email of recipients) {
     const unsubscribeToken = createUnsubscribeToken(email);
     const unsubscribeUrl = `${process.env.PUBLIC_URL || "http://localhost:8080"}/api/unsubscribe?token=${unsubscribeToken}`;
@@ -612,7 +611,6 @@ async function sendWorldResetEmails(_conn: DbConnection, winnerName: string, wor
           <p style="color:#556;font-size:0.75rem;margin:0;"><a href="${unsubscribeUrl}" style="color:#556;">Unsubscribe from world notifications</a></p>
         </div>`,
       });
-      sentCount++;
     } catch (err) {
       console.error(`Failed to send world reset email to ${email}:`, err);
     }

@@ -164,7 +164,7 @@ export function connect() {
         body: JSON.stringify({ token: newToken, identity: identity.toHexString() }),
       }).catch(() => {});
       // Also persist to SpacetimeDB player_email (belt-and-suspenders).
-      try { _conn.reducers.setMyEmailToken({ token: newToken }); } catch {}
+      try { _conn.reducers.setMyEmailToken({ token: newToken }); } catch { /* ignore */ }
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
       // Reset chunk state so viewport re-subscribes after reconnect
@@ -361,7 +361,7 @@ export function updateChunkSubscriptions(
     .onApplied(() => {
       // New data is in — safe to drop the old subscription
       if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch (_) { /* ignore */ }
+        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
       }
     })
     .onError((ctx) => {
@@ -369,10 +369,10 @@ export function updateChunkSubscriptions(
       activeSubscriptionHandle = null;
       // On error, still clean up old handle
       if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch (_) { /* ignore */ }
+        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
       }
     })
-    .subscribe(queries) as any;
+    .subscribe(queries) as { unsubscribe(): void };
 
   currentBounds = { minCX, maxCX, minCY, maxCY, valid: true };
 }

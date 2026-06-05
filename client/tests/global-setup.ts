@@ -55,9 +55,9 @@ async function globalSetup() {
   fs.mkdirSync(TEST_DATA_DIR, { recursive: true });
 
   // Kill anything on test ports from previous runs
-  try { execSync(`lsof -ti :${TEST_SPACETIMEDB_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch {}
-  try { execSync(`lsof -ti :${TEST_VITE_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch {}
-  try { execSync(`lsof -ti :${TEST_EXPRESS_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch {}
+  try { execSync(`lsof -ti :${TEST_SPACETIMEDB_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
+  try { execSync(`lsof -ti :${TEST_VITE_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
+  try { execSync(`lsof -ti :${TEST_EXPRESS_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
 
   console.log("[e2e] Building SpacetimeDB module...");
   execSync(`${SPACETIME_BIN} build`, { cwd: SERVER_DIR, stdio: "pipe" });

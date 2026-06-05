@@ -105,8 +105,6 @@ test.describe("Strategic Maps", () => {
   test("premium subscription button visible in user panel", async ({ page }) => {
     await enterGame(page);
 
-    // Open user panel via the button in the top bar
-    const userBtn = page.locator('[aria-label="Account"]').or(page.locator('button:has-text("Account")')).or(page.locator('[data-panel="user"]'));
     // Try clicking different possible selectors for the user panel toggle
     const topBarButtons = page.locator("button");
     const count = await topBarButtons.count();

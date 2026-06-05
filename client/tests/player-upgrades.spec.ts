@@ -4,6 +4,7 @@ import { enterGame } from "./helpers/test-utils";
 const TEST_SPACETIMEDB_PORT = 3001;
 const TEST_DB_NAME = "swarm-mmo-test";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- SQL rows are dynamically shaped
 async function querySql(sql: string): Promise<any[]> {
   const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/sql`;
   const res = await fetch(url, {
