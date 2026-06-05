@@ -53,7 +53,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Grow your clan and control suns to win. Your clan wins a round when it has <b>50+ suns</b> and more than <b>50% sun dominance</b> (your clan's suns divided by all verified players' suns). Guest players are not counted. After a win, the world resets and a new round starts.
+        Control suns to win. You win a round when you have <b>50+ suns</b> and more than <b>50% sun dominance</b> (your suns divided by all verified players' suns). If you are in a clan, all members' suns are combined and the whole clan wins together; solo players can win on their own. Guest and unverified players are not counted on either side. After a win, the world resets and a new round starts.
       </Section>
 
       <Section title="Planets">
@@ -81,16 +81,22 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         Suns are special objectives shown with a dashed circle (radius).<br />
         <b>Claiming:</b> A neutral sun is claimed when you (or your clan) own more than 50% of planets inside its radius. Once a sun is owned, only combat can change who owns it.<br />
         <b>Super-probes:</b> Each owned sun produces <b>1 super-probe per minute</b> up to a capacity. Capacity equals the sum of planet levels your clan has inside the sun's radius.<br />
-        <b>Sun swarms:</b> You can send super-probes from one sun to another. They work like normal swarms (lose probes over distance, fight on arrival). Drag from a sun you own to another sun to launch.<br />
-        <b>Energy:</b> Each owned sun also gives you <b>1 energy per minute</b>. Energy is spent on your personal tech upgrades in the player panel.
+        <b>Sun swarms:</b> You can send super-probes from one sun to another. They work like normal swarms (lose probes over distance, fight on arrival). Drag from a sun you own to another sun to launch.
+      </Section>
+
+      <Section title="Energy">
+        Energy is your personal research currency, earned only from suns.<br />
+        Each sun you own produces <b>1 energy per minute</b> (one per sun, every minute it is yours) and adds it to your personal balance, shown in the player panel.<br />
+        Energy is not shared with your clan — every player spends their own. The more suns you hold, the faster your energy grows.
       </Section>
 
       <Section title="Tech Upgrades">
-        You can spend your energy on three upgrades (up to level 100 each). Each level gives +1% bonus. Upgrades only apply to your planets near a friendly sun.<br />
-        <b>Velocity:</b> Swarms from boosted planets travel faster.<br />
+        Spend energy in the player panel on three upgrades, each up to <b>level 100</b>. Every level adds <b>+1%</b> (so level 100 = +100%).<br />
+        Upgrades only boost your planets that sit near a friendly sun — planets far from any of your suns get no bonus.<br />
+        <b>Velocity:</b> Swarms launched from boosted planets travel faster.<br />
         <b>Construction:</b> Boosted planets produce probes faster.<br />
         <b>Capacity:</b> Boosted planets hold more probes.<br />
-        Cost: 100 energy per level (100, 200, 300, ...).
+        Each level costs <b>100 × the next level</b> in energy: 100 for level 1, 200 for level 2, 300 for level 3, and so on.
       </Section>
 
       <Section title="Controls">
@@ -113,9 +119,11 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Premium Features">
-        Premium players get access to:<br />
-        <b>Strategic Map:</b> Highlights hostile swarms targeting your planets/suns, helping you react quickly to incoming attacks.<br />
-        <b>Logistics Map:</b> Highlights planets missing automations by blinking them, helping you spot gaps in your empire's coverage.
+        Premium players help cover the server costs and unlock:<br />
+        <b>Strategic Map:</b> When zoomed out, recolors entities by relation (blue = you, green = ally, red = enemy), draws attack lines, and blinks any planet or sun under hostile attack so you can react to incoming threats at a glance.<br />
+        <b>Logistics Map:</b> When zoomed out, draws your supply lines and blinks your planets that are missing automations, so you can spot gaps in your empire's coverage.<br />
+        <b>Cosmetic Animations:</b> Pick an entity animation in the user panel to give your planets, suns, and swarms a unique look that everyone can see.<br /><br />
+        Switch between the Default, Strategic, and Logistics maps using the toggle in the bottom-left corner while zoomed out.
       </Section>
     </SidePanel>
   );
