@@ -1243,10 +1243,29 @@ fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, play
     }
 }
 
+/// Minimum spacing between `last_active` refreshes. `last_active` only feeds the
+/// guest-decay thresholds (1 hour / 7 days), so a one-minute granularity is more
+/// than precise enough. Writing it at most once per minute avoids updating the
+/// globally-subscribed `player` row — which fans a delta out to every connected
+/// client — on every single player action.
+const ACTIVE_TOUCH_MIN_INTERVAL_MS: u64 = 60_000;
+
 /// Update last_active timestamp for a player (marks them as active).
 fn touch_active(ctx: &ReducerContext, player_id: Identity) {
     if let Some(p) = ctx.db.player().identity().find(player_id) {
-        if p.last_active != ctx.timestamp || !p.has_interacted {
+        let now_ms = ctx.timestamp
+            .to_duration_since_unix_epoch()
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let last_ms = p.last_active
+            .to_duration_since_unix_epoch()
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let stale = now_ms.saturating_sub(last_ms) >= ACTIVE_TOUCH_MIN_INTERVAL_MS;
+        // The first-ever interaction must flip `has_interacted`; otherwise only
+        // refresh `last_active` once it has gone stale, so a burst of actions no
+        // longer rewrites (and re-broadcasts) the player row every time.
+        if !p.has_interacted || stale {
             ctx.db.player().identity().update(Player {
                 last_active: ctx.timestamp,
                 has_interacted: true,
@@ -2502,11 +2521,18 @@ pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) 
         (sun.probe_count + 1).min(cap)
     };
 
-    ctx.db.sun().sun_id().update(Sun {
-        probe_count: new_count,
-        last_update_tick: ctx.timestamp,
-        ..sun
-    });
+    // At equilibrium (probe_count already at cap) the count doesn't change, so
+    // only advancing `last_update_tick` would broadcast a no-op delta to every
+    // client viewing this chunk. Skip the write then; the client extrapolates a
+    // full sun to `cap` regardless, and `apply_sun_production` re-caps correctly
+    // from the stale tick. Energy still accrues and production still reschedules.
+    if new_count != sun.probe_count {
+        ctx.db.sun().sun_id().update(Sun {
+            probe_count: new_count,
+            last_update_tick: ctx.timestamp,
+            ..sun
+        });
+    }
 
     // Add 1 energy to the owning player
     let owner_id = sun.owner_id.unwrap();
