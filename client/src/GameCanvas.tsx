@@ -1399,32 +1399,38 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const myClanId: number | undefined = zoomedPlayerClanMap.get(myIdentity);
       const { planetOwnerHexByPos, planetPosById, sunOwnerHexByPos, sunPosById } = derived;
 
-      // Build set of planets/suns under hostile attack for strategic mode (blink targets)
-      // Only blink if the incoming swarm owner is NOT in the same clan as the target owner
+      // Build set of planets/suns under hostile attack for strategic mode (blink
+      // targets). A swarm only counts as a hostile attack — and so only blinks its
+      // target — when a friendly (self/ally) and an enemy sit on opposite ends of
+      // it: either our/allied target is attacked by an enemy, or we/an ally attack
+      // an enemy ("the other way around"). Same-side swarms never blink, which
+      // excludes reinforcement within a group (self/ally -> self/ally, including a
+      // clanless player reinforcing their own planets) and enemy-vs-enemy fights.
       const attackedPlanets = new Set<string>(); // posX,posY keys
       const attackedSuns = new Set<string>();
       if (currentMapMode === "strategic") {
+        // Is this owner hex friendly to me (myself or a clanmate)? Unowned/unknown
+        // owners count as enemy. Mirrors isFriendly(strategicRelationOf(hex)).
+        const isFriendlyOwner = (hex: string | null): boolean => {
+          if (!hex) return false;
+          if (hex === myIdentity) return true;
+          const clan = zoomedPlayerClanMap.get(hex);
+          return myClanId !== undefined && clan === myClanId;
+        };
         for (const swarm of conn.db.swarm.iter()) {
-          const swarmOwnerClan = zoomedPlayerClanMap.get(swarm.ownerId.toHexString());
           const targetKey = `${swarm.targetX},${swarm.targetY}`;
           const targetOwnerHex = planetOwnerHexByPos.get(targetKey);
-          if (targetOwnerHex) {
-            const targetClan = zoomedPlayerClanMap.get(targetOwnerHex);
-            // Hostile if different clan (or either has no clan)
-            if (swarmOwnerClan === undefined || targetClan === undefined || swarmOwnerClan !== targetClan) {
-              attackedPlanets.add(targetKey);
-            }
+          if (!targetOwnerHex) continue; // unowned planets are not attack targets here
+          if (isFriendlyOwner(swarm.ownerId.toHexString()) !== isFriendlyOwner(targetOwnerHex)) {
+            attackedPlanets.add(targetKey);
           }
         }
         for (const swarm of conn.db.sun_swarm.iter()) {
-          const swarmOwnerClan = zoomedPlayerClanMap.get(swarm.ownerId.toHexString());
           const targetKey = `${swarm.targetX},${swarm.targetY}`;
           const targetOwnerHex = sunOwnerHexByPos.get(targetKey);
-          if (targetOwnerHex) {
-            const targetClan = zoomedPlayerClanMap.get(targetOwnerHex);
-            if (swarmOwnerClan === undefined || targetClan === undefined || swarmOwnerClan !== targetClan) {
-              attackedSuns.add(targetKey);
-            }
+          if (!targetOwnerHex) continue;
+          if (isFriendlyOwner(swarm.ownerId.toHexString()) !== isFriendlyOwner(targetOwnerHex)) {
+            attackedSuns.add(targetKey);
           }
         }
       }
