@@ -983,8 +983,9 @@ fn apply_sun_production(sun: &Sun, now: Timestamp, cap: u32) -> (u32, Timestamp)
 fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
     let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return false; };
 
-    // Planet majority only claims neutral suns; combat handles the rest.
-    if sun.owner_id.is_some() { return false; }
+    // Planet majority can claim neutral suns and take over owned ones when a player/clan
+    // holds >50% of the planet levels in the area. Combat is still the only path that
+    // works without a planet majority (see fallback to current owner below).
 
     // Count all planets in radius, weighted by level
     let mut total_planets = 0u32;
@@ -1030,7 +1031,8 @@ fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
         }
     }
 
-    let new_owner = best_candidate;
+    // A new >50% majority holder takes the sun; otherwise the current owner keeps it.
+    let new_owner = best_candidate.or(sun.owner_id);
     let old_owner = sun.owner_id;
 
     if new_owner == old_owner {

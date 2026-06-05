@@ -79,7 +79,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Suns">
         Suns are special objectives shown with a dashed circle (radius).<br />
-        <b>Claiming:</b> A neutral sun is claimed when you (or your clan) own more than 50% of planets inside its radius. Once a sun is owned, only combat can change who owns it.<br />
+        <b>Claiming:</b> A sun is claimed when you (or your clan) hold more than 50% of the planet levels inside its radius. This also takes over a sun already owned by someone else, so you can capture an enemy's sun by building a planet majority around it — or by combat. If nobody has a majority, the current owner keeps the sun.<br />
         <b>Super-probes:</b> Each owned sun produces <b>1 super-probe per minute</b> up to a capacity. Capacity equals the sum of planet levels your clan has inside the sun's radius.<br />
         <b>Sun swarms:</b> You can send super-probes from one sun to another. They work like normal swarms (lose probes over distance, fight on arrival). Drag from a sun you own to another sun to launch.
       </Section>
