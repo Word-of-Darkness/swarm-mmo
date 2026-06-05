@@ -5,6 +5,9 @@ import VerificationForm from "./VerificationForm";
 import { FONT_FAMILY, CYAN } from "./constants";
 import { useDbChange } from "./useDbChange";
 
+// Number of active premium subscriptions needed to fully cover server costs.
+const REQUIRED_SUBS = 10;
+
 export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void }) {
   const [step, setStep] = useState<"idle" | "verify">("idle");
   const [error, setError] = useState("");
@@ -13,6 +16,15 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
   const [nameInput, setNameInput] = useState("");
   const [restartConfirm, setRestartConfirm] = useState(false);
   const [restartInput, setRestartInput] = useState("");
+  const [subCount, setSubCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    fetch("/api/active-subscriptions")
+      .then((r) => r.json())
+      .then((d) => setSubCount(d.count))
+      .catch(() => {});
+  }, [open]);
 
   useDbChange([conn.db.player, conn.db.player_upgrade]);
 
@@ -340,6 +352,11 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
           >
             Upgrade to Premium
           </button>
+          {subCount !== null && subCount < REQUIRED_SUBS && (
+            <div style={{ marginTop: 8, fontSize: "0.72rem", color: "#99a", lineHeight: 1.4 }}>
+              Help cover the server costs by subscribing to premium — {subCount}/{REQUIRED_SUBS} subscriptions to fully cover the costs.
+            </div>
+          )}
         </div>
       )}
 

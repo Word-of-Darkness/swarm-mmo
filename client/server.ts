@@ -962,6 +962,37 @@ app.post("/api/create-portal-session", apiLimiter, async (req, res) => {
   }
 });
 
+// --- Stripe: Active Subscription Count ---
+// Cached so the user panel opening repeatedly doesn't hammer the Stripe API.
+let subCountCache = { count: 0, at: 0 };
+const SUB_COUNT_TTL_MS = 60 * 1000;
+
+app.get("/api/active-subscriptions", apiLimiter, async (_req, res) => {
+  if (!stripe) {
+    res.json({ count: 0 });
+    return;
+  }
+
+  if (Date.now() - subCountCache.at < SUB_COUNT_TTL_MS) {
+    res.json({ count: subCountCache.count });
+    return;
+  }
+
+  try {
+    let count = 0;
+    // Auto-paginates beyond the 100-item page cap.
+    for await (const _sub of stripe.subscriptions.list({ status: "active", limit: 100 })) {
+      count++;
+    }
+    subCountCache = { count, at: Date.now() };
+    res.json({ count });
+  } catch (err: unknown) {
+    console.error("Active subscriptions count error:", err);
+    // Fall back to the last known count.
+    res.json({ count: subCountCache.count });
+  }
+});
+
 // --- Email Unsubscribe ---
 const UNSUBSCRIBE_SECRET = process.env.UNSUBSCRIBE_SECRET!;
 
