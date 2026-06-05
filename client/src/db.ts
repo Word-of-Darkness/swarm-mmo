@@ -108,13 +108,19 @@ export function getRawIdentity(): string {
   return rawIdentity;
 }
 
-// Mirror the resolved identities onto window so e2e tests can assert which
-// account a device is acting as. No-op effect in normal app usage.
+// Mirror the resolved identities (and the live connection) onto window so e2e
+// tests can assert which account a device is acting as and inspect/seed table
+// state. No-op effect in normal app usage.
 function exposeIdentitiesForTests() {
   if (typeof window === "undefined") return;
-  const w = window as unknown as { __testIdentity?: string; __testRawIdentity?: string };
+  const w = window as unknown as {
+    __testIdentity?: string;
+    __testRawIdentity?: string;
+    __spacetimeDbConn?: DbConnection | null;
+  };
   w.__testRawIdentity = rawIdentity;
   w.__testIdentity = primaryIdentity || rawIdentity;
+  w.__spacetimeDbConn = conn;
 }
 
 export function connect() {

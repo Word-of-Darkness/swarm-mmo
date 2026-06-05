@@ -39,6 +39,20 @@ const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 5;
 const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 
+// Precomputed canvas fonts. A planet's radius is a pure function of its level and
+// a sun's radius is constant, so these label fonts never change — building the
+// template string (and forcing the canvas to reparse the font) for every entity
+// on every frame was pure overhead. Indexed by level for planets.
+const PLANET_PROBE_FONT_BY_LEVEL: string[] = [];
+const PLANET_CAP_FONT_BY_LEVEL: string[] = [];
+for (let lvl = 0; lvl <= MAX_LEVEL; lvl++) {
+  const r = radiusForLevel(lvl);
+  PLANET_PROBE_FONT_BY_LEVEL[lvl] = `${Math.max(12, r * 0.55)}px ${FONT_FAMILY}`;
+  PLANET_CAP_FONT_BY_LEVEL[lvl] = `600 ${r * 0.28}px ${FONT_FAMILY}`;
+}
+const SUN_PROBE_FONT = `${Math.max(12, SUN_BODY_RADIUS_PX * 0.55)}px ${FONT_FAMILY}`;
+const SUN_CONTROL_FONT = `600 ${Math.max(10, SUN_BODY_RADIUS_PX * 0.2)}px ${FONT_FAMILY}`;
+
 /**
  * Aggregates derived from the clan/sun/planet tables that are expensive to
  * recompute. Cached per-frame behind a dirty flag and rebuilt only when the
@@ -59,6 +73,14 @@ interface DerivedData {
   myGroup: Set<string>;
   /** sun id -> aggregated planet levels within its radius */
   sunStats: Map<bigint, { total: number; controlled: number; ownerGroup: number }>;
+  /** "posX,posY" -> planet owner hex (null if unowned). For zoomed-out maps. */
+  planetOwnerHexByPos: Map<string, string | null>;
+  /** planet id -> grid position. For zoomed-out logistics automation lines. */
+  planetPosById: Map<bigint, { x: number; y: number }>;
+  /** "posX,posY" -> sun owner hex (null if unowned). For zoomed-out maps. */
+  sunOwnerHexByPos: Map<string, string | null>;
+  /** sun id -> grid position. For zoomed-out logistics automation lines. */
+  sunPosById: Map<bigint, { x: number; y: number }>;
 }
 
 function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
@@ -112,9 +134,24 @@ function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
     if (s) for (const h of s) myGroup.add(h);
   }
 
+  // Position/owner lookup maps used by the zoomed-out strategic/logistics views.
+  // Previously rebuilt from scratch every animation frame; cached here behind the
+  // same dirty flag (invalidated on planet/sun changes) so they rebuild only when
+  // the underlying tables actually change.
+  const planetOwnerHexByPos = new Map<string, string | null>();
+  const planetPosById = new Map<bigint, { x: number; y: number }>();
+  for (const p of conn.db.planet.iter()) {
+    planetOwnerHexByPos.set(`${p.positionX},${p.positionY}`, p.ownerId ? p.ownerId.toHexString() : null);
+    planetPosById.set(p.planetId, { x: p.positionX, y: p.positionY });
+  }
+  const sunOwnerHexByPos = new Map<string, string | null>();
+  const sunPosById = new Map<bigint, { x: number; y: number }>();
+
   // Per-sun planet stats (total / controlled-by-my-group / owner-group levels).
   const sunStats = new Map<bigint, { total: number; controlled: number; ownerGroup: number }>();
   for (const sun of conn.db.sun.iter()) {
+    sunOwnerHexByPos.set(`${sun.positionX},${sun.positionY}`, sun.ownerId ? sun.ownerId.toHexString() : null);
+    sunPosById.set(sun.sunId, { x: sun.positionX, y: sun.positionY });
     let total = 0, controlled = 0, ownerGroup = 0;
     let ownerGroupSet: Set<string> | undefined;
     if (sun.ownerId) {
@@ -138,7 +175,10 @@ function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
     sunStats.set(sun.sunId, { total, controlled, ownerGroup });
   }
 
-  return { playerClanMap, playerUpgrades, clanSuns, soloSuns, clanMemberSets, myGroup, sunStats };
+  return {
+    playerClanMap, playerUpgrades, clanSuns, soloSuns, clanMemberSets, myGroup, sunStats,
+    planetOwnerHexByPos, planetPosById, sunOwnerHexByPos, sunPosById,
+  };
 }
 
 /**
@@ -228,6 +268,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const planetGridRef = useRef<Map<string, { id: bigint; x: number; y: number; level: number }>>(new Map());
   // Cached set of active swarm paths (source→target) for render loop
   const activeSwarmPathsRef = useRef<Set<string>>(new Set());
+  // Same, for sun swarms — lets the sun-automation indicator skip its dashed line
+  // when a swarm is already in flight, without an O(automations*sun_swarms) scan.
+  const activeSunSwarmPathsRef = useRef<Set<string>>(new Set());
   // Cached automation maps to avoid per-planet DB lookups in render loop
   const attackAutoRef = useRef<Set<bigint>>(new Set());
   const attackAutoTargetRef = useRef<Map<bigint, bigint>>(new Map());
@@ -570,6 +613,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     };
   }, [conn]);
 
+  // Maintain cached set of active sun-swarm paths incrementally (mirrors the
+  // planet swarm-paths index above).
+  useEffect(() => {
+    const paths = new Set<string>();
+    for (const s of conn.db.sun_swarm.iter()) {
+      paths.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
+    }
+    activeSunSwarmPathsRef.current = paths;
+
+    const onInsert = (_ctx: unknown, s: { sourceX: number; sourceY: number; targetX: number; targetY: number }) => {
+      activeSunSwarmPathsRef.current.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
+    };
+    const onDelete = (_ctx: unknown, s: { sourceX: number; sourceY: number; targetX: number; targetY: number }) => {
+      activeSunSwarmPathsRef.current.delete(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
+    };
+    conn.db.sun_swarm.onInsert(onInsert);
+    conn.db.sun_swarm.onDelete(onDelete);
+    return () => {
+      conn.db.sun_swarm.removeOnInsert(onInsert);
+      conn.db.sun_swarm.removeOnDelete(onDelete);
+    };
+  }, [conn]);
+
   // Cache automation states to avoid per-planet DB lookups in render loop
   useEffect(() => {
     const rebuildAttack = () => {
@@ -857,8 +923,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (px - radiusPx > right || px + radiusPx < left || py - radiusPx > bottom || py + radiusPx < top) continue;
 
           const isOwned = sun.ownerId != null;
-          const isMine = isOwned && sun.ownerId!.toHexString() === myIdentity;
-          const sunColor = isMine ? myColor : isOwned ? (playerColors.get(sun.ownerId!.toHexString())?.color || PINK) : "#b0b0c0";
+          const ownerHex = isOwned ? sun.ownerId!.toHexString() : "";
+          const isMine = isOwned && ownerHex === myIdentity;
+          const sunColor = isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : "#b0b0c0";
 
           ctx.save();
           ctx.globalAlpha = 0.11;
@@ -920,16 +987,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let ringColor: string;
         let fillColor: string;
         const isOwned = planet.ownerId != null;
-        const isMine =
-          isOwned &&
-          planet.ownerId!.toHexString() === myIdentity;
+        // Resolve the owner hex once and reuse it for the mine-check, color
+        // lookup, and lazy-production owner key below (toHexString allocates).
+        const ownerHex = isOwned ? planet.ownerId!.toHexString() : "";
+        const isMine = isOwned && ownerHex === myIdentity;
 
         if (isMine) {
           ringColor = myColor;
           fillColor = "#0a1a2a";
         } else if (isOwned) {
           ringColor =
-            playerColors.get(planet.ownerId!.toHexString())?.color || PINK;
+            playerColors.get(ownerHex)?.color || PINK;
           fillColor = "#1a0a1a";
         } else {
           ringColor = NEUTRAL_RING;
@@ -947,8 +1015,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Compute client-side lazy production
-        const ownerHex = isOwned ? planet.ownerId!.toHexString() : "";
+        // Compute client-side lazy production (ownerHex resolved once above)
         const interval = isOwned ? getEffectiveInterval(ownerHex, planet.positionX, planet.positionY) : PRODUCTION_INTERVAL_MS;
         const cap = isOwned ? getEffectiveCapacity(ownerHex, planet.positionX, planet.positionY, planet.level) : capacityForLevel(planet.level);
         const lastTickMs = Number(planet.lastUpdateTick.toMillis());
@@ -998,14 +1065,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Probe count text (use owner color, brighter for neutrals)
         ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
-        ctx.font = `${Math.max(12, r * 0.55)}px ${FONT_FAMILY}`;
+        ctx.font = PLANET_PROBE_FONT_BY_LEVEL[planet.level];
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(displayProbes), px, py);
 
         // Capacity indicator below the swarm number (mirrors sun display, single value).
         ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
-        ctx.font = `600 ${r * 0.28}px ${FONT_FAMILY}`;
+        ctx.font = PLANET_CAP_FONT_BY_LEVEL[planet.level];
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(cap), px, py + r * 0.58);
@@ -1184,7 +1251,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (px - radiusPx > right || px + radiusPx < left || py - radiusPx > bottom || py + radiusPx < top) continue;
 
         const isOwned = sun.ownerId != null;
-        const isMine = isOwned && sun.ownerId!.toHexString() === myIdentity;
+        // Resolve owner hex once; reused for the mine-check, ring color, and the
+        // cosmetic-animation lookup below (toHexString allocates a new string).
+        const ownerHex = isOwned ? sun.ownerId!.toHexString() : "";
+        const isMine = isOwned && ownerHex === myIdentity;
 
         let ringColor: string;
         let fillColor: string;
@@ -1192,7 +1262,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ringColor = myColor;
           fillColor = "#0a1a2a";
         } else if (isOwned) {
-          ringColor = playerColors.get(sun.ownerId!.toHexString())?.color || PINK;
+          ringColor = playerColors.get(ownerHex)?.color || PINK;
           fillColor = "#1a0a1a";
         } else {
           ringColor = NEUTRAL_RING;
@@ -1228,7 +1298,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Probe count text
         ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
-        ctx.font = `${Math.max(12, r * 0.55)}px ${FONT_FAMILY}`;
+        ctx.font = SUN_PROBE_FONT;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(displayProbes), px, py);
@@ -1265,14 +1335,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Alliance control indicator (my group): show current/max only.
         ctx.fillStyle = isOwned ? `${ringColor}cc` : `${NEUTRAL_TEXT}cc`;
-        ctx.font = `600 ${Math.max(10, r * 0.2)}px ${FONT_FAMILY}`;
+        ctx.font = SUN_CONTROL_FONT;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(`${controlledInRadius}/${totalInRadius}`, px, py + r * 0.58);
 
         // Owner's cosmetic animation (premium-only; rendered for all viewers)
         if (isOwned) {
-          getAnimation(playerColors.get(sun.ownerId!.toHexString())?.animation ?? 0).drawBody?.(
+          getAnimation(playerColors.get(ownerHex)?.animation ?? 0).drawBody?.(
             ctx, px, py, r, displayProbes, ringColor, now,
           );
         }
@@ -1289,16 +1359,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const sy = sourceSun.positionY * GRID_UNIT;
         const tx = targetSun.positionX * GRID_UNIT;
         const ty = targetSun.positionY * GRID_UNIT;
-        // Skip if there's an active swarm on this path
-        let hasActiveSwarm = false;
-        for (const sw of conn.db.sun_swarm.iter()) {
-          if (sw.sourceX === sourceSun.positionX && sw.sourceY === sourceSun.positionY &&
-              sw.targetX === targetSun.positionX && sw.targetY === targetSun.positionY) {
-            hasActiveSwarm = true;
-            break;
-          }
-        }
-        if (hasActiveSwarm) continue;
+        // Skip if there's an active swarm on this path (O(1) cached-set lookup
+        // instead of a full sun_swarm scan per automation).
+        const swarmKey = `${sourceSun.positionX},${sourceSun.positionY}->${targetSun.positionX},${targetSun.positionY}`;
+        if (activeSunSwarmPathsRef.current.has(swarmKey)) continue;
         ctx.save();
         ctx.globalAlpha = 0.25;
         ctx.strokeStyle = myColor;
@@ -1326,35 +1390,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Zoomed-out simplified grid view: colored squares per planet
       const squareSize = GRID_UNIT * 0.6;
 
-      // Build clan membership map for strategic/logistics modes
-      const zoomedPlayerClanMap = new Map<string, number>();
-      let myClanId: number | undefined;
-      if (currentMapMode !== "default") {
-        for (const m of conn.db.clan_member.iter()) {
-          const hex = m.playerId.toHexString();
-          zoomedPlayerClanMap.set(hex, Number(m.clanId));
-          if (hex === myIdentity) myClanId = Number(m.clanId);
-        }
-      }
-
-      // Shared per-frame lookups for strategic/logistics modes. The SpacetimeDB
-      // `.find()` accessor is an O(n) scan, so resolving owners per-swarm with it is
-      // O(swarms * planets) and was the source of strategic-map lag. Build O(1) maps
-      // once instead (position -> owner hex, id -> position).
-      const planetOwnerHexByPos = new Map<string, string | null>(); // posX,posY -> owner hex
-      const planetPosById = new Map<bigint, { x: number; y: number }>();
-      const sunOwnerHexByPos = new Map<string, string | null>();
-      const sunPosById = new Map<bigint, { x: number; y: number }>();
-      if (currentMapMode !== "default") {
-        for (const p of conn.db.planet.iter()) {
-          planetOwnerHexByPos.set(`${p.positionX},${p.positionY}`, p.ownerId ? p.ownerId.toHexString() : null);
-          planetPosById.set(p.planetId, { x: p.positionX, y: p.positionY });
-        }
-        for (const s of conn.db.sun.iter()) {
-          sunOwnerHexByPos.set(`${s.positionX},${s.positionY}`, s.ownerId ? s.ownerId.toHexString() : null);
-          sunPosById.set(s.sunId, { x: s.positionX, y: s.positionY });
-        }
-      }
+      // Clan membership + position/owner lookups for strategic/logistics modes.
+      // These are read from the cached `derived` aggregates (rebuilt only when the
+      // planet/sun/clan_member tables change) instead of being recomputed from
+      // scratch every animation frame — the SpacetimeDB `.find()` accessor is an
+      // O(n) scan, so resolving owners per-swarm with it would be O(swarms*planets).
+      const zoomedPlayerClanMap = derived.playerClanMap;
+      const myClanId: number | undefined = zoomedPlayerClanMap.get(myIdentity);
+      const { planetOwnerHexByPos, planetPosById, sunOwnerHexByPos, sunPosById } = derived;
 
       // Build set of planets/suns under hostile attack for strategic mode (blink targets)
       // Only blink if the incoming swarm owner is NOT in the same clan as the target owner
@@ -2241,7 +2284,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     forceUpdate((n) => n + 1);
   };
 
-  const isPremium = [...conn.db.player.iter()].find(p => p.identity.toHexString() === myIdentity)?.premium ?? false;
+  // Short-circuit scan (no array spread): stop at my row instead of materializing
+  // the whole player table into an array on every render.
+  let isPremium = false;
+  for (const p of conn.db.player.iter()) {
+    if (p.identity.toHexString() === myIdentity) { isPremium = p.premium; break; }
+  }
 
   return (
     <>

@@ -879,17 +879,6 @@ fn planet_near_friendly_sun(ctx: &ReducerContext, planet: &Planet) -> Option<Ide
     None
 }
 
-/// Returns the effective production interval for a planet.
-/// If near a friendly sun, applies the owner's construction upgrade bonus.
-fn effective_production_interval(ctx: &ReducerContext, planet: &Planet) -> u64 {
-    if let Some(owner_id) = planet_near_friendly_sun(ctx, planet) {
-        let level = get_player_upgrade_level(ctx, owner_id, 1); // 1 = Construction
-        let multiplier = 1.0 + 0.01 * level as f64;
-        return (PROBE_PRODUCTION_INTERVAL_MS as f64 / multiplier) as u64;
-    }
-    PROBE_PRODUCTION_INTERVAL_MS
-}
-
 /// Returns the effective capacity for a planet.
 /// If near a friendly sun, applies the owner's capacity upgrade bonus.
 fn effective_capacity(ctx: &ReducerContext, planet: &Planet) -> u32 {
@@ -900,6 +889,28 @@ fn effective_capacity(ctx: &ReducerContext, planet: &Planet) -> u32 {
         return (base as f64 * multiplier) as u32;
     }
     base
+}
+
+/// Combined helper that returns `(effective_interval_ms, effective_capacity)` for
+/// a planet while resolving its friendly-sun proximity (and the owner's upgrade
+/// levels) exactly once.
+///
+/// This is the hot-path equivalent of calling `effective_production_interval`
+/// and `effective_capacity` back-to-back: those each run `planet_near_friendly_sun`
+/// (a radius sun scan plus an `are_allied` clan lookup per nearby sun), so calling
+/// both doubled that work. The results are identical to calling the two functions
+/// separately.
+fn effective_interval_and_capacity(ctx: &ReducerContext, planet: &Planet) -> (u64, u32) {
+    let base_cap = capacity_for_level(planet.level);
+    if let Some(owner_id) = planet_near_friendly_sun(ctx, planet) {
+        let construction = get_player_upgrade_level(ctx, owner_id, 1); // 1 = Construction
+        let capacity = get_player_upgrade_level(ctx, owner_id, 2); // 2 = Capacity
+        let interval = (PROBE_PRODUCTION_INTERVAL_MS as f64 / (1.0 + 0.01 * construction as f64)) as u64;
+        let cap = (base_cap as f64 * (1.0 + 0.01 * capacity as f64)) as u32;
+        (interval, cap)
+    } else {
+        (PROBE_PRODUCTION_INTERVAL_MS, base_cap)
+    }
 }
 
 /// Remove a neutral "ghost" planet sitting on a sun's exact cell.
@@ -2111,8 +2122,7 @@ pub fn launch_swarm(
     if source.owner_id != Some(sender) {
         return Err("You don't own the source planet".to_string());
     }
-    let src_interval = effective_production_interval(ctx, &source);
-    let src_cap = effective_capacity(ctx, &source);
+    let (src_interval, src_cap) = effective_interval_and_capacity(ctx, &source);
     let (current_probes, new_tick) = apply_production_with_interval(&source, ctx.timestamp, src_interval, src_cap);
     if probe_count == 0 || probe_count > current_probes {
         return Err("Not enough probes".to_string());
@@ -2148,8 +2158,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         check_elimination(ctx, owner_id);
         return;
     }
-    let interval = effective_production_interval(ctx, &target);
-    let cap = effective_capacity(ctx, &target);
+    let (interval, cap) = effective_interval_and_capacity(ctx, &target);
     let (current_probes, new_tick) = apply_production_with_interval(&target, ctx.timestamp, interval, cap);
     let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
     let (new_count, new_owner) = resolve_combat(
@@ -3119,8 +3128,7 @@ pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String
     if planet.owner_id != Some(sender) {
         return Err("You don't own this planet".to_string());
     }
-    let up_interval = effective_production_interval(ctx, &planet);
-    let up_cap = effective_capacity(ctx, &planet);
+    let (up_interval, up_cap) = effective_interval_and_capacity(ctx, &planet);
     let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, up_interval, up_cap);
     do_upgrade_planet(ctx, planet, current_probes, new_tick)?;
     // Level changed — update weighted count and reschedule automation
@@ -3578,8 +3586,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let Some(_player) = ctx.db.player().identity().find(owner_id) else { return };
 
     // ── 3. Materialize probes (using effective interval and capacity which may be boosted by sun) ──
-    let interval = effective_production_interval(ctx, &planet);
-    let cap = effective_capacity(ctx, &planet);
+    let (interval, cap) = effective_interval_and_capacity(ctx, &planet);
     let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval, cap);
     if new_tick != planet.last_update_tick || current_probes != planet.probe_count {
         ctx.db.planet().planet_id().update(Planet {
@@ -3666,11 +3673,11 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
     let has_attack = ctx.db.attack_automation().source_planet_id().find(planet.planet_id).is_some();
     let has_upgrade = ctx.db.upgrade_automation().planet_id().find(planet.planet_id).is_some();
 
-    let threshold = if (has_upgrade && planet.level < MAX_LEVEL) || has_attack {
-        effective_capacity(ctx, &planet)
-    } else {
+    if !((has_upgrade && planet.level < MAX_LEVEL) || has_attack) {
         return; // nothing reachable via production
-    };
+    }
+    // Resolve the planet's friendly-sun proximity once for both threshold and interval.
+    let (interval, threshold) = effective_interval_and_capacity(ctx, &planet);
 
     if planet.probe_count >= threshold {
         // Already at/above threshold but action wasn't taken (shouldn't normally happen).
@@ -3682,7 +3689,6 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
     // If this time is in the past or very near (scheduler fired slightly early),
     // SpacetimeDB will fire it again immediately — correctly retrying.
     let probes_needed = threshold - planet.probe_count;
-    let interval = effective_production_interval(ctx, &planet);
     let delay_ms = probes_needed as u64 * interval;
     let fire_at = planet.last_update_tick + std::time::Duration::from_millis(delay_ms);
 

@@ -5,11 +5,18 @@ import { useDbChange } from "./useDbChange";
 
 type ActivePopup = "help" | "leaderboard" | "logs" | "chat" | "user" | "player" | "clan" | null;
 
+// Resolve the caller's own player row without spreading the whole player table
+// into an array on every (debounced) re-render — stop at the matching row.
+function findMyPlayer(conn: DbConnection, myIdentity: string) {
+  for (const p of conn.db.player.iter()) {
+    if (p.identity.toHexString() === myIdentity) return p;
+  }
+  return undefined;
+}
+
 function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
   useDbChange([conn.db.player]);
-  const player = [...conn.db.player.iter()].find(
-    (p) => p.identity.toHexString() === myIdentity
-  );
+  const player = findMyPlayer(conn, myIdentity);
   const isGuest = !(player?.verified ?? false);
 
   return (
@@ -52,9 +59,7 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
 function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
   useDbChange([conn.db.game_log, conn.db.player]);
 
-  const player = [...conn.db.player.iter()].find(
-    (p) => p.identity.toHexString() === myIdentity
-  );
+  const player = findMyPlayer(conn, myIdentity);
   const lastSeen = player ? Number(player.lastSeenLogId) : 0;
   const hasUnread = [...conn.db.game_log.iter()].some(
     (l) => l.playerId.toHexString() === myIdentity && Number(l.logId) > lastSeen
@@ -87,9 +92,7 @@ function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
 function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
   useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player, conn.db.clan_member]);
 
-  const player = [...conn.db.player.iter()].find(
-    (p) => p.identity.toHexString() === myIdentity
-  );
+  const player = findMyPlayer(conn, myIdentity);
   const lastSeenChat = player ? Number(player.lastSeenChatId) : 0;
   const lastSeenClanChat = player ? Number(player.lastSeenClanChatId) : 0;
   const hasUnreadGlobal = [...conn.db.chat_message.iter()].some(

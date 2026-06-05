@@ -42,12 +42,11 @@ test.describe("Strategic Maps", () => {
     }
     await page.waitForTimeout(500);
 
-    // All radio buttons should be disabled (guest is not premium)
-    const radios = page.locator('input[name="mapMode"]');
-    const count = await radios.count();
-    for (let i = 0; i < count; i++) {
-      await expect(radios.nth(i)).toBeDisabled();
-    }
+    // The premium-gated modes are disabled for a guest; "Default" remains
+    // selectable (it is never gated), so only Strategic/Logistics are disabled.
+    await expect(page.locator('input[name="mapMode"][value="default"]')).toBeEnabled();
+    await expect(page.locator('input[name="mapMode"][value="strategic"]')).toBeDisabled();
+    await expect(page.locator('input[name="mapMode"][value="logistics"]')).toBeDisabled();
   });
 
   test("premium player can switch map modes", async ({ page }) => {
@@ -75,13 +74,19 @@ test.describe("Strategic Maps", () => {
     }
     await page.waitForTimeout(500);
 
-    // Check that "Default" is selected by default
+    // Default is selected initially.
     const defaultRadio = page.locator('input[name="mapMode"][value="default"]');
-    await expect(defaultRadio).toBeVisible();
+    await expect(defaultRadio).toBeChecked();
 
-    // Verify the strategic and logistics labels exist
-    await expect(page.getByText("Strategic")).toBeVisible();
-    await expect(page.getByText("Logistics")).toBeVisible();
+    // With premium granted, the strategic and logistics modes are selectable.
+    const strategic = page.locator('input[name="mapMode"][value="strategic"]');
+    const logistics = page.locator('input[name="mapMode"][value="logistics"]');
+    await expect(strategic).toBeEnabled();
+    await expect(logistics).toBeEnabled();
+
+    // Switching to a premium mode takes effect.
+    await strategic.check();
+    await expect(strategic).toBeChecked();
   });
 
   test("map mode persists in localStorage", async ({ page }) => {
