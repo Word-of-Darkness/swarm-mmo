@@ -1560,14 +1560,18 @@ const CLUSTER_CHECK_RADIUS: i32 = 5;
 /// world is running low on suns and most existing suns are already occupied.
 ///
 /// Conditions for spawning:
-/// - There are fewer than the win-condition number of suns, AND
+/// - The total world sun count is below the world-size cap
+///   (WIN_SUN_THRESHOLD * 5), AND
 /// - More than 90% of suns are occupied.
 fn maybe_spawn_region_on_sun_capture(ctx: &ReducerContext) {
     let total_suns = ctx.db.sun().count() as u32;
     if total_suns == 0 { return; }
 
-    // Stop growing the world once there are enough suns to sustain play.
-    if total_suns >= WIN_SUN_THRESHOLD { return; }
+    // Stop growing the world once it is large enough to sustain play. This cap
+    // is the *total world size*, which must sit well above WIN_SUN_THRESHOLD
+    // (the per-player/clan win target) — otherwise a single player could never
+    // accumulate enough suns to win while others still hold the rest.
+    if total_suns >= WIN_SUN_THRESHOLD * 5 { return; }
 
     let occupied_suns = ctx.db.sun().iter().filter(|s| s.owner_id.is_some()).count() as u32;
     if (occupied_suns as f64) <= (total_suns as f64) * 0.9 { return; }
