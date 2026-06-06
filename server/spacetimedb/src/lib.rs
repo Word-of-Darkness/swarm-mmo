@@ -1618,18 +1618,52 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
         false
     };
 
-    // Fixed search radius: spawn near existing players, not far away
-    let base_radius = min_dist;
+    // Spawn distance from the anchor player. We push new players outward toward
+    // the frontier (the edge of the populated region), not into the dense core,
+    // so keep a comfortable gap beyond the minimum spacing.
+    let base_radius = min_dist * 1.5;
     let max_radius = min_dist * 3.0;
 
-    for _ in 0..200 {
-        let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
-        let dist = random_f64(ctx, base_radius, max_radius);
+    // Centroid of all players: the rough center of the populated region. New
+    // spawns are pushed radially away from it so they land on the frontier
+    // rather than inside the established cluster (which kept dropping guests a
+    // mere `min_dist` from the world center, right on top of the oldest players).
+    let n = players.len() as f64;
+    let centroid_x = players.iter().map(|p| p.x as f64).sum::<f64>() / n;
+    let centroid_y = players.iter().map(|p| p.y as f64).sum::<f64>() / n;
 
-        // Pick a random existing player as anchor
-        let idx = ctx.rng().gen_range(0..players.len());
-        let ax = players[idx].x as f64;
-        let ay = players[idx].y as f64;
+    // Anchor preferentially on the outermost players — that's where the frontier
+    // is — by ordering players by their distance from the centroid (farthest
+    // first) and sampling from the outer third.
+    let dist_from_centroid = |p: &Vec2| -> f64 {
+        let dx = p.x as f64 - centroid_x;
+        let dy = p.y as f64 - centroid_y;
+        dx * dx + dy * dy
+    };
+    let mut ordered: Vec<Vec2> = players.clone();
+    ordered.sort_by(|a, b| dist_from_centroid(b).partial_cmp(&dist_from_centroid(a)).unwrap());
+    let outer_pool = (ordered.len() as f64 / 3.0).ceil().max(1.0) as usize;
+
+    for _ in 0..1000 {
+        // Pick an anchor from the outermost players.
+        let idx = ctx.rng().gen_range(0..outer_pool);
+        let ax = ordered[idx].x as f64;
+        let ay = ordered[idx].y as f64;
+
+        // Aim outward: away from the centroid, through the anchor, with some
+        // angular jitter so spawns fan out along the frontier rather than
+        // stacking on a single ray. With a single player at the center the
+        // radial direction is undefined, so fall back to a random bearing.
+        let radial_x = ax - centroid_x;
+        let radial_y = ay - centroid_y;
+        let radial_len = (radial_x * radial_x + radial_y * radial_y).sqrt();
+        let base_angle = if radial_len > 1.0 {
+            radial_y.atan2(radial_x)
+        } else {
+            random_f64(ctx, 0.0, std::f64::consts::TAU)
+        };
+        let angle = base_angle + random_f64(ctx, -0.7, 0.7);
+        let dist = random_f64(ctx, base_radius, max_radius);
 
         let cx = (ax + angle.cos() * dist).round() as i32;
         let cy = (ay + angle.sin() * dist).round() as i32;
@@ -1647,7 +1681,7 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
         }
     }
     // Fallback: try additional attempts with relaxed spacing but still require cluster density
-    for _ in 0..100 {
+    for _ in 0..1000 {
         let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
         let dist = random_f64(ctx, base_radius, max_radius * 2.0);
         let idx = ctx.rng().gen_range(0..players.len());
