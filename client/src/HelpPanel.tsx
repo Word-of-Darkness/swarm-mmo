@@ -53,7 +53,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Control suns to win. You win a round when you have <b>100+ suns</b> and more than <b>50% sun dominance</b> (your suns divided by all verified players' suns). If you are in a clan, all members' suns are combined and the whole clan wins together; solo players can win on their own. Guest and unverified players are not counted on either side. After a win, the world resets and a new round starts.
+        Control suns to win. You win a round when you have <b>50+ suns</b> and more than <b>50% sun dominance</b> (your suns divided by all verified players' suns). If you are in a clan, all members' suns are combined and the whole clan wins together; solo players can win on their own. Guest and unverified players are not counted on either side. After a win, the world resets and a new round starts.
       </Section>
 
       <Section title="Planets">
