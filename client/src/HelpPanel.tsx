@@ -53,52 +53,52 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Control suns to win. You win a round when you have <b>50+ suns</b> and more than <b>50% sun dominance</b> (your suns divided by all verified players' suns). If you are in a clan, all members' suns are combined and the whole clan wins together; solo players can win on their own. Guest and unverified players are not counted on either side. After a win, the world resets and a new round starts.
+        Control suns to win. To take the round you need <b>50 or more suns</b> and over <b>50% sun dominance</b>, which is your suns divided by the suns of all verified players. Clan members pool their suns and win together, but a solo player can win alone too. Guests and unverified players don't count on either side. Once someone wins, the world resets and a fresh round begins.
       </Section>
 
       <Section title="Planets">
-        Each planet you own makes <b>1 probe per minute</b> until it reaches its capacity.<br />
-        Capacity doubles per level: 10, 20, 40, 80, ... up to 5120 at level 10.<br />
-        If probes go over capacity, they slowly decay. The more over capacity, the faster they decay.<br />
-        Click your own planet to see its info or upgrade it. Upgrading costs probes equal to the next level's capacity. Max level is 10.
+        Each planet you own makes <b>1 probe per minute</b> until it hits its capacity.<br />
+        Capacity doubles every level: 10, 20, 40, 80, and so on up to 5120 at level 10.<br />
+        Probes over capacity slowly decay, and the further over you are, the faster they go.<br />
+        Click one of your planets to check its info or upgrade it. An upgrade costs probes equal to the next level's capacity. The max level is 10.
       </Section>
 
       <Section title="Attacking">
-        Drag from your planet to a target, then release to choose how many probes to send.<br />
-        Swarms lose <b>1 probe per grid unit</b> traveled. Longer distance means more probes lost on the way. If a swarm runs out of probes before arriving, it is destroyed.
+        Drag from your planet to a target, then release to pick how many probes to send.<br />
+        Swarms lose <b>1 probe per grid unit</b> they travel, so the farther a swarm goes, the more it bleeds on the way. A swarm that runs out of probes before it arrives is destroyed.
       </Section>
 
       <Section title="Capture">
-        When your swarm arrives at an enemy or neutral planet, its probes fight the defenders. If you have more probes left, you capture the planet.<br />
-        Sending probes to your own or an ally's planet reinforces it instead.
+        When your swarm reaches an enemy or neutral planet, its probes fight the defenders. Have more probes left at the end and the planet is yours.<br />
+        Probes sent to your own planets or an ally's reinforce them instead.
       </Section>
 
       <Section title="Clans">
-        Create a clan from the clan panel, or accept an invite from another player. Clan members are allies: swarms sent to ally planets reinforce them instead of attacking. The clan leader can invite and kick members.
+        Start a clan from the clan panel, or accept an invite from another player. Clan members count as allies, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members.
       </Section>
 
       <Section title="Suns">
-        Suns are special objectives shown with a dashed circle (radius).<br />
-        <b>Claiming:</b> A sun goes to whoever (you or your clan) controls more than half of its radius. Control counts the <b>planet levels</b> each side owns nearby, plus the sun's stored <b>super-probes</b>, which count for its current owner. So a neutral sun falls to whoever holds more than half of the surrounding planet levels; to take an owned sun you must out-weigh everyone else's planet levels <i>plus</i> its super-probes. Sun swarms wear those super-probes down (making a planet takeover easier), and reinforcing a sun with super-probes makes it harder to lose. If nobody is over half, the current owner keeps the sun.<br />
-        <b>Super-probes:</b> Each owned sun produces <b>1 super-probe per minute</b> up to a capacity. Capacity equals the sum of planet levels your clan has inside the sun's radius.<br />
-        <b>Sun swarms:</b> You can send super-probes from one sun to another. They work like normal swarms (lose probes over distance, fight on arrival). Drag from a sun you own to another sun to launch.<br />
-        <b>Solar Discharge:</b> Click a sun you own and choose the <b>⚡</b> action to spend <b>100 super-probes</b> and halve the probes of every enemy planet inside the sun's radius at once. The planets keep their owner. Allied and neutral planets are unaffected.<br />
-        <b>Solar Surge:</b> Click a sun you own and choose the <b>✦</b> action to spend <b>100 super-probes</b> and double the probes of every friendly planet — your own and your allies' — inside the sun's radius at once. Enemy and neutral planets are unaffected.
+        Suns are special objectives marked with a dashed circle for their radius.<br />
+        <b>Claiming:</b> A sun goes to whoever (you or your clan) controls more than half of its radius. Control adds up the <b>planet levels</b> each side owns nearby together with the sun's stored <b>super-probes</b>, which always count for the current owner. A neutral sun falls to whoever holds more than half of the surrounding planet levels. To take an owned sun you have to out-weigh everyone else's planet levels and its super-probes on top. Sun swarms grind those super-probes down so a takeover gets easier, while reinforcing a sun with super-probes makes it harder to lose. If nobody is over half, the current owner keeps it.<br />
+        <b>Super-probes:</b> Each owned sun makes <b>1 super-probe per minute</b> up to a capacity. That capacity is the sum of the planet levels your clan holds inside the sun's radius.<br />
+        <b>Sun swarms:</b> You can send super-probes from one sun to another. They behave like normal swarms, losing probes over distance and fighting on arrival. Drag from a sun you own to another sun to launch.<br />
+        <b>Solar Discharge:</b> Click a sun you own and pick the <b>⚡</b> action to spend <b>100 super-probes</b> and halve the probes of every enemy planet inside the sun's radius at once. Those planets keep their owner. Allied and neutral planets are left alone.<br />
+        <b>Solar Surge:</b> Click a sun you own and pick the <b>✦</b> action to spend <b>100 super-probes</b> and double the probes of every friendly planet inside the sun's radius at once, both yours and your allies'. Enemy and neutral planets are left alone.
       </Section>
 
       <Section title="Energy">
-        Energy is your personal research currency, earned only from suns.<br />
-        Each sun you own produces <b>1 energy per minute</b> (one per sun, every minute it is yours) and adds it to your personal balance, shown in the player panel.<br />
-        Energy is not shared with your clan — every player spends their own. The more suns you hold, the faster your energy grows.
+        Energy is your personal research currency, and suns are the only source.<br />
+        Every sun you own adds <b>1 energy per minute</b> to your balance, shown in the player panel.<br />
+        Energy stays with you and is never shared inside a clan, so each player spends their own. The more suns you hold, the faster it builds up.
       </Section>
 
       <Section title="Tech Upgrades">
-        Spend energy in the player panel on three upgrades, each up to <b>level 100</b>. Every level adds <b>+1%</b> (so level 100 = +100%).<br />
-        Upgrades only boost your planets that sit near a friendly sun — planets far from any of your suns get no bonus.<br />
+        Spend energy in the player panel on three upgrades, each going up to <b>level 100</b>. Every level adds <b>+1%</b>, so level 100 gives you +100%.<br />
+        Upgrades only help your planets that sit near a friendly sun. Planets far from any of your suns get no bonus.<br />
         <b>Velocity:</b> Swarms launched from boosted planets travel faster.<br />
         <b>Construction:</b> Boosted planets produce probes faster.<br />
         <b>Capacity:</b> Boosted planets hold more probes.<br />
-        Each level costs <b>100 × the next level</b> in energy: 100 for level 1, 200 for level 2, 300 for level 3, and so on.
+        Each level costs <b>100 × the next level</b> in energy, so 100 for level 1, 200 for level 2, 300 for level 3, and so on.
       </Section>
 
       <Section title="Controls">
@@ -116,17 +116,17 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Automation">
-        <b>Attack Automation:</b> Probes are sent automatically from one of your planets to a target whenever the source reaches capacity. Set it by holding SPACE while dragging, or use the radial menu.<br /><br />
-        <b>Sun Attack Automation:</b> Same as above but for suns. Super-probes are sent automatically from one sun to another when the source sun reaches capacity.<br /><br />
-        <b>Upgrade Automation:</b> A planet upgrades itself automatically when it has enough probes. Your empire keeps growing while you are away.
+        <b>Attack Automation:</b> One of your planets keeps sending probes to a target every time it fills to capacity. Set it up by holding SPACE while dragging, or from the radial menu.<br /><br />
+        <b>Sun Attack Automation:</b> The same idea for suns. A source sun sends its super-probes to another sun whenever it reaches capacity.<br /><br />
+        <b>Upgrade Automation:</b> A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you're away.
       </Section>
 
       <Section title="Premium Features">
-        Premium players help cover the server costs and unlock:<br />
-        <b>Strategic Map:</b> When zoomed out, recolors entities by relation (blue = you, green = ally, red = enemy), draws attack lines, and blinks any planet or sun under hostile attack so you can react to incoming threats at a glance.<br />
-        <b>Logistics Map:</b> When zoomed out, draws your supply lines and blinks your planets that are missing automations, so you can spot gaps in your empire's coverage.<br />
-        <b>Cosmetic Animations:</b> Pick an entity animation in the user panel to give your planets, suns, and swarms a unique look that everyone can see.<br /><br />
-        Switch between the Default, Strategic, and Logistics maps using the toggle in the bottom-left corner while zoomed out.
+        Premium players help cover the server costs and unlock the following:<br />
+        <b>Strategic Map:</b> When zoomed out, it recolors entities by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun that is under attack so threats are easy to spot.<br />
+        <b>Logistics Map:</b> When zoomed out, it draws your supply lines and blinks your planets that are missing automations, which helps you find gaps in your coverage.<br />
+        <b>Cosmetic Animations:</b> Pick an entity animation in the user panel to give your planets, suns, and swarms a look that everyone can see.<br /><br />
+        Switch between the Default, Strategic, and Logistics maps with the toggle in the bottom-left corner while zoomed out.
       </Section>
     </SidePanel>
   );
