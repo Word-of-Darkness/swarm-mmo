@@ -82,7 +82,8 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <b>Claiming:</b> A sun goes to whoever (you or your clan) controls more than half of its radius. Control counts the <b>planet levels</b> each side owns nearby, plus the sun's stored <b>super-probes</b>, which count for its current owner. So a neutral sun falls to whoever holds more than half of the surrounding planet levels; to take an owned sun you must out-weigh everyone else's planet levels <i>plus</i> its super-probes. Sun swarms wear those super-probes down (making a planet takeover easier), and reinforcing a sun with super-probes makes it harder to lose. If nobody is over half, the current owner keeps the sun.<br />
         <b>Super-probes:</b> Each owned sun produces <b>1 super-probe per minute</b> up to a capacity. Capacity equals the sum of planet levels your clan has inside the sun's radius.<br />
         <b>Sun swarms:</b> You can send super-probes from one sun to another. They work like normal swarms (lose probes over distance, fight on arrival). Drag from a sun you own to another sun to launch.<br />
-        <b>Solar Discharge:</b> Click a sun you own and choose the <b>⚡</b> action to spend <b>100 super-probes</b> and neutralize every enemy planet inside the sun's radius at once — they lose all probes and become unowned. Allied and neutral planets are unaffected.
+        <b>Solar Discharge:</b> Click a sun you own and choose the <b>⚡</b> action to spend <b>100 super-probes</b> and halve the probes of every enemy planet inside the sun's radius at once. The planets keep their owner. Allied and neutral planets are unaffected.<br />
+        <b>Solar Surge:</b> Click a sun you own and choose the <b>✦</b> action to spend <b>100 super-probes</b> and double the probes of every friendly planet — your own and your allies' — inside the sun's radius at once. Enemy and neutral planets are unaffected.
       </Section>
 
       <Section title="Energy">
@@ -107,7 +108,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <KeyRow k="Hold SPACE + drag" desc="Set attack automation" />
         <KeyRow k="Click own planet" desc="Planet menu (upgrade/auto)" />
         <KeyRow k="Drag sun" desc="Launch sun swarm" />
-        <KeyRow k="Click own sun" desc="Sun menu (⚡ solar discharge)" />
+        <KeyRow k="Click own sun" desc="Sun menu (⚡ discharge / ✦ surge)" />
         <KeyRow k="WASD / Arrows" desc="Pan camera" />
         <KeyRow k="Scroll / +/-" desc="Zoom in/out" />
         <KeyRow k="Drag empty space" desc="Pan camera" />

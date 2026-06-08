@@ -150,6 +150,8 @@ export function PlanetRadialMenu({
 // Cost of a Solar Discharge in super-probes. Must match SOLAR_DISCHARGE_COST on the
 // server (server/spacetimedb/src/lib.rs).
 const SOLAR_DISCHARGE_COST = 100;
+// Cost of a Solar Surge in super-probes. Must match SOLAR_SURGE_COST on the server.
+const SOLAR_SURGE_COST = 100;
 
 // Available super-probes on an owned sun, extrapolated the same way the canvas displays
 // them: capacity = sum of planet levels held by the owner's clan group within the sun's
@@ -212,6 +214,7 @@ export function SunRadialMenu({
 
   const probes = availableSuperProbes(conn, sun);
   const canDischarge = probes >= SOLAR_DISCHARGE_COST;
+  const canSurge = probes >= SOLAR_SURGE_COST;
 
   const items: RadialMenuItem[] = [
     { label: "\u2715", action: onClose },
@@ -222,13 +225,22 @@ export function SunRadialMenu({
       active: isSelected,
     },
     {
-      // Solar Discharge: neutralize all enemy planets within the sun's radius.
+      // Solar Discharge: halve the probes of all enemy planets within the sun's radius.
       label: "\u26A1",
       sublabel: canDischarge ? "Discharge" : `${SOLAR_DISCHARGE_COST}\u26A1`,
       action: canDischarge
         ? () => { conn.reducers.solarDischarge({ sunId }); onClose(); }
         : undefined,
       disabled: !canDischarge,
+    },
+    {
+      // Solar Surge: double the probes of all friendly planets within the sun's radius.
+      label: "\u2726",
+      sublabel: canSurge ? "Surge" : `${SOLAR_SURGE_COST}\u26A1`,
+      action: canSurge
+        ? () => { conn.reducers.solarSurge({ sunId }); onClose(); }
+        : undefined,
+      disabled: !canSurge,
     },
   ];
 
