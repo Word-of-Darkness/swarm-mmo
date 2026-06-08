@@ -64,7 +64,7 @@ export function capacityForLevel(level: number): number {
 }
 
 export function upgradeCost(level: number): number {
-  return capacityForLevel(level + 1);
+  return capacityForLevel(level);
 }
 
 /** Format a past timestamp (ms since epoch) as a short relative string. */

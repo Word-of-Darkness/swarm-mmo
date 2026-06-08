@@ -566,7 +566,7 @@ fn capacity_for_level(level: u32) -> u32 {
 }
 
 fn upgrade_cost(current_level: u32) -> u32 {
-    capacity_for_level(current_level + 1)
+    capacity_for_level(current_level)
 }
 
 // ── Perlin noise (2D, deterministic) ──────────────────────────────────────────

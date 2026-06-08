@@ -234,12 +234,12 @@ describe("capacityForLevel (constants)", () => {
 });
 
 describe("upgradeCost (constants)", () => {
-  it("upgrade from level 1 costs capacity of level 2", () => {
-    expect(upgradeCost(1)).toBe(capacityForLevel(2));
+  it("upgrade from level 1 costs capacity of level 1", () => {
+    expect(upgradeCost(1)).toBe(capacityForLevel(1));
   });
 
-  it("upgrade from level 9 costs capacity of level 10", () => {
-    expect(upgradeCost(9)).toBe(capacityForLevel(10));
+  it("upgrade from level 9 costs capacity of level 9", () => {
+    expect(upgradeCost(9)).toBe(capacityForLevel(9));
   });
 });
 

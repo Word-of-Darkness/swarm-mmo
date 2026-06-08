@@ -60,7 +60,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         Each planet you own makes <b>1 probe per minute</b> until it hits its capacity.<br />
         Capacity doubles every level: 10, 20, 40, 80, and so on up to 5120 at level 10.<br />
         Probes over capacity slowly decay, and the further over you are, the faster they go.<br />
-        Click one of your planets to check its info or upgrade it. An upgrade costs probes equal to the next level's capacity. The max level is 10.
+        Click one of your planets to check its info or upgrade it. An upgrade costs probes equal to the planet's current max capacity. The max level is 10.
       </Section>
 
       <Section title="Attacking">
