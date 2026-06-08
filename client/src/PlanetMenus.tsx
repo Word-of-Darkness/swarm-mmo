@@ -2,7 +2,7 @@ import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import { upgradeCost, MAX_LEVEL, capacityForLevel } from "./constants";
-import { computeProbes, PRODUCTION_INTERVAL_MS } from "./gameLogic";
+import { computeProbes, computeSendCount, PRODUCTION_INTERVAL_MS } from "./gameLogic";
 
 const SUN_RADIUS_GU = 8;
 
@@ -63,15 +63,18 @@ export function AttackRadialMenu({
   isAutomated: boolean;
 }) {
   const autoLabel = isAutomated ? "Auto \u2713" : "Auto";
-  const send25 = Math.floor(max * 0.25);
-  const send50 = Math.floor(max * 0.5);
-  const send75 = Math.floor(max * 0.75);
+  // Clamp each percentage up to the minimum survivable count (matching the
+  // quick-send path's computeSendCount). For far targets `min` is large, so a
+  // raw 25/50/75% would die to attrition \u2014 clamping lets the player still send
+  // a viable swarm instead of leaving the button dead. Buttons are only
+  // disabled when the source genuinely can't reach the target (max < min).
+  const outOfRange = max < min;
   const items: RadialMenuItem[] = [
     { label: "\u2715", action: onCancel },
-    { label: "25%", action: () => onSend(send25), disabled: send25 < min },
-    { label: "50%", action: () => onSend(send50), disabled: send50 < min },
-    { label: "75%", action: () => onSend(send75), disabled: send75 < min },
-    { label: "100%", action: () => onSend(max), disabled: max < min },
+    { label: "25%", action: () => onSend(computeSendCount(max, 25, min)), disabled: outOfRange },
+    { label: "50%", action: () => onSend(computeSendCount(max, 50, min)), disabled: outOfRange },
+    { label: "75%", action: () => onSend(computeSendCount(max, 75, min)), disabled: outOfRange },
+    { label: "100%", action: () => onSend(max), disabled: outOfRange },
     { label: autoLabel, action: onAutomate, active: isAutomated },
   ];
 
