@@ -96,14 +96,14 @@ function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
   const lastSeenChat = player ? Number(player.lastSeenChatId) : 0;
   const lastSeenClanChat = player ? Number(player.lastSeenClanChatId) : 0;
   const hasUnreadGlobal = [...conn.db.chat_message.iter()].some(
-    (m) => Number(m.messageId) > lastSeenChat
+    (m) => Number(m.messageId) > lastSeenChat && m.senderIdentity.toHexString() !== myIdentity
   );
   const myClanMembership = [...conn.db.clan_member.iter()].find(
     (m) => m.playerId.toHexString() === myIdentity
   );
   const myClanId = myClanMembership ? Number(myClanMembership.clanId) : null;
   const hasUnreadClan = myClanId !== null && [...conn.db.clan_chat_message.iter()].some(
-    (m) => Number(m.clanId) === myClanId && Number(m.messageId) > lastSeenClanChat
+    (m) => Number(m.clanId) === myClanId && Number(m.messageId) > lastSeenClanChat && m.senderIdentity.toHexString() !== myIdentity
   );
   const hasUnread = hasUnreadGlobal || hasUnreadClan;
 
