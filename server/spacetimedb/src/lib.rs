@@ -21,6 +21,10 @@ const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
 const WIN_SUN_THRESHOLD: u32 = 50;
 const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
+// Energy prize granted to the winner(s) when a world is won. Energy persists
+// across world resets (see `process_world_reset`), so this carries into the
+// next world. For a clan win, every clan member receives it.
+const WIN_ENERGY_REWARD: u64 = 10_000;
 
 // Sun constants
 const SUN_GRID_SIZE: i32 = 16;
@@ -2477,20 +2481,22 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
             });
         }
 
-        // Increment win_count for all clan members
+        // Increment win_count and grant the energy prize for all clan members
         for member in ctx.db.clan_member().clan_id().filter(membership.clan_id) {
             if let Some(p) = ctx.db.player().identity().find(member.player_id) {
                 ctx.db.player().identity().update(Player {
                     win_count: p.win_count + 1,
+                    energy: p.energy + WIN_ENERGY_REWARD,
                     ..p
                 });
             }
         }
     } else {
-        // Solo winner: increment just this player's win_count
+        // Solo winner: increment win_count and grant the energy prize
         if let Some(p) = ctx.db.player().identity().find(player_id) {
             ctx.db.player().identity().update(Player {
                 win_count: p.win_count + 1,
+                energy: p.energy + WIN_ENERGY_REWARD,
                 ..p
             });
         }
