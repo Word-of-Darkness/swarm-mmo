@@ -203,6 +203,11 @@ export function connect() {
               "SELECT * FROM clan",
               "SELECT * FROM clan_member",
               "SELECT * FROM clan_invite",
+              // Clan members who haven't spawned into the current world are
+              // `eliminated = true`, so the player subscription above excludes
+              // them. Pull in their player rows (username/color) so they still
+              // show up in the clan overview before they re-join the world.
+              "SELECT player.* FROM player JOIN clan_member ON player.identity = clan_member.player_id",
               "SELECT * FROM player_upgrade",
               "SELECT * FROM game_state",
               "SELECT * FROM chat_message",
