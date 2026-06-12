@@ -210,6 +210,7 @@ export function connect() {
               "SELECT player.* FROM player JOIN clan_member ON player.identity = clan_member.player_id",
               "SELECT * FROM player_upgrade",
               "SELECT * FROM game_state",
+              "SELECT * FROM void_state",
               "SELECT * FROM chat_message",
               `SELECT clan_chat_message.* FROM clan_chat_message JOIN clan_member ON clan_chat_message.clan_id = clan_member.clan_id WHERE clan_member.player_id = x'${primaryHex}'`,
             ]);

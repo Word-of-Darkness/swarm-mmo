@@ -43,6 +43,7 @@ import SetSunAttackAutomationReducer from "../set_sun_attack_automation_reducer"
 import SetUpgradeAutomationReducer from "../set_upgrade_automation_reducer";
 import SetUsernameReducer from "../set_username_reducer";
 import SolarDischargeReducer from "../solar_discharge_reducer";
+import SolarSurgeReducer from "../solar_surge_reducer";
 import StorePendingCodeReducer from "../store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "../unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "../upgrade_planet_reducer";
@@ -87,6 +88,7 @@ export type SetSunAttackAutomationParams = __Infer<typeof SetSunAttackAutomation
 export type SetUpgradeAutomationParams = __Infer<typeof SetUpgradeAutomationReducer>;
 export type SetUsernameParams = __Infer<typeof SetUsernameReducer>;
 export type SolarDischargeParams = __Infer<typeof SolarDischargeReducer>;
+export type SolarSurgeParams = __Infer<typeof SolarSurgeReducer>;
 export type StorePendingCodeParams = __Infer<typeof StorePendingCodeReducer>;
 export type UnregisterPushSubscriptionParams = __Infer<typeof UnregisterPushSubscriptionReducer>;
 export type UpgradePlanetParams = __Infer<typeof UpgradePlanetReducer>;

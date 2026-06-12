@@ -18,6 +18,8 @@ import {
   upgradeCost,
   hueToColor,
   strategicColor,
+  VOID_RING_COLOR,
+  VOID_FILL_COLOR,
   type StrategicRelation,
 } from "./constants";
 import {
@@ -960,6 +962,63 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.beginPath();
           ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
           ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Void (shrinking-zone endgame): darken everything outside the live circle,
+      // draw a menacing boundary ring, and preview the next circle dashed. The circle
+      // snaps (no animation) when the void_state row updates.
+      {
+        const voidState = [...conn.db.void_state.iter()][0];
+        if (voidState && voidState.active) {
+          const enforced = voidState.step >= 1;
+          const ringWidth = 4 / cam.zoom;
+          // Pulse the boundary so it reads as urgent (range ~0.55–1.0).
+          const pulse = 0.55 + 0.225 * (1 + Math.sin(now / 320));
+
+          if (enforced) {
+            const cx = voidState.centerX * GRID_UNIT;
+            const cy = voidState.centerY * GRID_UNIT;
+            const r = voidState.radius * GRID_UNIT;
+
+            // Darken outside the live circle: fill the viewport rect with a hole
+            // punched for the circle (even-odd winding), so inside stays clear.
+            ctx.save();
+            ctx.fillStyle = VOID_FILL_COLOR;
+            ctx.beginPath();
+            ctx.rect(left, top, right - left, bottom - top);
+            // Start the circle as its own subpath so the even-odd fill punches a clean
+            // hole (avoids a stray connecting line from the rect corner to the arc).
+            ctx.moveTo(cx + r, cy);
+            ctx.arc(cx, cy, r, 0, Math.PI * 2, true);
+            ctx.fill("evenodd");
+            ctx.restore();
+
+            // Solid boundary ring.
+            ctx.save();
+            ctx.globalAlpha = pulse;
+            ctx.strokeStyle = VOID_RING_COLOR;
+            ctx.lineWidth = ringWidth;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Dashed preview of where the next snap will land (also the onset preview).
+          const tcx = voidState.targetCenterX * GRID_UNIT;
+          const tcy = voidState.targetCenterY * GRID_UNIT;
+          const tr = voidState.targetRadius * GRID_UNIT;
+          ctx.save();
+          ctx.globalAlpha = pulse;
+          ctx.strokeStyle = VOID_RING_COLOR;
+          ctx.lineWidth = ringWidth;
+          ctx.setLineDash([18 / cam.zoom, 14 / cam.zoom]);
+          ctx.beginPath();
+          ctx.arc(tcx, tcy, Math.max(tr, 1 / cam.zoom), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
           ctx.restore();
         }
       }

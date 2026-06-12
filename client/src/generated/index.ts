@@ -71,6 +71,7 @@ import SetSunAttackAutomationReducer from "./set_sun_attack_automation_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
 import SolarDischargeReducer from "./solar_discharge_reducer";
+import SolarSurgeReducer from "./solar_surge_reducer";
 import StorePendingCodeReducer from "./store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "./unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
@@ -98,11 +99,13 @@ import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import PlayerUpgradeRow from "./player_upgrade_table";
 import SolarDischargeEffectRow from "./solar_discharge_effect_table";
+import SolarSurgeEffectRow from "./solar_surge_effect_table";
 import SunRow from "./sun_table";
 import SunAttackAutomationRow from "./sun_attack_automation_table";
 import SunSwarmRow from "./sun_swarm_table";
 import SwarmRow from "./swarm_table";
 import UpgradeAutomationRow from "./upgrade_automation_table";
+import VoidStateRow from "./void_state_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -361,6 +364,20 @@ const tablesSchema = __schema({
       { name: 'solar_discharge_effect_effect_id_key', constraint: 'unique', columns: ['effectId'] },
     ],
   }, SolarDischargeEffectRow),
+  solar_surge_effect: __table({
+    name: 'solar_surge_effect',
+    indexes: [
+      { accessor: 'center_x', name: 'solar_surge_effect_center_x_idx_btree', algorithm: 'btree', columns: [
+        'centerX',
+      ] },
+      { accessor: 'effect_id', name: 'solar_surge_effect_effect_id_idx_btree', algorithm: 'btree', columns: [
+        'effectId',
+      ] },
+    ],
+    constraints: [
+      { name: 'solar_surge_effect_effect_id_key', constraint: 'unique', columns: ['effectId'] },
+    ],
+  }, SolarSurgeEffectRow),
   sun: __table({
     name: 'sun',
     indexes: [
@@ -440,6 +457,17 @@ const tablesSchema = __schema({
       { name: 'upgrade_automation_planet_id_key', constraint: 'unique', columns: ['planetId'] },
     ],
   }, UpgradeAutomationRow),
+  void_state: __table({
+    name: 'void_state',
+    indexes: [
+      { accessor: 'id', name: 'void_state_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'void_state_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, VoidStateRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
@@ -481,6 +509,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),
   __reducerSchema("solar_discharge", SolarDischargeReducer),
+  __reducerSchema("solar_surge", SolarSurgeReducer),
   __reducerSchema("store_pending_code", StorePendingCodeReducer),
   __reducerSchema("unregister_push_subscription", UnregisterPushSubscriptionReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),

@@ -233,6 +233,23 @@ export const SolarDischargeEffect = __t.object("SolarDischargeEffect", {
 });
 export type SolarDischargeEffect = __Infer<typeof SolarDischargeEffect>;
 
+export const SolarSurgeCleanup = __t.object("SolarSurgeCleanup", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  effectId: __t.u64(),
+});
+export type SolarSurgeCleanup = __Infer<typeof SolarSurgeCleanup>;
+
+export const SolarSurgeEffect = __t.object("SolarSurgeEffect", {
+  effectId: __t.u64(),
+  ownerId: __t.identity(),
+  centerX: __t.i32(),
+  centerY: __t.i32(),
+  radius: __t.i32(),
+  startTime: __t.timestamp(),
+});
+export type SolarSurgeEffect = __Infer<typeof SolarSurgeEffect>;
+
 export const Sun = __t.object("Sun", {
   sunId: __t.u64(),
   positionX: __t.i32(),
@@ -312,6 +329,28 @@ export const UpgradeAutomation = __t.object("UpgradeAutomation", {
   ownerId: __t.identity(),
 });
 export type UpgradeAutomation = __Infer<typeof UpgradeAutomation>;
+
+export const VoidSchedule = __t.object("VoidSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  kind: __t.u8(),
+});
+export type VoidSchedule = __Infer<typeof VoidSchedule>;
+
+export const VoidState = __t.object("VoidState", {
+  id: __t.u32(),
+  active: __t.bool(),
+  beginsAt: __t.timestamp(),
+  centerX: __t.i32(),
+  centerY: __t.i32(),
+  radius: __t.i32(),
+  targetCenterX: __t.i32(),
+  targetCenterY: __t.i32(),
+  targetRadius: __t.i32(),
+  nextStepAt: __t.timestamp(),
+  step: __t.u32(),
+});
+export type VoidState = __Infer<typeof VoidState>;
 
 export const WorldResetSchedule = __t.object("WorldResetSchedule", {
   scheduledId: __t.u64(),

@@ -10,6 +10,7 @@ import LogsPanel from "./LogsPanel";
 import UserPanel from "./UserPanel";
 import PlayerPanel from "./PlayerPanel";
 import QuestPanel from "./QuestPanel";
+import VoidTimer from "./VoidTimer";
 import ChatPanel from "./ChatPanel";
 import ClanPanel from "./ClanPanel";
 import InstallPrompt from "./InstallPrompt";
@@ -246,6 +247,7 @@ export default function App() {
       {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
       {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
       {!isMinimapActive && <QuestPanel conn={conn} myIdentity={myIdentity} />}
+      {!winnerName && <VoidTimer conn={conn} />}
       <InstallPrompt />
       {winnerName && (
         <div style={{

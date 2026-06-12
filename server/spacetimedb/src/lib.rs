@@ -26,6 +26,20 @@ const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
 // next world. For a clan win, every clan member receives it.
 const WIN_ENERGY_REWARD: u64 = 10_000;
 
+// ── Void (shrinking-zone endgame) ─────────────────────────────────────────────
+// Once a world is old enough the void begins: a circle is previewed (dashed) for a
+// hold period, then snaps to a smaller, re-centered circle and destroys everything
+// outside it. Repeats until a single owner remains (or the radius reaches a point on
+// one sun), who wins. All editable.
+const VOID_START_MS: u64 = 3 * 24 * 3_600_000; // world age before the void begins (3 days)
+const VOID_HOLD_MS: u64 = 3 * 3_600_000;       // hold/preview before each snap; dashed target shown the whole time (3 h)
+const VOID_INITIAL_RADIUS: i32 = 200;          // initial circle radius (grid units)
+const VOID_RADIUS_DECREASE: i32 = 40;          // radius lost per snap
+const VOID_MIN_RADIUS: i32 = 0;                // shrinks down to a single point (final sun)
+// Void schedule kinds (VoidSchedule.kind)
+const VOID_KIND_BEGIN: u8 = 0; // arm the onset hold
+const VOID_KIND_SNAP: u8 = 1;  // snap to target + destroy + arm next hold
+
 // Sun constants
 const SUN_GRID_SIZE: i32 = 16;
 const SUN_PEAK_MIN_HEIGHT: f64 = 0.35;
@@ -293,6 +307,38 @@ pub struct WorldResetSchedule {
     #[auto_inc]
     pub scheduled_id: u64,
     pub scheduled_at: ScheduleAt,
+}
+
+/// Singleton (id = 0) describing the live void circle. Public so clients render it.
+#[table(accessor = void_state, public)]
+pub struct VoidState {
+    #[primary_key]
+    pub id: u32, // always 0
+    pub active: bool,
+    /// When the void will begin — drives the pre-void countdown on the client.
+    pub begins_at: Timestamp,
+    // Live (authoritative, enforced) circle — the current zone (valid once step >= 1).
+    pub center_x: i32,
+    pub center_y: i32,
+    pub radius: i32, // grid units
+    // Target circle — where the NEXT snap will land; shown dashed during the hold.
+    pub target_center_x: i32,
+    pub target_center_y: i32,
+    pub target_radius: i32,
+    /// When the next snap fires — the value the center-bottom timer counts down to.
+    pub next_step_at: Timestamp,
+    /// Snaps completed; 0 = onset hold (not yet enforced).
+    pub step: u32,
+}
+
+/// Scheduled driver for the void state machine. `kind` is a `VOID_KIND_*` value.
+#[table(accessor = void_schedule, scheduled(process_void_event))]
+pub struct VoidSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub kind: u8,
 }
 
 const MAX_LOGS_PER_PLAYER: usize = 50;
@@ -868,6 +914,141 @@ fn recount_suns(ctx: &ReducerContext, player_id: Identity) {
             ..p
         });
     }
+}
+
+// ── Void helpers ──────────────────────────────────────────────────────────────
+
+/// Insert a void schedule row firing at `at` carrying the given `VOID_KIND_*`.
+fn schedule_void_event(ctx: &ReducerContext, kind: u8, at: Timestamp) {
+    ctx.db.void_schedule().insert(VoidSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(at),
+        kind,
+    });
+}
+
+/// Delete all pending void schedule rows (used on world reset).
+fn clear_void_schedules(ctx: &ReducerContext) {
+    let ids: Vec<u64> = ctx.db.void_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in ids {
+        ctx.db.void_schedule().scheduled_id().delete(id);
+    }
+}
+
+/// Whether (x, y) lies within `r` grid units of (cx, cy).
+fn in_circle(cx: i32, cy: i32, r: i32, x: i32, y: i32) -> bool {
+    distance_grid_units(cx, cy, x, y) <= r as f64
+}
+
+/// Reset the void to its dormant state for a fresh world and arm the onset hold.
+/// Called from `init` and `process_world_reset`.
+fn start_void_cycle(ctx: &ReducerContext) {
+    let begins_at = ctx.timestamp + std::time::Duration::from_millis(VOID_START_MS);
+    let state = VoidState {
+        id: 0,
+        active: false,
+        begins_at,
+        center_x: 0,
+        center_y: 0,
+        radius: 0,
+        target_center_x: 0,
+        target_center_y: 0,
+        target_radius: 0,
+        next_step_at: begins_at,
+        step: 0,
+    };
+    if ctx.db.void_state().id().find(0).is_some() {
+        ctx.db.void_state().id().update(state);
+    } else {
+        ctx.db.void_state().insert(state);
+    }
+    clear_void_schedules(ctx);
+    schedule_void_event(ctx, VOID_KIND_BEGIN, begins_at);
+}
+
+/// Neutralize every owned sun and planet outside the circle (`owner_id = None`,
+/// `probe_count = 0`; planets keep their level and become ordinary neutral planets),
+/// then recount the affected players' sun/planet totals.
+fn destroy_outside(ctx: &ReducerContext, cx: i32, cy: i32, r: i32) {
+    let mut affected: HashSet<Identity> = HashSet::new();
+
+    let outside_suns: Vec<u64> = ctx.db.sun().iter()
+        .filter(|s| s.owner_id.is_some() && !in_circle(cx, cy, r, s.position_x, s.position_y))
+        .map(|s| s.sun_id)
+        .collect();
+    for sid in outside_suns {
+        if let Some(sun) = ctx.db.sun().sun_id().find(sid) {
+            if let Some(owner) = sun.owner_id { affected.insert(owner); }
+            ctx.db.sun().sun_id().update(Sun { owner_id: None, probe_count: 0, ..sun });
+        }
+    }
+
+    let outside_planets: Vec<u64> = ctx.db.planet().iter()
+        .filter(|p| p.owner_id.is_some() && !in_circle(cx, cy, r, p.position_x, p.position_y))
+        .map(|p| p.planet_id)
+        .collect();
+    for pid in outside_planets {
+        if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
+            if let Some(owner) = planet.owner_id { affected.insert(owner); }
+            ctx.db.planet().planet_id().update(Planet { owner_id: None, probe_count: 0, ..planet });
+        }
+    }
+
+    for owner in affected {
+        recount_planets(ctx, owner);
+        recount_suns(ctx, owner);
+    }
+}
+
+/// Distinct owner identities that own at least one sun OR planet inside the circle.
+fn count_survivors(ctx: &ReducerContext, cx: i32, cy: i32, r: i32) -> HashSet<Identity> {
+    let mut owners: HashSet<Identity> = HashSet::new();
+    for s in ctx.db.sun().iter() {
+        if let Some(owner) = s.owner_id {
+            if in_circle(cx, cy, r, s.position_x, s.position_y) { owners.insert(owner); }
+        }
+    }
+    for p in ctx.db.planet().iter() {
+        if let Some(owner) = p.owner_id {
+            if in_circle(cx, cy, r, p.position_x, p.position_y) { owners.insert(owner); }
+        }
+    }
+    owners
+}
+
+/// Pick a random owned sun's position to center the next circle on. When `within` is
+/// given, only suns inside that circle are eligible. Returns `None` if there are no
+/// eligible owned suns.
+fn pick_center(ctx: &ReducerContext, within: Option<(i32, i32, i32)>) -> Option<(i32, i32)> {
+    let candidates: Vec<(i32, i32)> = ctx.db.sun().iter()
+        .filter(|s| s.owner_id.is_some())
+        .filter(|s| match within {
+            Some((cx, cy, r)) => in_circle(cx, cy, r, s.position_x, s.position_y),
+            None => true,
+        })
+        .map(|s| (s.position_x, s.position_y))
+        .collect();
+    if candidates.is_empty() { return None; }
+    let idx = ctx.rng().gen_range(0..candidates.len());
+    Some(candidates[idx])
+}
+
+/// True when the void boundary is enforced (active, at least one snap done) and the
+/// point lies outside the live circle — i.e. in the dead zone, where it can't be
+/// attacked. During the onset hold (step 0) nothing is enforced yet.
+fn void_target_blocked(ctx: &ReducerContext, x: i32, y: i32) -> bool {
+    if let Some(p) = ctx.db.void_state().id().find(0) {
+        if p.active && p.step >= 1 {
+            return !in_circle(p.center_x, p.center_y, p.radius, x, y);
+        }
+    }
+    false
+}
+
+/// True while the void is active — used to block respawns so the survivor count can
+/// converge.
+fn void_active(ctx: &ReducerContext) -> bool {
+    ctx.db.void_state().id().find(0).map_or(false, |p| p.active)
 }
 
 /// Get the clan group (player + all clan members).
@@ -1742,6 +1923,8 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
 pub fn init(ctx: &ReducerContext) {
     // Bootstrap the guest decay schedule
     schedule_guest_decay(ctx);
+    // Arm the void for the first world
+    start_void_cycle(ctx);
 }
 
 /// Generate a unique "Guest-XXXXXXXX" username.
@@ -1977,6 +2160,11 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         if !p.eliminated {
             return Ok(());
         }
+        // The world is ending — don't respawn into a void-locked world, or the
+        // survivor count could never converge.
+        if void_active(ctx) {
+            return Err("The world is ending — wait for the next world".to_string());
+        }
         // Release any leftover assets (planets, swarms, automations)
         release_player_assets(ctx, sender, true);
         // Respawn in-place, preserving username, color, verified, premium, win_count, etc.
@@ -1997,6 +2185,11 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         spawn_suns_in_region(ctx, &home_pos);
         recount_planets(ctx, sender);
         return Ok(());
+    }
+
+    // Brand-new device with no player yet. Don't spawn into a void-locked world.
+    if void_active(ctx) {
+        return Err("The world is ending — wait for the next world".to_string());
     }
 
     // Brand-new device with no player yet: enforce one guest per fingerprint.
@@ -2257,6 +2450,9 @@ pub fn launch_swarm(
     }
     let target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
+    if void_target_blocked(ctx, target.position_x, target.position_y) {
+        return Err("That target is in the void".to_string());
+    }
     do_launch_swarm(ctx, sender, source, target_planet_id, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     // Probes left this planet — reschedule automation to the correct later time
     reschedule_planet_automation(ctx, source_planet_id);
@@ -2441,6 +2637,24 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
     if total_owned_suns == 0 { return; }
     if (winner_suns as f64 / total_owned_suns as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
 
+    award_win(ctx, player_id);
+}
+
+/// Record `player_id` (or their clan) as the winner of the current world: set the
+/// winner on `GameState`, grant win counts + the energy prize (to the whole clan for
+/// a clan member, else solo), and schedule the immediate world reset. Bails out
+/// silently if a winner already exists or the player/clan can't be resolved.
+///
+/// Shared by `check_win_condition` (sun dominance) and `process_void_event` (the
+/// void's lone survivor).
+fn award_win(ctx: &ReducerContext, player_id: Identity) {
+    // Don't overwrite an already-decided winner.
+    if let Some(state) = ctx.db.game_state().id().find(0) {
+        if state.winner_identity.is_some() { return; }
+    }
+
+    let clan_membership = ctx.db.clan_member().player_id().filter(player_id).next();
+
     // Determine the winner's display name (clan name or player username).
     let winner_name = if let Some(ref membership) = clan_membership {
         match ctx.db.clan().clan_id().find(membership.clan_id) {
@@ -2507,6 +2721,114 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
         scheduled_id: 0,
         scheduled_at: ScheduleAt::Time(now),
     });
+}
+
+/// Void state machine: HOLD → SNAP → HOLD … The schedule row's `kind` selects the
+/// transition. See the `VOID_*` constants and the `VoidState` table.
+#[reducer]
+pub fn process_void_event(ctx: &ReducerContext, job: VoidSchedule) {
+    // Abort the machine if a winner already exists (e.g. a dominance win raced us).
+    if let Some(s) = ctx.db.game_state().id().find(0) {
+        if s.winner_identity.is_some() { return; }
+    }
+    let Some(state) = ctx.db.void_state().id().find(0) else { return; };
+    let now = ctx.timestamp;
+    let hold = std::time::Duration::from_millis(VOID_HOLD_MS);
+
+    match job.kind {
+        VOID_KIND_BEGIN => {
+            // Onset = the first hold. Pick the initial circle on a random owned sun and
+            // preview it dashed; no destruction yet (the snap does that). If no owned
+            // suns exist yet, retry one hold later (and push the countdown out so it
+            // stays sensible rather than sitting at zero).
+            let Some((cx, cy)) = pick_center(ctx, None) else {
+                let retry = now + hold;
+                ctx.db.void_state().id().update(VoidState {
+                    begins_at: retry,
+                    next_step_at: retry,
+                    ..state
+                });
+                schedule_void_event(ctx, VOID_KIND_BEGIN, retry);
+                return;
+            };
+            let next = now + hold;
+            ctx.db.void_state().id().update(VoidState {
+                active: true,
+                step: 0,
+                target_center_x: cx,
+                target_center_y: cy,
+                target_radius: VOID_INITIAL_RADIUS,
+                next_step_at: next,
+                ..state
+            });
+            schedule_void_event(ctx, VOID_KIND_SNAP, next);
+        }
+        VOID_KIND_SNAP => {
+            // Hold over — snap instantly to the previewed target and apply damage.
+            let (cx, cy, r) = (state.target_center_x, state.target_center_y, state.target_radius);
+            destroy_outside(ctx, cx, cy, r);
+            let survivors = count_survivors(ctx, cx, cy, r);
+            let new_step = state.step + 1;
+
+            // Commit the target as the live (enforced) circle.
+            let committed = VoidState {
+                center_x: cx,
+                center_y: cy,
+                radius: r,
+                step: new_step,
+                ..state
+            };
+
+            if survivors.len() == 1 {
+                ctx.db.void_state().id().update(committed);
+                let winner = *survivors.iter().next().unwrap();
+                award_win(ctx, winner);
+                return;
+            }
+            if survivors.is_empty() {
+                // Rare simultaneous wipe — reset the world with no winner.
+                ctx.db.void_state().id().update(committed);
+                ctx.db.world_reset_schedule().insert(WorldResetSchedule {
+                    scheduled_id: 0,
+                    scheduled_at: ScheduleAt::Time(now),
+                });
+                return;
+            }
+
+            // Can't shrink any further but more than one survivor remains (a rare tie,
+            // e.g. an owned planet sharing the final sun's tile). Force a deterministic
+            // winner so the world is always guaranteed to terminate: prefer the owner of
+            // the sun at the circle's center, else the lowest identity among survivors.
+            if r <= VOID_MIN_RADIUS {
+                ctx.db.void_state().id().update(committed);
+                let winner = ctx.db.sun().iter()
+                    .find(|s| s.position_x == cx && s.position_y == cy && s.owner_id.is_some())
+                    .and_then(|s| s.owner_id)
+                    .unwrap_or_else(|| {
+                        let mut ids: Vec<Identity> = survivors.iter().copied().collect();
+                        ids.sort_by_key(|id| id.to_hex().to_string());
+                        ids[0]
+                    });
+                award_win(ctx, winner);
+                return;
+            }
+
+            // More than one survivor: decide the next target so it previews during the
+            // upcoming hold, then arm the next snap.
+            let (ncx, ncy) = pick_center(ctx, Some((cx, cy, r))).unwrap_or((cx, cy));
+            let next_radius = (r - VOID_RADIUS_DECREASE).max(VOID_MIN_RADIUS);
+            let next = now + hold;
+            ctx.db.void_state().id().update(VoidState {
+                target_center_x: ncx,
+                target_center_y: ncy,
+                target_radius: next_radius,
+                next_step_at: next,
+                ..committed
+            });
+            schedule_void_event(ctx, VOID_KIND_SNAP, next);
+        }
+        _ => {}
+    }
 }
 
 #[reducer]
@@ -2612,6 +2934,9 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
         ctx.db.guest_decay_schedule().scheduled_id().delete(sid);
     }
     schedule_guest_decay(ctx);
+
+    // Reset the void to dormant and arm the onset for the new world.
+    start_void_cycle(ctx);
 }
 
 // ── Sun Reducers ──────────────────────────────────────────────────────────────
@@ -2701,6 +3026,9 @@ pub fn launch_sun_swarm(
 
     let target = ctx.db.sun().sun_id().find(target_sun_id)
         .ok_or("Target sun not found")?;
+    if void_target_blocked(ctx, target.position_x, target.position_y) {
+        return Err("That target is in the void".to_string());
+    }
 
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
     if !can_swarm_survive(probe_count, dist_gu) {

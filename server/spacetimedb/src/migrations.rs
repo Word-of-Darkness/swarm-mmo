@@ -111,4 +111,14 @@ pub fn migration_update(ctx: &ReducerContext) {
         }
     }
     */
+
+    // Bootstrap the void for a world created before this feature shipped. `init`
+    // only runs on a fresh database, so an already-live world has no `void_state`
+    // row or schedule until its next reset — arm it here so the current world also
+    // is also subject to the void. Idempotent: only acts when the row is missing, so re-running on
+    // later deploys (or after a reset already created the row) is a no-op and never
+    // resets an in-progress void.
+    if ctx.db.void_state().id().find(0).is_none() {
+        start_void_cycle(ctx);
+    }
 }
