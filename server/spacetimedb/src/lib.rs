@@ -2779,14 +2779,8 @@ pub fn process_void_event(ctx: &ReducerContext, job: VoidSchedule) {
                 ..state
             };
 
-            if survivors.len() == 1 {
-                ctx.db.void_state().id().update(committed);
-                let winner = *survivors.iter().next().unwrap();
-                award_win(ctx, winner);
-                return;
-            }
+            // Rare simultaneous wipe — nobody left inside; reset with no winner.
             if survivors.is_empty() {
-                // Rare simultaneous wipe — reset the world with no winner.
                 ctx.db.void_state().id().update(committed);
                 ctx.db.world_reset_schedule().insert(WorldResetSchedule {
                     scheduled_id: 0,
@@ -2795,26 +2789,53 @@ pub fn process_void_event(ctx: &ReducerContext, job: VoidSchedule) {
                 return;
             }
 
-            // Can't shrink any further but more than one survivor remains (a rare tie,
-            // e.g. an owned planet sharing the final sun's tile). Force a deterministic
-            // winner so the world is always guaranteed to terminate: prefer the owner of
-            // the sun at the circle's center, else the lowest identity among survivors.
+            // Survivors sorted for deterministic iteration (HashSet order isn't stable,
+            // which would otherwise break reducer replay).
+            let mut survivor_ids: Vec<Identity> = survivors.into_iter().collect();
+            survivor_ids.sort_by_key(|id| id.to_hex().to_string());
+
+            // (1) Re-check the standard win condition (>= WIN_SUN_THRESHOLD suns AND
+            // > WIN_DOMINANCE_THRESHOLD share) now that the void neutralized everything
+            // outside the circle — the dominance math just shifted, so a player or a
+            // clan may newly qualify. `check_win_condition` aggregates clans, awards the
+            // win, and schedules the world reset.
+            for owner in &survivor_ids {
+                check_win_condition(ctx, *owner);
+            }
+            let already_won = ctx.db.game_state().id().find(0)
+                .map_or(false, |s| s.winner_identity.is_some());
+            if already_won {
+                ctx.db.void_state().id().update(committed);
+                return;
+            }
+
+            // (2) Last side standing: if every survivor belongs to one clan (or there's
+            // a single solo survivor), that clan/player wins. `award_win` aggregates the
+            // clan, so awarding any member is awarding the whole clan.
+            let rep = survivor_ids[0];
+            let group: HashSet<Identity> = get_alliance_group(ctx, rep).into_iter().collect();
+            if survivor_ids.iter().all(|id| group.contains(id)) {
+                ctx.db.void_state().id().update(committed);
+                award_win(ctx, rep);
+                return;
+            }
+
+            // (3) Can't shrink any further but multiple sides remain (a rare tie, e.g.
+            // an owned planet sharing the final sun's tile). Force a deterministic winner
+            // so the world is always guaranteed to terminate: prefer the owner of the sun
+            // at the circle's center, else the lowest identity among survivors.
             if r <= VOID_MIN_RADIUS {
                 ctx.db.void_state().id().update(committed);
                 let winner = ctx.db.sun().iter()
                     .find(|s| s.position_x == cx && s.position_y == cy && s.owner_id.is_some())
                     .and_then(|s| s.owner_id)
-                    .unwrap_or_else(|| {
-                        let mut ids: Vec<Identity> = survivors.iter().copied().collect();
-                        ids.sort_by_key(|id| id.to_hex().to_string());
-                        ids[0]
-                    });
+                    .unwrap_or(rep);
                 award_win(ctx, winner);
                 return;
             }
 
-            // More than one survivor: decide the next target so it previews during the
-            // upcoming hold, then arm the next snap.
+            // (4) Multiple sides remain and the circle can still shrink: decide the next
+            // target so it previews during the upcoming hold, then arm the next snap.
             let (ncx, ncy) = pick_center(ctx, Some((cx, cy, r))).unwrap_or((cx, cy));
             let next_radius = (r - VOID_RADIUS_DECREASE).max(VOID_MIN_RADIUS);
             let next = now + hold;
