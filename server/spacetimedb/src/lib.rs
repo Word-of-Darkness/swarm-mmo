@@ -25,16 +25,24 @@ const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest clus
 // The world is a finite spiral galaxy, generated up front (see process_galaxy_gen):
 // dense core thinning into spiral arms toward the rim. GALAXY_RADIUS is THE scale
 // knob — everything that scales with the galaxy is derived from it.
-const GALAXY_RADIUS: i32 = 500;             // disk radius (grid units); hard cutoff
+const GALAXY_RADIUS: i32 = 256;             // disk radius (grid units); hard cutoff
 const GALAXY_RADIAL_SCALE_FRAC: f64 = 0.4;  // exp falloff scale = frac * GALAXY_RADIUS
 const GALAXY_ARMS_MIN: u32 = 3;             // arm count is picked from world_seed in [MIN, MAX]
-const GALAXY_ARMS_MAX: u32 = 5;
-const GALAXY_ARM_TWIST: f64 = 4.0;          // total radians an arm winds over the radius
-const GALAXY_ARM_CONTRAST: f64 = 2.0;       // higher = tighter/sharper arms
+const GALAXY_ARMS_MAX: u32 = 7;
+// Spiral arms follow a logarithmic spiral with a constant pitch angle (as real galaxies
+// do), using the SKIRT spiral-arm perturbation: ridge ∝ sin^(2N)[ (m/2)(ln(r/r0)/tan p − θ) ].
+const GALAXY_ARM_PITCH_TAN: f64 = 0.30;     // tan(pitch angle); ~16.7° — smaller = more tightly wound
+const GALAXY_ARM_INNER_RADIUS: f64 = 40.0;  // r0 reference radius for the log spiral (grid units)
+const GALAXY_ARM_WINDING_N: i32 = 2;        // arm sharpness exponent N; higher = narrower arms
 const GALAXY_ARM_FLOOR: f64 = 0.05;         // residual density between arms (0..1)
-const GALAXY_MIN_DENSITY: f64 = 0.06;       // below this a cell stays empty — carves arm gaps & voids
+const GALAXY_BULGE_SCALE_FRAC: f64 = 0.14;  // central-bulge scale = frac * GALAXY_RADIUS (brightens/fills the core)
+const GALAXY_MIN_DENSITY: f64 = 0.02;       // below this a cell stays empty — carves arm gaps & voids (low enough to keep arm tips dense)
 const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = 0.64; // new players spawn beyond frac * GALAXY_RADIUS
-const SUN_GALAXY_KEEP_BASE: f64 = 0.9;      // keep-prob of a sun peak at the core (radially scaled)
+// Suns follow the SAME density field as planets (denser core, along the arms), just rarer:
+// per cell, a sun spawns with probability galaxy_density * SUN_DENSITY_FACTOR. SUN_HASH_SALT
+// makes the sun roll independent of the planet roll.
+const SUN_DENSITY_FACTOR: f64 = 0.007;      // suns per planet-density unit (tunes total sun count)
+const SUN_HASH_SALT: u64 = 0x53554E5F53414C54;
 const GALAXY_GEN_BAND_ROWS: i32 = 16;       // rows of the disk generated per scheduled tick
 const GALAXY_GEN_TICK_MS: u64 = 50;         // delay between generation bands
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
@@ -62,8 +70,6 @@ const VOID_KIND_BEGIN: u8 = 0; // arm the onset hold
 const VOID_KIND_SNAP: u8 = 1;  // snap to target + destroy + arm next hold
 
 // Sun constants
-const SUN_GRID_SIZE: i32 = 16;
-const SUN_PEAK_MIN_HEIGHT: f64 = 0.35;
 const SUN_RADIUS: i32 = 8;
 const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 // Solar Discharge: spend super-probes on a friendly sun to neutralize every enemy
@@ -781,29 +787,37 @@ fn galaxy_density(x: i32, y: i32, world_seed: u64, arms: u32) -> f64 {
         1.0
     } else {
         let theta = (y as f64).atan2(x as f64);
-        let winding = (r / GALAXY_RADIUS as f64) * GALAXY_ARM_TWIST;
-        let phase = (theta - winding) * arms as f64;
-        let ridge = (0.5 + 0.5 * phase.cos()).powf(GALAXY_ARM_CONTRAST);
+        // Logarithmic-spiral phase: constant along an arm, so the ridge traces a true log
+        // spiral (constant pitch angle) — the natural shape of real spiral galaxies.
+        let log_spiral = (r.max(1.0) / GALAXY_ARM_INNER_RADIUS).ln() / GALAXY_ARM_PITCH_TAN;
+        let s = 0.5 * (arms as f64) * (log_spiral - theta) + std::f64::consts::FRAC_PI_4;
+        // sin^(2N): smooth ridges peaking along the m arms (even power handles sign).
+        let ridge = s.sin().powi(2 * GALAXY_ARM_WINDING_N);
         GALAXY_ARM_FLOOR + (1.0 - GALAXY_ARM_FLOOR) * ridge
     };
+    // Central bulge: a bright, filled core so the arms don't pinch to a thin point at the
+    // center. It fills the inter-arm gaps near the middle and tapers off into the arms.
+    let bulge = (-r / (GALAXY_BULGE_SCALE_FRAC * GALAXY_RADIUS as f64)).exp();
+    let structure = arm.max(bulge);
     // Local clumping texture reuses the existing noise field. Keep its amplitude modest
     // (0.6..1.0) so it adds organic clustering without washing out the spiral arms.
     let noise01 = (0.5 + 0.5 * (noise_at(x, y, world_seed) / 0.7)).clamp(0.0, 1.0);
     let texture = 0.6 + 0.4 * noise01;
-    let density = MAX_SPAWN_PROBABILITY * radial * arm * texture;
-    // Carve clean gaps between arms and toward the rim: faint cells stay empty.
+    let density = MAX_SPAWN_PROBABILITY * radial * structure * texture;
+    // Carve clean gaps between arms and voids: faint cells stay empty.
     if density < GALAXY_MIN_DENSITY { 0.0 } else { density }
 }
 
-/// Whether a sun peak at (x, y) survives the galaxy's radial gate: suns are common in
-/// the core and sparse at the rim. Caller guarantees (x, y) is a `sun_position_for_block`.
-fn galaxy_keeps_sun(x: i32, y: i32, world_seed: u64) -> bool {
-    let r = ((x as f64) * (x as f64) + (y as f64) * (y as f64)).sqrt();
-    if r > GALAXY_RADIUS as f64 {
-        return false;
+/// Per-cell sun spawn test. Suns follow the SAME density field as planets (denser core,
+/// along the arms, sparse on the rim, never in inter-arm voids), just much rarer — the
+/// probability is `density * SUN_DENSITY_FACTOR`. `density` is `galaxy_density(x, y, ...)`.
+/// The roll uses a salted seed so it is independent of the planet roll; generation gives
+/// suns precedence so a sun and a planet never share a cell.
+fn galaxy_spawns_sun(x: i32, y: i32, world_seed: u64, density: f64) -> bool {
+    if density <= 0.0 {
+        return false; // void or outside the disk
     }
-    let radial = (-r / (GALAXY_RADIAL_SCALE_FRAC * GALAXY_RADIUS as f64)).exp();
-    position_hash(x.wrapping_add(0x5111), y, world_seed) < SUN_GALAXY_KEEP_BASE * radial
+    position_hash(x, y, world_seed ^ SUN_HASH_SALT) < density * SUN_DENSITY_FACTOR
 }
 
 /// Whether up-front galaxy generation has finished (players may spawn).
@@ -831,11 +845,10 @@ fn start_galaxy_generation(ctx: &ReducerContext) {
     });
 }
 
-/// Generate one horizontal band of the galaxy (rows [next_y, next_y + band)). Suns are
-/// placed block-by-block (testing every cell with `is_sun_position` would be far too
-/// expensive over the whole disk); planets are placed per-cell from `galaxy_density`.
-/// Each sun belongs to exactly one band — the one containing its row — so suns are never
-/// inserted twice. Reschedules the next band until the disk is covered, then marks ready.
+/// Generate one horizontal band of the galaxy (rows [next_y, next_y + band)). Each cell
+/// with non-zero `galaxy_density` rolls for a sun first (rare, same distribution as
+/// planets) and otherwise for a planet — so suns and planets never share a coordinate.
+/// Reschedules the next band until the disk is covered, then marks the galaxy ready.
 #[reducer]
 pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
     let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
@@ -844,38 +857,21 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
     let y_start = job.next_y;
     let y_end = (y_start + GALAXY_GEN_BAND_ROWS - 1).min(GALAXY_RADIUS);
 
-    // Suns first, by block. Collect this band's sun cells so the planet pass skips them.
-    let mut sun_cells: HashSet<(i32, i32)> = HashSet::new();
-    let block_y_min = y_start.div_euclid(SUN_GRID_SIZE);
-    let block_y_max = y_end.div_euclid(SUN_GRID_SIZE);
-    let block_x_min = (-GALAXY_RADIUS).div_euclid(SUN_GRID_SIZE);
-    let block_x_max = GALAXY_RADIUS.div_euclid(SUN_GRID_SIZE);
-    for by in block_y_min..=block_y_max {
-        for bx in block_x_min..=block_x_max {
-            if let Some((sx, sy)) = sun_position_for_block(bx, by, world_seed) {
-                if sy < y_start || sy > y_end { continue; } // belongs to another band
-                if !galaxy_keeps_sun(sx, sy, world_seed) { continue; }
-                sun_cells.insert((sx, sy));
-                clear_ghost_planet_on_sun(ctx, sx, sy);
+    for y in y_start..=y_end {
+        for x in -GALAXY_RADIUS..=GALAXY_RADIUS {
+            let density = galaxy_density(x, y, world_seed, arms);
+            if density <= 0.0 { continue; }
+            if galaxy_spawns_sun(x, y, world_seed, density) {
+                // Suns take precedence — a planet is never placed on this cell.
                 ctx.db.sun().insert(Sun {
                     sun_id: 0,
-                    position_x: sx,
-                    position_y: sy,
+                    position_x: x,
+                    position_y: y,
                     owner_id: None,
                     probe_count: 0,
                     last_update_tick: ctx.timestamp,
                 });
-            }
-        }
-    }
-
-    // Planets for every cell in the band, using the spiral-galaxy density field.
-    for y in y_start..=y_end {
-        for x in -GALAXY_RADIUS..=GALAXY_RADIUS {
-            if sun_cells.contains(&(x, y)) { continue; }
-            let density = galaxy_density(x, y, world_seed, arms);
-            if density <= 0.0 { continue; }
-            if position_hash(x, y, world_seed) < density {
+            } else if position_hash(x, y, world_seed) < density {
                 ctx.db.planet().insert(Planet {
                     planet_id: 0,
                     owner_id: None,
@@ -1007,8 +1003,6 @@ fn find_spawn_planet(ctx: &ReducerContext) -> Vec2 {
 /// (which already exists, since spawns land on existing planets) and tops up nearby
 /// neutral planets if the surrounding arm is too sparse.
 fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity) {
-    let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
-
     // Claim (or create) the home planet — never steal another player's planet.
     if let Some(existing) = ctx.db.planet().position_x().filter(pos.x..=pos.x)
         .find(|p| p.position_y == pos.y)
@@ -1045,6 +1039,10 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity) {
         .filter(|p| (p.position_y - pos.y).abs() <= r)
         .map(|p| (p.position_x, p.position_y))
         .collect();
+    // Never drop a starter planet on a sun's cell.
+    for s in ctx.db.sun().position_x().filter(x_min..=x_max).filter(|s| (s.position_y - pos.y).abs() <= r) {
+        occupied.insert((s.position_x, s.position_y));
+    }
     let mut neutral_nearby = ctx.db.planet().position_x()
         .filter(x_min..=x_max)
         .filter(|p| {
@@ -1069,7 +1067,6 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity) {
         for (x, y, _) in candidates {
             if neutral_nearby >= STARTER_CLUSTER_MIN_PLANETS { break; }
             if occupied.contains(&(x, y)) { continue; }
-            if is_sun_position(x, y, world_seed) { continue; }
             ctx.db.planet().insert(Planet {
                 planet_id: 0,
                 owner_id: None,
@@ -1874,66 +1871,6 @@ fn random_u32(ctx: &ReducerContext, min: u32, max: u32) -> u32 {
 
 fn generate_color(ctx: &ReducerContext) -> u16 {
     ctx.rng().gen_range(0u16..360)
-}
-
-// ── Sun placement logic ───────────────────────────────────────────────────────
-
-/// Deterministically find the highest terrain peak for a given 16x16 block.
-/// Returns Some((x, y, height)) if the peak height is above SUN_PEAK_MIN_HEIGHT.
-fn sun_peak_for_block(block_x: i32, block_y: i32, world_seed: u64) -> Option<(i32, i32, f64)> {
-    let base_x = block_x * SUN_GRID_SIZE;
-    let base_y = block_y * SUN_GRID_SIZE;
-    let mut best_noise = SUN_PEAK_MIN_HEIGHT;
-    let mut best_pos: Option<(i32, i32, f64)> = None;
-
-    for dx in 0..SUN_GRID_SIZE {
-        for dy in 0..SUN_GRID_SIZE {
-            let x = base_x + dx;
-            let y = base_y + dy;
-            let n = noise_at(x, y, world_seed);
-            if n > best_noise {
-                best_noise = n;
-                best_pos = Some((x, y, n));
-            }
-        }
-    }
-    best_pos
-}
-
-/// Deterministically find the final sun position for a given 16x16 block.
-/// The block's highest peak wins only if it is not within SUN_GRID_SIZE of a
-/// stronger neighboring block peak. This avoids nearby clustered suns while
-/// preserving deterministic placement.
-fn sun_position_for_block(block_x: i32, block_y: i32, world_seed: u64) -> Option<(i32, i32)> {
-    let (sx, sy, sn) = sun_peak_for_block(block_x, block_y, world_seed)?;
-
-    for nx in (block_x - 1)..=(block_x + 1) {
-        for ny in (block_y - 1)..=(block_y + 1) {
-            if nx == block_x && ny == block_y {
-                continue;
-            }
-
-            if let Some((ox, oy, on)) = sun_peak_for_block(nx, ny, world_seed) {
-                let dist = distance_grid_units(sx, sy, ox, oy);
-                if dist < SUN_GRID_SIZE as f64 {
-                    let neighbor_wins = on > sn
-                        || ((on - sn).abs() < f64::EPSILON && (ox < sx || (ox == sx && oy < sy)));
-                    if neighbor_wins {
-                        return None;
-                    }
-                }
-            }
-        }
-    }
-
-    Some((sx, sy))
-}
-
-/// Check if a given position is a valid sun position (deterministic).
-fn is_sun_position(x: i32, y: i32, world_seed: u64) -> bool {
-    let block_x = x.div_euclid(SUN_GRID_SIZE);
-    let block_y = y.div_euclid(SUN_GRID_SIZE);
-    sun_position_for_block(block_x, block_y, world_seed) == Some((x, y))
 }
 
 // Guaranteed starter cluster: every player spawn force-creates at least this many
@@ -2891,8 +2828,30 @@ pub fn process_void_event(ctx: &ReducerContext, job: VoidSchedule) {
     }
 }
 
+/// Scheduled entry point — fires when a world-reset timer elapses. A `scheduled(...)`
+/// reducer is required to take its schedule-row struct, so the job arg cannot be
+/// removed; it is ignored. Manual resets should call `trigger_world_reset` instead.
 #[reducer]
 pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
+    do_world_reset(ctx);
+}
+
+/// Manually trigger a world reset (no arguments). Admin-only: restricted to the
+/// registered service identity, same as other privileged reducers. Handy for dev:
+/// `spacetime call <db> trigger_world_reset`.
+#[reducer]
+pub fn trigger_world_reset(ctx: &ReducerContext) -> Result<(), String> {
+    let service = ctx.db.service_config().key().find(&"service".to_string())
+        .ok_or("Service not configured")?;
+    if service.service_identity != ctx.sender() {
+        return Err("Not authorized".to_string());
+    }
+    do_world_reset(ctx);
+    Ok(())
+}
+
+/// Clear the current world and regenerate a fresh galaxy with a new seed.
+fn do_world_reset(ctx: &ReducerContext) {
     // Delete all game data
     let all_planets: Vec<u64> = ctx.db.planet().iter().map(|p| p.planet_id).collect();
     for pid in all_planets {
@@ -4932,35 +4891,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sun_peak_must_be_above_min_height() {
-        // For each sampled block, if a peak is returned it must be above the threshold.
-        for bx in -4..=4 {
-            for by in -4..=4 {
-                if let Some((_x, _y, height)) = sun_peak_for_block(bx, by, 0) {
-                    assert!(height > SUN_PEAK_MIN_HEIGHT);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn nearby_sun_peaks_are_suppressed() {
-        // Final sun positions should never be closer than the 16-gu sun diameter.
-        let mut positions: Vec<(i32, i32)> = Vec::new();
-        for bx in -6..=6 {
-            for by in -6..=6 {
-                if let Some((x, y)) = sun_position_for_block(bx, by, 0) {
-                    positions.push((x, y));
-                }
-            }
-        }
-
-        for i in 0..positions.len() {
-            for j in (i + 1)..positions.len() {
-                let (ax, ay) = positions[i];
-                let (bx, by) = positions[j];
-                let dist = distance_grid_units(ax, ay, bx, by);
-                assert!(dist >= SUN_GRID_SIZE as f64);
+    fn suns_and_planets_never_share_a_cell() {
+        // Generation gives suns precedence per cell, so no coordinate gets both.
+        let world_seed: u64 = 0;
+        let arms = galaxy_arms(world_seed);
+        for y in -GALAXY_RADIUS..=GALAXY_RADIUS {
+            for x in -GALAXY_RADIUS..=GALAXY_RADIUS {
+                let d = galaxy_density(x, y, world_seed, arms);
+                if d <= 0.0 { continue; }
+                let is_sun = galaxy_spawns_sun(x, y, world_seed, d);
+                let is_planet = !is_sun && position_hash(x, y, world_seed) < d;
+                assert!(!(is_sun && is_planet), "cell ({x},{y}) is both sun and planet");
             }
         }
     }
@@ -5573,33 +5514,29 @@ mod tests {
         let mut out = String::new();
         writeln!(out).unwrap();
         writeln!(out, "=== Galaxy preview (seed {}, {} arms, radius {}) ===", world_seed, arms, GALAXY_RADIUS).unwrap();
-        writeln!(out, "GALAXY_RADIAL_SCALE_FRAC = {}, ARM_TWIST = {}, ARM_CONTRAST = {}, ARM_FLOOR = {}",
-            GALAXY_RADIAL_SCALE_FRAC, GALAXY_ARM_TWIST, GALAXY_ARM_CONTRAST, GALAXY_ARM_FLOOR).unwrap();
+        writeln!(out, "RADIAL_SCALE_FRAC = {}, PITCH_TAN = {}, WINDING_N = {}, ARM_FLOOR = {}",
+            GALAXY_RADIAL_SCALE_FRAC, GALAXY_ARM_PITCH_TAN, GALAXY_ARM_WINDING_N, GALAXY_ARM_FLOOR).unwrap();
         writeln!(out, "each cell ~= {} grid units; spawn rim at r >= {:.0}", step, spawn_min_radius).unwrap();
         writeln!(out).unwrap();
 
-        // Precompute the set of kept sun cells once (block-by-block — testing every cell
-        // with is_sun_position would be far too slow). Also tally exact expected totals.
-        let mut suns: std::collections::HashSet<(i32, i32)> = std::collections::HashSet::new();
-        let block_min = (-GALAXY_RADIUS).div_euclid(SUN_GRID_SIZE);
-        let block_max = GALAXY_RADIUS.div_euclid(SUN_GRID_SIZE);
-        for by in block_min..=block_max {
-            for bx in block_min..=block_max {
-                if let Some((sx, sy)) = sun_position_for_block(bx, by, world_seed) {
-                    if galaxy_keeps_sun(sx, sy, world_seed) {
-                        suns.insert((sx, sy));
-                    }
-                }
-            }
-        }
-
-        // Exact expected planet count = sum of per-cell spawn probabilities over the disk.
+        // Tally exact expected totals (sum of per-cell probabilities) the same way
+        // generation places them: suns take precedence, planets fill the rest.
         let mut expected_planets = 0.0f64;
+        let mut sun_count = 0u64;
+        let mut suns: std::collections::HashSet<(i32, i32)> = std::collections::HashSet::new();
         let mut y = -GALAXY_RADIUS;
         while y <= GALAXY_RADIUS {
             let mut x = -GALAXY_RADIUS;
             while x <= GALAXY_RADIUS {
-                expected_planets += galaxy_density(x, y, world_seed, arms) as f64;
+                let d = galaxy_density(x, y, world_seed, arms);
+                if d > 0.0 {
+                    if galaxy_spawns_sun(x, y, world_seed, d) {
+                        sun_count += 1;
+                        suns.insert((x, y));
+                    } else {
+                        expected_planets += d;
+                    }
+                }
                 x += 1;
             }
             y += 1;
@@ -5639,9 +5576,91 @@ mod tests {
 
         writeln!(out).unwrap();
         writeln!(out, "Legend: @=dense #=planet +=some .=faint O=sun S=spawn rim ' '=empty/outside").unwrap();
-        writeln!(out, "Expected total planets ~= {:.0}; total suns = {}", expected_planets, suns.len()).unwrap();
+        writeln!(out, "Expected total planets ~= {:.0}; total suns = {}", expected_planets, sun_count).unwrap();
 
-        // Write to stderr to display when run with `cargo test -- --nocapture`
-        std::io::Write::write_all(&mut std::io::stderr(), out.as_bytes()).unwrap();
+        // Emitted via the log crate (shown with `cargo test -- --nocapture` when a logger
+        // is active; no-op otherwise).
+        log::info!("{}", out);
+    }
+
+    /// Write the fully generated world to an image (24-bit BMP, hand-encoded so the
+    /// module needs no extra dependencies). Each pixel is one grid cell: a planet, a sun,
+    /// or empty space. This reproduces the exact deterministic placement done by
+    /// `process_galaxy_gen` — per cell, a sun rolls first (`galaxy_spawns_sun`) and a
+    /// planet otherwise (`galaxy_density` + `position_hash`) — so the image matches what
+    /// the live galaxy would contain for the same seed.
+    ///
+    /// Marked `#[ignore]` so it doesn't write a file on every `cargo test`. Run it with:
+    ///   cargo test write_world_to_image -- --ignored --nocapture
+    /// The output is `<crate>/world_map.bmp` (opens in Preview, browsers, etc.).
+    #[test]
+    #[ignore]
+    fn write_world_to_image() {
+        // Change this to preview a different world; each seed re-rolls the arm count (3–7).
+        let world_seed: u64 = 0;
+        let arms = galaxy_arms(world_seed);
+
+        // One pixel per grid cell. (r, g, b) per cell, row-major with y ascending.
+        let side = (2 * GALAXY_RADIUS + 1) as usize;
+        let (width, height) = (side, side);
+        let mut pixels: Vec<(u8, u8, u8)> = vec![(0, 0, 0); width * height];
+        let mut planet_count = 0u64;
+        let mut sun_count = 0u64;
+        for (row, y) in (-GALAXY_RADIUS..=GALAXY_RADIUS).enumerate() {
+            for (col, x) in (-GALAXY_RADIUS..=GALAXY_RADIUS).enumerate() {
+                let d = galaxy_density(x, y, world_seed, arms);
+                let color = if d <= 0.0 {
+                    (0, 0, 0) // empty space
+                } else if galaxy_spawns_sun(x, y, world_seed, d) {
+                    sun_count += 1;
+                    (255u8, 210u8, 60u8) // sun: warm yellow (takes precedence)
+                } else if position_hash(x, y, world_seed) < d {
+                    planet_count += 1;
+                    (180u8, 200u8, 255u8) // planet: pale blue
+                } else {
+                    (0, 0, 0) // empty space
+                };
+                pixels[row * width + col] = color;
+            }
+        }
+
+        // Encode an uncompressed 24-bit BMP (BITMAPINFOHEADER). Rows are bottom-up and
+        // each row is padded to a 4-byte boundary; pixels are stored BGR.
+        let row_stride = ((width * 3 + 3) / 4) * 4;
+        let pixel_data_size = row_stride * height;
+        let file_size = 54 + pixel_data_size;
+        let mut buf: Vec<u8> = Vec::with_capacity(file_size);
+        buf.extend_from_slice(b"BM");
+        buf.extend_from_slice(&(file_size as u32).to_le_bytes());
+        buf.extend_from_slice(&0u32.to_le_bytes()); // reserved
+        buf.extend_from_slice(&54u32.to_le_bytes()); // pixel data offset
+        buf.extend_from_slice(&40u32.to_le_bytes()); // info header size
+        buf.extend_from_slice(&(width as i32).to_le_bytes());
+        buf.extend_from_slice(&(height as i32).to_le_bytes()); // positive => bottom-up
+        buf.extend_from_slice(&1u16.to_le_bytes()); // planes
+        buf.extend_from_slice(&24u16.to_le_bytes()); // bits per pixel
+        buf.extend_from_slice(&0u32.to_le_bytes()); // BI_RGB (no compression)
+        buf.extend_from_slice(&(pixel_data_size as u32).to_le_bytes());
+        buf.extend_from_slice(&2835u32.to_le_bytes()); // x pixels/meter (~72 dpi)
+        buf.extend_from_slice(&2835u32.to_le_bytes()); // y pixels/meter
+        buf.extend_from_slice(&0u32.to_le_bytes()); // colors used
+        buf.extend_from_slice(&0u32.to_le_bytes()); // important colors
+        let pad = row_stride - width * 3;
+        for row in (0..height).rev() {
+            for col in 0..width {
+                let (r, g, b) = pixels[row * width + col];
+                buf.push(b);
+                buf.push(g);
+                buf.push(r);
+            }
+            for _ in 0..pad {
+                buf.push(0);
+            }
+        }
+
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/world_map.bmp");
+        std::fs::write(path, &buf).unwrap();
+        log::info!("Wrote generated world image ({}x{}) to {}", width, height, path);
+        log::info!("seed {}, {} arms — {} planets, {} suns", world_seed, arms, planet_count, sun_count);
     }
 }

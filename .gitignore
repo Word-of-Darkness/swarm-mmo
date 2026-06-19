@@ -5,3 +5,6 @@
 
 # Rust build output
 server/spacetimedb/target/
+
+# Generated galaxy preview (from the write_world_to_image test)
+server/spacetimedb/world_map.bmp

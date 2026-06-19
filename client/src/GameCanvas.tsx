@@ -54,7 +54,7 @@ function travelTimeRangeLabel(
 
 const SUN_RADIUS_GU = 8; // Sun influence radius in grid units
 const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
-const MIN_ZOOM = 0.05;
+const MIN_ZOOM = 0.025;
 const MAX_ZOOM = 5;
 const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 
@@ -1750,7 +1750,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             }
           }
         } else {
-          alpha = isOwned ? 0.7 : 0.15;
+          // Neutral rects render at NEUTRAL_RING; bump alpha so they read as brightly as
+          // the grey neutral planets do in the normal view (was 0.15 — nearly invisible).
+          alpha = isOwned ? 0.7 : 0.6;
         }
 
         if (shouldBlink) drawBlinkHalo(px, py, squareSize, color);
