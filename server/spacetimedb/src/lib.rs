@@ -38,9 +38,9 @@ const WIN_ENERGY_REWARD: u64 = 10_000;
 // outside it. Repeats until a single owner remains (or the radius reaches a point on
 // one sun), who wins. All editable.
 const VOID_START_MS: u64 = 5 * 24 * 3_600_000; // world age before the void begins (5 days)
-const VOID_HOLD_MS: u64 = 3 * 3_600_000;       // hold/preview before each snap; dashed target shown the whole time (3 h)
-const VOID_INITIAL_RADIUS: i32 = 200;          // initial circle radius (grid units)
-const VOID_RADIUS_DECREASE: i32 = 40;          // radius lost per snap
+const VOID_HOLD_MS: u64 = 6 * 3_600_000;       // hold/preview before each snap; dashed target shown the whole time (3 h)
+const VOID_INITIAL_RADIUS: i32 = 400;          // initial circle radius (grid units)
+const VOID_RADIUS_DECREASE: i32 = 50;          // radius lost per snap
 const VOID_MIN_RADIUS: i32 = 0;                // shrinks down to a single point (final sun)
 // Void schedule kinds (VoidSchedule.kind)
 const VOID_KIND_BEGIN: u8 = 0; // arm the onset hold
