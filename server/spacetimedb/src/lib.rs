@@ -809,20 +809,44 @@ fn compute_travel_time_ms(dist_gu: f64) -> u64 {
     (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64
 }
 
-/// Pure math: probes lost to attrition over a given distance.
-fn compute_attrition(dist_gu: f64) -> u32 {
-    dist_gu.floor() as u32
+/// Fixed capacity used by the travel-attrition formula. Travel reuses the
+/// over-capacity decay step (see `compute_production_with_interval`), applied once
+/// per grid unit with the cap pinned here: each unit removes
+/// `(count - 1) / TRAVEL_ATTRITION_CAP` probes (integer division), so the cost is
+/// roughly proportional to swarm size (~10%/unit at the top bracket) and a swarm
+/// asymptotes toward the cap. Swarms at or below the cap travel without loss.
+const TRAVEL_ATTRITION_CAP: u32 = 10;
+
+/// Pure math: probes surviving travel over `dist_gu`. Applies the over-capacity
+/// decay step once per (floored) grid unit with `cap = TRAVEL_ATTRITION_CAP`.
+/// A swarm bleeds toward the cap but never below it, so any non-empty swarm
+/// arrives with at least `min(probe_count, TRAVEL_ATTRITION_CAP)` probes.
+fn compute_arriving_probes(probe_count: u32, dist_gu: f64) -> u32 {
+    let units = dist_gu.floor() as u32;
+    let cap = TRAVEL_ATTRITION_CAP;
+    let mut count = probe_count;
+    for _ in 0..units {
+        if count <= cap {
+            break;
+        }
+        let rate = (count - 1) / cap;
+        count = count.saturating_sub(rate);
+        if count < cap {
+            count = cap;
+        }
+    }
+    count
 }
 
-/// Pure math: probes surviving after attrition. Returns 0 if swarm is destroyed.
-fn compute_arriving_probes(probe_count: u32, dist_gu: f64) -> u32 {
-    let attrition = compute_attrition(dist_gu);
-    probe_count.saturating_sub(attrition)
+/// Pure math: probes lost to attrition for a swarm of `probe_count` over `dist_gu`.
+#[cfg(test)]
+fn compute_attrition(probe_count: u32, dist_gu: f64) -> u32 {
+    probe_count.saturating_sub(compute_arriving_probes(probe_count, dist_gu))
 }
 
 /// Pure math: can a swarm of `probe_count` survive travel over `dist_gu`?
 fn can_swarm_survive(probe_count: u32, dist_gu: f64) -> bool {
-    probe_count as f64 > dist_gu.floor()
+    compute_arriving_probes(probe_count, dist_gu) >= 1
 }
 
 /// Check if two players are in the same clan.
@@ -5282,42 +5306,51 @@ mod tests {
     // ─── compute_attrition / compute_arriving_probes tests ────────────────
 
     #[test]
-    fn attrition_exact_distance() {
-        assert_eq!(compute_attrition(3.0), 3);
-        assert_eq!(compute_attrition(3.9), 3);
-        assert_eq!(compute_attrition(0.5), 0);
+    fn attrition_proportional_to_swarm_size() {
+        // ~10%/unit at the top bracket: 100 probes, 1 gu → lose 9 (rate (100-1)/10=9).
+        assert_eq!(compute_attrition(100, 1.0), 9);
+        // Fractional distance floors to whole units: 3.9 gu == 3 gu.
+        assert_eq!(compute_attrition(100, 3.9), compute_attrition(100, 3.0));
+        // At or below the cap there is no loss.
+        assert_eq!(compute_attrition(10, 5.0), 0);
+        assert_eq!(compute_attrition(7, 50.0), 0);
     }
 
     #[test]
     fn arriving_probes_basic() {
-        // 10 probes, 3 gu → lose 3, arrive 7
-        assert_eq!(compute_arriving_probes(10, 3.0), 7);
+        // 100 probes, 1 gu → rate (100-1)/10 = 9 → arrive 91.
+        assert_eq!(compute_arriving_probes(100, 1.0), 91);
+        // 20 probes, 1 gu → rate (20-1)/10 = 1 → arrive 19.
+        assert_eq!(compute_arriving_probes(20, 1.0), 19);
     }
 
     #[test]
-    fn arriving_probes_destroyed() {
-        // 3 probes, 5.5 gu → lose 5, arrive 0 (saturating)
-        assert_eq!(compute_arriving_probes(3, 5.5), 0);
+    fn arriving_probes_asymptotes_to_cap() {
+        // Long trips bleed a large swarm down toward the cap but never below it.
+        assert_eq!(compute_arriving_probes(1000, 50.0), TRAVEL_ATTRITION_CAP);
+        assert_eq!(compute_arriving_probes(50, 20.0), TRAVEL_ATTRITION_CAP);
     }
 
     #[test]
-    fn arriving_probes_exact_threshold() {
-        // 3 probes, 3.0 gu → lose 3, arrive 0
-        assert_eq!(compute_arriving_probes(3, 3.0), 0);
+    fn arriving_probes_below_cap_unchanged() {
+        // Swarms at or below the cap travel without loss, regardless of distance.
+        assert_eq!(compute_arriving_probes(10, 100.0), 10);
+        assert_eq!(compute_arriving_probes(1, 100.0), 1);
     }
 
     // ─── can_swarm_survive tests ──────────────────────────────────────────
 
     #[test]
-    fn swarm_survives_more_probes_than_distance() {
-        assert!(can_swarm_survive(5, 3.0));  // 5 > floor(3.0)=3
-        assert!(can_swarm_survive(4, 3.9));  // 4 > floor(3.9)=3
+    fn swarm_survives_any_nonempty_over_any_distance() {
+        // With the asymptote-to-cap formula, any swarm of >=1 probe always lands.
+        assert!(can_swarm_survive(1, 100.0));
+        assert!(can_swarm_survive(1000, 50.0));
     }
 
     #[test]
-    fn swarm_destroyed_at_or_below_distance() {
-        assert!(!can_swarm_survive(3, 3.0)); // 3 == floor(3.0)=3, not >
-        assert!(!can_swarm_survive(2, 3.5)); // 2 < floor(3.5)=3
+    fn empty_swarm_cannot_survive() {
+        assert!(!can_swarm_survive(0, 3.0));
+        assert!(!can_swarm_survive(0, 0.0));
     }
 
     // ─── resolve_combat tests ─────────────────────────────────────────────

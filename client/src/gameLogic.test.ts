@@ -86,50 +86,53 @@ describe("computeProbes", () => {
 });
 
 describe("computeAttrition", () => {
-  it("floors the distance", () => {
-    expect(computeAttrition(3.7)).toBe(3);
-    expect(computeAttrition(1.0)).toBe(1);
-    expect(computeAttrition(0.9)).toBe(0);
+  it("loses ~10%/unit at the top bracket", () => {
+    // 100 probes, 1 gu → rate floor((100-1)/10)=9.
+    expect(computeAttrition(100, 1.0)).toBe(9);
+    // 20 probes, 1 gu → rate floor((20-1)/10)=1.
+    expect(computeAttrition(20, 1.0)).toBe(1);
+  });
+
+  it("floors fractional distance to whole units", () => {
+    expect(computeAttrition(100, 3.9)).toBe(computeAttrition(100, 3.0));
+  });
+
+  it("costs nothing at or below the cap", () => {
+    expect(computeAttrition(10, 5.0)).toBe(0);
+    expect(computeAttrition(7, 50.0)).toBe(0);
   });
 
   it("handles zero distance", () => {
-    expect(computeAttrition(0)).toBe(0);
+    expect(computeAttrition(100, 0)).toBe(0);
   });
 });
 
 describe("computeRemainingProbes", () => {
-  it("subtracts attrition from probes", () => {
-    expect(computeRemainingProbes(10, 3.5)).toBe(7);
+  it("applies proportional attrition", () => {
+    expect(computeRemainingProbes(100, 1.0)).toBe(91);
   });
 
-  it("returns at least 1", () => {
-    expect(computeRemainingProbes(2, 5.0)).toBe(1);
+  it("asymptotes toward the cap on long trips", () => {
+    expect(computeRemainingProbes(1000, 50.0)).toBe(10);
+  });
+
+  it("leaves swarms at or below the cap untouched", () => {
+    expect(computeRemainingProbes(10, 5.0)).toBe(10);
   });
 
   it("handles zero travel", () => {
-    expect(computeRemainingProbes(10, 0)).toBe(10);
+    expect(computeRemainingProbes(100, 0)).toBe(100);
   });
 });
 
 describe("canSwarmSurvive", () => {
-  it("returns true when probes exceed attrition", () => {
-    expect(canSwarmSurvive(5, 3.9)).toBe(true);
+  it("any non-empty swarm always lands", () => {
+    expect(canSwarmSurvive(1, 100.0)).toBe(true);
+    expect(canSwarmSurvive(1000, 50.0)).toBe(true);
   });
 
-  it("returns false when probes equal attrition", () => {
-    expect(canSwarmSurvive(3, 3.0)).toBe(false);
-  });
-
-  it("returns false when probes less than attrition", () => {
-    expect(canSwarmSurvive(2, 5.0)).toBe(false);
-  });
-
-  it("single probe can travel less than 1 GU", () => {
-    expect(canSwarmSurvive(1, 0.9)).toBe(true);
-  });
-
-  it("single probe cannot travel 1.0 GU", () => {
-    expect(canSwarmSurvive(1, 1.0)).toBe(false);
+  it("returns false for an empty swarm", () => {
+    expect(canSwarmSurvive(0, 3.0)).toBe(false);
   });
 });
 
@@ -191,9 +194,10 @@ describe("computeProductionFraction", () => {
 });
 
 describe("computeMinProbes", () => {
-  it("is attrition + 1", () => {
-    expect(computeMinProbes(3.0)).toBe(4);
+  it("is always 1 (a single probe survives any distance)", () => {
+    expect(computeMinProbes(3.0)).toBe(1);
     expect(computeMinProbes(0.5)).toBe(1);
+    expect(computeMinProbes(100.0)).toBe(1);
   });
 });
 

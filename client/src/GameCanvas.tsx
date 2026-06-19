@@ -28,7 +28,7 @@ import {
   computeSwarmProgress,
   computeSwarmHeadPosition,
   computeProductionFraction,
-  computeAttrition,
+  computeArrivingProbes,
   computeMinProbes,
   computeSendCount,
   canSwarmSurvive,
@@ -1910,7 +1910,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dxDrag = mx - activeDrag.sourceWorldX;
         const dyDrag = my - activeDrag.sourceWorldY!;
         const distGU = Math.sqrt(dxDrag * dxDrag + dyDrag * dyDrag) / GRID_UNIT;
-        const attrition = computeAttrition(distGU);
 
         // Check if source has enough probes for at least 1 to arrive
         let sourceProbes = 0;
@@ -1925,7 +1924,24 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             sourceProbes = computeProbes(sourcePlanet.probeCount, sourcePlanet.level, sourcePlanet.ownerId != null, spElapsed, spInterval, spCap);
           }
         }
-        const wouldFail = !canSwarmSurvive(sourceProbes, distGU);
+
+        // Preview travel cost for the probes that would actually be sent: a held
+        // number key picks a percentage (matching launch-on-release), otherwise
+        // the whole swarm. Attrition is proportional, so it depends on this count.
+        const dragKeys = keysRef.current;
+        let dragQuickPercent: number | null = null;
+        for (let d = 0; d <= 9; d++) {
+          if (dragKeys.has(String(d))) {
+            dragQuickPercent = d === 0 ? 100 : d * 10;
+            break;
+          }
+        }
+        const sendCount = dragQuickPercent !== null
+          ? computeSendCount(sourceProbes, dragQuickPercent, computeMinProbes(distGU))
+          : sourceProbes;
+        const arriving = computeArrivingProbes(sendCount, distGU);
+        const attrition = sendCount - arriving;
+        const wouldFail = !canSwarmSurvive(sendCount, distGU);
 
         ctx.strokeStyle = wouldFail ? "#ff6666" : myColor;
         ctx.lineWidth = 1;
@@ -1938,13 +1954,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
 
-        // Show attrition (range loss) at the cursor so it's always visible
+        // Show travel cost at the cursor so it's always visible: how many probes
+        // arrive, and the proportional loss along the way.
         {
           ctx.fillStyle = wouldFail ? "#ff6666" : attrition > 0 ? "#ffaa44" : myColor;
           ctx.font = `12px ${FONT_FAMILY}`;
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
-          const label = `-${attrition}`;
+          const label = attrition > 0 ? `→${arriving} (-${attrition})` : `→${arriving}`;
           ctx.fillText(label, mx + 12 / cam.zoom, my - 12 / cam.zoom);
           ctx.textBaseline = "alphabetic";
           ctx.textAlign = "center";

@@ -38,27 +38,52 @@ export function computeProbes(
 }
 
 /**
- * Compute the probes lost to attrition over a given distance in grid units.
- * Mirrors server-side `compute_attrition`.
+ * Fixed capacity used by the travel-attrition formula. Mirrors server-side
+ * `TRAVEL_ATTRITION_CAP`.
  */
-export function computeAttrition(distGU: number): number {
-  return Math.floor(distGU);
+const TRAVEL_ATTRITION_CAP = 10;
+
+/**
+ * Compute the probes that survive travel over `distGU` grid units.
+ * Mirrors server-side `compute_arriving_probes`: applies the over-capacity decay
+ * step once per (floored) grid unit with `cap = TRAVEL_ATTRITION_CAP`, so the cost
+ * is ~proportional to swarm size (~10%/unit) and a swarm asymptotes toward the cap
+ * but never bleeds below it.
+ */
+export function computeArrivingProbes(probeCount: number, distGU: number): number {
+  const units = Math.floor(distGU);
+  const cap = TRAVEL_ATTRITION_CAP;
+  let count = probeCount;
+  for (let i = 0; i < units; i++) {
+    if (count <= cap) break;
+    const rate = Math.floor((count - 1) / cap);
+    count = Math.max(cap, count - rate);
+  }
+  return count;
 }
 
 /**
- * Compute probes remaining after partial travel attrition.
- * Returns at least 1 (a swarm that reaches 0 is already removed server-side).
+ * Compute the probes lost to attrition for a swarm of `probeCount` over `distGU`.
+ * Mirrors server-side `compute_attrition`.
+ */
+export function computeAttrition(probeCount: number, distGU: number): number {
+  return probeCount - computeArrivingProbes(probeCount, distGU);
+}
+
+/**
+ * Compute probes remaining after partial travel attrition (in-flight rendering).
  */
 export function computeRemainingProbes(probeCount: number, traveledGU: number): number {
-  return Math.max(1, probeCount - computeAttrition(traveledGU));
+  return computeArrivingProbes(probeCount, traveledGU);
 }
 
 /**
  * Check whether a swarm with `probeCount` can survive travel over `distGU`.
- * Mirrors server-side `can_swarm_survive`.
+ * Mirrors server-side `can_swarm_survive`. Any non-empty swarm always lands,
+ * since attrition asymptotes toward the cap rather than to zero.
  */
 export function canSwarmSurvive(probeCount: number, distGU: number): boolean {
-  return probeCount > Math.floor(distGU);
+  return computeArrivingProbes(probeCount, distGU) >= 1;
 }
 
 /**
@@ -97,9 +122,11 @@ export function computeProductionFraction(elapsedMs: number, intervalMs: number 
 
 /**
  * Compute the minimum probes needed to launch a swarm that survives to destination.
+ * With the asymptote-to-cap attrition formula a single probe always lands, so the
+ * minimum is 1 regardless of distance. `distGU` is kept for API/signature stability.
  */
-export function computeMinProbes(distGU: number): number {
-  return computeAttrition(distGU) + 1;
+export function computeMinProbes(_distGU: number): number {
+  return 1;
 }
 
 /**
