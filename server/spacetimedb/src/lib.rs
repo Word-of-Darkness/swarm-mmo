@@ -25,7 +25,7 @@ const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest clus
 // The world is a finite spiral galaxy, generated up front (see process_galaxy_gen):
 // dense core thinning into spiral arms toward the rim. GALAXY_RADIUS is THE scale
 // knob — everything that scales with the galaxy is derived from it.
-const GALAXY_RADIUS: i32 = 256;             // disk radius (grid units); hard cutoff
+const GALAXY_RADIUS: i32 = 200;             // disk radius (grid units); hard cutoff
 const GALAXY_RADIAL_SCALE_FRAC: f64 = 0.4;  // exp falloff scale = frac * GALAXY_RADIUS
 const GALAXY_ARMS_MIN: u32 = 3;             // arm count is picked from world_seed in [MIN, MAX]
 const GALAXY_ARMS_MAX: u32 = 7;
@@ -41,7 +41,7 @@ const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = 0.64; // new players spawn beyond frac
 // Suns follow the SAME density field as planets (denser core, along the arms), just rarer:
 // per cell, a sun spawns with probability galaxy_density * SUN_DENSITY_FACTOR. SUN_HASH_SALT
 // makes the sun roll independent of the planet roll.
-const SUN_DENSITY_FACTOR: f64 = 0.007;      // suns per planet-density unit (tunes total sun count)
+const SUN_DENSITY_FACTOR: f64 = 0.04;       // sun candidates per planet-density unit (then thinned by SUN_MIN_SEPARATION)
 const SUN_HASH_SALT: u64 = 0x53554E5F53414C54;
 const GALAXY_GEN_BAND_ROWS: i32 = 16;       // rows of the disk generated per scheduled tick
 const GALAXY_GEN_TICK_MS: u64 = 50;         // delay between generation bands
@@ -71,6 +71,10 @@ const VOID_KIND_SNAP: u8 = 1;  // snap to target + destroy + arm next hold
 
 // Sun constants
 const SUN_RADIUS: i32 = 8;
+// Minimum distance between two suns. Set above 2*SUN_RADIUS so two suns' influence
+// radii never overlap — no planet can ever be inside two suns' radius at once, so sun
+// effects (capacity, production, travel, surge/discharge) can never stack.
+const SUN_MIN_SEPARATION: i32 = 2 * SUN_RADIUS + 1;
 const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 // Solar Discharge: spend super-probes on a friendly sun to neutralize every enemy
 // planet within the sun's radius.
@@ -861,7 +865,12 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
         for x in -GALAXY_RADIUS..=GALAXY_RADIUS {
             let density = galaxy_density(x, y, world_seed, arms);
             if density <= 0.0 { continue; }
-            if galaxy_spawns_sun(x, y, world_seed, density) {
+            // A sun rolls first, but only if no existing sun is too close — keeping all
+            // suns' influence radii non-overlapping. Generation runs in a fixed order
+            // (y then x ascending), so checking already-placed suns is deterministic.
+            if galaxy_spawns_sun(x, y, world_seed, density)
+                && !sun_exists_within(ctx, x, y, SUN_MIN_SEPARATION)
+            {
                 // Suns take precedence — a planet is never placed on this cell.
                 ctx.db.sun().insert(Sun {
                     sun_id: 0,
@@ -1419,6 +1428,15 @@ fn suns_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Sun> {
         .filter(|s| s.position_y >= cy - SUN_RADIUS && s.position_y <= cy + SUN_RADIUS)
         .filter(|s| distance_grid_units(s.position_x, s.position_y, cx, cy) <= SUN_RADIUS as f64)
         .collect()
+}
+
+/// Whether any sun already exists strictly within `dist` grid units of (cx, cy).
+/// Used during generation to keep suns spaced so their influence radii never overlap.
+fn sun_exists_within(ctx: &ReducerContext, cx: i32, cy: i32, dist: i32) -> bool {
+    ctx.db.sun().position_x()
+        .filter((cx - dist)..=(cx + dist))
+        .filter(|s| (s.position_y - cy).abs() <= dist)
+        .any(|s| distance_grid_units(s.position_x, s.position_y, cx, cy) < dist as f64)
 }
 
 /// Collect all planets whose center lies within SUN_RADIUS grid units of (cx, cy).
@@ -5519,19 +5537,23 @@ mod tests {
         writeln!(out, "each cell ~= {} grid units; spawn rim at r >= {:.0}", step, spawn_min_radius).unwrap();
         writeln!(out).unwrap();
 
-        // Tally exact expected totals (sum of per-cell probabilities) the same way
-        // generation places them: suns take precedence, planets fill the rest.
+        // Tally totals the same way generation places them: a sun rolls first (subject to
+        // minimum separation, greedy in y-then-x order), planets fill the rest.
         let mut expected_planets = 0.0f64;
-        let mut sun_count = 0u64;
         let mut suns: std::collections::HashSet<(i32, i32)> = std::collections::HashSet::new();
+        let sep2 = (SUN_MIN_SEPARATION as f64) * (SUN_MIN_SEPARATION as f64);
         let mut y = -GALAXY_RADIUS;
         while y <= GALAXY_RADIUS {
             let mut x = -GALAXY_RADIUS;
             while x <= GALAXY_RADIUS {
                 let d = galaxy_density(x, y, world_seed, arms);
                 if d > 0.0 {
-                    if galaxy_spawns_sun(x, y, world_seed, d) {
-                        sun_count += 1;
+                    let sun_here = galaxy_spawns_sun(x, y, world_seed, d)
+                        && !suns.iter().any(|&(sx, sy)| {
+                            let (dx, dy) = ((sx - x) as f64, (sy - y) as f64);
+                            dx * dx + dy * dy < sep2
+                        });
+                    if sun_here {
                         suns.insert((x, y));
                     } else {
                         expected_planets += d;
@@ -5541,6 +5563,7 @@ mod tests {
             }
             y += 1;
         }
+        let sun_count = suns.len();
 
         let mut y = -GALAXY_RADIUS;
         while y <= GALAXY_RADIUS {
@@ -5601,18 +5624,27 @@ mod tests {
         let arms = galaxy_arms(world_seed);
 
         // One pixel per grid cell. (r, g, b) per cell, row-major with y ascending.
+        // Suns use the same greedy minimum-separation as generation (same y-then-x order),
+        // so the preview matches the live galaxy exactly.
         let side = (2 * GALAXY_RADIUS + 1) as usize;
         let (width, height) = (side, side);
         let mut pixels: Vec<(u8, u8, u8)> = vec![(0, 0, 0); width * height];
         let mut planet_count = 0u64;
-        let mut sun_count = 0u64;
+        let mut placed_suns: Vec<(i32, i32)> = Vec::new();
+        let sep2 = (SUN_MIN_SEPARATION as f64) * (SUN_MIN_SEPARATION as f64);
+        let sun_too_close = |suns: &[(i32, i32)], x: i32, y: i32| {
+            suns.iter().any(|&(sx, sy)| {
+                let (dx, dy) = ((sx - x) as f64, (sy - y) as f64);
+                dx * dx + dy * dy < sep2
+            })
+        };
         for (row, y) in (-GALAXY_RADIUS..=GALAXY_RADIUS).enumerate() {
             for (col, x) in (-GALAXY_RADIUS..=GALAXY_RADIUS).enumerate() {
                 let d = galaxy_density(x, y, world_seed, arms);
                 let color = if d <= 0.0 {
                     (0, 0, 0) // empty space
-                } else if galaxy_spawns_sun(x, y, world_seed, d) {
-                    sun_count += 1;
+                } else if galaxy_spawns_sun(x, y, world_seed, d) && !sun_too_close(&placed_suns, x, y) {
+                    placed_suns.push((x, y));
                     (255u8, 210u8, 60u8) // sun: warm yellow (takes precedence)
                 } else if position_hash(x, y, world_seed) < d {
                     planet_count += 1;
@@ -5623,6 +5655,7 @@ mod tests {
                 pixels[row * width + col] = color;
             }
         }
+        let sun_count = placed_suns.len();
 
         // Encode an uncompressed 24-bit BMP (BITMAPINFOHEADER). Rows are bottom-up and
         // each row is padded to a 4-byte boundary; pixels are stored BGR.
