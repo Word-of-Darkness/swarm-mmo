@@ -1,13 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
   computeProbes,
-  computeAttrition,
-  computeRemainingProbes,
-  canSwarmSurvive,
+  swarmSpeedMultiplier,
+  computeTravelTimeMs,
+  formatTravelTime,
   computeSwarmProgress,
   computeSwarmHeadPosition,
   computeProductionFraction,
-  computeMinProbes,
   computeSendCount,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
@@ -35,19 +34,10 @@ describe("computeProbes", () => {
     expect(computeProbes(5, 1, false, 10 * PRODUCTION_INTERVAL_MS)).toBe(5);
   });
 
-  it("decays over-capacity probes", () => {
-    // Level 1 cap=10, start at 15, 3 ticks
-    // Tick 1: rate = floor(14/10) = 1, count = 14
-    // Tick 2: rate = floor(13/10) = 1, count = 13
-    // Tick 3: rate = floor(12/10) = 1, count = 12
-    expect(computeProbes(15, 1, true, 3 * PRODUCTION_INTERVAL_MS)).toBe(12);
-  });
-
-  it("decays faster when far over capacity", () => {
-    // Level 1 cap=10, start at 30
-    // rate = floor(29/10) = 2 → 28, floor(27/10)=2 → 26, etc.
-    const result = computeProbes(30, 1, true, PRODUCTION_INTERVAL_MS);
-    expect(result).toBe(28);
+  it("persists over-capacity probes (no decay)", () => {
+    // Level 1 cap=10, start at 15: stays at 15 no matter how many ticks.
+    expect(computeProbes(15, 1, true, 3 * PRODUCTION_INTERVAL_MS)).toBe(15);
+    expect(computeProbes(30, 1, true, 20 * PRODUCTION_INTERVAL_MS)).toBe(30);
   });
 
   it("handles level 3 capacity (40)", () => {
@@ -72,11 +62,9 @@ describe("computeProbes", () => {
     expect(computeProbes(5, 1, true, 20 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 15)).toBe(15);
   });
 
-  it("decays to custom effective capacity", () => {
-    // Over effective cap (20 probes, effective cap=15)
-    // Tick 1: rate = floor(19/15) = 1, count = 19
-    // Tick 2: rate = floor(18/15) = 1, count = 18
-    expect(computeProbes(20, 1, true, 2 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 15)).toBe(18);
+  it("persists over a custom effective capacity (no decay)", () => {
+    // Over effective cap (20 probes, effective cap=15) → unchanged.
+    expect(computeProbes(20, 1, true, 2 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 15)).toBe(20);
   });
 
   it("uses both custom interval and effective capacity together", () => {
@@ -85,54 +73,47 @@ describe("computeProbes", () => {
   });
 });
 
-describe("computeAttrition", () => {
-  it("loses ~10%/unit at the top bracket", () => {
-    // 100 probes, 1 gu → rate floor((100-1)/10)=9.
-    expect(computeAttrition(100, 1.0)).toBe(9);
-    // 20 probes, 1 gu → rate floor((20-1)/10)=1.
-    expect(computeAttrition(20, 1.0)).toBe(1);
+describe("swarmSpeedMultiplier", () => {
+  it("hits the design table at band edges (each ×10 halves speed)", () => {
+    expect(swarmSpeedMultiplier(1)).toBeCloseTo(4.0, 2);
+    expect(swarmSpeedMultiplier(10)).toBeCloseTo(2.0, 2);
+    expect(swarmSpeedMultiplier(100)).toBeCloseTo(1.0, 2);
+    expect(swarmSpeedMultiplier(1000)).toBeCloseTo(0.5, 2);
+    expect(swarmSpeedMultiplier(10000)).toBeCloseTo(0.25, 2);
+    expect(swarmSpeedMultiplier(100000)).toBeCloseTo(0.125, 2);
   });
 
-  it("floors fractional distance to whole units", () => {
-    expect(computeAttrition(100, 3.9)).toBe(computeAttrition(100, 3.0));
-  });
-
-  it("costs nothing at or below the cap", () => {
-    expect(computeAttrition(10, 5.0)).toBe(0);
-    expect(computeAttrition(7, 50.0)).toBe(0);
-  });
-
-  it("handles zero distance", () => {
-    expect(computeAttrition(100, 0)).toBe(0);
+  it("treats 0 probes like 1 (no divide-by-zero)", () => {
+    expect(swarmSpeedMultiplier(0)).toBeCloseTo(4.0, 2);
   });
 });
 
-describe("computeRemainingProbes", () => {
-  it("applies proportional attrition", () => {
-    expect(computeRemainingProbes(100, 1.0)).toBe(91);
+describe("computeTravelTimeMs", () => {
+  // Relative tolerance: the exponent (0.30103) is only an approximation of log10(2).
+  const within = (actual: number, expected: number) =>
+    expect(Math.abs(actual - expected) / expected).toBeLessThan(0.001);
+
+  it("is baseline distance×interval at 1× speed (100 probes)", () => {
+    within(computeTravelTimeMs(10, 100), 10 * PRODUCTION_INTERVAL_MS);
   });
 
-  it("asymptotes toward the cap on long trips", () => {
-    expect(computeRemainingProbes(1000, 50.0)).toBe(10);
+  it("is ~4× faster for a small swarm (1 probe)", () => {
+    within(computeTravelTimeMs(10, 1), (10 * PRODUCTION_INTERVAL_MS) / 4);
   });
 
-  it("leaves swarms at or below the cap untouched", () => {
-    expect(computeRemainingProbes(10, 5.0)).toBe(10);
-  });
-
-  it("handles zero travel", () => {
-    expect(computeRemainingProbes(100, 0)).toBe(100);
+  it("is ~4× slower for a big swarm (10000 probes)", () => {
+    within(computeTravelTimeMs(10, 10000), (10 * PRODUCTION_INTERVAL_MS) / 0.25);
   });
 });
 
-describe("canSwarmSurvive", () => {
-  it("any non-empty swarm always lands", () => {
-    expect(canSwarmSurvive(1, 100.0)).toBe(true);
-    expect(canSwarmSurvive(1000, 50.0)).toBe(true);
+describe("formatTravelTime", () => {
+  it("formats sub-hour as m:ss", () => {
+    expect(formatTravelTime(90_000)).toBe("1:30");
+    expect(formatTravelTime(5_000)).toBe("0:05");
   });
 
-  it("returns false for an empty swarm", () => {
-    expect(canSwarmSurvive(0, 3.0)).toBe(false);
+  it("formats hour-plus as h:mm:ss", () => {
+    expect(formatTravelTime(3_661_000)).toBe("1:01:01");
   });
 });
 
@@ -190,14 +171,6 @@ describe("computeProductionFraction", () => {
   it("caps at 1", () => {
     // Edge case: should never exceed 1
     expect(computeProductionFraction(PRODUCTION_INTERVAL_MS - 1)).toBeLessThanOrEqual(1);
-  });
-});
-
-describe("computeMinProbes", () => {
-  it("is always 1 (a single probe survives any distance)", () => {
-    expect(computeMinProbes(3.0)).toBe(1);
-    expect(computeMinProbes(0.5)).toBe(1);
-    expect(computeMinProbes(100.0)).toBe(1);
   });
 });
 

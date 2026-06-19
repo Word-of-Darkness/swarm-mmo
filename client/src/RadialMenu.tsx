@@ -24,18 +24,39 @@ export default function RadialMenu({
   y,
   radius = 60,
   onClose,
+  centerLabel,
 }: {
   items: RadialMenuItem[];
   x: number;
   y: number;
   radius?: number;
   onClose: () => void;
+  centerLabel?: string;
 }) {
   return (
     <div
       style={{ position: "fixed", inset: 0, zIndex: 100 }}
       onClick={onClose}
     >
+      {centerLabel ? (
+        <div
+          style={{
+            position: "absolute",
+            left: x,
+            top: y,
+            transform: "translate(-50%, -50%)",
+            color: TEXT_COLOR,
+            fontSize: 12,
+            fontWeight: 600,
+            fontFamily: FONT_FAMILY,
+            whiteSpace: "nowrap",
+            pointerEvents: "none",
+            textShadow: "0 0 4px rgba(0,0,0,0.8)",
+          }}
+        >
+          {centerLabel}
+        </div>
+      ) : null}
       {items.map((item, i) => {
         const angle = (i / items.length) * Math.PI * 2 - Math.PI / 2;
         const bx = x + radius * Math.cos(angle);

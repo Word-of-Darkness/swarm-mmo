@@ -24,17 +24,34 @@ import {
 } from "./constants";
 import {
   computeProbes,
-  computeRemainingProbes,
   computeSwarmProgress,
   computeSwarmHeadPosition,
   computeProductionFraction,
-  computeArrivingProbes,
-  computeMinProbes,
   computeSendCount,
-  canSwarmSurvive,
+  computeTravelTimeMs,
+  formatTravelTime,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
 import { getAnimation } from "./animations";
+
+// Build the travel-time label for an attack menu: the spread across non-empty
+// sources sending their full count (the slowest, 100% case). `velMult` is the
+// per-source Velocity bonus (1 for sun swarms). Returns a single value when all
+// sources match, else "min–max".
+function travelTimeRangeLabel(
+  sources: Array<{ max: number; distGU: number; velMult: number }>,
+): string {
+  const times = sources
+    .filter((s) => s.max >= 1)
+    .map((s) => computeTravelTimeMs(s.distGU, s.max) / s.velMult);
+  if (times.length === 0) return "";
+  const lo = Math.min(...times);
+  const hi = Math.max(...times);
+  const loStr = formatTravelTime(lo);
+  const hiStr = formatTravelTime(hi);
+  return loStr === hiStr ? loStr : `${loStr}–${hiStr}`;
+}
+
 const SUN_RADIUS_GU = 8; // Sun influence radius in grid units
 const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
 const MIN_ZOOM = 0.05;
@@ -254,6 +271,30 @@ function effectiveStats(
   return [interval, cap];
 }
 
+/**
+ * Velocity travel-time multiplier for a planet, mirroring the server: the Velocity
+ * upgrade (`1 + 0.01·level`) only applies when the planet is near a friendly sun.
+ * Returns 1 otherwise. Sun swarms get no velocity bonus (server matches).
+ */
+function velocityMultiplier(
+  derived: DerivedData,
+  planet: { positionX: number; positionY: number; ownerId: { toHexString(): string } | null | undefined },
+): number {
+  if (!planet.ownerId) return 1;
+  const ownerHex = planet.ownerId.toHexString();
+  const suns = friendlySunsForOwner(derived, ownerHex);
+  if (!suns) return 1;
+  let nearSun = false;
+  for (const s of suns) {
+    const dx = planet.positionX - s.x;
+    const dy = planet.positionY - s.y;
+    if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) { nearSun = true; break; }
+  }
+  if (!nearSun) return 1;
+  const vel = derived.playerUpgrades.get(ownerHex)?.velocity ?? 0;
+  return 1 + 0.01 * vel;
+}
+
 interface Camera {
   x: number;
   y: number;
@@ -331,26 +372,27 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const isZoomedOutRef = useRef(false);
   // Attack/reinforce menu state. `sources` is the list of selected source planets
   // (a single-element list for drag-to-launch); the chosen percentage is applied
-  // to each source individually. `aggMax`/`aggMin`/`outOfRange` drive the menu's
-  // display + enable state (outOfRange = every source out of range).
+  // to each source individually. `aggMax`/`outOfRange` drive the menu's display +
+  // enable state (outOfRange = every source empty). `distGU` per source drives the
+  // travel-time range shown on the menu. `timeLabel` is the formatted min–max time.
   const [sliderState, setSliderState] = useState<{
     visible: boolean;
-    sources: Array<{ id: bigint; max: number; min: number; outOfRange: boolean }>;
+    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean }>;
     targetPlanetId: bigint;
     aggMax: number;
-    aggMin: number;
     outOfRange: boolean;
+    timeLabel: string;
     screenX: number;
     screenY: number;
   } | null>(null);
 
   const [sunSliderState, setSunSliderState] = useState<{
     visible: boolean;
-    sources: Array<{ id: bigint; max: number; min: number; outOfRange: boolean }>;
+    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean }>;
     targetSunId: bigint;
     aggMax: number;
-    aggMin: number;
     outOfRange: boolean;
+    timeLabel: string;
     screenX: number;
     screenY: number;
   } | null>(null);
@@ -475,7 +517,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         derivedRef.current = buildDerivedData(conn, myIdentity);
         derivedDirtyRef.current = false;
       }
-      const sources: Array<{ id: bigint; max: number; min: number; outOfRange: boolean }> = [];
+      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean }> = [];
       for (const id of sourcePlanetIds) {
         if (id === targetPlanetId) continue;
         const source = conn.db.planet.planetId.find(id);
@@ -491,20 +533,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         );
         const dx = target.positionX - source.positionX;
         const dy = target.positionY - source.positionY;
-        const min = computeMinProbes(Math.sqrt(dx * dx + dy * dy));
-        sources.push({ id, max, min, outOfRange: max < min });
+        const distGU = Math.sqrt(dx * dx + dy * dy);
+        const velMult = velocityMultiplier(derivedRef.current, source);
+        sources.push({ id, max, distGU, velMult, outOfRange: max < 1 });
       }
       if (sources.length === 0) return;
       const aggMax = sources.reduce((s, x) => s + x.max, 0);
-      const aggMin = Math.min(...sources.map((x) => x.min));
       const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
       setSliderState({
         visible: true,
         sources,
         targetPlanetId,
         aggMax,
-        aggMin,
         outOfRange: sources.every((x) => x.outOfRange),
+        timeLabel: travelTimeRangeLabel(sources),
         screenX: tsx,
         screenY: tsy,
       });
@@ -519,7 +561,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     (sourceSunIds: bigint[], targetSunId: bigint) => {
       const target = conn.db.sun.sun_id.find(targetSunId);
       if (!target) return;
-      const sources: Array<{ id: bigint; max: number; min: number; outOfRange: boolean }> = [];
+      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean }> = [];
       for (const id of sourceSunIds) {
         if (id === targetSunId) continue;
         const source = conn.db.sun.sun_id.find(id);
@@ -527,20 +569,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const max = source.probeCount;
         const dx = target.positionX - source.positionX;
         const dy = target.positionY - source.positionY;
-        const min = computeMinProbes(Math.sqrt(dx * dx + dy * dy));
-        sources.push({ id, max, min, outOfRange: max < min });
+        const distGU = Math.sqrt(dx * dx + dy * dy);
+        // Sun swarms get no Velocity bonus (server matches).
+        sources.push({ id, max, distGU, velMult: 1, outOfRange: max < 1 });
       }
       if (sources.length === 0) return;
       const aggMax = sources.reduce((s, x) => s + x.max, 0);
-      const aggMin = Math.min(...sources.map((x) => x.min));
       const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
       setSunSliderState({
         visible: true,
         sources,
         targetSunId,
         aggMax,
-        aggMin,
         outOfRange: sources.every((x) => x.outOfRange),
+        timeLabel: travelTimeRangeLabel(sources),
         screenX: tsx,
         screenY: tsy,
       });
@@ -1153,12 +1195,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const elapsedMs = Math.max(0, now - lastTickMs);
         const displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs, interval, cap);
         let fraction = 0;
-        if (isOwned) {
-          // Fractional progress toward next tick (for arc animation). Decaying
-          // planets (over capacity) tick on the fixed base interval, producing
-          // ones on the (possibly Construction-shortened) production interval.
-          const fracInterval = displayProbes > cap ? PRODUCTION_INTERVAL_MS : interval;
-          fraction = computeProductionFraction(elapsedMs, fracInterval);
+        if (isOwned && displayProbes < cap) {
+          // Fractional progress toward the next produced probe (for arc animation).
+          // At/over capacity nothing happens (no production, no decay), so no arc.
+          fraction = computeProductionFraction(elapsedMs, interval);
         }
 
         // Production clock arc (for owned planets)
@@ -1328,12 +1368,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.lineTo(headX, headY);
         ctx.stroke();
 
-        // Remaining probes after partial attrition
-        const totalDistGU = Math.sqrt(
-          ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy))
-        ) / GRID_UNIT;
-        const traveledGU = totalDistGU * progress;
-        const remaining = computeRemainingProbes(probeCount, traveledGU);
+        // Probe count is constant in flight (no attrition).
+        const remaining = probeCount;
 
         // Dot at swarm position
         ctx.globalAlpha = 1;
@@ -1921,8 +1957,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dyDrag = my - activeDrag.sourceWorldY!;
         const distGU = Math.sqrt(dxDrag * dxDrag + dyDrag * dyDrag) / GRID_UNIT;
 
-        // Check if source has enough probes for at least 1 to arrive
+        // Check if source has enough probes for at least 1 to arrive. `velMult` is
+        // the Velocity travel bonus (planets near a friendly sun; 1 for sun swarms).
         let sourceProbes = 0;
+        let velMult = 1;
         if (activeDrag.sourceSunId != null) {
           const sourceSun = conn.db.sun.sun_id.find(activeDrag.sourceSunId);
           sourceProbes = sourceSun ? sourceSun.probeCount : 0;
@@ -1932,12 +1970,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const [spInterval, spCap] = effectiveStats(derived, sourcePlanet);
             const spElapsed = Math.max(0, now - Number(sourcePlanet.lastUpdateTick.toMillis()));
             sourceProbes = computeProbes(sourcePlanet.probeCount, sourcePlanet.level, sourcePlanet.ownerId != null, spElapsed, spInterval, spCap);
+            velMult = velocityMultiplier(derived, sourcePlanet);
           }
         }
 
-        // Preview travel cost for the probes that would actually be sent: a held
-        // number key picks a percentage (matching launch-on-release), otherwise
-        // the whole swarm. Attrition is proportional, so it depends on this count.
+        // Preview the number of probes that would actually be sent: a held number
+        // key picks a percentage (matching launch-on-release), otherwise the whole
+        // swarm. Travel time depends on this count (bigger = slower).
         const dragKeys = keysRef.current;
         let dragQuickPercent: number | null = null;
         for (let d = 0; d <= 9; d++) {
@@ -1947,13 +1986,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
         const sendCount = dragQuickPercent !== null
-          ? computeSendCount(sourceProbes, dragQuickPercent, computeMinProbes(distGU))
+          ? computeSendCount(sourceProbes, dragQuickPercent, 1)
           : sourceProbes;
-        const arriving = computeArrivingProbes(sendCount, distGU);
-        const attrition = sendCount - arriving;
-        const wouldFail = !canSwarmSurvive(sendCount, distGU);
 
-        ctx.strokeStyle = wouldFail ? "#ff6666" : myColor;
+        ctx.strokeStyle = myColor;
         ctx.lineWidth = 1;
         ctx.globalAlpha = 0.6;
         ctx.setLineDash([6, 4]);
@@ -1964,14 +2000,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
 
-        // Show travel cost at the cursor so it's always visible: how many probes
-        // arrive, and the proportional loss along the way.
-        {
-          ctx.fillStyle = wouldFail ? "#ff6666" : attrition > 0 ? "#ffaa44" : myColor;
+        // Show the travel time at the cursor so the cost of distance (now speed,
+        // not probe loss) is always visible.
+        if (sendCount > 0) {
+          ctx.fillStyle = myColor;
           ctx.font = `12px ${FONT_FAMILY}`;
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
-          const label = attrition > 0 ? `→${arriving} (-${attrition})` : `→${arriving}`;
+          const label = formatTravelTime(computeTravelTimeMs(distGU, sendCount) / velMult);
           ctx.fillText(label, mx + 12 / cam.zoom, my - 12 / cam.zoom);
           ctx.textBaseline = "alphabetic";
           ctx.textAlign = "center";
@@ -2225,11 +2261,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (!target) return;
 
         const maxProbes = source.probeCount;
-        const dx = target.positionX - source.positionX;
-        const dy = target.positionY - source.positionY;
-        const distGU = Math.sqrt(dx * dx + dy * dy);
-        const minProbes = computeMinProbes(distGU);
-        const outOfRange = maxProbes < minProbes;
 
         // Check for quick % send via held number key
         let quickPercent: number | null = null;
@@ -2240,9 +2271,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
-        if (!outOfRange && quickPercent !== null) {
+        if (maxProbes >= 1 && quickPercent !== null) {
           // Quick send when number key held — skip slider
-          const count = computeSendCount(maxProbes, quickPercent, minProbes);
+          const count = computeSendCount(maxProbes, quickPercent, 1);
           if (count <= maxProbes) {
             conn.reducers.launchSunSwarm({ sourceSunId: drag.sourceSunId, targetSunId, probeCount: count });
           }
@@ -2308,16 +2339,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
         const [srcInterval, srcCap] = effectiveStats(derivedRef.current, source);
         const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcCap);
-        const dx = target.positionX - source.positionX;
-        const dy = target.positionY - source.positionY;
-        const distGU = Math.sqrt(dx * dx + dy * dy);
-        const minProbes = computeMinProbes(distGU);
 
-        const outOfRange = maxProbes < minProbes;
-
-        if (!outOfRange && quickPercent !== null) {
+        if (maxProbes >= 1 && quickPercent !== null) {
           // Quick send when number key held — skip slider
-          const count = computeSendCount(maxProbes, quickPercent, minProbes);
+          const count = computeSendCount(maxProbes, quickPercent, 1);
           if (count <= maxProbes) {
             conn.reducers.launchSwarm({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, probeCount: count });
           }
@@ -2453,13 +2478,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     };
   }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openPlanetAttackMenu, openSunAttackMenu, onPlayerSelect, syncSelCounts]);
 
-  // Apply the chosen percentage to each selected source individually (each
-  // clamped to its own survivable minimum); skip sources out of range.
+  // Apply the chosen percentage to each selected source individually; skip empty
+  // sources.
   const handleSliderSend = (percent: number) => {
     if (sliderState) {
       for (const s of sliderState.sources) {
         if (s.outOfRange) continue;
-        const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, s.min);
+        const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
         if (count > 0) {
           conn.reducers.launchSwarm({
             sourcePlanetId: s.id,
@@ -2500,7 +2525,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (sunSliderState) {
       for (const s of sunSliderState.sources) {
         if (s.outOfRange) continue;
-        const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, s.min);
+        const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
         if (count > 0) {
           conn.reducers.launchSunSwarm({
             sourceSunId: s.id,
@@ -2655,8 +2680,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       )}
       {sliderState && (
         <AttackRadialMenu
-          min={sliderState.aggMin}
           max={sliderState.aggMax}
+          timeLabel={sliderState.timeLabel}
           x={sliderState.screenX}
           y={sliderState.screenY}
           onSend={handleSliderSend}
@@ -2667,8 +2692,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       )}
       {sunSliderState && (
         <AttackRadialMenu
-          min={sunSliderState.aggMin}
           max={sunSliderState.aggMax}
+          timeLabel={sunSliderState.timeLabel}
           x={sunSliderState.screenX}
           y={sunSliderState.screenY}
           onSend={handleSunSliderSend}

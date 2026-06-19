@@ -65,8 +65,8 @@ function getEffectiveStatsForPlanet(conn: DbConnection, planet: { positionX: num
 }
 
 export function AttackRadialMenu({
-  min,
   max,
+  timeLabel,
   x,
   y,
   onSend,
@@ -74,8 +74,8 @@ export function AttackRadialMenu({
   onAutomate,
   isAutomated,
 }: {
-  min: number;
   max: number;
+  timeLabel?: string;
   x: number;
   y: number;
   onSend: (percent: number) => void;
@@ -85,21 +85,19 @@ export function AttackRadialMenu({
 }) {
   const autoLabel = isAutomated ? "Auto \u2713" : "Auto";
   // onSend reports the chosen percentage; the caller applies it to each selected
-  // source individually (clamping to that source's own survivable minimum). For
-  // far targets `min` is large, so the caller clamps up to the minimum survivable
-  // count. Buttons are only disabled when no source can reach the target
-  // (aggregate max < min).
-  const outOfRange = max < min;
+  // source individually. Every target is reachable now (no attrition), so buttons
+  // are disabled only when there are no probes to send at all.
+  const noProbes = max < 1;
   const items: RadialMenuItem[] = [
     { label: "\u2715", action: onCancel },
-    { label: "25%", action: () => onSend(25), disabled: outOfRange },
-    { label: "50%", action: () => onSend(50), disabled: outOfRange },
-    { label: "75%", action: () => onSend(75), disabled: outOfRange },
-    { label: "100%", action: () => onSend(100), disabled: outOfRange },
+    { label: "25%", action: () => onSend(25), disabled: noProbes },
+    { label: "50%", action: () => onSend(50), disabled: noProbes },
+    { label: "75%", action: () => onSend(75), disabled: noProbes },
+    { label: "100%", action: () => onSend(100), disabled: noProbes },
     { label: autoLabel, action: onAutomate, active: isAutomated },
   ];
 
-  return <RadialMenu items={items} x={x} y={y} onClose={onCancel} />;
+  return <RadialMenu items={items} x={x} y={y} onClose={onCancel} centerLabel={timeLabel} />;
 }
 
 export function PlanetRadialMenu({

@@ -736,7 +736,6 @@ fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: 
         planet.owner_id.is_some(),
         now_ms.saturating_sub(tick_ms) as u64,
         interval_ms,
-        PROBE_PRODUCTION_INTERVAL_MS,
     );
     if elapsed_consumed_ms == 0 {
         return (count, planet.last_update_tick);
@@ -750,42 +749,19 @@ fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: 
 #[cfg(test)]
 fn compute_production(probe_count: u32, level: u32, has_owner: bool, elapsed_ms: u64) -> (u32, u64) {
     let cap = capacity_for_level(level);
-    compute_production_with_interval(probe_count, cap, has_owner, elapsed_ms, PROBE_PRODUCTION_INTERVAL_MS, PROBE_PRODUCTION_INTERVAL_MS)
+    compute_production_with_interval(probe_count, cap, has_owner, elapsed_ms, PROBE_PRODUCTION_INTERVAL_MS)
 }
 
 /// Pure production math with custom interval and capacity.
+/// There is no decay: over-capacity counts persist (production simply adds nothing
+/// once at/over cap, so probes stacked above capacity by incoming swarms stay put).
 fn compute_production_with_interval(
     probe_count: u32,
     cap: u32,
     has_owner: bool,
     elapsed_ms: u64,
     interval_ms: u64,
-    decay_interval_ms: u64,
 ) -> (u32, u64) {
-    if cap != 0 && probe_count > cap {
-        // Over-capacity decay is upgrade-independent: it always ticks on the
-        // fixed `decay_interval_ms` (never the Construction-shortened production
-        // interval) and its rate depends only on how far over capacity we are.
-        // (cap, 2*cap] -> -1/tick, (2*cap, 3*cap] -> -2/tick, etc.
-        let ticks = (elapsed_ms / decay_interval_ms) as u32;
-        if ticks == 0 {
-            return (probe_count, 0);
-        }
-        let consumed_ms = ticks as u64 * decay_interval_ms;
-        let mut count = probe_count;
-        for _ in 0..ticks {
-            if count <= cap {
-                break;
-            }
-            let rate = (count - 1) / cap; // integer division gives bracket
-            count = count.saturating_sub(rate);
-            if count < cap {
-                count = cap;
-            }
-        }
-        return (count, consumed_ms);
-    }
-
     // Production (or idle) uses the production interval, which the Construction
     // upgrade may shorten.
     let ticks = (elapsed_ms / interval_ms) as u32;
@@ -796,7 +772,9 @@ fn compute_production_with_interval(
     if cap == 0 {
         return (probe_count, consumed_ms);
     }
-    let count = if has_owner {
+    // Only produce while strictly below cap; at/over cap the count is left untouched
+    // (NOT clamped down to cap — that would instantly drop a stacked over-cap body).
+    let count = if has_owner && probe_count < cap {
         (probe_count + ticks).min(cap)
     } else {
         probe_count
@@ -804,49 +782,18 @@ fn compute_production_with_interval(
     (count, consumed_ms)
 }
 
-/// Pure math: travel time in ms given distance in grid units.
-fn compute_travel_time_ms(dist_gu: f64) -> u64 {
-    (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64
+/// Speed multiplier for a swarm based on its size: a power law where each ×10 in
+/// probe count halves the speed (4·n^(-log10 2), i.e. n=1→4×, 10→2×, 100→1× baseline,
+/// 1'000→0.5×, 10'000→0.25×). Small swarms are fast, big swarms are slow. No clamps.
+fn swarm_speed_multiplier(probe_count: u32) -> f64 {
+    4.0 * (probe_count.max(1) as f64).powf(-0.30103)
 }
 
-/// Fixed capacity used by the travel-attrition formula. Travel reuses the
-/// over-capacity decay step (see `compute_production_with_interval`), applied once
-/// per grid unit with the cap pinned here: each unit removes
-/// `(count - 1) / TRAVEL_ATTRITION_CAP` probes (integer division), so the cost is
-/// roughly proportional to swarm size (~10%/unit at the top bracket) and a swarm
-/// asymptotes toward the cap. Swarms at or below the cap travel without loss.
-const TRAVEL_ATTRITION_CAP: u32 = 10;
-
-/// Pure math: probes surviving travel over `dist_gu`. Applies the over-capacity
-/// decay step once per (floored) grid unit with `cap = TRAVEL_ATTRITION_CAP`.
-/// A swarm bleeds toward the cap but never below it, so any non-empty swarm
-/// arrives with at least `min(probe_count, TRAVEL_ATTRITION_CAP)` probes.
-fn compute_arriving_probes(probe_count: u32, dist_gu: f64) -> u32 {
-    let units = dist_gu.floor() as u32;
-    let cap = TRAVEL_ATTRITION_CAP;
-    let mut count = probe_count;
-    for _ in 0..units {
-        if count <= cap {
-            break;
-        }
-        let rate = (count - 1) / cap;
-        count = count.saturating_sub(rate);
-        if count < cap {
-            count = cap;
-        }
-    }
-    count
-}
-
-/// Pure math: probes lost to attrition for a swarm of `probe_count` over `dist_gu`.
-#[cfg(test)]
-fn compute_attrition(probe_count: u32, dist_gu: f64) -> u32 {
-    probe_count.saturating_sub(compute_arriving_probes(probe_count, dist_gu))
-}
-
-/// Pure math: can a swarm of `probe_count` survive travel over `dist_gu`?
-fn can_swarm_survive(probe_count: u32, dist_gu: f64) -> bool {
-    compute_arriving_probes(probe_count, dist_gu) >= 1
+/// Pure math: travel time in ms given distance in grid units and swarm size.
+/// Baseline (1×) is `dist_gu · PROBE_PRODUCTION_INTERVAL_MS` (1 tile = 60 s); the
+/// size-based speed multiplier divides that, so larger swarms take longer.
+fn compute_travel_time_ms(dist_gu: f64, probe_count: u32) -> u64 {
+    (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64 / swarm_speed_multiplier(probe_count)) as u64
 }
 
 /// Check if two players are in the same clan.
@@ -1225,7 +1172,6 @@ fn apply_sun_production(sun: &Sun, now: Timestamp, cap: u32) -> (u32, Timestamp)
         cap,
         sun.owner_id.is_some(),
         now_ms.saturating_sub(tick_ms) as u64,
-        SUN_PRODUCTION_INTERVAL_MS,
         SUN_PRODUCTION_INTERVAL_MS,
     );
     if consumed_ms == 0 {
@@ -2433,7 +2379,7 @@ fn do_upgrade_planet(
 /// Shared logic for launching a swarm from a planet. Used by both manual `launch_swarm`
 /// and the automated attack in `try_run_planet_automation`.
 /// Assumes caller has already validated ownership and computed current_probes/new_tick.
-/// Returns Err if the launch is impossible (attrition).
+/// Returns Err if the launch is impossible (e.g. an empty swarm).
 fn do_launch_swarm(
     ctx: &ReducerContext,
     owner_id: Identity,
@@ -2448,8 +2394,8 @@ fn do_launch_swarm(
     let source_x = source.position_x;
     let source_y = source.position_y;
     let dist_gu = distance_grid_units(source_x, source_y, target_x, target_y);
-    if !can_swarm_survive(probe_count, dist_gu) {
-        return Err("Swarm would be destroyed by attrition before arrival".to_string());
+    if probe_count < 1 {
+        return Err("Cannot launch an empty swarm".to_string());
     }
     let remaining = current_probes - probe_count;
     // Preserve partial production/decay progress: `new_tick` has only advanced by
@@ -2457,8 +2403,9 @@ fn do_launch_swarm(
     // probes must not reset the production timer.
     let tick_for_update = new_tick;
 
-    // Apply velocity upgrade if source planet is near a friendly sun
-    let base_travel_ms = compute_travel_time_ms(dist_gu);
+    // Travel time scales with swarm size (bigger = slower); apply the velocity
+    // upgrade on top if the source planet is near a friendly sun.
+    let base_travel_ms = compute_travel_time_ms(dist_gu, probe_count);
     let travel_ms = if let Some(owner) = planet_near_friendly_sun(ctx, &source) {
         let vel_level = get_player_upgrade_level(ctx, owner, 0); // 0 = Velocity
         let multiplier = 1.0 + 0.01 * vel_level as f64;
@@ -2553,11 +2500,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         check_elimination(ctx, owner_id);
         return;
     };
-    let dist_gu = distance_grid_units(
-        swarm.source_x, swarm.source_y,
-        target.position_x, target.position_y,
-    );
-    let arriving_probes = compute_arriving_probes(swarm.probe_count, dist_gu);
+    let arriving_probes = swarm.probe_count;
     if arriving_probes == 0 {
         let owner_id = swarm.owner_id;
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
@@ -3053,9 +2996,8 @@ pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) 
     if cap == 0 { return; }
 
     let new_count = if sun.probe_count >= cap {
-        // Adaptive decay similar to planets
-        let rate = (sun.probe_count - 1) / cap.max(1);
-        sun.probe_count.saturating_sub(rate).max(cap)
+        // No decay: over-capacity probes persist (production just stops at cap).
+        sun.probe_count
     } else {
         (sun.probe_count + 1).min(cap)
     };
@@ -3134,12 +3076,12 @@ pub fn launch_sun_swarm(
     }
 
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
-    if !can_swarm_survive(probe_count, dist_gu) {
-        return Err("Swarm would not survive the distance".to_string());
+    if probe_count < 1 {
+        return Err("Cannot launch an empty swarm".to_string());
     }
 
     let remaining = source.probe_count - probe_count;
-    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu));
+    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, probe_count));
 
     // Preserve partial production/decay progress: `materialized_tick` only advanced
     // by whole consumed ticks. Launching probes must not reset the production timer.
@@ -3375,11 +3317,7 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
         return;
     };
 
-    let dist_gu = distance_grid_units(
-        swarm.source_x, swarm.source_y,
-        target.position_x, target.position_y,
-    );
-    let arriving_probes = compute_arriving_probes(swarm.probe_count, dist_gu);
+    let arriving_probes = swarm.probe_count;
     ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
 
     if arriving_probes == 0 { return; }
@@ -3590,15 +3528,11 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
             return;
         };
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, target.position_x, target.position_y);
-        if !can_swarm_survive(sun.probe_count, dist_gu) {
-            // Unreachable — remove automation
-            ctx.db.sun_attack_automation().source_sun_id().delete(sun_id);
-            return;
-        }
 
         // Launch all probes
+        let probe_count = sun.probe_count;
         let remaining = 0u32;
-        let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu));
+        let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, probe_count));
         ctx.db.sun().sun_id().update(Sun {
             probe_count: remaining,
             last_update_tick: ctx.timestamp,
@@ -5057,11 +4991,18 @@ mod tests {
     }
 
     #[test]
-    fn production_over_capacity_decays() {
-        // Over cap (15 probes, cap=10), 3 ticks → decays to 12
+    fn production_over_capacity_persists() {
+        // No decay: over cap (15 probes, cap=10) stays at 15 no matter how many ticks.
         let (count, consumed) = compute_production(15, 1, true, 3 * 60_000);
-        assert_eq!(count, 12);
+        assert_eq!(count, 15);
         assert_eq!(consumed, 3 * 60_000);
+    }
+
+    #[test]
+    fn production_at_capacity_stable() {
+        // Exactly at cap: production adds nothing, count unchanged.
+        let (count, _) = compute_production(10, 1, true, 5 * 60_000);
+        assert_eq!(count, 10);
     }
 
     #[test]
@@ -5287,70 +5228,28 @@ mod tests {
         // Attack fires immediately — 15s late but still fires. ✓
     }
 
-    // ─── compute_travel_time_ms tests ─────────────────────────────────────
+    // ─── swarm_speed_multiplier / compute_travel_time_ms tests ────────────
 
     #[test]
-    fn travel_time_one_grid_unit() {
-        let tt = compute_travel_time_ms(1.0);
-        assert_eq!(tt, PROBE_PRODUCTION_INTERVAL_MS);
+    fn swarm_speed_multiplier_table() {
+        // Each ×10 in size halves the speed; hits the design table at band edges.
+        let approx = |a: f64, b: f64| (a - b).abs() < 0.01;
+        assert!(approx(swarm_speed_multiplier(1), 4.0));
+        assert!(approx(swarm_speed_multiplier(10), 2.0));
+        assert!(approx(swarm_speed_multiplier(100), 1.0));
+        assert!(approx(swarm_speed_multiplier(1_000), 0.5));
+        assert!(approx(swarm_speed_multiplier(10_000), 0.25));
+        assert!(approx(swarm_speed_multiplier(100_000), 0.125));
     }
 
     #[test]
-    fn travel_time_diagonal() {
-        // sqrt(2) ≈ 1.414
-        let dist = distance_grid_units(0, 0, 1, 1);
-        let tt = compute_travel_time_ms(dist);
-        assert_eq!(tt, (dist * PROBE_PRODUCTION_INTERVAL_MS as f64) as u64);
-    }
-
-    // ─── compute_attrition / compute_arriving_probes tests ────────────────
-
-    #[test]
-    fn attrition_proportional_to_swarm_size() {
-        // ~10%/unit at the top bracket: 100 probes, 1 gu → lose 9 (rate (100-1)/10=9).
-        assert_eq!(compute_attrition(100, 1.0), 9);
-        // Fractional distance floors to whole units: 3.9 gu == 3 gu.
-        assert_eq!(compute_attrition(100, 3.9), compute_attrition(100, 3.0));
-        // At or below the cap there is no loss.
-        assert_eq!(compute_attrition(10, 5.0), 0);
-        assert_eq!(compute_attrition(7, 50.0), 0);
-    }
-
-    #[test]
-    fn arriving_probes_basic() {
-        // 100 probes, 1 gu → rate (100-1)/10 = 9 → arrive 91.
-        assert_eq!(compute_arriving_probes(100, 1.0), 91);
-        // 20 probes, 1 gu → rate (20-1)/10 = 1 → arrive 19.
-        assert_eq!(compute_arriving_probes(20, 1.0), 19);
-    }
-
-    #[test]
-    fn arriving_probes_asymptotes_to_cap() {
-        // Long trips bleed a large swarm down toward the cap but never below it.
-        assert_eq!(compute_arriving_probes(1000, 50.0), TRAVEL_ATTRITION_CAP);
-        assert_eq!(compute_arriving_probes(50, 20.0), TRAVEL_ATTRITION_CAP);
-    }
-
-    #[test]
-    fn arriving_probes_below_cap_unchanged() {
-        // Swarms at or below the cap travel without loss, regardless of distance.
-        assert_eq!(compute_arriving_probes(10, 100.0), 10);
-        assert_eq!(compute_arriving_probes(1, 100.0), 1);
-    }
-
-    // ─── can_swarm_survive tests ──────────────────────────────────────────
-
-    #[test]
-    fn swarm_survives_any_nonempty_over_any_distance() {
-        // With the asymptote-to-cap formula, any swarm of >=1 probe always lands.
-        assert!(can_swarm_survive(1, 100.0));
-        assert!(can_swarm_survive(1000, 50.0));
-    }
-
-    #[test]
-    fn empty_swarm_cannot_survive() {
-        assert!(!can_swarm_survive(0, 3.0));
-        assert!(!can_swarm_survive(0, 0.0));
+    fn travel_time_scales_with_size() {
+        // At 100 probes the speed multiplier is 1×, so travel time == baseline.
+        assert_eq!(compute_travel_time_ms(10.0, 100), 10 * PROBE_PRODUCTION_INTERVAL_MS);
+        // A small swarm (n=1, 4×) covers the same distance ~4× faster.
+        assert_eq!(compute_travel_time_ms(10.0, 1), (10.0 * PROBE_PRODUCTION_INTERVAL_MS as f64 / 4.0) as u64);
+        // A big swarm (n=10'000, 0.25×) takes ~4× longer than baseline.
+        assert_eq!(compute_travel_time_ms(10.0, 10_000), (10.0 * PROBE_PRODUCTION_INTERVAL_MS as f64 / 0.25) as u64);
     }
 
     // ─── resolve_combat tests ─────────────────────────────────────────────

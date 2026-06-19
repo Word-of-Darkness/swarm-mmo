@@ -60,13 +60,13 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       <Section title="Planets">
         Each planet you own makes <b>1 probe per minute</b> until it hits its capacity.<br />
         Capacity doubles every level: 10, 20, 40, 80, and so on up to 5120 at level 10.<br />
-        Probes over capacity slowly decay, and the further over you are, the faster they go.<br />
+        Production stops at capacity, but probes that arrive on a swarm can <b>stack above</b> it and they stay there — nothing decays, so holding a stockpile is safe.<br />
         Click one of your planets to check its info or upgrade it. An upgrade costs probes equal to the planet's current max capacity. The max level is 10.
       </Section>
 
       <Section title="Attacking">
-        Drag from your planet to a target, then release to pick how many probes to send. While dragging, the cursor shows how many probes will <b>arrive</b> and how many are lost on the way.<br />
-        Travel costs a <b>share of the swarm</b>, not a flat amount: a swarm loses roughly <b>10% of its probes per grid unit</b>, so big swarms bleed heavily over distance while small ones barely notice. The loss tapers off near <b>10 probes</b> — a swarm never decays below 10 in transit, so even a long-range strike always delivers at least that many, and swarms of 10 or fewer travel for free.
+        Drag from your planet to a target, then release to pick how many probes to send. Every probe arrives — there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.<br />
+        The cost of distance is <b>speed</b>: bigger swarms travel slower. Each ×10 in swarm size halves the speed — a swarm of 1 moves at 4× the base speed, 10 at 2×, 100 at 1× (the baseline of <b>1 grid unit per minute</b>), 1,000 at ½×, 10,000 at ¼×. So small strikes are fast while massive fleets crawl, giving defenders time to react.
       </Section>
 
       <Section title="Capture">
@@ -89,7 +89,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         Suns are special objectives marked with a dashed circle for their radius.<br />
         <b>Claiming:</b> A sun goes to whoever (you or your clan) controls more than half of its radius. Control adds up the <b>planet levels</b> each side owns nearby together with the sun's stored <b>super-probes</b>, which always count for the current owner. A neutral sun falls to whoever holds more than half of the surrounding planet levels. To take an owned sun you have to out-weigh everyone else's planet levels and its super-probes on top. Sun swarms grind those super-probes down so a takeover gets easier, while reinforcing a sun with super-probes makes it harder to lose. If nobody is over half, the current owner keeps it.<br />
         <b>Super-probes:</b> Each owned sun makes <b>1 super-probe per minute</b> up to a capacity. That capacity is the sum of the planet levels your clan holds inside the sun's radius.<br />
-        <b>Sun swarms:</b> You can send super-probes from one sun to another. They behave like normal swarms, losing a share of their probes over distance (down to a floor of 10) and fighting on arrival. Drag from a sun you own to another sun to launch.<br />
+        <b>Sun swarms:</b> You can send super-probes from one sun to another. They behave like normal swarms: all probes arrive (no loss), bigger swarms travel slower, and they fight on arrival. Drag from a sun you own to another sun to launch.<br />
         <b>Solar Discharge:</b> Click a sun you own and pick the <b>Discharge</b> action to spend <b>100 super-probes</b> and halve the probes of every enemy planet inside the sun's radius at once. Those planets keep their owner. Allied and neutral planets are left alone.<br />
         <b>Solar Surge:</b> Click a sun you own and pick the <b>Surge</b> action to spend <b>100 super-probes</b> and double the probes of every friendly planet inside the sun's radius at once, both yours and your allies'. Enemy and neutral planets are left alone.
       </Section>
