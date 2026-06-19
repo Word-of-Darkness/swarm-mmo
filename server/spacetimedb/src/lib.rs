@@ -13,6 +13,12 @@ const CAPACITY_PER_LEVEL: u32 = 10;
 const MAX_LEVEL: u32 = 10;
 const PLAYER_SPAWN_SPACING: i32 = 24; // grid units
 const SPAWN_SCAN_RADIUS: i32 = 24;    // scan area around home position
+// A new player must not spawn within this many grid units of any planet already
+// owned by another player. The home-spacing check above only guards a player's
+// single home tile, but an established ("huge") player owns planets spread far
+// from their home — newcomers kept landing inside that territory, with no room
+// to compete, and quit. This carves out an enemy-free bubble for every spawn.
+const SPAWN_ENEMY_CLEAR_RADIUS: i32 = 20;
 const NOISE_FREQUENCY: f64 = 0.1;   // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
 const NOISE_THRESHOLD: f64 = 0.2;   // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
 const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest cluster cores to create gaps
@@ -1634,30 +1640,54 @@ fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
             occupied.insert((x, y));
         }
     }
-}
 
-/// Count how many planets would deterministically spawn within `radius` grid
-/// units of a position, using the same noise + position_hash logic as spawn_region.
-/// The center cell itself is always counted (spawn_region always places a home planet).
-fn count_predicted_planets_in_radius(cx: i32, cy: i32, radius: i32, world_seed: u64) -> u32 {
-    let mut count = 1u32; // center planet is always placed
-    for dx in -radius..=radius {
-        for dy in -radius..=radius {
-            if dx == 0 && dy == 0 { continue; }
-            let dist_sq = (dx * dx + dy * dy) as f64;
-            if dist_sq > (radius * radius) as f64 { continue; }
-            let x = cx + dx;
-            let y = cy + dy;
-            let noise = noise_at(x, y, world_seed);
-            if noise < NOISE_THRESHOLD { continue; }
-            let probability = (((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)) * MAX_SPAWN_PROBABILITY).min(MAX_SPAWN_PROBABILITY);
-            let hash = position_hash(x, y, world_seed);
-            if hash < probability {
-                count += 1;
+    // Guarantee a fair starter cluster for real player spawns. Since spawning no
+    // longer requires landing on good pre-existing terrain, the noise fill above
+    // may leave a newcomer with too few capturable planets. Force enough neutral
+    // planets within STARTER_CLUSTER_RADIUS to give them a real starting area.
+    // Everything nearby is neutral here — find_spawn_position guarantees no enemy
+    // territory within reach — so we only ever add to the player's own pocket.
+    if owner.is_some() {
+        let r = STARTER_CLUSTER_RADIUS;
+        let r2 = (r * r) as i64;
+        let mut neutral_nearby = occupied.iter().filter(|(x, y)| {
+            if *x == center.x && *y == center.y { return false; } // home is owned, not capturable
+            let dx = (*x - center.x) as i64;
+            let dy = (*y - center.y) as i64;
+            dx * dx + dy * dy <= r2
+        }).count() as u32;
+
+        if neutral_nearby < STARTER_CLUSTER_MIN_PLANETS {
+            // Candidate cells within the radius, ordered by distance from home so
+            // the cluster fills in compactly and deterministically.
+            let mut candidates: Vec<(i32, i32, i64)> = Vec::new();
+            for dx in -r..=r {
+                for dy in -r..=r {
+                    if dx == 0 && dy == 0 { continue; }
+                    let d2 = (dx * dx + dy * dy) as i64;
+                    if d2 > r2 { continue; }
+                    candidates.push((center.x + dx, center.y + dy, d2));
+                }
+            }
+            candidates.sort_by_key(|c| c.2);
+            for (x, y, _) in candidates {
+                if neutral_nearby >= STARTER_CLUSTER_MIN_PLANETS { break; }
+                if occupied.contains(&(x, y)) { continue; }
+                if is_sun_position(x, y, world_seed) { continue; }
+                ctx.db.planet().insert(Planet {
+                    planet_id: 0,
+                    owner_id: None,
+                    position_x: x,
+                    position_y: y,
+                    probe_count: random_u32(ctx, 1, 5),
+                    level: 1,
+                    last_update_tick: ctx.timestamp,
+                });
+                occupied.insert((x, y));
+                neutral_nearby += 1;
             }
         }
     }
-    count
 }
 
 // ── Sun placement logic ───────────────────────────────────────────────────────
@@ -1765,8 +1795,13 @@ fn spawn_suns_in_region(ctx: &ReducerContext, center: &Vec2) {
     }
 }
 
-const MIN_CLUSTER_PLANETS: u32 = 3;
-const CLUSTER_CHECK_RADIUS: i32 = 5;
+// Guaranteed starter cluster: every player spawn force-creates at least this many
+// neutral planets within STARTER_CLUSTER_RADIUS of the home, regardless of the
+// world's noise terrain. This decouples spawning from finding good pre-existing
+// terrain — a player can land in genuinely empty space, far from everyone, and
+// still get a fair, capturable starting area.
+const STARTER_CLUSTER_RADIUS: i32 = 5;
+const STARTER_CLUSTER_MIN_PLANETS: u32 = 6;
 
 /// Called whenever a sun is captured. Spawns a fresh, unowned region (planets +
 /// suns) — just like a player spawn but without an actual player — when the
@@ -1795,8 +1830,13 @@ fn maybe_spawn_region_on_sun_capture(ctx: &ReducerContext) {
     spawn_suns_in_region(ctx, &pos);
 }
 
+/// Pick a home position for a new spawn. Because `spawn_region` *generates* the
+/// surrounding starter planets (see STARTER_CLUSTER_*), this no longer has to hunt
+/// for pre-existing good terrain — it only needs a spot clear of everyone else.
+/// "Clear" means: no other player's home within PLAYER_SPAWN_SPACING, and no
+/// planet owned by another player within SPAWN_ENEMY_CLEAR_RADIUS (so newcomers
+/// never land inside a large player's spread-out territory).
 fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
-    let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
     let min_dist = PLAYER_SPAWN_SPACING as f64;
     let players: Vec<Vec2> = ctx.db.player().iter().map(|p| Vec2 { x: p.home_x, y: p.home_y }).collect();
 
@@ -1822,6 +1862,37 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
                         let ddx = (p.x - cx) as f64;
                         let ddy = (p.y - cy) as f64;
                         if (ddx * ddx + ddy * ddy).sqrt() < min_dist {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    };
+
+    // Bucket every *owned* planet into a spatial grid so we can cheaply reject
+    // candidates that fall inside an established player's territory. Cell size
+    // equals the clear radius, so a 3x3 neighborhood always covers the radius.
+    let enemy_cell = SPAWN_ENEMY_CLEAR_RADIUS.max(1);
+    let mut owned_grid: HashMap<(i32, i32), Vec<(i32, i32)>> = HashMap::new();
+    for p in ctx.db.planet().iter() {
+        if p.owner_id.is_some() {
+            let key = (p.position_x.div_euclid(enemy_cell), p.position_y.div_euclid(enemy_cell));
+            owned_grid.entry(key).or_default().push((p.position_x, p.position_y));
+        }
+    }
+    let owned_planet_within = |cx: i32, cy: i32, radius: i32| -> bool {
+        let r2 = (radius as i64) * (radius as i64);
+        let cell_x = cx.div_euclid(enemy_cell);
+        let cell_y = cy.div_euclid(enemy_cell);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if let Some(bucket) = owned_grid.get(&(cell_x + dx, cell_y + dy)) {
+                    for (px, py) in bucket {
+                        let ddx = (*px - cx) as i64;
+                        let ddy = (*py - cy) as i64;
+                        if ddx * ddx + ddy * ddy <= r2 {
                             return true;
                         }
                     }
@@ -1881,42 +1952,29 @@ fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
         let cx = (ax + angle.cos() * dist).round() as i32;
         let cy = (ay + angle.sin() * dist).round() as i32;
 
-        // Prefer positions with positive noise (inside a cluster)
-        if noise_at(cx, cy, world_seed) < 0.0 { continue; }
-
-        // Ensure the spawn is in a cluster with enough planets nearby
-        if count_predicted_planets_in_radius(cx, cy, CLUSTER_CHECK_RADIUS, world_seed) < MIN_CLUSTER_PLANETS {
-            continue;
-        }
-
-        if !is_too_close(cx, cy) {
+        // The only requirement: clear of every other player's home and territory.
+        if !is_too_close(cx, cy) && !owned_planet_within(cx, cy, SPAWN_ENEMY_CLEAR_RADIUS) {
             return Vec2 { x: cx, y: cy };
         }
     }
-    // Fallback: try additional attempts with relaxed spacing but still require cluster density
+    // Fallback: the world is crowded enough that the frontier sampling above
+    // failed. Walk strictly outward from the populated region's centroid until
+    // we find a spot clear of enemy territory. The world is unbounded, so a clear
+    // spot always exists far enough out — far better than dropping the newcomer
+    // right on top of an established player (the original behavior that made them
+    // quit). spawn_region builds their starter cluster wherever they land.
+    let mut dist = max_radius;
     for _ in 0..1000 {
         let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
-        let dist = random_f64(ctx, base_radius, max_radius * 2.0);
-        let idx = ctx.rng().gen_range(0..players.len());
-        let ax = players[idx].x as f64;
-        let ay = players[idx].y as f64;
-        let cx = (ax + angle.cos() * dist).round() as i32;
-        let cy = (ay + angle.sin() * dist).round() as i32;
-        if count_predicted_planets_in_radius(cx, cy, CLUSTER_CHECK_RADIUS, world_seed) >= MIN_CLUSTER_PLANETS
-            && !is_too_close(cx, cy)
-        {
+        let cx = (centroid_x + angle.cos() * dist).round() as i32;
+        let cy = (centroid_y + angle.sin() * dist).round() as i32;
+        if !is_too_close(cx, cy) && !owned_planet_within(cx, cy, SPAWN_ENEMY_CLEAR_RADIUS) {
             return Vec2 { x: cx, y: cy };
         }
+        dist += min_dist;
     }
-    // Ultimate fallback: pick a spot near a random player at minimum spacing
-    let idx = ctx.rng().gen_range(0..players.len());
-    let ax = players[idx].x as f64;
-    let ay = players[idx].y as f64;
-    let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
-    Vec2 {
-        x: (ax + angle.cos() * min_dist).round() as i32,
-        y: (ay + angle.sin() * min_dist).round() as i32,
-    }
+    // Deterministic last resort if even that loop somehow fails to find a spot.
+    Vec2 { x: (centroid_x + dist).round() as i32, y: centroid_y.round() as i32 }
 }
 
 #[reducer(init)]
