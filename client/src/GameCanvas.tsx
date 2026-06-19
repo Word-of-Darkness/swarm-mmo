@@ -723,8 +723,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     rebuildUpgrade();
     conn.db.attack_automation.onInsert(rebuildAttack);
     conn.db.attack_automation.onDelete(rebuildAttack);
+    // Re-pointing an existing automation to a new target is an UPDATE (the row's
+    // source id is the primary key), not insert/delete — common with multi-select
+    // Auto where some selected planets already auto-attack elsewhere. Without this
+    // the rendered line keeps pointing at the stale old target.
+    conn.db.attack_automation.onUpdate?.(rebuildAttack);
     conn.db.upgrade_automation.onInsert(rebuildUpgrade);
     conn.db.upgrade_automation.onDelete(rebuildUpgrade);
+    conn.db.upgrade_automation.onUpdate?.(rebuildUpgrade);
 
     const rebuildSunAttack = () => {
       const ids = new Set<bigint>();
@@ -739,14 +745,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     rebuildSunAttack();
     conn.db.sun_attack_automation.onInsert(rebuildSunAttack);
     conn.db.sun_attack_automation.onDelete(rebuildSunAttack);
+    conn.db.sun_attack_automation.onUpdate?.(rebuildSunAttack);
 
     return () => {
       conn.db.attack_automation.removeOnInsert(rebuildAttack);
       conn.db.attack_automation.removeOnDelete(rebuildAttack);
+      conn.db.attack_automation.removeOnUpdate?.(rebuildAttack);
       conn.db.upgrade_automation.removeOnInsert(rebuildUpgrade);
       conn.db.upgrade_automation.removeOnDelete(rebuildUpgrade);
+      conn.db.upgrade_automation.removeOnUpdate?.(rebuildUpgrade);
       conn.db.sun_attack_automation.removeOnInsert(rebuildSunAttack);
       conn.db.sun_attack_automation.removeOnDelete(rebuildSunAttack);
+      conn.db.sun_attack_automation.removeOnUpdate?.(rebuildSunAttack);
     };
   }, [conn]);
 
