@@ -25,7 +25,7 @@ const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest clus
 // The world is a finite spiral galaxy, generated up front (see process_galaxy_gen):
 // dense core thinning into spiral arms toward the rim. GALAXY_RADIUS is THE scale
 // knob — everything that scales with the galaxy is derived from it.
-const GALAXY_RADIUS: i32 = 200;             // disk radius (grid units); hard cutoff
+const GALAXY_RADIUS: i32 = 256;             // disk radius (grid units); hard cutoff
 const GALAXY_RADIAL_SCALE_FRAC: f64 = 0.4;  // exp falloff scale = frac * GALAXY_RADIUS
 const GALAXY_ARMS_MIN: u32 = 3;             // arm count is picked from world_seed in [MIN, MAX]
 const GALAXY_ARMS_MAX: u32 = 7;
