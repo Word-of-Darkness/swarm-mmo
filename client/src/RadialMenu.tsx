@@ -11,7 +11,7 @@ const radialBtnStyle: React.CSSProperties = {
 };
 
 export interface RadialMenuItem {
-  label: string;
+  label: React.ReactNode;
   sublabel?: string;
   action?: () => void;
   disabled?: boolean;

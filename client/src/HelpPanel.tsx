@@ -74,6 +74,13 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         Probes sent to your own planets or an ally's reinforce them instead.
       </Section>
 
+      <Section title="Multi-Select">
+        You can command several of your planets at once.<br />
+        <b>Building a selection:</b> Click one of your planets and pick the <b>◯ Select</b> action to add it; repeat on more planets to keep adding. You can also <b>Ctrl-drag</b> (or Cmd-drag) a box over the map to select every planet you own inside it. The top-center readout shows how many are selected, and the <b>✕</b> there clears it. Clicking empty space clears it too.<br />
+        <b>Acting on the selection:</b> Click an enemy or neutral planet to attack it from <b>all</b> selected planets at once — the percentage you pick is sent from each one. Open the planet menu to <b>upgrade</b> the whole group (the cost shown is the total probes for one upgrade of every selected planet, and each planet that can afford it upgrades) or toggle <b>upgrade automation</b> for all of them.<br />
+        Suns work the same way with their own selection (discharge or surge fires from every selected sun). Planets and suns can't be selected at the same time.
+      </Section>
+
       <Section title="Clans">
         Start a clan from the clan panel, or accept an invite from another player. Clan members count as allies, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members.
       </Section>
@@ -83,8 +90,15 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <b>Claiming:</b> A sun goes to whoever (you or your clan) controls more than half of its radius. Control adds up the <b>planet levels</b> each side owns nearby together with the sun's stored <b>super-probes</b>, which always count for the current owner. A neutral sun falls to whoever holds more than half of the surrounding planet levels. To take an owned sun you have to out-weigh everyone else's planet levels and its super-probes on top. Sun swarms grind those super-probes down so a takeover gets easier, while reinforcing a sun with super-probes makes it harder to lose. If nobody is over half, the current owner keeps it.<br />
         <b>Super-probes:</b> Each owned sun makes <b>1 super-probe per minute</b> up to a capacity. That capacity is the sum of the planet levels your clan holds inside the sun's radius.<br />
         <b>Sun swarms:</b> You can send super-probes from one sun to another. They behave like normal swarms, losing probes over distance and fighting on arrival. Drag from a sun you own to another sun to launch.<br />
-        <b>Solar Discharge:</b> Click a sun you own and pick the <b>⚡</b> action to spend <b>100 super-probes</b> and halve the probes of every enemy planet inside the sun's radius at once. Those planets keep their owner. Allied and neutral planets are left alone.<br />
-        <b>Solar Surge:</b> Click a sun you own and pick the <b>✦</b> action to spend <b>100 super-probes</b> and double the probes of every friendly planet inside the sun's radius at once, both yours and your allies'. Enemy and neutral planets are left alone.
+        <b>Solar Discharge:</b> Click a sun you own and pick the <b>Discharge</b> action to spend <b>100 super-probes</b> and halve the probes of every enemy planet inside the sun's radius at once. Those planets keep their owner. Allied and neutral planets are left alone.<br />
+        <b>Solar Surge:</b> Click a sun you own and pick the <b>Surge</b> action to spend <b>100 super-probes</b> and double the probes of every friendly planet inside the sun's radius at once, both yours and your allies'. Enemy and neutral planets are left alone.
+      </Section>
+
+      <Section title="The Void">
+        To make sure every round ends, an endgame called the <b>void</b> kicks in once the world is <b>5 days old</b>.<br />
+        A red dashed circle appears, centered on a random owned sun, and is previewed for <b>3 hours</b> before it snaps shut. When it snaps, everything <b>outside</b> the circle is wiped: your planets and suns out there go neutral and lose all their probes (planets keep their level as ordinary neutral planets).<br />
+        After the first snap you can no longer attack into the dead zone outside the circle. The circle then keeps shrinking — <b>40 grid units smaller every 3 hours</b>, re-centering on a surviving sun each time — until it closes to a single point.<br />
+        The countdown at the bottom of the screen shows when the void begins, and then when the next shrink happens. You win if a snap leaves you (or your clan) as the only side still inside the circle, or if it pushes you over the normal sun-dominance win. While the void is active, eliminated players can't respawn.
       </Section>
 
       <Section title="Energy">
@@ -107,9 +121,11 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <KeyRow k="Hold 1-9 + drag" desc="Quick-send 10%-90%" />
         <KeyRow k="Hold 0 + drag" desc="Quick-send 100%" />
         <KeyRow k="Hold SPACE + drag" desc="Set attack automation" />
-        <KeyRow k="Click own planet" desc="Planet menu (upgrade/auto)" />
+        <KeyRow k="Click own planet" desc="Planet menu (upgrade/auto/select)" />
+        <KeyRow k="◯ Select in menu" desc="Add planet/sun to selection" />
+        <KeyRow k="Ctrl / Cmd + drag" desc="Box-select your planets" />
         <KeyRow k="Drag sun" desc="Launch sun swarm" />
-        <KeyRow k="Click own sun" desc="Sun menu (⚡ discharge / ✦ surge)" />
+        <KeyRow k="Click own sun" desc="Sun menu (discharge / surge)" />
         <KeyRow k="WASD / Arrows" desc="Pan camera" />
         <KeyRow k="Scroll / +/-" desc="Zoom in/out" />
         <KeyRow k="Drag empty space" desc="Pan camera" />

@@ -6,6 +6,27 @@ import { computeProbes, PRODUCTION_INTERVAL_MS } from "./gameLogic";
 
 const SUN_RADIUS_GU = 8;
 
+// Lucide icons (inlined to avoid adding a dependency, matching the SVG style used
+// elsewhere in the app). "zap" for Solar Discharge, "sparkles" for Solar Surge.
+function ZapIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block" }}>
+      <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
+    </svg>
+  );
+}
+function SparklesIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "block" }}>
+      <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
+      <path d="M20 3v4" />
+      <path d="M22 5h-4" />
+      <path d="M4 17v2" />
+      <path d="M5 18H3" />
+    </svg>
+  );
+}
+
 function getEffectiveStatsForPlanet(conn: DbConnection, planet: { positionX: number; positionY: number; level: number; ownerId: { toHexString(): string } | null | undefined }): [number, number] {
   const baseCap = capacityForLevel(planet.level);
   if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, baseCap];
@@ -259,8 +280,8 @@ export function SunRadialMenu({
     },
     {
       // Solar Discharge: halve the probes of all enemy planets within each sun's radius.
-      label: "\u26A1",
-      sublabel: canDischarge ? "Discharge" : `${SOLAR_DISCHARGE_COST}\u26A1`,
+      label: <ZapIcon />,
+      sublabel: canDischarge ? "Discharge" : `${SOLAR_DISCHARGE_COST}`,
       action: canDischarge
         ? () => { for (const id of dischargeable) conn.reducers.solarDischarge({ sunId: id }); onClose(); }
         : undefined,
@@ -268,8 +289,8 @@ export function SunRadialMenu({
     },
     {
       // Solar Surge: double the probes of all friendly planets within each sun's radius.
-      label: "\u2726",
-      sublabel: canSurge ? "Surge" : `${SOLAR_SURGE_COST}\u26A1`,
+      label: <SparklesIcon />,
+      sublabel: canSurge ? "Surge" : `${SOLAR_SURGE_COST}`,
       action: canSurge
         ? () => { for (const id of surgeable) conn.reducers.solarSurge({ sunId: id }); onClose(); }
         : undefined,
