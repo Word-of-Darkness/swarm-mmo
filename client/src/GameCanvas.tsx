@@ -261,7 +261,7 @@ interface Camera {
 }
 
 interface DragState {
-  type: "pan" | "launch";
+  type: "pan" | "launch" | "selectRect";
   startScreenX: number;
   startScreenY: number;
   sourcePlanetId?: bigint;
@@ -314,6 +314,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const tabVisibleRef = useRef(!document.hidden);
 
   const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
+  // Mirror of the selection set sizes for the top-center header. The selection
+  // itself lives in refs (read imperatively by the canvas loop); this state is
+  // updated alongside every selection mutation so the header re-renders reactively.
+  const [selCounts, setSelCounts] = useState<{ planets: number; suns: number }>({ planets: 0, suns: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [mapMode, setMapMode] = useState<"default" | "strategic" | "logistics">(() => {
     const saved = localStorage.getItem("mapMode");
@@ -325,12 +329,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const [isZoomedOutState, setIsZoomedOutState] = useState(false);
   useEffect(() => { onZoomStateChange?.(isZoomedOutState); }, [isZoomedOutState, onZoomStateChange]);
   const isZoomedOutRef = useRef(false);
+  // Attack/reinforce menu state. `sources` is the list of selected source planets
+  // (a single-element list for drag-to-launch); the chosen percentage is applied
+  // to each source individually. `aggMax`/`aggMin`/`outOfRange` drive the menu's
+  // display + enable state (outOfRange = every source out of range).
   const [sliderState, setSliderState] = useState<{
     visible: boolean;
-    sourcePlanetId: bigint;
+    sources: Array<{ id: bigint; max: number; min: number; outOfRange: boolean }>;
     targetPlanetId: bigint;
-    maxProbes: number;
-    minProbes: number;
+    aggMax: number;
+    aggMin: number;
     outOfRange: boolean;
     screenX: number;
     screenY: number;
@@ -338,10 +346,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   const [sunSliderState, setSunSliderState] = useState<{
     visible: boolean;
-    sourceSunId: bigint;
+    sources: Array<{ id: bigint; max: number; min: number; outOfRange: boolean }>;
     targetSunId: bigint;
-    maxProbes: number;
-    minProbes: number;
+    aggMax: number;
+    aggMin: number;
     outOfRange: boolean;
     screenX: number;
     screenY: number;
@@ -359,11 +367,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     screenY: number;
   } | null>(null);
 
-  // Selected source (alternative to drag-and-drop), chosen via the explicit
-  // Select button in a planet/sun radial menu. Kept in refs so the render loop
-  // can draw selection rings without re-subscribing.
-  const selectedPlanetIdRef = useRef<bigint | null>(null);
-  const selectedSunIdRef = useRef<bigint | null>(null);
+  // Selected sources (alternative to drag-and-drop), chosen via the explicit
+  // Select button in a planet/sun radial menu or via Ctrl+drag marquee. Kept in
+  // refs so the render loop can draw selection rings without re-subscribing.
+  // Planets and suns are mutually exclusive: selecting one kind clears the other.
+  const selectedPlanetIdsRef = useRef<Set<bigint>>(new Set());
+  const selectedSunIdsRef = useRef<Set<bigint>>(new Set());
 
   const hasCenteredRef = useRef(false);
 
@@ -455,40 +464,47 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     [conn]
   );
 
-  // Open the planet attack/reinforce radial menu for a source -> target pair.
-  // Shared by drag-to-launch and click-to-select interactions.
+  // Open the planet attack/reinforce radial menu for one or more sources -> a
+  // target. Shared by drag-to-launch (single source) and click-to-attack with a
+  // multi-selection. The chosen percentage is later applied to each source.
   const openPlanetAttackMenu = useCallback(
-    (sourcePlanetId: bigint, targetPlanetId: bigint) => {
-      const source = conn.db.planet.planetId.find(sourcePlanetId);
-      if (!source) return;
+    (sourcePlanetIds: bigint[], targetPlanetId: bigint) => {
       const target = conn.db.planet.planetId.find(targetPlanetId);
       if (!target) return;
       if (derivedDirtyRef.current || !derivedRef.current) {
         derivedRef.current = buildDerivedData(conn, myIdentity);
         derivedDirtyRef.current = false;
       }
-      const [srcInterval, srcCap] = effectiveStats(derivedRef.current, source);
-      const maxProbes = computeProbes(
-        source.probeCount,
-        source.level,
-        source.ownerId != null,
-        Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())),
-        srcInterval,
-        srcCap,
-      );
-      const dx = target.positionX - source.positionX;
-      const dy = target.positionY - source.positionY;
-      const distGU = Math.sqrt(dx * dx + dy * dy);
-      const minProbes = computeMinProbes(distGU);
-      const outOfRange = maxProbes < minProbes;
+      const sources: Array<{ id: bigint; max: number; min: number; outOfRange: boolean }> = [];
+      for (const id of sourcePlanetIds) {
+        if (id === targetPlanetId) continue;
+        const source = conn.db.planet.planetId.find(id);
+        if (!source) continue;
+        const [srcInterval, srcCap] = effectiveStats(derivedRef.current, source);
+        const max = computeProbes(
+          source.probeCount,
+          source.level,
+          source.ownerId != null,
+          Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())),
+          srcInterval,
+          srcCap,
+        );
+        const dx = target.positionX - source.positionX;
+        const dy = target.positionY - source.positionY;
+        const min = computeMinProbes(Math.sqrt(dx * dx + dy * dy));
+        sources.push({ id, max, min, outOfRange: max < min });
+      }
+      if (sources.length === 0) return;
+      const aggMax = sources.reduce((s, x) => s + x.max, 0);
+      const aggMin = Math.min(...sources.map((x) => x.min));
       const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
       setSliderState({
         visible: true,
-        sourcePlanetId,
+        sources,
         targetPlanetId,
-        maxProbes,
-        minProbes,
-        outOfRange,
+        aggMax,
+        aggMin,
+        outOfRange: sources.every((x) => x.outOfRange),
         screenX: tsx,
         screenY: tsy,
       });
@@ -496,28 +512,35 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     [conn, myIdentity, worldToScreen],
   );
 
-  // Open the sun attack radial menu for a source -> target sun pair.
+  // Open the sun attack radial menu for one or more source suns -> a target sun.
+  // Opens even when sources have 0 probes so the Auto button stays reachable; the
+  // percentage buttons are disabled via outOfRange in that case.
   const openSunAttackMenu = useCallback(
-    (sourceSunId: bigint, targetSunId: bigint) => {
-      const source = conn.db.sun.sun_id.find(sourceSunId);
-      if (!source) return;
+    (sourceSunIds: bigint[], targetSunId: bigint) => {
       const target = conn.db.sun.sun_id.find(targetSunId);
       if (!target) return;
-      const maxProbes = source.probeCount;
-      if (maxProbes <= 0) return;
-      const dx = target.positionX - source.positionX;
-      const dy = target.positionY - source.positionY;
-      const distGU = Math.sqrt(dx * dx + dy * dy);
-      const minProbes = computeMinProbes(distGU);
-      const outOfRange = maxProbes < minProbes;
+      const sources: Array<{ id: bigint; max: number; min: number; outOfRange: boolean }> = [];
+      for (const id of sourceSunIds) {
+        if (id === targetSunId) continue;
+        const source = conn.db.sun.sun_id.find(id);
+        if (!source) continue;
+        const max = source.probeCount;
+        const dx = target.positionX - source.positionX;
+        const dy = target.positionY - source.positionY;
+        const min = computeMinProbes(Math.sqrt(dx * dx + dy * dy));
+        sources.push({ id, max, min, outOfRange: max < min });
+      }
+      if (sources.length === 0) return;
+      const aggMax = sources.reduce((s, x) => s + x.max, 0);
+      const aggMin = Math.min(...sources.map((x) => x.min));
       const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
       setSunSliderState({
         visible: true,
-        sourceSunId,
+        sources,
         targetSunId,
-        maxProbes,
-        minProbes,
-        outOfRange,
+        aggMax,
+        aggMin,
+        outOfRange: sources.every((x) => x.outOfRange),
         screenX: tsx,
         screenY: tsy,
       });
@@ -525,29 +548,41 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     [conn, worldToScreen],
   );
 
-  // Toggle selection of an own planet via the explicit Select button. Selecting
-  // a planet clears any selected sun, and closes the popup.
-  const handlePlanetSelectToggle = useCallback((planetId: bigint) => {
-    if (selectedPlanetIdRef.current === planetId) {
-      selectedPlanetIdRef.current = null;
-    } else {
-      selectedPlanetIdRef.current = planetId;
-      selectedSunIdRef.current = null;
-    }
-    setPlanetPopup(null);
+  // Push the current selection sizes into state so the header re-renders. Safe to
+  // read the refs here — this only runs from event handlers, never during render.
+  const syncSelCounts = useCallback(() => {
+    setSelCounts({ planets: selectedPlanetIdsRef.current.size, suns: selectedSunIdsRef.current.size });
   }, []);
 
-  // Toggle selection of an own sun via the explicit Select button. Selecting a
-  // sun clears any selected planet, and closes the popup.
-  const handleSunSelectToggle = useCallback((sunId: bigint) => {
-    if (selectedSunIdRef.current === sunId) {
-      selectedSunIdRef.current = null;
+  // Toggle membership of an own planet in the multi-selection via the explicit
+  // Select button. Selecting a planet clears any selected suns, and closes the
+  // popup. forceUpdate so the header and any open menu re-render.
+  const handlePlanetSelectToggle = useCallback((planetId: bigint) => {
+    const s = selectedPlanetIdsRef.current;
+    if (s.has(planetId)) {
+      s.delete(planetId);
     } else {
-      selectedSunIdRef.current = sunId;
-      selectedPlanetIdRef.current = null;
+      s.add(planetId);
+      selectedSunIdsRef.current.clear();
+    }
+    setPlanetPopup(null);
+    syncSelCounts();
+  }, [syncSelCounts]);
+
+  // Toggle membership of an own sun in the multi-selection via the explicit
+  // Select button. Selecting a sun clears any selected planets, and closes the
+  // popup.
+  const handleSunSelectToggle = useCallback((sunId: bigint) => {
+    const s = selectedSunIdsRef.current;
+    if (s.has(sunId)) {
+      s.delete(sunId);
+    } else {
+      s.add(sunId);
+      selectedPlanetIdsRef.current.clear();
     }
     setSunPopup(null);
-  }, []);
+    syncSelCounts();
+  }, [syncSelCounts]);
 
   // Center camera on home (only on first load)
   useEffect(() => {
@@ -1814,40 +1849,58 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
       }
 
-      // Draw selection rings (click-to-select source, alternative to drag)
+      // Draw selection rings (click-to-select sources, alternative to drag).
+      // One ring per selected planet/sun; prune ids whose entity is gone.
       {
-        const selPlanetId = selectedPlanetIdRef.current;
-        if (selPlanetId != null) {
+        ctx.strokeStyle = myColor;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.9;
+        const stalePlanets: bigint[] = [];
+        for (const selPlanetId of selectedPlanetIdsRef.current) {
           const sp = conn.db.planet.planetId.find(selPlanetId);
           if (sp) {
             const ringR = radiusForLevel(sp.level) + 7;
-            ctx.strokeStyle = myColor;
-            ctx.lineWidth = 2;
-            ctx.globalAlpha = 0.9;
             ctx.beginPath();
             ctx.arc(sp.positionX * GRID_UNIT, sp.positionY * GRID_UNIT, ringR, 0, Math.PI * 2);
             ctx.stroke();
-            ctx.globalAlpha = 1;
           } else {
-            selectedPlanetIdRef.current = null;
+            stalePlanets.push(selPlanetId);
           }
         }
-        const selSunId = selectedSunIdRef.current;
-        if (selSunId != null) {
+        for (const id of stalePlanets) selectedPlanetIdsRef.current.delete(id);
+        const staleSuns: bigint[] = [];
+        for (const selSunId of selectedSunIdsRef.current) {
           const ss = conn.db.sun.sun_id.find(selSunId);
           if (ss) {
             const ringR = SUN_BODY_RADIUS_PX + 9;
-            ctx.strokeStyle = myColor;
-            ctx.lineWidth = 2;
-            ctx.globalAlpha = 0.9;
             ctx.beginPath();
             ctx.arc(ss.positionX * GRID_UNIT, ss.positionY * GRID_UNIT, ringR, 0, Math.PI * 2);
             ctx.stroke();
-            ctx.globalAlpha = 1;
           } else {
-            selectedSunIdRef.current = null;
+            staleSuns.push(selSunId);
           }
         }
+        for (const id of staleSuns) selectedSunIdsRef.current.delete(id);
+        ctx.globalAlpha = 1;
+      }
+
+      // Draw marquee (rectangle) selection box
+      const marquee = dragRef.current;
+      if (marquee && marquee.type === "selectRect") {
+        const [ax, ay] = screenToWorld(marquee.startScreenX, marquee.startScreenY);
+        const [bx, by] = screenToWorld(marquee.currentScreenX, marquee.currentScreenY);
+        const rx = Math.min(ax, bx), ry = Math.min(ay, by);
+        const rw = Math.abs(bx - ax), rh = Math.abs(by - ay);
+        ctx.fillStyle = myColor;
+        ctx.globalAlpha = 0.1;
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.globalAlpha = 0.8;
+        ctx.strokeStyle = myColor;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
       }
 
       // Draw drag line
@@ -1922,6 +1975,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Dismiss popups on any new click
       setPlanetPopup(null);
       setIsDragging(true);
+
+      // Ctrl/Cmd + drag starts a rectangle (marquee) selection of own planets.
+      if (e.ctrlKey || e.metaKey) {
+        dragRef.current = {
+          type: "selectRect",
+          startScreenX: e.clientX,
+          startScreenY: e.clientY,
+          currentScreenX: e.clientX,
+          currentScreenY: e.clientY,
+        };
+        return;
+      }
 
       const [wx, wy] = screenToWorld(e.clientX, e.clientY);
       const isZoomedOut = cameraRef.current.zoom < ZOOMED_OUT_GRID_THRESHOLD;
@@ -2012,6 +2077,33 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       if (!drag) return;
 
+      // Rectangle (marquee) selection: add every owned planet whose center falls
+      // inside the dragged box to the planet selection.
+      if (drag.type === "selectRect") {
+        const movedDist = Math.hypot(
+          e.clientX - drag.startScreenX,
+          e.clientY - drag.startScreenY
+        );
+        if (movedDist < CLICK_THRESHOLD) return;
+        const [ax, ay] = screenToWorld(drag.startScreenX, drag.startScreenY);
+        const [bx, by] = screenToWorld(e.clientX, e.clientY);
+        const minX = Math.min(ax, bx), maxX = Math.max(ax, bx);
+        const minY = Math.min(ay, by), maxY = Math.max(ay, by);
+        let added = false;
+        for (const planet of conn.db.planet.iter()) {
+          if (planet.ownerId?.toHexString() !== myIdentity) continue;
+          const px = planet.positionX * GRID_UNIT;
+          const py = planet.positionY * GRID_UNIT;
+          if (px >= minX && px <= maxX && py >= minY && py <= maxY) {
+            selectedPlanetIdsRef.current.add(planet.planetId);
+            added = true;
+          }
+        }
+        if (added) selectedSunIdsRef.current.clear();
+        syncSelCounts();
+        return;
+      }
+
       // Click on empty space (no entity under cursor) clears any selection.
       if (drag.type === "pan" && drag.sourceSunId === undefined && drag.sourcePlanetId === undefined) {
         const movedDist = Math.hypot(
@@ -2019,10 +2111,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientY - drag.startScreenY
         );
         if (movedDist < CLICK_THRESHOLD) {
-          selectedPlanetIdRef.current = null;
-          selectedSunIdRef.current = null;
+          selectedPlanetIdsRef.current.clear();
+          selectedSunIdsRef.current.clear();
           setPlanetPopup(null);
           setSunPopup(null);
+          syncSelCounts();
         }
         return;
       }
@@ -2034,10 +2127,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientY - drag.startScreenY
         );
         if (movedDist < CLICK_THRESHOLD) {
-          // If a sun is already selected, this is the attack target.
-          if (selectedSunIdRef.current !== null && selectedSunIdRef.current !== drag.sourceSunId) {
-            openSunAttackMenu(selectedSunIdRef.current, drag.sourceSunId);
-            selectedSunIdRef.current = null;
+          // If suns are selected, this click is the attack target for all of them.
+          if (selectedSunIdsRef.current.size > 0) {
+            openSunAttackMenu([...selectedSunIdsRef.current], drag.sourceSunId);
             return;
           }
           const sun = conn.db.sun.sun_id.find(drag.sourceSunId);
@@ -2055,10 +2147,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientY - drag.startScreenY
         );
         if (movedDist < CLICK_THRESHOLD) {
-          // If a planet is already selected, this is the attack target.
-          if (selectedPlanetIdRef.current !== null && selectedPlanetIdRef.current !== drag.sourcePlanetId) {
-            openPlanetAttackMenu(selectedPlanetIdRef.current, drag.sourcePlanetId);
-            selectedPlanetIdRef.current = null;
+          // If planets are selected, this click is the attack target for all.
+          if (selectedPlanetIdsRef.current.size > 0) {
+            openPlanetAttackMenu([...selectedPlanetIdsRef.current], drag.sourcePlanetId);
             setPlanetPopup(null);
             return;
           }
@@ -2077,13 +2168,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientY - drag.startScreenY
         );
         if (movedDist < CLICK_THRESHOLD) {
-          // If another sun is already selected, this click is the attack target.
-          if (selectedSunIdRef.current !== null && selectedSunIdRef.current !== drag.sourceSunId) {
-            openSunAttackMenu(selectedSunIdRef.current, drag.sourceSunId);
-            selectedSunIdRef.current = null;
-            return;
-          }
-          // Otherwise open this sun's radial menu (Select happens via its button).
+          // Always open this sun's radial menu (Select happens via its button).
           const sun = conn.db.sun.sun_id.find(drag.sourceSunId);
           if (sun) {
             const [sx, sy] = worldToScreen(sun.positionX * GRID_UNIT, sun.positionY * GRID_UNIT);
@@ -2097,14 +2182,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const targetSunId = findSunAt(wx, wy);
         if (targetSunId === null || targetSunId === drag.sourceSunId) return;
 
+        const keys = keysRef.current;
+
+        // If SPACE is held, set sun attack automation — allowed even when the
+        // source has 0 super-probes (the automation fires once probes build up).
+        if (keys.has(" ")) {
+          conn.reducers.setSunAttackAutomation({ sourceSunId: drag.sourceSunId, targetSunId });
+          forceUpdate((n) => n + 1);
+          return;
+        }
+
         const source = conn.db.sun.sun_id.find(drag.sourceSunId);
         if (!source) return;
         const target = conn.db.sun.sun_id.find(targetSunId);
         if (!target) return;
 
         const maxProbes = source.probeCount;
-        if (maxProbes <= 0) return;
-
         const dx = target.positionX - source.positionX;
         const dy = target.positionY - source.positionY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
@@ -2112,20 +2205,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const outOfRange = maxProbes < minProbes;
 
         // Check for quick % send via held number key
-        const keys = keysRef.current;
         let quickPercent: number | null = null;
         for (let d = 0; d <= 9; d++) {
           if (keys.has(String(d))) {
             quickPercent = d === 0 ? 100 : d * 10;
             break;
           }
-        }
-
-        // If SPACE is held, set sun attack automation
-        if (keys.has(" ")) {
-          conn.reducers.setSunAttackAutomation({ sourceSunId: drag.sourceSunId, targetSunId });
-          forceUpdate((n) => n + 1);
-          return;
         }
 
         if (!outOfRange && quickPercent !== null) {
@@ -2135,18 +2220,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             conn.reducers.launchSunSwarm({ sourceSunId: drag.sourceSunId, targetSunId, probeCount: count });
           }
         } else {
-          // Show radial menu
-          const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
-          setSunSliderState({
-            visible: true,
-            sourceSunId: drag.sourceSunId,
-            targetSunId,
-            maxProbes,
-            minProbes,
-            outOfRange,
-            screenX: tsx,
-            screenY: tsy,
-          });
+          openSunAttackMenu([drag.sourceSunId], targetSunId);
         }
         return;
       }
@@ -2158,16 +2232,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientY - drag.startScreenY
         );
 
-        // Treat as single click on own planet. If another planet is already
-        // selected, this is the attack/reinforce target; otherwise open this
-        // planet's radial menu (Select happens via its button).
+        // Treat as single click on own planet: always open its radial menu, where
+        // the Select button toggles its membership in the multi-selection.
+        // (Reinforcing your own planets is done via drag.)
         if (movedDist < CLICK_THRESHOLD) {
-          if (selectedPlanetIdRef.current !== null && selectedPlanetIdRef.current !== drag.sourcePlanetId) {
-            openPlanetAttackMenu(selectedPlanetIdRef.current, drag.sourcePlanetId);
-            selectedPlanetIdRef.current = null;
-            setPlanetPopup(null);
-            return;
-          }
           const sourcePlanet = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (sourcePlanet) {
             const [sx, sy] = worldToScreen(sourcePlanet.positionX * GRID_UNIT, sourcePlanet.positionY * GRID_UNIT);
@@ -2227,18 +2295,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             conn.reducers.launchSwarm({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, probeCount: count });
           }
         } else {
-          // Show slider by default (no Shift required)
-          const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
-          setSliderState({
-            visible: true,
-            sourcePlanetId: drag.sourcePlanetId,
-            targetPlanetId: targetId,
-            maxProbes,
-            minProbes,
-            outOfRange,
-            screenX: tsx,
-            screenY: tsy,
-          });
+          // Show the attack/reinforce radial menu (single source from this drag)
+          openPlanetAttackMenu([drag.sourcePlanetId], targetId);
         }
       }
     };
@@ -2279,9 +2337,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       keysRef.current.delete(e.key);
     };
 
+    // Suppress the native context menu during Ctrl+drag marquee selection
+    // (Ctrl+click otherwise opens it, especially on macOS).
+    const handleContextMenu = (e: MouseEvent) => {
+      if (e.ctrlKey || e.metaKey || dragRef.current?.type === "selectRect") {
+        e.preventDefault();
+      }
+    };
+
     canvas.addEventListener("mousedown", handleMouseDown);
     canvas.addEventListener("mousemove", handleMouseMove);
     canvas.addEventListener("mouseup", handleMouseUp);
+    canvas.addEventListener("contextmenu", handleContextMenu);
     canvas.addEventListener("wheel", handleWheel, { passive: false });
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
@@ -2349,6 +2416,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("mousedown", handleMouseDown);
       canvas.removeEventListener("mousemove", handleMouseMove);
       canvas.removeEventListener("mouseup", handleMouseUp);
+      canvas.removeEventListener("contextmenu", handleContextMenu);
       canvas.removeEventListener("wheel", handleWheel);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
@@ -2356,65 +2424,95 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("touchmove", handleTouchMove);
       canvas.removeEventListener("touchend", handleTouchEnd);
     };
-  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openPlanetAttackMenu, openSunAttackMenu, onPlayerSelect]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openPlanetAttackMenu, openSunAttackMenu, onPlayerSelect, syncSelCounts]);
 
-  const handleSliderSend = (count: number) => {
-    if (sliderState && count > 0) {
-      conn.reducers.launchSwarm({
-        sourcePlanetId: sliderState.sourcePlanetId,
-        targetPlanetId: sliderState.targetPlanetId,
-        probeCount: count,
-      });
+  // Apply the chosen percentage to each selected source individually (each
+  // clamped to its own survivable minimum); skip sources out of range.
+  const handleSliderSend = (percent: number) => {
+    if (sliderState) {
+      for (const s of sliderState.sources) {
+        if (s.outOfRange) continue;
+        const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, s.min);
+        if (count > 0) {
+          conn.reducers.launchSwarm({
+            sourcePlanetId: s.id,
+            targetPlanetId: sliderState.targetPlanetId,
+            probeCount: count,
+          });
+        }
+      }
     }
     setSliderState(null);
+    selectedPlanetIdsRef.current.clear();
+    syncSelCounts();
   };
 
-  const handleUpgrade = (planetId: bigint) => {
-    conn.reducers.upgradePlanet({ planetId });
+  // Upgrade each given planet (the menu passes only the affordable, non-max ones).
+  const handleUpgrade = (planetIds: bigint[]) => {
+    for (const planetId of planetIds) conn.reducers.upgradePlanet({ planetId });
     setPlanetPopup(null);
   };
 
+  // All-or-nothing toggle: if every source already has attack automation to this
+  // target, clear it for all; otherwise set it for all.
   const handleAutoAttack = () => {
     if (!sliderState) return;
-    const existing = conn.db.attack_automation.sourcePlanetId.find(sliderState.sourcePlanetId);
-    if (existing) {
-      conn.reducers.clearAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId });
-    } else {
-      conn.reducers.setAttackAutomation({ sourcePlanetId: sliderState.sourcePlanetId, targetPlanetId: sliderState.targetPlanetId });
+    const allAuto = sliderState.sources.every((s) => !!conn.db.attack_automation.sourcePlanetId.find(s.id));
+    for (const s of sliderState.sources) {
+      if (allAuto) {
+        conn.reducers.clearAttackAutomation({ sourcePlanetId: s.id });
+      } else {
+        conn.reducers.setAttackAutomation({ sourcePlanetId: s.id, targetPlanetId: sliderState.targetPlanetId });
+      }
     }
     setSliderState(null);
     forceUpdate((n) => n + 1);
   };
 
-  const handleSunSliderSend = (count: number) => {
-    if (sunSliderState && count > 0) {
-      conn.reducers.launchSunSwarm({
-        sourceSunId: sunSliderState.sourceSunId,
-        targetSunId: sunSliderState.targetSunId,
-        probeCount: count,
-      });
+  const handleSunSliderSend = (percent: number) => {
+    if (sunSliderState) {
+      for (const s of sunSliderState.sources) {
+        if (s.outOfRange) continue;
+        const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, s.min);
+        if (count > 0) {
+          conn.reducers.launchSunSwarm({
+            sourceSunId: s.id,
+            targetSunId: sunSliderState.targetSunId,
+            probeCount: count,
+          });
+        }
+      }
     }
     setSunSliderState(null);
+    selectedSunIdsRef.current.clear();
+    syncSelCounts();
   };
 
   const handleSunAutoAttack = () => {
     if (!sunSliderState) return;
-    const existing = conn.db.sun_attack_automation.sourceSunId.find(sunSliderState.sourceSunId);
-    if (existing) {
-      conn.reducers.clearSunAttackAutomation({ sourceSunId: sunSliderState.sourceSunId });
-    } else {
-      conn.reducers.setSunAttackAutomation({ sourceSunId: sunSliderState.sourceSunId, targetSunId: sunSliderState.targetSunId });
+    const allAuto = sunSliderState.sources.every((s) => !!conn.db.sun_attack_automation.sourceSunId.find(s.id));
+    for (const s of sunSliderState.sources) {
+      if (allAuto) {
+        conn.reducers.clearSunAttackAutomation({ sourceSunId: s.id });
+      } else {
+        conn.reducers.setSunAttackAutomation({ sourceSunId: s.id, targetSunId: sunSliderState.targetSunId });
+      }
     }
     setSunSliderState(null);
     forceUpdate((n) => n + 1);
   };
 
-  const handleAutoUpgrade = (planetId: bigint) => {
-    const existing = conn.db.upgrade_automation.planetId.find(planetId);
-    if (existing) {
-      conn.reducers.clearUpgradeAutomation({ planetId });
-    } else {
-      conn.reducers.setUpgradeAutomation({ planetId });
+  // All-or-nothing toggle: if every given planet already has upgrade automation,
+  // clear it for all; otherwise set it for all.
+  const handleAutoUpgrade = (planetIds: bigint[]) => {
+    if (planetIds.length === 0) return;
+    const allAuto = planetIds.every((id) => !!conn.db.upgrade_automation.planetId.find(id));
+    for (const planetId of planetIds) {
+      if (allAuto) {
+        conn.reducers.clearUpgradeAutomation({ planetId });
+      } else {
+        conn.reducers.setUpgradeAutomation({ planetId });
+      }
     }
     setPlanetPopup(null);
     forceUpdate((n) => n + 1);
@@ -2427,12 +2525,70 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (p.identity.toHexString() === myIdentity) { isPremium = p.premium; break; }
   }
 
+  // Multi-selection counts for the top-center header come from mirrored state
+  // (selCounts) so we never read the selection refs during render. Only one kind
+  // is ever non-zero (planets and suns are mutually exclusive).
+  const { planets: selectedPlanetCount, suns: selectedSunCount } = selCounts;
+  const clearSelection = () => {
+    selectedPlanetIdsRef.current.clear();
+    selectedSunIdsRef.current.clear();
+    setPlanetPopup(null);
+    setSunPopup(null);
+    syncSelCounts();
+  };
+
   return (
     <>
       <canvas
         ref={canvasRef}
         style={{ display: "block", width: "100%", height: "100%", cursor: isDragging ? "grabbing" : "default" }}
       />
+      {(selectedPlanetCount > 0 || selectedSunCount > 0) && (
+        <div style={{
+          position: "absolute",
+          top: 12,
+          left: "50%",
+          transform: "translateX(-50%)",
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          fontFamily: FONT_FAMILY,
+          fontSize: "0.8rem",
+          color: "#fff",
+          zIndex: 20,
+          background: "rgba(8, 8, 15, 0.85)",
+          borderRadius: 6,
+          padding: "6px 10px",
+          border: "1px solid #222",
+        }}>
+          <span>
+            {selectedPlanetCount > 0
+              ? `${selectedPlanetCount} ${selectedPlanetCount === 1 ? "planet" : "planets"} selected`
+              : `${selectedSunCount} ${selectedSunCount === 1 ? "sun" : "suns"} selected`}
+          </span>
+          <button
+            onClick={clearSelection}
+            title="Clear selection"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 20,
+              height: 20,
+              borderRadius: "50%",
+              border: "1px solid rgba(255,255,255,0.2)",
+              background: "rgba(255,255,255,0.08)",
+              color: "#fff",
+              cursor: "pointer",
+              padding: 0,
+              lineHeight: 1,
+              fontSize: "0.8rem",
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {isZoomedOutState && (
         <div style={{
           position: "absolute",
@@ -2472,26 +2628,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       )}
       {sliderState && (
         <AttackRadialMenu
-          min={sliderState.minProbes}
-          max={sliderState.maxProbes}
+          min={sliderState.aggMin}
+          max={sliderState.aggMax}
           x={sliderState.screenX}
           y={sliderState.screenY}
           onSend={handleSliderSend}
           onCancel={() => setSliderState(null)}
           onAutomate={handleAutoAttack}
-          isAutomated={!!conn.db.attack_automation.sourcePlanetId.find(sliderState.sourcePlanetId)}
+          isAutomated={sliderState.sources.every((s) => !!conn.db.attack_automation.sourcePlanetId.find(s.id))}
         />
       )}
       {sunSliderState && (
         <AttackRadialMenu
-          min={sunSliderState.minProbes}
-          max={sunSliderState.maxProbes}
+          min={sunSliderState.aggMin}
+          max={sunSliderState.aggMax}
           x={sunSliderState.screenX}
           y={sunSliderState.screenY}
           onSend={handleSunSliderSend}
           onCancel={() => setSunSliderState(null)}
           onAutomate={handleSunAutoAttack}
-          isAutomated={!!conn.db.sun_attack_automation.sourceSunId.find(sunSliderState.sourceSunId)}
+          isAutomated={sunSliderState.sources.every((s) => !!conn.db.sun_attack_automation.sourceSunId.find(s.id))}
         />
       )}
       {planetPopup && (
@@ -2504,13 +2660,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onUpgrade={handleUpgrade}
           onClose={() => setPlanetPopup(null)}
           onAutoUpgrade={handleAutoUpgrade}
-          isAutoUpgrade={!!conn.db.upgrade_automation.planetId.find(planetPopup.planetId)}
           onSelect={handlePlanetSelectToggle}
           // Selection is held in a ref (not state) because the canvas loop reads
-          // it imperatively; toggling selection closes this popup, so reading the
-          // ref at open time is correct and reactive state is unnecessary.
+          // it imperatively; the menu acts on the whole selection set. Reading the
+          // ref at open time is correct (forceUpdate re-renders on changes).
           // eslint-disable-next-line react-hooks/refs
-          isSelected={selectedPlanetIdRef.current === planetPopup.planetId}
+          selectedPlanetIds={[...selectedPlanetIdsRef.current]}
         />
       )}
       {sunPopup && (
@@ -2522,10 +2677,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           myIdentity={myIdentity}
           onClose={() => setSunPopup(null)}
           onSelect={handleSunSelectToggle}
-          // See note above: selection lives in a ref read by the canvas loop;
-          // toggling closes this popup, so reading the ref at open time is correct.
+          // See note above: selection lives in a ref read by the canvas loop.
           // eslint-disable-next-line react-hooks/refs
-          isSelected={selectedSunIdRef.current === sunPopup.sunId}
+          selectedSunIds={[...selectedSunIdsRef.current]}
         />
       )}
     </>

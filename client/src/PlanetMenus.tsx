@@ -2,7 +2,7 @@ import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import { upgradeCost, MAX_LEVEL, capacityForLevel } from "./constants";
-import { computeProbes, computeSendCount, PRODUCTION_INTERVAL_MS } from "./gameLogic";
+import { computeProbes, PRODUCTION_INTERVAL_MS } from "./gameLogic";
 
 const SUN_RADIUS_GU = 8;
 
@@ -57,24 +57,24 @@ export function AttackRadialMenu({
   max: number;
   x: number;
   y: number;
-  onSend: (n: number) => void;
+  onSend: (percent: number) => void;
   onCancel: () => void;
   onAutomate: () => void;
   isAutomated: boolean;
 }) {
   const autoLabel = isAutomated ? "Auto \u2713" : "Auto";
-  // Clamp each percentage up to the minimum survivable count (matching the
-  // quick-send path's computeSendCount). For far targets `min` is large, so a
-  // raw 25/50/75% would die to attrition \u2014 clamping lets the player still send
-  // a viable swarm instead of leaving the button dead. Buttons are only
-  // disabled when the source genuinely can't reach the target (max < min).
+  // onSend reports the chosen percentage; the caller applies it to each selected
+  // source individually (clamping to that source's own survivable minimum). For
+  // far targets `min` is large, so the caller clamps up to the minimum survivable
+  // count. Buttons are only disabled when no source can reach the target
+  // (aggregate max < min).
   const outOfRange = max < min;
   const items: RadialMenuItem[] = [
     { label: "\u2715", action: onCancel },
-    { label: "25%", action: () => onSend(computeSendCount(max, 25, min)), disabled: outOfRange },
-    { label: "50%", action: () => onSend(computeSendCount(max, 50, min)), disabled: outOfRange },
-    { label: "75%", action: () => onSend(computeSendCount(max, 75, min)), disabled: outOfRange },
-    { label: "100%", action: () => onSend(max), disabled: outOfRange },
+    { label: "25%", action: () => onSend(25), disabled: outOfRange },
+    { label: "50%", action: () => onSend(50), disabled: outOfRange },
+    { label: "75%", action: () => onSend(75), disabled: outOfRange },
+    { label: "100%", action: () => onSend(100), disabled: outOfRange },
     { label: autoLabel, action: onAutomate, active: isAutomated },
   ];
 
@@ -90,21 +90,19 @@ export function PlanetRadialMenu({
   onUpgrade,
   onClose,
   onAutoUpgrade,
-  isAutoUpgrade,
   onSelect,
-  isSelected,
+  selectedPlanetIds,
 }: {
   conn: DbConnection;
   planetId: bigint;
   screenX: number;
   screenY: number;
   myIdentity: string;
-  onUpgrade: (planetId: bigint) => void;
+  onUpgrade: (planetIds: bigint[]) => void;
   onClose: () => void;
-  onAutoUpgrade: (planetId: bigint) => void;
-  isAutoUpgrade: boolean;
+  onAutoUpgrade: (planetIds: bigint[]) => void;
   onSelect: (planetId: bigint) => void;
-  isSelected: boolean;
+  selectedPlanetIds: bigint[];
 }) {
   const planet = conn.db.planet.planetId.find(planetId);
   if (!planet) return null;
@@ -112,28 +110,49 @@ export function PlanetRadialMenu({
   const isMine = planet.ownerId?.toHexString() === myIdentity;
   if (!isMine) return null;
 
-  // Live sub-tick probe estimate; the menu re-renders frequently so reading the
-  // clock here is intentional (same computation as estimateSunProbes below).
+  // The menu acts on the whole selection if there is one; otherwise on the
+  // clicked planet alone. (The Select button always toggles the clicked planet.)
+  const effectiveSet = selectedPlanetIds.length > 0 ? selectedPlanetIds : [planetId];
+
+  // For each planet in the set, compute its live probe estimate, upgrade cost and
+  // affordability. Sum the cost across all non-max planets; collect the subset
+  // that can actually be upgraded now (non-max & affordable).
   // eslint-disable-next-line react-hooks/purity
-  const elapsedMs = Math.max(0, Date.now() - Number(planet.lastUpdateTick.toMillis()));
-  const [effInterval, effCap] = getEffectiveStatsForPlanet(conn, planet);
-  const probes = computeProbes(planet.probeCount, planet.level, true, elapsedMs, effInterval, effCap);
-  const isMaxLevel = planet.level >= MAX_LEVEL;
-  const cost = upgradeCost(planet.level);
-  const canUpgrade = !isMaxLevel && probes >= cost;
+  const now = Date.now();
+  let totalCost = 0;
+  let nonMaxCount = 0;
+  const upgradeable: bigint[] = [];
+  for (const id of effectiveSet) {
+    const p = conn.db.planet.planetId.find(id);
+    if (!p) continue;
+    if (p.level >= MAX_LEVEL) continue;
+    nonMaxCount++;
+    const cost = upgradeCost(p.level);
+    totalCost += cost;
+    const elapsedMs = Math.max(0, now - Number(p.lastUpdateTick.toMillis()));
+    const [effInterval, effCap] = getEffectiveStatsForPlanet(conn, p);
+    const probes = computeProbes(p.probeCount, p.level, true, elapsedMs, effInterval, effCap);
+    if (probes >= cost) upgradeable.push(id);
+  }
+  const allMax = nonMaxCount === 0;
+  const canUpgrade = upgradeable.length > 0;
+
+  // Auto highlight is on only when every planet in the set is automated.
+  const isAutoUpgrade = effectiveSet.every((id) => !!conn.db.upgrade_automation.planetId.find(id));
+  const isSelected = selectedPlanetIds.includes(planetId);
 
   const autoLabel = isAutoUpgrade ? "Auto \u2713" : "Auto";
   const items: RadialMenuItem[] = [
     { label: "\u2715", action: onClose },
     {
       label: "\u2B06",
-      sublabel: isMaxLevel ? "MAX" : `${cost}`,
-      action: canUpgrade ? () => onUpgrade(planetId) : undefined,
+      sublabel: allMax ? "MAX" : `${totalCost}`,
+      action: canUpgrade ? () => onUpgrade(upgradeable) : undefined,
       disabled: !canUpgrade,
     },
     {
       label: autoLabel,
-      action: () => onAutoUpgrade(planetId),
+      action: () => onAutoUpgrade(effectiveSet),
       active: isAutoUpgrade,
     },
     {
@@ -195,7 +214,7 @@ export function SunRadialMenu({
   myIdentity,
   onClose,
   onSelect,
-  isSelected,
+  selectedSunIds,
 }: {
   conn: DbConnection;
   sunId: bigint;
@@ -204,7 +223,7 @@ export function SunRadialMenu({
   myIdentity: string;
   onClose: () => void;
   onSelect: (sunId: bigint) => void;
-  isSelected: boolean;
+  selectedSunIds: bigint[];
 }) {
   const sun = conn.db.sun.sun_id.find(sunId);
   if (!sun) return null;
@@ -212,9 +231,23 @@ export function SunRadialMenu({
   const isMine = sun.ownerId?.toHexString() === myIdentity;
   if (!isMine) return null;
 
-  const probes = availableSuperProbes(conn, sun);
-  const canDischarge = probes >= SOLAR_DISCHARGE_COST;
-  const canSurge = probes >= SOLAR_SURGE_COST;
+  // The menu acts on the whole selection if there is one; otherwise on the
+  // clicked sun alone. (The Select button always toggles the clicked sun.)
+  const effectiveSet = selectedSunIds.length > 0 ? selectedSunIds : [sunId];
+
+  // Suns in the set that can afford each action right now.
+  const dischargeable: bigint[] = [];
+  const surgeable: bigint[] = [];
+  for (const id of effectiveSet) {
+    const s = conn.db.sun.sun_id.find(id);
+    if (!s) continue;
+    const probes = availableSuperProbes(conn, s);
+    if (probes >= SOLAR_DISCHARGE_COST) dischargeable.push(id);
+    if (probes >= SOLAR_SURGE_COST) surgeable.push(id);
+  }
+  const canDischarge = dischargeable.length > 0;
+  const canSurge = surgeable.length > 0;
+  const isSelected = selectedSunIds.includes(sunId);
 
   const items: RadialMenuItem[] = [
     { label: "\u2715", action: onClose },
@@ -225,20 +258,20 @@ export function SunRadialMenu({
       active: isSelected,
     },
     {
-      // Solar Discharge: halve the probes of all enemy planets within the sun's radius.
+      // Solar Discharge: halve the probes of all enemy planets within each sun's radius.
       label: "\u26A1",
       sublabel: canDischarge ? "Discharge" : `${SOLAR_DISCHARGE_COST}\u26A1`,
       action: canDischarge
-        ? () => { conn.reducers.solarDischarge({ sunId }); onClose(); }
+        ? () => { for (const id of dischargeable) conn.reducers.solarDischarge({ sunId: id }); onClose(); }
         : undefined,
       disabled: !canDischarge,
     },
     {
-      // Solar Surge: double the probes of all friendly planets within the sun's radius.
+      // Solar Surge: double the probes of all friendly planets within each sun's radius.
       label: "\u2726",
       sublabel: canSurge ? "Surge" : `${SOLAR_SURGE_COST}\u26A1`,
       action: canSurge
-        ? () => { conn.reducers.solarSurge({ sunId }); onClose(); }
+        ? () => { for (const id of surgeable) conn.reducers.solarSurge({ sunId: id }); onClose(); }
         : undefined,
       disabled: !canSurge,
     },
