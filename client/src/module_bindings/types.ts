@@ -89,6 +89,19 @@ export const ClanUpgrade = __t.object("ClanUpgrade", {
 });
 export type ClanUpgrade = __Infer<typeof ClanUpgrade>;
 
+export const GalaxyGenSchedule = __t.object("GalaxyGenSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  nextY: __t.i32(),
+});
+export type GalaxyGenSchedule = __Infer<typeof GalaxyGenSchedule>;
+
+export const GalaxyState = __t.object("GalaxyState", {
+  id: __t.u32(),
+  ready: __t.bool(),
+});
+export type GalaxyState = __Infer<typeof GalaxyState>;
+
 export const GameLog = __t.object("GameLog", {
   logId: __t.u64(),
   playerId: __t.identity(),
@@ -329,6 +342,28 @@ export const UpgradeAutomation = __t.object("UpgradeAutomation", {
   ownerId: __t.identity(),
 });
 export type UpgradeAutomation = __Infer<typeof UpgradeAutomation>;
+
+export const VoidSchedule = __t.object("VoidSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  kind: __t.u8(),
+});
+export type VoidSchedule = __Infer<typeof VoidSchedule>;
+
+export const VoidState = __t.object("VoidState", {
+  id: __t.u32(),
+  active: __t.bool(),
+  beginsAt: __t.timestamp(),
+  centerX: __t.i32(),
+  centerY: __t.i32(),
+  radius: __t.i32(),
+  targetCenterX: __t.i32(),
+  targetCenterY: __t.i32(),
+  targetRadius: __t.i32(),
+  nextStepAt: __t.timestamp(),
+  step: __t.u32(),
+});
+export type VoidState = __Infer<typeof VoidState>;
 
 export const WorldResetSchedule = __t.object("WorldResetSchedule", {
   scheduledId: __t.u64(),

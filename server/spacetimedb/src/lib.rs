@@ -12,7 +12,6 @@ const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const CAPACITY_PER_LEVEL: u32 = 10;
 const MAX_LEVEL: u32 = 10;
 const PLAYER_SPAWN_SPACING: i32 = 24; // grid units
-const SPAWN_SCAN_RADIUS: i32 = 24;    // scan area around home position
 // A new player must not spawn within this many grid units of any planet already
 // owned by another player. The home-spacing check above only guards a player's
 // single home tile, but an established ("huge") player owns planets spread far
@@ -20,8 +19,24 @@ const SPAWN_SCAN_RADIUS: i32 = 24;    // scan area around home position
 // to compete, and quit. This carves out an enemy-free bubble for every spawn.
 const SPAWN_ENEMY_CLEAR_RADIUS: i32 = 20;
 const NOISE_FREQUENCY: f64 = 0.1;   // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
-const NOISE_THRESHOLD: f64 = 0.2;   // higher = sparser, minimum noise value to allow a spawn; raise for sparser, lower for denser
 const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest cluster cores to create gaps
+
+// ── Galaxy generation ─────────────────────────────────────────────────────────
+// The world is a finite spiral galaxy, generated up front (see process_galaxy_gen):
+// dense core thinning into spiral arms toward the rim. GALAXY_RADIUS is THE scale
+// knob — everything that scales with the galaxy is derived from it.
+const GALAXY_RADIUS: i32 = 500;             // disk radius (grid units); hard cutoff
+const GALAXY_RADIAL_SCALE_FRAC: f64 = 0.4;  // exp falloff scale = frac * GALAXY_RADIUS
+const GALAXY_ARMS_MIN: u32 = 3;             // arm count is picked from world_seed in [MIN, MAX]
+const GALAXY_ARMS_MAX: u32 = 5;
+const GALAXY_ARM_TWIST: f64 = 4.0;          // total radians an arm winds over the radius
+const GALAXY_ARM_CONTRAST: f64 = 2.0;       // higher = tighter/sharper arms
+const GALAXY_ARM_FLOOR: f64 = 0.05;         // residual density between arms (0..1)
+const GALAXY_MIN_DENSITY: f64 = 0.06;       // below this a cell stays empty — carves arm gaps & voids
+const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = 0.64; // new players spawn beyond frac * GALAXY_RADIUS
+const SUN_GALAXY_KEEP_BASE: f64 = 0.9;      // keep-prob of a sun peak at the core (radially scaled)
+const GALAXY_GEN_BAND_ROWS: i32 = 16;       // rows of the disk generated per scheduled tick
+const GALAXY_GEN_TICK_MS: u64 = 50;         // delay between generation bands
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
@@ -39,7 +54,7 @@ const WIN_ENERGY_REWARD: u64 = 10_000;
 // one sun), who wins. All editable.
 const VOID_START_MS: u64 = 5 * 24 * 3_600_000; // world age before the void begins (5 days)
 const VOID_HOLD_MS: u64 = 6 * 3_600_000;       // hold/preview before each snap; dashed target shown the whole time (3 h)
-const VOID_INITIAL_RADIUS: i32 = 400;          // initial circle radius (grid units)
+const VOID_INITIAL_RADIUS: i32 = GALAXY_RADIUS; // initial circle radius covers the whole galaxy
 const VOID_RADIUS_DECREASE: i32 = 50;          // radius lost per snap
 const VOID_MIN_RADIUS: i32 = 0;                // shrinks down to a single point (final sun)
 // Void schedule kinds (VoidSchedule.kind)
@@ -345,6 +360,27 @@ pub struct VoidSchedule {
     pub scheduled_id: u64,
     pub scheduled_at: ScheduleAt,
     pub kind: u8,
+}
+
+/// Singleton (id = 0) describing the up-front galaxy generation. Public so the client
+/// can show a "world generating…" state until `ready`.
+#[table(accessor = galaxy_state, public)]
+pub struct GalaxyState {
+    #[primary_key]
+    pub id: u32, // always 0
+    pub ready: bool,
+}
+
+/// Scheduled driver that generates the galaxy one horizontal band at a time so a single
+/// reducer never has to evaluate the whole disk (which would blow the energy budget).
+#[table(accessor = galaxy_gen_schedule, scheduled(process_galaxy_gen))]
+pub struct GalaxyGenSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    /// Next row (y) to process; advances by GALAXY_GEN_BAND_ROWS each tick.
+    pub next_y: i32,
 }
 
 const MAX_LOGS_PER_PLAYER: usize = 50;
@@ -705,9 +741,8 @@ fn noise_at(x: i32, y: i32, world_seed: u64) -> f64 {
 }
 
 /// Deterministic hash of a grid position to a value in [0, 1).
-/// Used to decide planet spawns without randomness so that overlapping
-/// spawn_region calls produce identical results for the same coordinates.
-/// `world_seed` ensures a different layout each world.
+/// Used to decide planet spawns without randomness so that galaxy generation is fully
+/// reproducible for a given seed. `world_seed` ensures a different layout each world.
 fn position_hash(x: i32, y: i32, world_seed: u64) -> f64 {
     // Simple integer hash (splitmix-style) producing a uniform [0,1) value
     let mut h = (x as u64).wrapping_mul(0x9E3779B97F4A7C15)
@@ -717,6 +752,337 @@ fn position_hash(x: i32, y: i32, world_seed: u64) -> f64 {
     h = (h ^ (h >> 27)).wrapping_mul(0x94D049BB133111EB);
     h = h ^ (h >> 31);
     (h & 0x000F_FFFF_FFFF_FFFF) as f64 / 0x0010_0000_0000_0000u64 as f64
+}
+
+// ── Galaxy field (deterministic spiral density) ───────────────────────────────
+
+/// Deterministic spiral-arm count in [GALAXY_ARMS_MIN, GALAXY_ARMS_MAX] for a world.
+/// Each world (seed) looks different but is fully reproducible.
+fn galaxy_arms(world_seed: u64) -> u32 {
+    let mut h = world_seed.wrapping_mul(0x9E3779B97F4A7C15);
+    h ^= h >> 29;
+    let span = (GALAXY_ARMS_MAX - GALAXY_ARMS_MIN + 1) as u64;
+    GALAXY_ARMS_MIN + (h % span) as u32
+}
+
+/// Spawn probability for a planet at (x, y) in the spiral-galaxy field, in
+/// [0, MAX_SPAWN_PROBABILITY]. Dense core, thinning along `arms` spiral arms toward the
+/// rim; exactly 0 outside GALAXY_RADIUS. `arms` is `galaxy_arms(world_seed)`, passed in
+/// so it is computed once per generation pass.
+fn galaxy_density(x: i32, y: i32, world_seed: u64, arms: u32) -> f64 {
+    let r = ((x as f64) * (x as f64) + (y as f64) * (y as f64)).sqrt();
+    if r > GALAXY_RADIUS as f64 {
+        return 0.0;
+    }
+    // Dense core, exponential falloff toward the rim.
+    let radial = (-r / (GALAXY_RADIAL_SCALE_FRAC * GALAXY_RADIUS as f64)).exp();
+    // Spiral arms: density peaks on the arm ridges, never fully empty between them.
+    let arm = if arms == 0 {
+        1.0
+    } else {
+        let theta = (y as f64).atan2(x as f64);
+        let winding = (r / GALAXY_RADIUS as f64) * GALAXY_ARM_TWIST;
+        let phase = (theta - winding) * arms as f64;
+        let ridge = (0.5 + 0.5 * phase.cos()).powf(GALAXY_ARM_CONTRAST);
+        GALAXY_ARM_FLOOR + (1.0 - GALAXY_ARM_FLOOR) * ridge
+    };
+    // Local clumping texture reuses the existing noise field. Keep its amplitude modest
+    // (0.6..1.0) so it adds organic clustering without washing out the spiral arms.
+    let noise01 = (0.5 + 0.5 * (noise_at(x, y, world_seed) / 0.7)).clamp(0.0, 1.0);
+    let texture = 0.6 + 0.4 * noise01;
+    let density = MAX_SPAWN_PROBABILITY * radial * arm * texture;
+    // Carve clean gaps between arms and toward the rim: faint cells stay empty.
+    if density < GALAXY_MIN_DENSITY { 0.0 } else { density }
+}
+
+/// Whether a sun peak at (x, y) survives the galaxy's radial gate: suns are common in
+/// the core and sparse at the rim. Caller guarantees (x, y) is a `sun_position_for_block`.
+fn galaxy_keeps_sun(x: i32, y: i32, world_seed: u64) -> bool {
+    let r = ((x as f64) * (x as f64) + (y as f64) * (y as f64)).sqrt();
+    if r > GALAXY_RADIUS as f64 {
+        return false;
+    }
+    let radial = (-r / (GALAXY_RADIAL_SCALE_FRAC * GALAXY_RADIUS as f64)).exp();
+    position_hash(x.wrapping_add(0x5111), y, world_seed) < SUN_GALAXY_KEEP_BASE * radial
+}
+
+/// Whether up-front galaxy generation has finished (players may spawn).
+fn galaxy_ready(ctx: &ReducerContext) -> bool {
+    ctx.db.galaxy_state().id().find(0).map(|s| s.ready).unwrap_or(false)
+}
+
+/// (Re)start up-front galaxy generation: mark the galaxy not-ready, clear any pending
+/// generation bands, and enqueue the first band at the bottom of the disk. Called from
+/// `init` and `process_world_reset`.
+fn start_galaxy_generation(ctx: &ReducerContext) {
+    if ctx.db.galaxy_state().id().find(0).is_some() {
+        ctx.db.galaxy_state().id().update(GalaxyState { id: 0, ready: false });
+    } else {
+        ctx.db.galaxy_state().insert(GalaxyState { id: 0, ready: false });
+    }
+    let ids: Vec<u64> = ctx.db.galaxy_gen_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in ids {
+        ctx.db.galaxy_gen_schedule().scheduled_id().delete(id);
+    }
+    ctx.db.galaxy_gen_schedule().insert(GalaxyGenSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(GALAXY_GEN_TICK_MS)),
+        next_y: -GALAXY_RADIUS,
+    });
+}
+
+/// Generate one horizontal band of the galaxy (rows [next_y, next_y + band)). Suns are
+/// placed block-by-block (testing every cell with `is_sun_position` would be far too
+/// expensive over the whole disk); planets are placed per-cell from `galaxy_density`.
+/// Each sun belongs to exactly one band — the one containing its row — so suns are never
+/// inserted twice. Reschedules the next band until the disk is covered, then marks ready.
+#[reducer]
+pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
+    let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
+    let arms = galaxy_arms(world_seed);
+
+    let y_start = job.next_y;
+    let y_end = (y_start + GALAXY_GEN_BAND_ROWS - 1).min(GALAXY_RADIUS);
+
+    // Suns first, by block. Collect this band's sun cells so the planet pass skips them.
+    let mut sun_cells: HashSet<(i32, i32)> = HashSet::new();
+    let block_y_min = y_start.div_euclid(SUN_GRID_SIZE);
+    let block_y_max = y_end.div_euclid(SUN_GRID_SIZE);
+    let block_x_min = (-GALAXY_RADIUS).div_euclid(SUN_GRID_SIZE);
+    let block_x_max = GALAXY_RADIUS.div_euclid(SUN_GRID_SIZE);
+    for by in block_y_min..=block_y_max {
+        for bx in block_x_min..=block_x_max {
+            if let Some((sx, sy)) = sun_position_for_block(bx, by, world_seed) {
+                if sy < y_start || sy > y_end { continue; } // belongs to another band
+                if !galaxy_keeps_sun(sx, sy, world_seed) { continue; }
+                sun_cells.insert((sx, sy));
+                clear_ghost_planet_on_sun(ctx, sx, sy);
+                ctx.db.sun().insert(Sun {
+                    sun_id: 0,
+                    position_x: sx,
+                    position_y: sy,
+                    owner_id: None,
+                    probe_count: 0,
+                    last_update_tick: ctx.timestamp,
+                });
+            }
+        }
+    }
+
+    // Planets for every cell in the band, using the spiral-galaxy density field.
+    for y in y_start..=y_end {
+        for x in -GALAXY_RADIUS..=GALAXY_RADIUS {
+            if sun_cells.contains(&(x, y)) { continue; }
+            let density = galaxy_density(x, y, world_seed, arms);
+            if density <= 0.0 { continue; }
+            if position_hash(x, y, world_seed) < density {
+                ctx.db.planet().insert(Planet {
+                    planet_id: 0,
+                    owner_id: None,
+                    position_x: x,
+                    position_y: y,
+                    probe_count: random_u32(ctx, 1, 5),
+                    level: 1,
+                    last_update_tick: ctx.timestamp,
+                });
+            }
+        }
+    }
+
+    let next_y = y_end + 1;
+    if next_y > GALAXY_RADIUS {
+        // Whole disk covered — open the galaxy for spawning.
+        if let Some(state) = ctx.db.galaxy_state().id().find(0) {
+            ctx.db.galaxy_state().id().update(GalaxyState { ready: true, ..state });
+        }
+    } else {
+        ctx.db.galaxy_gen_schedule().insert(GalaxyGenSchedule {
+            scheduled_id: 0,
+            scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(GALAXY_GEN_TICK_MS)),
+            next_y,
+        });
+    }
+}
+
+/// Pick a home position for a new spawn: a random neutral planet on the galaxy's outer
+/// rim (radius >= GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS) that is clear of every
+/// other player — no home within PLAYER_SPAWN_SPACING and no enemy-owned planet within
+/// SPAWN_ENEMY_CLEAR_RADIUS. Falls back to the clear neutral planet farthest from the
+/// center, then to the rim-most neutral planet, if the rim is crowded.
+fn find_spawn_planet(ctx: &ReducerContext) -> Vec2 {
+    let min_dist = PLAYER_SPAWN_SPACING as f64;
+    let spawn_min_radius = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64).max(0.0);
+
+    // Player-home proximity grid for O(1) spacing checks.
+    let players: Vec<Vec2> = ctx.db.player().iter().map(|p| Vec2 { x: p.home_x, y: p.home_y }).collect();
+    let cell_size = PLAYER_SPAWN_SPACING.max(1);
+    let mut grid: HashMap<(i32, i32), Vec<Vec2>> = HashMap::new();
+    for p in &players {
+        let key = (p.x.div_euclid(cell_size), p.y.div_euclid(cell_size));
+        grid.entry(key).or_default().push(p.clone());
+    }
+    let is_too_close = |cx: i32, cy: i32| -> bool {
+        let cell_x = cx.div_euclid(cell_size);
+        let cell_y = cy.div_euclid(cell_size);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if let Some(bucket) = grid.get(&(cell_x + dx, cell_y + dy)) {
+                    for p in bucket {
+                        let ddx = (p.x - cx) as f64;
+                        let ddy = (p.y - cy) as f64;
+                        if (ddx * ddx + ddy * ddy).sqrt() < min_dist { return true; }
+                    }
+                }
+            }
+        }
+        false
+    };
+
+    // Enemy-territory grid: bucket every owned planet so we can reject candidates inside
+    // an established player's spread-out territory.
+    let enemy_cell = SPAWN_ENEMY_CLEAR_RADIUS.max(1);
+    let mut owned_grid: HashMap<(i32, i32), Vec<(i32, i32)>> = HashMap::new();
+    for p in ctx.db.planet().iter() {
+        if p.owner_id.is_some() {
+            let key = (p.position_x.div_euclid(enemy_cell), p.position_y.div_euclid(enemy_cell));
+            owned_grid.entry(key).or_default().push((p.position_x, p.position_y));
+        }
+    }
+    let owned_planet_within = |cx: i32, cy: i32, radius: i32| -> bool {
+        let r2 = (radius as i64) * (radius as i64);
+        let cell_x = cx.div_euclid(enemy_cell);
+        let cell_y = cy.div_euclid(enemy_cell);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if let Some(bucket) = owned_grid.get(&(cell_x + dx, cell_y + dy)) {
+                    for (px, py) in bucket {
+                        let ddx = (*px - cx) as i64;
+                        let ddy = (*py - cy) as i64;
+                        if ddx * ddx + ddy * ddy <= r2 { return true; }
+                    }
+                }
+            }
+        }
+        false
+    };
+
+    let is_clear = |x: i32, y: i32| -> bool {
+        !is_too_close(x, y) && !owned_planet_within(x, y, SPAWN_ENEMY_CLEAR_RADIUS)
+    };
+
+    // Scan neutral planets once: collect those clear of everyone, on the rim and anywhere.
+    let rim_min2 = (spawn_min_radius * spawn_min_radius) as i64;
+    let mut clear_rim: Vec<Vec2> = Vec::new();
+    let mut farthest_clear: Option<(Vec2, i64)> = None;
+    let mut farthest_any: Option<(Vec2, i64)> = None;
+    for p in ctx.db.planet().iter() {
+        if p.owner_id.is_some() { continue; }
+        let pos = Vec2 { x: p.position_x, y: p.position_y };
+        let d2 = (p.position_x as i64) * (p.position_x as i64) + (p.position_y as i64) * (p.position_y as i64);
+        if farthest_any.as_ref().map_or(true, |(_, bd)| d2 > *bd) {
+            farthest_any = Some((pos.clone(), d2));
+        }
+        if !is_clear(p.position_x, p.position_y) { continue; }
+        if d2 >= rim_min2 { clear_rim.push(pos.clone()); }
+        if farthest_clear.as_ref().map_or(true, |(_, bd)| d2 > *bd) {
+            farthest_clear = Some((pos, d2));
+        }
+    }
+
+    if !clear_rim.is_empty() {
+        let idx = ctx.rng().gen_range(0..clear_rim.len());
+        return clear_rim[idx].clone();
+    }
+    if let Some((pos, _)) = farthest_clear {
+        return pos;
+    }
+    if let Some((pos, _)) = farthest_any {
+        return pos;
+    }
+    Vec2 { x: 0, y: 0 }
+}
+
+/// Make `pos` the owner's home planet and guarantee a fair starter pocket of neutral
+/// planets around it. The galaxy is already generated, so this only claims the home tile
+/// (which already exists, since spawns land on existing planets) and tops up nearby
+/// neutral planets if the surrounding arm is too sparse.
+fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity) {
+    let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
+
+    // Claim (or create) the home planet — never steal another player's planet.
+    if let Some(existing) = ctx.db.planet().position_x().filter(pos.x..=pos.x)
+        .find(|p| p.position_y == pos.y)
+    {
+        if existing.owner_id.is_none() || existing.owner_id == Some(owner) {
+            ctx.db.planet().planet_id().update(Planet {
+                owner_id: Some(owner),
+                probe_count: 10, // start at capacity for level 1
+                level: 1,
+                last_update_tick: ctx.timestamp,
+                ..existing
+            });
+        }
+    } else {
+        ctx.db.planet().insert(Planet {
+            planet_id: 0,
+            owner_id: Some(owner),
+            position_x: pos.x,
+            position_y: pos.y,
+            probe_count: 10,
+            level: 1,
+            last_update_tick: ctx.timestamp,
+        });
+    }
+
+    // Guarantee at least STARTER_CLUSTER_MIN_PLANETS neutral planets within
+    // STARTER_CLUSTER_RADIUS, generating extras if the arm is sparse.
+    let r = STARTER_CLUSTER_RADIUS;
+    let r2 = (r * r) as i64;
+    let x_min = pos.x - r;
+    let x_max = pos.x + r;
+    let mut occupied: HashSet<(i32, i32)> = ctx.db.planet().position_x()
+        .filter(x_min..=x_max)
+        .filter(|p| (p.position_y - pos.y).abs() <= r)
+        .map(|p| (p.position_x, p.position_y))
+        .collect();
+    let mut neutral_nearby = ctx.db.planet().position_x()
+        .filter(x_min..=x_max)
+        .filter(|p| {
+            if p.owner_id.is_some() { return false; }
+            let dx = (p.position_x - pos.x) as i64;
+            let dy = (p.position_y - pos.y) as i64;
+            dx * dx + dy * dy <= r2
+        })
+        .count() as u32;
+
+    if neutral_nearby < STARTER_CLUSTER_MIN_PLANETS {
+        let mut candidates: Vec<(i32, i32, i64)> = Vec::new();
+        for dx in -r..=r {
+            for dy in -r..=r {
+                if dx == 0 && dy == 0 { continue; }
+                let d2 = (dx * dx + dy * dy) as i64;
+                if d2 > r2 { continue; }
+                candidates.push((pos.x + dx, pos.y + dy, d2));
+            }
+        }
+        candidates.sort_by_key(|c| c.2);
+        for (x, y, _) in candidates {
+            if neutral_nearby >= STARTER_CLUSTER_MIN_PLANETS { break; }
+            if occupied.contains(&(x, y)) { continue; }
+            if is_sun_position(x, y, world_seed) { continue; }
+            ctx.db.planet().insert(Planet {
+                planet_id: 0,
+                owner_id: None,
+                position_x: x,
+                position_y: y,
+                probe_count: random_u32(ctx, 1, 5),
+                level: 1,
+                last_update_tick: ctx.timestamp,
+            });
+            occupied.insert((x, y));
+            neutral_nearby += 1;
+        }
+    }
 }
 
 /// Returns (materialized_count, new_last_update_tick).
@@ -1315,7 +1681,6 @@ fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
         recount_suns(ctx, new_id);
         schedule_sun_production(ctx, sun_id);
         check_win_condition(ctx, new_id);
-        maybe_spawn_region_on_sun_capture(ctx);
     }
 
     // Cancel any existing production schedule for this sun
@@ -1503,161 +1868,12 @@ fn touch_active(ctx: &ReducerContext, player_id: Identity) {
     }
 }
 
-fn random_f64(ctx: &ReducerContext, min: f64, max: f64) -> f64 {
-    ctx.rng().gen_range(min..max)
-}
-
 fn random_u32(ctx: &ReducerContext, min: u32, max: u32) -> u32 {
     ctx.rng().gen_range(min..=max)
 }
 
 fn generate_color(ctx: &ReducerContext) -> u16 {
     ctx.rng().gen_range(0u16..360)
-}
-
-/// Spawn planets in a region using Perlin noise for density.
-/// The home position always gets a planet owned by `owner`.
-fn spawn_region(ctx: &ReducerContext, center: &Vec2, owner: Option<Identity>) {
-    let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
-
-    // Pre-load occupied positions in the bounding box using the btree index on position_x
-    let x_min = center.x - SPAWN_SCAN_RADIUS;
-    let x_max = center.x + SPAWN_SCAN_RADIUS;
-    let y_min = center.y - SPAWN_SCAN_RADIUS;
-    let y_max = center.y + SPAWN_SCAN_RADIUS;
-    let mut occupied: HashSet<(i32, i32)> = ctx.db.planet().position_x()
-        .filter(x_min..=x_max)
-        .filter(|p| p.position_y >= y_min && p.position_y <= y_max)
-        .map(|p| (p.position_x, p.position_y))
-        .collect();
-
-    // Always ensure the home/center planet exists. When spawning for an owner,
-    // the player must end up owning their home planet — even if a (neutral)
-    // planet already happens to occupy the chosen home tile. Otherwise the
-    // player would spawn looking at a gray, unowned planet and be unable to act.
-    if let Some(planet_owner) = owner {
-        if let Some(existing) = ctx.db.planet().position_x().filter(center.x..=center.x)
-            .find(|p| p.position_y == center.y)
-        {
-            // A planet already occupies the home tile. Take it over as the
-            // player's home only if it is currently neutral (unowned) — never
-            // steal another player's planet.
-            if existing.owner_id.is_none() {
-                ctx.db.planet().planet_id().update(Planet {
-                    owner_id: Some(planet_owner),
-                    probe_count: 10, // start at capacity for level 1
-                    level: 1,
-                    last_update_tick: ctx.timestamp,
-                    ..existing
-                });
-                occupied.insert((center.x, center.y));
-            }
-        } else {
-            ctx.db.planet().insert(Planet {
-                planet_id: 0,
-                owner_id: Some(planet_owner),
-                position_x: center.x,
-                position_y: center.y,
-                probe_count: 10, // start at capacity for level 1
-                level: 1,
-                last_update_tick: ctx.timestamp,
-            });
-            occupied.insert((center.x, center.y));
-        }
-    } else if !occupied.contains(&(center.x, center.y)) {
-        ctx.db.planet().insert(Planet {
-            planet_id: 0,
-            owner_id: None,
-            position_x: center.x,
-            position_y: center.y,
-            probe_count: random_u32(ctx, 1, 5),
-            level: 1,
-            last_update_tick: ctx.timestamp,
-        });
-        occupied.insert((center.x, center.y));
-    }
-
-    // Scan grid cells around center, use noise for deterministic spawn decisions
-    for dx in -SPAWN_SCAN_RADIUS..=SPAWN_SCAN_RADIUS {
-        for dy in -SPAWN_SCAN_RADIUS..=SPAWN_SCAN_RADIUS {
-            if dx == 0 && dy == 0 { continue; } // already placed center
-            let x = center.x + dx;
-            let y = center.y + dy;
-            if occupied.contains(&(x, y)) { continue; }
-            // Never place a planet on a sun's cell — it would be hidden under the
-            // sun's body as an unselectable "ghost" planet.
-            if is_sun_position(x, y, world_seed) { continue; }
-
-            let noise = noise_at(x, y, world_seed);
-            if noise < NOISE_THRESHOLD { continue; }
-
-            // Deterministic spawn decision based on position hash so that
-            // every call to spawn_region produces the same planets for the
-            // same coordinates, preserving gaps without random rolls.
-            let probability = (((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)) * MAX_SPAWN_PROBABILITY).min(MAX_SPAWN_PROBABILITY);
-            let hash = position_hash(x, y, world_seed);
-            if hash >= probability { continue; }
-
-            ctx.db.planet().insert(Planet {
-                planet_id: 0,
-                owner_id: None,
-                position_x: x,
-                position_y: y,
-                probe_count: random_u32(ctx, 1, 5),
-                level: 1,
-                last_update_tick: ctx.timestamp,
-            });
-            occupied.insert((x, y));
-        }
-    }
-
-    // Guarantee a fair starter cluster for real player spawns. Since spawning no
-    // longer requires landing on good pre-existing terrain, the noise fill above
-    // may leave a newcomer with too few capturable planets. Force enough neutral
-    // planets within STARTER_CLUSTER_RADIUS to give them a real starting area.
-    // Everything nearby is neutral here — find_spawn_position guarantees no enemy
-    // territory within reach — so we only ever add to the player's own pocket.
-    if owner.is_some() {
-        let r = STARTER_CLUSTER_RADIUS;
-        let r2 = (r * r) as i64;
-        let mut neutral_nearby = occupied.iter().filter(|(x, y)| {
-            if *x == center.x && *y == center.y { return false; } // home is owned, not capturable
-            let dx = (*x - center.x) as i64;
-            let dy = (*y - center.y) as i64;
-            dx * dx + dy * dy <= r2
-        }).count() as u32;
-
-        if neutral_nearby < STARTER_CLUSTER_MIN_PLANETS {
-            // Candidate cells within the radius, ordered by distance from home so
-            // the cluster fills in compactly and deterministically.
-            let mut candidates: Vec<(i32, i32, i64)> = Vec::new();
-            for dx in -r..=r {
-                for dy in -r..=r {
-                    if dx == 0 && dy == 0 { continue; }
-                    let d2 = (dx * dx + dy * dy) as i64;
-                    if d2 > r2 { continue; }
-                    candidates.push((center.x + dx, center.y + dy, d2));
-                }
-            }
-            candidates.sort_by_key(|c| c.2);
-            for (x, y, _) in candidates {
-                if neutral_nearby >= STARTER_CLUSTER_MIN_PLANETS { break; }
-                if occupied.contains(&(x, y)) { continue; }
-                if is_sun_position(x, y, world_seed) { continue; }
-                ctx.db.planet().insert(Planet {
-                    planet_id: 0,
-                    owner_id: None,
-                    position_x: x,
-                    position_y: y,
-                    probe_count: random_u32(ctx, 1, 5),
-                    level: 1,
-                    last_update_tick: ctx.timestamp,
-                });
-                occupied.insert((x, y));
-                neutral_nearby += 1;
-            }
-        }
-    }
 }
 
 // ── Sun placement logic ───────────────────────────────────────────────────────
@@ -1720,51 +1936,6 @@ fn is_sun_position(x: i32, y: i32, world_seed: u64) -> bool {
     sun_position_for_block(block_x, block_y, world_seed) == Some((x, y))
 }
 
-/// Spawn suns in a region (called alongside spawn_region).
-/// Checks all blocks that overlap with the scan area.
-fn spawn_suns_in_region(ctx: &ReducerContext, center: &Vec2) {
-    let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
-
-    let x_min = center.x - SPAWN_SCAN_RADIUS;
-    let x_max = center.x + SPAWN_SCAN_RADIUS;
-    let y_min = center.y - SPAWN_SCAN_RADIUS;
-    let y_max = center.y + SPAWN_SCAN_RADIUS;
-
-    let block_x_min = x_min.div_euclid(SUN_GRID_SIZE);
-    let block_x_max = x_max.div_euclid(SUN_GRID_SIZE);
-    let block_y_min = y_min.div_euclid(SUN_GRID_SIZE);
-    let block_y_max = y_max.div_euclid(SUN_GRID_SIZE);
-
-    // Check which sun positions already exist in this area
-    let existing_suns: HashSet<(i32, i32)> = ctx.db.sun().position_x()
-        .filter(x_min..=x_max)
-        .filter(|s| s.position_y >= y_min && s.position_y <= y_max)
-        .map(|s| (s.position_x, s.position_y))
-        .collect();
-
-    for bx in block_x_min..=block_x_max {
-        for by in block_y_min..=block_y_max {
-            if let Some((sx, sy)) = sun_position_for_block(bx, by, world_seed) {
-                if sx >= x_min && sx <= x_max && sy >= y_min && sy <= y_max {
-                    if !existing_suns.contains(&(sx, sy)) {
-                        // Clear any neutral planet already on this cell so the sun
-                        // does not hide it as an unselectable "ghost" planet.
-                        clear_ghost_planet_on_sun(ctx, sx, sy);
-                        ctx.db.sun().insert(Sun {
-                            sun_id: 0,
-                            position_x: sx,
-                            position_y: sy,
-                            owner_id: None,
-                            probe_count: 0,
-                            last_update_tick: ctx.timestamp,
-                        });
-                    }
-                }
-            }
-        }
-    }
-}
-
 // Guaranteed starter cluster: every player spawn force-creates at least this many
 // neutral planets within STARTER_CLUSTER_RADIUS of the home, regardless of the
 // world's noise terrain. This decouples spawning from finding good pre-existing
@@ -1773,186 +1944,25 @@ fn spawn_suns_in_region(ctx: &ReducerContext, center: &Vec2) {
 const STARTER_CLUSTER_RADIUS: i32 = 5;
 const STARTER_CLUSTER_MIN_PLANETS: u32 = 6;
 
-/// Called whenever a sun is captured. Spawns a fresh, unowned region (planets +
-/// suns) — just like a player spawn but without an actual player — when the
-/// world is running low on suns and most existing suns are already occupied.
-///
-/// Conditions for spawning:
-/// - The total world sun count is below the world-size cap
-///   (WIN_SUN_THRESHOLD * 5), AND
-/// - More than 90% of suns are occupied.
-fn maybe_spawn_region_on_sun_capture(ctx: &ReducerContext) {
-    let total_suns = ctx.db.sun().count() as u32;
-    if total_suns == 0 { return; }
-
-    // Stop growing the world once it is large enough to sustain play. This cap
-    // is the *total world size*, which must sit well above WIN_SUN_THRESHOLD
-    // (the per-player/clan win target) — otherwise a single player could never
-    // accumulate enough suns to win while others still hold the rest.
-    if total_suns >= WIN_SUN_THRESHOLD * 5 { return; }
-
-    let occupied_suns = ctx.db.sun().iter().filter(|s| s.owner_id.is_some()).count() as u32;
-    if (occupied_suns as f64) <= (total_suns as f64) * 0.9 { return; }
-
-    // Spawn a new region without an owner, mirroring player-spawn placement.
-    let pos = find_spawn_position(ctx);
-    spawn_region(ctx, &pos, None);
-    spawn_suns_in_region(ctx, &pos);
-}
-
-/// Pick a home position for a new spawn. Because `spawn_region` *generates* the
-/// surrounding starter planets (see STARTER_CLUSTER_*), this no longer has to hunt
-/// for pre-existing good terrain — it only needs a spot clear of everyone else.
-/// "Clear" means: no other player's home within PLAYER_SPAWN_SPACING, and no
-/// planet owned by another player within SPAWN_ENEMY_CLEAR_RADIUS (so newcomers
-/// never land inside a large player's spread-out territory).
-fn find_spawn_position(ctx: &ReducerContext) -> Vec2 {
-    let min_dist = PLAYER_SPAWN_SPACING as f64;
-    let players: Vec<Vec2> = ctx.db.player().iter().map(|p| Vec2 { x: p.home_x, y: p.home_y }).collect();
-
-    if players.is_empty() {
-        return Vec2 { x: 0, y: 0 };
-    }
-
-    // Bucket players into grid cells for O(1) proximity checks
-    let cell_size = PLAYER_SPAWN_SPACING;
-    let mut grid: HashMap<(i32, i32), Vec<&Vec2>> = HashMap::new();
-    for p in &players {
-        let key = (p.x.div_euclid(cell_size), p.y.div_euclid(cell_size));
-        grid.entry(key).or_default().push(p);
-    }
-
-    let is_too_close = |cx: i32, cy: i32| -> bool {
-        let cell_x = cx.div_euclid(cell_size);
-        let cell_y = cy.div_euclid(cell_size);
-        for dx in -1..=1 {
-            for dy in -1..=1 {
-                if let Some(bucket) = grid.get(&(cell_x + dx, cell_y + dy)) {
-                    for p in bucket {
-                        let ddx = (p.x - cx) as f64;
-                        let ddy = (p.y - cy) as f64;
-                        if (ddx * ddx + ddy * ddy).sqrt() < min_dist {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        false
-    };
-
-    // Bucket every *owned* planet into a spatial grid so we can cheaply reject
-    // candidates that fall inside an established player's territory. Cell size
-    // equals the clear radius, so a 3x3 neighborhood always covers the radius.
-    let enemy_cell = SPAWN_ENEMY_CLEAR_RADIUS.max(1);
-    let mut owned_grid: HashMap<(i32, i32), Vec<(i32, i32)>> = HashMap::new();
-    for p in ctx.db.planet().iter() {
-        if p.owner_id.is_some() {
-            let key = (p.position_x.div_euclid(enemy_cell), p.position_y.div_euclid(enemy_cell));
-            owned_grid.entry(key).or_default().push((p.position_x, p.position_y));
-        }
-    }
-    let owned_planet_within = |cx: i32, cy: i32, radius: i32| -> bool {
-        let r2 = (radius as i64) * (radius as i64);
-        let cell_x = cx.div_euclid(enemy_cell);
-        let cell_y = cy.div_euclid(enemy_cell);
-        for dx in -1..=1 {
-            for dy in -1..=1 {
-                if let Some(bucket) = owned_grid.get(&(cell_x + dx, cell_y + dy)) {
-                    for (px, py) in bucket {
-                        let ddx = (*px - cx) as i64;
-                        let ddy = (*py - cy) as i64;
-                        if ddx * ddx + ddy * ddy <= r2 {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        false
-    };
-
-    // Spawn distance from the anchor player. We push new players outward toward
-    // the frontier (the edge of the populated region), not into the dense core,
-    // so keep a comfortable gap beyond the minimum spacing.
-    let base_radius = min_dist * 1.5;
-    let max_radius = min_dist * 3.0;
-
-    // Centroid of all players: the rough center of the populated region. New
-    // spawns are pushed radially away from it so they land on the frontier
-    // rather than inside the established cluster (which kept dropping guests a
-    // mere `min_dist` from the world center, right on top of the oldest players).
-    let n = players.len() as f64;
-    let centroid_x = players.iter().map(|p| p.x as f64).sum::<f64>() / n;
-    let centroid_y = players.iter().map(|p| p.y as f64).sum::<f64>() / n;
-
-    // Anchor preferentially on the outermost players — that's where the frontier
-    // is — by ordering players by their distance from the centroid (farthest
-    // first) and sampling from the outer third.
-    let dist_from_centroid = |p: &Vec2| -> f64 {
-        let dx = p.x as f64 - centroid_x;
-        let dy = p.y as f64 - centroid_y;
-        dx * dx + dy * dy
-    };
-    let mut ordered: Vec<Vec2> = players.clone();
-    ordered.sort_by(|a, b| dist_from_centroid(b).partial_cmp(&dist_from_centroid(a)).unwrap());
-    let outer_pool = (ordered.len() as f64 / 3.0).ceil().max(1.0) as usize;
-
-    for _ in 0..1000 {
-        // Pick an anchor from the outermost players.
-        let idx = ctx.rng().gen_range(0..outer_pool);
-        let ax = ordered[idx].x as f64;
-        let ay = ordered[idx].y as f64;
-
-        // Aim outward: away from the centroid, through the anchor, with some
-        // angular jitter so spawns fan out along the frontier rather than
-        // stacking on a single ray. With a single player at the center the
-        // radial direction is undefined, so fall back to a random bearing.
-        let radial_x = ax - centroid_x;
-        let radial_y = ay - centroid_y;
-        let radial_len = (radial_x * radial_x + radial_y * radial_y).sqrt();
-        let base_angle = if radial_len > 1.0 {
-            radial_y.atan2(radial_x)
-        } else {
-            random_f64(ctx, 0.0, std::f64::consts::TAU)
-        };
-        let angle = base_angle + random_f64(ctx, -0.7, 0.7);
-        let dist = random_f64(ctx, base_radius, max_radius);
-
-        let cx = (ax + angle.cos() * dist).round() as i32;
-        let cy = (ay + angle.sin() * dist).round() as i32;
-
-        // The only requirement: clear of every other player's home and territory.
-        if !is_too_close(cx, cy) && !owned_planet_within(cx, cy, SPAWN_ENEMY_CLEAR_RADIUS) {
-            return Vec2 { x: cx, y: cy };
-        }
-    }
-    // Fallback: the world is crowded enough that the frontier sampling above
-    // failed. Walk strictly outward from the populated region's centroid until
-    // we find a spot clear of enemy territory. The world is unbounded, so a clear
-    // spot always exists far enough out — far better than dropping the newcomer
-    // right on top of an established player (the original behavior that made them
-    // quit). spawn_region builds their starter cluster wherever they land.
-    let mut dist = max_radius;
-    for _ in 0..1000 {
-        let angle: f64 = random_f64(ctx, 0.0, std::f64::consts::TAU);
-        let cx = (centroid_x + angle.cos() * dist).round() as i32;
-        let cy = (centroid_y + angle.sin() * dist).round() as i32;
-        if !is_too_close(cx, cy) && !owned_planet_within(cx, cy, SPAWN_ENEMY_CLEAR_RADIUS) {
-            return Vec2 { x: cx, y: cy };
-        }
-        dist += min_dist;
-    }
-    // Deterministic last resort if even that loop somehow fails to find a spot.
-    Vec2 { x: (centroid_x + dist).round() as i32, y: centroid_y.round() as i32 }
-}
-
 #[reducer(init)]
 pub fn init(ctx: &ReducerContext) {
+    // Ensure the GameState singleton exists with a map seed before generation runs.
+    // (Previously it was created lazily on the first win.)
+    if ctx.db.game_state().id().find(0).is_none() {
+        ctx.db.game_state().insert(GameState {
+            id: 0,
+            winner_identity: None,
+            winner_name: String::new(),
+            world_number: 1,
+            world_seed: ctx.rng().r#gen::<u64>(),
+        });
+    }
     // Bootstrap the guest decay schedule
     schedule_guest_decay(ctx);
     // Arm the void for the first world
     start_void_cycle(ctx);
+    // Generate the whole galaxy up front (batched across scheduled bands).
+    start_galaxy_generation(ctx);
 }
 
 /// Generate a unique "Guest-XXXXXXXX" username.
@@ -2193,10 +2203,13 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         if void_active(ctx) {
             return Err("The world is ending — wait for the next world".to_string());
         }
+        if !galaxy_ready(ctx) {
+            return Err("The world is being generated — try again in a moment".to_string());
+        }
         // Release any leftover assets (planets, swarms, automations)
         release_player_assets(ctx, sender, true);
         // Respawn in-place, preserving username, color, verified, premium, win_count, etc.
-        let home_pos = find_spawn_position(ctx);
+        let home_pos = find_spawn_planet(ctx);
         ctx.db.player().identity().update(Player {
             eliminated: false,
             home_x: home_pos.x,
@@ -2209,8 +2222,7 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
             last_seen_chat_id: 0,
             ..p
         });
-        spawn_region(ctx, &home_pos, Some(sender));
-        spawn_suns_in_region(ctx, &home_pos);
+        establish_home(ctx, &home_pos, sender);
         recount_planets(ctx, sender);
         return Ok(());
     }
@@ -2218,6 +2230,9 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
     // Brand-new device with no player yet. Don't spawn into a void-locked world.
     if void_active(ctx) {
         return Err("The world is ending — wait for the next world".to_string());
+    }
+    if !galaxy_ready(ctx) {
+        return Err("The world is being generated — try again in a moment".to_string());
     }
 
     // Brand-new device with no player yet: enforce one guest per fingerprint.
@@ -2235,7 +2250,7 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         }
     }
 
-    let home_pos = find_spawn_position(ctx);
+    let home_pos = find_spawn_planet(ctx);
     let color = generate_color(ctx);
     let username = generate_guest_username(ctx);
     let username_lower = username.to_lowercase();
@@ -2264,8 +2279,7 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         energy: 0,
         animation: 0,
     });
-    spawn_region(ctx, &home_pos, Some(sender));
-    spawn_suns_in_region(ctx, &home_pos);
+    establish_home(ctx, &home_pos, sender);
     recount_planets(ctx, sender);
 
     // Record this device's fingerprint so future guest creations are capped.
@@ -2983,6 +2997,9 @@ pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
 
     // Reset the void to dormant and arm the onset for the new world.
     start_void_cycle(ctx);
+
+    // Regenerate the whole galaxy for the new seed (batched across scheduled bands).
+    start_galaxy_generation(ctx);
 }
 
 // ── Sun Reducers ──────────────────────────────────────────────────────────────
@@ -3415,7 +3432,6 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
         if let Some(new_id) = new_owner {
             recount_suns(ctx, new_id);
             check_win_condition(ctx, new_id);
-            maybe_spawn_region_on_sun_capture(ctx);
         }
 
         // Reschedule production for planets near this sun (boost may have changed)
@@ -5541,93 +5557,89 @@ mod tests {
 
     #[test]
     fn print_example_map() {
-        // Visualize the noise-based planet spawning over a region.
-        // '#' = planet would spawn (noise >= threshold AND probability check passed)
-        // '~' = noise above threshold but probability rejected (gap)
-        // '.' = noise positive but below threshold
-        // ' ' = noise negative (empty space)
-        // 'H' = example home position (center)
-        // Player spawn spacing ring shown as 'o'
+        // Visualize the spiral-galaxy planet field over the whole disk. The map is
+        // downsampled so it fits in a terminal: each character is one sample cell.
+        // '@' = dense (a planet is very likely here)   '#' = planet likely
+        // '+' = some chance    '.' = faint    ' ' = empty / outside the disk
+        // 'O' = a sun cell     'S' = the new-player spawn rim
         use std::fmt::Write;
-        let half = 40i32; // map goes from -half to +half
-        let home = Vec2 { x: 0, y: 0 };
+        let world_seed: u64 = 0;
+        let arms = galaxy_arms(world_seed);
+        let cols = 100i32; // character columns across the map
+        let step = (GALAXY_RADIUS * 2) / cols; // grid units per sample cell
+        let step = step.max(1);
+        let spawn_min_radius = GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64;
+
         let mut out = String::new();
-
         writeln!(out).unwrap();
-        writeln!(out, "=== Example Map ({}x{}) ===", half * 2 + 1, half * 2 + 1).unwrap();
-        writeln!(out, "NOISE_FREQUENCY = {}", NOISE_FREQUENCY).unwrap();
-        writeln!(out, "NOISE_THRESHOLD = {}", NOISE_THRESHOLD).unwrap();
-        writeln!(out, "MAX_SPAWN_PROBABILITY = {}", MAX_SPAWN_PROBABILITY).unwrap();
-        writeln!(out, "SPAWN_SCAN_RADIUS = {}", SPAWN_SCAN_RADIUS).unwrap();
-        writeln!(out, "PLAYER_SPAWN_SPACING = {}", PLAYER_SPAWN_SPACING).unwrap();
+        writeln!(out, "=== Galaxy preview (seed {}, {} arms, radius {}) ===", world_seed, arms, GALAXY_RADIUS).unwrap();
+        writeln!(out, "GALAXY_RADIAL_SCALE_FRAC = {}, ARM_TWIST = {}, ARM_CONTRAST = {}, ARM_FLOOR = {}",
+            GALAXY_RADIAL_SCALE_FRAC, GALAXY_ARM_TWIST, GALAXY_ARM_CONTRAST, GALAXY_ARM_FLOOR).unwrap();
+        writeln!(out, "each cell ~= {} grid units; spawn rim at r >= {:.0}", step, spawn_min_radius).unwrap();
         writeln!(out).unwrap();
 
-        // Deterministic pseudo-random for reproducible map preview
-        let pseudo_rand = |x: i32, y: i32| -> f64 {
-            let h = ((x.wrapping_mul(374761393)) ^ (y.wrapping_mul(668265263))).wrapping_add(1274126177);
-            let h = h ^ (h >> 13);
-            let h = h.wrapping_mul(1103515245);
-            (h as u32) as f64 / u32::MAX as f64
-        };
-
-        let mut planet_count = 0u32;
-        let mut gap_count = 0u32;
-        let mut total_cells = 0u32;
-
-        // Column header (tens digit)
-        write!(out, "     ").unwrap();
-        for x in -half..=half {
-            if x % 10 == 0 {
-                write!(out, "{}", (x / 10).abs() % 10).unwrap();
-            } else {
-                write!(out, " ").unwrap();
-            }
-        }
-        writeln!(out).unwrap();
-
-        for y in -half..=half {
-            write!(out, "{:4} ", y).unwrap();
-            for x in -half..=half {
-                total_cells += 1;
-                let noise = noise_at(x, y, 0);
-                let dist = ((x - home.x) as f64).hypot((y - home.y) as f64);
-
-                let spawn_prob = if noise >= NOISE_THRESHOLD {
-                    (((noise - NOISE_THRESHOLD) / (0.7 - NOISE_THRESHOLD)) * MAX_SPAWN_PROBABILITY).min(MAX_SPAWN_PROBABILITY)
-                } else {
-                    0.0
-                };
-                let would_spawn = noise >= NOISE_THRESHOLD && pseudo_rand(x, y) < spawn_prob;
-
-                if x == home.x && y == home.y {
-                    write!(out, "H").unwrap();
-                } else if (dist - PLAYER_SPAWN_SPACING as f64).abs() < 0.7 {
-                    if would_spawn {
-                        planet_count += 1;
-                        write!(out, "O").unwrap();
-                    } else {
-                        write!(out, "o").unwrap();
+        // Precompute the set of kept sun cells once (block-by-block — testing every cell
+        // with is_sun_position would be far too slow). Also tally exact expected totals.
+        let mut suns: std::collections::HashSet<(i32, i32)> = std::collections::HashSet::new();
+        let block_min = (-GALAXY_RADIUS).div_euclid(SUN_GRID_SIZE);
+        let block_max = GALAXY_RADIUS.div_euclid(SUN_GRID_SIZE);
+        for by in block_min..=block_max {
+            for bx in block_min..=block_max {
+                if let Some((sx, sy)) = sun_position_for_block(bx, by, world_seed) {
+                    if galaxy_keeps_sun(sx, sy, world_seed) {
+                        suns.insert((sx, sy));
                     }
-                } else if would_spawn {
-                    planet_count += 1;
-                    write!(out, "#").unwrap();
-                } else if noise >= NOISE_THRESHOLD {
-                    gap_count += 1;
-                    write!(out, "~").unwrap(); // above threshold but rejected
-                } else if noise >= 0.0 {
-                    write!(out, ".").unwrap();
-                } else {
-                    write!(out, " ").unwrap();
                 }
             }
+        }
+
+        // Exact expected planet count = sum of per-cell spawn probabilities over the disk.
+        let mut expected_planets = 0.0f64;
+        let mut y = -GALAXY_RADIUS;
+        while y <= GALAXY_RADIUS {
+            let mut x = -GALAXY_RADIUS;
+            while x <= GALAXY_RADIUS {
+                expected_planets += galaxy_density(x, y, world_seed, arms) as f64;
+                x += 1;
+            }
+            y += 1;
+        }
+
+        let mut y = -GALAXY_RADIUS;
+        while y <= GALAXY_RADIUS {
+            let mut x = -GALAXY_RADIUS;
+            while x <= GALAXY_RADIUS {
+                let r = ((x as f64) * (x as f64) + (y as f64) * (y as f64)).sqrt();
+                let density = galaxy_density(x, y, world_seed, arms);
+                // Show a sun if any sun cell falls in this sample cell.
+                let has_sun = (y..y + step).any(|sy| (x..x + step).any(|sx| suns.contains(&(sx, sy))));
+
+                let ch = if r > GALAXY_RADIUS as f64 {
+                    ' '
+                } else if has_sun {
+                    'O'
+                } else if density >= 0.30 {
+                    '@'
+                } else if density >= 0.15 {
+                    '#'
+                } else if density >= 0.05 {
+                    '+'
+                } else if density > 0.0 {
+                    // Mark the spawn rim faintly so it is visible in the preview.
+                    if (r - spawn_min_radius).abs() < step as f64 { 'S' } else { '.' }
+                } else {
+                    ' '
+                };
+                write!(out, "{}", ch).unwrap();
+                x += step;
+            }
             writeln!(out).unwrap();
+            y += step;
         }
 
         writeln!(out).unwrap();
-        writeln!(out, "Legend: H=home, #=planet, O=planet on spacing ring, o=spacing ring, ~=gap (noise ok, prob rejected), .=low noise, ' '=negative noise").unwrap();
-        writeln!(out, "Planets spawned: {} / {} cells ({:.1}%)", planet_count, total_cells, planet_count as f64 / total_cells as f64 * 100.0).unwrap();
-        writeln!(out, "Gaps in clusters: {}", gap_count).unwrap();
-        writeln!(out, "Player spawn spacing ring radius: {} grid units", PLAYER_SPAWN_SPACING).unwrap();
+        writeln!(out, "Legend: @=dense #=planet +=some .=faint O=sun S=spawn rim ' '=empty/outside").unwrap();
+        writeln!(out, "Expected total planets ~= {:.0}; total suns = {}", expected_planets, suns.len()).unwrap();
 
         // Write to stderr to display when run with `cargo test -- --nocapture`
         std::io::Write::write_all(&mut std::io::stderr(), out.as_bytes()).unwrap();

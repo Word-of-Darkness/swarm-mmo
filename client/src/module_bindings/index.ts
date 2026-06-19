@@ -91,6 +91,7 @@ import ClanChatMessageRow from "./clan_chat_message_table";
 import ClanInviteRow from "./clan_invite_table";
 import ClanMemberRow from "./clan_member_table";
 import ClanUpgradeRow from "./clan_upgrade_table";
+import GalaxyStateRow from "./galaxy_state_table";
 import GameLogRow from "./game_log_table";
 import GameStateRow from "./game_state_table";
 import IdentityLinkRow from "./identity_link_table";
@@ -105,6 +106,7 @@ import SunAttackAutomationRow from "./sun_attack_automation_table";
 import SunSwarmRow from "./sun_swarm_table";
 import SwarmRow from "./swarm_table";
 import UpgradeAutomationRow from "./upgrade_automation_table";
+import VoidStateRow from "./void_state_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -251,6 +253,17 @@ const tablesSchema = __schema({
       { name: 'clan_upgrade_upgrade_id_key', constraint: 'unique', columns: ['upgradeId'] },
     ],
   }, ClanUpgradeRow),
+  galaxy_state: __table({
+    name: 'galaxy_state',
+    indexes: [
+      { accessor: 'id', name: 'galaxy_state_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'galaxy_state_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, GalaxyStateRow),
   game_log: __table({
     name: 'game_log',
     indexes: [
@@ -456,6 +469,17 @@ const tablesSchema = __schema({
       { name: 'upgrade_automation_planet_id_key', constraint: 'unique', columns: ['planetId'] },
     ],
   }, UpgradeAutomationRow),
+  void_state: __table({
+    name: 'void_state',
+    indexes: [
+      { accessor: 'id', name: 'void_state_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'void_state_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, VoidStateRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
