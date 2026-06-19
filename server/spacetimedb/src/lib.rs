@@ -5323,61 +5323,64 @@ mod tests {
         (new_level, probes_left)
     }
 
+    // upgrade_cost(L) == capacity_for_level(L) == 10·2^(L-1):
+    // L1=10, L2=20, L3=40, L4=80, L5=160, L6=320, L7=640, L8=1280, L9=2560.
+
     #[test]
     fn upgrade_multi_level_single_step() {
-        // Level 1, cost = 20. With 20 probes, upgrade to level 2, 0 left.
-        let (level, probes) = simulate_multi_upgrade(1, 20);
+        // Level 1, cost = 10. With 10 probes, upgrade to level 2, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 10);
         assert_eq!(level, 2);
         assert_eq!(probes, 0);
     }
 
     #[test]
     fn upgrade_multi_level_two_steps() {
-        // Level 1: cost=20, level 2: cost=40. Total=60.
-        // With 60 probes → level 3, 0 left.
-        let (level, probes) = simulate_multi_upgrade(1, 60);
+        // Level 1: cost=10, level 2: cost=20. Total=30.
+        // With 30 probes → level 3, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 30);
         assert_eq!(level, 3);
         assert_eq!(probes, 0);
     }
 
     #[test]
     fn upgrade_multi_level_partial_remainder() {
-        // Level 1: cost=20, level 2: cost=40. Total for 2 upgrades=60.
-        // With 45 probes → level 2 (cost 20 paid), 25 left < 40 for next.
-        let (level, probes) = simulate_multi_upgrade(1, 45);
+        // Level 1: cost=10, level 2: cost=20. With 25 probes → level 2 (cost 10
+        // paid), 15 left < 20 needed for the next step.
+        let (level, probes) = simulate_multi_upgrade(1, 25);
         assert_eq!(level, 2);
-        assert_eq!(probes, 25);
+        assert_eq!(probes, 15);
     }
 
     #[test]
     fn upgrade_multi_level_many_steps() {
-        // Level 1 through 5: costs are 20, 40, 80, 160, 320 = 620 total.
-        // With 620 probes → level 6, 0 left.
-        let (level, probes) = simulate_multi_upgrade(1, 620);
+        // Levels 1 through 5: costs are 10+20+40+80+160 = 310 total.
+        // With 310 probes → level 6, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 310);
         assert_eq!(level, 6);
         assert_eq!(probes, 0);
     }
 
     #[test]
     fn upgrade_multi_level_not_enough_for_first() {
-        // Level 1, cost=20. Only 15 probes → stays at level 1.
-        let (level, probes) = simulate_multi_upgrade(1, 15);
+        // Level 1, cost=10. Only 5 probes → stays at level 1.
+        let (level, probes) = simulate_multi_upgrade(1, 5);
         assert_eq!(level, 1);
-        assert_eq!(probes, 15);
+        assert_eq!(probes, 5);
     }
 
     #[test]
     fn upgrade_multi_level_caps_at_max() {
-        // Level 9, cost=5120. With 20000 probes → level 10 (MAX), 14880 left.
+        // Level 9, cost=2560. With 20000 probes → level 10 (MAX), 17440 left.
         let (level, probes) = simulate_multi_upgrade(9, 20_000);
         assert_eq!(level, MAX_LEVEL);
-        assert_eq!(probes, 14_880);
+        assert_eq!(probes, 17_440);
     }
 
     #[test]
     fn upgrade_multi_level_all_from_level_1_to_max() {
-        // Costs: 20+40+80+160+320+640+1280+2560+5120 = 10220 (levels 1→10)
-        let (level, probes) = simulate_multi_upgrade(1, 10_220);
+        // Costs: 10+20+40+80+160+320+640+1280+2560 = 5110 (levels 1→10).
+        let (level, probes) = simulate_multi_upgrade(1, 5_110);
         assert_eq!(level, MAX_LEVEL);
         assert_eq!(probes, 0);
     }
