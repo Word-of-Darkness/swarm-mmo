@@ -1733,13 +1733,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         if (currentMapMode === "strategic") {
           const cap = capacityForLevel(planet.level);
-          alpha = isOwned ? Math.max(0.2, Math.min(1.0, planet.probeCount / cap)) : 0.15;
+          // Neutral grey planets render at the same brightness as the default minimap (0.6).
+          alpha = isOwned ? Math.max(0.2, Math.min(1.0, planet.probeCount / cap)) : 0.6;
           if (isOwned && attackedPlanets.has(`${planet.positionX},${planet.positionY}`)) {
             shouldBlink = true;
           }
         } else if (currentMapMode === "logistics") {
           const [, effCap] = effectiveStats(derived, planet);
-          alpha = isOwned ? Math.max(0.2, Math.min(1.0, planet.probeCount / effCap)) : 0.15;
+          // Neutral grey planets render at the same brightness as the default minimap (0.6).
+          alpha = isOwned ? Math.max(0.2, Math.min(1.0, planet.probeCount / effCap)) : 0.6;
           if (isMine) {
             const hasAttackAuto = autoAttackPlanets.has(planet.planetId);
             const hasUpgradeAuto = autoUpgradePlanets.has(planet.planetId);
