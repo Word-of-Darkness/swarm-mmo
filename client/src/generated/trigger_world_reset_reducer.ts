@@ -10,11 +10,4 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default __t.row({
-  effectId: __t.u64().primaryKey().name("effect_id"),
-  ownerId: __t.identity().name("owner_id"),
-  centerX: __t.i32().name("center_x"),
-  centerY: __t.i32().name("center_y"),
-  radius: __t.i32(),
-  startTime: __t.timestamp().name("start_time"),
-});
+export default {};

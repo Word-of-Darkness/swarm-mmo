@@ -89,6 +89,19 @@ export const ClanUpgrade = __t.object("ClanUpgrade", {
 });
 export type ClanUpgrade = __Infer<typeof ClanUpgrade>;
 
+export const GalaxyGenSchedule = __t.object("GalaxyGenSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  nextY: __t.i32(),
+});
+export type GalaxyGenSchedule = __Infer<typeof GalaxyGenSchedule>;
+
+export const GalaxyState = __t.object("GalaxyState", {
+  id: __t.u32(),
+  ready: __t.bool(),
+});
+export type GalaxyState = __Infer<typeof GalaxyState>;
+
 export const GameLog = __t.object("GameLog", {
   logId: __t.u64(),
   playerId: __t.identity(),
@@ -215,40 +228,6 @@ export const ServiceConfig = __t.object("ServiceConfig", {
   serviceIdentity: __t.identity(),
 });
 export type ServiceConfig = __Infer<typeof ServiceConfig>;
-
-export const SolarDischargeCleanup = __t.object("SolarDischargeCleanup", {
-  scheduledId: __t.u64(),
-  scheduledAt: __t.scheduleAt(),
-  effectId: __t.u64(),
-});
-export type SolarDischargeCleanup = __Infer<typeof SolarDischargeCleanup>;
-
-export const SolarDischargeEffect = __t.object("SolarDischargeEffect", {
-  effectId: __t.u64(),
-  ownerId: __t.identity(),
-  centerX: __t.i32(),
-  centerY: __t.i32(),
-  radius: __t.i32(),
-  startTime: __t.timestamp(),
-});
-export type SolarDischargeEffect = __Infer<typeof SolarDischargeEffect>;
-
-export const SolarSurgeCleanup = __t.object("SolarSurgeCleanup", {
-  scheduledId: __t.u64(),
-  scheduledAt: __t.scheduleAt(),
-  effectId: __t.u64(),
-});
-export type SolarSurgeCleanup = __Infer<typeof SolarSurgeCleanup>;
-
-export const SolarSurgeEffect = __t.object("SolarSurgeEffect", {
-  effectId: __t.u64(),
-  ownerId: __t.identity(),
-  centerX: __t.i32(),
-  centerY: __t.i32(),
-  radius: __t.i32(),
-  startTime: __t.timestamp(),
-});
-export type SolarSurgeEffect = __Infer<typeof SolarSurgeEffect>;
 
 export const Sun = __t.object("Sun", {
   sunId: __t.u64(),
