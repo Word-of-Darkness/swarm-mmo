@@ -66,7 +66,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Attacking">
         Drag from your planet to a target, then release to pick how many probes to send. Every probe arrives — there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.<br />
-        The cost of distance is <b>speed</b>: bigger swarms travel slower. Each ×10 in swarm size halves the speed — a swarm of 1 moves at 4× the base speed, 10 at 2×, 100 at 1× (the baseline of <b>1 grid unit per minute</b>), 1,000 at ½×, 10,000 at ¼×. So small strikes are fast while massive fleets crawl, giving defenders time to react.
+        The cost of distance is <b>speed</b>, and speed depends on <b>where the swarm launches from</b> — not how big it is. Swarms from the galaxy rim move fast (up to <b>4×</b> the base speed), while swarms from the dense core crawl (down to <b>¼×</b>), scaling linearly with distance from the center. The baseline of <b>1 grid unit per minute</b> sits halfway out. So rim worlds strike quickly while core fleets are slow, giving defenders time to react.
       </Section>
 
       <Section title="Capture">

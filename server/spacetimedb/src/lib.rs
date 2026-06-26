@@ -1154,18 +1154,22 @@ fn compute_production_with_interval(
     (count, consumed_ms)
 }
 
-/// Speed multiplier for a swarm based on its size: a power law where each ×10 in
-/// probe count halves the speed (4·n^(-log10 2), i.e. n=1→4×, 10→2×, 100→1× baseline,
-/// 1'000→0.5×, 10'000→0.25×). Small swarms are fast, big swarms are slow. No clamps.
-fn swarm_speed_multiplier(probe_count: u32) -> f64 {
-    4.0 * (probe_count.max(1) as f64).powf(-0.30103)
+/// Speed multiplier for a swarm based on the source's distance from the galaxy
+/// center (0,0): linear from 0.25× at the core to 4× at the rim (GALAXY_RADIUS).
+/// Independent of swarm size. The distance fraction is clamped to [0, 1].
+fn swarm_speed_multiplier(source_x: i32, source_y: i32) -> f64 {
+    let dist = distance_grid_units(source_x, source_y, 0, 0);
+    let frac = (dist / GALAXY_RADIUS as f64).clamp(0.0, 1.0);
+    0.25 + 3.75 * frac
 }
 
-/// Pure math: travel time in ms given distance in grid units and swarm size.
-/// Baseline (1×) is `dist_gu · PROBE_PRODUCTION_INTERVAL_MS` (1 tile = 60 s); the
-/// size-based speed multiplier divides that, so larger swarms take longer.
-fn compute_travel_time_ms(dist_gu: f64, probe_count: u32) -> u64 {
-    (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64 / swarm_speed_multiplier(probe_count)) as u64
+/// Pure math: travel time in ms given distance in grid units and the source's
+/// position. Baseline is `dist_gu · PROBE_PRODUCTION_INTERVAL_MS` (1 tile = 60 s);
+/// the distance-from-center speed multiplier divides that, so rim swarms are fast
+/// and core swarms are slow.
+fn compute_travel_time_ms(dist_gu: f64, source_x: i32, source_y: i32) -> u64 {
+    (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64
+        / swarm_speed_multiplier(source_x, source_y)) as u64
 }
 
 /// Check if two players are in the same clan.
@@ -2372,9 +2376,10 @@ fn do_launch_swarm(
     // probes must not reset the production timer.
     let tick_for_update = new_tick;
 
-    // Travel time scales with swarm size (bigger = slower); apply the velocity
-    // upgrade on top if the source planet is near a friendly sun.
-    let base_travel_ms = compute_travel_time_ms(dist_gu, probe_count);
+    // Travel time scales with the source's distance from the galaxy center (rim
+    // = fast, core = slow); apply the velocity upgrade on top if the source planet
+    // is near a friendly sun.
+    let base_travel_ms = compute_travel_time_ms(dist_gu, source_x, source_y);
     let travel_ms = if let Some(owner) = planet_near_friendly_sun(ctx, &source) {
         let vel_level = get_player_upgrade_level(ctx, owner, 0); // 0 = Velocity
         let multiplier = 1.0 + 0.01 * vel_level as f64;
@@ -3075,7 +3080,7 @@ pub fn launch_sun_swarm(
     }
 
     let remaining = source.probe_count - probe_count;
-    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, probe_count));
+    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, source.position_x, source.position_y));
 
     // Preserve partial production/decay progress: `materialized_tick` only advanced
     // by whole consumed ticks. Launching probes must not reset the production timer.
@@ -3523,9 +3528,8 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, target.position_x, target.position_y);
 
         // Launch all probes
-        let probe_count = sun.probe_count;
         let remaining = 0u32;
-        let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, probe_count));
+        let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y));
         ctx.db.sun().sun_id().update(Sun {
             probe_count: remaining,
             last_update_tick: ctx.timestamp,
@@ -5207,24 +5211,29 @@ mod tests {
 
     #[test]
     fn swarm_speed_multiplier_table() {
-        // Each ×10 in size halves the speed; hits the design table at band edges.
+        // Linear from 0.25× at the core to 4× at the rim (GALAXY_RADIUS).
         let approx = |a: f64, b: f64| (a - b).abs() < 0.01;
-        assert!(approx(swarm_speed_multiplier(1), 4.0));
-        assert!(approx(swarm_speed_multiplier(10), 2.0));
-        assert!(approx(swarm_speed_multiplier(100), 1.0));
-        assert!(approx(swarm_speed_multiplier(1_000), 0.5));
-        assert!(approx(swarm_speed_multiplier(10_000), 0.25));
-        assert!(approx(swarm_speed_multiplier(100_000), 0.125));
+        assert!(approx(swarm_speed_multiplier(0, 0), 0.25));
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS, 0), 4.0));
+        assert!(approx(swarm_speed_multiplier(0, GALAXY_RADIUS), 4.0));
+        // Midpoint: frac = 0.5 → 0.25 + 3.75·0.5 = 2.125.
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS / 2, 0), 2.125));
+        // Beyond the rim clamps to 4× (does not exceed).
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS * 2, 0), 4.0));
     }
 
     #[test]
-    fn travel_time_scales_with_size() {
-        // At 100 probes the speed multiplier is 1×, so travel time == baseline.
-        assert_eq!(compute_travel_time_ms(10.0, 100), 10 * PROBE_PRODUCTION_INTERVAL_MS);
-        // A small swarm (n=1, 4×) covers the same distance ~4× faster.
-        assert_eq!(compute_travel_time_ms(10.0, 1), (10.0 * PROBE_PRODUCTION_INTERVAL_MS as f64 / 4.0) as u64);
-        // A big swarm (n=10'000, 0.25×) takes ~4× longer than baseline.
-        assert_eq!(compute_travel_time_ms(10.0, 10_000), (10.0 * PROBE_PRODUCTION_INTERVAL_MS as f64 / 0.25) as u64);
+    fn travel_time_scales_with_distance_from_center() {
+        // At the rim (4×) a swarm covers the same distance ~4× faster than baseline.
+        assert_eq!(
+            compute_travel_time_ms(10.0, GALAXY_RADIUS, 0),
+            (10.0 * PROBE_PRODUCTION_INTERVAL_MS as f64 / 4.0) as u64
+        );
+        // At the core (0.25×) it takes ~4× longer than baseline.
+        assert_eq!(
+            compute_travel_time_ms(10.0, 0, 0),
+            (10.0 * PROBE_PRODUCTION_INTERVAL_MS as f64 / 0.25) as u64
+        );
     }
 
     // ─── resolve_combat tests ─────────────────────────────────────────────

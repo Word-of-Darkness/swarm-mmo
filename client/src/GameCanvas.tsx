@@ -35,15 +35,16 @@ import {
 import { getAnimation } from "./animations";
 
 // Build the travel-time label for an attack menu: the spread across non-empty
-// sources sending their full count (the slowest, 100% case). `velMult` is the
+// sources. Speed depends on each source's distance from the galaxy center (not on
+// send count), so the spread reflects differing source distances. `velMult` is the
 // per-source Velocity bonus (1 for sun swarms). Returns a single value when all
 // sources match, else "min–max".
 function travelTimeRangeLabel(
-  sources: Array<{ max: number; distGU: number; velMult: number }>,
+  sources: Array<{ max: number; distGU: number; velMult: number; sourceX: number; sourceY: number }>,
 ): string {
   const times = sources
     .filter((s) => s.max >= 1)
-    .map((s) => computeTravelTimeMs(s.distGU, s.max) / s.velMult);
+    .map((s) => computeTravelTimeMs(s.distGU, s.sourceX, s.sourceY) / s.velMult);
   if (times.length === 0) return "";
   const lo = Math.min(...times);
   const hi = Math.max(...times);
@@ -517,7 +518,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         derivedRef.current = buildDerivedData(conn, myIdentity);
         derivedDirtyRef.current = false;
       }
-      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean }> = [];
+      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; outOfRange: boolean }> = [];
       for (const id of sourcePlanetIds) {
         if (id === targetPlanetId) continue;
         const source = conn.db.planet.planetId.find(id);
@@ -535,7 +536,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dy = target.positionY - source.positionY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
         const velMult = velocityMultiplier(derivedRef.current, source);
-        sources.push({ id, max, distGU, velMult, outOfRange: max < 1 });
+        sources.push({ id, max, distGU, velMult, sourceX: source.positionX, sourceY: source.positionY, outOfRange: max < 1 });
       }
       if (sources.length === 0) return;
       const aggMax = sources.reduce((s, x) => s + x.max, 0);
@@ -561,7 +562,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     (sourceSunIds: bigint[], targetSunId: bigint) => {
       const target = conn.db.sun.sun_id.find(targetSunId);
       if (!target) return;
-      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean }> = [];
+      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; outOfRange: boolean }> = [];
       for (const id of sourceSunIds) {
         if (id === targetSunId) continue;
         const source = conn.db.sun.sun_id.find(id);
@@ -571,7 +572,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dy = target.positionY - source.positionY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
         // Sun swarms get no Velocity bonus (server matches).
-        sources.push({ id, max, distGU, velMult: 1, outOfRange: max < 1 });
+        sources.push({ id, max, distGU, velMult: 1, sourceX: source.positionX, sourceY: source.positionY, outOfRange: max < 1 });
       }
       if (sources.length === 0) return;
       const aggMax = sources.reduce((s, x) => s + x.max, 0);
@@ -1963,11 +1964,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Check if source has enough probes for at least 1 to arrive. `velMult` is
         // the Velocity travel bonus (planets near a friendly sun; 1 for sun swarms).
+        // `srcX`/`srcY` (grid units) drive the distance-from-center travel speed.
         let sourceProbes = 0;
         let velMult = 1;
+        let srcX = 0;
+        let srcY = 0;
         if (activeDrag.sourceSunId != null) {
           const sourceSun = conn.db.sun.sun_id.find(activeDrag.sourceSunId);
           sourceProbes = sourceSun ? sourceSun.probeCount : 0;
+          if (sourceSun) { srcX = sourceSun.positionX; srcY = sourceSun.positionY; }
         } else if (activeDrag.sourcePlanetId != null) {
           const sourcePlanet = conn.db.planet.planetId.find(activeDrag.sourcePlanetId);
           if (sourcePlanet) {
@@ -1975,12 +1980,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const spElapsed = Math.max(0, now - Number(sourcePlanet.lastUpdateTick.toMillis()));
             sourceProbes = computeProbes(sourcePlanet.probeCount, sourcePlanet.level, sourcePlanet.ownerId != null, spElapsed, spInterval, spCap);
             velMult = velocityMultiplier(derived, sourcePlanet);
+            srcX = sourcePlanet.positionX; srcY = sourcePlanet.positionY;
           }
         }
 
         // Preview the number of probes that would actually be sent: a held number
         // key picks a percentage (matching launch-on-release), otherwise the whole
-        // swarm. Travel time depends on this count (bigger = slower).
+        // swarm. Travel time depends on the source's distance from center, not count.
         const dragKeys = keysRef.current;
         let dragQuickPercent: number | null = null;
         for (let d = 0; d <= 9; d++) {
@@ -2011,7 +2017,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.font = `12px ${FONT_FAMILY}`;
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
-          const label = formatTravelTime(computeTravelTimeMs(distGU, sendCount) / velMult);
+          const label = formatTravelTime(computeTravelTimeMs(distGU, srcX, srcY) / velMult);
           ctx.fillText(label, mx + 12 / cam.zoom, my - 12 / cam.zoom);
           ctx.textBaseline = "alphabetic";
           ctx.textAlign = "center";

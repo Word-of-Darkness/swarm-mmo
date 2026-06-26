@@ -1,4 +1,4 @@
-import { capacityForLevel } from "./constants";
+import { capacityForLevel, GALAXY_RADIUS } from "./constants";
 
 const PRODUCTION_INTERVAL_MS = 60000;
 
@@ -28,21 +28,24 @@ export function computeProbes(
 }
 
 /**
- * Speed multiplier for a swarm based on its size: a power law where each ×10 in
- * probe count halves the speed (4·n^(-log10 2), i.e. n=1→4×, 10→2×, 100→1× baseline,
- * 1'000→0.5×, 10'000→0.25×). Mirrors server-side `swarm_speed_multiplier`.
+ * Speed multiplier for a swarm based on the source's distance from the galaxy
+ * center (0,0): linear from 0.25× at the core to 4× at the rim (GALAXY_RADIUS).
+ * Independent of swarm size. Mirrors server-side `swarm_speed_multiplier`.
  */
-export function swarmSpeedMultiplier(probeCount: number): number {
-  return 4 * Math.pow(Math.max(1, probeCount), -0.30103);
+export function swarmSpeedMultiplier(sourceX: number, sourceY: number): number {
+  const dist = Math.sqrt(sourceX * sourceX + sourceY * sourceY);
+  const frac = Math.min(1, Math.max(0, dist / GALAXY_RADIUS));
+  return 0.25 + 3.75 * frac;
 }
 
 /**
- * Travel time in ms for a swarm of `probeCount` over `distGU` grid units.
- * Baseline (1×) is `distGU · PRODUCTION_INTERVAL_MS` (1 tile = 60 s); larger swarms
- * are slower. Client-side preview only — the server `arrival_time` is authoritative.
+ * Travel time in ms for a swarm launched from (`sourceX`, `sourceY`) over `distGU`
+ * grid units. Baseline is `distGU · PRODUCTION_INTERVAL_MS` (1 tile = 60 s); the
+ * distance-from-center speed multiplier divides that (rim fast, core slow). Client-side
+ * preview only — the server `arrival_time` is authoritative.
  */
-export function computeTravelTimeMs(distGU: number, probeCount: number): number {
-  return (distGU * PRODUCTION_INTERVAL_MS) / swarmSpeedMultiplier(probeCount);
+export function computeTravelTimeMs(distGU: number, sourceX: number, sourceY: number): number {
+  return (distGU * PRODUCTION_INTERVAL_MS) / swarmSpeedMultiplier(sourceX, sourceY);
 }
 
 /**

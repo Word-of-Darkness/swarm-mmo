@@ -1,4 +1,7 @@
 export const GRID_UNIT = 120;
+// Galaxy disk radius in grid units (mirror of server-side GALAXY_RADIUS). Used to
+// scale swarm speed by the source's distance from center (core slow, rim fast).
+export const GALAXY_RADIUS = 256;
 export const BG_COLOR = "#08080f";
 export const GRID_COLOR = "#1a1a30";
 export const CYAN = "#00e5ff";

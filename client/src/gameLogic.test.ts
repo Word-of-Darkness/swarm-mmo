@@ -10,7 +10,7 @@ import {
   computeSendCount,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
-import { capacityForLevel, upgradeCost, radiusForLevel } from "./constants";
+import { capacityForLevel, upgradeCost, radiusForLevel, GALAXY_RADIUS } from "./constants";
 
 describe("computeProbes", () => {
   it("returns same count when no time elapsed", () => {
@@ -74,35 +74,29 @@ describe("computeProbes", () => {
 });
 
 describe("swarmSpeedMultiplier", () => {
-  it("hits the design table at band edges (each ×10 halves speed)", () => {
-    expect(swarmSpeedMultiplier(1)).toBeCloseTo(4.0, 2);
-    expect(swarmSpeedMultiplier(10)).toBeCloseTo(2.0, 2);
-    expect(swarmSpeedMultiplier(100)).toBeCloseTo(1.0, 2);
-    expect(swarmSpeedMultiplier(1000)).toBeCloseTo(0.5, 2);
-    expect(swarmSpeedMultiplier(10000)).toBeCloseTo(0.25, 2);
-    expect(swarmSpeedMultiplier(100000)).toBeCloseTo(0.125, 2);
+  it("is linear from 0.25× at the core to 4× at the rim", () => {
+    expect(swarmSpeedMultiplier(0, 0)).toBeCloseTo(0.25, 2);
+    expect(swarmSpeedMultiplier(GALAXY_RADIUS, 0)).toBeCloseTo(4.0, 2);
+    expect(swarmSpeedMultiplier(0, GALAXY_RADIUS)).toBeCloseTo(4.0, 2);
+    // Midpoint: frac = 0.5 → 0.25 + 3.75·0.5 = 2.125.
+    expect(swarmSpeedMultiplier(GALAXY_RADIUS / 2, 0)).toBeCloseTo(2.125, 2);
   });
 
-  it("treats 0 probes like 1 (no divide-by-zero)", () => {
-    expect(swarmSpeedMultiplier(0)).toBeCloseTo(4.0, 2);
+  it("clamps beyond the rim to 4× (no overshoot)", () => {
+    expect(swarmSpeedMultiplier(GALAXY_RADIUS * 2, 0)).toBeCloseTo(4.0, 2);
   });
 });
 
 describe("computeTravelTimeMs", () => {
-  // Relative tolerance: the exponent (0.30103) is only an approximation of log10(2).
   const within = (actual: number, expected: number) =>
     expect(Math.abs(actual - expected) / expected).toBeLessThan(0.001);
 
-  it("is baseline distance×interval at 1× speed (100 probes)", () => {
-    within(computeTravelTimeMs(10, 100), 10 * PRODUCTION_INTERVAL_MS);
+  it("is ~4× faster from the rim", () => {
+    within(computeTravelTimeMs(10, GALAXY_RADIUS, 0), (10 * PRODUCTION_INTERVAL_MS) / 4);
   });
 
-  it("is ~4× faster for a small swarm (1 probe)", () => {
-    within(computeTravelTimeMs(10, 1), (10 * PRODUCTION_INTERVAL_MS) / 4);
-  });
-
-  it("is ~4× slower for a big swarm (10000 probes)", () => {
-    within(computeTravelTimeMs(10, 10000), (10 * PRODUCTION_INTERVAL_MS) / 0.25);
+  it("is ~4× slower from the core", () => {
+    within(computeTravelTimeMs(10, 0, 0), (10 * PRODUCTION_INTERVAL_MS) / 0.25);
   });
 });
 
