@@ -52,7 +52,7 @@ describe("computeProbes", () => {
     expect(computeProbes(5, 1, true, 29_000, 30_000)).toBe(5);
   });
 
-  it("uses a custom effective rate (Capacity tech boost)", () => {
+  it("uses a custom effective rate", () => {
     // Effective rate 3/tick, 20 ticks → 5 + 60 = 65.
     expect(computeProbes(5, 1, true, 20 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 3)).toBe(65);
   });

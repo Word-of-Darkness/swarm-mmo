@@ -85,8 +85,8 @@ const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
 interface DerivedData {
   /** player identity hex -> clan id */
   playerClanMap: Map<string, number>;
-  /** player identity hex -> { velocity, construction, capacity } upgrade levels */
-  playerUpgrades: Map<string, { velocity: number; construction: number; capacity: number }>;
+  /** player identity hex -> { velocity, construction } upgrade levels */
+  playerUpgrades: Map<string, { velocity: number; construction: number }>;
   /** clan id -> positions of suns owned by that clan */
   clanSuns: Map<number, Array<{ x: number; y: number }>>;
   /** owner hex -> positions of suns owned by clan-less ("solo") players */
@@ -108,14 +108,13 @@ interface DerivedData {
 }
 
 function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
-  // Per-player upgrade levels: owner hex -> { velocity, construction, capacity }
-  const playerUpgrades = new Map<string, { velocity: number; construction: number; capacity: number }>();
+  // Per-player upgrade levels: owner hex -> { velocity, construction }
+  const playerUpgrades = new Map<string, { velocity: number; construction: number }>();
   for (const u of conn.db.player_upgrade.iter()) {
     const hex = u.playerId.toHexString();
-    const entry = playerUpgrades.get(hex) || { velocity: 0, construction: 0, capacity: 0 };
+    const entry = playerUpgrades.get(hex) || { velocity: 0, construction: 0 };
     if (u.upgradeType === 0) entry.velocity = u.level;
     else if (u.upgradeType === 1) entry.construction = u.level;
-    else if (u.upgradeType === 2) entry.capacity = u.level;
     playerUpgrades.set(hex, entry);
   }
 
@@ -219,9 +218,10 @@ function friendlySunsForOwner(
 }
 
 /**
- * Effective production interval and capacity for a planet, derived from cached
- * upgrade/sun aggregates. Returns [interval, cap]; base values for unowned
- * planets or owners not near a friendly sun.
+ * Effective production interval and rate for a planet, derived from cached
+ * upgrade/sun aggregates. Returns [interval, rate]; base values for unowned
+ * planets or owners not near a friendly sun. The rate is always the base rate;
+ * only the Construction upgrade (interval) varies near a friendly sun.
  */
 function effectiveStats(
   derived: DerivedData,
@@ -243,10 +243,7 @@ function effectiveStats(
   const interval = up && up.construction > 0
     ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * up.construction))
     : PRODUCTION_INTERVAL_MS;
-  const rate = up && up.capacity > 0
-    ? Math.floor(base * (1 + 0.01 * up.capacity))
-    : base;
-  return [interval, rate];
+  return [interval, base];
 }
 
 /**
@@ -1167,23 +1164,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return PRODUCTION_INTERVAL_MS;
       };
 
-      // Helper: get effective production rate for a planet (base rate * Capacity
-      // upgrade if near a friendly sun).
-      const getEffectiveRate = (ownerId: string, planetX: number, planetY: number, level: number): number => {
-        const base = productionPerTick(level);
-        const suns = friendlySunsForOwner(derived, ownerId);
-        if (!suns) return base;
-        for (const s of suns) {
-          const dx = planetX - s.x;
-          const dy = planetY - s.y;
-          if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) {
-            const capLevel = derived.playerUpgrades.get(ownerId)?.capacity ?? 0;
-            if (capLevel === 0) return base;
-            return Math.floor(base * (1 + 0.01 * capLevel));
-          }
-        }
-        return base;
-      };
 
       // Draw planets
       for (const planet of conn.db.planet.iter()) {
@@ -1228,7 +1208,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Compute client-side lazy production (ownerHex resolved once above)
         const interval = isOwned ? getEffectiveInterval(ownerHex, planet.positionX, planet.positionY) : PRODUCTION_INTERVAL_MS;
-        const rate = isOwned ? getEffectiveRate(ownerHex, planet.positionX, planet.positionY, planet.level) : productionPerTick(planet.level);
+        const rate = productionPerTick(planet.level);
         const lastTickMs = Number(planet.lastUpdateTick.toMillis());
         const elapsedMs = Math.max(0, now - lastTickMs);
         const displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs, interval, rate);

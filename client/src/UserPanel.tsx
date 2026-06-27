@@ -206,11 +206,9 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
           upgrades.find((u) => u.upgradeType === type)?.level ?? 0;
         const velLevel = getLevel(0);
         const conLevel = getLevel(1);
-        const capLevel = getLevel(2);
         const upgradeDefs = [
           { type: 0, name: "Velocity", level: velLevel, desc: `${(1 + 0.01 * velLevel).toFixed(2)}x swarm speed`, next: `${(1 + 0.01 * (velLevel + 1)).toFixed(2)}x` },
           { type: 1, name: "Construction", level: conLevel, desc: `${(1 + 0.01 * conLevel).toFixed(2)}x production rate`, next: `${(1 + 0.01 * (conLevel + 1)).toFixed(2)}x` },
-          { type: 2, name: "Capacity", level: capLevel, desc: `${(1 + 0.01 * capLevel).toFixed(2)}x probe storage`, next: `${(1 + 0.01 * (capLevel + 1)).toFixed(2)}x` },
         ];
         return (
           <div style={{ marginTop: 8 }}>

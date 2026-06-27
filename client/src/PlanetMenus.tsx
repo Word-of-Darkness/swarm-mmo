@@ -6,8 +6,8 @@ import { computeProbes, PRODUCTION_INTERVAL_MS } from "./gameLogic";
 
 const SUN_RADIUS_GU = 8;
 
-// Returns [effectiveIntervalMs, effectiveRate] for a planet, applying friendly-sun
-// Construction (faster interval) and Capacity (higher rate) bonuses when near one.
+// Returns [effectiveIntervalMs, effectiveRate] for a planet, applying the friendly-sun
+// Construction (faster interval) bonus when near one. The rate is always the base rate.
 function getEffectiveStatsForPlanet(conn: DbConnection, planet: { positionX: number; positionY: number; level: number; ownerId: { toHexString(): string } | null | undefined }): [number, number] {
   const baseRate = productionPerTick(planet.level);
   if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, baseRate];
@@ -34,15 +34,13 @@ function getEffectiveStatsForPlanet(conn: DbConnection, planet: { positionX: num
     if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) { nearSun = true; break; }
   }
   if (!nearSun) return [PRODUCTION_INTERVAL_MS, baseRate];
-  let conLevel = 0, capLevel = 0;
+  let conLevel = 0;
   for (const u of conn.db.player_upgrade.iter()) {
     if (u.playerId.toHexString() !== ownerHex) continue;
     if (u.upgradeType === 1) conLevel = u.level;
-    else if (u.upgradeType === 2) capLevel = u.level;
   }
   const interval = conLevel > 0 ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * conLevel)) : PRODUCTION_INTERVAL_MS;
-  const rate = capLevel > 0 ? Math.floor(baseRate * (1 + 0.01 * capLevel)) : baseRate;
-  return [interval, rate];
+  return [interval, baseRate];
 }
 
 export function AttackRadialMenu({

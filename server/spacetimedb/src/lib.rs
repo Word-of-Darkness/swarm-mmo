@@ -79,7 +79,7 @@ const VOID_KIND_SNAP: u8 = 1;  // snap to target + destroy + arm next hold
 const SUN_RADIUS: i32 = 8;
 // Minimum distance between two suns. Set above 2*SUN_RADIUS so two suns' influence
 // radii never overlap — no planet can ever be inside two suns' radius at once, so sun
-// effects (capacity, production, travel) can never stack.
+// effects (production, travel) can never stack.
 const SUN_MIN_SEPARATION: i32 = 2 * SUN_RADIUS + 1;
 const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const MAX_UPGRADE_LEVEL: u32 = 100;
@@ -496,7 +496,7 @@ pub struct ClanUpgrade {
     pub level: u32,
 }
 
-/// Per-player tech upgrades (0=Velocity, 1=Construction, 2=Capacity).
+/// Per-player tech upgrades (0=Velocity, 1=Construction).
 /// Replaces the old clan-wide `ClanUpgrade` system; upgrades are now bought and
 /// owned by individual players using their own `Player.energy`.
 #[table(accessor = player_upgrade, public)]
@@ -1372,7 +1372,7 @@ fn get_alliance_group(ctx: &ReducerContext, player_id: Identity) -> Vec<Identity
         .collect()
 }
 
-/// Get a player's upgrade level for a given type (0=Velocity, 1=Construction, 2=Capacity).
+/// Get a player's upgrade level for a given type (0=Velocity, 1=Construction).
 fn get_player_upgrade_level(ctx: &ReducerContext, player_id: Identity, upgrade_type: u8) -> u32 {
     ctx.db.player_upgrade().player_id().filter(player_id)
         .find(|u| u.upgrade_type == upgrade_type)
@@ -1429,15 +1429,13 @@ fn planet_near_friendly_sun(ctx: &ReducerContext, planet: &Planet) -> Option<Ide
 /// Combined helper that returns `(effective_interval_ms, effective_rate)` for a
 /// planet while resolving its friendly-sun proximity (and the owner's upgrade
 /// levels) exactly once. Near a friendly sun, Construction (tech 1) shortens the
-/// production interval and Capacity (tech 2) multiplies the per-tick rate.
+/// production interval. The per-tick rate is always the planet's base rate.
 fn effective_interval_and_rate(ctx: &ReducerContext, planet: &Planet) -> (u64, u32) {
     let base_rate = production_per_tick(planet.level);
     if let Some(owner_id) = planet_near_friendly_sun(ctx, planet) {
         let construction = get_player_upgrade_level(ctx, owner_id, 1); // 1 = Construction
-        let capacity = get_player_upgrade_level(ctx, owner_id, 2); // 2 = Capacity (rate boost)
         let interval = (PROBE_PRODUCTION_INTERVAL_MS as f64 / (1.0 + 0.01 * construction as f64)) as u64;
-        let rate = (base_rate as f64 * (1.0 + 0.01 * capacity as f64)) as u32;
-        (interval, rate)
+        (interval, base_rate)
     } else {
         (PROBE_PRODUCTION_INTERVAL_MS, base_rate)
     }
@@ -1489,7 +1487,7 @@ fn reschedule_planets_near_sun(ctx: &ReducerContext, sun: &Sun) {
 ///
 /// Sun ownership is no longer decided by planet dominance, so an alliance change
 /// can no longer flip a sun. It can, however, change whether a planet counts a
-/// nearby sun as "friendly" (and thus receives its Construction/Capacity boost),
+/// nearby sun as "friendly" (and thus receives its Construction boost),
 /// so reschedule production for planets near any sun owned by either affected
 /// alliance group.
 fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, player_b: Identity) {
@@ -4481,8 +4479,8 @@ pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if upgrade_type > 2 {
-        return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Capacity)".to_string());
+    if upgrade_type > 1 {
+        return Err("Invalid upgrade type (0=Velocity, 1=Construction)".to_string());
     }
 
     let player = ctx.db.player().identity().find(sender)
@@ -4523,9 +4521,9 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
         });
     }
 
-    // If construction or capacity upgrade, reschedule this player's planets that
-    // sit near a friendly sun so their production/capacity reflects the new level.
-    if upgrade_type == 1 || upgrade_type == 2 {
+    // If construction upgrade, reschedule this player's planets that sit near a
+    // friendly sun so their production reflects the new level.
+    if upgrade_type == 1 {
         let planet_ids: Vec<u64> = ctx.db.planet().iter()
             .filter(|p| p.owner_id == Some(sender))
             .filter(|p| planet_near_friendly_sun(ctx, p).is_some())
@@ -4537,6 +4535,35 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
     }
 
     touch_active(ctx, sender);
+    Ok(())
+}
+
+/// One-shot migration: refund all energy players spent on the now-removed
+/// Capacity upgrade (former tech type 2) and delete those upgrade rows.
+///
+/// The cost to reach Capacity level `L` was `UPGRADE_COST_PER_LEVEL * (1 + 2 +
+/// ... + L)`, so the total spent for a player at level `L` is
+/// `UPGRADE_COST_PER_LEVEL * L * (L + 1) / 2`. That full amount is returned to
+/// each affected player's energy balance. Idempotent: once the type-2 rows are
+/// deleted, re-running this refunds nothing.
+#[reducer]
+pub fn refund_capacity_upgrades(ctx: &ReducerContext) -> Result<(), String> {
+    let rows: Vec<PlayerUpgrade> = ctx.db.player_upgrade().iter()
+        .filter(|u| u.upgrade_type == 2)
+        .collect();
+    for row in rows {
+        let level = row.level as u64;
+        let refund = UPGRADE_COST_PER_LEVEL * level * (level + 1) / 2;
+        if refund > 0 {
+            if let Some(player) = ctx.db.player().identity().find(row.player_id) {
+                ctx.db.player().identity().update(Player {
+                    energy: player.energy + refund,
+                    ..player
+                });
+            }
+        }
+        ctx.db.player_upgrade().upgrade_id().delete(&row.upgrade_id);
+    }
     Ok(())
 }
 

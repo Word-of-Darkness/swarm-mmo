@@ -106,11 +106,10 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Tech Upgrades">
-        Spend energy in the player panel on three upgrades, each going up to <b>level 100</b>. Every level adds <b>+1%</b>, so level 100 gives you +100%.<br />
+        Spend energy in the player panel on two upgrades, each going up to <b>level 100</b>. Every level adds <b>+1%</b>, so level 100 gives you +100%.<br />
         Upgrades only help your planets that sit near a friendly sun. Planets far from any of your suns get no bonus.<br />
         <b>Velocity:</b> Swarms launched from boosted planets travel faster.<br />
         <b>Construction:</b> Boosted planets produce probes faster.<br />
-        <b>Capacity:</b> Boosted planets hold more probes.<br />
         Each level costs <b>100 × the next level</b> in energy, so 100 for level 1, 200 for level 2, 300 for level 3, and so on.
       </Section>
 
