@@ -259,6 +259,8 @@ pub struct Swarm {
     pub target_planet_id: u64,
     /// Non-zero when this swarm targets a sun instead of a planet. On arrival its
     /// probes convert at SUPERPROBE_COST:1 into super-probes and fight the sun.
+    /// Default 0 migrates pre-existing swarms (all planet-targeted) cleanly.
+    #[default(0u64)]
     pub target_sun_id: u64,
     pub probe_count: u32,
     pub launch_time: Timestamp,
@@ -286,6 +288,8 @@ pub struct AttackAutomation {
     /// Non-zero when this planet auto-attacks a sun instead of a planet. A planet
     /// has one auto-target: setting a sun target clears any planet target and
     /// vice-versa (the row's PK is `source_planet_id`).
+    /// Default 0 migrates pre-existing automations (all planet-targeted) cleanly.
+    #[default(0u64)]
     pub target_sun_id: u64,
 }
 
