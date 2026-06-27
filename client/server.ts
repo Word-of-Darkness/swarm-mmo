@@ -535,27 +535,21 @@ function connectServiceAccount(): void {
           "SELECT * FROM game_log",
         ]);
 
-      // Watch for GameState updates (world resets)
-      conn.db.game_state.onUpdate((_ctx, _oldState, newState) => {
-        // Only fire when a winner is announced (not when winner is cleared on reset)
-        if (newState.winnerIdentity === null || newState.winnerIdentity === undefined) {
-          return;
-        }
-        if (worldResetEmailsSent.has(newState.worldNumber)) return;
-        worldResetEmailsSent.add(newState.worldNumber);
-        sendWorldResetEmails(conn, newState.winnerName, newState.worldNumber);
-      });
-
-      // Handle first-ever win (insert, not update). Note: onInsert also fires for
-      // existing rows when the subscription snapshot is applied, so we must guard
-      // against re-sending on reconnect.
-      conn.db.game_state.onInsert((_ctx, newState) => {
-        if (newState.winnerIdentity === null || newState.winnerIdentity === undefined) {
-          return;
-        }
-        if (worldResetEmailsSent.has(newState.worldNumber)) return;
-        worldResetEmailsSent.add(newState.worldNumber);
-        sendWorldResetEmails(conn, newState.winnerName, newState.worldNumber);
+      // Send the win/new-world email when a world reset actually happens — i.e.
+      // when a previously-set winner is cleared by do_world_reset. With autostart
+      // enabled this fires moments after the win; with autostart disabled it only
+      // fires once the dev triggers `trigger_world_reset`. The old row still
+      // carries the finished world's winner name and number.
+      conn.db.game_state.onUpdate((_ctx, oldState, newState) => {
+        const wasWon =
+          oldState.winnerIdentity !== null && oldState.winnerIdentity !== undefined;
+        const nowCleared =
+          newState.winnerIdentity === null || newState.winnerIdentity === undefined;
+        if (!wasWon || !nowCleared) return;
+        // Dedup on the finished world number (carried on the old row).
+        if (worldResetEmailsSent.has(oldState.worldNumber)) return;
+        worldResetEmailsSent.add(oldState.worldNumber);
+        sendWorldResetEmails(conn, oldState.winnerName, oldState.worldNumber);
       });
 
       // Push notifications for new game logs
