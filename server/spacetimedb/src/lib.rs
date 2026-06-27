@@ -4538,35 +4538,6 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
     Ok(())
 }
 
-/// One-shot migration: refund all energy players spent on the now-removed
-/// Capacity upgrade (former tech type 2) and delete those upgrade rows.
-///
-/// The cost to reach Capacity level `L` was `UPGRADE_COST_PER_LEVEL * (1 + 2 +
-/// ... + L)`, so the total spent for a player at level `L` is
-/// `UPGRADE_COST_PER_LEVEL * L * (L + 1) / 2`. That full amount is returned to
-/// each affected player's energy balance. Idempotent: once the type-2 rows are
-/// deleted, re-running this refunds nothing.
-#[reducer]
-pub fn refund_capacity_upgrades(ctx: &ReducerContext) -> Result<(), String> {
-    let rows: Vec<PlayerUpgrade> = ctx.db.player_upgrade().iter()
-        .filter(|u| u.upgrade_type == 2)
-        .collect();
-    for row in rows {
-        let level = row.level as u64;
-        let refund = UPGRADE_COST_PER_LEVEL * level * (level + 1) / 2;
-        if refund > 0 {
-            if let Some(player) = ctx.db.player().identity().find(row.player_id) {
-                ctx.db.player().identity().update(Player {
-                    energy: player.energy + refund,
-                    ..player
-                });
-            }
-        }
-        ctx.db.player_upgrade().upgrade_id().delete(&row.upgrade_id);
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

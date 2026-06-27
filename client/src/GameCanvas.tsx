@@ -2214,10 +2214,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientY - drag.startScreenY
         );
 
-        // Treat as single click on own planet: always open its radial menu, where
-        // the Select button toggles its membership in the multi-selection.
-        // (Reinforcing your own planets is done via drag.)
         if (movedDist < CLICK_THRESHOLD) {
+          // With a multi-selection active, a click designates this planet as the
+          // send target (reinforce, since it's your own) — same as clicking any
+          // other planet. Otherwise open its management radial menu (the Select
+          // button there starts/extends a selection).
+          if (selectedPlanetIdsRef.current.size > 0) {
+            openPlanetAttackMenu([...selectedPlanetIdsRef.current], drag.sourcePlanetId);
+            return;
+          }
           const sourcePlanet = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (sourcePlanet) {
             const [sx, sy] = worldToScreen(sourcePlanet.positionX * GRID_UNIT, sourcePlanet.positionY * GRID_UNIT);
@@ -2229,6 +2234,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             });
           }
           return;
+        }
+
+        // A drag-and-drop is a single-source action: drop any active multi-selection
+        // and do the usual one-planet attack/reinforce.
+        if (selectedPlanetIdsRef.current.size > 0 || selectedSunIdsRef.current.size > 0) {
+          selectedPlanetIdsRef.current.clear();
+          selectedSunIdsRef.current.clear();
+          syncSelCounts();
         }
 
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);

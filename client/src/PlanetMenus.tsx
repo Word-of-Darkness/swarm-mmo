@@ -108,35 +108,18 @@ export function PlanetRadialMenu({
   const isMine = planet.ownerId?.toHexString() === myIdentity;
   if (!isMine) return null;
 
-  // The menu acts on the whole selection if there is one; otherwise on the
-  // clicked planet alone. (The Select button always toggles the clicked planet.)
-  const effectiveSet = selectedPlanetIds.length > 0 ? selectedPlanetIds : [planetId];
-
-  // For each planet in the set, compute its live probe estimate, upgrade cost and
-  // affordability. Sum the cost across all non-max planets; collect the subset
-  // that can actually be upgraded now (non-max & affordable).
+  // Upgrade / Auto act on the clicked planet only. (Group actions go through the
+  // attack/send menu now; this management menu is per-planet.)
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
-  let totalCost = 0;
-  let nonMaxCount = 0;
-  const upgradeable: bigint[] = [];
-  for (const id of effectiveSet) {
-    const p = conn.db.planet.planetId.find(id);
-    if (!p) continue;
-    if (p.level >= MAX_LEVEL) continue;
-    nonMaxCount++;
-    const cost = upgradeCost(p.level);
-    totalCost += cost;
-    const elapsedMs = Math.max(0, now - Number(p.lastUpdateTick.toMillis()));
-    const [effInterval, effRate] = getEffectiveStatsForPlanet(conn, p);
-    const probes = computeProbes(p.probeCount, p.level, true, elapsedMs, effInterval, effRate);
-    if (probes >= cost) upgradeable.push(id);
-  }
-  const allMax = nonMaxCount === 0;
-  const canUpgrade = upgradeable.length > 0;
+  const isMax = planet.level >= MAX_LEVEL;
+  const cost = upgradeCost(planet.level);
+  const elapsedMs = Math.max(0, now - Number(planet.lastUpdateTick.toMillis()));
+  const [effInterval, effRate] = getEffectiveStatsForPlanet(conn, planet);
+  const probes = computeProbes(planet.probeCount, planet.level, true, elapsedMs, effInterval, effRate);
+  const canUpgrade = !isMax && probes >= cost;
 
-  // Auto highlight is on only when every planet in the set is automated.
-  const isAutoUpgrade = effectiveSet.every((id) => !!conn.db.upgrade_automation.planetId.find(id));
+  const isAutoUpgrade = !!conn.db.upgrade_automation.planetId.find(planetId);
   const isSelected = selectedPlanetIds.includes(planetId);
 
   const autoLabel = isAutoUpgrade ? "Auto \u2713" : "Auto";
@@ -144,13 +127,13 @@ export function PlanetRadialMenu({
     { label: "\u2715", action: onClose },
     {
       label: "\u2B06",
-      sublabel: allMax ? "MAX" : `${totalCost}`,
-      action: canUpgrade ? () => onUpgrade(upgradeable) : undefined,
+      sublabel: isMax ? "MAX" : `${cost}`,
+      action: canUpgrade ? () => onUpgrade([planetId]) : undefined,
       disabled: !canUpgrade,
     },
     {
       label: autoLabel,
-      action: () => onAutoUpgrade(effectiveSet),
+      action: () => onAutoUpgrade([planetId]),
       active: isAutoUpgrade,
     },
     {

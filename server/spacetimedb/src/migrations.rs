@@ -112,6 +112,31 @@ pub fn migration_update(ctx: &ReducerContext) {
     }
     */
 
+    // ── Refund the removed Capacity upgrade ──────────────────────────────────
+    // The Capacity tech (former `upgrade_type == 2`) was removed. Refund every
+    // player the full energy they spent on it and delete the rows. The cost to
+    // reach level L was `UPGRADE_COST_PER_LEVEL * (1 + 2 + ... + L)`, so the
+    // total spent at level L is `UPGRADE_COST_PER_LEVEL * L * (L + 1) / 2`.
+    //
+    // This reducer runs on EVERY deploy, so it must be one-time: deleting the
+    // type-2 rows here makes a later run a no-op (nothing left to refund).
+    let capacity_rows: Vec<PlayerUpgrade> = ctx.db.player_upgrade().iter()
+        .filter(|u| u.upgrade_type == 2)
+        .collect();
+    for row in capacity_rows {
+        let level = row.level as u64;
+        let refund = UPGRADE_COST_PER_LEVEL * level * (level + 1) / 2;
+        if refund > 0 {
+            if let Some(player) = ctx.db.player().identity().find(row.player_id) {
+                ctx.db.player().identity().update(Player {
+                    energy: player.energy + refund,
+                    ..player
+                });
+            }
+        }
+        ctx.db.player_upgrade().upgrade_id().delete(row.upgrade_id);
+    }
+
     // Bootstrap the void for a world created before this feature shipped. `init`
     // only runs on a fresh database, so an already-live world has no `void_state`
     // row or schedule until its next reset — arm it here so the current world also
