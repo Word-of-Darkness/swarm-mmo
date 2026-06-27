@@ -257,14 +257,15 @@ pub struct Swarm {
     pub target_x: i32,
     pub target_y: i32,
     pub target_planet_id: u64,
-    /// Non-zero when this swarm targets a sun instead of a planet. On arrival its
-    /// probes convert at SUPERPROBE_COST:1 into super-probes and fight the sun.
-    /// Default 0 migrates pre-existing swarms (all planet-targeted) cleanly.
-    #[default(0u64)]
-    pub target_sun_id: u64,
     pub probe_count: u32,
     pub launch_time: Timestamp,
     pub arrival_time: Timestamp,
+    /// Non-zero when this swarm targets a sun instead of a planet. On arrival its
+    /// probes convert at SUPERPROBE_COST:1 into super-probes and fight the sun.
+    /// Declared LAST (not mid-struct) so production migrates as an automatic
+    /// add-column; default 0 = "targets a planet", matching all pre-existing swarms.
+    #[default(0u64)]
+    pub target_sun_id: u64,
 }
 
 #[table(accessor = swarm_arrival_schedule, scheduled(process_swarm_arrival))]

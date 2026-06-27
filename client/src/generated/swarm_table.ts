@@ -18,8 +18,8 @@ export default __t.row({
   targetX: __t.i32().name("target_x"),
   targetY: __t.i32().name("target_y"),
   targetPlanetId: __t.u64().name("target_planet_id"),
-  targetSunId: __t.u64().name("target_sun_id"),
   probeCount: __t.u32().name("probe_count"),
   launchTime: __t.timestamp().name("launch_time"),
   arrivalTime: __t.timestamp().name("arrival_time"),
+  targetSunId: __t.u64().name("target_sun_id"),
 });

@@ -291,10 +291,10 @@ export const Swarm = __t.object("Swarm", {
   targetX: __t.i32(),
   targetY: __t.i32(),
   targetPlanetId: __t.u64(),
-  targetSunId: __t.u64(),
   probeCount: __t.u32(),
   launchTime: __t.timestamp(),
   arrivalTime: __t.timestamp(),
+  targetSunId: __t.u64(),
 });
 export type Swarm = __Infer<typeof Swarm>;
 
