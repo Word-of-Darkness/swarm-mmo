@@ -42,6 +42,10 @@ export default function App() {
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
   const [winnerName, setWinnerName] = useState<string | null>(null);
   const [winWorldNumber, setWinWorldNumber] = useState<number>(0);
+  // True once the won world has actually reset into a fresh one (winner cleared).
+  // Until then the splash announces the win but withholds the RESPAWN button,
+  // since there is no new world to respawn into yet (autostart may be disabled).
+  const [newWorldReady, setNewWorldReady] = useState(false);
   const [isMinimapActive, setIsMinimapActive] = useState(false);
   const connectingRef = useRef(false);
   const connRef = useRef<DbConnection | null>(null);
@@ -109,8 +113,15 @@ export default function App() {
       applyWinner(state);
     };
     const onStateUpdate = (_ctx: unknown, _old: unknown, state: { winnerIdentity: unknown; winnerName: string; worldNumber: number }) => {
-      applyWinner(state);
-      // Don't clear overlay on reset — keep it until user clicks respawn
+      if (state.winnerIdentity) {
+        // A winner was just announced — round over, awaiting (or just before) reset.
+        applyWinner(state);
+        setNewWorldReady(false);
+      } else {
+        // Winner cleared => the world reset actually happened. Keep the overlay
+        // (don't clear winnerName) but enable RESPAWN now that a fresh world exists.
+        setNewWorldReady(true);
+      }
     };
 
     conn.db.game_state.onInsert(onStateInsert);
@@ -278,11 +289,15 @@ export default function App() {
             marginBottom: 32,
             textAlign: "center",
           }}>
-            A new world is starting. Claim your territory!
+            {newWorldReady
+              ? "A new world has started. Claim your territory!"
+              : "This world is over. A new world will begin soon."}
           </p>
+          {newWorldReady && (
           <button
             onClick={() => {
               setWinnerName(null);
+              setNewWorldReady(false);
               if (conn) {
                 // Respawn after a world win: the player row already exists, so
                 // the fingerprint cap never rejects here. Still pass the
@@ -317,6 +332,7 @@ export default function App() {
           >
             RESPAWN
           </button>
+          )}
         </div>
       )}
     </div>

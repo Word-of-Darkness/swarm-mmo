@@ -2451,6 +2451,36 @@ fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
     award_win(ctx, player_id);
 }
 
+/// Whether a finished round should automatically reset into a fresh round.
+///
+/// Baked in at module-build time from the `AUTOSTART` env var. SpacetimeDB
+/// reducers are deterministic and cannot read the host environment at runtime,
+/// so this is resolved at compile time via `option_env!` (see `build.rs`, which
+/// forces a rebuild when the var changes). Autostart happens only when
+/// `AUTOSTART` is explicitly truthy; if it is "false" or unset, the finished
+/// world is left standing on its result (no new round) until an admin calls
+/// `trigger_world_reset`.
+fn autostart_enabled() -> bool {
+    match option_env!("AUTOSTART") {
+        Some(v) => matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"),
+        None => false,
+    }
+}
+
+/// Schedule the immediate world reset that begins the next round — but only when
+/// autostart is enabled. Shared by every round-end path so the `AUTOSTART` gate
+/// is applied consistently.
+fn schedule_autostart_reset(ctx: &ReducerContext, now: Timestamp) {
+    if !autostart_enabled() {
+        log::info!("Round finished; autostart disabled (AUTOSTART not truthy) — no new round started.");
+        return;
+    }
+    ctx.db.world_reset_schedule().insert(WorldResetSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(now),
+    });
+}
+
 /// Record `player_id` (or their clan) as the winner of the current world: set the
 /// winner on `GameState`, grant win counts + the energy prize (to the whole clan for
 /// a clan member, else solo), and schedule the immediate world reset. Bails out
@@ -2527,11 +2557,9 @@ fn award_win(ctx: &ReducerContext, player_id: Identity) {
         }
     }
 
-    // Schedule world reset immediately (separate reducer so state change is observable)
-    ctx.db.world_reset_schedule().insert(WorldResetSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(now),
-    });
+    // Schedule world reset immediately (separate reducer so state change is
+    // observable) — gated by the AUTOSTART flag.
+    schedule_autostart_reset(ctx, now);
 }
 
 /// Void state machine: HOLD → SNAP → HOLD … The schedule row's `kind` selects the
@@ -2593,10 +2621,7 @@ pub fn process_void_event(ctx: &ReducerContext, job: VoidSchedule) {
             // Rare simultaneous wipe — nobody left inside; reset with no winner.
             if survivors.is_empty() {
                 ctx.db.void_state().id().update(committed);
-                ctx.db.world_reset_schedule().insert(WorldResetSchedule {
-                    scheduled_id: 0,
-                    scheduled_at: ScheduleAt::Time(now),
-                });
+                schedule_autostart_reset(ctx, now);
                 return;
             }
 
