@@ -30,6 +30,7 @@ export const AttackAutomation = __t.object("AttackAutomation", {
   sourcePlanetId: __t.u64(),
   ownerId: __t.identity(),
   targetPlanetId: __t.u64(),
+  targetSunId: __t.u64(),
 });
 export type AttackAutomation = __Infer<typeof AttackAutomation>;
 
@@ -290,6 +291,7 @@ export const Swarm = __t.object("Swarm", {
   targetX: __t.i32(),
   targetY: __t.i32(),
   targetPlanetId: __t.u64(),
+  targetSunId: __t.u64(),
   probeCount: __t.u32(),
   launchTime: __t.timestamp(),
   arrivalTime: __t.timestamp(),

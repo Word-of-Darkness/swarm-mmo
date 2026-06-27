@@ -46,6 +46,7 @@ import InviteToClanReducer from "./invite_to_clan_reducer";
 import KickFromClanReducer from "./kick_from_clan_reducer";
 import LaunchSunSwarmReducer from "./launch_sun_swarm_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
+import LaunchSwarmAtSunReducer from "./launch_swarm_at_sun_reducer";
 import LeaveClanReducer from "./leave_clan_reducer";
 import MarkChatSeenReducer from "./mark_chat_seen_reducer";
 import MarkClanChatSeenReducer from "./mark_clan_chat_seen_reducer";
@@ -65,6 +66,7 @@ import SetColorReducer from "./set_color_reducer";
 import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
 import SetLogPreferencesReducer from "./set_log_preferences_reducer";
 import SetMyEmailTokenReducer from "./set_my_email_token_reducer";
+import SetPlanetSunAttackAutomationReducer from "./set_planet_sun_attack_automation_reducer";
 import SetPlayerEmailTokenReducer from "./set_player_email_token_reducer";
 import SetPlayerPremiumReducer from "./set_player_premium_reducer";
 import SetSunAttackAutomationReducer from "./set_sun_attack_automation_reducer";
@@ -465,6 +467,7 @@ const reducersSchema = __reducers(
   __reducerSchema("kick_from_clan", KickFromClanReducer),
   __reducerSchema("launch_sun_swarm", LaunchSunSwarmReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
+  __reducerSchema("launch_swarm_at_sun", LaunchSwarmAtSunReducer),
   __reducerSchema("leave_clan", LeaveClanReducer),
   __reducerSchema("mark_chat_seen", MarkChatSeenReducer),
   __reducerSchema("mark_clan_chat_seen", MarkClanChatSeenReducer),
@@ -484,6 +487,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),
   __reducerSchema("set_log_preferences", SetLogPreferencesReducer),
   __reducerSchema("set_my_email_token", SetMyEmailTokenReducer),
+  __reducerSchema("set_planet_sun_attack_automation", SetPlanetSunAttackAutomationReducer),
   __reducerSchema("set_player_email_token", SetPlayerEmailTokenReducer),
   __reducerSchema("set_player_premium", SetPlayerPremiumReducer),
   __reducerSchema("set_sun_attack_automation", SetSunAttackAutomationReducer),

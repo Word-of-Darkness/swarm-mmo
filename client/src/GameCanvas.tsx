@@ -13,8 +13,9 @@ import {
   NEUTRAL_TEXT,
   FONT_FAMILY,
   MAX_LEVEL,
+  SUPERPROBE_COST,
   radiusForLevel,
-  capacityForLevel,
+  productionPerTick,
   upgradeCost,
   hueToColor,
   strategicColor,
@@ -64,41 +65,17 @@ const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 // template string (and forcing the canvas to reparse the font) for every entity
 // on every frame was pure overhead. Indexed by level for planets.
 // Shared label scaling so planets and suns look identical at a given body radius.
-// The primary number (probe / super-probe count, drawn at the body centre) and the
-// secondary number (capacity, sun control, sun dominance, drawn above/below) each use
-// ONE size formula for both entity types — the only difference between a planet and a
-// sun label is the body radius fed in. Both sizes have a floor so they stay legible on
-// the smallest planets, even when zoomed out (the whole scene scales uniformly).
+// Only the primary number (probe / super-probe count, drawn at the body centre) is
+// rendered now; it uses ONE size formula for both entity types — the only difference
+// between a planet and a sun label is the body radius fed in. The size has a floor so it
+// stays legible on the smallest planets, even when zoomed out (the scene scales uniformly).
 const PROBE_PX = (r: number) => Math.max(12, r * 0.55);
-const SUB_PX = (r: number) => Math.max(10, r * 0.28);
 const PROBE_FONT = (r: number) => `${PROBE_PX(r)}px ${FONT_FAMILY}`;
-const SUB_FONT = (r: number) => `600 ${SUB_PX(r)}px ${FONT_FAMILY}`;
-// Vertical offset of a secondary label from the body centre. It is at least the
-// radius-relative offset (so big suns/planets push the labels out proportionally), but
-// never smaller than what is needed to clear the centre number — half the centre font
-// plus half the secondary font — so the two numbers never overlap on tiny planets where
-// the font floors dominate.
-const LABEL_OFFSET = (r: number) => Math.max(r * 0.58, (PROBE_PX(r) + SUB_PX(r)) / 2);
-// Approximate half-height of a rendered digit as a fraction of its font px (digits sit
-// at ~0.7 of the em with textBaseline "middle"). Used to keep the secondary label inside
-// the body outline.
-const GLYPH_HALF = 0.35;
 const PLANET_PROBE_FONT_BY_LEVEL: string[] = [];
-const PLANET_CAP_FONT_BY_LEVEL: string[] = [];
-const PLANET_LABEL_OFFSET_BY_LEVEL: number[] = [];
 for (let lvl = 0; lvl <= MAX_LEVEL; lvl++) {
-  const r = radiusForLevel(lvl);
-  PLANET_PROBE_FONT_BY_LEVEL[lvl] = PROBE_FONT(r);
-  PLANET_CAP_FONT_BY_LEVEL[lvl] = SUB_FONT(r);
-  // On the smallest planets the font floors push the natural offset past the body
-  // outline, so the capacity number spilled over the planet line. Clamp the offset so the
-  // secondary number's bottom edge (offset + half a glyph) stays inside the body.
-  const maxOffset = r - GLYPH_HALF * SUB_PX(r);
-  PLANET_LABEL_OFFSET_BY_LEVEL[lvl] = Math.min(LABEL_OFFSET(r), maxOffset);
+  PLANET_PROBE_FONT_BY_LEVEL[lvl] = PROBE_FONT(radiusForLevel(lvl));
 }
 const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
-const SUN_LABEL_OFFSET = LABEL_OFFSET(SUN_BODY_RADIUS_PX);
-const SUN_CONTROL_FONT = SUB_FONT(SUN_BODY_RADIUS_PX);
 
 /**
  * Aggregates derived from the clan/sun/planet tables that are expensive to
@@ -250,7 +227,7 @@ function effectiveStats(
   derived: DerivedData,
   planet: { positionX: number; positionY: number; level: number; ownerId: { toHexString(): string } | null | undefined },
 ): [number, number] {
-  const base = capacityForLevel(planet.level);
+  const base = productionPerTick(planet.level);
   if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, base];
   const ownerHex = planet.ownerId.toHexString();
   const suns = friendlySunsForOwner(derived, ownerHex);
@@ -266,10 +243,10 @@ function effectiveStats(
   const interval = up && up.construction > 0
     ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * up.construction))
     : PRODUCTION_INTERVAL_MS;
-  const cap = up && up.capacity > 0
+  const rate = up && up.capacity > 0
     ? Math.floor(base * (1 + 0.01 * up.capacity))
     : base;
-  return [interval, cap];
+  return [interval, rate];
 }
 
 /**
@@ -345,6 +322,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Cached automation maps to avoid per-planet DB lookups in render loop
   const attackAutoRef = useRef<Set<bigint>>(new Set());
   const attackAutoTargetRef = useRef<Map<bigint, bigint>>(new Map());
+  // source planet id -> target sun id, for planet→sun attack automation
+  const attackAutoSunTargetRef = useRef<Map<bigint, bigint>>(new Map());
   const upgradeAutoRef = useRef<Set<bigint>>(new Set());
   // Cached sun automation maps
   const sunAttackAutoRef = useRef<Set<bigint>>(new Set());
@@ -380,6 +359,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     visible: boolean;
     sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean }>;
     targetPlanetId: bigint;
+    // Set instead of targetPlanetId when this is a planet→sun attack: the probes
+    // travel as probes and convert to super-probes on arrival.
+    targetSunId?: bigint;
     aggMax: number;
     outOfRange: boolean;
     timeLabel: string;
@@ -545,6 +527,55 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         visible: true,
         sources,
         targetPlanetId,
+        aggMax,
+        outOfRange: sources.every((x) => x.outOfRange),
+        timeLabel: travelTimeRangeLabel(sources),
+        screenX: tsx,
+        screenY: tsy,
+      });
+    },
+    [conn, myIdentity, worldToScreen],
+  );
+
+  // Open the attack menu for one or more source planets -> a target SUN. Same UI as
+  // the planet attack slider; on send the probes are launched at the sun (converting
+  // 1000:1 into super-probes on arrival). No special warning — same flow as a planet
+  // attack.
+  const openPlanetAttackSunMenu = useCallback(
+    (sourcePlanetIds: bigint[], targetSunId: bigint) => {
+      const target = conn.db.sun.sun_id.find(targetSunId);
+      if (!target) return;
+      if (derivedDirtyRef.current || !derivedRef.current) {
+        derivedRef.current = buildDerivedData(conn, myIdentity);
+        derivedDirtyRef.current = false;
+      }
+      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; outOfRange: boolean }> = [];
+      for (const id of sourcePlanetIds) {
+        const source = conn.db.planet.planetId.find(id);
+        if (!source) continue;
+        const [srcInterval, srcRate] = effectiveStats(derivedRef.current, source);
+        const max = computeProbes(
+          source.probeCount,
+          source.level,
+          source.ownerId != null,
+          Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())),
+          srcInterval,
+          srcRate,
+        );
+        const dx = target.positionX - source.positionX;
+        const dy = target.positionY - source.positionY;
+        const distGU = Math.sqrt(dx * dx + dy * dy);
+        const velMult = velocityMultiplier(derivedRef.current, source);
+        sources.push({ id, max, distGU, velMult, sourceX: source.positionX, sourceY: source.positionY, outOfRange: max < 1 });
+      }
+      if (sources.length === 0) return;
+      const aggMax = sources.reduce((s, x) => s + x.max, 0);
+      const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
+      setSliderState({
+        visible: true,
+        sources,
+        targetPlanetId: 0n,
+        targetSunId,
         aggMax,
         outOfRange: sources.every((x) => x.outOfRange),
         timeLabel: travelTimeRangeLabel(sources),
@@ -748,12 +779,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const rebuildAttack = () => {
       const ids = new Set<bigint>();
       const targets = new Map<bigint, bigint>();
+      const sunTargets = new Map<bigint, bigint>();
       for (const a of conn.db.attack_automation.iter()) {
         ids.add(a.sourcePlanetId);
-        targets.set(a.sourcePlanetId, a.targetPlanetId);
+        if (a.targetSunId !== 0n) {
+          sunTargets.set(a.sourcePlanetId, a.targetSunId);
+        } else {
+          targets.set(a.sourcePlanetId, a.targetPlanetId);
+        }
       }
       attackAutoRef.current = ids;
       attackAutoTargetRef.current = targets;
+      attackAutoSunTargetRef.current = sunTargets;
     };
     const rebuildUpgrade = () => {
       const ids = new Set<bigint>();
@@ -1027,7 +1064,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         derivedDirtyRef.current = false;
       }
       const derived = derivedRef.current;
-      const { sunStats } = derived;
 
       // Draw sun background layer: single semi-transparent filled circle showing influence radius.
       if (!isZoomedOut) {
@@ -1131,9 +1167,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return PRODUCTION_INTERVAL_MS;
       };
 
-      // Helper: get effective capacity for a planet (base capacity * capacity upgrade if near friendly sun)
-      const getEffectiveCapacity = (ownerId: string, planetX: number, planetY: number, level: number): number => {
-        const base = capacityForLevel(level);
+      // Helper: get effective production rate for a planet (base rate * Capacity
+      // upgrade if near a friendly sun).
+      const getEffectiveRate = (ownerId: string, planetX: number, planetY: number, level: number): number => {
+        const base = productionPerTick(level);
         const suns = friendlySunsForOwner(derived, ownerId);
         if (!suns) return base;
         for (const s of suns) {
@@ -1191,48 +1228,27 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Compute client-side lazy production (ownerHex resolved once above)
         const interval = isOwned ? getEffectiveInterval(ownerHex, planet.positionX, planet.positionY) : PRODUCTION_INTERVAL_MS;
-        const cap = isOwned ? getEffectiveCapacity(ownerHex, planet.positionX, planet.positionY, planet.level) : capacityForLevel(planet.level);
+        const rate = isOwned ? getEffectiveRate(ownerHex, planet.positionX, planet.positionY, planet.level) : productionPerTick(planet.level);
         const lastTickMs = Number(planet.lastUpdateTick.toMillis());
         const elapsedMs = Math.max(0, now - lastTickMs);
-        const displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs, interval, cap);
-        let fraction = 0;
-        if (isOwned && displayProbes < cap) {
-          // Fractional progress toward the next produced probe (for arc animation).
-          // At/over capacity nothing happens (no production, no decay), so no arc.
-          fraction = computeProductionFraction(elapsedMs, interval);
-        }
+        const displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs, interval, rate);
 
-        // Production clock arc (for owned planets)
+        // Production clock arc (owned planets always produce now — no capacity).
         if (isOwned) {
-          if (displayProbes < cap) {
-            ctx.beginPath();
-            ctx.arc(
-              px,
-              py,
-              r + 4,
-              -Math.PI / 2,
-              -Math.PI / 2 + fraction * Math.PI * 2
-            );
-            ctx.strokeStyle = ringColor;
-            ctx.lineWidth = 2;
-            ctx.lineCap = "round";
-            ctx.stroke();
-            ctx.lineCap = "butt";
-          } else if (displayProbes > cap) {
-            ctx.beginPath();
-            ctx.arc(
-              px,
-              py,
-              r + 4,
-              -Math.PI / 2 + Math.PI * 2 - fraction * Math.PI * 2,
-              -Math.PI / 2 + Math.PI * 2
-            );
-            ctx.strokeStyle = ringColor;
-            ctx.lineWidth = 2;
-            ctx.lineCap = "round";
-            ctx.stroke();
-            ctx.lineCap = "butt";
-          }
+          const fraction = computeProductionFraction(elapsedMs, interval);
+          ctx.beginPath();
+          ctx.arc(
+            px,
+            py,
+            r + 4,
+            -Math.PI / 2,
+            -Math.PI / 2 + fraction * Math.PI * 2
+          );
+          ctx.strokeStyle = ringColor;
+          ctx.lineWidth = 2;
+          ctx.lineCap = "round";
+          ctx.stroke();
+          ctx.lineCap = "butt";
         }
 
         // Probe count text (use owner color, brighter for neutrals)
@@ -1241,13 +1257,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(displayProbes), px, py);
-
-        // Capacity indicator below the swarm number (mirrors sun display, single value).
-        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
-        ctx.font = PLANET_CAP_FONT_BY_LEVEL[planet.level];
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(cap), px, py + PLANET_LABEL_OFFSET_BY_LEVEL[planet.level]);
 
         // Pulsating ring when upgrade is affordable
         if (isMine && planet.level < MAX_LEVEL) {
@@ -1269,8 +1278,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (isMine) {
           // Attack automation indicator: animated dotted line from source to target
           if (attackAutoRef.current.has(planet.planetId)) {
+            const sunTargetId = attackAutoSunTargetRef.current.get(planet.planetId);
             const targetId = attackAutoTargetRef.current.get(planet.planetId);
-            const target = targetId != null ? conn.db.planet.planetId.find(targetId) : undefined;
+            const target = sunTargetId != null
+              ? conn.db.sun.sun_id.find(sunTargetId)
+              : (targetId != null ? conn.db.planet.planetId.find(targetId) : undefined);
             if (target) {
               const swarmKey = `${planet.positionX},${planet.positionY}->${target.positionX},${target.positionY}`;
               const hasActiveSwarm = activeSwarmPathsRef.current.has(swarmKey);
@@ -1450,19 +1462,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         ctx.restore(); // remove shadow for subsequent draws
 
-        // Look up pre-computed sun stats
-        const stats = sunStats.get(sun.sunId) || { total: 0, controlled: 0, ownerGroup: 0 };
-        const totalInRadius = stats.total;
-        const controlledInRadius = stats.controlled;
-        const ownerGroupInRadius = stats.ownerGroup;
-
-        // Interpolate sun probe count (same logic as planets)
-        const sunLastTickMs = Number(sun.lastUpdateTick.toMillis());
-        const sunElapsedMs = Math.max(0, now - sunLastTickMs);
-        const sunCap = isOwned ? ownerGroupInRadius : 0;
-        const displayProbes = isOwned && sunCap > 0
-          ? computeProbes(sun.probeCount, 1, true, sunElapsedMs, PRODUCTION_INTERVAL_MS, sunCap)
-          : sun.probeCount;
+        // Super-probe garrison count (combat-fed; no auto-production, so no interpolation).
+        const displayProbes = sun.probeCount;
 
         // Probe count text
         ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
@@ -1470,59 +1471,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(displayProbes), px, py);
-
-        // Sun production progress arc.
-        if (isOwned && ownerGroupInRadius > 0) {
-          const fraction = computeProductionFraction(sunElapsedMs);
-          const cap = ownerGroupInRadius;
-
-          if (displayProbes < cap) {
-            ctx.beginPath();
-            ctx.arc(px, py, r + 5, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2);
-            ctx.strokeStyle = ringColor;
-            ctx.lineWidth = 2;
-            ctx.lineCap = "round";
-            ctx.stroke();
-            ctx.lineCap = "butt";
-          } else if (displayProbes > cap) {
-            ctx.beginPath();
-            ctx.arc(
-              px,
-              py,
-              r + 5,
-              -Math.PI / 2 + Math.PI * 2 - fraction * Math.PI * 2,
-              -Math.PI / 2 + Math.PI * 2
-            );
-            ctx.strokeStyle = ringColor;
-            ctx.lineWidth = 2;
-            ctx.lineCap = "round";
-            ctx.stroke();
-            ctx.lineCap = "butt";
-          }
-        }
-
-        // Alliance control indicator (my group): show current/max only.
-        ctx.fillStyle = isOwned ? ringColor : NEUTRAL_TEXT;
-        ctx.font = SUN_CONTROL_FONT;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(`${controlledInRadius}/${totalInRadius}`, px, py + SUN_LABEL_OFFSET);
-
-        // Owner's dominance above the probe count: their share of total control in the
-        // radius, where control = planet levels + the sun's super-probes (which count for
-        // the owner). This is the value the takeover rule checks — above 50% holds the sun.
-        if (isOwned) {
-          const ownerControl = ownerGroupInRadius + displayProbes;
-          const totalControl = totalInRadius + displayProbes;
-          if (totalControl > 0) {
-            const dominancePercent = Math.round((ownerControl / totalControl) * 100);
-            ctx.fillStyle = ringColor;
-            ctx.font = SUN_CONTROL_FONT;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(`${dominancePercent}%`, px, py - SUN_LABEL_OFFSET);
-          }
-        }
 
         // Owner's cosmetic animation (premium-only; rendered for all viewers)
         if (isOwned) {
@@ -1690,9 +1638,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let shouldBlink = false;
 
         if (currentMapMode === "strategic") {
-          const cap = capacityForLevel(planet.level);
+          // No capacity any more — scale brightness by progress toward the next
+          // upgrade cost so a fuller stockpile still reads brighter.
+          const norm = upgradeCost(planet.level) || 1;
           // Neutral grey planets render at the same brightness as the default minimap (0.6).
-          alpha = isOwned ? Math.max(0.2, Math.min(1.0, planet.probeCount / cap)) : 0.6;
+          alpha = isOwned ? Math.max(0.2, Math.min(1.0, planet.probeCount / norm)) : 0.6;
           if (isOwned && attackedPlanets.has(`${planet.positionX},${planet.positionY}`)) {
             shouldBlink = true;
           }
@@ -1759,8 +1709,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Probe-count -> line opacity, mirroring the planet-square intensity (0.2 .. 1.0).
         const planetLineIntensity = (probeCount: number, srcX: number, srcY: number): number => {
           const lvl = planetGridRef.current.get(`${srcX},${srcY}`)?.level ?? MAX_LEVEL;
-          const cap = capacityForLevel(lvl);
-          return Math.max(0.2, Math.min(1.0, cap > 0 ? probeCount / cap : 0.2));
+          const norm = upgradeCost(lvl) || 1;
+          return Math.max(0.2, Math.min(1.0, probeCount / norm));
         };
         // Suns have no static capacity; normalize against the largest in-flight sun swarm.
         let maxSunSwarmProbes = 1;
@@ -2114,7 +2064,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientX - drag.startScreenX,
           e.clientY - drag.startScreenY
         );
-        if (movedDist < CLICK_THRESHOLD) return;
+        // Ctrl/Cmd + click (no drag) on an owned entity toggles its selection.
+        if (movedDist < CLICK_THRESHOLD) {
+          const [cx, cy] = screenToWorld(e.clientX, e.clientY);
+          const isZoomedOut = cameraRef.current.zoom < ZOOMED_OUT_GRID_THRESHOLD;
+          if (!isZoomedOut) {
+            const sunId = findSunAt(cx, cy);
+            if (sunId !== null) {
+              const sun = conn.db.sun.sun_id.find(sunId);
+              if (sun && sun.ownerId?.toHexString() === myIdentity) {
+                handleSunSelectToggle(sunId);
+              }
+              return;
+            }
+          }
+          const planetId = isZoomedOut ? findPlanetInGridCell(cx, cy) : findPlanetAt(cx, cy);
+          if (planetId !== null) {
+            const planet = conn.db.planet.planetId.find(planetId);
+            if (planet && planet.ownerId?.toHexString() === myIdentity) {
+              handlePlanetSelectToggle(planetId);
+            }
+          }
+          return;
+        }
         const [ax, ay] = screenToWorld(drag.startScreenX, drag.startScreenY);
         const [bx, by] = screenToWorld(e.clientX, e.clientY);
         const minX = Math.min(ax, bx), maxX = Math.max(ax, bx);
@@ -2157,9 +2129,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientY - drag.startScreenY
         );
         if (movedDist < CLICK_THRESHOLD) {
-          // If suns are selected, this click is the attack target for all of them.
+          // If suns are selected, this click is the sun→sun attack target for all.
           if (selectedSunIdsRef.current.size > 0) {
             openSunAttackMenu([...selectedSunIdsRef.current], drag.sourceSunId);
+            return;
+          }
+          // If planets are selected, this click is the planet→sun attack target for all.
+          if (selectedPlanetIdsRef.current.size > 0) {
+            openPlanetAttackSunMenu([...selectedPlanetIdsRef.current], drag.sourceSunId);
             return;
           }
           const sun = conn.db.sun.sun_id.find(drag.sourceSunId);
@@ -2277,8 +2254,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
         const targetId = findPlanetAt(wx, wy);
 
-        if (targetId === null || targetId === drag.sourcePlanetId) return;
-
         // Check for quick % send via held number key
         const keys = keysRef.current;
         let quickPercent: number | null = null;
@@ -2289,33 +2264,66 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
-        // If SPACE is held, set attack automation instead of launching
-        if (keys.has(" ")) {
-          conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId });
-          forceUpdate((n) => n + 1);
+        // Dropped on a planet target.
+        if (targetId !== null && targetId !== drag.sourcePlanetId) {
+          // If SPACE is held, set attack automation instead of launching
+          if (keys.has(" ")) {
+            conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId });
+            forceUpdate((n) => n + 1);
+            return;
+          }
+
+          const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
+          if (!source) return;
+          const target = conn.db.planet.planetId.find(targetId);
+          if (!target) return;
+          if (derivedDirtyRef.current || !derivedRef.current) {
+            derivedRef.current = buildDerivedData(conn, myIdentity);
+            derivedDirtyRef.current = false;
+          }
+          const [srcInterval, srcRate] = effectiveStats(derivedRef.current, source);
+          const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
+
+          if (maxProbes >= 1 && quickPercent !== null) {
+            // Quick send when number key held — skip slider
+            const count = computeSendCount(maxProbes, quickPercent, 1);
+            if (count <= maxProbes) {
+              conn.reducers.launchSwarm({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, probeCount: count });
+            }
+          } else {
+            // Show the attack/reinforce radial menu (single source from this drag)
+            openPlanetAttackMenu([drag.sourcePlanetId], targetId);
+          }
           return;
         }
 
-        const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
-        if (!source) return;
-        const target = conn.db.planet.planetId.find(targetId);
-        if (!target) return;
-        if (derivedDirtyRef.current || !derivedRef.current) {
-          derivedRef.current = buildDerivedData(conn, myIdentity);
-          derivedDirtyRef.current = false;
-        }
-        const [srcInterval, srcCap] = effectiveStats(derivedRef.current, source);
-        const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcCap);
-
-        if (maxProbes >= 1 && quickPercent !== null) {
-          // Quick send when number key held — skip slider
-          const count = computeSendCount(maxProbes, quickPercent, 1);
-          if (count <= maxProbes) {
-            conn.reducers.launchSwarm({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, probeCount: count });
+        // Otherwise: dropped on a sun → planet attacks the sun (probes convert
+        // 1000:1 into super-probes on arrival). Same flow as a planet attack, no warning.
+        const targetSunId = findSunAt(wx, wy);
+        if (targetSunId !== null) {
+          // If SPACE is held, set planet→sun attack automation instead of launching.
+          if (keys.has(" ")) {
+            conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId });
+            forceUpdate((n) => n + 1);
+            return;
           }
-        } else {
-          // Show the attack/reinforce radial menu (single source from this drag)
-          openPlanetAttackMenu([drag.sourcePlanetId], targetId);
+          const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
+          if (!source) return;
+          if (derivedDirtyRef.current || !derivedRef.current) {
+            derivedRef.current = buildDerivedData(conn, myIdentity);
+            derivedDirtyRef.current = false;
+          }
+          const [srcInterval, srcRate] = effectiveStats(derivedRef.current, source);
+          const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
+          if (maxProbes >= SUPERPROBE_COST && quickPercent !== null) {
+            const count = computeSendCount(maxProbes, quickPercent, 1);
+            // A sun attack needs at least one whole super-probe; skip otherwise.
+            if (count >= SUPERPROBE_COST && count <= maxProbes) {
+              conn.reducers.launchSwarmAtSun({ sourcePlanetId: drag.sourcePlanetId, targetSunId, probeCount: count });
+            }
+          } else {
+            openPlanetAttackSunMenu([drag.sourcePlanetId], targetSunId);
+          }
         }
       }
     };
@@ -2443,7 +2451,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("touchmove", handleTouchMove);
       canvas.removeEventListener("touchend", handleTouchEnd);
     };
-  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openPlanetAttackMenu, openSunAttackMenu, onPlayerSelect, syncSelCounts]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openPlanetAttackMenu, openPlanetAttackSunMenu, openSunAttackMenu, onPlayerSelect, syncSelCounts, handlePlanetSelectToggle, handleSunSelectToggle]);
 
   // Apply the chosen percentage to each selected source individually; skip empty
   // sources.
@@ -2453,11 +2461,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (s.outOfRange) continue;
         const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
         if (count > 0) {
-          conn.reducers.launchSwarm({
-            sourcePlanetId: s.id,
-            targetPlanetId: sliderState.targetPlanetId,
-            probeCount: count,
-          });
+          if (sliderState.targetSunId !== undefined) {
+            // A sun attack needs at least one whole super-probe; skip sources below that.
+            if (count < SUPERPROBE_COST) continue;
+            conn.reducers.launchSwarmAtSun({
+              sourcePlanetId: s.id,
+              targetSunId: sliderState.targetSunId,
+              probeCount: count,
+            });
+          } else {
+            conn.reducers.launchSwarm({
+              sourcePlanetId: s.id,
+              targetPlanetId: sliderState.targetPlanetId,
+              probeCount: count,
+            });
+          }
         }
       }
     }
@@ -2476,7 +2494,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // target, clear it for all; otherwise set it for all.
   const handleAutoAttack = () => {
     if (!sliderState) return;
-    const allAuto = sliderState.sources.every((s) => !!conn.db.attack_automation.sourcePlanetId.find(s.id));
+    const targetSunId = sliderState.targetSunId;
+    if (targetSunId !== undefined) {
+      // Planet→sun auto-attack: all-or-nothing toggle. "Already auto" means the
+      // source's attack automation already targets *this* sun.
+      const allAuto = sliderState.sources.every((s) => {
+        const a = conn.db.attack_automation.sourcePlanetId.find(s.id);
+        return !!a && a.targetSunId === targetSunId;
+      });
+      for (const s of sliderState.sources) {
+        if (allAuto) {
+          conn.reducers.clearAttackAutomation({ sourcePlanetId: s.id });
+        } else {
+          conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: s.id, targetSunId });
+        }
+      }
+      setSliderState(null);
+      forceUpdate((n) => n + 1);
+      return;
+    }
+    const allAuto = sliderState.sources.every((s) => {
+      const a = conn.db.attack_automation.sourcePlanetId.find(s.id);
+      return !!a && a.targetSunId === 0n && a.targetPlanetId === sliderState.targetPlanetId;
+    });
     for (const s of sliderState.sources) {
       if (allAuto) {
         conn.reducers.clearAttackAutomation({ sourcePlanetId: s.id });

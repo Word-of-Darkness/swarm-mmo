@@ -14,4 +14,5 @@ export default __t.row({
   sourcePlanetId: __t.u64().primaryKey().name("source_planet_id"),
   ownerId: __t.identity().name("owner_id"),
   targetPlanetId: __t.u64().name("target_planet_id"),
+  targetSunId: __t.u64().name("target_sun_id"),
 });

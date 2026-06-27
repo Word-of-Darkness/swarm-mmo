@@ -1,4 +1,4 @@
-import { capacityForLevel, GALAXY_RADIUS } from "./constants";
+import { productionPerTick, GALAXY_RADIUS } from "./constants";
 
 const PRODUCTION_INTERVAL_MS = 60000;
 
@@ -6,7 +6,8 @@ const PRODUCTION_INTERVAL_MS = 60000;
  * Client-side mirror of server apply_production logic.
  * Pure function: computes the current probe count for a planet based on
  * its stored state and elapsed time.
- * Accepts optional `intervalMs` and `effectiveCap` for sun-boosted planets.
+ * There is no capacity — an owned planet gains `rate` probes per interval without
+ * bound. Accepts optional `intervalMs` and `effectiveRate` for sun-boosted planets.
  */
 export function computeProbes(
   probeCount: number,
@@ -14,15 +15,15 @@ export function computeProbes(
   hasOwner: boolean,
   elapsedMs: number,
   intervalMs: number = PRODUCTION_INTERVAL_MS,
-  effectiveCap?: number,
+  effectiveRate?: number,
 ): number {
-  const cap = effectiveCap ?? capacityForLevel(level);
+  const rate = effectiveRate ?? productionPerTick(level);
   let count = probeCount;
-  // No decay: over-capacity counts persist. Only produce while strictly below cap
-  // (mirrors server `compute_production_with_interval`).
-  if (hasOwner && count < cap) {
+  // No decay, no cap: gain `rate` probes per elapsed interval (mirrors server
+  // `compute_production_with_interval`).
+  if (hasOwner && rate > 0) {
     const fullTicks = Math.floor(elapsedMs / intervalMs);
-    if (fullTicks > 0) count = Math.min(cap, count + fullTicks);
+    if (fullTicks > 0) count = count + fullTicks * rate;
   }
   return count;
 }

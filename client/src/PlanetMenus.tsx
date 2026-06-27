@@ -1,14 +1,16 @@
 import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
-import { upgradeCost, MAX_LEVEL, capacityForLevel } from "./constants";
+import { upgradeCost, MAX_LEVEL, productionPerTick } from "./constants";
 import { computeProbes, PRODUCTION_INTERVAL_MS } from "./gameLogic";
 
 const SUN_RADIUS_GU = 8;
 
+// Returns [effectiveIntervalMs, effectiveRate] for a planet, applying friendly-sun
+// Construction (faster interval) and Capacity (higher rate) bonuses when near one.
 function getEffectiveStatsForPlanet(conn: DbConnection, planet: { positionX: number; positionY: number; level: number; ownerId: { toHexString(): string } | null | undefined }): [number, number] {
-  const baseCap = capacityForLevel(planet.level);
-  if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, baseCap];
+  const baseRate = productionPerTick(planet.level);
+  if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, baseRate];
   const ownerHex = planet.ownerId.toHexString();
   // The owner's clan (if any). Clan members share suns; clan-less owners use
   // only their own suns.
@@ -31,7 +33,7 @@ function getEffectiveStatsForPlanet(conn: DbConnection, planet: { positionX: num
     const dy = planet.positionY - sun.positionY;
     if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) { nearSun = true; break; }
   }
-  if (!nearSun) return [PRODUCTION_INTERVAL_MS, baseCap];
+  if (!nearSun) return [PRODUCTION_INTERVAL_MS, baseRate];
   let conLevel = 0, capLevel = 0;
   for (const u of conn.db.player_upgrade.iter()) {
     if (u.playerId.toHexString() !== ownerHex) continue;
@@ -39,8 +41,8 @@ function getEffectiveStatsForPlanet(conn: DbConnection, planet: { positionX: num
     else if (u.upgradeType === 2) capLevel = u.level;
   }
   const interval = conLevel > 0 ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * conLevel)) : PRODUCTION_INTERVAL_MS;
-  const cap = capLevel > 0 ? Math.floor(baseCap * (1 + 0.01 * capLevel)) : baseCap;
-  return [interval, cap];
+  const rate = capLevel > 0 ? Math.floor(baseRate * (1 + 0.01 * capLevel)) : baseRate;
+  return [interval, rate];
 }
 
 export function AttackRadialMenu({
@@ -128,8 +130,8 @@ export function PlanetRadialMenu({
     const cost = upgradeCost(p.level);
     totalCost += cost;
     const elapsedMs = Math.max(0, now - Number(p.lastUpdateTick.toMillis()));
-    const [effInterval, effCap] = getEffectiveStatsForPlanet(conn, p);
-    const probes = computeProbes(p.probeCount, p.level, true, elapsedMs, effInterval, effCap);
+    const [effInterval, effRate] = getEffectiveStatsForPlanet(conn, p);
+    const probes = computeProbes(p.probeCount, p.level, true, elapsedMs, effInterval, effRate);
     if (probes >= cost) upgradeable.push(id);
   }
   const allMax = nonMaxCount === 0;

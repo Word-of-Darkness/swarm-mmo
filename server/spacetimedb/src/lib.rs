@@ -9,8 +9,14 @@ pub struct Vec2 {
 }
 
 const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
-const CAPACITY_PER_LEVEL: u32 = 10;
 const MAX_LEVEL: u32 = 10;
+/// Ordinary probes consumed per super-probe when a planet swarm attacks a sun.
+/// Conversion happens on arrival; any sub-`SUPERPROBE_COST` remainder is lost.
+const SUPERPROBE_COST: u32 = 1000;
+/// Super-probe garrison at which an automated sun relaunches at its target.
+const SUN_ATTACK_AUTO_THRESHOLD: u32 = 1;
+/// Probe count at which planet attack-automation fires (it then sends everything).
+const ATTACK_AUTOMATION_THRESHOLD: u32 = 1000;
 const PLAYER_SPAWN_SPACING: i32 = 24; // grid units
 // A new player must not spawn within this many grid units of any planet already
 // owned by another player. The home-spacing check above only guards a player's
@@ -251,6 +257,9 @@ pub struct Swarm {
     pub target_x: i32,
     pub target_y: i32,
     pub target_planet_id: u64,
+    /// Non-zero when this swarm targets a sun instead of a planet. On arrival its
+    /// probes convert at SUPERPROBE_COST:1 into super-probes and fight the sun.
+    pub target_sun_id: u64,
     pub probe_count: u32,
     pub launch_time: Timestamp,
     pub arrival_time: Timestamp,
@@ -274,6 +283,10 @@ pub struct AttackAutomation {
     #[index(btree)]
     pub owner_id: Identity,
     pub target_planet_id: u64,
+    /// Non-zero when this planet auto-attacks a sun instead of a planet. A planet
+    /// has one auto-target: setting a sun target clears any planet target and
+    /// vice-versa (the row's PK is `source_planet_id`).
+    pub target_sun_id: u64,
 }
 
 #[table(accessor = upgrade_automation, public)]
@@ -604,15 +617,17 @@ fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
     (dx * dx + dy * dy).sqrt()
 }
 
-fn capacity_for_level(level: u32) -> u32 {
-    if level == 0 {
-        return 0;
-    }
-    CAPACITY_PER_LEVEL * (1u32 << (level - 1))
+/// Probes produced per production tick (one minute at base speed) for a planet of
+/// this level: level L produces L probes/min. There is no capacity — counts grow
+/// without bound. A neutral (level-0 / unowned) body produces nothing.
+fn production_per_tick(level: u32) -> u32 {
+    level
 }
 
+/// Probes required to upgrade a planet FROM `current_level` to the next: 100·L².
+/// (L1→100, L2→400, L3→900, …)
 fn upgrade_cost(current_level: u32) -> u32 {
-    capacity_for_level(current_level)
+    100 * current_level * current_level
 }
 
 // ── Perlin noise (2D, deterministic) ──────────────────────────────────────────
@@ -1037,7 +1052,7 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity) {
 
 /// Returns (materialized_count, new_last_update_tick).
 /// The timestamp advances by exactly the consumed ticks, preserving partial progress.
-fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: u64, cap: u32) -> (u32, Timestamp) {
+fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: u64, rate: u32) -> (u32, Timestamp) {
     let now_ms = now
         .to_duration_since_unix_epoch()
         .unwrap_or_default()
@@ -1048,7 +1063,7 @@ fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: 
         .as_millis();
     let (count, elapsed_consumed_ms) = compute_production_with_interval(
         planet.probe_count,
-        cap,
+        rate,
         planet.owner_id.is_some(),
         now_ms.saturating_sub(tick_ms) as u64,
         interval_ms,
@@ -1064,16 +1079,16 @@ fn apply_production_with_interval(planet: &Planet, now: Timestamp, interval_ms: 
 /// Returns (new_probe_count, consumed_ms).
 #[cfg(test)]
 fn compute_production(probe_count: u32, level: u32, has_owner: bool, elapsed_ms: u64) -> (u32, u64) {
-    let cap = capacity_for_level(level);
-    compute_production_with_interval(probe_count, cap, has_owner, elapsed_ms, PROBE_PRODUCTION_INTERVAL_MS)
+    let rate = production_per_tick(level);
+    compute_production_with_interval(probe_count, rate, has_owner, elapsed_ms, PROBE_PRODUCTION_INTERVAL_MS)
 }
 
-/// Pure production math with custom interval and capacity.
-/// There is no decay: over-capacity counts persist (production simply adds nothing
-/// once at/over cap, so probes stacked above capacity by incoming swarms stay put).
+/// Pure production math with custom interval and per-tick rate.
+/// There is no capacity and no decay: an owned body gains `rate` probes per elapsed
+/// interval, without bound. `rate == 0` (a neutral/unowned body) produces nothing.
 fn compute_production_with_interval(
     probe_count: u32,
-    cap: u32,
+    rate: u32,
     has_owner: bool,
     elapsed_ms: u64,
     interval_ms: u64,
@@ -1085,13 +1100,8 @@ fn compute_production_with_interval(
         return (probe_count, 0);
     }
     let consumed_ms = ticks as u64 * interval_ms;
-    if cap == 0 {
-        return (probe_count, consumed_ms);
-    }
-    // Only produce while strictly below cap; at/over cap the count is left untouched
-    // (NOT clamped down to cap — that would instantly drop a stacked over-cap body).
-    let count = if has_owner && probe_count < cap {
-        (probe_count + ticks).min(cap)
+    let count = if has_owner {
+        probe_count.saturating_add(ticks.saturating_mul(rate))
     } else {
         probe_count
     };
@@ -1152,11 +1162,14 @@ fn resolve_combat(
 /// Returns None if no automation is active or threshold is unreachable via production.
 #[cfg(test)]
 fn compute_automation_threshold(level: u32, has_attack: bool, has_upgrade: bool) -> Option<u32> {
-    if (has_upgrade && level < MAX_LEVEL) || has_attack {
-        Some(capacity_for_level(level))
-    } else {
-        None
+    let mut threshold: Option<u32> = None;
+    if has_upgrade && level < MAX_LEVEL {
+        threshold = Some(upgrade_cost(level));
     }
+    if has_attack {
+        threshold = Some(threshold.map_or(ATTACK_AUTOMATION_THRESHOLD, |t| t.min(ATTACK_AUTOMATION_THRESHOLD)));
+    }
+    threshold
 }
 
 /// Pure scheduling math — computes how many ms from `last_update_tick` until
@@ -1172,17 +1185,18 @@ fn compute_schedule_delay_ms(
     has_upgrade: bool,
 ) -> Option<u64> {
     let (current_probes, consumed_ms) = compute_production(probe_count, level, has_owner, elapsed_since_tick_ms);
-    let threshold = if (has_upgrade && level < MAX_LEVEL) || has_attack {
-        capacity_for_level(level)
-    } else {
+    let Some(threshold) = compute_automation_threshold(level, has_attack, has_upgrade) else {
         return None;
     };
     if current_probes >= threshold {
         return Some(consumed_ms); // fire now (at consumed_ms offset from last_update_tick)
     }
     let probes_needed = threshold - current_probes;
-    let ms_until_ready = probes_needed as u64 * PROBE_PRODUCTION_INTERVAL_MS;
-    Some(consumed_ms + ms_until_ready)
+    // At base speed a level-L planet makes L probes per interval, so divide the
+    // shortfall by the rate (rounding up) to get the number of intervals to wait.
+    let rate = production_per_tick(level).max(1);
+    let ticks_needed = probes_needed.div_ceil(rate) as u64;
+    Some(consumed_ms + ticks_needed * PROBE_PRODUCTION_INTERVAL_MS)
 }
 
 /// Recount owned planets from DB and update the player's planet_count and weighted_planet_count.
@@ -1412,262 +1426,32 @@ fn planet_near_friendly_sun(ctx: &ReducerContext, planet: &Planet) -> Option<Ide
     None
 }
 
-/// Returns the effective capacity for a planet.
-/// If near a friendly sun, applies the owner's capacity upgrade bonus.
-fn effective_capacity(ctx: &ReducerContext, planet: &Planet) -> u32 {
-    let base = capacity_for_level(planet.level);
-    if let Some(owner_id) = planet_near_friendly_sun(ctx, planet) {
-        let level = get_player_upgrade_level(ctx, owner_id, 2); // 2 = Capacity
-        let multiplier = 1.0 + 0.01 * level as f64;
-        return (base as f64 * multiplier) as u32;
-    }
-    base
-}
-
-/// Combined helper that returns `(effective_interval_ms, effective_capacity)` for
-/// a planet while resolving its friendly-sun proximity (and the owner's upgrade
-/// levels) exactly once.
-///
-/// This is the hot-path equivalent of calling `effective_production_interval`
-/// and `effective_capacity` back-to-back: those each run `planet_near_friendly_sun`
-/// (a radius sun scan plus an `are_allied` clan lookup per nearby sun), so calling
-/// both doubled that work. The results are identical to calling the two functions
-/// separately.
-fn effective_interval_and_capacity(ctx: &ReducerContext, planet: &Planet) -> (u64, u32) {
-    let base_cap = capacity_for_level(planet.level);
+/// Combined helper that returns `(effective_interval_ms, effective_rate)` for a
+/// planet while resolving its friendly-sun proximity (and the owner's upgrade
+/// levels) exactly once. Near a friendly sun, Construction (tech 1) shortens the
+/// production interval and Capacity (tech 2) multiplies the per-tick rate.
+fn effective_interval_and_rate(ctx: &ReducerContext, planet: &Planet) -> (u64, u32) {
+    let base_rate = production_per_tick(planet.level);
     if let Some(owner_id) = planet_near_friendly_sun(ctx, planet) {
         let construction = get_player_upgrade_level(ctx, owner_id, 1); // 1 = Construction
-        let capacity = get_player_upgrade_level(ctx, owner_id, 2); // 2 = Capacity
+        let capacity = get_player_upgrade_level(ctx, owner_id, 2); // 2 = Capacity (rate boost)
         let interval = (PROBE_PRODUCTION_INTERVAL_MS as f64 / (1.0 + 0.01 * construction as f64)) as u64;
-        let cap = (base_cap as f64 * (1.0 + 0.01 * capacity as f64)) as u32;
-        (interval, cap)
+        let rate = (base_rate as f64 * (1.0 + 0.01 * capacity as f64)) as u32;
+        (interval, rate)
     } else {
-        (PROBE_PRODUCTION_INTERVAL_MS, base_cap)
+        (PROBE_PRODUCTION_INTERVAL_MS, base_rate)
     }
 }
 
-/// Remove a neutral "ghost" planet sitting on a sun's exact cell.
-///
-/// Suns are drawn on top of planets, so a planet sharing a sun's tile is hidden
-/// and can never be selected, captured, or upgraded. Such a stuck neutral planet
-/// also permanently counts toward the in-radius planet total, preventing a sun's
-/// surroundings from ever reaching full control. Only unowned planets are removed
-/// so a player's planet is never destroyed.
-fn clear_ghost_planet_on_sun(ctx: &ReducerContext, sun_x: i32, sun_y: i32) {
-    let ghosts: Vec<u64> = ctx.db.planet().position_x().filter(sun_x..=sun_x)
-        .filter(|p| p.position_y == sun_y && p.owner_id.is_none())
-        .map(|p| p.planet_id)
-        .collect();
-    for pid in ghosts {
-        ctx.db.planet().planet_id().delete(pid);
-    }
-}
-
-/// Compute the sun's capacity (sum of levels of allied planets in its radius).
-fn sun_capacity(ctx: &ReducerContext, sun: &Sun) -> u32 {
-    let Some(owner_id) = sun.owner_id else { return 0; };
-    let group = get_alliance_group(ctx, owner_id);
-    let mut count = 0u32;
-    for planet in planets_in_radius(ctx, sun.position_x, sun.position_y) {
-        if let Some(pid) = planet.owner_id {
-            if group.contains(&pid) {
-                count += planet.level;
-            }
-        }
-    }
-    count
-}
-
-/// Lazily materialize a sun's probe count up to `now`, mirroring the scheduled
-/// `process_sun_production` logic. Returns `(current_probe_count, advanced_tick)`.
-///
-/// The production schedule may legitimately stop (at equilibrium, or when the
-/// sun temporarily has zero capacity), which leaves `probe_count` /
-/// `last_update_tick` stale on the DB row while the client keeps extrapolating
-/// the displayed count from `last_update_tick`. Recomputing here keeps the
-/// authoritative value in agreement with what the player sees, so actions like
-/// launching a swarm validate against the real current count.
-fn apply_sun_production(sun: &Sun, now: Timestamp, cap: u32) -> (u32, Timestamp) {
-    let now_ms = now
-        .to_duration_since_unix_epoch()
-        .unwrap_or_default()
-        .as_millis();
-    let tick_ms = sun.last_update_tick
-        .to_duration_since_unix_epoch()
-        .unwrap_or_default()
-        .as_millis();
-    let (count, consumed_ms) = compute_production_with_interval(
-        sun.probe_count,
-        cap,
-        sun.owner_id.is_some(),
-        now_ms.saturating_sub(tick_ms) as u64,
-        SUN_PRODUCTION_INTERVAL_MS,
-    );
-    if consumed_ms == 0 {
-        return (count, sun.last_update_tick);
-    }
-    (count, sun.last_update_tick + std::time::Duration::from_millis(consumed_ms))
-}
-
-/// Check and update sun ownership based on control in its radius.
-///
-/// Control = every planet level in the radius, plus the sun's stored super-probes
-/// (the "garrison"), which count for the sun's current owner. Whoever (you or your
-/// clan) holds more than half of that total control owns the sun. This single rule
-/// covers both paths the help text describes:
-///   * A neutral sun has no garrison, so it reduces to ">50% of the planet levels".
-///   * An owned sun adds its garrison to the owner's side, so a challenger must
-///     out-weigh everyone else's planet levels *plus* the garrison to take it.
-///
-/// Because the garrison is credited to the owner and is reset to 0 on a takeover,
-/// the formula is a stable fixed point — it cannot flip-flop. Sun-swarm combat wears
-/// the garrison down (making a planet takeover easier) and reinforcement builds it up
-/// (making the sun harder to lose), so probes and planets compose instead of fighting.
-/// Returns true if ownership changed.
-fn check_sun_ownership(ctx: &ReducerContext, sun_id: u64) -> bool {
-    let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return false; };
-
-    // Count all planets in radius, weighted by level
-    let mut total_planets = 0u32;
-    let mut player_counts: HashMap<Identity, u32> = HashMap::new();
-
-    for planet in planets_in_radius(ctx, sun.position_x, sun.position_y) {
-        total_planets += planet.level;
-        if let Some(owner) = planet.owner_id {
-            *player_counts.entry(owner).or_insert(0) += planet.level;
-        }
-    }
-
-    if total_planets == 0 { return false; }
-
-    // The sun's stored super-probes defend its current owner: credit the live garrison
-    // to the owner's control and add it to the total. A neutral sun has no garrison, so
-    // this leaves the pure planet-majority rule untouched. Resetting the garrison to 0 on
-    // a takeover (below) is what keeps this formula from flip-flopping.
-    let garrison = {
-        let capacity = sun_capacity(ctx, &sun);
-        let (current_probes, _) = apply_sun_production(&sun, ctx.timestamp, capacity);
-        current_probes
-    };
-    if let Some(owner) = sun.owner_id {
-        *player_counts.entry(owner).or_insert(0) += garrison;
-    }
-    let total_control = total_planets + garrison;
-
-    // For each player, compute their alliance group's total control in radius
-    let mut group_counts: HashMap<Identity, u32> = HashMap::new();
-    let mut processed_groups: HashSet<Identity> = HashSet::new();
-
-    for &player_id in player_counts.keys() {
-        if processed_groups.contains(&player_id) { continue; }
-        let group = get_alliance_group(ctx, player_id);
-        let group_total: u32 = group.iter()
-            .filter_map(|id| player_counts.get(id))
-            .sum();
-        for &member in &group {
-            group_counts.insert(member, group_total);
-            processed_groups.insert(member);
-        }
-    }
-
-    // Find the group that controls more than half of (planet levels + garrison).
-    let majority_threshold = total_control as f64 * 0.5;
-    let mut best_candidate: Option<Identity> = None;
-    let mut best_individual_count = 0u32;
-
-    for (&player_id, &group_total) in &group_counts {
-        if (group_total as f64) > majority_threshold {
-            let individual = player_counts.get(&player_id).copied().unwrap_or(0);
-            if best_candidate.is_none() || individual > best_individual_count {
-                best_candidate = Some(player_id);
-                best_individual_count = individual;
-            }
-        }
-    }
-
-    // A challenger that controls more than half takes the sun; otherwise the current
-    // owner keeps it (its garrison plus planets keep it above the threshold).
-    let new_owner = best_candidate.or(sun.owner_id);
-    let old_owner = sun.owner_id;
-
-    if new_owner == old_owner {
-        return false;
-    }
-
-    // Ownership changed
-    ctx.db.sun().sun_id().update(Sun {
-        owner_id: new_owner,
-        probe_count: 0,
-        last_update_tick: ctx.timestamp,
-        ..sun
-    });
-
-    // ── Game Logs for sun ownership changes ──
-    if let Some(new_id) = new_owner {
-        let detail = if let Some(prev_id) = old_owner {
-            format!("Taken from {}", username_for_identity(ctx, prev_id))
-        } else {
-            "Captured neutral sun".to_string()
-        };
-        insert_log(
-            ctx,
-            new_id,
-            LOG_TYPE_SUN_CONQUERED,
-            sun.sun_id,
-            sun.position_x,
-            sun.position_y,
-            detail,
-        );
-    }
-    if let Some(prev_id) = old_owner {
-        let detail = if let Some(new_id) = new_owner {
-            format!("Lost to {}", username_for_identity(ctx, new_id))
-        } else {
-            "Sun became neutral".to_string()
-        };
-        insert_log(
-            ctx,
-            prev_id,
-            LOG_TYPE_SUN_LOST,
-            sun.sun_id,
-            sun.position_x,
-            sun.position_y,
-            detail,
-        );
-    }
-
-    // Update sun counts
-    if let Some(old) = old_owner {
-        recount_suns(ctx, old);
-    }
-    if let Some(new_id) = new_owner {
-        recount_suns(ctx, new_id);
-        schedule_sun_production(ctx, sun_id);
-        check_win_condition(ctx, new_id);
-    }
-
-    // Cancel any existing production schedule for this sun
-    if old_owner.is_some() {
-        cancel_sun_production_schedule(ctx, sun_id);
-    }
-
-    true
-}
-
-/// Schedule sun production tick.
+/// Schedule the next per-minute energy tick for an owned sun. Suns no longer
+/// produce a garrison (it is fed only by combat), but each owned sun still grants
+/// its owner energy every interval, so the tick keeps running while owned.
 fn schedule_sun_production(ctx: &ReducerContext, sun_id: u64) {
     // Cancel existing schedule first
     cancel_sun_production_schedule(ctx, sun_id);
 
     let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return; };
     if sun.owner_id.is_none() { return; }
-
-    let cap = sun_capacity(ctx, &sun);
-    // Keep ticking whenever the sun has capacity, even at equilibrium
-    // (`probe_count == cap`). Each tick also grants the owner energy, so the sun
-    // must keep producing even when the drone count is full. Only a sun with no
-    // capacity (`cap == 0`) yields neither probes nor energy, so we stop there.
-    if cap == 0 { return; }
 
     let fire_at = ctx.timestamp + std::time::Duration::from_millis(SUN_PRODUCTION_INTERVAL_MS);
     ctx.db.sun_production_schedule().insert(SunProductionSchedule {
@@ -1677,25 +1461,6 @@ fn schedule_sun_production(ctx: &ReducerContext, sun_id: u64) {
     });
 }
 
-/// Ensure sun production is running when there is room to grow.
-/// Unlike `schedule_sun_production`, this leaves an existing schedule untouched
-/// (so it doesn't reset the production timer) and only starts a new schedule
-/// when none exists yet. Used after planet ownership changes near an
-/// already-owned sun, where the capacity may have increased even though sun
-/// ownership did not change.
-fn ensure_sun_production_scheduled(ctx: &ReducerContext, sun_id: u64) {
-    let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return; };
-    if sun.owner_id.is_none() { return; }
-    // Already producing — leave the existing schedule alone.
-    if ctx.db.sun_production_schedule().sun_id().filter(sun_id).next().is_some() {
-        return;
-    }
-    let cap = sun_capacity(ctx, &sun);
-    if cap > 0 {
-        schedule_sun_production(ctx, sun_id);
-    }
-}
-
 /// Cancel sun production schedule for a given sun.
 fn cancel_sun_production_schedule(ctx: &ReducerContext, sun_id: u64) {
     let schedules: Vec<u64> = ctx.db.sun_production_schedule().sun_id().filter(sun_id)
@@ -1703,35 +1468,6 @@ fn cancel_sun_production_schedule(ctx: &ReducerContext, sun_id: u64) {
         .collect();
     for sid in schedules {
         ctx.db.sun_production_schedule().scheduled_id().delete(sid);
-    }
-}
-
-/// Check all suns that might be affected by a planet ownership change at (px, py).
-fn check_suns_near_planet(ctx: &ReducerContext, px: i32, py: i32) {
-    let sun_ids: Vec<u64> = suns_in_radius(ctx, px, py)
-        .into_iter()
-        .map(|s| s.sun_id)
-        .collect();
-
-    for sun_id in sun_ids {
-        // Heal pre-existing worlds: drop any neutral ghost planet hidden under
-        // the sun before evaluating ownership/control.
-        if let Some(sun) = ctx.db.sun().sun_id().find(sun_id) {
-            clear_ghost_planet_on_sun(ctx, sun.position_x, sun.position_y);
-        }
-        if check_sun_ownership(ctx, sun_id) {
-            // Ownership changed — reschedule production for planets in radius
-            if let Some(sun) = ctx.db.sun().sun_id().find(sun_id) {
-                reschedule_planets_near_sun(ctx, &sun);
-            }
-        } else {
-            // Ownership unchanged, but a captured planet may have raised the
-            // sun's capacity (e.g. a super-probe sun captured with 0 allied
-            // planets nearby, then planets captured afterwards). Restart
-            // production so its probe_count grows toward the new capacity
-            // instead of staying stuck at the stale value.
-            ensure_sun_production_scheduled(ctx, sun_id);
-        }
     }
 }
 
@@ -1749,35 +1485,19 @@ fn reschedule_planets_near_sun(ctx: &ReducerContext, sun: &Sun) {
     }
 }
 
-/// Check all suns affected by a clan membership change between two players.
+/// Re-apply friendly-sun production bonuses after a clan membership change.
+///
+/// Sun ownership is no longer decided by planet dominance, so an alliance change
+/// can no longer flip a sun. It can, however, change whether a planet counts a
+/// nearby sun as "friendly" (and thus receives its Construction/Capacity boost),
+/// so reschedule production for planets near any sun owned by either affected
+/// alliance group.
 fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, player_b: Identity) {
-    // 1. Check neutral suns near planets of either player for ownership change.
-    // Only neutral suns can be claimed by planet majority, so we only need to
-    // check suns spatially near the affected players' planets.
-    let mut checked_suns: HashSet<u64> = HashSet::new();
     let mut affected_planets: Vec<(i32, i32)> = Vec::new();
     for p in ctx.db.planet().iter().filter(|p| p.owner_id == Some(player_a) || p.owner_id == Some(player_b)) {
         affected_planets.push((p.position_x, p.position_y));
     }
-    for &(px, py) in &affected_planets {
-        let nearby_suns: Vec<u64> = suns_in_radius(ctx, px, py)
-            .into_iter()
-            .map(|s| s.sun_id)
-            .collect();
-        for sun_id in nearby_suns {
-            if checked_suns.insert(sun_id) {
-                if check_sun_ownership(ctx, sun_id) {
-                    if let Some(sun) = ctx.db.sun().sun_id().find(sun_id) {
-                        reschedule_planets_near_sun(ctx, &sun);
-                    }
-                }
-            }
-        }
-    }
 
-    // 2. Reschedule planets and production for suns near affected players.
-    // Alliance status changed, so "friendly sun" bonus may have changed for
-    // planets near suns owned by either player's alliance group.
     let group_a = get_alliance_group(ctx, player_a);
     let group_b = if group_a.contains(&player_b) {
         Vec::new() // player_b is already in group_a
@@ -1793,7 +1513,6 @@ fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, play
             let sun_owner = sun.owner_id.unwrap();
             if all_members.contains(&sun_owner) && rescheduled_suns.insert(sun.sun_id) {
                 reschedule_planets_near_sun(ctx, &sun);
-                schedule_sun_production(ctx, sun.sun_id);
             }
         }
     }
@@ -2302,6 +2021,7 @@ fn do_launch_swarm(
     owner_id: Identity,
     source: Planet,
     target_planet_id: u64,
+    target_sun_id: u64,
     target_x: i32,
     target_y: i32,
     probe_count: u32,
@@ -2313,6 +2033,12 @@ fn do_launch_swarm(
     let dist_gu = distance_grid_units(source_x, source_y, target_x, target_y);
     if probe_count < 1 {
         return Err("Cannot launch an empty swarm".to_string());
+    }
+    // Reject launches into the void. Manual reducers also pre-check, but the
+    // automation path calls this directly — returning Err here lets the caller
+    // clear the now-unreachable automation.
+    if void_target_blocked(ctx, target_x, target_y) {
+        return Err("That target is in the void".to_string());
     }
     let remaining = current_probes - probe_count;
     // Preserve partial production/decay progress: `new_tick` has only advanced by
@@ -2345,6 +2071,7 @@ fn do_launch_swarm(
         target_x,
         target_y,
         target_planet_id,
+        target_sun_id,
         probe_count,
         launch_time: ctx.timestamp,
         arrival_time,
@@ -2355,8 +2082,23 @@ fn do_launch_swarm(
         swarm_id: swarm.swarm_id,
     });
 
-    // Log "incoming" for the defender if this is a hostile launch
-    if let Some(target_planet) = ctx.db.planet().planet_id().find(target_planet_id) {
+    if target_sun_id != 0 {
+        // Sun attack: log "incoming" for the sun's defender if hostile. Probes
+        // convert to super-probes on arrival (handled in process_swarm_arrival).
+        if let Some(target_sun) = ctx.db.sun().sun_id().find(target_sun_id) {
+            if let Some(defender_id) = target_sun.owner_id {
+                if defender_id != owner_id && !are_allied(ctx, owner_id, defender_id) {
+                    let attacker_name = username_for_identity(ctx, owner_id);
+                    insert_log(
+                        ctx, defender_id, LOG_TYPE_SUN_INCOMING,
+                        target_sun_id, target_x, target_y,
+                        format!("{} launched {} probes at your sun", attacker_name, probe_count),
+                    );
+                }
+            }
+        }
+    } else if let Some(target_planet) = ctx.db.planet().planet_id().find(target_planet_id) {
+        // Log "incoming" for the defender if this is a hostile launch
         if let Some(defender_id) = target_planet.owner_id {
             if defender_id != owner_id && !are_allied(ctx, owner_id, defender_id) {
                 let attacker_name = username_for_identity(ctx, owner_id);
@@ -2390,8 +2132,8 @@ pub fn launch_swarm(
     if source.owner_id != Some(sender) {
         return Err("You don't own the source planet".to_string());
     }
-    let (src_interval, src_cap) = effective_interval_and_capacity(ctx, &source);
-    let (current_probes, new_tick) = apply_production_with_interval(&source, ctx.timestamp, src_interval, src_cap);
+    let (src_interval, src_rate) = effective_interval_and_rate(ctx, &source);
+    let (current_probes, new_tick) = apply_production_with_interval(&source, ctx.timestamp, src_interval, src_rate);
     if probe_count == 0 || probe_count > current_probes {
         return Err("Not enough probes".to_string());
     }
@@ -2400,11 +2142,135 @@ pub fn launch_swarm(
     if void_target_blocked(ctx, target.position_x, target.position_y) {
         return Err("That target is in the void".to_string());
     }
-    do_launch_swarm(ctx, sender, source, target_planet_id, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
+    do_launch_swarm(ctx, sender, source, target_planet_id, 0, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     // Probes left this planet — reschedule automation to the correct later time
     reschedule_planet_automation(ctx, source_planet_id);
     touch_active(ctx, sender);
     Ok(())
+}
+
+/// Launch an ordinary probe swarm from a planet at a sun. The probes travel as
+/// probes; on arrival they convert at SUPERPROBE_COST:1 into super-probes and
+/// fight the sun's garrison (see `process_swarm_arrival`).
+#[reducer]
+pub fn launch_swarm_at_sun(
+    ctx: &ReducerContext,
+    source_planet_id: u64,
+    target_sun_id: u64,
+    probe_count: u32,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let _launcher = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    let source = ctx.db.planet().planet_id().find(source_planet_id)
+        .ok_or("Source planet not found")?;
+    if source.owner_id != Some(sender) {
+        return Err("You don't own the source planet".to_string());
+    }
+    // A sun attack must field at least one super-probe (SUPERPROBE_COST probes);
+    // anything less would convert to zero on arrival and be wasted.
+    if probe_count < SUPERPROBE_COST {
+        return Err(format!("Need at least {} probes to attack a sun", SUPERPROBE_COST));
+    }
+    let (src_interval, src_rate) = effective_interval_and_rate(ctx, &source);
+    let (current_probes, new_tick) = apply_production_with_interval(&source, ctx.timestamp, src_interval, src_rate);
+    if probe_count > current_probes {
+        return Err("Not enough probes".to_string());
+    }
+    let target = ctx.db.sun().sun_id().find(target_sun_id)
+        .ok_or("Target sun not found")?;
+    if void_target_blocked(ctx, target.position_x, target.position_y) {
+        return Err("That target is in the void".to_string());
+    }
+    do_launch_swarm(ctx, sender, source, 0, target_sun_id, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
+    reschedule_planet_automation(ctx, source_planet_id);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+/// Resolve a planet probe-swarm arriving at a sun. The arriving probes convert at
+/// SUPERPROBE_COST:1 into super-probes (remainder lost), which then fight the sun's
+/// garrison via the shared `resolve_combat`. Sun ownership can flip on a win.
+fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
+    let owner_id = swarm.owner_id;
+    let Some(target) = ctx.db.sun().sun_id().find(swarm.target_sun_id) else {
+        ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+        check_elimination(ctx, owner_id);
+        return;
+    };
+    ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+
+    // Convert ordinary probes into super-probes; any sub-SUPERPROBE_COST remainder
+    // is lost (the sink that drains hoards). A swarm too small to make one
+    // super-probe simply fizzles.
+    let arriving = swarm.probe_count / SUPERPROBE_COST;
+    if arriving == 0 {
+        check_elimination(ctx, owner_id);
+        return;
+    }
+
+    let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, owner_id, def_id));
+    let (new_count, new_owner) = resolve_combat(
+        target.probe_count, target.owner_id, arriving, owner_id, allied,
+    );
+    let old_owner = target.owner_id;
+    let sun_id = target.sun_id;
+    let pos_x = target.position_x;
+    let pos_y = target.position_y;
+
+    // ── Game Logs ──
+    if allied && Some(owner_id) != old_owner {
+        if let Some(defender_id) = old_owner {
+            let supporter_name = username_for_identity(ctx, owner_id);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_SUN_SUPPORTED, sun_id, pos_x, pos_y,
+                format!("{} sent {} super-probes", supporter_name, arriving),
+            );
+        }
+    } else if let Some(defender_id) = old_owner {
+        if owner_id != defender_id {
+            let attacker_name = username_for_identity(ctx, owner_id);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_SUN_ATTACKED, sun_id, pos_x, pos_y,
+                format!("{} sent {} super-probes", attacker_name, arriving),
+            );
+        }
+    }
+
+    ctx.db.sun().sun_id().update(Sun {
+        probe_count: new_count,
+        owner_id: new_owner,
+        last_update_tick: ctx.timestamp,
+        ..target
+    });
+
+    if new_owner != old_owner {
+        if let Some(new_id) = new_owner {
+            let detail = if old_owner.is_some() {
+                format!("Conquered by super-probes from {}", username_for_identity(ctx, owner_id))
+            } else {
+                "Captured neutral sun with super-probes".to_string()
+            };
+            insert_log(ctx, new_id, LOG_TYPE_SUN_CONQUERED, sun_id, pos_x, pos_y, detail);
+        }
+        if let Some(prev_id) = old_owner {
+            let detail = format!("Lost to super-probe attack from {}", username_for_identity(ctx, owner_id));
+            insert_log(ctx, prev_id, LOG_TYPE_SUN_LOST, sun_id, pos_x, pos_y, detail);
+        }
+        if let Some(old) = old_owner {
+            recount_suns(ctx, old);
+            cancel_sun_production_schedule(ctx, sun_id);
+        }
+        if let Some(new_id) = new_owner {
+            recount_suns(ctx, new_id);
+            schedule_sun_production(ctx, sun_id);
+            check_win_condition(ctx, new_id);
+        }
+    }
+
+    // Garrison changed — a relay automation on this sun may now fire.
+    reschedule_sun_automation(ctx, sun_id);
+    check_elimination(ctx, owner_id);
 }
 
 #[reducer]
@@ -2412,6 +2278,10 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     let Some(swarm) = ctx.db.swarm().swarm_id().find(job.swarm_id) else {
         return;
     };
+    if swarm.target_sun_id != 0 {
+        process_swarm_sun_arrival(ctx, swarm);
+        return;
+    }
     let Some(target) = ctx.db.planet().planet_id().find(swarm.target_planet_id) else {
         let owner_id = swarm.owner_id;
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
@@ -2425,8 +2295,8 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         check_elimination(ctx, owner_id);
         return;
     }
-    let (interval, cap) = effective_interval_and_capacity(ctx, &target);
-    let (current_probes, new_tick) = apply_production_with_interval(&target, ctx.timestamp, interval, cap);
+    let (interval, rate) = effective_interval_and_rate(ctx, &target);
+    let (current_probes, new_tick) = apply_production_with_interval(&target, ctx.timestamp, interval, rate);
     let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
     let (new_count, new_owner) = resolve_combat(
         current_probes, target.owner_id, arriving_probes, swarm.owner_id, allied,
@@ -2503,8 +2373,8 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
             recount_planets(ctx, new_id);
             check_win_condition(ctx, new_id);
         }
-        // Check if any suns near this planet need ownership update
-        check_suns_near_planet(ctx, target.position_x, target.position_y);
+        // Sun ownership no longer depends on nearby planet control, so capturing a
+        // planet near a sun does not change who holds the sun.
     }
 
     // Probes arrived — re-evaluate automation for this planet.
@@ -2933,33 +2803,10 @@ fn do_world_reset(ctx: &ReducerContext) {
 #[reducer]
 pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) {
     let Some(sun) = ctx.db.sun().sun_id().find(job.sun_id) else { return; };
-    if sun.owner_id.is_none() { return; }
+    let Some(owner_id) = sun.owner_id else { return; };
 
-    let cap = sun_capacity(ctx, &sun);
-    if cap == 0 { return; }
-
-    let new_count = if sun.probe_count >= cap {
-        // No decay: over-capacity probes persist (production just stops at cap).
-        sun.probe_count
-    } else {
-        (sun.probe_count + 1).min(cap)
-    };
-
-    // At equilibrium (probe_count already at cap) the count doesn't change, so
-    // only advancing `last_update_tick` would broadcast a no-op delta to every
-    // client viewing this chunk. Skip the write then; the client extrapolates a
-    // full sun to `cap` regardless, and `apply_sun_production` re-caps correctly
-    // from the stale tick. Energy still accrues and production still reschedules.
-    if new_count != sun.probe_count {
-        ctx.db.sun().sun_id().update(Sun {
-            probe_count: new_count,
-            last_update_tick: ctx.timestamp,
-            ..sun
-        });
-    }
-
-    // Add 1 energy to the owning player
-    let owner_id = sun.owner_id.unwrap();
+    // Suns no longer auto-produce a garrison (it is fed only by combat). The owned
+    // sun still grants its owner 1 energy per tick, then reschedules itself.
     if let Some(player) = ctx.db.player().identity().find(owner_id) {
         ctx.db.player().identity().update(Player {
             energy: player.energy + 1,
@@ -2967,12 +2814,7 @@ pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) 
         });
     }
 
-    // Schedule next production tick
     schedule_sun_production(ctx, job.sun_id);
-    // Check if automation should fire now that probes changed
-    if ctx.db.sun_attack_automation().source_sun_id().find(job.sun_id).is_some() {
-        reschedule_sun_automation(ctx, job.sun_id);
-    }
 }
 
 #[reducer]
@@ -2996,17 +2838,9 @@ pub fn launch_sun_swarm(
         return Err("You don't own the source sun".to_string());
     }
 
-    // Bring the source sun's probe count up to date before validating. The
-    // production schedule can stall (equilibrium, or zero capacity), which
-    // leaves the stored count behind what the client extrapolates and displays.
-    // Materializing here keeps validation in sync with what the player sees.
-    let source_cap = sun_capacity(ctx, &source);
-    let (current_probes, materialized_tick) = apply_sun_production(&source, ctx.timestamp, source_cap);
-    let source = Sun {
-        probe_count: current_probes,
-        last_update_tick: materialized_tick,
-        ..source
-    };
+    // The sun's garrison is fed only by combat (no auto-production), so the stored
+    // count is authoritative — no materialization needed.
+    let materialized_tick = source.last_update_tick;
 
     if probe_count == 0 || probe_count > source.probe_count {
         return Err("Not enough super-probes".to_string());
@@ -3066,8 +2900,9 @@ pub fn launch_sun_swarm(
         }
     }
 
-    // Reschedule production since probes left
-    schedule_sun_production(ctx, source_sun_id);
+    // Note: the energy tick is self-perpetuating and ownership didn't change, so
+    // we must NOT reschedule it here (that would reset the per-minute energy timer
+    // every time probes leave).
     // Reschedule automation since probes changed
     reschedule_sun_automation(ctx, source_sun_id);
     touch_active(ctx, sender);
@@ -3087,12 +2922,10 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
 
     if arriving_probes == 0 { return; }
 
-    // Materialize the defender sun's production up to now so combat uses the real
-    // current count and partial production/decay progress is preserved. `new_tick`
-    // only advances by whole consumed intervals, so arriving probes never reset
-    // the production timer.
-    let target_cap = sun_capacity(ctx, &target);
-    let (current_probes, new_tick) = apply_sun_production(&target, ctx.timestamp, target_cap);
+    // The garrison is fed only by combat (no auto-production), so the stored count
+    // is authoritative and its tick is unchanged.
+    let current_probes = target.probe_count;
+    let new_tick = target.last_update_tick;
 
     // Combat: same logic as planet combat
     let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
@@ -3182,12 +3015,14 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
             check_win_condition(ctx, new_id);
         }
 
+        // Start the energy tick for the new owner (only on capture — the tick is
+        // self-perpetuating, so we must not reset it on every arrival).
+        schedule_sun_production(ctx, swarm.target_sun_id);
+
         // Reschedule production for planets near this sun (boost may have changed)
         reschedule_planets_near_sun(ctx, &ctx.db.sun().sun_id().find(target_sun_id).unwrap());
     }
 
-    // Reschedule production for the target sun
-    schedule_sun_production(ctx, swarm.target_sun_id);
     // Reschedule sun automation (target may now have enough probes to act)
     reschedule_sun_automation(ctx, swarm.target_sun_id);
 
@@ -3281,23 +3116,22 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     }
 
     let auto = ctx.db.sun_attack_automation().source_sun_id().find(sun_id).unwrap();
-    let cap = sun_capacity(ctx, &sun);
-    if cap == 0 { return; }
 
-    // 4. Try to act: launch when at capacity
-    if sun.probe_count >= cap {
+    // 4. Try to act: a sun's garrison only changes via combat (no auto-production),
+    // so there is no future time to schedule toward. Launch the whole garrison
+    // immediately whenever it is at/above the relay threshold; otherwise do nothing
+    // and wait for the next combat event to call this again.
+    if sun.probe_count >= SUN_ATTACK_AUTO_THRESHOLD {
         let Some(target) = ctx.db.sun().sun_id().find(auto.target_sun_id) else {
             // Target gone — remove stale automation
             ctx.db.sun_attack_automation().source_sun_id().delete(sun_id);
             return;
         };
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, target.position_x, target.position_y);
-
-        // Launch all probes
-        let remaining = 0u32;
         let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y));
+        let launched = sun.probe_count;
         ctx.db.sun().sun_id().update(Sun {
-            probe_count: remaining,
+            probe_count: 0,
             last_update_tick: ctx.timestamp,
             ..sun
         });
@@ -3310,7 +3144,7 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
             target_x: target.position_x,
             target_y: target.position_y,
             target_sun_id: auto.target_sun_id,
-            probe_count: sun.probe_count,
+            probe_count: launched,
             launch_time: ctx.timestamp,
             arrival_time,
         });
@@ -3319,28 +3153,7 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
             scheduled_at: ScheduleAt::Time(arrival_time),
             swarm_id: swarm.swarm_id,
         });
-        schedule_sun_production(ctx, sun_id);
-        // Re-read sun state after launch for scheduling
-        let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return };
-        schedule_sun_automation(ctx, &sun, cap);
-        return;
     }
-
-    // 5. Schedule for when probes reach capacity
-    schedule_sun_automation(ctx, &sun, cap);
-}
-
-/// Insert a schedule for the next sun automation action.
-fn schedule_sun_automation(ctx: &ReducerContext, sun: &Sun, cap: u32) {
-    if sun.probe_count >= cap { return; }
-    let probes_needed = cap - sun.probe_count;
-    let delay_ms = probes_needed as u64 * SUN_PRODUCTION_INTERVAL_MS;
-    let fire_at = sun.last_update_tick + std::time::Duration::from_millis(delay_ms);
-    ctx.db.sun_automation_schedule().insert(SunAutomationSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(fire_at),
-        sun_id: sun.sun_id,
-    });
 }
 
 // ── Game Logs ─────────────────────────────────────────────────────────────────
@@ -3571,8 +3384,8 @@ pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String
     if planet.owner_id != Some(sender) {
         return Err("You don't own this planet".to_string());
     }
-    let (up_interval, up_cap) = effective_interval_and_capacity(ctx, &planet);
-    let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, up_interval, up_cap);
+    let (up_interval, up_rate) = effective_interval_and_rate(ctx, &planet);
+    let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, up_interval, up_rate);
     do_upgrade_planet(ctx, planet, current_probes, new_tick)?;
     // Level changed — update weighted count and reschedule automation
     recount_planets(ctx, sender);
@@ -3921,21 +3734,47 @@ pub fn set_attack_automation(
     if source_planet_id == target_planet_id {
         return Err("Cannot target the same planet".to_string());
     }
-    // Upsert
-    if ctx.db.attack_automation().source_planet_id().find(source_planet_id).is_some() {
-        ctx.db.attack_automation().source_planet_id().update(AttackAutomation {
-            source_planet_id,
-            owner_id: sender,
-            target_planet_id,
-        });
-    } else {
-        ctx.db.attack_automation().insert(AttackAutomation {
-            source_planet_id,
-            owner_id: sender,
-            target_planet_id,
-        });
-    }
+    // Upsert (planet target → target_sun_id = 0).
+    ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
+    ctx.db.attack_automation().insert(AttackAutomation {
+        source_planet_id,
+        owner_id: sender,
+        target_planet_id,
+        target_sun_id: 0,
+    });
     // Reschedule automation (clears any stale schedule and recomputes)
+    reschedule_planet_automation(ctx, source_planet_id);
+    Ok(())
+}
+
+/// Set a planet to auto-attack a SUN: once it reaches ATTACK_AUTOMATION_THRESHOLD
+/// probes it launches them all at the sun (converting 1000:1 to super-probes on
+/// arrival). One auto-target per planet — this replaces any planet-target attack
+/// automation, and `set_attack_automation` replaces this.
+#[reducer]
+pub fn set_planet_sun_attack_automation(
+    ctx: &ReducerContext,
+    source_planet_id: u64,
+    target_sun_id: u64,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let _player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    let source = ctx.db.planet().planet_id().find(source_planet_id)
+        .ok_or("Source planet not found")?;
+    if source.owner_id != Some(sender) {
+        return Err("You don't own the source planet".to_string());
+    }
+    let _target = ctx.db.sun().sun_id().find(target_sun_id)
+        .ok_or("Target sun not found")?;
+    // Upsert (sun target → target_planet_id = 0).
+    ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
+    ctx.db.attack_automation().insert(AttackAutomation {
+        source_planet_id,
+        owner_id: sender,
+        target_planet_id: 0,
+        target_sun_id,
+    });
     reschedule_planet_automation(ctx, source_planet_id);
     Ok(())
 }
@@ -4028,9 +3867,9 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let Some(owner_id) = planet.owner_id else { return };
     let Some(_player) = ctx.db.player().identity().find(owner_id) else { return };
 
-    // ── 3. Materialize probes (using effective interval and capacity which may be boosted by sun) ──
-    let (interval, cap) = effective_interval_and_capacity(ctx, &planet);
-    let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval, cap);
+    // ── 3. Materialize probes (using effective interval and rate which may be boosted by sun) ──
+    let (interval, rate) = effective_interval_and_rate(ctx, &planet);
+    let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval, rate);
     if new_tick != planet.last_update_tick || current_probes != planet.probe_count {
         ctx.db.planet().planet_id().update(Planet {
             probe_count: current_probes,
@@ -4083,12 +3922,27 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let last_tick = planet.last_update_tick;
 
     if let Some(attack_auto) = ctx.db.attack_automation().source_planet_id().find(planet_id) {
-        let cap = effective_capacity(ctx, &planet);
-        if current_probes >= cap {
-            if let Some(target) = ctx.db.planet().planet_id().find(attack_auto.target_planet_id) {
+        if current_probes >= ATTACK_AUTOMATION_THRESHOLD {
+            if attack_auto.target_sun_id != 0 {
+                // Auto-attack a sun: launch all probes (they convert 1000:1 to
+                // super-probes on arrival).
+                if let Some(sun) = ctx.db.sun().sun_id().find(attack_auto.target_sun_id) {
+                    let result = do_launch_swarm(
+                        ctx, owner_id, planet,
+                        0, attack_auto.target_sun_id, sun.position_x, sun.position_y,
+                        current_probes, current_probes, last_tick,
+                    );
+                    if result.is_err() {
+                        ctx.db.attack_automation().source_planet_id().delete(planet_id);
+                    }
+                } else {
+                    // Target sun gone — remove stale automation
+                    ctx.db.attack_automation().source_planet_id().delete(planet_id);
+                }
+            } else if let Some(target) = ctx.db.planet().planet_id().find(attack_auto.target_planet_id) {
                 let result = do_launch_swarm(
                     ctx, owner_id, planet,
-                    attack_auto.target_planet_id, target.position_x, target.position_y,
+                    attack_auto.target_planet_id, 0, target.position_x, target.position_y,
                     current_probes, current_probes, last_tick,
                 );
                 if result.is_err() {
@@ -4120,7 +3974,17 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
         return; // nothing reachable via production
     }
     // Resolve the planet's friendly-sun proximity once for both threshold and interval.
-    let (interval, threshold) = effective_interval_and_capacity(ctx, &planet);
+    // Threshold = whichever active automation fires first: upgrade at upgrade_cost(level),
+    // attack at the flat ATTACK_AUTOMATION_THRESHOLD.
+    let (interval, rate) = effective_interval_and_rate(ctx, &planet);
+    let mut threshold: Option<u32> = None;
+    if has_upgrade && planet.level < MAX_LEVEL {
+        threshold = Some(upgrade_cost(planet.level));
+    }
+    if has_attack {
+        threshold = Some(threshold.map_or(ATTACK_AUTOMATION_THRESHOLD, |t| t.min(ATTACK_AUTOMATION_THRESHOLD)));
+    }
+    let Some(threshold) = threshold else { return };
 
     if planet.probe_count >= threshold {
         // Already at/above threshold but action wasn't taken (shouldn't normally happen).
@@ -4128,11 +3992,13 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
         return;
     }
 
-    // Schedule at exactly when probes reach threshold.
+    // Schedule at exactly when probes reach threshold. A level-L planet makes L
+    // probes per interval, so divide the shortfall by the rate (rounding up).
     // If this time is in the past or very near (scheduler fired slightly early),
     // SpacetimeDB will fire it again immediately — correctly retrying.
     let probes_needed = threshold - planet.probe_count;
-    let delay_ms = probes_needed as u64 * interval;
+    let ticks_needed = probes_needed.div_ceil(rate.max(1)) as u64;
+    let delay_ms = ticks_needed * interval;
     let fire_at = planet.last_update_tick + std::time::Duration::from_millis(delay_ms);
 
     ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
@@ -4713,41 +4579,37 @@ mod tests {
 
     #[test]
     fn production_one_tick() {
-        // 60s elapsed, level 1 (cap=10), start at 5 → 6
+        // 60s elapsed, level 1 (1 probe/min), start at 5 → 6
         let (count, consumed) = compute_production(5, 1, true, 60_000);
         assert_eq!(count, 6);
         assert_eq!(consumed, 60_000);
     }
 
     #[test]
-    fn production_capped_at_capacity() {
-        // 20 ticks, level 1 (cap=10), start at 5 → capped at 10
+    fn production_grows_unbounded() {
+        // No capacity: 20 ticks at level 1 (1/min), start at 5 → 25.
         let (count, consumed) = compute_production(5, 1, true, 20 * 60_000);
-        assert_eq!(count, 10);
+        assert_eq!(count, 25);
         assert_eq!(consumed, 20 * 60_000);
     }
 
     #[test]
-    fn production_exact_to_cap() {
-        // 5 ticks, level 1 (cap=10), start at 5 → 10
-        let (count, consumed) = compute_production(5, 1, true, 5 * 60_000);
-        assert_eq!(count, 10);
-        assert_eq!(consumed, 5 * 60_000);
+    fn production_scales_by_level() {
+        // Level 3 makes 3/min: 0 + 10 ticks · 3 = 30.
+        let (count, consumed) = compute_production(0, 3, true, 10 * 60_000);
+        assert_eq!(count, 30);
+        assert_eq!(consumed, 10 * 60_000);
+        // Level 10 makes 10/min: 0 + 5 ticks · 10 = 50.
+        let (count10, _) = compute_production(0, 10, true, 5 * 60_000);
+        assert_eq!(count10, 50);
     }
 
     #[test]
-    fn production_over_capacity_persists() {
-        // No decay: over cap (15 probes, cap=10) stays at 15 no matter how many ticks.
+    fn production_grows_from_any_start() {
+        // No cap, no decay: a high starting count keeps growing.
         let (count, consumed) = compute_production(15, 1, true, 3 * 60_000);
-        assert_eq!(count, 15);
+        assert_eq!(count, 18);
         assert_eq!(consumed, 3 * 60_000);
-    }
-
-    #[test]
-    fn production_at_capacity_stable() {
-        // Exactly at cap: production adds nothing, count unchanged.
-        let (count, _) = compute_production(10, 1, true, 5 * 60_000);
-        assert_eq!(count, 10);
     }
 
     #[test]
@@ -4770,20 +4632,19 @@ mod tests {
 
     #[test]
     fn threshold_attack_only() {
-        // Level 1, cap=10. Attack fires at cap.
-        assert_eq!(compute_automation_threshold(1, true, false), Some(10));
+        // Attack fires at the flat ATTACK_AUTOMATION_THRESHOLD, independent of level.
+        assert_eq!(compute_automation_threshold(1, true, false), Some(ATTACK_AUTOMATION_THRESHOLD));
     }
 
     #[test]
-    fn threshold_attack_higher_level() {
-        // Level 3, cap=40.
-        assert_eq!(compute_automation_threshold(3, true, false), Some(40));
+    fn threshold_attack_independent_of_level() {
+        assert_eq!(compute_automation_threshold(3, true, false), Some(ATTACK_AUTOMATION_THRESHOLD));
     }
 
     #[test]
     fn threshold_upgrade_only() {
-        // Level 1, cap=10. Upgrade fires at cap (same as attack).
-        assert_eq!(compute_automation_threshold(1, false, true), Some(10));
+        // Upgrade fires once the planet can afford the upgrade: upgrade_cost(1) = 100.
+        assert_eq!(compute_automation_threshold(1, false, true), Some(100));
     }
 
     #[test]
@@ -4798,82 +4659,53 @@ mod tests {
     }
 
     #[test]
-    fn threshold_both() {
-        // Level 1: both attack and upgrade fire at cap=10.
-        assert_eq!(compute_automation_threshold(1, true, true), Some(10));
+    fn threshold_both_takes_the_lower() {
+        // Level 1: upgrade_cost(1)=100 fires before the attack threshold (1000).
+        assert_eq!(compute_automation_threshold(1, true, true), Some(100));
     }
 
     // ─── compute_schedule_delay_ms tests ──────────────────────────────────
 
     #[test]
     fn schedule_attack_from_zero_probes() {
-        // Level 1, cap=10, start at 0, no elapsed. Attack automation.
-        // Need 10 probes → 10 * 60000 = 600000ms from last_update_tick
+        // Level 1 (1/min), 0 probes. Attack threshold 1000 → 1000 ticks.
         let delay = compute_schedule_delay_ms(0, 1, true, 0, true, false);
-        assert_eq!(delay, Some(600_000));
+        assert_eq!(delay, Some(ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000));
     }
 
     #[test]
-    fn schedule_attack_from_zero_with_partial_elapsed() {
-        // Level 1, cap=10, start at 0, 30s elapsed (< 1 tick, no probes produced)
-        // Still need 10 probes, but consumed_ms=0 (no full ticks).
-        // Delay = 0 + 10*60000 = 600000ms from last_update_tick.
-        let delay = compute_schedule_delay_ms(0, 1, true, 30_000, true, false);
-        assert_eq!(delay, Some(600_000));
-    }
-
-    #[test]
-    fn schedule_attack_already_at_cap() {
-        // Planet already at cap → should fire immediately (delay = consumed_ms)
-        let delay = compute_schedule_delay_ms(10, 1, true, 0, true, false);
-        assert_eq!(delay, Some(0)); // consumed_ms=0, already at threshold
-    }
-
-    #[test]
-    fn schedule_attack_after_some_production() {
-        // Level 1, cap=10, start at 0, 3 full ticks elapsed (180s).
-        // Production: 0+3=3. Need 7 more. Delay = 180000 + 7*60000 = 600000.
-        let delay = compute_schedule_delay_ms(0, 1, true, 180_000, true, false);
-        assert_eq!(delay, Some(600_000));
+    fn schedule_attack_already_at_threshold() {
+        // Already at the attack threshold → fire immediately (delay = consumed_ms = 0).
+        let delay = compute_schedule_delay_ms(ATTACK_AUTOMATION_THRESHOLD, 1, true, 0, true, false);
+        assert_eq!(delay, Some(0));
     }
 
     #[test]
     fn schedule_attack_with_partial_progress_preserved() {
-        // Level 1, cap=10. Planet has 7 probes, 0 elapsed.
-        // Need 3 more → 3*60000 = 180000ms
+        // Level 1, 7 probes, attack threshold 1000 → need 993 → 993·60000.
         let delay = compute_schedule_delay_ms(7, 1, true, 0, true, false);
-        assert_eq!(delay, Some(180_000));
+        assert_eq!(delay, Some(993 * 60_000));
     }
 
     #[test]
-    fn schedule_attack_planet_drained_then_probes_arrive() {
-        // Scenario: attack drained planet to 0, then 3 probes arrived.
-        // Planet now has 3 probes, last_update_tick was set correctly.
-        // 0 elapsed since last_update_tick. Need 7 more.
-        let delay = compute_schedule_delay_ms(3, 1, true, 0, true, false);
-        assert_eq!(delay, Some(7 * 60_000));
-    }
-
-    #[test]
-    fn schedule_upgrade_fires_at_cap() {
-        // Level 1, cap=10. Upgrade fires at cap, same as attack.
-        // Need 10 probes → 10 * 60000 = 600000ms from last_update_tick.
+    fn schedule_upgrade_fires_at_cost() {
+        // Level 1, upgrade_cost=100, 0 probes, 1/min → 100 ticks.
         let delay = compute_schedule_delay_ms(0, 1, true, 0, false, true);
-        assert_eq!(delay, Some(600_000));
+        assert_eq!(delay, Some(100 * 60_000));
     }
 
     #[test]
-    fn schedule_upgrade_higher_level() {
-        // Level 2, cap=20. Need 20 probes → 20 * 60000.
+    fn schedule_upgrade_higher_level_uses_rate() {
+        // Level 2: upgrade_cost=400, rate=2/min → ceil(400/2)=200 ticks.
         let delay = compute_schedule_delay_ms(0, 2, true, 0, false, true);
-        assert_eq!(delay, Some(20 * 60_000));
+        assert_eq!(delay, Some(200 * 60_000));
     }
 
     #[test]
-    fn schedule_attack_higher_level() {
-        // Level 3, cap=40, start at 0. Need 40 probes. Delay = 40*60000.
+    fn schedule_attack_higher_level_uses_rate() {
+        // Level 3: attack threshold 1000, rate=3/min → ceil(1000/3)=334 ticks.
         let delay = compute_schedule_delay_ms(0, 3, true, 0, true, false);
-        assert_eq!(delay, Some(40 * 60_000));
+        assert_eq!(delay, Some(334 * 60_000));
     }
 
     #[test]
@@ -4894,83 +4726,56 @@ mod tests {
 
     #[test]
     fn full_cycle_attack_drain_and_refill() {
-        // Level 1 planet, cap=10.
-        // 1) Attack fires when at cap=10. Planet drained to 0, last_update_tick=T.
-        // 2) Schedule next attack: from 0 probes, 0 elapsed.
+        // Level 1 planet, attack threshold = 1000.
+        // 1) Attack fires when at 1000. Planet drained to 0, last_update_tick=T.
+        // 2) Schedule next attack: from 0 probes, 0 elapsed → 1000 ticks.
         let delay = compute_schedule_delay_ms(0, 1, true, 0, true, false);
-        assert_eq!(delay, Some(600_000)); // 10 minutes exactly
+        assert_eq!(delay, Some(ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000));
 
-        // 3) Scheduler fires at T+600000. apply_production computes:
-        let (probes, consumed) = compute_production(0, 1, true, 600_000);
-        assert_eq!(probes, 10); // exactly at cap
-        assert_eq!(consumed, 600_000);
-        // Attack condition met: probes >= cap ✓
+        // 3) Scheduler fires after 1000 minutes; production reaches the threshold.
+        let (probes, consumed) = compute_production(0, 1, true, ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000);
+        assert_eq!(probes, ATTACK_AUTOMATION_THRESHOLD);
+        assert_eq!(consumed, ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000);
     }
 
     #[test]
     fn full_cycle_with_intermediate_arrival() {
-        // Level 1 planet, cap=10.
-        // 1) Attack fires at T0. Planet: probe_count=0, last_update_tick=T0.
-        //    Schedule at T0 + 600000.
-        // 2) At T0+150000 (2.5 ticks), friendly swarm arrives with 3 probes.
-        //    apply_production(0, level=1, true, 150000):
+        // Level 1 planet, attack threshold 1000, probe_count=0 at T0.
+        // At T0+150000 (2.5 ticks) a friendly swarm arrives with 3 probes.
         let (probes_at_arrival, consumed_at_arrival) = compute_production(0, 1, true, 150_000);
-        assert_eq!(probes_at_arrival, 2); // 2 full ticks
-        assert_eq!(consumed_at_arrival, 120_000); // 2 * 60000
+        assert_eq!(probes_at_arrival, 2); // 2 full ticks at 1/min
+        assert_eq!(consumed_at_arrival, 120_000);
 
-        //    After arrival: probe_count = 2 + 3 = 5, last_update_tick = T0 + 120000.
-        //    (Not over cap, no ownership change → use new_tick)
+        // After arrival: probe_count = 2 + 3 = 5, last_update_tick = T0 + 120000.
         let new_probe_count = probes_at_arrival + 3;
         assert_eq!(new_probe_count, 5);
 
-        // 3) reschedule_planet_automation runs. try_run_planet_automation:
-        //    apply_production(5, level=1, true, T_arrival - (T0+120000) = 150000-120000 = 30000):
-        let (probes_after_resched, consumed_resched) = compute_production(5, 1, true, 30_000);
-        assert_eq!(probes_after_resched, 5); // < 1 tick, no change
-        assert_eq!(consumed_resched, 0);
-
-        //    Materialize: no change (same values). Falls through to schedule_planet_automation.
-        //    schedule_planet_automation reads planet: probe_count=5, last_update_tick=T0+120000.
-        //    apply_production(5, 1, true, 30000) → (5, 0). new_tick = last_update_tick.
-        //    probes_needed = 10 - 5 = 5. Schedule at (T0+120000) + 5*60000 = T0+420000.
+        // reschedule: from 5 probes, need 995 more to reach the 1000 threshold.
         let delay = compute_schedule_delay_ms(5, 1, true, 30_000, true, false);
-        assert_eq!(delay, Some(5 * 60_000)); // 300000ms from last_update_tick
-
-        //    Absolute schedule time: T0 + 120000 + 300000 = T0 + 420000.
-        //    That's 420000 - 150000 = 270000ms (4.5 minutes) from the arrival time.
-        //    Verify: 5 probes need to grow to 10 = 5 more ticks.
-        //    Next tick after T0+120000 is T0+180000 (30s from arrival).
-        //    5th tick: T0+120000 + 5*60000 = T0+420000. ✓
-
-        // 4) Scheduler fires at T0+420000. apply_production from T0+120000:
-        let (probes_at_fire, _) = compute_production(5, 1, true, 420_000 - 120_000);
-        assert_eq!(probes_at_fire, 10); // 5 + 5 ticks = 10 = cap ✓
+        assert_eq!(delay, Some(995 * 60_000));
     }
 
     #[test]
     fn scheduler_fires_1ms_early_harmless_reschedule() {
-        // Planet: probe_count=0, last_update_tick=T0. Schedule at T0+600000.
-        // Scheduler fires 1ms early: T0+599999.
-        let (probes, consumed) = compute_production(0, 1, true, 599_999);
-        assert_eq!(probes, 9); // only 9 ticks completed
-        assert_eq!(consumed, 9 * 60_000); // 540000
+        // Upgrade automation, level 1, upgrade_cost=100. probe_count=0 at T0,
+        // schedule at T0+100*60000. Scheduler fires 1ms early.
+        let (probes, consumed) = compute_production(0, 1, true, 100 * 60_000 - 1);
+        assert_eq!(probes, 99); // only 99 ticks completed
+        assert_eq!(consumed, 99 * 60_000);
 
-        // Condition not met (9 < 10). Materializes: probe_count=9, last_update_tick=T0+540000.
-        // schedule_planet_automation: probes_needed=1, elapsed_since_tick=599999-540000=59999
-        let delay = compute_schedule_delay_ms(9, 1, true, 59_999, true, false);
-        assert_eq!(delay, Some(60_000)); // 1 more probe needed, from last_update_tick
-
-        // Reschedule at (T0+540000) + 60000 = T0+600000. Same as original! ✓
+        // Condition not met (99 < 100). Reschedule: need 1 more, elapsed-in-tick 59999.
+        let delay = compute_schedule_delay_ms(99, 1, true, 59_999, false, true);
+        assert_eq!(delay, Some(60_000));
+        // Reschedule lands at (T0+99*60000) + 60000 = T0+100*60000. Same as original. ✓
     }
 
     #[test]
     fn scheduler_fires_late_still_works() {
-        // Planet: probe_count=0, last_update_tick=T0. Schedule at T0+600000.
-        // Scheduler fires 15s late: T0+615000.
-        let (probes, consumed) = compute_production(0, 1, true, 615_000);
-        assert_eq!(probes, 10); // 10 ticks completed (cap reached)
-        assert_eq!(consumed, 600_000);
-        // Attack fires immediately — 15s late but still fires. ✓
+        // Upgrade automation, level 1, threshold 100. Scheduler fires 15s late.
+        let (probes, consumed) = compute_production(0, 1, true, 100 * 60_000 + 15_000);
+        assert_eq!(probes, 100); // 100 ticks completed (threshold reached)
+        assert_eq!(consumed, 100 * 60_000);
+        // Upgrade fires immediately — 15s late but still fires. ✓
     }
 
     // ─── swarm_speed_multiplier / compute_travel_time_ms tests ────────────
@@ -5073,64 +4878,64 @@ mod tests {
         (new_level, probes_left)
     }
 
-    // upgrade_cost(L) == capacity_for_level(L) == 10·2^(L-1):
-    // L1=10, L2=20, L3=40, L4=80, L5=160, L6=320, L7=640, L8=1280, L9=2560.
+    // upgrade_cost(L) == 100·L²:
+    // L1=100, L2=400, L3=900, L4=1600, L5=2500, L6=3600, L7=4900, L8=6400, L9=8100.
 
     #[test]
     fn upgrade_multi_level_single_step() {
-        // Level 1, cost = 10. With 10 probes, upgrade to level 2, 0 left.
-        let (level, probes) = simulate_multi_upgrade(1, 10);
+        // Level 1, cost = 100. With 100 probes, upgrade to level 2, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 100);
         assert_eq!(level, 2);
         assert_eq!(probes, 0);
     }
 
     #[test]
     fn upgrade_multi_level_two_steps() {
-        // Level 1: cost=10, level 2: cost=20. Total=30.
-        // With 30 probes → level 3, 0 left.
-        let (level, probes) = simulate_multi_upgrade(1, 30);
+        // Level 1: cost=100, level 2: cost=400. Total=500.
+        // With 500 probes → level 3, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 500);
         assert_eq!(level, 3);
         assert_eq!(probes, 0);
     }
 
     #[test]
     fn upgrade_multi_level_partial_remainder() {
-        // Level 1: cost=10, level 2: cost=20. With 25 probes → level 2 (cost 10
-        // paid), 15 left < 20 needed for the next step.
-        let (level, probes) = simulate_multi_upgrade(1, 25);
+        // Level 1: cost=100, level 2: cost=400. With 250 probes → level 2 (cost 100
+        // paid), 150 left < 400 needed for the next step.
+        let (level, probes) = simulate_multi_upgrade(1, 250);
         assert_eq!(level, 2);
-        assert_eq!(probes, 15);
+        assert_eq!(probes, 150);
     }
 
     #[test]
     fn upgrade_multi_level_many_steps() {
-        // Levels 1 through 5: costs are 10+20+40+80+160 = 310 total.
-        // With 310 probes → level 6, 0 left.
-        let (level, probes) = simulate_multi_upgrade(1, 310);
+        // Levels 1 through 5: costs are 100+400+900+1600+2500 = 5500 total.
+        // With 5500 probes → level 6, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 5_500);
         assert_eq!(level, 6);
         assert_eq!(probes, 0);
     }
 
     #[test]
     fn upgrade_multi_level_not_enough_for_first() {
-        // Level 1, cost=10. Only 5 probes → stays at level 1.
-        let (level, probes) = simulate_multi_upgrade(1, 5);
+        // Level 1, cost=100. Only 50 probes → stays at level 1.
+        let (level, probes) = simulate_multi_upgrade(1, 50);
         assert_eq!(level, 1);
-        assert_eq!(probes, 5);
+        assert_eq!(probes, 50);
     }
 
     #[test]
     fn upgrade_multi_level_caps_at_max() {
-        // Level 9, cost=2560. With 20000 probes → level 10 (MAX), 17440 left.
+        // Level 9, cost=8100. With 20000 probes → level 10 (MAX), 11900 left.
         let (level, probes) = simulate_multi_upgrade(9, 20_000);
         assert_eq!(level, MAX_LEVEL);
-        assert_eq!(probes, 17_440);
+        assert_eq!(probes, 11_900);
     }
 
     #[test]
     fn upgrade_multi_level_all_from_level_1_to_max() {
-        // Costs: 10+20+40+80+160+320+640+1280+2560 = 5110 (levels 1→10).
-        let (level, probes) = simulate_multi_upgrade(1, 5_110);
+        // Costs: 100+400+900+1600+2500+3600+4900+6400+8100 = 28500 (levels 1→10).
+        let (level, probes) = simulate_multi_upgrade(1, 28_500);
         assert_eq!(level, MAX_LEVEL);
         assert_eq!(probes, 0);
     }
@@ -5138,154 +4943,104 @@ mod tests {
     // ─── End-to-end automation scenario tests ─────────────────────────────
 
     #[test]
-    fn scenario_at_max_capacity_automation_added_attack_sent() {
-        // Planet at level 1, already at cap (10 probes), automation added.
+    fn scenario_at_threshold_automation_added_attack_sent() {
+        // Planet at level 1, already at the attack threshold (1000), automation added.
         // Should fire immediately (delay = consumed_ms = 0 from last_update_tick).
         let level = 1u32;
-        let cap = capacity_for_level(level);
-        let probe_count = cap; // at max capacity
+        let probe_count = ATTACK_AUTOMATION_THRESHOLD; // at the attack threshold
 
-        // When automation is set, reschedule materializes (no change) and tries to act.
-        // compute_schedule_delay_ms returns Some(0) meaning fire NOW.
         let delay = compute_schedule_delay_ms(probe_count, level, true, 0, true, false);
         assert_eq!(delay, Some(0));
 
-        // Threshold check: probes >= cap → attack fires immediately.
         let threshold = compute_automation_threshold(level, true, false).unwrap();
         assert!(probe_count >= threshold);
-
-        // After attack: all probes sent, planet drained to 0.
-        let remaining = 0u32;
-        assert_eq!(remaining, 0);
     }
 
     #[test]
-    fn scenario_below_cap_automation_added_builds_to_cap_then_attacks() {
-        // Planet at level 1, 5 probes, last_update_tick = T0 (just materialized).
-        // Automation added. Planet needs to grow from 5 → 10.
+    fn scenario_below_threshold_automation_added_builds_then_attacks() {
+        // Planet at level 1, 400 probes. Attack threshold 1000 → need 600 more.
         let level = 1u32;
-        let cap = capacity_for_level(level);
-        let probe_count = 5u32;
+        let probe_count = 400u32;
 
-        // At toggle time: 0ms elapsed since last materialization.
-        // Threshold not met → schedule.
         let threshold = compute_automation_threshold(level, true, false).unwrap();
-        assert_eq!(threshold, cap);
+        assert_eq!(threshold, ATTACK_AUTOMATION_THRESHOLD);
         assert!(probe_count < threshold);
 
-        // Schedule delay: need 5 more probes → 5 * 60000 = 300000ms from last_update_tick.
+        // Schedule delay: need 600 more probes at 1/min → 600 * 60000.
         let delay = compute_schedule_delay_ms(probe_count, level, true, 0, true, false);
-        assert_eq!(delay, Some(5 * PROBE_PRODUCTION_INTERVAL_MS));
+        assert_eq!(delay, Some(600 * PROBE_PRODUCTION_INTERVAL_MS));
 
-        // When scheduler fires (300s later), verify production reaches cap.
-        let (probes_at_fire, consumed) = compute_production(probe_count, level, true, 300_000);
-        assert_eq!(probes_at_fire, 10);
-        assert_eq!(consumed, 300_000);
+        // When the scheduler fires, production reaches the threshold.
+        let (probes_at_fire, consumed) = compute_production(probe_count, level, true, 600 * 60_000);
+        assert_eq!(probes_at_fire, 1000);
+        assert_eq!(consumed, 600 * 60_000);
         assert!(probes_at_fire >= threshold); // Attack fires!
     }
 
     #[test]
-    fn scenario_below_cap_automation_added_partial_progress_builds_to_cap() {
-        // Planet at level 1, 9 probes, 15s into building the 10th probe.
-        // DB state: probe_count=9, last_update_tick = T0 (15s ago).
-        // User adds automation now (at T0 + 15000ms).
+    fn scenario_partial_progress_builds_to_threshold() {
+        // Planet at level 1, 999 probes, 15s into building the next probe.
         let level = 1u32;
-        let probe_count = 9u32;
-        let elapsed_since_tick_ms = 15_000u64; // 15s into current tick
+        let probe_count = 999u32;
+        let elapsed_since_tick_ms = 15_000u64;
 
         // Materialize: 15s < 60s tick → no new probe produced.
         let (current, consumed) = compute_production(probe_count, level, true, elapsed_since_tick_ms);
-        assert_eq!(current, 9); // still 9
-        assert_eq!(consumed, 0); // no full tick completed
+        assert_eq!(current, 999);
+        assert_eq!(consumed, 0);
 
-        // Threshold not met → schedule.
         let threshold = compute_automation_threshold(level, true, false).unwrap();
         assert!(current < threshold);
 
-        // Schedule: need 1 more probe → delay = 0 + 1 * 60000 = 60000ms from last_update_tick.
+        // Need 1 more probe → 60000ms from last_update_tick.
         let delay = compute_schedule_delay_ms(probe_count, level, true, elapsed_since_tick_ms, true, false);
-        assert_eq!(delay, Some(PROBE_PRODUCTION_INTERVAL_MS)); // 60000ms from last_update_tick
+        assert_eq!(delay, Some(PROBE_PRODUCTION_INTERVAL_MS));
 
-        // fire_at = last_update_tick + 60000 = T0 + 60000.
-        // Current time = T0 + 15000. So fires in 60000 - 15000 = 45000ms from now.
-        let fire_in_ms = PROBE_PRODUCTION_INTERVAL_MS - elapsed_since_tick_ms;
-        assert_eq!(fire_in_ms, 45_000);
-
-        // When scheduler fires at T0+60000, elapsed from T0 = 60000ms.
         let (probes_at_fire, _) = compute_production(probe_count, level, true, 60_000);
-        assert_eq!(probes_at_fire, 10);
+        assert_eq!(probes_at_fire, 1000);
         assert!(probes_at_fire >= threshold); // Attack fires!
     }
 
     #[test]
-    fn scenario_below_cap_receives_probes_to_cap_then_attacks() {
-        // Planet at level 1, 7 probes, last_update_tick = T0.
-        // At T0+30000 (30s later), a friendly swarm arrives with 5 probes.
+    fn scenario_reinforcement_pushes_over_threshold_then_attacks() {
+        // Planet at level 1, 998 probes; a friendly swarm of 5 arrives.
         let level = 1u32;
-        let initial_probes = 7u32;
+        let initial_probes = 998u32;
 
-        // Automation is already set. Current schedule:
-        // need 3 probes → delay = 3 * 60000 = 180000ms from T0. (fire at T0+180000)
-        let delay_before = compute_schedule_delay_ms(initial_probes, level, true, 0, true, false);
-        assert_eq!(delay_before, Some(3 * PROBE_PRODUCTION_INTERVAL_MS));
-
-        // At T0+30000, swarm arrives. Materialize first:
-        let elapsed_at_arrival = 30_000u64;
-        let (probes_at_arrival, consumed_at_arrival) = compute_production(initial_probes, level, true, elapsed_at_arrival);
-        assert_eq!(probes_at_arrival, 7); // 30s < 60s tick, no new probe
+        let (probes_at_arrival, consumed_at_arrival) = compute_production(initial_probes, level, true, 30_000);
+        assert_eq!(probes_at_arrival, 998); // 30s < 60s tick, no new probe
         assert_eq!(consumed_at_arrival, 0);
-        // new_tick = T0 + 0 = T0 (unchanged since no full tick consumed)
 
-        // Friendly reinforcement: 7 + 5 = 12 probes (over cap!)
+        // Friendly reinforcement: 998 + 5 = 1003 (over the attack threshold).
         let arriving = 5u32;
         let owner = Identity::from_byte_array([1; 32]);
         let (after_combat, result_owner) = resolve_combat(probes_at_arrival, Some(owner), arriving, owner, false);
-        assert_eq!(after_combat, 12);
+        assert_eq!(after_combat, 1003);
         assert_eq!(result_owner, Some(owner));
 
-        // Planet now has 12 probes (>= cap). reschedule_planet_automation runs.
-        // Threshold check: 12 >= 10 → attack fires immediately!
         let threshold = compute_automation_threshold(level, true, false).unwrap();
-        assert!(after_combat >= threshold);
-
-        // All 12 probes sent as attack.
-        let probes_sent = after_combat;
-        assert_eq!(probes_sent, 12);
+        assert!(after_combat >= threshold); // Attack fires immediately.
     }
 
     #[test]
     fn scenario_automation_builds_attacks_builds_attacks_again() {
-        // Planet at level 1, drained to 0 after first attack. last_update_tick = T0.
-        // Automation stays active. Should grow to cap and attack twice.
+        // Planet at level 1, drained to 0 after each attack. Two identical cycles.
         let level = 1u32;
-        let cap = capacity_for_level(level);
+        let threshold = compute_automation_threshold(level, true, false).unwrap();
 
-        // ── First cycle: grow 0 → 10 ──
-        let probes_after_drain = 0u32;
-        let delay1 = compute_schedule_delay_ms(probes_after_drain, level, true, 0, true, false);
-        assert_eq!(delay1, Some(10 * PROBE_PRODUCTION_INTERVAL_MS)); // 600000ms
+        let delay1 = compute_schedule_delay_ms(0, level, true, 0, true, false);
+        assert_eq!(delay1, Some(ATTACK_AUTOMATION_THRESHOLD as u64 * PROBE_PRODUCTION_INTERVAL_MS));
 
-        // Scheduler fires at T0+600000.
-        let (probes_cycle1, consumed1) = compute_production(probes_after_drain, level, true, 600_000);
-        assert_eq!(probes_cycle1, 10);
-        assert_eq!(consumed1, 600_000);
-        assert!(probes_cycle1 >= cap); // Attack fires!
+        let (probes_cycle1, _) = compute_production(0, level, true, ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000);
+        assert_eq!(probes_cycle1, ATTACK_AUTOMATION_THRESHOLD);
+        assert!(probes_cycle1 >= threshold);
 
-        // After attack: planet drained to 0 again. last_update_tick = T1.
-        // (When remaining==0, last_update_tick is set to ctx.timestamp = T0+600000)
+        let delay2 = compute_schedule_delay_ms(0, level, true, 0, true, false);
+        let (probes_cycle2, _) = compute_production(0, level, true, ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000);
+        assert_eq!(probes_cycle2, ATTACK_AUTOMATION_THRESHOLD);
+        assert!(probes_cycle2 >= threshold);
 
-        // ── Second cycle: grow 0 → 10 again ──
-        let probes_after_drain2 = 0u32;
-        let delay2 = compute_schedule_delay_ms(probes_after_drain2, level, true, 0, true, false);
-        assert_eq!(delay2, Some(10 * PROBE_PRODUCTION_INTERVAL_MS)); // 600000ms again
-
-        // Scheduler fires at T1+600000.
-        let (probes_cycle2, consumed2) = compute_production(probes_after_drain2, level, true, 600_000);
-        assert_eq!(probes_cycle2, 10);
-        assert_eq!(consumed2, 600_000);
-        assert!(probes_cycle2 >= cap); // Second attack fires!
-
-        // Both cycles produce identical timing: exactly 10 minutes per cycle.
+        // Identical cycle timing.
         assert_eq!(delay1, delay2);
     }
 

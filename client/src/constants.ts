@@ -52,8 +52,12 @@ export const LOG_TYPE_SUN_INCOMING = "sun_incoming";
 
 export const MAX_LEVEL = 10;
 
+// Ordinary probes consumed per super-probe when a planet swarm attacks a sun
+// (mirror of server SUPERPROBE_COST). A sun attack must field at least one.
+export const SUPERPROBE_COST = 1000;
+
 const MIN_PLANET_RADIUS = 12;
-const MAX_PLANET_RADIUS = 12 + (100 - 1) * 0.36;
+const MAX_PLANET_RADIUS = 40;
 
 export function radiusForLevel(level: number): number {
   if (level <= 1 || MAX_LEVEL <= 1) return MIN_PLANET_RADIUS;
@@ -61,13 +65,18 @@ export function radiusForLevel(level: number): number {
   return MIN_PLANET_RADIUS + progress * (MAX_PLANET_RADIUS - MIN_PLANET_RADIUS);
 }
 
-export function capacityForLevel(level: number): number {
+// Probes produced per minute (base speed) for a planet of this level: level L
+// makes L probes/min. There is no capacity — counts grow without bound. Mirror of
+// server `production_per_tick`.
+export function productionPerTick(level: number): number {
   if (level <= 0) return 0;
-  return 10 * 2 ** (level - 1);
+  return level;
 }
 
+// Probes required to upgrade a planet FROM `level` to the next: 100·L². Mirror of
+// server `upgrade_cost`.
 export function upgradeCost(level: number): number {
-  return capacityForLevel(level);
+  return 100 * level * level;
 }
 
 // Void (shrinking-zone endgame) render colors.

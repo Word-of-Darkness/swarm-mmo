@@ -10,7 +10,7 @@ import {
   computeSendCount,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
-import { capacityForLevel, upgradeCost, radiusForLevel, GALAXY_RADIUS } from "./constants";
+import { productionPerTick, upgradeCost, radiusForLevel, GALAXY_RADIUS } from "./constants";
 
 describe("computeProbes", () => {
   it("returns same count when no time elapsed", () => {
@@ -21,31 +21,27 @@ describe("computeProbes", () => {
     expect(computeProbes(5, 1, true, 30_000)).toBe(5);
   });
 
-  it("produces one probe per tick", () => {
+  it("produces `level` probes per tick (level 1 → 1/min)", () => {
     expect(computeProbes(5, 1, true, PRODUCTION_INTERVAL_MS)).toBe(6);
   });
 
-  it("caps at capacity", () => {
-    // Level 1 cap = 10, start at 5, 20 ticks
-    expect(computeProbes(5, 1, true, 20 * PRODUCTION_INTERVAL_MS)).toBe(10);
+  it("grows without bound (no capacity)", () => {
+    // Level 1 makes 1/min: start at 5, 20 ticks → 25.
+    expect(computeProbes(5, 1, true, 20 * PRODUCTION_INTERVAL_MS)).toBe(25);
   });
 
   it("does not grow unowned planets", () => {
     expect(computeProbes(5, 1, false, 10 * PRODUCTION_INTERVAL_MS)).toBe(5);
   });
 
-  it("persists over-capacity probes (no decay)", () => {
-    // Level 1 cap=10, start at 15: stays at 15 no matter how many ticks.
-    expect(computeProbes(15, 1, true, 3 * PRODUCTION_INTERVAL_MS)).toBe(15);
-    expect(computeProbes(30, 1, true, 20 * PRODUCTION_INTERVAL_MS)).toBe(30);
+  it("scales the per-tick amount by level", () => {
+    // Level 3 makes 3/min: 0 + 40 ticks · 3 = 120.
+    expect(computeProbes(0, 3, true, 40 * PRODUCTION_INTERVAL_MS)).toBe(120);
+    // Level 10 makes 10/min: 0 + 5 ticks · 10 = 50.
+    expect(computeProbes(0, 10, true, 5 * PRODUCTION_INTERVAL_MS)).toBe(50);
   });
 
-  it("handles level 3 capacity (40)", () => {
-    expect(computeProbes(0, 3, true, 40 * PRODUCTION_INTERVAL_MS)).toBe(40);
-  });
-
-  it("matches server-side compute_production", () => {
-    // Level 1, 5 probes, 5 ticks → exactly at cap
+  it("matches server-side compute_production (level 1, 5 ticks)", () => {
     expect(computeProbes(5, 1, true, 5 * PRODUCTION_INTERVAL_MS)).toBe(10);
   });
 
@@ -56,20 +52,14 @@ describe("computeProbes", () => {
     expect(computeProbes(5, 1, true, 29_000, 30_000)).toBe(5);
   });
 
-  it("uses custom effective capacity", () => {
-    // Level 1 base cap=10, but effective cap=15
-    // 20 ticks → caps at 15 instead of 10
-    expect(computeProbes(5, 1, true, 20 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 15)).toBe(15);
+  it("uses a custom effective rate (Capacity tech boost)", () => {
+    // Effective rate 3/tick, 20 ticks → 5 + 60 = 65.
+    expect(computeProbes(5, 1, true, 20 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 3)).toBe(65);
   });
 
-  it("persists over a custom effective capacity (no decay)", () => {
-    // Over effective cap (20 probes, effective cap=15) → unchanged.
-    expect(computeProbes(20, 1, true, 2 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 15)).toBe(20);
-  });
-
-  it("uses both custom interval and effective capacity together", () => {
-    // 30s interval, cap=15, start at 10, 5 ticks (150s elapsed at 30s interval)
-    expect(computeProbes(10, 1, true, 150_000, 30_000, 15)).toBe(15);
+  it("uses both custom interval and effective rate together", () => {
+    // 30s interval, rate=2, start at 10, 5 ticks (150s elapsed) → 10 + 10 = 20.
+    expect(computeProbes(10, 1, true, 150_000, 30_000, 2)).toBe(20);
   });
 });
 
@@ -182,35 +172,25 @@ describe("computeSendCount", () => {
   });
 });
 
-describe("capacityForLevel (constants)", () => {
-  it("level 0 returns 0", () => {
-    expect(capacityForLevel(0)).toBe(0);
+describe("productionPerTick (constants)", () => {
+  it("level 0 produces nothing", () => {
+    expect(productionPerTick(0)).toBe(0);
   });
 
-  it("level 1 returns 10", () => {
-    expect(capacityForLevel(1)).toBe(10);
-  });
-
-  it("level 2 returns 20", () => {
-    expect(capacityForLevel(2)).toBe(20);
-  });
-
-  it("level 3 returns 40", () => {
-    expect(capacityForLevel(3)).toBe(40);
-  });
-
-  it("level 10 returns 5120", () => {
-    expect(capacityForLevel(10)).toBe(5120);
+  it("level L produces L probes/min", () => {
+    expect(productionPerTick(1)).toBe(1);
+    expect(productionPerTick(3)).toBe(3);
+    expect(productionPerTick(10)).toBe(10);
   });
 });
 
 describe("upgradeCost (constants)", () => {
-  it("upgrade from level 1 costs capacity of level 1", () => {
-    expect(upgradeCost(1)).toBe(capacityForLevel(1));
-  });
-
-  it("upgrade from level 9 costs capacity of level 9", () => {
-    expect(upgradeCost(9)).toBe(capacityForLevel(9));
+  it("is 100·L²", () => {
+    expect(upgradeCost(1)).toBe(100);
+    expect(upgradeCost(2)).toBe(400);
+    expect(upgradeCost(3)).toBe(900);
+    expect(upgradeCost(4)).toBe(1600);
+    expect(upgradeCost(9)).toBe(8100);
   });
 });
 
