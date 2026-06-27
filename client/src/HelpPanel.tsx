@@ -58,10 +58,9 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Planets">
-        Each planet you own makes <b>1 probe per minute</b> until it hits its capacity.<br />
-        Capacity doubles every level: 10, 20, 40, 80, and so on up to 5120 at level 10.<br />
-        Production stops at capacity, but probes that arrive on a swarm can <b>stack above</b> it and they stay there — nothing decays, so holding a stockpile is safe.<br />
-        Click one of your planets to check its info or upgrade it. An upgrade costs probes equal to the planet's current max capacity. The max level is 10.
+        Each planet you own makes probes every minute, and higher levels make more: a <b>level-1</b> planet makes 1 per minute, a <b>level-10</b> planet makes 10. Higher levels also make the planet bigger.<br />
+        There is <b>no capacity</b> — probe counts grow without bound and nothing decays, so holding a big stockpile is safe.<br />
+        Click one of your planets to check its info or upgrade it. An upgrade costs <b>100 × level² probes</b> (100 to reach level 2, 400 for level 3, 900 for level 4, and so on). The max level is 10.
       </Section>
 
       <Section title="Attacking">
@@ -77,8 +76,8 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       <Section title="Multi-Select">
         You can command several of your planets at once.<br />
         <b>Building a selection:</b> Click one of your planets and pick the <b>◯ Select</b> action to add it; repeat on more planets to keep adding. You can also <b>Ctrl-drag</b> (or Cmd-drag) a box over the map to select every planet you own inside it. The top-center readout shows how many are selected, and the <b>✕</b> there clears it. Clicking empty space clears it too.<br />
-        <b>Acting on the selection:</b> Click an enemy or neutral planet to attack it from <b>all</b> selected planets at once — the percentage you pick is sent from each one. Open the planet menu to <b>upgrade</b> the whole group (the cost shown is the total probes for one upgrade of every selected planet, and each planet that can afford it upgrades) or toggle <b>upgrade automation</b> for all of them.<br />
-        Suns work the same way with their own selection (discharge or surge fires from every selected sun). Planets and suns can't be selected at the same time.
+        <b>Acting on the selection:</b> Click an enemy or neutral planet — or a sun — to attack it from <b>all</b> selected planets at once; the percentage you pick is sent from each one, and holding SPACE instead sets <b>attack automation</b> for the whole group. Upgrades and upgrade automation are <b>per-planet</b> — open a single planet's menu for those.<br />
+        Suns work the same way with their own selection: send super-probes from every selected sun to another sun, or set <b>sun attack automation</b> for all of them. Planets and suns can't be selected at the same time.
       </Section>
 
       <Section title="Clans">
@@ -87,9 +86,9 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Suns">
         Suns are special objectives marked with a dashed circle for their radius.<br />
-        <b>Claiming:</b> A sun goes to whoever (you or your clan) controls more than half of its radius. Control adds up the <b>planet levels</b> each side owns nearby together with the sun's stored <b>super-probes</b>, which always count for the current owner. A neutral sun falls to whoever holds more than half of the surrounding planet levels. To take an owned sun you have to out-weigh everyone else's planet levels and its super-probes on top. Sun swarms grind those super-probes down so a takeover gets easier, while reinforcing a sun with super-probes makes it harder to lose. If nobody is over half, the current owner keeps it.<br />
-        <b>Super-probes:</b> Each owned sun makes <b>1 super-probe per minute</b> up to a capacity. That capacity is the sum of the planet levels your clan holds inside the sun's radius.<br />
-        <b>Sun swarms:</b> You can send super-probes from one sun to another. They behave like normal swarms: all probes arrive (no loss), bigger swarms travel slower, and they fight on arrival. Drag from a sun you own to another sun to launch.
+        <b>Taking a sun:</b> Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send — on arrival every <b>1000 probes becomes 1 super-probe</b> (any leftover is lost), so an attack needs at least 1000 probes. The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.<br />
+        <b>Defending:</b> A sun's super-probes come <b>only from combat</b> — suns don't produce any on their own. Reinforce a sun you own by sending it more super-probes; every attack wears its garrison down, so a contested sun changes hands through repeated assaults.<br />
+        <b>Sun swarms:</b> You can also relay super-probes from one sun you own to another. They behave like normal swarms: all probes arrive (no loss), bigger swarms travel slower, and they fight on arrival. Drag from a sun you own to another sun to launch.
       </Section>
 
       <Section title="The Void">
@@ -115,6 +114,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Controls">
         <KeyRow k="Drag planet" desc="Launch swarm" />
+        <KeyRow k="Drag planet → sun" desc="Attack sun (1000 probes = 1 super-probe)" />
         <KeyRow k="Hold 1-9 + drag" desc="Quick-send 10%-90%" />
         <KeyRow k="Hold 0 + drag" desc="Quick-send 100%" />
         <KeyRow k="Hold SPACE + drag" desc="Set attack automation" />
@@ -122,7 +122,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <KeyRow k="◯ Select in menu" desc="Add planet/sun to selection" />
         <KeyRow k="Ctrl / Cmd + drag" desc="Box-select your planets" />
         <KeyRow k="Drag sun" desc="Launch sun swarm" />
-        <KeyRow k="Click own sun" desc="Sun menu (discharge / surge)" />
+        <KeyRow k="Click own sun" desc="Sun menu (select)" />
         <KeyRow k="WASD / Arrows" desc="Pan camera" />
         <KeyRow k="Scroll / +/-" desc="Zoom in/out" />
         <KeyRow k="Drag empty space" desc="Pan camera" />
@@ -130,8 +130,8 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Automation">
-        <b>Attack Automation:</b> One of your planets keeps sending probes to a target every time it fills to capacity. Set it up by holding SPACE while dragging, or from the radial menu.<br /><br />
-        <b>Sun Attack Automation:</b> The same idea for suns. A source sun sends its super-probes to another sun whenever it reaches capacity.<br /><br />
+        <b>Attack Automation:</b> One of your planets keeps sending its whole stockpile to a target — a planet or a sun — whenever it builds up to <b>1000 probes</b>. Set it up by holding SPACE while dragging, or from the radial menu.<br /><br />
+        <b>Sun Attack Automation:</b> The same idea for suns. A source sun forwards its super-probes to another sun as soon as it has any, which is handy for relaying reinforcements toward the front.<br /><br />
         <b>Upgrade Automation:</b> A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you're away.
       </Section>
 
