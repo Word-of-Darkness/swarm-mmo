@@ -35,6 +35,7 @@ import {
 
 // Import all reducer arg schemas
 import AcceptClanInviteReducer from "./accept_clan_invite_reducer";
+import BuySkinReducer from "./buy_skin_reducer";
 import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
 import ClearSunAttackAutomationReducer from "./clear_sun_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
@@ -42,6 +43,7 @@ import CollapseBlackHoleReducer from "./collapse_black_hole_reducer";
 import CreateClanReducer from "./create_clan_reducer";
 import DeletePendingCodeReducer from "./delete_pending_code_reducer";
 import DisbandClanReducer from "./disband_clan_reducer";
+import GrantCreditsReducer from "./grant_credits_reducer";
 import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
 import InviteToClanReducer from "./invite_to_clan_reducer";
 import KickFromClanReducer from "./kick_from_clan_reducer";
@@ -58,6 +60,8 @@ import PlayAsGuestReducer from "./play_as_guest_reducer";
 import RegisterPushSubscriptionReducer from "./register_push_subscription_reducer";
 import RegisterServiceReducer from "./register_service_reducer";
 import RejectClanInviteReducer from "./reject_clan_invite_reducer";
+import ResetPlayerTechReducer from "./reset_player_tech_reducer";
+import ResetWorldReducer from "./reset_world_reducer";
 import RestartPlayerReducer from "./restart_player_reducer";
 import SendChatMessageReducer from "./send_chat_message_reducer";
 import SendClanChatMessageReducer from "./send_clan_chat_message_reducer";
@@ -70,7 +74,6 @@ import SetLogPreferencesReducer from "./set_log_preferences_reducer";
 import SetMyEmailTokenReducer from "./set_my_email_token_reducer";
 import SetPlanetSunAttackAutomationReducer from "./set_planet_sun_attack_automation_reducer";
 import SetPlayerEmailTokenReducer from "./set_player_email_token_reducer";
-import SetPlayerPremiumReducer from "./set_player_premium_reducer";
 import SetSunAttackAutomationReducer from "./set_sun_attack_automation_reducer";
 import SetSunBlackHoleAttackAutomationReducer from "./set_sun_black_hole_attack_automation_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
@@ -103,6 +106,7 @@ import IdentityLinkRow from "./identity_link_table";
 import LogPreferenceRow from "./log_preference_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
+import PlayerUnlockRow from "./player_unlock_table";
 import PlayerUpgradeRow from "./player_upgrade_table";
 import SunRow from "./sun_table";
 import SunAttackAutomationRow from "./sun_attack_automation_table";
@@ -376,6 +380,20 @@ const tablesSchema = __schema({
       { name: 'player_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
   }, PlayerRow),
+  player_unlock: __table({
+    name: 'player_unlock',
+    indexes: [
+      { accessor: 'player_id', name: 'player_unlock_player_id_idx_btree', algorithm: 'btree', columns: [
+        'playerId',
+      ] },
+      { accessor: 'unlock_id', name: 'player_unlock_unlock_id_idx_btree', algorithm: 'btree', columns: [
+        'unlockId',
+      ] },
+    ],
+    constraints: [
+      { name: 'player_unlock_unlock_id_key', constraint: 'unique', columns: ['unlockId'] },
+    ],
+  }, PlayerUnlockRow),
   player_upgrade: __table({
     name: 'player_upgrade',
     indexes: [
@@ -488,6 +506,7 @@ const tablesSchema = __schema({
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
   __reducerSchema("accept_clan_invite", AcceptClanInviteReducer),
+  __reducerSchema("buy_skin", BuySkinReducer),
   __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
   __reducerSchema("clear_sun_attack_automation", ClearSunAttackAutomationReducer),
   __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
@@ -495,6 +514,7 @@ const reducersSchema = __reducers(
   __reducerSchema("create_clan", CreateClanReducer),
   __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
   __reducerSchema("disband_clan", DisbandClanReducer),
+  __reducerSchema("grant_credits", GrantCreditsReducer),
   __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),
   __reducerSchema("invite_to_clan", InviteToClanReducer),
   __reducerSchema("kick_from_clan", KickFromClanReducer),
@@ -511,6 +531,8 @@ const reducersSchema = __reducers(
   __reducerSchema("register_push_subscription", RegisterPushSubscriptionReducer),
   __reducerSchema("register_service", RegisterServiceReducer),
   __reducerSchema("reject_clan_invite", RejectClanInviteReducer),
+  __reducerSchema("reset_player_tech", ResetPlayerTechReducer),
+  __reducerSchema("reset_world", ResetWorldReducer),
   __reducerSchema("restart_player", RestartPlayerReducer),
   __reducerSchema("send_chat_message", SendChatMessageReducer),
   __reducerSchema("send_clan_chat_message", SendClanChatMessageReducer),
@@ -523,7 +545,6 @@ const reducersSchema = __reducers(
   __reducerSchema("set_my_email_token", SetMyEmailTokenReducer),
   __reducerSchema("set_planet_sun_attack_automation", SetPlanetSunAttackAutomationReducer),
   __reducerSchema("set_player_email_token", SetPlayerEmailTokenReducer),
-  __reducerSchema("set_player_premium", SetPlayerPremiumReducer),
   __reducerSchema("set_sun_attack_automation", SetSunAttackAutomationReducer),
   __reducerSchema("set_sun_black_hole_attack_automation", SetSunBlackHoleAttackAutomationReducer),
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),

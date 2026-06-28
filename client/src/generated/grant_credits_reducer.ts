@@ -12,5 +12,5 @@ import {
 
 export default {
   identityHex: __t.string(),
-  premium: __t.bool(),
+  amount: __t.u64(),
 };

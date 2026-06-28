@@ -1419,7 +1419,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
-        // Owner's cosmetic animation (premium-only; rendered for all viewers)
+        // Owner's cosmetic animation (owned skin; rendered for all viewers)
         if (isOwned) {
           getAnimation(playerColors.get(ownerHex)?.animation ?? 0).drawBody?.(
             ctx, px, py, r, displayProbes, ringColor, now,
@@ -1498,7 +1498,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         ctx.globalAlpha = 1;
 
-        // Owner's cosmetic animation (premium-only; rendered for all viewers)
+        // Owner's cosmetic animation (owned skin; rendered for all viewers)
         getAnimation(playerColors.get(ownerId)?.animation ?? 0).drawTransit?.(
           ctx, headX, headY, remaining, color, now, isSuper,
         );
@@ -1570,7 +1570,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.textBaseline = "middle";
         ctx.fillText(String(displayProbes), px, py);
 
-        // Owner's cosmetic animation (premium-only; rendered for all viewers)
+        // Owner's cosmetic animation (owned skin; rendered for all viewers)
         if (isOwned) {
           getAnimation(playerColors.get(ownerHex)?.animation ?? 0).drawBody?.(
             ctx, px, py, r, displayProbes, ringColor, now,
@@ -2794,13 +2794,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     forceUpdate((n) => n + 1);
   };
 
-  // Short-circuit scan (no array spread): stop at my row instead of materializing
-  // the whole player table into an array on every render.
-  let isPremium = false;
-  for (const p of conn.db.player.iter()) {
-    if (p.identity.toHexString() === myIdentity) { isPremium = p.premium; break; }
-  }
-
   // Multi-selection counts for the top-center header come from mirrored state
   // (selCounts) so we never read the selection refs during render. Only one kind
   // is ever non-zero (planets and suns are mutually exclusive).
@@ -2950,24 +2943,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           border: "1px solid #222",
         }}>
           {(["default", "strategic", "logistics"] as const).map((mode) => (
-            <label key={mode} style={{ display: "flex", alignItems: "center", gap: 6, cursor: isPremium ? "pointer" : "default", color: mapMode === mode ? "#fff" : "#667", opacity: isPremium || mode === "default" ? 1 : 0.5 }}>
+            <label key={mode} style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", color: mapMode === mode ? "#fff" : "#667" }}>
               <input
                 type="radio"
                 name="mapMode"
                 value={mode}
                 checked={mapMode === mode}
-                onChange={() => { if (isPremium || mode === "default") setMapMode(mode); }}
-                disabled={!isPremium && mode !== "default"}
+                onChange={() => setMapMode(mode)}
                 style={{ accentColor: CYAN, margin: 0 }}
               />
               {mode === "default" ? "Default" : mode === "strategic" ? "Strategic" : "Logistics"}
             </label>
           ))}
-          {!isPremium && (
-            <div style={{ color: "#ffd700", fontSize: "0.62rem", marginTop: 4, opacity: 0.8 }}>
-              Strategic/Logistics maps are premium features
-            </div>
-          )}
         </div>
       )}
       {sliderState && (

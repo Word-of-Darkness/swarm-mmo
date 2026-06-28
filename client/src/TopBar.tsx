@@ -1,10 +1,10 @@
-import { HelpCircle, Crosshair, Trophy, Users, Bell, MessageSquare, CircleUser } from "lucide-react";
+import { HelpCircle, Crosshair, Trophy, Users, Bell, MessageSquare, CircleUser, Palette } from "lucide-react";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import { CYAN } from "./constants";
 import { useDbChange } from "./useDbChange";
 
-type ActivePopup = "help" | "leaderboard" | "logs" | "chat" | "user" | "player" | "clan" | null;
+type ActivePopup = "help" | "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "player" | "clan" | null;
 
 // Small status dot drawn over a top-bar button (unread / unverified indicators).
 function Badge({ color }: { color: string }) {
@@ -114,6 +114,7 @@ export default function TopBar({
       <IconButton icon={<Crosshair size={18} />} label="Focus" onClick={onFocusPlayer} title="Focus player" />
       <IconButton icon={<Trophy size={18} />} label="Ranks" active={activePopup === "leaderboard"} onClick={() => toggle("leaderboard")} title="Leaderboard" />
       <IconButton icon={<Users size={18} />} label="Clan" active={activePopup === "clan"} onClick={() => toggle("clan")} title="Clan" />
+      <IconButton icon={<Palette size={18} />} label="Skins" active={activePopup === "cosmetics"} onClick={() => toggle("cosmetics")} title="Customize" />
       <LogsButton conn={conn} myIdentity={myIdentity} active={activePopup === "logs"} onClick={() => toggle("logs")} />
       <ChatButton conn={conn} myIdentity={myIdentity} active={activePopup === "chat"} onClick={() => toggle("chat")} />
       <UserMenu conn={conn} myIdentity={myIdentity} open={activePopup === "user"} setOpen={(v) => setActivePopup(v ? "user" : null)} />

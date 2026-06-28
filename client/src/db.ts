@@ -209,6 +209,7 @@ export function connect() {
               // show up in the clan overview before they re-join the world.
               "SELECT player.* FROM player JOIN clan_member ON player.identity = clan_member.player_id",
               "SELECT * FROM player_upgrade",
+              `SELECT * FROM player_unlock WHERE player_id = x'${primaryHex}'`,
               // Galaxies and their black holes are global (the win objective is always
               // visible, even zoomed out).
               "SELECT * FROM galaxy",

@@ -1,15 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
+import ConfirmDialog from "./ConfirmDialog";
 import VerificationForm from "./VerificationForm";
 import { FONT_FAMILY, CYAN } from "./constants";
-import { ANIMATIONS } from "./animations";
 import { useDbChange } from "./useDbChange";
 
-// Number of active premium subscriptions needed to fully cover server costs.
-const REQUIRED_SUBS = 10;
+// Must mirror server UPGRADE_RESET_COST_CREDITS.
+const UPGRADE_RESET_COST = 500;
 
-export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void }) {
+export default function UserPanel({ conn, myIdentity, open, onClose, onOpenCosmetics }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void; onOpenCosmetics: () => void }) {
   const [step, setStep] = useState<"idle" | "verify">("idle");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -17,15 +17,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
   const [nameInput, setNameInput] = useState("");
   const [restartConfirm, setRestartConfirm] = useState(false);
   const [restartInput, setRestartInput] = useState("");
-  const [subCount, setSubCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    fetch("/api/active-subscriptions")
-      .then((r) => r.json())
-      .then((d) => setSubCount(d.count))
-      .catch(() => {});
-  }, [open]);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   useDbChange([conn.db.player, conn.db.player_upgrade]);
 
@@ -141,60 +133,11 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
         </div>
       )}
 
-      {/* Color picker */}
+      {/* Cosmetics live in their own panel (color + skins + credit packs). */}
       {player && step === "idle" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
-          <div style={{ color: "#99a", fontSize: "0.75rem" }}>Color</div>
-
-          <input
-            type="range"
-            min={0}
-            max={359}
-            value={player.color}
-            onChange={(e) => {
-              conn.reducers.setColor({ hue: parseInt(e.target.value, 10) });
-            }}
-            style={{
-              width: "100%",
-              cursor: "pointer",
-              borderRadius: 999,
-              background: "linear-gradient(90deg, hsl(0, 100%, 50%) 0%, hsl(60, 100%, 50%) 16.6%, hsl(120, 100%, 50%) 33.3%, hsl(180, 100%, 50%) 50%, hsl(240, 100%, 50%) 66.6%, hsl(300, 100%, 50%) 83.3%, hsl(360, 100%, 50%) 100%)",
-              WebkitAppearance: "none",
-              appearance: "none",
-              height: 12,
-            }}
-            aria-label="Color hue"
-          />
-        </div>
-      )}
-
-      {/* Animation picker (premium-only) */}
-      {player && step === "idle" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8, opacity: player.premium ? 1 : 0.5 }}>
-          <div style={{ color: "#99a", fontSize: "0.75rem" }}>Animation</div>
-          <select
-            value={player.animation}
-            disabled={!player.premium}
-            onChange={(e) => {
-              if (!player.premium) return;
-              conn.reducers.setAnimation({ animation: parseInt(e.target.value, 10) });
-            }}
-            style={{
-              ...inputStyle,
-              cursor: player.premium ? "pointer" : "default",
-            }}
-            aria-label="Entity animation"
-          >
-            {ANIMATIONS.map((a) => (
-              <option key={a.id} value={a.id}>{a.label}</option>
-            ))}
-          </select>
-          {!player.premium && (
-            <div style={{ color: "#99a", fontSize: "0.7rem" }}>
-              Animations are a premium feature
-            </div>
-          )}
-        </div>
+        <button onClick={onOpenCosmetics} style={{ ...btnStyle, marginTop: 8 }}>
+          Customize — Skins &amp; Color
+        </button>
       )}
 
       {/* Tech tree: spend energy on individual upgrades */}
@@ -270,6 +213,43 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
             <div style={{ color: "#556", fontSize: "0.65rem", marginTop: 4 }}>
               Earn energy from suns. Upgrades apply to your planets near friendly suns only.
             </div>
+            {(() => {
+              const anyLevel = velLevel > 0 || conLevel > 0;
+              if (!anyLevel) return null;
+              const refund = upgradeDefs.reduce(
+                (sum, u) => sum + 100 * u.level * (u.level + 1) / 2,
+                0
+              );
+              const canAfford = Number(player.credits) >= UPGRADE_RESET_COST;
+              return (
+                <button
+                  onClick={() => { if (canAfford) setConfirmReset(true); }}
+                  disabled={!canAfford}
+                  style={{
+                    marginTop: 8,
+                    width: "100%",
+                    fontSize: "0.72rem",
+                    fontFamily: FONT_FAMILY,
+                    padding: "6px 0",
+                    background: "transparent",
+                    color: canAfford ? "#ffd700" : "#556",
+                    border: `1px solid ${canAfford ? "#ffd700" : "#333"}`,
+                    borderRadius: 4,
+                    cursor: canAfford ? "pointer" : "default",
+                  }}
+                  title={`Refunds ${refund.toLocaleString()} energy`}
+                >
+                  Reset all upgrades — {UPGRADE_RESET_COST} credits
+                </button>
+              );
+            })()}
+            <ConfirmDialog
+              open={confirmReset}
+              title="Reset all upgrades"
+              detail={`Spend ${UPGRADE_RESET_COST} credits to reset every upgrade to level 0 and refund ${upgradeDefs.reduce((s, u) => s + 100 * u.level * (u.level + 1) / 2, 0).toLocaleString()} energy.`}
+              onConfirm={() => { conn.reducers.resetPlayerTech({}); setConfirmReset(false); }}
+              onCancel={() => setConfirmReset(false)}
+            />
           </div>
         );
       })()}
@@ -333,59 +313,6 @@ export default function UserPanel({ conn, myIdentity, open, onClose }: { conn: D
           />
           Receive mail when a new round starts
         </label>
-      )}
-
-      {/* Premium subscription */}
-      {player?.premium ? (
-        <div style={{ marginTop: 12 }}>
-          <div style={{ color: "#ffd700", fontSize: "0.8rem", fontWeight: "bold", marginBottom: 4 }}>
-            PREMIUM
-          </div>
-          <button
-            onClick={async () => {
-              setSending(true);
-              const token = localStorage.getItem("spacetimedb_token");
-              const res = await fetch("/api/create-portal-session", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ token }),
-              });
-              const { url } = await res.json();
-              if (url) window.location.href = url;
-              setSending(false);
-            }}
-            disabled={sending}
-            style={{ ...btnStyle, color: "#ffd700", borderColor: "#ffd700" }}
-          >
-            Manage Subscription
-          </button>
-        </div>
-      ) : (
-        <div style={{ marginTop: 12 }}>
-          <button
-            onClick={async () => {
-              setSending(true);
-              const token = localStorage.getItem("spacetimedb_token");
-              const res = await fetch("/api/create-checkout-session", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ token }),
-              });
-              const { url } = await res.json();
-              if (url) window.location.href = url;
-              setSending(false);
-            }}
-            disabled={sending}
-            style={{ ...btnStyle, color: "#ffd700", borderColor: "#ffd700" }}
-          >
-            Upgrade to Premium
-          </button>
-          {subCount !== null && subCount < REQUIRED_SUBS && (
-            <div style={{ marginTop: 8, fontSize: "0.72rem", color: "#99a", lineHeight: 1.4 }}>
-              Help cover the server costs by subscribing to premium — {subCount}/{REQUIRED_SUBS} subscriptions to fully cover the costs.
-            </div>
-          )}
-        </div>
       )}
 
       <button

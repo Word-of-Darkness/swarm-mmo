@@ -25,8 +25,15 @@ const SPACETIMEDB_INTERNAL_URL = process.env.SPACETIMEDB_INTERNAL_URL || SPACETI
 // Stripe configuration
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
-const STRIPE_PRICE_ID = process.env.STRIPE_PRICE_ID || "";
 const SERVICE_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
+
+// Premium-currency packs (one-time Stripe Prices). Each pack's env var is named
+// after the number of credits it grants, so the credit amount is the pack id.
+const CREDIT_PACKS: { credits: number; priceId: string }[] = [
+  { credits: 100, priceId: process.env.STRIPE_PRICE_ID_100 || "" },
+  { credits: 200, priceId: process.env.STRIPE_PRICE_ID_200 || "" },
+  { credits: 500, priceId: process.env.STRIPE_PRICE_ID_500 || "" },
+];
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
@@ -46,8 +53,10 @@ const missing = REQUIRED_SECRETS.filter((key) => !process.env[key]);
 if (STRIPE_SECRET_KEY && !STRIPE_WEBHOOK_SECRET) {
   missing.push("STRIPE_WEBHOOK_SECRET" as never);
 }
-if (STRIPE_SECRET_KEY && !STRIPE_PRICE_ID) {
-  missing.push("STRIPE_PRICE_ID" as never);
+if (STRIPE_SECRET_KEY) {
+  for (const pack of CREDIT_PACKS) {
+    if (!pack.priceId) missing.push(`STRIPE_PRICE_ID_${pack.credits}` as never);
+  }
 }
 if (missing.length > 0) {
   console.error(`FATAL: Missing required environment variables: ${missing.join(", ")}`);
@@ -499,7 +508,7 @@ function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Pr
   });
 }
 
-// --- Service connection for admin operations (premium status updates) ---
+// --- Service connection for admin operations (credit grants, email, push) ---
 let serviceConn: DbConnection | null = null;
 // Galaxy ids we've already emailed players about, so we never double-send for the
 // same new galaxy (e.g. when the subscription snapshot re-fires on reconnect).
@@ -507,7 +516,7 @@ const galaxyEmailsSent = new Set<string>();
 
 function connectServiceAccount(): void {
   if (!SERVICE_TOKEN) {
-    console.warn("SERVICE_TOKEN not configured — premium features disabled");
+    console.warn("SERVICE_TOKEN not configured — credit grants disabled");
     return;
   }
   DbConnection.builder()
@@ -651,25 +660,16 @@ app.post("/api/stripe-webhook", express.raw({ type: "application/json" }), async
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
         const identityHex = session.metadata?.identity_hex;
-        if (identityHex && serviceConn) {
-          serviceConn.reducers.setPlayerPremium({ identityHex, premium: true });
-        }
-        break;
-      }
-      case "customer.subscription.deleted": {
-        const subscription = event.data.object as Stripe.Subscription;
-        const identityHex = subscription.metadata?.identity_hex;
-        if (identityHex && serviceConn) {
-          serviceConn.reducers.setPlayerPremium({ identityHex, premium: false });
-        }
-        break;
-      }
-      case "customer.subscription.updated": {
-        const subscription = event.data.object as Stripe.Subscription;
-        const identityHex = subscription.metadata?.identity_hex;
-        if (identityHex && serviceConn) {
-          const isActive = ["active", "trialing"].includes(subscription.status);
-          serviceConn.reducers.setPlayerPremium({ identityHex, premium: isActive });
+        const credits = Number(session.metadata?.credits);
+        // Only grant on a fully paid one-time purchase.
+        if (
+          identityHex &&
+          serviceConn &&
+          Number.isFinite(credits) &&
+          credits > 0 &&
+          session.payment_status === "paid"
+        ) {
+          serviceConn.reducers.grantCredits({ identityHex, amount: BigInt(credits) });
         }
         break;
       }
@@ -860,16 +860,24 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
   }
 });
 
-// --- Stripe: Create Checkout Session ---
+// --- Stripe: Create Checkout Session (one-time credit pack purchase) ---
 app.post("/api/create-checkout-session", apiLimiter, async (req, res) => {
-  if (!stripe || !STRIPE_PRICE_ID) {
+  if (!stripe) {
     res.status(500).json({ error: "Stripe not configured" });
     return;
   }
 
-  const { token } = req.body;
+  const { token, pack } = req.body;
   if (!token || typeof token !== "string") {
     res.status(400).json({ error: "Authentication token required" });
+    return;
+  }
+
+  // Resolve the pack server-side from its credit amount — never trust a
+  // client-sent price or credit value.
+  const selected = CREDIT_PACKS.find((p) => p.credits === Number(pack));
+  if (!selected || !selected.priceId) {
+    res.status(400).json({ error: "Unknown pack" });
     return;
   }
 
@@ -894,91 +902,18 @@ app.post("/api/create-checkout-session", apiLimiter, async (req, res) => {
     const origin = getSafeOrigin(req);
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
-      mode: "subscription",
-      line_items: [{ price: STRIPE_PRICE_ID, quantity: 1 }],
+      mode: "payment",
+      line_items: [{ price: selected.priceId, quantity: 1 }],
       allow_promotion_codes: true,
-      success_url: `${origin}/?premium=success`,
-      cancel_url: `${origin}/?premium=cancelled`,
-      subscription_data: {
-        metadata: { identity_hex: identityHex },
-      },
-      metadata: { identity_hex: identityHex },
+      success_url: `${origin}/?purchase=success`,
+      cancel_url: `${origin}/?purchase=cancelled`,
+      metadata: { identity_hex: identityHex, credits: String(selected.credits) },
     });
 
     res.json({ url: session.url });
   } catch (err: unknown) {
     console.error("Create checkout session error:", err);
     res.status(500).json({ error: "Failed to create checkout session" });
-  }
-});
-
-// --- Stripe: Create Customer Portal Session ---
-app.post("/api/create-portal-session", apiLimiter, async (req, res) => {
-  if (!stripe) {
-    res.status(500).json({ error: "Stripe not configured" });
-    return;
-  }
-
-  const { token } = req.body;
-  if (!token || typeof token !== "string") {
-    res.status(400).json({ error: "Authentication token required" });
-    return;
-  }
-
-  try {
-    const identityHex = await getIdentityFromToken(token);
-
-    // Find the Stripe customer for this identity
-    const existingCustomers = await stripe.customers.search({
-      query: `metadata["identity_hex"]:"${identityHex}"`,
-    });
-
-    if (existingCustomers.data.length === 0) {
-      res.status(404).json({ error: "No subscription found" });
-      return;
-    }
-
-    const origin = getSafeOrigin(req);
-    const portalSession = await stripe.billingPortal.sessions.create({
-      customer: existingCustomers.data[0].id,
-      return_url: origin,
-    });
-
-    res.json({ url: portalSession.url });
-  } catch (err: unknown) {
-    console.error("Create portal session error:", err);
-    res.status(500).json({ error: "Failed to create portal session" });
-  }
-});
-
-// --- Stripe: Active Subscription Count ---
-// Cached so the user panel opening repeatedly doesn't hammer the Stripe API.
-let subCountCache = { count: 0, at: 0 };
-const SUB_COUNT_TTL_MS = 60 * 1000;
-
-app.get("/api/active-subscriptions", apiLimiter, async (_req, res) => {
-  if (!stripe) {
-    res.json({ count: 0 });
-    return;
-  }
-
-  if (Date.now() - subCountCache.at < SUB_COUNT_TTL_MS) {
-    res.json({ count: subCountCache.count });
-    return;
-  }
-
-  try {
-    let count = 0;
-    // Auto-paginates beyond the 100-item page cap.
-    for await (const _sub of stripe.subscriptions.list({ status: "active", limit: 100 })) {
-      count++;
-    }
-    subCountCache = { count, at: Date.now() };
-    res.json({ count });
-  } catch (err: unknown) {
-    console.error("Active subscriptions count error:", err);
-    // Fall back to the last known count.
-    res.json({ count: subCountCache.count });
   }
 });
 

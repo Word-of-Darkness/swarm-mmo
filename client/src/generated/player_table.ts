@@ -19,7 +19,6 @@ export default __t.row({
   homeY: __t.i32().name("home_y"),
   eliminated: __t.bool(),
   verified: __t.bool(),
-  premium: __t.bool(),
   planetCount: __t.u32().name("planet_count"),
   lastActive: __t.timestamp().name("last_active"),
   hasInteracted: __t.bool().name("has_interacted"),
@@ -32,4 +31,5 @@ export default __t.row({
   lastSeenClanChatId: __t.u64().name("last_seen_clan_chat_id"),
   energy: __t.u64(),
   animation: __t.u8(),
+  credits: __t.u64(),
 });

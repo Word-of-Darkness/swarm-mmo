@@ -99,9 +99,26 @@ const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const MAX_UPGRADE_LEVEL: u32 = 100;
 const UPGRADE_COST_PER_LEVEL: u64 = 100;
 
+// Premium-currency ("credits") prices. Credits are bought with real money via
+// one-time Stripe Checkout (see client/server.ts) and spent on cosmetics and
+// upgrade re-specs. All tunable.
+/// Credits charged to reset (re-spec) all of a player's tech upgrades at once.
+const UPGRADE_RESET_COST_CREDITS: u64 = 500;
+/// Credits charged per player-initiated recolor. The free spawn color is exempt.
+const SET_COLOR_COST_CREDITS: u64 = 50;
+
+/// Credit price of a skin (animation), keyed by animation id. Index 0 ("None")
+/// is free and never purchased. Tunable per skin.
+fn skin_price_credits(animation_id: u8) -> u64 {
+    match animation_id {
+        1 => 100,
+        _ => 200,
+    }
+}
+
 /// Number of available entity animation styles (must match the client
-/// `ANIMATIONS` registry length). Index 0 is "None"; non-zero styles are a
-/// premium-only cosmetic. Bump this when adding a new style.
+/// `ANIMATIONS` registry length). Index 0 is "None"; non-zero styles are
+/// purchased with credits. Bump this when adding a new style.
 const ANIMATION_COUNT: u8 = 2;
 
 // Log type constants (must match client-side LOG_TYPE_* values)
@@ -137,7 +154,6 @@ pub struct Player {
     pub home_y: i32,
     pub eliminated: bool,
     pub verified: bool,
-    pub premium: bool,
     pub planet_count: u32,
     #[default(Timestamp::UNIX_EPOCH)]
     pub last_active: Timestamp,
@@ -167,9 +183,15 @@ pub struct Player {
     pub energy: u64,
 
     /// Cosmetic animation style applied to this player's entities. 0 = none;
-    /// non-zero styles are premium-only. Indexes the client `ANIMATIONS` registry.
+    /// non-zero styles are owned via `PlayerUnlock`. Indexes the client `ANIMATIONS` registry.
     #[default(0u8)]
     pub animation: u8,
+
+    /// Premium currency balance. Bought with real money (one-time Stripe
+    /// Checkout, granted by `grant_credits`) and spent on skins, recolors, and
+    /// upgrade re-specs.
+    #[default(0u64)]
+    pub credits: u64,
 }
 
 #[table(accessor = player_email, private)]
@@ -577,6 +599,21 @@ pub struct PlayerUpgrade {
     pub player_id: Identity,
     pub upgrade_type: u8,
     pub level: u32,
+}
+
+/// Cosmetic items a player owns (bought with credits). Today only skins
+/// (animations) are tracked; `item_kind` is reserved for future categories.
+#[table(accessor = player_unlock, public)]
+pub struct PlayerUnlock {
+    #[primary_key]
+    #[auto_inc]
+    pub unlock_id: u64,
+    #[index(btree)]
+    pub player_id: Identity,
+    /// 0 = animation/skin (the only category today).
+    pub item_kind: u8,
+    /// Animation id (matches the client `ANIMATIONS` registry).
+    pub item_id: u32,
 }
 
 #[table(accessor = clan_member, public)]
@@ -1926,7 +1963,7 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         let galaxy_id = ensure_spawn_galaxy(ctx)?;
         // Release any leftover assets (planets, swarms, automations)
         release_player_assets(ctx, sender, true);
-        // Respawn in-place, preserving username, color, verified, premium, win_count, etc.
+        // Respawn in-place, preserving username, color, verified, credits, win_count, etc.
         let home_pos = find_spawn_planet(ctx, galaxy_id);
         ctx.db.player().identity().update(Player {
             eliminated: false,
@@ -1978,7 +2015,6 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         home_y: home_pos.y,
         eliminated: false,
         verified: already_verified,
-        premium: false,
         planet_count: 0,
         weighted_planet_count: 0,
         sun_count: 0,
@@ -1991,6 +2027,7 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         email_unsubscribed: false,
         energy: 0,
         animation: 0,
+        credits: 0,
     });
     establish_home(ctx, &home_pos, sender, galaxy_id);
     recount_planets(ctx, sender);
@@ -2041,10 +2078,13 @@ pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
         .unwrap_or_default()
         .as_millis() as u64;
 
-    // Find inactive guest players (not verified, not premium, not eliminated)
+    // Find inactive guest players (not verified, not paying, not eliminated).
+    // "Paying" = bought credits or owns any cosmetic unlock — protect them too.
     let inactive_guests: Vec<Identity> = ctx.db.player().iter()
         .filter(|p| {
-            if p.verified || p.premium || p.eliminated {
+            let has_paid = p.credits > 0
+                || ctx.db.player_unlock().player_id().filter(&p.identity).next().is_some();
+            if p.verified || has_paid || p.eliminated {
                 return false;
             }
             let last_ms = p.last_active
@@ -2622,7 +2662,7 @@ pub fn collapse_black_hole(ctx: &ReducerContext, galaxy_id: u64) -> Result<(), S
 /// fresh un-homed state, then regenerates a single starting galaxy — mirroring `init`.
 ///
 /// Accounts and social/economy state survive a reset: usernames, energy, tech
-/// (`player_upgrade`), `win_count`, premium/verified flags, clans, alliances, and chat
+/// (`player_upgrade`), `win_count`, credits/verified flags, clans, alliances, and chat
 /// history are all preserved. This is the manual counterpart to the old per-world reset;
 /// the per-galaxy collapse (`collapse_black_hole`) remains the in-game "win".
 ///
@@ -2680,7 +2720,7 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     for id in ids { ctx.db.game_log().log_id().delete(id); }
 
     // ── Reset every player to a fresh, un-homed state ────────────────────────
-    // Keep account identity, name, energy, tech, win_count, premium/verified and chat
+    // Keep account identity, name, energy, tech, win_count, credits/verified and chat
     // read pointers; clear only world standing so they respawn on next interaction.
     let player_ids: Vec<Identity> = ctx.db.player().iter().map(|p| p.identity).collect();
     for pid in player_ids {
@@ -3511,11 +3551,13 @@ pub fn register_service(ctx: &ReducerContext) -> Result<(), String> {
     Ok(())
 }
 
+/// Service-only reducer: grant premium currency to a player. Called by the
+/// Stripe webhook (client/server.ts) after a one-time pack purchase completes.
 #[reducer]
-pub fn set_player_premium(
+pub fn grant_credits(
     ctx: &ReducerContext,
     identity_hex: String,
-    premium: bool,
+    amount: u64,
 ) -> Result<(), String> {
     let sender = ctx.sender();
     let key = "service".to_string();
@@ -3530,7 +3572,7 @@ pub fn set_player_premium(
     let player = ctx.db.player().identity().find(target_identity)
         .ok_or("Player not found")?;
     ctx.db.player().identity().update(Player {
-        premium,
+        credits: player.credits.saturating_add(amount),
         ..player
     });
     Ok(())
@@ -4164,8 +4206,14 @@ pub fn set_color(ctx: &ReducerContext, hue: u16) -> Result<(), String> {
     }
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
+    // Recoloring costs premium currency (the free spawn color is set directly
+    // in play_as_guest, bypassing this reducer).
+    if player.credits < SET_COLOR_COST_CREDITS {
+        return Err("Not enough credits".to_string());
+    }
     ctx.db.player().identity().update(Player {
         color: hue,
+        credits: player.credits - SET_COLOR_COST_CREDITS,
         ..player
     });
     Ok(())
@@ -4179,12 +4227,49 @@ pub fn set_animation(ctx: &ReducerContext, animation: u8) -> Result<(), String> 
     }
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    if animation != 0 && !player.premium {
-        return Err("Animations are a premium feature".to_string());
+    // Animation 0 ("None") is always available; any other style must be owned
+    // (bought with credits via `buy_skin`).
+    if animation != 0
+        && !ctx.db.player_unlock().player_id().filter(&sender)
+            .any(|u| u.item_kind == 0 && u.item_id == animation as u32)
+    {
+        return Err("Skin not owned".to_string());
     }
     ctx.db.player().identity().update(Player {
         animation,
         ..player
+    });
+    Ok(())
+}
+
+/// Buy a skin (animation) with premium currency. Idempotent-safe: rejects if
+/// the player already owns it.
+#[reducer]
+pub fn buy_skin(ctx: &ReducerContext, item_id: u32) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if item_id == 0 || item_id >= ANIMATION_COUNT as u32 {
+        return Err("Unknown skin".to_string());
+    }
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    let already_owned = ctx.db.player_unlock().player_id().filter(&sender)
+        .any(|u| u.item_kind == 0 && u.item_id == item_id);
+    if already_owned {
+        return Err("Already owned".to_string());
+    }
+    let price = skin_price_credits(item_id as u8);
+    if player.credits < price {
+        return Err("Not enough credits".to_string());
+    }
+    ctx.db.player().identity().update(Player {
+        credits: player.credits - price,
+        ..player
+    });
+    ctx.db.player_unlock().insert(PlayerUnlock {
+        unlock_id: 0,
+        player_id: sender,
+        item_kind: 0,
+        item_id,
     });
     Ok(())
 }
@@ -4643,6 +4728,64 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
     // If construction upgrade, reschedule this player's planets that sit near a
     // friendly sun so their production reflects the new level.
     if upgrade_type == 1 {
+        let planet_ids: Vec<u64> = ctx.db.planet().iter()
+            .filter(|p| p.owner_id == Some(sender))
+            .filter(|p| planet_near_friendly_sun(ctx, p).is_some())
+            .map(|p| p.planet_id)
+            .collect();
+        for pid in planet_ids {
+            reschedule_planet_automation(ctx, pid);
+        }
+    }
+
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+/// Reset (re-spec) all of a player's tech upgrades in one paid action: every
+/// upgrade level goes back to 0, the energy spent on them is refunded, and a
+/// flat credit cost is charged.
+#[reducer]
+pub fn reset_player_tech(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+
+    if player.credits < UPGRADE_RESET_COST_CREDITS {
+        return Err("Not enough credits".to_string());
+    }
+
+    let upgrades: Vec<PlayerUpgrade> = ctx.db.player_upgrade().player_id().filter(sender).collect();
+    if upgrades.iter().all(|u| u.level == 0) {
+        return Err("No upgrades to reset".to_string());
+    }
+
+    // Refund all energy spent: reaching level L costs sum_{k=1..L} 100*k =
+    // 100 * L * (L + 1) / 2 (inverse of the 100*(level+1) per-level step cost).
+    let mut refund: u64 = 0;
+    let mut had_construction = false;
+    for u in upgrades {
+        let l = u.level as u64;
+        refund = refund.saturating_add(UPGRADE_COST_PER_LEVEL * l * (l + 1) / 2);
+        if u.upgrade_type == 1 && u.level > 0 {
+            had_construction = true;
+        }
+        if u.level != 0 {
+            ctx.db.player_upgrade().upgrade_id().update(PlayerUpgrade {
+                level: 0,
+                ..u
+            });
+        }
+    }
+
+    ctx.db.player().identity().update(Player {
+        credits: player.credits - UPGRADE_RESET_COST_CREDITS,
+        energy: player.energy.saturating_add(refund),
+        ..player
+    });
+
+    // Construction reset changes production near friendly suns — reschedule.
+    if had_construction {
         let planet_ids: Vec<u64> = ctx.db.planet().iter()
             .filter(|p| p.owner_id == Some(sender))
             .filter(|p| planet_near_friendly_sun(ctx, p).is_some())

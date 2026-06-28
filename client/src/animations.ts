@@ -16,6 +16,11 @@ export interface Animation {
   /** Shown in the animation selector. */
   label: string;
   /**
+   * Credit price to buy this skin (must mirror server `skin_price_credits`).
+   * Omitted/0 for id 0 ("None"), which is free and never purchased.
+   */
+  price?: number;
+  /**
    * Decorate a planet or sun, centered on its body. Omit for styles that draw
    * nothing on bodies (e.g. "None").
    */
@@ -107,10 +112,15 @@ function fireflyTransit(
 
 export const ANIMATIONS: Animation[] = [
   { id: 0, label: "None" },
-  { id: 1, label: "Firefly", drawBody: fireflyBody, drawTransit: fireflyTransit },
+  { id: 1, label: "Firefly", price: 100, drawBody: fireflyBody, drawTransit: fireflyTransit },
 ];
 
 /** Resolve a stored animation id to its registry entry, falling back to "None". */
 export function getAnimation(id: number): Animation {
   return ANIMATIONS[id] ?? ANIMATIONS[0];
+}
+
+/** Credit price of a skin (mirror of server `skin_price_credits`). 0 = free. */
+export function skinPrice(id: number): number {
+  return getAnimation(id).price ?? 0;
 }

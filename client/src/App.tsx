@@ -8,6 +8,7 @@ import HelpPanel from "./HelpPanel";
 import LeaderboardPanel from "./LeaderboardPanel";
 import LogsPanel from "./LogsPanel";
 import UserPanel from "./UserPanel";
+import CosmeticsPanel from "./CosmeticsPanel";
 import PlayerPanel from "./PlayerPanel";
 import QuestPanel from "./QuestPanel";
 import ChatPanel from "./ChatPanel";
@@ -16,7 +17,7 @@ import InstallPrompt from "./InstallPrompt";
 import { initPushIfEnabled } from "./pushNotifications";
 
 type Screen = "landing" | "login" | "game";
-type ActivePopup = "help" | "leaderboard" | "logs" | "chat" | "user" | "player" | "clan" | null;
+type ActivePopup = "help" | "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "player" | "clan" | null;
 
 export default function App() {
   const [screen, setScreenRaw] = useState<Screen>(() => {
@@ -140,11 +141,11 @@ export default function App() {
     handlePlay();
   };
 
-  // Handle premium success/cancelled URL params
+  // Handle credit-purchase success/cancelled URL params
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const premiumStatus = params.get("premium");
-    if (premiumStatus === "success" || premiumStatus === "cancelled") {
+    const purchaseStatus = params.get("purchase");
+    if (purchaseStatus === "success" || purchaseStatus === "cancelled") {
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, []);
@@ -205,7 +206,8 @@ export default function App() {
       {activePopup === "logs" && <LogsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} />}
       {activePopup === "chat" && <ChatPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
       {activePopup === "clan" && <ClanPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onViewPlayer={openPlayerPanel} />}
-      {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
+      {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onOpenCosmetics={() => setActivePopup("cosmetics")} />}
+      {activePopup === "cosmetics" && <CosmeticsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
       {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
       {!isMinimapActive && <QuestPanel conn={conn} myIdentity={myIdentity} />}
       <InstallPrompt />

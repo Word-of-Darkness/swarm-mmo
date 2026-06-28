@@ -206,7 +206,6 @@ export const Player = __t.object("Player", {
   homeY: __t.i32(),
   eliminated: __t.bool(),
   verified: __t.bool(),
-  premium: __t.bool(),
   planetCount: __t.u32(),
   lastActive: __t.timestamp(),
   hasInteracted: __t.bool(),
@@ -219,6 +218,7 @@ export const Player = __t.object("Player", {
   lastSeenClanChatId: __t.u64(),
   energy: __t.u64(),
   animation: __t.u8(),
+  credits: __t.u64(),
 });
 export type Player = __Infer<typeof Player>;
 
@@ -228,6 +228,14 @@ export const PlayerEmail = __t.object("PlayerEmail", {
   token: __t.option(__t.string()),
 });
 export type PlayerEmail = __Infer<typeof PlayerEmail>;
+
+export const PlayerUnlock = __t.object("PlayerUnlock", {
+  unlockId: __t.u64(),
+  playerId: __t.identity(),
+  itemKind: __t.u8(),
+  itemId: __t.u32(),
+});
+export type PlayerUnlock = __Infer<typeof PlayerUnlock>;
 
 export const PlayerUpgrade = __t.object("PlayerUpgrade", {
   upgradeId: __t.u64(),

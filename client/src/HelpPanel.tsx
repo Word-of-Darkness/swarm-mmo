@@ -137,12 +137,17 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <b>Upgrade Automation:</b> A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you're away.
       </Section>
 
-      <Section title="Premium Features">
-        Premium players help cover the server costs and unlock the following:<br />
+      <Section title="Maps">
         <b>Strategic Map:</b> When zoomed out, it recolors entities by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun that is under attack so threats are easy to spot.<br />
-        <b>Logistics Map:</b> When zoomed out, it draws your supply lines and blinks your planets that are missing automations, which helps you find gaps in your coverage.<br />
-        <b>Cosmetic Animations:</b> Pick an entity animation in the user panel to give your planets, suns, and swarms a look that everyone can see.<br /><br />
-        Switch between the Default, Strategic, and Logistics maps with the toggle in the bottom-left corner while zoomed out.
+        <b>Logistics Map:</b> When zoomed out, it draws your supply lines and blinks your planets that are missing automations, which helps you find gaps in your coverage.<br /><br />
+        Switch between the Default, Strategic, and Logistics maps with the toggle in the bottom-left corner while zoomed out. All three are free.
+      </Section>
+
+      <Section title="Credits &amp; Cosmetics">
+        <b>Credits</b> are a premium currency bought in the Customize panel (the palette icon). Spend them on:<br />
+        <b>Skins:</b> animated looks for your planets, suns, and swarms that everyone can see — preview them live before buying, then equip.<br />
+        <b>Color:</b> recolor your empire (50 credits per change).<br />
+        <b>Reset upgrades:</b> from the user panel, refund all energy spent on tech upgrades and reset them to level 0 (500 credits).
       </Section>
     </SidePanel>
   );
