@@ -15,4 +15,5 @@ export default __t.row({
   ownerId: __t.identity().name("owner_id"),
   targetSunId: __t.u64().name("target_sun_id"),
   targetBlackHole: __t.bool().name("target_black_hole"),
+  threshold: __t.u32(),
 });

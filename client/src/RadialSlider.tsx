@@ -25,16 +25,16 @@ function describeArc(cx: number, cy: number, r: number, startDeg: number, endDeg
 }
 
 // Map the arc fraction t∈[0,1] to a value. `threshold` is logarithmic over
-// 10..1000 so the low end is fine-grained; `percent` is linear 1..100.
-function tToValue(t: number, mode: RadialSliderMode): number {
-  if (mode === "threshold") return Math.round(10 * Math.pow(100, t));
+// [tMin, tMax] so the low end is fine-grained; `percent` is linear 1..100.
+function tToValue(t: number, mode: RadialSliderMode, tMin: number, tMax: number): number {
+  if (mode === "threshold") return Math.round(tMin * Math.pow(tMax / tMin, t));
   return Math.max(1, Math.round(t * 100));
 }
 
-function valueToT(value: number, mode: RadialSliderMode): number {
+function valueToT(value: number, mode: RadialSliderMode, tMin: number, tMax: number): number {
   if (mode === "threshold") {
-    const clamped = Math.min(1000, Math.max(10, value));
-    return Math.log(clamped / 10) / Math.log(100);
+    const clamped = Math.min(tMax, Math.max(tMin, value));
+    return Math.log(clamped / tMin) / Math.log(tMax / tMin);
   }
   return Math.min(1, Math.max(0, value / 100));
 }
@@ -49,6 +49,8 @@ export default function RadialSlider({
   onCancel,
   radius = 92,
   bottomControls,
+  thresholdMin = 10,
+  thresholdMax = 1000,
 }: {
   x: number;
   y: number;
@@ -59,15 +61,18 @@ export default function RadialSlider({
   onCancel: () => void;
   radius?: number;
   bottomControls?: React.ReactNode;
+  /** Lower/upper bound of the logarithmic `threshold` dial (ignored in percent mode). */
+  thresholdMin?: number;
+  thresholdMax?: number;
 }) {
   const [t, setT] = useState(() =>
-    initialValue != null ? valueToT(initialValue, mode) : mode === "threshold" ? 1 : 1
+    initialValue != null ? valueToT(initialValue, mode, thresholdMin, thresholdMax) : 1
   );
   const draggingRef = useRef(false);
   const backdropPressRef = useRef(false);
   const overlayRef = useRef<HTMLDivElement>(null);
 
-  const value = tToValue(t, mode);
+  const value = tToValue(t, mode, thresholdMin, thresholdMax);
 
   // Pointer angle → clamped arc fraction. Points inside the bottom gap snap to
   // whichever end (0 or 1) they're nearest.
@@ -101,7 +106,7 @@ export default function RadialSlider({
     if (draggingRef.current) {
       draggingRef.current = false;
       overlayRef.current?.releasePointerCapture?.(e.pointerId);
-      onCommit(tToValue(tFromPointer(e.clientX, e.clientY), mode));
+      onCommit(tToValue(tFromPointer(e.clientX, e.clientY), mode, thresholdMin, thresholdMax));
     } else if (backdropPressRef.current) {
       backdropPressRef.current = false;
       onCancel();

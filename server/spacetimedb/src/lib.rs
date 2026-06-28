@@ -24,6 +24,12 @@ const SUN_ATTACK_AUTO_THRESHOLD: u32 = 1;
 const ATTACK_AUTOMATION_THRESHOLD: u32 = 1000;
 const ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 10;
 const ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 1000;
+/// Threshold range for the "tiered" attack automations whose payload converts 1000:1
+/// into the next unit on arrival — planet→sun (probes → super-probes) and sun→black-hole
+/// (super-probes → megaprobes). The floor is one full conversion (anything less arrives
+/// as zero and is wasted); the ceiling is 100 of the next tier.
+const TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 1000;
+const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 100_000;
 /// Super-probes consumed per megaprobe when a sun swarm attacks a black hole.
 /// Conversion happens on arrival; any sub-`MEGAPROBE_COST` remainder is lost.
 const MEGAPROBE_COST: u32 = 1000;
@@ -672,9 +678,15 @@ pub struct SunAttackAutomation {
     pub owner_id: Identity,
     pub target_sun_id: u64,
     /// When true the relay targets a galaxy's black hole (target_sun_id holds the
-    /// target galaxy_id) and fires at the MEGAPROBE_COST threshold.
+    /// target galaxy_id) and fires at `threshold` super-probes.
     #[default(false)]
     pub target_black_hole: bool,
+    /// Super-probe count at which a black-hole relay fires (player-configurable,
+    /// 1000..=100000). Ignored for sun→sun relays (those fire at SUN_ATTACK_AUTO_THRESHOLD).
+    /// Declared LAST (new column on an existing table) and defaulted so production migrates
+    /// as an automatic add-column; default 1000 = the old fixed MEGAPROBE_COST threshold.
+    #[default(1000u32)]
+    pub threshold: u32,
 }
 
 #[table(accessor = sun_automation_schedule, scheduled(process_sun_automation))]
@@ -2781,9 +2793,11 @@ pub fn launch_sun_swarm_at_black_hole(
     if let Some(defender_id) = target.owner_id {
         if defender_id != sender && !are_allied(ctx, sender, defender_id) {
             let attacker_name = username_for_identity(ctx, sender);
+            // No planet/sun entity at a black hole — pass id 0; the log navigates by the
+            // (planet_x, planet_y) coords, which already point at the black hole's center.
             insert_log(
                 ctx, defender_id, LOG_TYPE_SUN_INCOMING,
-                target_galaxy_id, target.position_x, target.position_y,
+                0, target.position_x, target.position_y,
                 format!("{} launched {} super-probes at the black hole", attacker_name, probe_count),
             );
         }
@@ -2795,14 +2809,24 @@ pub fn launch_sun_swarm_at_black_hole(
 }
 
 /// Set a sun to auto-relay its garrison at a galaxy's black hole: once it reaches
-/// MEGAPROBE_COST super-probes it launches them all (converting to megaprobes on arrival).
+/// `threshold` super-probes it launches them all (converting to megaprobes on arrival).
+/// `threshold` is player-configurable within the tiered range (1000..=100000).
 /// One auto-target per sun — replaces any sun-target relay (and vice versa).
 #[reducer]
 pub fn set_sun_black_hole_attack_automation(
     ctx: &ReducerContext,
     source_sun_id: u64,
     target_galaxy_id: u64,
+    threshold: u32,
 ) -> Result<(), String> {
+    // Super-probes convert 1000:1 into megaprobes on arrival, so the threshold uses the
+    // higher "tiered" range (>= one full conversion).
+    if !(TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN..=TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX).contains(&threshold) {
+        return Err(format!(
+            "Threshold must be between {} and {}",
+            TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX
+        ));
+    }
     let sender = acting_identity(ctx);
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
@@ -2820,6 +2844,7 @@ pub fn set_sun_black_hole_attack_automation(
             owner_id: sender,
             target_sun_id: target_galaxy_id,
             target_black_hole: true,
+            threshold,
         });
     } else {
         ctx.db.sun_attack_automation().insert(SunAttackAutomation {
@@ -2827,6 +2852,7 @@ pub fn set_sun_black_hole_attack_automation(
             owner_id: sender,
             target_sun_id: target_galaxy_id,
             target_black_hole: true,
+            threshold,
         });
     }
     reschedule_sun_automation(ctx, source_sun_id);
@@ -3013,13 +3039,15 @@ pub fn set_sun_attack_automation(
     if source_sun_id == target_sun_id {
         return Err("Cannot target the same sun".to_string());
     }
-    // Upsert
+    // Upsert. `threshold` is unused for sun→sun relays (they fire at
+    // SUN_ATTACK_AUTO_THRESHOLD); store the tiered floor to keep the column in range.
     if ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id).is_some() {
         ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
             source_sun_id,
             owner_id: sender,
             target_sun_id,
             target_black_hole: false,
+            threshold: TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN,
         });
     } else {
         ctx.db.sun_attack_automation().insert(SunAttackAutomation {
@@ -3027,6 +3055,7 @@ pub fn set_sun_attack_automation(
             owner_id: sender,
             target_sun_id,
             target_black_hole: false,
+            threshold: TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN,
         });
     }
     reschedule_sun_automation(ctx, source_sun_id);
@@ -3084,10 +3113,10 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     // 4. Try to act: a sun's garrison only changes via combat (no auto-production),
     // so there is no future time to schedule toward. Launch the whole garrison
     // immediately whenever it is at/above the relay threshold; otherwise do nothing
-    // and wait for the next combat event to call this again. A black-hole relay needs a
-    // full megaprobe's worth (MEGAPROBE_COST) or it would convert to zero on arrival; a
-    // sun relay fires at SUN_ATTACK_AUTO_THRESHOLD.
-    let threshold = if auto.target_black_hole { MEGAPROBE_COST } else { SUN_ATTACK_AUTO_THRESHOLD };
+    // and wait for the next combat event to call this again. A black-hole relay fires at
+    // its player-configured `threshold` (>= MEGAPROBE_COST, so it always converts to at
+    // least one megaprobe); a sun→sun relay fires at SUN_ATTACK_AUTO_THRESHOLD.
+    let threshold = if auto.target_black_hole { auto.threshold } else { SUN_ATTACK_AUTO_THRESHOLD };
     if sun.probe_count >= threshold {
         // Resolve the target position (a sun, or a galaxy's black hole).
         let target_pos = if auto.target_black_hole {
@@ -3742,10 +3771,12 @@ pub fn set_planet_sun_attack_automation(
     target_sun_id: u64,
     threshold: u32,
 ) -> Result<(), String> {
-    if !(ATTACK_AUTOMATION_THRESHOLD_MIN..=ATTACK_AUTOMATION_THRESHOLD_MAX).contains(&threshold) {
+    // Planet→sun probes convert 1000:1 into super-probes on arrival, so the threshold
+    // uses the higher "tiered" range (>= one full conversion).
+    if !(TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN..=TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX).contains(&threshold) {
         return Err(format!(
             "Threshold must be between {} and {}",
-            ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX
+            TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX
         ));
     }
     let sender = acting_identity(ctx);

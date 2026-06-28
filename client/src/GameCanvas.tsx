@@ -15,6 +15,7 @@ import {
   FONT_FAMILY,
   MAX_LEVEL,
   SUPERPROBE_COST,
+  MEGAPROBE_COST,
   radiusForLevel,
   productionPerTick,
   upgradeCost,
@@ -2259,7 +2260,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const targetBhGalaxyId = findBlackHoleAt(wx, wy);
         if (targetBhGalaxyId !== null) {
           if (keys.has(" ")) {
-            conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId });
+            // Quick SPACE-drag uses the default (one megaprobe) threshold; use the
+            // radial menu's Auto dial to pick a custom one.
+            conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, threshold: 1000 });
             forceUpdate((n) => n + 1);
             return;
           }
@@ -2269,9 +2272,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           for (let d = 0; d <= 9; d++) {
             if (keys.has(String(d))) { quickPercent = d === 0 ? 100 : d * 10; break; }
           }
-          if (maxProbes >= SUPERPROBE_COST && quickPercent !== null) {
+          if (maxProbes >= MEGAPROBE_COST && quickPercent !== null) {
             const count = computeSendCount(maxProbes, quickPercent, 1);
-            if (count >= SUPERPROBE_COST && count <= maxProbes) {
+            if (count >= MEGAPROBE_COST && count <= maxProbes) {
               conn.reducers.launchSunSwarmAtBlackHole({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, probeCount: count });
             }
           } else {
@@ -2646,7 +2649,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (count <= 0) continue;
         if (bhGalaxy !== undefined) {
           // A black-hole attack needs at least one whole megaprobe; skip otherwise.
-          if (count >= SUPERPROBE_COST) {
+          if (count >= MEGAPROBE_COST) {
             conn.reducers.launchSunSwarmAtBlackHole({
               sourceSunId: s.id,
               targetGalaxyId: bhGalaxy,
@@ -2667,7 +2670,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     syncSelCounts();
   };
 
-  const handleSunAutoAttack = () => {
+  // `threshold` is honored only for sun→black-hole relays (super-probe count at which
+  // they fire); sun→sun relays ignore it and fire as soon as they hold any super-probes.
+  const handleSunAutoAttack = (threshold: number) => {
     if (!sunSliderState) return;
     const bhGalaxy = sunSliderState.targetBlackHoleGalaxyId;
     const allAuto = sunSliderState.sources.every((s) => !!conn.db.sun_attack_automation.sourceSunId.find(s.id));
@@ -2675,7 +2680,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (allAuto) {
         conn.reducers.clearSunAttackAutomation({ sourceSunId: s.id });
       } else if (bhGalaxy !== undefined) {
-        conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: s.id, targetGalaxyId: bhGalaxy });
+        conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: s.id, targetGalaxyId: bhGalaxy, threshold });
       } else {
         conn.reducers.setSunAttackAutomation({ sourceSunId: s.id, targetSunId: sunSliderState.targetSunId });
       }
@@ -2904,6 +2909,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onAutomate={handleAutoAttack}
           isAutomated={sliderState.sources.every((s) => !!conn.db.attack_automation.sourcePlanetId.find(s.id))}
           thresholdAuto
+          // Planet→sun probes convert 1000:1 to super-probes on arrival, so that
+          // automation uses the higher tiered threshold range; planet→planet stays 10..1000.
+          thresholdMin={sliderState.targetSunId !== undefined ? 1000 : 10}
+          thresholdMax={sliderState.targetSunId !== undefined ? 100000 : 1000}
           currentThreshold={(() => {
             for (const s of sliderState.sources) {
               const a = conn.db.attack_automation.sourcePlanetId.find(s.id);
@@ -2923,6 +2932,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onCancel={() => setSunSliderState(null)}
           onAutomate={handleSunAutoAttack}
           isAutomated={sunSliderState.sources.every((s) => !!conn.db.sun_attack_automation.sourceSunId.find(s.id))}
+          // Only a black-hole relay has a configurable threshold (super-probes → megaprobes,
+          // 1000..100000). A sun→sun relay fires immediately, so no threshold dial.
+          thresholdAuto={sunSliderState.targetBlackHoleGalaxyId !== undefined}
+          thresholdMin={1000}
+          thresholdMax={100000}
+          thresholdUnit="super-probes"
+          currentThreshold={(() => {
+            for (const s of sunSliderState.sources) {
+              const a = conn.db.sun_attack_automation.sourceSunId.find(s.id);
+              if (a && a.targetBlackHole) return a.threshold;
+            }
+            return undefined;
+          })()}
         />
       )}
       {planetPopup && (

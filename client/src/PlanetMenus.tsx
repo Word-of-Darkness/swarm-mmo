@@ -58,6 +58,9 @@ export function AttackRadialMenu({
   isAutomated,
   thresholdAuto = false,
   currentThreshold,
+  thresholdMin = 10,
+  thresholdMax = 1000,
+  thresholdUnit = "probes",
 }: {
   max: number;
   timeLabel?: string;
@@ -68,10 +71,15 @@ export function AttackRadialMenu({
   /** Threshold is honored only when `thresholdAuto` is set (planet automation). */
   onAutomate: (threshold: number) => void;
   isAutomated: boolean;
-  /** When true, the Auto toggle switches the slider into 10..1000 threshold mode. */
+  /** When true, the Auto toggle switches the slider into threshold-picking mode. */
   thresholdAuto?: boolean;
   /** Initial threshold for the slider when re-editing an existing automation. */
   currentThreshold?: number;
+  /** Lower/upper bound of the threshold dial. */
+  thresholdMin?: number;
+  thresholdMax?: number;
+  /** Unit shown under the threshold value (e.g. "probes", "super-probes"). */
+  thresholdUnit?: string;
 }) {
   // When `thresholdAuto`, the Auto toggle flips the dial into threshold-picking
   // mode; releasing then sets automation. Otherwise Auto is a one-tap toggle
@@ -87,7 +95,7 @@ export function AttackRadialMenu({
         <>
           {v}
           <br />
-          <span style={{ fontSize: 11, opacity: 0.8 }}>probes</span>
+          <span style={{ fontSize: 11, opacity: 0.8 }}>{thresholdUnit}</span>
         </>
       );
     }
@@ -127,10 +135,15 @@ export function AttackRadialMenu({
 
   return (
     <RadialSlider
+      // Key on mode so flipping percent → threshold remounts the dial, re-seeding it
+      // from `currentThreshold` instead of carrying over the percent-mode position.
+      key={mode}
       x={x}
       y={y}
       mode={mode}
       initialValue={thresholdMode ? currentThreshold ?? 1000 : 100}
+      thresholdMin={thresholdMin}
+      thresholdMax={thresholdMax}
       centerLabel={centerLabel}
       onCommit={onCommit}
       onCancel={onCancel}

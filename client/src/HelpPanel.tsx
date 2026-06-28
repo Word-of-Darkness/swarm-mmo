@@ -53,8 +53,9 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Control suns to win. To take the round you need <b>100 or more suns</b> and over <b>50% sun dominance</b>, which is your suns divided by the suns of all verified players. Clan members pool their suns and win together, but a solo player can win alone too. Guests and unverified players don't count on either side. Once someone wins, the world resets and a fresh round begins.<br />
-        Winning pays out <b>10,000 energy</b> as a prize. A solo winner takes it all; in a clan win every member gets the full 10,000. Energy carries over into the next round, so a win gives you a head start on tech upgrades.
+        Every galaxy has a <b>black hole</b> at its core — the win objective. Capture it and stockpile <b>megaprobes</b> there; once you (or your clan) hold <b>1000 megaprobes</b> in a black hole you own, you can <b>collapse</b> it to win that galaxy. See the <b>Black Holes</b> section for how to build up and attack one.<br />
+        Collapsing wipes the entire galaxy — its planets, suns and everyone based there — and those players respawn in another galaxy. The galaxies don't reset on a timer; new ones spawn as the existing ones fill up, and a collapsed one frees its space.<br />
+        Winning pays out <b>10,000 energy</b> as a prize. A solo winner takes it all; in a clan win every member gets the full 10,000. Energy stays with you across the respawn, so a win gives you a head start on tech upgrades.
       </Section>
 
       <Section title="Planets">
@@ -65,7 +66,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Attacking">
         Drag from your planet to a target, then release to pick how many probes to send. Every probe arrives — there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.<br />
-        The cost of distance is <b>speed</b>, and speed depends on <b>where the swarm launches from</b> — not how big it is. Swarms from the galaxy rim move fast (up to <b>4×</b> the base speed), while swarms from the dense core crawl (down to <b>¼×</b>), scaling linearly with distance from the center. The baseline of <b>1 grid unit per minute</b> sits halfway out. So rim worlds strike quickly while core fleets are slow, giving defenders time to react.
+        The cost of distance is <b>speed</b>, and speed depends on <b>where the swarm launches from</b> — not how big it is. Swarms launched near a galaxy's rim move fast (up to <b>4×</b> the base speed), while swarms from deep in that galaxy's core crawl (down to <b>¼×</b>), scaling with distance from the galaxy center. So rim fleets strike quickly while core fleets are slow, giving defenders time to react.
       </Section>
 
       <Section title="Capture">
@@ -91,11 +92,10 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <b>Sun swarms:</b> You can also relay super-probes from one sun you own to another. They behave like normal swarms: all probes arrive (no loss), bigger swarms travel slower, and they fight on arrival. Drag from a sun you own to another sun to launch.
       </Section>
 
-      <Section title="The Void">
-        To make sure every round ends, an endgame called the <b>void</b> kicks in once the world is <b>5 days old</b>.<br />
-        A red dashed circle appears, centered on a random owned sun, and is previewed for <b>3 hours</b> before it snaps shut. When it snaps, everything <b>outside</b> the circle is wiped: your planets and suns out there go neutral and lose all their probes (planets keep their level as ordinary neutral planets).<br />
-        After the first snap you can no longer attack into the dead zone outside the circle. The circle then keeps shrinking — <b>40 grid units smaller every 3 hours</b>, re-centering on a surviving sun each time — until it closes to a single point.<br />
-        The countdown at the bottom of the screen shows when the void begins, and then when the next shrink happens. You win if a snap leaves you (or your clan) as the only side still inside the circle, or if it pushes you over the normal sun-dominance win. While the void is active, eliminated players can't respawn.
+      <Section title="Black Holes">
+        At the center of every galaxy sits a <b>black hole</b> — the top-tier objective, always visible even when zoomed out. It holds a garrison of <b>megaprobes</b> and starts out neutral.<br />
+        <b>Attacking:</b> Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>1000 super-probes becomes 1 megaprobe</b> (any leftover is lost), so an attack needs at least 1000 super-probes. The megaprobes fight the black hole's garrison just like a sun fight; finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one.<br />
+        <b>Collapsing (the win):</b> Once you own a black hole and have built its garrison up to <b>1000 megaprobes</b>, click it and choose <b>Collapse</b> to win the galaxy. Reinforce a black hole you own by sending it more super-probes; every enemy attack wears its garrison down.
       </Section>
 
       <Section title="Energy">
@@ -122,7 +122,9 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <KeyRow k="◯ Select in menu" desc="Add planet/sun to selection" />
         <KeyRow k="Ctrl / Cmd + drag" desc="Box-select your planets" />
         <KeyRow k="Drag sun" desc="Launch sun swarm" />
+        <KeyRow k="Drag sun → black hole" desc="Attack black hole (1000 super-probes = 1 megaprobe)" />
         <KeyRow k="Click own sun" desc="Sun menu (select)" />
+        <KeyRow k="Click own black hole" desc="Black hole menu (collapse at 1000 megaprobes)" />
         <KeyRow k="WASD / Arrows" desc="Pan camera" />
         <KeyRow k="Scroll / +/-" desc="Zoom in/out" />
         <KeyRow k="Drag empty space" desc="Pan camera" />
@@ -130,8 +132,8 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Automation">
-        <b>Attack Automation:</b> One of your planets keeps sending its whole stockpile to a target — a planet or a sun — whenever it builds up to a threshold you choose (anywhere from <b>10 to 1000 probes</b>). Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release.<br /><br />
-        <b>Sun Attack Automation:</b> The same idea for suns. A source sun forwards its super-probes to another sun as soon as it has any, which is handy for relaying reinforcements toward the front.<br /><br />
+        <b>Attack Automation:</b> One of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. For a <b>planet</b> target that's <b>10 to 1000 probes</b>; for a <b>sun</b> target it's <b>1000 to 100,000 probes</b> (since those probes convert to super-probes on arrival). Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release.<br /><br />
+        <b>Sun Attack Automation:</b> The same idea for suns. A source sun forwards its super-probes to another <b>sun</b> as soon as it has any — handy for relaying reinforcements toward the front. Pointed at a <b>black hole</b> instead, it fires once it reaches a threshold you pick (<b>1000 to 100,000 super-probes</b>), which then convert to megaprobes on arrival.<br /><br />
         <b>Upgrade Automation:</b> A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you're away.
       </Section>
 

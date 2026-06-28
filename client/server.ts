@@ -430,14 +430,9 @@ async function fetchStoredTokenByEmail(email: string, excludeIdentity?: string):
   return null;
 }
 
-/** Escape HTML special characters to prevent injection in email templates. */
-function escapeHtml(str: string): string {
-  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-/** Fetch email recipients for world reset notifications via SQL JOIN.
+/** Fetch email recipients for player notifications via SQL JOIN.
  *  Returns only verified, non-unsubscribed players who have an email on file. */
-async function fetchWorldResetRecipients(): Promise<string[]> {
+async function fetchPlayerEmailRecipients(): Promise<string[]> {
   const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
   const res = await fetch(url, {
     method: "POST",
@@ -506,9 +501,9 @@ function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Pr
 
 // --- Service connection for admin operations (premium status updates) ---
 let serviceConn: DbConnection | null = null;
-// Tracks which (worldNumber) we have already sent reset emails for, to avoid
-// duplicate sends if game_state fires multiple events for the same win.
-const worldResetEmailsSent = new Set<number>();
+// Galaxy ids we've already emailed players about, so we never double-send for the
+// same new galaxy (e.g. when the subscription snapshot re-fires on reconnect).
+const galaxyEmailsSent = new Set<string>();
 
 function connectServiceAccount(): void {
   if (!SERVICE_TOKEN) {
@@ -525,31 +520,34 @@ function connectServiceAccount(): void {
         console.error("registerService reducer failed (module may be outdated):", err);
       });
 
-      // Subscribe to game_state and game_log tables
+      // Subscribe to galaxy (for new-galaxy emails) and game_log tables
       conn.subscriptionBuilder()
         .onApplied(() => {
           logNotificationsReady = true;
         })
         .subscribe([
-          "SELECT * FROM game_state",
+          "SELECT * FROM galaxy",
           "SELECT * FROM game_log",
         ]);
 
-      // Send the win/new-world email when a world reset actually happens — i.e.
-      // when a previously-set winner is cleared by do_world_reset. With autostart
-      // enabled this fires moments after the win; with autostart disabled it only
-      // fires once the dev triggers `trigger_world_reset`. The old row still
-      // carries the finished world's winner name and number.
-      conn.db.game_state.onUpdate((_ctx, oldState, newState) => {
-        const wasWon =
-          oldState.winnerIdentity !== null && oldState.winnerIdentity !== undefined;
-        const nowCleared =
-          newState.winnerIdentity === null || newState.winnerIdentity === undefined;
-        if (!wasWon || !nowCleared) return;
-        // Dedup on the finished world number (carried on the old row).
-        if (worldResetEmailsSent.has(oldState.worldNumber)) return;
-        worldResetEmailsSent.add(oldState.worldNumber);
-        sendWorldResetEmails(conn, oldState.winnerName, oldState.worldNumber);
+      // Email all players when a brand-new galaxy opens up (its generation finishes,
+      // so `ready` flips false → true). New galaxies spin up when the existing ones
+      // fill up, so this is the "there's fresh territory — come back" signal.
+      //
+      // Galaxies are inserted with `ready = false` and flip to true via update, so the
+      // genuine "new galaxy is now playable" event is the false → true transition. Any
+      // galaxy that is *already* ready when we first see it (the subscription snapshot
+      // on (re)connect, or the bootstrap galaxy) is recorded as already-sent WITHOUT
+      // emailing, so a service restart never re-blasts players.
+      conn.db.galaxy.onInsert((_ctx, galaxy) => {
+        if (galaxy.ready) galaxyEmailsSent.add(galaxy.galaxyId.toString());
+      });
+      conn.db.galaxy.onUpdate((_ctx, oldGalaxy, newGalaxy) => {
+        if (oldGalaxy.ready || !newGalaxy.ready) return;
+        const key = newGalaxy.galaxyId.toString();
+        if (galaxyEmailsSent.has(key)) return;
+        galaxyEmailsSent.add(key);
+        sendNewGalaxyEmails(conn);
       });
 
       // Push notifications for new game logs
@@ -569,44 +567,43 @@ function connectServiceAccount(): void {
     .build();
 }
 
-async function sendWorldResetEmails(_conn: DbConnection, winnerName: string, worldNumber: number) {
+async function sendNewGalaxyEmails(_conn: DbConnection) {
   const apiKey = process.env.RESEND_API_KEY;
   const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@swarm.game";
   if (!apiKey) {
-    console.warn("RESEND_API_KEY not configured — skipping world reset emails");
+    console.warn("RESEND_API_KEY not configured — skipping new-galaxy emails");
     return;
   }
 
   const resend = new Resend(apiKey);
 
   // Fetch emails directly via SQL JOIN — avoids identity encoding issues
-  const recipients = await fetchWorldResetRecipients();
+  const recipients = await fetchPlayerEmailRecipients();
 
   for (const email of recipients) {
     const unsubscribeToken = createUnsubscribeToken(email);
     const unsubscribeUrl = `${process.env.PUBLIC_URL || "http://localhost:8080"}/api/unsubscribe?token=${unsubscribeToken}`;
 
     try {
-      const safeWinner = escapeHtml(winnerName);
       await resend.emails.send({
         from: fromEmail,
         to: email,
-        subject: `SWARM - ${safeWinner} won World ${worldNumber}! New world starting...`,
+        subject: `SWARM - A new galaxy has spawned!`,
         headers: {
           "List-Unsubscribe": `<${unsubscribeUrl}>`,
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
         html: `<div style="font-family:sans-serif;max-width:500px;margin:0 auto;padding:32px;background:#08080f;color:#fff;border-radius:12px;">
           <h2 style="color:#00e5ff;margin:0 0 16px;">SWARM</h2>
-          <p style="color:#ccc;margin:0 0 12px;"><strong>${safeWinner}</strong> has achieved dominance and won World ${worldNumber}!</p>
-          <p style="color:#ccc;margin:0 0 24px;">A new world is starting. All players receive fresh planets and a new chance to conquer.</p>
+          <p style="color:#ccc;margin:0 0 12px;">A <strong>new galaxy</strong> has just spawned — a fresh disk of neutral planets and suns, with an uncontested black hole at its core.</p>
+          <p style="color:#ccc;margin:0 0 24px;">Be among the first to stake a claim before it fills up.</p>
           <p style="color:#ccc;margin:0 0 24px;"><a href="https://www.swarm-mmo.com" style="color:#00e5ff;text-decoration:underline;">Jump back in and claim your territory!</a></p>
           <hr style="border:none;border-top:1px solid #333;margin:24px 0;">
-          <p style="color:#556;font-size:0.75rem;margin:0;"><a href="${unsubscribeUrl}" style="color:#556;">Unsubscribe from world notifications</a></p>
+          <p style="color:#556;font-size:0.75rem;margin:0;"><a href="${unsubscribeUrl}" style="color:#556;">Unsubscribe from notifications</a></p>
         </div>`,
       });
     } catch (err) {
-      console.error(`Failed to send world reset email to ${email}:`, err);
+      console.error(`Failed to send new-galaxy email to ${email}:`, err);
     }
   }
 }

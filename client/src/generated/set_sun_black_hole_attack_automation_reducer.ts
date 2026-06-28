@@ -13,4 +13,5 @@ import {
 export default {
   sourceSunId: __t.u64(),
   targetGalaxyId: __t.u64(),
+  threshold: __t.u32(),
 };

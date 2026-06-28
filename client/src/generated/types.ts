@@ -268,6 +268,7 @@ export const SunAttackAutomation = __t.object("SunAttackAutomation", {
   ownerId: __t.identity(),
   targetSunId: __t.u64(),
   targetBlackHole: __t.bool(),
+  threshold: __t.u32(),
 });
 export type SunAttackAutomation = __Infer<typeof SunAttackAutomation>;
 

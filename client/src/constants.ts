@@ -56,6 +56,10 @@ export const MAX_LEVEL = 10;
 // (mirror of server SUPERPROBE_COST). A sun attack must field at least one.
 export const SUPERPROBE_COST = 1000;
 
+// Super-probes consumed per megaprobe when a sun swarm attacks a black hole
+// (mirror of server MEGAPROBE_COST). A black-hole attack must field at least one.
+export const MEGAPROBE_COST = 1000;
+
 const MIN_PLANET_RADIUS = 12;
 const MAX_PLANET_RADIUS = 40;
 
