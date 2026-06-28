@@ -30,7 +30,7 @@ const MEGAPROBE_COST: u32 = 1000;
 /// Megaprobe garrison the black hole's owner needs to collapse it (and win the galaxy).
 const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
 /// Empty gap (grid units) between two galaxy disks.
-const GALAXY_MARGIN: i32 = 64;
+const GALAXY_MARGIN: i32 = 512;
 /// Minimum distance between two galaxy centers. Being `2*GALAXY_RADIUS + GALAXY_MARGIN`,
 /// it guarantees the disks never overlap (mirrors `SUN_MIN_SEPARATION`).
 const GALAXY_MIN_SEPARATION: i32 = 2 * GALAXY_RADIUS + GALAXY_MARGIN;
