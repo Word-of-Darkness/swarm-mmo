@@ -53,7 +53,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Control suns to win. To take the round you need <b>50 or more suns</b> and over <b>50% sun dominance</b>, which is your suns divided by the suns of all verified players. Clan members pool their suns and win together, but a solo player can win alone too. Guests and unverified players don't count on either side. Once someone wins, the world resets and a fresh round begins.<br />
+        Control suns to win. To take the round you need <b>100 or more suns</b> and over <b>50% sun dominance</b>, which is your suns divided by the suns of all verified players. Clan members pool their suns and win together, but a solo player can win alone too. Guests and unverified players don't count on either side. Once someone wins, the world resets and a fresh round begins.<br />
         Winning pays out <b>10,000 energy</b> as a prize. A solo winner takes it all; in a clan win every member gets the full 10,000. Energy carries over into the next round, so a win gives you a head start on tech upgrades.
       </Section>
 

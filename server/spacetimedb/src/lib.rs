@@ -58,7 +58,7 @@ const GALAXY_GEN_TICK_MS: u64 = 50;         // delay between generation bands
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
-const WIN_SUN_THRESHOLD: u32 = 50;
+const WIN_SUN_THRESHOLD: u32 = 100;
 const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
 // Energy prize granted to the winner(s) when a world is won. Energy persists
 // across world resets (see `process_world_reset`), so this carries into the
