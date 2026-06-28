@@ -44,6 +44,10 @@ const GALAXY_ARM_FLOOR: f64 = 0.05;         // residual density between arms (0.
 const GALAXY_BULGE_SCALE_FRAC: f64 = 0.14;  // central-bulge scale = frac * GALAXY_RADIUS (brightens/fills the core)
 const GALAXY_MIN_DENSITY: f64 = 0.02;       // below this a cell stays empty — carves arm gaps & voids (low enough to keep arm tips dense)
 const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = 0.64; // new players spawn beyond frac * GALAXY_RADIUS
+const NEUTRAL_PROBE_RIM_MIN: u32 = 1;       // initial neutral probe lower bound at the galaxy rim
+const NEUTRAL_PROBE_CORE_MIN: u32 = 200;    // initial neutral probe lower bound at the core (0,0)
+const NEUTRAL_PROBE_RIM_MAX: u32 = 5;       // initial neutral probe upper bound at the galaxy rim
+const NEUTRAL_PROBE_CORE_MAX: u32 = 1000;   // initial neutral probe upper bound at the core (0,0)
 // Suns follow the SAME density field as planets (denser core, along the arms), just rarer:
 // per cell, a sun spawns with probability galaxy_density * SUN_DENSITY_FACTOR. SUN_HASH_SALT
 // makes the sun roll independent of the planet roll.
@@ -850,7 +854,7 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
                     owner_id: None,
                     position_x: x,
                     position_y: y,
-                    probe_count: random_u32(ctx, 1, 5),
+                    probe_count: initial_neutral_probe_count(ctx, x, y),
                     level: 1,
                     last_update_tick: ctx.timestamp,
                 });
@@ -1045,7 +1049,7 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity) {
                 owner_id: None,
                 position_x: x,
                 position_y: y,
-                probe_count: random_u32(ctx, 1, 5),
+                probe_count: initial_neutral_probe_count(ctx, x, y),
                 level: 1,
                 last_update_tick: ctx.timestamp,
             });
@@ -1111,6 +1115,23 @@ fn compute_production_with_interval(
         probe_count
     };
     (count, consumed_ms)
+}
+
+/// Initial probe count for a freshly-generated neutral planet, scaled by proximity
+/// to the galaxy center (0,0): both the lower and upper bounds of the random roll grow
+/// linearly toward the core — lower from NEUTRAL_PROBE_RIM_MIN to NEUTRAL_PROBE_CORE_MIN,
+/// upper from NEUTRAL_PROBE_RIM_MAX to NEUTRAL_PROBE_CORE_MAX — so core planets are far
+/// more valuable and contested. The roll is a random value in `lower..=upper`.
+fn initial_neutral_probe_count(ctx: &ReducerContext, x: i32, y: i32) -> u32 {
+    let dist = distance_grid_units(x, y, 0, 0);
+    let proximity = 1.0 - (dist / GALAXY_RADIUS as f64).clamp(0.0, 1.0);
+    let lower = (NEUTRAL_PROBE_RIM_MIN as f64
+        + (NEUTRAL_PROBE_CORE_MIN - NEUTRAL_PROBE_RIM_MIN) as f64 * proximity)
+        .round() as u32;
+    let upper = (NEUTRAL_PROBE_RIM_MAX as f64
+        + (NEUTRAL_PROBE_CORE_MAX - NEUTRAL_PROBE_RIM_MAX) as f64 * proximity)
+        .round() as u32;
+    random_u32(ctx, lower, upper)
 }
 
 /// Speed multiplier for a swarm based on the source's distance from the galaxy
