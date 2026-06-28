@@ -15,4 +15,5 @@ export default __t.row({
   ownerId: __t.identity().name("owner_id"),
   targetPlanetId: __t.u64().name("target_planet_id"),
   targetSunId: __t.u64().name("target_sun_id"),
+  threshold: __t.u32(),
 });

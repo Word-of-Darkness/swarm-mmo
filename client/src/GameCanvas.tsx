@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback, useState, forwardRef, useImperativeHandle } from "react";
+import { X } from "lucide-react";
 import { DbConnection } from "./generated";
 import { updateChunkSubscriptions } from "./db";
 import { AttackRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
@@ -2372,7 +2373,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (targetId !== null && targetId !== drag.sourcePlanetId) {
           // If SPACE is held, set attack automation instead of launching
           if (keys.has(" ")) {
-            conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId });
+            // Quick SPACE-drag setup uses the default threshold; use the radial
+            // menu's Auto dial to pick a custom one.
+            conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, threshold: 1000 });
             forceUpdate((n) => n + 1);
             return;
           }
@@ -2407,7 +2410,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (targetSunId !== null) {
           // If SPACE is held, set planet→sun attack automation instead of launching.
           if (keys.has(" ")) {
-            conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId });
+            // Quick SPACE-drag setup uses the default threshold; use the radial
+            // menu's Auto dial to pick a custom one.
+            conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId, threshold: 1000 });
             forceUpdate((n) => n + 1);
             return;
           }
@@ -2596,7 +2601,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   // All-or-nothing toggle: if every source already has attack automation to this
   // target, clear it for all; otherwise set it for all.
-  const handleAutoAttack = () => {
+  const handleAutoAttack = (threshold: number) => {
     if (!sliderState) return;
     const targetSunId = sliderState.targetSunId;
     if (targetSunId !== undefined) {
@@ -2610,7 +2615,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (allAuto) {
           conn.reducers.clearAttackAutomation({ sourcePlanetId: s.id });
         } else {
-          conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: s.id, targetSunId });
+          conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: s.id, targetSunId, threshold });
         }
       }
       setSliderState(null);
@@ -2625,7 +2630,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (allAuto) {
         conn.reducers.clearAttackAutomation({ sourcePlanetId: s.id });
       } else {
-        conn.reducers.setAttackAutomation({ sourcePlanetId: s.id, targetPlanetId: sliderState.targetPlanetId });
+        conn.reducers.setAttackAutomation({ sourcePlanetId: s.id, targetPlanetId: sliderState.targetPlanetId, threshold });
       }
     }
     setSliderState(null);
@@ -2792,7 +2797,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 fontSize: "0.8rem",
               }}
             >
-              ✕
+              <X size={14} />
             </button>
           </div>
           {selectedPlanetCount > 0 && (
@@ -2898,6 +2903,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onCancel={() => setSliderState(null)}
           onAutomate={handleAutoAttack}
           isAutomated={sliderState.sources.every((s) => !!conn.db.attack_automation.sourcePlanetId.find(s.id))}
+          thresholdAuto
+          currentThreshold={(() => {
+            for (const s of sliderState.sources) {
+              const a = conn.db.attack_automation.sourcePlanetId.find(s.id);
+              if (a) return a.threshold;
+            }
+            return undefined;
+          })()}
         />
       )}
       {sunSliderState && (

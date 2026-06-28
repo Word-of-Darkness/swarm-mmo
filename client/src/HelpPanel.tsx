@@ -130,7 +130,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Automation">
-        <b>Attack Automation:</b> One of your planets keeps sending its whole stockpile to a target — a planet or a sun — whenever it builds up to <b>1000 probes</b>. Set it up by holding SPACE while dragging, or from the radial menu.<br /><br />
+        <b>Attack Automation:</b> One of your planets keeps sending its whole stockpile to a target — a planet or a sun — whenever it builds up to a threshold you choose (anywhere from <b>10 to 1000 probes</b>). Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release.<br /><br />
         <b>Sun Attack Automation:</b> The same idea for suns. A source sun forwards its super-probes to another sun as soon as it has any, which is handy for relaying reinforcements toward the front.<br /><br />
         <b>Upgrade Automation:</b> A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you're away.
       </Section>

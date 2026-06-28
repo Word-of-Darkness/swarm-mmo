@@ -1,18 +1,14 @@
 import React from "react";
-import RoundButton from "./RoundButton";
+import IconButton from "./IconButton";
 import { TEXT_COLOR, FONT_FAMILY } from "./constants";
 
-const radialBtnStyle: React.CSSProperties = {
-  transition: "background 0.15s, transform 0.15s",
-  color: TEXT_COLOR,
-  fontSize: 11,
-  fontWeight: 600,
-  fontFamily: FONT_FAMILY,
-};
+const BTN_SIZE = 52;
 
 export interface RadialMenuItem {
-  label: React.ReactNode;
-  sublabel?: string;
+  /** Centered icon — typically a Lucide element. */
+  icon: React.ReactNode;
+  /** Short label curved along the button's lower rim. */
+  label?: string;
   action?: () => void;
   disabled?: boolean;
   active?: boolean;
@@ -22,7 +18,7 @@ export default function RadialMenu({
   items,
   x,
   y,
-  radius = 60,
+  radius = 72,
   onClose,
   centerLabel,
 }: {
@@ -62,29 +58,20 @@ export default function RadialMenu({
         const bx = x + radius * Math.cos(angle);
         const by = y + radius * Math.sin(angle);
         return (
-          <RoundButton
+          <IconButton
             key={i}
-            onClick={(e) => { e.stopPropagation(); if (item.action) item.action(); }}
+            icon={item.icon}
+            label={item.label}
+            active={item.active}
             disabled={item.disabled}
+            size={BTN_SIZE}
+            onClick={(e) => { e.stopPropagation(); if (item.action) item.action(); }}
             style={{
-              ...radialBtnStyle,
               position: "absolute",
-              left: bx - 22,
-              top: by - 22,
-              opacity: item.disabled ? 0.3 : 1,
-              cursor: item.disabled ? "default" : "pointer",
-              ...(item.active ? { background: "rgba(0,255,200,0.25)", border: "1px solid rgba(0,255,200,0.6)" } : {}),
+              left: bx - BTN_SIZE / 2,
+              top: by - BTN_SIZE / 2,
             }}
-          >
-            {item.sublabel ? (
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1.1 }}>
-                <span>{item.label}</span>
-                <span style={{ fontSize: 9 }}>{item.sublabel}</span>
-              </div>
-            ) : (
-              item.label
-            )}
-          </RoundButton>
+          />
         );
       })}
     </div>

@@ -15,8 +15,15 @@ const MAX_LEVEL: u32 = 10;
 const SUPERPROBE_COST: u32 = 1000;
 /// Super-probe garrison at which an automated sun relaunches at its target.
 const SUN_ATTACK_AUTO_THRESHOLD: u32 = 1;
-/// Probe count at which planet attack-automation fires (it then sends everything).
+/// Default probe count at which planet attack-automation fires (it then sends
+/// everything). Players may override this per-automation within
+/// `[ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX]`. Mirrors the
+/// `#[default(1000u32)]` migration default on `AttackAutomation::threshold`; now
+/// only referenced from tests that exercise the default-threshold behavior.
+#[allow(dead_code)]
 const ATTACK_AUTOMATION_THRESHOLD: u32 = 1000;
+const ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 10;
+const ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 1000;
 /// Super-probes consumed per megaprobe when a sun swarm attacks a black hole.
 /// Conversion happens on arrival; any sub-`MEGAPROBE_COST` remainder is lost.
 const MEGAPROBE_COST: u32 = 1000;
@@ -298,6 +305,10 @@ pub struct AttackAutomation {
     /// Default 0 migrates pre-existing automations (all planet-targeted) cleanly.
     #[default(0u64)]
     pub target_sun_id: u64,
+    /// Probe count at which this automation fires (player-configurable, 10..=1000).
+    /// Default 1000 migrates pre-existing automations to the old flat threshold.
+    #[default(1000u32)]
+    pub threshold: u32,
 }
 
 #[table(accessor = upgrade_automation, public)]
@@ -3685,7 +3696,14 @@ pub fn set_attack_automation(
     ctx: &ReducerContext,
     source_planet_id: u64,
     target_planet_id: u64,
+    threshold: u32,
 ) -> Result<(), String> {
+    if !(ATTACK_AUTOMATION_THRESHOLD_MIN..=ATTACK_AUTOMATION_THRESHOLD_MAX).contains(&threshold) {
+        return Err(format!(
+            "Threshold must be between {} and {}",
+            ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX
+        ));
+    }
     let sender = acting_identity(ctx);
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
@@ -3706,6 +3724,7 @@ pub fn set_attack_automation(
         owner_id: sender,
         target_planet_id,
         target_sun_id: 0,
+        threshold,
     });
     // Reschedule automation (clears any stale schedule and recomputes)
     reschedule_planet_automation(ctx, source_planet_id);
@@ -3721,7 +3740,14 @@ pub fn set_planet_sun_attack_automation(
     ctx: &ReducerContext,
     source_planet_id: u64,
     target_sun_id: u64,
+    threshold: u32,
 ) -> Result<(), String> {
+    if !(ATTACK_AUTOMATION_THRESHOLD_MIN..=ATTACK_AUTOMATION_THRESHOLD_MAX).contains(&threshold) {
+        return Err(format!(
+            "Threshold must be between {} and {}",
+            ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX
+        ));
+    }
     let sender = acting_identity(ctx);
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
@@ -3739,6 +3765,7 @@ pub fn set_planet_sun_attack_automation(
         owner_id: sender,
         target_planet_id: 0,
         target_sun_id,
+        threshold,
     });
     reschedule_planet_automation(ctx, source_planet_id);
     Ok(())
@@ -3887,7 +3914,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let last_tick = planet.last_update_tick;
 
     if let Some(attack_auto) = ctx.db.attack_automation().source_planet_id().find(planet_id) {
-        if current_probes >= ATTACK_AUTOMATION_THRESHOLD {
+        if current_probes >= attack_auto.threshold {
             if attack_auto.target_sun_id != 0 {
                 // Auto-attack a sun: launch all probes (they convert 1000:1 to
                 // super-probes on arrival).
@@ -3932,22 +3959,23 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 /// and that the caller already tried to act (so if probes >= threshold, the action
 /// either succeeded — draining the planet — or was impossible and automation was removed).
 fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
-    let has_attack = ctx.db.attack_automation().source_planet_id().find(planet.planet_id).is_some();
+    let attack_auto = ctx.db.attack_automation().source_planet_id().find(planet.planet_id);
     let has_upgrade = ctx.db.upgrade_automation().planet_id().find(planet.planet_id).is_some();
 
-    if !((has_upgrade && planet.level < MAX_LEVEL) || has_attack) {
+    if !((has_upgrade && planet.level < MAX_LEVEL) || attack_auto.is_some()) {
         return; // nothing reachable via production
     }
     // Resolve the planet's friendly-sun proximity once for both threshold and interval.
     // Threshold = whichever active automation fires first: upgrade at upgrade_cost(level),
-    // attack at the flat ATTACK_AUTOMATION_THRESHOLD.
+    // attack at the automation's configured threshold.
     let (interval, rate) = effective_interval_and_rate(ctx, &planet);
     let mut threshold: Option<u32> = None;
     if has_upgrade && planet.level < MAX_LEVEL {
         threshold = Some(upgrade_cost(planet.level));
     }
-    if has_attack {
-        threshold = Some(threshold.map_or(ATTACK_AUTOMATION_THRESHOLD, |t| t.min(ATTACK_AUTOMATION_THRESHOLD)));
+    if let Some(ref auto) = attack_auto {
+        let attack_threshold = auto.threshold;
+        threshold = Some(threshold.map_or(attack_threshold, |t| t.min(attack_threshold)));
     }
     let Some(threshold) = threshold else { return };
 

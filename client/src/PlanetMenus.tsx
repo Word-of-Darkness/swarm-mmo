@@ -1,6 +1,10 @@
+import { useState } from "react";
+import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles } from "lucide-react";
 import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
+import RadialSlider from "./RadialSlider";
+import IconButton from "./IconButton";
 import { upgradeCost, MAX_LEVEL, productionPerTick } from "./constants";
 import { computeProbes, PRODUCTION_INTERVAL_MS } from "./gameLogic";
 
@@ -52,6 +56,8 @@ export function AttackRadialMenu({
   onCancel,
   onAutomate,
   isAutomated,
+  thresholdAuto = false,
+  currentThreshold,
 }: {
   max: number;
   timeLabel?: string;
@@ -59,24 +65,89 @@ export function AttackRadialMenu({
   y: number;
   onSend: (percent: number) => void;
   onCancel: () => void;
-  onAutomate: () => void;
+  /** Threshold is honored only when `thresholdAuto` is set (planet automation). */
+  onAutomate: (threshold: number) => void;
   isAutomated: boolean;
+  /** When true, the Auto toggle switches the slider into 10..1000 threshold mode. */
+  thresholdAuto?: boolean;
+  /** Initial threshold for the slider when re-editing an existing automation. */
+  currentThreshold?: number;
 }) {
-  const autoLabel = isAutomated ? "Auto \u2713" : "Auto";
-  // onSend reports the chosen percentage; the caller applies it to each selected
-  // source individually. Every target is reachable now (no attrition), so buttons
-  // are disabled only when there are no probes to send at all.
-  const noProbes = max < 1;
-  const items: RadialMenuItem[] = [
-    { label: "\u2715", action: onCancel },
-    { label: "25%", action: () => onSend(25), disabled: noProbes },
-    { label: "50%", action: () => onSend(50), disabled: noProbes },
-    { label: "75%", action: () => onSend(75), disabled: noProbes },
-    { label: "100%", action: () => onSend(100), disabled: noProbes },
-    { label: autoLabel, action: onAutomate, active: isAutomated },
-  ];
+  // When `thresholdAuto`, the Auto toggle flips the dial into threshold-picking
+  // mode; releasing then sets automation. Otherwise Auto is a one-tap toggle
+  // (sun\u2192sun automation has no configurable probe threshold) and the slider only
+  // ever picks a send percentage.
+  const [auto, setAuto] = useState(false);
+  const thresholdMode = thresholdAuto && auto;
+  const mode = thresholdMode ? "threshold" : "percent";
 
-  return <RadialMenu items={items} x={x} y={y} onClose={onCancel} centerLabel={timeLabel} />;
+  const centerLabel = (v: number) => {
+    if (thresholdMode) {
+      return (
+        <>
+          {v}
+          <br />
+          <span style={{ fontSize: 11, opacity: 0.8 }}>probes</span>
+        </>
+      );
+    }
+    const count = v >= 100 ? max : Math.floor((max * v) / 100);
+    return (
+      <>
+        {v}%
+        <br />
+        <span style={{ fontSize: 11, opacity: 0.8 }}>
+          {`~${count}`}
+          {timeLabel ? ` \u00b7 ${timeLabel}` : ""}
+        </span>
+      </>
+    );
+  };
+
+  const handleAutoToggle = () => {
+    if (!thresholdAuto) {
+      // No threshold picking (sun\u2192sun) \u2014 toggle immediately like before.
+      onAutomate(0);
+      return;
+    }
+    if (isAutomated) {
+      // Already automated \u2192 tapping Auto turns it off (the handler clears when
+      // every source is already automated; the threshold arg is ignored).
+      onAutomate(0);
+      return;
+    }
+    // Not automated \u2192 reveal the threshold dial; releasing it sets automation.
+    setAuto((a) => !a);
+  };
+
+  const onCommit = (v: number) => {
+    if (thresholdMode) onAutomate(v);
+    else onSend(v);
+  };
+
+  return (
+    <RadialSlider
+      x={x}
+      y={y}
+      mode={mode}
+      initialValue={thresholdMode ? currentThreshold ?? 1000 : 100}
+      centerLabel={centerLabel}
+      onCommit={onCommit}
+      onCancel={onCancel}
+      bottomControls={
+        <>
+          <IconButton icon={<X size={16} />} label="Cancel" size={44} onClick={onCancel} />
+          <IconButton
+            icon={<Repeat size={16} />}
+            label={thresholdMode ? "Set" : "Auto"}
+            size={44}
+            active={isAutomated || thresholdMode}
+            onClick={handleAutoToggle}
+          />
+        </>
+      }
+    />
+  );
 }
 
 export function PlanetRadialMenu({
@@ -122,23 +193,23 @@ export function PlanetRadialMenu({
   const isAutoUpgrade = !!conn.db.upgrade_automation.planetId.find(planetId);
   const isSelected = selectedPlanetIds.includes(planetId);
 
-  const autoLabel = isAutoUpgrade ? "Auto \u2713" : "Auto";
   const items: RadialMenuItem[] = [
-    { label: "\u2715", action: onClose },
+    { icon: <X size={18} />, label: "Close", action: onClose },
     {
-      label: "\u2B06",
-      sublabel: isMax ? "MAX" : `${cost}`,
+      icon: <ChevronsUp size={18} />,
+      label: isMax ? "MAX" : `${cost}`,
       action: canUpgrade ? () => onUpgrade([planetId]) : undefined,
       disabled: !canUpgrade,
     },
     {
-      label: autoLabel,
+      icon: <Repeat size={18} />,
+      label: "Auto",
       action: () => onAutoUpgrade([planetId]),
       active: isAutoUpgrade,
     },
     {
-      label: "\u25EF",
-      sublabel: isSelected ? "Sel \u2713" : "Select",
+      icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
+      label: isSelected ? "Selected" : "Select",
       action: () => onSelect(planetId),
       active: isSelected,
     },
@@ -178,10 +249,10 @@ export function BlackHoleRadialMenu({
   const canCollapse = megaprobes >= BLACK_HOLE_COLLAPSE_THRESHOLD;
 
   const items: RadialMenuItem[] = [
-    { label: "✕", action: onClose },
+    { icon: <X size={18} />, label: "Close", action: onClose },
     {
-      label: "✨", // collapse
-      sublabel: `${megaprobes}/${BLACK_HOLE_COLLAPSE_THRESHOLD}`,
+      icon: <Sparkles size={18} />,
+      label: `${megaprobes}/${BLACK_HOLE_COLLAPSE_THRESHOLD}`,
       action: canCollapse ? () => onCollapse(galaxyId) : undefined,
       disabled: !canCollapse,
     },
@@ -218,10 +289,10 @@ export function SunRadialMenu({
   const isSelected = selectedSunIds.includes(sunId);
 
   const items: RadialMenuItem[] = [
-    { label: "\u2715", action: onClose },
+    { icon: <X size={18} />, label: "Close", action: onClose },
     {
-      label: "\u25EF",
-      sublabel: isSelected ? "Sel \u2713" : "Select",
+      icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
+      label: isSelected ? "Selected" : "Select",
       action: () => onSelect(sunId),
       active: isSelected,
     },

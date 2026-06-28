@@ -1,0 +1,98 @@
+import React, { forwardRef, useId } from "react";
+import { TEXT_COLOR, FONT_FAMILY } from "./constants";
+
+// Shared round-button visual language. Reused by the radial menus (via this
+// component) so the idle/active look stays in sync across every icon button.
+export const ICON_BTN_BG = "rgba(255,255,255,0.08)";
+export const ICON_BTN_BORDER = "rgba(255,255,255,0.15)";
+export const ICON_BTN_ACTIVE_BG = "rgba(0,255,200,0.25)";
+export const ICON_BTN_ACTIVE_BORDER = "rgba(0,255,200,0.6)";
+
+export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  /** Centered glyph — typically a Lucide icon element, e.g. `<Zap size={18} />`. */
+  icon: React.ReactNode;
+  /** Optional short label, curved along the lower rim. Keep it ≤7 chars. */
+  label?: string;
+  active?: boolean;
+  /** Diameter in px. Default fits an 18px icon plus a one-word arc label. */
+  size?: number;
+}
+
+/**
+ * Round button with a centered icon and an optional label that curves along the
+ * lower half (SVG textPath). Lucide icons stroke with `currentColor`, so the icon
+ * tint follows the button's `color`.
+ */
+const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
+  { icon, label, active = false, size = 52, style, disabled, ...rest },
+  ref
+) {
+  const rawId = useId();
+  const arcId = `iconbtn-arc-${rawId.replace(/[:]/g, "")}`;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size / 2 - 8; // arc sits just inside the rim
+  // Bottom arc, left → right through the bottom (sweep-flag 0) so the label reads
+  // upright along the lower rim.
+  const arcPath = `M ${cx - r} ${cy} A ${r} ${r} 0 0 0 ${cx + r} ${cy}`;
+
+  return (
+    <button
+      ref={ref}
+      disabled={disabled}
+      style={{
+        position: "relative",
+        width: size,
+        height: size,
+        borderRadius: "50%",
+        background: active ? ICON_BTN_ACTIVE_BG : ICON_BTN_BG,
+        border: `1px solid ${active ? ICON_BTN_ACTIVE_BORDER : ICON_BTN_BORDER}`,
+        cursor: disabled ? "default" : "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        transition: "background 0.15s, border-color 0.15s",
+        padding: 0,
+        opacity: disabled ? 0.3 : 1,
+        color: active ? "#fff" : "#ccc",
+        ...style,
+      }}
+      {...rest}
+    >
+      <span
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          // Nudge the icon up so it doesn't collide with the curved label.
+          marginBottom: label ? 7 : 0,
+        }}
+      >
+        {icon}
+      </span>
+      {label ? (
+        <svg
+          width={size}
+          height={size}
+          viewBox={`0 0 ${size} ${size}`}
+          style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: "visible" }}
+        >
+          <path id={arcId} d={arcPath} fill="none" />
+          <text
+            fontSize={9}
+            fontFamily={FONT_FAMILY}
+            fontWeight={600}
+            letterSpacing="0.3"
+            fill={active ? "#fff" : TEXT_COLOR}
+          >
+            <textPath href={`#${arcId}`} startOffset="50%" textAnchor="middle">
+              {label}
+            </textPath>
+          </text>
+        </svg>
+      ) : null}
+    </button>
+  );
+});
+
+export default IconButton;

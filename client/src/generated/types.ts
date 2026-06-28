@@ -31,6 +31,7 @@ export const AttackAutomation = __t.object("AttackAutomation", {
   ownerId: __t.identity(),
   targetPlanetId: __t.u64(),
   targetSunId: __t.u64(),
+  threshold: __t.u32(),
 });
 export type AttackAutomation = __Infer<typeof AttackAutomation>;
 
@@ -112,10 +113,16 @@ export type Galaxy = __Infer<typeof Galaxy>;
 export const GalaxyGenSchedule = __t.object("GalaxyGenSchedule", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
-  galaxyId: __t.u64(),
   nextY: __t.i32(),
+  galaxyId: __t.u64(),
 });
 export type GalaxyGenSchedule = __Infer<typeof GalaxyGenSchedule>;
+
+export const GalaxyState = __t.object("GalaxyState", {
+  id: __t.u32(),
+  ready: __t.bool(),
+});
+export type GalaxyState = __Infer<typeof GalaxyState>;
 
 export const GameLog = __t.object("GameLog", {
   logId: __t.u64(),
@@ -128,6 +135,15 @@ export const GameLog = __t.object("GameLog", {
   detail: __t.string(),
 });
 export type GameLog = __Infer<typeof GameLog>;
+
+export const GameState = __t.object("GameState", {
+  id: __t.u32(),
+  winnerIdentity: __t.option(__t.identity()),
+  winnerName: __t.string(),
+  worldNumber: __t.u32(),
+  worldSeed: __t.u64(),
+});
+export type GameState = __Infer<typeof GameState>;
 
 export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
   scheduledId: __t.u64(),
@@ -319,4 +335,32 @@ export const UpgradeAutomation = __t.object("UpgradeAutomation", {
   ownerId: __t.identity(),
 });
 export type UpgradeAutomation = __Infer<typeof UpgradeAutomation>;
+
+export const VoidSchedule = __t.object("VoidSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  kind: __t.u8(),
+});
+export type VoidSchedule = __Infer<typeof VoidSchedule>;
+
+export const VoidState = __t.object("VoidState", {
+  id: __t.u32(),
+  active: __t.bool(),
+  beginsAt: __t.timestamp(),
+  centerX: __t.i32(),
+  centerY: __t.i32(),
+  radius: __t.i32(),
+  targetCenterX: __t.i32(),
+  targetCenterY: __t.i32(),
+  targetRadius: __t.i32(),
+  nextStepAt: __t.timestamp(),
+  step: __t.u32(),
+});
+export type VoidState = __Infer<typeof VoidState>;
+
+export const WorldResetSchedule = __t.object("WorldResetSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type WorldResetSchedule = __Infer<typeof WorldResetSchedule>;
 
