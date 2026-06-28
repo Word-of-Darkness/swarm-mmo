@@ -43,7 +43,7 @@ const GALAXY_ARM_WINDING_N: i32 = 2;        // arm sharpness exponent N; higher 
 const GALAXY_ARM_FLOOR: f64 = 0.05;         // residual density between arms (0..1)
 const GALAXY_BULGE_SCALE_FRAC: f64 = 0.14;  // central-bulge scale = frac * GALAXY_RADIUS (brightens/fills the core)
 const GALAXY_MIN_DENSITY: f64 = 0.02;       // below this a cell stays empty — carves arm gaps & voids (low enough to keep arm tips dense)
-const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = 0.64; // new players spawn beyond frac * GALAXY_RADIUS
+const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = 0.8; // new players spawn beyond frac * GALAXY_RADIUS
 const NEUTRAL_PROBE_RIM_MIN: u32 = 1;       // initial neutral probe lower bound at the galaxy rim
 const NEUTRAL_PROBE_CORE_MIN: u32 = 200;    // initial neutral probe lower bound at the core (0,0)
 const NEUTRAL_PROBE_RIM_MAX: u32 = 5;       // initial neutral probe upper bound at the galaxy rim
