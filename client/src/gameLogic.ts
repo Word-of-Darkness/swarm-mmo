@@ -1,4 +1,4 @@
-import { productionPerTick, GALAXY_RADIUS } from "./constants";
+import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC } from "./constants";
 
 const PRODUCTION_INTERVAL_MS = 60000;
 
@@ -29,16 +29,28 @@ export function computeProbes(
 }
 
 /**
- * Speed multiplier for a swarm based on the source's distance from ITS galaxy
- * center (cx, cy): linear from 0.25× at the core to 4× at the rim (GALAXY_RADIUS).
- * Independent of swarm size. Mirrors server-side `swarm_speed_multiplier`.
+ * Linear proximity-to-core factor in [0, 1] for the source's distance from ITS galaxy
+ * center (cx, cy). Stays 0 across the whole outer spawn band (radius ≥
+ * GALAXY_SPAWN_MIN_RADIUS_FRAC · GALAXY_RADIUS) and ramps linearly to 1 at the core.
+ * Mirrors server-side `core_proximity`.
  */
-export function swarmSpeedMultiplier(sourceX: number, sourceY: number, cx = 0, cy = 0): number {
+function coreProximity(sourceX: number, sourceY: number, cx: number, cy: number): number {
   const dx = sourceX - cx;
   const dy = sourceY - cy;
   const dist = Math.sqrt(dx * dx + dy * dy);
-  const frac = Math.min(1, Math.max(0, dist / GALAXY_RADIUS));
-  return 0.25 + 3.75 * frac;
+  const spawnRadius = GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS;
+  if (spawnRadius <= 0) return 0;
+  return Math.min(1, Math.max(0, 1 - dist / spawnRadius));
+}
+
+/**
+ * Speed multiplier for a swarm based on the source's distance from ITS galaxy
+ * center (cx, cy): flat 4× across the outer spawn band, then ramps down linearly to
+ * 0.25× at the core (see `coreProximity`). Independent of swarm size. Mirrors
+ * server-side `swarm_speed_multiplier`.
+ */
+export function swarmSpeedMultiplier(sourceX: number, sourceY: number, cx = 0, cy = 0): number {
+  return 4.0 - 3.75 * coreProximity(sourceX, sourceY, cx, cy);
 }
 
 /**

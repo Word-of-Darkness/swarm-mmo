@@ -10,7 +10,7 @@ import {
   computeSendCount,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
-import { productionPerTick, upgradeCost, radiusForLevel, GALAXY_RADIUS } from "./constants";
+import { productionPerTick, upgradeCost, radiusForLevel, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC } from "./constants";
 
 describe("computeProbes", () => {
   it("returns same count when no time elapsed", () => {
@@ -64,12 +64,17 @@ describe("computeProbes", () => {
 });
 
 describe("swarmSpeedMultiplier", () => {
-  it("is linear from 0.25× at the core to 4× at the rim", () => {
+  it("is flat 4× across the spawn band, ramping to 0.25× at the core", () => {
     expect(swarmSpeedMultiplier(0, 0)).toBeCloseTo(0.25, 2);
     expect(swarmSpeedMultiplier(GALAXY_RADIUS, 0)).toBeCloseTo(4.0, 2);
     expect(swarmSpeedMultiplier(0, GALAXY_RADIUS)).toBeCloseTo(4.0, 2);
-    // Midpoint: frac = 0.5 → 0.25 + 3.75·0.5 = 2.125.
-    expect(swarmSpeedMultiplier(GALAXY_RADIUS / 2, 0)).toBeCloseTo(2.125, 2);
+    // Core-proximity ramps over the spawn band (GALAXY_SPAWN_MIN_RADIUS_FRAC·R), not
+    // the full radius. At half-radius (128): proximity = 1 - 128/(0.8·256) = 0.375,
+    // so speed = 4 - 3.75·0.375 = 2.59375.
+    expect(swarmSpeedMultiplier(GALAXY_RADIUS / 2, 0)).toBeCloseTo(2.59375, 2);
+    // Band midpoint (proximity 0.5) → 0.25 + 3.75·0.5 = 2.125.
+    const bandMid = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS) / 2;
+    expect(swarmSpeedMultiplier(bandMid, 0)).toBeCloseTo(2.125, 2);
   });
 
   it("clamps beyond the rim to 4× (no overshoot)", () => {
