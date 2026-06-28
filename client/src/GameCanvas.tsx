@@ -1160,7 +1160,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       for (const bh of conn.db.black_hole.iter()) {
         const px = bh.positionX * GRID_UNIT;
         const py = bh.positionY * GRID_UNIT;
-        const r = SUN_BODY_RADIUS_PX * 1.4;
+        const r = SUN_BODY_RADIUS_PX;
         if (px - r * 1.3 > right || px + r * 1.3 < left || py - r * 1.3 > bottom || py + r * 1.3 < top) continue;
 
         const isOwned = bh.ownerId != null;
@@ -1169,14 +1169,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ringColor = isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
 
         ctx.save();
-        // Accretion glow ring (pulsing).
-        ctx.beginPath();
-        ctx.arc(px, py, r * 1.18, 0, Math.PI * 2);
-        ctx.strokeStyle = ringColor;
-        ctx.globalAlpha = 0.35 + 0.15 * (1 + Math.sin(now / 360));
-        ctx.lineWidth = 6 / cam.zoom;
-        ctx.stroke();
-        ctx.globalAlpha = 1;
         // Event horizon (black disk) with owner-colored rim.
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
