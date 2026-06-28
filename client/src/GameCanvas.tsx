@@ -332,6 +332,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Cached clan/sun/planet aggregates, rebuilt only when those tables change.
   const derivedRef = useRef<DerivedData | null>(null);
   const derivedDirtyRef = useRef(true);
+  // Black-hole collapse animation (client-only): we don't get a "collapsed"
+  // event, so we diff the black_hole table each frame — a black hole that was
+  // present last frame and is now gone triggers an implosion at its last spot.
+  const blackHolesSeenRef = useRef<Map<bigint, { x: number; y: number; r: number; color: string }>>(new Map());
+  const collapseAnimsRef = useRef<Array<{ x: number; y: number; r: number; color: string; start: number }>>([]);
   // Track whether tab is visible for pausing RAF
   const tabVisibleRef = useRef(!document.hidden);
 
@@ -1157,16 +1162,24 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Black holes: one at each galaxy center — the contested top-tier garrison and
       // the win objective (collapse at 1000 megaprobes). Always subscribed, so they
       // render even when zoomed out.
+      const seen = blackHolesSeenRef.current;
+      const stillPresent = new Set<bigint>();
       for (const bh of conn.db.black_hole.iter()) {
         const px = bh.positionX * GRID_UNIT;
         const py = bh.positionY * GRID_UNIT;
         const r = SUN_BODY_RADIUS_PX;
-        if (px - r * 1.3 > right || px + r * 1.3 < left || py - r * 1.3 > bottom || py + r * 1.3 < top) continue;
 
         const isOwned = bh.ownerId != null;
         const ownerHex = isOwned ? bh.ownerId!.toHexString() : "";
         const isMine = isOwned && ownerHex === myIdentity;
         const ringColor = isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
+
+        // Remember it (last known position/color) so we can animate its collapse
+        // once it vanishes from the table.
+        stillPresent.add(bh.galaxyId);
+        seen.set(bh.galaxyId, { x: px, y: py, r, color: ringColor });
+
+        if (px - r * 1.3 > right || px + r * 1.3 < left || py - r * 1.3 > bottom || py + r * 1.3 < top) continue;
 
         ctx.save();
         // Event horizon (black disk) with owner-colored rim.
@@ -1185,6 +1198,68 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(bh.probeCount), px, py);
+      }
+
+      // A black hole that was here last frame and is gone now → it collapsed.
+      // Spawn an implosion animation at its last known spot.
+      for (const [galaxyId, info] of seen) {
+        if (!stillPresent.has(galaxyId)) {
+          collapseAnimsRef.current.push({ ...info, start: now });
+          seen.delete(galaxyId);
+        }
+      }
+
+      // Render active collapse implosions. Two stages: the event horizon and an
+      // accretion ring rush inward, then a bright white shockwave bursts outward.
+      const COLLAPSE_MS = 1100;
+      if (collapseAnimsRef.current.length > 0) {
+        const anims = collapseAnimsRef.current;
+        for (let i = anims.length - 1; i >= 0; i--) {
+          const a = anims[i];
+          const t = (now - a.start) / COLLAPSE_MS;
+          if (t >= 1) { anims.splice(i, 1); continue; }
+          // Cull off-screen animations (but keep them ticking so they expire).
+          const reach = a.r * 5;
+          if (a.x - reach > right || a.x + reach < left || a.y - reach > bottom || a.y + reach < top) continue;
+
+          ctx.save();
+          if (t < 0.5) {
+            // Implosion: ring collapses inward, black core shrinks to a point.
+            const k = t / 0.5; // 0 → 1
+            const ease = k * k;
+            const ringR = a.r * (2.4 - 2.4 * ease);
+            ctx.globalAlpha = 0.85;
+            ctx.beginPath();
+            ctx.arc(a.x, a.y, ringR, 0, Math.PI * 2);
+            ctx.strokeStyle = a.color;
+            ctx.lineWidth = (2 + 6 * ease) / cam.zoom;
+            ctx.stroke();
+            // Shrinking black core.
+            ctx.globalAlpha = 1;
+            ctx.beginPath();
+            ctx.arc(a.x, a.y, a.r * (1 - ease), 0, Math.PI * 2);
+            ctx.fillStyle = "#000000";
+            ctx.fill();
+          } else {
+            // Shockwave: white burst expands outward and fades.
+            const k = (t - 0.5) / 0.5; // 0 → 1
+            const ease = 1 - (1 - k) * (1 - k);
+            const waveR = a.r * 4 * ease;
+            ctx.globalAlpha = 1 - k;
+            // Bright central flash, fading fast.
+            ctx.beginPath();
+            ctx.arc(a.x, a.y, a.r * (1 - k) * 0.8, 0, Math.PI * 2);
+            ctx.fillStyle = "#ffffff";
+            ctx.fill();
+            // Expanding shockwave ring.
+            ctx.beginPath();
+            ctx.arc(a.x, a.y, waveR, 0, Math.PI * 2);
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = (5 * (1 - k)) / cam.zoom;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
       }
 
       if (!isZoomedOut) {
