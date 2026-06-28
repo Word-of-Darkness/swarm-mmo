@@ -845,7 +845,7 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
                     position_x: x,
                     position_y: y,
                     owner_id: None,
-                    probe_count: 0,
+                    probe_count: initial_neutral_probe_count(ctx, x, y),
                     last_update_tick: ctx.timestamp,
                 });
             } else if position_hash(x, y, world_seed) < density {
