@@ -1117,14 +1117,27 @@ fn compute_production_with_interval(
     (count, consumed_ms)
 }
 
+/// Linear proximity-to-core factor in [0, 1] used to scale gameplay quantities toward
+/// the galaxy center (0,0). It stays 0 throughout the outer spawn band (radius >=
+/// GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS) so newly spawned players see uniform
+/// rim conditions, then ramps linearly to 1 at the core.
+fn core_proximity(x: i32, y: i32) -> f64 {
+    let dist = distance_grid_units(x, y, 0, 0);
+    let spawn_radius = GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64;
+    if spawn_radius <= 0.0 {
+        return 0.0;
+    }
+    (1.0 - dist / spawn_radius).clamp(0.0, 1.0)
+}
+
 /// Initial probe count for a freshly-generated neutral planet, scaled by proximity
 /// to the galaxy center (0,0): both the lower and upper bounds of the random roll grow
 /// linearly toward the core — lower from NEUTRAL_PROBE_RIM_MIN to NEUTRAL_PROBE_CORE_MIN,
 /// upper from NEUTRAL_PROBE_RIM_MAX to NEUTRAL_PROBE_CORE_MAX — so core planets are far
-/// more valuable and contested. The roll is a random value in `lower..=upper`.
+/// more valuable and contested. The scaling is flat at the rim values across the spawn
+/// band and only ramps inside it (see `core_proximity`). The roll is in `lower..=upper`.
 fn initial_neutral_probe_count(ctx: &ReducerContext, x: i32, y: i32) -> u32 {
-    let dist = distance_grid_units(x, y, 0, 0);
-    let proximity = 1.0 - (dist / GALAXY_RADIUS as f64).clamp(0.0, 1.0);
+    let proximity = core_proximity(x, y);
     let lower = (NEUTRAL_PROBE_RIM_MIN as f64
         + (NEUTRAL_PROBE_CORE_MIN - NEUTRAL_PROBE_RIM_MIN) as f64 * proximity)
         .round() as u32;
@@ -1135,12 +1148,11 @@ fn initial_neutral_probe_count(ctx: &ReducerContext, x: i32, y: i32) -> u32 {
 }
 
 /// Speed multiplier for a swarm based on the source's distance from the galaxy
-/// center (0,0): linear from 0.25× at the core to 4× at the rim (GALAXY_RADIUS).
-/// Independent of swarm size. The distance fraction is clamped to [0, 1].
+/// center (0,0): flat 4× across the outer spawn band, then ramps down linearly to 0.25×
+/// at the core (see `core_proximity`). Independent of swarm size.
 fn swarm_speed_multiplier(source_x: i32, source_y: i32) -> f64 {
-    let dist = distance_grid_units(source_x, source_y, 0, 0);
-    let frac = (dist / GALAXY_RADIUS as f64).clamp(0.0, 1.0);
-    0.25 + 3.75 * frac
+    let proximity = core_proximity(source_x, source_y);
+    4.0 - 3.75 * proximity
 }
 
 /// Pure math: travel time in ms given distance in grid units and the source's
