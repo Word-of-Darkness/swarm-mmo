@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { CYAN, FONT_FAMILY, hueToColor, formatTimeAgo } from "./constants";
@@ -67,13 +67,25 @@ export default function ChatPanel({
     }
   }, [open, tab, conn, clanMessages.length]);
 
-  // Auto-scroll to bottom when new messages arrive (only if already at bottom)
-  useEffect(() => {
+  // Newest message id in the active tab — drives the auto-scroll. Keying on the
+  // id (not just length) keeps scrolling reliable across tab switches.
+  const lastMessageId = messages.length ? Number(messages[messages.length - 1].messageId) : 0;
+  const prevTabRef = useRef(tab);
+
+  // Scroll to bottom when a new message arrives (only if already at bottom), and
+  // always on tab switch / first render. useLayoutEffect runs before paint so the
+  // jump isn't visible. A new message growing the content does not move scrollTop,
+  // so the browser fires no scroll event — wasAtBottomRef still reflects the
+  // pre-message position, which is exactly what we want to gate on.
+  useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el && wasAtBottomRef.current) {
+    if (!el) return;
+    const tabChanged = prevTabRef.current !== tab;
+    prevTabRef.current = tab;
+    if (tabChanged || wasAtBottomRef.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages.length]);
+  }, [lastMessageId, tab]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
