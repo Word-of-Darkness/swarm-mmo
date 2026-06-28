@@ -2474,6 +2474,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           return;
         }
 
+        // Planets cannot attack a black hole directly — only suns can (super-probes
+        // convert into megaprobes there). Dropping a planet swarm on a black hole is
+        // an explicit no-op so it can never fall through to an attack.
+        if (findBlackHoleAt(wx, wy) !== null) return;
+
         // Otherwise: dropped on a sun → planet attacks the sun (probes convert
         // 1000:1 into super-probes on arrival). Same flow as a planet attack, no warning.
         const targetSunId = findSunAt(wx, wy);
