@@ -22,4 +22,5 @@ export default __t.row({
   probeCount: __t.u32().name("probe_count"),
   launchTime: __t.timestamp().name("launch_time"),
   arrivalTime: __t.timestamp().name("arrival_time"),
+  targetBlackHole: __t.bool().name("target_black_hole"),
 });

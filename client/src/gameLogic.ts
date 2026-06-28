@@ -29,12 +29,14 @@ export function computeProbes(
 }
 
 /**
- * Speed multiplier for a swarm based on the source's distance from the galaxy
- * center (0,0): linear from 0.25× at the core to 4× at the rim (GALAXY_RADIUS).
+ * Speed multiplier for a swarm based on the source's distance from ITS galaxy
+ * center (cx, cy): linear from 0.25× at the core to 4× at the rim (GALAXY_RADIUS).
  * Independent of swarm size. Mirrors server-side `swarm_speed_multiplier`.
  */
-export function swarmSpeedMultiplier(sourceX: number, sourceY: number): number {
-  const dist = Math.sqrt(sourceX * sourceX + sourceY * sourceY);
+export function swarmSpeedMultiplier(sourceX: number, sourceY: number, cx = 0, cy = 0): number {
+  const dx = sourceX - cx;
+  const dy = sourceY - cy;
+  const dist = Math.sqrt(dx * dx + dy * dy);
   const frac = Math.min(1, Math.max(0, dist / GALAXY_RADIUS));
   return 0.25 + 3.75 * frac;
 }
@@ -42,11 +44,35 @@ export function swarmSpeedMultiplier(sourceX: number, sourceY: number): number {
 /**
  * Travel time in ms for a swarm launched from (`sourceX`, `sourceY`) over `distGU`
  * grid units. Baseline is `distGU · PRODUCTION_INTERVAL_MS` (1 tile = 60 s); the
- * distance-from-center speed multiplier divides that (rim fast, core slow). Client-side
- * preview only — the server `arrival_time` is authoritative.
+ * distance-from-center speed multiplier (relative to the source's galaxy center (cx,cy))
+ * divides that (rim fast, core slow). Client-side preview only — the server
+ * `arrival_time` is authoritative.
  */
-export function computeTravelTimeMs(distGU: number, sourceX: number, sourceY: number): number {
-  return (distGU * PRODUCTION_INTERVAL_MS) / swarmSpeedMultiplier(sourceX, sourceY);
+export function computeTravelTimeMs(distGU: number, sourceX: number, sourceY: number, cx = 0, cy = 0): number {
+  return (distGU * PRODUCTION_INTERVAL_MS) / swarmSpeedMultiplier(sourceX, sourceY, cx, cy);
+}
+
+/**
+ * Find the center of the galaxy that contains (x, y): the nearest galaxy center within
+ * GALAXY_RADIUS, else (0,0). Galaxies don't overlap, so at most one matches.
+ */
+export function galaxyCenterFor(
+  galaxies: Iterable<{ centerX: number; centerY: number }>,
+  x: number,
+  y: number,
+): { cx: number; cy: number } {
+  let best: { cx: number; cy: number } | null = null;
+  let bestD2 = GALAXY_RADIUS * GALAXY_RADIUS;
+  for (const g of galaxies) {
+    const dx = x - g.centerX;
+    const dy = y - g.centerY;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= bestD2) {
+      bestD2 = d2;
+      best = { cx: g.centerX, cy: g.centerY };
+    }
+  }
+  return best ?? { cx: 0, cy: 0 };
 }
 
 /**

@@ -34,6 +34,16 @@ export const AttackAutomation = __t.object("AttackAutomation", {
 });
 export type AttackAutomation = __Infer<typeof AttackAutomation>;
 
+export const BlackHole = __t.object("BlackHole", {
+  galaxyId: __t.u64(),
+  positionX: __t.i32(),
+  positionY: __t.i32(),
+  ownerId: __t.option(__t.identity()),
+  probeCount: __t.u32(),
+  lastUpdateTick: __t.timestamp(),
+});
+export type BlackHole = __Infer<typeof BlackHole>;
+
 export const ChatMessage = __t.object("ChatMessage", {
   messageId: __t.u64(),
   senderIdentity: __t.identity(),
@@ -90,18 +100,22 @@ export const ClanUpgrade = __t.object("ClanUpgrade", {
 });
 export type ClanUpgrade = __Infer<typeof ClanUpgrade>;
 
+export const Galaxy = __t.object("Galaxy", {
+  galaxyId: __t.u64(),
+  centerX: __t.i32(),
+  centerY: __t.i32(),
+  seed: __t.u64(),
+  ready: __t.bool(),
+});
+export type Galaxy = __Infer<typeof Galaxy>;
+
 export const GalaxyGenSchedule = __t.object("GalaxyGenSchedule", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
+  galaxyId: __t.u64(),
   nextY: __t.i32(),
 });
 export type GalaxyGenSchedule = __Infer<typeof GalaxyGenSchedule>;
-
-export const GalaxyState = __t.object("GalaxyState", {
-  id: __t.u32(),
-  ready: __t.bool(),
-});
-export type GalaxyState = __Infer<typeof GalaxyState>;
 
 export const GameLog = __t.object("GameLog", {
   logId: __t.u64(),
@@ -114,15 +128,6 @@ export const GameLog = __t.object("GameLog", {
   detail: __t.string(),
 });
 export type GameLog = __Infer<typeof GameLog>;
-
-export const GameState = __t.object("GameState", {
-  id: __t.u32(),
-  winnerIdentity: __t.option(__t.identity()),
-  winnerName: __t.string(),
-  worldNumber: __t.u32(),
-  worldSeed: __t.u64(),
-});
-export type GameState = __Infer<typeof GameState>;
 
 export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
   scheduledId: __t.u64(),
@@ -165,6 +170,7 @@ export const Planet = __t.object("Planet", {
   probeCount: __t.u32(),
   level: __t.u32(),
   lastUpdateTick: __t.timestamp(),
+  galaxyId: __t.u64(),
 });
 export type Planet = __Infer<typeof Planet>;
 
@@ -237,6 +243,7 @@ export const Sun = __t.object("Sun", {
   ownerId: __t.option(__t.identity()),
   probeCount: __t.u32(),
   lastUpdateTick: __t.timestamp(),
+  galaxyId: __t.u64(),
 });
 export type Sun = __Infer<typeof Sun>;
 
@@ -244,6 +251,7 @@ export const SunAttackAutomation = __t.object("SunAttackAutomation", {
   sourceSunId: __t.u64(),
   ownerId: __t.identity(),
   targetSunId: __t.u64(),
+  targetBlackHole: __t.bool(),
 });
 export type SunAttackAutomation = __Infer<typeof SunAttackAutomation>;
 
@@ -273,6 +281,7 @@ export const SunSwarm = __t.object("SunSwarm", {
   probeCount: __t.u32(),
   launchTime: __t.timestamp(),
   arrivalTime: __t.timestamp(),
+  targetBlackHole: __t.bool(),
 });
 export type SunSwarm = __Infer<typeof SunSwarm>;
 
@@ -310,32 +319,4 @@ export const UpgradeAutomation = __t.object("UpgradeAutomation", {
   ownerId: __t.identity(),
 });
 export type UpgradeAutomation = __Infer<typeof UpgradeAutomation>;
-
-export const VoidSchedule = __t.object("VoidSchedule", {
-  scheduledId: __t.u64(),
-  scheduledAt: __t.scheduleAt(),
-  kind: __t.u8(),
-});
-export type VoidSchedule = __Infer<typeof VoidSchedule>;
-
-export const VoidState = __t.object("VoidState", {
-  id: __t.u32(),
-  active: __t.bool(),
-  beginsAt: __t.timestamp(),
-  centerX: __t.i32(),
-  centerY: __t.i32(),
-  radius: __t.i32(),
-  targetCenterX: __t.i32(),
-  targetCenterY: __t.i32(),
-  targetRadius: __t.i32(),
-  nextStepAt: __t.timestamp(),
-  step: __t.u32(),
-});
-export type VoidState = __Infer<typeof VoidState>;
-
-export const WorldResetSchedule = __t.object("WorldResetSchedule", {
-  scheduledId: __t.u64(),
-  scheduledAt: __t.scheduleAt(),
-});
-export type WorldResetSchedule = __Infer<typeof WorldResetSchedule>;
 

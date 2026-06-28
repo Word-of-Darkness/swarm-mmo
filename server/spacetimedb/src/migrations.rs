@@ -137,13 +137,53 @@ pub fn migration_update(ctx: &ReducerContext) {
         ctx.db.player_upgrade().upgrade_id().delete(row.upgrade_id);
     }
 
-    // Bootstrap the void for a world created before this feature shipped. `init`
-    // only runs on a fresh database, so an already-live world has no `void_state`
-    // row or schedule until its next reset — arm it here so the current world also
-    // is also subject to the void. Idempotent: only acts when the row is missing, so re-running on
-    // later deploys (or after a reset already created the row) is a no-op and never
-    // resets an in-progress void.
-    if ctx.db.void_state().id().find(0).is_none() {
-        start_void_cycle(ctx);
+    // ── Halt the removed void / world-reset machinery ────────────────────────
+    // Those tables are retained only so this deploy migrates additively (no wipe),
+    // but their logic is gone. Delete any leftover state/schedule rows so nothing
+    // fires. Idempotent — empty on later deploys.
+    let void_scheds: Vec<u64> = ctx.db.void_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in void_scheds { ctx.db.void_schedule().scheduled_id().delete(id); }
+    let reset_scheds: Vec<u64> = ctx.db.world_reset_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in reset_scheds { ctx.db.world_reset_schedule().scheduled_id().delete(id); }
+    if ctx.db.void_state().id().find(0).is_some() {
+        ctx.db.void_state().id().delete(0);
+    }
+
+    // ── Adopt a pre-multi-galaxy world into "galaxy 0" ───────────────────────
+    // `init` only runs on a fresh database, so a world that was live before the
+    // multi-galaxy change has no `Galaxy`/`BlackHole` rows, and its planets/suns
+    // carry the `galaxy_id` column default (0). Create the galaxy (centered at the
+    // origin, already generated), insert its neutral black hole, and tag every
+    // existing body with the galaxy's real id. Idempotent: guarded on there being
+    // no galaxy yet, so later deploys (and fresh DBs, where `init` already made
+    // galaxy 0) are a no-op.
+    if ctx.db.galaxy().iter().count() == 0 {
+        let galaxy = ctx.db.galaxy().insert(Galaxy {
+            galaxy_id: 0,
+            center_x: 0,
+            center_y: 0,
+            seed: ctx.rng().r#gen::<u64>(),
+            ready: true,
+        });
+        ctx.db.black_hole().insert(BlackHole {
+            galaxy_id: galaxy.galaxy_id,
+            position_x: 0,
+            position_y: 0,
+            owner_id: None,
+            probe_count: 0,
+            last_update_tick: ctx.timestamp,
+        });
+        let planet_ids: Vec<u64> = ctx.db.planet().iter().map(|p| p.planet_id).collect();
+        for pid in planet_ids {
+            if let Some(p) = ctx.db.planet().planet_id().find(pid) {
+                ctx.db.planet().planet_id().update(Planet { galaxy_id: galaxy.galaxy_id, ..p });
+            }
+        }
+        let sun_ids: Vec<u64> = ctx.db.sun().iter().map(|s| s.sun_id).collect();
+        for sid in sun_ids {
+            if let Some(s) = ctx.db.sun().sun_id().find(sid) {
+                ctx.db.sun().sun_id().update(Sun { galaxy_id: galaxy.galaxy_id, ..s });
+            }
+        }
     }
 }

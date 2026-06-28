@@ -10,12 +10,10 @@ import LogsPanel from "./LogsPanel";
 import UserPanel from "./UserPanel";
 import PlayerPanel from "./PlayerPanel";
 import QuestPanel from "./QuestPanel";
-import VoidTimer from "./VoidTimer";
 import ChatPanel from "./ChatPanel";
 import ClanPanel from "./ClanPanel";
 import InstallPrompt from "./InstallPrompt";
 import { initPushIfEnabled } from "./pushNotifications";
-import { FONT_FAMILY, CYAN } from "./constants";
 
 type Screen = "landing" | "login" | "game";
 type ActivePopup = "help" | "leaderboard" | "logs" | "chat" | "user" | "player" | "clan" | null;
@@ -40,12 +38,6 @@ export default function App() {
   const [guestError, setGuestError] = useState<string | null>(null);
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
-  const [winnerName, setWinnerName] = useState<string | null>(null);
-  const [winWorldNumber, setWinWorldNumber] = useState<number>(0);
-  // True once the won world has actually reset into a fresh one (winner cleared).
-  // Until then the splash announces the win but withholds the RESPAWN button,
-  // since there is no new world to respawn into yet (autostart may be disabled).
-  const [newWorldReady, setNewWorldReady] = useState(false);
   const [isMinimapActive, setIsMinimapActive] = useState(false);
   const connectingRef = useRef(false);
   const connRef = useRef<DbConnection | null>(null);
@@ -91,47 +83,6 @@ export default function App() {
     );
   };
 
-  // Watch game_state and player elimination when connected
-  useEffect(() => {
-    if (!conn || !myIdentity) return;
-
-    const applyWinner = (state: { winnerIdentity: unknown; winnerName: string; worldNumber: number }) => {
-      if (state.winnerIdentity) {
-        setWinnerName(state.winnerName);
-        setWinWorldNumber(state.worldNumber);
-      }
-    };
-
-    // Sync with the current game_state from SpacetimeDB on mount. Reading an
-    // external store and seeding local state is the documented exception to
-    // the no-setState-in-effect rule.
-    const currentState = [...conn.db.game_state.iter()][0];
-    if (currentState) applyWinner(currentState);
-
-    // Watch for winner announcements
-    const onStateInsert = (_ctx: unknown, state: { winnerIdentity: unknown; winnerName: string; worldNumber: number }) => {
-      applyWinner(state);
-    };
-    const onStateUpdate = (_ctx: unknown, _old: unknown, state: { winnerIdentity: unknown; winnerName: string; worldNumber: number }) => {
-      if (state.winnerIdentity) {
-        // A winner was just announced — round over, awaiting (or just before) reset.
-        applyWinner(state);
-        setNewWorldReady(false);
-      } else {
-        // Winner cleared => the world reset actually happened. Keep the overlay
-        // (don't clear winnerName) but enable RESPAWN now that a fresh world exists.
-        setNewWorldReady(true);
-      }
-    };
-
-    conn.db.game_state.onInsert(onStateInsert);
-    conn.db.game_state.onUpdate(onStateUpdate);
-
-    return () => {
-      conn.db.game_state.removeOnInsert(onStateInsert);
-      conn.db.game_state.removeOnUpdate(onStateUpdate);
-    };
-  }, [conn, myIdentity, screen]);
 
   // Auto-focus player when entering the game screen (spawn / respawn)
   useEffect(() => {
@@ -162,7 +113,6 @@ export default function App() {
   }, []);
 
   const handlePlay = () => {
-    setWinnerName(null);
     setConnectFailed(false);
     setGuestError(null);
     doConnect(async (c) => {
@@ -258,83 +208,7 @@ export default function App() {
       {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
       {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
       {!isMinimapActive && <QuestPanel conn={conn} myIdentity={myIdentity} />}
-      {!winnerName && <VoidTimer conn={conn} />}
       <InstallPrompt />
-      {winnerName && (
-        <div style={{
-          position: "absolute",
-          inset: 0,
-          background: "rgba(8, 8, 15, 0.92)",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          zIndex: 9999,
-          fontFamily: FONT_FAMILY,
-        }}>
-          <h1 style={{
-            fontSize: "clamp(1.5rem, 5vw, 3rem)",
-            fontWeight: 900,
-            color: CYAN,
-            textShadow: "0 0 40px rgba(0,229,255,0.5)",
-            letterSpacing: "0.1em",
-            marginBottom: 16,
-            textAlign: "center",
-          }}>
-            {winnerName} won World {winWorldNumber}
-          </h1>
-          <p style={{
-            color: "#ccc",
-            fontSize: "1.1rem",
-            marginBottom: 32,
-            textAlign: "center",
-          }}>
-            {newWorldReady
-              ? "A new world has started. Claim your territory!"
-              : "This world is over. A new world will begin soon."}
-          </p>
-          {newWorldReady && (
-          <button
-            onClick={() => {
-              setWinnerName(null);
-              setNewWorldReady(false);
-              if (conn) {
-                // Respawn after a world win: the player row already exists, so
-                // the fingerprint cap never rejects here. Still pass the
-                // fingerprint to keep this device's mapping fresh.
-                getFingerprint().then((fingerprint) =>
-                  conn.reducers.playAsGuest({ fingerprint })
-                ).catch(() => {});
-                setTimeout(() => gameRef.current?.focusPlayer(), 500);
-              }
-            }}
-            style={{
-              fontSize: "1.3rem",
-              fontFamily: FONT_FAMILY,
-              fontWeight: "bold",
-              padding: "14px 44px",
-              background: "transparent",
-              color: CYAN,
-              border: `2px solid ${CYAN}`,
-              borderRadius: 8,
-              cursor: "pointer",
-              letterSpacing: "0.12em",
-              transition: "all 0.2s",
-            }}
-            onMouseOver={(e) => {
-              e.currentTarget.style.background = CYAN;
-              e.currentTarget.style.color = "#000";
-            }}
-            onMouseOut={(e) => {
-              e.currentTarget.style.background = "transparent";
-              e.currentTarget.style.color = CYAN;
-            }}
-          >
-            RESPAWN
-          </button>
-          )}
-        </div>
-      )}
     </div>
   );
 }

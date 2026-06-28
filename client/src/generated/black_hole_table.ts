@@ -11,6 +11,10 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  id: __t.u32().primaryKey(),
-  ready: __t.bool(),
+  galaxyId: __t.u64().primaryKey().name("galaxy_id"),
+  positionX: __t.i32().name("position_x"),
+  positionY: __t.i32().name("position_y"),
+  ownerId: __t.option(__t.identity()).name("owner_id"),
+  probeCount: __t.u32().name("probe_count"),
+  lastUpdateTick: __t.timestamp().name("last_update_tick"),
 });

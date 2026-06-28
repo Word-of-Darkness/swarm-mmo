@@ -38,6 +38,7 @@ import AcceptClanInviteReducer from "./accept_clan_invite_reducer";
 import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
 import ClearSunAttackAutomationReducer from "./clear_sun_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
+import CollapseBlackHoleReducer from "./collapse_black_hole_reducer";
 import CreateClanReducer from "./create_clan_reducer";
 import DeletePendingCodeReducer from "./delete_pending_code_reducer";
 import DisbandClanReducer from "./disband_clan_reducer";
@@ -45,6 +46,7 @@ import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reduce
 import InviteToClanReducer from "./invite_to_clan_reducer";
 import KickFromClanReducer from "./kick_from_clan_reducer";
 import LaunchSunSwarmReducer from "./launch_sun_swarm_reducer";
+import LaunchSunSwarmAtBlackHoleReducer from "./launch_sun_swarm_at_black_hole_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
 import LaunchSwarmAtSunReducer from "./launch_swarm_at_sun_reducer";
 import LeaveClanReducer from "./leave_clan_reducer";
@@ -70,10 +72,10 @@ import SetPlanetSunAttackAutomationReducer from "./set_planet_sun_attack_automat
 import SetPlayerEmailTokenReducer from "./set_player_email_token_reducer";
 import SetPlayerPremiumReducer from "./set_player_premium_reducer";
 import SetSunAttackAutomationReducer from "./set_sun_attack_automation_reducer";
+import SetSunBlackHoleAttackAutomationReducer from "./set_sun_black_hole_attack_automation_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
 import StorePendingCodeReducer from "./store_pending_code_reducer";
-import TriggerWorldResetReducer from "./trigger_world_reset_reducer";
 import UnregisterPushSubscriptionReducer from "./unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
 import UpgradePlayerTechReducer from "./upgrade_player_tech_reducer";
@@ -86,15 +88,15 @@ import WithdrawClanInviteReducer from "./withdraw_clan_invite_reducer";
 import AllianceRow from "./alliance_table";
 import AllianceRequestRow from "./alliance_request_table";
 import AttackAutomationRow from "./attack_automation_table";
+import BlackHoleRow from "./black_hole_table";
 import ChatMessageRow from "./chat_message_table";
 import ClanRow from "./clan_table";
 import ClanChatMessageRow from "./clan_chat_message_table";
 import ClanInviteRow from "./clan_invite_table";
 import ClanMemberRow from "./clan_member_table";
 import ClanUpgradeRow from "./clan_upgrade_table";
-import GalaxyStateRow from "./galaxy_state_table";
+import GalaxyRow from "./galaxy_table";
 import GameLogRow from "./game_log_table";
-import GameStateRow from "./game_state_table";
 import IdentityLinkRow from "./identity_link_table";
 import LogPreferenceRow from "./log_preference_table";
 import PlanetRow from "./planet_table";
@@ -105,7 +107,6 @@ import SunAttackAutomationRow from "./sun_attack_automation_table";
 import SunSwarmRow from "./sun_swarm_table";
 import SwarmRow from "./swarm_table";
 import UpgradeAutomationRow from "./upgrade_automation_table";
-import VoidStateRow from "./void_state_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -159,6 +160,17 @@ const tablesSchema = __schema({
       { name: 'attack_automation_source_planet_id_key', constraint: 'unique', columns: ['sourcePlanetId'] },
     ],
   }, AttackAutomationRow),
+  black_hole: __table({
+    name: 'black_hole',
+    indexes: [
+      { accessor: 'galaxy_id', name: 'black_hole_galaxy_id_idx_btree', algorithm: 'btree', columns: [
+        'galaxyId',
+      ] },
+    ],
+    constraints: [
+      { name: 'black_hole_galaxy_id_key', constraint: 'unique', columns: ['galaxyId'] },
+    ],
+  }, BlackHoleRow),
   chat_message: __table({
     name: 'chat_message',
     indexes: [
@@ -252,17 +264,17 @@ const tablesSchema = __schema({
       { name: 'clan_upgrade_upgrade_id_key', constraint: 'unique', columns: ['upgradeId'] },
     ],
   }, ClanUpgradeRow),
-  galaxy_state: __table({
-    name: 'galaxy_state',
+  galaxy: __table({
+    name: 'galaxy',
     indexes: [
-      { accessor: 'id', name: 'galaxy_state_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
+      { accessor: 'galaxy_id', name: 'galaxy_galaxy_id_idx_btree', algorithm: 'btree', columns: [
+        'galaxyId',
       ] },
     ],
     constraints: [
-      { name: 'galaxy_state_id_key', constraint: 'unique', columns: ['id'] },
+      { name: 'galaxy_galaxy_id_key', constraint: 'unique', columns: ['galaxyId'] },
     ],
-  }, GalaxyStateRow),
+  }, GalaxyRow),
   game_log: __table({
     name: 'game_log',
     indexes: [
@@ -277,17 +289,6 @@ const tablesSchema = __schema({
       { name: 'game_log_log_id_key', constraint: 'unique', columns: ['logId'] },
     ],
   }, GameLogRow),
-  game_state: __table({
-    name: 'game_state',
-    indexes: [
-      { accessor: 'id', name: 'game_state_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-    ],
-    constraints: [
-      { name: 'game_state_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, GameStateRow),
   identity_link: __table({
     name: 'identity_link',
     indexes: [
@@ -316,6 +317,9 @@ const tablesSchema = __schema({
   planet: __table({
     name: 'planet',
     indexes: [
+      { accessor: 'galaxy_id', name: 'planet_galaxy_id_idx_btree', algorithm: 'btree', columns: [
+        'galaxyId',
+      ] },
       { accessor: 'owner_id', name: 'planet_owner_id_idx_btree', algorithm: 'btree', columns: [
         'ownerId',
       ] },
@@ -364,6 +368,9 @@ const tablesSchema = __schema({
   sun: __table({
     name: 'sun',
     indexes: [
+      { accessor: 'galaxy_id', name: 'sun_galaxy_id_idx_btree', algorithm: 'btree', columns: [
+        'galaxyId',
+      ] },
       { accessor: 'position_x', name: 'sun_position_x_idx_btree', algorithm: 'btree', columns: [
         'positionX',
       ] },
@@ -440,17 +447,6 @@ const tablesSchema = __schema({
       { name: 'upgrade_automation_planet_id_key', constraint: 'unique', columns: ['planetId'] },
     ],
   }, UpgradeAutomationRow),
-  void_state: __table({
-    name: 'void_state',
-    indexes: [
-      { accessor: 'id', name: 'void_state_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-    ],
-    constraints: [
-      { name: 'void_state_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, VoidStateRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
@@ -459,6 +455,7 @@ const reducersSchema = __reducers(
   __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
   __reducerSchema("clear_sun_attack_automation", ClearSunAttackAutomationReducer),
   __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
+  __reducerSchema("collapse_black_hole", CollapseBlackHoleReducer),
   __reducerSchema("create_clan", CreateClanReducer),
   __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
   __reducerSchema("disband_clan", DisbandClanReducer),
@@ -466,6 +463,7 @@ const reducersSchema = __reducers(
   __reducerSchema("invite_to_clan", InviteToClanReducer),
   __reducerSchema("kick_from_clan", KickFromClanReducer),
   __reducerSchema("launch_sun_swarm", LaunchSunSwarmReducer),
+  __reducerSchema("launch_sun_swarm_at_black_hole", LaunchSunSwarmAtBlackHoleReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
   __reducerSchema("launch_swarm_at_sun", LaunchSwarmAtSunReducer),
   __reducerSchema("leave_clan", LeaveClanReducer),
@@ -491,10 +489,10 @@ const reducersSchema = __reducers(
   __reducerSchema("set_player_email_token", SetPlayerEmailTokenReducer),
   __reducerSchema("set_player_premium", SetPlayerPremiumReducer),
   __reducerSchema("set_sun_attack_automation", SetSunAttackAutomationReducer),
+  __reducerSchema("set_sun_black_hole_attack_automation", SetSunBlackHoleAttackAutomationReducer),
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),
   __reducerSchema("store_pending_code", StorePendingCodeReducer),
-  __reducerSchema("trigger_world_reset", TriggerWorldResetReducer),
   __reducerSchema("unregister_push_subscription", UnregisterPushSubscriptionReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),
   __reducerSchema("upgrade_player_tech", UpgradePlayerTechReducer),

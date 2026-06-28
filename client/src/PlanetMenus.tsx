@@ -147,6 +147,49 @@ export function PlanetRadialMenu({
   return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
 }
 
+// Megaprobes the black hole's owner needs to collapse it (mirror of the server
+// BLACK_HOLE_COLLAPSE_THRESHOLD).
+const BLACK_HOLE_COLLAPSE_THRESHOLD = 1000;
+
+export function BlackHoleRadialMenu({
+  conn,
+  galaxyId,
+  screenX,
+  screenY,
+  myIdentity,
+  onClose,
+  onCollapse,
+}: {
+  conn: DbConnection;
+  galaxyId: bigint;
+  screenX: number;
+  screenY: number;
+  myIdentity: string;
+  onClose: () => void;
+  onCollapse: (galaxyId: bigint) => void;
+}) {
+  const bh = conn.db.black_hole.galaxyId.find(galaxyId);
+  if (!bh) return null;
+
+  // Only the owner can act on the black hole.
+  if (bh.ownerId?.toHexString() !== myIdentity) return null;
+
+  const megaprobes = bh.probeCount;
+  const canCollapse = megaprobes >= BLACK_HOLE_COLLAPSE_THRESHOLD;
+
+  const items: RadialMenuItem[] = [
+    { label: "✕", action: onClose },
+    {
+      label: "✨", // collapse
+      sublabel: `${megaprobes}/${BLACK_HOLE_COLLAPSE_THRESHOLD}`,
+      action: canCollapse ? () => onCollapse(galaxyId) : undefined,
+      disabled: !canCollapse,
+    },
+  ];
+
+  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel="Black Hole" />;
+}
+
 export function SunRadialMenu({
   conn,
   sunId,

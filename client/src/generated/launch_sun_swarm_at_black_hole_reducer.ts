@@ -10,10 +10,8 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default __t.row({
-  id: __t.u32().primaryKey(),
-  winnerIdentity: __t.option(__t.identity()).name("winner_identity"),
-  winnerName: __t.string().name("winner_name"),
-  worldNumber: __t.u32().name("world_number"),
-  worldSeed: __t.u64().name("world_seed"),
-});
+export default {
+  sourceSunId: __t.u64(),
+  targetGalaxyId: __t.u64(),
+  probeCount: __t.u32(),
+};

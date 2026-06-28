@@ -18,4 +18,5 @@ export default __t.row({
   probeCount: __t.u32().name("probe_count"),
   level: __t.u32(),
   lastUpdateTick: __t.timestamp().name("last_update_tick"),
+  galaxyId: __t.u64().name("galaxy_id"),
 });

@@ -19,8 +19,6 @@ import {
   upgradeCost,
   hueToColor,
   strategicColor,
-  VOID_RING_COLOR,
-  VOID_FILL_COLOR,
   type StrategicRelation,
 } from "./constants";
 import {
@@ -31,9 +29,11 @@ import {
   computeSendCount,
   computeTravelTimeMs,
   formatTravelTime,
+  galaxyCenterFor,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
 import { getAnimation } from "./animations";
+import { BlackHoleRadialMenu } from "./PlanetMenus";
 
 // Build the travel-time label for an attack menu: the spread across non-empty
 // sources. Speed depends on each source's distance from the galaxy center (not on
@@ -41,11 +41,11 @@ import { getAnimation } from "./animations";
 // per-source Velocity bonus (1 for sun swarms). Returns a single value when all
 // sources match, else "min–max".
 function travelTimeRangeLabel(
-  sources: Array<{ max: number; distGU: number; velMult: number; sourceX: number; sourceY: number }>,
+  sources: Array<{ max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx?: number; cy?: number }>,
 ): string {
   const times = sources
     .filter((s) => s.max >= 1)
-    .map((s) => computeTravelTimeMs(s.distGU, s.sourceX, s.sourceY) / s.velMult);
+    .map((s) => computeTravelTimeMs(s.distGU, s.sourceX, s.sourceY, s.cx ?? 0, s.cy ?? 0) / s.velMult);
   if (times.length === 0) return "";
   const lo = Math.min(...times);
   const hi = Math.max(...times);
@@ -282,6 +282,8 @@ interface DragState {
   startScreenY: number;
   sourcePlanetId?: bigint;
   sourceSunId?: bigint;
+  // The galaxy whose black hole was clicked (for opening its collapse menu).
+  sourceBlackHoleGalaxyId?: bigint;
   sourceWorldX?: number;
   sourceWorldY?: number;
   currentScreenX: number;
@@ -370,6 +372,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     visible: boolean;
     sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean }>;
     targetSunId: bigint;
+    // When set, the swarm targets this galaxy's black hole instead of a sun.
+    targetBlackHoleGalaxyId?: bigint;
     aggMax: number;
     outOfRange: boolean;
     timeLabel: string;
@@ -385,6 +389,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   const [sunPopup, setSunPopup] = useState<{
     sunId: bigint;
+    screenX: number;
+    screenY: number;
+  } | null>(null);
+
+  const [blackHolePopup, setBlackHolePopup] = useState<{
+    galaxyId: bigint;
     screenX: number;
     screenY: number;
   } | null>(null);
@@ -466,6 +476,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     []
   );
 
+  // Find the black hole (by galaxy id) under the cursor.
+  const findBlackHoleAt = useCallback(
+    (wx: number, wy: number): bigint | null => {
+      let closest: { id: bigint; dist: number } | null = null;
+      const r = SUN_BODY_RADIUS_PX * 1.4;
+      for (const bh of conn.db.black_hole.iter()) {
+        const bx = bh.positionX * GRID_UNIT;
+        const by = bh.positionY * GRID_UNIT;
+        const dx = bx - wx;
+        const dy = by - wy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist <= r && (!closest || dist < closest.dist)) {
+          closest = { id: bh.galaxyId, dist };
+        }
+      }
+      return closest?.id ?? null;
+    },
+    [conn]
+  );
+
   // Find sun under cursor
   const findSunAt = useCallback(
     (wx: number, wy: number): bigint | null => {
@@ -497,7 +527,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         derivedRef.current = buildDerivedData(conn, myIdentity);
         derivedDirtyRef.current = false;
       }
-      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; outOfRange: boolean }> = [];
+      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean }> = [];
       for (const id of sourcePlanetIds) {
         if (id === targetPlanetId) continue;
         const source = conn.db.planet.planetId.find(id);
@@ -515,7 +545,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dy = target.positionY - source.positionY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
         const velMult = velocityMultiplier(derivedRef.current, source);
-        sources.push({ id, max, distGU, velMult, sourceX: source.positionX, sourceY: source.positionY, outOfRange: max < 1 });
+        sources.push({ id, max, distGU, velMult, sourceX: source.positionX, sourceY: source.positionY, ...galaxyCenterFor(conn.db.galaxy.iter(), source.positionX, source.positionY), outOfRange: max < 1 });
       }
       if (sources.length === 0) return;
       const aggMax = sources.reduce((s, x) => s + x.max, 0);
@@ -546,7 +576,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         derivedRef.current = buildDerivedData(conn, myIdentity);
         derivedDirtyRef.current = false;
       }
-      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; outOfRange: boolean }> = [];
+      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean }> = [];
       for (const id of sourcePlanetIds) {
         const source = conn.db.planet.planetId.find(id);
         if (!source) continue;
@@ -563,7 +593,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dy = target.positionY - source.positionY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
         const velMult = velocityMultiplier(derivedRef.current, source);
-        sources.push({ id, max, distGU, velMult, sourceX: source.positionX, sourceY: source.positionY, outOfRange: max < 1 });
+        sources.push({ id, max, distGU, velMult, sourceX: source.positionX, sourceY: source.positionY, ...galaxyCenterFor(conn.db.galaxy.iter(), source.positionX, source.positionY), outOfRange: max < 1 });
       }
       if (sources.length === 0) return;
       const aggMax = sources.reduce((s, x) => s + x.max, 0);
@@ -590,7 +620,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     (sourceSunIds: bigint[], targetSunId: bigint) => {
       const target = conn.db.sun.sun_id.find(targetSunId);
       if (!target) return;
-      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; outOfRange: boolean }> = [];
+      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean }> = [];
       for (const id of sourceSunIds) {
         if (id === targetSunId) continue;
         const source = conn.db.sun.sun_id.find(id);
@@ -600,7 +630,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dy = target.positionY - source.positionY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
         // Sun swarms get no Velocity bonus (server matches).
-        sources.push({ id, max, distGU, velMult: 1, sourceX: source.positionX, sourceY: source.positionY, outOfRange: max < 1 });
+        sources.push({ id, max, distGU, velMult: 1, sourceX: source.positionX, sourceY: source.positionY, ...galaxyCenterFor(conn.db.galaxy.iter(), source.positionX, source.positionY), outOfRange: max < 1 });
       }
       if (sources.length === 0) return;
       const aggMax = sources.reduce((s, x) => s + x.max, 0);
@@ -609,6 +639,41 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         visible: true,
         sources,
         targetSunId,
+        aggMax,
+        outOfRange: sources.every((x) => x.outOfRange),
+        timeLabel: travelTimeRangeLabel(sources),
+        screenX: tsx,
+        screenY: tsy,
+      });
+    },
+    [conn, worldToScreen],
+  );
+
+  // Open the sun→black-hole attack menu for one or more source suns. Mirrors
+  // openSunAttackMenu but targets a galaxy's black hole (super-probes convert
+  // MEGAPROBE_COST:1 into megaprobes on arrival).
+  const openSunBlackHoleAttackMenu = useCallback(
+    (sourceSunIds: bigint[], targetGalaxyId: bigint) => {
+      const target = conn.db.black_hole.galaxyId.find(targetGalaxyId);
+      if (!target) return;
+      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean }> = [];
+      for (const id of sourceSunIds) {
+        const source = conn.db.sun.sun_id.find(id);
+        if (!source) continue;
+        const max = source.probeCount;
+        const dx = target.positionX - source.positionX;
+        const dy = target.positionY - source.positionY;
+        const distGU = Math.sqrt(dx * dx + dy * dy);
+        sources.push({ id, max, distGU, velMult: 1, sourceX: source.positionX, sourceY: source.positionY, ...galaxyCenterFor(conn.db.galaxy.iter(), source.positionX, source.positionY), outOfRange: max < 1 });
+      }
+      if (sources.length === 0) return;
+      const aggMax = sources.reduce((s, x) => s + x.max, 0);
+      const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
+      setSunSliderState({
+        visible: true,
+        sources,
+        targetSunId: 0n,
+        targetBlackHoleGalaxyId: targetGalaxyId,
         aggMax,
         outOfRange: sources.every((x) => x.outOfRange),
         timeLabel: travelTimeRangeLabel(sources),
@@ -1087,61 +1152,45 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
-      // Void (shrinking-zone endgame): darken everything outside the live circle,
-      // draw a menacing boundary ring, and preview the next circle dashed. The circle
-      // snaps (no animation) when the void_state row updates.
-      {
-        const voidState = [...conn.db.void_state.iter()][0];
-        if (voidState && voidState.active) {
-          const enforced = voidState.step >= 1;
-          const ringWidth = 4 / cam.zoom;
-          // Pulse the boundary so it reads as urgent (range ~0.55–1.0).
-          const pulse = 0.55 + 0.225 * (1 + Math.sin(now / 320));
+      // Black holes: one at each galaxy center — the contested top-tier garrison and
+      // the win objective (collapse at 1000 megaprobes). Always subscribed, so they
+      // render even when zoomed out.
+      for (const bh of conn.db.black_hole.iter()) {
+        const px = bh.positionX * GRID_UNIT;
+        const py = bh.positionY * GRID_UNIT;
+        const r = SUN_BODY_RADIUS_PX * 1.4;
+        if (px - r * 1.3 > right || px + r * 1.3 < left || py - r * 1.3 > bottom || py + r * 1.3 < top) continue;
 
-          if (enforced) {
-            const cx = voidState.centerX * GRID_UNIT;
-            const cy = voidState.centerY * GRID_UNIT;
-            const r = voidState.radius * GRID_UNIT;
+        const isOwned = bh.ownerId != null;
+        const ownerHex = isOwned ? bh.ownerId!.toHexString() : "";
+        const isMine = isOwned && ownerHex === myIdentity;
+        const ringColor = isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
 
-            // Darken outside the live circle: fill the viewport rect with a hole
-            // punched for the circle (even-odd winding), so inside stays clear.
-            ctx.save();
-            ctx.fillStyle = VOID_FILL_COLOR;
-            ctx.beginPath();
-            ctx.rect(left, top, right - left, bottom - top);
-            // Start the circle as its own subpath so the even-odd fill punches a clean
-            // hole (avoids a stray connecting line from the rect corner to the arc).
-            ctx.moveTo(cx + r, cy);
-            ctx.arc(cx, cy, r, 0, Math.PI * 2, true);
-            ctx.fill("evenodd");
-            ctx.restore();
+        ctx.save();
+        // Accretion glow ring (pulsing).
+        ctx.beginPath();
+        ctx.arc(px, py, r * 1.18, 0, Math.PI * 2);
+        ctx.strokeStyle = ringColor;
+        ctx.globalAlpha = 0.35 + 0.15 * (1 + Math.sin(now / 360));
+        ctx.lineWidth = 6 / cam.zoom;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        // Event horizon (black disk) with owner-colored rim.
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#000000";
+        ctx.fill();
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
 
-            // Solid boundary ring.
-            ctx.save();
-            ctx.globalAlpha = pulse;
-            ctx.strokeStyle = VOID_RING_COLOR;
-            ctx.lineWidth = ringWidth;
-            ctx.beginPath();
-            ctx.arc(cx, cy, r, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          // Dashed preview of where the next snap will land (also the onset preview).
-          const tcx = voidState.targetCenterX * GRID_UNIT;
-          const tcy = voidState.targetCenterY * GRID_UNIT;
-          const tr = voidState.targetRadius * GRID_UNIT;
-          ctx.save();
-          ctx.globalAlpha = pulse;
-          ctx.strokeStyle = VOID_RING_COLOR;
-          ctx.lineWidth = ringWidth;
-          ctx.setLineDash([18 / cam.zoom, 14 / cam.zoom]);
-          ctx.beginPath();
-          ctx.arc(tcx, tcy, Math.max(tr, 1 / cam.zoom), 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
+        // Megaprobe garrison count.
+        ctx.fillStyle = isOwned ? ringColor : NEUTRAL_TEXT;
+        ctx.font = SUN_PROBE_FONT;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(bh.probeCount), px, py);
       }
 
       if (!isZoomedOut) {
@@ -1904,7 +1953,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.font = `12px ${FONT_FAMILY}`;
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
-          const label = formatTravelTime(computeTravelTimeMs(distGU, srcX, srcY) / velMult);
+          const srcCenter = galaxyCenterFor(conn.db.galaxy.iter(), srcX, srcY);
+          const label = formatTravelTime(computeTravelTimeMs(distGU, srcX, srcY, srcCenter.cx, srcCenter.cy) / velMult);
           ctx.fillText(label, mx + 12 / cam.zoom, my - 12 / cam.zoom);
           ctx.textBaseline = "alphabetic";
           ctx.textAlign = "center";
@@ -1950,6 +2000,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       const [wx, wy] = screenToWorld(e.clientX, e.clientY);
       const isZoomedOut = cameraRef.current.zoom < ZOOMED_OUT_GRID_THRESHOLD;
+
+      // Black hole click → record it so mouseup can open its collapse menu (it sits
+      // at a galaxy center where no sun/planet is, so it can be tested first).
+      if (!isZoomedOut) {
+        const bhGalaxyId = findBlackHoleAt(wx, wy);
+        if (bhGalaxyId !== null) {
+          dragRef.current = {
+            type: "pan",
+            startScreenX: e.clientX,
+            startScreenY: e.clientY,
+            sourceBlackHoleGalaxyId: bhGalaxyId,
+            currentScreenX: e.clientX,
+            currentScreenY: e.clientY,
+          };
+          return;
+        }
+      }
 
       // Check if clicking on an owned sun first (suns take priority)
       if (!isZoomedOut) {
@@ -2086,6 +2153,24 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return;
       }
 
+      // Click on a black hole → open its radial (collapse) menu.
+      if (drag.type === "pan" && drag.sourceBlackHoleGalaxyId !== undefined) {
+        const movedDist = Math.hypot(
+          e.clientX - drag.startScreenX,
+          e.clientY - drag.startScreenY
+        );
+        if (movedDist < CLICK_THRESHOLD) {
+          const bh = conn.db.black_hole.galaxyId.find(drag.sourceBlackHoleGalaxyId);
+          if (bh) {
+            const [sx, sy] = worldToScreen(bh.positionX * GRID_UNIT, bh.positionY * GRID_UNIT);
+            setPlanetPopup(null);
+            setSunPopup(null);
+            setBlackHolePopup({ galaxyId: drag.sourceBlackHoleGalaxyId, screenX: sx, screenY: sy });
+          }
+        }
+        return;
+      }
+
       // Click on empty space (no entity under cursor) clears any selection.
       if (drag.type === "pan" && drag.sourceSunId === undefined && drag.sourcePlanetId === undefined) {
         const movedDist = Math.hypot(
@@ -2166,10 +2251,36 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
 
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
+        const keys = keysRef.current;
+
+        // Dropped on a black hole → sun attacks it (super-probes convert
+        // MEGAPROBE_COST:1 into megaprobes on arrival).
+        const targetBhGalaxyId = findBlackHoleAt(wx, wy);
+        if (targetBhGalaxyId !== null) {
+          if (keys.has(" ")) {
+            conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId });
+            forceUpdate((n) => n + 1);
+            return;
+          }
+          const source = conn.db.sun.sun_id.find(drag.sourceSunId);
+          const maxProbes = source?.probeCount ?? 0;
+          let quickPercent: number | null = null;
+          for (let d = 0; d <= 9; d++) {
+            if (keys.has(String(d))) { quickPercent = d === 0 ? 100 : d * 10; break; }
+          }
+          if (maxProbes >= SUPERPROBE_COST && quickPercent !== null) {
+            const count = computeSendCount(maxProbes, quickPercent, 1);
+            if (count >= SUPERPROBE_COST && count <= maxProbes) {
+              conn.reducers.launchSunSwarmAtBlackHole({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, probeCount: count });
+            }
+          } else {
+            openSunBlackHoleAttackMenu([drag.sourceSunId], targetBhGalaxyId);
+          }
+          return;
+        }
+
         const targetSunId = findSunAt(wx, wy);
         if (targetSunId === null || targetSunId === drag.sourceSunId) return;
-
-        const keys = keysRef.current;
 
         // If SPACE is held, set sun attack automation — allowed even when the
         // source has 0 super-probes (the automation fires once probes build up).
@@ -2523,10 +2634,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   const handleSunSliderSend = (percent: number) => {
     if (sunSliderState) {
+      const bhGalaxy = sunSliderState.targetBlackHoleGalaxyId;
       for (const s of sunSliderState.sources) {
         if (s.outOfRange) continue;
         const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
-        if (count > 0) {
+        if (count <= 0) continue;
+        if (bhGalaxy !== undefined) {
+          // A black-hole attack needs at least one whole megaprobe; skip otherwise.
+          if (count >= SUPERPROBE_COST) {
+            conn.reducers.launchSunSwarmAtBlackHole({
+              sourceSunId: s.id,
+              targetGalaxyId: bhGalaxy,
+              probeCount: count,
+            });
+          }
+        } else {
           conn.reducers.launchSunSwarm({
             sourceSunId: s.id,
             targetSunId: sunSliderState.targetSunId,
@@ -2542,16 +2664,25 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   const handleSunAutoAttack = () => {
     if (!sunSliderState) return;
+    const bhGalaxy = sunSliderState.targetBlackHoleGalaxyId;
     const allAuto = sunSliderState.sources.every((s) => !!conn.db.sun_attack_automation.sourceSunId.find(s.id));
     for (const s of sunSliderState.sources) {
       if (allAuto) {
         conn.reducers.clearSunAttackAutomation({ sourceSunId: s.id });
+      } else if (bhGalaxy !== undefined) {
+        conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: s.id, targetGalaxyId: bhGalaxy });
       } else {
         conn.reducers.setSunAttackAutomation({ sourceSunId: s.id, targetSunId: sunSliderState.targetSunId });
       }
     }
     setSunSliderState(null);
     forceUpdate((n) => n + 1);
+  };
+
+  // Collapse a galaxy's black hole (the win) — only enabled at ≥1000 megaprobes.
+  const handleCollapseBlackHole = (galaxyId: bigint) => {
+    conn.reducers.collapseBlackHole({ galaxyId });
+    setBlackHolePopup(null);
   };
 
   // All-or-nothing toggle: if every given planet already has upgrade automation,
@@ -2811,6 +2942,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // See note above: selection lives in a ref read by the canvas loop.
           // eslint-disable-next-line react-hooks/refs
           selectedSunIds={[...selectedSunIdsRef.current]}
+        />
+      )}
+      {blackHolePopup && (
+        <BlackHoleRadialMenu
+          conn={conn}
+          galaxyId={blackHolePopup.galaxyId}
+          screenX={blackHolePopup.screenX}
+          screenY={blackHolePopup.screenY}
+          myIdentity={myIdentity}
+          onClose={() => setBlackHolePopup(null)}
+          onCollapse={handleCollapseBlackHole}
         />
       )}
     </>

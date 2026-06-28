@@ -17,6 +17,19 @@ const SUPERPROBE_COST: u32 = 1000;
 const SUN_ATTACK_AUTO_THRESHOLD: u32 = 1;
 /// Probe count at which planet attack-automation fires (it then sends everything).
 const ATTACK_AUTOMATION_THRESHOLD: u32 = 1000;
+/// Super-probes consumed per megaprobe when a sun swarm attacks a black hole.
+/// Conversion happens on arrival; any sub-`MEGAPROBE_COST` remainder is lost.
+const MEGAPROBE_COST: u32 = 1000;
+/// Megaprobe garrison the black hole's owner needs to collapse it (and win the galaxy).
+const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
+/// Empty gap (grid units) between two galaxy disks.
+const GALAXY_MARGIN: i32 = 64;
+/// Minimum distance between two galaxy centers. Being `2*GALAXY_RADIUS + GALAXY_MARGIN`,
+/// it guarantees the disks never overlap (mirrors `SUN_MIN_SEPARATION`).
+const GALAXY_MIN_SEPARATION: i32 = 2 * GALAXY_RADIUS + GALAXY_MARGIN;
+/// A joining player triggers a brand-new galaxy when no existing galaxy has a smaller
+/// fraction of its planets owned than this.
+const GALAXY_OCCUPANCY_FULL: f64 = 0.5;
 const PLAYER_SPAWN_SPACING: i32 = 24; // grid units
 // A new player must not spawn within this many grid units of any planet already
 // owned by another player. The home-spacing check above only guards a player's
@@ -58,26 +71,10 @@ const GALAXY_GEN_TICK_MS: u64 = 50;         // delay between generation bands
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
-const WIN_SUN_THRESHOLD: u32 = 100;
-const WIN_DOMINANCE_THRESHOLD: f64 = 0.5;
-// Energy prize granted to the winner(s) when a world is won. Energy persists
-// across world resets (see `process_world_reset`), so this carries into the
-// next world. For a clan win, every clan member receives it.
+// Energy prize granted to a player when they collapse a galaxy's black hole (the win).
+// Energy persists across the collapser's respawn. For a clan member, every member
+// receives it.
 const WIN_ENERGY_REWARD: u64 = 10_000;
-
-// ── Void (shrinking-zone endgame) ─────────────────────────────────────────────
-// Once a world is old enough the void begins: a circle is previewed (dashed) for a
-// hold period, then snaps to a smaller, re-centered circle and destroys everything
-// outside it. Repeats until a single owner remains (or the radius reaches a point on
-// one sun), who wins. All editable.
-const VOID_START_MS: u64 = 5 * 24 * 3_600_000; // world age before the void begins (5 days)
-const VOID_HOLD_MS: u64 = 6 * 3_600_000;       // hold/preview before each snap; dashed target shown the whole time (3 h)
-const VOID_INITIAL_RADIUS: i32 = GALAXY_RADIUS; // initial circle radius covers the whole galaxy
-const VOID_RADIUS_DECREASE: i32 = 50;          // radius lost per snap
-const VOID_MIN_RADIUS: i32 = 0;                // shrinks down to a single point (final sun)
-// Void schedule kinds (VoidSchedule.kind)
-const VOID_KIND_BEGIN: u8 = 0; // arm the onset hold
-const VOID_KIND_SNAP: u8 = 1;  // snap to target + destroy + arm next hold
 
 // Sun constants
 const SUN_RADIUS: i32 = 8;
@@ -245,6 +242,11 @@ pub struct Planet {
     pub probe_count: u32,
     pub level: u32,
     pub last_update_tick: Timestamp,
+    /// Galaxy this planet belongs to. Defaulted to 0 for auto-migration; the
+    /// migration backfills existing rows to "galaxy 0".
+    #[index(btree)]
+    #[default(0u64)]
+    pub galaxy_id: u64,
 }
 
 #[table(accessor = swarm, public)]
@@ -333,6 +335,60 @@ pub struct GuestDecaySchedule {
 
 
 
+/// A galaxy: a spiral disk of radius GALAXY_RADIUS centered at (center_x, center_y),
+/// with one black hole at its center. The whole world is many of these, placed so their
+/// disks never overlap (see `create_galaxy`). Each carries its own generation `seed`.
+#[table(accessor = galaxy, public)]
+pub struct Galaxy {
+    #[primary_key]
+    #[auto_inc]
+    pub galaxy_id: u64,
+    pub center_x: i32,
+    pub center_y: i32,
+    /// Per-galaxy spiral seed (deterministic layout). Was `GameState.world_seed`.
+    pub seed: u64,
+    /// Up-front generation finished — players may spawn here.
+    pub ready: bool,
+}
+
+/// The contested garrison at a galaxy's center. Fed by super-probe swarms that convert
+/// MEGAPROBE_COST:1 into megaprobes on arrival; combat flips ownership like a sun. When
+/// its owner holds BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes they may collapse the galaxy.
+#[table(accessor = black_hole, public)]
+pub struct BlackHole {
+    #[primary_key]
+    pub galaxy_id: u64,
+    pub position_x: i32, // = galaxy center
+    pub position_y: i32,
+    pub owner_id: Option<Identity>,
+    pub probe_count: u32, // megaprobe garrison
+    pub last_update_tick: Timestamp,
+}
+
+/// Scheduled driver that generates one galaxy a horizontal band at a time so a single
+/// reducer never has to evaluate the whole disk (which would blow the energy budget).
+#[table(accessor = galaxy_gen_schedule, scheduled(process_galaxy_gen))]
+pub struct GalaxyGenSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    /// Next LOCAL row (y, relative to the galaxy center) to process; advances by
+    /// GALAXY_GEN_BAND_ROWS each tick.
+    pub next_y: i32,
+    /// Galaxy being generated. Appended at the END (new column on an existing table —
+    /// SpacetimeDB rejects mid-struct insertion) and defaulted for additive migration;
+    /// pending rows on an already-generated world are harmless.
+    #[default(0u64)]
+    pub galaxy_id: u64,
+}
+
+// ── Deprecated tables (retained for zero-downtime migration) ──────────────────
+// These are no longer used by any logic — the void, the sun-dominance win, and the
+// global world-reset were all removed. They are kept DEFINED (not dropped) only so
+// `spacetime publish` performs a purely-additive automatic migration with NO data
+// loss (SpacetimeDB requires a manual migration / data wipe to drop a table). Drop
+// them in a future maintenance-window deploy that is allowed to clear data.
 #[table(accessor = game_state, public)]
 pub struct GameState {
     #[primary_key]
@@ -340,8 +396,6 @@ pub struct GameState {
     pub winner_identity: Option<Identity>,
     pub winner_name: String,
     pub world_number: u32,
-    /// Seed used for deterministic map generation. A new random value is
-    /// generated on each world reset so every world has a unique layout.
     #[default(0u64)]
     pub world_seed: u64,
 }
@@ -354,29 +408,22 @@ pub struct WorldResetSchedule {
     pub scheduled_at: ScheduleAt,
 }
 
-/// Singleton (id = 0) describing the live void circle. Public so clients render it.
 #[table(accessor = void_state, public)]
 pub struct VoidState {
     #[primary_key]
-    pub id: u32, // always 0
+    pub id: u32,
     pub active: bool,
-    /// When the void will begin — drives the pre-void countdown on the client.
     pub begins_at: Timestamp,
-    // Live (authoritative, enforced) circle — the current zone (valid once step >= 1).
     pub center_x: i32,
     pub center_y: i32,
-    pub radius: i32, // grid units
-    // Target circle — where the NEXT snap will land; shown dashed during the hold.
+    pub radius: i32,
     pub target_center_x: i32,
     pub target_center_y: i32,
     pub target_radius: i32,
-    /// When the next snap fires — the value the center-bottom timer counts down to.
     pub next_step_at: Timestamp,
-    /// Snaps completed; 0 = onset hold (not yet enforced).
     pub step: u32,
 }
 
-/// Scheduled driver for the void state machine. `kind` is a `VOID_KIND_*` value.
 #[table(accessor = void_schedule, scheduled(process_void_event))]
 pub struct VoidSchedule {
     #[primary_key]
@@ -386,26 +433,22 @@ pub struct VoidSchedule {
     pub kind: u8,
 }
 
-/// Singleton (id = 0) describing the up-front galaxy generation. Public so the client
-/// can show a "world generating…" state until `ready`.
 #[table(accessor = galaxy_state, public)]
 pub struct GalaxyState {
     #[primary_key]
-    pub id: u32, // always 0
+    pub id: u32,
     pub ready: bool,
 }
 
-/// Scheduled driver that generates the galaxy one horizontal band at a time so a single
-/// reducer never has to evaluate the whole disk (which would blow the energy budget).
-#[table(accessor = galaxy_gen_schedule, scheduled(process_galaxy_gen))]
-pub struct GalaxyGenSchedule {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-    /// Next row (y) to process; advances by GALAXY_GEN_BAND_ROWS each tick.
-    pub next_y: i32,
-}
+/// Deprecated no-op: `void_schedule` is retained only for migration, so its scheduled
+/// reducer must still exist. Any pending row fires once and does nothing.
+#[reducer]
+pub fn process_void_event(_ctx: &ReducerContext, _job: VoidSchedule) {}
+
+/// Deprecated no-op: `world_reset_schedule` is retained only for migration, so its
+/// scheduled reducer must still exist. Any pending row fires once and does nothing.
+#[reducer]
+pub fn process_world_reset(_ctx: &ReducerContext, _job: WorldResetSchedule) {}
 
 const MAX_LOGS_PER_PLAYER: usize = 50;
 const MAX_CHAT_MESSAGES: usize = 100;
@@ -561,6 +604,11 @@ pub struct Sun {
     pub owner_id: Option<Identity>,
     pub probe_count: u32,
     pub last_update_tick: Timestamp,
+    /// Galaxy this sun belongs to. Defaulted to 0 for auto-migration; the
+    /// migration backfills existing rows to "galaxy 0".
+    #[index(btree)]
+    #[default(0u64)]
+    pub galaxy_id: u64,
 }
 
 #[table(accessor = sun_swarm, public)]
@@ -580,6 +628,10 @@ pub struct SunSwarm {
     pub probe_count: u32,
     pub launch_time: Timestamp,
     pub arrival_time: Timestamp,
+    /// When true the swarm targets a galaxy's black hole (at target_x/target_y),
+    /// not a sun; arriving super-probes convert MEGAPROBE_COST:1 into megaprobes.
+    #[default(false)]
+    pub target_black_hole: bool,
 }
 
 #[table(accessor = sun_swarm_arrival_schedule, scheduled(process_sun_swarm_arrival))]
@@ -608,6 +660,10 @@ pub struct SunAttackAutomation {
     #[index(btree)]
     pub owner_id: Identity,
     pub target_sun_id: u64,
+    /// When true the relay targets a galaxy's black hole (target_sun_id holds the
+    /// target galaxy_id) and fires at the MEGAPROBE_COST threshold.
+    #[default(false)]
+    pub target_black_hole: bool,
 }
 
 #[table(accessor = sun_automation_schedule, scheduled(process_sun_automation))]
@@ -792,71 +848,147 @@ fn galaxy_spawns_sun(x: i32, y: i32, world_seed: u64, density: f64) -> bool {
     position_hash(x, y, world_seed ^ SUN_HASH_SALT) < density * SUN_DENSITY_FACTOR
 }
 
-/// Whether up-front galaxy generation has finished (players may spawn).
-fn galaxy_ready(ctx: &ReducerContext) -> bool {
-    ctx.db.galaxy_state().id().find(0).map(|s| s.ready).unwrap_or(false)
+/// True if any existing galaxy center is within `dist` of (cx, cy). Mirrors
+/// `sun_exists_within` — used to keep new galaxy disks from overlapping.
+fn galaxy_exists_within(ctx: &ReducerContext, cx: i32, cy: i32, dist: i32) -> bool {
+    let d2 = (dist as i64) * (dist as i64);
+    ctx.db.galaxy().iter().any(|g| {
+        let dx = (g.center_x - cx) as i64;
+        let dy = (g.center_y - cy) as i64;
+        dx * dx + dy * dy < d2
+    })
 }
 
-/// (Re)start up-front galaxy generation: mark the galaxy not-ready, clear any pending
-/// generation bands, and enqueue the first band at the bottom of the disk. Called from
-/// `init` and `process_world_reset`.
-fn start_galaxy_generation(ctx: &ReducerContext) {
-    if ctx.db.galaxy_state().id().find(0).is_some() {
-        ctx.db.galaxy_state().id().update(GalaxyState { id: 0, ready: false });
-    } else {
-        ctx.db.galaxy_state().insert(GalaxyState { id: 0, ready: false });
+/// Pick a center for a new galaxy: scattered like suns (random roll + minimum-separation
+/// rejection) so the layout looks organic, while `GALAXY_MIN_SEPARATION` guarantees disks
+/// never overlap. The first galaxy is pinned to (0,0); later ones are sampled in a disk
+/// that grows with the galaxy count (≈ MIN_SEP·(1+√n)) so the cluster expands outward at
+/// roughly constant density. A collapsed galaxy's space is naturally reused.
+fn pick_galaxy_center(ctx: &ReducerContext) -> (i32, i32) {
+    let n = ctx.db.galaxy().iter().count();
+    if n == 0 {
+        return (0, 0);
     }
-    let ids: Vec<u64> = ctx.db.galaxy_gen_schedule().iter().map(|s| s.scheduled_id).collect();
+    let mut max_r = GALAXY_MIN_SEPARATION as f64 * (1.0 + (n as f64).sqrt());
+    for _round in 0..64 {
+        for _ in 0..32 {
+            let ang = ctx.rng().r#gen::<f64>() * std::f64::consts::TAU;
+            // sqrt of a uniform sample → uniform over the disk area.
+            let rr = ctx.rng().r#gen::<f64>().sqrt() * max_r;
+            let cx = (rr * ang.cos()).round() as i32;
+            let cy = (rr * ang.sin()).round() as i32;
+            if !galaxy_exists_within(ctx, cx, cy, GALAXY_MIN_SEPARATION) {
+                return (cx, cy);
+            }
+        }
+        max_r += GALAXY_MIN_SEPARATION as f64;
+    }
+    // Deterministic fallback (region pathologically crowded): walk out along +x until
+    // a clear slot is found — always terminates and never overlaps.
+    let mut k = 1;
+    loop {
+        let cx = k * GALAXY_MIN_SEPARATION;
+        if !galaxy_exists_within(ctx, cx, 0, GALAXY_MIN_SEPARATION) {
+            return (cx, 0);
+        }
+        k += 1;
+    }
+}
+
+/// Create a new (not-yet-generated) galaxy: pick a non-overlapping center, seed it, place
+/// its neutral black hole at the center, and kick off batched generation.
+fn create_galaxy(ctx: &ReducerContext) -> u64 {
+    let (cx, cy) = pick_galaxy_center(ctx);
+    let seed = ctx.rng().r#gen::<u64>();
+    let galaxy = ctx.db.galaxy().insert(Galaxy {
+        galaxy_id: 0,
+        center_x: cx,
+        center_y: cy,
+        seed,
+        ready: false,
+    });
+    ctx.db.black_hole().insert(BlackHole {
+        galaxy_id: galaxy.galaxy_id,
+        position_x: cx,
+        position_y: cy,
+        owner_id: None,
+        probe_count: 0,
+        last_update_tick: ctx.timestamp,
+    });
+    start_galaxy_generation_for(ctx, galaxy.galaxy_id);
+    galaxy.galaxy_id
+}
+
+/// (Re)start batched generation for one galaxy: mark it not-ready, clear its pending
+/// bands, and enqueue the first band at the bottom of the disk (local row -GALAXY_RADIUS).
+fn start_galaxy_generation_for(ctx: &ReducerContext, galaxy_id: u64) {
+    if let Some(g) = ctx.db.galaxy().galaxy_id().find(galaxy_id) {
+        if g.ready {
+            ctx.db.galaxy().galaxy_id().update(Galaxy { ready: false, ..g });
+        }
+    }
+    let ids: Vec<u64> = ctx.db.galaxy_gen_schedule().iter()
+        .filter(|s| s.galaxy_id == galaxy_id)
+        .map(|s| s.scheduled_id)
+        .collect();
     for id in ids {
         ctx.db.galaxy_gen_schedule().scheduled_id().delete(id);
     }
     ctx.db.galaxy_gen_schedule().insert(GalaxyGenSchedule {
         scheduled_id: 0,
         scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(GALAXY_GEN_TICK_MS)),
+        galaxy_id,
         next_y: -GALAXY_RADIUS,
     });
 }
 
-/// Generate one horizontal band of the galaxy (rows [next_y, next_y + band)). Each cell
-/// with non-zero `galaxy_density` rolls for a sun first (rare, same distribution as
-/// planets) and otherwise for a planet — so suns and planets never share a coordinate.
-/// Reschedules the next band until the disk is covered, then marks the galaxy ready.
+/// Generate one horizontal band (local rows [next_y, next_y + band)) of one galaxy. Cells
+/// use LOCAL coords relative to the galaxy center for the density/seed field, and bodies
+/// are stored at ABSOLUTE coords tagged with `galaxy_id`. The center cell is reserved for
+/// the black hole. Reschedules until the disk is covered, then marks the galaxy ready.
 #[reducer]
 pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
-    let world_seed = ctx.db.game_state().id().find(0).map(|s| s.world_seed).unwrap_or(0);
-    let arms = galaxy_arms(world_seed);
+    let Some(galaxy) = ctx.db.galaxy().galaxy_id().find(job.galaxy_id) else { return; };
+    let (cx, cy) = (galaxy.center_x, galaxy.center_y);
+    let seed = galaxy.seed;
+    let arms = galaxy_arms(seed);
 
     let y_start = job.next_y;
     let y_end = (y_start + GALAXY_GEN_BAND_ROWS - 1).min(GALAXY_RADIUS);
 
-    for y in y_start..=y_end {
-        for x in -GALAXY_RADIUS..=GALAXY_RADIUS {
-            let density = galaxy_density(x, y, world_seed, arms);
+    for ly in y_start..=y_end {
+        for lx in -GALAXY_RADIUS..=GALAXY_RADIUS {
+            if lx == 0 && ly == 0 { continue; } // reserved for the black hole
+            let density = galaxy_density(lx, ly, seed, arms);
             if density <= 0.0 { continue; }
+            let ax = cx + lx;
+            let ay = cy + ly;
             // A sun rolls first, but only if no existing sun is too close — keeping all
             // suns' influence radii non-overlapping. Generation runs in a fixed order
             // (y then x ascending), so checking already-placed suns is deterministic.
-            if galaxy_spawns_sun(x, y, world_seed, density)
-                && !sun_exists_within(ctx, x, y, SUN_MIN_SEPARATION)
+            if galaxy_spawns_sun(lx, ly, seed, density)
+                && !sun_exists_within(ctx, ax, ay, SUN_MIN_SEPARATION)
             {
                 // Suns take precedence — a planet is never placed on this cell.
                 ctx.db.sun().insert(Sun {
                     sun_id: 0,
-                    position_x: x,
-                    position_y: y,
+                    position_x: ax,
+                    position_y: ay,
                     owner_id: None,
-                    probe_count: initial_neutral_probe_count(ctx, x, y),
+                    probe_count: initial_neutral_probe_count(ctx, ax, ay, cx, cy),
                     last_update_tick: ctx.timestamp,
+                    galaxy_id: galaxy.galaxy_id,
                 });
-            } else if position_hash(x, y, world_seed) < density {
+            } else if position_hash(lx, ly, seed) < density {
                 ctx.db.planet().insert(Planet {
                     planet_id: 0,
                     owner_id: None,
-                    position_x: x,
-                    position_y: y,
-                    probe_count: initial_neutral_probe_count(ctx, x, y),
+                    position_x: ax,
+                    position_y: ay,
+                    probe_count: initial_neutral_probe_count(ctx, ax, ay, cx, cy),
                     level: 1,
                     last_update_tick: ctx.timestamp,
+                    galaxy_id: galaxy.galaxy_id,
                 });
             }
         }
@@ -865,24 +997,28 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
     let next_y = y_end + 1;
     if next_y > GALAXY_RADIUS {
         // Whole disk covered — open the galaxy for spawning.
-        if let Some(state) = ctx.db.galaxy_state().id().find(0) {
-            ctx.db.galaxy_state().id().update(GalaxyState { ready: true, ..state });
+        if let Some(g) = ctx.db.galaxy().galaxy_id().find(job.galaxy_id) {
+            ctx.db.galaxy().galaxy_id().update(Galaxy { ready: true, ..g });
         }
     } else {
         ctx.db.galaxy_gen_schedule().insert(GalaxyGenSchedule {
             scheduled_id: 0,
             scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_millis(GALAXY_GEN_TICK_MS)),
+            galaxy_id: job.galaxy_id,
             next_y,
         });
     }
 }
 
-/// Pick a home position for a new spawn: a random neutral planet on the galaxy's outer
-/// rim (radius >= GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS) that is clear of every
-/// other player — no home within PLAYER_SPAWN_SPACING and no enemy-owned planet within
-/// SPAWN_ENEMY_CLEAR_RADIUS. Falls back to the clear neutral planet farthest from the
-/// center, then to the rim-most neutral planet, if the rim is crowded.
-fn find_spawn_planet(ctx: &ReducerContext) -> Vec2 {
+/// Pick a home position for a new spawn within `galaxy_id`: a random neutral planet on
+/// that galaxy's outer rim (radius >= GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS from
+/// its center) that is clear of every other player — no home within PLAYER_SPAWN_SPACING
+/// and no enemy-owned planet within SPAWN_ENEMY_CLEAR_RADIUS. Falls back to the clear
+/// neutral planet farthest from the center, then to the rim-most neutral planet, if the
+/// rim is crowded. (Rejection grids stay global; other galaxies are far enough that their
+/// homes/planets never fall inside these small radii.)
+fn find_spawn_planet(ctx: &ReducerContext, galaxy_id: u64) -> Vec2 {
+    let (gcx, gcy) = galaxy_center(ctx, galaxy_id);
     let min_dist = PLAYER_SPAWN_SPACING as f64;
     let spawn_min_radius = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64).max(0.0);
 
@@ -949,9 +1085,12 @@ fn find_spawn_planet(ctx: &ReducerContext) -> Vec2 {
     let mut farthest_clear: Option<(Vec2, i64)> = None;
     let mut farthest_any: Option<(Vec2, i64)> = None;
     for p in ctx.db.planet().iter() {
+        if p.galaxy_id != galaxy_id { continue; }
         if p.owner_id.is_some() { continue; }
         let pos = Vec2 { x: p.position_x, y: p.position_y };
-        let d2 = (p.position_x as i64) * (p.position_x as i64) + (p.position_y as i64) * (p.position_y as i64);
+        let ddx = (p.position_x - gcx) as i64;
+        let ddy = (p.position_y - gcy) as i64;
+        let d2 = ddx * ddx + ddy * ddy;
         if farthest_any.as_ref().map_or(true, |(_, bd)| d2 > *bd) {
             farthest_any = Some((pos.clone(), d2));
         }
@@ -972,14 +1111,15 @@ fn find_spawn_planet(ctx: &ReducerContext) -> Vec2 {
     if let Some((pos, _)) = farthest_any {
         return pos;
     }
-    Vec2 { x: 0, y: 0 }
+    Vec2 { x: gcx, y: gcy }
 }
 
 /// Make `pos` the owner's home planet and guarantee a fair starter pocket of neutral
 /// planets around it. The galaxy is already generated, so this only claims the home tile
 /// (which already exists, since spawns land on existing planets) and tops up nearby
 /// neutral planets if the surrounding arm is too sparse.
-fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity) {
+fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: u64) {
+    let (gcx, gcy) = galaxy_center(ctx, galaxy_id);
     // Claim (or create) the home planet — never steal another player's planet.
     if let Some(existing) = ctx.db.planet().position_x().filter(pos.x..=pos.x)
         .find(|p| p.position_y == pos.y)
@@ -1002,6 +1142,7 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity) {
             probe_count: 10,
             level: 1,
             last_update_tick: ctx.timestamp,
+            galaxy_id,
         });
     }
 
@@ -1049,9 +1190,10 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity) {
                 owner_id: None,
                 position_x: x,
                 position_y: y,
-                probe_count: initial_neutral_probe_count(ctx, x, y),
+                probe_count: initial_neutral_probe_count(ctx, x, y, gcx, gcy),
                 level: 1,
                 last_update_tick: ctx.timestamp,
+                galaxy_id,
             });
             occupied.insert((x, y));
             neutral_nearby += 1;
@@ -1118,11 +1260,11 @@ fn compute_production_with_interval(
 }
 
 /// Linear proximity-to-core factor in [0, 1] used to scale gameplay quantities toward
-/// the galaxy center (0,0). It stays 0 throughout the outer spawn band (radius >=
+/// the galaxy center (cx, cy). It stays 0 throughout the outer spawn band (radius >=
 /// GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS) so newly spawned players see uniform
 /// rim conditions, then ramps linearly to 1 at the core.
-fn core_proximity(x: i32, y: i32) -> f64 {
-    let dist = distance_grid_units(x, y, 0, 0);
+fn core_proximity(x: i32, y: i32, cx: i32, cy: i32) -> f64 {
+    let dist = distance_grid_units(x, y, cx, cy);
     let spawn_radius = GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64;
     if spawn_radius <= 0.0 {
         return 0.0;
@@ -1131,13 +1273,13 @@ fn core_proximity(x: i32, y: i32) -> f64 {
 }
 
 /// Initial probe count for a freshly-generated neutral planet, scaled by proximity
-/// to the galaxy center (0,0): both the lower and upper bounds of the random roll grow
+/// to its galaxy center (cx, cy): both the lower and upper bounds of the random roll grow
 /// linearly toward the core — lower from NEUTRAL_PROBE_RIM_MIN to NEUTRAL_PROBE_CORE_MIN,
 /// upper from NEUTRAL_PROBE_RIM_MAX to NEUTRAL_PROBE_CORE_MAX — so core planets are far
 /// more valuable and contested. The scaling is flat at the rim values across the spawn
 /// band and only ramps inside it (see `core_proximity`). The roll is in `lower..=upper`.
-fn initial_neutral_probe_count(ctx: &ReducerContext, x: i32, y: i32) -> u32 {
-    let proximity = core_proximity(x, y);
+fn initial_neutral_probe_count(ctx: &ReducerContext, x: i32, y: i32, cx: i32, cy: i32) -> u32 {
+    let proximity = core_proximity(x, y, cx, cy);
     let lower = (NEUTRAL_PROBE_RIM_MIN as f64
         + (NEUTRAL_PROBE_CORE_MIN - NEUTRAL_PROBE_RIM_MIN) as f64 * proximity)
         .round() as u32;
@@ -1147,21 +1289,29 @@ fn initial_neutral_probe_count(ctx: &ReducerContext, x: i32, y: i32) -> u32 {
     random_u32(ctx, lower, upper)
 }
 
-/// Speed multiplier for a swarm based on the source's distance from the galaxy
-/// center (0,0): flat 4× across the outer spawn band, then ramps down linearly to 0.25×
+/// Speed multiplier for a swarm based on the source's distance from its galaxy
+/// center (cx, cy): flat 4× across the outer spawn band, then ramps down linearly to 0.25×
 /// at the core (see `core_proximity`). Independent of swarm size.
-fn swarm_speed_multiplier(source_x: i32, source_y: i32) -> f64 {
-    let proximity = core_proximity(source_x, source_y);
+fn swarm_speed_multiplier(source_x: i32, source_y: i32, cx: i32, cy: i32) -> f64 {
+    let proximity = core_proximity(source_x, source_y, cx, cy);
     4.0 - 3.75 * proximity
 }
 
 /// Pure math: travel time in ms given distance in grid units and the source's
-/// position. Baseline is `dist_gu · PROBE_PRODUCTION_INTERVAL_MS` (1 tile = 60 s);
-/// the distance-from-center speed multiplier divides that, so rim swarms are fast
-/// and core swarms are slow.
-fn compute_travel_time_ms(dist_gu: f64, source_x: i32, source_y: i32) -> u64 {
+/// position relative to its galaxy center (cx, cy). Baseline is
+/// `dist_gu · PROBE_PRODUCTION_INTERVAL_MS` (1 tile = 60 s); the distance-from-center
+/// speed multiplier divides that, so rim swarms are fast and core swarms are slow.
+fn compute_travel_time_ms(dist_gu: f64, source_x: i32, source_y: i32, cx: i32, cy: i32) -> u64 {
     (dist_gu * PROBE_PRODUCTION_INTERVAL_MS as f64
-        / swarm_speed_multiplier(source_x, source_y)) as u64
+        / swarm_speed_multiplier(source_x, source_y, cx, cy)) as u64
+}
+
+/// The center of the galaxy a body belongs to. Falls back to (0,0) if the galaxy row
+/// is missing (e.g. mid-collapse) so callers never panic.
+fn galaxy_center(ctx: &ReducerContext, galaxy_id: u64) -> (i32, i32) {
+    ctx.db.galaxy().galaxy_id().find(galaxy_id)
+        .map(|g| (g.center_x, g.center_y))
+        .unwrap_or((0, 0))
 }
 
 /// Check if two players are in the same clan.
@@ -1263,141 +1413,6 @@ fn recount_suns(ctx: &ReducerContext, player_id: Identity) {
             ..p
         });
     }
-}
-
-// ── Void helpers ──────────────────────────────────────────────────────────────
-
-/// Insert a void schedule row firing at `at` carrying the given `VOID_KIND_*`.
-fn schedule_void_event(ctx: &ReducerContext, kind: u8, at: Timestamp) {
-    ctx.db.void_schedule().insert(VoidSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(at),
-        kind,
-    });
-}
-
-/// Delete all pending void schedule rows (used on world reset).
-fn clear_void_schedules(ctx: &ReducerContext) {
-    let ids: Vec<u64> = ctx.db.void_schedule().iter().map(|s| s.scheduled_id).collect();
-    for id in ids {
-        ctx.db.void_schedule().scheduled_id().delete(id);
-    }
-}
-
-/// Whether (x, y) lies within `r` grid units of (cx, cy).
-fn in_circle(cx: i32, cy: i32, r: i32, x: i32, y: i32) -> bool {
-    distance_grid_units(cx, cy, x, y) <= r as f64
-}
-
-/// Reset the void to its dormant state for a fresh world and arm the onset hold.
-/// Called from `init` and `process_world_reset`.
-fn start_void_cycle(ctx: &ReducerContext) {
-    let begins_at = ctx.timestamp + std::time::Duration::from_millis(VOID_START_MS);
-    let state = VoidState {
-        id: 0,
-        active: false,
-        begins_at,
-        center_x: 0,
-        center_y: 0,
-        radius: 0,
-        target_center_x: 0,
-        target_center_y: 0,
-        target_radius: 0,
-        next_step_at: begins_at,
-        step: 0,
-    };
-    if ctx.db.void_state().id().find(0).is_some() {
-        ctx.db.void_state().id().update(state);
-    } else {
-        ctx.db.void_state().insert(state);
-    }
-    clear_void_schedules(ctx);
-    schedule_void_event(ctx, VOID_KIND_BEGIN, begins_at);
-}
-
-/// Neutralize every owned sun and planet outside the circle (`owner_id = None`,
-/// `probe_count = 0`; planets keep their level and become ordinary neutral planets),
-/// then recount the affected players' sun/planet totals.
-fn destroy_outside(ctx: &ReducerContext, cx: i32, cy: i32, r: i32) {
-    let mut affected: HashSet<Identity> = HashSet::new();
-
-    let outside_suns: Vec<u64> = ctx.db.sun().iter()
-        .filter(|s| s.owner_id.is_some() && !in_circle(cx, cy, r, s.position_x, s.position_y))
-        .map(|s| s.sun_id)
-        .collect();
-    for sid in outside_suns {
-        if let Some(sun) = ctx.db.sun().sun_id().find(sid) {
-            if let Some(owner) = sun.owner_id { affected.insert(owner); }
-            ctx.db.sun().sun_id().update(Sun { owner_id: None, probe_count: 0, ..sun });
-        }
-    }
-
-    let outside_planets: Vec<u64> = ctx.db.planet().iter()
-        .filter(|p| p.owner_id.is_some() && !in_circle(cx, cy, r, p.position_x, p.position_y))
-        .map(|p| p.planet_id)
-        .collect();
-    for pid in outside_planets {
-        if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
-            if let Some(owner) = planet.owner_id { affected.insert(owner); }
-            ctx.db.planet().planet_id().update(Planet { owner_id: None, probe_count: 0, ..planet });
-        }
-    }
-
-    for owner in affected {
-        recount_planets(ctx, owner);
-        recount_suns(ctx, owner);
-    }
-}
-
-/// Distinct owner identities that own at least one sun OR planet inside the circle.
-fn count_survivors(ctx: &ReducerContext, cx: i32, cy: i32, r: i32) -> HashSet<Identity> {
-    let mut owners: HashSet<Identity> = HashSet::new();
-    for s in ctx.db.sun().iter() {
-        if let Some(owner) = s.owner_id {
-            if in_circle(cx, cy, r, s.position_x, s.position_y) { owners.insert(owner); }
-        }
-    }
-    for p in ctx.db.planet().iter() {
-        if let Some(owner) = p.owner_id {
-            if in_circle(cx, cy, r, p.position_x, p.position_y) { owners.insert(owner); }
-        }
-    }
-    owners
-}
-
-/// Pick a random owned sun's position to center the next circle on. When `within` is
-/// given, only suns inside that circle are eligible. Returns `None` if there are no
-/// eligible owned suns.
-fn pick_center(ctx: &ReducerContext, within: Option<(i32, i32, i32)>) -> Option<(i32, i32)> {
-    let candidates: Vec<(i32, i32)> = ctx.db.sun().iter()
-        .filter(|s| s.owner_id.is_some())
-        .filter(|s| match within {
-            Some((cx, cy, r)) => in_circle(cx, cy, r, s.position_x, s.position_y),
-            None => true,
-        })
-        .map(|s| (s.position_x, s.position_y))
-        .collect();
-    if candidates.is_empty() { return None; }
-    let idx = ctx.rng().gen_range(0..candidates.len());
-    Some(candidates[idx])
-}
-
-/// True when the void boundary is enforced (active, at least one snap done) and the
-/// point lies outside the live circle — i.e. in the dead zone, where it can't be
-/// attacked. During the onset hold (step 0) nothing is enforced yet.
-fn void_target_blocked(ctx: &ReducerContext, x: i32, y: i32) -> bool {
-    if let Some(p) = ctx.db.void_state().id().find(0) {
-        if p.active && p.step >= 1 {
-            return !in_circle(p.center_x, p.center_y, p.radius, x, y);
-        }
-    }
-    false
-}
-
-/// True while the void is active — used to block respawns so the survivor count can
-/// converge.
-fn void_active(ctx: &ReducerContext) -> bool {
-    ctx.db.void_state().id().find(0).map_or(false, |p| p.active)
 }
 
 /// Get the clan group (player + all clan members).
@@ -1604,23 +1619,10 @@ const STARTER_CLUSTER_MIN_PLANETS: u32 = 6;
 
 #[reducer(init)]
 pub fn init(ctx: &ReducerContext) {
-    // Ensure the GameState singleton exists with a map seed before generation runs.
-    // (Previously it was created lazily on the first win.)
-    if ctx.db.game_state().id().find(0).is_none() {
-        ctx.db.game_state().insert(GameState {
-            id: 0,
-            winner_identity: None,
-            winner_name: String::new(),
-            world_number: 1,
-            world_seed: ctx.rng().r#gen::<u64>(),
-        });
-    }
     // Bootstrap the guest decay schedule
     schedule_guest_decay(ctx);
-    // Arm the void for the first world
-    start_void_cycle(ctx);
-    // Generate the whole galaxy up front (batched across scheduled bands).
-    start_galaxy_generation(ctx);
+    // Create the first galaxy (centered at the origin); it generates in batched bands.
+    create_galaxy(ctx);
 }
 
 /// Generate a unique "Guest-XXXXXXXX" username.
@@ -1841,6 +1843,47 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
 
 /// Spawn a new guest player. Called explicitly by the client when the user
 /// chooses to play as a guest from the landing screen.
+/// Fraction of a galaxy's planets that are owned by some player (0.0 = all neutral,
+/// 1.0 = fully claimed). Empty galaxy → 0.0.
+fn galaxy_owned_fraction(ctx: &ReducerContext, galaxy_id: u64) -> f64 {
+    let mut total = 0u32;
+    let mut owned = 0u32;
+    for p in ctx.db.planet().galaxy_id().filter(galaxy_id) {
+        total += 1;
+        if p.owner_id.is_some() { owned += 1; }
+    }
+    if total == 0 { 0.0 } else { owned as f64 / total as f64 }
+}
+
+/// The readiest galaxy a joining player should spawn into: among ready galaxies, the one
+/// with the lowest owned-fraction that is still below `GALAXY_OCCUPANCY_FULL`. None if
+/// every ready galaxy is at/over capacity (or none are ready yet).
+fn pick_spawn_galaxy(ctx: &ReducerContext) -> Option<u64> {
+    let mut best: Option<(u64, f64)> = None;
+    for g in ctx.db.galaxy().iter() {
+        if !g.ready { continue; }
+        let frac = galaxy_owned_fraction(ctx, g.galaxy_id);
+        if frac < GALAXY_OCCUPANCY_FULL && best.as_ref().map_or(true, |(_, bf)| frac < *bf) {
+            best = Some((g.galaxy_id, frac));
+        }
+    }
+    best.map(|(id, _)| id)
+}
+
+/// Resolve the galaxy a joining player should spawn into. If every ready galaxy is full,
+/// kick off a new one (unless one is already generating) and signal the caller to retry.
+fn ensure_spawn_galaxy(ctx: &ReducerContext) -> Result<u64, String> {
+    if let Some(id) = pick_spawn_galaxy(ctx) {
+        return Ok(id);
+    }
+    // Nothing ready and under capacity. Start a new galaxy if none is mid-generation, then
+    // ask the player to retry once it finishes (the client already retries on this error).
+    if !ctx.db.galaxy().iter().any(|g| !g.ready) {
+        create_galaxy(ctx);
+    }
+    Err("The world is being generated — try again in a moment".to_string())
+}
+
 #[reducer]
 pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
@@ -1856,18 +1899,12 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         if !p.eliminated {
             return Ok(());
         }
-        // The world is ending — don't respawn into a void-locked world, or the
-        // survivor count could never converge.
-        if void_active(ctx) {
-            return Err("The world is ending — wait for the next world".to_string());
-        }
-        if !galaxy_ready(ctx) {
-            return Err("The world is being generated — try again in a moment".to_string());
-        }
+        // Pick (or spin up) a galaxy with room; retry-on-generating handled inside.
+        let galaxy_id = ensure_spawn_galaxy(ctx)?;
         // Release any leftover assets (planets, swarms, automations)
         release_player_assets(ctx, sender, true);
         // Respawn in-place, preserving username, color, verified, premium, win_count, etc.
-        let home_pos = find_spawn_planet(ctx);
+        let home_pos = find_spawn_planet(ctx, galaxy_id);
         ctx.db.player().identity().update(Player {
             eliminated: false,
             home_x: home_pos.x,
@@ -1880,18 +1917,13 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
             last_seen_chat_id: 0,
             ..p
         });
-        establish_home(ctx, &home_pos, sender);
+        establish_home(ctx, &home_pos, sender, galaxy_id);
         recount_planets(ctx, sender);
         return Ok(());
     }
 
-    // Brand-new device with no player yet. Don't spawn into a void-locked world.
-    if void_active(ctx) {
-        return Err("The world is ending — wait for the next world".to_string());
-    }
-    if !galaxy_ready(ctx) {
-        return Err("The world is being generated — try again in a moment".to_string());
-    }
+    // Brand-new device with no player yet: pick (or spin up) a galaxy with room.
+    let galaxy_id = ensure_spawn_galaxy(ctx)?;
 
     // Brand-new device with no player yet: enforce one guest per fingerprint.
     // Reject when this fingerprint already owns a still-existing player.
@@ -1908,7 +1940,7 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         }
     }
 
-    let home_pos = find_spawn_planet(ctx);
+    let home_pos = find_spawn_planet(ctx, galaxy_id);
     let color = generate_color(ctx);
     let username = generate_guest_username(ctx);
     let username_lower = username.to_lowercase();
@@ -1937,7 +1969,7 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         energy: 0,
         animation: 0,
     });
-    establish_home(ctx, &home_pos, sender);
+    establish_home(ctx, &home_pos, sender, galaxy_id);
     recount_planets(ctx, sender);
 
     // Record this device's fingerprint so future guest creations are capped.
@@ -2070,22 +2102,17 @@ fn do_launch_swarm(
     if probe_count < 1 {
         return Err("Cannot launch an empty swarm".to_string());
     }
-    // Reject launches into the void. Manual reducers also pre-check, but the
-    // automation path calls this directly — returning Err here lets the caller
-    // clear the now-unreachable automation.
-    if void_target_blocked(ctx, target_x, target_y) {
-        return Err("That target is in the void".to_string());
-    }
     let remaining = current_probes - probe_count;
     // Preserve partial production/decay progress: `new_tick` has only advanced by
     // whole consumed ticks, so the sub-interval remainder carries over. Launching
     // probes must not reset the production timer.
     let tick_for_update = new_tick;
 
-    // Travel time scales with the source's distance from the galaxy center (rim
+    // Travel time scales with the source's distance from ITS galaxy center (rim
     // = fast, core = slow); apply the velocity upgrade on top if the source planet
     // is near a friendly sun.
-    let base_travel_ms = compute_travel_time_ms(dist_gu, source_x, source_y);
+    let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
+    let base_travel_ms = compute_travel_time_ms(dist_gu, source_x, source_y, gcx, gcy);
     let travel_ms = if let Some(owner) = planet_near_friendly_sun(ctx, &source) {
         let vel_level = get_player_upgrade_level(ctx, owner, 0); // 0 = Velocity
         let multiplier = 1.0 + 0.01 * vel_level as f64;
@@ -2175,9 +2202,6 @@ pub fn launch_swarm(
     }
     let target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
-    if void_target_blocked(ctx, target.position_x, target.position_y) {
-        return Err("That target is in the void".to_string());
-    }
     do_launch_swarm(ctx, sender, source, target_planet_id, 0, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     // Probes left this planet — reschedule automation to the correct later time
     reschedule_planet_automation(ctx, source_planet_id);
@@ -2215,9 +2239,6 @@ pub fn launch_swarm_at_sun(
     }
     let target = ctx.db.sun().sun_id().find(target_sun_id)
         .ok_or("Target sun not found")?;
-    if void_target_blocked(ctx, target.position_x, target.position_y) {
-        return Err("That target is in the void".to_string());
-    }
     do_launch_swarm(ctx, sender, source, 0, target_sun_id, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     reschedule_planet_automation(ctx, source_planet_id);
     touch_active(ctx, sender);
@@ -2300,7 +2321,6 @@ fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
         if let Some(new_id) = new_owner {
             recount_suns(ctx, new_id);
             schedule_sun_production(ctx, sun_id);
-            check_win_condition(ctx, new_id);
         }
     }
 
@@ -2407,7 +2427,6 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         }
         if let Some(new_id) = new_owner {
             recount_planets(ctx, new_id);
-            check_win_condition(ctx, new_id);
         }
         // Sun ownership no longer depends on nearby planet control, so capturing a
         // planet near a sun does not change who holds the sun.
@@ -2443,138 +2462,17 @@ fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
     }
 }
 
-fn check_win_condition(ctx: &ReducerContext, player_id: Identity) {
-    // A win can be claimed either by a clan (aggregating all members) or by a
-    // solo player who is not in a clan. Both use the same threshold + dominance
-    // condition; the only difference is whether the numerator is the clan's
-    // combined suns or the single player's suns.
+// ── Galaxy collapse (the win) ─────────────────────────────────────────────────
+
+/// Grant the win reward for collapsing a galaxy: +1 win_count and +WIN_ENERGY_REWARD
+/// energy. Clan-aware — if the collapser is in a clan, every member gets it (and the
+/// clan's win_count is bumped), mirroring the old `award_win` reward loop.
+fn grant_win_reward(ctx: &ReducerContext, player_id: Identity) {
     let clan_membership = ctx.db.clan_member().player_id().filter(player_id).next();
-
-    // `winner_suns` is the numerator for the dominance ratio. Only count
-    // verified, non-eliminated players so it uses the same population as
-    // `total_owned_suns` below (guests / unverified are excluded from both sides).
-    let winner_suns: u32 = if let Some(ref membership) = clan_membership {
-        let mut clan_suns: u32 = 0;
-        for member in ctx.db.clan_member().clan_id().filter(membership.clan_id) {
-            if let Some(p) = ctx.db.player().identity().find(member.player_id) {
-                if !p.eliminated && p.verified {
-                    clan_suns += p.sun_count;
-                }
-            }
-        }
-        clan_suns
-    } else {
-        match ctx.db.player().identity().find(player_id) {
-            Some(p) if !p.eliminated && p.verified => p.sun_count,
-            _ => return,
-        }
-    };
-
-    if winner_suns < WIN_SUN_THRESHOLD { return; }
-
-    // Check if a winner already exists
-    if let Some(state) = ctx.db.game_state().id().find(0) {
-        if state.winner_identity.is_some() { return; }
-    }
-
-    // Sun-based dominance: winner's suns / total owned suns (guests excluded)
-    let total_owned_suns: u32 = ctx.db.player().iter()
-        .filter(|p| !p.eliminated && p.verified)
-        .map(|p| p.sun_count)
-        .sum();
-
-    if total_owned_suns == 0 { return; }
-    if (winner_suns as f64 / total_owned_suns as f64) <= WIN_DOMINANCE_THRESHOLD { return; }
-
-    award_win(ctx, player_id);
-}
-
-/// Whether a finished round should automatically reset into a fresh round.
-///
-/// Baked in at module-build time from the `AUTOSTART` env var. SpacetimeDB
-/// reducers are deterministic and cannot read the host environment at runtime,
-/// so this is resolved at compile time via `option_env!` (see `build.rs`, which
-/// forces a rebuild when the var changes). Autostart happens only when
-/// `AUTOSTART` is explicitly truthy; if it is "false" or unset, the finished
-/// world is left standing on its result (no new round) until an admin calls
-/// `trigger_world_reset`.
-fn autostart_enabled() -> bool {
-    match option_env!("AUTOSTART") {
-        Some(v) => matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"),
-        None => false,
-    }
-}
-
-/// Schedule the immediate world reset that begins the next round — but only when
-/// autostart is enabled. Shared by every round-end path so the `AUTOSTART` gate
-/// is applied consistently.
-fn schedule_autostart_reset(ctx: &ReducerContext, now: Timestamp) {
-    if !autostart_enabled() {
-        log::info!("Round finished; autostart disabled (AUTOSTART not truthy) — no new round started.");
-        return;
-    }
-    ctx.db.world_reset_schedule().insert(WorldResetSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(now),
-    });
-}
-
-/// Record `player_id` (or their clan) as the winner of the current world: set the
-/// winner on `GameState`, grant win counts + the energy prize (to the whole clan for
-/// a clan member, else solo), and schedule the immediate world reset. Bails out
-/// silently if a winner already exists or the player/clan can't be resolved.
-///
-/// Shared by `check_win_condition` (sun dominance) and `process_void_event` (the
-/// void's lone survivor).
-fn award_win(ctx: &ReducerContext, player_id: Identity) {
-    // Don't overwrite an already-decided winner.
-    if let Some(state) = ctx.db.game_state().id().find(0) {
-        if state.winner_identity.is_some() { return; }
-    }
-
-    let clan_membership = ctx.db.clan_member().player_id().filter(player_id).next();
-
-    // Determine the winner's display name (clan name or player username).
-    let winner_name = if let Some(ref membership) = clan_membership {
-        match ctx.db.clan().clan_id().find(membership.clan_id) {
-            Some(clan) => clan.name.clone(),
-            None => return,
-        }
-    } else {
-        match ctx.db.player().identity().find(player_id) {
-            Some(p) => p.username.clone(),
-            None => return,
-        }
-    };
-    let now = ctx.timestamp;
-
-    // Update or insert GameState
-    if let Some(state) = ctx.db.game_state().id().find(0) {
-        ctx.db.game_state().id().update(GameState {
-            winner_identity: Some(player_id),
-            winner_name: winner_name.clone(),
-            ..state
-        });
-    } else {
-        ctx.db.game_state().insert(GameState {
-            id: 0,
-            winner_identity: Some(player_id),
-            winner_name: winner_name.clone(),
-            world_number: 1,
-            world_seed: ctx.rng().r#gen::<u64>(),
-        });
-    }
-
-    if let Some(ref membership) = clan_membership {
-        // Increment clan win_count
+    if let Some(membership) = clan_membership {
         if let Some(clan) = ctx.db.clan().clan_id().find(membership.clan_id) {
-            ctx.db.clan().clan_id().update(Clan {
-                win_count: clan.win_count + 1,
-                ..clan
-            });
+            ctx.db.clan().clan_id().update(Clan { win_count: clan.win_count + 1, ..clan });
         }
-
-        // Increment win_count and grant the energy prize for all clan members
         for member in ctx.db.clan_member().clan_id().filter(membership.clan_id) {
             if let Some(p) = ctx.db.player().identity().find(member.player_id) {
                 ctx.db.player().identity().update(Player {
@@ -2584,247 +2482,83 @@ fn award_win(ctx: &ReducerContext, player_id: Identity) {
                 });
             }
         }
-    } else {
-        // Solo winner: increment win_count and grant the energy prize
-        if let Some(p) = ctx.db.player().identity().find(player_id) {
-            ctx.db.player().identity().update(Player {
-                win_count: p.win_count + 1,
-                energy: p.energy + WIN_ENERGY_REWARD,
-                ..p
-            });
+    } else if let Some(p) = ctx.db.player().identity().find(player_id) {
+        ctx.db.player().identity().update(Player {
+            win_count: p.win_count + 1,
+            energy: p.energy + WIN_ENERGY_REWARD,
+            ..p
+        });
+    }
+}
+
+/// Remove an entire galaxy and everything in it (planets, suns, their automations and
+/// schedules, the black hole, the galaxy row, pending generation bands). Players whose
+/// home was inside the galaxy's disk are eliminated and respawn elsewhere on their next
+/// interaction. In-flight swarms targeting/leaving the galaxy self-clean on arrival (their
+/// target body is gone), so they need no special sweep.
+fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
+    // Reward the collapser (and their clan) — this is the win.
+    grant_win_reward(ctx, collapser);
+
+    let (gcx, gcy) = galaxy_center(ctx, galaxy_id);
+    let mut affected: HashSet<Identity> = HashSet::new();
+
+    // Delete this galaxy's planets + their automations/schedules.
+    let planet_ids: Vec<u64> = ctx.db.planet().galaxy_id().filter(galaxy_id).map(|p| p.planet_id).collect();
+    for pid in planet_ids {
+        if let Some(p) = ctx.db.planet().planet_id().find(pid) {
+            if let Some(o) = p.owner_id { affected.insert(o); }
         }
-    }
-
-    // Schedule world reset immediately (separate reducer so state change is
-    // observable) — gated by the AUTOSTART flag.
-    schedule_autostart_reset(ctx, now);
-}
-
-/// Void state machine: HOLD → SNAP → HOLD … The schedule row's `kind` selects the
-/// transition. See the `VOID_*` constants and the `VoidState` table.
-#[reducer]
-pub fn process_void_event(ctx: &ReducerContext, job: VoidSchedule) {
-    // Abort the machine if a winner already exists (e.g. a dominance win raced us).
-    if let Some(s) = ctx.db.game_state().id().find(0) {
-        if s.winner_identity.is_some() { return; }
-    }
-    let Some(state) = ctx.db.void_state().id().find(0) else { return; };
-    let now = ctx.timestamp;
-    let hold = std::time::Duration::from_millis(VOID_HOLD_MS);
-
-    match job.kind {
-        VOID_KIND_BEGIN => {
-            // Onset = the first hold. Pick the initial circle on a random owned sun and
-            // preview it dashed; no destruction yet (the snap does that). If no owned
-            // suns exist yet, retry one hold later (and push the countdown out so it
-            // stays sensible rather than sitting at zero).
-            let Some((cx, cy)) = pick_center(ctx, None) else {
-                let retry = now + hold;
-                ctx.db.void_state().id().update(VoidState {
-                    begins_at: retry,
-                    next_step_at: retry,
-                    ..state
-                });
-                schedule_void_event(ctx, VOID_KIND_BEGIN, retry);
-                return;
-            };
-            let next = now + hold;
-            ctx.db.void_state().id().update(VoidState {
-                active: true,
-                step: 0,
-                target_center_x: cx,
-                target_center_y: cy,
-                target_radius: VOID_INITIAL_RADIUS,
-                next_step_at: next,
-                ..state
-            });
-            schedule_void_event(ctx, VOID_KIND_SNAP, next);
-        }
-        VOID_KIND_SNAP => {
-            // Hold over — snap instantly to the previewed target and apply damage.
-            let (cx, cy, r) = (state.target_center_x, state.target_center_y, state.target_radius);
-            destroy_outside(ctx, cx, cy, r);
-            let survivors = count_survivors(ctx, cx, cy, r);
-            let new_step = state.step + 1;
-
-            // Commit the target as the live (enforced) circle.
-            let committed = VoidState {
-                center_x: cx,
-                center_y: cy,
-                radius: r,
-                step: new_step,
-                ..state
-            };
-
-            // Rare simultaneous wipe — nobody left inside; reset with no winner.
-            if survivors.is_empty() {
-                ctx.db.void_state().id().update(committed);
-                schedule_autostart_reset(ctx, now);
-                return;
-            }
-
-            // Survivors sorted for deterministic iteration (HashSet order isn't stable,
-            // which would otherwise break reducer replay).
-            let mut survivor_ids: Vec<Identity> = survivors.into_iter().collect();
-            survivor_ids.sort_by_key(|id| id.to_hex().to_string());
-
-            // (1) Re-check the standard win condition (>= WIN_SUN_THRESHOLD suns AND
-            // > WIN_DOMINANCE_THRESHOLD share) now that the void neutralized everything
-            // outside the circle — the dominance math just shifted, so a player or a
-            // clan may newly qualify. `check_win_condition` aggregates clans, awards the
-            // win, and schedules the world reset.
-            for owner in &survivor_ids {
-                check_win_condition(ctx, *owner);
-            }
-            let already_won = ctx.db.game_state().id().find(0)
-                .map_or(false, |s| s.winner_identity.is_some());
-            if already_won {
-                ctx.db.void_state().id().update(committed);
-                return;
-            }
-
-            // (2) Last side standing: if every survivor belongs to one clan (or there's
-            // a single solo survivor), that clan/player wins. `award_win` aggregates the
-            // clan, so awarding any member is awarding the whole clan.
-            let rep = survivor_ids[0];
-            let group: HashSet<Identity> = get_alliance_group(ctx, rep).into_iter().collect();
-            if survivor_ids.iter().all(|id| group.contains(id)) {
-                ctx.db.void_state().id().update(committed);
-                award_win(ctx, rep);
-                return;
-            }
-
-            // (3) Can't shrink any further but multiple sides remain (a rare tie, e.g.
-            // an owned planet sharing the final sun's tile). Force a deterministic winner
-            // so the world is always guaranteed to terminate: prefer the owner of the sun
-            // at the circle's center, else the lowest identity among survivors.
-            if r <= VOID_MIN_RADIUS {
-                ctx.db.void_state().id().update(committed);
-                let winner = ctx.db.sun().iter()
-                    .find(|s| s.position_x == cx && s.position_y == cy && s.owner_id.is_some())
-                    .and_then(|s| s.owner_id)
-                    .unwrap_or(rep);
-                award_win(ctx, winner);
-                return;
-            }
-
-            // (4) Multiple sides remain and the circle can still shrink: decide the next
-            // target so it previews during the upcoming hold, then arm the next snap.
-            let (ncx, ncy) = pick_center(ctx, Some((cx, cy, r))).unwrap_or((cx, cy));
-            let next_radius = (r - VOID_RADIUS_DECREASE).max(VOID_MIN_RADIUS);
-            let next = now + hold;
-            ctx.db.void_state().id().update(VoidState {
-                target_center_x: ncx,
-                target_center_y: ncy,
-                target_radius: next_radius,
-                next_step_at: next,
-                ..committed
-            });
-            schedule_void_event(ctx, VOID_KIND_SNAP, next);
-        }
-        _ => {}
-    }
-}
-
-/// Scheduled entry point — fires when a world-reset timer elapses. A `scheduled(...)`
-/// reducer is required to take its schedule-row struct, so the job arg cannot be
-/// removed; it is ignored. Manual resets should call `trigger_world_reset` instead.
-#[reducer]
-pub fn process_world_reset(ctx: &ReducerContext, _job: WorldResetSchedule) {
-    do_world_reset(ctx);
-}
-
-/// Manually trigger a world reset (no arguments). Admin-only: restricted to the
-/// registered service identity, same as other privileged reducers. Handy for dev:
-/// `spacetime call <db> trigger_world_reset`.
-#[reducer]
-pub fn trigger_world_reset(ctx: &ReducerContext) -> Result<(), String> {
-    let service = ctx.db.service_config().key().find(&"service".to_string())
-        .ok_or("Service not configured")?;
-    if service.service_identity != ctx.sender() {
-        return Err("Not authorized".to_string());
-    }
-    do_world_reset(ctx);
-    Ok(())
-}
-
-/// Clear the current world and regenerate a fresh galaxy with a new seed.
-fn do_world_reset(ctx: &ReducerContext) {
-    // Delete all game data
-    let all_planets: Vec<u64> = ctx.db.planet().iter().map(|p| p.planet_id).collect();
-    for pid in all_planets {
+        ctx.db.attack_automation().source_planet_id().delete(pid);
+        ctx.db.upgrade_automation().planet_id().delete(pid);
+        let scheds: Vec<u64> = ctx.db.planet_automation_schedule().planet_id().filter(pid).map(|s| s.scheduled_id).collect();
+        for sid in scheds { ctx.db.planet_automation_schedule().scheduled_id().delete(sid); }
         ctx.db.planet().planet_id().delete(pid);
     }
 
-    let all_swarms: Vec<u64> = ctx.db.swarm().iter().map(|s| s.swarm_id).collect();
-    for sid in all_swarms {
-        ctx.db.swarm().swarm_id().delete(sid);
-    }
-
-    let all_swarm_schedules: Vec<u64> = ctx.db.swarm_arrival_schedule().iter().map(|s| s.scheduled_id).collect();
-    for sid in all_swarm_schedules {
-        ctx.db.swarm_arrival_schedule().scheduled_id().delete(sid);
-    }
-
-    let all_attacks: Vec<u64> = ctx.db.attack_automation().iter().map(|a| a.source_planet_id).collect();
-    for id in all_attacks {
-        ctx.db.attack_automation().source_planet_id().delete(id);
-    }
-
-    let all_upgrades: Vec<u64> = ctx.db.upgrade_automation().iter().map(|a| a.planet_id).collect();
-    for id in all_upgrades {
-        ctx.db.upgrade_automation().planet_id().delete(id);
-    }
-
-    let all_planet_schedules: Vec<u64> = ctx.db.planet_automation_schedule().iter().map(|s| s.scheduled_id).collect();
-    for sid in all_planet_schedules {
-        ctx.db.planet_automation_schedule().scheduled_id().delete(sid);
-    }
-
-    // Delete all suns and sun swarms
-    let all_suns: Vec<u64> = ctx.db.sun().iter().map(|s| s.sun_id).collect();
-    for sid in all_suns {
+    // Delete this galaxy's suns + their automation/production schedules.
+    let sun_ids: Vec<u64> = ctx.db.sun().galaxy_id().filter(galaxy_id).map(|s| s.sun_id).collect();
+    for sid in sun_ids {
+        if let Some(s) = ctx.db.sun().sun_id().find(sid) {
+            if let Some(o) = s.owner_id { affected.insert(o); }
+        }
+        ctx.db.sun_attack_automation().source_sun_id().delete(sid);
+        let asch: Vec<u64> = ctx.db.sun_automation_schedule().sun_id().filter(sid).map(|s| s.scheduled_id).collect();
+        for id in asch { ctx.db.sun_automation_schedule().scheduled_id().delete(id); }
+        let psch: Vec<u64> = ctx.db.sun_production_schedule().sun_id().filter(sid).map(|s| s.scheduled_id).collect();
+        for id in psch { ctx.db.sun_production_schedule().scheduled_id().delete(id); }
         ctx.db.sun().sun_id().delete(sid);
     }
 
-    let all_sun_swarms: Vec<u64> = ctx.db.sun_swarm().iter().map(|s| s.swarm_id).collect();
-    for sid in all_sun_swarms {
-        ctx.db.sun_swarm().swarm_id().delete(sid);
+    // Delete the black hole, pending generation bands, and the galaxy row.
+    if let Some(bh) = ctx.db.black_hole().galaxy_id().find(galaxy_id) {
+        if let Some(o) = bh.owner_id { affected.insert(o); }
     }
+    ctx.db.black_hole().galaxy_id().delete(galaxy_id);
+    let gen_ids: Vec<u64> = ctx.db.galaxy_gen_schedule().iter().filter(|s| s.galaxy_id == galaxy_id).map(|s| s.scheduled_id).collect();
+    for id in gen_ids { ctx.db.galaxy_gen_schedule().scheduled_id().delete(id); }
+    ctx.db.galaxy().galaxy_id().delete(galaxy_id);
 
-    let all_sun_swarm_schedules: Vec<u64> = ctx.db.sun_swarm_arrival_schedule().iter().map(|s| s.scheduled_id).collect();
-    for sid in all_sun_swarm_schedules {
-        ctx.db.sun_swarm_arrival_schedule().scheduled_id().delete(sid);
-    }
-
-    let all_sun_prod_schedules: Vec<u64> = ctx.db.sun_production_schedule().iter().map(|s| s.scheduled_id).collect();
-    for sid in all_sun_prod_schedules {
-        ctx.db.sun_production_schedule().scheduled_id().delete(sid);
-    }
-
-    // Clans, members, and invites persist across world resets
-
-    let all_logs: Vec<u64> = ctx.db.game_log().iter().map(|l| l.log_id).collect();
-    for lid in all_logs {
-        ctx.db.game_log().log_id().delete(lid);
-    }
-
-    // Global chat (chat_message) and clan chat (clan_chat_message) persist across
-    // world resets so players keep their conversation history.
-
-    // Mark all players as eliminated so they respawn on-demand when they next interact
-    let player_ids: Vec<Identity> = ctx.db.player().iter().map(|p| p.identity).collect();
-    for pid in &player_ids {
-        if let Some(p) = ctx.db.player().identity().find(*pid) {
+    // Eliminate players homed inside the removed disk — they respawn into another galaxy.
+    let r2 = (GALAXY_RADIUS as i64) * (GALAXY_RADIUS as i64);
+    let homed: Vec<Identity> = ctx.db.player().iter()
+        .filter(|p| !p.eliminated)
+        .filter(|p| {
+            let dx = (p.home_x - gcx) as i64;
+            let dy = (p.home_y - gcy) as i64;
+            dx * dx + dy * dy <= r2
+        })
+        .map(|p| p.identity)
+        .collect();
+    for pid in homed {
+        affected.insert(pid);
+        if let Some(p) = ctx.db.player().identity().find(pid) {
             ctx.db.player().identity().update(Player {
                 eliminated: true,
                 planet_count: 0,
                 weighted_planet_count: 0,
                 sun_count: 0,
                 has_interacted: false,
-                // Logs are wiped each world, so reset the log read pointer.
-                // Chat persists across resets, so keep the chat read pointers
-                // (last_seen_chat_id / last_seen_clan_chat_id) untouched.
                 last_seen_log_id: 0,
                 home_x: 0,
                 home_y: 0,
@@ -2834,29 +2568,30 @@ fn do_world_reset(ctx: &ReducerContext) {
         }
     }
 
-    // Update GameState: clear winner, increment world_number, generate new map seed
-    if let Some(state) = ctx.db.game_state().id().find(0) {
-        ctx.db.game_state().id().update(GameState {
-            winner_identity: None,
-            winner_name: String::new(),
-            world_number: state.world_number + 1,
-            world_seed: ctx.rng().r#gen::<u64>(),
-            ..state
-        });
+    // Recount anyone who lost cross-galaxy holdings here; eliminate any left with nothing.
+    for pid in affected {
+        recount_planets(ctx, pid);
+        recount_suns(ctx, pid);
+        check_elimination(ctx, pid);
     }
+}
 
-    // Clear old guest decay schedules and re-schedule
-    let old_decay: Vec<u64> = ctx.db.guest_decay_schedule().iter().map(|s| s.scheduled_id).collect();
-    for sid in old_decay {
-        ctx.db.guest_decay_schedule().scheduled_id().delete(sid);
+/// Collapse the black hole at the center of `galaxy_id`. Requires the caller to own it
+/// and hold at least BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes. On success the collapser
+/// wins (reward) and the whole galaxy is removed (`collapse_galaxy`).
+#[reducer]
+pub fn collapse_black_hole(ctx: &ReducerContext, galaxy_id: u64) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let bh = ctx.db.black_hole().galaxy_id().find(galaxy_id)
+        .ok_or("Black hole not found")?;
+    if bh.owner_id != Some(sender) {
+        return Err("You don't own this black hole".to_string());
     }
-    schedule_guest_decay(ctx);
-
-    // Reset the void to dormant and arm the onset for the new world.
-    start_void_cycle(ctx);
-
-    // Regenerate the whole galaxy for the new seed (batched across scheduled bands).
-    start_galaxy_generation(ctx);
+    if bh.probe_count < BLACK_HOLE_COLLAPSE_THRESHOLD {
+        return Err(format!("Need {} megaprobes to collapse", BLACK_HOLE_COLLAPSE_THRESHOLD));
+    }
+    collapse_galaxy(ctx, galaxy_id, sender);
+    Ok(())
 }
 
 // ── Sun Reducers ──────────────────────────────────────────────────────────────
@@ -2909,9 +2644,6 @@ pub fn launch_sun_swarm(
 
     let target = ctx.db.sun().sun_id().find(target_sun_id)
         .ok_or("Target sun not found")?;
-    if void_target_blocked(ctx, target.position_x, target.position_y) {
-        return Err("That target is in the void".to_string());
-    }
 
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
     if probe_count < 1 {
@@ -2919,7 +2651,8 @@ pub fn launch_sun_swarm(
     }
 
     let remaining = source.probe_count - probe_count;
-    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, source.position_x, source.position_y));
+    let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
+    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy));
 
     // Preserve partial production/decay progress: `materialized_tick` only advanced
     // by whole consumed ticks. Launching probes must not reset the production timer.
@@ -2941,6 +2674,7 @@ pub fn launch_sun_swarm(
         probe_count,
         launch_time: ctx.timestamp,
         arrival_time,
+        target_black_hole: false,
     });
 
     ctx.db.sun_swarm_arrival_schedule().insert(SunSwarmArrivalSchedule {
@@ -2970,9 +2704,166 @@ pub fn launch_sun_swarm(
     Ok(())
 }
 
+/// Launch a super-probe swarm from a sun at a galaxy's black hole. On arrival the
+/// super-probes convert MEGAPROBE_COST:1 into megaprobes and fight the black hole's
+/// garrison (see `process_sun_swarm_black_hole_arrival`). Cross-galaxy is allowed; the
+/// `target_sun_id` field carries the target galaxy id when `target_black_hole` is set.
+#[reducer]
+pub fn launch_sun_swarm_at_black_hole(
+    ctx: &ReducerContext,
+    source_sun_id: u64,
+    target_galaxy_id: u64,
+    probe_count: u32,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let _player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    let source = ctx.db.sun().sun_id().find(source_sun_id)
+        .ok_or("Source sun not found")?;
+    if source.owner_id != Some(sender) {
+        return Err("You don't own the source sun".to_string());
+    }
+    // Must field at least one megaprobe (MEGAPROBE_COST super-probes); less converts to
+    // zero on arrival and is wasted.
+    if probe_count < MEGAPROBE_COST {
+        return Err(format!("Need at least {} super-probes to attack a black hole", MEGAPROBE_COST));
+    }
+    if probe_count > source.probe_count {
+        return Err("Not enough super-probes".to_string());
+    }
+    let target = ctx.db.black_hole().galaxy_id().find(target_galaxy_id)
+        .ok_or("Black hole not found")?;
+
+    let materialized_tick = source.last_update_tick;
+    let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
+    let remaining = source.probe_count - probe_count;
+    let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
+    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
+        compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy));
+
+    ctx.db.sun().sun_id().update(Sun {
+        probe_count: remaining,
+        last_update_tick: materialized_tick,
+        ..source
+    });
+
+    let swarm = ctx.db.sun_swarm().insert(SunSwarm {
+        swarm_id: 0,
+        owner_id: sender,
+        source_sun_id,
+        source_x: source.position_x,
+        source_y: source.position_y,
+        target_x: target.position_x,
+        target_y: target.position_y,
+        target_sun_id: target_galaxy_id, // carries the target galaxy id for black-hole swarms
+        probe_count,
+        launch_time: ctx.timestamp,
+        arrival_time,
+        target_black_hole: true,
+    });
+    ctx.db.sun_swarm_arrival_schedule().insert(SunSwarmArrivalSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(arrival_time),
+        swarm_id: swarm.swarm_id,
+    });
+
+    if let Some(defender_id) = target.owner_id {
+        if defender_id != sender && !are_allied(ctx, sender, defender_id) {
+            let attacker_name = username_for_identity(ctx, sender);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_SUN_INCOMING,
+                target_galaxy_id, target.position_x, target.position_y,
+                format!("{} launched {} super-probes at the black hole", attacker_name, probe_count),
+            );
+        }
+    }
+
+    reschedule_sun_automation(ctx, source_sun_id);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+/// Set a sun to auto-relay its garrison at a galaxy's black hole: once it reaches
+/// MEGAPROBE_COST super-probes it launches them all (converting to megaprobes on arrival).
+/// One auto-target per sun — replaces any sun-target relay (and vice versa).
+#[reducer]
+pub fn set_sun_black_hole_attack_automation(
+    ctx: &ReducerContext,
+    source_sun_id: u64,
+    target_galaxy_id: u64,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let _player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    let source = ctx.db.sun().sun_id().find(source_sun_id)
+        .ok_or("Source sun not found")?;
+    if source.owner_id != Some(sender) {
+        return Err("You don't own the source sun".to_string());
+    }
+    let _target = ctx.db.black_hole().galaxy_id().find(target_galaxy_id)
+        .ok_or("Black hole not found")?;
+    // Upsert (target_sun_id carries the target galaxy id; target_black_hole = true).
+    if ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id).is_some() {
+        ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
+            source_sun_id,
+            owner_id: sender,
+            target_sun_id: target_galaxy_id,
+            target_black_hole: true,
+        });
+    } else {
+        ctx.db.sun_attack_automation().insert(SunAttackAutomation {
+            source_sun_id,
+            owner_id: sender,
+            target_sun_id: target_galaxy_id,
+            target_black_hole: true,
+        });
+    }
+    reschedule_sun_automation(ctx, source_sun_id);
+    Ok(())
+}
+
+/// Resolve a sun's super-probe swarm arriving at a black hole. Arriving super-probes
+/// convert MEGAPROBE_COST:1 into megaprobes (remainder lost), which then fight the black
+/// hole's garrison via the shared `resolve_combat`. Ownership can flip on a win. No win
+/// check here — winning is the explicit `collapse_black_hole`.
+fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
+    let owner_id = swarm.owner_id;
+    let galaxy_id = swarm.target_sun_id; // black-hole swarms carry the galaxy id here
+    let Some(target) = ctx.db.black_hole().galaxy_id().find(galaxy_id) else {
+        ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
+        check_elimination(ctx, owner_id);
+        return;
+    };
+    ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
+
+    // Convert super-probes into megaprobes; any sub-MEGAPROBE_COST remainder is lost.
+    let arriving = swarm.probe_count / MEGAPROBE_COST;
+    if arriving == 0 {
+        check_elimination(ctx, owner_id);
+        return;
+    }
+
+    let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, owner_id, def_id));
+    let (new_count, new_owner) = resolve_combat(
+        target.probe_count, target.owner_id, arriving, owner_id, allied,
+    );
+    ctx.db.black_hole().galaxy_id().update(BlackHole {
+        probe_count: new_count,
+        owner_id: new_owner,
+        last_update_tick: ctx.timestamp,
+        ..target
+    });
+
+    check_elimination(ctx, owner_id);
+}
+
 #[reducer]
 pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSchedule) {
     let Some(swarm) = ctx.db.sun_swarm().swarm_id().find(job.swarm_id) else { return; };
+    if swarm.target_black_hole {
+        process_sun_swarm_black_hole_arrival(ctx, swarm);
+        return;
+    }
     let Some(target) = ctx.db.sun().sun_id().find(swarm.target_sun_id) else {
         ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
         return;
@@ -3073,7 +2964,6 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
         }
         if let Some(new_id) = new_owner {
             recount_suns(ctx, new_id);
-            check_win_condition(ctx, new_id);
         }
 
         // Start the energy tick for the new owner (only on capture — the tick is
@@ -3118,12 +3008,14 @@ pub fn set_sun_attack_automation(
             source_sun_id,
             owner_id: sender,
             target_sun_id,
+            target_black_hole: false,
         });
     } else {
         ctx.db.sun_attack_automation().insert(SunAttackAutomation {
             source_sun_id,
             owner_id: sender,
             target_sun_id,
+            target_black_hole: false,
         });
     }
     reschedule_sun_automation(ctx, source_sun_id);
@@ -3181,15 +3073,26 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     // 4. Try to act: a sun's garrison only changes via combat (no auto-production),
     // so there is no future time to schedule toward. Launch the whole garrison
     // immediately whenever it is at/above the relay threshold; otherwise do nothing
-    // and wait for the next combat event to call this again.
-    if sun.probe_count >= SUN_ATTACK_AUTO_THRESHOLD {
-        let Some(target) = ctx.db.sun().sun_id().find(auto.target_sun_id) else {
+    // and wait for the next combat event to call this again. A black-hole relay needs a
+    // full megaprobe's worth (MEGAPROBE_COST) or it would convert to zero on arrival; a
+    // sun relay fires at SUN_ATTACK_AUTO_THRESHOLD.
+    let threshold = if auto.target_black_hole { MEGAPROBE_COST } else { SUN_ATTACK_AUTO_THRESHOLD };
+    if sun.probe_count >= threshold {
+        // Resolve the target position (a sun, or a galaxy's black hole).
+        let target_pos = if auto.target_black_hole {
+            ctx.db.black_hole().galaxy_id().find(auto.target_sun_id).map(|b| (b.position_x, b.position_y))
+        } else {
+            ctx.db.sun().sun_id().find(auto.target_sun_id).map(|s| (s.position_x, s.position_y))
+        };
+        let Some((tx, ty)) = target_pos else {
             // Target gone — remove stale automation
             ctx.db.sun_attack_automation().source_sun_id().delete(sun_id);
             return;
         };
-        let dist_gu = distance_grid_units(sun.position_x, sun.position_y, target.position_x, target.position_y);
-        let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y));
+        let dist_gu = distance_grid_units(sun.position_x, sun.position_y, tx, ty);
+        let (gcx, gcy) = galaxy_center(ctx, sun.galaxy_id);
+        let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
+            compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y, gcx, gcy));
         let launched = sun.probe_count;
         ctx.db.sun().sun_id().update(Sun {
             probe_count: 0,
@@ -3202,12 +3105,13 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
             source_sun_id: sun_id,
             source_x: sun.position_x,
             source_y: sun.position_y,
-            target_x: target.position_x,
-            target_y: target.position_y,
+            target_x: tx,
+            target_y: ty,
             target_sun_id: auto.target_sun_id,
             probe_count: launched,
             launch_time: ctx.timestamp,
             arrival_time,
+            target_black_hole: auto.target_black_hole,
         });
         ctx.db.sun_swarm_arrival_schedule().insert(SunSwarmArrivalSchedule {
             scheduled_id: 0,
@@ -4843,27 +4747,32 @@ mod tests {
 
     #[test]
     fn swarm_speed_multiplier_table() {
-        // Linear from 0.25× at the core to 4× at the rim (GALAXY_RADIUS).
+        // Linear from 0.25× at the core to 4× at the rim (GALAXY_RADIUS). Galaxy at origin.
         let approx = |a: f64, b: f64| (a - b).abs() < 0.01;
-        assert!(approx(swarm_speed_multiplier(0, 0), 0.25));
-        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS, 0), 4.0));
-        assert!(approx(swarm_speed_multiplier(0, GALAXY_RADIUS), 4.0));
-        // Midpoint: frac = 0.5 → 0.25 + 3.75·0.5 = 2.125.
-        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS / 2, 0), 2.125));
+        assert!(approx(swarm_speed_multiplier(0, 0, 0, 0), 0.25));
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS, 0, 0, 0), 4.0));
+        assert!(approx(swarm_speed_multiplier(0, GALAXY_RADIUS, 0, 0), 4.0));
+        // Core-proximity ramps over the spawn band (GALAXY_SPAWN_MIN_RADIUS_FRAC·R), not
+        // the full radius. At half-radius (128): proximity = 1 - 128/(0.8·256) = 0.375,
+        // so speed = 4 - 3.75·0.375 = 2.59375.
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS / 2, 0, 0, 0), 2.59375));
+        // Band midpoint (proximity 0.5) → 0.25 + 3.75·0.5 = 2.125.
+        let band_mid = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64 / 2.0) as i32;
+        assert!(approx(swarm_speed_multiplier(band_mid, 0, 0, 0), 2.125));
         // Beyond the rim clamps to 4× (does not exceed).
-        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS * 2, 0), 4.0));
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS * 2, 0, 0, 0), 4.0));
     }
 
     #[test]
     fn travel_time_scales_with_distance_from_center() {
         // At the rim (4×) a swarm covers the same distance ~4× faster than baseline.
         assert_eq!(
-            compute_travel_time_ms(10.0, GALAXY_RADIUS, 0),
+            compute_travel_time_ms(10.0, GALAXY_RADIUS, 0, 0, 0),
             (10.0 * PROBE_PRODUCTION_INTERVAL_MS as f64 / 4.0) as u64
         );
         // At the core (0.25×) it takes ~4× longer than baseline.
         assert_eq!(
-            compute_travel_time_ms(10.0, 0, 0),
+            compute_travel_time_ms(10.0, 0, 0, 0, 0),
             (10.0 * PROBE_PRODUCTION_INTERVAL_MS as f64 / 0.25) as u64
         );
     }

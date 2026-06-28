@@ -11,15 +11,9 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  id: __t.u32().primaryKey(),
-  active: __t.bool(),
-  beginsAt: __t.timestamp().name("begins_at"),
+  galaxyId: __t.u64().primaryKey().name("galaxy_id"),
   centerX: __t.i32().name("center_x"),
   centerY: __t.i32().name("center_y"),
-  radius: __t.i32(),
-  targetCenterX: __t.i32().name("target_center_x"),
-  targetCenterY: __t.i32().name("target_center_y"),
-  targetRadius: __t.i32().name("target_radius"),
-  nextStepAt: __t.timestamp().name("next_step_at"),
-  step: __t.u32(),
+  seed: __t.u64(),
+  ready: __t.bool(),
 });
