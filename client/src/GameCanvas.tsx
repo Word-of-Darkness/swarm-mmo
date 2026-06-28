@@ -2570,6 +2570,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     forceUpdate((n) => n + 1);
   };
 
+  // Clear any attack automation on the given planets (no-op for planets without it).
+  const handleRemoveAutoAttacks = (planetIds: bigint[]) => {
+    if (planetIds.length === 0) return;
+    for (const planetId of planetIds) {
+      if (conn.db.attack_automation.sourcePlanetId.find(planetId)) {
+        conn.reducers.clearAttackAutomation({ sourcePlanetId: planetId });
+      }
+    }
+    forceUpdate((n) => n + 1);
+  };
+
   // Short-circuit scan (no array spread): stop at my row instead of materializing
   // the whole player table into an array on every render.
   let isPremium = false;
@@ -2581,6 +2592,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // (selCounts) so we never read the selection refs during render. Only one kind
   // is ever non-zero (planets and suns are mutually exclusive).
   const { planets: selectedPlanetCount, suns: selectedSunCount } = selCounts;
+  // Snapshot the live selection for the header action buttons. Reading the ref here
+  // is safe: this block only renders when selCounts (state) says planets are selected,
+  // and our own actions call forceUpdate so the toggle states stay fresh.
+  const selectedPlanetIds = selectedPlanetCount > 0 ? Array.from(selectedPlanetIdsRef.current) : [];
+  const allSelectedAutoUpgrade =
+    selectedPlanetIds.length > 0 && selectedPlanetIds.every((id) => upgradeAutoRef.current.has(id));
+  const anySelectedAutoAttack = selectedPlanetIds.some((id) => attackAutoRef.current.has(id));
   const clearSelection = () => {
     selectedPlanetIdsRef.current.clear();
     selectedSunIdsRef.current.clear();
@@ -2602,43 +2620,104 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           left: "50%",
           transform: "translateX(-50%)",
           display: "flex",
+          flexDirection: "column",
           alignItems: "center",
-          gap: 10,
+          gap: 6,
           fontFamily: FONT_FAMILY,
           fontSize: "0.8rem",
           color: "#fff",
           zIndex: 20,
-          background: "rgba(8, 8, 15, 0.85)",
-          borderRadius: 6,
-          padding: "6px 10px",
-          border: "1px solid #222",
         }}>
-          <span>
-            {selectedPlanetCount > 0
-              ? `${selectedPlanetCount} ${selectedPlanetCount === 1 ? "planet" : "planets"} selected`
-              : `${selectedSunCount} ${selectedSunCount === 1 ? "sun" : "suns"} selected`}
-          </span>
-          <button
-            onClick={clearSelection}
-            title="Clear selection"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 20,
-              height: 20,
-              borderRadius: "50%",
-              border: "1px solid rgba(255,255,255,0.2)",
-              background: "rgba(255,255,255,0.08)",
-              color: "#fff",
-              cursor: "pointer",
-              padding: 0,
-              lineHeight: 1,
-              fontSize: "0.8rem",
-            }}
-          >
-            ✕
-          </button>
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            background: "rgba(8, 8, 15, 0.85)",
+            borderRadius: 6,
+            padding: "6px 10px",
+            border: "1px solid #222",
+          }}>
+            <span>
+              {selectedPlanetCount > 0
+                ? `${selectedPlanetCount} ${selectedPlanetCount === 1 ? "planet" : "planets"} selected`
+                : `${selectedSunCount} ${selectedSunCount === 1 ? "sun" : "suns"} selected`}
+            </span>
+            <button
+              onClick={clearSelection}
+              title="Clear selection"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 20,
+                height: 20,
+                borderRadius: "50%",
+                border: "1px solid rgba(255,255,255,0.2)",
+                background: "rgba(255,255,255,0.08)",
+                color: "#fff",
+                cursor: "pointer",
+                padding: 0,
+                lineHeight: 1,
+                fontSize: "0.8rem",
+              }}
+            >
+              ✕
+            </button>
+          </div>
+          {selectedPlanetCount > 0 && (
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <button
+                onClick={() => handleAutoUpgrade(selectedPlanetIds)}
+                title={allSelectedAutoUpgrade ? "Disable auto-upgrade on selected planets" : "Enable auto-upgrade on selected planets"}
+                style={{
+                  fontFamily: FONT_FAMILY,
+                  fontSize: "0.75rem",
+                  color: "#fff",
+                  cursor: "pointer",
+                  borderRadius: 6,
+                  padding: "5px 9px",
+                  border: allSelectedAutoUpgrade ? `1px solid ${CYAN}` : "1px solid #222",
+                  background: allSelectedAutoUpgrade ? "rgba(0, 200, 255, 0.18)" : "rgba(8, 8, 15, 0.85)",
+                }}
+              >
+                Auto-upgrade{allSelectedAutoUpgrade ? " ✓" : ""}
+              </button>
+              <button
+                onClick={() => handleUpgrade(selectedPlanetIds)}
+                title="Upgrade level of selected planets (only those that can afford it)"
+                style={{
+                  fontFamily: FONT_FAMILY,
+                  fontSize: "0.75rem",
+                  color: "#fff",
+                  cursor: "pointer",
+                  borderRadius: 6,
+                  padding: "5px 9px",
+                  border: "1px solid #222",
+                  background: "rgba(8, 8, 15, 0.85)",
+                }}
+              >
+                Upgrade level
+              </button>
+              <button
+                onClick={() => handleRemoveAutoAttacks(selectedPlanetIds)}
+                disabled={!anySelectedAutoAttack}
+                title="Remove auto attacks from selected planets"
+                style={{
+                  fontFamily: FONT_FAMILY,
+                  fontSize: "0.75rem",
+                  color: anySelectedAutoAttack ? "#fff" : "#667",
+                  cursor: anySelectedAutoAttack ? "pointer" : "default",
+                  borderRadius: 6,
+                  padding: "5px 9px",
+                  border: "1px solid #222",
+                  background: "rgba(8, 8, 15, 0.85)",
+                  opacity: anySelectedAutoAttack ? 1 : 0.5,
+                }}
+              >
+                Remove auto attacks
+              </button>
+            </div>
+          )}
         </div>
       )}
       {isZoomedOutState && (
