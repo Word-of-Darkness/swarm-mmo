@@ -2617,6 +2617,99 @@ pub fn collapse_black_hole(ctx: &ReducerContext, galaxy_id: u64) -> Result<(), S
     Ok(())
 }
 
+/// Admin-only full world reset. Wipes every galaxy and all in-world state (bodies,
+/// swarms, automations, their schedules, and the game log), resets every player to a
+/// fresh un-homed state, then regenerates a single starting galaxy — mirroring `init`.
+///
+/// Accounts and social/economy state survive a reset: usernames, energy, tech
+/// (`player_upgrade`), `win_count`, premium/verified flags, clans, alliances, and chat
+/// history are all preserved. This is the manual counterpart to the old per-world reset;
+/// the per-galaxy collapse (`collapse_black_hole`) remains the in-game "win".
+///
+/// Authorized via the registered `service` identity, like the other privileged reducers.
+#[reducer]
+pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = ctx.sender();
+    let service = ctx.db.service_config().key().find(&"service".to_string())
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+
+    // ── Wipe all in-world state ──────────────────────────────────────────────
+    // Planets and their automations / schedules.
+    let ids: Vec<u64> = ctx.db.planet_automation_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in ids { ctx.db.planet_automation_schedule().scheduled_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.attack_automation().iter().map(|a| a.source_planet_id).collect();
+    for id in ids { ctx.db.attack_automation().source_planet_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.upgrade_automation().iter().map(|a| a.planet_id).collect();
+    for id in ids { ctx.db.upgrade_automation().planet_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.planet().iter().map(|p| p.planet_id).collect();
+    for id in ids { ctx.db.planet().planet_id().delete(id); }
+
+    // Planet swarms in transit and their arrivals.
+    let ids: Vec<u64> = ctx.db.swarm_arrival_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in ids { ctx.db.swarm_arrival_schedule().scheduled_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.swarm().iter().map(|s| s.swarm_id).collect();
+    for id in ids { ctx.db.swarm().swarm_id().delete(id); }
+
+    // Suns and their automations / production / swarm schedules.
+    let ids: Vec<u64> = ctx.db.sun_automation_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in ids { ctx.db.sun_automation_schedule().scheduled_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.sun_attack_automation().iter().map(|a| a.source_sun_id).collect();
+    for id in ids { ctx.db.sun_attack_automation().source_sun_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.sun_production_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in ids { ctx.db.sun_production_schedule().scheduled_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.sun_swarm_arrival_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in ids { ctx.db.sun_swarm_arrival_schedule().scheduled_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.sun_swarm().iter().map(|s| s.swarm_id).collect();
+    for id in ids { ctx.db.sun_swarm().swarm_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.sun().iter().map(|s| s.sun_id).collect();
+    for id in ids { ctx.db.sun().sun_id().delete(id); }
+
+    // Galaxies, their black holes, and any pending generation bands.
+    let ids: Vec<u64> = ctx.db.galaxy_gen_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in ids { ctx.db.galaxy_gen_schedule().scheduled_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.black_hole().iter().map(|b| b.galaxy_id).collect();
+    for id in ids { ctx.db.black_hole().galaxy_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.galaxy().iter().map(|g| g.galaxy_id).collect();
+    for id in ids { ctx.db.galaxy().galaxy_id().delete(id); }
+
+    // Game logs (chat history is preserved).
+    let ids: Vec<u64> = ctx.db.game_log().iter().map(|l| l.log_id).collect();
+    for id in ids { ctx.db.game_log().log_id().delete(id); }
+
+    // ── Reset every player to a fresh, un-homed state ────────────────────────
+    // Keep account identity, name, energy, tech, win_count, premium/verified and chat
+    // read pointers; clear only world standing so they respawn on next interaction.
+    let player_ids: Vec<Identity> = ctx.db.player().iter().map(|p| p.identity).collect();
+    for pid in player_ids {
+        if let Some(p) = ctx.db.player().identity().find(pid) {
+            ctx.db.player().identity().update(Player {
+                eliminated: true,
+                planet_count: 0,
+                weighted_planet_count: 0,
+                sun_count: 0,
+                has_interacted: false,
+                last_seen_log_id: 0,
+                home_x: 0,
+                home_y: 0,
+                last_active: ctx.timestamp,
+                ..p
+            });
+        }
+    }
+
+    // ── Regenerate the world (mirror `init`) ─────────────────────────────────
+    let old_decay: Vec<u64> = ctx.db.guest_decay_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in old_decay { ctx.db.guest_decay_schedule().scheduled_id().delete(id); }
+    schedule_guest_decay(ctx);
+    create_galaxy(ctx);
+
+    log::info!("World reset by service identity");
+    Ok(())
+}
+
 // ── Sun Reducers ──────────────────────────────────────────────────────────────
 
 #[reducer]
