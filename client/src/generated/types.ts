@@ -10,22 +10,6 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export const Alliance = __t.object("Alliance", {
-  allianceId: __t.u64(),
-  playerA: __t.identity(),
-  playerB: __t.identity(),
-  timestamp: __t.timestamp(),
-});
-export type Alliance = __Infer<typeof Alliance>;
-
-export const AllianceRequest = __t.object("AllianceRequest", {
-  requestId: __t.u64(),
-  fromPlayer: __t.identity(),
-  toPlayer: __t.identity(),
-  timestamp: __t.timestamp(),
-});
-export type AllianceRequest = __Infer<typeof AllianceRequest>;
-
 export const AttackAutomation = __t.object("AttackAutomation", {
   sourcePlanetId: __t.u64(),
   ownerId: __t.identity(),
@@ -61,7 +45,6 @@ export const Clan = __t.object("Clan", {
   leader: __t.identity(),
   timestamp: __t.timestamp(),
   winCount: __t.u32(),
-  energy: __t.u64(),
 });
 export type Clan = __Infer<typeof Clan>;
 
@@ -93,14 +76,6 @@ export const ClanMember = __t.object("ClanMember", {
 });
 export type ClanMember = __Infer<typeof ClanMember>;
 
-export const ClanUpgrade = __t.object("ClanUpgrade", {
-  upgradeId: __t.u64(),
-  clanId: __t.u64(),
-  upgradeType: __t.u8(),
-  level: __t.u32(),
-});
-export type ClanUpgrade = __Infer<typeof ClanUpgrade>;
-
 export const Galaxy = __t.object("Galaxy", {
   galaxyId: __t.u64(),
   centerX: __t.i32(),
@@ -118,12 +93,6 @@ export const GalaxyGenSchedule = __t.object("GalaxyGenSchedule", {
 });
 export type GalaxyGenSchedule = __Infer<typeof GalaxyGenSchedule>;
 
-export const GalaxyState = __t.object("GalaxyState", {
-  id: __t.u32(),
-  ready: __t.bool(),
-});
-export type GalaxyState = __Infer<typeof GalaxyState>;
-
 export const GameLog = __t.object("GameLog", {
   logId: __t.u64(),
   playerId: __t.identity(),
@@ -135,15 +104,6 @@ export const GameLog = __t.object("GameLog", {
   detail: __t.string(),
 });
 export type GameLog = __Infer<typeof GameLog>;
-
-export const GameState = __t.object("GameState", {
-  id: __t.u32(),
-  winnerIdentity: __t.option(__t.identity()),
-  winnerName: __t.string(),
-  worldNumber: __t.u32(),
-  worldSeed: __t.u64(),
-});
-export type GameState = __Infer<typeof GameState>;
 
 export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
   scheduledId: __t.u64(),
@@ -344,32 +304,4 @@ export const UpgradeAutomation = __t.object("UpgradeAutomation", {
   ownerId: __t.identity(),
 });
 export type UpgradeAutomation = __Infer<typeof UpgradeAutomation>;
-
-export const VoidSchedule = __t.object("VoidSchedule", {
-  scheduledId: __t.u64(),
-  scheduledAt: __t.scheduleAt(),
-  kind: __t.u8(),
-});
-export type VoidSchedule = __Infer<typeof VoidSchedule>;
-
-export const VoidState = __t.object("VoidState", {
-  id: __t.u32(),
-  active: __t.bool(),
-  beginsAt: __t.timestamp(),
-  centerX: __t.i32(),
-  centerY: __t.i32(),
-  radius: __t.i32(),
-  targetCenterX: __t.i32(),
-  targetCenterY: __t.i32(),
-  targetRadius: __t.i32(),
-  nextStepAt: __t.timestamp(),
-  step: __t.u32(),
-});
-export type VoidState = __Infer<typeof VoidState>;
-
-export const WorldResetSchedule = __t.object("WorldResetSchedule", {
-  scheduledId: __t.u64(),
-  scheduledAt: __t.scheduleAt(),
-});
-export type WorldResetSchedule = __Infer<typeof WorldResetSchedule>;
 

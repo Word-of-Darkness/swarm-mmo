@@ -19,8 +19,12 @@ config({ path: resolve(__dirname, "..", ".env") });
 const PORT = parseInt(process.env.PORT || "8080", 10);
 const SPACETIMEDB_URL = process.env.VITE_SPACETIMEDB_URL || "ws://localhost:3000";
 const MODULE_NAME = process.env.VITE_MODULE_NAME || "swarm-mmo";
-// Internal URL for proxying (HTTP, not WS) — used when SpacetimeDB is on private network
-const SPACETIMEDB_INTERNAL_URL = process.env.SPACETIMEDB_INTERNAL_URL || SPACETIMEDB_URL.replace("wss://", "http://").replace("ws://", "http://");
+// Internal URL for proxying/SQL (HTTP, not WS). Defaults to the public
+// SpacetimeDB URL with the ws(s) scheme mapped to its http(s) equivalent —
+// preserving TLS so it works against SpacetimeDB's hosted cloud (wss ->
+// https). Override with SPACETIMEDB_INTERNAL_URL when the DB is reachable on a
+// private network address that differs from the public one.
+const SPACETIMEDB_INTERNAL_URL = process.env.SPACETIMEDB_INTERNAL_URL || SPACETIMEDB_URL.replace(/^wss:\/\//i, "https://").replace(/^ws:\/\//i, "http://");
 
 // Stripe configuration
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";

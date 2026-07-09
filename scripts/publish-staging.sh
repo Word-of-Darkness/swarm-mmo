@@ -1,20 +1,15 @@
 #!/usr/bin/env sh
 set -eu
 
-TOKEN="${1:-}"
 REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-
-if [ -n "$TOKEN" ]; then
-  spacetime login --token "$TOKEN"
-fi
 
 (
   cd "$REPO_ROOT/server/spacetimedb"
   spacetime build
 )
 
-spacetime publish swarm-mmo --server staging --module-path "$REPO_ROOT/server/spacetimedb"
+spacetime publish swarm-mmo-staging-mmb95 --server maincloud --module-path "$REPO_ROOT/server/spacetimedb"
 
-spacetime call swarm-mmo migration_update --server staging
+spacetime call swarm-mmo-staging-mmb95 migration_update --server maincloud
 
 echo "Done."

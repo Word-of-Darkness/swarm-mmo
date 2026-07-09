@@ -17,5 +17,4 @@ export default __t.row({
   leader: __t.identity(),
   timestamp: __t.timestamp(),
   winCount: __t.u32().name("win_count"),
-  energy: __t.u64(),
 });

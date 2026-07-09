@@ -422,73 +422,6 @@ pub struct GalaxyGenSchedule {
     pub galaxy_id: u64,
 }
 
-// ── Deprecated tables (retained for zero-downtime migration) ──────────────────
-// These are no longer used by any logic — the void, the sun-dominance win, and the
-// global world-reset were all removed. They are kept DEFINED (not dropped) only so
-// `spacetime publish` performs a purely-additive automatic migration with NO data
-// loss (SpacetimeDB requires a manual migration / data wipe to drop a table). Drop
-// them in a future maintenance-window deploy that is allowed to clear data.
-#[table(accessor = game_state, public)]
-pub struct GameState {
-    #[primary_key]
-    pub id: u32,
-    pub winner_identity: Option<Identity>,
-    pub winner_name: String,
-    pub world_number: u32,
-    #[default(0u64)]
-    pub world_seed: u64,
-}
-
-#[table(accessor = world_reset_schedule, scheduled(process_world_reset))]
-pub struct WorldResetSchedule {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-}
-
-#[table(accessor = void_state, public)]
-pub struct VoidState {
-    #[primary_key]
-    pub id: u32,
-    pub active: bool,
-    pub begins_at: Timestamp,
-    pub center_x: i32,
-    pub center_y: i32,
-    pub radius: i32,
-    pub target_center_x: i32,
-    pub target_center_y: i32,
-    pub target_radius: i32,
-    pub next_step_at: Timestamp,
-    pub step: u32,
-}
-
-#[table(accessor = void_schedule, scheduled(process_void_event))]
-pub struct VoidSchedule {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-    pub kind: u8,
-}
-
-#[table(accessor = galaxy_state, public)]
-pub struct GalaxyState {
-    #[primary_key]
-    pub id: u32,
-    pub ready: bool,
-}
-
-/// Deprecated no-op: `void_schedule` is retained only for migration, so its scheduled
-/// reducer must still exist. Any pending row fires once and does nothing.
-#[reducer]
-pub fn process_void_event(_ctx: &ReducerContext, _job: VoidSchedule) {}
-
-/// Deprecated no-op: `world_reset_schedule` is retained only for migration, so its
-/// scheduled reducer must still exist. Any pending row fires once and does nothing.
-#[reducer]
-pub fn process_world_reset(_ctx: &ReducerContext, _job: WorldResetSchedule) {}
-
 const MAX_LOGS_PER_PLAYER: usize = 50;
 const MAX_CHAT_MESSAGES: usize = 100;
 const MAX_CLAN_CHAT_MESSAGES: usize = 100;
@@ -535,31 +468,6 @@ pub struct GameLog {
     pub detail: String,
 }
 
-// Legacy tables — kept to avoid SpacetimeDB migration errors while rows exist
-#[table(accessor = alliance, public)]
-pub struct Alliance {
-    #[primary_key]
-    #[auto_inc]
-    pub alliance_id: u64,
-    #[index(btree)]
-    pub player_a: Identity,
-    #[index(btree)]
-    pub player_b: Identity,
-    pub timestamp: Timestamp,
-}
-
-#[table(accessor = alliance_request, public)]
-pub struct AllianceRequest {
-    #[primary_key]
-    #[auto_inc]
-    pub request_id: u64,
-    #[index(btree)]
-    pub from_player: Identity,
-    #[index(btree)]
-    pub to_player: Identity,
-    pub timestamp: Timestamp,
-}
-
 #[table(accessor = clan, public)]
 pub struct Clan {
     #[primary_key]
@@ -572,24 +480,10 @@ pub struct Clan {
     pub timestamp: Timestamp,
     #[default(0u32)]
     pub win_count: u32,
-    #[default(0u64)]
-    pub energy: u64,
-}
-
-#[table(accessor = clan_upgrade, public)]
-pub struct ClanUpgrade {
-    #[primary_key]
-    #[auto_inc]
-    pub upgrade_id: u64,
-    #[index(btree)]
-    pub clan_id: u64,
-    pub upgrade_type: u8,
-    pub level: u32,
 }
 
 /// Per-player tech upgrades (0=Velocity, 1=Construction).
-/// Replaces the old clan-wide `ClanUpgrade` system; upgrades are now bought and
-/// owned by individual players using their own `Player.energy`.
+/// Upgrades are bought and owned by individual players using their own `Player.energy`.
 #[table(accessor = player_upgrade, public)]
 pub struct PlayerUpgrade {
     #[primary_key]
@@ -1785,12 +1679,6 @@ fn purge_standalone_account(ctx: &ReducerContext, identity: Identity) {
                     .collect();
                 for id in invite_rows {
                     ctx.db.clan_invite().invite_id().delete(id);
-                }
-                let upgrade_rows: Vec<u64> = ctx.db.clan_upgrade().clan_id().filter(clan_id)
-                    .map(|u| u.upgrade_id)
-                    .collect();
-                for id in upgrade_rows {
-                    ctx.db.clan_upgrade().upgrade_id().delete(id);
                 }
                 ctx.db.clan().clan_id().delete(clan_id);
             }
@@ -4337,7 +4225,6 @@ pub fn create_clan(ctx: &ReducerContext, name: String) -> Result<(), String> {
         leader: sender,
         timestamp: ctx.timestamp,
         win_count: 0,
-        energy: 0,
     });
 
     // Add founder as member (owner is tracked via Clan.leader)
@@ -4656,14 +4543,6 @@ pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
         .collect();
     for id in invite_ids {
         ctx.db.clan_invite().invite_id().delete(id);
-    }
-
-    // Delete all upgrades for this clan
-    let upgrade_ids: Vec<u64> = ctx.db.clan_upgrade().clan_id().filter(clan_id)
-        .map(|u| u.upgrade_id)
-        .collect();
-    for id in upgrade_ids {
-        ctx.db.clan_upgrade().upgrade_id().delete(id);
     }
 
     // Delete the clan

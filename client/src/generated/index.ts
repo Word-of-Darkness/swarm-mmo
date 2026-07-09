@@ -88,8 +88,6 @@ import WithdrawClanInviteReducer from "./withdraw_clan_invite_reducer";
 // Import all procedure arg schemas
 
 // Import all table schema definitions
-import AllianceRow from "./alliance_table";
-import AllianceRequestRow from "./alliance_request_table";
 import AttackAutomationRow from "./attack_automation_table";
 import BlackHoleRow from "./black_hole_table";
 import ChatMessageRow from "./chat_message_table";
@@ -97,11 +95,8 @@ import ClanRow from "./clan_table";
 import ClanChatMessageRow from "./clan_chat_message_table";
 import ClanInviteRow from "./clan_invite_table";
 import ClanMemberRow from "./clan_member_table";
-import ClanUpgradeRow from "./clan_upgrade_table";
 import GalaxyRow from "./galaxy_table";
-import GalaxyStateRow from "./galaxy_state_table";
 import GameLogRow from "./game_log_table";
-import GameStateRow from "./game_state_table";
 import IdentityLinkRow from "./identity_link_table";
 import LogPreferenceRow from "./log_preference_table";
 import PlanetRow from "./planet_table";
@@ -113,46 +108,11 @@ import SunAttackAutomationRow from "./sun_attack_automation_table";
 import SunSwarmRow from "./sun_swarm_table";
 import SwarmRow from "./swarm_table";
 import UpgradeAutomationRow from "./upgrade_automation_table";
-import VoidStateRow from "./void_state_table";
 
 /** Type-only namespace exports for generated type groups. */
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
-  alliance: __table({
-    name: 'alliance',
-    indexes: [
-      { accessor: 'alliance_id', name: 'alliance_alliance_id_idx_btree', algorithm: 'btree', columns: [
-        'allianceId',
-      ] },
-      { accessor: 'player_a', name: 'alliance_player_a_idx_btree', algorithm: 'btree', columns: [
-        'playerA',
-      ] },
-      { accessor: 'player_b', name: 'alliance_player_b_idx_btree', algorithm: 'btree', columns: [
-        'playerB',
-      ] },
-    ],
-    constraints: [
-      { name: 'alliance_alliance_id_key', constraint: 'unique', columns: ['allianceId'] },
-    ],
-  }, AllianceRow),
-  alliance_request: __table({
-    name: 'alliance_request',
-    indexes: [
-      { accessor: 'from_player', name: 'alliance_request_from_player_idx_btree', algorithm: 'btree', columns: [
-        'fromPlayer',
-      ] },
-      { accessor: 'request_id', name: 'alliance_request_request_id_idx_btree', algorithm: 'btree', columns: [
-        'requestId',
-      ] },
-      { accessor: 'to_player', name: 'alliance_request_to_player_idx_btree', algorithm: 'btree', columns: [
-        'toPlayer',
-      ] },
-    ],
-    constraints: [
-      { name: 'alliance_request_request_id_key', constraint: 'unique', columns: ['requestId'] },
-    ],
-  }, AllianceRequestRow),
   attack_automation: __table({
     name: 'attack_automation',
     indexes: [
@@ -257,20 +217,6 @@ const tablesSchema = __schema({
       { name: 'clan_member_member_id_key', constraint: 'unique', columns: ['memberId'] },
     ],
   }, ClanMemberRow),
-  clan_upgrade: __table({
-    name: 'clan_upgrade',
-    indexes: [
-      { accessor: 'clan_id', name: 'clan_upgrade_clan_id_idx_btree', algorithm: 'btree', columns: [
-        'clanId',
-      ] },
-      { accessor: 'upgrade_id', name: 'clan_upgrade_upgrade_id_idx_btree', algorithm: 'btree', columns: [
-        'upgradeId',
-      ] },
-    ],
-    constraints: [
-      { name: 'clan_upgrade_upgrade_id_key', constraint: 'unique', columns: ['upgradeId'] },
-    ],
-  }, ClanUpgradeRow),
   galaxy: __table({
     name: 'galaxy',
     indexes: [
@@ -282,17 +228,6 @@ const tablesSchema = __schema({
       { name: 'galaxy_galaxy_id_key', constraint: 'unique', columns: ['galaxyId'] },
     ],
   }, GalaxyRow),
-  galaxy_state: __table({
-    name: 'galaxy_state',
-    indexes: [
-      { accessor: 'id', name: 'galaxy_state_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-    ],
-    constraints: [
-      { name: 'galaxy_state_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, GalaxyStateRow),
   game_log: __table({
     name: 'game_log',
     indexes: [
@@ -307,17 +242,6 @@ const tablesSchema = __schema({
       { name: 'game_log_log_id_key', constraint: 'unique', columns: ['logId'] },
     ],
   }, GameLogRow),
-  game_state: __table({
-    name: 'game_state',
-    indexes: [
-      { accessor: 'id', name: 'game_state_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-    ],
-    constraints: [
-      { name: 'game_state_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, GameStateRow),
   identity_link: __table({
     name: 'identity_link',
     indexes: [
@@ -490,17 +414,6 @@ const tablesSchema = __schema({
       { name: 'upgrade_automation_planet_id_key', constraint: 'unique', columns: ['planetId'] },
     ],
   }, UpgradeAutomationRow),
-  void_state: __table({
-    name: 'void_state',
-    indexes: [
-      { accessor: 'id', name: 'void_state_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-    ],
-    constraints: [
-      { name: 'void_state_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, VoidStateRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
