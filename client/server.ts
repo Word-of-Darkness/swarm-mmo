@@ -687,6 +687,15 @@ app.post("/api/stripe-webhook", express.raw({ type: "application/json" }), async
 
 app.use(express.json());
 
+// Origins the browser must reach to talk to SpacetimeDB directly. Before opening
+// the WebSocket the SDK does an HTTPS fetch to `<db>/v1/identity/websocket-token`,
+// so connect-src has to allow the DB's http(s) origin, not just the wss socket.
+// Derived from the public DB URL so it's correct per environment (and empty for
+// same-origin proxying, where 'self' already covers it).
+const spacetimeConnectSrc = SPACETIMEDB_URL.startsWith("ws")
+  ? [SPACETIMEDB_URL, SPACETIMEDB_URL.replace(/^wss:\/\//i, "https://").replace(/^ws:\/\//i, "http://")]
+  : [];
+
 // Security headers
 app.use(helmet({
   contentSecurityPolicy: {
@@ -694,7 +703,7 @@ app.use(helmet({
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      connectSrc: ["'self'", "wss:", "ws:"],
+      connectSrc: ["'self'", "wss:", "ws:", ...spacetimeConnectSrc],
       imgSrc: ["'self'", "data:"],
       fontSrc: ["'self'"],
       objectSrc: ["'none'"],
