@@ -1665,12 +1665,20 @@ pub fn client_connected(_ctx: &ReducerContext) {
 /// verification resolve to the account's primary identity; unlinked identities
 /// resolve to themselves. Use this instead of `ctx.sender()` in every
 /// player-action reducer so a player sees the same world on every device.
-fn acting_identity(ctx: &ReducerContext) -> Identity {
-    let sender = ctx.sender();
-    match ctx.db.identity_link().identity().find(sender) {
+/// Resolve any (possibly device-alias) identity to its account's primary identity.
+/// Device identities linked via email verification resolve to the account's primary;
+/// unlinked identities resolve to themselves. Use this for service reducers that
+/// receive a device identity but must act on the account (the counterpart to
+/// `acting_identity`, which does the same for `ctx.sender()`).
+fn primary_identity(ctx: &ReducerContext, id: Identity) -> Identity {
+    match ctx.db.identity_link().identity().find(id) {
         Some(link) => link.primary_identity,
-        None => sender,
+        None => id,
     }
+}
+
+fn acting_identity(ctx: &ReducerContext) -> Identity {
+    primary_identity(ctx, ctx.sender())
 }
 
 /// Premium actions — spending or receiving credits, buying/applying cosmetics —
@@ -1764,6 +1772,15 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity) {
         .collect();
     for id in player_unlocks {
         ctx.db.player_unlock().unlock_id().delete(id);
+    }
+
+    // Remove this device's push subscriptions so no orphaned rows remain pointing at
+    // the deleted identity (the aliased device now receives pushes under the primary).
+    let push_subs: Vec<u64> = ctx.db.push_subscription().identity().filter(identity)
+        .map(|s| s.sub_id)
+        .collect();
+    for id in push_subs {
+        ctx.db.push_subscription().sub_id().delete(id);
     }
 
     // Finally remove the player row.
@@ -2470,15 +2487,15 @@ fn grant_win_reward(ctx: &ReducerContext, player_id: Identity) {
 }
 
 /// Remove an entire galaxy and everything in it (planets, suns, their automations and
-/// schedules, the black hole, the galaxy row, pending generation bands). Players whose
-/// home was inside the galaxy's disk are eliminated and respawn elsewhere on their next
-/// interaction. In-flight swarms targeting/leaving the galaxy self-clean on arrival (their
+/// schedules, the black hole, the galaxy row, pending generation bands). Owners simply
+/// lose whatever they held *in this galaxy* and keep everything elsewhere — nobody is
+/// eliminated, because a player may be colonizing several galaxies (there is no "home
+/// galaxy"). In-flight swarms targeting/leaving the galaxy self-clean on arrival (their
 /// target body is gone), so they need no special sweep.
 fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
-    // Reward the collapser (and their clan) — this is the win.
+    // Reward the collapser (and their clan) for the collapse.
     grant_win_reward(ctx, collapser);
 
-    let (gcx, gcy) = galaxy_center(ctx, galaxy_id);
     let mut affected: HashSet<Identity> = HashSet::new();
 
     // Delete this galaxy's planets + their automations/schedules.
@@ -2517,38 +2534,10 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
     for id in gen_ids { ctx.db.galaxy_gen_schedule().scheduled_id().delete(id); }
     ctx.db.galaxy().galaxy_id().delete(galaxy_id);
 
-    // Eliminate players homed inside the removed disk — they respawn into another galaxy.
-    let r2 = (GALAXY_RADIUS as i64) * (GALAXY_RADIUS as i64);
-    let homed: Vec<Identity> = ctx.db.player().iter()
-        .filter(|p| !p.eliminated)
-        .filter(|p| {
-            let dx = (p.home_x - gcx) as i64;
-            let dy = (p.home_y - gcy) as i64;
-            dx * dx + dy * dy <= r2
-        })
-        .map(|p| p.identity)
-        .collect();
-    for pid in homed {
-        affected.insert(pid);
-        if let Some(p) = ctx.db.player().identity().find(pid) {
-            ctx.db.player().identity().update(Player {
-                eliminated: true,
-                planet_count: 0,
-                weighted_planet_count: 0,
-                sun_count: 0,
-                has_interacted: false,
-                last_seen_log_id: 0,
-                home_x: 0,
-                home_y: 0,
-                last_active: ctx.timestamp,
-                ..p
-            });
-        }
-    }
-
-    // Recount anyone who lost cross-galaxy holdings here. Players homed in the
-    // collapsed disk were already eliminated above (their home is gone); everyone
-    // else just keeps playing with whatever they have left.
+    // Recount everyone who lost holdings here so their planet/sun totals reflect the
+    // removed bodies. Nobody is eliminated: a player left with nothing simply has zero
+    // planets (they can rebuild, or restart when they choose). Their `home_x`/`home_y`
+    // may now point at empty space, which is harmless — it is only a spawn/focus hint.
     for pid in affected {
         recount_planets(ctx, pid);
         recount_suns(ctx, pid);
@@ -3484,9 +3473,12 @@ pub fn grant_credits(
     if !session_id.is_empty() && ctx.db.processed_purchase().session_id().find(&session_id).is_some() {
         return Ok(());
     }
-    // Parse identity from hex and use primary key index (O(1) lookup)
-    let target_identity = Identity::from_hex(&identity_hex)
+    // The checkout carries the *device* identity. For a user who logged in on a
+    // second device that identity is an alias whose own player row was discarded,
+    // so credit the account's primary identity — otherwise the purchase is lost.
+    let device_identity = Identity::from_hex(&identity_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
+    let target_identity = primary_identity(ctx, device_identity);
     // Only ever credit a verified account — a guest must not be able to hold
     // premium currency (keeps the log-in-discards-guest path lossless).
     let player = require_verified_player(ctx, target_identity)?;
@@ -3662,12 +3654,19 @@ pub fn verify_email(
     });
 
     if let Some(owner) = existing_owner {
-        // ── LOG IN ──
+        // The email already belongs to another account. If THIS device is already its
+        // own verified account, this is an attempt to *change* to a taken address —
+        // reject it (just as sign-up refuses a taken email) rather than destroying this
+        // account. Only an unverified guest may claim a taken email, and for a guest it
+        // means "log into that existing account" (discarding the guest, which is
+        // lossless since guests hold no premium value).
+        if ctx.db.player().identity().find(target).map_or(false, |p| p.verified) {
+            return Err("That email is already in use by another account".to_string());
+        }
+
+        // ── LOG IN (guest → existing account) ──
         // Resolve the true primary in case the owning row is itself an alias.
-        let primary = match ctx.db.identity_link().identity().find(owner.identity) {
-            Some(link) => link.primary_identity,
-            None => owner.identity,
-        };
+        let primary = primary_identity(ctx, owner.identity);
 
         // Refresh any stale link for this device identity, then alias it to the
         // account and discard whatever guest was on this device.
@@ -3737,8 +3736,12 @@ pub fn register_push_subscription(
         return Err("Not authorized".to_string());
     }
 
-    let target = Identity::from_hex(&identity_hex)
+    // Store under the account's primary identity: game logs are written under the
+    // primary, and the notifier looks subscriptions up by that identity. Registering
+    // under a device alias would silently deliver no pushes to that device.
+    let device = Identity::from_hex(&identity_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
+    let target = primary_identity(ctx, device);
 
     // Check for existing endpoint — update keys if found (they may change on re-subscribe)
     let existing: Option<u64> = ctx.db.push_subscription().identity().filter(target)
@@ -3772,8 +3775,11 @@ pub fn unregister_push_subscription(
         return Err("Not authorized".to_string());
     }
 
-    let target = Identity::from_hex(&identity_hex)
+    // Resolve to the account's primary identity to match how subscriptions are
+    // stored by `register_push_subscription`.
+    let device = Identity::from_hex(&identity_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
+    let target = primary_identity(ctx, device);
 
     let to_delete: Vec<u64> = ctx.db.push_subscription().identity().filter(target)
         .filter(|s| s.endpoint == endpoint)
