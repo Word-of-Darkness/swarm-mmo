@@ -36,6 +36,9 @@ export default function CosmeticsPanel({
     (p) => p.identity.toHexString() === myIdentity
   );
   const credits = player ? Number(player.credits) : 0;
+  // Premium content requires a verified account — guests cannot hold credits or
+  // cosmetics (mirrors the server `require_verified_player` gate).
+  const verified = player?.verified ?? false;
 
   const ownedSkins = new Set<number>([0]);
   for (const u of conn.db.player_unlock.iter()) {
@@ -152,7 +155,22 @@ export default function CosmeticsPanel({
 
       {/* Credits balance + packs */}
       <div style={sectionLabel}>CREDITS — {credits.toLocaleString()}</div>
-      <div style={{ display: "flex", gap: 8 }}>
+      {!verified && (
+        <div
+          style={{
+            color: "#99a",
+            fontSize: "0.75rem",
+            padding: "8px 10px",
+            background: "rgba(0,229,255,0.05)",
+            border: "1px solid #1a1a2e",
+            borderRadius: 6,
+          }}
+        >
+          Verify your email to buy credits, cosmetics, and colors. Your progress
+          stays on this account when you sign up.
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 8, opacity: verified ? 1 : 0.4, pointerEvents: verified ? "auto" : "none" }}>
         {CREDIT_PACKS.map((p) => (
           <button
             key={p.credits}

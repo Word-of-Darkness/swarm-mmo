@@ -1652,13 +1652,29 @@ fn acting_identity(ctx: &ReducerContext) -> Identity {
     }
 }
 
-/// Completely remove a player's standalone footprint from the world.
+/// Premium actions — spending or receiving credits, buying/applying cosmetics —
+/// require a verified (signed-up) account. Guests are deliberately barred from
+/// holding ANY premium value. That invariant is what makes logging into an
+/// existing account lossless: `verify_email` discards the device's guest on
+/// log-in, and because a guest can never own credits or cosmetics there is never
+/// any paid content to merge or lose (this eliminates the old account-link data
+/// loss). Returns the verified `Player` on success.
+fn require_verified_player(ctx: &ReducerContext, id: Identity) -> Result<Player, String> {
+    let player = ctx.db.player().identity().find(id).ok_or("Player not found")?;
+    if !player.verified {
+        return Err("Verify your email to use premium features".to_string());
+    }
+    Ok(player)
+}
+
+/// Discard a device's guest account when it logs into an existing account.
 ///
-/// Used when a device's guest account is discarded after being linked to an
-/// existing account via email verification. Releases world assets and cleans up
-/// clan membership/leadership, pending invites, and private account rows so no
-/// orphaned references to `identity` remain.
-fn purge_standalone_account(ctx: &ReducerContext, identity: Identity) {
+/// A guest holds only throwaway world state (and at most in-game-earned progress)
+/// — never credits or cosmetics, which require a verified account — so removing it
+/// is lossless. Releases world assets and cleans up clan membership/leadership,
+/// pending invites, and private account rows so no orphaned references to
+/// `identity` remain.
+fn discard_guest_account(ctx: &ReducerContext, identity: Identity) {
     // Release world assets (planets, swarms, suns, automations).
     release_player_assets(ctx, identity, true);
 
@@ -1717,6 +1733,16 @@ fn purge_standalone_account(ctx: &ReducerContext, identity: Identity) {
         .collect();
     for id in player_upgrades {
         ctx.db.player_upgrade().upgrade_id().delete(id);
+    }
+
+    // Remove any cosmetic unlocks. A guest cannot own any (purchases require a
+    // verified account), so this is normally a no-op — kept so a row can never be
+    // orphaned against the deleted player.
+    let player_unlocks: Vec<u64> = ctx.db.player_unlock().player_id().filter(identity)
+        .map(|u| u.unlock_id)
+        .collect();
+    for id in player_unlocks {
+        ctx.db.player_unlock().unlock_id().delete(id);
     }
 
     // Finally remove the player row.
@@ -3457,8 +3483,9 @@ pub fn grant_credits(
     // Parse identity from hex and use primary key index (O(1) lookup)
     let target_identity = Identity::from_hex(&identity_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
-    let player = ctx.db.player().identity().find(target_identity)
-        .ok_or("Player not found")?;
+    // Only ever credit a verified account — a guest must not be able to hold
+    // premium currency (keeps the log-in-discards-guest path lossless).
+    let player = require_verified_player(ctx, target_identity)?;
     ctx.db.player().identity().update(Player {
         credits: player.credits.saturating_add(amount),
         ..player
@@ -3614,32 +3641,31 @@ pub fn verify_email(
     let target = Identity::from_hex(&identity_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
 
-    // If another identity already owns this email, link this device's identity
-    // to that account instead of migrating ownership. The device keeps its own
-    // identity/token, but every reducer resolves it to the account's primary
-    // identity via `acting_identity`, so the player sees the same world.
+    // The email is either unowned (→ SIGN UP: this identity claims it) or already
+    // owned by another account (→ LOG IN: alias this device to that account and
+    // discard its guest). There is never a value merge: guests hold no premium
+    // content (see `require_verified_player`), so discarding one is lossless.
     let existing_owner = ctx.db.player_email().iter().find(|pe| {
         pe.identity != target && pe.email == email
     });
 
     if let Some(owner) = existing_owner {
+        // ── LOG IN ──
         // Resolve the true primary in case the owning row is itself an alias.
         let primary = match ctx.db.identity_link().identity().find(owner.identity) {
             Some(link) => link.primary_identity,
             None => owner.identity,
         };
 
-        // Refresh any stale link for this device identity.
+        // Refresh any stale link for this device identity, then alias it to the
+        // account and discard whatever guest was on this device.
         ctx.db.identity_link().identity().delete(target);
-
         if target != primary {
             ctx.db.identity_link().insert(IdentityLink {
                 identity: target,
                 primary_identity: primary,
             });
-            // Discard this device's standalone guest account; the linked
-            // account is authoritative from now on.
-            purge_standalone_account(ctx, target);
+            discard_guest_account(ctx, target);
         }
 
         // Ensure the account's primary player is marked verified.
@@ -3651,28 +3677,32 @@ pub fn verify_email(
                 });
             }
         }
-
-        return Ok(());
-    } else if let Some(_existing_email) = ctx.db.player_email().identity().find(target) {
-        // Email change — update the existing email record
-        ctx.db.player_email().identity().update(PlayerEmail {
-            identity: target,
-            email,
-            token: Some(token),
-        });
     } else {
-        // Fresh registration — just store email in private table
-        ctx.db.player_email().insert(PlayerEmail {
-            identity: target,
-            email,
-            token: Some(token),
-        });
-        // Player may not exist yet (login-before-play flow); mark verified if present
-        if let Some(player) = ctx.db.player().identity().find(target) {
-            ctx.db.player().identity().update(Player {
-                verified: true,
-                ..player
+        // ── SIGN UP ──
+        // The email is unowned: this identity claims it and becomes a verified
+        // account, keeping all of its guest progress in place. Handles both a
+        // fresh registration and an email change to another unowned address.
+        if ctx.db.player_email().identity().find(target).is_some() {
+            ctx.db.player_email().identity().update(PlayerEmail {
+                identity: target,
+                email,
+                token: Some(token),
             });
+        } else {
+            ctx.db.player_email().insert(PlayerEmail {
+                identity: target,
+                email,
+                token: Some(token),
+            });
+        }
+        // Player may not exist yet (login-before-play flow); mark verified if present.
+        if let Some(player) = ctx.db.player().identity().find(target) {
+            if !player.verified {
+                ctx.db.player().identity().update(Player {
+                    verified: true,
+                    ..player
+                });
+            }
         }
     }
 
@@ -4092,10 +4122,9 @@ pub fn set_color(ctx: &ReducerContext, hue: u16) -> Result<(), String> {
     if hue >= 360 {
         return Err("Hue must be 0–359".to_string());
     }
-    let player = ctx.db.player().identity().find(sender)
-        .ok_or("Player not found")?;
     // Recoloring costs premium currency (the free spawn color is set directly
-    // in play_as_guest, bypassing this reducer).
+    // in play_as_guest, bypassing this reducer), so it requires a verified account.
+    let player = require_verified_player(ctx, sender)?;
     if player.credits < SET_COLOR_COST_CREDITS {
         return Err("Not enough credits".to_string());
     }
@@ -4138,8 +4167,8 @@ pub fn buy_skin(ctx: &ReducerContext, item_id: u32) -> Result<(), String> {
     if item_id == 0 || item_id >= ANIMATION_COUNT as u32 {
         return Err("Unknown skin".to_string());
     }
-    let player = ctx.db.player().identity().find(sender)
-        .ok_or("Player not found")?;
+    // Cosmetics are premium content — only verified accounts may own them.
+    let player = require_verified_player(ctx, sender)?;
     let already_owned = ctx.db.player_unlock().player_id().filter(&sender)
         .any(|u| u.item_kind == 0 && u.item_id == item_id);
     if already_owned {
@@ -4627,8 +4656,8 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
 #[reducer]
 pub fn reset_player_tech(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    let player = ctx.db.player().identity().find(sender)
-        .ok_or("Player not found")?;
+    // Re-spec is a credit-priced premium action → verified accounts only.
+    let player = require_verified_player(ctx, sender)?;
 
     if player.credits < UPGRADE_RESET_COST_CREDITS {
         return Err("Not enough credits".to_string());

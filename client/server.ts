@@ -255,7 +255,6 @@ interface PendingCode {
 
 interface EmailAccountRow {
   identity: string;
-  token: string | null;
 }
 
 /** Store a verification code in SpacetimeDB via reducer. */
@@ -318,34 +317,6 @@ async function deletePendingCode(identityHex: string): Promise<void> {
   await serviceConn.reducers.deletePendingCode({ identityHex });
 }
 
-function parseOptionString(value: unknown): string | null {
-  if (typeof value === "string") return value;
-  if (value == null) return null;
-  if (typeof value !== "object") return null;
-
-  // Array form: Some(value) is sometimes serialized as [value], None as []
-  if (Array.isArray(value)) {
-    if (value.length === 0) return null;
-    if (typeof value[0] === "string") return value[0];
-    return null;
-  }
-
-  // Sum-type form: { some: ... }, { Some: ... }, or variant index { "0": ... }
-  const obj = value as Record<string, unknown>;
-  for (const key of ["some", "Some", "0"]) {
-    if (!(key in obj)) continue;
-    const inner = obj[key];
-    if (inner == null) return null;
-    if (typeof inner === "string") return inner;
-    if (Array.isArray(inner)) {
-      if (inner.length === 0) return null;
-      if (typeof inner[0] === "string") return inner[0];
-      return null;
-    }
-  }
-  return null;
-}
-
 function parseIdentityHex(value: unknown): string | null {
   if (typeof value === "string") return value.replace(/^0x/i, "").toLowerCase();
   if (Array.isArray(value) && value.length === 1 && typeof value[0] === "string") {
@@ -360,7 +331,7 @@ async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> 
   const res = await fetch(url, {
     method: "POST",
     headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
-    body: `SELECT identity, token FROM player_email WHERE email = '${email.replace(/'/g, "''")}'`,
+    body: `SELECT identity FROM player_email WHERE email = '${email.replace(/'/g, "''")}'`,
   });
   if (!res.ok) return [];
   const data = await res.json();
@@ -381,15 +352,13 @@ async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> 
   for (const row of rows) {
     if (Array.isArray(row)) {
       const identity = parseIdentityHex(row[colIdx["identity"]]);
-      const token = parseOptionString(row[colIdx["token"]]);
-      if (identity) results.push({ identity, token });
+      if (identity) results.push({ identity });
       continue;
     }
     if (typeof row === "object" && row !== null) {
       const obj = row as Record<string, unknown>;
       const identity = parseIdentityHex(obj.identity ?? obj["identity"]);
-      const token = parseOptionString(obj.token ?? obj["token"]);
-      if (identity) results.push({ identity, token });
+      if (identity) results.push({ identity });
     }
   }
 
@@ -408,39 +377,6 @@ async function fetchEmailAccountRows_byIdentity(identityHex: string): Promise<bo
   if (!res.ok) return false;
   const data = await res.json();
   return Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows) && data[0].rows.length > 0;
-}
-
-/**
- * Return a stored token for this email that can be validated against the
- * recorded account identity.
- */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-async function fetchStoredTokenByEmail(email: string, excludeIdentity?: string): Promise<string | null> {
-  const rows = await fetchEmailAccountRows(email);
-  const exclude = excludeIdentity?.toLowerCase();
-
-  for (const row of rows) {
-    if (!row.token || row.token.length === 0) {
-      continue;
-    }
-    if (exclude && row.identity === exclude) continue;
-
-    try {
-      const tokenIdentity = (await getIdentityFromToken(row.token)).toLowerCase();
-      if (tokenIdentity !== row.identity) {
-        console.warn(
-          `[auth] Ignoring stored token for ${row.identity.slice(0, 8)}: token resolves to different identity`
-        );
-        continue;
-      }
-      return row.token;
-    } catch {
-      // Ignore stale or invalid candidates and continue scanning all rows.
-      continue;
-    }
-  }
-
-  return null;
 }
 
 /** Fetch email recipients for player notifications via SQL JOIN.
