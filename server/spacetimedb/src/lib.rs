@@ -2244,7 +2244,6 @@ fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
     let owner_id = swarm.owner_id;
     let Some(target) = ctx.db.sun().sun_id().find(swarm.target_sun_id) else {
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
-        check_elimination(ctx, owner_id);
         return;
     };
     ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
@@ -2254,7 +2253,6 @@ fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
     // super-probe simply fizzles.
     let arriving = swarm.probe_count / SUPERPROBE_COST;
     if arriving == 0 {
-        check_elimination(ctx, owner_id);
         return;
     }
 
@@ -2318,7 +2316,6 @@ fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
 
     // Garrison changed — a relay automation on this sun may now fire.
     reschedule_sun_automation(ctx, sun_id);
-    check_elimination(ctx, owner_id);
 }
 
 #[reducer]
@@ -2331,16 +2328,12 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         return;
     }
     let Some(target) = ctx.db.planet().planet_id().find(swarm.target_planet_id) else {
-        let owner_id = swarm.owner_id;
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
-        check_elimination(ctx, owner_id);
         return;
     };
     let arriving_probes = swarm.probe_count;
     if arriving_probes == 0 {
-        let owner_id = swarm.owner_id;
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
-        check_elimination(ctx, owner_id);
         return;
     }
     let (interval, rate) = effective_interval_and_rate(ctx, &target);
@@ -2415,7 +2408,6 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     if ownership_changed {
         if let Some(prev) = prev_owner {
             recount_planets(ctx, prev);
-            check_elimination(ctx, prev);
         }
         if let Some(new_id) = new_owner {
             recount_planets(ctx, new_id);
@@ -2430,29 +2422,14 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     if new_owner.is_some() {
         reschedule_planet_automation(ctx, swarm.target_planet_id);
     }
-
-    // Check if the attacker should be eliminated (last swarm consumed, no planets)
-    check_elimination(ctx, swarm.owner_id);
 }
 
-fn check_elimination(ctx: &ReducerContext, player_identity: Identity) {
-    let Some(player) = ctx.db.player().identity().find(player_identity) else {
-        return;
-    };
-    if player.planet_count > 0 {
-        return;
-    }
-    // No planets — check if player has swarms in transit (planet or sun)
-    let has_swarms = ctx.db.swarm().owner_id().filter(player_identity).next().is_some();
-    let has_sun_swarms = ctx.db.sun_swarm().owner_id().filter(player_identity).next().is_some();
-    if !has_swarms && !has_sun_swarms {
-        release_player_assets(ctx, player_identity, false);
-        ctx.db.player().identity().update(Player {
-            eliminated: true,
-            ..player
-        });
-    }
-}
+// Losing your last planet no longer eliminates you. In an infinite, multi-galaxy
+// world there is no scarcity reason to evict a player for being conquered — they
+// keep their identity (and any suns/swarms/black hole) and can rebuild or choose to
+// respawn. Elimination is now only ever deliberate: manual `restart_player`,
+// guest-inactivity `process_guest_decay`, home-galaxy `collapse_galaxy`, and admin
+// `reset_world`.
 
 // ── Galaxy collapse (the win) ─────────────────────────────────────────────────
 
@@ -2560,11 +2537,12 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
         }
     }
 
-    // Recount anyone who lost cross-galaxy holdings here; eliminate any left with nothing.
+    // Recount anyone who lost cross-galaxy holdings here. Players homed in the
+    // collapsed disk were already eliminated above (their home is gone); everyone
+    // else just keeps playing with whatever they have left.
     for pid in affected {
         recount_planets(ctx, pid);
         recount_suns(ctx, pid);
-        check_elimination(ctx, pid);
     }
 }
 
@@ -2930,7 +2908,6 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
     let galaxy_id = swarm.target_sun_id; // black-hole swarms carry the galaxy id here
     let Some(target) = ctx.db.black_hole().galaxy_id().find(galaxy_id) else {
         ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
-        check_elimination(ctx, owner_id);
         return;
     };
     ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
@@ -2938,7 +2915,6 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
     // Convert super-probes into megaprobes; any sub-MEGAPROBE_COST remainder is lost.
     let arriving = swarm.probe_count / MEGAPROBE_COST;
     if arriving == 0 {
-        check_elimination(ctx, owner_id);
         return;
     }
 
@@ -2952,8 +2928,6 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
         last_update_tick: ctx.timestamp,
         ..target
     });
-
-    check_elimination(ctx, owner_id);
 }
 
 #[reducer]
@@ -3075,9 +3049,6 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
 
     // Reschedule sun automation (target may now have enough probes to act)
     reschedule_sun_automation(ctx, swarm.target_sun_id);
-
-    // Check if the swarm owner should be eliminated (last swarm consumed, no planets)
-    check_elimination(ctx, swarm.owner_id);
 }
 
 // ── Sun Attack Automation ─────────────────────────────────────────────────────
