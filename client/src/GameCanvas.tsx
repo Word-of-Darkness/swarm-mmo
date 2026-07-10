@@ -36,6 +36,7 @@ import {
 } from "./gameLogic";
 import { getAnimation } from "./animations";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
+import { ATTACK, type AttackDescriptor } from "./attackControls";
 
 // Build the travel-time label for an attack menu: the spread across non-empty
 // sources. Speed depends on each source's distance from the galaxy center (not on
@@ -44,9 +45,10 @@ import { BlackHoleRadialMenu } from "./PlanetMenus";
 // sources match, else "min–max".
 function travelTimeRangeLabel(
   sources: Array<{ max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx?: number; cy?: number }>,
+  minPayload = 1,
 ): string {
   const times = sources
-    .filter((s) => s.max >= 1)
+    .filter((s) => s.max >= minPayload)
     .map((s) => computeTravelTimeMs(s.distGU, s.sourceX, s.sourceY, s.cx ?? 0, s.cy ?? 0) / s.velMult);
   if (times.length === 0) return "";
   const lo = Math.min(...times);
@@ -361,28 +363,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // to each source individually. `aggMax`/`outOfRange` drive the menu's display +
   // enable state (outOfRange = every source empty). `distGU` per source drives the
   // travel-time range shown on the menu. `timeLabel` is the formatted min–max time.
-  const [sliderState, setSliderState] = useState<{
-    visible: boolean;
+  // One unified attack slider for all source→target combinations (planet→planet,
+  // planet→sun, sun→sun, sun→black-hole). The `descriptor` (from attackControls)
+  // carries the launch/automation reducers, conversion floor (`minPayload`), and
+  // threshold-dial config, so a single open/send/auto/render path serves all four.
+  // `outOfRange` per source = `max < descriptor.minPayload` (below one conversion unit);
+  // `aggMax` sums only eligible sources so the preview never counts sources that would
+  // be dropped on send. `distGU` per source drives the travel-time range.
+  const [attackSlider, setAttackSlider] = useState<{
+    descriptor: AttackDescriptor;
     sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean }>;
-    targetPlanetId: bigint;
-    // Set instead of targetPlanetId when this is a planet→sun attack: the probes
-    // travel as probes and convert to super-probes on arrival.
-    targetSunId?: bigint;
+    targetId: bigint;
     aggMax: number;
-    outOfRange: boolean;
-    timeLabel: string;
-    screenX: number;
-    screenY: number;
-  } | null>(null);
-
-  const [sunSliderState, setSunSliderState] = useState<{
-    visible: boolean;
-    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean }>;
-    targetSunId: bigint;
-    // When set, the swarm targets this galaxy's black hole instead of a sun.
-    targetBlackHoleGalaxyId?: bigint;
-    aggMax: number;
-    outOfRange: boolean;
     timeLabel: string;
     screenX: number;
     screenY: number;
@@ -523,172 +515,90 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     [conn]
   );
 
-  // Open the planet attack/reinforce radial menu for one or more sources -> a
-  // target. Shared by drag-to-launch (single source) and click-to-attack with a
-  // multi-selection. The chosen percentage is later applied to each source.
-  const openPlanetAttackMenu = useCallback(
-    (sourcePlanetIds: bigint[], targetPlanetId: bigint) => {
-      const target = conn.db.planet.planetId.find(targetPlanetId);
-      if (!target) return;
-      if (derivedDirtyRef.current || !derivedRef.current) {
+  // Open the unified attack/reinforce radial menu for one or more sources → a target,
+  // driven by an attack descriptor (source/target kind, conversion floor, reducers).
+  // Shared by drag-to-launch (single source) and click-to-attack with a multi-selection.
+  // Opens even when every source is below the conversion floor so the Auto button stays
+  // reachable; the percentage send is then disabled (see AttackRadialMenu `sendDisabled`).
+  const openAttackMenu = useCallback(
+    (sourceIds: bigint[], descriptor: AttackDescriptor, targetId: bigint) => {
+      // Resolve the target's world position by kind.
+      let tx: number;
+      let ty: number;
+      if (descriptor.targetKind === "planet") {
+        const t = conn.db.planet.planetId.find(targetId);
+        if (!t) return;
+        [tx, ty] = [t.positionX, t.positionY];
+      } else if (descriptor.targetKind === "sun") {
+        const t = conn.db.sun.sun_id.find(targetId);
+        if (!t) return;
+        [tx, ty] = [t.positionX, t.positionY];
+      } else {
+        const t = conn.db.black_hole.galaxyId.find(targetId);
+        if (!t) return;
+        [tx, ty] = [t.positionX, t.positionY];
+      }
+
+      if (descriptor.sourceKind === "planet" && (derivedDirtyRef.current || !derivedRef.current)) {
         derivedRef.current = buildDerivedData(conn, myIdentity);
         derivedDirtyRef.current = false;
       }
-      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean }> = [];
-      for (const id of sourcePlanetIds) {
-        if (id === targetPlanetId) continue;
-        const source = conn.db.planet.planetId.find(id);
-        if (!source) continue;
-        const [srcInterval, srcCap] = effectiveStats(derivedRef.current, source);
-        const max = computeProbes(
-          source.probeCount,
-          source.level,
-          source.ownerId != null,
-          Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())),
-          srcInterval,
-          srcCap,
-        );
-        const dx = target.positionX - source.positionX;
-        const dy = target.positionY - source.positionY;
+      // Skip self-targeting only when source and target are the same kind (a body can't
+      // attack itself); planet→sun / sun→black-hole use disjoint id spaces.
+      const selfTargetable = descriptor.sourceKind === descriptor.targetKind;
+
+      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean }> = [];
+      for (const id of sourceIds) {
+        if (selfTargetable && id === targetId) continue;
+        let max: number;
+        let sourceX: number;
+        let sourceY: number;
+        let velMult: number;
+        if (descriptor.sourceKind === "planet") {
+          const source = conn.db.planet.planetId.find(id);
+          if (!source) continue;
+          const [srcInterval, srcRate] = effectiveStats(derivedRef.current!, source);
+          max = computeProbes(
+            source.probeCount,
+            source.level,
+            source.ownerId != null,
+            Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())),
+            srcInterval,
+            srcRate,
+          );
+          sourceX = source.positionX;
+          sourceY = source.positionY;
+          velMult = velocityMultiplier(derivedRef.current!, source);
+        } else {
+          const source = conn.db.sun.sun_id.find(id);
+          if (!source) continue;
+          // The sun garrison is authoritative (fed only by combat); no materialization.
+          // Sun swarms get no Velocity bonus (server matches).
+          max = source.probeCount;
+          sourceX = source.positionX;
+          sourceY = source.positionY;
+          velMult = 1;
+        }
+        const dx = tx - sourceX;
+        const dy = ty - sourceY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
-        const velMult = velocityMultiplier(derivedRef.current, source);
-        sources.push({ id, max, distGU, velMult, sourceX: source.positionX, sourceY: source.positionY, ...galaxyCenterFor(conn.db.galaxy.iter(), source.positionX, source.positionY), outOfRange: max < 1 });
+        full.push({ id, max, distGU, velMult, sourceX, sourceY, ...galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY), outOfRange: max < descriptor.minPayload });
       }
-      if (sources.length === 0) return;
-      const aggMax = sources.reduce((s, x) => s + x.max, 0);
-      const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
-      setSliderState({
-        visible: true,
-        sources,
-        targetPlanetId,
+      if (full.length === 0) return;
+      // Preview and send only count sources that can actually field one conversion unit.
+      const aggMax = full.reduce((s, x) => s + (x.outOfRange ? 0 : x.max), 0);
+      const [tsx, tsy] = worldToScreen(tx * GRID_UNIT, ty * GRID_UNIT);
+      setAttackSlider({
+        descriptor,
+        sources: full.map(({ id, max, distGU, velMult, outOfRange }) => ({ id, max, distGU, velMult, outOfRange })),
+        targetId,
         aggMax,
-        outOfRange: sources.every((x) => x.outOfRange),
-        timeLabel: travelTimeRangeLabel(sources),
+        timeLabel: travelTimeRangeLabel(full, descriptor.minPayload),
         screenX: tsx,
         screenY: tsy,
       });
     },
     [conn, myIdentity, worldToScreen],
-  );
-
-  // Open the attack menu for one or more source planets -> a target SUN. Same UI as
-  // the planet attack slider; on send the probes are launched at the sun (converting
-  // 1000:1 into super-probes on arrival). No special warning — same flow as a planet
-  // attack.
-  const openPlanetAttackSunMenu = useCallback(
-    (sourcePlanetIds: bigint[], targetSunId: bigint) => {
-      const target = conn.db.sun.sun_id.find(targetSunId);
-      if (!target) return;
-      if (derivedDirtyRef.current || !derivedRef.current) {
-        derivedRef.current = buildDerivedData(conn, myIdentity);
-        derivedDirtyRef.current = false;
-      }
-      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean }> = [];
-      for (const id of sourcePlanetIds) {
-        const source = conn.db.planet.planetId.find(id);
-        if (!source) continue;
-        const [srcInterval, srcRate] = effectiveStats(derivedRef.current, source);
-        const max = computeProbes(
-          source.probeCount,
-          source.level,
-          source.ownerId != null,
-          Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())),
-          srcInterval,
-          srcRate,
-        );
-        const dx = target.positionX - source.positionX;
-        const dy = target.positionY - source.positionY;
-        const distGU = Math.sqrt(dx * dx + dy * dy);
-        const velMult = velocityMultiplier(derivedRef.current, source);
-        sources.push({ id, max, distGU, velMult, sourceX: source.positionX, sourceY: source.positionY, ...galaxyCenterFor(conn.db.galaxy.iter(), source.positionX, source.positionY), outOfRange: max < 1 });
-      }
-      if (sources.length === 0) return;
-      const aggMax = sources.reduce((s, x) => s + x.max, 0);
-      const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
-      setSliderState({
-        visible: true,
-        sources,
-        targetPlanetId: 0n,
-        targetSunId,
-        aggMax,
-        outOfRange: sources.every((x) => x.outOfRange),
-        timeLabel: travelTimeRangeLabel(sources),
-        screenX: tsx,
-        screenY: tsy,
-      });
-    },
-    [conn, myIdentity, worldToScreen],
-  );
-
-  // Open the sun attack radial menu for one or more source suns -> a target sun.
-  // Opens even when sources have 0 probes so the Auto button stays reachable; the
-  // percentage buttons are disabled via outOfRange in that case.
-  const openSunAttackMenu = useCallback(
-    (sourceSunIds: bigint[], targetSunId: bigint) => {
-      const target = conn.db.sun.sun_id.find(targetSunId);
-      if (!target) return;
-      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean }> = [];
-      for (const id of sourceSunIds) {
-        if (id === targetSunId) continue;
-        const source = conn.db.sun.sun_id.find(id);
-        if (!source) continue;
-        const max = source.probeCount;
-        const dx = target.positionX - source.positionX;
-        const dy = target.positionY - source.positionY;
-        const distGU = Math.sqrt(dx * dx + dy * dy);
-        // Sun swarms get no Velocity bonus (server matches).
-        sources.push({ id, max, distGU, velMult: 1, sourceX: source.positionX, sourceY: source.positionY, ...galaxyCenterFor(conn.db.galaxy.iter(), source.positionX, source.positionY), outOfRange: max < 1 });
-      }
-      if (sources.length === 0) return;
-      const aggMax = sources.reduce((s, x) => s + x.max, 0);
-      const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
-      setSunSliderState({
-        visible: true,
-        sources,
-        targetSunId,
-        aggMax,
-        outOfRange: sources.every((x) => x.outOfRange),
-        timeLabel: travelTimeRangeLabel(sources),
-        screenX: tsx,
-        screenY: tsy,
-      });
-    },
-    [conn, worldToScreen],
-  );
-
-  // Open the sun→black-hole attack menu for one or more source suns. Mirrors
-  // openSunAttackMenu but targets a galaxy's black hole (super-probes convert
-  // MEGAPROBE_COST:1 into megaprobes on arrival).
-  const openSunBlackHoleAttackMenu = useCallback(
-    (sourceSunIds: bigint[], targetGalaxyId: bigint) => {
-      const target = conn.db.black_hole.galaxyId.find(targetGalaxyId);
-      if (!target) return;
-      const sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean }> = [];
-      for (const id of sourceSunIds) {
-        const source = conn.db.sun.sun_id.find(id);
-        if (!source) continue;
-        const max = source.probeCount;
-        const dx = target.positionX - source.positionX;
-        const dy = target.positionY - source.positionY;
-        const distGU = Math.sqrt(dx * dx + dy * dy);
-        sources.push({ id, max, distGU, velMult: 1, sourceX: source.positionX, sourceY: source.positionY, ...galaxyCenterFor(conn.db.galaxy.iter(), source.positionX, source.positionY), outOfRange: max < 1 });
-      }
-      if (sources.length === 0) return;
-      const aggMax = sources.reduce((s, x) => s + x.max, 0);
-      const [tsx, tsy] = worldToScreen(target.positionX * GRID_UNIT, target.positionY * GRID_UNIT);
-      setSunSliderState({
-        visible: true,
-        sources,
-        targetSunId: 0n,
-        targetBlackHoleGalaxyId: targetGalaxyId,
-        aggMax,
-        outOfRange: sources.every((x) => x.outOfRange),
-        timeLabel: travelTimeRangeLabel(sources),
-        screenX: tsx,
-        screenY: tsy,
-      });
-    },
-    [conn, worldToScreen],
   );
 
   // Push the current selection sizes into state so the header re-renders. Safe to
@@ -2235,6 +2145,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientY - drag.startScreenY
         );
         if (movedDist < CLICK_THRESHOLD) {
+          // If suns are selected, this click is the group sun→black-hole attack target
+          // (mirrors group sun→sun / planet→sun); otherwise open the collapse menu.
+          if (selectedSunIdsRef.current.size > 0) {
+            openAttackMenu([...selectedSunIdsRef.current], ATTACK.sunBlackHole, drag.sourceBlackHoleGalaxyId);
+            return;
+          }
           const bh = conn.db.black_hole.galaxyId.find(drag.sourceBlackHoleGalaxyId);
           if (bh) {
             const [sx, sy] = worldToScreen(bh.positionX * GRID_UNIT, bh.positionY * GRID_UNIT);
@@ -2271,12 +2187,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (movedDist < CLICK_THRESHOLD) {
           // If suns are selected, this click is the sun→sun attack target for all.
           if (selectedSunIdsRef.current.size > 0) {
-            openSunAttackMenu([...selectedSunIdsRef.current], drag.sourceSunId);
+            openAttackMenu([...selectedSunIdsRef.current], ATTACK.sunSun, drag.sourceSunId);
             return;
           }
           // If planets are selected, this click is the planet→sun attack target for all.
           if (selectedPlanetIdsRef.current.size > 0) {
-            openPlanetAttackSunMenu([...selectedPlanetIdsRef.current], drag.sourceSunId);
+            openAttackMenu([...selectedPlanetIdsRef.current], ATTACK.planetSun, drag.sourceSunId);
             return;
           }
           const sun = conn.db.sun.sun_id.find(drag.sourceSunId);
@@ -2296,7 +2212,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (movedDist < CLICK_THRESHOLD) {
           // If planets are selected, this click is the attack target for all.
           if (selectedPlanetIdsRef.current.size > 0) {
-            openPlanetAttackMenu([...selectedPlanetIdsRef.current], drag.sourcePlanetId);
+            openAttackMenu([...selectedPlanetIdsRef.current], ATTACK.planetPlanet, drag.sourcePlanetId);
             setPlanetPopup(null);
             return;
           }
@@ -2351,7 +2267,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               conn.reducers.launchSunSwarmAtBlackHole({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, probeCount: count });
             }
           } else {
-            openSunBlackHoleAttackMenu([drag.sourceSunId], targetBhGalaxyId);
+            openAttackMenu([drag.sourceSunId], ATTACK.sunBlackHole, targetBhGalaxyId);
           }
           return;
         }
@@ -2390,7 +2306,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             conn.reducers.launchSunSwarm({ sourceSunId: drag.sourceSunId, targetSunId, probeCount: count });
           }
         } else {
-          openSunAttackMenu([drag.sourceSunId], targetSunId);
+          openAttackMenu([drag.sourceSunId], ATTACK.sunSun, targetSunId);
         }
         return;
       }
@@ -2408,7 +2324,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // other planet. Otherwise open its management radial menu (the Select
           // button there starts/extends a selection).
           if (selectedPlanetIdsRef.current.size > 0) {
-            openPlanetAttackMenu([...selectedPlanetIdsRef.current], drag.sourcePlanetId);
+            openAttackMenu([...selectedPlanetIdsRef.current], ATTACK.planetPlanet, drag.sourcePlanetId);
             return;
           }
           const sourcePlanet = conn.db.planet.planetId.find(drag.sourcePlanetId);
@@ -2475,7 +2391,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             }
           } else {
             // Show the attack/reinforce radial menu (single source from this drag)
-            openPlanetAttackMenu([drag.sourcePlanetId], targetId);
+            openAttackMenu([drag.sourcePlanetId], ATTACK.planetPlanet, targetId);
           }
           return;
         }
@@ -2512,7 +2428,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               conn.reducers.launchSwarmAtSun({ sourcePlanetId: drag.sourcePlanetId, targetSunId, probeCount: count });
             }
           } else {
-            openPlanetAttackSunMenu([drag.sourcePlanetId], targetSunId);
+            openAttackMenu([drag.sourcePlanetId], ATTACK.planetSun, targetSunId);
           }
         }
       }
@@ -2648,36 +2564,24 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("touchmove", handleTouchMove);
       canvas.removeEventListener("touchend", handleTouchEnd);
     };
-  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openPlanetAttackMenu, openPlanetAttackSunMenu, openSunAttackMenu, onPlayerSelect, syncSelCounts, handlePlanetSelectToggle, handleSunSelectToggle]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openAttackMenu, onPlayerSelect, syncSelCounts, handlePlanetSelectToggle, handleSunSelectToggle]);
 
-  // Apply the chosen percentage to each selected source individually; skip empty
-  // sources.
-  const handleSliderSend = (percent: number) => {
-    if (sliderState) {
-      for (const s of sliderState.sources) {
+  // Apply the chosen percentage to each source individually and launch via the
+  // descriptor. Sources below the conversion floor (`outOfRange`) are skipped, as is any
+  // per-source count that would round below the floor — those would arrive as zero.
+  const handleAttackSend = (percent: number) => {
+    if (attackSlider) {
+      const { descriptor, targetId } = attackSlider;
+      for (const s of attackSlider.sources) {
         if (s.outOfRange) continue;
         const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
-        if (count > 0) {
-          if (sliderState.targetSunId !== undefined) {
-            // A sun attack needs at least one whole super-probe; skip sources below that.
-            if (count < SUPERPROBE_COST) continue;
-            conn.reducers.launchSwarmAtSun({
-              sourcePlanetId: s.id,
-              targetSunId: sliderState.targetSunId,
-              probeCount: count,
-            });
-          } else {
-            conn.reducers.launchSwarm({
-              sourcePlanetId: s.id,
-              targetPlanetId: sliderState.targetPlanetId,
-              probeCount: count,
-            });
-          }
-        }
+        if (count < descriptor.minPayload || count > s.max) continue;
+        descriptor.launch(conn, { sourceId: s.id, targetId, count });
       }
     }
-    setSliderState(null);
+    setAttackSlider(null);
     selectedPlanetIdsRef.current.clear();
+    selectedSunIdsRef.current.clear();
     syncSelCounts();
   };
 
@@ -2687,90 +2591,24 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     setPlanetPopup(null);
   };
 
-  // All-or-nothing toggle: if every source already has attack automation to this
-  // target, clear it for all; otherwise set it for all.
-  const handleAutoAttack = (threshold: number) => {
-    if (!sliderState) return;
-    const targetSunId = sliderState.targetSunId;
-    if (targetSunId !== undefined) {
-      // Planet→sun auto-attack: all-or-nothing toggle. "Already auto" means the
-      // source's attack automation already targets *this* sun.
-      const allAuto = sliderState.sources.every((s) => {
-        const a = conn.db.attack_automation.sourcePlanetId.find(s.id);
-        return !!a && a.targetSunId === targetSunId;
-      });
-      for (const s of sliderState.sources) {
-        if (allAuto) {
-          conn.reducers.clearAttackAutomation({ sourcePlanetId: s.id });
-        } else {
-          conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: s.id, targetSunId, threshold });
-        }
-      }
-      setSliderState(null);
-      forceUpdate((n) => n + 1);
-      return;
-    }
-    const allAuto = sliderState.sources.every((s) => {
-      const a = conn.db.attack_automation.sourcePlanetId.find(s.id);
-      return !!a && a.targetSunId === 0n && a.targetPlanetId === sliderState.targetPlanetId;
-    });
-    for (const s of sliderState.sources) {
+  // All-or-nothing toggle: if every source already has an attack automation pointed at
+  // THIS target, clear it for all; otherwise (re)target it for all. Target-aware for
+  // every kind, so pressing Set on a source already relaying elsewhere retargets it
+  // rather than clearing. Automation is allowed even on sources below the conversion
+  // floor — it fires only once the source accumulates ≥ its threshold (always ≥1000
+  // for tiered relays), so it never wastes. `threshold` is ignored by sun→sun relays.
+  const handleAttackAuto = (threshold: number) => {
+    if (!attackSlider) return;
+    const { descriptor, targetId, sources } = attackSlider;
+    const allAuto = sources.every((s) => descriptor.matchAutomation(conn, s.id, targetId) !== undefined);
+    for (const s of sources) {
       if (allAuto) {
-        conn.reducers.clearAttackAutomation({ sourcePlanetId: s.id });
+        descriptor.clearAutomation(conn, s.id);
       } else {
-        conn.reducers.setAttackAutomation({ sourcePlanetId: s.id, targetPlanetId: sliderState.targetPlanetId, threshold });
+        descriptor.setAutomation(conn, { sourceId: s.id, targetId, threshold });
       }
     }
-    setSliderState(null);
-    forceUpdate((n) => n + 1);
-  };
-
-  const handleSunSliderSend = (percent: number) => {
-    if (sunSliderState) {
-      const bhGalaxy = sunSliderState.targetBlackHoleGalaxyId;
-      for (const s of sunSliderState.sources) {
-        if (s.outOfRange) continue;
-        const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
-        if (count <= 0) continue;
-        if (bhGalaxy !== undefined) {
-          // A black-hole attack needs at least one whole megaprobe; skip otherwise.
-          if (count >= MEGAPROBE_COST) {
-            conn.reducers.launchSunSwarmAtBlackHole({
-              sourceSunId: s.id,
-              targetGalaxyId: bhGalaxy,
-              probeCount: count,
-            });
-          }
-        } else {
-          conn.reducers.launchSunSwarm({
-            sourceSunId: s.id,
-            targetSunId: sunSliderState.targetSunId,
-            probeCount: count,
-          });
-        }
-      }
-    }
-    setSunSliderState(null);
-    selectedSunIdsRef.current.clear();
-    syncSelCounts();
-  };
-
-  // `threshold` is honored only for sun→black-hole relays (super-probe count at which
-  // they fire); sun→sun relays ignore it and fire as soon as they hold any super-probes.
-  const handleSunAutoAttack = (threshold: number) => {
-    if (!sunSliderState) return;
-    const bhGalaxy = sunSliderState.targetBlackHoleGalaxyId;
-    const allAuto = sunSliderState.sources.every((s) => !!conn.db.sun_attack_automation.sourceSunId.find(s.id));
-    for (const s of sunSliderState.sources) {
-      if (allAuto) {
-        conn.reducers.clearSunAttackAutomation({ sourceSunId: s.id });
-      } else if (bhGalaxy !== undefined) {
-        conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: s.id, targetGalaxyId: bhGalaxy, threshold });
-      } else {
-        conn.reducers.setSunAttackAutomation({ sourceSunId: s.id, targetSunId: sunSliderState.targetSunId });
-      }
-    }
-    setSunSliderState(null);
+    setAttackSlider(null);
     forceUpdate((n) => n + 1);
   };
 
@@ -2970,50 +2808,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ))}
         </div>
       )}
-      {sliderState && (
+      {attackSlider && (
         <AttackRadialMenu
-          max={sliderState.aggMax}
-          timeLabel={sliderState.timeLabel}
-          x={sliderState.screenX}
-          y={sliderState.screenY}
-          onSend={handleSliderSend}
-          onCancel={() => setSliderState(null)}
-          onAutomate={handleAutoAttack}
-          isAutomated={sliderState.sources.every((s) => !!conn.db.attack_automation.sourcePlanetId.find(s.id))}
-          thresholdAuto
-          // Planet→sun probes convert 1000:1 to super-probes on arrival, so that
-          // automation uses the higher tiered threshold range; planet→planet stays 10..1000.
-          thresholdMin={sliderState.targetSunId !== undefined ? 1000 : 10}
-          thresholdMax={sliderState.targetSunId !== undefined ? 100000 : 1000}
+          max={attackSlider.aggMax}
+          timeLabel={attackSlider.timeLabel}
+          x={attackSlider.screenX}
+          y={attackSlider.screenY}
+          onSend={handleAttackSend}
+          onCancel={() => setAttackSlider(null)}
+          onAutomate={handleAttackAuto}
+          // Automated when every source already relays to THIS target (target-aware).
+          isAutomated={attackSlider.sources.every((s) => attackSlider.descriptor.matchAutomation(conn, s.id, attackSlider.targetId) !== undefined)}
+          thresholdAuto={attackSlider.descriptor.threshold.configurable}
+          thresholdMin={attackSlider.descriptor.threshold.min}
+          thresholdMax={attackSlider.descriptor.threshold.max}
+          thresholdUnit={attackSlider.descriptor.threshold.unit}
+          // No eligible source (all below the conversion floor) → disable the % send,
+          // but keep Auto reachable (automation waits for the source to grow).
+          minPayload={attackSlider.descriptor.minPayload}
+          sendDisabled={attackSlider.aggMax === 0}
           currentThreshold={(() => {
-            for (const s of sliderState.sources) {
-              const a = conn.db.attack_automation.sourcePlanetId.find(s.id);
-              if (a) return a.threshold;
-            }
-            return undefined;
-          })()}
-        />
-      )}
-      {sunSliderState && (
-        <AttackRadialMenu
-          max={sunSliderState.aggMax}
-          timeLabel={sunSliderState.timeLabel}
-          x={sunSliderState.screenX}
-          y={sunSliderState.screenY}
-          onSend={handleSunSliderSend}
-          onCancel={() => setSunSliderState(null)}
-          onAutomate={handleSunAutoAttack}
-          isAutomated={sunSliderState.sources.every((s) => !!conn.db.sun_attack_automation.sourceSunId.find(s.id))}
-          // Only a black-hole relay has a configurable threshold (super-probes → megaprobes,
-          // 1000..100000). A sun→sun relay fires immediately, so no threshold dial.
-          thresholdAuto={sunSliderState.targetBlackHoleGalaxyId !== undefined}
-          thresholdMin={1000}
-          thresholdMax={100000}
-          thresholdUnit="super-probes"
-          currentThreshold={(() => {
-            for (const s of sunSliderState.sources) {
-              const a = conn.db.sun_attack_automation.sourceSunId.find(s.id);
-              if (a && a.targetBlackHole) return a.threshold;
+            for (const s of attackSlider.sources) {
+              const m = attackSlider.descriptor.matchAutomation(conn, s.id, attackSlider.targetId);
+              if (m) return m.threshold;
             }
             return undefined;
           })()}

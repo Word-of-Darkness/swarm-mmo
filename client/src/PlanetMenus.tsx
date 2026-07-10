@@ -5,7 +5,7 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider from "./RadialSlider";
 import IconButton from "./IconButton";
-import { upgradeCost, MAX_LEVEL, productionPerTick } from "./constants";
+import { upgradeCost, MAX_LEVEL, productionPerTick, BLACK_HOLE_COLLAPSE_THRESHOLD } from "./constants";
 import { computeProbes, PRODUCTION_INTERVAL_MS } from "./gameLogic";
 
 const SUN_RADIUS_GU = 8;
@@ -61,6 +61,8 @@ export function AttackRadialMenu({
   thresholdMin = 10,
   thresholdMax = 1000,
   thresholdUnit = "probes",
+  minPayload = 1,
+  sendDisabled = false,
 }: {
   max: number;
   timeLabel?: string;
@@ -80,6 +82,12 @@ export function AttackRadialMenu({
   thresholdMax?: number;
   /** Unit shown under the threshold value (e.g. "probes", "super-probes"). */
   thresholdUnit?: string;
+  /** Conversion floor: below this a per-source payload arrives as zero. For tiered
+   *  targets (1000) the `~count` preview shows the arriving post-conversion units. */
+  minPayload?: number;
+  /** When true, no source can field one conversion unit — the percentage send is
+   *  disabled (the Auto/threshold control stays reachable). */
+  sendDisabled?: boolean;
 }) {
   // When `thresholdAuto`, the Auto toggle flips the dial into threshold-picking
   // mode; releasing then sets automation. Otherwise Auto is a one-tap toggle
@@ -99,13 +107,26 @@ export function AttackRadialMenu({
         </>
       );
     }
+    if (sendDisabled) {
+      // No source can field one conversion unit \u2014 nothing to send. Auto stays reachable.
+      return (
+        <>
+          {"\u2014"}
+          <br />
+          <span style={{ fontSize: 11, opacity: 0.8 }}>{`need \u2265${minPayload}`}</span>
+        </>
+      );
+    }
     const count = v >= 100 ? max : Math.floor((max * v) / 100);
+    // For tiered targets the payload converts `minPayload`:1 on arrival, so preview the
+    // arriving unit count rather than the raw probes sent (which overstate the effect).
+    const preview = minPayload > 1 ? `~${Math.floor(count / minPayload)}` : `~${count}`;
     return (
       <>
         {v}%
         <br />
         <span style={{ fontSize: 11, opacity: 0.8 }}>
-          {`~${count}`}
+          {preview}
           {timeLabel ? ` \u00b7 ${timeLabel}` : ""}
         </span>
       </>
@@ -130,7 +151,7 @@ export function AttackRadialMenu({
 
   const onCommit = (v: number) => {
     if (thresholdMode) onAutomate(v);
-    else onSend(v);
+    else if (!sendDisabled) onSend(v);
   };
 
   return (
@@ -230,10 +251,6 @@ export function PlanetRadialMenu({
 
   return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
 }
-
-// Megaprobes the black hole's owner needs to collapse it (mirror of the server
-// BLACK_HOLE_COLLAPSE_THRESHOLD).
-const BLACK_HOLE_COLLAPSE_THRESHOLD = 1000;
 
 export function BlackHoleRadialMenu({
   conn,
