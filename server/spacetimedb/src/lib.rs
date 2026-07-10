@@ -120,7 +120,7 @@ fn skin_price_credits(animation_id: u8) -> u64 {
 /// Number of available entity animation styles (must match the client
 /// `ANIMATIONS` registry length). Index 0 is "None"; non-zero styles are
 /// purchased with credits. Bump this when adding a new style.
-const ANIMATION_COUNT: u8 = 3;
+const ANIMATION_COUNT: u8 = 4;
 
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = "attacked";

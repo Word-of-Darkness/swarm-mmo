@@ -201,15 +201,82 @@ function vFormationTransit(
   ctx.globalAlpha = 1;
 }
 
+// --- Electric Scatter: dots jitter erratically with electric flashes (ported from preview-v4) ---
+
+function electricScatterBody(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  bodyR: number,
+  count: number,
+  color: string,
+  now: number,
+): void {
+  const numDots = Math.min(50, 3 + Math.floor(count / 8));
+  const range = bodyR + 8 + (count / 500) * 28;
+  ctx.fillStyle = color;
+  for (let i = 0; i < numDots; i++) {
+    const seed = i * 41.17;
+    const baseAngle = ((seed * 2.618) % (Math.PI * 2)) + now * 0.0005;
+    const baseDist = bodyR + 3 + ((seed * 0.4) % (range - bodyR));
+    const jitterX = Math.sin(now * 0.01 + seed * 7) * 4;
+    const jitterY = Math.cos(now * 0.012 + seed * 5) * 4;
+    const x = cx + Math.cos(baseAngle) * baseDist + jitterX;
+    const y = cy + Math.sin(baseAngle) * baseDist + jitterY;
+    const flash = Math.abs(Math.sin(now * 0.006 + seed * 3));
+    ctx.beginPath();
+    ctx.arc(x, y, 1.3 + flash * 1.5, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.2 + flash * 0.7;
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function electricScatterTransit(
+  ctx: CanvasRenderingContext2D,
+  headX: number,
+  headY: number,
+  count: number,
+  color: string,
+  now: number,
+  isSuper: boolean,
+): void {
+  const numDots = Math.min(25, 3 + Math.floor(count / 12));
+  const range = isSuper ? 14 : 8;
+  ctx.fillStyle = color;
+  for (let i = 0; i < numDots; i++) {
+    const seed = i * 41.17;
+    const baseAngle = seed % 6.28;
+    const baseDist = 3 + ((seed * 0.3) % range);
+    const jitterX = Math.sin(now * 0.01 + seed * 7) * (isSuper ? 6 : 3);
+    const jitterY = Math.cos(now * 0.012 + seed * 5) * (isSuper ? 6 : 3);
+    const x = headX + Math.cos(baseAngle) * baseDist + jitterX;
+    const y = headY + Math.sin(baseAngle) * baseDist + jitterY;
+    const flash = Math.abs(Math.sin(now * 0.008 + seed * 3));
+    ctx.beginPath();
+    ctx.arc(x, y, (isSuper ? 2.5 : 1.5) + flash, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.3 + flash * 0.6;
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 export const ANIMATIONS: Animation[] = [
   { id: 0, label: "None" },
   { id: 1, label: "Firefly", price: 100, drawBody: fireflyBody, drawTransit: fireflyTransit },
   {
     id: 2,
-    label: "V-Formation Dots",
+    label: "V-Formation",
     price: 150,
     drawBody: vFormationBody,
     drawTransit: vFormationTransit,
+  },
+  {
+    id: 3,
+    label: "Electric Scatter",
+    price: 200,
+    drawBody: electricScatterBody,
+    drawTransit: electricScatterTransit,
   },
 ];
 
