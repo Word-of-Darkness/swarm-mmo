@@ -63,7 +63,11 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
   const myClan = myMembership
     ? [...conn.db.clan.iter()].find((c) => Number(c.clanId) === Number(myMembership.clanId))
     : null;
-  const isLeader = myClan?.leader.toHexString() === myIdentity;
+  // Owner (Clan.leader) — the only one who can kick / manage roles.
+  const isOwner = myClan?.leader.toHexString() === myIdentity;
+  // Manager = owner OR an elected leader (role 1). Mirrors the server's
+  // `is_clan_manager`, which gates invites/withdrawals. Kick stays owner-only.
+  const isManager = isOwner || (myMembership?.role ?? 0) === 1;
 
   // Viewed player's clan info
   const viewedMembership = [...conn.db.clan_member.iter()].find(
@@ -179,7 +183,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#44ff88" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-3-3.87" /><path d="M7 21v-2a4 4 0 0 1 3-3.87" /><circle cx="12" cy="7" r="4" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
                 Clan Member
               </div>
-              {isLeader && (
+              {isOwner && (
                 <button
                   onClick={handleKick}
                   style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
@@ -190,15 +194,15 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
             </div>
           )}
 
-          {/* Not in same clan + I'm a leader + they're not in any clan: invite */}
-          {!inSameClan && isLeader && !viewedClan && !pendingInvite && (
+          {/* Not in same clan + I can manage the clan + they're not in any clan: invite */}
+          {!inSameClan && isManager && !viewedClan && !pendingInvite && (
             <button onClick={handleInvite} style={btnStyle}>
               Invite to Clan
             </button>
           )}
 
-          {/* Pending invite sent by me */}
-          {!inSameClan && pendingInvite && (
+          {/* Pending invite from my clan — only a manager can withdraw it */}
+          {!inSameClan && isManager && pendingInvite && (
             <button
               onClick={handleWithdrawInvite}
               style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}

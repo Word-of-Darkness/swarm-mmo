@@ -354,6 +354,17 @@ pub struct ServiceConfig {
     pub service_identity: Identity,
 }
 
+/// One row per fully-processed Stripe checkout session. The webhook can be
+/// delivered more than once (Stripe guarantees at-least-once), so `grant_credits`
+/// records the session id and no-ops on any redelivery — a purchase is granted
+/// exactly once. Private: clients never read it.
+#[table(accessor = processed_purchase, private)]
+pub struct ProcessedPurchase {
+    #[primary_key]
+    pub session_id: String,
+    pub timestamp: Timestamp,
+}
+
 #[table(accessor = planet_automation_schedule, scheduled(process_planet_automation))]
 pub struct PlanetAutomationSchedule {
     #[primary_key]
@@ -1065,7 +1076,11 @@ fn find_spawn_planet(ctx: &ReducerContext, galaxy_id: u64) -> Vec2 {
     if let Some((pos, _)) = farthest_any {
         return pos;
     }
-    Vec2 { x: gcx, y: gcy }
+    // Degenerate fallback (galaxy has no planets at all): spawn on the rim, never on
+    // the center cell — that is reserved for the black hole, and `establish_home`
+    // would otherwise drop the home planet on top of it.
+    let off = spawn_min_radius.round().max(1.0) as i32;
+    Vec2 { x: gcx + off, y: gcy }
 }
 
 /// Make `pos` the owner's home planet and guarantee a fair starter pocket of neutral
@@ -3467,11 +3482,14 @@ pub fn register_service(ctx: &ReducerContext) -> Result<(), String> {
 
 /// Service-only reducer: grant premium currency to a player. Called by the
 /// Stripe webhook (client/server.ts) after a one-time pack purchase completes.
+/// `session_id` is the Stripe checkout session id and makes the grant idempotent:
+/// a redelivered webhook (Stripe guarantees at-least-once) grants exactly once.
 #[reducer]
 pub fn grant_credits(
     ctx: &ReducerContext,
     identity_hex: String,
     amount: u64,
+    session_id: String,
 ) -> Result<(), String> {
     let sender = ctx.sender();
     let key = "service".to_string();
@@ -3480,12 +3498,25 @@ pub fn grant_credits(
     if service.service_identity != sender {
         return Err("Not authorized".to_string());
     }
+    // Idempotency: if this checkout session was already granted, no-op so a webhook
+    // redelivery can't double-credit.
+    if !session_id.is_empty() && ctx.db.processed_purchase().session_id().find(&session_id).is_some() {
+        return Ok(());
+    }
     // Parse identity from hex and use primary key index (O(1) lookup)
     let target_identity = Identity::from_hex(&identity_hex)
         .map_err(|_| "Invalid identity hex".to_string())?;
     // Only ever credit a verified account — a guest must not be able to hold
     // premium currency (keeps the log-in-discards-guest path lossless).
     let player = require_verified_player(ctx, target_identity)?;
+    // Record the session in the same (transactional) reducer as the grant, so the
+    // two can never diverge — if the grant rolls back, so does the record.
+    if !session_id.is_empty() {
+        ctx.db.processed_purchase().insert(ProcessedPurchase {
+            session_id,
+            timestamp: ctx.timestamp,
+        });
+    }
     ctx.db.player().identity().update(Player {
         credits: player.credits.saturating_add(amount),
         ..player

@@ -1745,9 +1745,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             shouldBlink = true;
           }
         } else if (currentMapMode === "logistics") {
-          const [, effCap] = effectiveStats(derived, planet);
+          // Scale brightness by progress toward the next upgrade cost (there is no
+          // capacity). `effectiveStats` returns the per-tick production rate, not a
+          // capacity, so dividing by it pinned every owned planet to full brightness.
+          const norm = upgradeCost(planet.level) || 1;
           // Neutral grey planets render at the same brightness as the default minimap (0.6).
-          alpha = isOwned ? Math.max(0.2, Math.min(1.0, planet.probeCount / effCap)) : 0.6;
+          alpha = isOwned ? Math.max(0.2, Math.min(1.0, planet.probeCount / norm)) : 0.6;
           if (isMine) {
             const hasAttackAuto = autoAttackPlanets.has(planet.planetId);
             const hasUpgradeAuto = autoUpgradePlanets.has(planet.planetId);
@@ -2051,8 +2054,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const CLICK_THRESHOLD = 8; // pixels — if drag distance is less, treat as click
 
     const handleMouseDown = (e: MouseEvent) => {
-      // Dismiss popups on any new click
+      // Dismiss any open radial menu on a new click (not just the planet one).
       setPlanetPopup(null);
+      setSunPopup(null);
+      setBlackHolePopup(null);
       setIsDragging(true);
 
       // Ctrl/Cmd + drag starts a rectangle (marquee) selection of own planets.
@@ -2543,10 +2548,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      // Always clear the key, even if released while a form field is focused —
+      // otherwise a key pressed on the canvas and released over an input stays
+      // "held" and silently forces automation/quick-% on the next drag.
       keysRef.current.delete(e.key);
     };
+
+    // Losing focus (Alt-Tab, clicking away) never fires keyup for held keys, so
+    // clear everything to avoid a stuck modifier changing the next interaction.
+    const handleWindowBlur = () => keysRef.current.clear();
 
     // Suppress the native context menu during Ctrl+drag marquee selection
     // (Ctrl+click otherwise opens it, especially on macOS).
@@ -2563,6 +2573,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     canvas.addEventListener("wheel", handleWheel, { passive: false });
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", handleWindowBlur);
 
     // Touch support
     let lastTouchDist = 0;
@@ -2631,6 +2642,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("wheel", handleWheel);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleWindowBlur);
       canvas.removeEventListener("touchstart", handleTouchStart);
       canvas.removeEventListener("touchmove", handleTouchMove);
       canvas.removeEventListener("touchend", handleTouchEnd);

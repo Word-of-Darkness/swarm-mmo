@@ -13,4 +13,5 @@ import {
 export default {
   identityHex: __t.string(),
   amount: __t.u64(),
+  sessionId: __t.string(),
 };

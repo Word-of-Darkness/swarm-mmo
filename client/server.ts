@@ -207,19 +207,23 @@ function setupLogNotifications(conn: DbConnection) {
   });
 }
 
+// Titles must mirror the LOG_TYPE_* constants emitted by the server module
+// (server/spacetimedb/src/lib.rs). Keep in sync when adding a log type.
 function getLogTitle(logType: string): string {
   switch (logType) {
     case "attacked": return "Planet under attack";
     case "conquered": return "Planet conquered";
     case "lost": return "Planet lost";
+    case "supported": return "Planet supported";
+    case "incoming": return "Incoming attack";
     case "sun_attacked": return "Sun under attack";
     case "sun_conquered": return "Sun conquered";
     case "sun_lost": return "Sun lost";
     case "sun_supported": return "Sun supported";
-    case "alliance_request": return "Alliance request";
-    case "alliance_accepted": return "Alliance accepted";
-    case "alliance_rejected": return "Alliance rejected";
-    case "supported": return "Planet supported";
+    case "sun_incoming": return "Incoming sun attack";
+    case "clan_invite": return "Clan invite";
+    case "clan_joined": return "New clan member";
+    case "clan_kicked": return "Removed from clan";
     default: return "New event";
   }
 }
@@ -604,12 +608,23 @@ app.post("/api/stripe-webhook", express.raw({ type: "application/json" }), async
         // Only grant on a fully paid one-time purchase.
         if (
           identityHex &&
-          serviceConn &&
           Number.isFinite(credits) &&
           credits > 0 &&
           session.payment_status === "paid"
         ) {
-          serviceConn.reducers.grantCredits({ identityHex, amount: BigInt(credits) });
+          if (!serviceConn) {
+            // Can't grant right now — 503 so Stripe redelivers. The grant is
+            // idempotent (keyed on the session id), so a redelivery is safe.
+            res.status(503).json({ error: "Service unavailable" });
+            return;
+          }
+          // Await so a failed grant throws → 500 → Stripe redelivers, instead of
+          // silently 200-ing and losing a paid purchase.
+          await serviceConn.reducers.grantCredits({
+            identityHex,
+            amount: BigInt(credits),
+            sessionId: session.id,
+          });
         }
         break;
       }
