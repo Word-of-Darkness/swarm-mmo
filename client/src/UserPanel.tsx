@@ -9,7 +9,7 @@ import { useDbChange } from "./useDbChange";
 // Must mirror server UPGRADE_RESET_COST_CREDITS.
 const UPGRADE_RESET_COST = 500;
 
-export default function UserPanel({ conn, myIdentity, open, onClose, onOpenCosmetics }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void; onOpenCosmetics: () => void }) {
+export default function UserPanel({ conn, myIdentity, open, onClose, onOpenCosmetics, onRestart }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void; onOpenCosmetics: () => void; onRestart: () => void }) {
   const [step, setStep] = useState<"idle" | "verify">("idle");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -371,6 +371,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onOpenCosme
                 conn.reducers.restartPlayer({});
                 setRestartConfirm(false);
                 setRestartInput("");
+                onRestart();
               }
               if (e.key === "Escape") {
                 setRestartConfirm(false);
@@ -387,6 +388,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onOpenCosme
                   conn.reducers.restartPlayer({});
                   setRestartConfirm(false);
                   setRestartInput("");
+                  onRestart();
                 }
               }}
               disabled={restartInput !== "restart"}
