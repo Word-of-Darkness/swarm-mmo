@@ -35,7 +35,9 @@ export interface Animation {
   ) => void;
   /**
    * Decorate a probe/superprobe swarm at its current head position. Omit for
-   * styles that draw nothing on swarms (e.g. "None").
+   * styles that draw nothing on swarms (e.g. "None"). `angle` is the swarm's
+   * travel direction in radians (atan2 of target - source); styles that don't
+   * care about heading can ignore it.
    */
   drawTransit?: (
     ctx: CanvasRenderingContext2D,
@@ -45,6 +47,7 @@ export interface Animation {
     color: string,
     now: number,
     isSuper: boolean,
+    angle: number,
   ) => void;
 }
 
@@ -110,9 +113,104 @@ function fireflyTransit(
   ctx.globalAlpha = 1;
 }
 
+// --- V-Formation Dots: flocks of dots flying in a chevron (like migrating birds) ---
+
+/**
+ * Draw one chevron of dots: a lead dot at (lx, ly) with two arms fanning
+ * backward relative to `travel` (radians). Each dot gently "flaps" perpendicular
+ * to its arm and fades toward the tail.
+ */
+function drawChevron(
+  ctx: CanvasRenderingContext2D,
+  lx: number,
+  ly: number,
+  travel: number,
+  perArm: number,
+  spacing: number,
+  dotR: number,
+  flapAmp: number,
+  now: number,
+  seed: number,
+  leadAlpha: number,
+): void {
+  const back = travel + Math.PI;
+  const spread = 0.5; // ~29° between each arm and the tail axis
+  // Lead dot.
+  ctx.globalAlpha = leadAlpha;
+  ctx.beginPath();
+  ctx.arc(lx, ly, dotR + 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  for (let arm = 0; arm < 2; arm++) {
+    const dir = back + (arm === 0 ? spread : -spread);
+    const perpX = Math.cos(dir + Math.PI / 2);
+    const perpY = Math.sin(dir + Math.PI / 2);
+    for (let i = 1; i <= perArm; i++) {
+      const d = i * spacing;
+      const flap = Math.sin(now * 0.008 + i * 0.7 + seed) * flapAmp;
+      const x = lx + Math.cos(dir) * d + perpX * flap;
+      const y = ly + Math.sin(dir) * d + perpY * flap;
+      ctx.globalAlpha = Math.max(0.25, leadAlpha - i / (perArm + 1));
+      ctx.beginPath();
+      ctx.arc(x, y, dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function vFormationBody(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  bodyR: number,
+  count: number,
+  color: string,
+  now: number,
+): void {
+  const numFlocks = Math.min(4, 1 + Math.floor(count / 40));
+  const perArm = Math.min(5, 1 + Math.floor(count / 30));
+  const orbit = bodyR + 12 + (count / 500) * 20;
+  ctx.fillStyle = color;
+  for (let f = 0; f < numFlocks; f++) {
+    const seed = f * 2.399;
+    const orbA = now * 0.0006 + (f / numFlocks) * Math.PI * 2;
+    const lx = cx + Math.cos(orbA) * orbit;
+    const ly = cy + Math.sin(orbA) * orbit;
+    // Flock travels along the orbit tangent (counter-clockwise).
+    const travel = orbA + Math.PI / 2;
+    drawChevron(ctx, lx, ly, travel, perArm, 4, 1.6, 1, now, seed, 0.9);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function vFormationTransit(
+  ctx: CanvasRenderingContext2D,
+  headX: number,
+  headY: number,
+  count: number,
+  color: string,
+  now: number,
+  isSuper: boolean,
+  angle: number,
+): void {
+  const perArm = Math.min(8, 1 + Math.floor(count / 15));
+  const spacing = isSuper ? 5 : 3.5;
+  const dotR = isSuper ? 2.2 : 1.4;
+  const flapAmp = isSuper ? 1.2 : 0.8;
+  ctx.fillStyle = color;
+  drawChevron(ctx, headX, headY, angle, perArm, spacing, dotR, flapAmp, now, 0, 1);
+  ctx.globalAlpha = 1;
+}
+
 export const ANIMATIONS: Animation[] = [
   { id: 0, label: "None" },
   { id: 1, label: "Firefly", price: 100, drawBody: fireflyBody, drawTransit: fireflyTransit },
+  {
+    id: 2,
+    label: "V-Formation Dots",
+    price: 150,
+    drawBody: vFormationBody,
+    drawTransit: vFormationTransit,
+  },
 ];
 
 /** Resolve a stored animation id to its registry entry, falling back to "None". */

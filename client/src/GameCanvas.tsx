@@ -1499,8 +1499,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = 1;
 
         // Owner's cosmetic animation (owned skin; rendered for all viewers)
+        const travelAngle = Math.atan2(ty - sy, tx - sx);
         getAnimation(playerColors.get(ownerId)?.animation ?? 0).drawTransit?.(
-          ctx, headX, headY, remaining, color, now, isSuper,
+          ctx, headX, headY, remaining, color, now, isSuper, travelAngle,
         );
       };
 

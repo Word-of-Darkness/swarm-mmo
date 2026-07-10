@@ -104,7 +104,9 @@ export default function CosmeticsPanel({
       ctx.arc(hx, hy, 4, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
-      anim.drawTransit?.(ctx, hx, hy, 150, color, now, false);
+      // Travel direction = orbit tangent (heading counter-clockwise).
+      const travelAngle = now * 0.0015 + Math.PI / 2;
+      anim.drawTransit?.(ctx, hx, hy, 150, color, now, false, travelAngle);
 
       raf = requestAnimationFrame(render);
     };

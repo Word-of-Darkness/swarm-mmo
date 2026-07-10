@@ -112,6 +112,7 @@ const SET_COLOR_COST_CREDITS: u64 = 50;
 fn skin_price_credits(animation_id: u8) -> u64 {
     match animation_id {
         1 => 100,
+        2 => 150,
         _ => 200,
     }
 }
@@ -119,7 +120,7 @@ fn skin_price_credits(animation_id: u8) -> u64 {
 /// Number of available entity animation styles (must match the client
 /// `ANIMATIONS` registry length). Index 0 is "None"; non-zero styles are
 /// purchased with credits. Bump this when adding a new style.
-const ANIMATION_COUNT: u8 = 2;
+const ANIMATION_COUNT: u8 = 3;
 
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = "attacked";
