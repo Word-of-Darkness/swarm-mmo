@@ -1682,6 +1682,26 @@ fn acting_identity(ctx: &ReducerContext) -> Identity {
     primary_identity(ctx, ctx.sender())
 }
 
+/// Parse a hex-encoded identity, mapping the error to a user-facing string.
+/// Centralizes the `Identity::from_hex(..).map_err(..)` idiom used by every
+/// service reducer that receives an identity as a hex string argument.
+fn parse_identity(hex: &str) -> Result<Identity, String> {
+    Identity::from_hex(hex).map_err(|_| "Invalid identity hex".to_string())
+}
+
+/// Assert the caller is the registered `service` identity, returning it on success.
+/// The single authorization gate for every service-only reducer (Stripe webhook,
+/// email verification, push registration, world reset, …).
+fn require_service(ctx: &ReducerContext) -> Result<Identity, String> {
+    let sender = ctx.sender();
+    let service = ctx.db.service_config().key().find(&"service".to_string())
+        .ok_or("Service not configured")?;
+    if service.service_identity != sender {
+        return Err("Not authorized".to_string());
+    }
+    Ok(sender)
+}
+
 /// Premium actions — spending or receiving credits, buying/applying cosmetics —
 /// require a verified (signed-up) account. Guests are deliberately barred from
 /// holding ANY premium value. That invariant is what makes logging into an
@@ -2262,9 +2282,89 @@ pub fn launch_swarm_at_sun(
     Ok(())
 }
 
+/// Resolve a super-probe force of `arriving` arriving at `sun` from `attacker`:
+/// run combat via the shared `resolve_combat`, emit the support/attack/conquer/lose
+/// logs, write the sun back, and keep every ownership-derived side effect in sync —
+/// sun counts, the owner's energy tick, the Construction production boost of nearby
+/// planets, and this sun's relay automation.
+///
+/// Shared by BOTH arrival paths — a planet probe-swarm (converted SUPERPROBE_COST:1)
+/// and a sun super-probe swarm — so a sun capture behaves identically no matter which
+/// kind of swarm caused it. (Previously only the sun-swarm path refreshed nearby
+/// planets' production boost; unifying here fixes that inconsistency.)
+fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving: u32) {
+    let old_owner = sun.owner_id;
+    let sun_id = sun.sun_id;
+    let pos_x = sun.position_x;
+    let pos_y = sun.position_y;
+
+    let allied = old_owner.map_or(false, |def_id| are_allied(ctx, attacker, def_id));
+    let (new_count, new_owner) = resolve_combat(sun.probe_count, old_owner, arriving, attacker, allied);
+
+    // ── Pre-flip logs (support / attack against the current defender) ──
+    if allied && Some(attacker) != old_owner {
+        if let Some(defender_id) = old_owner {
+            let supporter_name = username_for_identity(ctx, attacker);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_SUN_SUPPORTED, sun_id, pos_x, pos_y,
+                format!("{} sent {} super-probes", supporter_name, arriving),
+            );
+        }
+    } else if let Some(defender_id) = old_owner {
+        if attacker != defender_id {
+            let attacker_name = username_for_identity(ctx, attacker);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_SUN_ATTACKED, sun_id, pos_x, pos_y,
+                format!("{} sent {} super-probes", attacker_name, arriving),
+            );
+        }
+    }
+
+    ctx.db.sun().sun_id().update(Sun {
+        probe_count: new_count,
+        owner_id: new_owner,
+        last_update_tick: ctx.timestamp,
+        ..sun
+    });
+
+    // ── Ownership flip: logs, counts, energy tick, nearby-planet boosts ──
+    if new_owner != old_owner {
+        if let Some(new_id) = new_owner {
+            let detail = if old_owner.is_some() {
+                format!("Conquered by super-probes from {}", username_for_identity(ctx, attacker))
+            } else {
+                "Captured neutral sun with super-probes".to_string()
+            };
+            insert_log(ctx, new_id, LOG_TYPE_SUN_CONQUERED, sun_id, pos_x, pos_y, detail);
+        }
+        if let Some(prev_id) = old_owner {
+            let detail = format!("Lost to super-probe attack from {}", username_for_identity(ctx, attacker));
+            insert_log(ctx, prev_id, LOG_TYPE_SUN_LOST, sun_id, pos_x, pos_y, detail);
+        }
+        if let Some(old) = old_owner {
+            recount_suns(ctx, old);
+        }
+        if let Some(new_id) = new_owner {
+            recount_suns(ctx, new_id);
+        }
+        // (Re)schedule the per-minute energy tick for the sun's new owner.
+        // `schedule_sun_production` cancels any existing schedule first (covering the
+        // old owner) and no-ops when the sun ends up neutral.
+        schedule_sun_production(ctx, sun_id);
+        // Ownership decides which nearby planets see a *friendly* sun (and thus get the
+        // Construction production boost), so refresh their automation timing.
+        if let Some(updated) = ctx.db.sun().sun_id().find(sun_id) {
+            reschedule_planets_near_sun(ctx, &updated);
+        }
+    }
+
+    // Garrison changed — a relay automation on this sun may now fire.
+    reschedule_sun_automation(ctx, sun_id);
+}
+
 /// Resolve a planet probe-swarm arriving at a sun. The arriving probes convert at
 /// SUPERPROBE_COST:1 into super-probes (remainder lost), which then fight the sun's
-/// garrison via the shared `resolve_combat`. Sun ownership can flip on a win.
+/// garrison via the shared `apply_sun_combat`. Sun ownership can flip on a win.
 fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
     let owner_id = swarm.owner_id;
     let Some(target) = ctx.db.sun().sun_id().find(swarm.target_sun_id) else {
@@ -2281,66 +2381,7 @@ fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
         return;
     }
 
-    let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, owner_id, def_id));
-    let (new_count, new_owner) = resolve_combat(
-        target.probe_count, target.owner_id, arriving, owner_id, allied,
-    );
-    let old_owner = target.owner_id;
-    let sun_id = target.sun_id;
-    let pos_x = target.position_x;
-    let pos_y = target.position_y;
-
-    // ── Game Logs ──
-    if allied && Some(owner_id) != old_owner {
-        if let Some(defender_id) = old_owner {
-            let supporter_name = username_for_identity(ctx, owner_id);
-            insert_log(
-                ctx, defender_id, LOG_TYPE_SUN_SUPPORTED, sun_id, pos_x, pos_y,
-                format!("{} sent {} super-probes", supporter_name, arriving),
-            );
-        }
-    } else if let Some(defender_id) = old_owner {
-        if owner_id != defender_id {
-            let attacker_name = username_for_identity(ctx, owner_id);
-            insert_log(
-                ctx, defender_id, LOG_TYPE_SUN_ATTACKED, sun_id, pos_x, pos_y,
-                format!("{} sent {} super-probes", attacker_name, arriving),
-            );
-        }
-    }
-
-    ctx.db.sun().sun_id().update(Sun {
-        probe_count: new_count,
-        owner_id: new_owner,
-        last_update_tick: ctx.timestamp,
-        ..target
-    });
-
-    if new_owner != old_owner {
-        if let Some(new_id) = new_owner {
-            let detail = if old_owner.is_some() {
-                format!("Conquered by super-probes from {}", username_for_identity(ctx, owner_id))
-            } else {
-                "Captured neutral sun with super-probes".to_string()
-            };
-            insert_log(ctx, new_id, LOG_TYPE_SUN_CONQUERED, sun_id, pos_x, pos_y, detail);
-        }
-        if let Some(prev_id) = old_owner {
-            let detail = format!("Lost to super-probe attack from {}", username_for_identity(ctx, owner_id));
-            insert_log(ctx, prev_id, LOG_TYPE_SUN_LOST, sun_id, pos_x, pos_y, detail);
-        }
-        if let Some(old) = old_owner {
-            recount_suns(ctx, old);
-            cancel_sun_production_schedule(ctx, sun_id);
-        }
-        if let Some(new_id) = new_owner {
-            recount_suns(ctx, new_id);
-            schedule_sun_production(ctx, sun_id);
-        }
-    }
-
-    // Garrison changed — a relay automation on this sun may now fire.
-    reschedule_sun_automation(ctx, sun_id);
+    apply_sun_combat(ctx, target, owner_id, arriving);
 }
 
 #[reducer]
@@ -2575,12 +2616,7 @@ pub fn collapse_black_hole(ctx: &ReducerContext, galaxy_id: u64) -> Result<(), S
 /// Authorized via the registered `service` identity, like the other privileged reducers.
 #[reducer]
 pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
-    let sender = ctx.sender();
-    let service = ctx.db.service_config().key().find(&"service".to_string())
-        .ok_or("Service not configured")?;
-    if service.service_identity != sender {
-        return Err("Not authorized".to_string());
-    }
+    require_service(ctx)?;
 
     // ── Wipe all in-world state ──────────────────────────────────────────────
     // Planets and their automations / schedules.
@@ -2709,9 +2745,6 @@ pub fn launch_sun_swarm(
         .ok_or("Target sun not found")?;
 
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
-    if probe_count < 1 {
-        return Err("Cannot launch an empty swarm".to_string());
-    }
 
     let remaining = source.probe_count - probe_count;
     let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
@@ -2947,108 +2980,9 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
 
     if arriving_probes == 0 { return; }
 
-    // The garrison is fed only by combat (no auto-production), so the stored count
-    // is authoritative and its tick is unchanged.
-    let current_probes = target.probe_count;
-    let new_tick = target.last_update_tick;
-
-    // Combat: same logic as planet combat
-    let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
-    let (new_count, new_owner) = resolve_combat(
-        current_probes, target.owner_id, arriving_probes, swarm.owner_id, allied,
-    );
-
-    // ── Game Logs ──
-    if allied && Some(swarm.owner_id) != target.owner_id {
-        if let Some(defender_id) = target.owner_id {
-            let supporter_name = username_for_identity(ctx, swarm.owner_id);
-            insert_log(
-                ctx,
-                defender_id,
-                LOG_TYPE_SUN_SUPPORTED,
-                target.sun_id,
-                target.position_x,
-                target.position_y,
-                format!("{} sent {} super-probes", supporter_name, arriving_probes),
-            );
-        }
-    } else if let Some(defender_id) = target.owner_id {
-        if swarm.owner_id != defender_id {
-            let attacker_name = username_for_identity(ctx, swarm.owner_id);
-            insert_log(
-                ctx,
-                defender_id,
-                LOG_TYPE_SUN_ATTACKED,
-                target.sun_id,
-                target.position_x,
-                target.position_y,
-                format!("{} sent {} super-probes", attacker_name, arriving_probes),
-            );
-        }
-    }
-
-    // Combat can flip sun ownership (like planets).
-    let old_owner = target.owner_id;
-    let target_sun_id = target.sun_id;
-    let target_pos_x = target.position_x;
-    let target_pos_y = target.position_y;
-
-    ctx.db.sun().sun_id().update(Sun {
-        probe_count: new_count,
-        owner_id: new_owner,
-        last_update_tick: new_tick,
-        ..target
-    });
-
-    // Handle ownership change from combat
-    if new_owner != old_owner {
-        if let Some(new_id) = new_owner {
-            let detail = if old_owner.is_some() {
-                format!("Conquered by super-probes from {}", username_for_identity(ctx, swarm.owner_id))
-            } else {
-                "Captured neutral sun with super-probes".to_string()
-            };
-            insert_log(
-                ctx,
-                new_id,
-                LOG_TYPE_SUN_CONQUERED,
-                target_sun_id,
-                target_pos_x,
-                target_pos_y,
-                detail,
-            );
-        }
-        if let Some(prev_id) = old_owner {
-            let detail = format!("Lost to super-probe attack from {}", username_for_identity(ctx, swarm.owner_id));
-            insert_log(
-                ctx,
-                prev_id,
-                LOG_TYPE_SUN_LOST,
-                target_sun_id,
-                target_pos_x,
-                target_pos_y,
-                detail,
-            );
-        }
-
-        // Update sun counts
-        if let Some(old) = old_owner {
-            recount_suns(ctx, old);
-        }
-        if let Some(new_id) = new_owner {
-            recount_suns(ctx, new_id);
-        }
-
-        // Start the energy tick for the new owner (only on capture — the tick is
-        // self-perpetuating, so we must not reset it on every arrival).
-        schedule_sun_production(ctx, swarm.target_sun_id);
-
-        // Reschedule production for planets near this sun (boost may have changed)
-        reschedule_planets_near_sun(ctx, &ctx.db.sun().sun_id().find(target_sun_id).unwrap());
-    }
-
-    // Reschedule sun automation (target may now have enough probes to act)
-    reschedule_sun_automation(ctx, swarm.target_sun_id);
+    // Sun super-probes fight the garrison directly (no conversion). The shared helper
+    // runs combat and every ownership-derived side effect.
+    apply_sun_combat(ctx, target, swarm.owner_id, arriving_probes);
 }
 
 // ── Sun Attack Automation ─────────────────────────────────────────────────────
@@ -3462,13 +3396,7 @@ pub fn grant_credits(
     amount: u64,
     session_id: String,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
-    let key = "service".to_string();
-    let service = ctx.db.service_config().key().find(&key)
-        .ok_or("Service not configured")?;
-    if service.service_identity != sender {
-        return Err("Not authorized".to_string());
-    }
+    require_service(ctx)?;
     // Idempotency: if this checkout session was already granted, no-op so a webhook
     // redelivery can't double-credit.
     if !session_id.is_empty() && ctx.db.processed_purchase().session_id().find(&session_id).is_some() {
@@ -3477,8 +3405,7 @@ pub fn grant_credits(
     // The checkout carries the *device* identity. For a user who logged in on a
     // second device that identity is an alias whose own player row was discarded,
     // so credit the account's primary identity — otherwise the purchase is lost.
-    let device_identity = Identity::from_hex(&identity_hex)
-        .map_err(|_| "Invalid identity hex".to_string())?;
+    let device_identity = parse_identity(&identity_hex)?;
     let target_identity = primary_identity(ctx, device_identity);
     // Only ever credit a verified account — a guest must not be able to hold
     // premium currency (keeps the log-in-discards-guest path lossless).
@@ -3507,16 +3434,9 @@ pub fn store_pending_code(
     code: String,
     expires_at_us: u64,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
-    let key = "service".to_string();
-    let service = ctx.db.service_config().key().find(&key)
-        .ok_or("Service not configured")?;
-    if service.service_identity != sender {
-        return Err("Not authorized".to_string());
-    }
+    require_service(ctx)?;
 
-    let target = Identity::from_hex(&identity_hex)
-        .map_err(|_| "Invalid identity hex".to_string())?;
+    let target = parse_identity(&identity_hex)?;
 
     // Delete any existing code for this identity
     ctx.db.pending_verification().identity().delete(target);
@@ -3538,16 +3458,9 @@ pub fn increment_pending_attempts(
     ctx: &ReducerContext,
     identity_hex: String,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
-    let key = "service".to_string();
-    let service = ctx.db.service_config().key().find(&key)
-        .ok_or("Service not configured")?;
-    if service.service_identity != sender {
-        return Err("Not authorized".to_string());
-    }
+    require_service(ctx)?;
 
-    let target = Identity::from_hex(&identity_hex)
-        .map_err(|_| "Invalid identity hex".to_string())?;
+    let target = parse_identity(&identity_hex)?;
 
     if let Some(pending) = ctx.db.pending_verification().identity().find(target) {
         ctx.db.pending_verification().identity().update(PendingVerification {
@@ -3564,16 +3477,9 @@ pub fn delete_pending_code(
     ctx: &ReducerContext,
     identity_hex: String,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
-    let key = "service".to_string();
-    let service = ctx.db.service_config().key().find(&key)
-        .ok_or("Service not configured")?;
-    if service.service_identity != sender {
-        return Err("Not authorized".to_string());
-    }
+    require_service(ctx)?;
 
-    let target = Identity::from_hex(&identity_hex)
-        .map_err(|_| "Invalid identity hex".to_string())?;
+    let target = parse_identity(&identity_hex)?;
     ctx.db.pending_verification().identity().delete(target);
     Ok(())
 }
@@ -3608,15 +3514,8 @@ pub fn set_player_email_token(
     identity_hex: String,
     token: String,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
-    let key = "service".to_string();
-    let service = ctx.db.service_config().key().find(&key)
-        .ok_or("Service not configured")?;
-    if service.service_identity != sender {
-        return Err("Not authorized".to_string());
-    }
-    let target = Identity::from_hex(&identity_hex)
-        .map_err(|_| "Invalid identity hex".to_string())?;
+    require_service(ctx)?;
+    let target = parse_identity(&identity_hex)?;
     if let Some(existing) = ctx.db.player_email().identity().find(target) {
         ctx.db.player_email().identity().update(PlayerEmail {
             token: Some(token),
@@ -3635,16 +3534,9 @@ pub fn verify_email(
     email: String,
     token: String,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
-    let key = "service".to_string();
-    let service = ctx.db.service_config().key().find(&key)
-        .ok_or("Service not configured")?;
-    if service.service_identity != sender {
-        return Err("Not authorized".to_string());
-    }
+    require_service(ctx)?;
 
-    let target = Identity::from_hex(&identity_hex)
-        .map_err(|_| "Invalid identity hex".to_string())?;
+    let target = parse_identity(&identity_hex)?;
 
     // The email is either unowned (→ SIGN UP: this identity claims it) or already
     // owned by another account (→ LOG IN: alias this device to that account and
@@ -3729,19 +3621,12 @@ pub fn register_push_subscription(
     p256dh: String,
     auth: String,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
-    let key = "service".to_string();
-    let service = ctx.db.service_config().key().find(&key)
-        .ok_or("Service not configured")?;
-    if service.service_identity != sender {
-        return Err("Not authorized".to_string());
-    }
+    require_service(ctx)?;
 
     // Store under the account's primary identity: game logs are written under the
     // primary, and the notifier looks subscriptions up by that identity. Registering
     // under a device alias would silently deliver no pushes to that device.
-    let device = Identity::from_hex(&identity_hex)
-        .map_err(|_| "Invalid identity hex".to_string())?;
+    let device = parse_identity(&identity_hex)?;
     let target = primary_identity(ctx, device);
 
     // Check for existing endpoint — update keys if found (they may change on re-subscribe)
@@ -3768,18 +3653,11 @@ pub fn unregister_push_subscription(
     identity_hex: String,
     endpoint: String,
 ) -> Result<(), String> {
-    let sender = ctx.sender();
-    let key = "service".to_string();
-    let service = ctx.db.service_config().key().find(&key)
-        .ok_or("Service not configured")?;
-    if service.service_identity != sender {
-        return Err("Not authorized".to_string());
-    }
+    require_service(ctx)?;
 
     // Resolve to the account's primary identity to match how subscriptions are
     // stored by `register_push_subscription`.
-    let device = Identity::from_hex(&identity_hex)
-        .map_err(|_| "Invalid identity hex".to_string())?;
+    let device = parse_identity(&identity_hex)?;
     let target = primary_identity(ctx, device);
 
     let to_delete: Vec<u64> = ctx.db.push_subscription().identity().filter(target)
@@ -4214,13 +4092,11 @@ pub fn buy_skin(ctx: &ReducerContext, item_id: u32) -> Result<(), String> {
 pub fn set_email_unsubscribed(ctx: &ReducerContext, identity_hex: String, unsubscribed: bool) -> Result<(), String> {
     let sender = ctx.sender();
     let actor = acting_identity(ctx);
-    let key = "service".to_string();
 
     // Determine target: service can unsubscribe any player, players can only unsubscribe themselves
-    let target = if let Some(service) = ctx.db.service_config().key().find(&key) {
+    let target = if let Some(service) = ctx.db.service_config().key().find(&"service".to_string()) {
         if service.service_identity == sender {
-            Identity::from_hex(&identity_hex)
-                .map_err(|_| "Invalid identity hex".to_string())?
+            parse_identity(&identity_hex)?
         } else {
             actor
         }
@@ -4307,8 +4183,7 @@ fn is_clan_manager(ctx: &ReducerContext, clan_id: u64, sender: Identity) -> bool
 #[reducer]
 pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    let target = Identity::from_hex(&target_hex)
-        .map_err(|_| "Invalid identity hex".to_string())?;
+    let target = parse_identity(&target_hex)?;
 
     if sender == target {
         return Err("Cannot invite yourself".to_string());
@@ -4479,8 +4354,7 @@ pub fn leave_clan(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn kick_from_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    let target = Identity::from_hex(&target_hex)
-        .map_err(|_| "Invalid identity hex".to_string())?;
+    let target = parse_identity(&target_hex)?;
 
     // Sender must be in a clan and be the leader
     let sender_membership = ctx.db.clan_member().player_id().filter(sender).next()
@@ -4525,8 +4399,7 @@ pub fn set_clan_member_role(ctx: &ReducerContext, target_hex: String, role: u8) 
     if role != CLAN_ROLE_MEMBER && role != CLAN_ROLE_LEADER {
         return Err("Invalid role".to_string());
     }
-    let target = Identity::from_hex(&target_hex)
-        .map_err(|_| "Invalid identity hex".to_string())?;
+    let target = parse_identity(&target_hex)?;
 
     // Sender must be in a clan and be the owner
     let sender_membership = ctx.db.clan_member().player_id().filter(sender).next()
