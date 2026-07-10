@@ -32,4 +32,5 @@ export default __t.row({
   energy: __t.u64(),
   animation: __t.u8(),
   credits: __t.u64(),
+  totalEnergy: __t.u64().name("total_energy"),
 });

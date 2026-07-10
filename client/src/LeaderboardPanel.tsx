@@ -25,7 +25,7 @@ export default function LeaderboardPanel({
   const [tab, setTab] = useState<Tab>("players");
   const dbVersion = useDbChange([conn.db.player, conn.db.clan, conn.db.clan_member]);
 
-  const { players, clans, totalSuns } = useMemo(() => {
+  const { players, clans } = useMemo(() => {
     // Build clan lookup: clanId -> clanName, then playerId -> clanName
     const clanNameById = new Map<number, string>();
     for (const clan of conn.db.clan.iter()) {
@@ -39,29 +39,26 @@ export default function LeaderboardPanel({
       }
     }
 
+    // Rank by lifetime energy collected (Player.totalEnergy, a monotonic counter).
     const players = [...conn.db.player.iter()]
       .filter((p) => !p.eliminated)
       .map((p) => ({
         identity: p.identity.toHexString(),
         username: p.username || "Guest",
-        planets: p.planetCount,
-        suns: p.sunCount,
-        verified: p.verified,
+        energy: Number(p.totalEnergy),
         clanName: clanNameByPlayer.get(p.identity.toHexString()) || null,
       }))
-      .sort((a, b) => b.planets - a.planets);
+      .sort((a, b) => b.energy - a.energy);
 
-    const totalSuns = players.filter((p) => p.verified).reduce((sum, p) => sum + p.suns, 0);
-
-    // Clan aggregation
-    const clanStats = new Map<number, { name: string; members: number; planets: number; suns: number }>();
+    // Clan aggregation: total lifetime energy summed across non-eliminated members.
+    const clanStats = new Map<number, { name: string; members: number; energy: number }>();
     for (const clan of conn.db.clan.iter()) {
-      clanStats.set(Number(clan.clanId), { name: clan.name, members: 0, planets: 0, suns: 0 });
+      clanStats.set(Number(clan.clanId), { name: clan.name, members: 0, energy: 0 });
     }
     // Build player lookup by identity for O(1) access
-    const playerByIdentity = new Map<string, { planetCount: number; sunCount: number; eliminated: boolean }>();
+    const playerByIdentity = new Map<string, { totalEnergy: number; eliminated: boolean }>();
     for (const p of conn.db.player.iter()) {
-      playerByIdentity.set(p.identity.toHexString(), { planetCount: p.planetCount, sunCount: p.sunCount, eliminated: p.eliminated });
+      playerByIdentity.set(p.identity.toHexString(), { totalEnergy: Number(p.totalEnergy), eliminated: p.eliminated });
     }
     for (const member of conn.db.clan_member.iter()) {
       const stat = clanStats.get(Number(member.clanId));
@@ -69,16 +66,15 @@ export default function LeaderboardPanel({
       stat.members++;
       const player = playerByIdentity.get(member.playerId.toHexString());
       if (player && !player.eliminated) {
-        stat.planets += player.planetCount;
-        stat.suns += player.sunCount;
+        stat.energy += player.totalEnergy;
       }
     }
     const clans = [...clanStats.entries()]
       .map(([id, s]) => ({ id, ...s }))
       .filter((c) => c.members > 0)
-      .sort((a, b) => b.planets - a.planets);
+      .sort((a, b) => b.energy - a.energy);
 
-    return { players, clans, totalSuns };
+    return { players, clans };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conn, dbVersion]);
 
@@ -112,8 +108,8 @@ export default function LeaderboardPanel({
         </button>
       </div>
 
-      {tab === "players" && <PlayersTable players={players} totalSuns={totalSuns} page={clamped} myIdentity={myIdentity} onFocusIdentity={onFocusIdentity} />}
-      {tab === "clans" && <ClansTable clans={clans} totalSuns={totalSuns} page={clamped} />}
+      {tab === "players" && <PlayersTable players={players} page={clamped} myIdentity={myIdentity} onFocusIdentity={onFocusIdentity} />}
+      {tab === "clans" && <ClansTable clans={clans} page={clamped} />}
 
       {items.length === 0 && (
         <div style={{ color: "#556", fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
@@ -162,13 +158,11 @@ export default function LeaderboardPanel({
 
 function PlayersTable({
   players,
-  totalSuns,
   page,
   myIdentity,
   onFocusIdentity,
 }: {
-  players: { identity: string; username: string; planets: number; suns: number; verified: boolean; clanName: string | null }[];
-  totalSuns: number;
+  players: { identity: string; username: string; energy: number; clanName: string | null }[];
   page: number;
   myIdentity: string;
   onFocusIdentity: (identity: string) => void;
@@ -180,16 +174,13 @@ function PlayersTable({
         <tr style={{ color: "#556", fontSize: "0.7rem", textAlign: "right" }}>
           <th style={{ textAlign: "right", padding: "2px 4px", fontWeight: 400, width: 24 }}>#</th>
           <th style={{ textAlign: "left", padding: "2px 8px", fontWeight: 400 }}>Player</th>
-          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Planets</th>
-          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Suns</th>
-          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>%</th>
+          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Energy</th>
         </tr>
       </thead>
       <tbody>
         {pageSlice.map((p, i) => {
           const rank = page * PAGE_SIZE + i + 1;
           const isMe = p.identity === myIdentity;
-          const pct = p.verified && totalSuns > 0 ? Math.round((p.suns / totalSuns) * 100) : 0;
           return (
             <tr
               key={p.identity}
@@ -218,13 +209,7 @@ function PlayersTable({
                 {p.username}
               </td>
               <td style={{ color: "#99a", textAlign: "right", padding: "5px 8px" }}>
-                {p.planets.toLocaleString()}
-              </td>
-              <td style={{ color: "#99a", textAlign: "right", padding: "5px 8px" }}>
-                {p.suns}
-              </td>
-              <td style={{ color: pct > 50 ? "#ff4444" : "#556", textAlign: "right", padding: "5px 8px", fontSize: "0.7rem" }}>
-                {pct}%
+                {p.energy.toLocaleString()}
               </td>
             </tr>
           );
@@ -236,11 +221,9 @@ function PlayersTable({
 
 function ClansTable({
   clans,
-  totalSuns,
   page,
 }: {
-  clans: { id: number; name: string; members: number; planets: number; suns: number }[];
-  totalSuns: number;
+  clans: { id: number; name: string; members: number; energy: number }[];
   page: number;
 }) {
   const pageSlice = clans.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
@@ -251,15 +234,12 @@ function ClansTable({
           <th style={{ textAlign: "right", padding: "2px 4px", fontWeight: 400, width: 24 }}>#</th>
           <th style={{ textAlign: "left", padding: "2px 8px", fontWeight: 400 }}>Clan</th>
           <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Members</th>
-          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Planets</th>
-          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Suns</th>
-          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>%</th>
+          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Energy</th>
         </tr>
       </thead>
       <tbody>
         {pageSlice.map((c, i) => {
           const rank = page * PAGE_SIZE + i + 1;
-          const pct = totalSuns > 0 ? Math.round((c.suns / totalSuns) * 100) : 0;
           return (
             <tr key={c.id}>
               <td style={{ color: "#556", textAlign: "right", padding: "5px 4px" }}>{rank}</td>
@@ -270,13 +250,7 @@ function ClansTable({
                 {c.members}
               </td>
               <td style={{ color: "#99a", textAlign: "right", padding: "5px 8px" }}>
-                {c.planets.toLocaleString()}
-              </td>
-              <td style={{ color: "#99a", textAlign: "right", padding: "5px 8px" }}>
-                {c.suns}
-              </td>
-              <td style={{ color: pct > 50 ? "#ff4444" : "#556", textAlign: "right", padding: "5px 8px", fontSize: "0.7rem" }}>
-                {pct}%
+                {c.energy.toLocaleString()}
               </td>
             </tr>
           );

@@ -179,6 +179,7 @@ export const Player = __t.object("Player", {
   energy: __t.u64(),
   animation: __t.u8(),
   credits: __t.u64(),
+  totalEnergy: __t.u64(),
 });
 export type Player = __Infer<typeof Player>;
 

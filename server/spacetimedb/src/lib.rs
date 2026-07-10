@@ -192,6 +192,12 @@ pub struct Player {
     /// upgrade re-specs.
     #[default(0u64)]
     pub credits: u64,
+
+    /// Lifetime energy collected — a monotonic counter that only ever increases
+    /// (sun income + win rewards). Unlike `energy` (a spendable balance), this is
+    /// never decremented, so it ranks players by total energy earned. Leaderboard-only.
+    #[default(0u64)]
+    pub total_energy: u64,
 }
 
 #[table(accessor = player_email, private)]
@@ -1957,6 +1963,7 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         energy: 0,
         animation: 0,
         credits: 0,
+        total_energy: 0,
     });
     establish_home(ctx, &home_pos, sender, galaxy_id);
     recount_planets(ctx, sender);
@@ -2447,6 +2454,7 @@ fn grant_win_reward(ctx: &ReducerContext, player_id: Identity) {
                 ctx.db.player().identity().update(Player {
                     win_count: p.win_count + 1,
                     energy: p.energy + WIN_ENERGY_REWARD,
+                    total_energy: p.total_energy + WIN_ENERGY_REWARD,
                     ..p
                 });
             }
@@ -2455,6 +2463,7 @@ fn grant_win_reward(ctx: &ReducerContext, player_id: Identity) {
         ctx.db.player().identity().update(Player {
             win_count: p.win_count + 1,
             energy: p.energy + WIN_ENERGY_REWARD,
+            total_energy: p.total_energy + WIN_ENERGY_REWARD,
             ..p
         });
     }
@@ -2669,6 +2678,7 @@ pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) 
     if let Some(player) = ctx.db.player().identity().find(owner_id) {
         ctx.db.player().identity().update(Player {
             energy: player.energy + 1,
+            total_energy: player.total_energy + 1,
             ..player
         });
     }
