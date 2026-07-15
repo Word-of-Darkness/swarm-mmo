@@ -731,21 +731,30 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
     const identity = await getIdentityFromToken(token);
     storeTokenForIdentity(identity, token);
 
-    const resend = new Resend(apiKey);
-    await resend.emails.send({
-      from: fromEmail,
-      to: email,
-      subject: "Your SWARM verification code",
-      html: `<div style="font-family:sans-serif;max-width:400px;margin:0 auto;padding:32px;background:#08080f;color:#fff;border-radius:12px;">
-        <h2 style="color:#00e5ff;margin:0 0 16px;">SWARM</h2>
-        <p style="color:#99a;margin:0 0 24px;">Enter this code to verify your email:</p>
-        <div style="font-size:2rem;font-weight:bold;letter-spacing:0.3em;color:#00e5ff;text-align:center;padding:16px;background:#111;border-radius:8px;">${code}</div>
-        <p style="color:#556;font-size:0.8rem;margin:24px 0 0;">This code expires in 10 minutes.</p>
-      </div>`,
-    });
-
-    // Store code in SpacetimeDB keyed by identity
+    // Persist the code BEFORE sending the email. Otherwise a failure here (e.g. the
+    // service identity isn't registered) would surface as "failed to send" even though
+    // the email already went out — the user would receive a code the server can't verify.
     await storePendingCode(identity, email, code);
+
+    const resend = new Resend(apiKey);
+    try {
+      await resend.emails.send({
+        from: fromEmail,
+        to: email,
+        subject: "Your SWARM verification code",
+        html: `<div style="font-family:sans-serif;max-width:400px;margin:0 auto;padding:32px;background:#08080f;color:#fff;border-radius:12px;">
+          <h2 style="color:#00e5ff;margin:0 0 16px;">SWARM</h2>
+          <p style="color:#99a;margin:0 0 24px;">Enter this code to verify your email:</p>
+          <div style="font-size:2rem;font-weight:bold;letter-spacing:0.3em;color:#00e5ff;text-align:center;padding:16px;background:#111;border-radius:8px;">${code}</div>
+          <p style="color:#556;font-size:0.8rem;margin:24px 0 0;">This code expires in 10 minutes.</p>
+        </div>`,
+      });
+    } catch (mailErr) {
+      // The email never went out — drop the stored code so a retry starts clean and no
+      // dangling verification is left that the user never received.
+      await deletePendingCode(identity).catch(() => {});
+      throw mailErr;
+    }
 
     res.json({ success: true });
   } catch (err: unknown) {
