@@ -9,9 +9,9 @@ import { useDbChange } from "./useDbChange";
 // Credit packs offered for one-time purchase. Must mirror the server-side
 // CREDIT_PACKS in client/server.ts (priced in CHF in the Stripe dashboard).
 const CREDIT_PACKS = [
-  { credits: 100, price: "CHF 3" },
-  { credits: 200, price: "CHF 5" },
-  { credits: 500, price: "CHF 10" },
+  { credits: 100 },
+  { credits: 200 },
+  { credits: 500 },
 ];
 
 // Must mirror server SET_COLOR_COST_CREDITS.
@@ -194,7 +194,6 @@ export default function CosmeticsPanel({
             }}
           >
             <span style={{ color: CYAN, fontWeight: 700, fontSize: "0.95rem" }}>+{p.credits}</span>
-            <span style={{ color: "#99a", fontSize: "0.7rem" }}>{p.price}</span>
           </button>
         ))}
       </div>
