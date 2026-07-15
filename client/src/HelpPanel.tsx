@@ -100,7 +100,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Energy">
         Energy is your personal research currency, and suns are the only source.<br />
-        Every sun you own adds <b>1 energy per minute</b> to your balance, shown in the player panel.<br />
+        Every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel.<br />
         Energy stays with you and is never shared inside a clan, so each player spends their own. The more suns you hold, the faster it builds up.
       </Section>
 
@@ -150,7 +150,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <b>Credits</b> are a premium currency bought in the Customize panel (the palette icon). Spend them on:<br />
         <b>Skins:</b> animated looks for your planets, suns, and swarms that everyone can see — preview them live before buying, then equip.<br />
         <b>Color:</b> recolor your empire (50 credits per change).<br />
-        <b>Reset upgrades:</b> from the user panel, refund all energy spent on tech upgrades and reset them to level 0 (500 credits).
+        <b>Reset upgrades:</b> from the Tech panel, refund all energy spent on tech upgrades and reset them to level 0 (500 credits).
       </Section>
     </SidePanel>
   );
