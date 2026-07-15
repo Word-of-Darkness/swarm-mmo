@@ -463,8 +463,14 @@ function connectServiceAccount(): void {
     console.warn("SERVICE_TOKEN not configured — credit grants disabled");
     return;
   }
+  // The SDK requires a ws(s):// URI; SPACETIMEDB_INTERNAL_URL is http(s)://.
+  // Normalize like withTempConnection does, otherwise the connection never
+  // establishes and serviceConn stays null (breaking every service reducer).
+  const wsUri = SPACETIMEDB_INTERNAL_URL
+    .replace(/^https:\/\//i, "wss://")
+    .replace(/^http:\/\//i, "ws://");
   DbConnection.builder()
-    .withUri(SPACETIMEDB_INTERNAL_URL)
+    .withUri(wsUri)
     .withDatabaseName(MODULE_NAME)
     .withToken(SERVICE_TOKEN)
     .onConnect((conn) => {
