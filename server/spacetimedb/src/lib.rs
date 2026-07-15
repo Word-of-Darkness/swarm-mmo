@@ -1917,6 +1917,34 @@ fn ensure_spawn_galaxy(ctx: &ReducerContext) -> Result<u64, String> {
     Err("The world is being generated — try again in a moment".to_string())
 }
 
+/// Respawn an eliminated player in-place: pick a galaxy, release leftover assets,
+/// reset transient state, and re-establish a home planet. Preserves identity,
+/// username, color, verified, credits, win_count, etc.
+fn respawn_player(ctx: &ReducerContext, p: Player) -> Result<(), String> {
+    let sender = p.identity;
+    // Pick (or spin up) a galaxy with room; retry-on-generating handled inside.
+    let galaxy_id = ensure_spawn_galaxy(ctx)?;
+    // Release any leftover assets (planets, swarms, automations)
+    release_player_assets(ctx, sender, true);
+    // Respawn in-place, preserving username, color, verified, credits, win_count, etc.
+    let home_pos = find_spawn_planet(ctx, galaxy_id);
+    ctx.db.player().identity().update(Player {
+        eliminated: false,
+        home_x: home_pos.x,
+        home_y: home_pos.y,
+        planet_count: 0,
+        weighted_planet_count: 0,
+        last_active: ctx.timestamp,
+        has_interacted: false,
+        last_seen_log_id: 0,
+        last_seen_chat_id: 0,
+        ..p
+    });
+    establish_home(ctx, &home_pos, sender, galaxy_id);
+    recount_planets(ctx, sender);
+    Ok(())
+}
+
 #[reducer]
 pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
@@ -1932,46 +1960,44 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         if !p.eliminated {
             return Ok(());
         }
-        // Pick (or spin up) a galaxy with room; retry-on-generating handled inside.
-        let galaxy_id = ensure_spawn_galaxy(ctx)?;
-        // Release any leftover assets (planets, swarms, automations)
-        release_player_assets(ctx, sender, true);
-        // Respawn in-place, preserving username, color, verified, credits, win_count, etc.
-        let home_pos = find_spawn_planet(ctx, galaxy_id);
-        ctx.db.player().identity().update(Player {
-            eliminated: false,
-            home_x: home_pos.x,
-            home_y: home_pos.y,
-            planet_count: 0,
-            weighted_planet_count: 0,
-            last_active: ctx.timestamp,
-            has_interacted: false,
-            last_seen_log_id: 0,
-            last_seen_chat_id: 0,
-            ..p
-        });
-        establish_home(ctx, &home_pos, sender, galaxy_id);
-        recount_planets(ctx, sender);
-        return Ok(());
+        return respawn_player(ctx, p);
+    }
+
+    // Brand-new device with no player yet, but this fingerprint already owns a
+    // still-existing guest under a *different* identity — the previous token was
+    // lost (cleared storage, incognito, or a fresh browser gave this device a new
+    // SpacetimeDB identity). Rather than locking the player out, alias this device
+    // to that account (the same identity_link mechanism as multi-device email
+    // login) so they resume their existing guest. The client reconnects afterwards
+    // to re-resolve its primary identity from the new link.
+    if let Some(ref fp) = fp {
+        if let Some(existing) = ctx.db.guest_fingerprint().fingerprint().find(&fp.to_string()) {
+            if existing.identity != sender {
+                let primary = primary_identity(ctx, existing.identity);
+                if let Some(p) = ctx.db.player().identity().find(primary) {
+                    let device = ctx.sender();
+                    ctx.db.identity_link().identity().delete(device);
+                    if device != primary {
+                        ctx.db.identity_link().insert(IdentityLink {
+                            identity: device,
+                            primary_identity: primary,
+                        });
+                    }
+                    // Keep the fingerprint mapping pointed at the account's primary.
+                    record_guest_fingerprint(ctx, fp, primary);
+                    // If the existing guest had been eliminated, respawn it so the
+                    // player lands back in a live world instead of a dead account.
+                    if p.eliminated {
+                        return respawn_player(ctx, p);
+                    }
+                    return Ok(());
+                }
+            }
+        }
     }
 
     // Brand-new device with no player yet: pick (or spin up) a galaxy with room.
     let galaxy_id = ensure_spawn_galaxy(ctx)?;
-
-    // Brand-new device with no player yet: enforce one guest per fingerprint.
-    // Reject when this fingerprint already owns a still-existing player.
-    if let Some(ref fp) = fp {
-        if let Some(existing) = ctx.db.guest_fingerprint().fingerprint().find(&fp.to_string()) {
-            if existing.identity != sender
-                && ctx.db.player().identity().find(existing.identity).is_some()
-            {
-                return Err(
-                    "A guest account already exists on this device. Log in with your email to continue."
-                        .to_string(),
-                );
-            }
-        }
-    }
 
     let home_pos = find_spawn_planet(ctx, galaxy_id);
     let color = generate_color(ctx);

@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { connect, onConnected, onConnectFailed, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint } from "./db";
+import { connect, onConnected, onConnectFailed, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import { LandingScreen, LoginScreen } from "./LandingScreen";
@@ -126,9 +126,14 @@ export default function App() {
         const fingerprint = await getFingerprint();
         await c.reducers.playAsGuest({ fingerprint });
         setScreen("game");
+        // If no player exists under our current identity, the server aliased
+        // this device to an existing guest on this device (previous token lost).
+        // Reconnect so we re-resolve the primary identity and load its assets.
+        if (!hasPlayer(c, getConnectedIdentity())) {
+          reconnectToResolveIdentity();
+        }
       } catch (err) {
-        // Server rejected the guest (one-per-fingerprint cap) or the call
-        // failed — stay on the landing screen and surface the reason.
+        // The guest call failed — stay on the landing screen and surface the reason.
         setGuestError(err instanceof Error ? err.message : "Could not start a guest session.");
         connectingRef.current = false;
       }
@@ -173,9 +178,14 @@ export default function App() {
           const fingerprint = await getFingerprint();
           await c.reducers.playAsGuest({ fingerprint });
           setScreen("game");
+          // Aliased to an existing guest on this device — reconnect to re-resolve
+          // the primary identity and load its assets.
+          if (!hasPlayer(c, getConnectedIdentity())) {
+            reconnectToResolveIdentity();
+          }
         } catch (err) {
-          // Guest rejected (one-per-fingerprint cap) — bounce back to landing
-          // with the reason; the user can log in with their email instead.
+          // The guest call failed — bounce back to landing with the reason;
+          // the user can log in with their email instead.
           setGuestError(err instanceof Error ? err.message : "Could not start a guest session.");
           connectingRef.current = false;
           setScreen("landing");

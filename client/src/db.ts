@@ -267,6 +267,14 @@ function scheduleReconnect() {
   }, reconnectDelay);
 }
 
+// Reconnect using the currently stored token. Used after the server aliases
+// this device to an existing account (guest resume / multi-device login) so the
+// fresh connection re-resolves the primary identity from the identity_link table
+// and re-subscribes owner-scoped data under it.
+export function reconnectToResolveIdentity() {
+  reconnectWithToken(localStorage.getItem(TOKEN_KEY) || "");
+}
+
 export function reconnectWithToken(token: string) {
   localStorage.setItem(TOKEN_KEY, token);
   if (reconnectTimer) {
