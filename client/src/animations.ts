@@ -64,7 +64,9 @@ function fireflyBody(
 ): void {
   const t = now;
   const numF = Math.min(60, 3 + Math.floor(count / 6));
-  const range = bodyR + 10 + (count / 500) * 25;
+  // Grow the halo with swarm size but plateau at the 500-probe size so large
+  // counts don't enlarge the animation without bound.
+  const range = bodyR + 10 + Math.min(count / 500, 1) * 25;
   ctx.fillStyle = color;
   for (let i = 0; i < numF; i++) {
     const seed = i * 97.531;
@@ -168,7 +170,8 @@ function vFormationBody(
 ): void {
   const numFlocks = Math.min(4, 1 + Math.floor(count / 40));
   const perArm = Math.min(5, 1 + Math.floor(count / 30));
-  const orbit = bodyR + 12 + (count / 500) * 20;
+  // Plateau the orbit radius at the 500-probe size (see fireflyBody).
+  const orbit = bodyR + 12 + Math.min(count / 500, 1) * 20;
   ctx.fillStyle = color;
   for (let f = 0; f < numFlocks; f++) {
     const seed = f * 2.399;
@@ -213,7 +216,8 @@ function electricScatterBody(
   now: number,
 ): void {
   const numDots = Math.min(50, 3 + Math.floor(count / 8));
-  const range = bodyR + 8 + (count / 500) * 28;
+  // Plateau the scatter radius at the 500-probe size (see fireflyBody).
+  const range = bodyR + 8 + Math.min(count / 500, 1) * 28;
   ctx.fillStyle = color;
   for (let i = 0; i < numDots; i++) {
     const seed = i * 41.17;
