@@ -761,6 +761,9 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
     console.error("Verification email error:", err);
     res.status(500).json({
       error: "Failed to send verification email",
+      // Surface the underlying cause so failures are diagnosable from the client
+      // (e.g. a service-identity mismatch or Resend rejection) instead of an opaque 500.
+      detail: err instanceof Error ? err.message : String(err),
     });
   }
 });
