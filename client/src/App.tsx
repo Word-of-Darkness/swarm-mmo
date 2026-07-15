@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { connect, onConnected, onConnectFailed, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity } from "./db";
+import { connect, onConnected, onConnectFailed, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity, needsIdentityResolve } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import { LandingScreen, LoginScreen } from "./LandingScreen";
@@ -125,13 +125,15 @@ export default function App() {
       try {
         const fingerprint = await getFingerprint();
         await c.reducers.playAsGuest({ fingerprint });
-        setScreen("game");
-        // If no player exists under our current identity, the server aliased
-        // this device to an existing guest on this device (previous token lost).
-        // Reconnect so we re-resolve the primary identity and load its assets.
-        if (!hasPlayer(c, getConnectedIdentity())) {
+        // If the server aliased this device to an existing guest on this device
+        // (previous token lost), reconnect to resolve our primary identity first;
+        // the reconnect re-runs this flow with the correct identity before we
+        // enter the game, so GameCanvas mounts once with the right identity.
+        if (needsIdentityResolve()) {
           reconnectToResolveIdentity();
+          return;
         }
+        setScreen("game");
       } catch (err) {
         // The guest call failed — stay on the landing screen and surface the reason.
         setGuestError(err instanceof Error ? err.message : "Could not start a guest session.");
@@ -177,12 +179,13 @@ export default function App() {
         try {
           const fingerprint = await getFingerprint();
           await c.reducers.playAsGuest({ fingerprint });
-          setScreen("game");
           // Aliased to an existing guest on this device — reconnect to re-resolve
-          // the primary identity and load its assets.
-          if (!hasPlayer(c, getConnectedIdentity())) {
+          // the primary identity first; the reconnect re-runs this flow.
+          if (needsIdentityResolve()) {
             reconnectToResolveIdentity();
+            return;
           }
+          setScreen("game");
         } catch (err) {
           // The guest call failed — bounce back to landing with the reason;
           // the user can log in with their email instead.

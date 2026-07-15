@@ -267,6 +267,26 @@ function scheduleReconnect() {
   }, reconnectDelay);
 }
 
+// True when the server has created an identity_link aliasing this device to
+// another (primary) account, but the current connection hasn't resolved it yet
+// — i.e. the link arrived after connect (e.g. play_as_guest aliasing this device
+// to an existing guest). The fix is to reconnect so the fresh connection resolves
+// the primary identity in phase 1. Returns false once resolution has happened
+// (primaryIdentity already points at the link target), so it can't loop.
+export function needsIdentityResolve(): boolean {
+  if (!conn) return false;
+  const raw = rawIdentity;
+  if (!raw) return false;
+  // Already resolved to a non-raw primary on this connection → nothing to do.
+  if (primaryIdentity && primaryIdentity !== raw) return false;
+  for (const link of conn.db.identity_link.iter()) {
+    if (link.identity.toHexString() === raw && link.primaryIdentity.toHexString() !== raw) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Reconnect using the currently stored token. Used after the server aliases
 // this device to an existing account (guest resume / multi-device login) so the
 // fresh connection re-resolves the primary identity from the identity_link table
