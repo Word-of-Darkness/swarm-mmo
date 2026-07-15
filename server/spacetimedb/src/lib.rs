@@ -3573,13 +3573,20 @@ pub fn verify_email(
     });
 
     if let Some(owner) = existing_owner {
-        // The email already belongs to another account. If THIS device is already its
-        // own verified account, this is an attempt to *change* to a taken address —
-        // reject it (just as sign-up refuses a taken email) rather than destroying this
-        // account. Only an unverified guest may claim a taken email, and for a guest it
-        // means "log into that existing account" (discarding the guest, which is
-        // lossless since guests hold no premium value).
-        if ctx.db.player().identity().find(target).map_or(false, |p| p.verified) {
+        // Resolve this device to the guest account it currently belongs to. The
+        // player row and verified flag live under the *primary* identity; this
+        // device may be a mere alias (e.g. a fingerprint-resumed guest), so acting
+        // on the raw device identity would miss the real account.
+        let account = primary_identity(ctx, target);
+
+        // The email already belongs to another account. If THIS account is already
+        // its own verified account, this is an attempt to *change* to a taken
+        // address — reject it (just as sign-up refuses a taken email) rather than
+        // destroying this account. Only an unverified guest may claim a taken
+        // email, and for a guest it means "log into that existing account"
+        // (discarding the guest, which is lossless since guests hold no premium
+        // value).
+        if ctx.db.player().identity().find(account).map_or(false, |p| p.verified) {
             return Err("That email is already in use by another account".to_string());
         }
 
@@ -3587,15 +3594,44 @@ pub fn verify_email(
         // Resolve the true primary in case the owning row is itself an alias.
         let primary = primary_identity(ctx, owner.identity);
 
-        // Refresh any stale link for this device identity, then alias it to the
-        // account and discard whatever guest was on this device.
+        if account != primary {
+            // Discard the guest player this device belongs to (it lives under
+            // `account`, not the raw device identity).
+            discard_guest_account(ctx, account);
+
+            // Re-point every identity that resolved to the old guest account —
+            // the account identity itself and all of its device aliases — at the
+            // target account's primary, so every device the guest used follows it
+            // into the account it logged into. Resolution is single-hop, so aliases
+            // must point straight at `primary`, never at the now-discarded account.
+            let stale_aliases: Vec<Identity> = ctx.db.identity_link().iter()
+                .filter(|l| l.primary_identity == account)
+                .map(|l| l.identity)
+                .collect();
+            for id in stale_aliases {
+                ctx.db.identity_link().identity().delete(id);
+                if id != primary {
+                    ctx.db.identity_link().insert(IdentityLink {
+                        identity: id,
+                        primary_identity: primary,
+                    });
+                }
+            }
+            ctx.db.identity_link().identity().delete(account);
+            ctx.db.identity_link().insert(IdentityLink {
+                identity: account,
+                primary_identity: primary,
+            });
+        }
+
+        // Ensure this device itself aliases the target account. Covers the
+        // unaliased-guest case (account == target) and refreshes any stale link.
         ctx.db.identity_link().identity().delete(target);
         if target != primary {
             ctx.db.identity_link().insert(IdentityLink {
                 identity: target,
                 primary_identity: primary,
             });
-            discard_guest_account(ctx, target);
         }
 
         // Ensure the account's primary player is marked verified.
@@ -3612,21 +3648,35 @@ pub fn verify_email(
         // The email is unowned: this identity claims it and becomes a verified
         // account, keeping all of its guest progress in place. Handles both a
         // fresh registration and an email change to another unowned address.
-        if ctx.db.player_email().identity().find(target).is_some() {
+        //
+        // Account state (the player row, verified flag, email) lives under the
+        // *primary* identity. When this device is only an alias — e.g. a guest
+        // resumed via fingerprint by `play_as_guest`, which puts the player under
+        // the primary and links the device to it — writing to the raw device
+        // identity would leave the actual player row unverified and strand the
+        // user on the guest screen. Resolve to the account identity first.
+        let account = primary_identity(ctx, target);
+        // A device alias must never own its own email row; the account's email
+        // belongs under the primary. Drop any row mistakenly stored under the
+        // device (self-heals data written before this resolution existed).
+        if account != target {
+            ctx.db.player_email().identity().delete(target);
+        }
+        if ctx.db.player_email().identity().find(account).is_some() {
             ctx.db.player_email().identity().update(PlayerEmail {
-                identity: target,
+                identity: account,
                 email,
                 token: Some(token),
             });
         } else {
             ctx.db.player_email().insert(PlayerEmail {
-                identity: target,
+                identity: account,
                 email,
                 token: Some(token),
             });
         }
         // Player may not exist yet (login-before-play flow); mark verified if present.
-        if let Some(player) = ctx.db.player().identity().find(target) {
+        if let Some(player) = ctx.db.player().identity().find(account) {
             if !player.verified {
                 ctx.db.player().identity().update(Player {
                     verified: true,
