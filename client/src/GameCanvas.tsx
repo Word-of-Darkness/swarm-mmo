@@ -245,7 +245,7 @@ function effectiveStats(
   if (!nearSun) return [PRODUCTION_INTERVAL_MS, base];
   const up = derived.playerUpgrades.get(ownerHex);
   const interval = up && up.construction > 0
-    ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * up.construction))
+    ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.005 * up.construction))
     : PRODUCTION_INTERVAL_MS;
   return [interval, base];
 }

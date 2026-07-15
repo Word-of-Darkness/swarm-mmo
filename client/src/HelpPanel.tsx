@@ -105,10 +105,13 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Tech Upgrades">
-        Spend energy in the player panel on two upgrades, each going up to <b>level 100</b>. Every level adds <b>+1%</b>, so level 100 gives you +100%.<br />
-        Upgrades only help your planets that sit near a friendly sun. Planets far from any of your suns get no bonus.<br />
-        <b>Velocity:</b> Swarms launched from boosted planets travel faster.<br />
-        <b>Construction:</b> Boosted planets produce probes faster.<br />
+        Spend energy in the <b>Tech</b> panel on five upgrades, each going up to <b>level 100</b>.<br />
+        Upgrades only help planets/swarms in the radius of a sun owned by you or a clan ally. Anything outside a friendly sun's radius gets no bonus.<br />
+        <b>Velocity (+1%/lvl):</b> Swarms launched from boosted planets travel faster.<br />
+        <b>Construction (+0.5%/lvl):</b> Boosted planets produce probes faster.<br />
+        <b>Defense (+1%/lvl):</b> When a boosted planet is attacked, its garrison counts for more.<br />
+        <b>Toughness (0.5%/lvl):</b> When a boosted planet holds off an attack, that share of the probes it would have lost survive.<br />
+        <b>Conversion (0.5%/lvl):</b> Super-probes cost that much less to convert when the swarm launched from near a friendly sun.<br />
         Each level costs <b>100 × the next level</b> in energy, so 100 for level 1, 200 for level 2, 300 for level 3, and so on.
       </Section>
 

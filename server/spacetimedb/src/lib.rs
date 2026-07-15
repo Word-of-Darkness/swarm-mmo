@@ -500,7 +500,9 @@ pub struct Clan {
     pub win_count: u32,
 }
 
-/// Per-player tech upgrades (0=Velocity, 1=Construction).
+/// Per-player tech upgrades (0=Velocity, 1=Construction, 2=Defense, 3=Toughness,
+/// 4=Conversion). Every upgrade only takes effect for planets/swarms in the area
+/// of a friendly sun.
 /// Upgrades are bought and owned by individual players using their own `Player.energy`.
 #[table(accessor = player_upgrade, public)]
 pub struct PlayerUpgrade {
@@ -1322,6 +1324,47 @@ fn resolve_combat(
     }
 }
 
+/// Planet combat with the defender's sun-area defensive upgrades applied. Only
+/// meaningful for a hostile attack on an owned planet that sits in the area of a
+/// friendly sun; friendly reinforcement and neutral captures fall through to the
+/// plain `resolve_combat`.
+///
+/// - **Defense** (`defense_level`) multiplies the defender's effective garrison by
+///   `1 + 0.01·level` for the win/loss decision. On a hold, the surviving effective
+///   garrison is converted back to real probes by dividing by the same multiplier.
+/// - **Toughness** (`toughness_level`) returns `0.5%·level` of the probes lost on a
+///   successful hold back to the garrison.
+fn resolve_planet_combat(
+    defender_probes: u32,
+    defender_owner: Option<Identity>,
+    arriving_probes: u32,
+    attacker_owner: Identity,
+    allied: bool,
+    defense_level: u32,
+    toughness_level: u32,
+) -> (u32, Option<Identity>) {
+    // Friendly reinforcement / neutral capture: no defensive bonus applies.
+    if defender_owner == Some(attacker_owner) || allied || defender_owner.is_none() {
+        return resolve_combat(defender_probes, defender_owner, arriving_probes, attacker_owner, allied);
+    }
+
+    let mult = 1.0 + 0.01 * defense_level as f64;
+    let effective_def = (defender_probes as f64 * mult).round() as u32;
+
+    if arriving_probes > effective_def {
+        // Attacker breaks through; leftover attacker probes become the new garrison.
+        (arriving_probes - effective_def, Some(attacker_owner))
+    } else {
+        // Defender holds. Convert the surviving effective garrison back to real
+        // probes, then let Toughness recover part of the loss.
+        let surviving_effective = effective_def - arriving_probes;
+        let real_surviving = ((surviving_effective as f64 / mult).round() as u32).min(defender_probes);
+        let lost = defender_probes - real_surviving;
+        let recovered = (lost as f64 * 0.005 * toughness_level as f64).round() as u32;
+        (real_surviving + recovered, defender_owner)
+    }
+}
+
 /// Pure math: compute the probe threshold at which automation should fire.
 /// Returns None if no automation is active or threshold is unreachable via production.
 #[cfg(test)]
@@ -1445,25 +1488,37 @@ fn planets_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Planet> {
 /// owner (not their clan), so the owner is returned for an upgrade-level lookup.
 fn planet_near_friendly_sun(ctx: &ReducerContext, planet: &Planet) -> Option<Identity> {
     let owner_id = planet.owner_id?;
-    for s in suns_in_radius(ctx, planet.position_x, planet.position_y) {
-        if s.owner_id.is_none() { continue; }
-        let sun_owner = s.owner_id.unwrap();
-        if sun_owner == owner_id || are_allied(ctx, sun_owner, owner_id) {
-            return Some(owner_id);
+    if pos_near_friendly_sun(ctx, planet.position_x, planet.position_y, owner_id) {
+        Some(owner_id)
+    } else {
+        None
+    }
+}
+
+/// True if position (x, y) sits within the radius of a sun owned by `owner_id` or
+/// one of their allies. The coordinate-based counterpart of
+/// `planet_near_friendly_sun`, used where only a position is available (e.g. a
+/// swarm's launch point when resolving its sun-area conversion bonus).
+fn pos_near_friendly_sun(ctx: &ReducerContext, x: i32, y: i32, owner_id: Identity) -> bool {
+    for s in suns_in_radius(ctx, x, y) {
+        if let Some(sun_owner) = s.owner_id {
+            if sun_owner == owner_id || are_allied(ctx, sun_owner, owner_id) {
+                return true;
+            }
         }
     }
-    None
+    false
 }
 
 /// Combined helper that returns `(effective_interval_ms, effective_rate)` for a
 /// planet while resolving its friendly-sun proximity (and the owner's upgrade
 /// levels) exactly once. Near a friendly sun, Construction (tech 1) shortens the
-/// production interval. The per-tick rate is always the planet's base rate.
+/// production interval by 0.5% per level. The per-tick rate is always the planet's base rate.
 fn effective_interval_and_rate(ctx: &ReducerContext, planet: &Planet) -> (u64, u32) {
     let base_rate = production_per_tick(planet.level);
     if let Some(owner_id) = planet_near_friendly_sun(ctx, planet) {
         let construction = get_player_upgrade_level(ctx, owner_id, 1); // 1 = Construction
-        let interval = (PROBE_PRODUCTION_INTERVAL_MS as f64 / (1.0 + 0.01 * construction as f64)) as u64;
+        let interval = (PROBE_PRODUCTION_INTERVAL_MS as f64 / (1.0 + 0.005 * construction as f64)) as u64;
         (interval, base_rate)
     } else {
         (PROBE_PRODUCTION_INTERVAL_MS, base_rate)
@@ -2399,10 +2454,18 @@ fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
     };
     ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
 
-    // Convert ordinary probes into super-probes; any sub-SUPERPROBE_COST remainder
-    // is lost (the sink that drains hoards). A swarm too small to make one
-    // super-probe simply fizzles.
-    let arriving = swarm.probe_count / SUPERPROBE_COST;
+    // Convert ordinary probes into super-probes; any sub-cost remainder is lost
+    // (the sink that drains hoards). A swarm too small to make one super-probe
+    // simply fizzles. The Conversion upgrade (tech 4) cuts the per-super-probe
+    // cost by 0.5% per level, but only when the swarm launched from the area of a
+    // friendly sun.
+    let conversion_cost = if pos_near_friendly_sun(ctx, swarm.source_x, swarm.source_y, owner_id) {
+        let conversion = get_player_upgrade_level(ctx, owner_id, 4); // 4 = Conversion
+        ((SUPERPROBE_COST as f64) * (1.0 - 0.005 * conversion as f64)).round().max(1.0) as u32
+    } else {
+        SUPERPROBE_COST
+    };
+    let arriving = swarm.probe_count / conversion_cost;
     if arriving == 0 {
         return;
     }
@@ -2431,8 +2494,18 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     let (interval, rate) = effective_interval_and_rate(ctx, &target);
     let (current_probes, new_tick) = apply_production_with_interval(&target, ctx.timestamp, interval, rate);
     let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, swarm.owner_id, def_id));
-    let (new_count, new_owner) = resolve_combat(
+    // Defense/Toughness apply only when the defended planet sits in the area of a
+    // sun friendly to its owner.
+    let (defense_level, toughness_level) = match planet_near_friendly_sun(ctx, &target) {
+        Some(def_owner) => (
+            get_player_upgrade_level(ctx, def_owner, 2), // 2 = Defense
+            get_player_upgrade_level(ctx, def_owner, 3), // 3 = Toughness
+        ),
+        None => (0, 0),
+    };
+    let (new_count, new_owner) = resolve_planet_combat(
         current_probes, target.owner_id, arriving_probes, swarm.owner_id, allied,
+        defense_level, toughness_level,
     );
     // Preserve partial production/decay progress through combat: `new_tick` only
     // advanced by whole consumed ticks, so the sub-interval remainder carries over
@@ -4559,8 +4632,8 @@ pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if upgrade_type > 1 {
-        return Err("Invalid upgrade type (0=Velocity, 1=Construction)".to_string());
+    if upgrade_type > 4 {
+        return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion)".to_string());
     }
 
     let player = ctx.db.player().identity().find(sender)
@@ -4999,6 +5072,61 @@ mod tests {
         let (count, result_owner) = resolve_combat(10, None, 4, attacker, false);
         assert_eq!(count, 6);
         assert_eq!(result_owner, None);
+    }
+
+    // ─── resolve_planet_combat (Defense / Toughness) tests ────────────────
+
+    #[test]
+    fn planet_combat_no_upgrades_matches_plain() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        // No defense/toughness → identical to resolve_combat.
+        let (count, owner) = resolve_planet_combat(10, Some(defender), 4, attacker, false, 0, 0);
+        assert_eq!(count, 6);
+        assert_eq!(owner, Some(defender));
+    }
+
+    #[test]
+    fn planet_combat_defense_lets_defender_hold() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        // 100 defenders at Defense 100 → effective 200; a 150-probe attack that would
+        // otherwise break through is repelled.
+        let (count, owner) = resolve_planet_combat(100, Some(defender), 150, attacker, false, 100, 0);
+        assert_eq!(owner, Some(defender));
+        // 200 effective - 150 = 50 effective → 50 / 2 = 25 real probes.
+        assert_eq!(count, 25);
+    }
+
+    #[test]
+    fn planet_combat_defense_absorbs_before_capture() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        // 100 defenders at Defense 100 → effective 200; 250 attackers still win but
+        // leave only 250 - 200 = 50 behind.
+        let (count, owner) = resolve_planet_combat(100, Some(defender), 250, attacker, false, 100, 0);
+        assert_eq!(owner, Some(attacker));
+        assert_eq!(count, 50);
+    }
+
+    #[test]
+    fn planet_combat_toughness_recovers_losses() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        // No defense, Toughness 100: 100 defenders vs 40 attackers holds at 60, and
+        // 50% of the 40 lost (20) are recovered → 80.
+        let (count, owner) = resolve_planet_combat(100, Some(defender), 40, attacker, false, 0, 100);
+        assert_eq!(owner, Some(defender));
+        assert_eq!(count, 80);
+    }
+
+    #[test]
+    fn planet_combat_no_bonus_on_reinforcement() {
+        let owner = Identity::from_byte_array([1; 32]);
+        // Friendly reinforcement ignores defensive upgrades entirely.
+        let (count, result_owner) = resolve_planet_combat(5, Some(owner), 3, owner, false, 100, 100);
+        assert_eq!(count, 8);
+        assert_eq!(result_owner, Some(owner));
     }
 
     // ─── Multi-level upgrade automation tests ─────────────────────────────

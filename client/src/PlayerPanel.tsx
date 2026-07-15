@@ -26,9 +26,6 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
     conn.db.clan_member.onDelete(onChange);
     conn.db.clan_invite.onInsert(onChange);
     conn.db.clan_invite.onDelete(onChange);
-    conn.db.player_upgrade.onInsert(onChange);
-    conn.db.player_upgrade.onUpdate(onChange);
-    conn.db.player_upgrade.onDelete(onChange);
     return () => {
       conn.db.player.removeOnInsert(onChange);
       conn.db.player.removeOnUpdate(onChange);
@@ -39,9 +36,6 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
       conn.db.clan_member.removeOnDelete(onChange);
       conn.db.clan_invite.removeOnInsert(onChange);
       conn.db.clan_invite.removeOnDelete(onChange);
-      conn.db.player_upgrade.removeOnInsert(onChange);
-      conn.db.player_upgrade.removeOnUpdate(onChange);
-      conn.db.player_upgrade.removeOnDelete(onChange);
     };
   }, [conn]);
 
@@ -236,81 +230,6 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
         </>
       )}
 
-      {isMe && (() => {
-        const upgrades = [...conn.db.player_upgrade.iter()].filter(
-          (u) => u.playerId.toHexString() === viewedIdentity
-        );
-        const getLevel = (type: number) =>
-          upgrades.find((u) => u.upgradeType === type)?.level ?? 0;
-        const velLevel = getLevel(0);
-        const conLevel = getLevel(1);
-        const upgradeDefs = [
-          { type: 0, name: "Velocity", level: velLevel, desc: `${(1 + 0.01 * velLevel).toFixed(2)}x swarm speed`, next: `${(1 + 0.01 * (velLevel + 1)).toFixed(2)}x` },
-          { type: 1, name: "Construction", level: conLevel, desc: `${(1 + 0.01 * conLevel).toFixed(2)}x production rate`, next: `${(1 + 0.01 * (conLevel + 1)).toFixed(2)}x` },
-        ];
-        return (
-          <div style={{ marginTop: 4 }}>
-            <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600, marginBottom: 6 }}>
-              TECH TREE — Energy: {Number(player.energy).toLocaleString()}
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {upgradeDefs.map((u) => {
-                const cost = 100 * (u.level + 1);
-                const canAfford = Number(player.energy) >= cost;
-                const atMax = u.level >= 100;
-                return (
-                  <div
-                    key={u.type}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      padding: "6px 8px",
-                      background: "rgba(0,229,255,0.04)",
-                      borderRadius: 4,
-                    }}
-                  >
-                    <div style={{ flex: 1 }}>
-                      <div style={{ color: "#fff", fontSize: "0.8rem", fontWeight: 600 }}>
-                        {u.name} <span style={{ color: "#99a", fontWeight: 400 }}>Lv {u.level}</span>
-                      </div>
-                      <div style={{ color: "#77a", fontSize: "0.7rem" }}>
-                        {u.desc}
-                        {!atMax && <span style={{ color: "#556" }}>{" -> "}{u.next}</span>}
-                      </div>
-                    </div>
-                    {!atMax && (
-                      <button
-                        onClick={() => conn.reducers.upgradePlayerTech({ upgradeType: u.type })}
-                        disabled={!canAfford}
-                        style={{
-                          fontSize: "0.65rem",
-                          fontFamily: FONT_FAMILY,
-                          padding: "3px 8px",
-                          background: canAfford ? "rgba(0,229,255,0.15)" : "transparent",
-                          color: canAfford ? CYAN : "#555",
-                          border: `1px solid ${canAfford ? CYAN : "#333"}`,
-                          borderRadius: 3,
-                          cursor: canAfford ? "pointer" : "default",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {cost}
-                      </button>
-                    )}
-                    {atMax && (
-                      <span style={{ color: "#ffd700", fontSize: "0.65rem" }}>MAX</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            <div style={{ color: "#556", fontSize: "0.65rem", marginTop: 4 }}>
-              Upgrades apply to your planets near friendly suns only.
-            </div>
-          </div>
-        );
-      })()}
     </SidePanel>
   );
 }
