@@ -53,7 +53,7 @@ const planetPlanet: AttackDescriptor = {
   sourceKind: "planet",
   targetKind: "planet",
   minPayload: 1,
-  threshold: { configurable: true, min: 10, max: 1000, unit: "probes" },
+  threshold: { configurable: true, min: 100, max: 10000, unit: "probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSwarm({ sourcePlanetId: sourceId, targetPlanetId: targetId, probeCount: count }),
   matchAutomation: (conn, sourceId, targetId) => {

@@ -22,8 +22,8 @@ const SUN_ATTACK_AUTO_THRESHOLD: u32 = 1;
 /// only referenced from tests that exercise the default-threshold behavior.
 #[allow(dead_code)]
 const ATTACK_AUTOMATION_THRESHOLD: u32 = 1000;
-const ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 10;
-const ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 1000;
+const ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 100;
+const ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10_000;
 /// Threshold range for the "tiered" attack automations whose payload converts 100:1
 /// into the next unit on arrival — planet→sun (probes → super-probes) and sun→black-hole
 /// (super-probes → megaprobes). The floor is one full conversion (anything less arrives
