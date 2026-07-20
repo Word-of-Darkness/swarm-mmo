@@ -50,6 +50,10 @@ const MODULE_NAME = import.meta.env.VITE_MODULE_NAME || "swarm-mmo";
 const TOKEN_KEY = "spacetimedb_token";
 
 const CHUNK_SIZE = 64; // grid units per chunk — larger chunks = fewer subscription queries
+// Chunks of margin subscribed beyond the viewport on every side. Acts as
+// hysteresis: the camera can pan (or zoom out) this far before the viewport
+// leaves the loaded region and forces a fresh full-snapshot re-subscription.
+const CHUNK_BUFFER = 2;
 
 let conn: DbConnection | null = null;
 let isReconnect = false;
@@ -331,10 +335,6 @@ if (typeof document !== "undefined") {
  * Update chunk subscriptions based on the current viewport.
  * Call this from the render loop when the camera changes.
  */
-let lastSubCamX = NaN;
-let lastSubCamY = NaN;
-let lastSubZoom = NaN;
-
 export function updateChunkSubscriptions(
   camX: number,
   camY: number,
@@ -343,15 +343,6 @@ export function updateChunkSubscriptions(
   zoom: number
 ) {
   if (!conn) return;
-
-  // Skip if camera hasn't moved enough to change chunk boundaries
-  const chunkPixels = CHUNK_SIZE * GRID_UNIT;
-  const moveDist = Math.abs(camX - lastSubCamX) + Math.abs(camY - lastSubCamY);
-  const zoomChanged = zoom !== lastSubZoom;
-  if (!zoomChanged && moveDist < chunkPixels * 0.25) return;
-  lastSubCamX = camX;
-  lastSubCamY = camY;
-  lastSubZoom = zoom;
 
   const halfW = viewWidth / 2 / zoom;
   const halfH = viewHeight / 2 / zoom;
@@ -362,16 +353,26 @@ export function updateChunkSubscriptions(
   const top = (camY - halfH) / GRID_UNIT;
   const bottom = (camY + halfH) / GRID_UNIT;
 
-  // Chunk indices with 1-chunk buffer
-  const minCX = Math.floor(left / CHUNK_SIZE) - 1;
-  const maxCX = Math.floor(right / CHUNK_SIZE) + 1;
-  const minCY = Math.floor(top / CHUNK_SIZE) - 1;
-  const maxCY = Math.floor(bottom / CHUNK_SIZE) + 1;
+  // The chunk range the viewport currently occupies (no buffer).
+  const viewMinCX = Math.floor(left / CHUNK_SIZE);
+  const viewMaxCX = Math.floor(right / CHUNK_SIZE);
+  const viewMinCY = Math.floor(top / CHUNK_SIZE);
+  const viewMaxCY = Math.floor(bottom / CHUNK_SIZE);
 
-  // Skip if bounding box hasn't changed
+  // Hysteresis: if the active subscription already covers the whole viewport,
+  // keep it. Small pans, zoom-ins, and back-and-forth jitter reuse the rows
+  // already on the client instead of paying for a fresh full snapshot. We only
+  // re-subscribe once the viewport reaches the edge of the buffered region.
   if (currentBounds.valid &&
-      minCX === currentBounds.minCX && maxCX === currentBounds.maxCX &&
-      minCY === currentBounds.minCY && maxCY === currentBounds.maxCY) return;
+      viewMinCX >= currentBounds.minCX && viewMaxCX <= currentBounds.maxCX &&
+      viewMinCY >= currentBounds.minCY && viewMaxCY <= currentBounds.maxCY) return;
+
+  // Miss: re-subscribe over the viewport expanded by CHUNK_BUFFER on every side,
+  // so subsequent pans/zoom-outs have room before the next snapshot.
+  const minCX = viewMinCX - CHUNK_BUFFER;
+  const maxCX = viewMaxCX + CHUNK_BUFFER;
+  const minCY = viewMinCY - CHUNK_BUFFER;
+  const maxCY = viewMaxCY + CHUNK_BUFFER;
 
   // Compute bounding box directly from chunk indices
   const sMinX = assertInt(minCX * CHUNK_SIZE);
