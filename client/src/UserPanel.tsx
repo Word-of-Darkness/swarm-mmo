@@ -14,9 +14,13 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   const [restartConfirm, setRestartConfirm] = useState(false);
   const [restartInput, setRestartInput] = useState("");
 
-  useDbChange([conn.db.player]);
+  useDbChange([conn.db.player, conn.db.player_private]);
 
   const player = [...conn.db.player.iter()].find(
+    (p) => p.identity.toHexString() === myIdentity
+  );
+  // emailUnsubscribed lives on the owner-only companion row.
+  const priv = [...conn.db.player_private.iter()].find(
     (p) => p.identity.toHexString() === myIdentity
   );
   const playerEmail = player?.verified ?? false;
@@ -179,7 +183,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: "#99a", cursor: "pointer", marginTop: 8 }}>
           <input
             type="checkbox"
-            checked={!player?.emailUnsubscribed}
+            checked={!priv?.emailUnsubscribed}
             onChange={(e) => {
               conn.reducers.setEmailUnsubscribed({ identityHex: myIdentity, unsubscribed: !e.target.checked });
             }}

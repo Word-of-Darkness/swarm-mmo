@@ -101,6 +101,7 @@ import IdentityLinkRow from "./identity_link_table";
 import LogPreferenceRow from "./log_preference_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
+import PlayerPrivateRow from "./player_private_table";
 import PlayerUnlockRow from "./player_unlock_table";
 import PlayerUpgradeRow from "./player_upgrade_table";
 import SunRow from "./sun_table";
@@ -304,6 +305,17 @@ const tablesSchema = __schema({
       { name: 'player_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
   }, PlayerRow),
+  player_private: __table({
+    name: 'player_private',
+    indexes: [
+      { accessor: 'identity', name: 'player_private_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'player_private_identity_key', constraint: 'unique', columns: ['identity'] },
+    ],
+  }, PlayerPrivateRow),
   player_unlock: __table({
     name: 'player_unlock',
     indexes: [

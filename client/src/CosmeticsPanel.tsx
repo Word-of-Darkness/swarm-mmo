@@ -30,12 +30,16 @@ export default function CosmeticsPanel({
   open: boolean;
   onClose: () => void;
 }) {
-  useDbChange([conn.db.player, conn.db.player_unlock]);
+  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock]);
 
   const player = [...conn.db.player.iter()].find(
     (p) => p.identity.toHexString() === myIdentity
   );
-  const credits = player ? Number(player.credits) : 0;
+  // credits live on the owner-only companion row.
+  const priv = [...conn.db.player_private.iter()].find(
+    (p) => p.identity.toHexString() === myIdentity
+  );
+  const credits = priv ? Number(priv.credits) : 0;
   // Premium content requires a verified account — guests cannot hold credits or
   // cosmetics (mirrors the server `require_verified_player` gate).
   const verified = player?.verified ?? false;

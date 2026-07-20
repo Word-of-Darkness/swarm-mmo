@@ -195,6 +195,9 @@ export function connect() {
             })
             .subscribe([
               "SELECT * FROM player WHERE eliminated = false",
+              // Owner-only companion row (energy, credits, unread markers, ...).
+              // Scoped to self so its churn never fans out to other clients.
+              `SELECT * FROM player_private WHERE identity = x'${primaryHex}'`,
               `SELECT * FROM attack_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM upgrade_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM sun_attack_automation WHERE owner_id = x'${primaryHex}'`,

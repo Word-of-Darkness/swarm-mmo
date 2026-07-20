@@ -11,11 +11,17 @@ const UPGRADE_RESET_COST = 500;
 export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void }) {
   const [confirmReset, setConfirmReset] = useState(false);
 
-  useDbChange([conn.db.player, conn.db.player_upgrade]);
+  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_upgrade]);
 
   const player = [...conn.db.player.iter()].find(
     (p) => p.identity.toHexString() === myIdentity
   );
+  // energy/credits live on the owner-only companion row.
+  const priv = [...conn.db.player_private.iter()].find(
+    (p) => p.identity.toHexString() === myIdentity
+  );
+  const energy = priv?.energy ?? 0n;
+  const credits = priv?.credits ?? 0n;
 
   return (
     <SidePanel title="Tech Upgrades" open={open} onClose={onClose}>
@@ -40,12 +46,12 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
         return (
           <div>
             <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600, marginBottom: 6 }}>
-              Energy: {Number(player.energy).toLocaleString()}
+              Energy: {Number(energy).toLocaleString()}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {upgradeDefs.map((u) => {
                 const cost = 100 * (u.level + 1);
-                const canAfford = Number(player.energy) >= cost;
+                const canAfford = Number(energy) >= cost;
                 const atMax = u.level >= 100;
                 return (
                   <div
@@ -105,7 +111,7 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                 (sum, u) => sum + 100 * u.level * (u.level + 1) / 2,
                 0
               );
-              const canAfford = Number(player.credits) >= UPGRADE_RESET_COST;
+              const canAfford = Number(credits) >= UPGRADE_RESET_COST;
               return (
                 <button
                   onClick={() => { if (canAfford) setConfirmReset(true); }}

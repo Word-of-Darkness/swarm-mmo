@@ -201,6 +201,47 @@ pub struct Player {
     pub total_energy: u64,
 }
 
+/// Owner-only companion to `Player`. These fields are read only for the caller's
+/// own row and are never needed to render another player, so each client
+/// subscribes to just its own row (`WHERE identity = <self>`) — exactly the
+/// owner-scoped pattern already used by `game_log` / `player_upgrade`. Because no
+/// client subscribes to the whole table, an update to one row fans out only to
+/// that single owning client, never to the `SELECT * FROM player WHERE
+/// eliminated = false` subscribers. Moving the churny writes here (the 60 s
+/// `touch_active` heartbeat, energy/credits spend, unread markers) is what stops
+/// the public `player` row from re-broadcasting to everyone.
+///
+/// `public` (not private) is required: SpacetimeDB clients cannot subscribe to a
+/// truly private table at all. This matches the codebase's existing owner-scoped
+/// tables, whose scoping is enforced by the client's `WHERE` clause.
+///
+/// The mirror of these 8 fields still exists on `Player` (frozen — written once at
+/// insert, never updated again) so an additive, zero-data-loss migration is
+/// possible: `migration_update` backfills this table from the legacy columns, and
+/// the write helpers below seed missing rows from those same columns so no balance
+/// is ever stranded during the publish -> backfill window.
+#[table(accessor = player_private, public)]
+pub struct PlayerPrivate {
+    #[primary_key]
+    pub identity: Identity,
+    #[default(Timestamp::UNIX_EPOCH)]
+    pub last_active: Timestamp,
+    #[default(false)]
+    pub has_interacted: bool,
+    #[default(0u64)]
+    pub last_seen_log_id: u64,
+    #[default(false)]
+    pub email_unsubscribed: bool,
+    #[default(0u64)]
+    pub last_seen_chat_id: u64,
+    #[default(0u64)]
+    pub last_seen_clan_chat_id: u64,
+    #[default(0u64)]
+    pub energy: u64,
+    #[default(0u64)]
+    pub credits: u64,
+}
+
 #[table(accessor = player_email, private)]
 pub struct PlayerEmail {
     #[primary_key]
@@ -1602,31 +1643,80 @@ fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, play
 
 /// Minimum spacing between `last_active` refreshes. `last_active` only feeds the
 /// guest-decay thresholds (1 hour / 7 days), so a one-minute granularity is more
-/// than precise enough. Writing it at most once per minute avoids updating the
-/// globally-subscribed `player` row — which fans a delta out to every connected
-/// client — on every single player action.
+/// than precise enough. Writing it at most once per minute avoids rewriting the
+/// `player_private` row on every single player action (it now lives on the
+/// owner-only table, so it no longer fans out to every connected client at all).
 const ACTIVE_TOUCH_MIN_INTERVAL_MS: u64 = 60_000;
+
+/// Build a `PlayerPrivate` carrying the (frozen) legacy private-field values from
+/// a public `player` row. Used to seed the companion table losslessly during the
+/// additive migration window — see `PlayerPrivate`.
+fn player_private_from_player(p: &Player) -> PlayerPrivate {
+    PlayerPrivate {
+        identity: p.identity,
+        last_active: p.last_active,
+        has_interacted: p.has_interacted,
+        last_seen_log_id: p.last_seen_log_id,
+        email_unsubscribed: p.email_unsubscribed,
+        last_seen_chat_id: p.last_seen_chat_id,
+        last_seen_clan_chat_id: p.last_seen_clan_chat_id,
+        energy: p.energy,
+        credits: p.credits,
+    }
+}
+
+/// Read a player's effective private fields WITHOUT mutating anything. Prefers the
+/// `player_private` row; falls back to the frozen legacy columns on the `player`
+/// row during the backfill window (before `migration_update` has populated a given
+/// player). Returns None only if the player itself does not exist. Use this for
+/// reads and for any scan that must not create rows as a side effect.
+fn effective_private(ctx: &ReducerContext, id: Identity) -> Option<PlayerPrivate> {
+    if let Some(pp) = ctx.db.player_private().identity().find(id) {
+        return Some(pp);
+    }
+    ctx.db.player().identity().find(id).map(|p| player_private_from_player(&p))
+}
+
+/// Read-or-seed the `player_private` row: if missing, insert one seeded from the
+/// legacy player-row columns (never from `#[default]`, so a real balance is never
+/// stranded). Returns None only if the player does not exist. Call before any
+/// private-field WRITE so `update()` always targets an existing row.
+fn get_private_seeded(ctx: &ReducerContext, id: Identity) -> Option<PlayerPrivate> {
+    if let Some(pp) = ctx.db.player_private().identity().find(id) {
+        return Some(pp);
+    }
+    let p = ctx.db.player().identity().find(id)?;
+    Some(ctx.db.player_private().insert(player_private_from_player(&p)))
+}
+
+/// Seed-if-missing, mutate via `f`, then persist. No-op if the player is absent.
+/// The single ergonomic entry point for every private-field mutation.
+fn update_private<F: FnOnce(&mut PlayerPrivate)>(ctx: &ReducerContext, id: Identity, f: F) {
+    if let Some(mut pp) = get_private_seeded(ctx, id) {
+        f(&mut pp);
+        ctx.db.player_private().identity().update(pp);
+    }
+}
 
 /// Update last_active timestamp for a player (marks them as active).
 fn touch_active(ctx: &ReducerContext, player_id: Identity) {
-    if let Some(p) = ctx.db.player().identity().find(player_id) {
+    if let Some(pp) = effective_private(ctx, player_id) {
         let now_ms = ctx.timestamp
             .to_duration_since_unix_epoch()
             .unwrap_or_default()
             .as_millis() as u64;
-        let last_ms = p.last_active
+        let last_ms = pp.last_active
             .to_duration_since_unix_epoch()
             .unwrap_or_default()
             .as_millis() as u64;
         let stale = now_ms.saturating_sub(last_ms) >= ACTIVE_TOUCH_MIN_INTERVAL_MS;
         // The first-ever interaction must flip `has_interacted`; otherwise only
         // refresh `last_active` once it has gone stale, so a burst of actions no
-        // longer rewrites (and re-broadcasts) the player row every time.
-        if !p.has_interacted || stale {
-            ctx.db.player().identity().update(Player {
-                last_active: ctx.timestamp,
-                has_interacted: true,
-                ..p
+        // longer rewrites the (owner-only) private row every time.
+        if !pp.has_interacted || stale {
+            update_private(ctx, player_id, |p| {
+                p.last_active = ctx.timestamp;
+                p.has_interacted = true;
             });
         }
     }
@@ -1859,8 +1949,9 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity) {
         ctx.db.push_subscription().sub_id().delete(id);
     }
 
-    // Finally remove the player row.
+    // Finally remove the player row and its owner-only companion.
     ctx.db.player().identity().delete(identity);
+    ctx.db.player_private().identity().delete(identity);
 }
 
 fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes: bool) {
@@ -1989,11 +2080,13 @@ fn respawn_player(ctx: &ReducerContext, p: Player) -> Result<(), String> {
         home_y: home_pos.y,
         planet_count: 0,
         weighted_planet_count: 0,
-        last_active: ctx.timestamp,
-        has_interacted: false,
-        last_seen_log_id: 0,
-        last_seen_chat_id: 0,
         ..p
+    });
+    update_private(ctx, sender, |pp| {
+        pp.last_active = ctx.timestamp;
+        pp.has_interacted = false;
+        pp.last_seen_log_id = 0;
+        pp.last_seen_chat_id = 0;
     });
     establish_home(ctx, &home_pos, sender, galaxy_id);
     recount_planets(ctx, sender);
@@ -2084,6 +2177,19 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         credits: 0,
         total_energy: 0,
     });
+    // Owner-only companion row. The 8 private fields above are frozen mirrors kept
+    // for the additive migration; the live values are read/written here.
+    ctx.db.player_private().insert(PlayerPrivate {
+        identity: sender,
+        last_active: ctx.timestamp,
+        has_interacted: false,
+        last_seen_log_id: 0,
+        email_unsubscribed: false,
+        last_seen_chat_id: 0,
+        last_seen_clan_chat_id: 0,
+        energy: 0,
+        credits: 0,
+    });
     establish_home(ctx, &home_pos, sender, galaxy_id);
     recount_planets(ctx, sender);
 
@@ -2137,17 +2243,25 @@ pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
     // "Paying" = bought credits or owns any cosmetic unlock — protect them too.
     let inactive_guests: Vec<Identity> = ctx.db.player().iter()
         .filter(|p| {
-            let has_paid = p.credits > 0
-                || ctx.db.player_unlock().player_id().filter(&p.identity).next().is_some();
-            if p.verified || has_paid || p.eliminated {
+            if p.verified || p.eliminated {
                 return false;
             }
-            let last_ms = p.last_active
+            // Private fields (credits / last_active / has_interacted) now live on
+            // the companion table; read them without mutating (this is a scan, it
+            // must not create rows). Falls back to the frozen player-row columns
+            // until the backfill has run.
+            let Some(pp) = effective_private(ctx, p.identity) else { return false; };
+            let has_paid = pp.credits > 0
+                || ctx.db.player_unlock().player_id().filter(&p.identity).next().is_some();
+            if has_paid {
+                return false;
+            }
+            let last_ms = pp.last_active
                 .to_duration_since_unix_epoch()
                 .unwrap_or_default()
                 .as_millis() as u64;
             let elapsed = now_ms.saturating_sub(last_ms);
-            if p.has_interacted {
+            if pp.has_interacted {
                 elapsed >= GUEST_DECAY_INACTIVE_MS
             } else {
                 elapsed >= GUEST_DECAY_NEVER_ACTIVE_MS
@@ -2611,19 +2725,19 @@ fn grant_win_reward(ctx: &ReducerContext, player_id: Identity) {
             if let Some(p) = ctx.db.player().identity().find(member.player_id) {
                 ctx.db.player().identity().update(Player {
                     win_count: p.win_count + 1,
-                    energy: p.energy + WIN_ENERGY_REWARD,
                     total_energy: p.total_energy + WIN_ENERGY_REWARD,
                     ..p
                 });
+                update_private(ctx, member.player_id, |pp| pp.energy += WIN_ENERGY_REWARD);
             }
         }
     } else if let Some(p) = ctx.db.player().identity().find(player_id) {
         ctx.db.player().identity().update(Player {
             win_count: p.win_count + 1,
-            energy: p.energy + WIN_ENERGY_REWARD,
             total_energy: p.total_energy + WIN_ENERGY_REWARD,
             ..p
         });
+        update_private(ctx, player_id, |pp| pp.energy += WIN_ENERGY_REWARD);
     }
 }
 
@@ -2771,12 +2885,14 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
                 planet_count: 0,
                 weighted_planet_count: 0,
                 sun_count: 0,
-                has_interacted: false,
-                last_seen_log_id: 0,
                 home_x: 0,
                 home_y: 0,
-                last_active: ctx.timestamp,
                 ..p
+            });
+            update_private(ctx, pid, |pp| {
+                pp.has_interacted = false;
+                pp.last_seen_log_id = 0;
+                pp.last_active = ctx.timestamp;
             });
         }
     }
@@ -2801,11 +2917,14 @@ pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) 
     // Suns no longer auto-produce a garrison (it is fed only by combat). The owned
     // sun still grants its owner 1 energy per tick, then reschedules itself.
     if let Some(player) = ctx.db.player().identity().find(owner_id) {
+        // total_energy stays public (leaderboard); the spendable energy balance
+        // moves to the owner-only companion so this per-sun 60 s tick no longer
+        // fans out the full player row to every connected client.
         ctx.db.player().identity().update(Player {
-            energy: player.energy + 1,
             total_energy: player.total_energy + 1,
             ..player
         });
+        update_private(ctx, owner_id, |pp| pp.energy += 1);
     }
 
     schedule_sun_production(ctx, job.sun_id);
@@ -3279,8 +3398,9 @@ fn username_for_identity(ctx: &ReducerContext, identity: Identity) -> String {
 #[reducer]
 pub fn mark_logs_seen(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    let player = ctx.db.player().identity().find(sender)
-        .ok_or("Player not found")?;
+    if ctx.db.player().identity().find(sender).is_none() {
+        return Err("Player not found".to_string());
+    }
 
     // Find the highest log_id for this player
     let max_log_id = ctx.db.game_log().player_id().filter(sender)
@@ -3288,10 +3408,7 @@ pub fn mark_logs_seen(ctx: &ReducerContext) -> Result<(), String> {
         .max()
         .unwrap_or(0);
 
-    ctx.db.player().identity().update(Player {
-        last_seen_log_id: max_log_id,
-        ..player
-    });
+    update_private(ctx, sender, |pp| pp.last_seen_log_id = max_log_id);
     Ok(())
 }
 
@@ -3361,18 +3478,16 @@ pub fn send_chat_message(ctx: &ReducerContext, content: String) -> Result<(), St
 #[reducer]
 pub fn mark_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    let player = ctx.db.player().identity().find(sender)
-        .ok_or("Player not found")?;
+    if ctx.db.player().identity().find(sender).is_none() {
+        return Err("Player not found".to_string());
+    }
 
     let max_message_id = ctx.db.chat_message().iter()
         .map(|m| m.message_id)
         .max()
         .unwrap_or(0);
 
-    ctx.db.player().identity().update(Player {
-        last_seen_chat_id: max_message_id,
-        ..player
-    });
+    update_private(ctx, sender, |pp| pp.last_seen_chat_id = max_message_id);
     Ok(())
 }
 
@@ -3426,8 +3541,9 @@ pub fn send_clan_chat_message(ctx: &ReducerContext, content: String) -> Result<(
 #[reducer]
 pub fn mark_clan_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    let player = ctx.db.player().identity().find(sender)
-        .ok_or("Player not found")?;
+    if ctx.db.player().identity().find(sender).is_none() {
+        return Err("Player not found".to_string());
+    }
 
     let membership = ctx.db.clan_member().player_id().filter(sender).next();
     let max_message_id = match membership {
@@ -3438,10 +3554,7 @@ pub fn mark_clan_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
         None => 0,
     };
 
-    ctx.db.player().identity().update(Player {
-        last_seen_clan_chat_id: max_message_id,
-        ..player
-    });
+    update_private(ctx, sender, |pp| pp.last_seen_clan_chat_id = max_message_id);
     Ok(())
 }
 
@@ -3508,7 +3621,7 @@ pub fn grant_credits(
     let target_identity = primary_identity(ctx, device_identity);
     // Only ever credit a verified account — a guest must not be able to hold
     // premium currency (keeps the log-in-discards-guest path lossless).
-    let player = require_verified_player(ctx, target_identity)?;
+    require_verified_player(ctx, target_identity)?;
     // Record the session in the same (transactional) reducer as the grant, so the
     // two can never diverge — if the grant rolls back, so does the record.
     if !session_id.is_empty() {
@@ -3517,10 +3630,7 @@ pub fn grant_credits(
             timestamp: ctx.timestamp,
         });
     }
-    ctx.db.player().identity().update(Player {
-        credits: player.credits.saturating_add(amount),
-        ..player
-    });
+    update_private(ctx, target_identity, |pp| pp.credits = pp.credits.saturating_add(amount));
     Ok(())
 }
 
@@ -4171,14 +4281,15 @@ pub fn set_color(ctx: &ReducerContext, hue: u16) -> Result<(), String> {
     // Recoloring costs premium currency (the free spawn color is set directly
     // in play_as_guest, bypassing this reducer), so it requires a verified account.
     let player = require_verified_player(ctx, sender)?;
-    if player.credits < SET_COLOR_COST_CREDITS {
+    let pp = effective_private(ctx, sender).ok_or("Player not found")?;
+    if pp.credits < SET_COLOR_COST_CREDITS {
         return Err("Not enough credits".to_string());
     }
     ctx.db.player().identity().update(Player {
         color: hue,
-        credits: player.credits - SET_COLOR_COST_CREDITS,
         ..player
     });
+    update_private(ctx, sender, |p| p.credits -= SET_COLOR_COST_CREDITS);
     Ok(())
 }
 
@@ -4214,20 +4325,18 @@ pub fn buy_skin(ctx: &ReducerContext, item_id: u32) -> Result<(), String> {
         return Err("Unknown skin".to_string());
     }
     // Cosmetics are premium content — only verified accounts may own them.
-    let player = require_verified_player(ctx, sender)?;
+    require_verified_player(ctx, sender)?;
     let already_owned = ctx.db.player_unlock().player_id().filter(&sender)
         .any(|u| u.item_kind == 0 && u.item_id == item_id);
     if already_owned {
         return Err("Already owned".to_string());
     }
     let price = skin_price_credits(item_id as u8);
-    if player.credits < price {
+    let pp = effective_private(ctx, sender).ok_or("Player not found")?;
+    if pp.credits < price {
         return Err("Not enough credits".to_string());
     }
-    ctx.db.player().identity().update(Player {
-        credits: player.credits - price,
-        ..player
-    });
+    update_private(ctx, sender, |p| p.credits -= price);
     ctx.db.player_unlock().insert(PlayerUnlock {
         unlock_id: 0,
         player_id: sender,
@@ -4253,12 +4362,10 @@ pub fn set_email_unsubscribed(ctx: &ReducerContext, identity_hex: String, unsubs
         actor
     };
 
-    let player = ctx.db.player().identity().find(target)
-        .ok_or("Player not found")?;
-    ctx.db.player().identity().update(Player {
-        email_unsubscribed: unsubscribed,
-        ..player
-    });
+    if ctx.db.player().identity().find(target).is_none() {
+        return Err("Player not found".to_string());
+    }
+    update_private(ctx, target, |pp| pp.email_unsubscribed = unsubscribed);
     Ok(())
 }
 
@@ -4636,8 +4743,9 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
         return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion)".to_string());
     }
 
-    let player = ctx.db.player().identity().find(sender)
-        .ok_or("Player not found")?;
+    if ctx.db.player().identity().find(sender).is_none() {
+        return Err("Player not found".to_string());
+    }
 
     // Find existing upgrade level
     let current_level = get_player_upgrade_level(ctx, sender, upgrade_type);
@@ -4647,15 +4755,13 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
     }
 
     let cost = UPGRADE_COST_PER_LEVEL * (current_level as u64 + 1);
-    if player.energy < cost {
-        return Err(format!("Not enough energy (need {}, have {})", cost, player.energy));
+    let pp = effective_private(ctx, sender).ok_or("Player not found")?;
+    if pp.energy < cost {
+        return Err(format!("Not enough energy (need {}, have {})", cost, pp.energy));
     }
 
     // Deduct energy
-    ctx.db.player().identity().update(Player {
-        energy: player.energy - cost,
-        ..player
-    });
+    update_private(ctx, sender, |p| p.energy -= cost);
 
     // Update or insert upgrade
     if let Some(existing) = ctx.db.player_upgrade().player_id().filter(sender)
@@ -4698,9 +4804,10 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
 pub fn reset_player_tech(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
     // Re-spec is a credit-priced premium action → verified accounts only.
-    let player = require_verified_player(ctx, sender)?;
+    require_verified_player(ctx, sender)?;
+    let pp = effective_private(ctx, sender).ok_or("Player not found")?;
 
-    if player.credits < UPGRADE_RESET_COST_CREDITS {
+    if pp.credits < UPGRADE_RESET_COST_CREDITS {
         return Err("Not enough credits".to_string());
     }
 
@@ -4727,10 +4834,9 @@ pub fn reset_player_tech(ctx: &ReducerContext) -> Result<(), String> {
         }
     }
 
-    ctx.db.player().identity().update(Player {
-        credits: player.credits - UPGRADE_RESET_COST_CREDITS,
-        energy: player.energy.saturating_add(refund),
-        ..player
+    update_private(ctx, sender, |p| {
+        p.credits -= UPGRADE_RESET_COST_CREDITS;
+        p.energy = p.energy.saturating_add(refund);
     });
 
     // Construction reset changes production near friendly suns — reschedule.

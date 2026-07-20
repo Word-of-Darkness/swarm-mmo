@@ -31,6 +31,14 @@ function findMyPlayer(conn: DbConnection, myIdentity: string) {
   return undefined;
 }
 
+// The unread markers (last_seen_*) live on the owner-only companion row.
+function findMyPrivate(conn: DbConnection, myIdentity: string) {
+  for (const p of conn.db.player_private.iter()) {
+    if (p.identity.toHexString() === myIdentity) return p;
+  }
+  return undefined;
+}
+
 function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
   useDbChange([conn.db.player]);
   const player = findMyPlayer(conn, myIdentity);
@@ -51,10 +59,10 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
 }
 
 function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
-  useDbChange([conn.db.game_log, conn.db.player]);
+  useDbChange([conn.db.game_log, conn.db.player_private]);
 
-  const player = findMyPlayer(conn, myIdentity);
-  const lastSeen = player ? Number(player.lastSeenLogId) : 0;
+  const priv = findMyPrivate(conn, myIdentity);
+  const lastSeen = priv ? Number(priv.lastSeenLogId) : 0;
   const hasUnread = [...conn.db.game_log.iter()].some(
     (l) => l.playerId.toHexString() === myIdentity && Number(l.logId) > lastSeen
   );
@@ -68,11 +76,11 @@ function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
 }
 
 function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
-  useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player, conn.db.clan_member]);
+  useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player_private, conn.db.clan_member]);
 
-  const player = findMyPlayer(conn, myIdentity);
-  const lastSeenChat = player ? Number(player.lastSeenChatId) : 0;
-  const lastSeenClanChat = player ? Number(player.lastSeenClanChatId) : 0;
+  const priv = findMyPrivate(conn, myIdentity);
+  const lastSeenChat = priv ? Number(priv.lastSeenChatId) : 0;
+  const lastSeenClanChat = priv ? Number(priv.lastSeenClanChatId) : 0;
   const hasUnreadGlobal = [...conn.db.chat_message.iter()].some(
     (m) => Number(m.messageId) > lastSeenChat && m.senderIdentity.toHexString() !== myIdentity
   );

@@ -190,6 +190,19 @@ export const PlayerEmail = __t.object("PlayerEmail", {
 });
 export type PlayerEmail = __Infer<typeof PlayerEmail>;
 
+export const PlayerPrivate = __t.object("PlayerPrivate", {
+  identity: __t.identity(),
+  lastActive: __t.timestamp(),
+  hasInteracted: __t.bool(),
+  lastSeenLogId: __t.u64(),
+  emailUnsubscribed: __t.bool(),
+  lastSeenChatId: __t.u64(),
+  lastSeenClanChatId: __t.u64(),
+  energy: __t.u64(),
+  credits: __t.u64(),
+});
+export type PlayerPrivate = __Infer<typeof PlayerPrivate>;
+
 export const PlayerUnlock = __t.object("PlayerUnlock", {
   unlockId: __t.u64(),
   playerId: __t.identity(),
@@ -205,6 +218,12 @@ export const PlayerUpgrade = __t.object("PlayerUpgrade", {
   level: __t.u32(),
 });
 export type PlayerUpgrade = __Infer<typeof PlayerUpgrade>;
+
+export const ProcessedPurchase = __t.object("ProcessedPurchase", {
+  sessionId: __t.string(),
+  timestamp: __t.timestamp(),
+});
+export type ProcessedPurchase = __Infer<typeof ProcessedPurchase>;
 
 export const PushSubscription = __t.object("PushSubscription", {
   subId: __t.u64(),

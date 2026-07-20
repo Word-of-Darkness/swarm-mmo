@@ -1,4 +1,4 @@
-use spacetimedb::{reducer, ReducerContext};
+use spacetimedb::{reducer, ReducerContext, Table};
 
 // Kept in scope for the commented-out migration body below, which is re-enabled
 // and adapted per deploy when a data migration is needed.
@@ -21,4 +21,25 @@ use crate::*;
 /// galaxy yet). Model new migrations on that idempotent, self-draining shape.
 #[reducer]
 #[allow(unused_variables)]
-pub fn migration_update(ctx: &ReducerContext) {}
+pub fn migration_update(ctx: &ReducerContext) {
+    // One-time backfill for the Player -> PlayerPrivate split: seed the companion
+    // row for every existing player from the (frozen) legacy private columns still
+    // present on the player row. Idempotent and self-draining — only players
+    // missing a companion row are touched, so a second run is a no-op. Players
+    // created after this deploy already get both rows in `play_as_guest`, and the
+    // private-field write helpers seed-on-write, so this pass only fills in idle
+    // players who never trigger a write (needed so their client subscription
+    // returns a row).
+    let missing: Vec<Identity> = ctx.db.player().iter()
+        .filter(|p| ctx.db.player_private().identity().find(p.identity).is_none())
+        .map(|p| p.identity)
+        .collect();
+    let mut seeded = 0u64;
+    for id in missing {
+        if let Some(p) = ctx.db.player().identity().find(id) {
+            ctx.db.player_private().insert(player_private_from_player(&p));
+            seeded += 1;
+        }
+    }
+    log::info!("migration_update: seeded {} player_private rows", seeded);
+}

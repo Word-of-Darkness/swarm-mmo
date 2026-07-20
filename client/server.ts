@@ -393,7 +393,9 @@ async function fetchPlayerEmailRecipients(): Promise<string[]> {
       "Authorization": `Bearer ${SERVICE_TOKEN}`,
       "Content-Type": "text/plain",
     },
-    body: "SELECT pe.email FROM player_email pe JOIN player p ON pe.identity = p.identity WHERE p.verified = true AND p.email_unsubscribed = false",
+    // email_unsubscribed now lives on player_private (the frozen player-row
+    // column is stale after the split), so join it for the unsubscribe check.
+    body: "SELECT pe.email FROM player_email pe JOIN player p ON pe.identity = p.identity JOIN player_private pp ON pe.identity = pp.identity WHERE p.verified = true AND pp.email_unsubscribed = false",
   });
   if (!res.ok) {
     console.error(`[email] Failed to fetch recipients: ${res.status} ${res.statusText}`);
