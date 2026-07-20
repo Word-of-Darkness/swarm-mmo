@@ -53,7 +53,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Every galaxy has a <b>black hole</b> at its core — the win objective. Capture it and stockpile <b>megaprobes</b> there; once you (or your clan) hold <b>1000 megaprobes</b> in a black hole you own, you can <b>collapse</b> it to win that galaxy. See the <b>Black Holes</b> section for how to build up and attack one.<br />
+        Every galaxy has a <b>black hole</b> at its core — the win objective. Capture it and stockpile <b>megaprobes</b> there; once you (or your clan) hold <b>10,000 megaprobes</b> in a black hole you own, you can <b>collapse</b> it to win that galaxy. See the <b>Black Holes</b> section for how to build up and attack one.<br />
         Collapsing wipes the entire galaxy — its planets, suns and everyone based there — and those players respawn in another galaxy. The galaxies don't reset on a timer; new ones spawn as the existing ones fill up, and a collapsed one frees its space.<br />
         Winning pays out <b>10,000 energy</b> as a prize. A solo winner takes it all; in a clan win every member gets the full 10,000. Energy stays with you across the respawn, so a win gives you a head start on tech upgrades.
       </Section>
@@ -87,15 +87,15 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Suns">
         Suns are special objectives marked with a dashed circle for their radius.<br />
-        <b>Taking a sun:</b> Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send — on arrival every <b>1000 probes becomes 1 super-probe</b> (any leftover is lost), so an attack needs at least 1000 probes. The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.<br />
+        <b>Taking a sun:</b> Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send — on arrival every <b>100 probes becomes 1 super-probe</b> (any leftover is lost), so an attack needs at least 100 probes. The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.<br />
         <b>Defending:</b> A sun's super-probes come <b>only from combat</b> — suns don't produce any on their own. Reinforce a sun you own by sending it more super-probes; every attack wears its garrison down, so a contested sun changes hands through repeated assaults.<br />
         <b>Sun swarms:</b> You can also relay super-probes from one sun you own to another. They behave like normal swarms: all probes arrive (no loss), bigger swarms travel slower, and they fight on arrival. Drag from a sun you own to another sun to launch.
       </Section>
 
       <Section title="Black Holes">
         At the center of every galaxy sits a <b>black hole</b> — the top-tier objective, always visible even when zoomed out. It holds a garrison of <b>megaprobes</b> and starts out neutral.<br />
-        <b>Attacking:</b> Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>1000 super-probes becomes 1 megaprobe</b> (any leftover is lost), so an attack needs at least 1000 super-probes. The megaprobes fight the black hole's garrison just like a sun fight; finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one.<br />
-        <b>Collapsing (the win):</b> Once you own a black hole and have built its garrison up to <b>1000 megaprobes</b>, click it and choose <b>Collapse</b> to win the galaxy. Reinforce a black hole you own by sending it more super-probes; every enemy attack wears its garrison down.
+        <b>Attacking:</b> Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> (any leftover is lost), so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight; finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one.<br />
+        <b>Collapsing (the win):</b> Once you own a black hole and have built its garrison up to <b>10,000 megaprobes</b>, click it and choose <b>Collapse</b> to win the galaxy. Reinforce a black hole you own by sending it more super-probes; every enemy attack wears its garrison down.
       </Section>
 
       <Section title="Energy">
@@ -117,7 +117,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Controls">
         <KeyRow k="Drag planet" desc="Launch swarm" />
-        <KeyRow k="Drag planet → sun" desc="Attack sun (1000 probes = 1 super-probe)" />
+        <KeyRow k="Drag planet → sun" desc="Attack sun (100 probes = 1 super-probe)" />
         <KeyRow k="Hold 1-9 + drag" desc="Quick-send 10%-90%" />
         <KeyRow k="Hold 0 + drag" desc="Quick-send 100%" />
         <KeyRow k="Hold SPACE + drag" desc="Set attack automation" />
@@ -125,9 +125,9 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <KeyRow k="◯ Select in menu" desc="Add planet/sun to selection" />
         <KeyRow k="Ctrl / Cmd + drag" desc="Box-select your planets" />
         <KeyRow k="Drag sun" desc="Launch sun swarm" />
-        <KeyRow k="Drag sun → black hole" desc="Attack black hole (1000 super-probes = 1 megaprobe)" />
+        <KeyRow k="Drag sun → black hole" desc="Attack black hole (100 super-probes = 1 megaprobe)" />
         <KeyRow k="Click own sun" desc="Sun menu (select)" />
-        <KeyRow k="Click own black hole" desc="Black hole menu (collapse at 1000 megaprobes)" />
+        <KeyRow k="Click own black hole" desc="Black hole menu (collapse at 10,000 megaprobes)" />
         <KeyRow k="WASD / Arrows" desc="Pan camera" />
         <KeyRow k="Scroll / +/-" desc="Zoom in/out" />
         <KeyRow k="Drag empty space" desc="Pan camera" />
@@ -135,8 +135,8 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Automation">
-        <b>Attack Automation:</b> One of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. For a <b>planet</b> target that's <b>10 to 1000 probes</b>; for a <b>sun</b> target it's <b>1000 to 100,000 probes</b> (since those probes convert to super-probes on arrival). Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release.<br /><br />
-        <b>Sun Attack Automation:</b> The same idea for suns. A source sun forwards its super-probes to another <b>sun</b> as soon as it has any — handy for relaying reinforcements toward the front. Pointed at a <b>black hole</b> instead, it fires once it reaches a threshold you pick (<b>1000 to 100,000 super-probes</b>), which then convert to megaprobes on arrival.<br /><br />
+        <b>Attack Automation:</b> One of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. For a <b>planet</b> target that's <b>10 to 1000 probes</b>; for a <b>sun</b> target it's <b>100 to 10,000 probes</b> (since those probes convert to super-probes on arrival). Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release.<br /><br />
+        <b>Sun Attack Automation:</b> The same idea for suns. A source sun forwards its super-probes to another <b>sun</b> as soon as it has any — handy for relaying reinforcements toward the front. Pointed at a <b>black hole</b> instead, it fires once it reaches a threshold you pick (<b>100 to 10,000 super-probes</b>), which then convert to megaprobes on arrival.<br /><br />
         <b>Upgrade Automation:</b> A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you're away.
       </Section>
 

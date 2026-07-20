@@ -12,7 +12,7 @@ const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 const MAX_LEVEL: u32 = 10;
 /// Ordinary probes consumed per super-probe when a planet swarm attacks a sun.
 /// Conversion happens on arrival; any sub-`SUPERPROBE_COST` remainder is lost.
-const SUPERPROBE_COST: u32 = 1000;
+const SUPERPROBE_COST: u32 = 100;
 /// Super-probe garrison at which an automated sun relaunches at its target.
 const SUN_ATTACK_AUTO_THRESHOLD: u32 = 1;
 /// Default probe count at which planet attack-automation fires (it then sends
@@ -24,17 +24,17 @@ const SUN_ATTACK_AUTO_THRESHOLD: u32 = 1;
 const ATTACK_AUTOMATION_THRESHOLD: u32 = 1000;
 const ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 10;
 const ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 1000;
-/// Threshold range for the "tiered" attack automations whose payload converts 1000:1
+/// Threshold range for the "tiered" attack automations whose payload converts 100:1
 /// into the next unit on arrival — planet→sun (probes → super-probes) and sun→black-hole
 /// (super-probes → megaprobes). The floor is one full conversion (anything less arrives
 /// as zero and is wasted); the ceiling is 100 of the next tier.
-const TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 1000;
-const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 100_000;
+const TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 100;
+const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10_000;
 /// Super-probes consumed per megaprobe when a sun swarm attacks a black hole.
 /// Conversion happens on arrival; any sub-`MEGAPROBE_COST` remainder is lost.
-const MEGAPROBE_COST: u32 = 1000;
+const MEGAPROBE_COST: u32 = 100;
 /// Megaprobe garrison the black hole's owner needs to collapse it (and win the galaxy).
-const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
+const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 10_000;
 /// Empty gap (grid units) between two galaxy disks.
 const GALAXY_MARGIN: i32 = 512;
 /// Minimum distance between two galaxy centers. Being `2*GALAXY_RADIUS + GALAXY_MARGIN`,
@@ -2991,7 +2991,7 @@ pub fn set_sun_black_hole_attack_automation(
     target_galaxy_id: u64,
     threshold: u32,
 ) -> Result<(), String> {
-    // Super-probes convert 1000:1 into megaprobes on arrival, so the threshold uses the
+    // Super-probes convert 100:1 into megaprobes on arrival, so the threshold uses the
     // higher "tiered" range (>= one full conversion).
     if !(TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN..=TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX).contains(&threshold) {
         return Err(format!(
@@ -3860,7 +3860,7 @@ pub fn set_attack_automation(
 }
 
 /// Set a planet to auto-attack a SUN: once it reaches ATTACK_AUTOMATION_THRESHOLD
-/// probes it launches them all at the sun (converting 1000:1 to super-probes on
+/// probes it launches them all at the sun (converting 100:1 to super-probes on
 /// arrival). One auto-target per planet — this replaces any planet-target attack
 /// automation, and `set_attack_automation` replaces this.
 #[reducer]
@@ -3870,7 +3870,7 @@ pub fn set_planet_sun_attack_automation(
     target_sun_id: u64,
     threshold: u32,
 ) -> Result<(), String> {
-    // Planet→sun probes convert 1000:1 into super-probes on arrival, so the threshold
+    // Planet→sun probes convert 100:1 into super-probes on arrival, so the threshold
     // uses the higher "tiered" range (>= one full conversion).
     if !(TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN..=TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX).contains(&threshold) {
         return Err(format!(
@@ -4046,7 +4046,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     if let Some(attack_auto) = ctx.db.attack_automation().source_planet_id().find(planet_id) {
         if current_probes >= attack_auto.threshold {
             if attack_auto.target_sun_id != 0 {
-                // Auto-attack a sun: launch all probes (they convert 1000:1 to
+                // Auto-attack a sun: launch all probes (they convert 100:1 to
                 // super-probes on arrival).
                 if let Some(sun) = ctx.db.sun().sun_id().find(attack_auto.target_sun_id) {
                     let result = do_launch_swarm(

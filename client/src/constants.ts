@@ -58,15 +58,15 @@ export const MAX_LEVEL = 10;
 
 // Ordinary probes consumed per super-probe when a planet swarm attacks a sun
 // (mirror of server SUPERPROBE_COST). A sun attack must field at least one.
-export const SUPERPROBE_COST = 1000;
+export const SUPERPROBE_COST = 100;
 
 // Super-probes consumed per megaprobe when a sun swarm attacks a black hole
 // (mirror of server MEGAPROBE_COST). A black-hole attack must field at least one.
-export const MEGAPROBE_COST = 1000;
+export const MEGAPROBE_COST = 100;
 
 // Megaprobes the black hole's owner needs to collapse it and win the galaxy
 // (mirror of server BLACK_HOLE_COLLAPSE_THRESHOLD).
-export const BLACK_HOLE_COLLAPSE_THRESHOLD = 1000;
+export const BLACK_HOLE_COLLAPSE_THRESHOLD = 10000;
 
 const MIN_PLANET_RADIUS = 12;
 const MAX_PLANET_RADIUS = 40;

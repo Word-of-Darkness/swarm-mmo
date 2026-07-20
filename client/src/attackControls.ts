@@ -4,7 +4,7 @@
 // the threshold-dial config, so the four attack paths (planet→planet, planet→sun,
 // sun→sun, sun→black-hole) share one open/send/auto/render code path.
 //
-// `minPayload` is the conversion floor: payloads convert 1000:1 into the next unit on
+// `minPayload` is the conversion floor: payloads convert 100:1 into the next unit on
 // arrival for tier-up attacks (planet→sun, sun→black-hole), and anything below one full
 // unit is lost — so those need ≥ SUPERPROBE_COST / MEGAPROBE_COST to matter. Same-tier
 // attacks (planet→planet, sun→sun) have a floor of 1.
@@ -46,7 +46,7 @@ export interface AttackDescriptor {
   clearAutomation(conn: DbConnection, sourceId: bigint): void;
 }
 
-const TIERED = { configurable: true, min: 1000, max: 100000 };
+const TIERED = { configurable: true, min: 100, max: 10000 };
 
 const planetPlanet: AttackDescriptor = {
   key: "planet->planet",
@@ -88,7 +88,7 @@ const sunSun: AttackDescriptor = {
   targetKind: "sun",
   minPayload: 1,
   // Sun→sun relays fire as soon as the garrison is non-empty, so no configurable dial.
-  threshold: { configurable: false, min: 1000, max: 100000, unit: "super-probes" },
+  threshold: { configurable: false, min: 100, max: 10000, unit: "super-probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSunSwarm({ sourceSunId: sourceId, targetSunId: targetId, probeCount: count }),
   matchAutomation: (conn, sourceId, targetId) => {
