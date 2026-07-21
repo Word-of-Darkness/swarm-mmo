@@ -61,7 +61,7 @@ function travelTimeRangeLabel(
 
 const SUN_RADIUS_GU = 8; // Sun influence radius in grid units
 const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
-const MIN_ZOOM = 0.004; // low enough to fit several galaxies on screen at once
+const MIN_ZOOM = 0.001; // low enough to fit many galaxies on screen at once
 const MAX_ZOOM = 5;
 const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 // In the galaxy-cluster view, suns/black holes are floored to this many *screen* pixels
