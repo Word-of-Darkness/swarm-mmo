@@ -162,6 +162,7 @@ pub struct Player {
     #[index(btree)]
     pub home_x: i32,
     pub home_y: i32,
+    #[index(btree)]
     pub eliminated: bool,
     pub verified: bool,
     pub planet_count: u32,
@@ -321,7 +322,7 @@ pub struct IdentityLink {
     pub primary_identity: Identity,
 }
 
-#[table(accessor = planet, public)]
+#[table(accessor = planet, public, index(accessor = planet_pos, btree(columns = [position_x, position_y])))]
 pub struct Planet {
     #[primary_key]
     #[auto_inc]
@@ -341,7 +342,7 @@ pub struct Planet {
     pub galaxy_id: u64,
 }
 
-#[table(accessor = swarm, public)]
+#[table(accessor = swarm, public, index(accessor = swarm_source, btree(columns = [source_x, source_y])), index(accessor = swarm_target, btree(columns = [target_x, target_y])))]
 pub struct Swarm {
     #[primary_key]
     #[auto_inc]
@@ -621,7 +622,7 @@ pub struct ClanInvite {
 
 // ── Sun tables ────────────────────────────────────────────────────────────────
 
-#[table(accessor = sun, public)]
+#[table(accessor = sun, public, index(accessor = sun_pos, btree(columns = [position_x, position_y])))]
 pub struct Sun {
     #[primary_key]
     #[auto_inc]
@@ -639,7 +640,7 @@ pub struct Sun {
     pub galaxy_id: u64,
 }
 
-#[table(accessor = sun_swarm, public)]
+#[table(accessor = sun_swarm, public, index(accessor = sun_swarm_source, btree(columns = [source_x, source_y])), index(accessor = sun_swarm_target, btree(columns = [target_x, target_y])))]
 pub struct SunSwarm {
     #[primary_key]
     #[auto_inc]
