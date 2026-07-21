@@ -21,6 +21,7 @@ import {
   upgradeCost,
   hueToColor,
   strategicColor,
+  GALAXY_VIEW_ZOOM,
   type StrategicRelation,
 } from "./constants";
 import {
@@ -60,9 +61,12 @@ function travelTimeRangeLabel(
 
 const SUN_RADIUS_GU = 8; // Sun influence radius in grid units
 const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
-const MIN_ZOOM = 0.025;
+const MIN_ZOOM = 0.004; // low enough to fit several galaxies on screen at once
 const MAX_ZOOM = 5;
 const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
+// In the galaxy-cluster view, suns/black holes are floored to this many *screen* pixels
+// (dividing by zoom) so each galaxy still reads as a cluster of dots when zoomed far out.
+const GALAXY_ENTITY_MIN_PX = 3;
 
 // Precomputed canvas fonts. A planet's radius is a pure function of its level and
 // a sun's radius is constant, so these label fonts never change — building the
@@ -1004,7 +1008,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       ctx.translate(-cam.x, -cam.y);
 
       // Draw grid lines
-      const gridSize = GRID_UNIT;
+      // Adaptive grid spacing: grow by powers of two until lines are at least a few
+      // screen pixels apart. Without this, zooming far out draws thousands of sub-pixel
+      // lines (a solid grey wash and a per-frame cost) instead of a readable grid.
+      let gridSize = GRID_UNIT;
+      while (gridSize * cam.zoom < 6) gridSize *= 2;
       const left = cam.x - lw / 2 / cam.zoom;
       const right = cam.x + lw / 2 / cam.zoom;
       const top = cam.y - lh / 2 / cam.zoom;
@@ -1030,6 +1038,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const playerColors = playerColorsRef.current;
       const myColor = playerColors.get(myIdentity)?.color || CYAN;
       const isZoomedOut = cam.zoom < ZOOMED_OUT_GRID_THRESHOLD;
+      // Galaxy-cluster view: planets are neither streamed (see updateChunkSubscriptions)
+      // nor drawn — only suns and black holes. Implies isZoomedOut (threshold is lower).
+      const isGalaxyView = cam.zoom < GALAXY_VIEW_ZOOM;
       if (isZoomedOut !== isZoomedOutRef.current) {
         isZoomedOutRef.current = isZoomedOut;
         setIsZoomedOutState(isZoomedOut);
@@ -1077,7 +1088,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       for (const bh of conn.db.black_hole.iter()) {
         const px = bh.positionX * GRID_UNIT;
         const py = bh.positionY * GRID_UNIT;
-        const r = SUN_BODY_RADIUS_PX;
+        // Floor to a minimum screen size in cluster view so galaxy centers stay visible.
+        const r = isGalaxyView
+          ? Math.max(SUN_BODY_RADIUS_PX, (GALAXY_ENTITY_MIN_PX * 1.8) / cam.zoom)
+          : SUN_BODY_RADIUS_PX;
 
         const isOwned = bh.ownerId != null;
         const ownerHex = isOwned ? bh.ownerId!.toHexString() : "";
@@ -1102,12 +1116,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.stroke();
         ctx.restore();
 
-        // Megaprobe garrison count.
-        ctx.fillStyle = isOwned ? ringColor : NEUTRAL_TEXT;
-        ctx.font = SUN_PROBE_FONT;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(bh.probeCount), px, py);
+        // Megaprobe garrison count (illegible and pointless at cluster scale — skip it).
+        if (!isGalaxyView) {
+          ctx.fillStyle = isOwned ? ringColor : NEUTRAL_TEXT;
+          ctx.font = SUN_PROBE_FONT;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(bh.probeCount), px, py);
+        }
       }
 
       // A black hole that was here last frame and is gone now → it collapsed.
@@ -1630,6 +1646,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return neutralColor;
       };
 
+      // Planets are omitted entirely in the galaxy-cluster view (not streamed at that
+      // zoom, and would be sub-pixel noise anyway) — only suns and black holes remain.
+      if (!isGalaxyView)
       for (const planet of conn.db.planet.iter()) {
         const px = planet.positionX * GRID_UNIT;
         const py = planet.positionY * GRID_UNIT;
@@ -1684,8 +1703,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = 1;
       }
 
-      // Draw suns as larger squares in zoomed-out view
-      const sunSquareSize = GRID_UNIT * 0.92;
+      // Draw suns as larger squares in zoomed-out view. In cluster view, floor to a
+      // minimum screen size so each galaxy still reads as a cluster of sun-dots.
+      const sunSquareSize = isGalaxyView
+        ? Math.max(GRID_UNIT * 0.92, GALAXY_ENTITY_MIN_PX / cam.zoom)
+        : GRID_UNIT * 0.92;
       for (const sun of conn.db.sun.iter()) {
         const px = sun.positionX * GRID_UNIT;
         const py = sun.positionY * GRID_UNIT;

@@ -6,6 +6,11 @@ export const GALAXY_RADIUS = 256;
 // GALAXY_SPAWN_MIN_RADIUS_FRAC). Swarm-speed scaling is flat across this outer
 // band and only ramps within it (see `core_proximity`).
 export const GALAXY_SPAWN_MIN_RADIUS_FRAC = 0.8;
+// Below this camera zoom the map enters "galaxy cluster" view: the whole world of
+// galaxies is visible at once, so planets (far too many and sub-pixel at this scale)
+// are neither drawn nor streamed — only suns and black holes are. Shared by the
+// renderer (GameCanvas) and the subscription logic (db.ts) so the two stay in lock-step.
+export const GALAXY_VIEW_ZOOM = 0.03;
 export const BG_COLOR = "#08080f";
 export const GRID_COLOR = "#1a1a30";
 export const CYAN = "#00e5ff";

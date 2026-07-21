@@ -1,5 +1,5 @@
 import { DbConnection } from "./generated";
-import { GRID_UNIT } from "./constants";
+import { GRID_UNIT, GALAXY_VIEW_ZOOM } from "./constants";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
 
 // Browser fingerprint used to cap guest accounts at one per device (see the
@@ -61,7 +61,7 @@ let subscriptionReady = false;
 let onConnectedCb: ((c: DbConnection, reconnect: boolean) => void) | null = null;
 let onConnectFailedCb: (() => void) | null = null;
 let onTokenInvalidCb: (() => void) | null = null;
-let currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false };
+let currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
 let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
@@ -172,7 +172,7 @@ export function connect() {
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
       // Reset chunk state so viewport re-subscribes after reconnect
-      currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false };
+      currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
       activeSubscriptionHandle = null;
       const selfHex = assertHex(identity.toHexString());
       const wasReconnect = isReconnect;
@@ -331,6 +331,27 @@ if (typeof document !== "undefined") {
   });
 }
 
+// Swap the active chunk subscription to `queries`, keeping the old one alive until the
+// new snapshot has applied (avoids flicker) and cleaning it up on error.
+function swapChunkSubscription(queries: string[]) {
+  if (!conn) return;
+  const oldHandle = activeSubscriptionHandle;
+  activeSubscriptionHandle = conn.subscriptionBuilder()
+    .onApplied(() => {
+      if (oldHandle) {
+        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
+      }
+    })
+    .onError((ctx) => {
+      console.warn("Chunk subscription error:", ctx.event);
+      activeSubscriptionHandle = null;
+      if (oldHandle) {
+        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
+      }
+    })
+    .subscribe(queries) as { unsubscribe(): void };
+}
+
 /**
  * Update chunk subscriptions based on the current viewport.
  * Call this from the render loop when the camera changes.
@@ -343,6 +364,17 @@ export function updateChunkSubscriptions(
   zoom: number
 ) {
   if (!conn) return;
+
+  // Galaxy-cluster view: the player is looking at whole galaxies at once. Planets are far
+  // too numerous (and sub-pixel) to be worth streaming here, so we subscribe only to suns
+  // and sun-swarms. Galaxies and black holes are already globally subscribed. This is a
+  // single mode-wide subscription (no per-pan chunking) so panning at cluster scale is free.
+  if (zoom < GALAXY_VIEW_ZOOM) {
+    if (currentBounds.valid && currentBounds.sunOnly) return;
+    swapChunkSubscription(["SELECT * FROM sun", "SELECT * FROM sun_swarm"]);
+    currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: true, sunOnly: true };
+    return;
+  }
 
   const halfW = viewWidth / 2 / zoom;
   const halfH = viewHeight / 2 / zoom;
@@ -363,7 +395,7 @@ export function updateChunkSubscriptions(
   // keep it. Small pans, zoom-ins, and back-and-forth jitter reuse the rows
   // already on the client instead of paying for a fresh full snapshot. We only
   // re-subscribe once the viewport reaches the edge of the buffered region.
-  if (currentBounds.valid &&
+  if (currentBounds.valid && !currentBounds.sunOnly &&
       viewMinCX >= currentBounds.minCX && viewMaxCX <= currentBounds.maxCX &&
       viewMinCY >= currentBounds.minCY && viewMaxCY <= currentBounds.maxCY) return;
 
@@ -394,26 +426,8 @@ export function updateChunkSubscriptions(
     `SELECT * FROM sun_swarm WHERE target_x >= ${sMinX} AND target_x < ${sMaxX} AND target_y >= ${sMinY} AND target_y < ${sMaxY}`,
   ];
 
-  // Keep old subscription alive until new one has applied to avoid flickering
-  const oldHandle = activeSubscriptionHandle;
-  activeSubscriptionHandle = conn.subscriptionBuilder()
-    .onApplied(() => {
-      // New data is in — safe to drop the old subscription
-      if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
-      }
-    })
-    .onError((ctx) => {
-      console.warn("Chunk subscription error:", ctx.event);
-      activeSubscriptionHandle = null;
-      // On error, still clean up old handle
-      if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
-      }
-    })
-    .subscribe(queries) as { unsubscribe(): void };
-
-  currentBounds = { minCX, maxCX, minCY, maxCY, valid: true };
+  swapChunkSubscription(queries);
+  currentBounds = { minCX, maxCX, minCY, maxCY, valid: true, sunOnly: false };
 }
 
 // Expose disconnect for test cleanup (prevents WebSocket connection accumulation)
