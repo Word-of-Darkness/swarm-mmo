@@ -43,6 +43,15 @@ const GALAXY_MIN_SEPARATION: i32 = 2 * GALAXY_RADIUS + GALAXY_MARGIN;
 /// A joining player triggers a brand-new galaxy when no existing galaxy has a smaller
 /// fraction of its planets owned than this.
 const GALAXY_OCCUPANCY_FULL: f64 = 0.5;
+/// The galaxy-capacity maintenance loop pre-emptively spins up a fresh galaxy once the
+/// readiest existing galaxy passes this owned-fraction — comfortably below
+/// GALAXY_OCCUPANCY_FULL so the new galaxy has usually finished generating (and become
+/// spawnable) before the current one fills up. Keeps joins from ever hitting the
+/// "world is being generated" wait during normal play.
+const GALAXY_PREP_THRESHOLD: f64 = 0.35;
+/// How often the galaxy-capacity maintenance reducer re-checks whether a new galaxy is
+/// needed. Short, because provisioning must be prompt when a world is filling.
+const GALAXY_MAINTENANCE_INTERVAL_MS: u64 = 2_000;
 const PLAYER_SPAWN_SPACING: i32 = 24; // grid units
 // A new player must not spawn within this many grid units of any planet already
 // owned by another player. The home-spacing check above only guards a player's
@@ -425,6 +434,16 @@ pub struct PlanetAutomationSchedule {
 
 #[table(accessor = guest_decay_schedule, scheduled(process_guest_decay))]
 pub struct GuestDecaySchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+}
+
+/// Drives the periodic galaxy-capacity check (`process_galaxy_maintenance`). A single row
+/// self-reschedules every GALAXY_MAINTENANCE_INTERVAL_MS.
+#[table(accessor = galaxy_maintenance_schedule, scheduled(process_galaxy_maintenance))]
+pub struct GalaxyMaintenanceSchedule {
     #[primary_key]
     #[auto_inc]
     pub scheduled_id: u64,
@@ -1742,6 +1761,8 @@ const STARTER_CLUSTER_MIN_PLANETS: u32 = 6;
 pub fn init(ctx: &ReducerContext) {
     // Bootstrap the guest decay schedule
     schedule_guest_decay(ctx);
+    // Bootstrap the galaxy-capacity maintenance loop (provisions new galaxies as the world fills).
+    schedule_galaxy_maintenance(ctx);
     // Create the first galaxy (centered at the origin); it generates in batched bands.
     create_galaxy(ctx);
 }
@@ -1799,8 +1820,17 @@ fn record_guest_fingerprint(ctx: &ReducerContext, fingerprint: &str, identity: I
 }
 
 #[reducer(client_connected)]
-pub fn client_connected(_ctx: &ReducerContext) {
-    // No-op: players must explicitly call play_as_guest or log in.
+pub fn client_connected(ctx: &ReducerContext) {
+    // Players must explicitly call play_as_guest or log in — no spawning happens here.
+    //
+    // But `init` only runs on a fresh publish, so upgrading an already-running database
+    // never re-seeds newly added schedules. Idempotently ensure the galaxy-capacity
+    // maintenance loop is running so the fix takes effect on the live world (which may be
+    // deadlocked with every galaxy full) without a data wipe. This commits on its own, so
+    // — unlike create_galaxy inside the erroring ensure_spawn_galaxy — it actually persists.
+    if ctx.db.galaxy_maintenance_schedule().iter().next().is_none() {
+        schedule_galaxy_maintenance(ctx);
+    }
 }
 
 /// Release all assets owned by a player: planets become neutral, swarms and automations are deleted.
@@ -2049,18 +2079,53 @@ fn pick_spawn_galaxy(ctx: &ReducerContext) -> Option<u64> {
     best.map(|(id, _)| id)
 }
 
-/// Resolve the galaxy a joining player should spawn into. If every ready galaxy is full,
-/// kick off a new one (unless one is already generating) and signal the caller to retry.
+/// Resolve the galaxy a joining player should spawn into. If none is ready and under
+/// capacity, signal the caller to retry — a fresh galaxy is provisioned out of band.
 fn ensure_spawn_galaxy(ctx: &ReducerContext) -> Result<u64, String> {
     if let Some(id) = pick_spawn_galaxy(ctx) {
         return Ok(id);
     }
-    // Nothing ready and under capacity. Start a new galaxy if none is mid-generation, then
-    // ask the player to retry once it finishes (the client already retries on this error).
-    if !ctx.db.galaxy().iter().any(|g| !g.ready) {
-        create_galaxy(ctx);
-    }
+    // Every ready galaxy is full (or none is ready yet). We must NOT create a galaxy here:
+    // this reducer returns Err, and SpacetimeDB rolls back all database mutations of an
+    // erroring reducer — so any galaxy created on this path would be silently discarded,
+    // which is exactly what wedged the live world (one full galaxy, new one never persisted).
+    // The periodic `process_galaxy_maintenance` reducer (which commits) provisions new
+    // galaxies; the client just retries this call until one finishes generating.
     Err("The world is being generated — try again in a moment".to_string())
+}
+
+fn schedule_galaxy_maintenance(ctx: &ReducerContext) {
+    let fire_at = ctx.timestamp + std::time::Duration::from_millis(GALAXY_MAINTENANCE_INTERVAL_MS);
+    ctx.db.galaxy_maintenance_schedule().insert(GalaxyMaintenanceSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(fire_at),
+    });
+}
+
+/// Ensure there is always a galaxy players can spawn into. Galaxy creation lives here — in
+/// a reducer that COMMITS — rather than in `ensure_spawn_galaxy`, whose Err return would
+/// roll back the creation. Runs on the schedule set up by `schedule_galaxy_maintenance`.
+#[reducer]
+pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceSchedule) {
+    // Only ever generate one galaxy at a time; wait for the in-flight one to finish.
+    if !ctx.db.galaxy().iter().any(|g| !g.ready) {
+        // Lowest owned-fraction among ready galaxies (None if there are no ready galaxies).
+        let readiest = ctx.db.galaxy().iter()
+            .filter(|g| g.ready)
+            .map(|g| galaxy_owned_fraction(ctx, g.galaxy_id))
+            .fold(None, |acc: Option<f64>, f| Some(acc.map_or(f, |a: f64| a.min(f))));
+        // Spin up a fresh galaxy when there are none, or the readiest is filling past the
+        // prep threshold — so a spawnable galaxy is ready before the current one fills up.
+        let needs_new = match readiest {
+            None => true,
+            Some(frac) => frac >= GALAXY_PREP_THRESHOLD,
+        };
+        if needs_new {
+            create_galaxy(ctx);
+        }
+    }
+    // Keep the loop alive.
+    schedule_galaxy_maintenance(ctx);
 }
 
 /// Respawn an eliminated player in-place: pick a galaxy, release leftover assets,

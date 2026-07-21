@@ -20,6 +20,14 @@ import { initPushIfEnabled } from "./pushNotifications";
 type Screen = "landing" | "login" | "game";
 type ActivePopup = "help" | "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | null;
 
+// Substring of the server's transient "world is being generated" error. When the world is
+// full the server provisions a fresh galaxy out of band (its maintenance loop), so this is
+// not a real failure — we just retry until the new galaxy is ready.
+const GENERATING_MSG = "being generated";
+const GUEST_RETRY_MS = 2000;
+// ~80s of retries: a fresh galaxy generates in a few seconds, this is generous headroom.
+const GUEST_MAX_RETRIES = 40;
+
 export default function App() {
   const [screen, setScreenRaw] = useState<Screen>(() => {
     const saved = sessionStorage.getItem("app_screen");
@@ -38,6 +46,8 @@ export default function App() {
   const [myIdentity, setMyIdentity] = useState<string>("");
   const [connectFailed, setConnectFailed] = useState(false);
   const [guestError, setGuestError] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const retryTimerRef = useRef<number | null>(null);
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
   const [isMinimapActive, setIsMinimapActive] = useState(false);
@@ -114,12 +124,14 @@ export default function App() {
     }
   }, []);
 
-  const handlePlay = () => {
-    setConnectFailed(false);
-    setGuestError(null);
-    doConnect(async (c) => {
+  // Spawn (or resume) the guest on connection `c`. Auto-retries the transient
+  // "world is being generated" case with a friendly UI. `bounceToLandingOnError`
+  // controls where a terminal failure lands (login flow returns to landing).
+  const spawnAsGuest = (c: DbConnection, bounceToLandingOnError: boolean, attempt = 0) => {
+    void (async () => {
       const id = getConnectedIdentity();
       if (hasPlayer(c, id)) {
+        setGenerating(false);
         setScreen("game");
         return;
       }
@@ -134,13 +146,41 @@ export default function App() {
           reconnectToResolveIdentity();
           return;
         }
+        setGenerating(false);
         setScreen("game");
       } catch (err) {
-        // The guest call failed — stay on the landing screen and surface the reason.
-        setGuestError(err instanceof Error ? err.message : "Could not start a guest session.");
+        const msg = err instanceof Error ? err.message : "Could not start a guest session.";
+        // The world is full and the server is provisioning a fresh galaxy — not a real
+        // failure. Show a "generating" state and retry until the new galaxy is ready.
+        if (msg.includes(GENERATING_MSG) && attempt < GUEST_MAX_RETRIES) {
+          setGuestError(null);
+          setGenerating(true);
+          retryTimerRef.current = window.setTimeout(
+            () => spawnAsGuest(c, bounceToLandingOnError, attempt + 1),
+            GUEST_RETRY_MS,
+          );
+          return;
+        }
+        setGenerating(false);
+        setGuestError(
+          msg.includes(GENERATING_MSG)
+            ? "The world is still being generated. Please try again in a moment."
+            : msg,
+        );
         connectingRef.current = false;
+        if (bounceToLandingOnError) setScreen("landing");
       }
-    });
+    })();
+  };
+
+  const handlePlay = () => {
+    if (retryTimerRef.current !== null) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    setConnectFailed(false);
+    setGuestError(null);
+    doConnect((c) => spawnAsGuest(c, false));
   };
 
   const handleRetry = () => {
@@ -148,6 +188,11 @@ export default function App() {
     setConnectFailed(false);
     handlePlay();
   };
+
+  // Cancel any pending guest-spawn retry when App unmounts.
+  useEffect(() => () => {
+    if (retryTimerRef.current !== null) clearTimeout(retryTimerRef.current);
+  }, []);
 
   // Handle credit-purchase success/cancelled URL params
   useEffect(() => {
@@ -163,7 +208,7 @@ export default function App() {
   };
 
   if (screen === "landing") {
-    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} guestError={guestError} />;
+    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} guestError={guestError} generating={generating} />;
   }
 
   if (screen === "login") {
@@ -171,30 +216,7 @@ export default function App() {
       // Reset connecting state so doConnect re-evaluates after potential token swap
       connectingRef.current = false;
       setGuestError(null);
-      doConnect(async (c) => {
-        const id = getConnectedIdentity();
-        if (hasPlayer(c, id)) {
-          setScreen("game");
-          return;
-        }
-        try {
-          const fingerprint = await getFingerprint();
-          await c.reducers.playAsGuest({ fingerprint });
-          // Aliased to an existing guest on this device — reconnect to re-resolve
-          // the primary identity first; the reconnect re-runs this flow.
-          if (needsIdentityResolve()) {
-            reconnectToResolveIdentity();
-            return;
-          }
-          setScreen("game");
-        } catch (err) {
-          // The guest call failed — bounce back to landing with the reason;
-          // the user can log in with their email instead.
-          setGuestError(err instanceof Error ? err.message : "Could not start a guest session.");
-          connectingRef.current = false;
-          setScreen("landing");
-        }
-      });
+      doConnect((c) => spawnAsGuest(c, true));
     }} />;
   }
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FONT_FAMILY, CYAN } from "./constants";
 import VerificationForm from "./VerificationForm";
 
-export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestError }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void; guestError?: string | null }) {
+export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestError, generating }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void; guestError?: string | null; generating?: boolean }) {
   const [loading, setLoading] = useState(false);
 
   // Reset loading state when connection fails or a guest session is rejected.
@@ -80,7 +80,11 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
         </>
       ) : (
         <>
-        {guestError && (
+        {generating ? (
+          <p style={{ color: CYAN, fontSize: "0.95rem", marginBottom: 16, maxWidth: 360, textAlign: "center" }}>
+            Generating your world…
+          </p>
+        ) : guestError && (
           <p style={{ color: "#f44", fontSize: "0.95rem", marginBottom: 16, maxWidth: 360, textAlign: "center" }}>
             {guestError}
           </p>
@@ -114,7 +118,7 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
             }
           }}
         >
-          {loading ? "CONNECTING..." : "PLAY"}
+          {generating ? "GENERATING…" : loading ? "CONNECTING..." : "PLAY"}
         </button>
         </>
       )}
