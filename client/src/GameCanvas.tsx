@@ -2491,20 +2491,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
 
-      if (e.ctrlKey) {
-        // Pinch-to-zoom
-        const factor = 1 - e.deltaY * 0.01;
-        cameraRef.current.zoom = Math.max(
-          MIN_ZOOM,
-          Math.min(MAX_ZOOM, cameraRef.current.zoom * factor)
-        );
-      } else {
-        const factor = e.deltaY > 0 ? 0.9 : 1.1;
-        cameraRef.current.zoom = Math.max(
-          MIN_ZOOM,
-          Math.min(MAX_ZOOM, cameraRef.current.zoom * factor)
-        );
-      }
+      const cam = cameraRef.current;
+      // Keep the world point under the cursor fixed while zooming.
+      const [wx, wy] = screenToWorld(e.clientX, e.clientY);
+
+      const factor = e.ctrlKey
+        ? 1 - e.deltaY * 0.01 // Pinch-to-zoom
+        : e.deltaY > 0
+          ? 0.9
+          : 1.1;
+      cam.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cam.zoom * factor));
+
+      // Re-anchor: shift the camera so (wx, wy) maps back to the cursor.
+      const lw = window.innerWidth;
+      const lh = window.innerHeight;
+      cam.x = wx - (e.clientX - lw / 2) / cam.zoom;
+      cam.y = wy - (e.clientY - lh / 2) / cam.zoom;
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
