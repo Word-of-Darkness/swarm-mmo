@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback, useState, forwardRef, useImperativeHandle } from "react";
 import { X } from "lucide-react";
 import { DbConnection } from "./generated";
-import { updateChunkSubscriptions } from "./db";
+import { updateChunkSubscriptions, updatePinnedSubscriptions } from "./db";
 import { AttackRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
 import {
   GRID_UNIT,
@@ -315,6 +315,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
   const dragRef = useRef<DragState | null>(null);
+  // Source of an in-progress drag-launch, pinned alongside the selection so it
+  // stays subscribed if the camera pans/zooms out mid-drag (see refreshPins).
+  const dragPinRef = useRef<{ planetId?: bigint; sunId?: bigint }>({});
   const keysRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number>(0);
   const playerColorsRef = useRef<Map<string, { color: string; username: string; animation: number }>>(new Map());
@@ -607,9 +610,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   // Push the current selection sizes into state so the header re-renders. Safe to
   // read the refs here — this only runs from event handlers, never during render.
+  // Keep every attack source subscribed even after the camera pans/zooms away
+  // from it, so an attack can be launched from an off-screen source. Sources are
+  // the multi-selection plus any in-progress drag-launch source. Call whenever
+  // either changes; updatePinnedSubscriptions early-outs on an unchanged id set.
+  const refreshPins = useCallback(() => {
+    const planets = new Set(selectedPlanetIdsRef.current);
+    const suns = new Set(selectedSunIdsRef.current);
+    if (dragPinRef.current.planetId != null) planets.add(dragPinRef.current.planetId);
+    if (dragPinRef.current.sunId != null) suns.add(dragPinRef.current.sunId);
+    updatePinnedSubscriptions([...planets], [...suns]);
+  }, []);
+
   const syncSelCounts = useCallback(() => {
     setSelCounts({ planets: selectedPlanetIdsRef.current.size, suns: selectedSunIdsRef.current.size });
-  }, []);
+    refreshPins();
+  }, [refreshPins]);
 
   // Toggle membership of an own planet in the multi-selection via the explicit
   // Select button. Selecting a planet clears any selected suns, and closes the
@@ -1860,6 +1876,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
         for (const id of stalePlanets) selectedPlanetIdsRef.current.delete(id);
+        // A pruned (genuinely-gone) selection also drops from the pin; without
+        // this the pin would keep referencing a deleted id. No-op when nothing
+        // was pruned (updatePinnedSubscriptions early-outs on an unchanged set).
+        if (stalePlanets.length > 0) syncSelCounts();
         const staleSuns: bigint[] = [];
         for (const selSunId of selectedSunIdsRef.current) {
           const ss = conn.db.sun.sun_id.find(selSunId);
@@ -2041,6 +2061,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               currentScreenX: e.clientX,
               currentScreenY: e.clientY,
             };
+            dragPinRef.current = { sunId };
+            refreshPins();
             return;
           }
           // Non-owned sun: treat as pan but record sun for click detection
@@ -2074,6 +2096,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             currentScreenX: e.clientX,
             currentScreenY: e.clientY,
           };
+          dragPinRef.current = { planetId };
+          refreshPins();
           return;
         }
       }
@@ -2108,6 +2132,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const drag = dragRef.current;
       dragRef.current = null;
       setIsDragging(false);
+
+      // Drop the drag-launch pin. The release logic below reads the source
+      // synchronously (openAttackMenu materializes it into the slider) before the
+      // swapped-out subscription is torn down, so this never evicts it too early.
+      if (dragPinRef.current.planetId != null || dragPinRef.current.sunId != null) {
+        dragPinRef.current = {};
+        refreshPins();
+      }
 
       if (!drag) return;
 
@@ -2586,7 +2618,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("touchmove", handleTouchMove);
       canvas.removeEventListener("touchend", handleTouchEnd);
     };
-  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openAttackMenu, onPlayerSelect, syncSelCounts, handlePlanetSelectToggle, handleSunSelectToggle]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openAttackMenu, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle]);
 
   // Apply the chosen percentage to each source individually and launch via the
   // descriptor. Sources below the conversion floor (`outOfRange`) are skipped, as is any

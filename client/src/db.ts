@@ -63,6 +63,11 @@ let onConnectFailedCb: (() => void) | null = null;
 let onTokenInvalidCb: (() => void) | null = null;
 let currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
 let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
+// Pinned subscription: keeps specific planets/suns in cache regardless of the
+// viewport (see updatePinnedSubscriptions). Its own handle so it survives the
+// per-pan chunk re-subscriptions.
+let pinnedSubscriptionHandle: { unsubscribe(): void } | null = null;
+let pinnedSignature = "";
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
@@ -174,6 +179,9 @@ export function connect() {
       // Reset chunk state so viewport re-subscribes after reconnect
       currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
       activeSubscriptionHandle = null;
+      // Reset pinned state so selected sources re-subscribe against the new connection.
+      pinnedSubscriptionHandle = null;
+      pinnedSignature = "";
       const selfHex = assertHex(identity.toHexString());
       const wasReconnect = isReconnect;
       // Phase 1: resolve this device's primary identity from identity_link
@@ -345,6 +353,57 @@ function swapChunkSubscription(queries: string[]) {
     .onError((ctx) => {
       console.warn("Chunk subscription error:", ctx.event);
       activeSubscriptionHandle = null;
+      if (oldHandle) {
+        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
+      }
+    })
+    .subscribe(queries) as { unsubscribe(): void };
+}
+
+/**
+ * Keep the given planets/suns subscribed regardless of the viewport, so selected
+ * attack sources stay in the local cache after the camera pans away from them.
+ * Without this, an out-of-view source planet is evicted from the cache, its
+ * selection is pruned as "stale", and no attack can be launched from it.
+ *
+ * Call whenever the selection changes. An empty selection clears the pin. A
+ * no-op fast path skips re-subscription when the id set is unchanged.
+ */
+export function updatePinnedSubscriptions(planetIds: bigint[], sunIds: bigint[]) {
+  if (!conn) return;
+
+  const planetKeys = planetIds.map(String).sort();
+  const sunKeys = sunIds.map(String).sort();
+  const sig = `p:${planetKeys.join(",")}|s:${sunKeys.join(",")}`;
+  if (sig === pinnedSignature) return;
+  pinnedSignature = sig;
+
+  if (planetKeys.length === 0 && sunKeys.length === 0) {
+    if (pinnedSubscriptionHandle) {
+      try { pinnedSubscriptionHandle.unsubscribe(); } catch { /* ignore */ }
+      pinnedSubscriptionHandle = null;
+    }
+    return;
+  }
+
+  const queries: string[] = [];
+  if (planetKeys.length > 0) {
+    queries.push(`SELECT * FROM planet WHERE ${planetKeys.map((id) => `planet_id = ${id}`).join(" OR ")}`);
+  }
+  if (sunKeys.length > 0) {
+    queries.push(`SELECT * FROM sun WHERE ${sunKeys.map((id) => `sun_id = ${id}`).join(" OR ")}`);
+  }
+
+  const oldHandle = pinnedSubscriptionHandle;
+  pinnedSubscriptionHandle = conn.subscriptionBuilder()
+    .onApplied(() => {
+      if (oldHandle) {
+        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
+      }
+    })
+    .onError((ctx) => {
+      console.warn("Pinned subscription error:", ctx.event);
+      pinnedSubscriptionHandle = null;
       if (oldHandle) {
         try { oldHandle.unsubscribe(); } catch { /* ignore */ }
       }
