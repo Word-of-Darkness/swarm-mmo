@@ -25,6 +25,20 @@ const MODULE_NAME = process.env.VITE_MODULE_NAME || "swarm-mmo";
 // https). Override with SPACETIMEDB_INTERNAL_URL when the DB is reachable on a
 // private network address that differs from the public one.
 const SPACETIMEDB_INTERNAL_URL = process.env.SPACETIMEDB_INTERNAL_URL || SPACETIMEDB_URL.replace(/^wss:\/\//i, "https://").replace(/^ws:\/\//i, "http://");
+// The SDK requires a ws(s):// URI; SPACETIMEDB_INTERNAL_URL is http(s)://.
+const SPACETIMEDB_WS_URI = SPACETIMEDB_INTERNAL_URL
+  .replace(/^https:\/\//i, "wss://")
+  .replace(/^http:\/\//i, "ws://");
+// Where the connection settings came from, so failure logs can point at the
+// actual misconfigured variable instead of the resolved value alone.
+const CONNECTION_ORIGIN = [
+  process.env.SPACETIMEDB_INTERNAL_URL
+    ? "SPACETIMEDB_INTERNAL_URL"
+    : process.env.VITE_SPACETIMEDB_URL
+      ? "derived from VITE_SPACETIMEDB_URL"
+      : "built-in default (neither SPACETIMEDB_INTERNAL_URL nor VITE_SPACETIMEDB_URL is set)",
+  process.env.VITE_MODULE_NAME ? "VITE_MODULE_NAME" : "built-in module-name default",
+].join(", ");
 
 // Stripe configuration
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
@@ -415,6 +429,70 @@ function parseEmailRows(data: unknown): string[] {
   return emails;
 }
 
+/**
+ * Unwrap a SpacetimeDB connect failure into something loggable. The SDK hands
+ * back a DOM-style ErrorEvent whose useful fields are non-enumerable, so plain
+ * `console.error(err)` prints an object containing little beyond `type: 'error'`.
+ */
+function describeConnectError(err: unknown): string {
+  if (err instanceof Error) return `${err.name}: ${err.message}`;
+  if (err && typeof err === "object") {
+    const ev = err as { error?: unknown; message?: unknown; code?: unknown; reason?: unknown; type?: unknown };
+    if (ev.error instanceof Error) return `${ev.error.name}: ${ev.error.message}`;
+    const parts = [ev.message, ev.reason, ev.code]
+      .filter((v) => v !== undefined && v !== null && v !== "")
+      .map(String);
+    if (parts.length > 0) return parts.join(" ");
+    if (ev.type) return `${String(ev.type)} event with no detail (the WebSocket upgrade was rejected or the socket closed before the handshake completed)`;
+  }
+  return String(err);
+}
+
+/**
+ * Probe the SpacetimeDB HTTP API after a failed WebSocket connect. The upgrade
+ * response's status code never reaches the SDK, so an unreachable host, a
+ * rejected token and a missing module all surface as the same opaque error.
+ * One HTTP request against the same URL/token/module tells them apart.
+ */
+async function diagnoseConnection(token: string): Promise<string> {
+  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${token}`, "Content-Type": "text/plain" },
+      body: "SELECT * FROM galaxy LIMIT 1",
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch (err) {
+    return `HTTP API unreachable at ${SPACETIMEDB_INTERNAL_URL} — ${describeConnectError(err)}. Check the URL/port and that the instance is running.`;
+  }
+  if (res.ok) {
+    return "HTTP API reachable and token accepted, so URL, token and module name are all fine — the WebSocket upgrade itself failed. Check for a reverse proxy that drops the Upgrade/Connection headers, or an https:// URL pointing at a plain-HTTP instance.";
+  }
+  if (res.status === 401 || res.status === 403) {
+    return `HTTP API rejected the token (${res.status}). SPACETIMEDB_TOKEN must be issued by this instance — tokens from another server (e.g. maincloud) are not portable.`;
+  }
+  if (res.status === 404) {
+    return `HTTP API reachable, but module "${MODULE_NAME}" does not exist there (404). Publish it, or correct VITE_MODULE_NAME.`;
+  }
+  return `HTTP API returned ${res.status} ${res.statusText}.`;
+}
+
+/** Log a connect failure with the resolved settings, then probe for the real cause. */
+function logConnectionFailure(context: string, err: unknown, token: string): void {
+  console.error(
+    `${context}: ${describeConnectError(err)}\n` +
+    `  uri    : ${SPACETIMEDB_WS_URI}\n` +
+    `  module : ${MODULE_NAME}\n` +
+    `  token  : ${token ? `present (${token.length} chars)` : "MISSING"}\n` +
+    `  config : ${CONNECTION_ORIGIN}`,
+  );
+  diagnoseConnection(token)
+    .then((diagnosis) => console.error(`  probe  : ${diagnosis}`))
+    .catch(() => { /* diagnosis is best-effort */ });
+}
+
 /** Helper: create a temporary SpacetimeDB connection, run a callback, then disconnect. */
 function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -422,14 +500,8 @@ function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Pr
       reject(new Error("SpacetimeDB connection timeout"));
     }, 10000);
 
-    // SpacetimeDB SDK requires ws(s):// for the URI; normalize from the
-    // potentially http(s):// internal URL.
-    const wsUri = SPACETIMEDB_INTERNAL_URL
-      .replace(/^https:\/\//i, "wss://")
-      .replace(/^http:\/\//i, "ws://");
-
     DbConnection.builder()
-      .withUri(wsUri)
+      .withUri(SPACETIMEDB_WS_URI)
       .withDatabaseName(MODULE_NAME)
       .withToken(token)
       .onConnect((conn) => {
@@ -448,7 +520,8 @@ function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Pr
       })
       .onConnectError((_conn, err) => {
         clearTimeout(timeout);
-        reject(new Error(String(err)));
+        logConnectionFailure("Temporary SpacetimeDB connection failed", err, token);
+        reject(new Error(describeConnectError(err)));
       })
       .build();
   });
@@ -465,14 +538,9 @@ function connectServiceAccount(): void {
     console.warn("SERVICE_TOKEN not configured — credit grants disabled");
     return;
   }
-  // The SDK requires a ws(s):// URI; SPACETIMEDB_INTERNAL_URL is http(s)://.
-  // Normalize like withTempConnection does, otherwise the connection never
-  // establishes and serviceConn stays null (breaking every service reducer).
-  const wsUri = SPACETIMEDB_INTERNAL_URL
-    .replace(/^https:\/\//i, "wss://")
-    .replace(/^http:\/\//i, "ws://");
+  console.log(`Service account connecting to ${SPACETIMEDB_WS_URI} (module "${MODULE_NAME}")`);
   DbConnection.builder()
-    .withUri(wsUri)
+    .withUri(SPACETIMEDB_WS_URI)
     .withDatabaseName(MODULE_NAME)
     .withToken(SERVICE_TOKEN)
     .onConnect((conn) => {
@@ -515,14 +583,18 @@ function connectServiceAccount(): void {
       setupLogNotifications(conn);
     })
     .onConnectError((_conn, err) => {
-      console.error("Service account connection failed:", err);
+      logConnectionFailure("Service account connection failed", err, SERVICE_TOKEN);
       // Retry after 5 seconds
       setTimeout(connectServiceAccount, 5000);
     })
-    .onDisconnect(() => {
+    .onDisconnect((_conn, err) => {
       serviceConn = null;
       logNotificationsReady = false;
-      console.warn("Service account disconnected, reconnecting...");
+      console.warn(
+        err
+          ? `Service account disconnected (${describeConnectError(err)}), reconnecting...`
+          : "Service account disconnected, reconnecting...",
+      );
       setTimeout(connectServiceAccount, 5000);
     })
     .build();
