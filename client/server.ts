@@ -1141,8 +1141,11 @@ const proxy = httpProxy.createProxyServer({
   timeout: 0,
 });
 
-proxy.on("error", (err, _req, res) => {
-  console.error("Proxy error:", err.message);
+proxy.on("error", (err, req, res) => {
+  // Include the target: a failure here is almost always a misconfigured
+  // SPACETIMEDB_INTERNAL_URL, and the message alone ("ECONNREFUSED") does not
+  // say which address was refused.
+  console.error(`Proxy error for ${req?.url ?? "?"} -> ${SPACETIMEDB_INTERNAL_URL}:`, err.message);
   if (res && "writeHead" in res) {
     (res as import("http").ServerResponse).writeHead(502, { "Content-Type": "text/plain" });
     (res as import("http").ServerResponse).end("Bad Gateway");
