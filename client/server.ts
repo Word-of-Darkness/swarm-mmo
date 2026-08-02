@@ -19,12 +19,19 @@ config({ path: resolve(__dirname, "..", ".env") });
 const PORT = parseInt(process.env.PORT || "8080", 10);
 const SPACETIMEDB_URL = process.env.VITE_SPACETIMEDB_URL || "ws://localhost:3000";
 const MODULE_NAME = process.env.VITE_MODULE_NAME || "swarm-mmo";
+/** Map a ws(s):// URL to its http(s):// equivalent, preserving TLS. */
+function toHttpUrl(url: string): string {
+  return url.replace(/^wss:\/\//i, "https://").replace(/^ws:\/\//i, "http://");
+}
+
 // Internal URL for proxying/SQL (HTTP, not WS). Defaults to the public
 // SpacetimeDB URL with the ws(s) scheme mapped to its http(s) equivalent —
 // preserving TLS so it works against SpacetimeDB's hosted cloud (wss ->
 // https). Override with SPACETIMEDB_INTERNAL_URL when the DB is reachable on a
-// private network address that differs from the public one.
-const SPACETIMEDB_INTERNAL_URL = process.env.SPACETIMEDB_INTERNAL_URL || SPACETIMEDB_URL.replace(/^wss:\/\//i, "https://").replace(/^ws:\/\//i, "http://");
+// private network address that differs from the public one. That override is
+// normalized too: a ws(s):// value there is a natural mistake, and left as-is
+// it would silently produce unusable ws://host/v1/... fetch URLs.
+const SPACETIMEDB_INTERNAL_URL = toHttpUrl(process.env.SPACETIMEDB_INTERNAL_URL || SPACETIMEDB_URL);
 // The SDK requires a ws(s):// URI; SPACETIMEDB_INTERNAL_URL is http(s)://.
 const SPACETIMEDB_WS_URI = SPACETIMEDB_INTERNAL_URL
   .replace(/^https:\/\//i, "wss://")
