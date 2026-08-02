@@ -2863,6 +2863,13 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
         recount_planets(ctx, pid);
         recount_suns(ctx, pid);
     }
+
+    // Never leave the world without a galaxy: if that was the last one, provision a fresh
+    // one right here. `process_galaxy_maintenance` would eventually do it, but only on its
+    // next tick — until then there would be nothing to spawn into or look at.
+    if ctx.db.galaxy().iter().next().is_none() {
+        create_galaxy(ctx);
+    }
 }
 
 /// Collapse the black hole at the center of `galaxy_id`. Requires the caller to own it
