@@ -34,7 +34,11 @@ export default function App() {
     if (saved === "login") return "login";
     return "landing";
   });
+  // Mirrors `screen` for the connection callbacks, which outlive the render that
+  // registered them and would otherwise read a stale value.
+  const screenRef = useRef<Screen>(screen);
   const setScreen = (s: Screen) => {
+    screenRef.current = s;
     setScreenRaw(s);
     if (s === "login") {
       sessionStorage.setItem("app_screen", "login");
@@ -79,10 +83,14 @@ export default function App() {
       const id = getConnectedIdentity();
       setMyIdentity(id);
       initPushIfEnabled();
-      // On reconnect, don't re-evaluate the screen — keep user where they were
-      if (!reconnect && cb) cb(c);
-      // Flush any pending callbacks queued while connection was in progress
-      if (!reconnect) {
+      // On reconnect, don't re-evaluate the screen — keep the user where they were.
+      // Exception: if we never made it into the game, the callback is what takes us
+      // there (spawn / resume), so skipping it would strand the landing screen on
+      // "CONNECTING..." forever even though we are connected.
+      const shouldResume = !reconnect || screenRef.current !== "game";
+      if (shouldResume) {
+        if (cb) cb(c);
+        // Flush any pending callbacks queued while connection was in progress
         const pending = pendingCallbacksRef.current.splice(0);
         for (const pendingCb of pending) pendingCb(c);
       }

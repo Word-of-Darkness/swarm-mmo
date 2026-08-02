@@ -75,6 +75,13 @@ const MAX_RECONNECT_DELAY = 30000;
 const CONNECT_TIMEOUT = 10000; // 10s timeout for initial connection
 let tokenRetryCount = 0;
 const MAX_TOKEN_RETRIES = 3;
+// Incremented for every connection we build (and whenever we deliberately tear one
+// down). A socket's close/error events arrive asynchronously — after we may have
+// already replaced it — so every callback checks its generation against this and
+// bails if it belongs to a superseded connection. Without the guard, the close
+// event of an intentionally-disconnected socket nulls out the *new* connection,
+// flips `isReconnect` back to true, and schedules a duplicate reconnect.
+let connectGeneration = 0;
 
 export function getConnection(): DbConnection | null {
   return conn;
@@ -142,9 +149,12 @@ export function connect() {
     connectTimeoutTimer = null;
   }
   subscriptionReady = false;
+  const generation = ++connectGeneration;
+  const isStale = () => generation !== connectGeneration;
 
   // Timeout: if connection doesn't establish within CONNECT_TIMEOUT, notify and retry
   connectTimeoutTimer = setTimeout(() => {
+    if (isStale()) return;
     connectTimeoutTimer = null;
     console.warn("Connection timed out, retrying...");
     if (onConnectFailedCb) onConnectFailedCb();
@@ -158,6 +168,7 @@ export function connect() {
     .withDatabaseName(MODULE_NAME)
     .withToken(token)
     .onConnect((_conn, identity, newToken) => {
+      if (isStale()) return;
       if (connectTimeoutTimer) {
         clearTimeout(connectTimeoutTimer);
         connectTimeoutTimer = null;
@@ -189,6 +200,7 @@ export function connect() {
       // device must read/write the primary account's rows, not its own.
       _conn.subscriptionBuilder()
         .onApplied(() => {
+          if (isStale()) return;
           let primaryHex = selfHex;
           for (const link of _conn.db.identity_link.iter()) {
             if (link.identity.toHexString() === selfHex) {
@@ -202,6 +214,7 @@ export function connect() {
           // resolved primary identity.
           _conn.subscriptionBuilder()
             .onApplied(() => {
+              if (isStale()) return;
               subscriptionReady = true;
               if (onConnectedCb) onConnectedCb(_conn, wasReconnect);
             })
@@ -238,6 +251,9 @@ export function connect() {
         ]);
     })
     .onDisconnect(() => {
+      // A socket we already replaced (deliberate reconnect) closing late — its
+      // close event must not touch the live connection's state.
+      if (isStale()) return;
       console.warn("Disconnected from SpacetimeDB, reconnecting...");
       conn = null;
       subscriptionReady = false;
@@ -245,6 +261,7 @@ export function connect() {
       scheduleReconnect();
     })
     .onConnectError((_conn, err) => {
+      if (isStale()) return;
       if (connectTimeoutTimer) {
         clearTimeout(connectTimeoutTimer);
         connectTimeoutTimer = null;
@@ -317,6 +334,9 @@ export function reconnectWithToken(token: string) {
     reconnectTimer = null;
   }
   if (conn) {
+    // Retire the old connection's callbacks first: its close event fires
+    // asynchronously, long after connect() below has installed a new one.
+    connectGeneration++;
     conn.disconnect();
     conn = null;
   }
