@@ -5,7 +5,7 @@ export const GALAXY_RADIUS = 256;
 // New players spawn beyond this fraction of the radius (mirror of server-side
 // GALAXY_SPAWN_MIN_RADIUS_FRAC). Swarm-speed scaling is flat across this outer
 // band and only ramps within it (see `core_proximity`).
-export const GALAXY_SPAWN_MIN_RADIUS_FRAC = 0.8;
+export const GALAXY_SPAWN_MIN_RADIUS_FRAC = 0.7;
 // Below this camera zoom the map enters "galaxy cluster" view: the whole world of
 // galaxies is visible at once, so planets (far too many and sub-pixel at this scale)
 // are neither drawn nor streamed — only suns and black holes are. Shared by the

@@ -78,7 +78,12 @@ const GALAXY_ARM_WINDING_N: i32 = 2;        // arm sharpness exponent N; higher 
 const GALAXY_ARM_FLOOR: f64 = 0.05;         // residual density between arms (0..1)
 const GALAXY_BULGE_SCALE_FRAC: f64 = 0.14;  // central-bulge scale = frac * GALAXY_RADIUS (brightens/fills the core)
 const GALAXY_MIN_DENSITY: f64 = 0.02;       // below this a cell stays empty — carves arm gaps & voids (low enough to keep arm tips dense)
-const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = 0.8; // new players spawn beyond frac * GALAXY_RADIUS
+const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = 0.7; // new players spawn beyond frac * GALAXY_RADIUS
+// Neutral planets keep their low rim probe counts across the whole outer band down to this
+// fraction of the galaxy radius; probe counts only start ramping toward the core inside it.
+// Kept well inside the spawn band (< GALAXY_SPAWN_MIN_RADIUS_FRAC) so a freshly spawned player
+// has a wide low-probe buffer to expand into before neutral defenses climb.
+const NEUTRAL_PROBE_RIM_RADIUS_FRAC: f64 = 0.5;
 const NEUTRAL_PROBE_RIM_MIN: u32 = 1;       // initial neutral probe lower bound at the galaxy rim
 const NEUTRAL_PROBE_CORE_MIN: u32 = 200;    // initial neutral probe lower bound at the core (0,0)
 const NEUTRAL_PROBE_RIM_MAX: u32 = 5;       // initial neutral probe upper bound at the galaxy rim
@@ -1299,26 +1304,29 @@ fn compute_production_with_interval(
 }
 
 /// Linear proximity-to-core factor in [0, 1] used to scale gameplay quantities toward
-/// the galaxy center (cx, cy). It stays 0 throughout the outer spawn band (radius >=
-/// GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS) so newly spawned players see uniform
-/// rim conditions, then ramps linearly to 1 at the core.
-fn core_proximity(x: i32, y: i32, cx: i32, cy: i32) -> f64 {
+/// the galaxy center (cx, cy). It stays 0 throughout the outer band (radius >=
+/// `flat_radius_frac` * GALAXY_RADIUS) so that band sees uniform rim conditions, then
+/// ramps linearly to 1 at the core. Callers pick `flat_radius_frac`: swarm speed uses the
+/// spawn band, neutral probes use their own (deeper) threshold so probes stay low across a
+/// wider rim.
+fn core_proximity(x: i32, y: i32, cx: i32, cy: i32, flat_radius_frac: f64) -> f64 {
     let dist = distance_grid_units(x, y, cx, cy);
-    let spawn_radius = GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64;
-    if spawn_radius <= 0.0 {
+    let flat_radius = flat_radius_frac * GALAXY_RADIUS as f64;
+    if flat_radius <= 0.0 {
         return 0.0;
     }
-    (1.0 - dist / spawn_radius).clamp(0.0, 1.0)
+    (1.0 - dist / flat_radius).clamp(0.0, 1.0)
 }
 
 /// Initial probe count for a freshly-generated neutral planet, scaled by proximity
 /// to its galaxy center (cx, cy): both the lower and upper bounds of the random roll grow
 /// linearly toward the core — lower from NEUTRAL_PROBE_RIM_MIN to NEUTRAL_PROBE_CORE_MIN,
 /// upper from NEUTRAL_PROBE_RIM_MAX to NEUTRAL_PROBE_CORE_MAX — so core planets are far
-/// more valuable and contested. The scaling is flat at the rim values across the spawn
-/// band and only ramps inside it (see `core_proximity`). The roll is in `lower..=upper`.
+/// more valuable and contested. The scaling is flat at the rim values across the outer band
+/// (radius >= NEUTRAL_PROBE_RIM_RADIUS_FRAC * GALAXY_RADIUS) and only ramps inside it (see
+/// `core_proximity`). The roll is in `lower..=upper`.
 fn initial_neutral_probe_count(ctx: &ReducerContext, x: i32, y: i32, cx: i32, cy: i32) -> u32 {
-    let proximity = core_proximity(x, y, cx, cy);
+    let proximity = core_proximity(x, y, cx, cy, NEUTRAL_PROBE_RIM_RADIUS_FRAC);
     let lower = (NEUTRAL_PROBE_RIM_MIN as f64
         + (NEUTRAL_PROBE_CORE_MIN - NEUTRAL_PROBE_RIM_MIN) as f64 * proximity)
         .round() as u32;
@@ -1332,7 +1340,7 @@ fn initial_neutral_probe_count(ctx: &ReducerContext, x: i32, y: i32, cx: i32, cy
 /// center (cx, cy): flat 4× across the outer spawn band, then ramps down linearly to 0.25×
 /// at the core (see `core_proximity`). Independent of swarm size.
 fn swarm_speed_multiplier(source_x: i32, source_y: i32, cx: i32, cy: i32) -> f64 {
-    let proximity = core_proximity(source_x, source_y, cx, cy);
+    let proximity = core_proximity(source_x, source_y, cx, cy, GALAXY_SPAWN_MIN_RADIUS_FRAC);
     4.0 - 3.75 * proximity
 }
 
@@ -5176,12 +5184,12 @@ mod tests {
         assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS, 0, 0, 0), 4.0));
         assert!(approx(swarm_speed_multiplier(0, GALAXY_RADIUS, 0, 0), 4.0));
         // Core-proximity ramps over the spawn band (GALAXY_SPAWN_MIN_RADIUS_FRAC·R), not
-        // the full radius. At half-radius (128): proximity = 1 - 128/(0.8·256) = 0.375,
-        // so speed = 4 - 3.75·0.375 = 2.59375.
-        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS / 2, 0, 0, 0), 2.59375));
-        // Band midpoint (proximity 0.5) → 0.25 + 3.75·0.5 = 2.125.
+        // the full radius. At half-radius (128): proximity = 1 - 128/(0.7·256) = 0.285714,
+        // so speed = 4 - 3.75·0.285714 = 2.928571.
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS / 2, 0, 0, 0), 2.928571));
+        // Band midpoint (proximity ≈0.5) → ≈2.1124.
         let band_mid = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64 / 2.0) as i32;
-        assert!(approx(swarm_speed_multiplier(band_mid, 0, 0, 0), 2.125));
+        assert!(approx(swarm_speed_multiplier(band_mid, 0, 0, 0), 2.1124));
         // Beyond the rim clamps to 4× (does not exceed).
         assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS * 2, 0, 0, 0), 4.0));
     }
