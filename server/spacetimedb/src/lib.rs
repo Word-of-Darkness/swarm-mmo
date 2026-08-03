@@ -84,7 +84,9 @@ const GALAXY_MIN_DENSITY: f64 = 0.02;       // below this a cell stays empty —
 // it (see `initial_neutral_probe_count` / `core_proximity`). So the spawn ring reaches
 // inward exactly to where neutral defenses begin to climb — a single knob for both. Swarm
 // speed is likewise flat across this outer band.
-const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = 0.5;
+// frac = 1/√2 makes the ring exactly half the disk area (treating the galaxy as a circle):
+// ring_area / disk_area = (R² − (frac·R)²) / R² = 1 − frac² = 1 − ½ = ½.
+const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = std::f64::consts::FRAC_1_SQRT_2;
 const NEUTRAL_PROBE_RIM_MIN: u32 = 1;       // initial neutral probe lower bound at the galaxy rim
 const NEUTRAL_PROBE_CORE_MIN: u32 = 200;    // initial neutral probe lower bound at the core (0,0)
 const NEUTRAL_PROBE_RIM_MAX: u32 = 5;       // initial neutral probe upper bound at the galaxy rim
@@ -5173,13 +5175,15 @@ mod tests {
         assert!(approx(swarm_speed_multiplier(0, 0, 0, 0), 0.25));
         assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS, 0, 0, 0), 4.0));
         assert!(approx(swarm_speed_multiplier(0, GALAXY_RADIUS, 0, 0), 4.0));
-        // Core-proximity ramps over the spawn ring (GALAXY_SPAWN_MIN_RADIUS_FRAC·R = 128),
-        // flat beyond it. At the ring's inner edge (half-radius, 128) proximity is 0, so the
-        // speed is still 4×.
-        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS / 2, 0, 0, 0), 4.0));
-        // Ring midpoint (64): proximity = 1 - 64/128 = 0.5, so speed = 4 - 3.75·0.5 = 2.125.
+        // Core-proximity ramps over the spawn ring, whose inner edge is at
+        // GALAXY_SPAWN_MIN_RADIUS_FRAC·R = R/√2 ≈ 181.02 (the ring is 50% of the disk area),
+        // flat beyond it. At half-radius (128): proximity = 1 - 128/181.02 = 0.292893, so
+        // speed = 4 - 3.75·0.292893 = 2.901650.
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS / 2, 0, 0, 0), 2.901650));
+        // Ramp midpoint (90 ≈ half the ring inner radius): proximity = 1 - 90/181.02 =
+        // 0.502816, so speed = 4 - 3.75·0.502816 = 2.114439.
         let band_mid = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64 / 2.0) as i32;
-        assert!(approx(swarm_speed_multiplier(band_mid, 0, 0, 0), 2.125));
+        assert!(approx(swarm_speed_multiplier(band_mid, 0, 0, 0), 2.114439));
         // Beyond the rim clamps to 4× (does not exceed).
         assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS * 2, 0, 0, 0), 4.0));
     }

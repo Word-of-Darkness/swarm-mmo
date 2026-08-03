@@ -5,8 +5,9 @@ export const GALAXY_RADIUS = 256;
 // New players spawn only within the outer spawn ring: beyond this fraction of the radius
 // (mirror of server-side GALAXY_SPAWN_MIN_RADIUS_FRAC). This is also where neutral-planet
 // probe counts start ramping toward the core. Swarm-speed scaling is flat across this outer
-// band and only ramps within it (see `core_proximity`).
-export const GALAXY_SPAWN_MIN_RADIUS_FRAC = 0.5;
+// band and only ramps within it (see `core_proximity`). frac = 1/√2 makes the ring exactly
+// half the disk area: 1 − frac² = ½.
+export const GALAXY_SPAWN_MIN_RADIUS_FRAC = Math.SQRT1_2;
 // Below this camera zoom the map enters "galaxy cluster" view: the whole world of
 // galaxies is visible at once, so planets (far too many and sub-pixel at this scale)
 // are neither drawn nor streamed — only suns and black holes are. Shared by the
