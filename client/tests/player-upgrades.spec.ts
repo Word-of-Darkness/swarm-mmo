@@ -25,7 +25,10 @@ test.describe("Individual energy and tech upgrades", () => {
     await enterGame(page);
     await page.waitForTimeout(2000);
 
-    const players = await querySql("SELECT energy FROM player WHERE eliminated = false");
+    // Energy lives on the owner-scoped `player_private` companion table.
+    const players = await querySql(
+      "SELECT player_private.energy FROM player_private JOIN player ON player_private.identity = player.identity WHERE player.eliminated = false"
+    );
     expect(players.length).toBeGreaterThan(0);
     for (const row of players) {
       const energy = Array.isArray(row) ? row[0] : row.energy;

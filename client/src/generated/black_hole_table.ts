@@ -16,5 +16,4 @@ export default __t.row({
   positionY: __t.i32().name("position_y"),
   ownerId: __t.option(__t.identity()).name("owner_id"),
   probeCount: __t.u32().name("probe_count"),
-  lastUpdateTick: __t.timestamp().name("last_update_tick"),
 });

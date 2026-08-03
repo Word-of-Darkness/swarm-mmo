@@ -83,10 +83,6 @@ const MAX_TOKEN_RETRIES = 3;
 // flips `isReconnect` back to true, and schedules a duplicate reconnect.
 let connectGeneration = 0;
 
-export function getConnection(): DbConnection | null {
-  return conn;
-}
-
 export function hasToken(): boolean {
   return !!localStorage.getItem(TOKEN_KEY);
 }
@@ -116,12 +112,6 @@ let primaryIdentity: string = "";
 // linked secondary device sees and controls the same account as the primary.
 export function getConnectedIdentity(): string {
   return primaryIdentity || rawIdentity;
-}
-
-// Returns the raw per-device identity assigned by SpacetimeDB (used for
-// device-local concerns like token storage), regardless of aliasing.
-export function getRawIdentity(): string {
-  return rawIdentity;
 }
 
 // Mirror the resolved identities (and the live connection) onto window so e2e

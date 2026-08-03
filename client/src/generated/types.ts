@@ -25,7 +25,6 @@ export const BlackHole = __t.object("BlackHole", {
   positionY: __t.i32(),
   ownerId: __t.option(__t.identity()),
   probeCount: __t.u32(),
-  lastUpdateTick: __t.timestamp(),
 });
 export type BlackHole = __Infer<typeof BlackHole>;
 
@@ -44,7 +43,6 @@ export const Clan = __t.object("Clan", {
   nameLower: __t.string(),
   leader: __t.identity(),
   timestamp: __t.timestamp(),
-  winCount: __t.u32(),
 });
 export type Clan = __Infer<typeof Clan>;
 
@@ -92,6 +90,12 @@ export const GalaxyGenSchedule = __t.object("GalaxyGenSchedule", {
   galaxyId: __t.u64(),
 });
 export type GalaxyGenSchedule = __Infer<typeof GalaxyGenSchedule>;
+
+export const GalaxyMaintenanceSchedule = __t.object("GalaxyMaintenanceSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type GalaxyMaintenanceSchedule = __Infer<typeof GalaxyMaintenanceSchedule>;
 
 export const GameLog = __t.object("GameLog", {
   logId: __t.u64(),
@@ -167,18 +171,8 @@ export const Player = __t.object("Player", {
   eliminated: __t.bool(),
   verified: __t.bool(),
   planetCount: __t.u32(),
-  lastActive: __t.timestamp(),
-  hasInteracted: __t.bool(),
-  lastSeenLogId: __t.u64(),
-  winCount: __t.u32(),
-  emailUnsubscribed: __t.bool(),
-  lastSeenChatId: __t.u64(),
-  weightedPlanetCount: __t.u32(),
   sunCount: __t.u32(),
-  lastSeenClanChatId: __t.u64(),
-  energy: __t.u64(),
   animation: __t.u8(),
-  credits: __t.u64(),
   totalEnergy: __t.u64(),
 });
 export type Player = __Infer<typeof Player>;

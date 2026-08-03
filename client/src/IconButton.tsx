@@ -3,12 +3,12 @@ import { TEXT_COLOR, FONT_FAMILY } from "./constants";
 
 // Shared round-button visual language. Reused by the radial menus (via this
 // component) so the idle/active look stays in sync across every icon button.
-export const ICON_BTN_BG = "rgba(255,255,255,0.08)";
-export const ICON_BTN_BORDER = "rgba(255,255,255,0.15)";
-export const ICON_BTN_ACTIVE_BG = "rgba(0,255,200,0.25)";
-export const ICON_BTN_ACTIVE_BORDER = "rgba(0,255,200,0.6)";
+const ICON_BTN_BG = "rgba(255,255,255,0.08)";
+const ICON_BTN_BORDER = "rgba(255,255,255,0.15)";
+const ICON_BTN_ACTIVE_BG = "rgba(0,255,200,0.25)";
+const ICON_BTN_ACTIVE_BORDER = "rgba(0,255,200,0.6)";
 
-export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   /** Centered glyph — typically a Lucide icon element, e.g. `<Zap size={18} />`. */
   icon: React.ReactNode;
   /** Optional short label, curved along the lower rim. Keep it ≤7 chars. */

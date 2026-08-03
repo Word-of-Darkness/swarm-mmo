@@ -51,7 +51,7 @@ export interface Animation {
   ) => void;
 }
 
-// --- Firefly: blinking, wandering dots (ported from probe-animations-preview-v4.html) ---
+// --- Firefly: blinking, wandering dots ---
 
 function fireflyBody(
   ctx: CanvasRenderingContext2D,

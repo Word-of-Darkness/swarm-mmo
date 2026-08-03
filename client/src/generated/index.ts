@@ -283,6 +283,10 @@ const tablesSchema = __schema({
       { accessor: 'position_x', name: 'planet_position_x_idx_btree', algorithm: 'btree', columns: [
         'positionX',
       ] },
+      { accessor: 'planet_pos', name: 'planet_position_x_position_y_idx_btree', algorithm: 'btree', columns: [
+        'positionX',
+        'positionY',
+      ] },
     ],
     constraints: [
       { name: 'planet_planet_id_key', constraint: 'unique', columns: ['planetId'] },
@@ -291,6 +295,9 @@ const tablesSchema = __schema({
   player: __table({
     name: 'player',
     indexes: [
+      { accessor: 'eliminated', name: 'player_eliminated_idx_btree', algorithm: 'btree', columns: [
+        'eliminated',
+      ] },
       { accessor: 'home_x', name: 'player_home_x_idx_btree', algorithm: 'btree', columns: [
         'homeX',
       ] },
@@ -353,6 +360,10 @@ const tablesSchema = __schema({
       { accessor: 'position_x', name: 'sun_position_x_idx_btree', algorithm: 'btree', columns: [
         'positionX',
       ] },
+      { accessor: 'sun_pos', name: 'sun_position_x_position_y_idx_btree', algorithm: 'btree', columns: [
+        'positionX',
+        'positionY',
+      ] },
       { accessor: 'sun_id', name: 'sun_sun_id_idx_btree', algorithm: 'btree', columns: [
         'sunId',
       ] },
@@ -381,11 +392,19 @@ const tablesSchema = __schema({
       { accessor: 'owner_id', name: 'sun_swarm_owner_id_idx_btree', algorithm: 'btree', columns: [
         'ownerId',
       ] },
+      { accessor: 'sun_swarm_source', name: 'sun_swarm_source_x_source_y_idx_btree', algorithm: 'btree', columns: [
+        'sourceX',
+        'sourceY',
+      ] },
       { accessor: 'swarm_id', name: 'sun_swarm_swarm_id_idx_btree', algorithm: 'btree', columns: [
         'swarmId',
       ] },
       { accessor: 'target_x', name: 'sun_swarm_target_x_idx_btree', algorithm: 'btree', columns: [
         'targetX',
+      ] },
+      { accessor: 'sun_swarm_target', name: 'sun_swarm_target_x_target_y_idx_btree', algorithm: 'btree', columns: [
+        'targetX',
+        'targetY',
       ] },
     ],
     constraints: [
@@ -401,11 +420,19 @@ const tablesSchema = __schema({
       { accessor: 'source_x', name: 'swarm_source_x_idx_btree', algorithm: 'btree', columns: [
         'sourceX',
       ] },
+      { accessor: 'swarm_source', name: 'swarm_source_x_source_y_idx_btree', algorithm: 'btree', columns: [
+        'sourceX',
+        'sourceY',
+      ] },
       { accessor: 'swarm_id', name: 'swarm_swarm_id_idx_btree', algorithm: 'btree', columns: [
         'swarmId',
       ] },
       { accessor: 'target_x', name: 'swarm_target_x_idx_btree', algorithm: 'btree', columns: [
         'targetX',
+      ] },
+      { accessor: 'swarm_target', name: 'swarm_target_x_target_y_idx_btree', algorithm: 'btree', columns: [
+        'targetX',
+        'targetY',
       ] },
     ],
     constraints: [

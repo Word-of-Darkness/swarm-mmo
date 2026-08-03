@@ -16,5 +16,4 @@ export default __t.row({
   nameLower: __t.string().name("name_lower"),
   leader: __t.identity(),
   timestamp: __t.timestamp(),
-  winCount: __t.u32().name("win_count"),
 });

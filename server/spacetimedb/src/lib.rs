@@ -18,8 +18,8 @@ const SUN_ATTACK_AUTO_THRESHOLD: u32 = 1;
 /// Default probe count at which planet attack-automation fires (it then sends
 /// everything). Players may override this per-automation within
 /// `[ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX]`. Mirrors the
-/// `#[default(1000u32)]` migration default on `AttackAutomation::threshold`; now
-/// only referenced from tests that exercise the default-threshold behavior.
+/// `AttackAutomation::threshold` default; now only referenced from tests that
+/// exercise the default-threshold behavior.
 #[allow(dead_code)]
 const ATTACK_AUTOMATION_THRESHOLD: u32 = 1000;
 const ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 100;
@@ -166,48 +166,15 @@ pub struct Player {
     pub eliminated: bool,
     pub verified: bool,
     pub planet_count: u32,
-    #[default(Timestamp::UNIX_EPOCH)]
-    pub last_active: Timestamp,
-    #[default(false)]
-    pub has_interacted: bool,
-    #[default(0u64)]
-    pub last_seen_log_id: u64,
-    #[default(0u32)]
-    pub win_count: u32,
-    #[default(false)]
-    pub email_unsubscribed: bool,
-    #[default(0u64)]
-    pub last_seen_chat_id: u64,
-
-    #[default(0u32)]
-    pub weighted_planet_count: u32,
-
-    #[default(0u32)]
     pub sun_count: u32,
-
-    #[default(0u64)]
-    pub last_seen_clan_chat_id: u64,
-
-    /// Energy earned from owned suns (1 per sun per production tick). Spent on
-    /// individual tech upgrades (see `PlayerUpgrade` / `upgrade_player_tech`).
-    #[default(0u64)]
-    pub energy: u64,
 
     /// Cosmetic animation style applied to this player's entities. 0 = none;
     /// non-zero styles are owned via `PlayerUnlock`. Indexes the client `ANIMATIONS` registry.
-    #[default(0u8)]
     pub animation: u8,
-
-    /// Premium currency balance. Bought with real money (one-time Stripe
-    /// Checkout, granted by `grant_credits`) and spent on skins, recolors, and
-    /// upgrade re-specs.
-    #[default(0u64)]
-    pub credits: u64,
 
     /// Lifetime energy collected — a monotonic counter that only ever increases
     /// (sun income + win rewards). Unlike `energy` (a spendable balance), this is
     /// never decremented, so it ranks players by total energy earned. Leaderboard-only.
-    #[default(0u64)]
     pub total_energy: u64,
 }
 
@@ -224,31 +191,22 @@ pub struct Player {
 /// `public` (not private) is required: SpacetimeDB clients cannot subscribe to a
 /// truly private table at all. This matches the codebase's existing owner-scoped
 /// tables, whose scoping is enforced by the client's `WHERE` clause.
-///
-/// The mirror of these 8 fields still exists on `Player` (frozen — written once at
-/// insert, never updated again) so an additive, zero-data-loss migration is
-/// possible: `migration_update` backfills this table from the legacy columns, and
-/// the write helpers below seed missing rows from those same columns so no balance
-/// is ever stranded during the publish -> backfill window.
 #[table(accessor = player_private, public)]
 pub struct PlayerPrivate {
     #[primary_key]
     pub identity: Identity,
-    #[default(Timestamp::UNIX_EPOCH)]
     pub last_active: Timestamp,
-    #[default(false)]
     pub has_interacted: bool,
-    #[default(0u64)]
     pub last_seen_log_id: u64,
-    #[default(false)]
     pub email_unsubscribed: bool,
-    #[default(0u64)]
     pub last_seen_chat_id: u64,
-    #[default(0u64)]
     pub last_seen_clan_chat_id: u64,
-    #[default(0u64)]
+    /// Energy earned from owned suns (1 per sun per production tick). Spent on
+    /// individual tech upgrades (see `PlayerUpgrade` / `upgrade_player_tech`).
     pub energy: u64,
-    #[default(0u64)]
+    /// Premium currency balance. Bought with real money (one-time Stripe
+    /// Checkout, granted by `grant_credits`) and spent on skins, recolors, and
+    /// upgrade re-specs.
     pub credits: u64,
 }
 
@@ -257,7 +215,6 @@ pub struct PlayerEmail {
     #[primary_key]
     pub identity: Identity,
     pub email: String,
-    #[default(None::<String>)]
     pub token: Option<String>,
 }
 
@@ -335,10 +292,8 @@ pub struct Planet {
     pub probe_count: u32,
     pub level: u32,
     pub last_update_tick: Timestamp,
-    /// Galaxy this planet belongs to. Defaulted to 0 for auto-migration; the
-    /// migration backfills existing rows to "galaxy 0".
+    /// Galaxy this planet belongs to.
     #[index(btree)]
-    #[default(0u64)]
     pub galaxy_id: u64,
 }
 
@@ -361,9 +316,7 @@ pub struct Swarm {
     pub arrival_time: Timestamp,
     /// Non-zero when this swarm targets a sun instead of a planet. On arrival its
     /// probes convert at SUPERPROBE_COST:1 into super-probes and fight the sun.
-    /// Declared LAST (not mid-struct) so production migrates as an automatic
-    /// add-column; default 0 = "targets a planet", matching all pre-existing swarms.
-    #[default(0u64)]
+    /// 0 = "targets a planet".
     pub target_sun_id: u64,
 }
 
@@ -388,12 +341,8 @@ pub struct AttackAutomation {
     /// Non-zero when this planet auto-attacks a sun instead of a planet. A planet
     /// has one auto-target: setting a sun target clears any planet target and
     /// vice-versa (the row's PK is `source_planet_id`).
-    /// Default 0 migrates pre-existing automations (all planet-targeted) cleanly.
-    #[default(0u64)]
     pub target_sun_id: u64,
     /// Probe count at which this automation fires (player-configurable, 10..=1000).
-    /// Default 1000 migrates pre-existing automations to the old flat threshold.
-    #[default(1000u32)]
     pub threshold: u32,
 }
 
@@ -480,7 +429,6 @@ pub struct BlackHole {
     pub position_y: i32,
     pub owner_id: Option<Identity>,
     pub probe_count: u32, // megaprobe garrison
-    pub last_update_tick: Timestamp,
 }
 
 /// Scheduled driver that generates one galaxy a horizontal band at a time so a single
@@ -494,10 +442,7 @@ pub struct GalaxyGenSchedule {
     /// Next LOCAL row (y, relative to the galaxy center) to process; advances by
     /// GALAXY_GEN_BAND_ROWS each tick.
     pub next_y: i32,
-    /// Galaxy being generated. Appended at the END (new column on an existing table —
-    /// SpacetimeDB rejects mid-struct insertion) and defaulted for additive migration;
-    /// pending rows on an already-generated world are harmless.
-    #[default(0u64)]
+    /// Galaxy being generated.
     pub galaxy_id: u64,
 }
 
@@ -557,8 +502,6 @@ pub struct Clan {
     pub name_lower: String,
     pub leader: Identity,
     pub timestamp: Timestamp,
-    #[default(0u32)]
-    pub win_count: u32,
 }
 
 /// Per-player tech upgrades (0=Velocity, 1=Construction, 2=Defense, 3=Toughness,
@@ -603,7 +546,6 @@ pub struct ClanMember {
     pub timestamp: Timestamp,
     /// Member rank within the clan: 0 = member, 1 = leader. The clan owner is
     /// identified by `Clan.leader` and is not represented here.
-    #[default(0u8)]
     pub role: u8,
 }
 
@@ -633,10 +575,8 @@ pub struct Sun {
     pub owner_id: Option<Identity>,
     pub probe_count: u32,
     pub last_update_tick: Timestamp,
-    /// Galaxy this sun belongs to. Defaulted to 0 for auto-migration; the
-    /// migration backfills existing rows to "galaxy 0".
+    /// Galaxy this sun belongs to.
     #[index(btree)]
-    #[default(0u64)]
     pub galaxy_id: u64,
 }
 
@@ -659,7 +599,6 @@ pub struct SunSwarm {
     pub arrival_time: Timestamp,
     /// When true the swarm targets a galaxy's black hole (at target_x/target_y),
     /// not a sun; arriving super-probes convert MEGAPROBE_COST:1 into megaprobes.
-    #[default(false)]
     pub target_black_hole: bool,
 }
 
@@ -691,13 +630,9 @@ pub struct SunAttackAutomation {
     pub target_sun_id: u64,
     /// When true the relay targets a galaxy's black hole (target_sun_id holds the
     /// target galaxy_id) and fires at `threshold` super-probes.
-    #[default(false)]
     pub target_black_hole: bool,
     /// Super-probe count at which a black-hole relay fires (player-configurable,
     /// 1000..=100000). Ignored for sun→sun relays (those fire at SUN_ATTACK_AUTO_THRESHOLD).
-    /// Declared LAST (new column on an existing table) and defaulted so production migrates
-    /// as an automatic add-column; default 1000 = the old fixed MEGAPROBE_COST threshold.
-    #[default(1000u32)]
     pub threshold: u32,
 }
 
@@ -948,7 +883,6 @@ fn create_galaxy(ctx: &ReducerContext) -> u64 {
         position_y: cy,
         owner_id: None,
         probe_count: 0,
-        last_update_tick: ctx.timestamp,
     });
     start_galaxy_generation_for(ctx, galaxy.galaxy_id);
     galaxy.galaxy_id
@@ -1467,18 +1401,12 @@ fn compute_schedule_delay_ms(
     Some(consumed_ms + ticks_needed * PROBE_PRODUCTION_INTERVAL_MS)
 }
 
-/// Recount owned planets from DB and update the player's planet_count and weighted_planet_count.
+/// Recount owned planets from DB and update the player's planet_count.
 fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
-    let mut count = 0u32;
-    let mut weighted = 0u32;
-    for planet in ctx.db.planet().iter().filter(|p| p.owner_id == Some(player_id)) {
-        count += 1;
-        weighted += planet.level;
-    }
+    let count = ctx.db.planet().iter().filter(|p| p.owner_id == Some(player_id)).count() as u32;
     if let Some(p) = ctx.db.player().identity().find(player_id) {
         ctx.db.player().identity().update(Player {
             planet_count: count,
-            weighted_planet_count: weighted,
             ..p
         });
     }
@@ -1668,45 +1596,41 @@ fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, play
 /// owner-only table, so it no longer fans out to every connected client at all).
 const ACTIVE_TOUCH_MIN_INTERVAL_MS: u64 = 60_000;
 
-/// Build a `PlayerPrivate` carrying the (frozen) legacy private-field values from
-/// a public `player` row. Used to seed the companion table losslessly during the
-/// additive migration window — see `PlayerPrivate`.
-fn player_private_from_player(p: &Player) -> PlayerPrivate {
+/// A zeroed `PlayerPrivate` for `id`. Used to seed the companion row for a player
+/// that somehow lacks one (every player gets one in `play_as_guest`).
+fn empty_player_private(id: Identity) -> PlayerPrivate {
     PlayerPrivate {
-        identity: p.identity,
-        last_active: p.last_active,
-        has_interacted: p.has_interacted,
-        last_seen_log_id: p.last_seen_log_id,
-        email_unsubscribed: p.email_unsubscribed,
-        last_seen_chat_id: p.last_seen_chat_id,
-        last_seen_clan_chat_id: p.last_seen_clan_chat_id,
-        energy: p.energy,
-        credits: p.credits,
+        identity: id,
+        last_active: Timestamp::UNIX_EPOCH,
+        has_interacted: false,
+        last_seen_log_id: 0,
+        email_unsubscribed: false,
+        last_seen_chat_id: 0,
+        last_seen_clan_chat_id: 0,
+        energy: 0,
+        credits: 0,
     }
 }
 
-/// Read a player's effective private fields WITHOUT mutating anything. Prefers the
-/// `player_private` row; falls back to the frozen legacy columns on the `player`
-/// row during the backfill window (before `migration_update` has populated a given
-/// player). Returns None only if the player itself does not exist. Use this for
-/// reads and for any scan that must not create rows as a side effect.
+/// Read a player's private fields WITHOUT mutating anything. Returns None only if
+/// the player itself does not exist. Use this for reads and for any scan that must
+/// not create rows as a side effect.
 fn effective_private(ctx: &ReducerContext, id: Identity) -> Option<PlayerPrivate> {
     if let Some(pp) = ctx.db.player_private().identity().find(id) {
         return Some(pp);
     }
-    ctx.db.player().identity().find(id).map(|p| player_private_from_player(&p))
+    ctx.db.player().identity().find(id).map(|p| empty_player_private(p.identity))
 }
 
-/// Read-or-seed the `player_private` row: if missing, insert one seeded from the
-/// legacy player-row columns (never from `#[default]`, so a real balance is never
-/// stranded). Returns None only if the player does not exist. Call before any
-/// private-field WRITE so `update()` always targets an existing row.
+/// Read-or-seed the `player_private` row: if missing, insert a zeroed one. Returns
+/// None only if the player does not exist. Call before any private-field WRITE so
+/// `update()` always targets an existing row.
 fn get_private_seeded(ctx: &ReducerContext, id: Identity) -> Option<PlayerPrivate> {
     if let Some(pp) = ctx.db.player_private().identity().find(id) {
         return Some(pp);
     }
     let p = ctx.db.player().identity().find(id)?;
-    Some(ctx.db.player_private().insert(player_private_from_player(&p)))
+    Some(ctx.db.player_private().insert(empty_player_private(p.identity)))
 }
 
 /// Seed-if-missing, mutate via `f`, then persist. No-op if the player is absent.
@@ -2131,21 +2055,20 @@ pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceS
 
 /// Respawn an eliminated player in-place: pick a galaxy, release leftover assets,
 /// reset transient state, and re-establish a home planet. Preserves identity,
-/// username, color, verified, credits, win_count, etc.
+/// username, color, verified, credits, etc.
 fn respawn_player(ctx: &ReducerContext, p: Player) -> Result<(), String> {
     let sender = p.identity;
     // Pick (or spin up) a galaxy with room; retry-on-generating handled inside.
     let galaxy_id = ensure_spawn_galaxy(ctx)?;
     // Release any leftover assets (planets, swarms, automations)
     release_player_assets(ctx, sender, true);
-    // Respawn in-place, preserving username, color, verified, credits, win_count, etc.
+    // Respawn in-place, preserving username, color, verified, credits, etc.
     let home_pos = find_spawn_planet(ctx, galaxy_id);
     ctx.db.player().identity().update(Player {
         eliminated: false,
         home_x: home_pos.x,
         home_y: home_pos.y,
         planet_count: 0,
-        weighted_planet_count: 0,
         ..p
     });
     update_private(ctx, sender, |pp| {
@@ -2229,22 +2152,11 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         eliminated: false,
         verified: already_verified,
         planet_count: 0,
-        weighted_planet_count: 0,
         sun_count: 0,
-        last_active: ctx.timestamp,
-        has_interacted: false,
-        last_seen_log_id: 0,
-        last_seen_chat_id: 0,
-        last_seen_clan_chat_id: 0,
-        win_count: 0,
-        email_unsubscribed: false,
-        energy: 0,
         animation: 0,
-        credits: 0,
         total_energy: 0,
     });
-    // Owner-only companion row. The 8 private fields above are frozen mirrors kept
-    // for the additive migration; the live values are read/written here.
+    // Owner-only companion row holding the private, churny fields.
     ctx.db.player_private().insert(PlayerPrivate {
         identity: sender,
         last_active: ctx.timestamp,
@@ -2312,10 +2224,9 @@ pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
             if p.verified || p.eliminated {
                 return false;
             }
-            // Private fields (credits / last_active / has_interacted) now live on
-            // the companion table; read them without mutating (this is a scan, it
-            // must not create rows). Falls back to the frozen player-row columns
-            // until the backfill has run.
+            // Private fields (credits / last_active / has_interacted) live on the
+            // companion table; read them without mutating (this is a scan, it must
+            // not create rows).
             let Some(pp) = effective_private(ctx, p.identity) else { return false; };
             let has_paid = pp.credits > 0
                 || ctx.db.player_unlock().player_id().filter(&p.identity).next().is_some();
@@ -2778,19 +2689,14 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
 
 // ── Galaxy collapse (the win) ─────────────────────────────────────────────────
 
-/// Grant the win reward for collapsing a galaxy: +1 win_count and +WIN_ENERGY_REWARD
-/// energy. Clan-aware — if the collapser is in a clan, every member gets it (and the
-/// clan's win_count is bumped), mirroring the old `award_win` reward loop.
+/// Grant the win reward for collapsing a galaxy: +WIN_ENERGY_REWARD energy.
+/// Clan-aware — if the collapser is in a clan, every member gets it.
 fn grant_win_reward(ctx: &ReducerContext, player_id: Identity) {
     let clan_membership = ctx.db.clan_member().player_id().filter(player_id).next();
     if let Some(membership) = clan_membership {
-        if let Some(clan) = ctx.db.clan().clan_id().find(membership.clan_id) {
-            ctx.db.clan().clan_id().update(Clan { win_count: clan.win_count + 1, ..clan });
-        }
         for member in ctx.db.clan_member().clan_id().filter(membership.clan_id) {
             if let Some(p) = ctx.db.player().identity().find(member.player_id) {
                 ctx.db.player().identity().update(Player {
-                    win_count: p.win_count + 1,
                     total_energy: p.total_energy + WIN_ENERGY_REWARD,
                     ..p
                 });
@@ -2799,7 +2705,6 @@ fn grant_win_reward(ctx: &ReducerContext, player_id: Identity) {
         }
     } else if let Some(p) = ctx.db.player().identity().find(player_id) {
         ctx.db.player().identity().update(Player {
-            win_count: p.win_count + 1,
             total_energy: p.total_energy + WIN_ENERGY_REWARD,
             ..p
         });
@@ -2895,7 +2800,7 @@ pub fn collapse_black_hole(ctx: &ReducerContext, galaxy_id: u64) -> Result<(), S
 /// fresh un-homed state, then regenerates a single starting galaxy — mirroring `init`.
 ///
 /// Accounts and social/economy state survive a reset: usernames, energy, tech
-/// (`player_upgrade`), `win_count`, credits/verified flags, clans, alliances, and chat
+/// (`player_upgrade`), credits/verified flags, clans, alliances, and chat
 /// history are all preserved. This is the manual counterpart to the old per-world reset;
 /// the per-galaxy collapse (`collapse_black_hole`) remains the in-game "win".
 ///
@@ -2948,7 +2853,7 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     for id in ids { ctx.db.game_log().log_id().delete(id); }
 
     // ── Reset every player to a fresh, un-homed state ────────────────────────
-    // Keep account identity, name, energy, tech, win_count, credits/verified and chat
+    // Keep account identity, name, energy, tech, credits/verified and chat
     // read pointers; clear only world standing so they respawn on next interaction.
     let player_ids: Vec<Identity> = ctx.db.player().iter().map(|p| p.identity).collect();
     for pid in player_ids {
@@ -2956,7 +2861,6 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
             ctx.db.player().identity().update(Player {
                 eliminated: true,
                 planet_count: 0,
-                weighted_planet_count: 0,
                 sun_count: 0,
                 home_x: 0,
                 home_y: 0,
@@ -3249,7 +3153,6 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
     ctx.db.black_hole().galaxy_id().update(BlackHole {
         probe_count: new_count,
         owner_id: new_owner,
-        last_update_tick: ctx.timestamp,
         ..target
     });
 }
@@ -4477,7 +4380,6 @@ pub fn create_clan(ctx: &ReducerContext, name: String) -> Result<(), String> {
         name_lower,
         leader: sender,
         timestamp: ctx.timestamp,
-        win_count: 0,
     });
 
     // Add founder as member (owner is tracked via Clan.leader)
