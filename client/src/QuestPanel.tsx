@@ -13,7 +13,7 @@ const QUESTS: Quest[] = [
   {
     id: "attack_nearest",
     title: "Conquer a Planet",
-    description: "Drag from your planet onto a target planet and release. A ring appears — drag it around to pick how many probes to send, then release to launch. (Shortcut: hold 0 while dragging to send everything.)",
+    description: "Drag from your planet onto a target planet and release. A ring appears: drag it around to pick how many probes to send, then release to launch. (Shortcut: hold 0 while dragging to send everything.)",
     isComplete: (conn, myIdentity) => {
       const count = [...conn.db.planet.iter()].filter(
         (p) => p.ownerId && p.ownerId.toHexString() === myIdentity
