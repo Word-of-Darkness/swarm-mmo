@@ -162,7 +162,7 @@ export function AttackRadialMenu({
       x={x}
       y={y}
       mode={mode}
-      initialValue={thresholdMode ? currentThreshold ?? 1000 : 100}
+      initialValue={thresholdMode ? currentThreshold ?? 1000 : 50}
       thresholdMin={thresholdMin}
       thresholdMax={thresholdMax}
       centerLabel={centerLabel}
