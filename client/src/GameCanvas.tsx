@@ -1096,6 +1096,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
+      // Square size for suns (and black holes) in the zoomed-out map. In cluster view,
+      // floor to a minimum screen size so each galaxy still reads as a cluster of dots.
+      // Declared here because the black-hole pass below matches it.
+      const sunSquareSize = isGalaxyView
+        ? Math.max(GRID_UNIT * 0.92, GALAXY_ENTITY_MIN_PX / cam.zoom)
+        : GRID_UNIT * 0.92;
+
       // Black holes: one at each galaxy center — the contested top-tier garrison and
       // the win objective (collapse at 1000 megaprobes). Always subscribed, so they
       // render even when zoomed out.
@@ -1122,18 +1129,30 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (px - r * 1.3 > right || px + r * 1.3 < left || py - r * 1.3 > bottom || py + r * 1.3 < top) continue;
 
         ctx.save();
-        // Event horizon (black disk) with owner-colored rim.
-        ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.fillStyle = "#000000";
-        ctx.fill();
-        ctx.strokeStyle = ringColor;
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        if (isZoomedOut) {
+          // Minimap: a black square with an owner-colored border, sized like a sun square
+          // so galaxy centers read consistently with the rest of the zoomed-out map.
+          const s = sunSquareSize;
+          ctx.fillStyle = "#000000";
+          ctx.fillRect(px - s / 2, py - s / 2, s, s);
+          ctx.strokeStyle = ringColor;
+          // Keep the border a constant ~2 screen px at any zoom.
+          ctx.lineWidth = 2 / cam.zoom;
+          ctx.strokeRect(px - s / 2, py - s / 2, s, s);
+        } else {
+          // Event horizon (black disk) with owner-colored rim.
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fillStyle = "#000000";
+          ctx.fill();
+          ctx.strokeStyle = ringColor;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
         ctx.restore();
 
         // Megaprobe garrison count (illegible and pointless at cluster scale — skip it).
-        if (!isGalaxyView) {
+        if (!isZoomedOut) {
           ctx.fillStyle = isOwned ? ringColor : NEUTRAL_TEXT;
           ctx.font = SUN_PROBE_FONT;
           ctx.textAlign = "center";
@@ -1719,11 +1738,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = 1;
       }
 
-      // Draw suns as larger squares in zoomed-out view. In cluster view, floor to a
-      // minimum screen size so each galaxy still reads as a cluster of sun-dots.
-      const sunSquareSize = isGalaxyView
-        ? Math.max(GRID_UNIT * 0.92, GALAXY_ENTITY_MIN_PX / cam.zoom)
-        : GRID_UNIT * 0.92;
+      // Draw suns as larger squares in zoomed-out view (sunSquareSize is computed up in
+      // the black-hole pass, which matches it).
       for (const sun of conn.db.sun.iter()) {
         const px = sun.positionX * GRID_UNIT;
         const py = sun.positionY * GRID_UNIT;
