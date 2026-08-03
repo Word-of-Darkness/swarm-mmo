@@ -33,19 +33,17 @@ test.describe("Suns", () => {
     await expect(page.locator("canvas")).toBeVisible();
   });
 
-  test("leaderboard shows Suns column", async ({ page }) => {
+  test("leaderboard ranks players by lifetime energy", async ({ page }) => {
     await enterGame(page);
     await page.waitForTimeout(2000);
 
     await page.locator("[title='Leaderboard']").click();
-    await page.waitForTimeout(1000);
 
-    // Should display "Suns" header in the leaderboard table
-    await expect(page.locator(".side-panel th", { hasText: "Suns" })).toBeVisible({ timeout: 5000 });
-
-    // Player row should show a suns value (0 for new player)
-    const firstRow = page.locator(".side-panel table tbody tr").first();
-    await expect(firstRow).toBeVisible({ timeout: 5000 });
+    // The players table ranks by Player.total_energy; there is no Suns column
+    // (a player's sun count is asserted directly against the table below).
+    const panel = page.locator(".side-panel", { hasText: "Leaderboard" });
+    await expect(panel.locator("th", { hasText: "Energy" })).toBeVisible({ timeout: 5000 });
+    await expect(panel.locator("table tbody tr").first()).toBeVisible({ timeout: 5000 });
   });
 
   test("sun ownership reflects planet majority", async ({ page }) => {

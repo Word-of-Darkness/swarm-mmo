@@ -47,35 +47,25 @@ test.describe("Individual energy and tech upgrades", () => {
     await expect(page.locator("canvas")).toBeVisible();
   });
 
-  test("tech tree appears in the player's own panel", async ({ page }) => {
+  test("tech upgrades panel lists every upgrade and gates on energy", async ({ page }) => {
     await enterGame(page);
     await page.waitForTimeout(2000);
 
-    // Resolve my own username from the live connection so we open the right row.
-    const myId = await page.evaluate(() => {
-      const w = window as unknown as { __testIdentity?: string };
-      return w.__testIdentity || null;
-    });
-    expect(myId).toBeTruthy();
-    const rows = await querySql(`SELECT username FROM player WHERE identity = x'${myId}'`);
-    expect(rows.length).toBeGreaterThan(0);
-    const myUsername = Array.isArray(rows[0]) ? rows[0][0] : rows[0].username;
-    expect(myUsername).toBeTruthy();
+    // Tech upgrades live in their own top-bar panel, keyed to the acting player.
+    await page.locator("[title='Tech upgrades']").click();
+    const panel = page.locator(".side-panel", { hasText: "Tech Upgrades" });
 
-    // Open leaderboard and click my own name to open my player panel.
-    await page.locator("[title='Leaderboard']").click();
-    const myRow = page.locator(".side-panel table tbody tr", { hasText: myUsername! }).first();
-    await expect(myRow).toBeVisible({ timeout: 5000 });
-    await myRow.locator("td").nth(1).click();
+    // A fresh player has no energy, so the balance reads zero.
+    await expect(panel.getByText("Energy: 0")).toBeVisible({ timeout: 5000 });
 
-    // The TECH TREE section (now individual) should be visible with energy 0.
-    await expect(page.getByText(/TECH TREE/)).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText("Velocity")).toBeVisible();
-    await expect(page.getByText("Construction")).toBeVisible();
-    await expect(page.getByText("Capacity")).toBeVisible();
+    // All five upgrade types are listed at level 0 (mirrors the server's
+    // upgrade_type ids). Anchored on the "<Name> Lv <n>" row heading so the
+    // match can't drift into the effect description below it.
+    for (const name of ["Velocity", "Construction", "Defense", "Toughness", "Conversion"]) {
+      await expect(panel.getByText(new RegExp(`^${name} Lv 0$`))).toBeVisible();
+    }
 
-    // With zero energy, the upgrade cost button is disabled.
-    const upgradeBtn = page.getByRole("button", { name: "100" }).first();
-    await expect(upgradeBtn).toBeDisabled();
+    // With zero energy, the level-1 upgrade button (cost 100) is disabled.
+    await expect(panel.getByRole("button", { name: "100" }).first()).toBeDisabled();
   });
 });

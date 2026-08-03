@@ -15,6 +15,7 @@ const TEST_DB_NAME = "swarm-mmo-test";
 const SPACETIME_BIN = resolve(os.homedir(), ".local/bin/spacetime");
 const WASM_PATH = resolve(__dirname, "../../../server/spacetimedb/target/wasm32-unknown-unknown/release/server.wasm");
 const PID_FILE = resolve(__dirname, "../.e2e-pids.json");
+const SERVICE_TOKEN_FILE = resolve(__dirname, "../.e2e-service-token");
 const TEST_DATA_DIR = resolve(os.tmpdir(), "spacetimedb-e2e-test");
 
 function waitForPort(port: number, timeout = 30000): Promise<void> {
@@ -76,14 +77,75 @@ export async function resetModuleState() {
   // Wait for SpacetimeDB to be ready
   await waitForPort(TEST_SPACETIMEDB_PORT);
 
+  // A fresh in-memory instance mints a new signing key, so the token the CLI
+  // cached for the killed instance no longer verifies ("401 Unauthorized:
+  // TokenError(InvalidSignature)" on the pre-publish check). Mint a new
+  // server-issued identity against this instance before publishing.
+  execSync(
+    `${SPACETIME_BIN} login --server-issued-login http://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
+    { stdio: "pipe", timeout: 30000 }
+  );
+
   // Publish module fresh (no -c needed since it's a new instance)
   execSync(
     `${SPACETIME_BIN} publish ${TEST_DB_NAME} --server http://127.0.0.1:${TEST_SPACETIMEDB_PORT} --bin-path "${WASM_PATH}"`,
     { stdio: "pipe", timeout: 30000 }
   );
 
-  // Wait for Express server to reconnect (it retries every 5s)
-  await new Promise((r) => setTimeout(r, 6000));
+  // The publisher identity changed with the re-login, so it now owns the fresh
+  // database. Re-capture its token and restart Express with it, preserving the
+  // "service identity == module owner" invariant global-setup establishes (only
+  // the owner may read private tables / call service-only reducers).
+  const ownerToken = captureOwnerToken();
+  await restartExpress(pids, ownerToken);
+}
+
+/** Read the CLI's current login token and publish it to the shared token file. */
+function captureOwnerToken(): string {
+  const loginOut = execSync(`${SPACETIME_BIN} login show --token`, { encoding: "utf-8" });
+  const match = loginOut.match(/is\s+(ey[A-Za-z0-9_\-.]+)/);
+  const token = match ? match[1] : (process.env.SPACETIMEDB_TOKEN || "test-service-token");
+  fs.writeFileSync(SERVICE_TOKEN_FILE, token);
+  return token;
+}
+
+/**
+ * Replace the Express test server with one holding `ownerToken`. Mirrors the
+ * spawn in global-setup; the old process is killed first so the port frees up.
+ */
+async function restartExpress(pids: { express?: number; [k: string]: unknown }, ownerToken: string) {
+  if (pids.express) {
+    try { process.kill(pids.express, "SIGKILL"); } catch { /* already gone */ }
+  }
+  await new Promise((r) => setTimeout(r, 500));
+
+  const clientDir = resolve(__dirname, "../..");
+  const tsxBin = resolve(clientDir, "node_modules/.bin/tsx");
+  const expressProcess = spawn(tsxBin, ["server.ts"], {
+    cwd: clientDir,
+    stdio: "pipe",
+    detached: true,
+    env: {
+      ...process.env,
+      PORT: String(TEST_EXPRESS_PORT),
+      VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
+      VITE_MODULE_NAME: TEST_DB_NAME,
+      SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
+      SPACETIMEDB_TOKEN: ownerToken,
+      UNSUBSCRIBE_SECRET: process.env.UNSUBSCRIBE_SECRET || "test-unsubscribe-secret",
+      RESEND_API_KEY: process.env.RESEND_API_KEY || "",
+      RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL || "noreply@test.swarm.game",
+    },
+  });
+  expressProcess.unref();
+
+  pids.express = expressProcess.pid;
+  fs.writeFileSync(PID_FILE, JSON.stringify(pids));
+
+  await waitForPort(TEST_EXPRESS_PORT);
+  // Give the Express -> SpacetimeDB connection time to establish and register
+  // itself as the service identity.
+  await new Promise((r) => setTimeout(r, 2000));
 }
 
 /**

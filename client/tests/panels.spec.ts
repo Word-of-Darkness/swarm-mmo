@@ -15,8 +15,11 @@ test.describe("Top Bar and Panels", () => {
 
   test("leaderboard panel opens and closes", async ({ page }) => {
     await page.locator("[title='Leaderboard']").click();
-    // Panel should be visible with some content
-    await expect(page.getByText(/Leaderboard|Rank|Dominance/i)).toBeVisible({ timeout: 5000 });
+    // Panel should be visible with its heading and the Players/Clans tabs.
+    // Scoped to .side-panel: the top-bar button carries its own "Ranks" label.
+    const panel = page.locator(".side-panel", { hasText: "Leaderboard" });
+    await expect(panel.getByRole("button", { name: "Players" })).toBeVisible({ timeout: 5000 });
+    await expect(panel.getByRole("button", { name: "Clans" })).toBeVisible();
 
     // Close it using dispatchEvent (side panel z-index 1100 covers top bar z-index 1000)
     await page.locator("[title='Leaderboard']").dispatchEvent("click");
