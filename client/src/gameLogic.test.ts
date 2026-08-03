@@ -68,11 +68,10 @@ describe("swarmSpeedMultiplier", () => {
     expect(swarmSpeedMultiplier(0, 0)).toBeCloseTo(0.25, 2);
     expect(swarmSpeedMultiplier(GALAXY_RADIUS, 0)).toBeCloseTo(4.0, 2);
     expect(swarmSpeedMultiplier(0, GALAXY_RADIUS)).toBeCloseTo(4.0, 2);
-    // Core-proximity ramps over the spawn band (GALAXY_SPAWN_MIN_RADIUS_FRAC·R), not
-    // the full radius. At half-radius (128): proximity = 1 - 128/(0.7·256) = 0.285714,
-    // so speed = 4 - 3.75·0.285714 = 2.928571.
-    expect(swarmSpeedMultiplier(GALAXY_RADIUS / 2, 0)).toBeCloseTo(2.928571, 2);
-    // Band midpoint (proximity 0.5) → 0.25 + 3.75·0.5 = 2.125.
+    // Core-proximity ramps over the spawn ring (GALAXY_SPAWN_MIN_RADIUS_FRAC·R = 128), flat
+    // beyond it. At the ring's inner edge (half-radius, 128) proximity is 0, so still 4×.
+    expect(swarmSpeedMultiplier(GALAXY_RADIUS / 2, 0)).toBeCloseTo(4.0, 2);
+    // Ring midpoint (64): proximity = 1 - 64/128 = 0.5 → speed = 4 - 3.75·0.5 = 2.125.
     const bandMid = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS) / 2;
     expect(swarmSpeedMultiplier(bandMid, 0)).toBeCloseTo(2.125, 2);
   });

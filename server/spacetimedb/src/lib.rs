@@ -78,12 +78,13 @@ const GALAXY_ARM_WINDING_N: i32 = 2;        // arm sharpness exponent N; higher 
 const GALAXY_ARM_FLOOR: f64 = 0.05;         // residual density between arms (0..1)
 const GALAXY_BULGE_SCALE_FRAC: f64 = 0.14;  // central-bulge scale = frac * GALAXY_RADIUS (brightens/fills the core)
 const GALAXY_MIN_DENSITY: f64 = 0.02;       // below this a cell stays empty — carves arm gaps & voids (low enough to keep arm tips dense)
-const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = 0.7; // new players spawn beyond frac * GALAXY_RADIUS
-// Neutral planets keep their low rim probe counts across the whole outer band down to this
-// fraction of the galaxy radius; probe counts only start ramping toward the core inside it.
-// Kept well inside the spawn band (< GALAXY_SPAWN_MIN_RADIUS_FRAC) so a freshly spawned player
-// has a wide low-probe buffer to expand into before neutral defenses climb.
-const NEUTRAL_PROBE_RIM_RADIUS_FRAC: f64 = 0.5;
+// New players spawn ONLY within the outer "spawn ring": radius >= frac * GALAXY_RADIUS.
+// This same radius is where neutral-planet probe counts stop being flat: probes hold at
+// their low rim values across the whole ring and only start ramping toward the core INSIDE
+// it (see `initial_neutral_probe_count` / `core_proximity`). So the spawn ring reaches
+// inward exactly to where neutral defenses begin to climb — a single knob for both. Swarm
+// speed is likewise flat across this outer band.
+const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = 0.5;
 const NEUTRAL_PROBE_RIM_MIN: u32 = 1;       // initial neutral probe lower bound at the galaxy rim
 const NEUTRAL_PROBE_CORE_MIN: u32 = 200;    // initial neutral probe lower bound at the core (0,0)
 const NEUTRAL_PROBE_RIM_MAX: u32 = 5;       // initial neutral probe upper bound at the galaxy rim
@@ -1050,14 +1051,15 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
     }
 }
 
-/// Pick a home position for a new spawn within `galaxy_id`: a random neutral planet on
-/// that galaxy's outer rim (radius >= GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS from
-/// its center) that is clear of every other player — no home within PLAYER_SPAWN_SPACING
-/// and no enemy-owned planet within SPAWN_ENEMY_CLEAR_RADIUS. Falls back to the clear
-/// neutral planet farthest from the center, then to the rim-most neutral planet, if the
-/// rim is crowded. (Rejection grids stay global; other galaxies are far enough that their
-/// homes/planets never fall inside these small radii.)
-fn find_spawn_planet(ctx: &ReducerContext, galaxy_id: u64) -> Vec2 {
+/// Pick a home position for a new spawn within `galaxy_id`: a random neutral planet inside
+/// that galaxy's outer spawn ring (radius >= GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS
+/// from its center) that is clear of every other player — no home within PLAYER_SPAWN_SPACING
+/// and no enemy-owned planet within SPAWN_ENEMY_CLEAR_RADIUS. Returns `None` when the ring
+/// has no clear neutral planet; players are NEVER placed outside the ring (deeper toward the
+/// core, where neutral defenses climb) — the caller provisions a fresh galaxy instead.
+/// (Rejection grids stay global; other galaxies are far enough that their homes/planets never
+/// fall inside these small radii.)
+fn find_spawn_planet(ctx: &ReducerContext, galaxy_id: u64) -> Option<Vec2> {
     let (gcx, gcy) = galaxy_center(ctx, galaxy_id);
     let min_dist = PLAYER_SPAWN_SPACING as f64;
     let spawn_min_radius = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64).max(0.0);
@@ -1119,43 +1121,26 @@ fn find_spawn_planet(ctx: &ReducerContext, galaxy_id: u64) -> Vec2 {
         !is_too_close(x, y) && !owned_planet_within(x, y, SPAWN_ENEMY_CLEAR_RADIUS)
     };
 
-    // Scan neutral planets once: collect those clear of everyone, on the rim and anywhere.
+    // Scan neutral planets once: collect every one inside the spawn ring that is clear of
+    // all players. Planets deeper than the ring are never eligible.
     let rim_min2 = (spawn_min_radius * spawn_min_radius) as i64;
     let mut clear_rim: Vec<Vec2> = Vec::new();
-    let mut farthest_clear: Option<(Vec2, i64)> = None;
-    let mut farthest_any: Option<(Vec2, i64)> = None;
     for p in ctx.db.planet().iter() {
         if p.galaxy_id != galaxy_id { continue; }
         if p.owner_id.is_some() { continue; }
-        let pos = Vec2 { x: p.position_x, y: p.position_y };
         let ddx = (p.position_x - gcx) as i64;
         let ddy = (p.position_y - gcy) as i64;
         let d2 = ddx * ddx + ddy * ddy;
-        if farthest_any.as_ref().map_or(true, |(_, bd)| d2 > *bd) {
-            farthest_any = Some((pos.clone(), d2));
-        }
+        if d2 < rim_min2 { continue; }
         if !is_clear(p.position_x, p.position_y) { continue; }
-        if d2 >= rim_min2 { clear_rim.push(pos.clone()); }
-        if farthest_clear.as_ref().map_or(true, |(_, bd)| d2 > *bd) {
-            farthest_clear = Some((pos, d2));
-        }
+        clear_rim.push(Vec2 { x: p.position_x, y: p.position_y });
     }
 
-    if !clear_rim.is_empty() {
-        let idx = ctx.rng().gen_range(0..clear_rim.len());
-        return clear_rim[idx].clone();
+    if clear_rim.is_empty() {
+        return None;
     }
-    if let Some((pos, _)) = farthest_clear {
-        return pos;
-    }
-    if let Some((pos, _)) = farthest_any {
-        return pos;
-    }
-    // Degenerate fallback (galaxy has no planets at all): spawn on the rim, never on
-    // the center cell — that is reserved for the black hole, and `establish_home`
-    // would otherwise drop the home planet on top of it.
-    let off = spawn_min_radius.round().max(1.0) as i32;
-    Vec2 { x: gcx + off, y: gcy }
+    let idx = ctx.rng().gen_range(0..clear_rim.len());
+    Some(clear_rim[idx].clone())
 }
 
 /// Make `pos` the owner's home planet and guarantee a fair starter pocket of neutral
@@ -1304,29 +1289,27 @@ fn compute_production_with_interval(
 }
 
 /// Linear proximity-to-core factor in [0, 1] used to scale gameplay quantities toward
-/// the galaxy center (cx, cy). It stays 0 throughout the outer band (radius >=
-/// `flat_radius_frac` * GALAXY_RADIUS) so that band sees uniform rim conditions, then
-/// ramps linearly to 1 at the core. Callers pick `flat_radius_frac`: swarm speed uses the
-/// spawn band, neutral probes use their own (deeper) threshold so probes stay low across a
-/// wider rim.
-fn core_proximity(x: i32, y: i32, cx: i32, cy: i32, flat_radius_frac: f64) -> f64 {
+/// the galaxy center (cx, cy). It stays 0 throughout the outer spawn ring (radius >=
+/// GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS) so the ring sees uniform rim conditions,
+/// then ramps linearly to 1 at the core.
+fn core_proximity(x: i32, y: i32, cx: i32, cy: i32) -> f64 {
     let dist = distance_grid_units(x, y, cx, cy);
-    let flat_radius = flat_radius_frac * GALAXY_RADIUS as f64;
-    if flat_radius <= 0.0 {
+    let ring_radius = GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64;
+    if ring_radius <= 0.0 {
         return 0.0;
     }
-    (1.0 - dist / flat_radius).clamp(0.0, 1.0)
+    (1.0 - dist / ring_radius).clamp(0.0, 1.0)
 }
 
 /// Initial probe count for a freshly-generated neutral planet, scaled by proximity
 /// to its galaxy center (cx, cy): both the lower and upper bounds of the random roll grow
 /// linearly toward the core — lower from NEUTRAL_PROBE_RIM_MIN to NEUTRAL_PROBE_CORE_MIN,
 /// upper from NEUTRAL_PROBE_RIM_MAX to NEUTRAL_PROBE_CORE_MAX — so core planets are far
-/// more valuable and contested. The scaling is flat at the rim values across the outer band
-/// (radius >= NEUTRAL_PROBE_RIM_RADIUS_FRAC * GALAXY_RADIUS) and only ramps inside it (see
-/// `core_proximity`). The roll is in `lower..=upper`.
+/// more valuable and contested. The scaling is flat at the rim values across the outer spawn
+/// ring (radius >= GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS) and only ramps inside it
+/// (see `core_proximity`). The roll is in `lower..=upper`.
 fn initial_neutral_probe_count(ctx: &ReducerContext, x: i32, y: i32, cx: i32, cy: i32) -> u32 {
-    let proximity = core_proximity(x, y, cx, cy, NEUTRAL_PROBE_RIM_RADIUS_FRAC);
+    let proximity = core_proximity(x, y, cx, cy);
     let lower = (NEUTRAL_PROBE_RIM_MIN as f64
         + (NEUTRAL_PROBE_CORE_MIN - NEUTRAL_PROBE_RIM_MIN) as f64 * proximity)
         .round() as u32;
@@ -1340,7 +1323,7 @@ fn initial_neutral_probe_count(ctx: &ReducerContext, x: i32, y: i32, cx: i32, cy
 /// center (cx, cy): flat 4× across the outer spawn band, then ramps down linearly to 0.25×
 /// at the core (see `core_proximity`). Independent of swarm size.
 fn swarm_speed_multiplier(source_x: i32, source_y: i32, cx: i32, cy: i32) -> f64 {
-    let proximity = core_proximity(source_x, source_y, cx, cy, GALAXY_SPAWN_MIN_RADIUS_FRAC);
+    let proximity = core_proximity(source_x, source_y, cx, cy);
     4.0 - 3.75 * proximity
 }
 
@@ -1836,7 +1819,7 @@ pub fn client_connected(ctx: &ReducerContext) {
     // never re-seeds newly added schedules. Idempotently ensure the galaxy-capacity
     // maintenance loop is running so the fix takes effect on the live world (which may be
     // deadlocked with every galaxy full) without a data wipe. This commits on its own, so
-    // — unlike create_galaxy inside the erroring ensure_spawn_galaxy — it actually persists.
+    // — unlike create_galaxy inside the erroring resolve_spawn path — it actually persists.
     if ctx.db.galaxy_maintenance_schedule().iter().next().is_none() {
         schedule_galaxy_maintenance(ctx);
     }
@@ -2073,33 +2056,31 @@ fn galaxy_owned_fraction(ctx: &ReducerContext, galaxy_id: u64) -> f64 {
     if total == 0 { 0.0 } else { owned as f64 / total as f64 }
 }
 
-/// The readiest galaxy a joining player should spawn into: among ready galaxies, the one
-/// with the lowest owned-fraction that is still below `GALAXY_OCCUPANCY_FULL`. None if
-/// every ready galaxy is at/over capacity (or none are ready yet).
-fn pick_spawn_galaxy(ctx: &ReducerContext) -> Option<u64> {
-    let mut best: Option<(u64, f64)> = None;
-    for g in ctx.db.galaxy().iter() {
-        if !g.ready { continue; }
-        let frac = galaxy_owned_fraction(ctx, g.galaxy_id);
-        if frac < GALAXY_OCCUPANCY_FULL && best.as_ref().map_or(true, |(_, bf)| frac < *bf) {
-            best = Some((g.galaxy_id, frac));
-        }
-    }
-    best.map(|(id, _)| id)
+/// Ready galaxies that are still under `GALAXY_OCCUPANCY_FULL`, ordered by owned-fraction
+/// ascending (emptiest first) so joining players fill the readiest galaxy first.
+fn spawnable_galaxies_by_room(ctx: &ReducerContext) -> Vec<u64> {
+    let mut ready: Vec<(u64, f64)> = ctx.db.galaxy().iter()
+        .filter(|g| g.ready)
+        .map(|g| (g.galaxy_id, galaxy_owned_fraction(ctx, g.galaxy_id)))
+        .filter(|(_, frac)| *frac < GALAXY_OCCUPANCY_FULL)
+        .collect();
+    ready.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+    ready.into_iter().map(|(id, _)| id).collect()
 }
 
-/// Resolve the galaxy a joining player should spawn into. If none is ready and under
-/// capacity, signal the caller to retry — a fresh galaxy is provisioned out of band.
-fn ensure_spawn_galaxy(ctx: &ReducerContext) -> Result<u64, String> {
-    if let Some(id) = pick_spawn_galaxy(ctx) {
-        return Ok(id);
+/// Resolve both the galaxy and the home position a joining player should spawn at: the
+/// emptiest under-capacity galaxy that still has a clear planet inside its spawn ring, and a
+/// random such planet within it. Because spawns are confined to the ring (see
+/// `find_spawn_planet`), a galaxy whose ring is saturated is skipped even if it is under
+/// capacity. When no galaxy can currently accept a ring spawn, signal the caller to retry —
+/// a fresh galaxy is provisioned out of band by `process_galaxy_maintenance` (which commits;
+/// creating one here would be rolled back with the erroring reducer).
+fn resolve_spawn(ctx: &ReducerContext) -> Result<(u64, Vec2), String> {
+    for galaxy_id in spawnable_galaxies_by_room(ctx) {
+        if let Some(pos) = find_spawn_planet(ctx, galaxy_id) {
+            return Ok((galaxy_id, pos));
+        }
     }
-    // Every ready galaxy is full (or none is ready yet). We must NOT create a galaxy here:
-    // this reducer returns Err, and SpacetimeDB rolls back all database mutations of an
-    // erroring reducer — so any galaxy created on this path would be silently discarded,
-    // which is exactly what wedged the live world (one full galaxy, new one never persisted).
-    // The periodic `process_galaxy_maintenance` reducer (which commits) provisions new
-    // galaxies; the client just retries this call until one finishes generating.
     Err("The world is being generated — try again in a moment".to_string())
 }
 
@@ -2112,8 +2093,8 @@ fn schedule_galaxy_maintenance(ctx: &ReducerContext) {
 }
 
 /// Ensure there is always a galaxy players can spawn into. Galaxy creation lives here — in
-/// a reducer that COMMITS — rather than in `ensure_spawn_galaxy`, whose Err return would
-/// roll back the creation. Runs on the schedule set up by `schedule_galaxy_maintenance`.
+/// a reducer that COMMITS — rather than in `resolve_spawn`, whose Err return would roll back
+/// the creation. Runs on the schedule set up by `schedule_galaxy_maintenance`.
 #[reducer]
 pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceSchedule) {
     // Only ever generate one galaxy at a time; wait for the in-flight one to finish.
@@ -2123,11 +2104,17 @@ pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceS
             .filter(|g| g.ready)
             .map(|g| galaxy_owned_fraction(ctx, g.galaxy_id))
             .fold(None, |acc: Option<f64>, f| Some(acc.map_or(f, |a: f64| a.min(f))));
-        // Spin up a fresh galaxy when there are none, or the readiest is filling past the
-        // prep threshold — so a spawnable galaxy is ready before the current one fills up.
+        // A galaxy that can currently accept a ring spawn (under capacity AND with a clear
+        // planet in its spawn ring). Spawns are confined to the ring, so a saturated ring
+        // means "no room" even below the occupancy cap — mirror what a joining player sees.
+        let spawn_available = spawnable_galaxies_by_room(ctx).into_iter()
+            .any(|id| find_spawn_planet(ctx, id).is_some());
+        // Spin up a fresh galaxy when there are none, when the readiest is filling past the
+        // prep threshold (so a spawnable galaxy is ready before the current one fills up), or
+        // when no existing ring can currently take a spawn.
         let needs_new = match readiest {
             None => true,
-            Some(frac) => frac >= GALAXY_PREP_THRESHOLD,
+            Some(frac) => frac >= GALAXY_PREP_THRESHOLD || !spawn_available,
         };
         if needs_new {
             create_galaxy(ctx);
@@ -2142,12 +2129,15 @@ pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceS
 /// username, color, verified, credits, win_count, etc.
 fn respawn_player(ctx: &ReducerContext, p: Player) -> Result<(), String> {
     let sender = p.identity;
-    // Pick (or spin up) a galaxy with room; retry-on-generating handled inside.
-    let galaxy_id = ensure_spawn_galaxy(ctx)?;
-    // Release any leftover assets (planets, swarms, automations)
+    // Release any leftover assets (planets, swarms, automations) first, so the freed planets
+    // don't count against this player's own respawn — neither toward galaxy occupancy nor as
+    // enemy territory blocking a spawn-ring spot.
     release_player_assets(ctx, sender, true);
+    // Pick a galaxy with a free spawn-ring spot and the home position within it;
+    // retry-on-generating handled inside. (On Err the whole reducer rolls back, including the
+    // release above, leaving the player untouched to retry.)
+    let (galaxy_id, home_pos) = resolve_spawn(ctx)?;
     // Respawn in-place, preserving username, color, verified, credits, win_count, etc.
-    let home_pos = find_spawn_planet(ctx, galaxy_id);
     ctx.db.player().identity().update(Player {
         eliminated: false,
         home_x: home_pos.x,
@@ -2218,10 +2208,10 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         }
     }
 
-    // Brand-new device with no player yet: pick (or spin up) a galaxy with room.
-    let galaxy_id = ensure_spawn_galaxy(ctx)?;
+    // Brand-new device with no player yet: pick a galaxy with a free spawn-ring spot and the
+    // home position within it (retry-on-generating handled inside).
+    let (galaxy_id, home_pos) = resolve_spawn(ctx)?;
 
-    let home_pos = find_spawn_planet(ctx, galaxy_id);
     let color = generate_color(ctx);
     let username = generate_guest_username(ctx);
     let username_lower = username.to_lowercase();
@@ -5183,13 +5173,13 @@ mod tests {
         assert!(approx(swarm_speed_multiplier(0, 0, 0, 0), 0.25));
         assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS, 0, 0, 0), 4.0));
         assert!(approx(swarm_speed_multiplier(0, GALAXY_RADIUS, 0, 0), 4.0));
-        // Core-proximity ramps over the spawn band (GALAXY_SPAWN_MIN_RADIUS_FRAC·R), not
-        // the full radius. At half-radius (128): proximity = 1 - 128/(0.7·256) = 0.285714,
-        // so speed = 4 - 3.75·0.285714 = 2.928571.
-        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS / 2, 0, 0, 0), 2.928571));
-        // Band midpoint (proximity ≈0.5) → ≈2.1124.
+        // Core-proximity ramps over the spawn ring (GALAXY_SPAWN_MIN_RADIUS_FRAC·R = 128),
+        // flat beyond it. At the ring's inner edge (half-radius, 128) proximity is 0, so the
+        // speed is still 4×.
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS / 2, 0, 0, 0), 4.0));
+        // Ring midpoint (64): proximity = 1 - 64/128 = 0.5, so speed = 4 - 3.75·0.5 = 2.125.
         let band_mid = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64 / 2.0) as i32;
-        assert!(approx(swarm_speed_multiplier(band_mid, 0, 0, 0), 2.1124));
+        assert!(approx(swarm_speed_multiplier(band_mid, 0, 0, 0), 2.125));
         // Beyond the rim clamps to 4× (does not exceed).
         assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS * 2, 0, 0, 0), 4.0));
     }
