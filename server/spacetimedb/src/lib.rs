@@ -120,8 +120,11 @@ const SET_COLOR_COST_CREDITS: u64 = 50;
 /// is free and never purchased. Tunable per skin.
 fn skin_price_credits(animation_id: u8) -> u64 {
     match animation_id {
-        1 => 100,
-        2 => 150,
+        1 => 150, // Firefly
+        2 => 200, // V-Formation
+        3 => 100, // Electric Scatter
+        // Unknown ids fall back to the highest price, so a newly added skin can
+        // never sell cheap if this table is not updated alongside it.
         _ => 200,
     }
 }

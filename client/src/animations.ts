@@ -267,18 +267,18 @@ function electricScatterTransit(
 
 export const ANIMATIONS: Animation[] = [
   { id: 0, label: "None" },
-  { id: 1, label: "Firefly", price: 100, drawBody: fireflyBody, drawTransit: fireflyTransit },
+  { id: 1, label: "Firefly", price: 150, drawBody: fireflyBody, drawTransit: fireflyTransit },
   {
     id: 2,
     label: "V-Formation",
-    price: 150,
+    price: 200,
     drawBody: vFormationBody,
     drawTransit: vFormationTransit,
   },
   {
     id: 3,
     label: "Electric Scatter",
-    price: 200,
+    price: 100,
     drawBody: electricScatterBody,
     drawTransit: electricScatterTransit,
   },
