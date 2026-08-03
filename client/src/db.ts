@@ -141,6 +141,14 @@ export function connect() {
   subscriptionReady = false;
   const generation = ++connectGeneration;
   const isStale = () => generation !== connectGeneration;
+  // Retire the socket we are replacing. The generation bump above already silences
+  // its callbacks, but without an explicit close it stays open forever — the
+  // connect-timeout path and every re-entry through doConnect land here with a live
+  // (or still-connecting) connection.
+  if (conn) {
+    try { conn.disconnect(); } catch { /* already closed */ }
+    conn = null;
+  }
 
   // Timeout: if connection doesn't establish within CONNECT_TIMEOUT, notify and retry
   connectTimeoutTimer = setTimeout(() => {
@@ -323,13 +331,8 @@ export function reconnectWithToken(token: string) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
-  if (conn) {
-    // Retire the old connection's callbacks first: its close event fires
-    // asynchronously, long after connect() below has installed a new one.
-    connectGeneration++;
-    conn.disconnect();
-    conn = null;
-  }
+  // connect() retires the current socket (bumping the generation so its late close
+  // event can't touch the new connection) before building the replacement.
   isReconnect = false;
   connect();
 }

@@ -34,11 +34,15 @@ export default function App() {
     if (saved === "login") return "login";
     return "landing";
   });
-  // Mirrors `screen` for the connection callbacks, which outlive the render that
-  // registered them and would otherwise read a stale value.
-  const screenRef = useRef<Screen>(screen);
+  // True while a user-initiated entry flow (play / login / initial resume) is still
+  // waiting on the connection callback. Reconnects must re-run that callback while
+  // this is set, or the landing screen stays on "CONNECTING..." forever even though
+  // we are connected. Every flow ends in a setScreen, which clears it — so once the
+  // user has landed somewhere, a later blip can no longer re-run the callback and
+  // spawn them back into the game unbidden.
+  const awaitingEntryRef = useRef(false);
   const setScreen = (s: Screen) => {
-    screenRef.current = s;
+    awaitingEntryRef.current = false;
     setScreenRaw(s);
     if (s === "login") {
       sessionStorage.setItem("app_screen", "login");
@@ -61,6 +65,9 @@ export default function App() {
   const gameRef = useRef<GameCanvasHandle>(null);
 
   const doConnect = (cb?: (c: DbConnection) => void) => {
+    // Mark the flow as pending before `cb` can run — it may complete synchronously
+    // below (already-connected case) and clear the flag again via setScreen.
+    if (cb) awaitingEntryRef.current = true;
     if (connectingRef.current) {
       if (connRef.current) {
         if (cb) cb(connRef.current);
@@ -84,11 +91,10 @@ export default function App() {
       setMyIdentity(id);
       initPushIfEnabled();
       // On reconnect, don't re-evaluate the screen — keep the user where they were.
-      // Exception: if we never made it into the game, the callback is what takes us
-      // there (spawn / resume), so skipping it would strand the landing screen on
-      // "CONNECTING..." forever even though we are connected.
-      const shouldResume = !reconnect || screenRef.current !== "game";
-      if (shouldResume) {
+      // Exception: an entry flow still waiting on this callback (spawn / resume),
+      // which would otherwise strand the landing screen on "CONNECTING..." forever
+      // even though we are connected.
+      if (!reconnect || awaitingEntryRef.current) {
         if (cb) cb(c);
         // Flush any pending callbacks queued while connection was in progress
         const pending = pendingCallbacksRef.current.splice(0);
@@ -176,6 +182,9 @@ export default function App() {
             : msg,
         );
         connectingRef.current = false;
+        // Terminal failure: the user is parked on the landing screen with an error,
+        // so this flow is over even when we don't navigate.
+        awaitingEntryRef.current = false;
         if (bounceToLandingOnError) setScreen("landing");
       }
     })();
