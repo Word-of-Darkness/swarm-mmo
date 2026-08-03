@@ -53,20 +53,20 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Every galaxy has a <b>black hole</b> at its core — the win objective. Capture it and stockpile <b>megaprobes</b> there; once you (or your clan) hold <b>10,000 megaprobes</b> in a black hole you own, you can <b>collapse</b> it to win that galaxy. See the <b>Black Holes</b> section for how to build up and attack one.<br />
-        Collapsing wipes the entire galaxy — its planets, suns and everyone based there — and those players respawn in another galaxy. The galaxies don't reset on a timer; new ones spawn as the existing ones fill up, and a collapsed one frees its space.<br />
-        Winning pays out <b>10,000 energy</b> as a prize. A solo winner takes it all; in a clan win every member gets the full 10,000. Energy stays with you across the respawn, so a win gives you a head start on tech upgrades.
+        Every galaxy has a <b>black hole</b> at its core, and that is the win objective. Capture it and stockpile <b>megaprobes</b> there. Once you (or your clan) hold <b>10,000 megaprobes</b> in a black hole you own, you can <b>collapse</b> it to win that galaxy. The <b>Black Holes</b> section below covers how to build up and attack one.<br />
+        Collapsing wipes the entire galaxy, including its planets, suns and everyone based there, and those players respawn in another galaxy. Galaxies don't reset on a timer. New ones spawn as the existing ones fill up, and a collapsed one frees its space.<br />
+        Winning pays out <b>10,000 energy</b> as a prize. A solo winner takes it all, and in a clan win every member gets the full 10,000. Energy stays with you across the respawn, so a win gives you a head start on tech upgrades.
       </Section>
 
       <Section title="Planets">
-        Each planet you own makes probes every minute, and higher levels make more: a <b>level-1</b> planet makes 1 per minute, a <b>level-10</b> planet makes 10. Higher levels also make the planet bigger.<br />
-        There is <b>no capacity</b> — probe counts grow without bound and nothing decays, so holding a big stockpile is safe.<br />
-        Click one of your planets to check its info or upgrade it. An upgrade costs <b>100 × level² probes</b> (100 to reach level 2, 400 for level 3, 900 for level 4, and so on). The max level is 10.
+        Each planet you own makes probes every minute, and higher levels make more. A <b>level-1</b> planet makes 1 per minute, a <b>level-10</b> planet makes 10. Higher levels also make the planet bigger.<br />
+        There is <b>no capacity</b>. Probe counts grow without bound and nothing decays, so holding a big stockpile is safe.<br />
+        Click one of your planets to check its info or upgrade it. An upgrade costs <b>100 × level² probes</b>: 100 to reach level 2, 400 for level 3, 900 for level 4, and so on. The max level is 10.
       </Section>
 
       <Section title="Attacking">
-        Drag from your planet to a target, then release to pick how many probes to send. Every probe arrives — there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.<br />
-        The cost of distance is <b>speed</b>, and speed depends on <b>where the swarm launches from</b> — not how big it is. Swarms launched near a galaxy's rim move fast (up to <b>4×</b> the base speed), while swarms from deep in that galaxy's core crawl (down to <b>¼×</b>), scaling with distance from the galaxy center. So rim fleets strike quickly while core fleets are slow, giving defenders time to react.
+        Drag from your planet to a target, then release to pick how many probes to send. Every probe arrives, so there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.<br />
+        The cost of distance is <b>speed</b>, and speed depends on <b>where the swarm launches from</b>, not on how big it is. Swarms launched near a galaxy's rim move fast, up to <b>4×</b> the base speed, while swarms from deep in that galaxy's core crawl at as little as <b>¼×</b>, scaling with distance from the galaxy center. Rim fleets strike quickly and core fleets are slow, which gives defenders time to react.
       </Section>
 
       <Section title="Capture">
@@ -76,8 +76,8 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Multi-Select">
         You can command several of your planets at once.<br />
-        <b>Building a selection:</b> Click one of your planets and pick the <b>◯ Select</b> action to add it; repeat on more planets to keep adding. You can also <b>Ctrl-drag</b> (or Cmd-drag) a box over the map to select every planet you own inside it. The top-center readout shows how many are selected, and the <b>✕</b> there clears it. Clicking empty space clears it too.<br />
-        <b>Acting on the selection:</b> Click an enemy or neutral planet — or a sun — to attack it from <b>all</b> selected planets at once; the percentage you pick is sent from each one, and holding SPACE instead sets <b>attack automation</b> for the whole group. Upgrades and upgrade automation are <b>per-planet</b> — open a single planet's menu for those.<br />
+        <b>Building a selection:</b> Click one of your planets and pick the <b>◯ Select</b> action to add it, then repeat on more planets to keep adding. You can also <b>Ctrl-drag</b> (or Cmd-drag) a box over the map to select every planet you own inside it. The top-center readout shows how many are selected, and the <b>✕</b> there clears it. Clicking empty space clears it too.<br />
+        <b>Acting on the selection:</b> Click an enemy or neutral planet, or a sun, to attack it from <b>all</b> selected planets at once. The percentage you pick is sent from each one, and holding SPACE instead sets <b>attack automation</b> for the whole group. Upgrades and upgrade automation are <b>per-planet</b>, so open a single planet's menu for those.<br />
         Suns work the same way with their own selection: send super-probes from every selected sun to another sun, or set <b>sun attack automation</b> for all of them. Planets and suns can't be selected at the same time.
       </Section>
 
@@ -87,15 +87,15 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Suns">
         Suns are special objectives marked with a dashed circle for their radius.<br />
-        <b>Taking a sun:</b> Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send — on arrival every <b>100 probes becomes 1 super-probe</b> (any leftover is lost), so an attack needs at least 100 probes. The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.<br />
-        <b>Defending:</b> A sun's super-probes come <b>only from combat</b> — suns don't produce any on their own. Reinforce a sun you own by sending it more super-probes; every attack wears its garrison down, so a contested sun changes hands through repeated assaults.<br />
+        <b>Taking a sun:</b> Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send. On arrival every <b>100 probes becomes 1 super-probe</b> and any leftover is lost, so an attack needs at least 100 probes. The super-probes fight the sun's defenders. Finish with more than the defender and the sun is yours, along with its energy income.<br />
+        <b>Defending:</b> A sun's super-probes come <b>only from combat</b>, since suns don't produce any on their own. Reinforce a sun you own by sending it more super-probes. Every attack wears its garrison down, so a contested sun changes hands through repeated assaults.<br />
         <b>Sun swarms:</b> You can also relay super-probes from one sun you own to another. They behave like normal swarms: all probes arrive (no loss), bigger swarms travel slower, and they fight on arrival. Drag from a sun you own to another sun to launch.
       </Section>
 
       <Section title="Black Holes">
-        At the center of every galaxy sits a <b>black hole</b> — the top-tier objective, always visible even when zoomed out. It holds a garrison of <b>megaprobes</b> and starts out neutral.<br />
-        <b>Attacking:</b> Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> (any leftover is lost), so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight; finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one.<br />
-        <b>Collapsing (the win):</b> Once you own a black hole and have built its garrison up to <b>10,000 megaprobes</b>, click it and choose <b>Collapse</b> to win the galaxy. Reinforce a black hole you own by sending it more super-probes; every enemy attack wears its garrison down.
+        At the center of every galaxy sits a <b>black hole</b>, the top-tier objective. It stays visible even when zoomed out, holds a garrison of <b>megaprobes</b> and starts out neutral.<br />
+        <b>Attacking:</b> Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one.<br />
+        <b>Collapsing (the win):</b> Once you own a black hole and have built its garrison up to <b>10,000 megaprobes</b>, click it and choose <b>Collapse</b> to win the galaxy. Reinforce a black hole you own by sending it more super-probes. Every enemy attack wears its garrison down.
       </Section>
 
       <Section title="Energy">
@@ -135,8 +135,8 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </Section>
 
       <Section title="Automation">
-        <b>Attack Automation:</b> One of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. For a <b>planet</b> target that's <b>100 to 10,000 probes</b>; for a <b>sun</b> target it's <b>100 to 10,000 probes</b> (since those probes convert to super-probes on arrival). Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release.<br /><br />
-        <b>Sun Attack Automation:</b> The same idea for suns. A source sun forwards its super-probes to another <b>sun</b> as soon as it has any — handy for relaying reinforcements toward the front. Pointed at a <b>black hole</b> instead, it fires once it reaches a threshold you pick (<b>100 to 10,000 super-probes</b>), which then convert to megaprobes on arrival.<br /><br />
+        <b>Attack Automation:</b> One of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. The range is <b>100 to 10,000 probes</b> for both <b>planet</b> and <b>sun</b> targets, since probes sent at a sun convert to super-probes on arrival. Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release.<br /><br />
+        <b>Sun Attack Automation:</b> The same idea for suns. A source sun forwards its super-probes to another <b>sun</b> as soon as it has any, which is handy for relaying reinforcements toward the front. Pointed at a <b>black hole</b> instead, it fires once it reaches a threshold you pick (<b>100 to 10,000 super-probes</b>), which then convert to megaprobes on arrival.<br /><br />
         <b>Upgrade Automation:</b> A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you're away.
       </Section>
 
@@ -148,7 +148,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
 
       <Section title="Credits &amp; Cosmetics">
         <b>Credits</b> are a premium currency bought in the Customize panel (the palette icon). Spend them on:<br />
-        <b>Skins:</b> animated looks for your planets, suns, and swarms that everyone can see — preview them live before buying, then equip.<br />
+        <b>Skins:</b> animated looks for your planets, suns, and swarms that everyone can see. Preview them live before buying, then equip.<br />
         <b>Color:</b> recolor your empire (50 credits per change).<br />
         <b>Reset upgrades:</b> from the Tech panel, refund all energy spent on tech upgrades and reset them to level 0 (500 credits).
       </Section>
