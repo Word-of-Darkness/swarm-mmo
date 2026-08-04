@@ -635,7 +635,7 @@ async function sendNewGalaxyEmails(_conn: DbConnection) {
         },
         html: `<div style="font-family:sans-serif;max-width:500px;margin:0 auto;padding:32px;background:#08080f;color:#fff;border-radius:12px;">
           <h2 style="color:#00e5ff;margin:0 0 16px;">SWARM</h2>
-          <p style="color:#ccc;margin:0 0 12px;">A <strong>new galaxy</strong> has just spawned — a fresh disk of neutral planets and suns, with an uncontested black hole at its core.</p>
+          <p style="color:#ccc;margin:0 0 12px;">A <strong>new galaxy</strong> has just spawned.</p>
           <p style="color:#ccc;margin:0 0 24px;">Be among the first to stake a claim before it fills up.</p>
           <p style="color:#ccc;margin:0 0 24px;"><a href="https://www.swarm-mmo.com" style="color:#00e5ff;text-decoration:underline;">Jump back in and claim your territory!</a></p>
           <hr style="border:none;border-top:1px solid #333;margin:24px 0;">
