@@ -18,7 +18,7 @@ Swarm MMO is a real-time multiplayer space strategy game that runs entirely in t
 
 ## How to Play
 
-1. Visit https://swarm-mmo.com and press Play to start as a guest
+1. Visit https://www.swarm-mmo.com and press Play to start as a guest
 2. You spawn with a home solar system containing planets
 3. Planets produce probes over time (1 per minute)
 4. Drag from your planet to a target to launch a swarm of probes
@@ -45,5 +45,5 @@ Swarm MMO is a real-time multiplayer space strategy game that runs entirely in t
 
 ## Links
 
-- Play: https://swarm-mmo.com
-- Homepage: https://swarm-mmo.com
+- Play: https://www.swarm-mmo.com
+- Homepage: https://www.swarm-mmo.com

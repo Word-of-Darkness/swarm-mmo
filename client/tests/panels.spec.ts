@@ -37,8 +37,15 @@ test.describe("Top Bar and Panels", () => {
     await expect(page.getByText('No logs yet')).toBeVisible({ timeout: 5000 });
   });
 
-  test("help panel opens with game rules", async ({ page }) => {
+  test("help button opens the wiki in a new tab", async ({ context, page }) => {
+    // The Help button no longer opens an in-game panel; it opens the SEO wiki
+    // (/wiki) in a new tab. Vite proxies /wiki to the Express server in dev.
+    const popupPromise = context.waitForEvent("page");
     await page.locator("[title='How to play']").click();
-    await expect(page.getByText("Planets", { exact: true })).toBeVisible({ timeout: 5000 });
+    const popup = await popupPromise;
+    await popup.waitForLoadState("domcontentloaded");
+    expect(popup.url()).toContain("/wiki");
+    await expect(popup.getByRole("heading", { name: "Swarm MMO Wiki" })).toBeVisible({ timeout: 5000 });
+    await popup.close();
   });
 });

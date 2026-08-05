@@ -3,4 +3,4 @@ Allow: /
 Disallow: /v1/
 Disallow: /api/
 
-Sitemap: https://swarm-mmo.com/sitemap.xml
+Sitemap: https://www.swarm-mmo.com/sitemap.xml

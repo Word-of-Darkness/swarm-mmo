@@ -3,6 +3,7 @@ import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { CYAN, FONT_FAMILY } from "./constants";
 import { useDbChange } from "./useDbChange";
+import { rankPlayers, rankClans } from "./leaderboard";
 
 const PAGE_SIZE = 20;
 
@@ -26,55 +27,27 @@ export default function LeaderboardPanel({
   const dbVersion = useDbChange([conn.db.player, conn.db.clan, conn.db.clan_member]);
 
   const { players, clans } = useMemo(() => {
-    // Build clan lookup: clanId -> clanName, then playerId -> clanName
-    const clanNameById = new Map<number, string>();
-    for (const clan of conn.db.clan.iter()) {
-      clanNameById.set(Number(clan.clanId), clan.name);
-    }
-    const clanNameByPlayer = new Map<string, string>();
-    for (const member of conn.db.clan_member.iter()) {
-      const name = clanNameById.get(Number(member.clanId));
-      if (name) {
-        clanNameByPlayer.set(member.playerId.toHexString(), name);
-      }
-    }
+    // Map DB rows into the plain shapes shared with the server-rendered
+    // /leaderboard page, then rank via the pure functions in ./leaderboard.
+    const playerInputs = [...conn.db.player.iter()].map((p) => ({
+      identity: p.identity.toHexString(),
+      username: p.username,
+      totalEnergy: Number(p.totalEnergy),
+      eliminated: p.eliminated,
+    }));
+    const clanInputs = [...conn.db.clan.iter()].map((c) => ({
+      id: Number(c.clanId),
+      name: c.name,
+    }));
+    const memberInputs = [...conn.db.clan_member.iter()].map((m) => ({
+      clanId: Number(m.clanId),
+      playerId: m.playerId.toHexString(),
+    }));
 
-    // Rank by lifetime energy collected (Player.totalEnergy, a monotonic counter).
-    const players = [...conn.db.player.iter()]
-      .filter((p) => !p.eliminated)
-      .map((p) => ({
-        identity: p.identity.toHexString(),
-        username: p.username || "Guest",
-        energy: Number(p.totalEnergy),
-        clanName: clanNameByPlayer.get(p.identity.toHexString()) || null,
-      }))
-      .sort((a, b) => b.energy - a.energy);
-
-    // Clan aggregation: total lifetime energy summed across non-eliminated members.
-    const clanStats = new Map<number, { name: string; members: number; energy: number }>();
-    for (const clan of conn.db.clan.iter()) {
-      clanStats.set(Number(clan.clanId), { name: clan.name, members: 0, energy: 0 });
-    }
-    // Build player lookup by identity for O(1) access
-    const playerByIdentity = new Map<string, { totalEnergy: number; eliminated: boolean }>();
-    for (const p of conn.db.player.iter()) {
-      playerByIdentity.set(p.identity.toHexString(), { totalEnergy: Number(p.totalEnergy), eliminated: p.eliminated });
-    }
-    for (const member of conn.db.clan_member.iter()) {
-      const stat = clanStats.get(Number(member.clanId));
-      if (!stat) continue;
-      stat.members++;
-      const player = playerByIdentity.get(member.playerId.toHexString());
-      if (player && !player.eliminated) {
-        stat.energy += player.totalEnergy;
-      }
-    }
-    const clans = [...clanStats.entries()]
-      .map(([id, s]) => ({ id, ...s }))
-      .filter((c) => c.members > 0)
-      .sort((a, b) => b.energy - a.energy);
-
-    return { players, clans };
+    return {
+      players: rankPlayers(playerInputs, clanInputs, memberInputs),
+      clans: rankClans(playerInputs, clanInputs, memberInputs),
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conn, dbVersion]);
 

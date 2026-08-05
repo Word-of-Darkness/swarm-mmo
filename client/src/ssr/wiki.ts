@@ -1,0 +1,295 @@
+// Server-rendered wiki. Content is ported from the former in-game Help panel and
+// expanded for search. Trusted, hand-authored HTML (intentional <b>/<table>), so it
+// is interpolated raw. Exposes an Express router and the list of wiki paths (for the
+// sitemap). Imported only by the Express server, never bundled into the client.
+import express from "express";
+import { renderPage } from "./layout.js";
+
+const DISCORD_URL = "https://discord.gg/82mEuFVGdN";
+const SUFFIX = " — Swarm MMO Wiki";
+
+interface WikiPage {
+  /** URL slug after /wiki/ ("" is the hub at /wiki). */
+  slug: string;
+  /** Short nav/label used in sibling link lists. */
+  nav: string;
+  /** <title> text (SUFFIX appended automatically). */
+  title: string;
+  /** Meta description. */
+  description: string;
+  /** <h1> heading. */
+  heading: string;
+  /** Optional lead paragraph shown under the heading. */
+  lead?: string;
+  /** Trusted body HTML. */
+  body: string;
+  /** Slugs of related sub-pages to cross-link (hub excluded). */
+  related?: string[];
+}
+
+// ── Sub-pages ─────────────────────────────────────────────────────────────────
+
+const SUBPAGES: WikiPage[] = [
+  {
+    slug: "getting-started",
+    nav: "Getting Started",
+    title: "Getting Started" + SUFFIX,
+    description:
+      "Learn how to play Swarm MMO: spawn a home system, take neutral planets, and work toward collapsing a galaxy's black hole to win.",
+    heading: "Getting Started",
+    lead: "New to Swarm MMO? Here is the whole game in a few minutes.",
+    body: `
+<p>Press <a href="/">Play</a> and you spawn with a home solar system: a few planets you own plus neutral planets nearby. Every planet you own makes probes over time, and what you do with them is the entire game.</p>
+<h2>Your first moves</h2>
+<ol>
+<li><b>Take the neutrals.</b> Drag from one of your planets to a nearby neutral one and send probes. Neutral planets are cheap and they compound, so grab them first.</li>
+<li><b>Watch your borders.</b> Someone else spawned near you too. Keep an eye on planets changing colour around you.</li>
+<li><b>Upgrade.</b> Higher-level planets produce more probes. Save up and upgrade the planets you intend to hold.</li>
+</ol>
+<h2>How you win</h2>
+<p>Every galaxy has a <b>black hole</b> at its core. Capture it, stockpile <b>100 megaprobes</b> there, and <b>collapse</b> it to win the galaxy. Winning pays out <b>10,000 energy</b> and, in a clan, every member gets the full reward. See <a href="/wiki/black-holes">Black Holes</a> for the full path to victory.</p>`,
+    related: ["planets", "attacking", "black-holes"],
+  },
+  {
+    slug: "planets",
+    nav: "Planets",
+    title: "Planets, Production & Upgrades" + SUFFIX,
+    description:
+      "How planets work in Swarm MMO: probe production per minute, planet levels, upgrade costs, and why there is no capacity cap.",
+    heading: "Planets",
+    body: `
+<p>Planets are the backbone of your empire. Each planet you own makes probes every minute, and higher levels make more: a <b>level-1</b> planet makes 1 per minute, a <b>level-10</b> planet makes 10. Higher levels also make the planet physically bigger.</p>
+<h2>No capacity</h2>
+<p>There is <b>no capacity limit</b>. Probe counts grow without bound and nothing decays, so holding a big stockpile is perfectly safe.</p>
+<h2>Upgrading</h2>
+<p>Click one of your planets to check its info or upgrade it. An upgrade costs <b>100 &times; level&sup2; probes</b>: 100 to reach level 2, 400 for level 3, 900 for level 4, and so on, up to a maximum of level 10. You can also automate upgrades so a planet levels itself up as soon as it can afford to (see <a href="/wiki/automation">Automation</a>).</p>`,
+    related: ["getting-started", "attacking", "automation"],
+  },
+  {
+    slug: "attacking",
+    nav: "Attacking & Capture",
+    title: "Attacking, Capture & Swarm Speed" + SUFFIX,
+    description:
+      "Combat in Swarm MMO: launch swarms, capture enemy and neutral planets, and use launch position to control swarm speed.",
+    heading: "Attacking & Capture",
+    body: `
+<p>Drag from your planet to a target, then release to pick how many probes to send. Every probe arrives, so there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.</p>
+<h2>Speed depends on where you launch</h2>
+<p>The cost of distance is <b>speed</b>, and speed depends on <b>where the swarm launches from</b>, not on how big it is. Swarms launched near a galaxy's rim move fast, up to <b>4&times;</b> the base speed, while swarms from deep in the core crawl at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. Rim fleets strike quickly; core fleets are slow, which gives defenders time to react.</p>
+<h2>Capture</h2>
+<p>When your swarm reaches an enemy or neutral planet, its probes fight the defenders. Have more probes left at the end and the planet is yours. Probes sent to your own planets, or an ally's, <b>reinforce</b> them instead.</p>`,
+    related: ["planets", "suns", "strategy"],
+  },
+  {
+    slug: "suns",
+    nav: "Suns",
+    title: "Suns & Super-Probes" + SUFFIX,
+    description:
+      "Suns are energy-generating objectives in Swarm MMO. Capture them with super-probes, defend them, and relay reinforcements between them.",
+    heading: "Suns",
+    lead: "Suns are special objectives marked with a dashed circle for their radius.",
+    body: `
+<h2>Taking a sun</h2>
+<p>Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send. On arrival every <b>100 probes becomes 1 super-probe</b> and any leftover is lost, so an attack needs at least 100 probes. The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.</p>
+<h2>Defending</h2>
+<p>A sun's super-probes come <b>only from combat</b>, since suns do not produce any on their own. Reinforce a sun you own by sending it more super-probes. Every attack wears its garrison down, so a contested sun changes hands through repeated assaults.</p>
+<h2>Sun swarms</h2>
+<p>You can also relay super-probes from one sun you own to another. They behave like normal swarms: all probes arrive (no loss), bigger swarms travel slower, and they fight on arrival. Drag from a sun you own to another sun to launch.</p>`,
+    related: ["energy-and-tech", "black-holes", "attacking"],
+  },
+  {
+    slug: "black-holes",
+    nav: "Black Holes",
+    title: "Black Holes & Winning" + SUFFIX,
+    description:
+      "The black hole at a galaxy's core is the top objective in Swarm MMO. Capture it with megaprobes and collapse it to win the galaxy.",
+    heading: "Black Holes & Winning",
+    lead: "At the center of every galaxy sits a black hole, the top-tier objective and the way to win.",
+    body: `
+<p>The black hole stays visible even when zoomed out, holds a garrison of <b>megaprobes</b>, and starts out neutral.</p>
+<h2>Attacking</h2>
+<p>Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one.</p>
+<h2>Collapsing (the win)</h2>
+<p>Once you own a black hole and have built its garrison up to <b>100 megaprobes</b>, click it and choose <b>Collapse</b> to win the galaxy. Reinforce a black hole you own by sending it more super-probes; every enemy attack wears its garrison down.</p>
+<p>Collapsing wipes the entire galaxy, including its planets, suns and everyone based there, and those players respawn in another galaxy. Galaxies do not reset on a timer: new ones spawn as the existing ones fill up, and a collapsed one frees its space. Winning pays out <b>10,000 energy</b> as a prize. A solo winner takes it all; in a clan win every member gets the full 10,000. Energy stays with you across the respawn, so a win gives you a head start on tech upgrades.</p>`,
+    related: ["suns", "energy-and-tech", "clans"],
+  },
+  {
+    slug: "energy-and-tech",
+    nav: "Energy & Tech",
+    title: "Energy & Tech Upgrades" + SUFFIX,
+    description:
+      "Energy is Swarm MMO's research currency, earned from suns. Spend it on five tech upgrades that boost planets and swarms near friendly suns.",
+    heading: "Energy & Tech Upgrades",
+    body: `
+<h2>Energy</h2>
+<p>Energy is your personal research currency, and suns are the only source. Every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Energy stays with you and is never shared inside a clan, so each player spends their own. The more suns you hold, the faster it builds up.</p>
+<h2>Tech upgrades</h2>
+<p>Spend energy in the <b>Tech</b> panel on five upgrades, each going up to <b>level 100</b>. Upgrades only help planets and swarms in the radius of a sun owned by you or a clan ally; anything outside a friendly sun's radius gets no bonus.</p>
+<ul>
+<li><b>Velocity (+1%/lvl):</b> swarms launched from boosted planets travel faster.</li>
+<li><b>Construction (+0.5%/lvl):</b> boosted planets produce probes faster.</li>
+<li><b>Defense (+1%/lvl):</b> when a boosted planet is attacked, its garrison counts for more.</li>
+<li><b>Toughness (0.5%/lvl):</b> when a boosted planet holds off an attack, that share of the probes it would have lost survive.</li>
+<li><b>Conversion (0.5%/lvl):</b> super-probes cost that much less to convert when the swarm launched from near a friendly sun.</li>
+</ul>
+<p>Each level costs <b>100 &times; the next level</b> in energy, so 100 for level 1, 200 for level 2, 300 for level 3, and so on.</p>`,
+    related: ["suns", "black-holes", "cosmetics"],
+  },
+  {
+    slug: "clans",
+    nav: "Clans",
+    title: "Clans & Alliances" + SUFFIX,
+    description:
+      "Form or join a clan in Swarm MMO. Clan members are allies whose planets you reinforce instead of attack, and clan wins reward every member.",
+    heading: "Clans",
+    body: `
+<p>Start a clan from the clan panel, or accept an invite from another player. Clan members count as <b>allies</b>, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members.</p>
+<p>Clans win together: when a clan collapses a galaxy's <a href="/wiki/black-holes">black hole</a>, <b>every member</b> receives the full 10,000-energy reward, not a split. Coordinating attacks on suns and black holes is the fastest route to a win.</p>`,
+    related: ["black-holes", "strategy", "energy-and-tech"],
+  },
+  {
+    slug: "strategy",
+    nav: "Strategy & Maps",
+    title: "Multi-Select & Strategic Maps" + SUFFIX,
+    description:
+      "Command many planets at once with multi-select, and read the strategic and logistics maps to spot threats and gaps in Swarm MMO.",
+    heading: "Strategy & Maps",
+    body: `
+<h2>Multi-select</h2>
+<p>You can command several of your planets at once.</p>
+<p><b>Building a selection:</b> click one of your planets and pick the <b>Select</b> action to add it, then repeat on more planets to keep adding. You can also <b>Ctrl-drag</b> (or Cmd-drag) a box over the map to select every planet you own inside it. The top-center readout shows how many are selected, and the <b>&times;</b> there clears it; clicking empty space clears it too.</p>
+<p><b>Acting on the selection:</b> click an enemy or neutral planet, or a sun, to attack it from <b>all</b> selected planets at once. The percentage you pick is sent from each one, and holding SPACE instead sets <b>attack automation</b> for the whole group. Upgrades and upgrade automation are per-planet, so open a single planet's menu for those. Suns work the same way with their own selection, and planets and suns cannot be selected at the same time.</p>
+<h2>Maps</h2>
+<p><b>Strategic map:</b> when zoomed out, it recolors entities by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun under attack so threats are easy to spot.</p>
+<p><b>Logistics map:</b> when zoomed out, it draws your supply lines and blinks your planets that are missing automations, which helps you find gaps in your coverage.</p>
+<p>Switch between the Default, Strategic, and Logistics maps with the toggle in the bottom-left corner while zoomed out. All three are free.</p>`,
+    related: ["controls", "automation", "attacking"],
+  },
+  {
+    slug: "automation",
+    nav: "Automation",
+    title: "Automation" + SUFFIX,
+    description:
+      "Automate attacks, sun relays, and upgrades in Swarm MMO so your empire keeps expanding and reinforcing while you are away.",
+    heading: "Automation",
+    body: `
+<p><b>Attack automation:</b> one of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. The range is <b>100 to 10,000 probes</b> for both planet and sun targets, since probes sent at a sun convert to super-probes on arrival. Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release.</p>
+<p><b>Sun attack automation:</b> the same idea for suns. A source sun forwards its super-probes to another sun as soon as it has any, which is handy for relaying reinforcements toward the front. Pointed at a black hole instead, it fires once it reaches a threshold you pick (100 to 10,000 super-probes), which then convert to megaprobes on arrival.</p>
+<p><b>Upgrade automation:</b> a planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away.</p>`,
+    related: ["planets", "strategy", "controls"],
+  },
+  {
+    slug: "controls",
+    nav: "Controls",
+    title: "Controls & Keyboard Shortcuts" + SUFFIX,
+    description:
+      "Full list of Swarm MMO controls: mouse gestures, quick-send keys, box-select, automation shortcuts, and camera panning and zoom.",
+    heading: "Controls & Shortcuts",
+    body: `
+<table>
+<thead><tr><th>Input</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td>Drag planet</td><td>Launch swarm</td></tr>
+<tr><td>Drag planet &rarr; sun</td><td>Attack sun (100 probes = 1 super-probe)</td></tr>
+<tr><td>Hold 1-9 + drag</td><td>Quick-send 10%-90%</td></tr>
+<tr><td>Hold 0 + drag</td><td>Quick-send 100%</td></tr>
+<tr><td>Hold SPACE + drag</td><td>Set attack automation</td></tr>
+<tr><td>Click own planet</td><td>Planet menu (upgrade / auto / select)</td></tr>
+<tr><td>Select in menu</td><td>Add planet or sun to selection</td></tr>
+<tr><td>Ctrl / Cmd + drag</td><td>Box-select your planets</td></tr>
+<tr><td>Drag sun</td><td>Launch sun swarm</td></tr>
+<tr><td>Drag sun &rarr; black hole</td><td>Attack black hole (100 super-probes = 1 megaprobe)</td></tr>
+<tr><td>Click own sun</td><td>Sun menu (select)</td></tr>
+<tr><td>Click own black hole</td><td>Black hole menu (collapse at 100 megaprobes)</td></tr>
+<tr><td>WASD / Arrows</td><td>Pan camera</td></tr>
+<tr><td>Scroll / + / -</td><td>Zoom in / out</td></tr>
+<tr><td>Drag empty space</td><td>Pan camera</td></tr>
+<tr><td>Edge of screen</td><td>Pan while dragging a swarm</td></tr>
+</tbody>
+</table>`,
+    related: ["strategy", "automation", "getting-started"],
+  },
+  {
+    slug: "cosmetics",
+    nav: "Credits & Cosmetics",
+    title: "Credits & Cosmetics" + SUFFIX,
+    description:
+      "Credits are Swarm MMO's optional premium currency for skins and recolors. They are purely cosmetic and never affect the outcome of a battle.",
+    heading: "Credits & Cosmetics",
+    body: `
+<p><b>Credits</b> are a premium currency bought in the Customize panel (the palette icon). Swarm MMO is <b>not pay-to-win</b>: credits only buy cosmetics and convenience, never combat power. Spend them on:</p>
+<ul>
+<li><b>Skins:</b> animated looks for your planets, suns, and swarms that everyone can see. Preview them live before buying, then equip.</li>
+<li><b>Color:</b> recolor your empire (50 credits per change).</li>
+<li><b>Reset upgrades:</b> from the Tech panel, refund all energy spent on tech upgrades and reset them to level 0 (500 credits).</li>
+</ul>`,
+    related: ["energy-and-tech", "getting-started", "planets"],
+  },
+];
+
+const BY_SLUG = new Map<string, WikiPage>(SUBPAGES.map((p) => [p.slug, p]));
+
+/** All wiki URL paths, hub first — consumed by the sitemap. */
+export const WIKI_PATHS: string[] = ["/wiki", ...SUBPAGES.map((p) => `/wiki/${p.slug}`)];
+
+function siblingsHtml(slugs: string[] | undefined): string {
+  const links = (slugs ?? [])
+    .map((s) => BY_SLUG.get(s))
+    .filter((p): p is WikiPage => Boolean(p))
+    .map((p) => `<a href="/wiki/${p.slug}">${p.nav}</a>`);
+  const backToHub = `<a href="/wiki">All topics</a>`;
+  return `<div class="siblings"><b>Read next:</b> ${[...links, backToHub].join(" &middot; ")}</div>`;
+}
+
+function renderSubpage(page: WikiPage): string {
+  const lead = page.lead ? `<p class="lead">${page.lead}</p>` : "";
+  const body = `<h1>${page.heading}</h1>${lead}${page.body}${siblingsHtml(page.related)}`;
+  return renderPage({
+    title: page.title,
+    description: page.description,
+    canonicalPath: `/wiki/${page.slug}`,
+    bodyHtml: body,
+  });
+}
+
+function renderHub(): string {
+  const cards = SUBPAGES.map(
+    (p) =>
+      `<a class="card" href="/wiki/${p.slug}"><div class="t">${p.nav}</div><div class="d">${p.description}</div></a>`,
+  ).join("\n");
+  const body = `
+<h1>Swarm MMO Wiki</h1>
+<p class="lead">Everything you need to conquer the galaxy in Swarm MMO, the free real-time space strategy MMO.</p>
+<p>Swarm MMO is a persistent, browser-based space strategy game. You own planets that produce probes, launch swarms to capture enemy and neutral worlds, hold suns for energy, and race to collapse a galaxy's black hole to win. The universe keeps running while you are offline, so the map is never quite how you left it.</p>
+<p><a class="cta" href="/">Play now</a></p>
+<h2>Guides</h2>
+<div class="cards">
+${cards}
+</div>
+<p class="muted">Questions or want to team up? <a href="${DISCORD_URL}" rel="noopener">Join the Discord</a>.</p>`;
+  return renderPage({
+    title: "Swarm MMO Wiki — Guides, Mechanics & Controls",
+    description:
+      "The official Swarm MMO wiki: how to play, planets and production, combat, suns, black holes, energy and tech, clans, automation, and controls.",
+    canonicalPath: "/wiki",
+    bodyHtml: body,
+  });
+}
+
+/** Express router serving the wiki hub and sub-pages. */
+export function createWikiRouter(): express.Router {
+  const router = express.Router();
+
+  router.get("/wiki", (_req, res) => {
+    res.type("html").send(renderHub());
+  });
+
+  router.get("/wiki/:slug", (req, res, next) => {
+    const page = BY_SLUG.get(req.params.slug);
+    if (!page) return next(); // unknown slug → falls through to the 404 handler
+    res.type("html").send(renderSubpage(page));
+  });
+
+  return router;
+}

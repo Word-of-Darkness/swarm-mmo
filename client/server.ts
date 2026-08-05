@@ -5,6 +5,10 @@ import { fileURLToPath } from "url";
 import { config } from "dotenv";
 import { Resend } from "resend";
 import { DbConnection } from "./src/generated/index.js";
+import { createWikiRouter, WIKI_PATHS } from "./src/ssr/wiki.js";
+import { createLeaderboardRouter } from "./src/ssr/leaderboard.js";
+import { render404 } from "./src/ssr/notFound.js";
+import { CANONICAL_ORIGIN } from "./src/ssr/layout.js";
 import httpProxy from "http-proxy";
 import { createServer } from "http";
 import Stripe from "stripe";
@@ -1137,6 +1141,31 @@ app.post("/api/push/unsubscribe", apiLimiter, async (req, res) => {
   }
 });
 
+// ── Crawlable server-rendered pages ────────────────────────────────────────────
+// Registered before express.static so the dynamic /sitemap.xml wins over any stale
+// static file, and before the SPA/404 fallback so these paths resolve to real HTML.
+
+// Dynamic sitemap: homepage + leaderboard + every wiki URL, all on the canonical
+// www host. Replaces the old single-URL static sitemap.xml.
+const SITEMAP_PATHS = ["/", "/leaderboard", ...WIKI_PATHS];
+app.get("/sitemap.xml", (_req, res) => {
+  const urls = SITEMAP_PATHS.map(
+    (p) => `  <url><loc>${CANONICAL_ORIGIN}${p}</loc><changefreq>${p === "/leaderboard" ? "hourly" : "weekly"}</changefreq></url>`,
+  ).join("\n");
+  res.type("application/xml").send(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`,
+  );
+});
+
+app.use(createWikiRouter());
+app.use(
+  createLeaderboardRouter({
+    internalUrl: SPACETIMEDB_INTERNAL_URL,
+    moduleName: MODULE_NAME,
+    serviceToken: SERVICE_TOKEN,
+  }),
+);
+
 // Serve static Vite build
 app.use(express.static(resolve(__dirname, "dist")));
 
@@ -1173,9 +1202,13 @@ app.all("/v1/identity/{*splat}", (req, res) => {
   proxy.web(req, res, { target: SPACETIMEDB_INTERNAL_URL });
 });
 
-// SPA fallback
-app.get("/{*splat}", (_req, res) => {
-  res.sendFile(resolve(__dirname, "dist", "index.html"));
+// Real 404 for unknown paths. Previously this served dist/index.html with a 200 for
+// EVERY path, turning every typo'd or invented URL into an indexable duplicate of the
+// homepage (a soft 404). The SPA has no client-side path routing — only "/" plus query
+// params — so "/" is still served by express.static above, and everything else that
+// isn't a real asset, API route, proxy route, or SSR page is genuinely not found.
+app.use((_req, res) => {
+  res.status(404).type("html").send(render404());
 });
 
 const server = createServer(app);

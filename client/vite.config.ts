@@ -18,6 +18,20 @@ export default defineConfig({
         target: `http://localhost:${expressPort}`,
         changeOrigin: true,
       },
+      // Server-rendered crawlable pages live on the Express server. Proxy them in
+      // dev so the Help button (opens /wiki) and these URLs work with `npm run dev`.
+      '/wiki': {
+        target: `http://localhost:${expressPort}`,
+        changeOrigin: true,
+      },
+      '/leaderboard': {
+        target: `http://localhost:${expressPort}`,
+        changeOrigin: true,
+      },
+      '/sitemap.xml': {
+        target: `http://localhost:${expressPort}`,
+        changeOrigin: true,
+      },
       '/v1': {
         target: `http://localhost:${spacetimePort}`,
         changeOrigin: true,

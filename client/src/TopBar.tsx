@@ -4,7 +4,7 @@ import IconButton from "./IconButton";
 import { CYAN } from "./constants";
 import { useDbChange } from "./useDbChange";
 
-type ActivePopup = "help" | "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | null;
+type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | null;
 
 // Small status dot drawn over a top-bar button (unread / unverified indicators).
 function Badge({ color }: { color: string }) {
@@ -135,7 +135,7 @@ export default function TopBar({
         WebkitOverflowScrolling: "touch",
       }}
     >
-      <IconButton style={{ flexShrink: 0 }} icon={<HelpCircle size={18} />} label="Help" active={activePopup === "help"} onClick={() => toggle("help")} title="How to play" />
+      <IconButton style={{ flexShrink: 0 }} icon={<HelpCircle size={18} />} label="Help" onClick={() => window.open("/wiki", "_blank", "noopener")} title="How to play" />
       <IconButton style={{ flexShrink: 0 }} icon={<Crosshair size={18} />} label="Focus" onClick={onFocusPlayer} title="Focus player" />
       <IconButton style={{ flexShrink: 0 }} icon={<Trophy size={18} />} label="Ranks" active={activePopup === "leaderboard"} onClick={() => toggle("leaderboard")} title="Leaderboard" />
       <IconButton style={{ flexShrink: 0 }} icon={<Users size={18} />} label="Clan" active={activePopup === "clan"} onClick={() => toggle("clan")} title="Clan" />

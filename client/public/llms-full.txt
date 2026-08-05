@@ -6,7 +6,7 @@
 
 Swarm MMO is a massively multiplayer online real-time strategy game that runs entirely in the browser. The game features a persistent 2D universe where players own planets, produce probes, and launch swarms to conquer territory. The world continues evolving even when players are offline.
 
-**URL**: https://swarm-mmo.com
+**URL**: https://www.swarm-mmo.com
 **Price**: Free (no pay-to-win)
 **Platforms**: Any modern web browser (desktop and mobile), installable as PWA
 **Account**: Optional — play immediately as guest, link email to save progress
@@ -94,7 +94,7 @@ Swarm MMO is a free, persistent browser-based space strategy game. Players own p
 Yes, completely free. No download, no installation, no credit card required. There are no pay-to-win mechanics.
 
 ### How do I start playing?
-Visit https://swarm-mmo.com and click Play. You start immediately as a guest with your own solar system. No account creation needed.
+Visit https://www.swarm-mmo.com and click Play. You start immediately as a guest with your own solar system. No account creation needed.
 
 ### What platforms does it support?
 Any modern web browser on desktop or mobile (Chrome, Firefox, Safari, Edge). It can be installed as a PWA on your home screen for a native app experience.
