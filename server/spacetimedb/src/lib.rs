@@ -2716,7 +2716,8 @@ fn grant_win_reward(ctx: &ReducerContext, player_id: Identity) {
 }
 
 /// Remove an entire galaxy and everything in it (planets, suns, their automations and
-/// schedules, the black hole, the galaxy row, pending generation bands). Owners simply
+/// schedules, the black hole, the galaxy row, pending generation bands), plus any
+/// automation elsewhere in the world that targeted one of those bodies. Owners simply
 /// lose whatever they held *in this galaxy* and keep everything elsewhere — nobody is
 /// eliminated, because a player may be colonizing several galaxies (there is no "home
 /// galaxy"). In-flight swarms targeting/leaving the galaxy self-clean on arrival (their
@@ -2729,7 +2730,7 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
 
     // Delete this galaxy's planets + their automations/schedules.
     let planet_ids: Vec<u64> = ctx.db.planet().galaxy_id().filter(galaxy_id).map(|p| p.planet_id).collect();
-    for pid in planet_ids {
+    for &pid in &planet_ids {
         if let Some(p) = ctx.db.planet().planet_id().find(pid) {
             if let Some(o) = p.owner_id { affected.insert(o); }
         }
@@ -2742,7 +2743,7 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
 
     // Delete this galaxy's suns + their automation/production schedules.
     let sun_ids: Vec<u64> = ctx.db.sun().galaxy_id().filter(galaxy_id).map(|s| s.sun_id).collect();
-    for sid in sun_ids {
+    for &sid in &sun_ids {
         if let Some(s) = ctx.db.sun().sun_id().find(sid) {
             if let Some(o) = s.owner_id { affected.insert(o); }
         }
@@ -2762,6 +2763,48 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
     let gen_ids: Vec<u64> = ctx.db.galaxy_gen_schedule().iter().filter(|s| s.galaxy_id == galaxy_id).map(|s| s.scheduled_id).collect();
     for id in gen_ids { ctx.db.galaxy_gen_schedule().scheduled_id().delete(id); }
     ctx.db.galaxy().galaxy_id().delete(galaxy_id);
+
+    // Sweep automations *elsewhere in the world* that pointed into this galaxy — their
+    // target row is gone, so they can never fire again. Both reschedulers also detect a
+    // vanished target on their own, but only the next time they run: a planet gets there
+    // on its production timer, whereas a sun has no timer at all (it is only poked by
+    // combat), so a below-threshold relay aimed at this galaxy's black hole would
+    // otherwise sit there forever showing a live arrow to nothing.
+    //
+    // The four target shapes, matching the two automation tables:
+    //   planet → planet  `attack_automation.target_planet_id`
+    //   planet → sun      `attack_automation.target_sun_id` (non-zero)
+    //   sun    → sun      `sun_attack_automation.target_sun_id`
+    //   sun    → black hole `sun_attack_automation.target_sun_id` holds the *galaxy id*
+    //                        when `target_black_hole` is set
+    // Black holes are never a source, so there is no third table to sweep.
+    let dead_planets: HashSet<u64> = planet_ids.into_iter().collect();
+    let dead_suns: HashSet<u64> = sun_ids.into_iter().collect();
+    let stale_planet_autos: Vec<u64> = ctx.db.attack_automation().iter()
+        .filter(|a| if a.target_sun_id != 0 {
+            dead_suns.contains(&a.target_sun_id)
+        } else {
+            dead_planets.contains(&a.target_planet_id)
+        })
+        .map(|a| a.source_planet_id)
+        .collect();
+    for pid in stale_planet_autos {
+        ctx.db.attack_automation().source_planet_id().delete(pid);
+        // The source planet keeps producing, and its pending schedule was sized for the
+        // automation we just removed — re-evaluate so the timer matches reality.
+        reschedule_planet_automation(ctx, pid);
+    }
+    let stale_sun_autos: Vec<u64> = ctx.db.sun_attack_automation().iter()
+        .filter(|a| if a.target_black_hole {
+            a.target_sun_id == galaxy_id
+        } else {
+            dead_suns.contains(&a.target_sun_id)
+        })
+        .map(|a| a.source_sun_id)
+        .collect();
+    for sid in stale_sun_autos {
+        ctx.db.sun_attack_automation().source_sun_id().delete(sid);
+    }
 
     // Recount everyone who lost holdings here so their planet/sun totals reflect the
     // removed bodies. Nobody is eliminated: a player left with nothing simply has zero
@@ -3274,6 +3317,22 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
 
     let auto = ctx.db.sun_attack_automation().source_sun_id().find(sun_id).unwrap();
 
+    // 3b. Resolve the target (a sun, or a galaxy's black hole) *before* the threshold
+    // gate below. A sun has no production timer — this function only runs on a combat
+    // event or an explicit set/clear — so validating the target only on the firing path
+    // would let a relay aimed at a deleted sun or a collapsed galaxy's black hole dangle
+    // indefinitely whenever the garrison sits below threshold.
+    let target_pos = if auto.target_black_hole {
+        ctx.db.black_hole().galaxy_id().find(auto.target_sun_id).map(|b| (b.position_x, b.position_y))
+    } else {
+        ctx.db.sun().sun_id().find(auto.target_sun_id).map(|s| (s.position_x, s.position_y))
+    };
+    let Some((tx, ty)) = target_pos else {
+        // Target gone — remove stale automation
+        ctx.db.sun_attack_automation().source_sun_id().delete(sun_id);
+        return;
+    };
+
     // 4. Try to act: a sun's garrison only changes via combat (no auto-production),
     // so there is no future time to schedule toward. Launch the whole garrison
     // immediately whenever it is at/above the relay threshold; otherwise do nothing
@@ -3282,17 +3341,6 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     // least one megaprobe); a sun→sun relay fires at SUN_ATTACK_AUTO_THRESHOLD.
     let threshold = if auto.target_black_hole { auto.threshold } else { SUN_ATTACK_AUTO_THRESHOLD };
     if sun.probe_count >= threshold {
-        // Resolve the target position (a sun, or a galaxy's black hole).
-        let target_pos = if auto.target_black_hole {
-            ctx.db.black_hole().galaxy_id().find(auto.target_sun_id).map(|b| (b.position_x, b.position_y))
-        } else {
-            ctx.db.sun().sun_id().find(auto.target_sun_id).map(|s| (s.position_x, s.position_y))
-        };
-        let Some((tx, ty)) = target_pos else {
-            // Target gone — remove stale automation
-            ctx.db.sun_attack_automation().source_sun_id().delete(sun_id);
-            return;
-        };
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, tx, ty);
         let (gcx, gcy) = galaxy_center(ctx, sun.galaxy_id);
         let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
@@ -4098,7 +4146,16 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         }
     }
     if let Some(auto) = ctx.db.attack_automation().source_planet_id().find(planet_id) {
-        if auto.owner_id != owner_id {
+        // Drop the automation if the owner changed, or if its target body is gone (its
+        // galaxy may have been collapsed). Checking the target here as well as on the
+        // firing path below clears it the next time we look at this planet, instead of
+        // only once it next reaches its threshold.
+        let target_gone = if auto.target_sun_id != 0 {
+            ctx.db.sun().sun_id().find(auto.target_sun_id).is_none()
+        } else {
+            ctx.db.planet().planet_id().find(auto.target_planet_id).is_none()
+        };
+        if auto.owner_id != owner_id || target_gone {
             ctx.db.attack_automation().source_planet_id().delete(planet_id);
         }
     }
