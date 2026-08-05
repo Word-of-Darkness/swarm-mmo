@@ -42,6 +42,10 @@ COPY --from=client-build /app/dist ./dist
 
 # Server + generated types (from build, not git)
 COPY client/server.ts ./
+# Server-rendered pages (/wiki, /leaderboard, 404) imported by server.ts, plus the
+# shared leaderboard helpers src/ssr/leaderboard.ts pulls in from src/.
+COPY client/src/ssr/ ./src/ssr/
+COPY client/src/leaderboard.ts ./src/
 COPY --from=server-build /generated ./src/generated
 
 # Pre-built WASM module
