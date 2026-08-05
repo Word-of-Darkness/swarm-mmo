@@ -29,6 +29,18 @@ export interface PageOptions {
   index?: boolean;
 }
 
+/** Google Analytics (GA4). Kept identical to the tag in index.html so the
+ *  server-rendered pages report into the same property. */
+const ANALYTICS = `<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-7LT5628ZMH"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+
+  gtag('config', 'G-7LT5628ZMH');
+</script>`;
+
 const STYLE = `
   *{margin:0;padding:0;box-sizing:border-box}
   html{color-scheme:dark}
@@ -93,6 +105,7 @@ export function renderPage(opts: PageOptions): string {
 <meta name="twitter:description" content="${desc}" />
 <meta name="twitter:image" content="${CANONICAL_ORIGIN}/og-image.png" />
 <style>${STYLE}</style>
+${ANALYTICS}
 </head>
 <body>
 <header class="site">

@@ -738,15 +738,25 @@ const spacetimeConnectSrc = SPACETIMEDB_URL.startsWith("ws")
   ? [SPACETIMEDB_URL, SPACETIMEDB_URL.replace(/^wss:\/\//i, "https://").replace(/^ws:\/\//i, "http://")]
   : [];
 
+// Google Analytics (gtag.js): the loader comes from googletagmanager.com and the
+// hits go to the google-analytics.com / analytics.google.com collect endpoints.
+const analyticsScriptSrc = ["https://www.googletagmanager.com"];
+const analyticsConnectSrc = [
+  "https://*.google-analytics.com",
+  "https://*.analytics.google.com",
+  "https://*.googletagmanager.com",
+];
+const analyticsImgSrc = ["https://*.google-analytics.com", "https://*.googletagmanager.com"];
+
 // Security headers
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", ...analyticsScriptSrc],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      connectSrc: ["'self'", "wss:", "ws:", ...spacetimeConnectSrc],
-      imgSrc: ["'self'", "data:"],
+      connectSrc: ["'self'", "wss:", "ws:", ...spacetimeConnectSrc, ...analyticsConnectSrc],
+      imgSrc: ["'self'", "data:", ...analyticsImgSrc],
       fontSrc: ["'self'"],
       objectSrc: ["'none'"],
       frameAncestors: ["'none'"],
