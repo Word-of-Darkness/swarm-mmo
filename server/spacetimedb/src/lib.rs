@@ -34,7 +34,7 @@ const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10_000;
 /// Conversion happens on arrival; any sub-`MEGAPROBE_COST` remainder is lost.
 const MEGAPROBE_COST: u32 = 100;
 /// Megaprobe garrison the black hole's owner needs to collapse it (and win the galaxy).
-const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
+const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 10_000;
 /// Empty gap (grid units) between two galaxy disks.
 const GALAXY_MARGIN: i32 = 512;
 /// Minimum distance between two galaxy centers. Being `2*GALAXY_RADIUS + GALAXY_MARGIN`,

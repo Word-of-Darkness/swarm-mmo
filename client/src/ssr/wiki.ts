@@ -47,7 +47,7 @@ const SUBPAGES: WikiPage[] = [
 <li><b>Upgrade.</b> Higher-level planets produce more probes. Save up and upgrade the planets you intend to hold.</li>
 </ol>
 <h2>How you win</h2>
-<p>Every galaxy has a <b>black hole</b> at its core. Capture it, stockpile <b>1,000 megaprobes</b> there, and <b>collapse</b> it to win the galaxy. Winning pays out <b>10,000 energy</b> and, in a clan, every member gets the full reward. See <a href="/wiki/black-holes">Black Holes</a> for the full path to victory.</p>`,
+<p>Every galaxy has a <b>black hole</b> at its core. Capture it, stockpile <b>10,000 megaprobes</b> there, and <b>collapse</b> it to win the galaxy. Winning pays out <b>10,000 energy</b> and, in a clan, every member gets the full reward. See <a href="/wiki/black-holes">Black Holes</a> for the full path to victory.</p>`,
     related: ["planets", "attacking", "black-holes"],
   },
   {
@@ -110,7 +110,7 @@ const SUBPAGES: WikiPage[] = [
 <h2>Attacking</h2>
 <p>Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one.</p>
 <h2>Collapsing (the win)</h2>
-<p>Once you own a black hole and have built its garrison up to <b>1,000 megaprobes</b>, click it and choose <b>Collapse</b> to win the galaxy. Reinforce a black hole you own by sending it more super-probes; every enemy attack wears its garrison down.</p>
+<p>Once you own a black hole and have built its garrison up to <b>10,000 megaprobes</b>, click it and choose <b>Collapse</b> to win the galaxy. Reinforce a black hole you own by sending it more super-probes; every enemy attack wears its garrison down.</p>
 <p>Collapsing wipes the entire galaxy, including its planets, suns and everyone based there, and those players respawn in another galaxy. Galaxies do not reset on a timer: new ones spawn as the existing ones fill up, and a collapsed one frees its space. Winning pays out <b>10,000 energy</b> as a prize. A solo winner takes it all; in a clan win every member gets the full 10,000. Energy stays with you across the respawn, so a win gives you a head start on tech upgrades.</p>`,
     related: ["suns", "energy-and-tech", "clans"],
   },
@@ -201,7 +201,7 @@ const SUBPAGES: WikiPage[] = [
 <tr><td>Drag sun</td><td>Launch sun swarm</td></tr>
 <tr><td>Drag sun &rarr; black hole</td><td>Attack black hole (100 super-probes = 1 megaprobe)</td></tr>
 <tr><td>Click own sun</td><td>Sun menu (select)</td></tr>
-<tr><td>Click own black hole</td><td>Black hole menu (collapse at 1,000 megaprobes)</td></tr>
+<tr><td>Click own black hole</td><td>Black hole menu (collapse at 10,000 megaprobes)</td></tr>
 <tr><td>WASD / Arrows</td><td>Pan camera</td></tr>
 <tr><td>Scroll / + / -</td><td>Zoom in / out</td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>

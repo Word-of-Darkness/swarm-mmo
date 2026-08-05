@@ -2698,7 +2698,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     forceUpdate((n) => n + 1);
   };
 
-  // Collapse a galaxy's black hole (the win) — only enabled at ≥1000 megaprobes.
+  // Collapse a galaxy's black hole (the win) — only enabled at
+  // ≥BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes.
   const handleCollapseBlackHole = (galaxyId: bigint) => {
     conn.reducers.collapseBlackHole({ galaxyId });
     setBlackHolePopup(null);
