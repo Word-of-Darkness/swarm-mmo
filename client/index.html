@@ -147,13 +147,24 @@
       }
       .nav-scroll { scrollbar-width: none; -ms-overflow-style: none; }
       .nav-scroll::-webkit-scrollbar { display: none; }
+      /* Landing footer: on very short viewports (landscape phones) the blurb would
+         run into the centered PLAY block, so drop it there and keep just the links. */
+      @media (max-height: 480px) {
+        .landing-footer p { display: none; }
+      }
     </style>
   </head>
   <body>
     <div id="root"></div>
     <noscript>
       <h1>Swarm MMO</h1>
-      <p>Swarm MMO is a free online space strategy game. Own planets, launch swarms of probes, and compete for galactic domination — all in your browser. Enable JavaScript to play.</p>
+      <p>Swarm MMO is a free online space strategy game. Own planets, launch swarms of probes, capture suns and black holes, and compete for galactic domination — all in your browser, with no download and no account. Enable JavaScript to play.</p>
+      <ul>
+        <li><a href="/wiki">How to play — Swarm MMO wiki</a></li>
+        <li><a href="/wiki/getting-started">Getting started</a></li>
+        <li><a href="/wiki/strategy">Strategy and maps</a></li>
+        <li><a href="/leaderboard">Leaderboard</a></li>
+      </ul>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>
     <script>

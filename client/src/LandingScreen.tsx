@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties, type MouseEvent } from "react";
 import { FONT_FAMILY, CYAN } from "./constants";
 import VerificationForm from "./VerificationForm";
 
@@ -29,6 +29,7 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
   return (
     <div
       style={{
+        position: "relative",
         width: "100vw",
         height: "100dvh",
         background: "#08080f",
@@ -47,12 +48,28 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
           color: CYAN,
           textShadow: "0 0 40px rgba(0,229,255,0.5), 0 0 80px rgba(0,229,255,0.2)",
           letterSpacing: "0.2em",
-          marginBottom: 40,
+          marginBottom: 12,
           userSelect: "none",
         }}
       >
         SWARM
       </h1>
+      {/* Keyword-bearing subtitle. The H1 is the logo word, so this line carries
+          what the game actually is — for players landing cold and for crawlers,
+          which otherwise find no prose on this route at all. */}
+      <p
+        style={{
+          color: "#8a8aa8",
+          fontSize: "clamp(0.8rem, 2.6vw, 0.98rem)",
+          letterSpacing: "0.04em",
+          textAlign: "center",
+          padding: "0 20px",
+          marginBottom: 34,
+          userSelect: "none",
+        }}
+      >
+        Free online space strategy MMO — conquer the galaxy in your browser
+      </p>
       {connectFailed ? (
         <>
           <p style={{ color: "#f44", fontSize: "0.95rem", marginBottom: 16 }}>
@@ -141,7 +158,67 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
       >
         Login
       </a>
+      <LandingFooter />
     </div>
+  );
+}
+
+/**
+ * Footer on the landing route. This is the only crawlable prose and the only set of
+ * real <a href> links on "/" — the in-game nav opens the wiki through a click
+ * handler, so without this the server-rendered wiki and leaderboard pages had no
+ * internal links pointing at them from the site's most-linked URL.
+ */
+function LandingFooter() {
+  const link: CSSProperties = {
+    color: "#7a7a96",
+    textDecoration: "none",
+    borderBottom: "1px solid transparent",
+  };
+  const hover = (on: boolean) => (e: MouseEvent<HTMLAnchorElement>) => {
+    e.currentTarget.style.color = on ? CYAN : "#7a7a96";
+  };
+  return (
+    <footer
+      className="landing-footer"
+      style={{
+        position: "absolute",
+        bottom: 0,
+        left: 0,
+        right: 0,
+        padding: "0 20px 18px",
+        textAlign: "center",
+        fontSize: "0.78rem",
+        lineHeight: 1.6,
+        color: "#55556b",
+      }}
+    >
+      <p style={{ maxWidth: 620, margin: "0 auto 8px" }}>
+        Swarm is a free browser-based space strategy MMO. Claim planets, grow probe
+        swarms, capture suns and black holes, and fight other players for control of
+        a persistent galaxy — no download, no account needed.
+      </p>
+      <nav style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
+        <a href="/wiki" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>
+          How to Play
+        </a>
+        <a href="/wiki/strategy" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>
+          Strategy
+        </a>
+        <a href="/leaderboard" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>
+          Leaderboard
+        </a>
+        <a
+          href="https://discord.gg/82mEuFVGdN"
+          rel="noopener"
+          style={link}
+          onMouseOver={hover(true)}
+          onMouseOut={hover(false)}
+        >
+          Discord
+        </a>
+      </nav>
+    </footer>
   );
 }
 
