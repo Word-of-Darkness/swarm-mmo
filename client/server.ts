@@ -307,6 +307,41 @@ function uncachePushSubscription(identityHex: string, endpoint: string): void {
 // --- Game log push notifications (subscription-based) ---
 // The cache never loading would make every push silently vanish, so say so once.
 let warnedPushCacheUnavailable = false;
+// Highest log_id ever delivered to this process. `log_id` is `#[auto_inc]`, so it only
+// ever increases: a row at or below the mark is one we have already seen, which makes this
+// a clock-free way to tell a genuinely new event from a bulk re-delivery of history.
+let maxSeenLogId = 0n;
+
+/**
+ * Log stream scoped to players who actually have a push subscription, so the service is
+ * not shipped every log for every player (nor the whole table again on each reconnect).
+ * Semijoin projection mirrors the pattern the game client already uses in `src/db.ts`, and
+ * because subscriptions are reactive to both sides of the join it needs no resubscribing
+ * when someone enables or disables notifications.
+ */
+const SCOPED_LOG_QUERY =
+  "SELECT game_log.* FROM game_log JOIN push_subscription ON game_log.player_id = push_subscription.identity";
+
+/**
+ * Subscribe to the logs that can produce a notification.
+ *
+ * `push_subscription` is a `private` table, and whether the server accepts one inside a
+ * subscription join is not something this process can know ahead of time. If it is
+ * rejected, fall back to the unscoped stream: more traffic, but notifications keep
+ * working rather than failing silently. The watermark and event-tag checks in
+ * `setupLogNotifications` make both queries behave identically.
+ */
+function subscribeToLogs(conn: DbConnection): void {
+  conn.subscriptionBuilder()
+    .onError((ctx) => {
+      console.warn(
+        `[Push] scoped log subscription rejected (${describeConnectError(ctx.event)}) — ` +
+        "falling back to the full game_log stream",
+      );
+      conn.subscriptionBuilder().subscribe(["SELECT * FROM game_log"]);
+    })
+    .subscribe([SCOPED_LOG_QUERY]);
+}
 
 function setupLogNotifications(conn: DbConnection) {
   if (!VAPID_PUBLIC_KEY) {
@@ -314,13 +349,30 @@ function setupLogNotifications(conn: DbConnection) {
     return;
   }
 
+  // Reset per connection rather than keeping it for the process lifetime: a republish with
+  // --clear-database restarts log_id from zero, and a stale high mark would then suppress
+  // every notification indefinitely. Safe to reset because guarding the reconnect snapshot
+  // is the event tag's job, not the watermark's — the snapshot re-primes it on arrival.
+  maxSeenLogId = 0n;
+
   conn.db.game_log.onInsert((ctx, log) => {
-    // Skip the subscription snapshot: on every (re)connect the whole game_log table is
-    // re-delivered as inserts, and notifying on those would re-push every player's entire
-    // backlog. A boolean set from `onApplied` does NOT work here — the SDK emits `applied`
-    // *before* it dispatches the snapshot's row callbacks, so the flag is already true by
-    // the time they arrive. The event tag is the reliable discriminator: snapshot rows are
-    // tagged "SubscribeApplied", genuinely new ones "Reducer" or "Transaction".
+    // Raise the watermark for every row, including ones we won't notify on, so the
+    // checks below know what counts as new. Must happen before any early return.
+    const isNew = log.logId > maxSeenLogId;
+    if (isNew) maxSeenLogId = log.logId;
+
+    // A row we've already seen. This is the reactive-join case: when a player enables
+    // notifications, their existing rows start matching SCOPED_LOG_QUERY and arrive as
+    // inserts on a live transaction — history, not events, so opting in must not spam.
+    if (!isNew) return;
+
+    // Skip the subscription snapshot: on every (re)connect the whole matching set is
+    // re-delivered as inserts, and notifying on those would re-push players' backlogs.
+    // A boolean set from `onApplied` does NOT work here — the SDK emits `applied` *before*
+    // it dispatches the snapshot's row callbacks, so the flag is already true by the time
+    // they arrive. The event tag is the reliable discriminator: snapshot rows are tagged
+    // "SubscribeApplied", genuinely new ones "Reducer" or "Transaction". (The watermark is
+    // now primed from this snapshot, which is why raising it above is unconditional.)
     if (ctx.event.tag === "SubscribeApplied") return;
 
     if (!log.playerId) return;
@@ -707,14 +759,13 @@ function connectServiceAccount(): void {
         console.error("registerService reducer failed (module may be outdated):", err);
       });
 
-      // Subscribe to galaxy (for new-galaxy emails) and game_log tables. Snapshot rows are
-      // filtered inside the row callbacks by event tag, not here — see
-      // `setupLogNotifications` for why `onApplied` cannot gate them.
-      conn.subscriptionBuilder()
-        .subscribe([
-          "SELECT * FROM galaxy",
-          "SELECT * FROM game_log",
-        ]);
+      // Galaxy rows drive the new-galaxy emails below. Kept in its own subscription so a
+      // rejected log query can't take it down with it (a query set fails as a unit).
+      conn.subscriptionBuilder().subscribe(["SELECT * FROM galaxy"]);
+
+      // Logs, scoped to push-enabled players. Snapshot rows are filtered inside the row
+      // callbacks — see `setupLogNotifications` for why `onApplied` cannot gate them.
+      subscribeToLogs(conn);
 
       // Email all players when a brand-new galaxy opens up (its generation finishes,
       // so `ready` flips false → true). New galaxies spin up when the existing ones
