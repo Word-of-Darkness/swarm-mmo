@@ -23,6 +23,8 @@ export interface LeaderboardConfig {
   serviceToken: string;
   /** Cache TTL in ms (default 5 min). */
   ttlMs?: number;
+  /** Per-query deadline in ms (default 5 s). */
+  timeoutMs?: number;
 }
 
 /** Normalize a SpacetimeDB Identity cell (hex string or `[hex]`) to lowercase hex. */
@@ -88,6 +90,8 @@ export function createLeaderboardRouter(config: LeaderboardConfig): express.Rout
         "Content-Type": "text/plain",
       },
       body: sql,
+      // Bounded so a stalled DB can't pile up sockets behind the cache miss.
+      signal: AbortSignal.timeout(config.timeoutMs ?? 5000),
     });
     if (!res.ok) throw new Error(`SQL ${res.status} ${res.statusText}`);
     return decodeRows(await res.json());

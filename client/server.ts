@@ -51,6 +51,63 @@ const CONNECTION_ORIGIN = [
   process.env.VITE_MODULE_NAME ? "VITE_MODULE_NAME" : "built-in module-name default",
 ].join(", ");
 
+// Deadline for every SpacetimeDB HTTP (`/sql`) request. Without one, a request that
+// stalls at the TCP-connect stage holds its socket for the OS timeout, so a burst of
+// slow requests compounds into socket exhaustion instead of failing fast.
+const SQL_TIMEOUT_MS = 5000;
+// Node's fetch opens an unbounded number of sockets per origin, so a burst of queries
+// becomes a burst of TCP connections — enough of them and new connects start timing out
+// (ETIMEDOUT from the connect stage) because ephemeral ports, file descriptors or the
+// DB's accept backlog run out. Queue past this many instead.
+const SQL_MAX_CONCURRENCY = 8;
+
+const SQL_URL = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
+
+let sqlActive = 0;
+const sqlQueue: Array<() => void> = [];
+
+function acquireSqlSlot(): Promise<void> {
+  if (sqlActive < SQL_MAX_CONCURRENCY) {
+    sqlActive++;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    sqlQueue.push(() => {
+      sqlActive++;
+      resolve();
+    });
+  });
+}
+
+function releaseSqlSlot(): void {
+  sqlActive--;
+  sqlQueue.shift()?.();
+}
+
+/**
+ * Run one SQL query against SpacetimeDB's HTTP API with the service token, bounded by
+ * both a deadline and a concurrency cap. Throws on a non-2xx response (the status is in
+ * the message) so callers can pick their own fallback.
+ */
+async function sqlQuery(sql: string): Promise<unknown> {
+  await acquireSqlSlot();
+  try {
+    const res = await fetch(SQL_URL, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${SERVICE_TOKEN}`,
+        "Content-Type": "text/plain",
+      },
+      body: sql,
+      signal: AbortSignal.timeout(SQL_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`SQL ${res.status} ${res.statusText}`);
+    return await res.json();
+  } finally {
+    releaseSqlSlot();
+  }
+}
+
 // Stripe configuration
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
@@ -109,61 +166,147 @@ interface PushSubscriptionData {
   keys: { p256dh: string; auth: string };
 }
 
-/** Fetch push subscriptions for a specific player from the private push_subscription table. */
-async function fetchPushSubscriptions(identityHex: string): Promise<PushSubscriptionData[]> {
-  if (!/^[0-9a-f]+$/i.test(identityHex)) return [];
-  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${SERVICE_TOKEN}`,
-      "Content-Type": "text/plain",
-    },
-    body: `SELECT * FROM push_subscription WHERE identity = x'${identityHex}'`,
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
-  const subs: PushSubscriptionData[] = [];
-  if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
-    // Handle both array-of-arrays and array-of-objects row formats
-    const firstRow = data[0].rows[0];
-    if (firstRow && !Array.isArray(firstRow) && typeof firstRow === "object") {
-      // Object row format: each row is { col_name: value }
-      for (const row of data[0].rows) {
-        const p256dh = row.p256dh ?? row["p256dh"] ?? row.p_256_dh ?? row["p_256_dh"];
-        const auth = row.auth ?? row["auth"];
-        subs.push({
-          endpoint: String(row.endpoint ?? row["endpoint"]),
-          keys: { p256dh: String(p256dh), auth: String(auth) },
-        });
-      }
-    } else {
-      // Array row format: use schema elements for column indices
-      const elements: Array<{ name: string | { some: string } }> = data[0].schema?.elements ?? [];
-      const colIdx: Record<string, number> = {};
-      for (let i = 0; i < elements.length; i++) {
-        const n = elements[i].name;
-        colIdx[typeof n === "object" && n !== null && "some" in n ? n.some : String(n)] = i;
-      }
+/**
+ * Server-side cache of the whole push_subscription table, keyed by owner identity.
+ *
+ * `push_subscription` is a `private` table, so it has no client binding and cannot be
+ * subscribed to over the WebSocket — the only read path is a SQL query over HTTP. Doing
+ * that query per game-log row (the previous approach) meant one TCP connection per log
+ * insert *game-wide*, which under load exhausted sockets and made every request fail at
+ * the connect stage with ETIMEDOUT. Instead the table is small (one row per push-enabled
+ * device) and changes only via the two reducers below, so it is fetched whole on a slow
+ * interval and kept in memory. Log fan-out then costs a synchronous Map lookup.
+ */
+const pushSubsByIdentity = new Map<string, PushSubscriptionData[]>();
+let pushSubsLoaded = false;
+// Guards a full refresh: it replaces the entire map, so concurrent refreshes are dropped
+// and local writes that land mid-query are queued for replay on top of the snapshot.
+let pushRefreshInFlight = false;
+let pushWritesDuringRefresh: Array<() => void> = [];
+// Subscriptions only change when a player registers or unregisters a device (both of
+// which update the cache directly), so this interval only needs to reconcile drift
+// from other instances or writes made outside this process.
+const PUSH_SUBS_REFRESH_MS = 5 * 60 * 1000;
+
+/** Parse a SpacetimeDB `/sql` response body into push subscriptions keyed by identity. */
+function parsePushSubscriptionRows(data: unknown): Map<string, PushSubscriptionData[]> {
+  const byIdentity = new Map<string, PushSubscriptionData[]>();
+  if (!Array.isArray(data) || data.length === 0) return byIdentity;
+  const result = data[0] as { rows?: unknown[]; schema?: { elements?: Array<{ name: string | { some: string } }> } };
+  if (!Array.isArray(result.rows)) return byIdentity;
+
+  const add = (identity: unknown, endpoint: unknown, p256dh: unknown, auth: unknown) => {
+    const hex = parseIdentityHex(identity);
+    if (!hex || !endpoint || !p256dh || !auth) return;
+    const list = byIdentity.get(hex);
+    const sub = { endpoint: String(endpoint), keys: { p256dh: String(p256dh), auth: String(auth) } };
+    if (list) list.push(sub);
+    else byIdentity.set(hex, [sub]);
+  };
+
+  // Handle both array-of-arrays and array-of-objects row formats
+  const firstRow = result.rows[0];
+  if (firstRow && !Array.isArray(firstRow) && typeof firstRow === "object") {
+    // Object row format: each row is { col_name: value }
+    for (const row of result.rows as Record<string, unknown>[]) {
       // SpacetimeDB snake_cases "p256dh" to "p_256_dh"
-      const p256dhIdx = colIdx["p256dh"] ?? colIdx["p_256_dh"];
-      const authIdx = colIdx["auth"];
-      const endpointIdx = colIdx["endpoint"];
-      for (const row of data[0].rows) {
-        if (Array.isArray(row)) {
-          subs.push({
-            endpoint: String(row[endpointIdx]),
-            keys: { p256dh: String(row[p256dhIdx]), auth: String(row[authIdx]) },
-          });
-        }
+      add(row.identity, row.endpoint, row.p256dh ?? row.p_256_dh, row.auth);
+    }
+  } else {
+    // Array row format: use schema elements for column indices
+    const elements = result.schema?.elements ?? [];
+    const colIdx: Record<string, number> = {};
+    for (let i = 0; i < elements.length; i++) {
+      const n = elements[i].name;
+      colIdx[typeof n === "object" && n !== null && "some" in n ? n.some : String(n)] = i;
+    }
+    const p256dhIdx = colIdx["p256dh"] ?? colIdx["p_256_dh"];
+    for (const row of result.rows) {
+      if (Array.isArray(row)) {
+        add(row[colIdx["identity"]], row[colIdx["endpoint"]], row[p256dhIdx], row[colIdx["auth"]]);
       }
     }
   }
-  return subs;
+  return byIdentity;
+}
+
+/**
+ * Reload the push-subscription cache from SpacetimeDB. On failure the previous contents
+ * are kept rather than cleared, so a transient DB blip degrades to slightly stale
+ * subscriptions instead of silently dropping every notification.
+ */
+async function refreshPushSubscriptions(): Promise<void> {
+  if (pushRefreshInFlight) return;
+  pushRefreshInFlight = true;
+  pushWritesDuringRefresh = [];
+  try {
+    const parsed = parsePushSubscriptionRows(await sqlQuery("SELECT * FROM push_subscription"));
+    pushSubsByIdentity.clear();
+    for (const [identity, subs] of parsed) pushSubsByIdentity.set(identity, subs);
+    // The snapshot predates any register/unregister that landed mid-query, so re-apply
+    // those on top of it rather than losing them until the next reconcile.
+    for (const op of pushWritesDuringRefresh) op();
+    // Logged on first load: an empty cache is otherwise indistinguishable from "nobody
+    // has push enabled", which would hide a row-format mismatch as silent no-ops.
+    if (!pushSubsLoaded) {
+      let devices = 0;
+      for (const subs of pushSubsByIdentity.values()) devices += subs.length;
+      console.log(`[Push] subscription cache loaded: ${devices} device(s) across ${pushSubsByIdentity.size} player(s)`);
+    }
+    pushSubsLoaded = true;
+  } catch (err) {
+    console.error(`[Push] subscription refresh failed: ${describeConnectError(err)}`);
+  } finally {
+    pushRefreshInFlight = false;
+    pushWritesDuringRefresh = [];
+  }
+}
+
+/** Normalize an identity hex string to the cache's key form. */
+function pushCacheKey(identityHex: string): string {
+  return identityHex.replace(/^0x/i, "").toLowerCase();
+}
+
+/**
+ * Apply a cache mutation, and queue it for replay if a full refresh is in flight. The ops
+ * read the map when they run, so replaying one after the snapshot lands is idempotent.
+ */
+function applyPushCacheWrite(op: () => void): void {
+  op();
+  if (pushRefreshInFlight) pushWritesDuringRefresh.push(op);
+}
+
+/** Push subscriptions for a player, from the in-memory cache (no I/O). */
+function getPushSubscriptions(identityHex: string): PushSubscriptionData[] {
+  return pushSubsByIdentity.get(pushCacheKey(identityHex)) ?? [];
+}
+
+/** Record a newly registered device so it receives pushes without waiting for a refresh. */
+function cachePushSubscription(identityHex: string, sub: PushSubscriptionData): void {
+  const key = pushCacheKey(identityHex);
+  applyPushCacheWrite(() => {
+    const list = pushSubsByIdentity.get(key) ?? [];
+    const next = list.filter((s) => s.endpoint !== sub.endpoint);
+    next.push(sub);
+    pushSubsByIdentity.set(key, next);
+  });
+}
+
+/** Drop a device from the cache (unsubscribed, or reported gone by the push service). */
+function uncachePushSubscription(identityHex: string, endpoint: string): void {
+  const key = pushCacheKey(identityHex);
+  applyPushCacheWrite(() => {
+    const list = pushSubsByIdentity.get(key);
+    if (!list) return;
+    const next = list.filter((s) => s.endpoint !== endpoint);
+    if (next.length > 0) pushSubsByIdentity.set(key, next);
+    else pushSubsByIdentity.delete(key);
+  });
 }
 
 // --- Game log push notifications (subscription-based) ---
-let logNotificationsReady = false;
+// The cache never loading would make every push silently vanish, so say so once.
+let warnedPushCacheUnavailable = false;
 
 function setupLogNotifications(conn: DbConnection) {
   if (!VAPID_PUBLIC_KEY) {
@@ -171,64 +314,76 @@ function setupLogNotifications(conn: DbConnection) {
     return;
   }
 
-  conn.db.game_log.onInsert((_ctx, log) => {
-    // Skip logs from initial subscription load
-    if (!logNotificationsReady) return;
+  conn.db.game_log.onInsert((ctx, log) => {
+    // Skip the subscription snapshot: on every (re)connect the whole game_log table is
+    // re-delivered as inserts, and notifying on those would re-push every player's entire
+    // backlog. A boolean set from `onApplied` does NOT work here — the SDK emits `applied`
+    // *before* it dispatches the snapshot's row callbacks, so the flag is already true by
+    // the time they arrive. The event tag is the reliable discriminator: snapshot rows are
+    // tagged "SubscribeApplied", genuinely new ones "Reducer" or "Transaction".
+    if (ctx.event.tag === "SubscribeApplied") return;
 
     if (!log.playerId) return;
     const playerHex = log.playerId.toHexString();
-    fetchPushSubscriptions(playerHex).then((subs) => {
-      if (subs.length === 0) {
-        return;
-      }
 
-      // Filter out subscriptions with invalid keys
-      const validSubs = subs.filter((sub) => {
-        try {
-          const p256dhBytes = Buffer.from(sub.keys.p256dh, "base64url");
-          const authBytes = Buffer.from(sub.keys.auth, "base64url");
-          if (p256dhBytes.length !== 65) {
-            console.error(`[Push] Invalid p256dh length: ${p256dhBytes.length} bytes (raw value: "${sub.keys.p256dh}")`);
-            return false;
-          }
-          if (authBytes.length !== 16) {
-            console.error(`[Push] Invalid auth length: ${authBytes.length} bytes (raw value: "${sub.keys.auth}")`);
-            return false;
-          }
-          return true;
-        } catch (e) {
-          console.error(`[Push] Invalid subscription keys:`, e);
+    if (!pushSubsLoaded) {
+      if (!warnedPushCacheUnavailable) {
+        warnedPushCacheUnavailable = true;
+        console.warn("[Push] subscription cache has never loaded — notifications are being skipped");
+      }
+      return;
+    }
+
+    // Cache lookup, not a query: logs are inserted game-wide at combat rate, and the
+    // overwhelming majority belong to players with no push subscription at all.
+    const subs = getPushSubscriptions(playerHex);
+    if (subs.length === 0) return;
+
+    // Filter out subscriptions with invalid keys
+    const validSubs = subs.filter((sub) => {
+      try {
+        const p256dhBytes = Buffer.from(sub.keys.p256dh, "base64url");
+        const authBytes = Buffer.from(sub.keys.auth, "base64url");
+        if (p256dhBytes.length !== 65) {
+          console.error(`[Push] Invalid p256dh length: ${p256dhBytes.length} bytes (raw value: "${sub.keys.p256dh}")`);
           return false;
         }
-      });
-
-      if (validSubs.length === 0) {
-        return;
+        if (authBytes.length !== 16) {
+          console.error(`[Push] Invalid auth length: ${authBytes.length} bytes (raw value: "${sub.keys.auth}")`);
+          return false;
+        }
+        return true;
+      } catch (e) {
+        console.error(`[Push] Invalid subscription keys:`, e);
+        return false;
       }
-
-      const logTitle = getLogTitle(log.logType);
-      const payload = JSON.stringify({
-        title: "SWARM",
-        body: `${logTitle}: ${log.detail.split("|")[0]}`,
-        tag: `swarm-log-${log.logId}`,
-      });
-
-      for (const sub of validSubs) {
-        webpush.sendNotification(sub, payload).catch((err: { statusCode?: number; message?: string }) => {
-          console.error(`[Push] sendNotification failed: ${err.message || err.statusCode}`);
-          if (err.statusCode === 410 || err.statusCode === 404) {
-            if (serviceConn) {
-              serviceConn.reducers.unregisterPushSubscription({
-                identityHex: playerHex,
-                endpoint: sub.endpoint,
-              }).catch(() => {});
-            }
-          }
-        });
-      }
-    }).catch((err: unknown) => {
-      console.error("[Push] fetchPushSubscriptions error:", err);
     });
+
+    if (validSubs.length === 0) return;
+
+    const logTitle = getLogTitle(log.logType);
+    const payload = JSON.stringify({
+      title: "SWARM",
+      body: `${logTitle}: ${log.detail.split("|")[0]}`,
+      tag: `swarm-log-${log.logId}`,
+    });
+
+    for (const sub of validSubs) {
+      webpush.sendNotification(sub, payload).catch((err: { statusCode?: number; message?: string }) => {
+        console.error(`[Push] sendNotification failed: ${err.message || err.statusCode}`);
+        if (err.statusCode === 410 || err.statusCode === 404) {
+          // Gone for good — drop it locally too, so the next log for this player
+          // doesn't retry a dead endpoint until the cache refreshes.
+          uncachePushSubscription(playerHex, sub.endpoint);
+          if (serviceConn) {
+            serviceConn.reducers.unregisterPushSubscription({
+              identityHex: playerHex,
+              endpoint: sub.endpoint,
+            }).catch(() => {});
+          }
+        }
+      });
+    }
   });
 }
 
@@ -299,14 +454,13 @@ async function storePendingCode(identityHex: string, email: string, code: string
 /** Fetch a pending verification code from SpacetimeDB. */
 async function fetchPendingCode(identityHex: string): Promise<PendingCode | null> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) return null;
-  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
-    body: `SELECT * FROM pending_verification WHERE identity = x'${identityHex}'`,
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
+  let data: unknown;
+  try {
+    data = await sqlQuery(`SELECT * FROM pending_verification WHERE identity = x'${identityHex}'`);
+  } catch (err) {
+    console.error(`[auth] pending-code lookup failed: ${describeConnectError(err)}`);
+    return null;
+  }
   if (!Array.isArray(data) || data.length === 0 || !Array.isArray(data[0].rows) || data[0].rows.length === 0) {
     return null;
   }
@@ -356,14 +510,13 @@ function parseIdentityHex(value: unknown): string | null {
 
 /** Fetch all account rows for an email (identity + optional token). */
 async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> {
-  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
-    body: `SELECT identity FROM player_email WHERE email = '${email.replace(/'/g, "''")}'`,
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
+  let data: unknown;
+  try {
+    data = await sqlQuery(`SELECT identity FROM player_email WHERE email = '${email.replace(/'/g, "''")}'`);
+  } catch (err) {
+    console.error(`[auth] email-account lookup failed: ${describeConnectError(err)}`);
+    return [];
+  }
   if (!Array.isArray(data) || data.length === 0 || !Array.isArray(data[0].rows) || data[0].rows.length === 0) {
     return [];
   }
@@ -397,36 +550,29 @@ async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> 
 /** Check if a player_email row exists for a given identity (used by register-token validation). */
 async function fetchEmailAccountRows_byIdentity(identityHex: string): Promise<boolean> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) return false;
-  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Authorization": `Bearer ${SERVICE_TOKEN}`, "Content-Type": "text/plain" },
-    body: `SELECT identity FROM player_email WHERE identity = x'${identityHex}'`,
-  });
-  if (!res.ok) return false;
-  const data = await res.json();
+  let data: unknown;
+  try {
+    data = await sqlQuery(`SELECT identity FROM player_email WHERE identity = x'${identityHex}'`);
+  } catch (err) {
+    console.error(`[auth] email-by-identity lookup failed: ${describeConnectError(err)}`);
+    return false;
+  }
   return Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows) && data[0].rows.length > 0;
 }
 
 /** Fetch email recipients for player notifications via SQL JOIN.
  *  Returns only verified, non-unsubscribed players who have an email on file. */
 async function fetchPlayerEmailRecipients(): Promise<string[]> {
-  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${SERVICE_TOKEN}`,
-      "Content-Type": "text/plain",
-    },
+  try {
     // email_unsubscribed now lives on player_private (the frozen player-row
     // column is stale after the split), so join it for the unsubscribe check.
-    body: "SELECT pe.email FROM player_email pe JOIN player p ON pe.identity = p.identity JOIN player_private pp ON pe.identity = pp.identity WHERE p.verified = true AND pp.email_unsubscribed = false",
-  });
-  if (!res.ok) {
-    console.error(`[email] Failed to fetch recipients: ${res.status} ${res.statusText}`);
+    return parseEmailRows(await sqlQuery(
+      "SELECT pe.email FROM player_email pe JOIN player p ON pe.identity = p.identity JOIN player_private pp ON pe.identity = pp.identity WHERE p.verified = true AND pp.email_unsubscribed = false",
+    ));
+  } catch (err) {
+    console.error(`[email] Failed to fetch recipients: ${describeConnectError(err)}`);
     return [];
   }
-  return parseEmailRows(await res.json());
 }
 
 function parseEmailRows(data: unknown): string[] {
@@ -466,14 +612,15 @@ function describeConnectError(err: unknown): string {
  * One HTTP request against the same URL/token/module tells them apart.
  */
 async function diagnoseConnection(token: string): Promise<string> {
-  const url = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
+  // Deliberately not via `sqlQuery`: this needs the caller's token and the raw status
+  // code, and must not queue behind the very backlog it is diagnosing.
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetch(SQL_URL, {
       method: "POST",
       headers: { "Authorization": `Bearer ${token}`, "Content-Type": "text/plain" },
       body: "SELECT * FROM galaxy LIMIT 1",
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(SQL_TIMEOUT_MS),
     });
   } catch (err) {
     return `HTTP API unreachable at ${SPACETIMEDB_INTERNAL_URL} — ${describeConnectError(err)}. Check the URL/port and that the instance is running.`;
@@ -560,11 +707,10 @@ function connectServiceAccount(): void {
         console.error("registerService reducer failed (module may be outdated):", err);
       });
 
-      // Subscribe to galaxy (for new-galaxy emails) and game_log tables
+      // Subscribe to galaxy (for new-galaxy emails) and game_log tables. Snapshot rows are
+      // filtered inside the row callbacks by event tag, not here — see
+      // `setupLogNotifications` for why `onApplied` cannot gate them.
       conn.subscriptionBuilder()
-        .onApplied(() => {
-          logNotificationsReady = true;
-        })
         .subscribe([
           "SELECT * FROM galaxy",
           "SELECT * FROM game_log",
@@ -590,7 +736,9 @@ function connectServiceAccount(): void {
         sendNewGalaxyEmails(conn);
       });
 
-      // Push notifications for new game logs
+      // Push notifications for new game logs. Prime the subscription cache first so
+      // the first logs after a (re)connect can still be delivered.
+      refreshPushSubscriptions();
       setupLogNotifications(conn);
     })
     .onConnectError((_conn, err) => {
@@ -600,7 +748,6 @@ function connectServiceAccount(): void {
     })
     .onDisconnect((_conn, err) => {
       serviceConn = null;
-      logNotificationsReady = false;
       console.warn(
         err
           ? `Service account disconnected (${describeConnectError(err)}), reconnecting...`
@@ -653,6 +800,12 @@ async function sendNewGalaxyEmails(_conn: DbConnection) {
 }
 
 connectServiceAccount();
+
+// Reconcile the push-subscription cache periodically. Register/unregister keep it current
+// on their own, so this only catches drift (another instance, or a direct DB write).
+if (VAPID_PUBLIC_KEY && SERVICE_TOKEN) {
+  setInterval(refreshPushSubscriptions, PUSH_SUBS_REFRESH_MS).unref();
+}
 
 /** Get the identity hex string for a user by connecting with their token */
 function getIdentityFromToken(token: string): Promise<string> {
@@ -1118,6 +1271,12 @@ app.post("/api/push/subscribe", apiLimiter, async (req, res) => {
       p256Dh: subscription.keys.p256dh,
       auth: subscription.keys.auth,
     });
+    // Mirror the write into the cache so this device gets notifications immediately
+    // instead of waiting for the next reconcile.
+    cachePushSubscription(identityHex, {
+      endpoint: subscription.endpoint,
+      keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
+    });
     res.json({ success: true });
   } catch (err) {
     console.error("Push subscribe error:", err);
@@ -1144,6 +1303,7 @@ app.post("/api/push/unsubscribe", apiLimiter, async (req, res) => {
   try {
     const identityHex = await getIdentityFromToken(token);
     await serviceConn.reducers.unregisterPushSubscription({ identityHex, endpoint });
+    uncachePushSubscription(identityHex, endpoint);
     res.json({ success: true });
   } catch (err) {
     console.error("Push unsubscribe error:", err);
