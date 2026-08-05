@@ -39,10 +39,10 @@ const SUBPAGES: WikiPage[] = [
     heading: "Getting Started",
     lead: "New to Swarm MMO? Here is the whole game in a few minutes.",
     body: `
-<p>Press <a href="/">Play</a> and you spawn with a home solar system: a few planets you own plus neutral planets nearby. Every planet you own makes probes over time, and what you do with them is the entire game.</p>
+<p>Press <a href="/">Play</a> and you spawn with a single home planet, surrounded by neutral planets waiting to be taken. Every planet you own makes probes over time, and what you do with them is the entire game.</p>
 <h2>Your first moves</h2>
 <ol>
-<li><b>Take the neutrals.</b> Drag from one of your planets to a nearby neutral one and send probes. Neutral planets are cheap and they compound, so grab them first.</li>
+<li><b>Take the neutrals.</b> Drag from your home planet to a nearby neutral one and send probes. Neutral planets near the rim are cheap and they compound, so grab them first.</li>
 <li><b>Watch your borders.</b> Someone else spawned near you too. Keep an eye on planets changing colour around you.</li>
 <li><b>Upgrade.</b> Higher-level planets produce more probes. Save up and upgrade the planets you intend to hold.</li>
 </ol>
@@ -94,7 +94,7 @@ const SUBPAGES: WikiPage[] = [
 <h2>Defending</h2>
 <p>A sun's super-probes come <b>only from combat</b>, since suns do not produce any on their own. Reinforce a sun you own by sending it more super-probes. Every attack wears its garrison down, so a contested sun changes hands through repeated assaults.</p>
 <h2>Sun swarms</h2>
-<p>You can also relay super-probes from one sun you own to another. They behave like normal swarms: all probes arrive (no loss), bigger swarms travel slower, and they fight on arrival. Drag from a sun you own to another sun to launch.</p>`,
+<p>You can also relay super-probes from one sun you own to another. They behave like normal swarms: all probes arrive (no loss), speed depends on where the source sun sits in its galaxy, and they fight on arrival. Drag from a sun you own to another sun to launch.</p>`,
     related: ["energy-and-tech", "black-holes", "attacking"],
   },
   {
@@ -123,7 +123,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Energy & Tech Upgrades",
     body: `
 <h2>Energy</h2>
-<p>Energy is your personal research currency, and suns are the only source. Every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Energy stays with you and is never shared inside a clan, so each player spends their own. The more suns you hold, the faster it builds up.</p>
+<p>Energy is your personal research currency, and suns are your steady source: every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. The other source is winning — collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> pays out <b>10,000 energy</b> in one go. Energy stays with you and is never shared inside a clan, so each player spends their own. The more suns you hold, the faster it builds up.</p>
 <h2>Tech upgrades</h2>
 <p>Spend energy in the <b>Tech</b> panel on five upgrades, each going up to <b>level 100</b>. Upgrades only help planets and swarms in the radius of a sun owned by you or a clan ally; anything outside a friendly sun's radius gets no bonus.</p>
 <ul>
