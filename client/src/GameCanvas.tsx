@@ -1108,6 +1108,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // render even when zoomed out.
       const seen = blackHolesSeenRef.current;
       const stillPresent = new Set<bigint>();
+      // In strategic mode the zoomed-out map recolors owners by relation (self/ally/
+      // enemy) rather than by player color. This pass runs before that branch, so it
+      // classifies owners itself from the same cached clan map.
+      const bhStrategic = isZoomedOut && currentMapMode === "strategic";
+      const bhClanMap = derived.playerClanMap;
+      const bhMyClanId = bhClanMap.get(myIdentity);
+      const bhRelationOf = (ownerHex: string): StrategicRelation => {
+        if (ownerHex === myIdentity) return "self";
+        const ownerClan = bhClanMap.get(ownerHex);
+        return (bhMyClanId !== undefined && ownerClan === bhMyClanId) ? "ally" : "enemy";
+      };
       for (const bh of conn.db.black_hole.iter()) {
         const px = bh.positionX * GRID_UNIT;
         const py = bh.positionY * GRID_UNIT;
@@ -1119,7 +1130,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const isOwned = bh.ownerId != null;
         const ownerHex = isOwned ? bh.ownerId!.toHexString() : "";
         const isMine = isOwned && ownerHex === myIdentity;
-        const ringColor = isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
+        const ringColor = bhStrategic
+          ? (isOwned ? strategicColor(bhRelationOf(ownerHex)) : NEUTRAL_RING)
+          : isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
 
         // Remember it (last known position/color) so we can animate its collapse
         // once it vanishes from the table.
