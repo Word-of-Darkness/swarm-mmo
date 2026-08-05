@@ -1104,7 +1104,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         : GRID_UNIT * 0.92;
 
       // Black holes: one at each galaxy center — the contested top-tier garrison and
-      // the win objective (collapse at 1000 megaprobes). Always subscribed, so they
+      // the win objective (collapse at BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes).
+      // Always subscribed, so they
       // render even when zoomed out.
       const seen = blackHolesSeenRef.current;
       const stillPresent = new Set<bigint>();

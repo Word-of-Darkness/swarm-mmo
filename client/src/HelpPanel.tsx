@@ -53,7 +53,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       </div>
 
       <Section title="Goal">
-        Every galaxy has a <b>black hole</b> at its core, and that is the win objective. Capture it and stockpile <b>megaprobes</b> there. Once you (or your clan) hold <b>10,000 megaprobes</b> in a black hole you own, you can <b>collapse</b> it to win that galaxy. The <b>Black Holes</b> section below covers how to build up and attack one.<br />
+        Every galaxy has a <b>black hole</b> at its core, and that is the win objective. Capture it and stockpile <b>megaprobes</b> there. Once you (or your clan) hold <b>100 megaprobes</b> in a black hole you own, you can <b>collapse</b> it to win that galaxy. The <b>Black Holes</b> section below covers how to build up and attack one.<br />
         Collapsing wipes the entire galaxy, including its planets, suns and everyone based there, and those players respawn in another galaxy. Galaxies don't reset on a timer. New ones spawn as the existing ones fill up, and a collapsed one frees its space.<br />
         Winning pays out <b>10,000 energy</b> as a prize. A solo winner takes it all, and in a clan win every member gets the full 10,000. Energy stays with you across the respawn, so a win gives you a head start on tech upgrades.
       </Section>
@@ -95,7 +95,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
       <Section title="Black Holes">
         At the center of every galaxy sits a <b>black hole</b>, the top-tier objective. It stays visible even when zoomed out, holds a garrison of <b>megaprobes</b> and starts out neutral.<br />
         <b>Attacking:</b> Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one.<br />
-        <b>Collapsing (the win):</b> Once you own a black hole and have built its garrison up to <b>10,000 megaprobes</b>, click it and choose <b>Collapse</b> to win the galaxy. Reinforce a black hole you own by sending it more super-probes. Every enemy attack wears its garrison down.
+        <b>Collapsing (the win):</b> Once you own a black hole and have built its garrison up to <b>100 megaprobes</b>, click it and choose <b>Collapse</b> to win the galaxy. Reinforce a black hole you own by sending it more super-probes. Every enemy attack wears its garrison down.
       </Section>
 
       <Section title="Energy">
@@ -127,7 +127,7 @@ export default function HelpPanel({ open, onClose }: { open: boolean; onClose: (
         <KeyRow k="Drag sun" desc="Launch sun swarm" />
         <KeyRow k="Drag sun → black hole" desc="Attack black hole (100 super-probes = 1 megaprobe)" />
         <KeyRow k="Click own sun" desc="Sun menu (select)" />
-        <KeyRow k="Click own black hole" desc="Black hole menu (collapse at 10,000 megaprobes)" />
+        <KeyRow k="Click own black hole" desc="Black hole menu (collapse at 100 megaprobes)" />
         <KeyRow k="WASD / Arrows" desc="Pan camera" />
         <KeyRow k="Scroll / +/-" desc="Zoom in/out" />
         <KeyRow k="Drag empty space" desc="Pan camera" />
