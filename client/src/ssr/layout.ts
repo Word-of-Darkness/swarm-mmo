@@ -8,6 +8,16 @@ export const CANONICAL_ORIGIN = "https://www.swarm-mmo.com";
 
 const DISCORD_URL = "https://discord.gg/82mEuFVGdN";
 
+/**
+ * Share card. The ?v= suffix is a cache-buster: link-preview platforms cache by
+ * image URL, so new art at the same path would keep showing the old card. Bump it
+ * whenever public/og-image.png is regenerated, and keep it in sync with the
+ * og:image tags in index.html.
+ */
+const OG_IMAGE = `${CANONICAL_ORIGIN}/og-image.png?v=2`;
+const OG_IMAGE_ALT =
+  "Swarm MMO battle: probe swarms from three players converging on a defended sun.";
+
 /** Escape untrusted text (e.g. player/clan names) for safe HTML interpolation. */
 export function escapeHtml(value: string): string {
   return value
@@ -98,12 +108,19 @@ export function renderPage(opts: PageOptions): string {
 <meta property="og:title" content="${escapeHtml(title)}" />
 <meta property="og:description" content="${desc}" />
 <meta property="og:url" content="${url}" />
-<meta property="og:image" content="${CANONICAL_ORIGIN}/og-image.png" />
+<meta property="og:image" content="${OG_IMAGE}" />
+<meta property="og:image:secure_url" content="${OG_IMAGE}" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="${OG_IMAGE_ALT}" />
 <meta property="og:site_name" content="Swarm MMO" />
+<meta property="og:locale" content="en_US" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${escapeHtml(title)}" />
 <meta name="twitter:description" content="${desc}" />
-<meta name="twitter:image" content="${CANONICAL_ORIGIN}/og-image.png" />
+<meta name="twitter:image" content="${OG_IMAGE}" />
+<meta name="twitter:image:alt" content="${OG_IMAGE_ALT}" />
 <style>${STYLE}</style>
 ${ANALYTICS}
 </head>

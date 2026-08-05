@@ -1176,6 +1176,19 @@ app.use(
   }),
 );
 
+// Share-card and icon assets are fetched cross-origin by link-preview crawlers and
+// embedded into other sites' pages. Helmet's default `Cross-Origin-Resource-Policy:
+// same-origin` makes browsers refuse to render them there, so the preview shows an
+// empty box in any client that hot-links the image instead of re-hosting it.
+// Opt just these public assets out; everything else keeps the stricter default.
+app.use(
+  ["/og-image.png", "/icon-192.png", "/icon-512.png", "/favicon.svg", "/manifest.json"],
+  (_req, res, next) => {
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    next();
+  },
+);
+
 // Serve static Vite build
 app.use(express.static(resolve(__dirname, "dist")));
 
