@@ -134,7 +134,7 @@ const SUBPAGES: WikiPage[] = [
 <h2>Energy</h2>
 <p>Energy is your personal research currency, and suns are its only source: every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> pays no energy directly; it permanently raises that rate by one per sun instead. A player who has collapsed two galaxies therefore earns 3 energy per minute from every sun they hold. Energy is never shared inside a clan, so each player spends their own.</p>
 <h2>Tech upgrades</h2>
-<p>Spend energy in the <b>Tech</b> panel on five upgrades, each going up to <b>level 100</b>. Upgrades only help planets and swarms in the radius of a sun owned by you or a clan ally; anything outside a friendly sun's radius gets no bonus.</p>
+<p>Spend energy in the <b>Tech</b> panel on five upgrades. Each runs to <b>level 100</b>, but the price climbs steeply, so the last levels are a long-term goal for players who have collapsed galaxies rather than something you finish. Upgrades only help planets and swarms in the radius of a sun owned by you or a clan ally; anything outside a friendly sun's radius gets no bonus.</p>
 <ul>
 <li><b>Velocity (+1%/lvl):</b> swarms launched from boosted planets travel faster.</li>
 <li><b>Construction (+0.5%/lvl):</b> boosted planets produce probes faster.</li>
@@ -142,7 +142,7 @@ const SUBPAGES: WikiPage[] = [
 <li><b>Toughness (0.5%/lvl):</b> when a boosted planet holds off an attack, that share of the probes it would have lost survive.</li>
 <li><b>Conversion (0.5%/lvl):</b> super-probes cost that much less to convert when the swarm launched from near a friendly sun.</li>
 </ul>
-<p>Each level costs <b>100 &times; the next level</b> in energy, so 100 for level 1, 200 for level 2, 300 for level 3, and so on.</p>`,
+<p>A tech level costs <b>100 &times; the square of the level you are buying</b>, in energy: 100 to reach level 1, 400 for level 2, 900 for level 3, 2,500 for level 5, and 1,000,000 for level 100. Reaching level 100 in one tech costs about 33.8 million energy in total, so a steady stream of prestige-boosted suns is what pays for the upper half of the tree. (Do not confuse this with the separate <a href="/wiki/planets">planet</a> upgrade cost, which is paid in probes and counted from the level you are leaving.)</p>`,
     related: ["suns", "black-holes", "cosmetics"],
   },
   {

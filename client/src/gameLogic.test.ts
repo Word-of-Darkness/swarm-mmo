@@ -22,6 +22,9 @@ import {
   COLLAPSE_SUN_CONTROL_PCT,
   requiredFriendlySuns,
   sunEnergyPerTick,
+  techStepCost,
+  techCumulativeCost,
+  MAX_UPGRADE_LEVEL,
 } from "./constants";
 
 describe("computeProbes", () => {
@@ -344,5 +347,60 @@ describe("countGalaxySunControl", () => {
     const b = countGalaxySunControl(short, A, mine);
     expect(a.friendly >= requiredFriendlySuns(a.total)).toBe(true);
     expect(b.friendly >= requiredFriendlySuns(b.total)).toBe(false);
+  });
+});
+
+// Mirrors of the Rust tech-cost curve in server/spacetimedb/src/lib.rs. The expectation
+// values below are duplicated verbatim from the Rust tests (`tech_step_cost_is_quadratic`,
+// `tech_cumulative_known_values`) — there is no build-time link between the two
+// implementations, so identical literals on both sides are the only drift detector.
+describe("techStepCost (constants)", () => {
+  it("is 100*(L+1)^2", () => {
+    expect(techStepCost(0)).toBe(100);
+    expect(techStepCost(1)).toBe(400);
+    expect(techStepCost(2)).toBe(900);
+    expect(techStepCost(9)).toBe(10_000);
+    expect(techStepCost(99)).toBe(1_000_000);
+  });
+
+  it("is offset by one level from the planet curve of the same shape", () => {
+    // upgradeCost is 100*L^2 in probes; techStepCost is 100*(L+1)^2 in energy. Same
+    // sequence, different indexing — importing the wrong one is a silent off-by-one.
+    expect(techStepCost(2)).not.toBe(upgradeCost(2));
+    expect(techStepCost(2)).toBe(upgradeCost(3));
+  });
+
+  it("clamps above the max level", () => {
+    expect(techStepCost(MAX_UPGRADE_LEVEL + 5)).toBe(techStepCost(MAX_UPGRADE_LEVEL));
+  });
+});
+
+describe("techCumulativeCost (constants)", () => {
+  it("matches known values", () => {
+    expect(techCumulativeCost(0)).toBe(0);
+    expect(techCumulativeCost(1)).toBe(100);
+    expect(techCumulativeCost(2)).toBe(500);
+    expect(techCumulativeCost(3)).toBe(1_400);
+    expect(techCumulativeCost(10)).toBe(38_500);
+    expect(techCumulativeCost(100)).toBe(33_835_000);
+  });
+
+  it("equals the sum of every step below it, for every level", () => {
+    let running = 0;
+    for (let level = 0; level <= MAX_UPGRADE_LEVEL; level++) {
+      expect(techCumulativeCost(level)).toBe(running);
+      running += techStepCost(level);
+    }
+  });
+
+  it("is an exact integer at every level and stays inside safe-integer range", () => {
+    for (let level = 0; level <= MAX_UPGRADE_LEVEL; level++) {
+      expect(Number.isInteger(techCumulativeCost(level))).toBe(true);
+    }
+    expect(techCumulativeCost(MAX_UPGRADE_LEVEL)).toBeLessThan(Number.MAX_SAFE_INTEGER);
+  });
+
+  it("prices the whole tree at the figure the prestige economy is balanced against", () => {
+    expect(5 * techCumulativeCost(MAX_UPGRADE_LEVEL)).toBe(169_175_000);
   });
 });

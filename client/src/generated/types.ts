@@ -10,6 +10,12 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const AppliedMigration = __t.object("AppliedMigration", {
+  name: __t.string(),
+  appliedAt: __t.timestamp(),
+});
+export type AppliedMigration = __Infer<typeof AppliedMigration>;
+
 export const AttackAutomation = __t.object("AttackAutomation", {
   sourcePlanetId: __t.u64(),
   ownerId: __t.identity(),

@@ -99,6 +99,36 @@ export function sunEnergyPerTick(collapseCount: number): number {
   return 1 + collapseCount;
 }
 
+// Tech upgrade ceiling and base price (mirrors of server MAX_UPGRADE_LEVEL /
+// UPGRADE_COST_PER_LEVEL).
+export const MAX_UPGRADE_LEVEL = 100;
+export const UPGRADE_COST_PER_LEVEL = 100;
+
+/** Energy to buy the tech step FROM `level` to `level + 1`: 100·(L+1)² — 100, 400, 900,
+ *  1600, … Mirror of server `tech_step_cost_quadratic`.
+ *
+ *  NOT `upgradeCost` above, which is the PLANET probe curve 100·L². The two produce the
+ *  same sequence but are indexed one level apart and are denominated differently
+ *  (energy vs probes), so importing the wrong one silently yields plausible numbers.
+ *
+ *  The server keeps the old linear curve live until the re-pricing migration runs, and
+ *  the client cannot see that (private) marker. Mirroring only the quadratic curve is
+ *  deliberate: during the brief gap the panel over-states the price, which disables a
+ *  button the server would have allowed — the safe direction to be wrong in. */
+export function techStepCost(level: number): number {
+  const n = Math.min(level, MAX_UPGRADE_LEVEL) + 1;
+  return UPGRADE_COST_PER_LEVEL * n * n;
+}
+
+/** Total energy spent reaching `level` from 0: 100·L(L+1)(2L+1)/6 — what a re-spec
+ *  refunds. Mirror of server `tech_cumulative_quadratic`, using the same operation order
+ *  (divide by 6 last) so the two agree exactly. Max 33,835,000, far inside
+ *  Number.MAX_SAFE_INTEGER. */
+export function techCumulativeCost(level: number): number {
+  const l = Math.min(level, MAX_UPGRADE_LEVEL);
+  return UPGRADE_COST_PER_LEVEL * ((l * (l + 1) * (2 * l + 1)) / 6);
+}
+
 const MIN_PLANET_RADIUS = 12;
 const MAX_PLANET_RADIUS = 40;
 

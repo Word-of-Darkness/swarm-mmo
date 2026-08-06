@@ -2,7 +2,14 @@ import { useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
-import { FONT_FAMILY, CYAN, sunEnergyPerTick } from "./constants";
+import {
+  FONT_FAMILY,
+  CYAN,
+  sunEnergyPerTick,
+  techStepCost,
+  techCumulativeCost,
+  MAX_UPGRADE_LEVEL,
+} from "./constants";
 import { useDbChange } from "./useDbChange";
 
 // Must mirror server UPGRADE_RESET_COST_CREDITS.
@@ -43,6 +50,12 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
           { type: 3, name: "Toughness", level: toughLevel, desc: `recover ${(0.5 * toughLevel).toFixed(1)}% of losses`, next: `${(0.5 * (toughLevel + 1)).toFixed(1)}%` },
           { type: 4, name: "Conversion", level: convLevel, desc: `super-probes ${(0.5 * convLevel).toFixed(1)}% cheaper`, next: `${(0.5 * (convLevel + 1)).toFixed(1)}%` },
         ];
+        // Energy a full re-spec returns. Computed once and used by both the button
+        // tooltip and the confirmation dialog, which previously derived it separately.
+        const resetRefund = upgradeDefs.reduce(
+          (sum, u) => sum + techCumulativeCost(u.level),
+          0
+        );
         return (
           <div>
             <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600, marginBottom: 6 }}>
@@ -61,9 +74,9 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
             )}
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {upgradeDefs.map((u) => {
-                const cost = 100 * (u.level + 1);
+                const cost = techStepCost(u.level);
                 const canAfford = Number(energy) >= cost;
-                const atMax = u.level >= 100;
+                const atMax = u.level >= MAX_UPGRADE_LEVEL;
                 return (
                   <div
                     key={u.type}
@@ -101,7 +114,7 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                           whiteSpace: "nowrap",
                         }}
                       >
-                        {cost}
+                        {cost.toLocaleString()}
                       </button>
                     )}
                     {atMax && (
@@ -118,10 +131,6 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
             {(() => {
               const anyLevel = upgradeDefs.some((u) => u.level > 0);
               if (!anyLevel) return null;
-              const refund = upgradeDefs.reduce(
-                (sum, u) => sum + 100 * u.level * (u.level + 1) / 2,
-                0
-              );
               const canAfford = Number(credits) >= UPGRADE_RESET_COST;
               return (
                 <button
@@ -139,7 +148,7 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                     borderRadius: 4,
                     cursor: canAfford ? "pointer" : "default",
                   }}
-                  title={`Refunds ${refund.toLocaleString()} energy`}
+                  title={`Refunds ${resetRefund.toLocaleString()} energy`}
                 >
                   Reset all upgrades — {UPGRADE_RESET_COST} credits
                 </button>
@@ -148,7 +157,7 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
             <ConfirmDialog
               open={confirmReset}
               title="Reset all upgrades"
-              detail={`Spend ${UPGRADE_RESET_COST} credits to reset every upgrade to level 0 and refund ${upgradeDefs.reduce((s, u) => s + 100 * u.level * (u.level + 1) / 2, 0).toLocaleString()} energy.`}
+              detail={`Spend ${UPGRADE_RESET_COST} credits to reset every upgrade to level 0 and refund ${resetRefund.toLocaleString()} energy.`}
               onConfirm={() => { conn.reducers.resetPlayerTech({}); setConfirmReset(false); }}
               onCancel={() => setConfirmReset(false)}
             />

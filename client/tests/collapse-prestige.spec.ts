@@ -128,7 +128,9 @@ test.describe("Collapse prestige", () => {
     expect(res.status()).toBe(200);
     const html = await res.text();
     expect(html).not.toContain("10,000-energy reward");
+    // Assert the two rules, not the prose around them — an earlier version of this
+    // test pinned the phrase "taking turns" and broke on a harmless copy edit.
     expect(html).toContain("every sun");
-    expect(html).toContain("taking turns");
+    expect(html).toContain("not to the whole clan");
   });
 });

@@ -416,6 +416,24 @@ pub struct ProcessedPurchase {
     pub timestamp: Timestamp,
 }
 
+/// One row per completed one-time data migration, keyed by a stable name.
+///
+/// `migration_update` runs on EVERY deploy (see scripts/publish-*.sh), so historically
+/// each migration had to be "self-draining" — it deleted the source rows it read. A
+/// migration that cannot drain (because players immediately recreate the state it
+/// touched) guards itself with `migration_done` / `mark_migration_done` instead.
+///
+/// For the tech re-pricing this row does double duty: it is also the switch that flips
+/// the live tech cost curve from linear to quadratic (see `tech_step_cost`). That is
+/// deliberate — it collapses "has the migration run?" and "which prices are live?" into
+/// one fact, so they can never disagree. Private: clients never read it.
+#[table(accessor = applied_migration, private)]
+pub struct AppliedMigration {
+    #[primary_key]
+    pub name: String,
+    pub applied_at: Timestamp,
+}
+
 #[table(accessor = planet_automation_schedule, scheduled(process_planet_automation))]
 pub struct PlanetAutomationSchedule {
     #[primary_key]
@@ -715,8 +733,60 @@ fn sun_energy_per_tick(collapse_count: u32) -> u64 {
 
 /// Probes required to upgrade a planet FROM `current_level` to the next: 100·L².
 /// (L1→100, L2→400, L3→900, …)
+///
+/// NOT the tech curve. `tech_step_cost_quadratic` below produces the same sequence
+/// 100, 400, 900, … but indexed one level apart and priced in energy, not probes.
 fn upgrade_cost(current_level: u32) -> u32 {
     100 * current_level * current_level
+}
+
+// ── Tech upgrade pricing ──────────────────────────────────────────────────────
+// Two curves live side by side during the re-pricing rollout: the historical linear
+// one and the quadratic one that replaces it. Which is live depends on whether the
+// tech re-pricing migration has run — see `tech_step_cost` / `tech_cumulative`, and
+// the `AppliedMigration` doc comment for why the marker is the switch.
+//
+// Everything here is pure so the module's `mod tests` can cover it; tests cannot build
+// a `ReducerContext`, so only the two thin selectors take one.
+//
+// Every level is clamped to MAX_UPGRADE_LEVEL before the arithmetic. Release builds
+// have no overflow-checks, and the cumulative is cubic in the level, so an out-of-range
+// value would wrap silently into an arbitrary energy grant.
+
+/// Energy to buy the tech step FROM `level` to `level + 1` under the quadratic curve:
+/// 100·(L+1)² → 100, 400, 900, 1600, … 1,000,000 at level 99.
+/// Mirrored client-side as `techStepCost` in client/src/constants.ts.
+fn tech_step_cost_quadratic(level: u32) -> u64 {
+    let n = (level.min(MAX_UPGRADE_LEVEL) as u64) + 1;
+    UPGRADE_COST_PER_LEVEL * n * n
+}
+
+/// Total energy spent reaching `level` from 0 under the quadratic curve:
+/// sum_{k=1..L} 100·k² = 100·L(L+1)(2L+1)/6.
+///
+/// The division is exact for every L: one of L, L+1 is even, and L mod 3 picks out
+/// whichever of L, 2L+1, L+1 is divisible by 3. Largest intermediate at L=100 is
+/// 100·100·101·201 = 203,010,000, so u64 has room to spare.
+/// Mirrored client-side as `techCumulativeCost` in client/src/constants.ts.
+fn tech_cumulative_quadratic(level: u32) -> u64 {
+    let l = level.min(MAX_UPGRADE_LEVEL) as u64;
+    UPGRADE_COST_PER_LEVEL * (l * (l + 1) * (2 * l + 1) / 6)
+}
+
+/// FROZEN historical curve: the linear step cost 100·(L+1) that tech used before the
+/// quadratic re-pricing. Live only until the re-pricing migration runs, and read by
+/// nothing else afterwards. Never update this to track the live curve — the migration's
+/// refund depends on it describing what players actually paid. Delete both `legacy_*`
+/// functions once production is confirmed migrated.
+fn legacy_tech_step_cost(level: u32) -> u64 {
+    UPGRADE_COST_PER_LEVEL * (level.min(MAX_UPGRADE_LEVEL) as u64 + 1)
+}
+
+/// FROZEN historical cumulative: sum_{k=1..L} 100·k = 100·L(L+1)/2. See
+/// `legacy_tech_step_cost`. This is the figure the re-pricing migration refunds.
+fn legacy_tech_cumulative(level: u32) -> u64 {
+    let l = level.min(MAX_UPGRADE_LEVEL) as u64;
+    UPGRADE_COST_PER_LEVEL * l * (l + 1) / 2
 }
 
 // ── Perlin noise (2D, deterministic) ──────────────────────────────────────────
@@ -1569,6 +1639,61 @@ fn get_player_upgrade_level(ctx: &ReducerContext, player_id: Identity, upgrade_t
         .find(|u| u.upgrade_type == upgrade_type)
         .map(|u| u.level)
         .unwrap_or(0)
+}
+
+/// Stable name of the tech re-pricing migration. Also the key that flips the live tech
+/// cost curve — see `tech_step_cost`. NEVER change it once deployed: the migration would
+/// re-run, zeroing levels bought at the quadratic price and refunding them at the frozen
+/// legacy linear price.
+const MIGRATION_TECH_QUADRATIC: &str = "2026-08-tech-quadratic-reset";
+
+/// Has a named one-time migration already been applied?
+fn migration_done(ctx: &ReducerContext, name: &str) -> bool {
+    ctx.db.applied_migration().name().find(&name.to_string()).is_some()
+}
+
+/// Record a named one-time migration as applied. Idempotent.
+fn mark_migration_done(ctx: &ReducerContext, name: &str) {
+    if migration_done(ctx, name) {
+        return;
+    }
+    ctx.db.applied_migration().insert(AppliedMigration {
+        name: name.to_string(),
+        applied_at: ctx.timestamp,
+    });
+}
+
+/// True once the tech re-pricing migration has run, i.e. once the quadratic curve is
+/// live. Before that the module prices tech exactly as it did before this change.
+///
+/// This gating exists because `publish` and the `migration_update` call in
+/// scripts/publish-*.sh are separate transactions with a live gap between them, during
+/// which clients reconnect. Charging quadratic while legacy levels still exist would let
+/// anyone call `reset_player_tech` and be refunded the quadratic cumulative for levels
+/// bought at linear prices — up to 166M energy for 500 credits, and unrecoverable,
+/// because the migration would then find the levels already zeroed. Gating on the marker
+/// makes the gap harmless: prices flip in the same transaction that resets the levels,
+/// and a failed migration degrades to "nothing changed" rather than to an open mint.
+fn tech_repricing_active(ctx: &ReducerContext) -> bool {
+    migration_done(ctx, MIGRATION_TECH_QUADRATIC)
+}
+
+/// Energy to buy the tech step FROM `level` to `level + 1` at the live curve.
+fn tech_step_cost(ctx: &ReducerContext, level: u32) -> u64 {
+    if tech_repricing_active(ctx) {
+        tech_step_cost_quadratic(level)
+    } else {
+        legacy_tech_step_cost(level)
+    }
+}
+
+/// Total energy spent reaching `level` at the live curve — what a re-spec refunds.
+fn tech_cumulative(ctx: &ReducerContext, level: u32) -> u64 {
+    if tech_repricing_active(ctx) {
+        tech_cumulative_quadratic(level)
+    } else {
+        legacy_tech_cumulative(level)
+    }
 }
 
 /// Collect all suns whose center lies within SUN_RADIUS grid units of (cx, cy).
@@ -4945,7 +5070,7 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
         return Err("Upgrade already at max level".to_string());
     }
 
-    let cost = UPGRADE_COST_PER_LEVEL * (current_level as u64 + 1);
+    let cost = tech_step_cost(ctx, current_level);
     let pp = effective_private(ctx, sender).ok_or("Player not found")?;
     if pp.energy < cost {
         return Err(format!("Not enough energy (need {}, have {})", cost, pp.energy));
@@ -5007,13 +5132,14 @@ pub fn reset_player_tech(ctx: &ReducerContext) -> Result<(), String> {
         return Err("No upgrades to reset".to_string());
     }
 
-    // Refund all energy spent: reaching level L costs sum_{k=1..L} 100*k =
-    // 100 * L * (L + 1) / 2 (inverse of the 100*(level+1) per-level step cost).
+    // Refund every point of energy spent, at whichever curve is live — the inverse of
+    // the step cost `upgrade_player_tech` charged (see `tech_cumulative`). The two must
+    // stay in lock-step: refunding a cumulative that does not match what was charged is
+    // either a mint or a theft.
     let mut refund: u64 = 0;
     let mut had_construction = false;
     for u in upgrades {
-        let l = u.level as u64;
-        refund = refund.saturating_add(UPGRADE_COST_PER_LEVEL * l * (l + 1) / 2);
+        refund = refund.saturating_add(tech_cumulative(ctx, u.level));
         if u.upgrade_type == 1 && u.level > 0 {
             had_construction = true;
         }
@@ -5107,6 +5233,105 @@ mod tests {
         // probe_count * 50 exceeds u32 past ~86M, so the math runs in u64.
         assert_eq!(apply_cross_galaxy_loss(u32::MAX, true), u32::MAX / 2);
         assert_eq!(apply_cross_galaxy_loss(200_000_000, true), 100_000_000);
+    }
+
+    // ─── tech pricing tests ───────────────────────────────────────────────
+
+    #[test]
+    fn tech_step_cost_is_quadratic() {
+        assert_eq!(tech_step_cost_quadratic(0), 100);
+        assert_eq!(tech_step_cost_quadratic(1), 400);
+        assert_eq!(tech_step_cost_quadratic(2), 900);
+        assert_eq!(tech_step_cost_quadratic(9), 10_000);
+        assert_eq!(tech_step_cost_quadratic(99), 1_000_000);
+    }
+
+    #[test]
+    fn tech_step_cost_level_zero_is_unchanged_by_repricing() {
+        // The first purchase costs 100 under BOTH curves. That is what keeps the
+        // client e2e assertion on a button labelled "100" valid across the change.
+        assert_eq!(tech_step_cost_quadratic(0), legacy_tech_step_cost(0));
+    }
+
+    #[test]
+    fn tech_cumulative_equals_sum_of_steps() {
+        // The single most valuable test here: the closed form and the thing it is a
+        // closed form OF must never diverge, or a re-spec mints or steals energy.
+        let mut running = 0u64;
+        for level in 0..=MAX_UPGRADE_LEVEL {
+            assert_eq!(
+                tech_cumulative_quadratic(level), running,
+                "quadratic cumulative disagrees with summed steps at level {level}"
+            );
+            running += tech_step_cost_quadratic(level);
+        }
+    }
+
+    #[test]
+    fn legacy_cumulative_equals_sum_of_legacy_steps() {
+        let mut running = 0u64;
+        for level in 0..=MAX_UPGRADE_LEVEL {
+            assert_eq!(
+                legacy_tech_cumulative(level), running,
+                "legacy cumulative disagrees with summed steps at level {level}"
+            );
+            running += legacy_tech_step_cost(level);
+        }
+    }
+
+    #[test]
+    fn tech_cumulative_known_values() {
+        assert_eq!(tech_cumulative_quadratic(0), 0);
+        assert_eq!(tech_cumulative_quadratic(1), 100);
+        assert_eq!(tech_cumulative_quadratic(2), 500);
+        assert_eq!(tech_cumulative_quadratic(3), 1_400);
+        assert_eq!(tech_cumulative_quadratic(10), 38_500);
+        assert_eq!(tech_cumulative_quadratic(MAX_UPGRADE_LEVEL), 33_835_000);
+        // The whole tree, which is what the prestige economy is priced against.
+        assert_eq!(5 * tech_cumulative_quadratic(MAX_UPGRADE_LEVEL), 169_175_000);
+    }
+
+    #[test]
+    fn legacy_cumulative_known_values() {
+        // What the re-pricing migration refunds. Frozen — if this test needs updating,
+        // something has wrongly edited a historical formula.
+        assert_eq!(legacy_tech_cumulative(1), 100);
+        assert_eq!(legacy_tech_cumulative(2), 300);
+        assert_eq!(legacy_tech_cumulative(20), 21_000);
+        assert_eq!(legacy_tech_cumulative(MAX_UPGRADE_LEVEL), 505_000);
+        assert_eq!(5 * legacy_tech_cumulative(MAX_UPGRADE_LEVEL), 2_525_000);
+    }
+
+    #[test]
+    fn tech_cumulative_division_by_six_is_exact() {
+        // L(L+1)(2L+1) is divisible by 6 for every L, so the integer division never
+        // truncates. Verified directly rather than trusted.
+        for l in 0..=(MAX_UPGRADE_LEVEL as u64) {
+            assert_eq!((l * (l + 1) * (2 * l + 1)) % 6, 0, "not divisible at L={l}");
+        }
+    }
+
+    #[test]
+    fn quadratic_is_never_cheaper_than_legacy() {
+        // Guards against the two curves being swapped at a call site.
+        for level in 0..=MAX_UPGRADE_LEVEL {
+            assert!(tech_cumulative_quadratic(level) >= legacy_tech_cumulative(level));
+            if level >= 2 {
+                assert!(tech_cumulative_quadratic(level) > legacy_tech_cumulative(level));
+            }
+        }
+    }
+
+    #[test]
+    fn tech_costs_clamp_above_max_level() {
+        // Release builds have no overflow-checks and the cumulative is cubic, so an
+        // out-of-range level must saturate rather than wrap into a free energy grant.
+        let at_max = tech_cumulative_quadratic(MAX_UPGRADE_LEVEL);
+        assert_eq!(tech_cumulative_quadratic(MAX_UPGRADE_LEVEL + 1), at_max);
+        assert_eq!(tech_cumulative_quadratic(u32::MAX), at_max);
+        let step_at_max = tech_step_cost_quadratic(MAX_UPGRADE_LEVEL);
+        assert_eq!(tech_step_cost_quadratic(u32::MAX), step_at_max);
+        assert_eq!(legacy_tech_cumulative(u32::MAX), legacy_tech_cumulative(MAX_UPGRADE_LEVEL));
     }
 
     // ─── sun_energy_per_tick (prestige) tests ─────────────────────────────

@@ -1,25 +1,146 @@
-use spacetimedb::{reducer, ReducerContext};
+use std::collections::{HashMap, HashSet};
 
-// Kept in scope for the commented-out migration body below, which is re-enabled
-// and adapted per deploy when a data migration is needed.
+use spacetimedb::{reducer, Identity, ReducerContext, Table};
+
 #[allow(unused_imports)]
 use crate::*;
 
 /// One-time data migration hook, invoked on EVERY production deploy (see
-/// `scripts/publish-*.sh`). It is currently a no-op: there is nothing to migrate.
+/// `scripts/publish-*.sh`).
 ///
-/// When a future schema change needs a data migration, re-enable a body here.
-/// Because this runs on every deploy, any such migration MUST be effectively
-/// one-time — drain/delete the source rows it reads so a later run is a no-op.
+/// Historically every migration here had to be *self-draining* — it drained or deleted
+/// the source rows it read, so a later run was a no-op. A migration that cannot drain,
+/// because players immediately recreate the state it touched, guards itself with the
+/// `applied_migration` marker table instead (`migration_done` / `mark_migration_done`).
 ///
-/// Reference — previous migrations (all since removed) copied clan-owned
-/// energy/upgrades onto individual players and then zeroed the source; refunded a
-/// removed upgrade type; cleared removed schedules; adopted a pre-multi-galaxy
-/// world into "galaxy 0"; and backfilled `player_private` from the mirror columns
-/// that used to sit on `player`. Model new migrations on that idempotent,
-/// self-draining shape.
+/// Reference — previous migrations (all since removed) copied clan-owned energy/upgrades
+/// onto individual players and then zeroed the source; refunded a removed upgrade type;
+/// cleared removed schedules; adopted a pre-multi-galaxy world into "galaxy 0"; and
+/// backfilled `player_private` from the mirror columns that used to sit on `player`.
+///
+/// NOTE ON AUTHORIZATION: this reducer is deliberately not gated on `require_service`.
+/// The publish scripts call it as the CLI owner identity, whereas the registered service
+/// identity belongs to the Express server (`register_service` is called from
+/// client/server.ts), so a `require_service` check would reject the deploy's own call.
+/// Every migration below must therefore be safe to trigger from an arbitrary client at
+/// an arbitrary moment — which the marker guard plus curve gating gives us: firing it
+/// early performs exactly the intended migration, just sooner, and only once.
 #[reducer]
 #[allow(unused_variables)]
 pub fn migration_update(ctx: &ReducerContext) {
-    log::info!("migration_update: nothing to migrate");
+    migrate_tech_quadratic_reset(ctx);
+}
+
+/// Tech upgrade costs moved from linear `100·(L+1)` to quadratic `100·(L+1)²`
+/// (`tech_step_cost_quadratic`). Every player is reset to level 0 and refunded exactly
+/// what they PAID under the old curve — `legacy_tech_cumulative`, a frozen historical
+/// formula, deliberately not the live one.
+///
+/// The refund lands in `player_private.energy` (the spendable balance) ONLY.
+/// `total_energy` is a lifetime, monotonic leaderboard counter; a re-spec is not
+/// earnings and must not inflate it.
+///
+/// Writing the marker is also what switches the live curve to quadratic (see
+/// `tech_repricing_active`). Both happen in this one transaction, which is the whole
+/// point: it leaves no window in which quadratic prices apply to legacy levels. In such
+/// a window anyone could call `reset_player_tech` and be refunded the quadratic
+/// cumulative for levels bought at linear prices — up to 166M energy for 500 credits,
+/// and unrecoverable, since this migration would then find those levels already zeroed.
+///
+/// This migration is NOT self-draining. After it runs players buy levels again, and a
+/// second run would zero those quadratic-priced levels and refund them at the frozen
+/// linear rate — mass theft. Hence the marker.
+fn migrate_tech_quadratic_reset(ctx: &ReducerContext) {
+    if migration_done(ctx, MIGRATION_TECH_QUADRATIC) {
+        return;
+    }
+
+    // Snapshot before mutating: never write a table while iterating it.
+    let upgrades: Vec<PlayerUpgrade> = ctx.db.player_upgrade().iter().collect();
+
+    // ── 1. Materialize production BEFORE Construction is zeroed ───────────────
+    // `apply_production_with_interval` recomputes probes over the entire span since
+    // `last_update_tick` at the CURRENT interval. A planet with no automation is only
+    // materialized lazily, so that span can be days old. Zeroing Construction first
+    // would re-price the whole backlog at the slower interval — a silent haircut of up
+    // to 33% at Construction 100. Settle the backlog at the rate players actually
+    // earned it at, then reset.
+    let construction_owners: HashSet<Identity> = upgrades.iter()
+        .filter(|u| u.upgrade_type == 1 && u.level > 0)
+        .map(|u| u.player_id)
+        .collect();
+    let mut materialized = 0u32;
+    if !construction_owners.is_empty() {
+        // ONE pass over `planet`, filtering by set membership. `owner_id` carries a btree
+        // index but its type is `Option<Identity>`, which SpacetimeDB cannot filter on —
+        // hence the scan (the same reason `upgrade_player_tech` and `reset_player_tech`
+        // scan). Doing it once for all owners keeps this O(world) rather than
+        // O(world x owners), which is what a per-player loop would cost.
+        let planets: Vec<Planet> = ctx.db.planet().iter()
+            .filter(|p| p.owner_id.is_some_and(|o| construction_owners.contains(&o)))
+            .collect();
+        for planet in planets {
+            let (interval, rate) = effective_interval_and_rate(ctx, &planet);
+            let (probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval, rate);
+            if new_tick != planet.last_update_tick || probes != planet.probe_count {
+                ctx.db.planet().planet_id().update(Planet {
+                    probe_count: probes,
+                    last_update_tick: new_tick,
+                    ..planet
+                });
+                materialized += 1;
+            }
+        }
+    }
+
+    // ── 2. Refund at the old price and reset every level to 0 ─────────────────
+    let mut refunds: HashMap<Identity, u64> = HashMap::new();
+    let mut skipped = 0u32;
+    for u in upgrades {
+        if u.level == 0 {
+            continue;
+        }
+        // `update_private` silently no-ops when the `player` row is gone, which would
+        // evaporate the refund while still zeroing the level. Leave orphans untouched.
+        if ctx.db.player().identity().find(u.player_id).is_none() {
+            log::warn!(
+                "migration_update: skipping orphaned player_upgrade {} (no player row)",
+                u.upgrade_id
+            );
+            skipped += 1;
+            continue;
+        }
+        let entry = refunds.entry(u.player_id).or_insert(0);
+        *entry = entry.saturating_add(legacy_tech_cumulative(u.level));
+        // Set to 0 rather than delete: zeroed rows keep `reset_player_tech`'s
+        // "No upgrades to reset" guard firing, and make a re-run a no-op by construction.
+        ctx.db.player_upgrade().upgrade_id().update(PlayerUpgrade { level: 0, ..u });
+    }
+
+    let mut total_refund = 0u64;
+    for (player_id, refund) in &refunds {
+        // Per-player line item: the only forensic record, and the only way to reverse
+        // this by hand. Do not remove for tidiness.
+        log::info!(
+            "migration_update: refunding {} energy to {}",
+            refund,
+            player_id.to_hex().to_string()
+        );
+        update_private(ctx, *player_id, |pp| pp.energy = pp.energy.saturating_add(*refund));
+        total_refund = total_refund.saturating_add(*refund);
+    }
+
+    // Deliberately NOT calling `reschedule_planet_automation` here. It calls
+    // `recount_planets` (a whole-world scan) per planet and can fire `do_launch_swarm`,
+    // which would mass-launch every auto-attack planet in the world inside this single
+    // transaction. A stale schedule merely fires early and self-corrects on the next
+    // `process_planet_automation`.
+
+    // ── 3. Marker last: also the switch that makes the quadratic curve live ───
+    mark_migration_done(ctx, MIGRATION_TECH_QUADRATIC);
+    log::info!(
+        "migration_update: {} applied — reset tech for {} players, refunded {} energy, \
+         materialized {} planets, skipped {} orphaned rows",
+        MIGRATION_TECH_QUADRATIC, refunds.len(), total_refund, materialized, skipped
+    );
 }
