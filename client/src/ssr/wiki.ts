@@ -47,7 +47,7 @@ const SUBPAGES: WikiPage[] = [
 <li><b>Upgrade.</b> Higher-level planets produce more probes. Save up and upgrade the planets you intend to hold.</li>
 </ol>
 <h2>How you win</h2>
-<p>Every galaxy has a <b>black hole</b> at its core. Once every sun in the galaxy is held by you or your clan, you can capture that black hole, stockpile <b>100,000 megaprobes</b> there and <b>collapse</b> it. A collapse destroys the whole galaxy, including your own holdings, and permanently raises the energy that every sun you own produces (see <a href="/wiki/prestige">Prestige</a>). See <a href="/wiki/black-holes">Black Holes</a> for the full path.</p>`,
+<p>Every galaxy has a <b>black hole</b> at its core. Once every sun in the galaxy is held by you or your clan, you can capture that black hole, stockpile <b>1,000 megaprobes</b> there and <b>collapse</b> it. A collapse destroys the whole galaxy, including your own holdings, and permanently raises the energy that every sun you own produces (see <a href="/wiki/prestige">Prestige</a>). See <a href="/wiki/black-holes">Black Holes</a> for the full path.</p>`,
     related: ["planets", "attacking", "black-holes", "prestige"],
   },
   {
@@ -114,7 +114,7 @@ const SUBPAGES: WikiPage[] = [
 <p>Two conditions must both be met before you can collapse a black hole you own:</p>
 <ul>
 <li><b>Every sun in the galaxy</b> must be held by you or a clan ally. Suns owned by other players count against you, and so do neutral suns.</li>
-<li><b>100,000 megaprobes</b> must be garrisoned at the black hole. Reinforce it by sending more super-probes; every enemy attack wears the garrison down.</li>
+<li><b>1,000 megaprobes</b> must be garrisoned at the black hole. Reinforce it by sending more super-probes; every enemy attack wears the garrison down.</li>
 </ul>
 <p>Once both hold, click the black hole and choose <b>Collapse</b>.</p>
 <h2>Prestige</h2>
@@ -134,7 +134,7 @@ const SUBPAGES: WikiPage[] = [
     body: `
 <p>You gain one prestige level each time you collapse a <a href="/wiki/black-holes">black hole</a>. A sun then produces <b>1 + your prestige level</b> energy per minute for you: 1 before your first collapse, 2 after it, 3 after the second. There is no cap on the number of levels, and the bonus applies to every sun you hold, not only to suns in the galaxy you collapsed.</p>
 <h2>Earning a level</h2>
-<p>A collapse requires you to own the black hole with <b>100,000 megaprobes</b> garrisoned there, and every sun in the galaxy to be held by you or a clan ally. <a href="/wiki/black-holes">Black Holes</a> has the full path; <a href="/wiki/suns">Suns</a> covers the super-probes you need to get there.</p>
+<p>A collapse requires you to own the black hole with <b>1,000 megaprobes</b> garrisoned there, and every sun in the galaxy to be held by you or a clan ally. <a href="/wiki/black-holes">Black Holes</a> has the full path; <a href="/wiki/suns">Suns</a> covers the super-probes you need to get there.</p>
 <h2>What a level is worth</h2>
 <table>
 <thead><tr><th>Prestige</th><th>Energy per sun per minute</th><th>Income from 20 suns</th></tr></thead>
@@ -244,7 +244,7 @@ const SUBPAGES: WikiPage[] = [
 <tr><td>Drag sun</td><td>Launch sun swarm</td></tr>
 <tr><td>Drag sun &rarr; black hole</td><td>Attack black hole (100 super-probes = 1 megaprobe)</td></tr>
 <tr><td>Click own sun</td><td>Sun menu (select)</td></tr>
-<tr><td>Click own black hole</td><td>Black hole menu (collapse at 100,000 megaprobes, with every sun in the galaxy held by you or an ally)</td></tr>
+<tr><td>Click own black hole</td><td>Black hole menu (collapse at 1,000 megaprobes, with every sun in the galaxy held by you or an ally)</td></tr>
 <tr><td>WASD / Arrows</td><td>Pan camera</td></tr>
 <tr><td>Scroll / + / -</td><td>Zoom in / out</td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>

@@ -81,7 +81,7 @@ are offline.
 - **Attack from a sun you own.** On arrival every **100 super-probes becomes 1 megaprobe**
   (remainder lost), so an attack must field at least 100 super-probes. You can attack a
   black hole in any galaxy, including from a different one.
-- **Collapse to win**: own the black hole, build its garrison to **10,000 megaprobes**, then
+- **Collapse to win**: own the black hole, build its garrison to **1,000 megaprobes**, then
   choose Collapse.
 - Collapsing wipes that entire galaxy — planets, suns, and everyone based there, who
   respawn in another galaxy. The win pays **10,000 energy**; a solo winner takes it all,
@@ -148,7 +148,7 @@ are offline.
 | Ctrl / Cmd + drag | Box-select your planets |
 | Drag sun | Launch sun swarm |
 | Drag sun → black hole | Attack black hole (100 super-probes = 1 megaprobe) |
-| Click own black hole | Black hole menu (collapse at 10,000 megaprobes) |
+| Click own black hole | Black hole menu (collapse at 1,000 megaprobes) |
 | WASD / Arrows | Pan camera |
 | Scroll / + / - | Zoom in / out |
 | Drag empty space | Pan camera |
@@ -223,7 +223,7 @@ swarm launched from: rim launches are up to 4× base speed, core launches as slo
 Crossing into **another galaxy** is the exception: half the swarm is lost at the border.
 
 ### How do I win?
-Capture the black hole at a galaxy's core, build its garrison to 10,000 megaprobes, and
+Capture the black hole at a galaxy's core, build its garrison to 1,000 megaprobes, and
 collapse it. That wipes the galaxy and pays 10,000 energy — the full amount to every clan
 member if you are in a clan.
 

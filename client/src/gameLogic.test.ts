@@ -250,11 +250,11 @@ describe("radiusForLevel (constants)", () => {
 // These mirror by hand the Rust constants/functions of the same name in
 // server/spacetimedb/src/lib.rs. There is no build-time link between the two, so
 // matching literals on both sides is the only thing that catches drift — the Rust
-// counterparts are `collapse_threshold_is_100k`, `required_friendly_suns_rounds_up`
+// counterparts are `collapse_threshold_is_1k`, `required_friendly_suns_rounds_up`
 // and the `sun_energy_*` tests.
 describe("collapse constants (mirror of server)", () => {
   it("matches server BLACK_HOLE_COLLAPSE_THRESHOLD", () => {
-    expect(BLACK_HOLE_COLLAPSE_THRESHOLD).toBe(100000);
+    expect(BLACK_HOLE_COLLAPSE_THRESHOLD).toBe(1000);
   });
 
   it("matches server COLLAPSE_SUN_CONTROL_PCT", () => {

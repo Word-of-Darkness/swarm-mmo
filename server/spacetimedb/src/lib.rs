@@ -35,7 +35,7 @@ const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10_000;
 const MEGAPROBE_COST: u32 = 100;
 /// Megaprobe garrison the black hole's owner needs before they may collapse it.
 /// Mirrored client-side as `BLACK_HOLE_COLLAPSE_THRESHOLD` in client/src/constants.ts.
-const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 100_000;
+const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
 /// Percent of a galaxy's suns the collapser (or a clan ally) must hold before its black
 /// hole may be collapsed. 100 = every single sun; lower values make it a supermajority
 /// rule (the requirement always rounds UP — see `required_friendly_suns_at_pct`).
@@ -1484,9 +1484,9 @@ fn resolve_combat(
 ) -> (u32, Option<Identity>) {
     if defender_owner == Some(attacker_owner) || allied {
         // Friendly reinforcement. Saturating rather than plain `+`: a black hole being
-        // stockpiled toward BLACK_HOLE_COLLAPSE_THRESHOLD routes on the order of a
-        // billion probes through this branch, and wrapping here would silently hand an
-        // attacker an empty garrison instead of a full one.
+        // stockpiled toward BLACK_HOLE_COLLAPSE_THRESHOLD routes on the order of ten
+        // million probes through this branch, and nothing caps a garrison, so wrapping
+        // here would silently hand an attacker an empty garrison instead of a full one.
         (defender_probes.saturating_add(arriving_probes), defender_owner)
     } else if arriving_probes > defender_probes {
         // Attacker wins
@@ -5362,10 +5362,10 @@ mod tests {
     // ─── collapse_eligibility tests ───────────────────────────────────────
 
     #[test]
-    fn collapse_threshold_is_100k() {
+    fn collapse_threshold_is_1k() {
         // Tripwire: client/src/constants.ts mirrors this by hand. If one moves and the
         // other does not, the collapse button lies about what the server will accept.
-        assert_eq!(BLACK_HOLE_COLLAPSE_THRESHOLD, 100_000);
+        assert_eq!(BLACK_HOLE_COLLAPSE_THRESHOLD, 1000);
         assert_eq!(COLLAPSE_SUN_CONTROL_PCT, 100);
     }
 
@@ -5697,8 +5697,9 @@ mod tests {
 
     #[test]
     fn combat_reinforcement_saturates_instead_of_wrapping() {
-        // Stockpiling toward BLACK_HOLE_COLLAPSE_THRESHOLD pushes ~1e9 probes through
-        // this branch. Wrapping would hand an attacker an empty garrison.
+        // Stockpiling toward BLACK_HOLE_COLLAPSE_THRESHOLD pushes ~1e7 probes through
+        // this branch, and probe counts have no cap at all. Wrapping would hand an
+        // attacker an empty garrison.
         let owner = Identity::from_byte_array([1; 32]);
         let (count, result_owner) = resolve_combat(u32::MAX - 1, Some(owner), 100, owner, false);
         assert_eq!(count, u32::MAX);

@@ -78,7 +78,7 @@ export const MEGAPROBE_COST = 100;
 
 // Megaprobes the black hole's owner needs before they may collapse it
 // (mirror of server BLACK_HOLE_COLLAPSE_THRESHOLD).
-export const BLACK_HOLE_COLLAPSE_THRESHOLD = 100000;
+export const BLACK_HOLE_COLLAPSE_THRESHOLD = 1000;
 
 // Percent of a galaxy's suns the collapser (or a clan ally) must hold before its black
 // hole may be collapsed (mirror of server COLLAPSE_SUN_CONTROL_PCT). 100 = every sun.

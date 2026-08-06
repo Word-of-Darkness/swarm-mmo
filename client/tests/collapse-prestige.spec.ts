@@ -36,7 +36,7 @@ function isNone(v: unknown): boolean {
 
 // What this file can and cannot reach.
 //
-// Collapsing needs 100,000 megaprobes (~1e9 probes of production, routed through two
+// Collapsing needs 1,000 megaprobes (~1e7 probes of production, routed through two
 // 100:1 conversions) AND ownership of every sun in the galaxy. Neither is achievable in
 // a test run, and there is no state-seeding helper in this harness — specs observe a
 // freshly generated world over raw SQL. So the collapse itself, the prestige increment
@@ -70,7 +70,7 @@ test.describe("Collapse prestige", () => {
     for (const row of holes) {
       // Neutral: nobody can open the collapse menu, which is owner-gated.
       expect(isNone(col(row, "owner_id", 0))).toBe(true);
-      // And nowhere near the 100,000 megaprobes a collapse now needs.
+      // And nowhere near the 1,000 megaprobes a collapse now needs.
       expect(Number(col(row, "probe_count", 1))).toBe(0);
     }
   });
@@ -105,7 +105,7 @@ test.describe("Collapse prestige", () => {
     const html = await res.text();
 
     // The two requirements.
-    expect(html).toContain("100,000 megaprobes");
+    expect(html).toContain("1,000 megaprobes");
     expect(html).toContain("Every sun in the galaxy");
     // The reward, and the fact that it is not energy.
     expect(html).toContain("prestige");
@@ -142,7 +142,7 @@ test.describe("Collapse prestige", () => {
     // The rule the whole mechanic reduces to (`sun_energy_per_tick`).
     expect(html).toContain("1 + your prestige level");
     // The gate, restated so the page stands on its own.
-    expect(html).toContain("100,000 megaprobes");
+    expect(html).toContain("1,000 megaprobes");
     // The cost, and the fact that a collapse does not remove anyone from the game.
     expect(html).toContain("nobody is removed from the game");
     expect(html).toContain('rel="canonical" href="https://www.swarm-mmo.com/wiki/prestige"');
