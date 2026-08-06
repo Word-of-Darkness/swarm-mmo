@@ -38,10 +38,14 @@ const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 10_000;
 /// Percentage of a swarm destroyed when it crosses a galaxy boundary. Applies to every
 /// tier (probes, super-probes, megaprobes); see `apply_cross_galaxy_loss`.
 const CROSS_GALAXY_LOSS_PCT: u32 = 50;
-/// Empty gap (grid units) between two galaxy disks.
-const GALAXY_MARGIN: i32 = 512;
+/// Empty gap (grid units) between two galaxy disks — three galaxy diameters of void.
+/// Sized so `GALAXY_MIN_SEPARATION` lands at 4 diameters; see there.
+const GALAXY_MARGIN: i32 = 1536;
 /// Minimum distance between two galaxy centers. Being `2*GALAXY_RADIUS + GALAXY_MARGIN`,
-/// it guarantees the disks never overlap (mirrors `SUN_MIN_SEPARATION`).
+/// it guarantees the disks never overlap (mirrors `SUN_MIN_SEPARATION`). At 2048 GU this
+/// is twice the old spacing: the void between galaxies is the main brake on intergalactic
+/// aggression, since travel time is linear in distance (~8.5 h at best rim speed) and a
+/// crossing swarm also pays CROSS_GALAXY_LOSS_PCT at launch.
 const GALAXY_MIN_SEPARATION: i32 = 2 * GALAXY_RADIUS + GALAXY_MARGIN;
 /// A joining player triggers a brand-new galaxy when no existing galaxy has a smaller
 /// fraction of its planets owned than this.
@@ -4940,6 +4944,14 @@ mod tests {
                 assert!(!(is_sun && is_planet), "cell ({x},{y}) is both sun and planet");
             }
         }
+    }
+
+    #[test]
+    fn galaxy_disks_cannot_overlap() {
+        // The whole placement path (sampling disk, rejection radius, fallback walk) keys
+        // off GALAXY_MIN_SEPARATION, so this one invariant is what keeps disks apart.
+        assert!(GALAXY_MIN_SEPARATION > 2 * GALAXY_RADIUS);
+        assert_eq!(GALAXY_MARGIN, GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS);
     }
 
     // ─── apply_cross_galaxy_loss tests ────────────────────────────────────
