@@ -68,6 +68,11 @@ let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
 // per-pan chunk re-subscriptions.
 let pinnedSubscriptionHandle: { unsubscribe(): void } | null = null;
 let pinnedSignature = "";
+// Galaxy-wide sun subscription: keeps EVERY sun of one galaxy in cache while its
+// black-hole menu is open (see updateGalaxySunSubscription). Its own handle for the
+// same reason as the pinned one — it must survive per-pan chunk re-subscriptions.
+let galaxySunSubscriptionHandle: { unsubscribe(): void } | null = null;
+let galaxySunSubscriptionId: bigint | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
@@ -191,6 +196,8 @@ export function connect() {
       // Reset pinned state so selected sources re-subscribe against the new connection.
       pinnedSubscriptionHandle = null;
       pinnedSignature = "";
+      galaxySunSubscriptionHandle = null;
+      galaxySunSubscriptionId = null;
       const selfHex = assertHex(identity.toHexString());
       const wasReconnect = isReconnect;
       // Phase 1: resolve this device's primary identity from identity_link
@@ -422,6 +429,48 @@ export function updatePinnedSubscriptions(planetIds: bigint[], sunIds: bigint[])
       }
     })
     .subscribe(queries) as { unsubscribe(): void };
+}
+
+/**
+ * Keep every sun of one galaxy subscribed, or pass null to release.
+ *
+ * Needed by the black-hole collapse gate. Suns are normally only cached for the current
+ * viewport (see the chunk query in `updateChunkSubscriptions`), so a player zoomed in on
+ * the galaxy core has just the nearby handful — counting those would badly under-report
+ * how many suns the galaxy has and let the collapse button light up when the server
+ * would reject it. Subscribing the whole galaxy while the menu is open fixes the count.
+ *
+ * Cheap: suns are rare (server SUN_DENSITY_FACTOR = 0.04), so a galaxy is on the order
+ * of 150 rows.
+ */
+export function updateGalaxySunSubscription(galaxyId: bigint | null) {
+  if (!conn) return;
+  if (galaxyId === galaxySunSubscriptionId) return;
+  galaxySunSubscriptionId = galaxyId;
+
+  if (galaxyId === null) {
+    if (galaxySunSubscriptionHandle) {
+      try { galaxySunSubscriptionHandle.unsubscribe(); } catch { /* ignore */ }
+      galaxySunSubscriptionHandle = null;
+    }
+    return;
+  }
+
+  const oldHandle = galaxySunSubscriptionHandle;
+  galaxySunSubscriptionHandle = conn.subscriptionBuilder()
+    .onApplied(() => {
+      if (oldHandle) {
+        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
+      }
+    })
+    .onError((ctx) => {
+      console.warn("Galaxy sun subscription error:", ctx.event);
+      galaxySunSubscriptionHandle = null;
+      if (oldHandle) {
+        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
+      }
+    })
+    .subscribe([`SELECT * FROM sun WHERE galaxy_id = ${galaxyId}`]) as { unsubscribe(): void };
 }
 
 /**

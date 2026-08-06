@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { FONT_FAMILY, CYAN, hueToColor } from "./constants";
+import { FONT_FAMILY, CYAN, hueToColor, sunEnergyPerTick } from "./constants";
 
 interface Props {
   conn: DbConnection;
@@ -157,6 +157,15 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
       <div style={{ color: "#99a", fontSize: "0.8rem" }}>
         Planets: {player.planetCount.toLocaleString()}
       </div>
+
+      {player.collapseCount > 0 && (
+        <div style={{ color: "#99a", fontSize: "0.8rem" }}>
+          Galaxies collapsed: {player.collapseCount.toLocaleString()}
+          <span style={{ color: "#556" }}>
+            {" "}({sunEnergyPerTick(player.collapseCount)} energy/sun/min)
+          </span>
+        </div>
+      )}
 
       <button
         onClick={() => {

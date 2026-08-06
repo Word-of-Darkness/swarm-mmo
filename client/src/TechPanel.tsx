@@ -2,7 +2,7 @@ import { useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
-import { FONT_FAMILY, CYAN } from "./constants";
+import { FONT_FAMILY, CYAN, sunEnergyPerTick } from "./constants";
 import { useDbChange } from "./useDbChange";
 
 // Must mirror server UPGRADE_RESET_COST_CREDITS.
@@ -47,7 +47,18 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
           <div>
             <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600, marginBottom: 6 }}>
               Energy: {Number(energy).toLocaleString()}
+              {player.sunCount > 0 && (
+                <span style={{ color: "#556", fontWeight: 400 }}>
+                  {" "}(+{(player.sunCount * sunEnergyPerTick(player.collapseCount)).toLocaleString()}/min)
+                </span>
+              )}
             </div>
+            {player.collapseCount > 0 && (
+              <div style={{ color: "#556", fontSize: "0.7rem", marginBottom: 6 }}>
+                {player.collapseCount} {player.collapseCount === 1 ? "collapse" : "collapses"} —
+                each sun earns {sunEnergyPerTick(player.collapseCount)} instead of 1
+              </div>
+            )}
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {upgradeDefs.map((u) => {
                 const cost = 100 * (u.level + 1);

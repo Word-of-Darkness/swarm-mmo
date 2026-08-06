@@ -9,9 +9,20 @@ import {
   computeProductionFraction,
   computeSendCount,
   applyCrossGalaxyLoss,
+  countGalaxySunControl,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
-import { productionPerTick, upgradeCost, radiusForLevel, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC } from "./constants";
+import {
+  productionPerTick,
+  upgradeCost,
+  radiusForLevel,
+  GALAXY_RADIUS,
+  GALAXY_SPAWN_MIN_RADIUS_FRAC,
+  BLACK_HOLE_COLLAPSE_THRESHOLD,
+  COLLAPSE_SUN_CONTROL_PCT,
+  requiredFriendlySuns,
+  sunEnergyPerTick,
+} from "./constants";
 
 describe("computeProbes", () => {
   it("returns same count when no time elapsed", () => {
@@ -230,5 +241,108 @@ describe("radiusForLevel (constants)", () => {
   it("higher levels return larger radius", () => {
     expect(radiusForLevel(5)).toBeGreaterThan(radiusForLevel(1));
     expect(radiusForLevel(10)).toBeGreaterThan(radiusForLevel(5));
+  });
+});
+
+// These mirror by hand the Rust constants/functions of the same name in
+// server/spacetimedb/src/lib.rs. There is no build-time link between the two, so
+// matching literals on both sides is the only thing that catches drift — the Rust
+// counterparts are `collapse_threshold_is_100k`, `required_friendly_suns_rounds_up`
+// and the `sun_energy_*` tests.
+describe("collapse constants (mirror of server)", () => {
+  it("matches server BLACK_HOLE_COLLAPSE_THRESHOLD", () => {
+    expect(BLACK_HOLE_COLLAPSE_THRESHOLD).toBe(100000);
+  });
+
+  it("matches server COLLAPSE_SUN_CONTROL_PCT", () => {
+    expect(COLLAPSE_SUN_CONTROL_PCT).toBe(100);
+  });
+});
+
+describe("requiredFriendlySuns (constants)", () => {
+  it("requires every sun at 100%", () => {
+    expect(requiredFriendlySuns(145)).toBe(145);
+    expect(requiredFriendlySuns(1)).toBe(1);
+  });
+
+  it("returns zero for a galaxy with no suns", () => {
+    expect(requiredFriendlySuns(0)).toBe(0);
+  });
+
+  it("rounds up, matching the server's div_ceil", () => {
+    // Guards the rounding independently of the current 100% setting: at 90% an
+    // 11-sun galaxy must need 10, not 9.
+    const at = (total: number, pct: number) => Math.ceil((total * pct) / 100);
+    expect(at(11, 90)).toBe(10);
+    expect(at(10, 90)).toBe(9);
+    expect(at(1, 90)).toBe(1);
+  });
+});
+
+describe("sunEnergyPerTick (constants)", () => {
+  it("is 1 with no prestige", () => {
+    expect(sunEnergyPerTick(0)).toBe(1);
+  });
+
+  it("adds one per collapse", () => {
+    expect(sunEnergyPerTick(1)).toBe(2);
+    expect(sunEnergyPerTick(5)).toBe(6);
+    expect(sunEnergyPerTick(100)).toBe(101);
+  });
+});
+
+describe("countGalaxySunControl", () => {
+  const A = 1n;
+  const B = 2n;
+  const me = "aa";
+  const ally = "bb";
+  const enemy = "cc";
+  const mine = new Set([me, ally]);
+
+  it("counts my own and my allies' suns as friendly", () => {
+    const suns = [
+      { galaxyId: A, ownerHex: me },
+      { galaxyId: A, ownerHex: ally },
+    ];
+    expect(countGalaxySunControl(suns, A, mine)).toEqual({ friendly: 2, total: 2 });
+  });
+
+  it("counts neutral suns toward total but never toward friendly", () => {
+    // An unconquered neutral blocks a collapse exactly like an enemy-held sun.
+    const suns = [
+      { galaxyId: A, ownerHex: me },
+      { galaxyId: A, ownerHex: null },
+    ];
+    expect(countGalaxySunControl(suns, A, mine)).toEqual({ friendly: 1, total: 2 });
+  });
+
+  it("counts enemy suns toward total but never toward friendly", () => {
+    const suns = [
+      { galaxyId: A, ownerHex: me },
+      { galaxyId: A, ownerHex: enemy },
+    ];
+    expect(countGalaxySunControl(suns, A, mine)).toEqual({ friendly: 1, total: 2 });
+  });
+
+  it("ignores suns in other galaxies entirely", () => {
+    const suns = [
+      { galaxyId: A, ownerHex: me },
+      { galaxyId: B, ownerHex: me },
+      { galaxyId: B, ownerHex: enemy },
+    ];
+    expect(countGalaxySunControl(suns, A, mine)).toEqual({ friendly: 1, total: 1 });
+  });
+
+  it("returns zeroes for a galaxy with no suns cached", () => {
+    expect(countGalaxySunControl([], A, mine)).toEqual({ friendly: 0, total: 0 });
+  });
+
+  it("gates a full-control galaxy open and a one-sun-short galaxy shut", () => {
+    const full = Array.from({ length: 5 }, () => ({ galaxyId: A, ownerHex: me }));
+    const short = [...full.slice(1), { galaxyId: A, ownerHex: enemy }];
+    const a = countGalaxySunControl(full, A, mine);
+    const b = countGalaxySunControl(short, A, mine);
+    expect(a.friendly >= requiredFriendlySuns(a.total)).toBe(true);
+    expect(b.friendly >= requiredFriendlySuns(b.total)).toBe(false);
   });
 });

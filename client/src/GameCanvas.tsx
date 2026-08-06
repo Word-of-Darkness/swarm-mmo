@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback, useState, forwardRef, useImperativeHandle } from "react";
 import { X } from "lucide-react";
 import { DbConnection } from "./generated";
-import { updateChunkSubscriptions, updatePinnedSubscriptions } from "./db";
+import { updateChunkSubscriptions, updatePinnedSubscriptions, updateGalaxySunSubscription } from "./db";
 import { AttackRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
 import {
   GRID_UNIT,
@@ -22,6 +22,7 @@ import {
   hueToColor,
   strategicColor,
   GALAXY_VIEW_ZOOM,
+  sunEnergyPerTick,
   type StrategicRelation,
 } from "./constants";
 import {
@@ -37,6 +38,7 @@ import {
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
 import { getAnimation } from "./animations";
+import ConfirmDialog from "./ConfirmDialog";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
 import { ATTACK, type AttackDescriptor } from "./attackControls";
 
@@ -408,6 +410,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     screenX: number;
     screenY: number;
   } | null>(null);
+
+  // Galaxy awaiting collapse confirmation. Held here rather than in the radial menu
+  // because that menu unmounts as soon as the click lands outside it.
+  const [confirmCollapse, setConfirmCollapse] = useState<bigint | null>(null);
+
+  // While a black-hole menu is open, subscribe to every sun in that galaxy. The
+  // collapse gate counts galaxy-wide sun control, but the viewport chunk subscription
+  // only caches on-screen suns — without this the count under-reports and the button
+  // would light up when the server would still reject the collapse.
+  useEffect(() => {
+    updateGalaxySunSubscription(blackHolePopup?.galaxyId ?? null);
+    return () => updateGalaxySunSubscription(null);
+  }, [blackHolePopup?.galaxyId]);
 
   // Selected sources (alternative to drag-and-drop), chosen via the explicit
   // Select button in a planet/sun radial menu or via Ctrl+drag marquee. Kept in
@@ -2730,11 +2745,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     forceUpdate((n) => n + 1);
   };
 
-  // Collapse a galaxy's black hole (the win) — only enabled at
-  // ≥BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes.
+  // Collapse a galaxy's black hole. Confirmed first, never fired straight from the
+  // menu: this destroys every planet and sun the collapser holds in that galaxy, and
+  // it is irreversible. The reducer only runs from the dialog's onConfirm.
   const handleCollapseBlackHole = (galaxyId: bigint) => {
-    conn.reducers.collapseBlackHole({ galaxyId });
     setBlackHolePopup(null);
+    setConfirmCollapse(galaxyId);
   };
 
   // All-or-nothing toggle: if every given planet already has upgrade automation,
@@ -3007,6 +3023,37 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onCollapse={handleCollapseBlackHole}
         />
       )}
+      {(() => {
+        if (confirmCollapse === null) return null;
+        // Spell out both halves of the trade. The collapse is an immediate net loss —
+        // it destroys the empire that qualified you for it — and the prestige only pays
+        // back over the rebuild, so the player needs the numbers before committing.
+        // Look up by the resolved `myIdentity`, not `conn.identity`: on a linked
+        // secondary device those differ, and the account row lives under the primary.
+        const me = [...conn.db.player.iter()].find(
+          (p) => p.identity.toHexString() === myIdentity,
+        );
+        const prestige = me?.collapseCount ?? 0;
+        const before = sunEnergyPerTick(prestige);
+        const after = sunEnergyPerTick(prestige + 1);
+        return (
+          <ConfirmDialog
+            open
+            title="Collapse black hole"
+            detail={
+              `This destroys the entire galaxy — every planet and sun in it, including your own. ` +
+              `You gain a prestige level: each sun you own will earn ${after} energy per minute ` +
+              `instead of ${before}, permanently and everywhere. This cannot be undone.`
+            }
+            confirmLabel="Collapse"
+            onConfirm={() => {
+              conn.reducers.collapseBlackHole({ galaxyId: confirmCollapse });
+              setConfirmCollapse(null);
+            }}
+            onCancel={() => setConfirmCollapse(null)}
+          />
+        );
+      })()}
     </>
   );
 });

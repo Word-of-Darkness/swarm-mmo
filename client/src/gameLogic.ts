@@ -152,4 +152,40 @@ export function computeSendCount(maxProbes: number, percent: number, minProbes: 
   return Math.max(minProbes, Math.floor((maxProbes * percent) / 100));
 }
 
+/** Minimal sun shape for `countGalaxySunControl` — plain values, so the function stays
+ *  pure and testable without a DbConnection. `ownerHex` is null for a neutral sun. */
+export interface SunControlInput {
+  galaxyId: bigint;
+  ownerHex: string | null;
+}
+
+/**
+ * Count the friendly and total suns of one galaxy from a given player's point of view.
+ * Friendly means owned by that player or by a clan ally; neutral suns count toward
+ * `total` but never toward `friendly`, so an unconquered neutral blocks a collapse
+ * exactly like an enemy-held sun does.
+ *
+ * Mirror of server `count_galaxy_sun_control`. `allyHexes` must already include the
+ * player's own identity — build it the way the server's `get_alliance_group` does
+ * (the clan roster, or just the player when they have no clan).
+ *
+ * The result is only as complete as the caller's sun cache. Callers gating UI on this
+ * must ensure the whole galaxy is subscribed (see `updateGalaxySunSubscription` in
+ * db.ts), otherwise `total` under-reports and the gate opens too early.
+ */
+export function countGalaxySunControl(
+  suns: readonly SunControlInput[],
+  galaxyId: bigint,
+  allyHexes: ReadonlySet<string>,
+): { friendly: number; total: number } {
+  let friendly = 0;
+  let total = 0;
+  for (const sun of suns) {
+    if (sun.galaxyId !== galaxyId) continue;
+    total++;
+    if (sun.ownerHex !== null && allyHexes.has(sun.ownerHex)) friendly++;
+  }
+  return { friendly, total };
+}
+
 export { PRODUCTION_INTERVAL_MS };

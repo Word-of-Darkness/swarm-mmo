@@ -33,8 +33,23 @@ const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10_000;
 /// Super-probes consumed per megaprobe when a sun swarm attacks a black hole.
 /// Conversion happens on arrival; any sub-`MEGAPROBE_COST` remainder is lost.
 const MEGAPROBE_COST: u32 = 100;
-/// Megaprobe garrison the black hole's owner needs to collapse it (and win the galaxy).
-const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 10_000;
+/// Megaprobe garrison the black hole's owner needs before they may collapse it.
+/// Mirrored client-side as `BLACK_HOLE_COLLAPSE_THRESHOLD` in client/src/constants.ts.
+const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 100_000;
+/// Percent of a galaxy's suns the collapser (or a clan ally) must hold before its black
+/// hole may be collapsed. 100 = every single sun; lower values make it a supermajority
+/// rule (the requirement always rounds UP — see `required_friendly_suns_at_pct`).
+/// Unowned/neutral suns never count as held.
+///
+/// This is what makes a collapse a *self*-collapse: you cannot destroy a galaxy you have
+/// not already conquered, so there is no way to farm prestige off someone else's galaxy
+/// from the safety of your own. It is an integer percent rather than an `f64` so the
+/// TypeScript mirror reproduces it exactly.
+///
+/// Watch this after deploy: if live data shows the win never fires because a single
+/// enemy or forgotten neutral sun always blocks it, lowering this to ~90 is the
+/// one-constant fix. Mirrored as `COLLAPSE_SUN_CONTROL_PCT` in client/src/constants.ts.
+const COLLAPSE_SUN_CONTROL_PCT: u32 = 100;
 /// Percentage of a swarm destroyed when it crosses a galaxy boundary. Applies to every
 /// tier (probes, super-probes, megaprobes); see `apply_cross_galaxy_loss`.
 const CROSS_GALAXY_LOSS_PCT: u32 = 50;
@@ -108,10 +123,9 @@ const GALAXY_GEN_TICK_MS: u64 = 50;         // delay between generation bands
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
-// Energy prize granted to a player when they collapse a galaxy's black hole (the win).
-// Energy persists across the collapser's respawn. For a clan member, every member
-// receives it.
-const WIN_ENERGY_REWARD: u64 = 10_000;
+// Collapsing a galaxy no longer pays a one-shot energy prize. The reward is prestige:
+// `Player.collapse_count`, which permanently raises the collapser's per-sun income
+// (see `sun_energy_per_tick` / `grant_collapse_prestige`).
 
 // Sun constants
 const SUN_RADIUS: i32 = 8;
@@ -191,9 +205,21 @@ pub struct Player {
     pub animation: u8,
 
     /// Lifetime energy collected — a monotonic counter that only ever increases
-    /// (sun income + win rewards). Unlike `energy` (a spendable balance), this is
+    /// (sun income). Unlike `energy` (a spendable balance), this is
     /// never decremented, so it ranks players by total energy earned. Leaderboard-only.
     pub total_energy: u64,
+
+    /// Galaxies this player has collapsed (prestige). Permanently raises their per-sun
+    /// energy income to `1 + collapse_count` per production tick (`sun_energy_per_tick`)
+    /// — this is the entire reward for a win; collapsing grants no energy directly.
+    /// Public so the leaderboard and player card can show it. Survives respawn,
+    /// elimination and `reset_world`, like energy and tech.
+    ///
+    /// `#[default(0)]` is required by SpacetimeDB to add a column to an existing
+    /// table without a manual migration — it backfills every pre-existing row, which
+    /// is exactly the value a player who has never collapsed should have.
+    #[default(0)]
+    pub collapse_count: u32,
 }
 
 /// Owner-only companion to `Player`. These fields are read only for the caller's
@@ -675,6 +701,16 @@ fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
 /// without bound. A neutral (level-0 / unowned) body produces nothing.
 fn production_per_tick(level: u32) -> u32 {
     level
+}
+
+/// Energy a single owned sun grants its owner per `SUN_PRODUCTION_INTERVAL_MS` tick:
+/// a base 1, plus 1 for every galaxy the owner has collapsed (`Player.collapse_count`).
+///
+/// This is the whole prestige mechanic and the whole reward for a win — collapsing
+/// grants no energy directly, it raises this rate forever instead. Mirrored client-side
+/// as `sunEnergyPerTick` in client/src/constants.ts.
+fn sun_energy_per_tick(collapse_count: u32) -> u64 {
+    1 + collapse_count as u64
 }
 
 /// Probes required to upgrade a planet FROM `current_level` to the next: 100·L².
@@ -1314,6 +1350,59 @@ fn are_allied(ctx: &ReducerContext, a: Identity, b: Identity) -> bool {
     }
 }
 
+// ── Collapse eligibility ──────────────────────────────────────────────────────
+// Split into pure functions on purpose: module tests cannot construct a
+// `ReducerContext`, so anything that takes `ctx` is untestable. The reducer
+// (`collapse_black_hole`) reads four facts out of the database and hands them to
+// `collapse_eligibility`, which owns every rejection branch.
+
+/// Friendly suns needed to collapse a galaxy holding `total_suns` suns, rounded UP —
+/// so a 90% rule over 11 suns needs 10, not 9. `pct` is a parameter rather than read
+/// straight from `COLLAPSE_SUN_CONTROL_PCT` so the rounding is testable independently
+/// of whatever the constant is currently tuned to.
+fn required_friendly_suns_at_pct(total_suns: u32, pct: u32) -> u32 {
+    ((total_suns as u64 * pct as u64).div_ceil(100)) as u32
+}
+
+/// Friendly suns needed to collapse a galaxy of `total_suns` suns at the live setting.
+/// Mirrored client-side as `requiredFriendlySuns` in client/src/constants.ts.
+fn collapse_required_friendly_suns(total_suns: u32) -> u32 {
+    required_friendly_suns_at_pct(total_suns, COLLAPSE_SUN_CONTROL_PCT)
+}
+
+/// The full collapse gate, as a pure decision over four facts. `friendly_suns` counts
+/// only suns owned by the caller or a clan ally — neutral suns are in `total_suns` but
+/// never in `friendly_suns`, so an unconquered neutral blocks a collapse exactly like an
+/// enemy would.
+///
+/// A galaxy with no suns at all is collapsible (`required` is 0). That cannot arise from
+/// generation, but it falls out of the arithmetic rather than panicking, and there is a
+/// test pinning it so nobody "fixes" it into a special case.
+fn collapse_eligibility(
+    owns_black_hole: bool,
+    megaprobes: u32,
+    friendly_suns: u32,
+    total_suns: u32,
+) -> Result<(), String> {
+    if !owns_black_hole {
+        return Err("You don't own this black hole".to_string());
+    }
+    if megaprobes < BLACK_HOLE_COLLAPSE_THRESHOLD {
+        return Err(format!(
+            "Need {} megaprobes to collapse (have {})",
+            BLACK_HOLE_COLLAPSE_THRESHOLD, megaprobes
+        ));
+    }
+    let required = collapse_required_friendly_suns(total_suns);
+    if friendly_suns < required {
+        return Err(format!(
+            "You and your clan must hold {} of this galaxy's {} suns (you hold {})",
+            required, total_suns, friendly_suns
+        ));
+    }
+    Ok(())
+}
+
 /// Pure combat resolution. Returns (resulting_probe_count, resulting_owner).
 /// If attacker_owner == defender_owner or they are allied, probes are reinforcements.
 fn resolve_combat(
@@ -1324,8 +1413,11 @@ fn resolve_combat(
     allied: bool,
 ) -> (u32, Option<Identity>) {
     if defender_owner == Some(attacker_owner) || allied {
-        // Friendly reinforcement
-        (defender_probes + arriving_probes, defender_owner)
+        // Friendly reinforcement. Saturating rather than plain `+`: a black hole being
+        // stockpiled toward BLACK_HOLE_COLLAPSE_THRESHOLD routes on the order of a
+        // billion probes through this branch, and wrapping here would silently hand an
+        // attacker an empty garrison instead of a full one.
+        (defender_probes.saturating_add(arriving_probes), defender_owner)
     } else if arriving_probes > defender_probes {
         // Attacker wins
         (arriving_probes - defender_probes, Some(attacker_owner))
@@ -1447,6 +1539,28 @@ fn get_alliance_group(ctx: &ReducerContext, player_id: Identity) -> Vec<Identity
     ctx.db.clan_member().clan_id().filter(membership.clan_id)
         .map(|m| m.player_id)
         .collect()
+}
+
+/// Count `(friendly, total)` suns in a galaxy from `me`'s point of view. Friendly means
+/// owned by `me` or by a clan ally; unowned/neutral suns count toward `total` but never
+/// toward `friendly`. Feeds `collapse_eligibility`.
+///
+/// Resolves the clan group ONCE via `get_alliance_group` instead of calling `are_allied`
+/// per sun — the latter rescans `clan_member` twice for every sun in the galaxy, and a
+/// galaxy holds ~145 of them. `get_alliance_group` returns `vec![me]` for a clanless
+/// player, so self-ownership works exactly like `are_allied`'s reflexive short-circuit.
+/// Mirrored client-side as `countGalaxySunControl` in client/src/gameLogic.ts.
+fn count_galaxy_sun_control(ctx: &ReducerContext, galaxy_id: u64, me: Identity) -> (u32, u32) {
+    let allies: HashSet<Identity> = get_alliance_group(ctx, me).into_iter().collect();
+    let mut friendly = 0u32;
+    let mut total = 0u32;
+    for sun in ctx.db.sun().galaxy_id().filter(galaxy_id) {
+        total += 1;
+        if sun.owner_id.is_some_and(|o| allies.contains(&o)) {
+            friendly += 1;
+        }
+    }
+    (friendly, total)
 }
 
 /// Get a player's upgrade level for a given type (0=Velocity, 1=Construction).
@@ -2178,6 +2292,7 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
         sun_count: 0,
         animation: 0,
         total_energy: 0,
+        collapse_count: 0,
     });
     // Owner-only companion row holding the private, churny fields.
     ctx.db.player_private().insert(PlayerPrivate {
@@ -2722,26 +2837,23 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
 
 // ── Galaxy collapse (the win) ─────────────────────────────────────────────────
 
-/// Grant the win reward for collapsing a galaxy: +WIN_ENERGY_REWARD energy.
-/// Clan-aware — if the collapser is in a clan, every member gets it.
-fn grant_win_reward(ctx: &ReducerContext, player_id: Identity) {
-    let clan_membership = ctx.db.clan_member().player_id().filter(player_id).next();
-    if let Some(membership) = clan_membership {
-        for member in ctx.db.clan_member().clan_id().filter(membership.clan_id) {
-            if let Some(p) = ctx.db.player().identity().find(member.player_id) {
-                ctx.db.player().identity().update(Player {
-                    total_energy: p.total_energy + WIN_ENERGY_REWARD,
-                    ..p
-                });
-                update_private(ctx, member.player_id, |pp| pp.energy += WIN_ENERGY_REWARD);
-            }
-        }
-    } else if let Some(p) = ctx.db.player().identity().find(player_id) {
+/// Record a galaxy collapse as prestige: +1 `collapse_count`, which permanently raises
+/// this player's per-sun energy income to `1 + collapse_count` per production tick (see
+/// `sun_energy_per_tick`). This is the entire reward for a win — no energy is granted,
+/// so nothing lands in `total_energy` or `player_private.energy` here.
+///
+/// Deliberately NOT clan-wide, unlike the flat energy prize it replaces. Allied suns
+/// count toward the collapse requirement (`count_galaxy_sun_control`), so a clan can
+/// jointly conquer a galaxy — but a *permanent income multiplier* shared across up to
+/// `MAX_CLAN_MEMBERS` would let a clan farm prestige an order of magnitude faster than a
+/// solo player, and no other knob can compensate for that. Clans spread prestige by
+/// rotating which member holds the black hole across successive collapses.
+fn grant_collapse_prestige(ctx: &ReducerContext, player_id: Identity) {
+    if let Some(p) = ctx.db.player().identity().find(player_id) {
         ctx.db.player().identity().update(Player {
-            total_energy: p.total_energy + WIN_ENERGY_REWARD,
+            collapse_count: p.collapse_count.saturating_add(1),
             ..p
         });
-        update_private(ctx, player_id, |pp| pp.energy += WIN_ENERGY_REWARD);
     }
 }
 
@@ -2753,8 +2865,10 @@ fn grant_win_reward(ctx: &ReducerContext, player_id: Identity) {
 /// galaxy"). In-flight swarms targeting/leaving the galaxy self-clean on arrival (their
 /// target body is gone), so they need no special sweep.
 fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
-    // Reward the collapser (and their clan) for the collapse.
-    grant_win_reward(ctx, collapser);
+    // Reward the collapser with prestige. Must happen before the deletions below: it
+    // reads the collapser's `player` row, which survives, but keeping it first also
+    // means any future reward that inspects the doomed galaxy still sees it intact.
+    grant_collapse_prestige(ctx, collapser);
 
     let mut affected: HashSet<Identity> = HashSet::new();
 
@@ -2853,20 +2967,23 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
     }
 }
 
-/// Collapse the black hole at the center of `galaxy_id`. Requires the caller to own it
-/// and hold at least BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes. On success the collapser
-/// wins (reward) and the whole galaxy is removed (`collapse_galaxy`).
+/// Collapse the black hole at the center of `galaxy_id`. Requires the caller to own the
+/// black hole, to hold at least BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes there, and for
+/// the caller or their clan allies to control COLLAPSE_SUN_CONTROL_PCT of the galaxy's
+/// suns. On success the collapser gains a prestige level and the whole galaxy is removed
+/// (`collapse_galaxy`).
+///
+/// The sun requirement is what makes this a *self*-collapse: you have to have conquered
+/// the galaxy before you can destroy it, so the collapse always costs the collapser the
+/// empire they built there. All the branching lives in the pure `collapse_eligibility`
+/// so it stays unit-testable; this reducer only gathers the facts.
 #[reducer]
 pub fn collapse_black_hole(ctx: &ReducerContext, galaxy_id: u64) -> Result<(), String> {
     let sender = acting_identity(ctx);
     let bh = ctx.db.black_hole().galaxy_id().find(galaxy_id)
         .ok_or("Black hole not found")?;
-    if bh.owner_id != Some(sender) {
-        return Err("You don't own this black hole".to_string());
-    }
-    if bh.probe_count < BLACK_HOLE_COLLAPSE_THRESHOLD {
-        return Err(format!("Need {} megaprobes to collapse", BLACK_HOLE_COLLAPSE_THRESHOLD));
-    }
+    let (friendly_suns, total_suns) = count_galaxy_sun_control(ctx, galaxy_id, sender);
+    collapse_eligibility(bh.owner_id == Some(sender), bh.probe_count, friendly_suns, total_suns)?;
     collapse_galaxy(ctx, galaxy_id, sender);
     Ok(())
 }
@@ -2876,9 +2993,10 @@ pub fn collapse_black_hole(ctx: &ReducerContext, galaxy_id: u64) -> Result<(), S
 /// fresh un-homed state, then regenerates a single starting galaxy — mirroring `init`.
 ///
 /// Accounts and social/economy state survive a reset: usernames, energy, tech
-/// (`player_upgrade`), credits/verified flags, clans, alliances, and chat
-/// history are all preserved. This is the manual counterpart to the old per-world reset;
-/// the per-galaxy collapse (`collapse_black_hole`) remains the in-game "win".
+/// (`player_upgrade`), prestige (`collapse_count`), credits/verified flags, clans,
+/// alliances, and chat history are all preserved. This is the manual counterpart to the
+/// old per-world reset; the per-galaxy collapse (`collapse_black_hole`) remains the
+/// in-game "win".
 ///
 /// Authorized via the registered `service` identity, like the other privileged reducers.
 #[reducer]
@@ -2967,17 +3085,19 @@ pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) 
     let Some(sun) = ctx.db.sun().sun_id().find(job.sun_id) else { return; };
     let Some(owner_id) = sun.owner_id else { return; };
 
-    // Suns no longer auto-produce a garrison (it is fed only by combat). The owned
-    // sun still grants its owner 1 energy per tick, then reschedules itself.
+    // Suns no longer auto-produce a garrison (it is fed only by combat). The owned sun
+    // still grants its owner energy per tick — `1 + collapse_count`, so every galaxy
+    // they have collapsed raises this permanently — then reschedules itself.
     if let Some(player) = ctx.db.player().identity().find(owner_id) {
+        let gain = sun_energy_per_tick(player.collapse_count);
         // total_energy stays public (leaderboard); the spendable energy balance
         // moves to the owner-only companion so this per-sun 60 s tick no longer
         // fans out the full player row to every connected client.
         ctx.db.player().identity().update(Player {
-            total_energy: player.total_energy + 1,
+            total_energy: player.total_energy + gain,
             ..player
         });
-        update_private(ctx, owner_id, |pp| pp.energy += 1);
+        update_private(ctx, owner_id, |pp| pp.energy += gain);
     }
 
     schedule_sun_production(ctx, job.sun_id);
@@ -4989,6 +5109,103 @@ mod tests {
         assert_eq!(apply_cross_galaxy_loss(200_000_000, true), 100_000_000);
     }
 
+    // ─── sun_energy_per_tick (prestige) tests ─────────────────────────────
+
+    #[test]
+    fn sun_energy_base_is_one() {
+        // No regression for the overwhelming majority of players, who have never
+        // collapsed anything: an owned sun still pays exactly 1 energy per tick.
+        assert_eq!(sun_energy_per_tick(0), 1);
+    }
+
+    #[test]
+    fn sun_energy_scales_with_prestige() {
+        assert_eq!(sun_energy_per_tick(1), 2);
+        assert_eq!(sun_energy_per_tick(5), 6);
+        assert_eq!(sun_energy_per_tick(100), 101);
+    }
+
+    #[test]
+    fn prestige_income_accumulates_over_ticks() {
+        // 3 suns x 10 ticks at prestige 2 = 3 * 10 * 3 = 90 energy.
+        let suns: u64 = 3;
+        let ticks: u64 = 10;
+        let total = suns * ticks * sun_energy_per_tick(2);
+        assert_eq!(total, 90);
+    }
+
+    // ─── collapse_eligibility tests ───────────────────────────────────────
+
+    #[test]
+    fn collapse_threshold_is_100k() {
+        // Tripwire: client/src/constants.ts mirrors this by hand. If one moves and the
+        // other does not, the collapse button lies about what the server will accept.
+        assert_eq!(BLACK_HOLE_COLLAPSE_THRESHOLD, 100_000);
+        assert_eq!(COLLAPSE_SUN_CONTROL_PCT, 100);
+    }
+
+    #[test]
+    fn required_friendly_suns_rounds_up() {
+        // Exercises the tunable independently of whatever the constant is set to now.
+        assert_eq!(required_friendly_suns_at_pct(11, 90), 10); // 9.9 -> 10
+        assert_eq!(required_friendly_suns_at_pct(10, 90), 9);
+        assert_eq!(required_friendly_suns_at_pct(1, 90), 1);   // 0.9 -> 1
+        assert_eq!(required_friendly_suns_at_pct(0, 90), 0);
+        assert_eq!(required_friendly_suns_at_pct(145, 100), 145);
+    }
+
+    #[test]
+    fn collapse_requires_black_hole_ownership() {
+        assert!(collapse_eligibility(false, u32::MAX, 145, 145).is_err());
+    }
+
+    #[test]
+    fn collapse_requires_megaprobe_threshold() {
+        assert!(collapse_eligibility(true, BLACK_HOLE_COLLAPSE_THRESHOLD - 1, 145, 145).is_err());
+        assert!(collapse_eligibility(true, BLACK_HOLE_COLLAPSE_THRESHOLD, 145, 145).is_ok());
+    }
+
+    #[test]
+    fn collapse_requires_full_sun_control() {
+        // One sun short of the whole galaxy is not enough at 100%.
+        assert!(collapse_eligibility(true, 200_000, 144, 145).is_err());
+        assert!(collapse_eligibility(true, 200_000, 145, 145).is_ok());
+    }
+
+    #[test]
+    fn collapse_counts_neutral_suns_against_you() {
+        // 143 friendly + 2 unowned = no control. Neutral suns are in `total` but never
+        // in `friendly`, so an unconquered neutral blocks exactly like an enemy.
+        assert!(collapse_eligibility(true, 200_000, 143, 145).is_err());
+    }
+
+    #[test]
+    fn collapse_with_no_suns_is_allowed() {
+        // Cannot arise from generation, but it falls out of the arithmetic rather than
+        // panicking. Pinned so nobody "fixes" it into a special case.
+        assert!(collapse_eligibility(true, BLACK_HOLE_COLLAPSE_THRESHOLD, 0, 0).is_ok());
+    }
+
+    #[test]
+    fn collapse_rejections_are_distinct() {
+        // Guards against a copy-paste in the three error messages — the client surfaces
+        // none of them, so a wrong string is invisible until someone reads the logs.
+        let no_own = collapse_eligibility(false, 200_000, 145, 145).unwrap_err();
+        let no_probes = collapse_eligibility(true, 1, 145, 145).unwrap_err();
+        let no_suns = collapse_eligibility(true, 200_000, 1, 145).unwrap_err();
+        assert_ne!(no_own, no_probes);
+        assert_ne!(no_probes, no_suns);
+        assert_ne!(no_own, no_suns);
+    }
+
+    #[test]
+    fn collapse_checks_ownership_before_everything_else() {
+        // A non-owner should be told they don't own it, not how many megaprobes are
+        // missing — the latter would leak the garrison of a black hole they don't hold.
+        let err = collapse_eligibility(false, 0, 0, 145).unwrap_err();
+        assert!(err.contains("own"), "unexpected message: {err}");
+    }
+
     // ─── compute_production tests ─────────────────────────────────────────
 
     #[test]
@@ -5250,6 +5467,16 @@ mod tests {
         let owner = Identity::from_byte_array([1; 32]);
         let (count, result_owner) = resolve_combat(5, Some(owner), 3, owner, false);
         assert_eq!(count, 8);
+        assert_eq!(result_owner, Some(owner));
+    }
+
+    #[test]
+    fn combat_reinforcement_saturates_instead_of_wrapping() {
+        // Stockpiling toward BLACK_HOLE_COLLAPSE_THRESHOLD pushes ~1e9 probes through
+        // this branch. Wrapping would hand an attacker an empty garrison.
+        let owner = Identity::from_byte_array([1; 32]);
+        let (count, result_owner) = resolve_combat(u32::MAX - 1, Some(owner), 100, owner, false);
+        assert_eq!(count, u32::MAX);
         assert_eq!(result_owner, Some(owner));
     }
 

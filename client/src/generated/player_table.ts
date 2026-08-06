@@ -23,4 +23,5 @@ export default __t.row({
   sunCount: __t.u32().name("sun_count"),
   animation: __t.u8(),
   totalEnergy: __t.u64().name("total_energy"),
+  collapseCount: __t.u32().name("collapse_count"),
 });

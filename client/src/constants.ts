@@ -76,9 +76,28 @@ export const SUPERPROBE_COST = 100;
 // (mirror of server MEGAPROBE_COST). A black-hole attack must field at least one.
 export const MEGAPROBE_COST = 100;
 
-// Megaprobes the black hole's owner needs to collapse it and win the galaxy
+// Megaprobes the black hole's owner needs before they may collapse it
 // (mirror of server BLACK_HOLE_COLLAPSE_THRESHOLD).
-export const BLACK_HOLE_COLLAPSE_THRESHOLD = 10000;
+export const BLACK_HOLE_COLLAPSE_THRESHOLD = 100000;
+
+// Percent of a galaxy's suns the collapser (or a clan ally) must hold before its black
+// hole may be collapsed (mirror of server COLLAPSE_SUN_CONTROL_PCT). 100 = every sun.
+// Unowned/neutral suns never count as held. Integer percent, matching the server, so
+// the two agree exactly.
+export const COLLAPSE_SUN_CONTROL_PCT = 100;
+
+/** Friendly suns needed to collapse a galaxy holding `totalSuns` suns, rounded up.
+ *  Mirror of server `collapse_required_friendly_suns`. */
+export function requiredFriendlySuns(totalSuns: number): number {
+  return Math.ceil((totalSuns * COLLAPSE_SUN_CONTROL_PCT) / 100);
+}
+
+/** Energy an owned sun grants its owner per production tick: 1 plus one per galaxy the
+ *  owner has collapsed. This is the whole prestige reward — collapsing grants no energy
+ *  directly. Mirror of server `sun_energy_per_tick`. */
+export function sunEnergyPerTick(collapseCount: number): number {
+  return 1 + collapseCount;
+}
 
 const MIN_PLANET_RADIUS = 12;
 const MAX_PLANET_RADIUS = 40;

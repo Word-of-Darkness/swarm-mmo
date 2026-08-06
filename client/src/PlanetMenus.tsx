@@ -5,8 +5,10 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider from "./RadialSlider";
 import IconButton from "./IconButton";
-import { upgradeCost, MAX_LEVEL, productionPerTick, BLACK_HOLE_COLLAPSE_THRESHOLD, CROSS_GALAXY_LOSS_PCT, PINK } from "./constants";
-import { computeProbes, PRODUCTION_INTERVAL_MS } from "./gameLogic";
+import { upgradeCost, MAX_LEVEL, productionPerTick, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, CROSS_GALAXY_LOSS_PCT, PINK } from "./constants";
+import { computeProbes, countGalaxySunControl, PRODUCTION_INTERVAL_MS } from "./gameLogic";
+import { getAllianceHexes } from "./dbHelpers";
+import { useDbChange } from "./useDbChange";
 
 const SUN_RADIUS_GU = 8;
 
@@ -295,20 +297,45 @@ export function BlackHoleRadialMenu({
   onClose: () => void;
   onCollapse: (galaxyId: bigint) => void;
 }) {
+  // Suns and clan rosters both feed the collapse gate below, so re-render as they
+  // stream in — the galaxy-wide sun subscription lands a moment after the menu opens.
+  useDbChange([conn.db.black_hole, conn.db.sun, conn.db.clan_member]);
+
   const bh = conn.db.black_hole.galaxyId.find(galaxyId);
   if (!bh) return null;
 
   // Only the owner can act on the black hole.
   if (bh.ownerId?.toHexString() !== myIdentity) return null;
 
+  // Two independent gates, mirroring the server's `collapse_eligibility`. Both must
+  // pass; the label reports whichever is blocking so the player knows what is missing.
   const megaprobes = bh.probeCount;
-  const canCollapse = megaprobes >= BLACK_HOLE_COLLAPSE_THRESHOLD;
+  const hasProbes = megaprobes >= BLACK_HOLE_COLLAPSE_THRESHOLD;
+
+  const suns = [...conn.db.sun.iter()].map((s) => ({
+    galaxyId: s.galaxyId,
+    ownerHex: s.ownerId?.toHexString() ?? null,
+  }));
+  const { friendly, total } = countGalaxySunControl(
+    suns,
+    galaxyId,
+    getAllianceHexes(conn, myIdentity),
+  );
+  const requiredSuns = requiredFriendlySuns(total);
+  const hasSuns = friendly >= requiredSuns;
+
+  const canCollapse = hasProbes && hasSuns;
+  const label = !hasProbes
+    ? `${megaprobes.toLocaleString()}/${BLACK_HOLE_COLLAPSE_THRESHOLD.toLocaleString()}`
+    : !hasSuns
+      ? `${friendly}/${requiredSuns} suns`
+      : "Collapse";
 
   const items: RadialMenuItem[] = [
     { icon: <X size={18} />, label: "Close", action: onClose },
     {
       icon: <Sparkles size={18} />,
-      label: `${megaprobes}/${BLACK_HOLE_COLLAPSE_THRESHOLD}`,
+      label,
       action: canCollapse ? () => onCollapse(galaxyId) : undefined,
       disabled: !canCollapse,
     },
