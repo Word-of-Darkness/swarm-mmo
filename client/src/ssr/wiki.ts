@@ -37,17 +37,17 @@ const SUBPAGES: WikiPage[] = [
     description:
       "Learn how to play Swarm MMO: spawn a home system, take neutral planets, and work toward collapsing a galaxy's black hole to win.",
     heading: "Getting Started",
-    lead: "New to Swarm MMO? Here is the whole game in a few minutes.",
+    lead: "A short overview of the game for new players.",
     body: `
-<p>Press <a href="/">Play</a> and you spawn with a single home planet, surrounded by neutral planets waiting to be taken. Every planet you own makes probes over time, and what you do with them is the entire game.</p>
+<p>Press <a href="/">Play</a> and you spawn with a single home planet surrounded by neutral planets. Every planet you own produces probes over time, and probes are what you use to take more planets.</p>
 <h2>Your first moves</h2>
 <ol>
-<li><b>Take the neutrals.</b> Drag from your home planet to a nearby neutral one and send probes. Neutral planets near the rim are cheap and they compound, so grab them first.</li>
-<li><b>Watch your borders.</b> Someone else spawned near you too. Keep an eye on planets changing colour around you.</li>
+<li><b>Take the neutrals.</b> Drag from your home planet to a nearby neutral one and send probes. Every planet you take adds to your production, so expand early.</li>
+<li><b>Watch your borders.</b> Other players spawn near you. Planets changing colour around you mean someone is expanding in your direction.</li>
 <li><b>Upgrade.</b> Higher-level planets produce more probes. Save up and upgrade the planets you intend to hold.</li>
 </ol>
 <h2>How you win</h2>
-<p>Every galaxy has a <b>black hole</b> at its core. Conquering the galaxy outright — every sun in it, held by you or your clan — lets you capture that black hole, stockpile <b>100,000 megaprobes</b> there and <b>collapse</b> it. A collapse destroys the whole galaxy, your own holdings included, and permanently raises the energy every sun you own produces, forever. See <a href="/wiki/black-holes">Black Holes</a> for the full path.</p>`,
+<p>Every galaxy has a <b>black hole</b> at its core. Once every sun in the galaxy is held by you or your clan, you can capture that black hole, stockpile <b>100,000 megaprobes</b> there and <b>collapse</b> it. A collapse destroys the whole galaxy, including your own holdings, and permanently raises the energy that every sun you own produces. See <a href="/wiki/black-holes">Black Holes</a> for the full path.</p>`,
     related: ["planets", "attacking", "black-holes"],
   },
   {
@@ -58,9 +58,9 @@ const SUBPAGES: WikiPage[] = [
       "How planets work in Swarm MMO: probe production per minute, planet levels, upgrade costs, and why there is no capacity cap.",
     heading: "Planets",
     body: `
-<p>Planets are the backbone of your empire. Each planet you own makes probes every minute, and higher levels make more: a <b>level-1</b> planet makes 1 per minute, a <b>level-10</b> planet makes 10. Higher levels also make the planet physically bigger.</p>
+<p>Each planet you own produces probes every minute, and higher levels produce more: a <b>level-1</b> planet produces 1 per minute, a <b>level-10</b> planet 10. Higher-level planets are also drawn larger.</p>
 <h2>No capacity</h2>
-<p>There is <b>no capacity limit</b>. Probe counts grow without bound and nothing decays, so holding a big stockpile is perfectly safe.</p>
+<p>There is <b>no capacity limit</b>. Probe counts grow without bound and nothing decays, so a planet can sit on a large stockpile indefinitely.</p>
 <h2>Upgrading</h2>
 <p>Click one of your planets to check its info or upgrade it. An upgrade costs <b>100 &times; level&sup2; probes</b>: 100 to reach level 2, 400 for level 3, 900 for level 4, and so on, up to a maximum of level 10. You can also automate upgrades so a planet levels itself up as soon as it can afford to (see <a href="/wiki/automation">Automation</a>).</p>`,
     related: ["getting-started", "attacking", "automation"],
@@ -74,9 +74,9 @@ const SUBPAGES: WikiPage[] = [
     heading: "Attacking & Capture",
     body: `
 <p>Drag from your planet to a target, then release to pick how many probes to send. Within your galaxy every probe arrives, so there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.</p>
-<p>Targeting a body in <b>another galaxy</b> is the exception: half the swarm is destroyed crossing the border, so only <b>50%</b> of what you pay ever arrives. This applies to probes, super-probes and megaprobes alike, and to automated relays every time they fire. The attack dial warns you before you send.</p>
+<p>Targeting a body in <b>another galaxy</b> is the exception: half the swarm is destroyed crossing the border, so only <b>50%</b> of what you pay arrives. This applies to probes, super-probes and megaprobes alike, and to automated relays every time they fire. The attack dial warns you before you send.</p>
 <h2>Speed depends on where you launch</h2>
-<p>The cost of distance is <b>speed</b>, and speed depends on <b>where the swarm launches from</b>, not on how big it is. Swarms launched near a galaxy's rim move fast, up to <b>4&times;</b> the base speed, while swarms from deep in the core crawl at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. Rim fleets strike quickly; core fleets are slow, which gives defenders time to react.</p>
+<p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, while swarms from deep in the core move at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. A slow swarm gives the defender more time to react.</p>
 <h2>Capture</h2>
 <p>When your swarm reaches an enemy or neutral planet, its probes fight the defenders. Have more probes left at the end and the planet is yours. Probes sent to your own planets, or an ally's, <b>reinforce</b> them instead.</p>`,
     related: ["planets", "suns", "strategy"],
@@ -93,7 +93,7 @@ const SUBPAGES: WikiPage[] = [
 <h2>Taking a sun</h2>
 <p>Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send. On arrival every <b>100 probes becomes 1 super-probe</b> and any leftover is lost, so an attack needs at least 100 probes. The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.</p>
 <h2>Defending</h2>
-<p>A sun's super-probes come <b>only from combat</b>, since suns do not produce any on their own. Reinforce a sun you own by sending it more super-probes. Every attack wears its garrison down, so a contested sun changes hands through repeated assaults.</p>
+<p>A sun's super-probes come <b>only from combat</b>, since suns do not produce any on their own. Reinforce a sun you own by sending it more super-probes. Every attack wears its garrison down, so contested suns change hands after repeated attacks.</p>
 <h2>Sun swarms</h2>
 <p>You can also relay super-probes from one sun you own to another. They behave like normal swarms: all probes arrive (no loss), speed depends on where the source sun sits in its galaxy, and they fight on arrival. Drag from a sun you own to another sun to launch.</p>`,
     related: ["energy-and-tech", "black-holes", "attacking"],
@@ -103,23 +103,23 @@ const SUBPAGES: WikiPage[] = [
     nav: "Black Holes",
     title: "Black Holes & Prestige" + SUFFIX,
     description:
-      "The black hole at a galaxy's core is Swarm MMO's endgame. Conquer every sun in the galaxy, stockpile megaprobes, and collapse it for permanent prestige.",
+      "The black hole at a galaxy's core is Swarm MMO's endgame. Conquer every sun in the galaxy, stockpile megaprobes, then collapse it for permanent prestige.",
     heading: "Black Holes & Prestige",
-    lead: "At the center of every galaxy sits a black hole. Collapsing one is the endgame — and it costs you the galaxy you conquered to reach it.",
+    lead: "At the center of every galaxy sits a black hole. Collapsing one is the endgame, and it destroys the galaxy you conquered to reach it.",
     body: `
 <p>The black hole stays visible even when zoomed out, holds a garrison of <b>megaprobes</b>, and starts out neutral.</p>
 <h2>Attacking</h2>
 <p>Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one.</p>
 <h2>Collapsing</h2>
-<p>Collapsing is not a race to the core — it is what you do once the galaxy is already yours. Two things are required, and both are demanding:</p>
+<p>Two conditions must both be met before you can collapse a black hole you own:</p>
 <ul>
-<li><b>Every sun in the galaxy</b> must be held by you or a clan ally. Suns owned by anyone else count against you, and so do neutral suns you never bothered to take.</li>
-<li><b>100,000 megaprobes</b> must be garrisoned at the black hole you own. Reinforce it by sending more super-probes; every enemy attack wears the garrison down.</li>
+<li><b>Every sun in the galaxy</b> must be held by you or a clan ally. Suns owned by other players count against you, and so do neutral suns.</li>
+<li><b>100,000 megaprobes</b> must be garrisoned at the black hole. Reinforce it by sending more super-probes; every enemy attack wears the garrison down.</li>
 </ul>
-<p>With both in hand, click the black hole and choose <b>Collapse</b>.</p>
-<h2>Prestige: what a collapse is worth</h2>
-<p>Collapsing pays no energy. Instead it grants a permanent <b>prestige</b> level: every sun you own, anywhere in the universe, produces <b>one more energy per minute</b> for the rest of your account's life. One collapse means 2 energy per sun per minute, two means 3, and so on. Only the player who collapses the black hole gains the level — allied suns let a clan qualify, but clans spread prestige by taking turns holding the black hole.</p>
-<p>Be clear about the trade: a collapse wipes the entire galaxy, including every planet and sun <em>you</em> hold there, and everyone based in it respawns elsewhere. Since you had to conquer the galaxy to qualify, you are destroying your own empire. Your income drops immediately and only overtakes what it was once you have rebuilt — expect to be behind for the first couple of collapses before prestige compounds ahead. Prestige, energy and tech all survive the respawn.</p>
+<p>Once both hold, click the black hole and choose <b>Collapse</b>.</p>
+<h2>Prestige</h2>
+<p>Collapsing pays no energy. Instead it grants a permanent <b>prestige</b> level: every sun you own, anywhere in the universe, permanently produces <b>one more energy per minute</b>. One collapse means 2 energy per sun per minute, two means 3, and so on. Only the player who collapses the black hole gains the level. Allied suns count toward the sun requirement, so clans usually take turns holding the black hole.</p>
+<p>A collapse wipes the entire galaxy, including every planet and sun <em>you</em> hold there, and everyone based in it respawns elsewhere. Since you had to conquer the galaxy to qualify, most of what is destroyed is your own. Your income drops immediately and does not recover until you have rebuilt, so the first few collapses will set you back before the prestige bonus pays for itself. Prestige, energy and tech all survive the respawn.</p>
 <p>Galaxies do not reset on a timer: new ones spawn as the existing ones fill up, and a collapsed one frees its space.</p>`,
     related: ["suns", "energy-and-tech", "clans"],
   },
@@ -132,7 +132,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Energy & Tech Upgrades",
     body: `
 <h2>Energy</h2>
-<p>Energy is your personal research currency, and suns are its only source: every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> pays no energy directly — it raises that rate instead, permanently, by one per sun per collapse. So a player who has collapsed two galaxies earns 3 energy per minute from every sun they hold. Energy stays with you and is never shared inside a clan, so each player spends their own.</p>
+<p>Energy is your personal research currency, and suns are its only source: every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> pays no energy directly; it permanently raises that rate by one per sun instead. A player who has collapsed two galaxies therefore earns 3 energy per minute from every sun they hold. Energy is never shared inside a clan, so each player spends their own.</p>
 <h2>Tech upgrades</h2>
 <p>Spend energy in the <b>Tech</b> panel on five upgrades, each going up to <b>level 100</b>. Upgrades only help planets and swarms in the radius of a sun owned by you or a clan ally; anything outside a friendly sun's radius gets no bonus.</p>
 <ul>
@@ -150,12 +150,12 @@ const SUBPAGES: WikiPage[] = [
     nav: "Clans",
     title: "Clans & Alliances" + SUFFIX,
     description:
-      "Form or join a clan in Swarm MMO. Clan members are allies whose planets you reinforce instead of attack, and clan wins reward every member.",
+      "Form or join a clan in Swarm MMO. Clan members are allies whose planets you reinforce instead of attack, and their suns count toward a galaxy collapse.",
     heading: "Clans",
     body: `
 <p>Start a clan from the clan panel, or accept an invite from another player. Clan members count as <b>allies</b>, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members.</p>
-<p>Clans conquer together. Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> requires holding <b>every sun</b> in it, and suns held by your clanmates count toward that — so a clan can take a galaxy far faster than a solo player, and realistically it is the only way to take a contested one.</p>
-<p>The <b>prestige</b> level a collapse grants goes only to the member who collapses the black hole, not to the whole clan. Clans share it out by taking turns: whoever holds the black hole this time banks the level, someone else takes the next galaxy.</p>`,
+<p>Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> requires holding <b>every sun</b> in it, and suns held by your clanmates count toward that. A clan can take a galaxy much faster than a solo player, and a contested galaxy is hard to take any other way.</p>
+<p>The <b>prestige</b> level a collapse grants goes only to the member who collapses the black hole, not to the whole clan. Clans usually take turns: whoever holds the black hole banks the level, and someone else takes the next galaxy.</p>`,
     related: ["black-holes", "strategy", "energy-and-tech"],
   },
   {
@@ -171,8 +171,8 @@ const SUBPAGES: WikiPage[] = [
 <p><b>Building a selection:</b> click one of your planets and pick the <b>Select</b> action to add it, then repeat on more planets to keep adding. You can also <b>Ctrl-drag</b> (or Cmd-drag) a box over the map to select every planet you own inside it. The top-center readout shows how many are selected, and the <b>&times;</b> there clears it; clicking empty space clears it too.</p>
 <p><b>Acting on the selection:</b> click an enemy or neutral planet, or a sun, to attack it from <b>all</b> selected planets at once. The percentage you pick is sent from each one, and holding SPACE instead sets <b>attack automation</b> for the whole group. Upgrades and upgrade automation are per-planet, so open a single planet's menu for those. Suns work the same way with their own selection, and planets and suns cannot be selected at the same time.</p>
 <h2>Maps</h2>
-<p><b>Strategic map:</b> when zoomed out, it recolors entities by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun under attack so threats are easy to spot.</p>
-<p><b>Logistics map:</b> when zoomed out, it draws your supply lines and blinks your planets that are missing automations, which helps you find gaps in your coverage.</p>
+<p><b>Strategic map:</b> when zoomed out, it recolors entities by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun that is under attack.</p>
+<p><b>Logistics map:</b> when zoomed out, it draws your supply lines and blinks your planets that are missing automations, so you can see where your coverage has gaps.</p>
 <p>Switch between the Default, Strategic, and Logistics maps with the toggle in the bottom-left corner while zoomed out. All three are free.</p>`,
     related: ["controls", "automation", "attacking"],
   },
@@ -185,7 +185,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Automation",
     body: `
 <p><b>Attack automation:</b> one of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. The range is <b>100 to 10,000 probes</b> for both planet and sun targets, since probes sent at a sun convert to super-probes on arrival. Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release.</p>
-<p><b>Sun attack automation:</b> the same idea for suns. A source sun forwards its super-probes to another sun as soon as it has any, which is handy for relaying reinforcements toward the front. Pointed at a black hole instead, it fires once it reaches a threshold you pick (100 to 10,000 super-probes), which then convert to megaprobes on arrival.</p>
+<p><b>Sun attack automation:</b> the same for suns. A source sun forwards its super-probes to another sun as soon as it has any, which is useful for relaying reinforcements toward the front. Pointed at a black hole instead, it fires once it reaches a threshold you pick (100 to 10,000 super-probes), which then convert to megaprobes on arrival.</p>
 <p><b>Upgrade automation:</b> a planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away.</p>`,
     related: ["planets", "strategy", "controls"],
   },
@@ -270,8 +270,8 @@ function renderHub(): string {
   ).join("\n");
   const body = `
 <h1>Swarm MMO Wiki</h1>
-<p class="lead">Everything you need to conquer the galaxy in Swarm MMO, the free real-time space strategy MMO.</p>
-<p>Swarm MMO is a persistent, browser-based space strategy game. You own planets that produce probes, launch swarms to capture enemy and neutral worlds, hold suns for energy, and work toward conquering a whole galaxy so you can collapse its black hole for permanent prestige. The universe keeps running while you are offline, so the map is never quite how you left it.</p>
+<p class="lead">Guides to the mechanics, controls and endgame of Swarm MMO, a free real-time space strategy MMO.</p>
+<p>Swarm MMO is a persistent, browser-based space strategy game. You own planets that produce probes, launch swarms to capture enemy and neutral worlds, hold suns for energy, and work toward conquering a whole galaxy so you can collapse its black hole for permanent prestige. The universe keeps running while you are offline.</p>
 <p><a class="cta" href="/">Play now</a></p>
 <h2>Guides</h2>
 <div class="cards">
