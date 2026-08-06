@@ -33,6 +33,7 @@ import {
   computeTravelTimeMs,
   formatTravelTime,
   galaxyCenterFor,
+  applyCrossGalaxyLoss,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
 import { getAnimation } from "./animations";
@@ -377,9 +378,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // `outOfRange` per source = `max < descriptor.minPayload` (below one conversion unit);
   // `aggMax` sums only eligible sources so the preview never counts sources that would
   // be dropped on send. `distGU` per source drives the travel-time range.
+  // `crossGalaxy` per source: the target sits in a different galaxy than that source, so
+  // the server halves the payload at launch (CROSS_GALAXY_LOSS_PCT). Per-source because a
+  // multi-selection can mix galaxies.
   const [attackSlider, setAttackSlider] = useState<{
     descriptor: AttackDescriptor;
-    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean }>;
+    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean; crossGalaxy: boolean }>;
     targetId: bigint;
     aggMax: number;
     timeLabel: string;
@@ -529,21 +533,24 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // reachable; the percentage send is then disabled (see AttackRadialMenu `sendDisabled`).
   const openAttackMenu = useCallback(
     (sourceIds: bigint[], descriptor: AttackDescriptor, targetId: bigint) => {
-      // Resolve the target's world position by kind.
+      // Resolve the target's world position and galaxy by kind. Planets, suns and black
+      // holes all carry `galaxyId`, so the cross-galaxy check is a direct id comparison
+      // against each source — no need to infer the galaxy from position.
       let tx: number;
       let ty: number;
+      let targetGalaxyId: bigint;
       if (descriptor.targetKind === "planet") {
         const t = conn.db.planet.planetId.find(targetId);
         if (!t) return;
-        [tx, ty] = [t.positionX, t.positionY];
+        [tx, ty, targetGalaxyId] = [t.positionX, t.positionY, t.galaxyId];
       } else if (descriptor.targetKind === "sun") {
         const t = conn.db.sun.sun_id.find(targetId);
         if (!t) return;
-        [tx, ty] = [t.positionX, t.positionY];
+        [tx, ty, targetGalaxyId] = [t.positionX, t.positionY, t.galaxyId];
       } else {
         const t = conn.db.black_hole.galaxyId.find(targetId);
         if (!t) return;
-        [tx, ty] = [t.positionX, t.positionY];
+        [tx, ty, targetGalaxyId] = [t.positionX, t.positionY, t.galaxyId];
       }
 
       if (descriptor.sourceKind === "planet" && (derivedDirtyRef.current || !derivedRef.current)) {
@@ -554,13 +561,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // attack itself); planet→sun / sun→black-hole use disjoint id spaces.
       const selfTargetable = descriptor.sourceKind === descriptor.targetKind;
 
-      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean }> = [];
+      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean; crossGalaxy: boolean }> = [];
       for (const id of sourceIds) {
         if (selfTargetable && id === targetId) continue;
         let max: number;
         let sourceX: number;
         let sourceY: number;
         let velMult: number;
+        let sourceGalaxyId: bigint;
         if (descriptor.sourceKind === "planet") {
           const source = conn.db.planet.planetId.find(id);
           if (!source) continue;
@@ -576,6 +584,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           sourceX = source.positionX;
           sourceY = source.positionY;
           velMult = velocityMultiplier(derivedRef.current!, source);
+          sourceGalaxyId = source.galaxyId;
         } else {
           const source = conn.db.sun.sun_id.find(id);
           if (!source) continue;
@@ -585,11 +594,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           sourceX = source.positionX;
           sourceY = source.positionY;
           velMult = 1;
+          sourceGalaxyId = source.galaxyId;
         }
         const dx = tx - sourceX;
         const dy = ty - sourceY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
-        full.push({ id, max, distGU, velMult, sourceX, sourceY, ...galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY), outOfRange: max < descriptor.minPayload });
+        full.push({
+          id, max, distGU, velMult, sourceX, sourceY,
+          ...galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY),
+          outOfRange: max < descriptor.minPayload,
+          crossGalaxy: sourceGalaxyId !== targetGalaxyId,
+        });
       }
       if (full.length === 0) return;
       // Preview and send only count sources that can actually field one conversion unit.
@@ -597,7 +612,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const [tsx, tsy] = worldToScreen(tx * GRID_UNIT, ty * GRID_UNIT);
       setAttackSlider({
         descriptor,
-        sources: full.map(({ id, max, distGU, velMult, outOfRange }) => ({ id, max, distGU, velMult, outOfRange })),
+        sources: full.map(({ id, max, distGU, velMult, outOfRange, crossGalaxy }) => ({ id, max, distGU, velMult, outOfRange, crossGalaxy })),
         targetId,
         aggMax,
         timeLabel: travelTimeRangeLabel(full, descriptor.minPayload),
@@ -1454,7 +1469,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.lineTo(headX, headY);
         ctx.stroke();
 
-        // Probe count is constant in flight (no attrition).
+        // Probe count is constant in flight (no attrition). The intergalactic 50% loss is
+        // applied server-side at launch, so this is already the count that will arrive.
         const remaining = probeCount;
 
         // Dot at swarm position
@@ -2671,6 +2687,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     syncSelCounts();
   };
 
+  // Exact arriving-unit preview for a send percentage: mirrors `handleAttackSend`'s
+  // per-source loop, then applies the server's cross-galaxy loss and the minPayload
+  // conversion. Per-source because a selection can straddle a galaxy boundary.
+  const attackArrivingAt = (percent: number): number => {
+    if (!attackSlider) return 0;
+    const { descriptor, sources } = attackSlider;
+    let total = 0;
+    for (const s of sources) {
+      if (s.outOfRange) continue;
+      const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
+      if (count < descriptor.minPayload || count > s.max) continue;
+      total += Math.floor(applyCrossGalaxyLoss(count, s.crossGalaxy) / descriptor.minPayload);
+    }
+    return total;
+  };
+
   // Upgrade each given planet (the menu passes only the affordable, non-max ones).
   const handleUpgrade = (planetIds: bigint[]) => {
     for (const planetId of planetIds) conn.reducers.upgradePlanet({ planetId });
@@ -2914,6 +2946,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // but keep Auto reachable (automation waits for the source to grow).
           minPayload={attackSlider.descriptor.minPayload}
           sendDisabled={attackSlider.aggMax === 0}
+          // Warn before committing: crossing a galaxy boundary halves the swarm at launch.
+          crossGalaxy={
+            attackSlider.sources.every((s) => s.crossGalaxy)
+              ? "all"
+              : attackSlider.sources.some((s) => s.crossGalaxy)
+                ? "some"
+                : "none"
+          }
+          arrivingAt={attackArrivingAt}
           currentThreshold={(() => {
             for (const s of attackSlider.sources) {
               const m = attackSlider.descriptor.matchAutomation(conn, s.id, attackSlider.targetId);

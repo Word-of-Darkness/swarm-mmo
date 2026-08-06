@@ -8,6 +8,7 @@ import {
   computeSwarmHeadPosition,
   computeProductionFraction,
   computeSendCount,
+  applyCrossGalaxyLoss,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
 import { productionPerTick, upgradeCost, radiusForLevel, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC } from "./constants";
@@ -174,6 +175,28 @@ describe("computeSendCount", () => {
 
   it("100% returns max", () => {
     expect(computeSendCount(42, 100, 1)).toBe(42);
+  });
+});
+
+describe("applyCrossGalaxyLoss", () => {
+  it("leaves an intra-galaxy launch untouched", () => {
+    expect(applyCrossGalaxyLoss(1, false)).toBe(1);
+    expect(applyCrossGalaxyLoss(1000, false)).toBe(1000);
+  });
+
+  it("halves a cross-galaxy launch", () => {
+    expect(applyCrossGalaxyLoss(1000, true)).toBe(500);
+    expect(applyCrossGalaxyLoss(100, true)).toBe(50);
+    expect(applyCrossGalaxyLoss(2, true)).toBe(1);
+  });
+
+  it("floors the halved count", () => {
+    expect(applyCrossGalaxyLoss(999, true)).toBe(499);
+    expect(applyCrossGalaxyLoss(3, true)).toBe(1);
+  });
+
+  it("never empties a swarm", () => {
+    expect(applyCrossGalaxyLoss(1, true)).toBe(1);
   });
 });
 

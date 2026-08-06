@@ -7,7 +7,7 @@
 - **Map**: A persistent 2D plane divided into a grid. The world is infinite and generated as players join.
 - **Solar Systems**: Planets are grouped into **solar systems** (clusters of planets).
 - **Planets**: Rendered as circles. Each planet has a **level** (1–10) and a **probe count** (displayed as a number on the circle). Circle radius grows linearly with level. Planets are either neutral (unowned) or owned by a player.
-- **Traveling Swarms**: Probes in transit between planets. They move in straight lines. For each grid unit traveled, the swarm loses **1 probe** (travel attrition).
+- **Traveling Swarms**: Probes in transit between planets. They move in straight lines. Within a galaxy there is no travel attrition — the cost of distance is time, not probes. A swarm whose target lies in a **different galaxy** loses **50%** of its size at launch (see Combat & Expansion).
 - **Visual Identity**: Each player is assigned a unique color derived from their identity. Neutral planets are grey.
 
 ### Spawning
@@ -26,7 +26,7 @@
 ### Combat & Expansion
 
 - **Launching**: Dragging from an owned planet to a target planet opens a **probe slider** on release. The slider lets the player choose how many probes to send (1 to current count). Confirming launches the swarm.
-- **Travel Attrition**: The swarm loses **1 probe per grid unit** traveled. A swarm is destroyed if it reaches 0 probes before arrival.
+- **Intergalactic Loss**: If the target lies in a different galaxy than the source, **50%** of the swarm is destroyed at launch (floored, never below 1 probe). The source is debited the full amount, so only half of what is paid ever arrives. Applies to every tier — probes, super-probes and megaprobes — and to automated relays on every firing. Within a galaxy there is no attrition and every probe arrives.
 - **Multiple Swarms**: A player can launch multiple swarms simultaneously. Each resolves independently on arrival.
 - **Arrival (Friendly)**: If the target is owned by the same player, surviving probes are added to the planet's probe count.
 - **Arrival (Enemy/Neutral)**: Surviving probes are subtracted from the planet's probe count.

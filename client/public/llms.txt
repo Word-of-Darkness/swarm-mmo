@@ -38,8 +38,10 @@ The world is persistent — your planets keep producing while you are offline.
   capacity limit** and probes never decay, so stockpiling is safe.
 - **Upgrades**: 100 x level^2 probes to reach the next level (100 for L2, 400 for L3,
   ... up to L10). Can be automated per planet.
-- **Swarms**: every probe arrives — there is **no attrition in transit**, and any
-  target is reachable. The cost of distance is *speed*.
+- **Swarms**: within a galaxy every probe arrives — there is **no attrition in
+  transit**, and any target is reachable. The cost of distance is *speed*.
+- **Intergalactic launches lose 50%**: a swarm whose target sits in a different galaxy
+  is halved at launch. The source pays the full cost; only half ever flies.
 - **Swarm speed**: set by where the swarm launches from, not by its size. Launching
   near a galaxy's rim is up to 4x base speed; deep in the core as slow as 1/4x.
 - **Capture**: arriving probes fight the defending garrison; whoever has more left

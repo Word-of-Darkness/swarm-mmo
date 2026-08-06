@@ -45,6 +45,7 @@ export default function RadialSlider({
   mode,
   initialValue,
   centerLabel,
+  topLabel,
   onCommit,
   onCancel,
   radius = 92,
@@ -57,6 +58,9 @@ export default function RadialSlider({
   mode: RadialSliderMode;
   initialValue?: number;
   centerLabel?: (value: number) => React.ReactNode;
+  /** Banner rendered above the dial. Used for warnings that must be read before
+   *  committing (e.g. the intergalactic 50% loss). Never intercepts pointer events. */
+  topLabel?: React.ReactNode;
   onCommit: (value: number) => void;
   onCancel: () => void;
   radius?: number;
@@ -134,6 +138,30 @@ export default function RadialSlider({
         ) : null}
         <circle cx={handle.x} cy={handle.y} r={10} fill="#fff" stroke={CYAN} strokeWidth={3} />
       </svg>
+
+      {/* Warning banner above the dial. Must stay readable over the canvas, and must not
+          swallow pointer events so a drag started here still moves the dial. */}
+      {topLabel ? (
+        <div
+          style={{
+            position: "absolute",
+            left: x,
+            top: y - radius - 24,
+            transform: "translate(-50%, -50%)",
+            textAlign: "center",
+            fontFamily: FONT_FAMILY,
+            fontSize: 12,
+            fontWeight: 700,
+            letterSpacing: 0.5,
+            lineHeight: 1.2,
+            pointerEvents: "none",
+            textShadow: "0 0 4px rgba(0,0,0,0.8)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {topLabel}
+        </div>
+      ) : null}
 
       {/* Live value readout in the center. */}
       <div

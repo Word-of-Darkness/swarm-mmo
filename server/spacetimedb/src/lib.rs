@@ -35,6 +35,9 @@ const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10_000;
 const MEGAPROBE_COST: u32 = 100;
 /// Megaprobe garrison the black hole's owner needs to collapse it (and win the galaxy).
 const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 10_000;
+/// Percentage of a swarm destroyed when it crosses a galaxy boundary. Applies to every
+/// tier (probes, super-probes, megaprobes); see `apply_cross_galaxy_loss`.
+const CROSS_GALAXY_LOSS_PCT: u32 = 50;
 /// Empty gap (grid units) between two galaxy disks.
 const GALAXY_MARGIN: i32 = 512;
 /// Minimum distance between two galaxy centers. Being `2*GALAXY_RADIUS + GALAXY_MARGIN`,
@@ -1275,6 +1278,19 @@ fn compute_travel_time_ms(dist_gu: f64, source_x: i32, source_y: i32, cx: i32, c
         / swarm_speed_multiplier(source_x, source_y, cx, cy)) as u64
 }
 
+/// Pure math: the size a swarm actually flies with. Crossing a galaxy boundary destroys
+/// CROSS_GALAXY_LOSS_PCT% of the launched probes (floored, but never below 1 so a launch
+/// always lands something). The source pays the full `probe_count` either way — the loss is
+/// the crossing, not a refund. Applied at LAUNCH, so a swarm row always carries the count
+/// that will arrive and `probe_count` stays constant in flight.
+fn apply_cross_galaxy_loss(probe_count: u32, cross_galaxy: bool) -> u32 {
+    if !cross_galaxy {
+        return probe_count;
+    }
+    // u64 intermediate: probe_count * 50 would overflow u32 past ~86M.
+    ((probe_count as u64 * (100 - CROSS_GALAXY_LOSS_PCT) as u64) / 100).max(1) as u32
+}
+
 /// The center of the galaxy a body belongs to. Falls back to (0,0) if the galaxy row
 /// is missing (e.g. mid-collapse) so callers never panic.
 fn galaxy_center(ctx: &ReducerContext, galaxy_id: u64) -> (i32, i32) {
@@ -2315,6 +2331,16 @@ fn do_launch_swarm(
         return Err("Cannot launch an empty swarm".to_string());
     }
     let remaining = current_probes - probe_count;
+
+    // Leaving the source's galaxy destroys half the swarm at the border. The planet is
+    // still debited the full `probe_count`; only `launched` ever reaches the target.
+    let target_galaxy_id = if target_sun_id != 0 {
+        ctx.db.sun().sun_id().find(target_sun_id).map(|s| s.galaxy_id)
+    } else {
+        ctx.db.planet().planet_id().find(target_planet_id).map(|p| p.galaxy_id)
+    };
+    let cross_galaxy = target_galaxy_id.map_or(false, |g| g != source.galaxy_id);
+    let launched = apply_cross_galaxy_loss(probe_count, cross_galaxy);
     // Preserve partial production/decay progress: `new_tick` has only advanced by
     // whole consumed ticks, so the sub-interval remainder carries over. Launching
     // probes must not reset the production timer.
@@ -2347,7 +2373,7 @@ fn do_launch_swarm(
         target_y,
         target_planet_id,
         target_sun_id,
-        probe_count,
+        probe_count: launched,
         launch_time: ctx.timestamp,
         arrival_time,
     });
@@ -2367,7 +2393,7 @@ fn do_launch_swarm(
                     insert_log(
                         ctx, defender_id, LOG_TYPE_SUN_INCOMING,
                         target_sun_id, target_x, target_y,
-                        format!("{} launched {} probes at your sun", attacker_name, probe_count),
+                        format!("{} launched {} probes at your sun", attacker_name, launched),
                     );
                 }
             }
@@ -2380,7 +2406,7 @@ fn do_launch_swarm(
                 insert_log(
                     ctx, defender_id, LOG_TYPE_INCOMING,
                     target_planet_id, target_x, target_y,
-                    format!("{} launched {} probes", attacker_name, probe_count),
+                    format!("{} launched {} probes", attacker_name, launched),
                 );
             }
         }
@@ -2988,6 +3014,8 @@ pub fn launch_sun_swarm(
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
 
     let remaining = source.probe_count - probe_count;
+    // Border toll: only half the super-probes survive leaving the source's galaxy.
+    let launched = apply_cross_galaxy_loss(probe_count, target.galaxy_id != source.galaxy_id);
     let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
     let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy));
 
@@ -3008,7 +3036,7 @@ pub fn launch_sun_swarm(
         target_x: target.position_x,
         target_y: target.position_y,
         target_sun_id,
-        probe_count,
+        probe_count: launched,
         launch_time: ctx.timestamp,
         arrival_time,
         target_black_hole: false,
@@ -3027,7 +3055,7 @@ pub fn launch_sun_swarm(
             insert_log(
                 ctx, defender_id, LOG_TYPE_SUN_INCOMING,
                 target_sun_id, target.position_x, target.position_y,
-                format!("{} launched {} probes", attacker_name, probe_count),
+                format!("{} launched {} probes", attacker_name, launched),
             );
         }
     }
@@ -3074,6 +3102,8 @@ pub fn launch_sun_swarm_at_black_hole(
     let materialized_tick = source.last_update_tick;
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
     let remaining = source.probe_count - probe_count;
+    // Border toll: attacking another galaxy's black hole costs half the super-probes.
+    let launched = apply_cross_galaxy_loss(probe_count, target_galaxy_id != source.galaxy_id);
     let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
     let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
         compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy));
@@ -3093,7 +3123,7 @@ pub fn launch_sun_swarm_at_black_hole(
         target_x: target.position_x,
         target_y: target.position_y,
         target_sun_id: target_galaxy_id, // carries the target galaxy id for black-hole swarms
-        probe_count,
+        probe_count: launched,
         launch_time: ctx.timestamp,
         arrival_time,
         target_black_hole: true,
@@ -3112,7 +3142,7 @@ pub fn launch_sun_swarm_at_black_hole(
             insert_log(
                 ctx, defender_id, LOG_TYPE_SUN_INCOMING,
                 0, target.position_x, target.position_y,
-                format!("{} launched {} super-probes at the black hole", attacker_name, probe_count),
+                format!("{} launched {} super-probes at the black hole", attacker_name, launched),
             );
         }
     }
@@ -3323,11 +3353,11 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     // would let a relay aimed at a deleted sun or a collapsed galaxy's black hole dangle
     // indefinitely whenever the garrison sits below threshold.
     let target_pos = if auto.target_black_hole {
-        ctx.db.black_hole().galaxy_id().find(auto.target_sun_id).map(|b| (b.position_x, b.position_y))
+        ctx.db.black_hole().galaxy_id().find(auto.target_sun_id).map(|b| (b.position_x, b.position_y, b.galaxy_id))
     } else {
-        ctx.db.sun().sun_id().find(auto.target_sun_id).map(|s| (s.position_x, s.position_y))
+        ctx.db.sun().sun_id().find(auto.target_sun_id).map(|s| (s.position_x, s.position_y, s.galaxy_id))
     };
-    let Some((tx, ty)) = target_pos else {
+    let Some((tx, ty, target_galaxy_id)) = target_pos else {
         // Target gone — remove stale automation
         ctx.db.sun_attack_automation().source_sun_id().delete(sun_id);
         return;
@@ -3345,7 +3375,9 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
         let (gcx, gcy) = galaxy_center(ctx, sun.galaxy_id);
         let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
             compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y, gcx, gcy));
-        let launched = sun.probe_count;
+        // The garrison is always drained in full; the border toll then halves whatever
+        // actually flies when the relay points at another galaxy.
+        let launched = apply_cross_galaxy_loss(sun.probe_count, target_galaxy_id != sun.galaxy_id);
         ctx.db.sun().sun_id().update(Sun {
             probe_count: 0,
             last_update_tick: ctx.timestamp,
@@ -4908,6 +4940,41 @@ mod tests {
                 assert!(!(is_sun && is_planet), "cell ({x},{y}) is both sun and planet");
             }
         }
+    }
+
+    // ─── apply_cross_galaxy_loss tests ────────────────────────────────────
+
+    #[test]
+    fn intra_galaxy_launch_is_untouched() {
+        for n in [1u32, 2, 99, 1_000, u32::MAX] {
+            assert_eq!(apply_cross_galaxy_loss(n, false), n);
+        }
+    }
+
+    #[test]
+    fn cross_galaxy_launch_halves() {
+        assert_eq!(apply_cross_galaxy_loss(1_000, true), 500);
+        assert_eq!(apply_cross_galaxy_loss(100, true), 50);
+        assert_eq!(apply_cross_galaxy_loss(2, true), 1);
+    }
+
+    #[test]
+    fn cross_galaxy_loss_floors() {
+        assert_eq!(apply_cross_galaxy_loss(999, true), 499);
+        assert_eq!(apply_cross_galaxy_loss(3, true), 1);
+    }
+
+    #[test]
+    fn cross_galaxy_loss_never_empties_a_swarm() {
+        // A one-probe swarm still lands one probe rather than vanishing at the border.
+        assert_eq!(apply_cross_galaxy_loss(1, true), 1);
+    }
+
+    #[test]
+    fn cross_galaxy_loss_does_not_overflow() {
+        // probe_count * 50 exceeds u32 past ~86M, so the math runs in u64.
+        assert_eq!(apply_cross_galaxy_loss(u32::MAX, true), u32::MAX / 2);
+        assert_eq!(apply_cross_galaxy_loss(200_000_000, true), 100_000_000);
     }
 
     // ─── compute_production tests ─────────────────────────────────────────

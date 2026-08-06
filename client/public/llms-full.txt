@@ -49,6 +49,11 @@ are offline.
   for 100%. The cursor shows travel time while dragging.
 - **No attrition in transit.** Every probe launched arrives, and any target anywhere is
   reachable.
+- **Intergalactic launches lose 50%.** The one exception to the rule above: if the target
+  lies in a different galaxy than the source, half the swarm is destroyed crossing the
+  border. The source is still debited the full amount, so only half of what you pay ever
+  flies. This applies to every tier — probes, super-probes and megaprobes — and to
+  automated relays on every firing. The attack dial warns you before you commit.
 - **Speed is the cost of distance**, and it depends on **where the swarm launches from**,
   not on how large it is. Swarms launched near a galaxy's rim travel up to **4×** base
   speed; swarms from deep in the core as slow as **¼×**, scaling with distance from the
@@ -207,13 +212,15 @@ Your planets keep producing probes, your automations keep running, and other pla
 attack you. The world runs 24/7.
 
 ### How does combat work?
-Drag from your planet to a target and choose how many probes to send. Every probe arrives —
-there is no attrition. On arrival they fight the defending garrison, and whoever has more
-left holds the body. Probes sent to your own or an ally's planets reinforce them.
+Drag from your planet to a target and choose how many probes to send. Inside your galaxy
+every probe arrives — there is no attrition. On arrival they fight the defending garrison,
+and whoever has more left holds the body. Probes sent to your own or an ally's planets
+reinforce them.
 
 ### Does distance cost me probes?
-No. Distance costs **time**, not probes. Swarm speed depends on where the swarm launched
-from: rim launches are up to 4× base speed, core launches as slow as ¼×.
+Inside a galaxy, no — distance costs **time**, not probes. Swarm speed depends on where the
+swarm launched from: rim launches are up to 4× base speed, core launches as slow as ¼×.
+Crossing into **another galaxy** is the exception: half the swarm is lost at the border.
 
 ### How do I win?
 Capture the black hole at a galaxy's core, build its garrison to 10,000 megaprobes, and
@@ -227,8 +234,9 @@ attacking, and a clan win rewards everyone.
 ### What makes Swarm MMO different from other space strategy games?
 - A real win condition (collapse a galaxy) instead of an endless grind
 - Zero-friction start: no account, no download, playable in seconds
-- No attrition and no capacity caps — the strategic lever is swarm *speed*, set by where
-  you launch from
+- No in-galaxy attrition and no capacity caps — the strategic lever is swarm *speed*, set
+  by where you launch from. Leaving your galaxy is the one real toll: it costs half the
+  swarm, which is what makes a home galaxy worth holding
 - Persistent world with automation, so progress continues while you are away
 - Minimalist direct-manipulation interface; the map is the whole UI
 

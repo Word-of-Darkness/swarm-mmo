@@ -5,7 +5,7 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider from "./RadialSlider";
 import IconButton from "./IconButton";
-import { upgradeCost, MAX_LEVEL, productionPerTick, BLACK_HOLE_COLLAPSE_THRESHOLD } from "./constants";
+import { upgradeCost, MAX_LEVEL, productionPerTick, BLACK_HOLE_COLLAPSE_THRESHOLD, CROSS_GALAXY_LOSS_PCT, PINK } from "./constants";
 import { computeProbes, PRODUCTION_INTERVAL_MS } from "./gameLogic";
 
 const SUN_RADIUS_GU = 8;
@@ -63,6 +63,8 @@ export function AttackRadialMenu({
   thresholdUnit = "probes",
   minPayload = 1,
   sendDisabled = false,
+  crossGalaxy = "none",
+  arrivingAt,
 }: {
   max: number;
   timeLabel?: string;
@@ -88,6 +90,13 @@ export function AttackRadialMenu({
   /** When true, no source can field one conversion unit — the percentage send is
    *  disabled (the Auto/threshold control stays reachable). */
   sendDisabled?: boolean;
+  /** Whether the target lies in another galaxy than "all" / "some" / "none" of the
+   *  selected sources. Anything but "none" raises the intergalactic loss warning. */
+  crossGalaxy?: "none" | "some" | "all";
+  /** Exact arriving unit count for a send percentage, summed over eligible sources and
+   *  already accounting for the cross-galaxy loss and the `minPayload` conversion. Falls
+   *  back to the aggregate estimate when omitted. */
+  arrivingAt?: (percent: number) => number;
 }) {
   // When `thresholdAuto`, the Auto toggle flips the dial into threshold-picking
   // mode; releasing then sets automation. Otherwise Auto is a one-tap toggle
@@ -117,10 +126,14 @@ export function AttackRadialMenu({
         </>
       );
     }
+    // For tiered targets the payload converts `minPayload`:1 on arrival, and an
+    // intergalactic launch loses CROSS_GALAXY_LOSS_PCT% at the border — so preview what
+    // actually lands, not the raw probes paid. `arrivingAt` does the exact per-source math
+    // (the only way to be right for a selection that mixes galaxies); the aggregate
+    // fallback covers callers that don't supply it.
     const count = v >= 100 ? max : Math.floor((max * v) / 100);
-    // For tiered targets the payload converts `minPayload`:1 on arrival, so preview the
-    // arriving unit count rather than the raw probes sent (which overstate the effect).
-    const preview = minPayload > 1 ? `~${Math.floor(count / minPayload)}` : `~${count}`;
+    const arriving = arrivingAt ? arrivingAt(v) : Math.floor(count / minPayload);
+    const preview = `~${arriving}`;
     return (
       <>
         {v}%
@@ -154,11 +167,24 @@ export function AttackRadialMenu({
     else if (!sendDisabled) onSend(v);
   };
 
+  // Crossing a galaxy boundary destroys half the swarm at launch. Warn before the player
+  // commits — this is the single most expensive mistake available in the attack menu.
+  // Shown in threshold mode too: an automated relay pays the toll on every firing.
+  const warning =
+    crossGalaxy === "none" ? null : (
+      <span style={{ color: PINK }}>
+        {crossGalaxy === "all"
+          ? `INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% LOST IN TRANSIT`
+          : `SOME SOURCES INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% LOST`}
+      </span>
+    );
+
   return (
     <RadialSlider
       // Key on mode so flipping percent → threshold remounts the dial, re-seeding it
       // from `currentThreshold` instead of carrying over the percent-mode position.
       key={mode}
+      topLabel={warning}
       x={x}
       y={y}
       mode={mode}

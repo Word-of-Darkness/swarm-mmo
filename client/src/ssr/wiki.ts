@@ -73,7 +73,8 @@ const SUBPAGES: WikiPage[] = [
       "Combat in Swarm MMO: launch swarms, capture enemy and neutral planets, and use launch position to control swarm speed.",
     heading: "Attacking & Capture",
     body: `
-<p>Drag from your planet to a target, then release to pick how many probes to send. Every probe arrives, so there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.</p>
+<p>Drag from your planet to a target, then release to pick how many probes to send. Within your galaxy every probe arrives, so there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.</p>
+<p>Targeting a body in <b>another galaxy</b> is the exception: half the swarm is destroyed crossing the border, so only <b>50%</b> of what you pay ever arrives. This applies to probes, super-probes and megaprobes alike, and to automated relays every time they fire. The attack dial warns you before you send.</p>
 <h2>Speed depends on where you launch</h2>
 <p>The cost of distance is <b>speed</b>, and speed depends on <b>where the swarm launches from</b>, not on how big it is. Swarms launched near a galaxy's rim move fast, up to <b>4&times;</b> the base speed, while swarms from deep in the core crawl at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. Rim fleets strike quickly; core fleets are slow, which gives defenders time to react.</p>
 <h2>Capture</h2>

@@ -1,4 +1,4 @@
-import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC } from "./constants";
+import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, CROSS_GALAXY_LOSS_PCT } from "./constants";
 
 const PRODUCTION_INTERVAL_MS = 60000;
 
@@ -62,6 +62,17 @@ export function swarmSpeedMultiplier(sourceX: number, sourceY: number, cx = 0, c
  */
 export function computeTravelTimeMs(distGU: number, sourceX: number, sourceY: number, cx = 0, cy = 0): number {
   return (distGU * PRODUCTION_INTERVAL_MS) / swarmSpeedMultiplier(sourceX, sourceY, cx, cy);
+}
+
+/**
+ * Client-side mirror of server `apply_cross_galaxy_loss`: the size a swarm actually flies
+ * with. Crossing a galaxy boundary destroys CROSS_GALAXY_LOSS_PCT% of the launched probes
+ * (floored, but never below 1 so a launch always lands something). The source pays the full
+ * count either way. Preview only — the server applies this at launch and is authoritative.
+ */
+export function applyCrossGalaxyLoss(count: number, crossGalaxy: boolean): number {
+  if (!crossGalaxy) return count;
+  return Math.max(1, Math.floor((count * (100 - CROSS_GALAXY_LOSS_PCT)) / 100));
 }
 
 /**
