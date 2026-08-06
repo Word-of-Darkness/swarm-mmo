@@ -133,4 +133,28 @@ test.describe("Collapse prestige", () => {
     expect(html).toContain("every sun");
     expect(html).toContain("not to the whole clan");
   });
+
+  test("wiki has a prestige page stating the per-sun rate", async ({ request }) => {
+    const res = await request.get(`${EXPRESS}/wiki/prestige`);
+    expect(res.status()).toBe(200);
+    const html = await res.text();
+
+    // The rule the whole mechanic reduces to (`sun_energy_per_tick`).
+    expect(html).toContain("1 + your prestige level");
+    // The gate, restated so the page stands on its own.
+    expect(html).toContain("100,000 megaprobes");
+    // The cost, and the fact that a collapse does not remove anyone from the game.
+    expect(html).toContain("nobody is removed from the game");
+    expect(html).toContain('rel="canonical" href="https://www.swarm-mmo.com/wiki/prestige"');
+  });
+
+  test("wiki hub and sitemap list the prestige page", async ({ request }) => {
+    const hub = await request.get(`${EXPRESS}/wiki`);
+    expect(hub.status()).toBe(200);
+    expect(await hub.text()).toContain('href="/wiki/prestige"');
+
+    const sitemap = await request.get(`${EXPRESS}/sitemap.xml`);
+    expect(sitemap.status()).toBe(200);
+    expect(await sitemap.text()).toContain("<loc>https://www.swarm-mmo.com/wiki/prestige</loc>");
+  });
 });

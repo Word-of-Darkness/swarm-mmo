@@ -47,8 +47,8 @@ const SUBPAGES: WikiPage[] = [
 <li><b>Upgrade.</b> Higher-level planets produce more probes. Save up and upgrade the planets you intend to hold.</li>
 </ol>
 <h2>How you win</h2>
-<p>Every galaxy has a <b>black hole</b> at its core. Once every sun in the galaxy is held by you or your clan, you can capture that black hole, stockpile <b>100,000 megaprobes</b> there and <b>collapse</b> it. A collapse destroys the whole galaxy, including your own holdings, and permanently raises the energy that every sun you own produces. See <a href="/wiki/black-holes">Black Holes</a> for the full path.</p>`,
-    related: ["planets", "attacking", "black-holes"],
+<p>Every galaxy has a <b>black hole</b> at its core. Once every sun in the galaxy is held by you or your clan, you can capture that black hole, stockpile <b>100,000 megaprobes</b> there and <b>collapse</b> it. A collapse destroys the whole galaxy, including your own holdings, and permanently raises the energy that every sun you own produces (see <a href="/wiki/prestige">Prestige</a>). See <a href="/wiki/black-holes">Black Holes</a> for the full path.</p>`,
+    related: ["planets", "attacking", "black-holes", "prestige"],
   },
   {
     slug: "planets",
@@ -96,7 +96,7 @@ const SUBPAGES: WikiPage[] = [
 <p>A sun's super-probes come <b>only from combat</b>, since suns do not produce any on their own. Reinforce a sun you own by sending it more super-probes. Every attack wears its garrison down, so contested suns change hands after repeated attacks.</p>
 <h2>Sun swarms</h2>
 <p>You can also relay super-probes from one sun you own to another. They behave like normal swarms: all probes arrive (no loss), speed depends on where the source sun sits in its galaxy, and they fight on arrival. Drag from a sun you own to another sun to launch.</p>`,
-    related: ["energy-and-tech", "black-holes", "attacking"],
+    related: ["energy-and-tech", "black-holes", "prestige", "attacking"],
   },
   {
     slug: "black-holes",
@@ -118,10 +118,43 @@ const SUBPAGES: WikiPage[] = [
 </ul>
 <p>Once both hold, click the black hole and choose <b>Collapse</b>.</p>
 <h2>Prestige</h2>
-<p>Collapsing pays no energy. Instead it grants a permanent <b>prestige</b> level: every sun you own, anywhere in the universe, permanently produces <b>one more energy per minute</b>. One collapse means 2 energy per sun per minute, two means 3, and so on. Only the player who collapses the black hole gains the level. Allied suns count toward the sun requirement, so clans usually take turns holding the black hole.</p>
-<p>A collapse wipes the entire galaxy, including every planet and sun <em>you</em> hold there, and everyone based in it respawns elsewhere. Since you had to conquer the galaxy to qualify, most of what is destroyed is your own. Your income drops immediately and does not recover until you have rebuilt, so the first few collapses will set you back before the prestige bonus pays for itself. Prestige, energy and tech all survive the respawn.</p>
+<p>Collapsing pays no energy. Instead it grants a permanent <b>prestige</b> level: every sun you own, anywhere in the universe, permanently produces <b>one more energy per minute</b>. Only the player who collapses the black hole gains the level. See <a href="/wiki/prestige">Prestige</a> for what a level is worth and what the collapse costs you.</p>
+<p>A collapse wipes the entire galaxy, including every planet and sun <em>you</em> hold there. Since you had to conquer the galaxy to qualify, most of what is destroyed is your own, and your income drops until you have rebuilt.</p>
 <p>Galaxies do not reset on a timer: new ones spawn as the existing ones fill up, and a collapsed one frees its space.</p>`,
-    related: ["suns", "energy-and-tech", "clans"],
+    related: ["prestige", "suns", "energy-and-tech", "clans"],
+  },
+  {
+    slug: "prestige",
+    nav: "Prestige",
+    title: "Prestige" + SUFFIX,
+    description:
+      "Prestige is permanent progression in Swarm MMO. Every galaxy you collapse adds 1 energy per minute to every sun you own, anywhere in the universe.",
+    heading: "Prestige",
+    lead: "Prestige is what a galaxy collapse pays. It raises the energy every sun you own produces, permanently and everywhere.",
+    body: `
+<p>You gain one prestige level each time you collapse a <a href="/wiki/black-holes">black hole</a>. A sun then produces <b>1 + your prestige level</b> energy per minute for you: 1 before your first collapse, 2 after it, 3 after the second. There is no cap on the number of levels, and the bonus applies to every sun you hold, not only to suns in the galaxy you collapsed.</p>
+<h2>Earning a level</h2>
+<p>A collapse requires you to own the black hole with <b>100,000 megaprobes</b> garrisoned there, and every sun in the galaxy to be held by you or a clan ally. <a href="/wiki/black-holes">Black Holes</a> has the full path; <a href="/wiki/suns">Suns</a> covers the super-probes you need to get there.</p>
+<h2>What a level is worth</h2>
+<table>
+<thead><tr><th>Prestige</th><th>Energy per sun per minute</th><th>Income from 20 suns</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>1</td><td>20 / min</td></tr>
+<tr><td>1</td><td>2</td><td>40 / min</td></tr>
+<tr><td>2</td><td>3</td><td>60 / min</td></tr>
+<tr><td>5</td><td>6</td><td>120 / min</td></tr>
+<tr><td>10</td><td>11</td><td>220 / min</td></tr>
+</tbody>
+</table>
+<p>Each level adds the same flat 1 energy per sun, so the early ones matter most: the first collapse doubles your rate, the second adds 50% on top of that, and the tenth adds 10%. What keeps later levels worth taking is the tech tree, where a single upgrade run to level 100 costs 33,835,000 energy (see <a href="/wiki/energy-and-tech">Energy &amp; Tech</a>).</p>
+<h2>What a collapse costs</h2>
+<p>The collapse deletes the galaxy: every planet and sun in it, yours included, along with their automations. Holdings in other galaxies are untouched, and nobody is removed from the game. If the collapse leaves you with nothing at all, you can rebuild from whatever you hold elsewhere or use <b>Restart</b> in the account panel for a fresh home system. Prestige, your energy balance, tech levels, credits and skins live on your account and survive either way.</p>
+<p>Whether a collapse costs you income depends on how much of your sun count was in that galaxy. At prestige 0 the rate goes from 1 to 2, so losing up to <b>half</b> your suns still leaves you earning more than before. At prestige 1 the break-even is a third of your suns, at prestige 2 a quarter, and it keeps tightening. Probe production takes the harder hit: the planets are gone, and only re-expansion brings them back.</p>
+<h2>Prestige in a clan</h2>
+<p>Allied suns count toward the sun requirement, so a <a href="/wiki/clans">clan</a> can conquer a galaxy together, but the prestige level goes to the single player who collapses the black hole. Clans usually rotate who holds the black hole across collapses.</p>
+<h2>Where you see it</h2>
+<p>Your own level and the resulting rate are in the <b>Tech</b> panel next to your energy balance. Another player's card shows <b>Galaxies collapsed</b> once they have one. The collapse confirmation spells out the before and after rate before you commit.</p>`,
+    related: ["black-holes", "energy-and-tech", "clans", "suns"],
   },
   {
     slug: "energy-and-tech",
@@ -132,7 +165,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Energy & Tech Upgrades",
     body: `
 <h2>Energy</h2>
-<p>Energy is your personal research currency, and suns are its only source: every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> pays no energy directly; it permanently raises that rate by one per sun instead. A player who has collapsed two galaxies therefore earns 3 energy per minute from every sun they hold. Energy is never shared inside a clan, so each player spends their own.</p>
+<p>Energy is your personal research currency, and suns are its only source: every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> pays no energy directly; it permanently raises that rate by one per sun instead (see <a href="/wiki/prestige">Prestige</a>). A player who has collapsed two galaxies therefore earns 3 energy per minute from every sun they hold. Energy is never shared inside a clan, so each player spends their own.</p>
 <h2>Tech upgrades</h2>
 <p>Spend energy in the <b>Tech</b> panel on five upgrades. Each runs to <b>level 100</b>, but the price climbs steeply, so the last levels are a long-term goal for players who have collapsed galaxies rather than something you finish. Upgrades only help planets and swarms in the radius of a sun owned by you or a clan ally; anything outside a friendly sun's radius gets no bonus.</p>
 <ul>
@@ -143,7 +176,7 @@ const SUBPAGES: WikiPage[] = [
 <li><b>Conversion (0.5%/lvl):</b> super-probes cost that much less to convert when the swarm launched from near a friendly sun.</li>
 </ul>
 <p>A tech level costs <b>100 &times; the square of the level you are buying</b>, in energy: 100 to reach level 1, 400 for level 2, 900 for level 3, 2,500 for level 5, and 1,000,000 for level 100. Reaching level 100 in one tech costs about 33.8 million energy in total, so a steady stream of prestige-boosted suns is what pays for the upper half of the tree. (Do not confuse this with the separate <a href="/wiki/planets">planet</a> upgrade cost, which is paid in probes and counted from the level you are leaving.)</p>`,
-    related: ["suns", "black-holes", "cosmetics"],
+    related: ["suns", "prestige", "black-holes", "cosmetics"],
   },
   {
     slug: "clans",
@@ -155,8 +188,8 @@ const SUBPAGES: WikiPage[] = [
     body: `
 <p>Start a clan from the clan panel, or accept an invite from another player. Clan members count as <b>allies</b>, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members.</p>
 <p>Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> requires holding <b>every sun</b> in it, and suns held by your clanmates count toward that. A clan can take a galaxy much faster than a solo player, and a contested galaxy is hard to take any other way.</p>
-<p>The <b>prestige</b> level a collapse grants goes only to the member who collapses the black hole, not to the whole clan. Clans usually take turns: whoever holds the black hole banks the level, and someone else takes the next galaxy.</p>`,
-    related: ["black-holes", "strategy", "energy-and-tech"],
+<p>The <a href="/wiki/prestige">prestige</a> level a collapse grants goes only to the member who collapses the black hole, not to the whole clan. Clans usually take turns: whoever holds the black hole banks the level, and someone else takes the next galaxy.</p>`,
+    related: ["black-holes", "prestige", "strategy", "energy-and-tech"],
   },
   {
     slug: "strategy",
