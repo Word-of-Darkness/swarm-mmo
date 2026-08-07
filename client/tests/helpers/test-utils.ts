@@ -1,5 +1,5 @@
 import { type Page } from "@playwright/test";
-import { execSync, spawn, type ChildProcess } from "child_process";
+import { execSync, spawn } from "child_process";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import net from "net";
@@ -20,15 +20,24 @@ const TEST_DATA_DIR = resolve(os.tmpdir(), "spacetimedb-e2e-test");
 const SPACETIMEDB_LOG = resolve(__dirname, "../.e2e-spacetimedb.log");
 
 /**
- * Send a piped child's output to the SpacetimeDB log file. An undrained pipe
- * fills after 64KB and blocks the child's next write, which wedges the server
- * (or Express) partway through the run. Same reason global-setup drains the
- * processes it starts.
+ * stdio for a long-lived process spawned from inside a Playwright worker: the log file
+ * itself, by file descriptor, never a pipe.
+ *
+ * A pipe here is a lifetime trap. `resetModuleState` runs in a worker, and Playwright
+ * recycles workers between spec files. Piping means the read end lives in the worker, so
+ * when that worker exits the pipe breaks, and the next line the (detached, still-running)
+ * child logs kills it with EPIPE — silently, because the thing that broke IS its output
+ * channel. For Express that death is invisible twice over: `tsx` is a wrapper whose child
+ * binds the port and inherits the same pipes, so the wrapper survives, no 'exit' event
+ * fires, and nothing is written anywhere. It surfaces minutes later as ECONNREFUSED on
+ * every proxied /api call, and only in longer runs — whether it happens at all depends on
+ * whether the child happens to log again after its spawning worker is gone.
+ *
+ * Writing to a file descriptor removes the worker from the path entirely.
  */
-function drainToLog(child: ChildProcess) {
-  const log = fs.createWriteStream(SPACETIMEDB_LOG, { flags: "a" });
-  child.stdout?.pipe(log);
-  child.stderr?.pipe(log);
+function logFileStdio(): ["ignore", number, number] {
+  const fd = fs.openSync(SPACETIMEDB_LOG, "a");
+  return ["ignore", fd, fd];
 }
 
 function waitForPort(port: number, timeout = 30000): Promise<void> {
@@ -77,9 +86,8 @@ export async function resetModuleState() {
   const spacetimeProcess = spawn(
     SPACETIME_BIN,
     ["start", "--listen-addr", `127.0.0.1:${TEST_SPACETIMEDB_PORT}`, "--in-memory", "--data-dir", TEST_DATA_DIR],
-    { stdio: "pipe", detached: true }
+    { stdio: logFileStdio(), detached: true }
   );
-  drainToLog(spacetimeProcess);
   spacetimeProcess.unref();
 
   // Update PID file
@@ -178,7 +186,7 @@ async function restartExpress(pids: { express?: number; [k: string]: unknown }, 
   const tsxBin = resolve(clientDir, "node_modules/.bin/tsx");
   const expressProcess = spawn(tsxBin, ["server.ts"], {
     cwd: clientDir,
-    stdio: "pipe",
+    stdio: logFileStdio(),
     detached: true,
     env: {
       ...process.env,
@@ -196,7 +204,6 @@ async function restartExpress(pids: { express?: number; [k: string]: unknown }, 
       STRIPE_PRICE_ID_500: process.env.STRIPE_PRICE_ID_500 || "price_test_500",
     },
   });
-  drainToLog(expressProcess);
   expressProcess.unref();
 
   pids.express = expressProcess.pid;

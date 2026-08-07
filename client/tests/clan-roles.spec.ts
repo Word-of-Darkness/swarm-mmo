@@ -212,10 +212,9 @@ test.describe.serial("Clan invite visibility", () => {
   });
 
   test("an uninvolved player receives no invite rows at all", async () => {
-    test.fail();
-    // Expected to fail until the clan_invite subscription is scoped: today every client
-    // subscribes `SELECT * FROM clan_invite` and therefore caches invites between two
-    // other parties. Delete this `test.fail()` when the scoped subscription lands.
+    // The subscription is scoped to invites addressed to me plus my clan's own, so a player
+    // with no relationship to this invite never receives the row. Before that every client
+    // subscribed `SELECT * FROM clan_invite` and cached invites between two other parties.
     const seen = await invitesOn(bystander);
     expect(seen.total).toBe(0);
   });

@@ -200,7 +200,9 @@ export function getAnimation(id) {
  *   players: { key: { hue, animation } }, key "me" is the viewer
  *   suns:    [{ x, y, owner, probes }]
  *   planets: [{ x, y, level, owner, probes, arc }]   arc = production fraction 0..1
- *   swarms:  [{ sx, sy, tx, ty, t, probes, owner, isSuper }]  t = flight progress 0..1
+ *   swarms:  [{ sx, sy, tx, ty, t, probes, owner, isSuper, hideLabel }]
+ *                                     t = flight progress 0..1
+ *                                     hideLabel drops the probe count (icons)
  *   blackHoles: [{ x, y, owner, probes }]
  *   impacts: [{ x, y, r, color, t }]  a swarm landing: t 0..1 through the shockwave
  *   halos:   [{ x, y, r, color }]     the "under attack" pulse halo (strategic map cue)
@@ -380,12 +382,14 @@ export function renderScene(ctx, W, H, scene) {
     ctx.arc(headX, headY, dotRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.globalAlpha = 0.6;
-    ctx.font = `${Math.max(10, isSuper ? 13 : 11)}px ${FONT_FAMILY}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "alphabetic";
-    ctx.fillText(String(s.probes), headX, headY - (isSuper ? 9 : 7));
-    ctx.globalAlpha = 1;
+    if (!s.hideLabel) {
+      ctx.globalAlpha = 0.6;
+      ctx.font = `${Math.max(10, isSuper ? 13 : 11)}px ${FONT_FAMILY}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(String(s.probes), headX, headY - (isSuper ? 9 : 7));
+      ctx.globalAlpha = 1;
+    }
 
     const angle = Math.atan2(ty - sy, tx - sx);
     animOf(s.owner).drawTransit?.(ctx, headX, headY, s.probes, color, now, isSuper, angle);

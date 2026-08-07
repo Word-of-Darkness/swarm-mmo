@@ -106,10 +106,11 @@ fn migrate_tech_quadratic_reset(ctx: &ReducerContext) {
         .collect();
     let mut materialized = 0u32;
     if !construction_owners.is_empty() {
-        // ONE pass over `planet`, filtering by set membership. `owner_id` carries a btree
-        // index but its type is `Option<Identity>`, which SpacetimeDB cannot filter on —
-        // hence the scan (the same reason `upgrade_player_tech` and `reset_player_tech`
-        // scan). Doing it once for all owners keeps this O(world) rather than
+        // ONE pass over `planet`, filtering by set membership. This has to be a scan, not an
+        // `owner_key` index probe like `owned_planets` uses: `migration_update` runs this
+        // before `migrate_backfill_owner_key`, so the mirror column is still sitting at its
+        // `Identity::ZERO` default for every pre-existing row and would report nobody as an
+        // owner. Doing it once for all owners keeps this O(world) rather than
         // O(world x owners), which is what a per-player loop would cost.
         let planets: Vec<Planet> = ctx.db.planet().iter()
             .filter(|p| p.owner_id.is_some_and(|o| construction_owners.contains(&o)))
@@ -118,7 +119,11 @@ fn migrate_tech_quadratic_reset(ctx: &ReducerContext) {
             let (interval, rate) = effective_interval_and_rate(ctx, &planet);
             let (probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval, rate);
             if new_tick != planet.last_update_tick || probes != planet.probe_count {
-                ctx.db.planet().planet_id().update(Planet {
+                // Through `put_planet` like every other writer, so a grep for direct
+                // `planet().planet_id().update` still finds only the four helpers. Ownership
+                // is untouched here, but the recounts now read the mirror, so nothing may
+                // write this table behind its back.
+                put_planet(ctx, Planet {
                     probe_count: probes,
                     last_update_tick: new_tick,
                     ..planet

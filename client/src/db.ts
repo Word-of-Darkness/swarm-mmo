@@ -1,6 +1,6 @@
 import { DbConnection } from "./generated";
 import { GALAXY_VIEW_ZOOM } from "./constants";
-import { CHUNK_SIZE, boundsCoverViewport, computeChunkBounds } from "./gameLogic";
+import { CHUNK_SIZE, CLUSTER_CHUNK_SIZE, boundsCoverViewport, computeChunkBounds } from "./gameLogic";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
 
 // Browser fingerprint used to cap guest accounts at one per device (see the
@@ -240,7 +240,13 @@ export function connect() {
               `SELECT * FROM log_preference WHERE identity = x'${primaryHex}'`,
               "SELECT * FROM clan",
               "SELECT * FROM clan_member",
-              "SELECT * FROM clan_invite",
+              // Invites addressed to me, plus every invite my clan has sent. The join is
+              // re-evaluated as `clan_member` changes, so creating or joining a clan mid-session
+              // pulls in that clan's outgoing invites — a `clan_id = ...` literal baked in here
+              // would be frozen at whatever clan I was in when this subscription was built,
+              // which for a new account is none at all.
+              `SELECT * FROM clan_invite WHERE to_player = x'${primaryHex}'`,
+              `SELECT clan_invite.* FROM clan_invite JOIN clan_member ON clan_invite.clan_id = clan_member.clan_id WHERE clan_member.player_id = x'${primaryHex}'`,
               // Clan members who haven't spawned into the current world are
               // `eliminated = true`, so the player subscription above excludes
               // them. Pull in their player rows (username/color) so they still
@@ -574,12 +580,37 @@ export function updateChunkSubscriptions(
 
   // Galaxy-cluster view: the player is looking at whole galaxies at once. Planets are far
   // too numerous (and sub-pixel) to be worth streaming here, so we subscribe only to suns
-  // and sun-swarms. Galaxies and black holes are already globally subscribed. This is a
-  // single mode-wide subscription (no per-pan chunking) so panning at cluster scale is free.
+  // and sun-swarms. Galaxies and black holes are already globally subscribed.
+  //
+  // Bounded by viewport at CLUSTER_CHUNK_SIZE rather than fetching the whole table: a world
+  // holds ~137 suns per galaxy and grows a galaxy at a time, so `SELECT * FROM sun` streams
+  // steadily more of what is off-screen as the world fills. The cluster chunk is ~one galaxy
+  // of empty space, and the buffer scales with the viewport, so panning still rarely
+  // re-subscribes.
+  //
+  // This must never become what the black-hole collapse gate counts. `countGalaxySunControl`
+  // sees only cached rows, so a clipped galaxy under-reports its sun total and opens the gate
+  // early. Both callers pin their own full-galaxy subscription — `PlanetMenus` through
+  // `updateGalaxySunSubscription`, the Command Center through its `allSuns` handle — and
+  // "a partial sun cache can open the collapse gate early" in gameLogic.test.ts pins why.
   if (zoom < GALAXY_VIEW_ZOOM) {
-    if (currentBounds.valid && currentBounds.sunOnly) return;
-    swapChunkSubscription(["SELECT * FROM sun", "SELECT * FROM sun_swarm"]);
-    currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: true, sunOnly: true };
+    const cluster = computeChunkBounds(camX, camY, viewWidth, viewHeight, zoom, CLUSTER_CHUNK_SIZE);
+    if (currentBounds.valid && currentBounds.sunOnly &&
+        boundsCoverViewport(currentBounds, camX, camY, viewWidth, viewHeight, zoom, CLUSTER_CHUNK_SIZE)) {
+      return;
+    }
+    const cMinX = assertInt(cluster.minCX * CLUSTER_CHUNK_SIZE);
+    const cMaxX = assertInt((cluster.maxCX + 1) * CLUSTER_CHUNK_SIZE);
+    const cMinY = assertInt(cluster.minCY * CLUSTER_CHUNK_SIZE);
+    const cMaxY = assertInt((cluster.maxCY + 1) * CLUSTER_CHUNK_SIZE);
+    swapChunkSubscription([
+      `SELECT * FROM sun WHERE position_x >= ${cMinX} AND position_x < ${cMaxX} AND position_y >= ${cMinY} AND position_y < ${cMaxY}`,
+      // Both endpoints, mirroring the planet-scale path: a swarm is drawn as a line, so it
+      // has to arrive whether its source or its target is the part that is on screen.
+      `SELECT * FROM sun_swarm WHERE source_x >= ${cMinX} AND source_x < ${cMaxX} AND source_y >= ${cMinY} AND source_y < ${cMaxY}`,
+      `SELECT * FROM sun_swarm WHERE target_x >= ${cMinX} AND target_x < ${cMaxX} AND target_y >= ${cMinY} AND target_y < ${cMaxY}`,
+    ]);
+    currentBounds = { ...cluster, valid: true, sunOnly: true };
     return;
   }
 

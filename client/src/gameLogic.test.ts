@@ -17,6 +17,7 @@ import {
   CHUNK_SIZE,
   CHUNK_BUFFER,
   CLUSTER_CHUNK_SIZE,
+  bufferChunksFor,
 } from "./gameLogic";
 import {
   productionPerTick,
@@ -443,7 +444,8 @@ describe("viewport chunking", () => {
     // CHUNK_SIZE * GRID_UNIT * zoom screen pixels.
     for (const zoom of ZOOMS) {
       const bounds = computeChunkBounds(0, 0, VIEW_W, VIEW_H, zoom);
-      const bufferPx = CHUNK_BUFFER * CHUNK_SIZE * GRID_UNIT;
+      const buffer = bufferChunksFor(viewportChunkRange(0, 0, VIEW_W, VIEW_H, zoom));
+      const bufferPx = buffer * CHUNK_SIZE * GRID_UNIT;
       const nudge = bufferPx * 0.5;
       for (const [dx, dy] of [[nudge, 0], [-nudge, 0], [0, nudge], [0, -nudge]]) {
         expect(boundsCoverViewport(bounds, dx, dy, VIEW_W, VIEW_H, zoom)).toBe(true);
@@ -456,17 +458,40 @@ describe("viewport chunking", () => {
     // refreshed, or the player pans into unloaded space.
     const zoom = 1;
     const bounds = computeChunkBounds(0, 0, VIEW_W, VIEW_H, zoom);
-    const farPx = (CHUNK_BUFFER + 2) * CHUNK_SIZE * GRID_UNIT;
+    const buffer = bufferChunksFor(viewportChunkRange(0, 0, VIEW_W, VIEW_H, zoom));
+    const farPx = (buffer + 2) * CHUNK_SIZE * GRID_UNIT;
     expect(boundsCoverViewport(bounds, farPx, 0, VIEW_W, VIEW_H, zoom)).toBe(false);
   });
 
-  it("expands the viewport range by exactly the buffer on every side", () => {
+  it("expands the viewport range by the same buffer on every side", () => {
     const view = viewportChunkRange(500, -500, VIEW_W, VIEW_H, 0.2);
     const bounds = computeChunkBounds(500, -500, VIEW_W, VIEW_H, 0.2);
-    expect(bounds.minCX).toBe(view.minCX - CHUNK_BUFFER);
-    expect(bounds.maxCX).toBe(view.maxCX + CHUNK_BUFFER);
-    expect(bounds.minCY).toBe(view.minCY - CHUNK_BUFFER);
-    expect(bounds.maxCY).toBe(view.maxCY + CHUNK_BUFFER);
+    const buffer = bufferChunksFor(view);
+    expect(bounds.minCX).toBe(view.minCX - buffer);
+    expect(bounds.maxCX).toBe(view.maxCX + buffer);
+    expect(bounds.minCY).toBe(view.minCY - buffer);
+    expect(bounds.maxCY).toBe(view.maxCY + buffer);
+  });
+
+  it("never buffers less than CHUNK_BUFFER, however far in the camera is", () => {
+    // Zoomed right in the viewport is a couple of chunks, so the proportional term is tiny
+    // and the floor is what keeps small pans from re-subscribing.
+    const view = viewportChunkRange(0, 0, VIEW_W, VIEW_H, 5);
+    expect(bufferChunksFor(view)).toBe(CHUNK_BUFFER);
+  });
+
+  it("grows the buffer with the viewport as the camera zooms out", () => {
+    // The point of the change: at low zoom a fixed 2-chunk margin is crossed in seconds and
+    // every crossing costs a full snapshot, so the margin has to scale with what is on screen.
+    const zoomedIn = bufferChunksFor(viewportChunkRange(0, 0, VIEW_W, VIEW_H, 1));
+    const zoomedOut = bufferChunksFor(viewportChunkRange(0, 0, VIEW_W, VIEW_H, 0.05));
+    expect(zoomedOut).toBeGreaterThan(zoomedIn);
+  });
+
+  it("keeps the buffer at half the viewport once that dominates", () => {
+    const view = viewportChunkRange(0, 0, VIEW_W, VIEW_H, 0.05);
+    const widest = Math.max(view.maxCX - view.minCX + 1, view.maxCY - view.minCY + 1);
+    expect(bufferChunksFor(view)).toBe(Math.ceil(widest / 2));
   });
 
   it("returns whole chunk indices", () => {
@@ -511,7 +536,8 @@ describe("cluster-view chunking (§4d)", () => {
       // The camera is in pixels and one grid unit is GRID_UNIT pixels, so the buffer's
       // pixel width does not depend on zoom. Scaling this by zoom makes the nudge
       // vanishingly small at cluster zooms and the assertion vacuous.
-      const bufferPx = CHUNK_BUFFER * CLUSTER_CHUNK_SIZE * GRID_UNIT;
+      const view = viewportChunkRange(0, 0, VIEW_W, VIEW_H, zoom, CLUSTER_CHUNK_SIZE);
+      const bufferPx = bufferChunksFor(view) * CLUSTER_CHUNK_SIZE * GRID_UNIT;
       const nudge = bufferPx * 0.5;
       for (const [dx, dy] of [[nudge, 0], [-nudge, 0], [0, nudge], [0, -nudge]]) {
         expect(
@@ -524,7 +550,7 @@ describe("cluster-view chunking (§4d)", () => {
   it("buffers at least a galaxy's width on every side", () => {
     // GALAXY_MIN_SEPARATION is 2048 GU (2 * GALAXY_RADIUS + GALAXY_MARGIN), so a buffer of
     // one galaxy spacing means a galaxy that scrolls into view was already subscribed.
-    const bufferGU = CHUNK_BUFFER * CLUSTER_CHUNK_SIZE;
+    const bufferGU = CHUNK_BUFFER * CLUSTER_CHUNK_SIZE;  // the floor, the worst case
     expect(bufferGU).toBeGreaterThanOrEqual(2 * GALAXY_RADIUS + 1536);
   });
 

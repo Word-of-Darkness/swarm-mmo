@@ -149,6 +149,12 @@ async function globalSetup() {
   });
   expressProcess.stdout?.on("data", (d) => process.stdout.write(`[express] ${d}`));
   expressProcess.stderr?.on("data", (d) => process.stderr.write(`[express:err] ${d}`));
+  // A silent Express death shows up much later as ECONNREFUSED on every proxied /api call,
+  // with nothing to say whether it crashed (exit code) or was killed (signal). Say so here.
+  // (This process spawns from the main Playwright process, which outlives every worker, so
+  // its pipes are safe — see `logFileStdio` in test-utils for the ones that were not.)
+  expressProcess.on("exit", (code, signal) =>
+    process.stderr.write(`[express:exit] code=${code} signal=${signal}\n`));
 
   await waitForPort(TEST_EXPRESS_PORT);
   console.log("[e2e] Express API server is up");

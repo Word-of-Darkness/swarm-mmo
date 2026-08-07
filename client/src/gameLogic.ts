@@ -257,12 +257,38 @@ export function computeChunkBounds(
   chunkSize: number = CHUNK_SIZE,
 ): ChunkBounds {
   const view = viewportChunkRange(camX, camY, viewWidth, viewHeight, zoom, chunkSize);
+  const buffer = bufferChunksFor(view);
   return {
-    minCX: view.minCX - CHUNK_BUFFER,
-    maxCX: view.maxCX + CHUNK_BUFFER,
-    minCY: view.minCY - CHUNK_BUFFER,
-    maxCY: view.maxCY + CHUNK_BUFFER,
+    minCX: view.minCX - buffer,
+    maxCX: view.maxCX + buffer,
+    minCY: view.minCY - buffer,
+    maxCY: view.maxCY + buffer,
   };
+}
+
+/**
+ * Chunks of margin to add on every side: `CHUNK_BUFFER`, or half the viewport when larger.
+ *
+ * Panning moves `PAN_SPEED` screen pixels per frame, so in world terms the camera travels at
+ * a speed proportional to 1/zoom — 33x faster at the lowest planet-streaming zoom than at
+ * 1:1. A fixed margin is therefore crossed 33x more often down there, and every crossing
+ * costs a full snapshot of the region. The viewport also scales as 1/zoom, so sizing the
+ * margin against it is what keeps the re-subscription *rate* roughly flat across zoom levels.
+ *
+ * Half is a deliberate compromise, not a tuned figure: it is comfortably above the fixed
+ * floor where it matters (3 chunks instead of 2 at zoom 0.05, 5 instead of 2 just above the
+ * cluster cutoff) without ballooning the region. Expect roughly 2x fewer re-subscriptions
+ * during a fast zoomed-out pan — a constant factor, not the order of magnitude that
+ * per-chunk incremental subscriptions would give. Measure a real pan before tuning further.
+ *
+ * The trade is a larger region held at low zoom. That is the cheaper half of the deal: those
+ * rows are sent once and reused, instead of resent every time the camera drifts.
+ */
+export function bufferChunksFor(view: ChunkBounds): number {
+  const widthChunks = view.maxCX - view.minCX + 1;
+  const heightChunks = view.maxCY - view.minCY + 1;
+  const halfViewport = Math.ceil(Math.max(widthChunks, heightChunks) / 2);
+  return Math.max(CHUNK_BUFFER, halfViewport);
 }
 
 /**

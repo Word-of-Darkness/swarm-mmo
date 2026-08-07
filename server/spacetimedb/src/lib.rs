@@ -1360,25 +1360,50 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
 /// fall inside these small radii.)
 fn find_spawn_planet(ctx: &ReducerContext, galaxy_id: u64) -> Option<Vec2> {
     let (gcx, gcy) = galaxy_center(ctx, galaxy_id);
-    let homes: Vec<(i32, i32)> = ctx.db.player().iter().map(|p| (p.home_x, p.home_y)).collect();
-    // A meteorite is a valid target but never a home — it vanishes within the hour.
-    let meteorites = meteorite_planet_ids(ctx);
-    let bodies: Vec<SpawnBody> = ctx.db.planet().iter()
-        .map(|p| SpawnBody {
-            x: p.position_x,
-            y: p.position_y,
-            owned: p.owner_id.is_some(),
-            in_galaxy: p.galaxy_id == galaxy_id,
-            meteorite: meteorites.contains(&p.planet_id),
-        })
-        .collect();
+    let (bodies, homes) = spawn_search_inputs(ctx, galaxy_id);
 
     let clear_rim = clear_ring_candidates(&bodies, &homes, gcx, gcy);
     if clear_rim.is_empty() {
         return None;
     }
+    // Draw from the whole list, never the first hit — see `clear_ring_candidates`.
     let idx = ctx.rng().gen_range(0..clear_rim.len());
     Some(clear_rim[idx].clone())
+}
+
+/// Whether `galaxy_id`'s ring can currently take a spawn, without building the full candidate
+/// list or touching the RNG. What the maintenance tick asks; `find_spawn_planet` is what the
+/// join path uses.
+fn galaxy_has_spawn_room(ctx: &ReducerContext, galaxy_id: u64) -> bool {
+    let (gcx, gcy) = galaxy_center(ctx, galaxy_id);
+    let (bodies, homes) = spawn_search_inputs(ctx, galaxy_id);
+    has_spawn_room(&bodies, &homes, gcx, gcy)
+}
+
+/// The rows both spawn searches work from: this galaxy's planets, plus every player home.
+///
+/// Reads only `galaxy_id`'s planets through the index rather than scanning the whole world.
+/// That is equivalent because every rejection radius is tiny next to the gap between galaxies:
+/// centres sit `GALAXY_MIN_SEPARATION` apart and every planet is within `GALAXY_RADIUS` of its
+/// own centre, so two planets in different galaxies are at least
+/// `GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS` = 1536 GU apart, against a
+/// `SPAWN_ENEMY_CLEAR_RADIUS` of 20 and a `PLAYER_SPAWN_SPACING` of 24. A foreign planet could
+/// never have rejected a candidate here, and `a_planet_in_another_galaxy_never_rejects_a_candidate`
+/// pins that.
+fn spawn_search_inputs(ctx: &ReducerContext, galaxy_id: u64) -> (Vec<SpawnBody>, Vec<(i32, i32)>) {
+    let homes: Vec<(i32, i32)> = ctx.db.player().iter().map(|p| (p.home_x, p.home_y)).collect();
+    // A meteorite is a valid target but never a home — it vanishes within the hour.
+    let meteorites = meteorite_planet_ids(ctx);
+    let bodies: Vec<SpawnBody> = ctx.db.planet().galaxy_id().filter(galaxy_id)
+        .map(|p| SpawnBody {
+            x: p.position_x,
+            y: p.position_y,
+            owned: p.owner_id.is_some(),
+            in_galaxy: true,
+            meteorite: meteorites.contains(&p.planet_id),
+        })
+        .collect();
+    (bodies, homes)
 }
 
 /// One planet as the spawn search sees it, flattened out of the `planet` table so the
@@ -1415,94 +1440,118 @@ fn clear_ring_candidates(
     gcx: i32,
     gcy: i32,
 ) -> Vec<Vec2> {
-    let min_dist = PLAYER_SPAWN_SPACING as f64;
-    let spawn_min_radius = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64).max(0.0);
-
-    // Player-home proximity grid for O(1) spacing checks.
-    let cell_size = PLAYER_SPAWN_SPACING.max(1);
-    let mut grid: HashMap<(i32, i32), Vec<(i32, i32)>> = HashMap::new();
-    for &(hx, hy) in homes {
-        let key = (hx.div_euclid(cell_size), hy.div_euclid(cell_size));
-        grid.entry(key).or_default().push((hx, hy));
-    }
-    let is_too_close = |cx: i32, cy: i32| -> bool {
-        let cell_x = cx.div_euclid(cell_size);
-        let cell_y = cy.div_euclid(cell_size);
-        for dx in -1..=1 {
-            for dy in -1..=1 {
-                if let Some(bucket) = grid.get(&(cell_x + dx, cell_y + dy)) {
-                    for (hx, hy) in bucket {
-                        let ddx = (*hx - cx) as f64;
-                        let ddy = (*hy - cy) as f64;
-                        if (ddx * ddx + ddy * ddy).sqrt() < min_dist { return true; }
-                    }
-                }
-            }
-        }
-        false
-    };
-
-    // Enemy-territory grid: bucket every owned planet so we can reject candidates inside
-    // an established player's spread-out territory.
-    let enemy_cell = SPAWN_ENEMY_CLEAR_RADIUS.max(1);
-    let mut owned_grid: HashMap<(i32, i32), Vec<(i32, i32)>> = HashMap::new();
-    for b in bodies {
-        if b.owned {
-            let key = (b.x.div_euclid(enemy_cell), b.y.div_euclid(enemy_cell));
-            owned_grid.entry(key).or_default().push((b.x, b.y));
-        }
-    }
-    let owned_planet_within = |cx: i32, cy: i32, radius: i32| -> bool {
-        let r2 = (radius as i64) * (radius as i64);
-        let cell_x = cx.div_euclid(enemy_cell);
-        let cell_y = cy.div_euclid(enemy_cell);
-        for dx in -1..=1 {
-            for dy in -1..=1 {
-                if let Some(bucket) = owned_grid.get(&(cell_x + dx, cell_y + dy)) {
-                    for (px, py) in bucket {
-                        let ddx = (*px - cx) as i64;
-                        let ddy = (*py - cy) as i64;
-                        if ddx * ddx + ddy * ddy <= r2 { return true; }
-                    }
-                }
-            }
-        }
-        false
-    };
-
-    let is_clear = |x: i32, y: i32| -> bool {
-        !is_too_close(x, y) && !owned_planet_within(x, y, SPAWN_ENEMY_CLEAR_RADIUS)
-    };
-
-    // Scan neutral bodies once: collect every one inside the spawn ring that is clear of
-    // all players. Bodies deeper than the ring are never eligible.
-    let rim_min2 = (spawn_min_radius * spawn_min_radius) as i64;
-    let mut clear_rim: Vec<Vec2> = Vec::new();
-    for b in bodies {
-        if !b.in_galaxy { continue; }
-        if b.owned { continue; }
-        if b.meteorite { continue; }
-        let ddx = (b.x - gcx) as i64;
-        let ddy = (b.y - gcy) as i64;
-        let d2 = ddx * ddx + ddy * ddy;
-        if d2 < rim_min2 { continue; }
-        if !is_clear(b.x, b.y) { continue; }
-        clear_rim.push(Vec2 { x: b.x, y: b.y });
-    }
-
-    clear_rim
+    let rejection = SpawnRejection::build(bodies, homes);
+    eligible_ring_bodies(bodies, gcx, gcy)
+        .filter(|b| rejection.is_clear(b.x, b.y))
+        .map(|b| Vec2 { x: b.x, y: b.y })
+        .collect()
 }
 
 /// Whether the searched galaxy's ring can currently take a spawn at all.
 ///
-/// Equivalent to `!clear_ring_candidates(..).is_empty()` by construction, and covered by a
-/// test that pins the two together across a fixture table — so a future early-exit
-/// implementation cannot drift from the list the real spawn path draws from.
+/// Same predicate as `clear_ring_candidates`, stopping at the first clear body — `any` is
+/// short-circuiting, so a galaxy with room usually costs a handful of checks instead of a
+/// full pass plus a Vec. It still builds both rejection grids in full first, because a
+/// candidate can be rejected by an owned planet appearing anywhere in `bodies`.
 ///
-/// Referenced only from tests today; the galaxy-maintenance tick is the caller it exists for.
-#[allow(dead_code)]
+/// This is the only place allowed to stop early: the real spawn path draws uniformly and must
+/// see every candidate. `has_spawn_room_agrees_with_the_candidate_list` pins the two together.
 fn has_spawn_room(bodies: &[SpawnBody], homes: &[(i32, i32)], gcx: i32, gcy: i32) -> bool {
-    !clear_ring_candidates(bodies, homes, gcx, gcy).is_empty()
+    let rejection = SpawnRejection::build(bodies, homes);
+    eligible_ring_bodies(bodies, gcx, gcy).any(|b| rejection.is_clear(b.x, b.y))
+}
+
+/// Bodies that could be a home before the proximity rules are applied: in the searched galaxy,
+/// neutral, not a meteorite, and out in the spawn ring.
+fn eligible_ring_bodies<'a>(
+    bodies: &'a [SpawnBody],
+    gcx: i32,
+    gcy: i32,
+) -> impl Iterator<Item = &'a SpawnBody> + 'a {
+    let spawn_min_radius = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64).max(0.0);
+    let rim_min2 = (spawn_min_radius * spawn_min_radius) as i64;
+    bodies.iter().filter(move |b| {
+        if !b.in_galaxy || b.owned || b.meteorite {
+            return false;
+        }
+        let ddx = (b.x - gcx) as i64;
+        let ddy = (b.y - gcy) as i64;
+        ddx * ddx + ddy * ddy >= rim_min2
+    })
+}
+
+/// The two spatial grids a spawn candidate is tested against: existing player homes
+/// (`PLAYER_SPAWN_SPACING`) and owned planets (`SPAWN_ENEMY_CLEAR_RADIUS`).
+///
+/// Both are built in full before any candidate is tested. Testing while filling would let a
+/// candidate through whenever the owned planet that should have rejected it sits later in
+/// `bodies` — the order-independence tests exist for exactly that.
+struct SpawnRejection {
+    home_cell: i32,
+    homes: HashMap<(i32, i32), Vec<(i32, i32)>>,
+    enemy_cell: i32,
+    owned: HashMap<(i32, i32), Vec<(i32, i32)>>,
+}
+
+impl SpawnRejection {
+    fn build(bodies: &[SpawnBody], homes: &[(i32, i32)]) -> Self {
+        let home_cell = PLAYER_SPAWN_SPACING.max(1);
+        let mut home_grid: HashMap<(i32, i32), Vec<(i32, i32)>> = HashMap::new();
+        for &(hx, hy) in homes {
+            let key = (hx.div_euclid(home_cell), hy.div_euclid(home_cell));
+            home_grid.entry(key).or_default().push((hx, hy));
+        }
+
+        let enemy_cell = SPAWN_ENEMY_CLEAR_RADIUS.max(1);
+        let mut owned_grid: HashMap<(i32, i32), Vec<(i32, i32)>> = HashMap::new();
+        for b in bodies {
+            if b.owned {
+                let key = (b.x.div_euclid(enemy_cell), b.y.div_euclid(enemy_cell));
+                owned_grid.entry(key).or_default().push((b.x, b.y));
+            }
+        }
+
+        Self { home_cell, homes: home_grid, enemy_cell, owned: owned_grid }
+    }
+
+    /// No home within `PLAYER_SPAWN_SPACING` and no owned planet within
+    /// `SPAWN_ENEMY_CLEAR_RADIUS`.
+    fn is_clear(&self, x: i32, y: i32) -> bool {
+        !self.home_within(x, y) && !self.owned_within(x, y)
+    }
+
+    fn home_within(&self, cx: i32, cy: i32) -> bool {
+        let min_dist = PLAYER_SPAWN_SPACING as f64;
+        Self::neighbours(&self.homes, self.home_cell, cx, cy).any(|(hx, hy)| {
+            let ddx = (hx - cx) as f64;
+            let ddy = (hy - cy) as f64;
+            (ddx * ddx + ddy * ddy).sqrt() < min_dist
+        })
+    }
+
+    fn owned_within(&self, cx: i32, cy: i32) -> bool {
+        let r2 = (SPAWN_ENEMY_CLEAR_RADIUS as i64) * (SPAWN_ENEMY_CLEAR_RADIUS as i64);
+        Self::neighbours(&self.owned, self.enemy_cell, cx, cy).any(|(px, py)| {
+            let ddx = (px - cx) as i64;
+            let ddy = (py - cy) as i64;
+            ddx * ddx + ddy * ddy <= r2
+        })
+    }
+
+    /// Every point in the 3x3 block of cells around (cx, cy). The cell size is the rejection
+    /// radius, so nothing outside that block can be close enough to matter.
+    fn neighbours<'a>(
+        grid: &'a HashMap<(i32, i32), Vec<(i32, i32)>>,
+        cell: i32,
+        cx: i32,
+        cy: i32,
+    ) -> impl Iterator<Item = (i32, i32)> + 'a {
+        let cell_x = cx.div_euclid(cell);
+        let cell_y = cy.div_euclid(cell);
+        (-1..=1).flat_map(move |dx| (-1..=1).map(move |dy| (dx, dy)))
+            .filter_map(move |(dx, dy)| grid.get(&(cell_x + dx, cell_y + dy)))
+            .flat_map(|bucket| bucket.iter().copied())
+    }
 }
 
 /// Make `pos` the owner's home planet and guarantee a fair starter pocket of neutral
@@ -1902,10 +1951,45 @@ fn compute_schedule_delay_ms(
 /// keep.
 fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
     let meteorites = meteorite_planet_ids(ctx);
-    let count = ctx.db.planet().iter()
-        .filter(|p| p.owner_id == Some(player_id) && !meteorites.contains(&p.planet_id))
-        .count() as u32;
+    let count = countable_planets(owned_planet_ids(ctx, player_id), &meteorites);
+    write_planet_count(ctx, player_id, count);
+}
+
+/// How many of `owned_ids` count toward `planet_count`: all of them except meteorites.
+///
+/// Split out from `recount_planets` so the exclusion is unit-testable — a test player never
+/// captures a meteorite, so an end-to-end test cannot tell whether this filter is applied.
+fn countable_planets(owned_ids: impl Iterator<Item = u64>, meteorites: &HashSet<u64>) -> u32 {
+    owned_ids.filter(|id| !meteorites.contains(id)).count() as u32
+}
+
+/// Recount owned suns for a player and update their sun_count.
+fn recount_suns(ctx: &ReducerContext, player_id: Identity) {
+    let count = owned_sun_ids(ctx, player_id).count() as u32;
     if let Some(p) = ctx.db.player().identity().find(player_id) {
+        // Same no-op guard as `write_planet_count` — see there.
+        if p.sun_count == count {
+            return;
+        }
+        ctx.db.player().identity().update(Player {
+            sun_count: count,
+            ..p
+        });
+    }
+}
+
+/// Write `count` to the player's `planet_count`, skipping the write when it already matches.
+///
+/// `player` is public and every connected client subscribes to it, so an update fans the whole
+/// row out to everyone. Several callers recount defensively on paths that cannot change the
+/// count — an automated upgrade changes a planet's level, never who owns it — and those used
+/// to pay a world-wide broadcast for an identical value. Drift still self-heals, because a
+/// genuinely different count is still written.
+fn write_planet_count(ctx: &ReducerContext, player_id: Identity, count: u32) {
+    if let Some(p) = ctx.db.player().identity().find(player_id) {
+        if p.planet_count == count {
+            return;
+        }
         ctx.db.player().identity().update(Player {
             planet_count: count,
             ..p
@@ -1913,14 +1997,50 @@ fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
     }
 }
 
-/// Recount owned suns for a player and update their sun_count.
-fn recount_suns(ctx: &ReducerContext, player_id: Identity) {
-    let count = ctx.db.sun().iter().filter(|s| s.owner_id == Some(player_id)).count() as u32;
-    if let Some(p) = ctx.db.player().identity().find(player_id) {
-        ctx.db.player().identity().update(Player {
-            sun_count: count,
-            ..p
-        });
+/// Planet ids owned by `player_id`.
+///
+/// Reads the `owner_key` mirror rather than scanning the table on `owner_id`: SpacetimeDB
+/// cannot index-filter an `Option` column at all (`owner_id().filter(&Some(id))` does not
+/// compile), which is precisely why the mirror exists. `put_planet` / `insert_planet` are the
+/// only writers of this table, so the two can never disagree.
+///
+/// Falls back to the full scan until `migrate_backfill_owner_key` has run. `publish` and the
+/// `migration_update` call in scripts/publish-*.sh are separate transactions with a live gap
+/// between them; inside that gap every pre-existing row still reads `Identity::ZERO` from the
+/// column default, so an index probe would report zero holdings for everyone and persist that
+/// into `planet_count`. The scan is slow but always correct, and the marker flips both paths
+/// in the same transaction that fixes the data.
+fn owned_planet_ids(ctx: &ReducerContext, player_id: Identity) -> Box<dyn Iterator<Item = u64> + '_> {
+    if migration_done(ctx, MIGRATION_OWNER_KEY_BACKFILL) {
+        Box::new(ctx.db.planet().owner_key().filter(player_id).map(|p| p.planet_id))
+    } else {
+        Box::new(
+            ctx.db.planet().iter()
+                .filter(move |p| p.owner_id == Some(player_id))
+                .map(|p| p.planet_id),
+        )
+    }
+}
+
+/// Planet rows owned by `player_id`. Collects the ids first so the table borrow is released
+/// before the per-row lookups. See `owned_planet_ids` for why this goes through the mirror.
+fn owned_planets(ctx: &ReducerContext, player_id: Identity) -> Vec<Planet> {
+    let ids: Vec<u64> = owned_planet_ids(ctx, player_id).collect();
+    ids.into_iter()
+        .filter_map(|id| ctx.db.planet().planet_id().find(id))
+        .collect()
+}
+
+/// Sun ids owned by `player_id`. Mirrors `owned_planet_ids`, including the backfill fallback.
+fn owned_sun_ids(ctx: &ReducerContext, player_id: Identity) -> Box<dyn Iterator<Item = u64> + '_> {
+    if migration_done(ctx, MIGRATION_OWNER_KEY_BACKFILL) {
+        Box::new(ctx.db.sun().owner_key().filter(player_id).map(|s| s.sun_id))
+    } else {
+        Box::new(
+            ctx.db.sun().iter()
+                .filter(move |s| s.owner_id == Some(player_id))
+                .map(|s| s.sun_id),
+        )
     }
 }
 
@@ -2144,8 +2264,17 @@ fn reschedule_planets_near_sun(ctx: &ReducerContext, sun: &Sun) {
 /// alliance group.
 fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, player_b: Identity) {
     let mut affected_planets: Vec<(i32, i32)> = Vec::new();
-    for p in ctx.db.planet().iter().filter(|p| p.owner_id == Some(player_a) || p.owner_id == Some(player_b)) {
-        affected_planets.push((p.position_x, p.position_y));
+    // Two index probes instead of a scan of every planet in the world. Deduped when both
+    // arguments are the same player, so a planet is still visited exactly once.
+    let owners: Vec<Identity> = if player_a == player_b {
+        vec![player_a]
+    } else {
+        vec![player_a, player_b]
+    };
+    for owner in owners {
+        for p in owned_planets(ctx, owner) {
+            affected_planets.push((p.position_x, p.position_y));
+        }
     }
 
     let group_a = get_alliance_group(ctx, player_a);
@@ -2604,10 +2733,7 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
 }
 
 fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes: bool) {
-    let old_planets: Vec<u64> = ctx.db.planet().iter()
-        .filter(|p| p.owner_id == Some(player_id))
-        .map(|p| p.planet_id)
-        .collect();
+    let old_planets: Vec<u64> = owned_planet_ids(ctx, player_id).collect();
     for pid in old_planets {
         if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
             put_planet(ctx, Planet {
@@ -2636,10 +2762,7 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
         ctx.db.upgrade_automation().planet_id().delete(id);
     }
     // Release suns: set owner_id to None and reset probe_count
-    let old_suns: Vec<u64> = ctx.db.sun().iter()
-        .filter(|s| s.owner_id == Some(player_id))
-        .map(|s| s.sun_id)
-        .collect();
+    let old_suns: Vec<u64> = owned_sun_ids(ctx, player_id).collect();
     for sid in old_suns {
         if let Some(sun) = ctx.db.sun().sun_id().find(sid) {
             put_sun(ctx, Sun {
@@ -2699,11 +2822,19 @@ fn galaxy_owned_fraction(ctx: &ReducerContext, galaxy_id: u64) -> f64 {
 /// Ready galaxies that are still under `GALAXY_OCCUPANCY_FULL`, ordered by owned-fraction
 /// ascending (emptiest first) so joining players fill the readiest galaxy first.
 fn spawnable_galaxies_by_room(ctx: &ReducerContext) -> Vec<u64> {
-    let fracs: Vec<(u64, f64)> = ctx.db.galaxy().iter()
+    spawnable_ordered(&ready_galaxy_fractions(ctx))
+}
+
+/// `(galaxy_id, owned_fraction)` for every ready galaxy, in `galaxy().iter()` order.
+///
+/// Computing this walks every planet of every ready galaxy, so callers that need both the
+/// emptiest fraction and the spawnable ordering take it once and derive both from the result
+/// rather than paying for the walk twice.
+fn ready_galaxy_fractions(ctx: &ReducerContext) -> Vec<(u64, f64)> {
+    ctx.db.galaxy().iter()
         .filter(|g| g.ready)
         .map(|g| (g.galaxy_id, galaxy_owned_fraction(ctx, g.galaxy_id)))
-        .collect();
-    spawnable_ordered(&fracs)
+        .collect()
 }
 
 /// Pure core of `spawnable_galaxies_by_room`: drop the galaxies at or over capacity, then
@@ -2729,10 +2860,15 @@ fn readiest_fraction(fracs: &[f64]) -> Option<f64> {
 /// Whether the world should provision a fresh galaxy: when there are none, when the emptiest
 /// is filling past the prep threshold (so a spawnable galaxy is ready before the current one
 /// fills up), or when no existing ring can currently take a spawn.
-fn needs_new_galaxy(readiest: Option<f64>, spawn_available: bool) -> bool {
+///
+/// `spawn_available` is a closure, not a bool, because answering it means searching galaxies
+/// for a clear ring planet — the most expensive thing the maintenance tick does. Past the prep
+/// threshold the answer cannot change the outcome, and `||` short-circuits, so it is never
+/// computed there.
+fn needs_new_galaxy(readiest: Option<f64>, spawn_available: impl FnOnce() -> bool) -> bool {
     match readiest {
         None => true,
-        Some(frac) => frac >= GALAXY_PREP_THRESHOLD || !spawn_available,
+        Some(frac) => frac >= GALAXY_PREP_THRESHOLD || !spawn_available(),
     }
 }
 
@@ -2767,18 +2903,20 @@ fn schedule_galaxy_maintenance(ctx: &ReducerContext) {
 pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceSchedule) {
     // Only ever generate one galaxy at a time; wait for the in-flight one to finish.
     if !ctx.db.galaxy().iter().any(|g| !g.ready) {
-        // Lowest owned-fraction among ready galaxies (None if there are no ready galaxies).
-        let fracs: Vec<f64> = ctx.db.galaxy().iter()
-            .filter(|g| g.ready)
-            .map(|g| galaxy_owned_fraction(ctx, g.galaxy_id))
-            .collect();
-        let readiest = readiest_fraction(&fracs);
-        // A galaxy that can currently accept a ring spawn (under capacity AND with a clear
-        // planet in its spawn ring). Spawns are confined to the ring, so a saturated ring
-        // means "no room" even below the occupancy cap — mirror what a joining player sees.
-        let spawn_available = spawnable_galaxies_by_room(ctx).into_iter()
-            .any(|id| find_spawn_planet(ctx, id).is_some());
-        if needs_new_galaxy(readiest, spawn_available) {
+        // One walk of the planet table, feeding both the emptiest-fraction check and the
+        // spawnable ordering below. This runs every GALAXY_MAINTENANCE_INTERVAL_MS whether or
+        // not anyone is online, so it is worth not doing twice.
+        let fracs = ready_galaxy_fractions(ctx);
+        let readiest = readiest_fraction(&fracs.iter().map(|(_, f)| *f).collect::<Vec<f64>>());
+        // Past the prep threshold we already know a galaxy is needed, and the ring check is by
+        // far the most expensive part of this tick — so only ask when the answer can matter.
+        // A galaxy that can currently accept a ring spawn means "under capacity AND with a
+        // clear planet in its spawn ring": spawns are confined to the ring, so a saturated
+        // ring means no room even below the occupancy cap, mirroring what a joining player
+        // sees.
+        if needs_new_galaxy(readiest, || {
+            spawnable_ordered(&fracs).into_iter().any(|id| galaxy_has_spawn_room(ctx, id))
+        }) {
             create_galaxy(ctx);
         }
     }
@@ -6979,8 +7117,8 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
     // If construction upgrade, reschedule this player's planets that sit near a
     // friendly sun so their production reflects the new level.
     if upgrade_type == 1 {
-        let planet_ids: Vec<u64> = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(sender))
+        let planet_ids: Vec<u64> = owned_planets(ctx, sender)
+            .into_iter()
             .filter(|p| planet_near_friendly_sun(ctx, p).is_some())
             .map(|p| p.planet_id)
             .collect();
@@ -7038,8 +7176,8 @@ pub fn reset_player_tech(ctx: &ReducerContext) -> Result<(), String> {
 
     // Construction reset changes production near friendly suns — reschedule.
     if had_construction {
-        let planet_ids: Vec<u64> = ctx.db.planet().iter()
-            .filter(|p| p.owner_id == Some(sender))
+        let planet_ids: Vec<u64> = owned_planets(ctx, sender)
+            .into_iter()
             .filter(|p| planet_near_friendly_sun(ctx, p).is_some())
             .map(|p| p.planet_id)
             .collect();
@@ -8009,30 +8147,77 @@ mod tests {
         }
     }
 
+    // ─── planet count tests ───────────────────────────────────────────────
+
+    #[test]
+    fn meteorites_do_not_count_toward_planet_count() {
+        // Meteorites expire on their own timer, so holding one is not a holding. No e2e test
+        // can cover this: a test player never captures a meteorite, so the exclusion would
+        // look correct even if it were dropped entirely.
+        let meteorites: HashSet<u64> = [7u64, 9].into_iter().collect();
+        assert_eq!(countable_planets([1u64, 2, 7, 9].into_iter(), &meteorites), 2);
+    }
+
+    #[test]
+    fn planet_count_is_every_owned_body_when_no_meteorites_are_held() {
+        let none: HashSet<u64> = HashSet::new();
+        assert_eq!(countable_planets([1u64, 2, 3].into_iter(), &none), 3);
+        assert_eq!(countable_planets(std::iter::empty(), &none), 0);
+    }
+
+    #[test]
+    fn a_player_holding_only_meteorites_counts_zero_planets() {
+        let meteorites: HashSet<u64> = [4u64, 5].into_iter().collect();
+        assert_eq!(countable_planets([4u64, 5].into_iter(), &meteorites), 0);
+    }
+
     // ─── galaxy provisioning decision tests ───────────────────────────────
 
     #[test]
     fn a_world_with_no_ready_galaxy_needs_one() {
-        assert!(needs_new_galaxy(None, false));
-        assert!(needs_new_galaxy(None, true));
+        assert!(needs_new_galaxy(None, || false));
+        assert!(needs_new_galaxy(None, || true));
     }
 
     #[test]
     fn provisioning_starts_at_exactly_the_prep_threshold() {
         // The check is `>=`, so the threshold itself already triggers a fresh galaxy.
-        assert!(needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD), true));
+        assert!(needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD), || true));
     }
 
     #[test]
     fn a_filling_world_with_room_to_spawn_needs_nothing() {
-        assert!(!needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD - 0.01), true));
+        assert!(!needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD - 0.01), || true));
     }
 
     #[test]
     fn a_saturated_ring_needs_a_galaxy_even_well_below_the_threshold() {
         // Ring saturation is not the same as occupancy: a handful of spawns can exhaust the
         // ring while the galaxy is still almost entirely neutral.
-        assert!(needs_new_galaxy(Some(0.01), false));
+        assert!(needs_new_galaxy(Some(0.01), || false));
+    }
+
+    #[test]
+    fn the_ring_search_is_skipped_once_the_threshold_decides() {
+        // The ring search walks a galaxy's planets and is the most expensive thing the
+        // maintenance tick does. Past the prep threshold the answer cannot change the outcome,
+        // so it must not be asked at all — that laziness is the entire point of taking a
+        // closure here rather than a bool.
+        let asked = std::cell::Cell::new(0u32);
+        let probe = || {
+            asked.set(asked.get() + 1);
+            true
+        };
+
+        assert!(needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD), probe));
+        assert_eq!(asked.get(), 0, "ring search ran even though the threshold already decided");
+
+        let probe2 = || {
+            asked.set(asked.get() + 1);
+            true
+        };
+        assert!(!needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD - 0.01), probe2));
+        assert_eq!(asked.get(), 1, "ring search was skipped when it was the deciding factor");
     }
 
     #[test]
