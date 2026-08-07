@@ -1,4 +1,4 @@
-import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, CROSS_GALAXY_LOSS_PCT } from "./constants";
+import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, CROSS_GALAXY_LOSS_PCT, GRID_UNIT } from "./constants";
 
 const PRODUCTION_INTERVAL_MS = 60000;
 
@@ -189,3 +189,88 @@ export function countGalaxySunControl(
 }
 
 export { PRODUCTION_INTERVAL_MS };
+
+// ── Viewport chunking ─────────────────────────────────────────────────────────
+// Which slice of the world the client streams. Pure so the containment and
+// hysteresis properties can be tested without a connection; `db.ts` owns the
+// subscription side effects.
+
+export const CHUNK_SIZE = 64; // grid units per chunk — larger chunks = fewer subscription queries
+// Chunks of margin subscribed beyond the viewport on every side. Acts as
+// hysteresis: the camera can pan (or zoom out) this far before the viewport
+// leaves the loaded region and forces a fresh full-snapshot re-subscription.
+export const CHUNK_BUFFER = 2;
+
+export interface ChunkBounds {
+  minCX: number;
+  maxCX: number;
+  minCY: number;
+  maxCY: number;
+}
+
+/**
+ * The chunk range the viewport itself occupies, with no buffer. Camera is in
+ * pixels; chunks are in grid units.
+ */
+export function viewportChunkRange(
+  camX: number,
+  camY: number,
+  viewWidth: number,
+  viewHeight: number,
+  zoom: number,
+): ChunkBounds {
+  const halfW = viewWidth / 2 / zoom;
+  const halfH = viewHeight / 2 / zoom;
+  const left = (camX - halfW) / GRID_UNIT;
+  const right = (camX + halfW) / GRID_UNIT;
+  const top = (camY - halfH) / GRID_UNIT;
+  const bottom = (camY + halfH) / GRID_UNIT;
+  return {
+    minCX: Math.floor(left / CHUNK_SIZE),
+    maxCX: Math.floor(right / CHUNK_SIZE),
+    minCY: Math.floor(top / CHUNK_SIZE),
+    maxCY: Math.floor(bottom / CHUNK_SIZE),
+  };
+}
+
+/**
+ * The chunk range to subscribe for a viewport: what it occupies, expanded by
+ * `CHUNK_BUFFER` on every side so subsequent pans and zoom-outs have room before
+ * the next full snapshot.
+ */
+export function computeChunkBounds(
+  camX: number,
+  camY: number,
+  viewWidth: number,
+  viewHeight: number,
+  zoom: number,
+): ChunkBounds {
+  const view = viewportChunkRange(camX, camY, viewWidth, viewHeight, zoom);
+  return {
+    minCX: view.minCX - CHUNK_BUFFER,
+    maxCX: view.maxCX + CHUNK_BUFFER,
+    minCY: view.minCY - CHUNK_BUFFER,
+    maxCY: view.maxCY + CHUNK_BUFFER,
+  };
+}
+
+/**
+ * Whether an existing subscription already covers the whole viewport, i.e. the
+ * camera can keep using the rows it has instead of paying for a fresh snapshot.
+ */
+export function boundsCoverViewport(
+  bounds: ChunkBounds,
+  camX: number,
+  camY: number,
+  viewWidth: number,
+  viewHeight: number,
+  zoom: number,
+): boolean {
+  const view = viewportChunkRange(camX, camY, viewWidth, viewHeight, zoom);
+  return (
+    view.minCX >= bounds.minCX &&
+    view.maxCX <= bounds.maxCX &&
+    view.minCY >= bounds.minCY &&
+    view.maxCY <= bounds.maxCY
+  );
+}

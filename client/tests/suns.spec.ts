@@ -1,24 +1,6 @@
 import { test, expect } from "./helpers/base-test";
-import { enterGame } from "./helpers/test-utils";
+import { enterGame, querySql } from "./helpers/test-utils";
 
-const TEST_SPACETIMEDB_PORT = 3001;
-const TEST_DB_NAME = "swarm-mmo-test";
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- SQL rows are dynamically shaped
-async function querySql(sql: string): Promise<any[]> {
-  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/sql`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain" },
-    body: sql,
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
-  if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
-    return data[0].rows;
-  }
-  return [];
-}
 
 test.describe("Suns", () => {
   test("sun table exists and suns are spawned near players", async ({ page }) => {

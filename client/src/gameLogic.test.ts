@@ -11,6 +11,11 @@ import {
   applyCrossGalaxyLoss,
   countGalaxySunControl,
   PRODUCTION_INTERVAL_MS,
+  computeChunkBounds,
+  boundsCoverViewport,
+  viewportChunkRange,
+  CHUNK_SIZE,
+  CHUNK_BUFFER,
 } from "./gameLogic";
 import {
   productionPerTick,
@@ -25,6 +30,8 @@ import {
   techStepCost,
   techCumulativeCost,
   MAX_UPGRADE_LEVEL,
+  GALAXY_VIEW_ZOOM,
+  GRID_UNIT,
 } from "./constants";
 
 describe("computeProbes", () => {
@@ -402,5 +409,71 @@ describe("techCumulativeCost (constants)", () => {
 
   it("prices the whole tree at the figure the prestige economy is balanced against", () => {
     expect(5 * techCumulativeCost(MAX_UPGRADE_LEVEL)).toBe(169_175_000);
+  });
+});
+
+describe("viewport chunking", () => {
+  // The zoom range that streams planets: from just above the galaxy-cluster cutoff
+  // (where the viewport spans hundreds of grid units) up to a close-in view.
+  const ZOOMS = [GALAXY_VIEW_ZOOM + 0.001, 0.05, 0.12, 0.3, 1, 3];
+  const VIEW_W = 1920;
+  const VIEW_H = 1080;
+
+  function coversViewport(zoom: number, camX: number, camY: number): boolean {
+    const bounds = computeChunkBounds(camX, camY, VIEW_W, VIEW_H, zoom);
+    return boundsCoverViewport(bounds, camX, camY, VIEW_W, VIEW_H, zoom);
+  }
+
+  it("always subscribes a region containing the whole viewport", () => {
+    // An off-by-one here leaves a strip of the screen unsubscribed, so planets
+    // along one edge silently stop rendering.
+    for (const zoom of ZOOMS) {
+      for (const camX of [-5000, -137, 0, 137, 5000]) {
+        for (const camY of [-5000, 0, 5000]) {
+          expect(coversViewport(zoom, camX, camY)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("keeps covering the viewport after a pan smaller than the buffer", () => {
+    // The hysteresis that stops every frame of a slow pan from paying for a fresh
+    // full snapshot. One buffer chunk is CHUNK_SIZE grid units, which is
+    // CHUNK_SIZE * GRID_UNIT * zoom screen pixels.
+    for (const zoom of ZOOMS) {
+      const bounds = computeChunkBounds(0, 0, VIEW_W, VIEW_H, zoom);
+      const bufferPx = CHUNK_BUFFER * CHUNK_SIZE * GRID_UNIT;
+      const nudge = bufferPx * 0.5;
+      for (const [dx, dy] of [[nudge, 0], [-nudge, 0], [0, nudge], [0, -nudge]]) {
+        expect(boundsCoverViewport(bounds, dx, dy, VIEW_W, VIEW_H, zoom)).toBe(true);
+      }
+    }
+  });
+
+  it("stops covering the viewport once it pans past the buffer", () => {
+    // The other half of the hysteresis: the subscription must eventually be
+    // refreshed, or the player pans into unloaded space.
+    const zoom = 1;
+    const bounds = computeChunkBounds(0, 0, VIEW_W, VIEW_H, zoom);
+    const farPx = (CHUNK_BUFFER + 2) * CHUNK_SIZE * GRID_UNIT;
+    expect(boundsCoverViewport(bounds, farPx, 0, VIEW_W, VIEW_H, zoom)).toBe(false);
+  });
+
+  it("expands the viewport range by exactly the buffer on every side", () => {
+    const view = viewportChunkRange(500, -500, VIEW_W, VIEW_H, 0.2);
+    const bounds = computeChunkBounds(500, -500, VIEW_W, VIEW_H, 0.2);
+    expect(bounds.minCX).toBe(view.minCX - CHUNK_BUFFER);
+    expect(bounds.maxCX).toBe(view.maxCX + CHUNK_BUFFER);
+    expect(bounds.minCY).toBe(view.minCY - CHUNK_BUFFER);
+    expect(bounds.maxCY).toBe(view.maxCY + CHUNK_BUFFER);
+  });
+
+  it("returns whole chunk indices", () => {
+    for (const zoom of ZOOMS) {
+      const b = computeChunkBounds(333, -777, VIEW_W, VIEW_H, zoom);
+      for (const v of [b.minCX, b.maxCX, b.minCY, b.maxCY]) {
+        expect(Number.isInteger(v)).toBe(true);
+      }
+    }
   });
 });

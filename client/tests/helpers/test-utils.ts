@@ -62,9 +62,7 @@ export async function resetModuleState() {
   const pids = JSON.parse(fs.readFileSync(PID_FILE, "utf-8"));
 
   // Kill SpacetimeDB process
-  try {
-    process.kill(pids.spacetimedb, "SIGKILL");
-  } catch { /* process already gone */ }
+  killIfStillOurs(pids.spacetimedb, /spacetime/);
 
   // Wait for port to be free
   await new Promise((r) => setTimeout(r, 500));
@@ -112,6 +110,9 @@ export async function resetModuleState() {
   // the owner may read private tables / call service-only reducers).
   const ownerToken = captureOwnerToken();
   await restartExpress(pids, ownerToken);
+
+  // Don't hand back a world that cannot be joined yet — see `waitForSpawnableWorld`.
+  await waitForSpawnableWorld();
 }
 
 /** Read the CLI's current login token and publish it to the shared token file. */
@@ -161,9 +162,7 @@ function waitForPortFree(port: number, timeout = 15000): Promise<void> {
  * global-setup uses to clear leftovers from a previous run.
  */
 async function restartExpress(pids: { express?: number; [k: string]: unknown }, ownerToken: string) {
-  if (pids.express) {
-    try { process.kill(pids.express, "SIGKILL"); } catch { /* already gone */ }
-  }
+  killIfStillOurs(pids.express as number | undefined, /server\.ts|tsx/);
   try {
     execSync(`lsof -ti :${TEST_EXPRESS_PORT} | xargs kill -9`, { stdio: "pipe" });
   } catch { /* nothing listening */ }
@@ -185,6 +184,10 @@ async function restartExpress(pids: { express?: number; [k: string]: unknown }, 
       UNSUBSCRIBE_SECRET: process.env.UNSUBSCRIBE_SECRET || "test-unsubscribe-secret",
       RESEND_API_KEY: process.env.RESEND_API_KEY || "",
       RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL || "noreply@test.swarm.game",
+      // Mirrors global-setup: Express exits at boot without a price id per credit pack.
+      STRIPE_PRICE_ID_100: process.env.STRIPE_PRICE_ID_100 || "price_test_100",
+      STRIPE_PRICE_ID_200: process.env.STRIPE_PRICE_ID_200 || "price_test_200",
+      STRIPE_PRICE_ID_500: process.env.STRIPE_PRICE_ID_500 || "price_test_500",
     },
   });
   drainToLog(expressProcess);
@@ -335,6 +338,83 @@ export async function spawnMeteorite(galaxyId: number | string, lifetimeMs = 0):
   // in the body. Surfacing them beats debugging a bare `false` in the spec.
   if (!ok) console.warn(`[spawn_meteorite] ${res.status}: ${text}`);
   return ok;
+}
+
+/**
+ * SIGKILL `pid`, but only once it is confirmed to still be the process we started.
+ *
+ * `.e2e-pids.json` outlives the processes it names and the OS recycles pids, so a blind
+ * `process.kill` on a stale entry lands on whatever holds that pid now. `resetModuleState`
+ * runs inside the Playwright worker, so "whatever" can be the worker itself — which shows up
+ * as `worker process exited unexpectedly (code=null, signal=SIGKILL)` on the first test of
+ * whichever spec reset the module, with no assertion failure anywhere. That was the flake.
+ *
+ * Matching on the command line keeps the kill to processes that really are ours, and the
+ * self/parent check makes the harness incapable of taking itself down.
+ */
+function killIfStillOurs(pid: number | undefined, expected: RegExp): void {
+  if (!pid || pid === process.pid || pid === process.ppid) return;
+  let command: string;
+  try {
+    command = execSync(`ps -p ${pid} -o command=`, {
+      encoding: "utf-8",
+      stdio: ["pipe", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return; // No such process — it already exited.
+  }
+  if (!expected.test(command)) return; // pid was recycled; this is somebody else's process.
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch { /* raced with its own exit */ }
+}
+
+/**
+ * Block until the module has a galaxy players can actually spawn into.
+ *
+ * `init` creates the first galaxy, but `process_galaxy_gen` fills it in bands
+ * (GALAXY_GEN_BAND_ROWS rows every GALAXY_GEN_TICK_MS), so for roughly 1.7 s after a publish
+ * no galaxy is `ready` and `resolve_spawn` rejects every join with "The world is being
+ * generated — try again in a moment". A test that clicks PLAY inside that window stays on
+ * the landing screen and `enterGame` spends its retry budget reloading.
+ *
+ * That race is what made the first test in each spec that calls `resetModuleState` flaky.
+ * Waiting for the condition the server actually gates on removes it.
+ */
+export async function waitForSpawnableWorld(timeout = 30000): Promise<void> {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    // `querySql` resolves to [] while the database is still coming up, which is exactly the
+    // keep-waiting case, so no error handling is needed here.
+    const ready = await querySql("SELECT galaxy_id FROM galaxy WHERE ready = true");
+    if (ready.length > 0) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("Timeout waiting for a ready galaxy — the world never became spawnable");
+}
+
+/**
+ * Run SQL against the test database over SpacetimeDB's HTTP endpoint.
+ *
+ * Note it resolves to `[]` rather than throwing when the query is rejected, which is what
+ * the specs that grew this helper have always relied on. A caller asserting something about
+ * every returned row should therefore check the row count first, or a rejected query makes
+ * the assertion vacuously true.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- SQL rows are dynamically shaped
+export async function querySql(sql: string): Promise<any[]> {
+  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/sql`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain" },
+    body: sql,
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
+    return data[0].rows;
+  }
+  return [];
 }
 
 /**

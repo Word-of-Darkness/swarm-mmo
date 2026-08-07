@@ -1,5 +1,6 @@
 import { DbConnection } from "./generated";
-import { GRID_UNIT, GALAXY_VIEW_ZOOM } from "./constants";
+import { GALAXY_VIEW_ZOOM } from "./constants";
+import { CHUNK_SIZE, boundsCoverViewport, computeChunkBounds } from "./gameLogic";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
 
 // Browser fingerprint used to cap guest accounts at one per device (see the
@@ -48,12 +49,6 @@ const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL ||
     : "ws://localhost:3000");
 const MODULE_NAME = import.meta.env.VITE_MODULE_NAME || "swarm-mmo";
 const TOKEN_KEY = "spacetimedb_token";
-
-const CHUNK_SIZE = 64; // grid units per chunk — larger chunks = fewer subscription queries
-// Chunks of margin subscribed beyond the viewport on every side. Acts as
-// hysteresis: the camera can pan (or zoom out) this far before the viewport
-// leaves the loaded region and forces a fresh full-snapshot re-subscription.
-const CHUNK_BUFFER = 2;
 
 let conn: DbConnection | null = null;
 let isReconnect = false;
@@ -588,35 +583,16 @@ export function updateChunkSubscriptions(
     return;
   }
 
-  const halfW = viewWidth / 2 / zoom;
-  const halfH = viewHeight / 2 / zoom;
-
-  // Viewport bounds in grid units (camera is in pixels)
-  const left = (camX - halfW) / GRID_UNIT;
-  const right = (camX + halfW) / GRID_UNIT;
-  const top = (camY - halfH) / GRID_UNIT;
-  const bottom = (camY + halfH) / GRID_UNIT;
-
-  // The chunk range the viewport currently occupies (no buffer).
-  const viewMinCX = Math.floor(left / CHUNK_SIZE);
-  const viewMaxCX = Math.floor(right / CHUNK_SIZE);
-  const viewMinCY = Math.floor(top / CHUNK_SIZE);
-  const viewMaxCY = Math.floor(bottom / CHUNK_SIZE);
-
   // Hysteresis: if the active subscription already covers the whole viewport,
   // keep it. Small pans, zoom-ins, and back-and-forth jitter reuse the rows
   // already on the client instead of paying for a fresh full snapshot. We only
   // re-subscribe once the viewport reaches the edge of the buffered region.
   if (currentBounds.valid && !currentBounds.sunOnly &&
-      viewMinCX >= currentBounds.minCX && viewMaxCX <= currentBounds.maxCX &&
-      viewMinCY >= currentBounds.minCY && viewMaxCY <= currentBounds.maxCY) return;
+      boundsCoverViewport(currentBounds, camX, camY, viewWidth, viewHeight, zoom)) return;
 
   // Miss: re-subscribe over the viewport expanded by CHUNK_BUFFER on every side,
   // so subsequent pans/zoom-outs have room before the next snapshot.
-  const minCX = viewMinCX - CHUNK_BUFFER;
-  const maxCX = viewMaxCX + CHUNK_BUFFER;
-  const minCY = viewMinCY - CHUNK_BUFFER;
-  const maxCY = viewMaxCY + CHUNK_BUFFER;
+  const { minCX, maxCX, minCY, maxCY } = computeChunkBounds(camX, camY, viewWidth, viewHeight, zoom);
 
   // Compute bounding box directly from chunk indices
   const sMinX = assertInt(minCX * CHUNK_SIZE);

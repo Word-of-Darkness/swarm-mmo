@@ -1360,16 +1360,70 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
 /// fall inside these small radii.)
 fn find_spawn_planet(ctx: &ReducerContext, galaxy_id: u64) -> Option<Vec2> {
     let (gcx, gcy) = galaxy_center(ctx, galaxy_id);
+    let homes: Vec<(i32, i32)> = ctx.db.player().iter().map(|p| (p.home_x, p.home_y)).collect();
+    // A meteorite is a valid target but never a home — it vanishes within the hour.
+    let meteorites = meteorite_planet_ids(ctx);
+    let bodies: Vec<SpawnBody> = ctx.db.planet().iter()
+        .map(|p| SpawnBody {
+            x: p.position_x,
+            y: p.position_y,
+            owned: p.owner_id.is_some(),
+            in_galaxy: p.galaxy_id == galaxy_id,
+            meteorite: meteorites.contains(&p.planet_id),
+        })
+        .collect();
+
+    let clear_rim = clear_ring_candidates(&bodies, &homes, gcx, gcy);
+    if clear_rim.is_empty() {
+        return None;
+    }
+    let idx = ctx.rng().gen_range(0..clear_rim.len());
+    Some(clear_rim[idx].clone())
+}
+
+/// One planet as the spawn search sees it, flattened out of the `planet` table so the
+/// selection logic stays pure and testable.
+///
+/// `owned` feeds the enemy-territory grid and is honoured for EVERY body, including ones
+/// outside the galaxy being searched; `in_galaxy` gates candidacy alone. `meteorite` also
+/// bars candidacy only — a meteorite is real enemy territory while it lasts, it just cannot
+/// be a home.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SpawnBody {
+    x: i32,
+    y: i32,
+    owned: bool,
+    in_galaxy: bool,
+    meteorite: bool,
+}
+
+/// Every body that could be a joining player's home: inside the searched galaxy, neutral,
+/// not a meteorite, out in the spawn ring, and clear of both every existing home
+/// (`PLAYER_SPAWN_SPACING`) and every owned planet (`SPAWN_ENEMY_CLEAR_RADIUS`).
+///
+/// Pure core of `find_spawn_planet`. It returns the WHOLE list because the caller draws from
+/// it uniformly: stopping at the first hit would pile every spawn onto whichever body the
+/// scan happened to reach first. `has_spawn_room` is the boolean-only counterpart, for
+/// callers that only need to know whether the ring can take anyone.
+///
+/// Both rejection grids are built in full before any candidate is tested. Fusing the two
+/// passes would let a candidate through whenever the owned planet that should have rejected
+/// it sits later in `bodies` — hence the order-independence tests.
+fn clear_ring_candidates(
+    bodies: &[SpawnBody],
+    homes: &[(i32, i32)],
+    gcx: i32,
+    gcy: i32,
+) -> Vec<Vec2> {
     let min_dist = PLAYER_SPAWN_SPACING as f64;
     let spawn_min_radius = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64).max(0.0);
 
     // Player-home proximity grid for O(1) spacing checks.
-    let players: Vec<Vec2> = ctx.db.player().iter().map(|p| Vec2 { x: p.home_x, y: p.home_y }).collect();
     let cell_size = PLAYER_SPAWN_SPACING.max(1);
-    let mut grid: HashMap<(i32, i32), Vec<Vec2>> = HashMap::new();
-    for p in &players {
-        let key = (p.x.div_euclid(cell_size), p.y.div_euclid(cell_size));
-        grid.entry(key).or_default().push(p.clone());
+    let mut grid: HashMap<(i32, i32), Vec<(i32, i32)>> = HashMap::new();
+    for &(hx, hy) in homes {
+        let key = (hx.div_euclid(cell_size), hy.div_euclid(cell_size));
+        grid.entry(key).or_default().push((hx, hy));
     }
     let is_too_close = |cx: i32, cy: i32| -> bool {
         let cell_x = cx.div_euclid(cell_size);
@@ -1377,9 +1431,9 @@ fn find_spawn_planet(ctx: &ReducerContext, galaxy_id: u64) -> Option<Vec2> {
         for dx in -1..=1 {
             for dy in -1..=1 {
                 if let Some(bucket) = grid.get(&(cell_x + dx, cell_y + dy)) {
-                    for p in bucket {
-                        let ddx = (p.x - cx) as f64;
-                        let ddy = (p.y - cy) as f64;
+                    for (hx, hy) in bucket {
+                        let ddx = (*hx - cx) as f64;
+                        let ddy = (*hy - cy) as f64;
                         if (ddx * ddx + ddy * ddy).sqrt() < min_dist { return true; }
                     }
                 }
@@ -1392,10 +1446,10 @@ fn find_spawn_planet(ctx: &ReducerContext, galaxy_id: u64) -> Option<Vec2> {
     // an established player's spread-out territory.
     let enemy_cell = SPAWN_ENEMY_CLEAR_RADIUS.max(1);
     let mut owned_grid: HashMap<(i32, i32), Vec<(i32, i32)>> = HashMap::new();
-    for p in ctx.db.planet().iter() {
-        if p.owner_id.is_some() {
-            let key = (p.position_x.div_euclid(enemy_cell), p.position_y.div_euclid(enemy_cell));
-            owned_grid.entry(key).or_default().push((p.position_x, p.position_y));
+    for b in bodies {
+        if b.owned {
+            let key = (b.x.div_euclid(enemy_cell), b.y.div_euclid(enemy_cell));
+            owned_grid.entry(key).or_default().push((b.x, b.y));
         }
     }
     let owned_planet_within = |cx: i32, cy: i32, radius: i32| -> bool {
@@ -1420,29 +1474,35 @@ fn find_spawn_planet(ctx: &ReducerContext, galaxy_id: u64) -> Option<Vec2> {
         !is_too_close(x, y) && !owned_planet_within(x, y, SPAWN_ENEMY_CLEAR_RADIUS)
     };
 
-    // Scan neutral planets once: collect every one inside the spawn ring that is clear of
-    // all players. Planets deeper than the ring are never eligible.
+    // Scan neutral bodies once: collect every one inside the spawn ring that is clear of
+    // all players. Bodies deeper than the ring are never eligible.
     let rim_min2 = (spawn_min_radius * spawn_min_radius) as i64;
-    // A meteorite is a valid target but never a home — it vanishes within the hour.
-    let meteorites = meteorite_planet_ids(ctx);
     let mut clear_rim: Vec<Vec2> = Vec::new();
-    for p in ctx.db.planet().iter() {
-        if p.galaxy_id != galaxy_id { continue; }
-        if p.owner_id.is_some() { continue; }
-        if meteorites.contains(&p.planet_id) { continue; }
-        let ddx = (p.position_x - gcx) as i64;
-        let ddy = (p.position_y - gcy) as i64;
+    for b in bodies {
+        if !b.in_galaxy { continue; }
+        if b.owned { continue; }
+        if b.meteorite { continue; }
+        let ddx = (b.x - gcx) as i64;
+        let ddy = (b.y - gcy) as i64;
         let d2 = ddx * ddx + ddy * ddy;
         if d2 < rim_min2 { continue; }
-        if !is_clear(p.position_x, p.position_y) { continue; }
-        clear_rim.push(Vec2 { x: p.position_x, y: p.position_y });
+        if !is_clear(b.x, b.y) { continue; }
+        clear_rim.push(Vec2 { x: b.x, y: b.y });
     }
 
-    if clear_rim.is_empty() {
-        return None;
-    }
-    let idx = ctx.rng().gen_range(0..clear_rim.len());
-    Some(clear_rim[idx].clone())
+    clear_rim
+}
+
+/// Whether the searched galaxy's ring can currently take a spawn at all.
+///
+/// Equivalent to `!clear_ring_candidates(..).is_empty()` by construction, and covered by a
+/// test that pins the two together across a fixture table — so a future early-exit
+/// implementation cannot drift from the list the real spawn path draws from.
+///
+/// Referenced only from tests today; the galaxy-maintenance tick is the caller it exists for.
+#[allow(dead_code)]
+fn has_spawn_room(bodies: &[SpawnBody], homes: &[(i32, i32)], gcx: i32, gcy: i32) -> bool {
+    !clear_ring_candidates(bodies, homes, gcx, gcy).is_empty()
 }
 
 /// Make `pos` the owner's home planet and guarantee a fair starter pocket of neutral
@@ -2589,9 +2649,15 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
             });
         }
     }
-    // The player no longer owns any suns; refresh their cached sun_count so it
-    // doesn't stay frozen at the pre-release value (otherwise the win condition
-    // and "owned suns" totals over-count released/respawned players).
+    // The player no longer owns any planets or suns; refresh both cached counts so they
+    // don't stay frozen at the pre-release value (otherwise the win condition and the
+    // "owned planets"/"owned suns" totals over-count released/respawned players).
+    //
+    // `recount_planets` belongs here for the same reason `recount_suns` always did. Without
+    // it a voluntary `restart_player` left `planet_count` reading its pre-restart value
+    // while the planet rows themselves were already neutral — the only place the cached
+    // count and the ownership tables disagreed.
+    recount_planets(ctx, player_id);
     recount_suns(ctx, player_id);
     // Delete sun swarms owned by the player
     let old_sun_swarms: Vec<u64> = ctx.db.sun_swarm().owner_id().filter(player_id)
@@ -2633,13 +2699,41 @@ fn galaxy_owned_fraction(ctx: &ReducerContext, galaxy_id: u64) -> f64 {
 /// Ready galaxies that are still under `GALAXY_OCCUPANCY_FULL`, ordered by owned-fraction
 /// ascending (emptiest first) so joining players fill the readiest galaxy first.
 fn spawnable_galaxies_by_room(ctx: &ReducerContext) -> Vec<u64> {
-    let mut ready: Vec<(u64, f64)> = ctx.db.galaxy().iter()
+    let fracs: Vec<(u64, f64)> = ctx.db.galaxy().iter()
         .filter(|g| g.ready)
         .map(|g| (g.galaxy_id, galaxy_owned_fraction(ctx, g.galaxy_id)))
+        .collect();
+    spawnable_ordered(&fracs)
+}
+
+/// Pure core of `spawnable_galaxies_by_room`: drop the galaxies at or over capacity, then
+/// order the rest emptiest first.
+///
+/// The sort is stable, so galaxies tied on occupancy keep the order they came in — the order
+/// `galaxy().iter()` yields. `resolve_spawn` takes the first entry with ring room, so an
+/// unstable sort would shuffle joining players between equally empty galaxies for no reason.
+fn spawnable_ordered(fracs: &[(u64, f64)]) -> Vec<u64> {
+    let mut ready: Vec<(u64, f64)> = fracs.iter()
+        .copied()
         .filter(|(_, frac)| *frac < GALAXY_OCCUPANCY_FULL)
         .collect();
     ready.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
     ready.into_iter().map(|(id, _)| id).collect()
+}
+
+/// Owned fraction of the emptiest ready galaxy, or `None` when none is ready.
+fn readiest_fraction(fracs: &[f64]) -> Option<f64> {
+    fracs.iter().fold(None, |acc: Option<f64>, f| Some(acc.map_or(*f, |a: f64| a.min(*f))))
+}
+
+/// Whether the world should provision a fresh galaxy: when there are none, when the emptiest
+/// is filling past the prep threshold (so a spawnable galaxy is ready before the current one
+/// fills up), or when no existing ring can currently take a spawn.
+fn needs_new_galaxy(readiest: Option<f64>, spawn_available: bool) -> bool {
+    match readiest {
+        None => true,
+        Some(frac) => frac >= GALAXY_PREP_THRESHOLD || !spawn_available,
+    }
 }
 
 /// Resolve both the galaxy and the home position a joining player should spawn at: the
@@ -2674,23 +2768,17 @@ pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceS
     // Only ever generate one galaxy at a time; wait for the in-flight one to finish.
     if !ctx.db.galaxy().iter().any(|g| !g.ready) {
         // Lowest owned-fraction among ready galaxies (None if there are no ready galaxies).
-        let readiest = ctx.db.galaxy().iter()
+        let fracs: Vec<f64> = ctx.db.galaxy().iter()
             .filter(|g| g.ready)
             .map(|g| galaxy_owned_fraction(ctx, g.galaxy_id))
-            .fold(None, |acc: Option<f64>, f| Some(acc.map_or(f, |a: f64| a.min(f))));
+            .collect();
+        let readiest = readiest_fraction(&fracs);
         // A galaxy that can currently accept a ring spawn (under capacity AND with a clear
         // planet in its spawn ring). Spawns are confined to the ring, so a saturated ring
         // means "no room" even below the occupancy cap — mirror what a joining player sees.
         let spawn_available = spawnable_galaxies_by_room(ctx).into_iter()
             .any(|id| find_spawn_planet(ctx, id).is_some());
-        // Spin up a fresh galaxy when there are none, when the readiest is filling past the
-        // prep threshold (so a spawnable galaxy is ready before the current one fills up), or
-        // when no existing ring can currently take a spawn.
-        let needs_new = match readiest {
-            None => true,
-            Some(frac) => frac >= GALAXY_PREP_THRESHOLD || !spawn_available,
-        };
-        if needs_new {
+        if needs_new_galaxy(readiest, spawn_available) {
             create_galaxy(ctx);
         }
     }
@@ -3068,6 +3156,12 @@ fn respawn_player(ctx: &ReducerContext, p: Player) -> Result<(), String> {
     // retry-on-generating handled inside. (On Err the whole reducer rolls back, including the
     // release above, leaving the player untouched to retry.)
     let (galaxy_id, home_pos) = resolve_spawn(ctx)?;
+    // Re-read for the same reason `restart_player` does: the caller's `p` predates
+    // `release_player_assets`, which recounted this row. Spreading `p` would put the
+    // pre-release `sun_count` back — `planet_count` was already being overridden explicitly,
+    // but `sun_count` silently survived, leaving a respawned player counting suns they no
+    // longer hold toward the win condition.
+    let p = ctx.db.player().identity().find(sender).unwrap_or(p);
     // Respawn in-place, preserving username, color, verified, credits, etc.
     ctx.db.player().identity().update(Player {
         eliminated: false,
@@ -3227,6 +3321,13 @@ pub fn restart_player(ctx: &ReducerContext) {
         return;
     }
     release_player_assets(ctx, sender, true);
+    // Re-read before writing: `release_player_assets` recounts planets and suns, so the row
+    // captured above is already stale. Spreading it would restore the pre-restart
+    // planet_count/sun_count and undo the recount. `process_guest_decay` re-reads here for
+    // exactly this reason.
+    let Some(player) = ctx.db.player().identity().find(sender) else {
+        return;
+    };
     ctx.db.player().identity().update(Player {
         eliminated: true,
         ..player
@@ -3290,8 +3391,8 @@ pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
         .collect();
 
     for guest_id in inactive_guests {
+        // `release_player_assets` recounts both planets and suns itself.
         release_player_assets(ctx, guest_id, false);
-        recount_planets(ctx, guest_id);
         // Mark as eliminated
         if let Some(player) = ctx.db.player().identity().find(guest_id) {
             ctx.db.player().identity().update(Player {
@@ -7712,6 +7813,261 @@ mod tests {
         // missing — the latter would leak the garrison of a black hole they don't hold.
         let err = collapse_eligibility(false, 0, 0, 145).unwrap_err();
         assert!(err.contains("own"), "unexpected message: {err}");
+    }
+
+    // ─── spawn clearance tests ────────────────────────────────────────────
+    //
+    // These pin `clear_ring_candidates` against the two ways a faster implementation is
+    // likely to break it: testing candidates before the rejection grids are complete (which
+    // depends on the order bodies arrive in), and returning early on the first hit (which
+    // would collapse every spawn onto one body).
+
+    /// A neutral, non-meteorite body of the galaxy being searched.
+    fn ring_body(x: i32, y: i32) -> SpawnBody {
+        SpawnBody { x, y, owned: false, in_galaxy: true, meteorite: false }
+    }
+
+    /// Positions of the returned candidates, sorted so two runs can be compared as sets.
+    fn candidate_set(candidates: &[Vec2]) -> Vec<(i32, i32)> {
+        let mut out: Vec<(i32, i32)> = candidates.iter().map(|v| (v.x, v.y)).collect();
+        out.sort_unstable();
+        out
+    }
+
+    /// Distance from the galaxy centre at which the spawn ring starts, as the function
+    /// computes it. Derived rather than hard-coded so retuning the frac can't silently
+    /// invalidate the boundary tests below.
+    fn ring_min_radius() -> i32 {
+        (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64) as i32
+    }
+
+    #[test]
+    fn owned_planet_rejects_a_candidate_regardless_of_scan_order() {
+        // The exact failure a fused build-and-test pass would produce: the owned planet
+        // that should reject this candidate sits AFTER it in the slice. Both orderings must
+        // reject, or players spawn inside established territory.
+        let candidate = ring_body(200, 0);
+        let mut owned = ring_body(200, 10); // 10 GU away, well inside SPAWN_ENEMY_CLEAR_RADIUS
+        owned.owned = true;
+
+        let owned_last = clear_ring_candidates(&[candidate, owned], &[], 0, 0);
+        let owned_first = clear_ring_candidates(&[owned, candidate], &[], 0, 0);
+
+        assert!(owned_last.is_empty(), "candidate survived an owned planet later in the slice");
+        assert!(owned_first.is_empty(), "candidate survived an owned planet earlier in the slice");
+    }
+
+    #[test]
+    fn candidate_set_is_independent_of_body_order() {
+        let mut owned = ring_body(-200, 5);
+        owned.owned = true;
+        let mut meteorite = ring_body(0, 200);
+        meteorite.meteorite = true;
+        let bodies = [
+            ring_body(200, 0),      // clear
+            owned,                  // rejects (-200, 0)
+            ring_body(-200, 0),     // rejected by `owned`
+            meteorite,              // never a home
+            ring_body(0, -200),     // clear
+            ring_body(50, 0),       // inside the ring
+        ];
+
+        let forward = candidate_set(&clear_ring_candidates(&bodies, &[], 0, 0));
+        let mut reversed_bodies = bodies;
+        reversed_bodies.reverse();
+        let reversed = candidate_set(&clear_ring_candidates(&reversed_bodies, &[], 0, 0));
+        let mut rotated_bodies = bodies;
+        rotated_bodies.rotate_left(3);
+        let rotated = candidate_set(&clear_ring_candidates(&rotated_bodies, &[], 0, 0));
+
+        assert_eq!(forward, vec![(0, -200), (200, 0)]);
+        assert_eq!(forward, reversed);
+        assert_eq!(forward, rotated);
+    }
+
+    #[test]
+    fn owned_planet_at_exactly_the_clear_radius_rejects() {
+        // The check is `<= r2`, so a planet sitting exactly on the radius counts as inside.
+        let candidate = ring_body(200, 0);
+        let mut owned = ring_body(200 + SPAWN_ENEMY_CLEAR_RADIUS, 0);
+        owned.owned = true;
+        assert!(clear_ring_candidates(&[candidate, owned], &[], 0, 0).is_empty());
+    }
+
+    #[test]
+    fn owned_planet_one_beyond_the_clear_radius_does_not_reject() {
+        let candidate = ring_body(200, 0);
+        let mut owned = ring_body(200 + SPAWN_ENEMY_CLEAR_RADIUS + 1, 0);
+        owned.owned = true;
+        assert_eq!(
+            candidate_set(&clear_ring_candidates(&[candidate, owned], &[], 0, 0)),
+            vec![(200, 0)]
+        );
+    }
+
+    #[test]
+    fn home_at_exactly_the_spawn_spacing_is_accepted() {
+        // The home check is `< min_dist`, so exactly PLAYER_SPAWN_SPACING away is far enough.
+        let candidate = ring_body(200, 0);
+        let homes = [(200 + PLAYER_SPAWN_SPACING, 0)];
+        assert_eq!(
+            candidate_set(&clear_ring_candidates(&[candidate], &homes, 0, 0)),
+            vec![(200, 0)]
+        );
+    }
+
+    #[test]
+    fn home_one_inside_the_spawn_spacing_rejects() {
+        let candidate = ring_body(200, 0);
+        let homes = [(200 + PLAYER_SPAWN_SPACING - 1, 0)];
+        assert!(clear_ring_candidates(&[candidate], &homes, 0, 0).is_empty());
+    }
+
+    #[test]
+    fn bodies_inside_the_ring_are_never_candidates() {
+        let inside = ring_body(ring_min_radius() - 1, 0);
+        let outside = ring_body(ring_min_radius() + 1, 0);
+        assert_eq!(
+            candidate_set(&clear_ring_candidates(&[inside, outside], &[], 0, 0)),
+            vec![(ring_min_radius() + 1, 0)]
+        );
+    }
+
+    #[test]
+    fn owned_and_meteorite_bodies_are_never_candidates_themselves() {
+        let mut owned = ring_body(200, 0);
+        owned.owned = true;
+        let mut meteorite = ring_body(-200, 0);
+        meteorite.meteorite = true;
+        assert!(clear_ring_candidates(&[owned, meteorite], &[], 0, 0).is_empty());
+    }
+
+    #[test]
+    fn every_clear_candidate_is_returned_not_just_the_first() {
+        // `find_spawn_planet` draws uniformly from this list. An early-exit implementation
+        // would return one entry and pin every spawn in the galaxy to the same planet.
+        let bodies = [ring_body(200, 0), ring_body(0, 200), ring_body(-200, 0)];
+        assert_eq!(clear_ring_candidates(&bodies, &[], 0, 0).len(), 3);
+    }
+
+    #[test]
+    fn a_planet_in_another_galaxy_never_rejects_a_candidate() {
+        // Licenses narrowing the scan to one galaxy: at the closest two galaxies can ever
+        // be, their planets are MIN_GAP apart, far outside every rejection radius.
+        let min_gap = GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS;
+        let candidate = ring_body(200, 0);
+        let mut foreign = ring_body(200 + min_gap, 0);
+        foreign.owned = true;
+        foreign.in_galaxy = false;
+
+        assert_eq!(
+            candidate_set(&clear_ring_candidates(&[candidate, foreign], &[(200 + min_gap, 0)], 0, 0)),
+            vec![(200, 0)]
+        );
+    }
+
+    #[test]
+    fn galaxy_separation_exceeds_every_spawn_rejection_radius() {
+        // The invariant the test above rests on. If galaxy spacing is ever retuned below
+        // these radii, per-galaxy spawn scanning stops being equivalent to a global one.
+        let min_gap = GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS;
+        assert!(
+            min_gap > SPAWN_ENEMY_CLEAR_RADIUS,
+            "galaxies are {min_gap} GU apart but enemy territory reaches {SPAWN_ENEMY_CLEAR_RADIUS}"
+        );
+        assert!(
+            min_gap > PLAYER_SPAWN_SPACING,
+            "galaxies are {min_gap} GU apart but home spacing reaches {PLAYER_SPAWN_SPACING}"
+        );
+    }
+
+    #[test]
+    fn has_spawn_room_agrees_with_the_candidate_list() {
+        // Pins the boolean shortcut to the list the real spawn path draws from, so a future
+        // early-exit implementation of `has_spawn_room` cannot answer differently.
+        let mut owned = ring_body(200, 5);
+        owned.owned = true;
+        let mut meteorite = ring_body(0, 200);
+        meteorite.meteorite = true;
+
+        let fixtures: Vec<(&str, Vec<SpawnBody>, Vec<(i32, i32)>)> = vec![
+            ("empty world", vec![], vec![]),
+            ("one clear body", vec![ring_body(200, 0)], vec![]),
+            ("only inside the ring", vec![ring_body(50, 0)], vec![]),
+            ("blocked by owner", vec![ring_body(200, 0), owned], vec![]),
+            ("blocked by home", vec![ring_body(200, 0)], vec![(200, 0)]),
+            ("only a meteorite", vec![meteorite], vec![]),
+            ("mixed", vec![ring_body(200, 0), meteorite, ring_body(50, 0)], vec![]),
+        ];
+
+        for (label, bodies, homes) in fixtures {
+            assert_eq!(
+                has_spawn_room(&bodies, &homes, 0, 0),
+                !clear_ring_candidates(&bodies, &homes, 0, 0).is_empty(),
+                "{label}: has_spawn_room disagreed with clear_ring_candidates"
+            );
+        }
+    }
+
+    // ─── galaxy provisioning decision tests ───────────────────────────────
+
+    #[test]
+    fn a_world_with_no_ready_galaxy_needs_one() {
+        assert!(needs_new_galaxy(None, false));
+        assert!(needs_new_galaxy(None, true));
+    }
+
+    #[test]
+    fn provisioning_starts_at_exactly_the_prep_threshold() {
+        // The check is `>=`, so the threshold itself already triggers a fresh galaxy.
+        assert!(needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD), true));
+    }
+
+    #[test]
+    fn a_filling_world_with_room_to_spawn_needs_nothing() {
+        assert!(!needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD - 0.01), true));
+    }
+
+    #[test]
+    fn a_saturated_ring_needs_a_galaxy_even_well_below_the_threshold() {
+        // Ring saturation is not the same as occupancy: a handful of spawns can exhaust the
+        // ring while the galaxy is still almost entirely neutral.
+        assert!(needs_new_galaxy(Some(0.01), false));
+    }
+
+    #[test]
+    fn spawnable_excludes_galaxies_at_capacity() {
+        // `<` is strict, so a galaxy sitting exactly at the cap is full.
+        let fracs = [(1, GALAXY_OCCUPANCY_FULL), (2, GALAXY_OCCUPANCY_FULL - 0.01)];
+        assert_eq!(spawnable_ordered(&fracs), vec![2]);
+    }
+
+    #[test]
+    fn spawnable_is_ordered_emptiest_first() {
+        let fracs = [(1, 0.4), (2, 0.1), (3, 0.25)];
+        assert_eq!(spawnable_ordered(&fracs), vec![2, 3, 1]);
+    }
+
+    #[test]
+    fn spawnable_keeps_input_order_for_equal_occupancy() {
+        // `resolve_spawn` takes the first entry with ring room. The sort must be stable, or
+        // equally empty galaxies swap places between ticks and joining players follow.
+        //
+        // The tie run is deliberately longer than 20 entries: `sort_unstable` degrades to an
+        // insertion sort below that, which is stable by accident, so a short fixture would
+        // pass against either sort and prove nothing.
+        let mut fracs: Vec<(u64, f64)> = (0..40u64).map(|i| (100 - i, 0.2)).collect();
+        fracs.push((1, 0.1));
+
+        let expected: Vec<u64> = std::iter::once(1).chain((0..40u64).map(|i| 100 - i)).collect();
+        assert_eq!(spawnable_ordered(&fracs), expected);
+    }
+
+    #[test]
+    fn readiest_fraction_is_the_minimum_or_none() {
+        assert_eq!(readiest_fraction(&[]), None);
+        assert_eq!(readiest_fraction(&[0.4, 0.1, 0.25]), Some(0.1));
+        assert_eq!(readiest_fraction(&[0.3]), Some(0.3));
     }
 
     // ─── meteorite placement tests ────────────────────────────────────────

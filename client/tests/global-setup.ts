@@ -5,6 +5,7 @@ import net from "net";
 import os from "os";
 import fs from "fs";
 import { config } from "dotenv";
+import { waitForSpawnableWorld } from "./helpers/test-utils";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -135,6 +136,12 @@ async function globalSetup() {
       UNSUBSCRIBE_SECRET: process.env.UNSUBSCRIBE_SECRET || "test-unsubscribe-secret",
       RESEND_API_KEY: process.env.RESEND_API_KEY || "",
       RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL || "noreply@test.swarm.game",
+      // Express refuses to boot without a price id for every credit pack. No test drives a
+      // real checkout, so placeholders are enough to get the server up — and they keep the
+      // suite runnable on a machine that has no Stripe credentials.
+      STRIPE_PRICE_ID_100: process.env.STRIPE_PRICE_ID_100 || "price_test_100",
+      STRIPE_PRICE_ID_200: process.env.STRIPE_PRICE_ID_200 || "price_test_200",
+      STRIPE_PRICE_ID_500: process.env.STRIPE_PRICE_ID_500 || "price_test_500",
     },
   });
   expressProcess.stdout?.on("data", (d) => process.stdout.write(`[express] ${d}`));
@@ -142,6 +149,12 @@ async function globalSetup() {
 
   await waitForPort(TEST_EXPRESS_PORT);
   console.log("[e2e] Express API server is up");
+
+  // The first galaxy generates in bands after publish, so the world is not joinable for the
+  // first ~1.7s. Wait it out here as well as in `resetModuleState`, or the very first spec of
+  // a run races it. See `waitForSpawnableWorld`.
+  await waitForSpawnableWorld();
+  console.log("[e2e] World is spawnable");
 
   console.log("[e2e] Starting Vite dev server on port", TEST_VITE_PORT);
   const viteBin = resolve(ROOT, "client/node_modules/.bin/vite");

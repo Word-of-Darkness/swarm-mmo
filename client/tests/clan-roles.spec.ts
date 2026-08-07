@@ -1,4 +1,5 @@
-import { test, expect } from "./helpers/base-test";
+import { test, expect, type Page } from "./helpers/base-test";
+import type { Browser } from "@playwright/test";
 import { enterGame, resetModuleState } from "./helpers/test-utils";
 
 test.beforeAll(async () => { await resetModuleState(); });
@@ -104,5 +105,118 @@ test.describe("Clan Roles", () => {
 
     await ctx1.close();
     await ctx2.close();
+  });
+});
+
+/**
+ * What the clan_invite subscription actually delivers to each client.
+ *
+ * These read the client's row cache rather than the UI, because the subscription — not the
+ * rendering — is what decides which invites a browser holds. The clan here is deliberately
+ * created AFTER the players connect: a subscription scoped with a `clan_id` taken at connect
+ * time would be frozen on "no clan" and the inviter would see none of its own invites.
+ */
+test.describe.serial("Clan invite visibility", () => {
+  let ctxInviter: Awaited<ReturnType<Browser["newContext"]>>;
+  let ctxInvitee: Awaited<ReturnType<Browser["newContext"]>>;
+  let ctxBystander: Awaited<ReturnType<Browser["newContext"]>>;
+  let inviter: Page;
+  let invitee: Page;
+  let bystander: Page;
+
+  async function invitesOn(page: Page): Promise<{ total: number; toMe: number; forMyClan: number }> {
+    return page.evaluate(() => {
+      /* eslint-disable @typescript-eslint/no-explicit-any -- generated row types */
+      const w = window as unknown as { __spacetimeDbConn?: any; __testIdentity?: string };
+      const conn = w.__spacetimeDbConn;
+      if (!conn) return { total: -1, toMe: -1, forMyClan: -1 };
+      const me = w.__testIdentity || "";
+      const myClans = new Set(
+        [...conn.db.clan_member.iter()]
+          .filter((m: any) => m.playerId.toHexString() === me)
+          .map((m: any) => String(m.clanId))
+      );
+      const rows = [...conn.db.clan_invite.iter()];
+      return {
+        total: rows.length,
+        toMe: rows.filter((i: any) => i.toPlayer.toHexString() === me).length,
+        forMyClan: rows.filter((i: any) => myClans.has(String(i.clanId))).length,
+      };
+      /* eslint-enable @typescript-eslint/no-explicit-any */
+    });
+  }
+
+  test.beforeAll(async ({ browser }) => {
+    ctxInviter = await browser.newContext();
+    ctxInvitee = await browser.newContext();
+    ctxBystander = await browser.newContext();
+    inviter = await ctxInviter.newPage();
+    invitee = await ctxInvitee.newPage();
+    bystander = await ctxBystander.newPage();
+
+    await enterGame(inviter);
+    await enterGame(invitee);
+    await enterGame(bystander);
+    await inviter.waitForTimeout(3000);
+
+    // Read the invitee's display name so the inviter can find them on the leaderboard.
+    await invitee.locator("[title='User menu']").click();
+    await invitee.waitForTimeout(500);
+    const inviteeName = await invitee
+      .locator(".side-panel")
+      .getByText(/Guest-/i)
+      .first()
+      .textContent();
+    await invitee.locator(".side-panel button:has-text('✕')").click();
+    await invitee.waitForTimeout(300);
+
+    // Clan created after connecting — see the note on this describe block.
+    await inviter.locator("[title='Clan']").click();
+    await inviter.waitForTimeout(500);
+    await inviter.getByPlaceholder("Clan name").fill("VisibilityClan");
+    await inviter.getByRole("button", { name: "Create Clan" }).click();
+    await inviter.waitForTimeout(2000);
+    await inviter.locator(".side-panel button:has-text('✕')").click();
+    await inviter.waitForTimeout(300);
+
+    await inviter.locator("[title='Leaderboard']").click();
+    await inviter.waitForTimeout(1000);
+    const cell = inviter
+      .locator(".side-panel table tbody td[style*='cursor: pointer']")
+      .filter({ hasText: inviteeName! });
+    expect(await cell.count()).toBeGreaterThan(0);
+    await cell.first().click();
+    await inviter.waitForTimeout(500);
+    const inviteBtn = inviter.getByRole("button", { name: "Invite to Clan" });
+    await expect(inviteBtn).toBeVisible({ timeout: 5000 });
+    await inviteBtn.click();
+    await inviter.waitForTimeout(2500);
+  });
+
+  test.afterAll(async () => {
+    await ctxInviter.close();
+    await ctxInvitee.close();
+    await ctxBystander.close();
+  });
+
+  test("the invitee receives the invite addressed to them", async () => {
+    const seen = await invitesOn(invitee);
+    expect(seen.toMe).toBe(1);
+  });
+
+  test("the inviting clan sees its own outgoing invite", async () => {
+    // Also the regression guard for a clan_id filter captured at connect time: this clan
+    // did not exist when the subscription was first built.
+    const seen = await invitesOn(inviter);
+    expect(seen.forMyClan).toBe(1);
+  });
+
+  test("an uninvolved player receives no invite rows at all", async () => {
+    test.fail();
+    // Expected to fail until the clan_invite subscription is scoped: today every client
+    // subscribes `SELECT * FROM clan_invite` and therefore caches invites between two
+    // other parties. Delete this `test.fail()` when the scoped subscription lands.
+    const seen = await invitesOn(bystander);
+    expect(seen.total).toBe(0);
   });
 });
