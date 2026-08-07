@@ -4,6 +4,26 @@ See [AGENTS.md](AGENTS.md) for the engineering rules, and [server/AGENTS.md](ser
 for SpacetimeDB. Everything there applies here too. The rules below are about player-facing
 text.
 
+## Keeping the wiki up to date
+
+The wiki ([client/src/ssr/wiki.ts](client/src/ssr/wiki.ts)) is part of every change that a
+player can observe. Updating it is not a follow-up task, it belongs in the same change as the
+code.
+
+Before finishing any change, check whether it affects one of these, and edit the wiki if it does:
+
+- A balance constant, cost formula, rate or timer. Grep the wiki for the old number and replace
+  every occurrence.
+- A new mechanic, building, resource, upgrade or game mode. Add it to the page it belongs on, or
+  add a new page with its own slug and title.
+- A removed or renamed mechanic. Delete the text; do not leave a paragraph describing something
+  that no longer exists.
+- A keyboard shortcut, mouse binding or UI control. These live on the `controls` page.
+- Anything automatable or not automatable, which is on the `automation` page.
+
+When a page changes, also check the landing and store pages for the same claim. If a change
+touches none of this, say so instead of silently skipping the wiki.
+
 ## Writing player-facing text
 
 This covers the wiki ([client/src/ssr/wiki.ts](client/src/ssr/wiki.ts)), the landing and store
