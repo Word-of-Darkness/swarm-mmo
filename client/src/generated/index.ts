@@ -44,6 +44,7 @@ import CollapseBlackHoleReducer from "./collapse_black_hole_reducer";
 import CreateClanReducer from "./create_clan_reducer";
 import DeletePendingCodeReducer from "./delete_pending_code_reducer";
 import DisbandClanReducer from "./disband_clan_reducer";
+import EnsureReferralCodeReducer from "./ensure_referral_code_reducer";
 import GrantCreditsReducer from "./grant_credits_reducer";
 import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
 import InviteToClanReducer from "./invite_to_clan_reducer";
@@ -58,6 +59,7 @@ import MarkClanChatSeenReducer from "./mark_clan_chat_seen_reducer";
 import MarkLogsSeenReducer from "./mark_logs_seen_reducer";
 import MigrationUpdateReducer from "./migration_update_reducer";
 import PlayAsGuestReducer from "./play_as_guest_reducer";
+import PlayAsGuestReferredReducer from "./play_as_guest_referred_reducer";
 import RegisterPushSubscriptionReducer from "./register_push_subscription_reducer";
 import RegisterServiceReducer from "./register_service_reducer";
 import RejectClanInviteReducer from "./reject_clan_invite_reducer";
@@ -109,6 +111,8 @@ import PlayerRow from "./player_table";
 import PlayerPrivateRow from "./player_private_table";
 import PlayerUnlockRow from "./player_unlock_table";
 import PlayerUpgradeRow from "./player_upgrade_table";
+import ReferralRow from "./referral_table";
+import ReferralCodeRow from "./referral_code_table";
 import SunRow from "./sun_table";
 import SunAttackAutomationRow from "./sun_attack_automation_table";
 import SunSwarmRow from "./sun_swarm_table";
@@ -387,6 +391,37 @@ const tablesSchema = __schema({
       { name: 'player_upgrade_upgrade_id_key', constraint: 'unique', columns: ['upgradeId'] },
     ],
   }, PlayerUpgradeRow),
+  referral: __table({
+    name: 'referral',
+    indexes: [
+      { accessor: 'invitee', name: 'referral_invitee_idx_btree', algorithm: 'btree', columns: [
+        'invitee',
+      ] },
+      { accessor: 'paid', name: 'referral_paid_idx_btree', algorithm: 'btree', columns: [
+        'paid',
+      ] },
+      { accessor: 'referrer', name: 'referral_referrer_idx_btree', algorithm: 'btree', columns: [
+        'referrer',
+      ] },
+    ],
+    constraints: [
+      { name: 'referral_invitee_key', constraint: 'unique', columns: ['invitee'] },
+    ],
+  }, ReferralRow),
+  referral_code: __table({
+    name: 'referral_code',
+    indexes: [
+      { accessor: 'code', name: 'referral_code_code_idx_btree', algorithm: 'btree', columns: [
+        'code',
+      ] },
+      { accessor: 'identity', name: 'referral_code_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'referral_code_code_key', constraint: 'unique', columns: ['code'] },
+    ],
+  }, ReferralCodeRow),
   sun: __table({
     name: 'sun',
     indexes: [
@@ -515,6 +550,7 @@ const reducersSchema = __reducers(
   __reducerSchema("create_clan", CreateClanReducer),
   __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
   __reducerSchema("disband_clan", DisbandClanReducer),
+  __reducerSchema("ensure_referral_code", EnsureReferralCodeReducer),
   __reducerSchema("grant_credits", GrantCreditsReducer),
   __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),
   __reducerSchema("invite_to_clan", InviteToClanReducer),
@@ -529,6 +565,7 @@ const reducersSchema = __reducers(
   __reducerSchema("mark_logs_seen", MarkLogsSeenReducer),
   __reducerSchema("migration_update", MigrationUpdateReducer),
   __reducerSchema("play_as_guest", PlayAsGuestReducer),
+  __reducerSchema("play_as_guest_referred", PlayAsGuestReferredReducer),
   __reducerSchema("register_push_subscription", RegisterPushSubscriptionReducer),
   __reducerSchema("register_service", RegisterServiceReducer),
   __reducerSchema("reject_clan_invite", RejectClanInviteReducer),

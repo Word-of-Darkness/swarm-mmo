@@ -456,6 +456,7 @@ function getLogTitle(logType: string): string {
     case "clan_invite": return "Clan invite";
     case "clan_joined": return "New clan member";
     case "clan_kicked": return "Removed from clan";
+    case "referral": return "Invite rewarded";
     default: return "New event";
   }
 }

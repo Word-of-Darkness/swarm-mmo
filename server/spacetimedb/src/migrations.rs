@@ -31,6 +31,7 @@ pub fn migration_update(ctx: &ReducerContext) {
     migrate_tech_quadratic_reset(ctx);
     migrate_backfill_owner_key(ctx);
     start_meteorite_spawner(ctx);
+    start_referral_sweep(ctx);
 }
 
 /// Start the meteorite spawn loop on an existing database. `init` only runs on a database's
@@ -47,6 +48,22 @@ fn start_meteorite_spawner(ctx: &ReducerContext) {
     }
     schedule_meteorite_spawn(ctx);
     log::info!("migration_update: armed the meteorite spawner");
+}
+
+/// Start the referral payout sweep on an existing database, for exactly the reason
+/// `start_meteorite_spawner` above exists: `init` does not re-run, so the deploy that
+/// introduces referral links would otherwise leave the loop unarmed and no invite would
+/// ever pay out.
+///
+/// Self-draining on the same principle — `process_referral_rewards` re-arms itself before
+/// returning, so one pending row IS the "already started" flag. Firing early just runs the
+/// first sweep sooner, and a sweep with no unpaid referrals does nothing.
+fn start_referral_sweep(ctx: &ReducerContext) {
+    if ctx.db.referral_check_schedule().iter().next().is_some() {
+        return;
+    }
+    schedule_referral_rewards(ctx);
+    log::info!("migration_update: armed the referral sweep");
 }
 
 /// Tech upgrade costs moved from linear `100·(L+1)` to quadratic `100·(L+1)²`

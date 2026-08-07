@@ -276,16 +276,20 @@ const SUBPAGES: WikiPage[] = [
     nav: "Credits & Cosmetics",
     title: "Credits & Cosmetics" + SUFFIX,
     description:
-      "Credits are Swarm MMO's optional premium currency for skins and recolors. They are purely cosmetic and never affect the outcome of a battle.",
+      "Credits are Swarm MMO's optional premium currency for skins and recolors. Buy them, win them from meteorites, or earn them by inviting players.",
     heading: "Credits & Cosmetics",
     body: `
-<p><b>Credits</b> are bought in the Customize panel (the palette icon), or earned by holding a <a href="/wiki/meteorites">meteorite</a> for its hour. Credits buy cosmetics and tools for managing an empire you already have. They never grant probes, production, or combat strength. Spend them on:</p>
+<p><b>Credits</b> are bought in the Customize panel (the palette icon), earned by holding a <a href="/wiki/meteorites">meteorite</a> for its hour, or earned by inviting other players (see below). Credits buy cosmetics and tools for managing an empire you already have. They never grant probes, production, or combat strength. Spend them on:</p>
 <ul>
 <li><b>Skins:</b> animated looks for your planets, suns, and swarms that everyone can see. Preview them live before buying, then equip.</li>
 <li><b>Color:</b> recolor your empire (50 credits per change).</li>
 <li><b>Reset upgrades:</b> from the Tech panel, refund all energy spent on tech upgrades and reset them to level 0 (500 credits).</li>
 <li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns and black holes by condition and apply one action to all of them (100 credits for 30 days).</li>
-</ul>`,
+</ul>
+<h2>Invite links</h2>
+<p>The Customize panel also holds your invite link, <code>swarm-mmo.com/?ref=CODE</code>. When somebody starts a new account through your link and reaches <b>1,000 total energy</b>, you get <b>100 credits</b>. There is no limit on how many invites you can be paid for.</p>
+<p>Energy comes from owned suns at 1 per sun per minute, so 1,000 total energy is around 17 hours of holding one. The reward arrives long after the player signs up, and only if they stay. You can see how many people you have invited, and how many have paid out, in the same panel.</p>
+<p>The link works without a verified account, and so does the reward: the credits land in your balance either way. Spending them needs a verified email, as it does for credits from any source.</p>`,
     related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
   },
   {

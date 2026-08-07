@@ -159,6 +159,30 @@ const UPGRADE_RESET_COST_CREDITS: u64 = 500;
 /// Credits charged per player-initiated recolor. The free spawn color is exempt.
 const SET_COLOR_COST_CREDITS: u64 = 50;
 
+// ── Referral links ────────────────────────────────────────────────────────────
+// A player shares `https://www.swarm-mmo.com/?ref=<code>`. Whoever follows it and
+// creates a brand-new account is attributed to them, and once that account has earned
+// REFERRAL_QUALIFY_TOTAL_ENERGY lifetime energy the referrer is paid.
+/// Lifetime energy an invited player must earn before their referrer is paid. Sun income
+/// is `sun_energy_per_tick` (1 + collapse_count) per owned sun per
+/// SUN_PRODUCTION_INTERVAL_MS, so at prestige 0 with one sun this is 1000 minutes of
+/// holding it. That cost is the whole anti-farming defence, which is why there is no cap
+/// on how many invites one account may be paid for.
+/// Mirrored client-side as REFERRAL_QUALIFY_TOTAL_ENERGY in client/src/constants.ts.
+const REFERRAL_QUALIFY_TOTAL_ENERGY: u64 = 1_000;
+/// Credits paid to the referrer when an invited player qualifies.
+/// Mirrored client-side as REFERRAL_REWARD_CREDITS in client/src/constants.ts.
+const REFERRAL_REWARD_CREDITS: u64 = 100;
+/// How often `process_referral_rewards` re-checks the unpaid referrals.
+const REFERRAL_CHECK_INTERVAL_MS: u64 = 60_000;
+/// Length of a generated invite code. With a 32-glyph alphabet, 6 characters is 1.07e9
+/// codes — collisions are handled by retry in `generate_referral_code` regardless.
+/// Mirrored client-side as REFERRAL_CODE_LEN in client/src/constants.ts.
+const REFERRAL_CODE_LEN: usize = 6;
+/// No I, O, 0 or 1: a code gets read aloud and retyped.
+/// Mirrored client-side by the character class in `isValidReferralCode`.
+const REFERRAL_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
 /// Credit price of a skin (animation), keyed by animation id. Index 0 ("None")
 /// is free and never purchased. Tunable per skin.
 fn skin_price_credits(animation_id: u8) -> u64 {
@@ -214,6 +238,9 @@ const LOG_TYPE_SUN_INCOMING: &str = "sun_incoming";
 const LOG_TYPE_COMMAND: &str = "command";
 /// Written to the holder of a meteorite when its hour is up and the credit is paid.
 const LOG_TYPE_METEORITE: &str = "meteorite";
+/// Written to a referrer when somebody they invited crosses the energy bar and the
+/// credits are paid.
+const LOG_TYPE_REFERRAL: &str = "referral";
 
 #[table(accessor = player, public)]
 pub struct Player {
@@ -581,6 +608,64 @@ pub struct MeteoriteExpirySchedule {
     pub scheduled_at: ScheduleAt,
     #[index(btree)]
     pub planet_id: u64,
+}
+
+/// A player's shareable invite code, the `<code>` in `.../?ref=<code>`. Same shape as
+/// `guest_fingerprint`: the opaque token is the primary key, because that is the lookup
+/// redemption performs, and the account it resolves to is an indexed column.
+///
+/// Issued on demand by `ensure_referral_code` rather than at account creation. Most
+/// players never open the invite UI, so most accounts never need a row, and generating
+/// lazily also means the deploy needs no backfill for existing accounts.
+///
+/// Codes are never rotated. A link outlives the session that created it — it sits in
+/// somebody's chat history — so reissuing one would silently break every copy already
+/// shared.
+///
+/// `public` so the owner can read their own code; the client subscribes
+/// `WHERE identity = <self>`, the owner-scoped pattern `player_private` uses.
+#[table(accessor = referral_code, public)]
+pub struct ReferralCode {
+    #[primary_key]
+    pub code: String,
+    #[index(btree)]
+    pub identity: Identity,
+    pub created_at: Timestamp,
+}
+
+/// One row per invited player, written by the brand-new-account branch of
+/// `play_as_guest_inner` when the client arrives carrying a valid code.
+///
+/// The invitee is the primary key. That single fact carries three invariants: a player is
+/// referred at most once ever, the relationship cannot be re-attributed later, and the
+/// payout has a natural idempotency marker with nowhere else to hide.
+///
+/// `paid` is indexed because `process_referral_rewards` sweeps this table every minute
+/// and only ever wants the unpaid rows. Without the index that sweep would scan a table
+/// which only ever grows; with it, the cost tracks the pending set, which drains as
+/// rewards land. `Player.eliminated` carries a btree index for the same reason.
+///
+/// `public` so a referrer can count their own invites; the client subscribes
+/// `WHERE referrer = <self>`.
+#[table(accessor = referral, public)]
+pub struct Referral {
+    #[primary_key]
+    pub invitee: Identity,
+    #[index(btree)]
+    pub referrer: Identity,
+    pub created_at: Timestamp,
+    #[index(btree)]
+    pub paid: bool,
+}
+
+/// Drives `process_referral_rewards`. A single row self-reschedules every
+/// REFERRAL_CHECK_INTERVAL_MS, the same shape as `meteorite_spawn_schedule`.
+#[table(accessor = referral_check_schedule, scheduled(process_referral_rewards))]
+pub struct ReferralCheckSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
 }
 
 /// Scheduled driver that generates one galaxy a horizontal band at a time so a single
@@ -2125,6 +2210,9 @@ pub fn init(ctx: &ReducerContext) {
     // Bootstrap the meteorite spawner. On an existing database `init` does not re-run,
     // so `migration_update` starts this loop instead.
     schedule_meteorite_spawn(ctx);
+    // Bootstrap the referral payout sweep. Same caveat as the meteorite spawner above:
+    // `migration_update` arms it on an already-running database.
+    schedule_referral_rewards(ctx);
     // Create the first galaxy (centered at the origin); it generates in batched bands.
     create_galaxy(ctx);
 }
@@ -2159,6 +2247,49 @@ fn sanitize_fingerprint(fingerprint: &str) -> Option<String> {
         return None;
     }
     Some(fp.to_string())
+}
+
+/// Validate and normalize a client-supplied `?ref=` value: trim, uppercase, then require
+/// exactly REFERRAL_CODE_LEN characters drawn from REFERRAL_CODE_ALPHABET.
+///
+/// Returns `None` rather than an error, like `sanitize_fingerprint`, because every caller
+/// must ignore a bad value rather than fail. A mistyped or stale invite link must never
+/// stop somebody from starting to play.
+///
+/// Uppercasing is what makes the link case-insensitive; `generate_referral_code` only ever
+/// emits uppercase, so the round trip is exact.
+/// Mirrored client-side as `isValidReferralCode` in client/src/constants.ts.
+fn sanitize_referral_code(code: &str) -> Option<String> {
+    let c = code.trim().to_ascii_uppercase();
+    if c.len() != REFERRAL_CODE_LEN {
+        return None;
+    }
+    if !c.bytes().all(|b| REFERRAL_CODE_ALPHABET.contains(&b)) {
+        return None;
+    }
+    Some(c)
+}
+
+/// Map alphabet indices to a code. Split out from `generate_referral_code` so the
+/// alphabet's properties and the round trip through `sanitize_referral_code` can be
+/// tested without a `ReducerContext`, which `mod tests` cannot build.
+fn referral_code_from_indices(indices: &[usize]) -> String {
+    indices
+        .iter()
+        .map(|&i| REFERRAL_CODE_ALPHABET[i % REFERRAL_CODE_ALPHABET.len()] as char)
+        .collect()
+}
+
+/// Whether a recorded referral is ready to pay out. Lifetime energy is the only bar.
+///
+/// `Player.total_energy` is monotonic and survives respawn, so once this is true it stays
+/// true; `paid` is what makes the payout exactly-once. Splitting the test out of
+/// `settle_referral` is what lets `mod tests` cover the rule itself.
+///
+/// Deliberately does NOT test either side's verification. Unlike a Stripe grant, a
+/// referral reward is paid to guests too — see `settle_referral` for why.
+fn referral_payable(paid: bool, invitee_total_energy: u64) -> bool {
+    !paid && invitee_total_energy >= REFERRAL_QUALIFY_TOTAL_ENERGY
 }
 
 /// Upsert the fingerprint -> guest-identity mapping used by the per-device cap.
@@ -2372,6 +2503,39 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
         .collect();
     for id in push_subs {
         ctx.db.push_subscription().sub_id().delete(id);
+    }
+
+    // Hand this account's invites to `into`, for the same reason the credits move: it is
+    // the same human, and a link they shared as a guest keeps paying them.
+    //
+    // Re-pointing can produce a self-referral — A invites B, then A logs into B's account
+    // — so drop those rows rather than create one. Every other referral invariant assumes
+    // `referrer != invitee`.
+    let as_referrer: Vec<Referral> = ctx.db.referral().referrer().filter(identity).collect();
+    for r in as_referrer {
+        if r.invitee == into {
+            ctx.db.referral().invitee().delete(r.invitee);
+        } else {
+            ctx.db.referral().invitee().update(Referral { referrer: into, ..r });
+        }
+    }
+
+    // Void an unpaid invite naming this identity as the *invitee*. Somebody who owns
+    // another account was not a new player, so it must not pay out. A paid row is kept:
+    // deleting it would make the payout re-triggerable if the row were ever recreated.
+    if let Some(r) = ctx.db.referral().invitee().find(identity) {
+        if !r.paid {
+            ctx.db.referral().invitee().delete(identity);
+        }
+    }
+
+    // A code issued to this identity dies with it. Any link already shared stops
+    // resolving, which is correct — the account behind it is gone.
+    let codes: Vec<String> = ctx.db.referral_code().identity().filter(identity)
+        .map(|c| c.code)
+        .collect();
+    for code in codes {
+        ctx.db.referral_code().code().delete(code);
     }
 
     // Finally remove the player row and its owner-only companion.
@@ -2733,6 +2897,164 @@ fn meteorite_planet_ids(ctx: &ReducerContext) -> HashSet<u64> {
     ctx.db.meteorite().iter().map(|m| m.planet_id).collect()
 }
 
+// ── Referral links ────────────────────────────────────────────────────────────
+
+/// Allocate a code no account holds yet. Mirrors `generate_guest_username` for the RNG
+/// idiom. Returns `None` if every attempt collided, which at 1.07e9 codes means
+/// something is badly wrong rather than that the space is full — the caller surfaces it
+/// as an error instead of inserting a duplicate.
+fn generate_referral_code(ctx: &ReducerContext) -> Option<String> {
+    for _ in 0..8 {
+        let indices: Vec<usize> = (0..REFERRAL_CODE_LEN)
+            .map(|_| ctx.rng().gen_range(0..REFERRAL_CODE_ALPHABET.len()))
+            .collect();
+        let code = referral_code_from_indices(&indices);
+        if ctx.db.referral_code().code().find(&code).is_none() {
+            return Some(code);
+        }
+    }
+    None
+}
+
+/// Create this player's invite code if they have none, then no-op. Called by the invite
+/// section of the Customize panel when it opens.
+///
+/// Deliberately NOT gated on `require_verified_player`, unlike every reducer that *spends*
+/// credits. Anybody may share a link and anybody may be paid for it, the same call this
+/// module already makes for meteorites (`process_meteorite_expiry`). Gating the link on a
+/// linked email would put the growth mechanic behind the sign-up it is meant to drive.
+#[reducer]
+pub fn ensure_referral_code(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if ctx.db.player().identity().find(sender).is_none() {
+        return Err("Player not found".to_string());
+    }
+    if ctx.db.referral_code().identity().filter(sender).next().is_some() {
+        return Ok(());
+    }
+    let code = generate_referral_code(ctx).ok_or("Could not allocate an invite code")?;
+    ctx.db.referral_code().insert(ReferralCode {
+        code,
+        identity: sender,
+        created_at: ctx.timestamp,
+    });
+    Ok(())
+}
+
+/// Attribute a brand-new account to the owner of `code`.
+///
+/// Every rejection is a silent no-op. This runs inside the spawn path, and a stale,
+/// mistyped or self-referring link must never stop somebody from entering the game.
+fn record_referral(ctx: &ReducerContext, invitee: Identity, code: &str) {
+    let Some(code) = sanitize_referral_code(code) else { return; };
+    let Some(row) = ctx.db.referral_code().code().find(&code) else { return; };
+    // The code row records whichever identity owned it at issue time. Resolve it the way
+    // every other cross-account path does, so an owner who has since logged in on another
+    // device is still the one credited.
+    let referrer = primary_identity(ctx, row.identity);
+    if referrer == invitee {
+        return;
+    }
+    if ctx.db.player().identity().find(referrer).is_none() {
+        return;
+    }
+    // The invitee is brand new, so a row can only exist if two calls raced; the primary
+    // key would reject the second insert anyway.
+    if ctx.db.referral().invitee().find(invitee).is_some() {
+        return;
+    }
+    ctx.db.referral().insert(Referral {
+        invitee,
+        referrer,
+        created_at: ctx.timestamp,
+        paid: false,
+    });
+}
+
+fn schedule_referral_rewards(ctx: &ReducerContext) {
+    let fire_at = ctx.timestamp + std::time::Duration::from_millis(REFERRAL_CHECK_INTERVAL_MS);
+    ctx.db.referral_check_schedule().insert(ReferralCheckSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(fire_at),
+    });
+}
+
+/// Pay out one referral if its invitee has crossed the energy bar. No-ops when the row is
+/// already paid, when either player row is gone, or when the bar is still outstanding.
+///
+/// Deliberately NOT gated on `require_verified_player`, following
+/// `process_meteorite_expiry`: a guest can be paid, and holding a balance they cannot
+/// spend yet is what prompts them to link an email. The two invariants that decision
+/// changed are already handled — `discard_guest_account` carries a guest's credits into
+/// the account it merges with, and `process_guest_decay` no longer treats a balance as
+/// proof of purchase.
+fn settle_referral(ctx: &ReducerContext, row: Referral) {
+    // Both sides may have become aliases since the row was written.
+    let invitee = primary_identity(ctx, row.invitee);
+    let referrer = primary_identity(ctx, row.referrer);
+    let Some(invited) = ctx.db.player().identity().find(invitee) else { return; };
+    if ctx.db.player().identity().find(referrer).is_none() {
+        return;
+    }
+    if !referral_payable(row.paid, invited.total_energy) {
+        return;
+    }
+
+    // Mark first: a row that pays twice is worse than one that pays late, and both writes
+    // land in the same transaction anyway.
+    ctx.db.referral().invitee().update(Referral { paid: true, ..row });
+    update_private(ctx, referrer, |pp| {
+        pp.credits = pp.credits.saturating_add(REFERRAL_REWARD_CREDITS)
+    });
+
+    // The forensic record. `game_log` prunes to MAX_LOGS_PER_PLAYER, so it is not an
+    // audit trail; this line is.
+    log::info!(
+        "settle_referral: paid {} credits to {} for {}",
+        REFERRAL_REWARD_CREDITS,
+        referrer.to_hex().to_string(),
+        invitee.to_hex().to_string(),
+    );
+
+    // Strictly after the grant, and never gating it: `insert_log` returns early when the
+    // player has unsubscribed from this type, which must cost them the notification and
+    // not the credits. Home coordinates rather than (0,0) because the Logs panel treats
+    // any non-clan log as spatial and pans to it on click; (0,0) would throw the camera
+    // out to the world origin.
+    let referrer_home = ctx.db.player().identity().find(referrer)
+        .map(|p| (p.home_x, p.home_y))
+        .unwrap_or((0, 0));
+    insert_log(
+        ctx, referrer, LOG_TYPE_REFERRAL,
+        0, referrer_home.0, referrer_home.1,
+        format!(
+            "{} reached {} energy. +{} credits",
+            username_for_identity(ctx, invitee),
+            REFERRAL_QUALIFY_TOTAL_ENERGY,
+            REFERRAL_REWARD_CREDITS,
+        ),
+    );
+}
+
+/// Periodic reducer: pay out every referral whose invitee has crossed the energy bar.
+///
+/// A sweep rather than a hook in `process_sun_production`. That reducer fires once per
+/// owned sun per SUN_PRODUCTION_INTERVAL_MS across the whole world, so a referral lookup
+/// there would tax the hot path forever, for every established player, to catch an event
+/// that happens once in an account's life. Here the cost tracks the *unpaid* set via the
+/// `paid` index, which drains as rewards land, and the qualification rule can be retuned
+/// without touching anything on the production path.
+#[reducer]
+pub fn process_referral_rewards(ctx: &ReducerContext, _job: ReferralCheckSchedule) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let pending: Vec<Referral> = ctx.db.referral().paid().filter(false).collect();
+    for row in pending {
+        settle_referral(ctx, row);
+    }
+    // Keep the loop alive.
+    schedule_referral_rewards(ctx);
+}
+
 /// Respawn an eliminated player in-place: pick a galaxy, release leftover assets,
 /// reset transient state, and re-establish a home planet. Preserves identity,
 /// username, color, verified, credits, etc.
@@ -2765,8 +3087,33 @@ fn respawn_player(ctx: &ReducerContext, p: Player) -> Result<(), String> {
     Ok(())
 }
 
+/// Legacy entry point, kept at its exact arity so a client bundle that predates referral
+/// links keeps working after a publish. The app is an installable PWA with a service
+/// worker, so a cached bundle can outlive a deploy; if this signature changed in place,
+/// such a client's spawn call would fail on an argument error and park the user on the
+/// guest-error screen. The current client always calls `play_as_guest_referred`.
 #[reducer]
 pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), String> {
+    play_as_guest_inner(ctx, fingerprint, String::new())
+}
+
+/// `referral_code` is the `?ref=` value the client captured on landing, or empty when the
+/// player did not arrive on an invite link. Empty-string-as-absent follows `grant_credits`
+/// and its `session_id`.
+#[reducer]
+pub fn play_as_guest_referred(
+    ctx: &ReducerContext,
+    fingerprint: String,
+    referral_code: String,
+) -> Result<(), String> {
+    play_as_guest_inner(ctx, fingerprint, referral_code)
+}
+
+fn play_as_guest_inner(
+    ctx: &ReducerContext,
+    fingerprint: String,
+    referral_code: String,
+) -> Result<(), String> {
     let sender = acting_identity(ctx);
     let fp = sanitize_fingerprint(&fingerprint);
 
@@ -2859,6 +3206,13 @@ pub fn play_as_guest(ctx: &ReducerContext, fingerprint: String) -> Result<(), St
     if let Some(ref fp) = fp {
         record_guest_fingerprint(ctx, fp, sender);
     }
+
+    // Attribution happens only here, in the brand-new-account branch. Both branches above
+    // return early — one for a player that already exists, one for a device whose
+    // fingerprint already owns a guest under another identity — so a resumed or aliased
+    // player can never be attributed, or re-attributed, to a referrer.
+    record_referral(ctx, sender, &referral_code);
+
     Ok(())
 }
 
@@ -4503,8 +4857,9 @@ pub fn verify_email(
 
     // The email is either unowned (→ SIGN UP: this identity claims it) or already
     // owned by another account (→ LOG IN: alias this device to that account and
-    // discard its guest). The only value a guest can hold is meteorite credits, and
-    // `discard_guest_account` carries those over, so nothing is lost either way.
+    // discard its guest). The only value a guest can hold is credits (meteorites and
+    // referral rewards) and the invites it has outstanding; `discard_guest_account`
+    // carries both over, so nothing is lost either way.
     let existing_owner = ctx.db.player_email().iter().find(|pe| {
         pe.identity != target && pe.email == email
     });
@@ -7419,6 +7774,75 @@ mod tests {
             METEORITE_MAX_PER_GALAXY > steady,
             "cap {METEORITE_MAX_PER_GALAXY} does not clear the steady state {steady}"
         );
+    }
+
+    // ─── referral tests ───────────────────────────────────────────────────
+
+    #[test]
+    fn referral_pays_only_at_or_past_the_bar() {
+        assert!(!referral_payable(false, 0));
+        assert!(!referral_payable(false, REFERRAL_QUALIFY_TOTAL_ENERGY - 1));
+        assert!(referral_payable(false, REFERRAL_QUALIFY_TOTAL_ENERGY));
+        assert!(referral_payable(false, REFERRAL_QUALIFY_TOTAL_ENERGY * 10));
+    }
+
+    #[test]
+    fn referral_never_pays_twice() {
+        // `paid` is the only thing standing between the once-a-minute sweep and an
+        // unbounded credit faucet: the row stays visible to `process_referral_rewards`
+        // until it flips, and the invitee's energy only keeps climbing.
+        assert!(!referral_payable(true, REFERRAL_QUALIFY_TOTAL_ENERGY));
+        assert!(!referral_payable(true, u64::MAX));
+    }
+
+    #[test]
+    fn referral_code_alphabet_has_no_ambiguous_glyphs() {
+        // A code gets read aloud and retyped, so the glyph pairs that get confused must
+        // not be in it at all.
+        for bad in b"IO01" {
+            assert!(
+                !REFERRAL_CODE_ALPHABET.contains(bad),
+                "{} is ambiguous and must not be in the alphabet",
+                *bad as char
+            );
+        }
+        assert_eq!(REFERRAL_CODE_ALPHABET.len(), 32);
+        assert!(REFERRAL_CODE_ALPHABET.iter().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()));
+    }
+
+    #[test]
+    fn sanitize_referral_code_normalizes_case_and_whitespace() {
+        // Links get pasted with stray spaces and typed in lowercase; both must resolve.
+        let canonical = referral_code_from_indices(&[0, 1, 2, 3, 4, 5]);
+        assert_eq!(sanitize_referral_code(&canonical), Some(canonical.clone()));
+        assert_eq!(sanitize_referral_code(&canonical.to_lowercase()), Some(canonical.clone()));
+        assert_eq!(sanitize_referral_code(&format!("  {canonical} ")), Some(canonical));
+    }
+
+    #[test]
+    fn sanitize_referral_code_rejects_malformed_input() {
+        assert_eq!(sanitize_referral_code(""), None);
+        assert_eq!(sanitize_referral_code("ABCDE"), None); // too short
+        assert_eq!(sanitize_referral_code("ABCDEFG"), None); // too long
+        assert_eq!(sanitize_referral_code("ABC-EF"), None); // not in the alphabet
+        assert_eq!(sanitize_referral_code("ABCDEÜ"), None); // multi-byte, and not ASCII
+        // The ambiguous glyphs are rejected rather than mapped onto their lookalikes: a
+        // code containing one was never issued, so accepting it would only mask a typo.
+        assert_eq!(sanitize_referral_code("ABCDE0"), None);
+        assert_eq!(sanitize_referral_code("ABCDEO"), None);
+    }
+
+    #[test]
+    fn generated_codes_round_trip_through_the_sanitizer() {
+        // The generator and the parser are the two halves of one contract. If either
+        // drifts — a longer code, a glyph added to the alphabet — every link this build
+        // hands out stops resolving, and nothing else in the suite would notice.
+        for start in 0..REFERRAL_CODE_ALPHABET.len() {
+            let indices: Vec<usize> = (0..REFERRAL_CODE_LEN).map(|i| start + i * 7).collect();
+            let code = referral_code_from_indices(&indices);
+            assert_eq!(code.len(), REFERRAL_CODE_LEN);
+            assert_eq!(sanitize_referral_code(&code), Some(code.clone()), "{code} failed to round trip");
+        }
     }
 
     // ─── compute_production tests ─────────────────────────────────────────

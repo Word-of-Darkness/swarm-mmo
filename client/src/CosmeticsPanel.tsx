@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
-import { FONT_FAMILY, CYAN, hueToColor, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER } from "./constants";
+import { FONT_FAMILY, CYAN, hueToColor, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER, REFERRAL_REWARD_CREDITS, REFERRAL_QUALIFY_TOTAL_ENERGY, referralLink } from "./constants";
 import { ANIMATIONS, getAnimation, skinPrice } from "./animations";
+import { referralCounts } from "./referral";
 import { useDbChange } from "./useDbChange";
 
 // Credit packs offered for one-time purchase. Must mirror the server-side
@@ -30,7 +31,7 @@ export default function CosmeticsPanel({
   open: boolean;
   onClose: () => void;
 }) {
-  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock, conn.db.feature_subscription]);
+  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock, conn.db.feature_subscription, conn.db.referral, conn.db.referral_code]);
 
   const player = [...conn.db.player.iter()].find(
     (p) => p.identity.toHexString() === myIdentity
@@ -134,6 +135,40 @@ export default function CosmeticsPanel({
     return () => cancelAnimationFrame(raf);
   }, [open, previewHue, previewSkin]);
 
+  // --- Invite link ---
+  // The code row is created lazily, so most players have none until this panel opens.
+  const myCode = [...conn.db.referral_code.iter()].find(
+    (r) => r.identity.toHexString() === myIdentity
+  )?.code;
+  const inviteLink = myCode ? referralLink(window.location.origin, myCode) : "";
+  const inviteCounts = referralCounts(
+    [...conn.db.referral.iter()].filter((r) => r.referrer.toHexString() === myIdentity)
+  );
+  const [copied, setCopied] = useState(false);
+
+  // Ask for a code the first time the panel is opened without one. Guarded by a ref
+  // rather than the row's absence: the insert arrives a round trip later, and this
+  // effect re-runs on every subscription update in between.
+  const requestedCodeRef = useRef(false);
+  useEffect(() => {
+    if (!open || myCode || requestedCodeRef.current) return;
+    requestedCodeRef.current = true;
+    conn.reducers.ensureReferralCode({});
+  }, [open, myCode, conn]);
+
+  const copyInviteLink = async () => {
+    if (!inviteLink) return;
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard access can be refused (permission, or a non-secure context in local
+      // dev over plain http). The input is readonly and selectable, so leave the link
+      // on screen for a manual copy rather than reporting a failure.
+    }
+  };
+
   const buyPack = async (packCredits: number) => {
     setSending(true);
     const token = localStorage.getItem("spacetimedb_token");
@@ -217,6 +252,56 @@ export default function CosmeticsPanel({
             <span style={{ color: CYAN, fontWeight: 700, fontSize: "0.95rem" }}>+{p.credits}</span>
           </button>
         ))}
+      </div>
+
+      {/* Invite friends. Sits directly above the packs on purpose: it is the earn path
+          for the same currency. Not gated on `verified` — anybody may share a link and
+          anybody may be paid for it (mirrors the server's `ensure_referral_code`). */}
+      <div style={sectionLabel}>INVITE FRIENDS</div>
+      <div style={{ color: "#889", fontSize: "0.7rem" }}>
+        {REFERRAL_REWARD_CREDITS} credits when somebody who follows your link reaches{" "}
+        {REFERRAL_QUALIFY_TOTAL_ENERGY.toLocaleString()} total energy.
+      </div>
+      <div style={{ display: "flex", gap: 6 }}>
+        <input
+          readOnly
+          value={inviteLink}
+          onFocus={(e) => e.currentTarget.select()}
+          placeholder="Generating your link..."
+          style={{
+            flex: 1,
+            minWidth: 0,
+            fontFamily: FONT_FAMILY,
+            fontSize: "0.72rem",
+            padding: "8px 10px",
+            background: "rgba(255,255,255,0.03)",
+            color: inviteLink ? "#fff" : "#667",
+            border: "1px solid #1a1a2e",
+            borderRadius: 6,
+          }}
+        />
+        <button
+          onClick={copyInviteLink}
+          disabled={!inviteLink}
+          style={{
+            fontFamily: FONT_FAMILY,
+            fontSize: "0.72rem",
+            padding: "8px 12px",
+            background: "rgba(0,229,255,0.06)",
+            color: inviteLink ? CYAN : "#556",
+            border: `1px solid ${inviteLink ? CYAN : "#333"}`,
+            borderRadius: 6,
+            cursor: inviteLink ? "pointer" : "default",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <div style={{ color: "#889", fontSize: "0.7rem" }}>
+        {inviteCounts.invited === 0
+          ? "No invites yet."
+          : `Invited ${inviteCounts.invited} · Rewarded ${inviteCounts.rewarded} · Earned ${inviteCounts.creditsEarned} credits`}
       </div>
 
       {/* Features — rented rather than owned, so this section reads a subscription

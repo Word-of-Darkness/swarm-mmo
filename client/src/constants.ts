@@ -67,6 +67,7 @@ export const LOG_TYPE_INCOMING = "incoming";
 export const LOG_TYPE_SUN_INCOMING = "sun_incoming";
 export const LOG_TYPE_COMMAND = "command";
 export const LOG_TYPE_METEORITE = "meteorite";
+export const LOG_TYPE_REFERRAL = "referral";
 
 // Meteorites: temporary planets that pay whoever holds them when they expire.
 // Mirrors of the server constants of the same names. METEORITE_LIFETIME_MS is only
@@ -74,6 +75,34 @@ export const LOG_TYPE_METEORITE = "meteorite";
 export const METEORITE_REWARD_CREDITS = 1;
 export const METEORITE_LIFETIME_MS = 60 * 60 * 1000;
 export const METEORITE_COLOR = "#ffb648";
+
+// Referral links: share `/?ref=<code>`, get paid when an invited player reaches
+// REFERRAL_QUALIFY_TOTAL_ENERGY lifetime energy. Mirrors of the server constants of the
+// same names.
+export const REFERRAL_REWARD_CREDITS = 100;
+export const REFERRAL_QUALIFY_TOTAL_ENERGY = 1000;
+export const REFERRAL_CODE_LEN = 6;
+/** localStorage key holding a captured `?ref=` code until the guest account is created. */
+export const REFERRAL_CODE_KEY = "swarm_referral_code";
+
+/**
+ * Mirror of the server `sanitize_referral_code`. Same alphabet
+ * (REFERRAL_CODE_ALPHABET, no I/O/0/1), same length, same case-insensitivity.
+ *
+ * Used to drop junk before it reaches localStorage. The server re-validates, so being
+ * wrong here only costs a wasted round trip, never a bad attribution.
+ */
+export function isValidReferralCode(code: string): boolean {
+  const c = code.trim().toUpperCase();
+  // Length checked against the constant rather than baked into the pattern, so raising
+  // REFERRAL_CODE_LEN cannot leave this silently rejecting every new code.
+  return c.length === REFERRAL_CODE_LEN && /^[A-HJ-NP-Z2-9]+$/.test(c);
+}
+
+/** The link a player shares. Mirrors the `?ref=` param read in App.tsx. */
+export function referralLink(origin: string, code: string): string {
+  return `${origin}/?ref=${code}`;
+}
 
 // Credits per Command Center period, and the days each purchase grants (mirrors of
 // server COMMAND_CENTER_COST_CREDITS / COMMAND_CENTER_PERIOD_DAYS). Renewing before

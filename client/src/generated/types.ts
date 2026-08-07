@@ -298,6 +298,27 @@ export const PushSubscription = __t.object("PushSubscription", {
 });
 export type PushSubscription = __Infer<typeof PushSubscription>;
 
+export const Referral = __t.object("Referral", {
+  invitee: __t.identity(),
+  referrer: __t.identity(),
+  createdAt: __t.timestamp(),
+  paid: __t.bool(),
+});
+export type Referral = __Infer<typeof Referral>;
+
+export const ReferralCheckSchedule = __t.object("ReferralCheckSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type ReferralCheckSchedule = __Infer<typeof ReferralCheckSchedule>;
+
+export const ReferralCode = __t.object("ReferralCode", {
+  code: __t.string(),
+  identity: __t.identity(),
+  createdAt: __t.timestamp(),
+});
+export type ReferralCode = __Infer<typeof ReferralCode>;
+
 export const ServiceConfig = __t.object("ServiceConfig", {
   key: __t.string(),
   serviceIdentity: __t.identity(),

@@ -256,6 +256,11 @@ export function connect() {
               // Rented features. One tiny row, but it gates panel UI and shows the
               // days remaining, so it is worth having before any panel is opened.
               `SELECT * FROM feature_subscription WHERE player_id = x'${primaryHex}'`,
+              // This player's own invite code and the accounts it brought in. Scoped to
+              // self: nobody needs to see who invited anyone else. Deliberately not
+              // `WHERE invitee = ...` either — the UI never shows who invited you.
+              `SELECT * FROM referral_code WHERE identity = x'${primaryHex}'`,
+              `SELECT * FROM referral WHERE referrer = x'${primaryHex}'`,
               // Galaxies and their black holes are global (the win objective is always
               // visible, even zoomed out).
               "SELECT * FROM galaxy",

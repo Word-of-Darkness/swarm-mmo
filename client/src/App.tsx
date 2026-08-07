@@ -16,6 +16,7 @@ import ChatPanel from "./ChatPanel";
 import ClanPanel from "./ClanPanel";
 import InstallPrompt from "./InstallPrompt";
 import { initPushIfEnabled } from "./pushNotifications";
+import { isValidReferralCode, REFERRAL_CODE_KEY } from "./constants";
 
 type Screen = "landing" | "login" | "game";
 type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | null;
@@ -151,7 +152,12 @@ export default function App() {
       }
       try {
         const fingerprint = await getFingerprint();
-        await c.reducers.playAsGuest({ fingerprint });
+        const referralCode = localStorage.getItem(REFERRAL_CODE_KEY) ?? "";
+        await c.reducers.playAsGuestReferred({ fingerprint, referralCode });
+        // One-shot, and cleared only once the call has landed so the retry path below
+        // keeps it. The server honours it for a brand-new account only, so leaving it
+        // would attach this invite to whatever account is created next in this browser.
+        localStorage.removeItem(REFERRAL_CODE_KEY);
         // If the server aliased this device to an existing guest on this device
         // (previous token lost), reconnect to resolve our primary identity first;
         // the reconnect re-runs this flow with the correct identity before we
@@ -211,11 +217,18 @@ export default function App() {
     if (retryTimerRef.current !== null) clearTimeout(retryTimerRef.current);
   }, []);
 
-  // Handle credit-purchase success/cancelled URL params
+  // Handle credit-purchase success/cancelled and referral URL params
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    // Referral link. Stashed before the query is stripped below, and in localStorage
+    // rather than sessionStorage because it has to outlive the landing page: the guest
+    // account is only created when PLAY is clicked, which may be after a reload.
+    const ref = params.get("ref");
+    if (ref && isValidReferralCode(ref)) {
+      localStorage.setItem(REFERRAL_CODE_KEY, ref.trim().toUpperCase());
+    }
     const purchaseStatus = params.get("purchase");
-    if (purchaseStatus === "success" || purchaseStatus === "cancelled") {
+    if (purchaseStatus === "success" || purchaseStatus === "cancelled" || ref) {
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, []);
