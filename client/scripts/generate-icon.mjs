@@ -9,12 +9,15 @@
 // 80% (a circle of radius 0.4 * size), so every scene keeps its subject inside
 // SAFE_R and lets only glow and path tails run to the edge.
 //
-// Three proposals are kept here; variant "a" (Garrison) is the one we ship.
+// Four proposals are kept here; variant "b" (Swarm) is the one we ship, because
+// it is the only one that still resolves as a shape at 32px. The others stay
+// available for other promo surfaces.
 //
 // Usage:
-//   node scripts/generate-icon.mjs                          # variant a → public/icon-{192,512}.png
+//   node scripts/generate-icon.mjs                          # variant b → public/icon-{192,512}.png
 //   node scripts/generate-icon.mjs --variant b               # render a different variant
-//   node scripts/generate-icon.mjs --all --out-dir /tmp      # every variant + a legibility sheet
+//   node scripts/generate-icon.mjs --favicon                 # favicon → public/favicon.svg
+//   node scripts/generate-icon.mjs --all --out-dir /tmp      # every variant + legibility sheets
 
 import { createCanvas } from "@napi-rs/canvas";
 import { writeFileSync } from "fs";
@@ -26,7 +29,6 @@ import {
   getAnimation,
   hueToColor,
   GRID_UNIT,
-  BG_COLOR,
   FONT_FAMILY,
 } from "./og-scene.mjs";
 
@@ -62,42 +64,60 @@ function variantA(ctx) {
 }
 
 // ---------------------------------------------------------------------------
-// Variant B — "Swarm": a V-Formation crossing the frame, no planet at all.
-// The strongest silhouette; drops the garrison number the other two carry.
+// Variants B and D — "Swarm": one megaprobe swarm crossing the frame, no planet
+// and no garrison number. Same composition, different cosmetic skin, so the two
+// show what the skin alone does to the mark.
 // ---------------------------------------------------------------------------
 
-function variantB(ctx) {
-  const now = 11600;
+/**
+ * A swarm in transit, flying straight up so the mark stays symmetric: its wake,
+ * its glow, and the probes drawn by the real skin at icon scale.
+ *
+ * headY is the swarm head; the skin trails behind it, so the value differs per
+ * skin to keep the drawn probes centred in the frame. `trail` adds smaller
+ * groups strung out behind the head, for skins whose cloud has no direction of
+ * its own.
+ */
+function swarmIcon(ctx, {
+  animation,
+  headY,
+  zoom,
+  count = 2400,
+  now = 11600,
+  headR = 13,
+  groups = 1,
+  wakeWidth = 30,
+  wakeAlpha = 1,
+  trail = [],
+}) {
   const color = hueToColor(190);
-  const angle = -Math.PI / 2; // straight up, so the formation stays symmetric
-  const headY = 169; // apex high enough that the trailing arms sit centred
   const cx = SIZE / 2;
 
-  // Empty scene: background and grid only, then the flock in screen space.
+  // Empty scene: background and grid only, then the swarm in screen space.
   renderScene(ctx, SIZE, SIZE, {
     camera: { x: GRID_UNIT / 2, y: GRID_UNIT / 2, zoom: 2.2 },
     now,
     players: PLAYERS,
   });
 
-  // The wake the flock came out of: the flight path, softened so it reads as
-  // motion rather than as a line through the middle of the formation.
+  // The wake the swarm came out of: the flight path, softened so it reads as
+  // motion rather than as a line through the middle of the probes.
   const wake = ctx.createLinearGradient(0, headY, 0, SIZE);
-  wake.addColorStop(0, "rgba(0,229,255,0.34)");
-  wake.addColorStop(0.35, "rgba(0,229,255,0.12)");
+  wake.addColorStop(0, `rgba(0,229,255,${0.34 * wakeAlpha})`);
+  wake.addColorStop(0.35, `rgba(0,229,255,${0.12 * wakeAlpha})`);
   wake.addColorStop(1, "rgba(0,229,255,0)");
   ctx.save();
   ctx.fillStyle = wake;
   ctx.beginPath();
-  ctx.moveTo(cx - 7, headY);
-  ctx.lineTo(cx + 7, headY);
-  ctx.lineTo(cx + 30, SIZE);
-  ctx.lineTo(cx - 30, SIZE);
+  ctx.moveTo(cx - wakeWidth * 0.23, headY);
+  ctx.lineTo(cx + wakeWidth * 0.23, headY);
+  ctx.lineTo(cx + wakeWidth, SIZE);
+  ctx.lineTo(cx - wakeWidth, SIZE);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
 
-  // Glow under the flock so it holds up against the dark background.
+  // Glow under the swarm so it holds up against the dark background.
   const glow = ctx.createRadialGradient(cx, headY + 30, 0, cx, headY + 30, SAFE_R * 1.2);
   glow.addColorStop(0, "rgba(0,229,255,0.26)");
   glow.addColorStop(0.5, "rgba(0,229,255,0.07)");
@@ -109,25 +129,58 @@ function variantB(ctx) {
   ctx.fill();
   ctx.restore();
 
-  // The formation itself, drawn by the real V-Formation skin at icon scale.
-  ctx.save();
-  ctx.translate(cx, headY);
-  ctx.scale(5, 5);
-  ctx.shadowColor = "rgba(0,229,255,0.5)";
-  ctx.shadowBlur = 6;
-  getAnimation(2).drawTransit(ctx, 0, 0, 2400, color, now, true, angle);
-  ctx.restore();
+  // Skins lay their probes out from a fixed sequence and drift it with the
+  // clock, so drawing several groups a third of a turn apart fills the cloud
+  // evenly instead of leaving the bare side the single group has.
+  const TURN = (Math.PI * 2) / 0.002 / 3; // clock offset worth a third of a turn
+  const skin = getAnimation(animation);
+  const drawGroups = (y, scale, alpha, n, probes) => {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(cx, y);
+    ctx.scale(scale, scale);
+    ctx.shadowColor = "rgba(0,229,255,0.5)";
+    ctx.shadowBlur = 6;
+    for (let g = 0; g < n; g++) {
+      skin.drawTransit(ctx, 0, 0, probes, color, now + g * TURN, true, -Math.PI / 2);
+    }
+    ctx.restore();
+  };
+  for (const t of trail) drawGroups(headY + t.dy, t.zoom, t.alpha, t.groups ?? groups, t.count ?? count);
+  drawGroups(headY, zoom, 1, groups, count);
 
   ctx.save();
   ctx.fillStyle = color;
   ctx.shadowColor = "rgba(0,229,255,0.7)";
   ctx.shadowBlur = 18;
   ctx.beginPath();
-  ctx.arc(cx, headY, 13, 0, Math.PI * 2);
+  ctx.arc(cx, headY, headR, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
   drawVignette(ctx, SIZE, SIZE, 0.6);
+}
+
+// V-Formation: the strongest silhouette of the set, a clean chevron.
+function variantB(ctx) {
+  swarmIcon(ctx, { animation: 2, headY: 169, zoom: 5 });
+}
+
+// Firefly: the same swarm as B with the blinking cluster skin. No hard outline,
+// so it stays a glowing cloud instead of a shape.
+function variantD(ctx) {
+  swarmIcon(ctx, {
+    animation: 1,
+    headY: 215,
+    zoom: 5,
+    headR: 11,
+    groups: 3,
+    wakeWidth: 40,
+    wakeAlpha: 0.5,
+    // The cluster is round, so the direction comes from stragglers falling
+    // behind it rather than from the shape.
+    trail: [{ dy: 112, zoom: 2.6, alpha: 0.5, groups: 2 }],
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -154,8 +207,158 @@ function variantC(ctx) {
 }
 
 // ---------------------------------------------------------------------------
+// Favicon — variant B cut down to what survives in a 16px tab strip.
+//
+// The app icons are frozen renderer output; a favicon can't be. At 16px a probe
+// is a quarter of a pixel, so this keeps the V-Formation's geometry (the same
+// 0.5 rad half-angle between the arms) and throws away everything else: seven
+// probes instead of seventeen, no flap, no grid, no vignette.
+//
+// It ships as SVG, so the geometry lives here once and both the SVG writer and
+// the raster preview read it from the same place.
+// ---------------------------------------------------------------------------
 
-const VARIANTS = { a: variantA, b: variantB, c: variantC };
+const FAVICON_BOX = 64; // viewBox edge; all coordinates below are in these units
+const FAVICON_SPREAD = 0.6; // half-angle between the arms; the skin uses 0.5,
+// opened up here because at 16px a narrow V reads as a round blob
+const FAVICON_APEX = { x: 32, y: 18 }; // apex sits high; the arms trail below
+
+// Spacing is just under the probe diameter, so each arm blurs into one tapered
+// stroke at small sizes instead of a row of separate dots.
+function faviconProbes() {
+  const dots = [{ ...FAVICON_APEX, r: 6, o: 1 }];
+  const arm = [
+    { d: 9.5, r: 5.4, o: 0.95 },
+    { d: 19, r: 4.6, o: 0.85 },
+    { d: 28.5, r: 3.8, o: 0.72 },
+    { d: 38, r: 3, o: 0.58 },
+  ];
+  for (const dir of [-1, 1]) {
+    for (const { d, r, o } of arm) {
+      dots.push({
+        x: FAVICON_APEX.x + dir * Math.sin(FAVICON_SPREAD) * d,
+        y: FAVICON_APEX.y + Math.cos(FAVICON_SPREAD) * d,
+        r,
+        o,
+      });
+    }
+  }
+  return dots;
+}
+
+function faviconSvg() {
+  const dots = faviconProbes()
+    .map((p) => `    <circle cx="${round(p.x)}" cy="${round(p.y)}" r="${p.r}" opacity="${p.o}"/>`)
+    .join("\n");
+  const { x, y } = FAVICON_APEX;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FAVICON_BOX} ${FAVICON_BOX}" width="${FAVICON_BOX}" height="${FAVICON_BOX}">
+  <defs>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#00e5ff" stop-opacity="0.22"/>
+      <stop offset="0.5" stop-color="#00e5ff" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#00e5ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wake" x1="0" y1="${y}" x2="0" y2="${FAVICON_BOX}" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00e5ff" stop-opacity="0.34"/>
+      <stop offset="0.35" stop-color="#00e5ff" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#00e5ff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <circle cx="${x}" cy="${y + 14}" r="30" fill="url(#glow)"/>
+  <path d="M${x - 3} ${y} H${x + 3} L${x + 9} ${FAVICON_BOX} H${x - 9} Z" fill="url(#wake)"/>
+  <g fill="#00e5ff">
+${dots}
+  </g>
+</svg>
+`;
+}
+
+const round = (n) => Math.round(n * 100) / 100;
+
+/** The same favicon on canvas, for the size preview. */
+function drawFavicon(ctx, size) {
+  const s = size / FAVICON_BOX;
+  const { x, y } = FAVICON_APEX;
+  ctx.save();
+  ctx.scale(s, s);
+
+  const glow = ctx.createRadialGradient(x, y + 14, 0, x, y + 14, 30);
+  glow.addColorStop(0, "rgba(0,229,255,0.22)");
+  glow.addColorStop(0.5, "rgba(0,229,255,0.06)");
+  glow.addColorStop(1, "rgba(0,229,255,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, FAVICON_BOX, FAVICON_BOX);
+
+  const wake = ctx.createLinearGradient(0, y, 0, FAVICON_BOX);
+  wake.addColorStop(0, "rgba(0,229,255,0.34)");
+  wake.addColorStop(0.35, "rgba(0,229,255,0.12)");
+  wake.addColorStop(1, "rgba(0,229,255,0)");
+  ctx.fillStyle = wake;
+  ctx.beginPath();
+  ctx.moveTo(x - 3, y);
+  ctx.lineTo(x + 3, y);
+  ctx.lineTo(x + 9, FAVICON_BOX);
+  ctx.lineTo(x - 9, FAVICON_BOX);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#00e5ff";
+  for (const p of faviconProbes()) {
+    ctx.globalAlpha = p.o;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Favicon preview at the sizes browsers actually ask for, on light and dark
+ * chrome, plus a 4x blow-up of the 16px raster so the pixel result is visible.
+ */
+function faviconSheet() {
+  const sizes = [16, 24, 32, 48, 64];
+  const gutter = 26;
+  const rowH = 110;
+  const width = 48 + sizes.reduce((a, s) => a + s + gutter, 0) + 128 + gutter;
+  const canvas = createCanvas(width, rowH * 2 + 30);
+  const ctx = canvas.getContext("2d");
+
+  ["#f4f4f6", "#1c1c22"].forEach((chrome, row) => {
+    ctx.fillStyle = chrome;
+    ctx.fillRect(0, row * rowH + 15, width, rowH);
+    const cy = row * rowH + 15 + rowH / 2 - 8;
+
+    let x = 48;
+    for (const size of sizes) {
+      const tile = createCanvas(size, size);
+      drawFavicon(tile.getContext("2d"), size);
+      ctx.drawImage(tile, x, cy - size / 2, size, size);
+      ctx.fillStyle = row === 0 ? "#55555f" : "#b0b0bc";
+      ctx.font = `400 11px ${FONT_FAMILY}`;
+      ctx.textAlign = "center";
+      ctx.fillText(String(size), x + size / 2, cy + 40);
+      x += size + gutter;
+    }
+
+    // 16px rasterised, then blown up: what the tab strip actually shows.
+    const px = createCanvas(16, 16);
+    drawFavicon(px.getContext("2d"), 16);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(px, x, cy - 64, 128, 128);
+    ctx.imageSmoothingEnabled = true;
+    ctx.fillStyle = row === 0 ? "#55555f" : "#b0b0bc";
+    ctx.font = `400 11px ${FONT_FAMILY}`;
+    ctx.textAlign = "center";
+    ctx.fillText("16px, 8x", x + 64, cy + 76);
+  });
+
+  return canvas;
+}
+
+// ---------------------------------------------------------------------------
+
+const VARIANTS = { a: variantA, b: variantB, c: variantC, d: variantD };
 
 function renderVariant(key) {
   const draw = VARIANTS[key];
@@ -241,13 +444,23 @@ const write = (canvas, outPath) => {
   console.log(`${outPath} (${buffer.length} bytes)`);
 };
 
+const writeText = (text, outPath) => {
+  writeFileSync(outPath, text);
+  console.log(`${outPath} (${Buffer.byteLength(text)} bytes)`);
+};
+
 if (argv.includes("--all")) {
   const outDir = getArg("out-dir", resolve(__dirname, "../../icon-proposals"));
   const keys = Object.keys(VARIANTS);
   for (const key of keys) write(renderVariant(key), resolve(outDir, `icon-${key}.png`));
   write(contactSheet(keys), resolve(outDir, "icon-sizes.png"));
+  writeText(faviconSvg(), resolve(outDir, "favicon-b.svg"));
+  write(faviconSheet(), resolve(outDir, "favicon-b-sizes.png"));
+} else if (argv.includes("--favicon")) {
+  const outDir = getArg("out-dir", resolve(__dirname, "../public"));
+  writeText(faviconSvg(), resolve(outDir, "favicon.svg"));
 } else {
-  const key = getArg("variant", "a");
+  const key = getArg("variant", "b");
   const outDir = getArg("out-dir", resolve(__dirname, "../public"));
   const source = renderVariant(key);
   for (const size of SHIP_SIZES) write(resize(source, size), resolve(outDir, `icon-${size}.png`));

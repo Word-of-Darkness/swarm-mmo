@@ -1,4 +1,4 @@
-const CACHE_NAME = 'swarm-mmo-v1';
+const CACHE_NAME = 'swarm-mmo-v2';
 const PRECACHE_URLS = [
   '/',
   '/favicon.svg',
