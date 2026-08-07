@@ -1,6 +1,7 @@
 import { HelpCircle, Crosshair, Trophy, Users, Bell, MessageSquare, CircleUser, Palette, FlaskConical, SlidersHorizontal } from "lucide-react";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
+import InstallButton from "./InstallButton";
 import { CYAN } from "./constants";
 import { useDbChange } from "./useDbChange";
 import { findPlayerByHex, findPlayerPrivateByHex, getMyClanMembership } from "./dbHelpers";
@@ -124,6 +125,7 @@ export default function TopBar({
         WebkitOverflowScrolling: "touch",
       }}
     >
+      <InstallButton />
       <IconButton style={{ flexShrink: 0 }} icon={<HelpCircle size={18} />} label="Help" onClick={() => window.open("/wiki", "_blank", "noopener")} title="How to play" />
       <IconButton style={{ flexShrink: 0 }} icon={<Crosshair size={18} />} label="Focus" onClick={onFocusPlayer} title="Focus player" />
       <IconButton style={{ flexShrink: 0 }} icon={<Trophy size={18} />} label="Ranks" active={activePopup === "leaderboard"} onClick={() => toggle("leaderboard")} title="Leaderboard" />

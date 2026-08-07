@@ -14,7 +14,6 @@ import PlayerPanel from "./PlayerPanel";
 import QuestPanel from "./QuestPanel";
 import ChatPanel from "./ChatPanel";
 import ClanPanel from "./ClanPanel";
-import InstallPrompt from "./InstallPrompt";
 import { initPushIfEnabled } from "./pushNotifications";
 import { isValidReferralCode, REFERRAL_CODE_KEY } from "./constants";
 
@@ -280,7 +279,6 @@ export default function App() {
       {activePopup === "command" && <CommandCenterPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
       {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
       {!isMinimapActive && <QuestPanel conn={conn} myIdentity={myIdentity} />}
-      <InstallPrompt />
     </div>
   );
 }
