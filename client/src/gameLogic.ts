@@ -200,6 +200,12 @@ export const CHUNK_SIZE = 64; // grid units per chunk — larger chunks = fewer 
 // hysteresis: the camera can pan (or zoom out) this far before the viewport
 // leaves the loaded region and forces a fresh full-snapshot re-subscription.
 export const CHUNK_BUFFER = 2;
+// Chunk size for the galaxy-cluster view, where only suns and sun-swarms stream. The bounds
+// are a single box either way, so this does not change the query count — it sets how coarsely
+// the box snaps, i.e. how far the camera can drift before a re-subscription. A galaxy disk is
+// 2 x GALAXY_RADIUS = 512 GU across and centres sit GALAXY_MIN_SEPARATION = 2048 GU apart, so
+// one cluster chunk is about one galaxy's worth of empty space.
+export const CLUSTER_CHUNK_SIZE = 1024;
 
 export interface ChunkBounds {
   minCX: number;
@@ -218,6 +224,7 @@ export function viewportChunkRange(
   viewWidth: number,
   viewHeight: number,
   zoom: number,
+  chunkSize: number = CHUNK_SIZE,
 ): ChunkBounds {
   const halfW = viewWidth / 2 / zoom;
   const halfH = viewHeight / 2 / zoom;
@@ -226,10 +233,10 @@ export function viewportChunkRange(
   const top = (camY - halfH) / GRID_UNIT;
   const bottom = (camY + halfH) / GRID_UNIT;
   return {
-    minCX: Math.floor(left / CHUNK_SIZE),
-    maxCX: Math.floor(right / CHUNK_SIZE),
-    minCY: Math.floor(top / CHUNK_SIZE),
-    maxCY: Math.floor(bottom / CHUNK_SIZE),
+    minCX: Math.floor(left / chunkSize),
+    maxCX: Math.floor(right / chunkSize),
+    minCY: Math.floor(top / chunkSize),
+    maxCY: Math.floor(bottom / chunkSize),
   };
 }
 
@@ -237,6 +244,9 @@ export function viewportChunkRange(
  * The chunk range to subscribe for a viewport: what it occupies, expanded by
  * `CHUNK_BUFFER` on every side so subsequent pans and zoom-outs have room before
  * the next full snapshot.
+ *
+ * `chunkSize` selects the granularity: `CHUNK_SIZE` for the planet-streaming view,
+ * `CLUSTER_CHUNK_SIZE` for the galaxy-cluster view.
  */
 export function computeChunkBounds(
   camX: number,
@@ -244,8 +254,9 @@ export function computeChunkBounds(
   viewWidth: number,
   viewHeight: number,
   zoom: number,
+  chunkSize: number = CHUNK_SIZE,
 ): ChunkBounds {
-  const view = viewportChunkRange(camX, camY, viewWidth, viewHeight, zoom);
+  const view = viewportChunkRange(camX, camY, viewWidth, viewHeight, zoom, chunkSize);
   return {
     minCX: view.minCX - CHUNK_BUFFER,
     maxCX: view.maxCX + CHUNK_BUFFER,
@@ -265,8 +276,9 @@ export function boundsCoverViewport(
   viewWidth: number,
   viewHeight: number,
   zoom: number,
+  chunkSize: number = CHUNK_SIZE,
 ): boolean {
-  const view = viewportChunkRange(camX, camY, viewWidth, viewHeight, zoom);
+  const view = viewportChunkRange(camX, camY, viewWidth, viewHeight, zoom, chunkSize);
   return (
     view.minCX >= bounds.minCX &&
     view.maxCX <= bounds.maxCX &&

@@ -16,6 +16,7 @@ import {
   viewportChunkRange,
   CHUNK_SIZE,
   CHUNK_BUFFER,
+  CLUSTER_CHUNK_SIZE,
 } from "./gameLogic";
 import {
   productionPerTick,
@@ -475,5 +476,84 @@ describe("viewport chunking", () => {
         expect(Number.isInteger(v)).toBe(true);
       }
     }
+  });
+});
+
+describe("cluster-view chunking (§4d)", () => {
+  // Below GALAXY_VIEW_ZOOM only suns and sun-swarms stream. Today that subscription is the
+  // whole table; §4d bounds it by viewport at CLUSTER_CHUNK_SIZE. These pin the properties
+  // that bound has to keep.
+  const CLUSTER_ZOOMS = [0.001, 0.005, 0.01, GALAXY_VIEW_ZOOM - 0.001];
+  const VIEW_W = 1920;
+  const VIEW_H = 1080;
+
+  it("subscribes a region containing the whole viewport at every cluster zoom", () => {
+    // A sun just inside the viewport edge must be inside the subscribed box, or it stops
+    // being drawn at cluster scale — the one thing this view exists to show.
+    for (const zoom of CLUSTER_ZOOMS) {
+      for (const camX of [-500_000, -4096, 0, 4096, 500_000]) {
+        for (const camY of [-500_000, 0, 500_000]) {
+          const bounds = computeChunkBounds(camX, camY, VIEW_W, VIEW_H, zoom, CLUSTER_CHUNK_SIZE);
+          expect(
+            boundsCoverViewport(bounds, camX, camY, VIEW_W, VIEW_H, zoom, CLUSTER_CHUNK_SIZE)
+          ).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("absorbs a cluster-scale pan without re-subscribing", () => {
+    // The current cluster subscription is mode-wide, so panning costs nothing at all.
+    // Bounding it trades that for a buffer, which has to be wide enough that ordinary
+    // panning does not churn full sun snapshots.
+    for (const zoom of CLUSTER_ZOOMS) {
+      const bounds = computeChunkBounds(0, 0, VIEW_W, VIEW_H, zoom, CLUSTER_CHUNK_SIZE);
+      // The camera is in pixels and one grid unit is GRID_UNIT pixels, so the buffer's
+      // pixel width does not depend on zoom. Scaling this by zoom makes the nudge
+      // vanishingly small at cluster zooms and the assertion vacuous.
+      const bufferPx = CHUNK_BUFFER * CLUSTER_CHUNK_SIZE * GRID_UNIT;
+      const nudge = bufferPx * 0.5;
+      for (const [dx, dy] of [[nudge, 0], [-nudge, 0], [0, nudge], [0, -nudge]]) {
+        expect(
+          boundsCoverViewport(bounds, dx, dy, VIEW_W, VIEW_H, zoom, CLUSTER_CHUNK_SIZE)
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("buffers at least a galaxy's width on every side", () => {
+    // GALAXY_MIN_SEPARATION is 2048 GU (2 * GALAXY_RADIUS + GALAXY_MARGIN), so a buffer of
+    // one galaxy spacing means a galaxy that scrolls into view was already subscribed.
+    const bufferGU = CHUNK_BUFFER * CLUSTER_CHUNK_SIZE;
+    expect(bufferGU).toBeGreaterThanOrEqual(2 * GALAXY_RADIUS + 1536);
+  });
+
+  it("snaps coarser than the planet-streaming view", () => {
+    // If the cluster view snapped at CHUNK_SIZE it would re-subscribe constantly, since one
+    // screen pixel covers many grid units down here.
+    expect(CLUSTER_CHUNK_SIZE).toBeGreaterThan(CHUNK_SIZE);
+  });
+
+  it("a partial sun cache can open the collapse gate early", () => {
+    // Why §4d must not become the source of truth for the collapse gate: countGalaxySunControl
+    // counts only what the client cached, so a bounded subscription that clips a galaxy makes
+    // `total` too small and the percentage gate opens on a galaxy the player has not taken.
+    // Both real callers pin the whole galaxy themselves — PlanetMenus via
+    // updateGalaxySunSubscription, the Command Center via its allSuns handle. Keep it that way.
+    const galaxy = 7n;
+    const me = "aa";
+    const mine = new Set([me]);
+    const whole = [
+      { galaxyId: galaxy, ownerHex: me },
+      { galaxyId: galaxy, ownerHex: me },
+      { galaxyId: galaxy, ownerHex: "bb" },
+    ];
+    const clipped = whole.slice(0, 2); // the enemy-held sun fell outside the subscribed box
+
+    const full = countGalaxySunControl(whole, galaxy, mine);
+    const partial = countGalaxySunControl(clipped, galaxy, mine);
+
+    expect(full.friendly >= requiredFriendlySuns(full.total)).toBe(false);
+    expect(partial.friendly >= requiredFriendlySuns(partial.total)).toBe(true);
   });
 });
