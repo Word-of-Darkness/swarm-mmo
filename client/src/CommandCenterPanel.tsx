@@ -1,0 +1,539 @@
+import { useEffect, useMemo, useState, type RefObject } from "react";
+import { Crosshair, Plus, X } from "lucide-react";
+import { DbConnection } from "./generated";
+import SidePanel from "./SidePanel";
+import ConfirmDialog from "./ConfirmDialog";
+import { useDbChange } from "./useDbChange";
+import { setCommandCenterSubscription } from "./db";
+import { CYAN, PINK, TEXT_COLOR, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER } from "./constants";
+import type { GameCanvasHandle } from "./GameCanvas";
+import { collectBodies } from "./commandCenterFacts";
+import {
+  SUBJECTS,
+  actionsFor,
+  emptyQuery,
+  encode,
+  factNeeds,
+  filterLabel,
+  filtersFor,
+  getAction,
+  getFilter,
+  retargetQuery,
+  tally as runTally,
+  validate,
+  type Query,
+  type Subject,
+} from "./commandCenter";
+
+const MAX_RESULT_ROWS = 100;
+// How often the panel re-reads the wall clock: often enough that probe counts and
+// "days left" stay honest, rarely enough to be free.
+const CLOCK_INTERVAL_MS = 30_000;
+
+const boxStyle: React.CSSProperties = {
+  background: "#0d0d18",
+  border: "1px solid #1a1a2e",
+  borderRadius: 4,
+  padding: 10,
+};
+
+const sectionLabelStyle: React.CSSProperties = {
+  color: "#667",
+  fontSize: "0.65rem",
+  letterSpacing: "0.12em",
+  textTransform: "uppercase",
+  marginBottom: 6,
+};
+
+const inputStyle: React.CSSProperties = {
+  background: "#05050c",
+  border: "1px solid #22223a",
+  borderRadius: 3,
+  color: TEXT_COLOR,
+  fontSize: "0.75rem",
+  padding: "3px 6px",
+  width: "100%",
+};
+
+function subjectButtonStyle(active: boolean): React.CSSProperties {
+  return {
+    flex: 1,
+    background: active ? "#12303a" : "transparent",
+    border: `1px solid ${active ? CYAN : "#22223a"}`,
+    borderRadius: 3,
+    color: active ? CYAN : "#889",
+    cursor: "pointer",
+    fontSize: "0.72rem",
+    padding: "5px 4px",
+  };
+}
+
+function actionButtonStyle(enabled: boolean, primary = false): React.CSSProperties {
+  return {
+    background: enabled && primary ? "#12303a" : "transparent",
+    border: `1px solid ${enabled ? (primary ? CYAN : "#33334d") : "#22223a"}`,
+    borderRadius: 3,
+    color: enabled ? (primary ? CYAN : TEXT_COLOR) : "#444",
+    cursor: enabled ? "pointer" : "default",
+    fontSize: "0.72rem",
+    padding: "6px 10px",
+  };
+}
+
+interface PendingApply {
+  detail: string;
+  run: () => void;
+}
+
+export default function CommandCenterPanel({
+  conn,
+  myIdentity,
+  open,
+  onClose,
+  canvasRef,
+}: {
+  conn: DbConnection;
+  myIdentity: string;
+  open: boolean;
+  onClose: () => void;
+  canvasRef: RefObject<GameCanvasHandle | null>;
+}) {
+  const version = useDbChange([
+    conn.db.planet,
+    conn.db.sun,
+    conn.db.black_hole,
+    conn.db.swarm,
+    conn.db.sun_swarm,
+    conn.db.upgrade_automation,
+    conn.db.attack_automation,
+    conn.db.sun_attack_automation,
+    conn.db.feature_subscription,
+    conn.db.player,
+    conn.db.player_private,
+  ]);
+
+  const [query, setQuery] = useState<Query>(() => emptyQuery("planet"));
+  const [addingFilter, setAddingFilter] = useState(false);
+  const [pending, setPending] = useState<PendingApply | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // The panel keeps its own clock. Two things need one and neither can read it
+  // during render: probe counts are extrapolated from the last materialized tick,
+  // and a lapsed subscription writes nothing to the database, so no table change
+  // would ever re-render the panel to re-lock it.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => setNow(Date.now()), CLOCK_INTERVAL_MS);
+    return () => clearInterval(t);
+  }, [open]);
+
+  const player = [...conn.db.player.iter()].find((p) => p.identity.toHexString() === myIdentity);
+  const priv = [...conn.db.player_private.iter()].find((p) => p.identity.toHexString() === myIdentity);
+  const subscription = [...conn.db.feature_subscription.iter()].find(
+    (s) => s.playerId.toHexString() === myIdentity && s.featureId === FEATURE_COMMAND_CENTER
+  );
+
+  const verified = player?.verified ?? false;
+  const credits = Number(priv?.credits ?? 0n);
+  const expiresAtMs = subscription ? Number(subscription.expiresAt.toMillis()) : 0;
+  const msLeft = Math.max(0, expiresAtMs - now);
+  const active = verified && msLeft > 0;
+  const daysLeft = msLeft > 0 ? Math.max(1, Math.round(msLeft / 86_400_000)) : 0;
+
+  // Hold the owner-scoped subscription only while the panel is open and usable.
+  const needsAllSuns = query.subject === "blackhole";
+  useEffect(() => {
+    setCommandCenterSubscription(open && active, needsAllSuns);
+    return () => setCommandCenterSubscription(false);
+  }, [open, active, needsAllSuns]);
+
+  const needs = useMemo(() => factNeeds(query), [query]);
+  const bodies = useMemo(() => {
+    // The SpacetimeDB cache is mutated in place, so no other dependency here would
+    // ever tell the memo that the rows moved. `version` is what does: useDbChange
+    // bumps it whenever a watched table changes.
+    void version;
+    return open && active ? collectBodies(conn, myIdentity, query.subject, needs, now) : [];
+  }, [conn, myIdentity, query.subject, needs, open, active, now, version]);
+
+  const error = validate(query);
+  const { tally, matches } = useMemo(
+    () => (error ? { tally: { matched: 0, changed: 0, skipped: 0 }, matches: [] } : runTally(query, bodies)),
+    [query, bodies, error]
+  );
+
+  const subjectMeta = SUBJECTS.find((s) => s.id === query.subject)!;
+  const action = getAction(query.action);
+  const availableFilters = filtersFor(query.subject).filter(
+    (f) => !query.filters.some((a) => a.id === f.id)
+  );
+
+  function setSubject(subject: Subject) {
+    setQuery((q) => retargetQuery(q, subject));
+    setNotice(null);
+  }
+
+  function addFilter(id: string) {
+    const def = getFilter(id);
+    if (!def) return;
+    setQuery((q) => ({
+      ...q,
+      filters: [...q.filters, { id, values: def.operands.map((o) => o.default) }],
+    }));
+    setAddingFilter(false);
+  }
+
+  function removeFilter(id: string) {
+    setQuery((q) => ({
+      ...q,
+      // Dropping a filter that others depend on takes them with it, rather than
+      // leaving the query in a state the panel would then refuse to run.
+      filters: q.filters.filter((f) => f.id !== id && getFilter(f.id)?.requires !== id),
+    }));
+  }
+
+  function setFilterValue(id: string, index: number, value: number) {
+    setQuery((q) => ({
+      ...q,
+      filters: q.filters.map((f) =>
+        f.id === id ? { ...f, values: f.values.map((v, i) => (i === index ? value : v)) } : f
+      ),
+    }));
+  }
+
+  function pickTargetFromMap() {
+    const picked = canvasRef.current?.getPickedBody();
+    if (!picked) {
+      setNotice("Select exactly one planet or sun on the map first.");
+      return;
+    }
+    setNotice(null);
+    setQuery((q) => ({ ...q, targetId: picked.id, targetIsSun: picked.isSun }));
+  }
+
+  function selectMatchesOnMap() {
+    if (query.subject === "blackhole") {
+      // Black holes are not part of the map's selection model; focus the first
+      // match instead, which is the useful thing to do with one.
+      const first = matches[0];
+      if (first) canvasRef.current?.focusPlanet(first.x, first.y);
+      return;
+    }
+    canvasRef.current?.selectBodies(query.subject, matches.map((m) => m.id));
+    setNotice(`${matches.length} ${subjectMeta.plural} selected on the map.`);
+  }
+
+  function apply() {
+    if (error || tally.changed === 0) return;
+    if (action?.clientOnly) {
+      selectMatchesOnMap();
+      return;
+    }
+    const run = () => {
+      conn.reducers.runCommand({ req: encode(query) });
+      setNotice(`Running "${action?.label}" on ${tally.changed} ${subjectMeta.plural}.`);
+    };
+    if (action?.confirm) {
+      setPending({
+        detail: `${action.label} — ${tally.changed} of your ${tally.matched} matched ${subjectMeta.plural} will change.`,
+        run,
+      });
+      return;
+    }
+    run();
+  }
+
+  const applyEnabled = !error && tally.changed > 0;
+
+  return (
+    <SidePanel title="Command Center" open={open} onClose={onClose}>
+      {!active && (
+        <div style={{ ...boxStyle, color: TEXT_COLOR, fontSize: "0.75rem", lineHeight: 1.5 }}>
+          {!verified ? (
+            <>Verify your email to rent the Command Center.</>
+          ) : (
+            <>
+              The Command Center selects planets, suns and black holes by condition and
+              applies one action to all of them. {COMMAND_CENTER_COST_CREDITS} credits for{" "}
+              {COMMAND_CENTER_PERIOD_DAYS} days. Automation you set up with it keeps
+              running after the subscription ends.
+              <div style={{ marginTop: 10 }}>
+                <button
+                  style={actionButtonStyle(credits >= COMMAND_CENTER_COST_CREDITS, true)}
+                  disabled={credits < COMMAND_CENTER_COST_CREDITS}
+                  onClick={() =>
+                    setPending({
+                      detail: `${COMMAND_CENTER_COST_CREDITS} credits for ${COMMAND_CENTER_PERIOD_DAYS} days of Command Center access.`,
+                      run: () => conn.reducers.buyCommandCenter({}),
+                    })
+                  }
+                >
+                  Rent for {COMMAND_CENTER_COST_CREDITS} credits
+                </button>
+                {credits < COMMAND_CENTER_COST_CREDITS && (
+                  <div style={{ color: "#667", fontSize: "0.7rem", marginTop: 6 }}>
+                    You have {credits} credits. Buy more under Skins.
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {active && (
+        <>
+          <div style={{ color: "#667", fontSize: "0.7rem" }}>
+            {daysLeft} {daysLeft === 1 ? "day" : "days"} left
+            <button
+              style={{ ...actionButtonStyle(credits >= COMMAND_CENTER_COST_CREDITS), marginLeft: 8, padding: "2px 8px", fontSize: "0.68rem" }}
+              disabled={credits < COMMAND_CENTER_COST_CREDITS}
+              onClick={() =>
+                setPending({
+                  detail: `${COMMAND_CENTER_COST_CREDITS} credits adds ${COMMAND_CENTER_PERIOD_DAYS} days to the ${daysLeft} you have left.`,
+                  run: () => conn.reducers.buyCommandCenter({}),
+                })
+              }
+            >
+              Renew
+            </button>
+          </div>
+
+          {/* ── SELECT ── */}
+          <div style={boxStyle}>
+            <div style={sectionLabelStyle}>Select</div>
+            <div style={{ display: "flex", gap: 6 }}>
+              {SUBJECTS.map((s) => (
+                <button
+                  key={s.id}
+                  style={subjectButtonStyle(query.subject === s.id)}
+                  onClick={() => setSubject(s.id)}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* ── FILTER ── */}
+          <div style={boxStyle}>
+            <div style={sectionLabelStyle}>Filter</div>
+            {query.filters.length === 0 && (
+              <div style={{ color: "#556", fontSize: "0.72rem", marginBottom: 6 }}>
+                No filters: every one of your {subjectMeta.plural}.
+              </div>
+            )}
+            {query.filters.map((f) => {
+              const def = getFilter(f.id)!;
+              return (
+                <div
+                  key={f.id}
+                  style={{ alignItems: "center", display: "flex", gap: 6, marginBottom: 6 }}
+                >
+                  <span style={{ color: TEXT_COLOR, flex: 1, fontSize: "0.72rem" }}>
+                    {filterLabel(def, query.subject)}
+                  </span>
+                  {def.operands.map((spec, i) => (
+                    <input
+                      key={i}
+                      type="number"
+                      aria-label={`${f.id} ${spec.label}`}
+                      min={spec.min}
+                      max={spec.max}
+                      value={f.values[i]}
+                      onChange={(e) => setFilterValue(f.id, i, Number(e.target.value))}
+                      style={{ ...inputStyle, width: 74 }}
+                    />
+                  ))}
+                  <button
+                    aria-label={`Remove ${f.id}`}
+                    onClick={() => removeFilter(f.id)}
+                    style={{ background: "none", border: "none", color: "#667", cursor: "pointer", padding: 2 }}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              );
+            })}
+
+            {addingFilter ? (
+              <select
+                autoFocus
+                aria-label="Choose a filter"
+                defaultValue=""
+                onChange={(e) => addFilter(e.target.value)}
+                onBlur={() => setAddingFilter(false)}
+                style={inputStyle}
+              >
+                <option value="" disabled>
+                  Choose a filter…
+                </option>
+                {availableFilters.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {filterLabel(f, query.subject)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <button
+                style={{ ...actionButtonStyle(availableFilters.length > 0), alignItems: "center", display: "flex", gap: 4 }}
+                disabled={availableFilters.length === 0}
+                onClick={() => setAddingFilter(true)}
+              >
+                <Plus size={12} /> Add filter
+              </button>
+            )}
+          </div>
+
+          {/* ── ACTION ── */}
+          <div style={boxStyle}>
+            <div style={sectionLabelStyle}>Action</div>
+            <select
+              aria-label="Action"
+              value={query.action}
+              onChange={(e) => {
+                const next = getAction(e.target.value);
+                setQuery((q) => ({
+                  ...q,
+                  action: e.target.value,
+                  actionValue: next?.operand?.default ?? 0,
+                }));
+                setNotice(null);
+              }}
+              style={inputStyle}
+            >
+              {actionsFor(query.subject).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+
+            {action?.operand && (
+              <div style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 8 }}>
+                <span style={{ color: "#889", fontSize: "0.72rem", flex: 1 }}>
+                  {action.operand.label}
+                </span>
+                <input
+                  type="number"
+                  aria-label={action.operand.label}
+                  min={action.operand.min}
+                  max={action.operand.max}
+                  value={query.actionValue}
+                  onChange={(e) => setQuery((q) => ({ ...q, actionValue: Number(e.target.value) }))}
+                  style={{ ...inputStyle, width: 88 }}
+                />
+                {action.operand.unit && (
+                  <span style={{ color: "#667", fontSize: "0.72rem" }}>{action.operand.unit}</span>
+                )}
+              </div>
+            )}
+
+            {action?.target && (
+              <div style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 8 }}>
+                <button
+                  style={{ ...actionButtonStyle(true), alignItems: "center", display: "flex", gap: 4 }}
+                  onClick={pickTargetFromMap}
+                >
+                  <Crosshair size={12} /> Use map selection
+                </button>
+                <span style={{ color: query.targetId === 0n ? "#667" : CYAN, fontSize: "0.7rem" }}>
+                  {query.targetId === 0n
+                    ? "no target"
+                    : `${query.targetIsSun ? "sun" : "planet"} #${query.targetId}`}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* ── PREVIEW ── */}
+          <div style={boxStyle}>
+            {error ? (
+              <div style={{ color: PINK, fontSize: "0.72rem" }}>{error}</div>
+            ) : (
+              <div style={{ color: TEXT_COLOR, fontSize: "0.75rem" }}>
+                <b style={{ color: CYAN }}>{tally.matched}</b> of {bodies.length}{" "}
+                {subjectMeta.plural} matched · <b>{tally.changed}</b> will change
+                {tally.skipped > 0 && (
+                  <>
+                    {" "}
+                    ·{" "}
+                    <span style={{ color: "#c9a227" }}>
+                      {tally.skipped} skipped, payload below the conversion floor
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+              <button
+                style={actionButtonStyle(matches.length > 0)}
+                disabled={matches.length === 0}
+                onClick={selectMatchesOnMap}
+              >
+                Select on map
+              </button>
+              <button style={actionButtonStyle(applyEnabled, true)} disabled={!applyEnabled} onClick={apply}>
+                Apply
+              </button>
+            </div>
+
+            {notice && (
+              <div style={{ color: "#667", fontSize: "0.7rem", marginTop: 8 }}>{notice}</div>
+            )}
+          </div>
+
+          {/* ── RESULTS ── */}
+          {matches.length > 0 && (
+            <div style={boxStyle}>
+              <div style={sectionLabelStyle}>
+                Matches
+                {matches.length > MAX_RESULT_ROWS && ` (showing ${MAX_RESULT_ROWS} of ${matches.length})`}
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                {matches.slice(0, MAX_RESULT_ROWS).map((m) => (
+                  <button
+                    key={m.id.toString()}
+                    onClick={() => canvasRef.current?.focusPlanet(m.x, m.y)}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: TEXT_COLOR,
+                      cursor: "pointer",
+                      display: "flex",
+                      fontSize: "0.7rem",
+                      gap: 8,
+                      justifyContent: "space-between",
+                      padding: "2px 0",
+                      textAlign: "left",
+                    }}
+                  >
+                    <span style={{ color: "#667" }}>#{m.id.toString()}</span>
+                    {query.subject === "planet" && <span>L{m.level}</span>}
+                    <span>{m.probes.toLocaleString()}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {pending && (
+        <ConfirmDialog
+          open
+          title="Command Center"
+          detail={pending.detail}
+          confirmLabel="Confirm"
+          onConfirm={() => {
+            pending.run();
+            setPending(null);
+          }}
+          onCancel={() => setPending(null)}
+        />
+      )}
+    </SidePanel>
+  );
+}

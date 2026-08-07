@@ -29,6 +29,7 @@ use crate::*;
 #[allow(unused_variables)]
 pub fn migration_update(ctx: &ReducerContext) {
     migrate_tech_quadratic_reset(ctx);
+    migrate_backfill_owner_key(ctx);
 }
 
 /// Tech upgrade costs moved from linear `100·(L+1)` to quadratic `100·(L+1)²`
@@ -142,5 +143,50 @@ fn migrate_tech_quadratic_reset(ctx: &ReducerContext) {
         "migration_update: {} applied — reset tech for {} players, refunded {} energy, \
          materialized {} planets, skipped {} orphaned rows",
         MIGRATION_TECH_QUADRATIC, refunds.len(), total_refund, materialized, skipped
+    );
+}
+
+/// `Planet.owner_key` / `Sun.owner_key` were added as mirrors of the `owner_id`
+/// `Option` column, because SpacetimeDB SQL cannot compare an `Option` at all and the
+/// Command Center needs a client to subscribe to just its own bodies. Both columns
+/// carry `#[default(Identity::ZERO)]` so the schema change publishes without deleting
+/// the world, which leaves every pre-existing row reading as unowned until something
+/// writes it. This corrects them in one pass.
+///
+/// Not self-draining, so it is guarded by the marker: re-running it would be harmless
+/// (it recomputes the same values) but it is a full scan of both tables, and the marker
+/// keeps that off every subsequent deploy.
+fn migrate_backfill_owner_key(ctx: &ReducerContext) {
+    if migration_done(ctx, MIGRATION_OWNER_KEY_BACKFILL) {
+        return;
+    }
+
+    // Snapshot before mutating: never write a table while iterating it.
+    let planets: Vec<Planet> = ctx.db.planet().iter().collect();
+    let mut planets_fixed = 0usize;
+    for planet in planets {
+        let expected = owner_key_of(planet.owner_id);
+        if planet.owner_key == expected {
+            continue;
+        }
+        put_planet(ctx, planet);
+        planets_fixed += 1;
+    }
+
+    let suns: Vec<Sun> = ctx.db.sun().iter().collect();
+    let mut suns_fixed = 0usize;
+    for sun in suns {
+        let expected = owner_key_of(sun.owner_id);
+        if sun.owner_key == expected {
+            continue;
+        }
+        put_sun(ctx, sun);
+        suns_fixed += 1;
+    }
+
+    mark_migration_done(ctx, MIGRATION_OWNER_KEY_BACKFILL);
+    log::info!(
+        "{}: corrected {} planets and {} suns",
+        MIGRATION_OWNER_KEY_BACKFILL, planets_fixed, suns_fixed
     );
 }

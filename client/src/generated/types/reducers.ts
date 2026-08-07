@@ -7,6 +7,7 @@ import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
 import AcceptClanInviteReducer from "../accept_clan_invite_reducer";
+import BuyCommandCenterReducer from "../buy_command_center_reducer";
 import BuySkinReducer from "../buy_skin_reducer";
 import ClearAttackAutomationReducer from "../clear_attack_automation_reducer";
 import ClearSunAttackAutomationReducer from "../clear_sun_attack_automation_reducer";
@@ -35,6 +36,7 @@ import RejectClanInviteReducer from "../reject_clan_invite_reducer";
 import ResetPlayerTechReducer from "../reset_player_tech_reducer";
 import ResetWorldReducer from "../reset_world_reducer";
 import RestartPlayerReducer from "../restart_player_reducer";
+import RunCommandReducer from "../run_command_reducer";
 import SendChatMessageReducer from "../send_chat_message_reducer";
 import SendClanChatMessageReducer from "../send_clan_chat_message_reducer";
 import SetAnimationReducer from "../set_animation_reducer";
@@ -58,6 +60,7 @@ import VerifyEmailReducer from "../verify_email_reducer";
 import WithdrawClanInviteReducer from "../withdraw_clan_invite_reducer";
 
 export type AcceptClanInviteParams = __Infer<typeof AcceptClanInviteReducer>;
+export type BuyCommandCenterParams = __Infer<typeof BuyCommandCenterReducer>;
 export type BuySkinParams = __Infer<typeof BuySkinReducer>;
 export type ClearAttackAutomationParams = __Infer<typeof ClearAttackAutomationReducer>;
 export type ClearSunAttackAutomationParams = __Infer<typeof ClearSunAttackAutomationReducer>;
@@ -86,6 +89,7 @@ export type RejectClanInviteParams = __Infer<typeof RejectClanInviteReducer>;
 export type ResetPlayerTechParams = __Infer<typeof ResetPlayerTechReducer>;
 export type ResetWorldParams = __Infer<typeof ResetWorldReducer>;
 export type RestartPlayerParams = __Infer<typeof RestartPlayerReducer>;
+export type RunCommandParams = __Infer<typeof RunCommandReducer>;
 export type SendChatMessageParams = __Infer<typeof SendChatMessageReducer>;
 export type SendClanChatMessageParams = __Infer<typeof SendClanChatMessageReducer>;
 export type SetAnimationParams = __Infer<typeof SetAnimationReducer>;

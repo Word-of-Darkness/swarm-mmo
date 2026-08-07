@@ -1,0 +1,802 @@
+// Command Center registry: the single source of truth for which filters and actions
+// exist, which subject each applies to, and which combinations are legal. The panel
+// builds its dropdowns from these tables, so a new filter is one entry here rather
+// than a change in three files.
+//
+// Must mirror the server's `filter_matches`, `request_valid` and `action_outcome` in
+// server/spacetimedb/src/lib.rs, including the `F_*` / `A_*` wire ids below. The
+// client evaluation is a preview only: the server re-runs every rule authoritatively,
+// and the world moves between preview and Apply regardless.
+import { MAX_LEVEL, SUPERPROBE_COST, MEGAPROBE_COST } from "./constants";
+import type { CommandRequest } from "./generated/types";
+
+export type Subject = "planet" | "sun" | "blackhole";
+
+export const SUBJECTS: { id: Subject; wire: number; label: string; plural: string }[] = [
+  { id: "planet", wire: 0, label: "Planets", plural: "planets" },
+  { id: "sun", wire: 1, label: "Suns", plural: "suns" },
+  { id: "blackhole", wire: 2, label: "Black holes", plural: "black holes" },
+];
+
+// Wire ids. Must match the server's F_* constants exactly; never renumber, only append.
+const F_PROBES_GT = 0;
+const F_PROBES_LT = 1;
+const F_IN_GALAXY = 2;
+const F_WITHIN_RADIUS = 3;
+const F_LEVEL_GT = 10;
+const F_LEVEL_LT = 11;
+const F_LEVEL_EQ = 12;
+const F_MAX_LEVEL = 13;
+const F_NOT_MAX_LEVEL = 14;
+const F_CAN_UPGRADE = 15;
+const F_HAS_UPGRADE_AUTO = 16;
+const F_NO_UPGRADE_AUTO = 17;
+const F_NEAR_FRIENDLY_SUN = 18;
+const F_NOT_NEAR_FRIENDLY_SUN = 19;
+const F_HAS_ATTACK_AUTO = 20;
+const F_NO_ATTACK_AUTO = 21;
+const F_AUTO_TARGETS_SAME_TIER = 22;
+const F_AUTO_TARGETS_UPPER_TIER = 23;
+const F_AUTO_THRESHOLD_GT = 24;
+const F_AUTO_THRESHOLD_LT = 25;
+const F_NO_AUTOMATION = 26;
+const F_UNDER_ATTACK = 27;
+const F_PLANETS_IN_RADIUS_GT = 28;
+const F_OWNER_MINE = 40;
+const F_OWNER_NEUTRAL = 41;
+const F_OWNER_HOSTILE = 42;
+const F_COLLAPSE_READY = 43;
+const F_SUN_CONTROL_GTE = 44;
+
+// Must match the server's A_* constants.
+const A_SET_UPGRADE_AUTO = 0;
+const A_CLEAR_UPGRADE_AUTO = 1;
+const A_UPGRADE_ONCE = 2;
+const A_UPGRADE_MAX = 3;
+const A_CLEAR_ATTACK_AUTO = 4;
+const A_RELAY_NEAREST_SUN = 5;
+const A_RELAY_PICKED_TARGET = 6;
+const A_SEND_NEAREST_SUN = 7;
+const A_SEND_PICKED_TARGET = 8;
+const A_RELAY_BLACK_HOLE = 20;
+const A_RELAY_PICKED_SUN = 21;
+const A_CLEAR_RELAY = 22;
+const A_SEND_BLACK_HOLE = 23;
+const A_SEND_PICKED_SUN = 24;
+/// Client-only: hands the matched set to the map selection instead of the server.
+const A_CLIENT_ONLY = -1;
+
+// Automation threshold bounds (mirror of the server's TIERED_ATTACK_AUTOMATION_*).
+export const THRESHOLD_MIN = 100;
+export const THRESHOLD_MAX = 10000;
+export const MAX_FILTERS = 8;
+/** Grid units around a sun in which its bonuses apply (mirror of server SUN_RADIUS). */
+export const SUN_RADIUS = 8;
+
+export type Outcome = "change" | "noop" | "under-floor";
+
+/** Everything the evaluator can ask about one body. Mirrors the server's `BodyFacts`. */
+export interface BodyFacts {
+  id: bigint;
+  probes: number;
+  /** 0 for suns and black holes, which have no level. */
+  level: number;
+  galaxyId: bigint;
+  x: number;
+  y: number;
+  /** Probes needed for the next level; 0 at max level. */
+  upgradeCost: number;
+  hasUpgradeAuto: boolean;
+  hasAttackAuto: boolean;
+  autoTargetId: bigint;
+  /** Planet: the automation aims at a sun. Sun: the relay aims at a black hole. */
+  autoTargetsUpperTier: boolean;
+  autoThreshold: number;
+  nearFriendlySun: boolean;
+  underAttack: boolean;
+  /** "mine" | "neutral" | "hostile" — only ever varies for black holes. */
+  ownerRel: "mine" | "neutral" | "hostile";
+  nearbyPlanets: number;
+  sunControlPct: number;
+  collapseReady: boolean;
+  /** A planet's nearest friendly sun, or a sun's galaxy black hole. 0n for none. */
+  nearestTarget: bigint;
+}
+
+export interface OperandSpec {
+  label: string;
+  min: number;
+  max: number;
+  default: number;
+  /** Shown after the input, e.g. "probes", "%". */
+  unit?: string;
+}
+
+export interface FilterDef {
+  id: string;
+  /** Wire op sent to the server. */
+  op: number;
+  subjects: Subject[];
+  /** A string, or per-subject labels where the wording differs by tier. */
+  label: string | Partial<Record<Subject, string>>;
+  operands: OperandSpec[];
+  /** Filter ids no body could satisfy alongside this one. */
+  conflicts?: string[];
+  /** Filter id that must be present for this one to mean anything. */
+  requires?: string;
+  /** Group id: two filters in the same group form a range rather than conflicting. */
+  rangePartner?: string;
+}
+
+export interface ActionDef {
+  id: string;
+  op: number;
+  subjects: Subject[];
+  label: string;
+  operand?: OperandSpec;
+  /** What the action needs picked on the map. */
+  target?: "any" | "sun";
+  /** Launches probes or destroys automation: route through ConfirmDialog. */
+  confirm?: boolean;
+  /** Never sent to the server; the panel handles it locally. */
+  clientOnly?: boolean;
+}
+
+const probes = (label: string): OperandSpec => ({ label, min: 0, max: 1_000_000_000, default: 1000 });
+const level = (label: string): OperandSpec => ({ label, min: 1, max: MAX_LEVEL, default: 5 });
+const threshold: OperandSpec = {
+  label: "threshold",
+  min: THRESHOLD_MIN,
+  max: THRESHOLD_MAX,
+  default: 1000,
+};
+const percent: OperandSpec = { label: "share", min: 1, max: 100, default: 50, unit: "%" };
+
+export const FILTERS: FilterDef[] = [
+  // ── Garrison, position, galaxy: every subject has these ──
+  {
+    id: "probes_gt",
+    op: F_PROBES_GT,
+    subjects: ["planet", "sun", "blackhole"],
+    label: { planet: "probes >", sun: "super-probes >", blackhole: "megaprobes >" },
+    operands: [probes("more than")],
+    rangePartner: "probes_lt",
+  },
+  {
+    id: "probes_lt",
+    op: F_PROBES_LT,
+    subjects: ["planet", "sun", "blackhole"],
+    label: { planet: "probes <", sun: "super-probes <", blackhole: "megaprobes <" },
+    operands: [probes("fewer than")],
+    rangePartner: "probes_gt",
+  },
+  {
+    id: "in_galaxy",
+    op: F_IN_GALAXY,
+    subjects: ["planet", "sun", "blackhole"],
+    label: "in galaxy",
+    operands: [{ label: "galaxy", min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 }],
+  },
+  {
+    id: "within_radius",
+    op: F_WITHIN_RADIUS,
+    subjects: ["planet", "sun", "blackhole"],
+    label: "within distance of",
+    operands: [
+      { label: "x", min: -1_000_000, max: 1_000_000, default: 0 },
+      { label: "y", min: -1_000_000, max: 1_000_000, default: 0 },
+      { label: "distance", min: 0, max: 1_000_000, default: 100 },
+    ],
+  },
+
+  // ── Planet level ──
+  {
+    id: "level_gt",
+    op: F_LEVEL_GT,
+    subjects: ["planet"],
+    label: "level >",
+    operands: [level("above")],
+    conflicts: ["level_eq"],
+    rangePartner: "level_lt",
+  },
+  {
+    id: "level_lt",
+    op: F_LEVEL_LT,
+    subjects: ["planet"],
+    label: "level <",
+    operands: [level("below")],
+    conflicts: ["level_eq", "max_level"],
+    rangePartner: "level_gt",
+  },
+  {
+    id: "level_eq",
+    op: F_LEVEL_EQ,
+    subjects: ["planet"],
+    label: "level =",
+    operands: [level("exactly")],
+    conflicts: ["level_gt", "level_lt"],
+  },
+  {
+    id: "max_level",
+    op: F_MAX_LEVEL,
+    subjects: ["planet"],
+    label: `at max level (${MAX_LEVEL})`,
+    operands: [],
+    conflicts: ["not_max_level", "level_lt", "can_upgrade"],
+  },
+  {
+    id: "not_max_level",
+    op: F_NOT_MAX_LEVEL,
+    subjects: ["planet"],
+    label: "below max level",
+    operands: [],
+    conflicts: ["max_level"],
+  },
+  {
+    id: "can_upgrade",
+    op: F_CAN_UPGRADE,
+    subjects: ["planet"],
+    label: "can afford its upgrade",
+    operands: [],
+    conflicts: ["max_level"],
+  },
+
+  // ── Automation ──
+  {
+    id: "has_upgrade_auto",
+    op: F_HAS_UPGRADE_AUTO,
+    subjects: ["planet"],
+    label: "has auto-upgrade",
+    operands: [],
+    conflicts: ["no_upgrade_auto", "no_automation"],
+  },
+  {
+    id: "no_upgrade_auto",
+    op: F_NO_UPGRADE_AUTO,
+    subjects: ["planet"],
+    label: "has no auto-upgrade",
+    operands: [],
+    conflicts: ["has_upgrade_auto"],
+  },
+  {
+    id: "has_attack_auto",
+    op: F_HAS_ATTACK_AUTO,
+    subjects: ["planet", "sun"],
+    label: { planet: "has probe automation", sun: "has a relay" },
+    operands: [],
+    conflicts: ["no_attack_auto", "no_automation"],
+  },
+  {
+    id: "no_attack_auto",
+    op: F_NO_ATTACK_AUTO,
+    subjects: ["planet", "sun"],
+    label: { planet: "has no probe automation", sun: "has no relay" },
+    operands: [],
+    conflicts: ["has_attack_auto"],
+  },
+  {
+    id: "auto_targets_same_tier",
+    op: F_AUTO_TARGETS_SAME_TIER,
+    subjects: ["planet", "sun"],
+    label: { planet: "automation aims at a planet", sun: "relay aims at a sun" },
+    operands: [],
+    conflicts: ["auto_targets_upper_tier"],
+    requires: "has_attack_auto",
+  },
+  {
+    id: "auto_targets_upper_tier",
+    op: F_AUTO_TARGETS_UPPER_TIER,
+    subjects: ["planet", "sun"],
+    label: { planet: "automation aims at a sun", sun: "relay aims at the black hole" },
+    operands: [],
+    conflicts: ["auto_targets_same_tier"],
+    requires: "has_attack_auto",
+  },
+  {
+    id: "auto_threshold_gt",
+    op: F_AUTO_THRESHOLD_GT,
+    subjects: ["planet", "sun"],
+    label: "automation threshold >",
+    operands: [{ ...threshold, label: "above" }],
+    requires: "has_attack_auto",
+    rangePartner: "auto_threshold_lt",
+  },
+  {
+    id: "auto_threshold_lt",
+    op: F_AUTO_THRESHOLD_LT,
+    subjects: ["planet", "sun"],
+    label: "automation threshold <",
+    operands: [{ ...threshold, label: "below" }],
+    requires: "has_attack_auto",
+    rangePartner: "auto_threshold_gt",
+  },
+  {
+    id: "no_automation",
+    op: F_NO_AUTOMATION,
+    subjects: ["planet"],
+    label: "idle (no automation at all)",
+    operands: [],
+    conflicts: ["has_upgrade_auto", "has_attack_auto"],
+  },
+
+  // ── Position relative to other bodies ──
+  {
+    id: "near_friendly_sun",
+    op: F_NEAR_FRIENDLY_SUN,
+    subjects: ["planet"],
+    label: "inside a friendly sun's radius",
+    operands: [],
+    conflicts: ["not_near_friendly_sun"],
+  },
+  {
+    id: "not_near_friendly_sun",
+    op: F_NOT_NEAR_FRIENDLY_SUN,
+    subjects: ["planet"],
+    label: "outside a friendly sun's radius",
+    operands: [],
+    conflicts: ["near_friendly_sun"],
+  },
+  {
+    id: "under_attack",
+    op: F_UNDER_ATTACK,
+    subjects: ["planet", "sun"],
+    label: "under attack",
+    operands: [],
+  },
+  {
+    id: "planets_in_radius_gt",
+    op: F_PLANETS_IN_RADIUS_GT,
+    subjects: ["sun"],
+    label: "your planets in radius >",
+    operands: [{ label: "more than", min: 0, max: 1000, default: 0 }],
+  },
+
+  // ── Black holes ──
+  {
+    id: "owner_mine",
+    op: F_OWNER_MINE,
+    subjects: ["blackhole"],
+    label: "yours",
+    operands: [],
+    conflicts: ["owner_neutral", "owner_hostile"],
+  },
+  {
+    id: "owner_neutral",
+    op: F_OWNER_NEUTRAL,
+    subjects: ["blackhole"],
+    label: "unclaimed",
+    operands: [],
+    conflicts: ["owner_mine", "owner_hostile", "collapse_ready"],
+  },
+  {
+    id: "owner_hostile",
+    op: F_OWNER_HOSTILE,
+    subjects: ["blackhole"],
+    label: "held by someone else",
+    operands: [],
+    conflicts: ["owner_mine", "owner_neutral", "collapse_ready"],
+  },
+  {
+    id: "collapse_ready",
+    op: F_COLLAPSE_READY,
+    subjects: ["blackhole"],
+    label: "ready to collapse",
+    operands: [],
+    conflicts: ["owner_neutral", "owner_hostile"],
+  },
+  {
+    id: "sun_control_gte",
+    op: F_SUN_CONTROL_GTE,
+    subjects: ["blackhole"],
+    label: "your sun control ≥",
+    operands: [{ label: "at least", min: 0, max: 100, default: 50, unit: "%" }],
+  },
+];
+
+export const ACTIONS: ActionDef[] = [
+  // ── Planets ──
+  { id: "set_upgrade_auto", op: A_SET_UPGRADE_AUTO, subjects: ["planet"], label: "Set auto-upgrade" },
+  {
+    id: "clear_upgrade_auto",
+    op: A_CLEAR_UPGRADE_AUTO,
+    subjects: ["planet"],
+    label: "Unset auto-upgrade",
+    confirm: true,
+  },
+  { id: "upgrade_once", op: A_UPGRADE_ONCE, subjects: ["planet"], label: "Upgrade one level" },
+  {
+    id: "upgrade_max",
+    op: A_UPGRADE_MAX,
+    subjects: ["planet"],
+    label: "Upgrade as far as affordable",
+  },
+  {
+    id: "clear_attack_auto",
+    op: A_CLEAR_ATTACK_AUTO,
+    subjects: ["planet"],
+    label: "Remove probe automation",
+    confirm: true,
+  },
+  {
+    id: "relay_nearest_sun",
+    op: A_RELAY_NEAREST_SUN,
+    subjects: ["planet"],
+    label: "Relay to nearest friendly sun",
+    operand: threshold,
+  },
+  {
+    id: "relay_picked_target",
+    op: A_RELAY_PICKED_TARGET,
+    subjects: ["planet"],
+    label: "Relay to the picked target",
+    operand: threshold,
+    target: "any",
+  },
+  {
+    id: "send_nearest_sun",
+    op: A_SEND_NEAREST_SUN,
+    subjects: ["planet"],
+    label: "Send probes to nearest friendly sun",
+    operand: percent,
+    confirm: true,
+  },
+  {
+    id: "send_picked_target",
+    op: A_SEND_PICKED_TARGET,
+    subjects: ["planet"],
+    label: "Send probes at the picked target",
+    operand: percent,
+    target: "any",
+    confirm: true,
+  },
+
+  // ── Suns ──
+  {
+    id: "relay_black_hole",
+    op: A_RELAY_BLACK_HOLE,
+    subjects: ["sun"],
+    label: "Relay to the galaxy black hole",
+    operand: threshold,
+  },
+  {
+    id: "relay_picked_sun",
+    op: A_RELAY_PICKED_SUN,
+    subjects: ["sun"],
+    // Sun→sun relays fire as soon as the garrison is non-empty, so no threshold.
+    label: "Relay to the picked sun",
+    target: "sun",
+  },
+  { id: "clear_relay", op: A_CLEAR_RELAY, subjects: ["sun"], label: "Remove relay", confirm: true },
+  {
+    id: "send_black_hole",
+    op: A_SEND_BLACK_HOLE,
+    subjects: ["sun"],
+    label: "Send super-probes to the galaxy black hole",
+    operand: percent,
+    confirm: true,
+  },
+  {
+    id: "send_picked_sun",
+    op: A_SEND_PICKED_SUN,
+    subjects: ["sun"],
+    label: "Send super-probes at the picked sun",
+    operand: percent,
+    target: "sun",
+    confirm: true,
+  },
+
+  // ── Every subject ──
+  {
+    id: "select_on_map",
+    op: A_CLIENT_ONLY,
+    subjects: ["planet", "sun", "blackhole"],
+    label: "Select on map",
+    clientOnly: true,
+  },
+];
+
+/** Filter pairs that bound a range rather than contradicting each other. */
+const RANGE_PAIRS: [string, string][] = [
+  ["probes_gt", "probes_lt"],
+  ["level_gt", "level_lt"],
+  ["auto_threshold_gt", "auto_threshold_lt"],
+];
+
+const FILTER_BY_ID = new Map(FILTERS.map((f) => [f.id, f]));
+const ACTION_BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
+
+export const getFilter = (id: string) => FILTER_BY_ID.get(id);
+export const getAction = (id: string) => ACTION_BY_ID.get(id);
+
+export function filterLabel(def: FilterDef, subject: Subject): string {
+  return typeof def.label === "string" ? def.label : def.label[subject] ?? def.id;
+}
+
+export function filtersFor(subject: Subject): FilterDef[] {
+  return FILTERS.filter((f) => f.subjects.includes(subject));
+}
+
+export function actionsFor(subject: Subject): ActionDef[] {
+  return ACTIONS.filter((a) => a.subjects.includes(subject));
+}
+
+export interface ActiveFilter {
+  id: string;
+  values: number[];
+}
+
+export interface Query {
+  subject: Subject;
+  filters: ActiveFilter[];
+  action: string;
+  actionValue: number;
+  /** Body picked on the map for the picked-target actions; 0n when none. */
+  targetId: bigint;
+  targetIsSun: boolean;
+}
+
+export function emptyQuery(subject: Subject = "planet"): Query {
+  const action = actionsFor(subject)[0];
+  return {
+    subject,
+    filters: [],
+    action: action ? action.id : "select_on_map",
+    actionValue: action?.operand?.default ?? 0,
+    targetId: 0n,
+    targetIsSun: false,
+  };
+}
+
+/** Drop whatever no longer applies after the subject changes, keeping the rest. */
+export function retargetQuery(q: Query, subject: Subject): Query {
+  const filters = q.filters.filter((f) => getFilter(f.id)?.subjects.includes(subject));
+  const keepsAction = getAction(q.action)?.subjects.includes(subject) ?? false;
+  const action = keepsAction ? q.action : actionsFor(subject)[0]?.id ?? "select_on_map";
+  const def = getAction(action);
+  return {
+    ...q,
+    subject,
+    filters,
+    action,
+    actionValue: keepsAction ? q.actionValue : def?.operand?.default ?? 0,
+  };
+}
+
+/** Whether one filter holds for one body. Mirrors the server's `filter_matches`. */
+export function filterMatches(active: ActiveFilter, b: BodyFacts): boolean {
+  const def = getFilter(active.id);
+  if (!def) return false;
+  const v0 = active.values[0] ?? 0;
+  switch (def.op) {
+    case F_PROBES_GT: return b.probes > v0;
+    case F_PROBES_LT: return b.probes < v0;
+    case F_IN_GALAXY: return b.galaxyId === BigInt(v0);
+    case F_WITHIN_RADIUS: {
+      const dx = b.x - v0;
+      const dy = b.y - (active.values[1] ?? 0);
+      const d = active.values[2] ?? 0;
+      return dx * dx + dy * dy <= d * d;
+    }
+    case F_LEVEL_GT: return b.level > v0;
+    case F_LEVEL_LT: return b.level < v0;
+    case F_LEVEL_EQ: return b.level === v0;
+    case F_MAX_LEVEL: return b.level >= MAX_LEVEL;
+    case F_NOT_MAX_LEVEL: return b.level < MAX_LEVEL;
+    case F_CAN_UPGRADE: return b.level < MAX_LEVEL && b.probes >= b.upgradeCost;
+    case F_HAS_UPGRADE_AUTO: return b.hasUpgradeAuto;
+    case F_NO_UPGRADE_AUTO: return !b.hasUpgradeAuto;
+    case F_NEAR_FRIENDLY_SUN: return b.nearFriendlySun;
+    case F_NOT_NEAR_FRIENDLY_SUN: return !b.nearFriendlySun;
+    case F_HAS_ATTACK_AUTO: return b.hasAttackAuto;
+    case F_NO_ATTACK_AUTO: return !b.hasAttackAuto;
+    case F_AUTO_TARGETS_SAME_TIER: return b.hasAttackAuto && !b.autoTargetsUpperTier;
+    case F_AUTO_TARGETS_UPPER_TIER: return b.hasAttackAuto && b.autoTargetsUpperTier;
+    case F_AUTO_THRESHOLD_GT: return b.hasAttackAuto && b.autoThreshold > v0;
+    case F_AUTO_THRESHOLD_LT: return b.hasAttackAuto && b.autoThreshold < v0;
+    case F_NO_AUTOMATION: return !b.hasUpgradeAuto && !b.hasAttackAuto;
+    case F_UNDER_ATTACK: return b.underAttack;
+    case F_PLANETS_IN_RADIUS_GT: return b.nearbyPlanets > v0;
+    case F_OWNER_MINE: return b.ownerRel === "mine";
+    case F_OWNER_NEUTRAL: return b.ownerRel === "neutral";
+    case F_OWNER_HOSTILE: return b.ownerRel === "hostile";
+    case F_COLLAPSE_READY: return b.collapseReady;
+    case F_SUN_CONTROL_GTE: return b.sunControlPct >= v0;
+    default: return false;
+  }
+}
+
+export function allFiltersMatch(filters: ActiveFilter[], b: BodyFacts): boolean {
+  return filters.every((f) => filterMatches(f, b));
+}
+
+/** Probes that would actually leave the body. Floors, exactly like the server. */
+export function payloadFor(percentValue: number, probeCount: number): number {
+  return Math.floor((probeCount * percentValue) / 100);
+}
+
+/** Smallest payload that survives the tier conversion on arrival. */
+export function actionMinPayload(actionOp: number, targetIsSun: boolean): number {
+  switch (actionOp) {
+    case A_SEND_NEAREST_SUN: return SUPERPROBE_COST;
+    case A_SEND_PICKED_TARGET: return targetIsSun ? SUPERPROBE_COST : 1;
+    case A_SEND_BLACK_HOLE: return MEGAPROBE_COST;
+    default: return 1;
+  }
+}
+
+/** What Apply would do to this body. Mirrors the server's `action_outcome`. */
+export function actionOutcome(q: Query, b: BodyFacts): Outcome {
+  const def = getAction(q.action);
+  if (!def) return "noop";
+  const change = (cond: boolean): Outcome => (cond ? "change" : "noop");
+  const relayIsIdentical = (target: bigint, upper: boolean, thresholdValue: number) =>
+    b.hasAttackAuto &&
+    b.autoTargetId === target &&
+    b.autoTargetsUpperTier === upper &&
+    b.autoThreshold === thresholdValue;
+  const send = (minPayload: number): Outcome =>
+    payloadFor(q.actionValue, b.probes) < Math.max(minPayload, 1) ? "under-floor" : "change";
+
+  switch (def.op) {
+    // Automation on a maxed planet is dropped as stale server-side.
+    case A_SET_UPGRADE_AUTO: return change(!b.hasUpgradeAuto && b.level < MAX_LEVEL);
+    case A_CLEAR_UPGRADE_AUTO: return change(b.hasUpgradeAuto);
+    case A_UPGRADE_ONCE:
+    case A_UPGRADE_MAX: return change(b.level < MAX_LEVEL && b.probes >= b.upgradeCost);
+    case A_CLEAR_ATTACK_AUTO:
+    case A_CLEAR_RELAY: return change(b.hasAttackAuto);
+    case A_RELAY_NEAREST_SUN:
+    case A_RELAY_BLACK_HOLE:
+      if (b.nearestTarget === 0n) return "noop";
+      return change(!relayIsIdentical(b.nearestTarget, true, q.actionValue));
+    case A_RELAY_PICKED_TARGET:
+      // A planet aimed at itself would relay into its own garrison forever.
+      if (q.targetId === b.id && !q.targetIsSun) return "noop";
+      return change(!relayIsIdentical(q.targetId, q.targetIsSun, q.actionValue));
+    // Sun→sun relays store the tiered floor rather than a chosen threshold.
+    case A_RELAY_PICKED_SUN:
+      if (q.targetId === b.id) return "noop";
+      return change(!relayIsIdentical(q.targetId, false, THRESHOLD_MIN));
+    case A_SEND_NEAREST_SUN:
+    case A_SEND_BLACK_HOLE:
+      if (b.nearestTarget === 0n) return "noop";
+      return send(actionMinPayload(def.op, true));
+    case A_SEND_PICKED_TARGET:
+      if (q.targetId === b.id && !q.targetIsSun) return "noop";
+      return send(actionMinPayload(def.op, q.targetIsSun));
+    case A_SEND_PICKED_SUN:
+      if (q.targetId === b.id) return "noop";
+      return send(actionMinPayload(def.op, false));
+    // "Select on map" applies to every match by definition.
+    case A_CLIENT_ONLY: return "change";
+    default: return "noop";
+  }
+}
+
+/**
+ * Why this query cannot run, or null when it can. Mirrors the server's
+ * `request_valid`, and is what disables Apply rather than letting a doomed batch
+ * reach the server.
+ */
+export function validate(q: Query): string | null {
+  if (q.filters.length > MAX_FILTERS) return `At most ${MAX_FILTERS} filters.`;
+
+  for (let i = 0; i < q.filters.length; i++) {
+    const active = q.filters[i];
+    const def = getFilter(active.id);
+    if (!def) return "Unknown filter.";
+    if (!def.subjects.includes(q.subject)) return "A filter does not apply to this subject.";
+    if (active.values.length !== def.operands.length) return "A filter is missing a value.";
+    for (let v = 0; v < def.operands.length; v++) {
+      const spec = def.operands[v];
+      const value = active.values[v];
+      if (!Number.isFinite(value)) return `${filterLabel(def, q.subject)} needs a number.`;
+      if (value < spec.min || value > spec.max) {
+        return `${spec.label} must be between ${spec.min} and ${spec.max}.`;
+      }
+    }
+    for (let j = i + 1; j < q.filters.length; j++) {
+      const other = q.filters[j];
+      if (other.id === active.id) return "That filter is already in the list.";
+      const otherDef = getFilter(other.id);
+      if (def.conflicts?.includes(other.id) || otherDef?.conflicts?.includes(active.id)) {
+        return "Those two filters contradict each other.";
+      }
+    }
+    if (def.requires && !q.filters.some((f) => f.id === def.requires)) {
+      const req = getFilter(def.requires);
+      return `Add "${req ? filterLabel(req, q.subject) : def.requires}" first.`;
+    }
+  }
+
+  // A range with no integer inside it can never match, so say so rather than
+  // reporting a confident zero.
+  for (const [gt, lt] of RANGE_PAIRS) {
+    const lo = q.filters.find((f) => f.id === gt)?.values[0];
+    const hi = q.filters.find((f) => f.id === lt)?.values[0];
+    if (lo !== undefined && hi !== undefined && lo + 1 >= hi) {
+      return "No body can match that range.";
+    }
+  }
+
+  const action = getAction(q.action);
+  if (!action) return "Unknown action.";
+  if (!action.subjects.includes(q.subject)) return "That action does not apply to this subject.";
+  if (action.operand) {
+    if (q.actionValue < action.operand.min || q.actionValue > action.operand.max) {
+      return `${action.operand.label} must be between ${action.operand.min} and ${action.operand.max}.`;
+    }
+  }
+  if (action.target && q.targetId === 0n) {
+    return action.target === "sun" ? "Pick a sun on the map." : "Pick a target on the map.";
+  }
+  if (action.target === "sun" && !q.targetIsSun) return "Pick a sun on the map.";
+  return null;
+}
+
+/** Encode for the wire. Only call on a query `validate` has accepted. */
+export function encode(q: Query): CommandRequest {
+  const subject = SUBJECTS.find((s) => s.id === q.subject);
+  const action = getAction(q.action);
+  return {
+    subject: subject ? subject.wire : 0,
+    filters: q.filters.map((f) => ({
+      op: getFilter(f.id)?.op ?? 0,
+      values: f.values.map((v) => BigInt(Math.trunc(v))),
+    })),
+    action: action ? action.op : 0,
+    actionValue: q.actionValue,
+    targetId: q.targetId,
+    targetIsSun: q.targetIsSun,
+  };
+}
+
+/**
+ * Which costly facts a query actually reads. Mirrors the server's `request_needs_*`
+ * so neither side pays for a spatial query nobody asked about. Friendly-sun
+ * proximity is absent on purpose: it feeds the production interval, so planets
+ * always compute it.
+ */
+export interface FactNeeds {
+  nearestTarget: boolean;
+  underAttack: boolean;
+  nearbyPlanets: boolean;
+  sunControl: boolean;
+}
+
+export function factNeeds(q: Query): FactNeeds {
+  const has = (id: string) => q.filters.some((f) => f.id === id);
+  const op = getAction(q.action)?.op;
+  return {
+    nearestTarget:
+      op === A_RELAY_NEAREST_SUN ||
+      op === A_SEND_NEAREST_SUN ||
+      op === A_RELAY_BLACK_HOLE ||
+      op === A_SEND_BLACK_HOLE,
+    underAttack: has("under_attack"),
+    nearbyPlanets: has("planets_in_radius_gt"),
+    // Both black-hole facts come from the same galaxy-wide sun count.
+    sunControl: has("sun_control_gte") || has("collapse_ready") || q.subject === "blackhole",
+  };
+}
+
+export interface Tally {
+  matched: number;
+  changed: number;
+  skipped: number;
+}
+
+/** Run a query over a set of bodies for the panel's preview counts. */
+export function tally(q: Query, bodies: BodyFacts[]): { tally: Tally; matches: BodyFacts[] } {
+  const matches: BodyFacts[] = [];
+  const counts: Tally = { matched: 0, changed: 0, skipped: 0 };
+  for (const b of bodies) {
+    if (!allFiltersMatch(q.filters, b)) continue;
+    counts.matched++;
+    matches.push(b);
+    const outcome = actionOutcome(q, b);
+    if (outcome === "change") counts.changed++;
+    else if (outcome === "under-floor") counts.skipped++;
+  }
+  return { tally: counts, matches };
+}

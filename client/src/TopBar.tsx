@@ -1,10 +1,10 @@
-import { HelpCircle, Crosshair, Trophy, Users, Bell, MessageSquare, CircleUser, Palette, FlaskConical } from "lucide-react";
+import { HelpCircle, Crosshair, Trophy, Users, Bell, MessageSquare, CircleUser, Palette, FlaskConical, SlidersHorizontal } from "lucide-react";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import { CYAN } from "./constants";
 import { useDbChange } from "./useDbChange";
 
-type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | null;
+type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | null;
 
 // Small status dot drawn over a top-bar button (unread / unverified indicators).
 function Badge({ color }: { color: string }) {
@@ -140,6 +140,7 @@ export default function TopBar({
       <IconButton style={{ flexShrink: 0 }} icon={<Trophy size={18} />} label="Ranks" active={activePopup === "leaderboard"} onClick={() => toggle("leaderboard")} title="Leaderboard" />
       <IconButton style={{ flexShrink: 0 }} icon={<Users size={18} />} label="Clan" active={activePopup === "clan"} onClick={() => toggle("clan")} title="Clan" />
       <IconButton style={{ flexShrink: 0 }} icon={<FlaskConical size={18} />} label="Tech" active={activePopup === "tech"} onClick={() => toggle("tech")} title="Tech upgrades" />
+      <IconButton style={{ flexShrink: 0 }} icon={<SlidersHorizontal size={18} />} label="Command" active={activePopup === "command"} onClick={() => toggle("command")} title="Command Center" />
       <IconButton style={{ flexShrink: 0 }} icon={<Palette size={18} />} label="Skins" active={activePopup === "cosmetics"} onClick={() => toggle("cosmetics")} title="Customize" />
       <LogsButton conn={conn} myIdentity={myIdentity} active={activePopup === "logs"} onClick={() => toggle("logs")} />
       <ChatButton conn={conn} myIdentity={myIdentity} active={activePopup === "chat"} onClick={() => toggle("chat")} />

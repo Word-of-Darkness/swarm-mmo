@@ -35,6 +35,7 @@ import {
 
 // Import all reducer arg schemas
 import AcceptClanInviteReducer from "./accept_clan_invite_reducer";
+import BuyCommandCenterReducer from "./buy_command_center_reducer";
 import BuySkinReducer from "./buy_skin_reducer";
 import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
 import ClearSunAttackAutomationReducer from "./clear_sun_attack_automation_reducer";
@@ -63,6 +64,7 @@ import RejectClanInviteReducer from "./reject_clan_invite_reducer";
 import ResetPlayerTechReducer from "./reset_player_tech_reducer";
 import ResetWorldReducer from "./reset_world_reducer";
 import RestartPlayerReducer from "./restart_player_reducer";
+import RunCommandReducer from "./run_command_reducer";
 import SendChatMessageReducer from "./send_chat_message_reducer";
 import SendClanChatMessageReducer from "./send_clan_chat_message_reducer";
 import SetAnimationReducer from "./set_animation_reducer";
@@ -95,6 +97,7 @@ import ClanRow from "./clan_table";
 import ClanChatMessageRow from "./clan_chat_message_table";
 import ClanInviteRow from "./clan_invite_table";
 import ClanMemberRow from "./clan_member_table";
+import FeatureSubscriptionRow from "./feature_subscription_table";
 import GalaxyRow from "./galaxy_table";
 import GameLogRow from "./game_log_table";
 import IdentityLinkRow from "./identity_link_table";
@@ -218,6 +221,20 @@ const tablesSchema = __schema({
       { name: 'clan_member_member_id_key', constraint: 'unique', columns: ['memberId'] },
     ],
   }, ClanMemberRow),
+  feature_subscription: __table({
+    name: 'feature_subscription',
+    indexes: [
+      { accessor: 'player_id', name: 'feature_subscription_player_id_idx_btree', algorithm: 'btree', columns: [
+        'playerId',
+      ] },
+      { accessor: 'subscription_id', name: 'feature_subscription_subscription_id_idx_btree', algorithm: 'btree', columns: [
+        'subscriptionId',
+      ] },
+    ],
+    constraints: [
+      { name: 'feature_subscription_subscription_id_key', constraint: 'unique', columns: ['subscriptionId'] },
+    ],
+  }, FeatureSubscriptionRow),
   galaxy: __table({
     name: 'galaxy',
     indexes: [
@@ -276,6 +293,9 @@ const tablesSchema = __schema({
       ] },
       { accessor: 'owner_id', name: 'planet_owner_id_idx_btree', algorithm: 'btree', columns: [
         'ownerId',
+      ] },
+      { accessor: 'owner_key', name: 'planet_owner_key_idx_btree', algorithm: 'btree', columns: [
+        'ownerKey',
       ] },
       { accessor: 'planet_id', name: 'planet_planet_id_idx_btree', algorithm: 'btree', columns: [
         'planetId',
@@ -357,6 +377,9 @@ const tablesSchema = __schema({
       { accessor: 'galaxy_id', name: 'sun_galaxy_id_idx_btree', algorithm: 'btree', columns: [
         'galaxyId',
       ] },
+      { accessor: 'owner_key', name: 'sun_owner_key_idx_btree', algorithm: 'btree', columns: [
+        'ownerKey',
+      ] },
       { accessor: 'position_x', name: 'sun_position_x_idx_btree', algorithm: 'btree', columns: [
         'positionX',
       ] },
@@ -399,6 +422,9 @@ const tablesSchema = __schema({
       { accessor: 'swarm_id', name: 'sun_swarm_swarm_id_idx_btree', algorithm: 'btree', columns: [
         'swarmId',
       ] },
+      { accessor: 'target_sun_id', name: 'sun_swarm_target_sun_id_idx_btree', algorithm: 'btree', columns: [
+        'targetSunId',
+      ] },
       { accessor: 'target_x', name: 'sun_swarm_target_x_idx_btree', algorithm: 'btree', columns: [
         'targetX',
       ] },
@@ -426,6 +452,12 @@ const tablesSchema = __schema({
       ] },
       { accessor: 'swarm_id', name: 'swarm_swarm_id_idx_btree', algorithm: 'btree', columns: [
         'swarmId',
+      ] },
+      { accessor: 'target_planet_id', name: 'swarm_target_planet_id_idx_btree', algorithm: 'btree', columns: [
+        'targetPlanetId',
+      ] },
+      { accessor: 'target_sun_id', name: 'swarm_target_sun_id_idx_btree', algorithm: 'btree', columns: [
+        'targetSunId',
       ] },
       { accessor: 'target_x', name: 'swarm_target_x_idx_btree', algorithm: 'btree', columns: [
         'targetX',
@@ -458,6 +490,7 @@ const tablesSchema = __schema({
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
   __reducerSchema("accept_clan_invite", AcceptClanInviteReducer),
+  __reducerSchema("buy_command_center", BuyCommandCenterReducer),
   __reducerSchema("buy_skin", BuySkinReducer),
   __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
   __reducerSchema("clear_sun_attack_automation", ClearSunAttackAutomationReducer),
@@ -486,6 +519,7 @@ const reducersSchema = __reducers(
   __reducerSchema("reset_player_tech", ResetPlayerTechReducer),
   __reducerSchema("reset_world", ResetWorldReducer),
   __reducerSchema("restart_player", RestartPlayerReducer),
+  __reducerSchema("run_command", RunCommandReducer),
   __reducerSchema("send_chat_message", SendChatMessageReducer),
   __reducerSchema("send_clan_chat_message", SendClanChatMessageReducer),
   __reducerSchema("set_animation", SetAnimationReducer),

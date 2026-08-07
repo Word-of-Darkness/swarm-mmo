@@ -9,6 +9,7 @@ import LogsPanel from "./LogsPanel";
 import UserPanel from "./UserPanel";
 import CosmeticsPanel from "./CosmeticsPanel";
 import TechPanel from "./TechPanel";
+import CommandCenterPanel from "./CommandCenterPanel";
 import PlayerPanel from "./PlayerPanel";
 import QuestPanel from "./QuestPanel";
 import ChatPanel from "./ChatPanel";
@@ -17,7 +18,7 @@ import InstallPrompt from "./InstallPrompt";
 import { initPushIfEnabled } from "./pushNotifications";
 
 type Screen = "landing" | "login" | "game";
-type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | null;
+type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | null;
 
 // Substring of the server's transient "world is being generated" error. When the world is
 // full the server provisions a fresh galaxy out of band (its maintenance loop), so this is
@@ -260,6 +261,7 @@ export default function App() {
       {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onRestart={() => { setActivePopup(null); setScreen("landing"); }} />}
       {activePopup === "cosmetics" && <CosmeticsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
       {activePopup === "tech" && <TechPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
+      {activePopup === "command" && <CommandCenterPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
       {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
       {!isMinimapActive && <QuestPanel conn={conn} myIdentity={myIdentity} />}
       <InstallPrompt />

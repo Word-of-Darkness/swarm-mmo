@@ -301,10 +301,26 @@ interface DragState {
   currentScreenY: number;
 }
 
+/** A body picked on the map, used as the target of a Command Center action. */
+export interface PickedBody {
+  id: bigint;
+  isSun: boolean;
+  x: number;
+  y: number;
+}
+
 export interface GameCanvasHandle {
   focusPlayer: () => void;
   focusIdentity: (identity: string) => void;
   focusPlanet: (x: number, y: number) => void;
+  /** Replace the map selection with these ids, pinning them so off-screen ones stay
+   *  subscribed. This is how a Command Center query result reaches the existing
+   *  selection toolbar. */
+  selectBodies: (kind: "planet" | "sun", ids: bigint[]) => void;
+  /** The single body currently selected on the map, or null when the selection is
+   *  empty or holds more than one. Reading the selection is what lets the panel take
+   *  a target without a separate picking mode. */
+  getPickedBody: () => PickedBody | null;
 }
 
 interface Props {
@@ -949,7 +965,31 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       cameraRef.current.y = y * GRID_UNIT;
       cameraRef.current.zoom = 1;
     },
-  }), [conn, myIdentity]);
+    selectBodies(kind: "planet" | "sun", ids: bigint[]) {
+      // Planets and suns are mutually exclusive selections, so setting one clears
+      // the other — same rule the click and marquee paths follow.
+      selectedPlanetIdsRef.current = new Set(kind === "planet" ? ids : []);
+      selectedSunIdsRef.current = new Set(kind === "sun" ? ids : []);
+      setPlanetPopup(null);
+      setSunPopup(null);
+      syncSelCounts();
+    },
+    getPickedBody() {
+      const planets = selectedPlanetIdsRef.current;
+      const suns = selectedSunIdsRef.current;
+      if (planets.size === 1 && suns.size === 0) {
+        const id = [...planets][0];
+        const p = conn.db.planet.planetId.find(id);
+        return p ? { id, isSun: false, x: p.positionX, y: p.positionY } : null;
+      }
+      if (suns.size === 1 && planets.size === 0) {
+        const id = [...suns][0];
+        const s = conn.db.sun.sunId.find(id);
+        return s ? { id, isSun: true, x: s.positionX, y: s.positionY } : null;
+      }
+      return null;
+    },
+  }), [conn, myIdentity, syncSelCounts]);
 
   // Render loop
   useEffect(() => {

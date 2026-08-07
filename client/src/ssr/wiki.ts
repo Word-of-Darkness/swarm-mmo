@@ -261,13 +261,57 @@ const SUBPAGES: WikiPage[] = [
       "Credits are Swarm MMO's optional premium currency for skins and recolors. They are purely cosmetic and never affect the outcome of a battle.",
     heading: "Credits & Cosmetics",
     body: `
-<p><b>Credits</b> are a premium currency bought in the Customize panel (the palette icon). Swarm MMO is <b>not pay-to-win</b>: credits only buy cosmetics and convenience, never combat power. Spend them on:</p>
+<p><b>Credits</b> are a premium currency bought in the Customize panel (the palette icon). Credits buy cosmetics and tools for managing an empire you already have. They never grant probes, production, or combat strength. Spend them on:</p>
 <ul>
 <li><b>Skins:</b> animated looks for your planets, suns, and swarms that everyone can see. Preview them live before buying, then equip.</li>
 <li><b>Color:</b> recolor your empire (50 credits per change).</li>
 <li><b>Reset upgrades:</b> from the Tech panel, refund all energy spent on tech upgrades and reset them to level 0 (500 credits).</li>
+<li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns and black holes by condition and apply one action to all of them (100 credits for 30 days).</li>
 </ul>`,
-    related: ["energy-and-tech", "getting-started", "planets"],
+    related: ["energy-and-tech", "getting-started", "command-center"],
+  },
+  {
+    slug: "command-center",
+    nav: "Command Center",
+    title: "Command Center" + SUFFIX,
+    description:
+      "The Command Center is a rented Swarm MMO panel that selects planets, suns and black holes by condition and applies one action to every match.",
+    heading: "Command Center",
+    lead:
+      "A query builder for an empire too large to click through. Pick a subject, stack filters, pick one action, apply it to every match.",
+    body: `
+<p>The Command Center costs <b>100 credits for 30 days</b> and needs a verified account. Open it from the sliders icon in the top bar. Renewing before it runs out adds 30 days to what is left rather than restarting the period. Automation you set up through it keeps running after the subscription lapses; only the panel locks.</p>
+
+<h2>Select</h2>
+<p>One subject at a time: <b>planets</b>, <b>suns</b>, or <b>black holes</b>. Planets and suns cover the ones you own. Black holes cover every black hole in the world, including neutral and hostile ones, so the panel doubles as a way to find them. Switching subject drops any filter or action that does not apply to the new one.</p>
+
+<h2>Filter</h2>
+<p>Filters combine with AND. Every one of them:</p>
+<ul>
+<li><b>All subjects:</b> probes above or below a number; in a given galaxy; within a distance of a point.</li>
+<li><b>Planets:</b> level above, below or exactly a number; at max level (10); below max level; can afford its upgrade (100 &times; level&sup2; probes); has or has no auto-upgrade; has or has no probe automation; idle, meaning neither kind; inside or outside a friendly sun's radius (8 grid units); under attack.</li>
+<li><b>Planets and suns:</b> the automation aims at the same tier or the tier above; its threshold is above or below a number. These three need the "has automation" filter alongside them.</li>
+<li><b>Suns:</b> more than N of your planets within the sun's radius.</li>
+<li><b>Black holes:</b> yours, unclaimed, or held by someone else; ready to collapse; your sun control at or above a percentage.</li>
+</ul>
+<p>The panel refuses combinations no body could satisfy, such as "has auto-upgrade" together with "has no auto-upgrade", or a range like "probes &gt; 900" with "probes &lt; 400".</p>
+
+<h2>Action</h2>
+<p>One action per run.</p>
+<ul>
+<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; relay to the nearest friendly sun at a threshold of 100 to 10,000; relay to a target picked on the map; send a percentage of probes to the nearest friendly sun; send a percentage at a picked target.</li>
+<li><b>Suns:</b> relay to the galaxy black hole at a threshold of 100 to 10,000; relay to a picked sun; remove the relay; send a percentage of the garrison to the galaxy black hole; send a percentage at a picked sun.</li>
+<li><b>Every subject:</b> select the matches on the map, which hands them to the ordinary selection toolbar.</li>
+</ul>
+<p>Black holes have no bulk action. Collapsing a galaxy stays a single deliberate click on that galaxy.</p>
+<p>The two "picked target" actions take whatever single planet or sun is selected on the map. The per-body actions resolve a target for each body separately: every planet finds its own nearest friendly sun, and every sun feeds its own galaxy's black hole.</p>
+
+<h2>Counts before you apply</h2>
+<p>The footer reads <b>matched</b>, <b>will change</b>, and <b>skipped</b>. Matched is how many bodies pass the filters. Will change excludes the ones the action would do nothing to, such as setting auto-upgrade on a planet that already has it. Skipped counts sends whose payload would land under the conversion floor: probes convert 100:1 into super-probes at a sun and super-probes convert 100:1 into megaprobes at a black hole, so anything under one full unit arrives as nothing. Apply is disabled when nothing would change.</p>
+
+<h2>Large empires</h2>
+<p>A command runs in slices of up to 200 changes, continuing automatically until it reaches the end of your bodies. Filters are re-checked on each slice against live probe counts, so a planet that spends its probes partway through is treated as it is at that moment. One line lands in your log when the run finishes.</p>`,
+    related: ["automation", "planets", "suns", "cosmetics"],
   },
 ];
 

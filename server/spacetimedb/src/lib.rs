@@ -163,6 +163,20 @@ fn skin_price_credits(animation_id: u8) -> u64 {
 /// purchased with credits. Bump this when adding a new style.
 const ANIMATION_COUNT: u8 = 4;
 
+// ── Feature subscriptions ─────────────────────────────────────────────────────
+// Unlike skins (owned forever, tracked in `player_unlock`), a feature is rented
+// for a fixed period. Access is a timestamp comparison at call time, so there is
+// no expiry job: a lapsed row simply stops granting access, and it keeps the
+// record that this player once paid.
+/// `FeatureSubscription.feature_id` for the Command Center panel.
+const FEATURE_COMMAND_CENTER: u32 = 1;
+/// Credits charged per Command Center period. Mirrored client-side as
+/// `COMMAND_CENTER_COST_CREDITS` in client/src/constants.ts.
+const COMMAND_CENTER_COST_CREDITS: u64 = 100;
+/// Days granted per purchase. Mirrored client-side as `COMMAND_CENTER_PERIOD_DAYS`.
+const COMMAND_CENTER_PERIOD_DAYS: u64 = 30;
+const SUBSCRIPTION_PERIOD_MS_PER_DAY: u64 = 24 * 60 * 60 * 1000;
+
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = "attacked";
 const LOG_TYPE_CONQUERED: &str = "conquered";
@@ -182,6 +196,8 @@ const LOG_TYPE_SUN_LOST: &str = "sun_lost";
 const LOG_TYPE_SUN_SUPPORTED: &str = "sun_supported";
 const LOG_TYPE_INCOMING: &str = "incoming";
 const LOG_TYPE_SUN_INCOMING: &str = "sun_incoming";
+/// One line per Command Center run, summarizing what the batch touched.
+const LOG_TYPE_COMMAND: &str = "command";
 
 #[table(accessor = player, public)]
 pub struct Player {
@@ -339,6 +355,17 @@ pub struct Planet {
     /// Galaxy this planet belongs to.
     #[index(btree)]
     pub galaxy_id: u64,
+    /// Mirror of `owner_id` with `Identity::ZERO` standing in for `None`, so a client
+    /// can subscribe to just its own planets. It exists only because SpacetimeDB SQL
+    /// cannot compare an `Option` column at all: `WHERE owner_id = x'..'` is rejected
+    /// outright. Never read this for game logic — `owner_id` is the truth. Kept in step
+    /// by `put_planet` / `insert_planet`, the only writers of this table.
+    ///
+    /// Declared last, with a default, so adding it is a non-breaking migration; existing
+    /// rows are then corrected by `migrate_backfill_owner_key`.
+    #[index(btree)]
+    #[default(Identity::ZERO)]
+    pub owner_key: Identity,
 }
 
 #[table(accessor = swarm, public, index(accessor = swarm_source, btree(columns = [source_x, source_y])), index(accessor = swarm_target, btree(columns = [target_x, target_y])))]
@@ -354,13 +381,17 @@ pub struct Swarm {
     #[index(btree)]
     pub target_x: i32,
     pub target_y: i32,
+    /// Indexed for the "under attack" lookup, and so the client can subscribe to
+    /// swarms inbound at its own planets with a join rather than by position.
+    #[index(btree)]
     pub target_planet_id: u64,
     pub probe_count: u32,
     pub launch_time: Timestamp,
     pub arrival_time: Timestamp,
     /// Non-zero when this swarm targets a sun instead of a planet. On arrival its
     /// probes convert at SUPERPROBE_COST:1 into super-probes and fight the sun.
-    /// 0 = "targets a planet".
+    /// 0 = "targets a planet". Indexed for the same reason as `target_planet_id`.
+    #[index(btree)]
     pub target_sun_id: u64,
 }
 
@@ -596,6 +627,26 @@ pub struct PlayerUnlock {
     pub item_id: u32,
 }
 
+/// Time-limited feature access bought with credits. One row per (player, feature);
+/// renewing before expiry extends the existing period rather than restarting it, so
+/// a player never loses paid days by renewing early.
+///
+/// Public like `player_unlock`, and read client-side to lock/unlock the feature's UI.
+/// The client mirror is advisory only — every gated reducer re-checks via
+/// `require_feature`.
+#[table(accessor = feature_subscription, public)]
+pub struct FeatureSubscription {
+    #[primary_key]
+    #[auto_inc]
+    pub subscription_id: u64,
+    #[index(btree)]
+    pub player_id: Identity,
+    /// See the `FEATURE_*` constants. 1 = Command Center.
+    pub feature_id: u32,
+    /// Access lasts while this is strictly in the future. There is no expiry job.
+    pub expires_at: Timestamp,
+}
+
 #[table(accessor = clan_member, public)]
 pub struct ClanMember {
     #[primary_key]
@@ -640,6 +691,11 @@ pub struct Sun {
     /// Galaxy this sun belongs to.
     #[index(btree)]
     pub galaxy_id: u64,
+    /// Mirror of `owner_id`; see `Planet.owner_key`. Written only by `put_sun` /
+    /// `insert_sun`, and declared last with a default for the same migration reason.
+    #[index(btree)]
+    #[default(Identity::ZERO)]
+    pub owner_key: Identity,
 }
 
 #[table(accessor = sun_swarm, public, index(accessor = sun_swarm_source, btree(columns = [source_x, source_y])), index(accessor = sun_swarm_target, btree(columns = [target_x, target_y])))]
@@ -655,6 +711,9 @@ pub struct SunSwarm {
     #[index(btree)]
     pub target_x: i32,
     pub target_y: i32,
+    /// Indexed for the "under attack" lookup. Carries the target GALAXY id when
+    /// `target_black_hole` is set, so every read must check that flag first.
+    #[index(btree)]
     pub target_sun_id: u64,
     pub probe_count: u32,
     pub launch_time: Timestamp,
@@ -706,6 +765,48 @@ pub struct SunAutomationSchedule {
     pub scheduled_at: ScheduleAt,
     #[index(btree)]
     pub sun_id: u64,
+}
+
+/// Stand-in for `None` in the `owner_key` mirror columns. The all-zero identity is not
+/// reachable by any real account, so it can never collide with a player's own key.
+fn unowned_key() -> Identity {
+    Identity::ZERO
+}
+
+fn owner_key_of(owner: Option<Identity>) -> Identity {
+    owner.unwrap_or_else(unowned_key)
+}
+
+// The ONLY four writers of the planet and sun tables. Everything else calls these, so
+// the `owner_key` mirror cannot drift from `owner_id` no matter which code path flips
+// ownership. A grep for `planet().planet_id().update` or `sun().insert` (and friends)
+// should find nothing but these.
+fn put_planet(ctx: &ReducerContext, planet: Planet) {
+    ctx.db.planet().planet_id().update(Planet {
+        owner_key: owner_key_of(planet.owner_id),
+        ..planet
+    });
+}
+
+fn insert_planet(ctx: &ReducerContext, planet: Planet) -> Planet {
+    ctx.db.planet().insert(Planet {
+        owner_key: owner_key_of(planet.owner_id),
+        ..planet
+    })
+}
+
+fn put_sun(ctx: &ReducerContext, sun: Sun) {
+    ctx.db.sun().sun_id().update(Sun {
+        owner_key: owner_key_of(sun.owner_id),
+        ..sun
+    });
+}
+
+fn insert_sun(ctx: &ReducerContext, sun: Sun) -> Sun {
+    ctx.db.sun().insert(Sun {
+        owner_key: owner_key_of(sun.owner_id),
+        ..sun
+    })
 }
 
 fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
@@ -1063,8 +1164,9 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
                 && !sun_exists_within(ctx, ax, ay, SUN_MIN_SEPARATION)
             {
                 // Suns take precedence — a planet is never placed on this cell.
-                ctx.db.sun().insert(Sun {
+                insert_sun(ctx, Sun {
                     sun_id: 0,
+                    owner_key: unowned_key(),
                     position_x: ax,
                     position_y: ay,
                     owner_id: None,
@@ -1073,8 +1175,9 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
                     galaxy_id: galaxy.galaxy_id,
                 });
             } else if position_hash(lx, ly, seed) < density {
-                ctx.db.planet().insert(Planet {
+                insert_planet(ctx, Planet {
                     planet_id: 0,
+                    owner_key: unowned_key(),
                     owner_id: None,
                     position_x: ax,
                     position_y: ay,
@@ -1206,7 +1309,7 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
         .find(|p| p.position_y == pos.y)
     {
         if existing.owner_id.is_none() || existing.owner_id == Some(owner) {
-            ctx.db.planet().planet_id().update(Planet {
+            put_planet(ctx, Planet {
                 owner_id: Some(owner),
                 probe_count: 10, // start at capacity for level 1
                 level: 1,
@@ -1215,8 +1318,9 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
             });
         }
     } else {
-        ctx.db.planet().insert(Planet {
+        insert_planet(ctx, Planet {
             planet_id: 0,
+            owner_key: owner_key_of(Some(owner)),
             owner_id: Some(owner),
             position_x: pos.x,
             position_y: pos.y,
@@ -1266,8 +1370,9 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
         for (x, y, _) in candidates {
             if neutral_nearby >= STARTER_CLUSTER_MIN_PLANETS { break; }
             if occupied.contains(&(x, y)) { continue; }
-            ctx.db.planet().insert(Planet {
+            insert_planet(ctx, Planet {
                 planet_id: 0,
+                owner_key: unowned_key(),
                 owner_id: None,
                 position_x: x,
                 position_y: y,
@@ -1646,6 +1751,7 @@ fn get_player_upgrade_level(ctx: &ReducerContext, player_id: Identity, upgrade_t
 /// re-run, zeroing levels bought at the quadratic price and refunding them at the frozen
 /// legacy linear price.
 const MIGRATION_TECH_QUADRATIC: &str = "2026-08-tech-quadratic-reset";
+const MIGRATION_OWNER_KEY_BACKFILL: &str = "2026-08-owner-key-backfill";
 
 /// Has a named one-time migration already been applied?
 fn migration_done(ctx: &ReducerContext, name: &str) -> bool {
@@ -2072,6 +2178,24 @@ fn require_verified_player(ctx: &ReducerContext, id: Identity) -> Result<Player,
     Ok(player)
 }
 
+/// The active subscription row for `feature_id`, if any — expired or not.
+/// One row per (player, feature) is the invariant `buy_*` maintains.
+fn find_subscription(ctx: &ReducerContext, id: Identity, feature_id: u32) -> Option<FeatureSubscription> {
+    ctx.db.feature_subscription().player_id().filter(&id)
+        .find(|s| s.feature_id == feature_id)
+}
+
+/// Gate for a rented feature: a verified account holding an unexpired subscription.
+/// Note the guest reaper needs no matching change — it returns early on
+/// `p.verified`, and a subscriber is always verified.
+fn require_feature(ctx: &ReducerContext, id: Identity, feature_id: u32) -> Result<(), String> {
+    require_verified_player(ctx, id)?;
+    match find_subscription(ctx, id, feature_id) {
+        Some(s) if s.expires_at > ctx.timestamp => Ok(()),
+        _ => Err("Command Center subscription expired".to_string()),
+    }
+}
+
 /// Discard a device's guest account when it logs into an existing account.
 ///
 /// A guest holds only throwaway world state (and at most in-game-earned progress)
@@ -2171,7 +2295,7 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
         .collect();
     for pid in old_planets {
         if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
-            ctx.db.planet().planet_id().update(Planet {
+            put_planet(ctx, Planet {
                 owner_id: None,
                 probe_count: if reset_probes { 0 } else { planet.probe_count },
                 ..planet
@@ -2203,7 +2327,7 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
         .collect();
     for sid in old_suns {
         if let Some(sun) = ctx.db.sun().sun_id().find(sid) {
-            ctx.db.sun().sun_id().update(Sun {
+            put_sun(ctx, Sun {
                 owner_id: None,
                 probe_count: 0,
                 ..sun
@@ -2543,7 +2667,7 @@ fn do_upgrade_planet(
     if current_probes < cost {
         return Err(format!("Not enough probes. Need {} but have {}", cost, current_probes));
     }
-    ctx.db.planet().planet_id().update(Planet {
+    put_planet(ctx, Planet {
         probe_count: current_probes - cost,
         level: planet.level + 1,
         last_update_tick: new_tick,
@@ -2603,7 +2727,7 @@ fn do_launch_swarm(
         base_travel_ms
     };
     let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_ms);
-    ctx.db.planet().planet_id().update(Planet {
+    put_planet(ctx, Planet {
         probe_count: remaining,
         last_update_tick: tick_for_update,
         ..source
@@ -2765,7 +2889,7 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
         }
     }
 
-    ctx.db.sun().sun_id().update(Sun {
+    put_sun(ctx, Sun {
         probe_count: new_count,
         owner_id: new_owner,
         last_update_tick: ctx.timestamp,
@@ -2877,7 +3001,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     let ownership_changed = new_owner != target.owner_id;
     let final_tick = new_tick;
     let prev_owner = target.owner_id;
-    ctx.db.planet().planet_id().update(Planet {
+    put_planet(ctx, Planet {
         probe_count: new_count,
         owner_id: new_owner,
         last_update_tick: final_tick,
@@ -3270,7 +3394,7 @@ pub fn launch_sun_swarm(
 
     // Preserve partial production/decay progress: `materialized_tick` only advanced
     // by whole consumed ticks. Launching probes must not reset the production timer.
-    ctx.db.sun().sun_id().update(Sun {
+    put_sun(ctx, Sun {
         probe_count: remaining,
         last_update_tick: materialized_tick,
         ..source
@@ -3357,7 +3481,7 @@ pub fn launch_sun_swarm_at_black_hole(
     let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
         compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy));
 
-    ctx.db.sun().sun_id().update(Sun {
+    put_sun(ctx, Sun {
         probe_count: remaining,
         last_update_tick: materialized_tick,
         ..source
@@ -3627,7 +3751,7 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
         // The garrison is always drained in full; the border toll then halves whatever
         // actually flies when the relay points at another galaxy.
         let launched = apply_cross_galaxy_loss(sun.probe_count, target_galaxy_id != sun.galaxy_id);
-        ctx.db.sun().sun_id().update(Sun {
+        put_sun(ctx, Sun {
             probe_count: 0,
             last_update_tick: ctx.timestamp,
             ..sun
@@ -4411,7 +4535,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let (interval, rate) = effective_interval_and_rate(ctx, &planet);
     let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval, rate);
     if new_tick != planet.last_update_tick || current_probes != planet.probe_count {
-        ctx.db.planet().planet_id().update(Planet {
+        put_planet(ctx, Planet {
             probe_count: current_probes,
             last_update_tick: new_tick,
             ..planet
@@ -4455,7 +4579,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
             }
         }
         if new_level != planet.level {
-            ctx.db.planet().planet_id().update(Planet {
+            put_planet(ctx, Planet {
                 probe_count: probes_left,
                 level: new_level,
                 last_update_tick: new_tick,
@@ -4661,6 +4785,984 @@ pub fn buy_skin(ctx: &ReducerContext, item_id: u32) -> Result<(), String> {
         item_id,
     });
     Ok(())
+}
+
+/// Milliseconds since the unix epoch, the unit the subscription arithmetic works in.
+fn timestamp_ms(t: Timestamp) -> u64 {
+    t.to_duration_since_unix_epoch().unwrap_or_default().as_millis() as u64
+}
+
+/// New expiry after buying or renewing: the period is added to whichever is later,
+/// now or the current expiry. Renewing early therefore extends rather than restarts,
+/// so a player never burns paid days by topping up before they run out.
+fn extended_expiry_ms(now_ms: u64, current_expiry_ms: u64, period_days: u64) -> u64 {
+    now_ms.max(current_expiry_ms) + period_days * SUBSCRIPTION_PERIOD_MS_PER_DAY
+}
+
+/// Buy or renew Command Center access for `COMMAND_CENTER_PERIOD_DAYS` days.
+#[reducer]
+pub fn buy_command_center(ctx: &ReducerContext) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    // Rented features are premium content — only verified accounts may hold one.
+    require_verified_player(ctx, sender)?;
+
+    let pp = effective_private(ctx, sender).ok_or("Player not found")?;
+    if pp.credits < COMMAND_CENTER_COST_CREDITS {
+        return Err("Not enough credits".to_string());
+    }
+
+    let existing = find_subscription(ctx, sender, FEATURE_COMMAND_CENTER);
+    let current_expiry_ms = existing.as_ref().map(|s| timestamp_ms(s.expires_at)).unwrap_or(0);
+    let expires_ms = extended_expiry_ms(
+        timestamp_ms(ctx.timestamp),
+        current_expiry_ms,
+        COMMAND_CENTER_PERIOD_DAYS,
+    );
+    let expires_at = Timestamp::from_micros_since_unix_epoch((expires_ms * 1000) as i64);
+
+    update_private(ctx, sender, |p| p.credits -= COMMAND_CENTER_COST_CREDITS);
+    match existing {
+        Some(s) => {
+            ctx.db.feature_subscription().subscription_id().update(FeatureSubscription {
+                expires_at,
+                ..s
+            });
+        }
+        None => {
+            ctx.db.feature_subscription().insert(FeatureSubscription {
+                subscription_id: 0,
+                player_id: sender,
+                feature_id: FEATURE_COMMAND_CENTER,
+                expires_at,
+            });
+        }
+    }
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+// ══ Command Center ════════════════════════════════════════════════════════════
+//
+// A query over the caller's own bodies: pick one SUBJECT, stack FILTERS, pick one
+// ACTION. The whole evaluator below is pure so it can be unit tested without a
+// `ReducerContext` (same reasoning as `collapse_eligibility`), and so the client can
+// mirror it in client/src/commandCenter.ts to show a live match count before Apply.
+//
+// The client refuses to build an invalid query and `request_valid` refuses to run
+// one, so a hand-crafted reducer call gains nothing.
+
+const SUBJECT_PLANET: u8 = 0;
+const SUBJECT_SUN: u8 = 1;
+const SUBJECT_BLACK_HOLE: u8 = 2;
+
+// Filter ops. Ids are wire format: never renumber, only append.
+const F_PROBES_GT: u8 = 0;
+const F_PROBES_LT: u8 = 1;
+const F_IN_GALAXY: u8 = 2;
+const F_WITHIN_RADIUS: u8 = 3;
+const F_LEVEL_GT: u8 = 10;
+const F_LEVEL_LT: u8 = 11;
+const F_LEVEL_EQ: u8 = 12;
+const F_MAX_LEVEL: u8 = 13;
+const F_NOT_MAX_LEVEL: u8 = 14;
+const F_CAN_UPGRADE: u8 = 15;
+const F_HAS_UPGRADE_AUTO: u8 = 16;
+const F_NO_UPGRADE_AUTO: u8 = 17;
+const F_NEAR_FRIENDLY_SUN: u8 = 18;
+const F_NOT_NEAR_FRIENDLY_SUN: u8 = 19;
+const F_HAS_ATTACK_AUTO: u8 = 20;
+const F_NO_ATTACK_AUTO: u8 = 21;
+/// Planet: automation aims at another planet. Sun: relay aims at another sun.
+const F_AUTO_TARGETS_SAME_TIER: u8 = 22;
+/// Planet: automation aims at a sun. Sun: relay aims at the black hole.
+const F_AUTO_TARGETS_UPPER_TIER: u8 = 23;
+const F_AUTO_THRESHOLD_GT: u8 = 24;
+const F_AUTO_THRESHOLD_LT: u8 = 25;
+/// Neither upgrade nor attack automation: the body's output is piling up unused.
+const F_NO_AUTOMATION: u8 = 26;
+const F_UNDER_ATTACK: u8 = 27;
+const F_PLANETS_IN_RADIUS_GT: u8 = 28;
+const F_OWNER_MINE: u8 = 40;
+const F_OWNER_NEUTRAL: u8 = 41;
+const F_OWNER_HOSTILE: u8 = 42;
+const F_COLLAPSE_READY: u8 = 43;
+const F_SUN_CONTROL_GTE: u8 = 44;
+
+// Action ops. Same wire-format rule.
+const A_SET_UPGRADE_AUTO: u8 = 0;
+const A_CLEAR_UPGRADE_AUTO: u8 = 1;
+const A_UPGRADE_ONCE: u8 = 2;
+const A_UPGRADE_MAX: u8 = 3;
+const A_CLEAR_ATTACK_AUTO: u8 = 4;
+const A_RELAY_NEAREST_SUN: u8 = 5;
+const A_RELAY_PICKED_TARGET: u8 = 6;
+const A_SEND_NEAREST_SUN: u8 = 7;
+const A_SEND_PICKED_TARGET: u8 = 8;
+const A_RELAY_BLACK_HOLE: u8 = 20;
+const A_RELAY_PICKED_SUN: u8 = 21;
+const A_CLEAR_RELAY: u8 = 22;
+const A_SEND_BLACK_HOLE: u8 = 23;
+const A_SEND_PICKED_SUN: u8 = 24;
+
+/// Per-body outcome of an action, computed before anything is written. The panel
+/// reports these as "N will change / M skipped", which is why a no-op and a
+/// below-the-floor skip are distinguished rather than both being "no".
+const OUTCOME_CHANGE: u8 = 0;
+const OUTCOME_NOOP: u8 = 1;
+const OUTCOME_UNDER_FLOOR: u8 = 2;
+
+/// Ownership of a body relative to the caller. Only meaningful for the black-hole
+/// subject, the one subject that can list bodies the caller does not own.
+const OWNER_REL_MINE: u8 = 0;
+const OWNER_REL_NEUTRAL: u8 = 1;
+const OWNER_REL_HOSTILE: u8 = 2;
+
+const COMMAND_MAX_FILTERS: usize = 8;
+/// Percent operands for the "send N% of the garrison" actions.
+const COMMAND_PERCENT_MIN: u32 = 1;
+const COMMAND_PERCENT_MAX: u32 = 100;
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq)]
+pub struct CommandFilter {
+    /// One of the `F_*` constants.
+    pub op: u8,
+    /// Operands. Arity is fixed per op and checked by `request_valid`: 0 for flags,
+    /// 1 for comparisons, 3 for `F_WITHIN_RADIUS` (x, y, distance).
+    pub values: Vec<i64>,
+}
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq)]
+pub struct CommandRequest {
+    /// One of the `SUBJECT_*` constants.
+    pub subject: u8,
+    pub filters: Vec<CommandFilter>,
+    /// One of the `A_*` constants.
+    pub action: u8,
+    /// Automation threshold or send percentage, per `action_value_range`.
+    pub action_value: u32,
+    /// Body picked on the map for the `*_PICKED_*` actions; 0 otherwise.
+    pub target_id: u64,
+    /// Whether `target_id` names a sun. Ignored when the action needs no target.
+    pub target_is_sun: bool,
+}
+
+/// Everything the evaluator can ask about one body, flattened so it needs no
+/// `ReducerContext`. The expensive fields (`under_attack`, `near_friendly_sun`,
+/// `nearby_planets`, `nearest_target`) are only filled in when the request
+/// actually asks for them — see `facts_needs_*`.
+#[derive(Clone, Debug, Default)]
+pub struct BodyFacts {
+    pub id: u64,
+    pub probes: u32,
+    /// 0 for suns and black holes, which have no level.
+    pub level: u32,
+    pub galaxy_id: u64,
+    pub x: i32,
+    pub y: i32,
+    /// Probes needed for the next level; 0 at max level.
+    pub upgrade_cost: u32,
+    pub has_upgrade_auto: bool,
+    pub has_attack_auto: bool,
+    pub auto_target_id: u64,
+    /// Planet: the automation aims at a sun. Sun: the relay aims at a black hole.
+    pub auto_targets_upper_tier: bool,
+    pub auto_threshold: u32,
+    pub near_friendly_sun: bool,
+    pub under_attack: bool,
+    /// One of the `OWNER_REL_*` constants.
+    pub owner_rel: u8,
+    /// Planets of the caller within `SUN_RADIUS` (sun subject only).
+    pub nearby_planets: u32,
+    /// Percent of this galaxy's suns held by the caller and their clan.
+    pub sun_control_pct: u32,
+    /// Whether this body currently satisfies the full collapse gate.
+    pub collapse_ready: bool,
+    /// Where this body's per-body targeting actions would aim: a planet's nearest
+    /// friendly sun, or a sun's own galaxy black hole. 0 when there is none, which
+    /// makes those actions a no-op rather than an error.
+    pub nearest_target: u64,
+}
+
+/// Number of operands `op` takes, or `None` if `op` is not a filter.
+fn filter_arity(op: u8) -> Option<usize> {
+    match op {
+        F_WITHIN_RADIUS => Some(3),
+        F_PROBES_GT | F_PROBES_LT | F_IN_GALAXY | F_LEVEL_GT | F_LEVEL_LT | F_LEVEL_EQ
+        | F_AUTO_THRESHOLD_GT | F_AUTO_THRESHOLD_LT | F_PLANETS_IN_RADIUS_GT
+        | F_SUN_CONTROL_GTE => Some(1),
+        F_MAX_LEVEL | F_NOT_MAX_LEVEL | F_CAN_UPGRADE | F_HAS_UPGRADE_AUTO
+        | F_NO_UPGRADE_AUTO | F_NEAR_FRIENDLY_SUN | F_NOT_NEAR_FRIENDLY_SUN
+        | F_HAS_ATTACK_AUTO | F_NO_ATTACK_AUTO | F_AUTO_TARGETS_SAME_TIER
+        | F_AUTO_TARGETS_UPPER_TIER | F_NO_AUTOMATION | F_UNDER_ATTACK
+        | F_OWNER_MINE | F_OWNER_NEUTRAL | F_OWNER_HOSTILE | F_COLLAPSE_READY => Some(0),
+        _ => None,
+    }
+}
+
+fn filter_allows_subject(op: u8, subject: u8) -> bool {
+    match op {
+        // Every subject has a garrison and lives in a galaxy at a position.
+        F_PROBES_GT | F_PROBES_LT | F_IN_GALAXY | F_WITHIN_RADIUS => true,
+        // Levels, upgrade automation and sun proximity are planet-only concepts.
+        F_LEVEL_GT | F_LEVEL_LT | F_LEVEL_EQ | F_MAX_LEVEL | F_NOT_MAX_LEVEL
+        | F_CAN_UPGRADE | F_HAS_UPGRADE_AUTO | F_NO_UPGRADE_AUTO
+        | F_NEAR_FRIENDLY_SUN | F_NOT_NEAR_FRIENDLY_SUN
+        | F_NO_AUTOMATION => subject == SUBJECT_PLANET,
+        // Planets and suns both launch from automation and can be attacked.
+        F_HAS_ATTACK_AUTO | F_NO_ATTACK_AUTO | F_AUTO_TARGETS_SAME_TIER
+        | F_AUTO_TARGETS_UPPER_TIER | F_AUTO_THRESHOLD_GT | F_AUTO_THRESHOLD_LT
+        | F_UNDER_ATTACK => subject == SUBJECT_PLANET || subject == SUBJECT_SUN,
+        F_PLANETS_IN_RADIUS_GT => subject == SUBJECT_SUN,
+        // The black hole is the only subject that lists bodies the caller may not own.
+        F_OWNER_MINE | F_OWNER_NEUTRAL | F_OWNER_HOSTILE | F_COLLAPSE_READY
+        | F_SUN_CONTROL_GTE => subject == SUBJECT_BLACK_HOLE,
+        _ => false,
+    }
+}
+
+/// Filters that cannot coexist because no body could satisfy both.
+fn filters_conflict(a: u8, b: u8) -> bool {
+    let pair = |x: u8, y: u8| (a == x && b == y) || (a == y && b == x);
+    pair(F_HAS_UPGRADE_AUTO, F_NO_UPGRADE_AUTO)
+        || pair(F_HAS_ATTACK_AUTO, F_NO_ATTACK_AUTO)
+        || pair(F_NEAR_FRIENDLY_SUN, F_NOT_NEAR_FRIENDLY_SUN)
+        || pair(F_MAX_LEVEL, F_NOT_MAX_LEVEL)
+        || pair(F_AUTO_TARGETS_SAME_TIER, F_AUTO_TARGETS_UPPER_TIER)
+        // A maxed planet has nothing to upgrade to, and cannot be below a level cap.
+        || pair(F_MAX_LEVEL, F_CAN_UPGRADE)
+        || pair(F_MAX_LEVEL, F_LEVEL_LT)
+        // An exact level pins what the range filters would bound.
+        || pair(F_LEVEL_EQ, F_LEVEL_GT)
+        || pair(F_LEVEL_EQ, F_LEVEL_LT)
+        // "No automation at all" contradicts requiring either kind.
+        || pair(F_NO_AUTOMATION, F_HAS_UPGRADE_AUTO)
+        || pair(F_NO_AUTOMATION, F_HAS_ATTACK_AUTO)
+        // Ownership is exactly one of the three.
+        || pair(F_OWNER_MINE, F_OWNER_NEUTRAL)
+        || pair(F_OWNER_MINE, F_OWNER_HOSTILE)
+        || pair(F_OWNER_NEUTRAL, F_OWNER_HOSTILE)
+        // Only a black hole you own can be collapse-ready.
+        || pair(F_COLLAPSE_READY, F_OWNER_NEUTRAL)
+        || pair(F_COLLAPSE_READY, F_OWNER_HOSTILE)
+}
+
+/// A filter that only means something alongside another one. Asking about the
+/// automation's target or threshold presumes the body has automation at all.
+fn filter_requires(op: u8) -> Option<u8> {
+    match op {
+        F_AUTO_TARGETS_SAME_TIER | F_AUTO_TARGETS_UPPER_TIER
+        | F_AUTO_THRESHOLD_GT | F_AUTO_THRESHOLD_LT => Some(F_HAS_ATTACK_AUTO),
+        _ => None,
+    }
+}
+
+fn action_allows_subject(action: u8, subject: u8) -> bool {
+    match action {
+        A_SET_UPGRADE_AUTO | A_CLEAR_UPGRADE_AUTO | A_UPGRADE_ONCE | A_UPGRADE_MAX
+        | A_CLEAR_ATTACK_AUTO | A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET
+        | A_SEND_NEAREST_SUN | A_SEND_PICKED_TARGET => subject == SUBJECT_PLANET,
+        A_RELAY_BLACK_HOLE | A_RELAY_PICKED_SUN | A_CLEAR_RELAY | A_SEND_BLACK_HOLE
+        | A_SEND_PICKED_SUN => subject == SUBJECT_SUN,
+        // Black holes have no bulk action: you hold a handful, and collapsing a
+        // galaxy stays a deliberate per-galaxy click. The subject exists so the
+        // panel can filter and focus them.
+        _ => false,
+    }
+}
+
+/// Inclusive range `action_value` must fall in, or `None` if the action ignores it.
+fn action_value_range(action: u8) -> Option<(u32, u32)> {
+    match action {
+        // A_RELAY_PICKED_SUN is deliberately absent: sun→sun relays fire as soon as
+        // the garrison is non-empty, so `set_sun_attack_automation` takes no threshold
+        // and stores the tiered floor to keep the column in range.
+        A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET | A_RELAY_BLACK_HOLE => Some((
+            TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN,
+            TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
+        )),
+        A_SEND_NEAREST_SUN | A_SEND_PICKED_TARGET | A_SEND_BLACK_HOLE
+        | A_SEND_PICKED_SUN => Some((COMMAND_PERCENT_MIN, COMMAND_PERCENT_MAX)),
+        _ => None,
+    }
+}
+
+/// What kind of map-picked target the action needs: 0 none, 1 a planet or a sun,
+/// 2 a sun specifically.
+fn action_target_requirement(action: u8) -> u8 {
+    match action {
+        A_RELAY_PICKED_TARGET | A_SEND_PICKED_TARGET => 1,
+        A_RELAY_PICKED_SUN | A_SEND_PICKED_SUN => 2,
+        _ => 0,
+    }
+}
+
+/// Probes that would actually leave the body for a "send N%" action. Floors, so a
+/// small garrison at a low percentage contributes nothing and is reported as skipped
+/// rather than silently launching a zero-probe swarm (which the launch reducers reject).
+fn payload_for(percent: u32, probes: u32) -> u32 {
+    ((probes as u64 * percent as u64) / 100) as u32
+}
+
+/// Smallest payload that survives the tier conversion on arrival. Same rule as
+/// `AttackDescriptor.minPayload` client-side: tier-up launches convert 100:1 and
+/// lose the remainder, so anything under one full unit is wasted.
+fn action_min_payload(action: u8, target_is_sun: bool) -> u32 {
+    match action {
+        A_SEND_NEAREST_SUN => SUPERPROBE_COST,
+        A_SEND_PICKED_TARGET => if target_is_sun { SUPERPROBE_COST } else { 1 },
+        A_SEND_BLACK_HOLE => MEGAPROBE_COST,
+        A_SEND_PICKED_SUN => 1,
+        _ => 1,
+    }
+}
+
+/// Whether one filter holds for one body. Pure by construction: everything it needs
+/// is already in `BodyFacts`.
+fn filter_matches(f: &CommandFilter, b: &BodyFacts) -> bool {
+    // Missing operands cannot match; `request_valid` rejects them long before here.
+    let v0 = f.values.first().copied().unwrap_or(0);
+    match f.op {
+        F_PROBES_GT => (b.probes as i64) > v0,
+        F_PROBES_LT => (b.probes as i64) < v0,
+        F_IN_GALAXY => b.galaxy_id == v0 as u64,
+        F_WITHIN_RADIUS => {
+            let (x, y, d) = (v0, f.values[1], f.values[2]);
+            let (dx, dy) = ((b.x as i64) - x, (b.y as i64) - y);
+            dx * dx + dy * dy <= d * d
+        }
+        F_LEVEL_GT => (b.level as i64) > v0,
+        F_LEVEL_LT => (b.level as i64) < v0,
+        F_LEVEL_EQ => (b.level as i64) == v0,
+        F_MAX_LEVEL => b.level >= MAX_LEVEL,
+        F_NOT_MAX_LEVEL => b.level < MAX_LEVEL,
+        F_CAN_UPGRADE => b.level < MAX_LEVEL && b.probes >= b.upgrade_cost,
+        F_HAS_UPGRADE_AUTO => b.has_upgrade_auto,
+        F_NO_UPGRADE_AUTO => !b.has_upgrade_auto,
+        F_NEAR_FRIENDLY_SUN => b.near_friendly_sun,
+        F_NOT_NEAR_FRIENDLY_SUN => !b.near_friendly_sun,
+        F_HAS_ATTACK_AUTO => b.has_attack_auto,
+        F_NO_ATTACK_AUTO => !b.has_attack_auto,
+        F_AUTO_TARGETS_SAME_TIER => b.has_attack_auto && !b.auto_targets_upper_tier,
+        F_AUTO_TARGETS_UPPER_TIER => b.has_attack_auto && b.auto_targets_upper_tier,
+        F_AUTO_THRESHOLD_GT => b.has_attack_auto && (b.auto_threshold as i64) > v0,
+        F_AUTO_THRESHOLD_LT => b.has_attack_auto && (b.auto_threshold as i64) < v0,
+        F_NO_AUTOMATION => !b.has_upgrade_auto && !b.has_attack_auto,
+        F_UNDER_ATTACK => b.under_attack,
+        F_PLANETS_IN_RADIUS_GT => (b.nearby_planets as i64) > v0,
+        F_OWNER_MINE => b.owner_rel == OWNER_REL_MINE,
+        F_OWNER_NEUTRAL => b.owner_rel == OWNER_REL_NEUTRAL,
+        F_OWNER_HOSTILE => b.owner_rel == OWNER_REL_HOSTILE,
+        F_COLLAPSE_READY => b.collapse_ready,
+        F_SUN_CONTROL_GTE => (b.sun_control_pct as i64) >= v0,
+        _ => false,
+    }
+}
+
+fn all_filters_match(filters: &[CommandFilter], b: &BodyFacts) -> bool {
+    filters.iter().all(|f| filter_matches(f, b))
+}
+
+/// What applying `req`'s action to `b` would do, before anything is written.
+/// Returns one of the `OUTCOME_*` constants.
+fn action_outcome(req: &CommandRequest, b: &BodyFacts) -> u8 {
+    let noop = |cond: bool| if cond { OUTCOME_CHANGE } else { OUTCOME_NOOP };
+    // A relay that already points where we are about to point it, at the same
+    // threshold, would rewrite an identical row.
+    let relay_is_identical = |target: u64, upper: bool, threshold: u32| {
+        b.has_attack_auto
+            && b.auto_target_id == target
+            && b.auto_targets_upper_tier == upper
+            && b.auto_threshold == threshold
+    };
+    let send = |min_payload: u32| {
+        let payload = payload_for(req.action_value, b.probes);
+        if payload < min_payload.max(1) { OUTCOME_UNDER_FLOOR } else { OUTCOME_CHANGE }
+    };
+
+    match req.action {
+        // Automation on a maxed planet is dropped by `reschedule_planet_automation`
+        // as stale, so setting it there changes nothing.
+        A_SET_UPGRADE_AUTO => noop(!b.has_upgrade_auto && b.level < MAX_LEVEL),
+        A_CLEAR_UPGRADE_AUTO => noop(b.has_upgrade_auto),
+        A_UPGRADE_ONCE | A_UPGRADE_MAX => {
+            noop(b.level < MAX_LEVEL && b.probes >= b.upgrade_cost)
+        }
+        A_CLEAR_ATTACK_AUTO | A_CLEAR_RELAY => noop(b.has_attack_auto),
+        A_RELAY_NEAREST_SUN | A_RELAY_BLACK_HOLE => {
+            if b.nearest_target == 0 { return OUTCOME_NOOP; }
+            noop(!relay_is_identical(b.nearest_target, true, req.action_value))
+        }
+        A_RELAY_PICKED_TARGET => {
+            // A planet aimed at itself would relay into its own garrison forever.
+            if req.target_id == b.id && !req.target_is_sun { return OUTCOME_NOOP; }
+            noop(!relay_is_identical(req.target_id, req.target_is_sun, req.action_value))
+        }
+        // Sun→sun relays store the tiered floor rather than a chosen threshold.
+        A_RELAY_PICKED_SUN => {
+            if req.target_id == b.id { return OUTCOME_NOOP; }
+            noop(!relay_is_identical(req.target_id, false, TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN))
+        }
+        A_SEND_NEAREST_SUN | A_SEND_BLACK_HOLE => {
+            if b.nearest_target == 0 { return OUTCOME_NOOP; }
+            send(action_min_payload(req.action, true))
+        }
+        A_SEND_PICKED_TARGET => {
+            // Sending at yourself is not a thing the launch reducers allow.
+            if req.target_id == b.id && !req.target_is_sun { return OUTCOME_NOOP; }
+            send(action_min_payload(req.action, req.target_is_sun))
+        }
+        A_SEND_PICKED_SUN => {
+            if req.target_id == b.id { return OUTCOME_NOOP; }
+            send(action_min_payload(req.action, false))
+        }
+        _ => OUTCOME_NOOP,
+    }
+}
+
+/// Reject any query the panel would refuse to build. Runs before a single row is
+/// read, matching how the threshold reducers validate first.
+fn request_valid(req: &CommandRequest) -> Result<(), String> {
+    if req.subject > SUBJECT_BLACK_HOLE {
+        return Err("Unknown subject".to_string());
+    }
+    if req.filters.len() > COMMAND_MAX_FILTERS {
+        return Err(format!("At most {} filters", COMMAND_MAX_FILTERS));
+    }
+
+    for (i, f) in req.filters.iter().enumerate() {
+        let arity = filter_arity(f.op).ok_or("Unknown filter")?;
+        if f.values.len() != arity {
+            return Err("Wrong number of filter operands".to_string());
+        }
+        if !filter_allows_subject(f.op, req.subject) {
+            return Err("Filter does not apply to this subject".to_string());
+        }
+        if f.op == F_WITHIN_RADIUS && f.values[2] < 0 {
+            return Err("Radius must not be negative".to_string());
+        }
+        for other in req.filters.iter().skip(i + 1) {
+            if other.op == f.op {
+                return Err("Duplicate filter".to_string());
+            }
+            if filters_conflict(f.op, other.op) {
+                return Err("Contradictory filters".to_string());
+            }
+        }
+        if let Some(required) = filter_requires(f.op) {
+            if !req.filters.iter().any(|o| o.op == required) {
+                return Err("Filter needs the automation filter alongside it".to_string());
+            }
+        }
+    }
+
+    // An impossible range is always a mistake: the panel disables Apply on one, so
+    // reaching here means the request was hand-built.
+    let value_of = |op: u8| req.filters.iter().find(|f| f.op == op).map(|f| f.values[0]);
+    for (gt, lt) in [
+        (F_PROBES_GT, F_PROBES_LT),
+        (F_LEVEL_GT, F_LEVEL_LT),
+        (F_AUTO_THRESHOLD_GT, F_AUTO_THRESHOLD_LT),
+    ] {
+        if let (Some(lo), Some(hi)) = (value_of(gt), value_of(lt)) {
+            // `> lo` and `< hi` leaves nothing unless there is an integer between them.
+            if lo + 1 >= hi {
+                return Err("No body can match that range".to_string());
+            }
+        }
+    }
+
+    if !action_allows_subject(req.action, req.subject) {
+        return Err("Action does not apply to this subject".to_string());
+    }
+    if let Some((min, max)) = action_value_range(req.action) {
+        if req.action_value < min || req.action_value > max {
+            return Err(format!("Value must be between {} and {}", min, max));
+        }
+    }
+    match action_target_requirement(req.action) {
+        0 => {}
+        1 => {
+            if req.target_id == 0 {
+                return Err("Pick a target on the map".to_string());
+            }
+        }
+        _ => {
+            if req.target_id == 0 || !req.target_is_sun {
+                return Err("Pick a sun on the map".to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether the request asks for a fact that costs a spatial query to compute, so
+/// `run_command` can skip building it for the common case.
+fn request_needs_sun_proximity(req: &CommandRequest) -> bool {
+    req.filters.iter().any(|f| {
+        f.op == F_NEAR_FRIENDLY_SUN || f.op == F_NOT_NEAR_FRIENDLY_SUN
+    })
+}
+
+fn request_needs_nearest_target(req: &CommandRequest) -> bool {
+    matches!(
+        req.action,
+        A_RELAY_NEAREST_SUN | A_SEND_NEAREST_SUN | A_RELAY_BLACK_HOLE | A_SEND_BLACK_HOLE
+    )
+}
+
+fn request_needs_under_attack(req: &CommandRequest) -> bool {
+    req.filters.iter().any(|f| f.op == F_UNDER_ATTACK)
+}
+
+fn request_needs_nearby_planets(req: &CommandRequest) -> bool {
+    req.filters.iter().any(|f| f.op == F_PLANETS_IN_RADIUS_GT)
+}
+
+// ── Running a command ─────────────────────────────────────────────────────────
+//
+// A command over a large empire cannot run in one transaction, so it runs in
+// bounded slices: each pass examines at most `COMMAND_SCAN_LIMIT` bodies and
+// changes at most `COMMAND_BATCH_SIZE` of them, then schedules a continuation from
+// the last id it looked at. Filters are re-evaluated on resume rather than the id
+// list being snapshotted, which is the same best-effort-at-processing-time
+// behaviour `reschedule_planet_automation` already has.
+
+/// Bodies mutated per transaction.
+const COMMAND_BATCH_SIZE: u32 = 200;
+/// Bodies examined per transaction, whether or not they match. Bounds the cost of
+/// a very selective filter over a very large empire.
+const COMMAND_SCAN_LIMIT: usize = 1000;
+/// Delay before a continuation slice runs. Long enough to yield between
+/// transactions, short enough that a command feels immediate.
+const COMMAND_CONTINUATION_DELAY_MS: u64 = 50;
+
+#[table(accessor = command_continuation_schedule, scheduled(process_command_continuation))]
+pub struct CommandContinuationSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub owner_id: Identity,
+    pub request: CommandRequest,
+    /// Resume strictly above this body id.
+    pub cursor: u64,
+    pub matched_so_far: u32,
+    pub changed_so_far: u32,
+    pub skipped_so_far: u32,
+}
+
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+struct CommandTally {
+    matched: u32,
+    changed: u32,
+    skipped: u32,
+}
+
+impl CommandTally {
+    fn add(&mut self, other: CommandTally) {
+        self.matched += other.matched;
+        self.changed += other.changed;
+        self.skipped += other.skipped;
+    }
+}
+
+/// Suns in `galaxy_id` owned by `owner` or one of their allies, as (id, x, y).
+/// Collected once per galaxy per slice — a per-body scan would be quadratic.
+fn friendly_suns_in_galaxy(ctx: &ReducerContext, owner: Identity, galaxy_id: u64) -> Vec<(u64, i32, i32)> {
+    ctx.db.sun().galaxy_id().filter(galaxy_id)
+        .filter(|s| match s.owner_id {
+            Some(o) => o == owner || are_allied(ctx, o, owner),
+            None => false,
+        })
+        .map(|s| (s.sun_id, s.position_x, s.position_y))
+        .collect()
+}
+
+/// Id of the sun nearest (x, y), or 0 for an empty list. Pure so the tie-break and
+/// the empty case are testable.
+fn nearest_sun_id(suns: &[(u64, i32, i32)], x: i32, y: i32) -> u64 {
+    let mut best: Option<(u64, i64)> = None;
+    for &(id, sx, sy) in suns {
+        let (dx, dy) = ((sx - x) as i64, (sy - y) as i64);
+        let d2 = dx * dx + dy * dy;
+        // Strictly-less keeps the lowest id on a tie, so a command is deterministic.
+        if best.map_or(true, |(_, bd)| d2 < bd) {
+            best = Some((id, d2));
+        }
+    }
+    best.map_or(0, |(id, _)| id)
+}
+
+/// Whether a hostile swarm is currently inbound at this planet.
+fn planet_under_attack(ctx: &ReducerContext, planet_id: u64, owner: Identity) -> bool {
+    ctx.db.swarm().target_planet_id().filter(planet_id)
+        .any(|s| s.target_sun_id == 0 && s.owner_id != owner && !are_allied(ctx, s.owner_id, owner))
+}
+
+/// Whether a hostile swarm is currently inbound at this sun, from either tier.
+fn sun_under_attack(ctx: &ReducerContext, sun_id: u64, owner: Identity) -> bool {
+    let hostile = |o: Identity| o != owner && !are_allied(ctx, o, owner);
+    ctx.db.swarm().target_sun_id().filter(sun_id).any(|s| hostile(s.owner_id))
+        // A sun-swarm row with this `target_sun_id` may be a black-hole swarm
+        // carrying a galaxy id, so the flag has to be checked first.
+        || ctx.db.sun_swarm().target_sun_id().filter(sun_id)
+            .any(|s| !s.target_black_hole && hostile(s.owner_id))
+}
+
+/// A map-picked target, resolved once per slice rather than per body. Exactly one
+/// of the two ids is non-zero. Coordinates are not carried: the launch reducers look
+/// the target up themselves, so holding a stale copy here would only invite drift.
+struct PickedTarget {
+    planet_id: u64,
+    sun_id: u64,
+}
+
+fn resolve_picked_target(ctx: &ReducerContext, req: &CommandRequest) -> Option<PickedTarget> {
+    if action_target_requirement(req.action) == 0 {
+        return None;
+    }
+    if req.target_is_sun {
+        let s = ctx.db.sun().sun_id().find(req.target_id)?;
+        Some(PickedTarget { planet_id: 0, sun_id: s.sun_id })
+    } else {
+        let p = ctx.db.planet().planet_id().find(req.target_id)?;
+        Some(PickedTarget { planet_id: p.planet_id, sun_id: 0 })
+    }
+}
+
+/// Apply one planet action to one already-matched planet. Reuses the ordinary
+/// reducers wherever they are cheap, so validation and rescheduling stay in exactly
+/// one place. The exception is upgrading: `upgrade_planet` ends with
+/// `recount_planets`, a full scan of every planet in the world, which would make a
+/// batch quadratic. An upgrade changes no ownership, so the count cannot move and
+/// `do_upgrade_planet` is used directly instead.
+fn apply_planet_action(
+    ctx: &ReducerContext,
+    req: &CommandRequest,
+    planet: Planet,
+    probes: u32,
+    new_tick: Timestamp,
+    facts: &BodyFacts,
+    picked: &Option<PickedTarget>,
+) -> Result<(), String> {
+    let planet_id = planet.planet_id;
+    match req.action {
+        A_SET_UPGRADE_AUTO => set_upgrade_automation(ctx, planet_id),
+        A_CLEAR_UPGRADE_AUTO => clear_upgrade_automation(ctx, planet_id),
+        A_CLEAR_ATTACK_AUTO => clear_attack_automation(ctx, planet_id),
+        A_UPGRADE_ONCE => {
+            do_upgrade_planet(ctx, planet, probes, new_tick)?;
+            reschedule_planet_automation(ctx, planet_id);
+            Ok(())
+        }
+        A_UPGRADE_MAX => {
+            // Each level costs more than the last, so this terminates at MAX_LEVEL
+            // or as soon as the remaining probes fall short.
+            let mut state = Some((planet, probes, new_tick));
+            while let Some((p, have, tick)) = state.take() {
+                if p.level >= MAX_LEVEL || have < upgrade_cost(p.level) {
+                    break;
+                }
+                do_upgrade_planet(ctx, p, have, tick)?;
+                state = ctx.db.planet().planet_id().find(planet_id)
+                    .map(|n| (n.probe_count, n.last_update_tick, n))
+                    .map(|(pc, lt, n)| (n, pc, lt));
+            }
+            reschedule_planet_automation(ctx, planet_id);
+            Ok(())
+        }
+        A_RELAY_NEAREST_SUN => {
+            set_planet_sun_attack_automation(ctx, planet_id, facts.nearest_target, req.action_value)
+        }
+        A_RELAY_PICKED_TARGET => {
+            let t = picked.as_ref().ok_or("Target not found")?;
+            if t.sun_id != 0 {
+                set_planet_sun_attack_automation(ctx, planet_id, t.sun_id, req.action_value)
+            } else {
+                set_attack_automation(ctx, planet_id, t.planet_id, req.action_value)
+            }
+        }
+        A_SEND_NEAREST_SUN => {
+            let payload = payload_for(req.action_value, probes);
+            launch_swarm_at_sun(ctx, planet_id, facts.nearest_target, payload)
+        }
+        A_SEND_PICKED_TARGET => {
+            let t = picked.as_ref().ok_or("Target not found")?;
+            let payload = payload_for(req.action_value, probes);
+            if t.sun_id != 0 {
+                launch_swarm_at_sun(ctx, planet_id, t.sun_id, payload)
+            } else {
+                launch_swarm(ctx, planet_id, t.planet_id, payload)
+            }
+        }
+        _ => Err("Action does not apply to planets".to_string()),
+    }
+}
+
+fn apply_sun_action(
+    ctx: &ReducerContext,
+    req: &CommandRequest,
+    sun: &Sun,
+    facts: &BodyFacts,
+    picked: &Option<PickedTarget>,
+) -> Result<(), String> {
+    let sun_id = sun.sun_id;
+    match req.action {
+        A_CLEAR_RELAY => clear_sun_attack_automation(ctx, sun_id),
+        A_RELAY_BLACK_HOLE => {
+            set_sun_black_hole_attack_automation(ctx, sun_id, facts.nearest_target, req.action_value)
+        }
+        A_RELAY_PICKED_SUN => {
+            let t = picked.as_ref().ok_or("Target not found")?;
+            set_sun_attack_automation(ctx, sun_id, t.sun_id)
+        }
+        A_SEND_BLACK_HOLE => {
+            let payload = payload_for(req.action_value, sun.probe_count);
+            launch_sun_swarm_at_black_hole(ctx, sun_id, facts.nearest_target, payload)
+        }
+        A_SEND_PICKED_SUN => {
+            let t = picked.as_ref().ok_or("Target not found")?;
+            let payload = payload_for(req.action_value, sun.probe_count);
+            launch_sun_swarm(ctx, sun_id, t.sun_id, payload)
+        }
+        _ => Err("Action does not apply to suns".to_string()),
+    }
+}
+
+/// Run one bounded slice. Returns the slice's tally and, when the subject is not
+/// yet exhausted, the cursor to resume from.
+fn run_command_slice(
+    ctx: &ReducerContext,
+    sender: Identity,
+    req: &CommandRequest,
+    cursor: u64,
+) -> (CommandTally, Option<u64>) {
+    let needs_prox = request_needs_sun_proximity(req);
+    let needs_attack = request_needs_under_attack(req);
+    let needs_target = request_needs_nearest_target(req);
+    let needs_nearby = request_needs_nearby_planets(req);
+    let picked = resolve_picked_target(ctx, req);
+    // A picked-target action whose target has since vanished changes nothing; stop
+    // rather than walking the whole empire to fail on every body.
+    if action_target_requirement(req.action) != 0 && picked.is_none() {
+        return (CommandTally::default(), None);
+    }
+
+    // Enumerated through the `owner_key` mirror: the real `owner_id` is an `Option`,
+    // which cannot be filtered through the index API at all.
+    let mut ids: Vec<u64> = match req.subject {
+        SUBJECT_PLANET => ctx.db.planet().owner_key().filter(sender)
+            .map(|p| p.planet_id)
+            .filter(|id| *id > cursor)
+            .collect(),
+        SUBJECT_SUN => ctx.db.sun().owner_key().filter(sender)
+            .map(|s| s.sun_id)
+            .filter(|id| *id > cursor)
+            .collect(),
+        // Black holes have no server-side action; the subject exists only so the
+        // panel can filter and focus them client-side.
+        _ => Vec::new(),
+    };
+    // Auto-inc ids are not handed out in order, so sorting is what makes the cursor
+    // a real resume point rather than an arbitrary one.
+    ids.sort_unstable();
+
+    let mut sun_cache: std::collections::HashMap<u64, Vec<(u64, i32, i32)>> = std::collections::HashMap::new();
+    let mut tally = CommandTally::default();
+    let mut examined = 0usize;
+    let mut last = cursor;
+    let mut exhausted = true;
+
+    for id in ids {
+        if examined >= COMMAND_SCAN_LIMIT || tally.changed >= COMMAND_BATCH_SIZE {
+            exhausted = false;
+            break;
+        }
+        examined += 1;
+        last = id;
+
+        if req.subject == SUBJECT_PLANET {
+            let Some(planet) = ctx.db.planet().planet_id().find(id) else { continue };
+            // A continuation runs in a later transaction, so ownership may have
+            // flipped since the first slice.
+            if planet.owner_id != Some(sender) { continue; }
+
+            let (interval, rate) = effective_interval_and_rate(ctx, &planet);
+            let (probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval, rate);
+            let auto = ctx.db.attack_automation().source_planet_id().find(id);
+            let facts = BodyFacts {
+                id,
+                probes,
+                level: planet.level,
+                galaxy_id: planet.galaxy_id,
+                x: planet.position_x,
+                y: planet.position_y,
+                upgrade_cost: if planet.level >= MAX_LEVEL { 0 } else { upgrade_cost(planet.level) },
+                has_upgrade_auto: ctx.db.upgrade_automation().planet_id().find(id).is_some(),
+                has_attack_auto: auto.is_some(),
+                auto_target_id: auto.as_ref().map_or(0, |a| {
+                    if a.target_sun_id != 0 { a.target_sun_id } else { a.target_planet_id }
+                }),
+                auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_sun_id != 0),
+                auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
+                near_friendly_sun: needs_prox && planet_near_friendly_sun(ctx, &planet).is_some(),
+                under_attack: needs_attack && planet_under_attack(ctx, id, sender),
+                owner_rel: OWNER_REL_MINE,
+                nearby_planets: 0,
+                sun_control_pct: 0,
+                collapse_ready: false,
+                nearest_target: if needs_target {
+                    let suns = sun_cache.entry(planet.galaxy_id)
+                        .or_insert_with(|| friendly_suns_in_galaxy(ctx, sender, planet.galaxy_id));
+                    nearest_sun_id(suns, planet.position_x, planet.position_y)
+                } else {
+                    0
+                },
+            };
+
+            if !all_filters_match(&req.filters, &facts) { continue; }
+            tally.matched += 1;
+            match action_outcome(req, &facts) {
+                OUTCOME_CHANGE => {
+                    // A body that fails its action (a race with an arriving swarm,
+                    // say) is simply not counted as changed. One body must never
+                    // abort the batch.
+                    if apply_planet_action(ctx, req, planet, probes, new_tick, &facts, &picked).is_ok() {
+                        tally.changed += 1;
+                    }
+                }
+                OUTCOME_UNDER_FLOOR => tally.skipped += 1,
+                _ => {}
+            }
+        } else {
+            let Some(sun) = ctx.db.sun().sun_id().find(id) else { continue };
+            if sun.owner_id != Some(sender) { continue; }
+
+            let auto = ctx.db.sun_attack_automation().source_sun_id().find(id);
+            let facts = BodyFacts {
+                id,
+                probes: sun.probe_count,
+                level: 0,
+                galaxy_id: sun.galaxy_id,
+                x: sun.position_x,
+                y: sun.position_y,
+                upgrade_cost: 0,
+                has_upgrade_auto: false,
+                has_attack_auto: auto.is_some(),
+                auto_target_id: auto.as_ref().map_or(0, |a| a.target_sun_id),
+                auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_black_hole),
+                auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
+                near_friendly_sun: false,
+                under_attack: needs_attack && sun_under_attack(ctx, id, sender),
+                owner_rel: OWNER_REL_MINE,
+                nearby_planets: if needs_nearby {
+                    planets_in_radius(ctx, sun.position_x, sun.position_y)
+                        .iter()
+                        .filter(|p| p.owner_id == Some(sender))
+                        .count() as u32
+                } else {
+                    0
+                },
+                sun_control_pct: 0,
+                collapse_ready: false,
+                // A sun's per-body target is its own galaxy's black hole.
+                nearest_target: if needs_target && ctx.db.black_hole().galaxy_id().find(sun.galaxy_id).is_some() {
+                    sun.galaxy_id
+                } else {
+                    0
+                },
+            };
+
+            if !all_filters_match(&req.filters, &facts) { continue; }
+            tally.matched += 1;
+            match action_outcome(req, &facts) {
+                OUTCOME_CHANGE => {
+                    if apply_sun_action(ctx, req, &sun, &facts, &picked).is_ok() {
+                        tally.changed += 1;
+                    }
+                }
+                OUTCOME_UNDER_FLOOR => tally.skipped += 1,
+                _ => {}
+            }
+        }
+    }
+
+    (tally, if exhausted { None } else { Some(last) })
+}
+
+/// Human-readable summary of a finished command, written to the game log so the
+/// player sees what a batch actually did without watching the map.
+fn command_summary(req: &CommandRequest, tally: CommandTally) -> String {
+    let noun = match (req.subject, tally.changed) {
+        (SUBJECT_SUN, 1) => "sun",
+        (SUBJECT_SUN, _) => "suns",
+        (_, 1) => "planet",
+        _ => "planets",
+    };
+    let mut s = format!("{} {} changed of {} matched", tally.changed, noun, tally.matched);
+    if tally.skipped > 0 {
+        s.push_str(&format!(", {} skipped below the conversion floor", tally.skipped));
+    }
+    s
+}
+
+/// Queue the rest of a command, or log its summary when there is no rest.
+fn finish_or_continue(
+    ctx: &ReducerContext,
+    sender: Identity,
+    req: &CommandRequest,
+    tally: CommandTally,
+    next_cursor: Option<u64>,
+) {
+    match next_cursor {
+        Some(cursor) => {
+            ctx.db.command_continuation_schedule().insert(CommandContinuationSchedule {
+                scheduled_id: 0,
+                scheduled_at: ScheduleAt::Time(
+                    ctx.timestamp + std::time::Duration::from_millis(COMMAND_CONTINUATION_DELAY_MS),
+                ),
+                owner_id: sender,
+                request: req.clone(),
+                cursor,
+                matched_so_far: tally.matched,
+                changed_so_far: tally.changed,
+                skipped_so_far: tally.skipped,
+            });
+        }
+        None => {
+            insert_log(ctx, sender, LOG_TYPE_COMMAND, 0, 0, 0, command_summary(req, tally));
+        }
+    }
+}
+
+/// Apply one Command Center query to every body of the caller's that matches it.
+#[reducer]
+pub fn run_command(ctx: &ReducerContext, req: CommandRequest) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    require_feature(ctx, sender, FEATURE_COMMAND_CENTER)?;
+    request_valid(&req)?;
+
+    let (tally, next_cursor) = run_command_slice(ctx, sender, &req, 0);
+    finish_or_continue(ctx, sender, &req, tally, next_cursor);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+#[reducer]
+fn process_command_continuation(ctx: &ReducerContext, job: CommandContinuationSchedule) {
+    // The subscription is re-checked on every slice: letting a lapsed subscription
+    // finish a queued batch would make the expiry meaningless for large empires.
+    if require_feature(ctx, job.owner_id, FEATURE_COMMAND_CENTER).is_err() {
+        return;
+    }
+    let mut tally = CommandTally {
+        matched: job.matched_so_far,
+        changed: job.changed_so_far,
+        skipped: job.skipped_so_far,
+    };
+    let (slice, next_cursor) = run_command_slice(ctx, job.owner_id, &job.request, job.cursor);
+    tally.add(slice);
+    finish_or_continue(ctx, job.owner_id, &job.request, tally, next_cursor);
 }
 
 #[reducer]
@@ -5198,6 +6300,510 @@ mod tests {
         // off GALAXY_MIN_SEPARATION, so this one invariant is what keeps disks apart.
         assert!(GALAXY_MIN_SEPARATION > 2 * GALAXY_RADIUS);
         assert_eq!(GALAXY_MARGIN, GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS);
+    }
+
+    // ─── feature subscription tests ───────────────────────────────────────
+
+    const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+
+    #[test]
+    fn first_purchase_runs_a_full_period_from_now() {
+        let now = 1_000 * DAY_MS;
+        assert_eq!(extended_expiry_ms(now, 0, 30), now + 30 * DAY_MS);
+    }
+
+    #[test]
+    fn renewing_early_extends_instead_of_restarting() {
+        // 10 days left, renew: 40 days left, not 30. Renewing early must never
+        // burn the days already paid for.
+        let now = 1_000 * DAY_MS;
+        let expiry = now + 10 * DAY_MS;
+        assert_eq!(extended_expiry_ms(now, expiry, 30), now + 40 * DAY_MS);
+    }
+
+    #[test]
+    fn renewing_after_lapse_runs_from_now() {
+        // A subscription that ran out 5 days ago grants 30 days from today, not 25.
+        let now = 1_000 * DAY_MS;
+        let expiry = now - 5 * DAY_MS;
+        assert_eq!(extended_expiry_ms(now, expiry, 30), now + 30 * DAY_MS);
+    }
+
+    #[test]
+    fn expiry_exactly_now_runs_from_now() {
+        let now = 1_000 * DAY_MS;
+        assert_eq!(extended_expiry_ms(now, now, 30), now + 30 * DAY_MS);
+    }
+
+    // ─── Command Center: filters ──────────────────────────────────────────
+
+    fn planet_facts() -> BodyFacts {
+        BodyFacts {
+            id: 7,
+            probes: 500,
+            level: 3,
+            galaxy_id: 1,
+            x: 10,
+            y: 20,
+            upgrade_cost: upgrade_cost(3),
+            ..Default::default()
+        }
+    }
+
+    fn flag(op: u8) -> CommandFilter {
+        CommandFilter { op, values: vec![] }
+    }
+
+    fn cmp(op: u8, v: i64) -> CommandFilter {
+        CommandFilter { op, values: vec![v] }
+    }
+
+    fn planet_req(action: u8, value: u32, filters: Vec<CommandFilter>) -> CommandRequest {
+        CommandRequest {
+            subject: SUBJECT_PLANET,
+            filters,
+            action,
+            action_value: value,
+            target_id: 0,
+            target_is_sun: false,
+        }
+    }
+
+    #[test]
+    fn probe_comparisons_are_strict() {
+        let b = planet_facts(); // 500 probes
+        assert!(filter_matches(&cmp(F_PROBES_GT, 499), &b));
+        assert!(!filter_matches(&cmp(F_PROBES_GT, 500), &b));
+        assert!(filter_matches(&cmp(F_PROBES_LT, 501), &b));
+        assert!(!filter_matches(&cmp(F_PROBES_LT, 500), &b));
+    }
+
+    #[test]
+    fn can_upgrade_tracks_the_real_cost_curve() {
+        let mut b = planet_facts();
+        b.level = 3;
+        b.upgrade_cost = upgrade_cost(3); // 900
+        b.probes = 899;
+        assert!(!filter_matches(&flag(F_CAN_UPGRADE), &b));
+        b.probes = 900;
+        assert!(filter_matches(&flag(F_CAN_UPGRADE), &b));
+    }
+
+    #[test]
+    fn a_maxed_planet_can_never_upgrade() {
+        let mut b = planet_facts();
+        b.level = MAX_LEVEL;
+        b.upgrade_cost = 0;
+        b.probes = u32::MAX;
+        assert!(!filter_matches(&flag(F_CAN_UPGRADE), &b));
+        assert!(filter_matches(&flag(F_MAX_LEVEL), &b));
+        assert!(!filter_matches(&flag(F_NOT_MAX_LEVEL), &b));
+    }
+
+    #[test]
+    fn automation_target_filters_need_automation_to_be_present() {
+        let mut b = planet_facts();
+        b.has_attack_auto = false;
+        b.auto_targets_upper_tier = true;
+        b.auto_threshold = 5_000;
+        // With no automation row, nothing about its target or threshold holds.
+        assert!(!filter_matches(&flag(F_AUTO_TARGETS_UPPER_TIER), &b));
+        assert!(!filter_matches(&flag(F_AUTO_TARGETS_SAME_TIER), &b));
+        assert!(!filter_matches(&cmp(F_AUTO_THRESHOLD_GT, 100), &b));
+        assert!(!filter_matches(&cmp(F_AUTO_THRESHOLD_LT, 9_000), &b));
+        b.has_attack_auto = true;
+        assert!(filter_matches(&flag(F_AUTO_TARGETS_UPPER_TIER), &b));
+        assert!(filter_matches(&cmp(F_AUTO_THRESHOLD_GT, 100), &b));
+    }
+
+    #[test]
+    fn no_automation_means_neither_kind() {
+        let mut b = planet_facts();
+        assert!(filter_matches(&flag(F_NO_AUTOMATION), &b));
+        b.has_upgrade_auto = true;
+        assert!(!filter_matches(&flag(F_NO_AUTOMATION), &b));
+        b.has_upgrade_auto = false;
+        b.has_attack_auto = true;
+        assert!(!filter_matches(&flag(F_NO_AUTOMATION), &b));
+    }
+
+    #[test]
+    fn within_radius_uses_circular_distance() {
+        let mut b = planet_facts();
+        b.x = 3;
+        b.y = 4;
+        let at_origin = |d: i64| CommandFilter { op: F_WITHIN_RADIUS, values: vec![0, 0, d] };
+        assert!(filter_matches(&at_origin(5), &b)); // exactly on the circle
+        assert!(!filter_matches(&at_origin(4), &b));
+        // The bounding box would wrongly include this one at d = 4.
+        assert!(4 * 4 < 3 * 3 + 4 * 4);
+    }
+
+    #[test]
+    fn all_filters_must_match() {
+        let mut b = planet_facts();
+        b.probes = 500;
+        let fs = vec![cmp(F_PROBES_GT, 100), cmp(F_PROBES_LT, 400)];
+        assert!(!all_filters_match(&fs, &b));
+        b.probes = 300;
+        assert!(all_filters_match(&fs, &b));
+    }
+
+    // ─── Command Center: request validation ───────────────────────────────
+
+    #[test]
+    fn a_plain_request_is_valid() {
+        let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![cmp(F_PROBES_GT, 100)]);
+        assert!(request_valid(&req).is_ok());
+    }
+
+    #[test]
+    fn filters_must_belong_to_the_subject() {
+        // Levels are planet-only; a sun has no level.
+        let req = CommandRequest {
+            subject: SUBJECT_SUN,
+            filters: vec![cmp(F_LEVEL_GT, 3)],
+            action: A_CLEAR_RELAY,
+            action_value: 0,
+            target_id: 0,
+            target_is_sun: false,
+        };
+        assert!(request_valid(&req).is_err());
+    }
+
+    #[test]
+    fn actions_must_belong_to_the_subject() {
+        let req = CommandRequest {
+            subject: SUBJECT_SUN,
+            filters: vec![],
+            action: A_SET_UPGRADE_AUTO,
+            action_value: 0,
+            target_id: 0,
+            target_is_sun: false,
+        };
+        assert!(request_valid(&req).is_err());
+    }
+
+    #[test]
+    fn black_holes_take_no_action() {
+        for action in [A_SET_UPGRADE_AUTO, A_CLEAR_RELAY, A_SEND_BLACK_HOLE, A_UPGRADE_ONCE] {
+            assert!(!action_allows_subject(action, SUBJECT_BLACK_HOLE));
+        }
+    }
+
+    #[test]
+    fn every_conflicting_pair_is_rejected() {
+        let pairs = [
+            (F_HAS_UPGRADE_AUTO, F_NO_UPGRADE_AUTO),
+            (F_HAS_ATTACK_AUTO, F_NO_ATTACK_AUTO),
+            (F_NEAR_FRIENDLY_SUN, F_NOT_NEAR_FRIENDLY_SUN),
+            (F_MAX_LEVEL, F_NOT_MAX_LEVEL),
+            (F_MAX_LEVEL, F_CAN_UPGRADE),
+            (F_NO_AUTOMATION, F_HAS_UPGRADE_AUTO),
+            (F_NO_AUTOMATION, F_HAS_ATTACK_AUTO),
+        ];
+        for (a, b) in pairs {
+            let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(a), flag(b)]);
+            assert!(request_valid(&req).is_err(), "{a} + {b} should conflict");
+            // Order must not matter.
+            let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(b), flag(a)]);
+            assert!(request_valid(&req).is_err(), "{b} + {a} should conflict");
+        }
+    }
+
+    #[test]
+    fn duplicate_filters_are_rejected() {
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 100), cmp(F_PROBES_GT, 200)]);
+        assert!(request_valid(&req).is_err());
+    }
+
+    #[test]
+    fn a_range_with_nothing_between_it_is_rejected() {
+        // > 100 and < 101 leaves no integer.
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 100), cmp(F_PROBES_LT, 101)]);
+        assert!(request_valid(&req).is_err());
+        // Inverted bounds.
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 900), cmp(F_PROBES_LT, 400)]);
+        assert!(request_valid(&req).is_err());
+        // One integer between them is enough.
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 100), cmp(F_PROBES_LT, 102)]);
+        assert!(request_valid(&req).is_ok());
+    }
+
+    #[test]
+    fn automation_detail_filters_need_the_automation_filter() {
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(F_AUTO_TARGETS_UPPER_TIER)]);
+        assert!(request_valid(&req).is_err());
+        let req = planet_req(
+            A_UPGRADE_ONCE,
+            0,
+            vec![flag(F_HAS_ATTACK_AUTO), flag(F_AUTO_TARGETS_UPPER_TIER)],
+        );
+        assert!(request_valid(&req).is_ok());
+    }
+
+    #[test]
+    fn operand_arity_is_enforced() {
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![CommandFilter { op: F_PROBES_GT, values: vec![] }]);
+        assert!(request_valid(&req).is_err());
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![CommandFilter { op: F_MAX_LEVEL, values: vec![1] }]);
+        assert!(request_valid(&req).is_err());
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![CommandFilter { op: F_WITHIN_RADIUS, values: vec![0, 0] }]);
+        assert!(request_valid(&req).is_err());
+    }
+
+    #[test]
+    fn unknown_ops_are_rejected() {
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(200)]);
+        assert!(request_valid(&req).is_err());
+        let req = planet_req(200, 0, vec![]);
+        assert!(request_valid(&req).is_err());
+    }
+
+    #[test]
+    fn thresholds_clamp_to_the_automation_range() {
+        for v in [0u32, 99, 10_001, u32::MAX] {
+            let req = planet_req(A_RELAY_NEAREST_SUN, v, vec![]);
+            assert!(request_valid(&req).is_err(), "threshold {v} should be rejected");
+        }
+        for v in [
+            TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN,
+            1_000,
+            TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
+        ] {
+            assert!(request_valid(&planet_req(A_RELAY_NEAREST_SUN, v, vec![])).is_ok());
+        }
+    }
+
+    #[test]
+    fn percentages_clamp_to_one_through_a_hundred() {
+        for v in [0u32, 101, u32::MAX] {
+            assert!(request_valid(&planet_req(A_SEND_NEAREST_SUN, v, vec![])).is_err());
+        }
+        for v in [1u32, 50, 100] {
+            assert!(request_valid(&planet_req(A_SEND_NEAREST_SUN, v, vec![])).is_ok());
+        }
+    }
+
+    #[test]
+    fn picked_target_actions_need_a_target() {
+        let mut req = planet_req(A_SEND_PICKED_TARGET, 50, vec![]);
+        assert!(request_valid(&req).is_err());
+        req.target_id = 42;
+        assert!(request_valid(&req).is_ok());
+
+        // The sun-only variants reject a planet target.
+        let mut req = CommandRequest {
+            subject: SUBJECT_SUN,
+            filters: vec![],
+            action: A_SEND_PICKED_SUN,
+            action_value: 50,
+            target_id: 42,
+            target_is_sun: false,
+        };
+        assert!(request_valid(&req).is_err());
+        req.target_is_sun = true;
+        assert!(request_valid(&req).is_ok());
+    }
+
+    #[test]
+    fn too_many_filters_are_rejected() {
+        let filters: Vec<CommandFilter> =
+            (0..=COMMAND_MAX_FILTERS).map(|i| cmp(F_IN_GALAXY, i as i64)).collect();
+        let req = planet_req(A_UPGRADE_ONCE, 0, filters);
+        assert!(request_valid(&req).is_err());
+    }
+
+    // ─── Command Center: action outcomes ──────────────────────────────────
+
+    #[test]
+    fn setting_auto_upgrade_is_a_noop_when_already_set() {
+        let mut b = planet_facts();
+        let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+        b.has_upgrade_auto = true;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+    }
+
+    #[test]
+    fn setting_auto_upgrade_on_a_maxed_planet_is_a_noop() {
+        // `reschedule_planet_automation` drops it as stale, so it would change nothing.
+        let mut b = planet_facts();
+        b.level = MAX_LEVEL;
+        let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+    }
+
+    #[test]
+    fn upgrading_needs_the_probes_on_hand() {
+        let mut b = planet_facts();
+        b.level = 3;
+        b.upgrade_cost = upgrade_cost(3); // 900
+        b.probes = 899;
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+        b.probes = 900;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn a_send_under_the_conversion_floor_is_reported_as_skipped() {
+        let mut b = planet_facts();
+        b.nearest_target = 3;
+        // 10% of 500 = 50, under SUPERPROBE_COST, so it would arrive as nothing.
+        let req = planet_req(A_SEND_NEAREST_SUN, 10, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_UNDER_FLOOR);
+        // 20% of 500 = 100, exactly one super-probe.
+        let req = planet_req(A_SEND_NEAREST_SUN, 20, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn a_send_with_no_reachable_target_is_a_noop_not_a_skip() {
+        let mut b = planet_facts();
+        b.nearest_target = 0;
+        let req = planet_req(A_SEND_NEAREST_SUN, 100, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+    }
+
+    #[test]
+    fn a_relay_that_already_points_there_is_a_noop() {
+        let mut b = planet_facts();
+        b.nearest_target = 9;
+        b.has_attack_auto = true;
+        b.auto_target_id = 9;
+        b.auto_targets_upper_tier = true;
+        b.auto_threshold = 1_000;
+        let req = planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+        // A different threshold is a real change.
+        let req = planet_req(A_RELAY_NEAREST_SUN, 2_000, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+        // So is a different target.
+        b.auto_target_id = 11;
+        let req = planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn payload_floors_rather_than_rounds() {
+        assert_eq!(payload_for(50, 999), 499);
+        assert_eq!(payload_for(1, 99), 0);
+        assert_eq!(payload_for(100, 12_345), 12_345);
+    }
+
+    #[test]
+    fn payload_does_not_overflow_on_a_huge_garrison() {
+        // u32::MAX probes at 100% must not wrap through the u32 multiply.
+        assert_eq!(payload_for(100, u32::MAX), u32::MAX);
+    }
+
+    #[test]
+    fn conversion_floors_match_the_tier_costs() {
+        assert_eq!(action_min_payload(A_SEND_NEAREST_SUN, true), SUPERPROBE_COST);
+        assert_eq!(action_min_payload(A_SEND_BLACK_HOLE, true), MEGAPROBE_COST);
+        // Same-tier launches have no conversion, so one probe is enough.
+        assert_eq!(action_min_payload(A_SEND_PICKED_TARGET, false), 1);
+        assert_eq!(action_min_payload(A_SEND_PICKED_SUN, false), 1);
+        // Planet -> sun still converts even when the target was picked by hand.
+        assert_eq!(action_min_payload(A_SEND_PICKED_TARGET, true), SUPERPROBE_COST);
+    }
+
+    #[test]
+    fn a_body_never_sends_at_itself() {
+        let b = planet_facts(); // id 7
+        let mut req = planet_req(A_SEND_PICKED_TARGET, 100, vec![]);
+        req.target_id = 7;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+        // The same id as a sun is a different body entirely.
+        req.target_is_sun = true;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn expensive_facts_are_only_requested_when_a_filter_asks() {
+        let plain = planet_req(A_SET_UPGRADE_AUTO, 0, vec![cmp(F_PROBES_GT, 1)]);
+        assert!(!request_needs_sun_proximity(&plain));
+        assert!(!request_needs_under_attack(&plain));
+        assert!(!request_needs_nearest_target(&plain));
+
+        let spatial = planet_req(A_SET_UPGRADE_AUTO, 0, vec![flag(F_NEAR_FRIENDLY_SUN)]);
+        assert!(request_needs_sun_proximity(&spatial));
+
+        let attacked = planet_req(A_SET_UPGRADE_AUTO, 0, vec![flag(F_UNDER_ATTACK)]);
+        assert!(request_needs_under_attack(&attacked));
+
+        let relay = planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]);
+        assert!(request_needs_nearest_target(&relay));
+    }
+
+    // ─── Command Center: batching helpers ─────────────────────────────────
+
+    #[test]
+    fn nearest_sun_picks_the_closest() {
+        let suns = [(1u64, 100, 0), (2, 10, 0), (3, 50, 0)];
+        assert_eq!(nearest_sun_id(&suns, 0, 0), 2);
+        assert_eq!(nearest_sun_id(&suns, 60, 0), 3);
+        assert_eq!(nearest_sun_id(&suns, 200, 0), 1);
+    }
+
+    #[test]
+    fn nearest_sun_of_nothing_is_zero() {
+        // 0 is what makes a per-body targeting action a no-op rather than an error
+        // for a planet with no friendly sun in its galaxy.
+        assert_eq!(nearest_sun_id(&[], 5, 5), 0);
+    }
+
+    #[test]
+    fn nearest_sun_breaks_ties_by_lowest_id() {
+        // Equidistant suns must resolve the same way on every slice, or a
+        // continuation could aim the second half of an empire somewhere else.
+        let suns = [(9u64, 3, 0), (4, -3, 0)];
+        assert_eq!(nearest_sun_id(&suns, 0, 0), 9);
+        let reordered = [(4u64, -3, 0), (9, 3, 0)];
+        assert_eq!(nearest_sun_id(&reordered, 0, 0), 4);
+    }
+
+    #[test]
+    fn nearest_sun_uses_true_distance_not_axis_distance() {
+        // (30, 40) is 50 away; (45, 0) is 45 away and must win despite the larger x.
+        let suns = [(1u64, 30, 40), (2, 45, 0)];
+        assert_eq!(nearest_sun_id(&suns, 0, 0), 2);
+    }
+
+    #[test]
+    fn tallies_accumulate_across_slices() {
+        let mut total = CommandTally { matched: 5, changed: 3, skipped: 1 };
+        total.add(CommandTally { matched: 2, changed: 2, skipped: 0 });
+        assert_eq!(total, CommandTally { matched: 7, changed: 5, skipped: 1 });
+    }
+
+    #[test]
+    fn the_summary_mentions_skips_only_when_there_were_some() {
+        let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
+        let clean = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 0 });
+        assert_eq!(clean, "4 planets changed of 10 matched");
+        assert!(!clean.contains("skipped"));
+
+        let with_skips = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 6 });
+        assert!(with_skips.contains("6 skipped below the conversion floor"));
+    }
+
+    #[test]
+    fn the_summary_names_the_subject() {
+        let mut req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
+        assert!(command_summary(&req, CommandTally::default()).contains("planets"));
+        req.subject = SUBJECT_SUN;
+        assert!(command_summary(&req, CommandTally::default()).contains("suns"));
+    }
+
+    #[test]
+    fn the_summary_says_one_planet_not_one_planets() {
+        let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
+        let one = CommandTally { matched: 1, changed: 1, skipped: 0 };
+        assert_eq!(command_summary(&req, one), "1 planet changed of 1 matched");
+        let sun_req = CommandRequest { subject: SUBJECT_SUN, ..planet_req(A_CLEAR_RELAY, 0, vec![]) };
+        assert_eq!(command_summary(&sun_req, one), "1 sun changed of 1 matched");
     }
 
     // ─── apply_cross_galaxy_loss tests ────────────────────────────────────

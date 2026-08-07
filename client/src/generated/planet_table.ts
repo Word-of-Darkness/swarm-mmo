@@ -19,4 +19,5 @@ export default __t.row({
   level: __t.u32(),
   lastUpdateTick: __t.timestamp().name("last_update_tick"),
   galaxyId: __t.u64().name("galaxy_id"),
+  ownerKey: __t.identity().name("owner_key"),
 });

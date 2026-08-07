@@ -80,6 +80,46 @@ export const ClanMember = __t.object("ClanMember", {
 });
 export type ClanMember = __Infer<typeof ClanMember>;
 
+export const CommandContinuationSchedule = __t.object("CommandContinuationSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  ownerId: __t.identity(),
+  get request() {
+    return CommandRequest;
+  },
+  cursor: __t.u64(),
+  matchedSoFar: __t.u32(),
+  changedSoFar: __t.u32(),
+  skippedSoFar: __t.u32(),
+});
+export type CommandContinuationSchedule = __Infer<typeof CommandContinuationSchedule>;
+
+export const CommandFilter = __t.object("CommandFilter", {
+  op: __t.u8(),
+  values: __t.array(__t.i64()),
+});
+export type CommandFilter = __Infer<typeof CommandFilter>;
+
+export const CommandRequest = __t.object("CommandRequest", {
+  subject: __t.u8(),
+  get filters() {
+    return __t.array(CommandFilter);
+  },
+  action: __t.u8(),
+  actionValue: __t.u32(),
+  targetId: __t.u64(),
+  targetIsSun: __t.bool(),
+});
+export type CommandRequest = __Infer<typeof CommandRequest>;
+
+export const FeatureSubscription = __t.object("FeatureSubscription", {
+  subscriptionId: __t.u64(),
+  playerId: __t.identity(),
+  featureId: __t.u32(),
+  expiresAt: __t.timestamp(),
+});
+export type FeatureSubscription = __Infer<typeof FeatureSubscription>;
+
 export const Galaxy = __t.object("Galaxy", {
   galaxyId: __t.u64(),
   centerX: __t.i32(),
@@ -157,6 +197,7 @@ export const Planet = __t.object("Planet", {
   level: __t.u32(),
   lastUpdateTick: __t.timestamp(),
   galaxyId: __t.u64(),
+  ownerKey: __t.identity(),
 });
 export type Planet = __Infer<typeof Planet>;
 
@@ -249,6 +290,7 @@ export const Sun = __t.object("Sun", {
   probeCount: __t.u32(),
   lastUpdateTick: __t.timestamp(),
   galaxyId: __t.u64(),
+  ownerKey: __t.identity(),
 });
 export type Sun = __Infer<typeof Sun>;
 

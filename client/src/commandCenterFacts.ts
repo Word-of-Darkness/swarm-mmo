@@ -1,0 +1,338 @@
+// Turns the local SpacetimeDB cache into the flat `BodyFacts` rows the Command
+// Center evaluator works on. Kept out of the panel so the panel is only layout, and
+// so the expensive parts (spatial lookups, live probe counts) live in one place.
+//
+// These are PREVIEW facts. Two things make them approximate, both deliberately:
+// probe counts are extrapolated from the last materialized tick the same way the
+// radial menus do it, and the player only has their own bodies subscribed, so an
+// ally's sun that is off-screen cannot be seen. The server re-derives everything
+// from authoritative state when Apply runs.
+import { DbConnection } from "./generated";
+import { MAX_LEVEL, upgradeCost, productionPerTick, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns } from "./constants";
+import { computeProbes, countGalaxySunControl, PRODUCTION_INTERVAL_MS } from "./gameLogic";
+import { getAllianceHexes } from "./dbHelpers";
+import { SUN_RADIUS, type BodyFacts, type FactNeeds, type Subject } from "./commandCenter";
+
+interface SunPoint {
+  id: bigint;
+  x: number;
+  y: number;
+  galaxyId: bigint;
+}
+
+/**
+ * Bucketed lookup for "is there a friendly sun within SUN_RADIUS of this point".
+ * A linear scan would be O(planets x suns) on every rebuild, which is exactly the
+ * empire size this feature exists for.
+ */
+class SunGrid {
+  private cells = new Map<string, SunPoint[]>();
+  // Cell size 2*SUN_RADIUS means the 3x3 block around a point always covers the
+  // full radius, so no candidate is ever missed.
+  private static readonly CELL = SUN_RADIUS * 2;
+
+  constructor(suns: SunPoint[]) {
+    for (const s of suns) {
+      const key = SunGrid.key(s.x, s.y);
+      const cell = this.cells.get(key);
+      if (cell) cell.push(s);
+      else this.cells.set(key, [s]);
+    }
+  }
+
+  private static key(x: number, y: number): string {
+    return `${Math.floor(x / SunGrid.CELL)},${Math.floor(y / SunGrid.CELL)}`;
+  }
+
+  hasWithinRadius(x: number, y: number): boolean {
+    const cx = Math.floor(x / SunGrid.CELL);
+    const cy = Math.floor(y / SunGrid.CELL);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const cell = this.cells.get(`${cx + dx},${cy + dy}`);
+        if (!cell) continue;
+        for (const s of cell) {
+          const ex = s.x - x;
+          const ey = s.y - y;
+          if (ex * ex + ey * ey <= SUN_RADIUS * SUN_RADIUS) return true;
+        }
+      }
+    }
+    return false;
+  }
+}
+
+/** Nearest sun to (x, y) among `suns`, lowest id on a tie. Mirrors `nearest_sun_id`. */
+function nearestSun(suns: SunPoint[], x: number, y: number): bigint {
+  let bestId = 0n;
+  let bestD2 = Infinity;
+  for (const s of suns) {
+    const dx = s.x - x;
+    const dy = s.y - y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestId = s.id;
+    }
+  }
+  return bestId;
+}
+
+/**
+ * `now` is passed in rather than read here so this stays a pure function of its
+ * inputs: probe counts are extrapolated from each body's last materialized tick, and
+ * a hidden wall-clock read would make the result unstable across a re-render.
+ */
+export function collectBodies(
+  conn: DbConnection,
+  myIdentity: string,
+  subject: Subject,
+  needs: FactNeeds,
+  now: number
+): BodyFacts[] {
+  const allyHexes = getAllianceHexes(conn, myIdentity);
+
+  if (subject === "blackhole") return collectBlackHoles(conn, myIdentity, allyHexes, needs);
+
+  // Suns owned by the player or a clan-mate, which is what "friendly" means for
+  // both the proximity bonus and the relay target.
+  const friendlySuns: SunPoint[] = [];
+  for (const sun of conn.db.sun.iter()) {
+    const hex = sun.ownerId?.toHexString();
+    if (!hex || !allyHexes.has(hex)) continue;
+    friendlySuns.push({ id: sun.sunId, x: sun.positionX, y: sun.positionY, galaxyId: sun.galaxyId });
+  }
+
+  if (subject === "sun") return collectSuns(conn, myIdentity, allyHexes, needs);
+  return collectPlanets(conn, myIdentity, allyHexes, friendlySuns, needs, now);
+}
+
+function collectPlanets(
+  conn: DbConnection,
+  myIdentity: string,
+  allyHexes: Set<string>,
+  friendlySuns: SunPoint[],
+  needs: FactNeeds,
+  now: number
+): BodyFacts[] {
+  // Always built, never gated on `needs`: friendly-sun proximity decides the
+  // production interval, so the probe count depends on it whether a filter asked
+  // for it or not.
+  const grid = new SunGrid(friendlySuns);
+
+  // Friendly suns bucketed by galaxy: "nearest friendly sun" never crosses a
+  // galaxy border, because a cross-galaxy launch loses half the swarm.
+  const sunsByGalaxy = new Map<string, SunPoint[]>();
+  if (needs.nearestTarget) {
+    for (const s of friendlySuns) {
+      const key = s.galaxyId.toString();
+      const bucket = sunsByGalaxy.get(key);
+      if (bucket) bucket.push(s);
+      else sunsByGalaxy.set(key, [s]);
+    }
+  }
+
+  const attacked = new Set<bigint>();
+  if (needs.underAttack) {
+    for (const s of conn.db.swarm.iter()) {
+      if (s.targetSunId !== 0n || s.targetPlanetId === 0n) continue;
+      if (allyHexes.has(s.ownerId.toHexString())) continue;
+      attacked.add(s.targetPlanetId);
+    }
+  }
+
+  const upgradeAuto = new Set<bigint>();
+  for (const a of conn.db.upgrade_automation.iter()) upgradeAuto.add(a.planetId);
+  const attackAuto = new Map<bigint, { target: bigint; upper: boolean; threshold: number }>();
+  for (const a of conn.db.attack_automation.iter()) {
+    const upper = a.targetSunId !== 0n;
+    attackAuto.set(a.sourcePlanetId, {
+      target: upper ? a.targetSunId : a.targetPlanetId,
+      upper,
+      threshold: a.threshold,
+    });
+  }
+
+  // Construction shortens the production interval, but only inside a friendly
+  // sun's radius (mirror of `effective_interval_and_rate`).
+  let construction = 0;
+  for (const u of conn.db.player_upgrade.iter()) {
+    if (u.playerId.toHexString() === myIdentity && u.upgradeType === 1) construction = u.level;
+  }
+  const out: BodyFacts[] = [];
+  for (const p of conn.db.planet.iter()) {
+    if (p.ownerId?.toHexString() !== myIdentity) continue;
+    const nearSun = grid.hasWithinRadius(p.positionX, p.positionY);
+    const interval = nearSun && construction > 0
+      ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * construction))
+      : PRODUCTION_INTERVAL_MS;
+    const elapsed = Math.max(0, now - Number(p.lastUpdateTick.toMillis()));
+    const probes = computeProbes(
+      p.probeCount, p.level, true, elapsed, interval, productionPerTick(p.level)
+    );
+    const auto = attackAuto.get(p.planetId);
+
+    out.push({
+      id: p.planetId,
+      probes,
+      level: p.level,
+      galaxyId: p.galaxyId,
+      x: p.positionX,
+      y: p.positionY,
+      upgradeCost: p.level >= MAX_LEVEL ? 0 : upgradeCost(p.level),
+      hasUpgradeAuto: upgradeAuto.has(p.planetId),
+      hasAttackAuto: auto !== undefined,
+      autoTargetId: auto?.target ?? 0n,
+      autoTargetsUpperTier: auto?.upper ?? false,
+      autoThreshold: auto?.threshold ?? 0,
+      nearFriendlySun: nearSun,
+      underAttack: attacked.has(p.planetId),
+      ownerRel: "mine",
+      nearbyPlanets: 0,
+      sunControlPct: 0,
+      collapseReady: false,
+      nearestTarget: needs.nearestTarget
+        ? nearestSun(sunsByGalaxy.get(p.galaxyId.toString()) ?? [], p.positionX, p.positionY)
+        : 0n,
+    });
+  }
+  return out;
+}
+
+function collectSuns(
+  conn: DbConnection,
+  myIdentity: string,
+  allyHexes: Set<string>,
+  needs: FactNeeds
+): BodyFacts[] {
+  const attacked = new Set<bigint>();
+  if (needs.underAttack) {
+    // A sun can be hit from either tier: a planet's converted swarm, or another
+    // sun's relay. A sun-swarm row aimed at a black hole carries a GALAXY id in
+    // `targetSunId`, so the flag has to be checked first.
+    for (const s of conn.db.swarm.iter()) {
+      if (s.targetSunId === 0n) continue;
+      if (allyHexes.has(s.ownerId.toHexString())) continue;
+      attacked.add(s.targetSunId);
+    }
+    for (const s of conn.db.sun_swarm.iter()) {
+      if (s.targetBlackHole) continue;
+      if (allyHexes.has(s.ownerId.toHexString())) continue;
+      attacked.add(s.targetSunId);
+    }
+  }
+
+  const relays = new Map<bigint, { target: bigint; upper: boolean; threshold: number }>();
+  for (const a of conn.db.sun_attack_automation.iter()) {
+    relays.set(a.sourceSunId, {
+      target: a.targetSunId,
+      upper: a.targetBlackHole,
+      threshold: a.threshold,
+    });
+  }
+
+  const myPlanets: { x: number; y: number }[] = [];
+  if (needs.nearbyPlanets) {
+    for (const p of conn.db.planet.iter()) {
+      if (p.ownerId?.toHexString() === myIdentity) myPlanets.push({ x: p.positionX, y: p.positionY });
+    }
+  }
+
+  const galaxiesWithBlackHole = new Set<bigint>();
+  for (const bh of conn.db.black_hole.iter()) galaxiesWithBlackHole.add(bh.galaxyId);
+
+  const out: BodyFacts[] = [];
+  for (const s of conn.db.sun.iter()) {
+    if (s.ownerId?.toHexString() !== myIdentity) continue;
+    const relay = relays.get(s.sunId);
+    out.push({
+      id: s.sunId,
+      probes: s.probeCount,
+      level: 0,
+      galaxyId: s.galaxyId,
+      x: s.positionX,
+      y: s.positionY,
+      upgradeCost: 0,
+      hasUpgradeAuto: false,
+      hasAttackAuto: relay !== undefined,
+      autoTargetId: relay?.target ?? 0n,
+      autoTargetsUpperTier: relay?.upper ?? false,
+      autoThreshold: relay?.threshold ?? 0,
+      nearFriendlySun: false,
+      underAttack: attacked.has(s.sunId),
+      ownerRel: "mine",
+      nearbyPlanets: needs.nearbyPlanets
+        ? myPlanets.filter((p) => {
+            const dx = p.x - s.positionX;
+            const dy = p.y - s.positionY;
+            return dx * dx + dy * dy <= SUN_RADIUS * SUN_RADIUS;
+          }).length
+        : 0,
+      sunControlPct: 0,
+      collapseReady: false,
+      // A sun's per-body target is its own galaxy's black hole, identified by the
+      // galaxy id (black holes are keyed by galaxy).
+      nearestTarget: galaxiesWithBlackHole.has(s.galaxyId) ? s.galaxyId : 0n,
+    });
+  }
+  return out;
+}
+
+function collectBlackHoles(
+  conn: DbConnection,
+  myIdentity: string,
+  allyHexes: Set<string>,
+  needs: FactNeeds
+): BodyFacts[] {
+  // Sun control needs every sun of the galaxy, not just the player's, which is why
+  // the panel widens its subscription for this subject.
+  const suns = needs.sunControl
+    ? [...conn.db.sun.iter()].map((s) => ({
+        galaxyId: s.galaxyId,
+        ownerHex: s.ownerId?.toHexString() ?? null,
+      }))
+    : [];
+
+  const out: BodyFacts[] = [];
+  for (const bh of conn.db.black_hole.iter()) {
+    const ownerHex = bh.ownerId?.toHexString() ?? null;
+    const ownerRel: BodyFacts["ownerRel"] =
+      ownerHex === null ? "neutral" : ownerHex === myIdentity ? "mine" : "hostile";
+
+    let sunControlPct = 0;
+    let collapseReady = false;
+    if (needs.sunControl) {
+      const { friendly, total } = countGalaxySunControl(suns, bh.galaxyId, allyHexes);
+      sunControlPct = total === 0 ? 0 : Math.floor((friendly * 100) / total);
+      collapseReady =
+        ownerRel === "mine" &&
+        bh.probeCount >= BLACK_HOLE_COLLAPSE_THRESHOLD &&
+        total > 0 &&
+        friendly >= requiredFriendlySuns(total);
+    }
+
+    out.push({
+      // Black holes are keyed by galaxy, so that id is their identity everywhere.
+      id: bh.galaxyId,
+      probes: bh.probeCount,
+      level: 0,
+      galaxyId: bh.galaxyId,
+      x: bh.positionX,
+      y: bh.positionY,
+      upgradeCost: 0,
+      hasUpgradeAuto: false,
+      hasAttackAuto: false,
+      autoTargetId: 0n,
+      autoTargetsUpperTier: false,
+      autoThreshold: 0,
+      nearFriendlySun: false,
+      underAttack: false,
+      ownerRel,
+      nearbyPlanets: 0,
+      sunControlPct,
+      collapseReady,
+      nearestTarget: 0n,
+    });
+  }
+  return out;
+}

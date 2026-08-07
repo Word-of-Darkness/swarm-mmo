@@ -65,6 +65,16 @@ export const LOG_TYPE_SUN_LOST = "sun_lost";
 export const LOG_TYPE_SUN_SUPPORTED = "sun_supported";
 export const LOG_TYPE_INCOMING = "incoming";
 export const LOG_TYPE_SUN_INCOMING = "sun_incoming";
+export const LOG_TYPE_COMMAND = "command";
+
+// Credits per Command Center period, and the days each purchase grants (mirrors of
+// server COMMAND_CENTER_COST_CREDITS / COMMAND_CENTER_PERIOD_DAYS). Renewing before
+// expiry extends the period rather than restarting it.
+export const COMMAND_CENTER_COST_CREDITS = 100;
+export const COMMAND_CENTER_PERIOD_DAYS = 30;
+// Feature id for the Command Center in `feature_subscription`
+// (mirror of server FEATURE_COMMAND_CENTER).
+export const FEATURE_COMMAND_CENTER = 1;
 
 export const MAX_LEVEL = 10;
 

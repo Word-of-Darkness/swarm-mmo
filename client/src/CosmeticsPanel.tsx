@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
-import { FONT_FAMILY, CYAN, hueToColor } from "./constants";
+import { FONT_FAMILY, CYAN, hueToColor, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER } from "./constants";
 import { ANIMATIONS, getAnimation, skinPrice } from "./animations";
 import { useDbChange } from "./useDbChange";
 
@@ -30,7 +30,7 @@ export default function CosmeticsPanel({
   open: boolean;
   onClose: () => void;
 }) {
-  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock]);
+  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock, conn.db.feature_subscription]);
 
   const player = [...conn.db.player.iter()].find(
     (p) => p.identity.toHexString() === myIdentity
@@ -50,6 +50,21 @@ export default function CosmeticsPanel({
       ownedSkins.add(Number(u.itemId));
     }
   }
+
+  // Rented features expire, so this is days remaining rather than owned/not. The
+  // panel is mounted fresh each time it opens (App renders it conditionally), so
+  // reading the clock once at mount is enough and keeps render pure.
+  const [nowMs] = useState(() => Date.now());
+  const commandCenterSub = [...conn.db.feature_subscription.iter()].find(
+    (f) => f.playerId.toHexString() === myIdentity && f.featureId === FEATURE_COMMAND_CENTER
+  );
+  const commandCenterMsLeft = commandCenterSub
+    ? Math.max(0, Number(commandCenterSub.expiresAt.toMillis()) - nowMs)
+    : 0;
+  // Rounded, not ceiled: ceil turns a freshly bought 30-day period into "31 days".
+  // Floored at 1 so a subscription that still works never reads "0 days left".
+  const commandCenterDaysLeft =
+    commandCenterMsLeft > 0 ? Math.max(1, Math.round(commandCenterMsLeft / 86_400_000)) : 0;
 
   // Preview state (not committed until Buy/Apply/Equip).
   const [previewHue, setPreviewHue] = useState<number>(player?.color ?? 200);
@@ -200,6 +215,55 @@ export default function CosmeticsPanel({
             <span style={{ color: CYAN, fontWeight: 700, fontSize: "0.95rem" }}>+{p.credits}</span>
           </button>
         ))}
+      </div>
+
+      {/* Features — rented rather than owned, so this section reads a subscription
+          row rather than player_unlock. */}
+      <div style={sectionLabel}>Features</div>
+      <div
+        style={{
+          alignItems: "center",
+          display: "flex",
+          gap: 8,
+          justifyContent: "space-between",
+          opacity: verified ? 1 : 0.4,
+          pointerEvents: verified ? "auto" : "none",
+        }}
+      >
+        <div>
+          <div style={{ color: "#fff", fontSize: "0.85rem" }}>Command Center</div>
+          <div style={{ color: "#889", fontSize: "0.7rem" }}>
+            {commandCenterDaysLeft > 0
+              ? `${commandCenterDaysLeft} ${commandCenterDaysLeft === 1 ? "day" : "days"} left`
+              : `Bulk-manage planets and suns by condition. ${COMMAND_CENTER_PERIOD_DAYS} days.`}
+          </div>
+        </div>
+        <button
+          disabled={credits < COMMAND_CENTER_COST_CREDITS}
+          onClick={() =>
+            setPendingSpend({
+              title: commandCenterDaysLeft > 0 ? "Renew Command Center" : "Rent Command Center",
+              detail:
+                commandCenterDaysLeft > 0
+                  ? `${COMMAND_CENTER_COST_CREDITS} credits adds ${COMMAND_CENTER_PERIOD_DAYS} days to the ${commandCenterDaysLeft} you have left.`
+                  : `${COMMAND_CENTER_COST_CREDITS} credits for ${COMMAND_CENTER_PERIOD_DAYS} days.`,
+              run: () => conn.reducers.buyCommandCenter({}),
+            })
+          }
+          style={{
+            background: "none",
+            border: `1px solid ${credits >= COMMAND_CENTER_COST_CREDITS ? "#ffd700" : "#333"}`,
+            borderRadius: 4,
+            color: credits >= COMMAND_CENTER_COST_CREDITS ? "#ffd700" : "#555",
+            cursor: credits >= COMMAND_CENTER_COST_CREDITS ? "pointer" : "default",
+            fontFamily: FONT_FAMILY,
+            fontSize: "0.75rem",
+            padding: "6px 10px",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {commandCenterDaysLeft > 0 ? "Renew" : "Rent"} · {COMMAND_CENTER_COST_CREDITS}
+        </button>
       </div>
 
       {/* Color */}

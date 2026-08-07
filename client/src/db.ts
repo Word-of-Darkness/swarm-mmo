@@ -73,6 +73,13 @@ let pinnedSignature = "";
 // same reason as the pinned one — it must survive per-pan chunk re-subscriptions.
 let galaxySunSubscriptionHandle: { unsubscribe(): void } | null = null;
 let galaxySunSubscriptionId: bigint | null = null;
+// Owner-scoped subscription held while the Command Center panel is open: the player's
+// whole empire plus anything inbound at it. Its own handle for the same reason as the
+// two above — it must survive the per-pan chunk re-subscriptions.
+let commandCenterSubscriptionHandle: { unsubscribe(): void } | null = null;
+// "" when off, otherwise the query shape currently held. Compared as a signature so
+// switching to the black-hole subject (which needs every sun) re-subscribes.
+let commandCenterSubscribed = "";
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
@@ -198,6 +205,9 @@ export function connect() {
       pinnedSignature = "";
       galaxySunSubscriptionHandle = null;
       galaxySunSubscriptionId = null;
+      // Same for the Command Center: the panel re-arms it on its next render.
+      commandCenterSubscriptionHandle = null;
+      commandCenterSubscribed = "";
       const selfHex = assertHex(identity.toHexString());
       const wasReconnect = isReconnect;
       // Phase 1: resolve this device's primary identity from identity_link
@@ -243,6 +253,9 @@ export function connect() {
               "SELECT player.* FROM player JOIN clan_member ON player.identity = clan_member.player_id",
               "SELECT * FROM player_upgrade",
               `SELECT * FROM player_unlock WHERE player_id = x'${primaryHex}'`,
+              // Rented features. One tiny row, but it gates panel UI and shows the
+              // days remaining, so it is worth having before any panel is opened.
+              `SELECT * FROM feature_subscription WHERE player_id = x'${primaryHex}'`,
               // Galaxies and their black holes are global (the win objective is always
               // visible, even zoomed out).
               "SELECT * FROM galaxy",
@@ -471,6 +484,60 @@ export function updateGalaxySunSubscription(galaxyId: bigint | null) {
       }
     })
     .subscribe([`SELECT * FROM sun WHERE galaxy_id = ${galaxyId}`]) as { unsubscribe(): void };
+}
+
+/**
+ * Subscribe to everything the Command Center needs, for as long as its panel is open.
+ *
+ * The panel counts matches across the player's WHOLE empire, but planets and suns are
+ * normally streamed per viewport (see `updateChunkSubscriptions`), so off-screen bodies
+ * are simply not in the cache. These owner-scoped queries fill that gap. They are opened
+ * on panel open and dropped on close, so only a player actually using the feature pays
+ * for the rows.
+ *
+ * The two swarm queries are semi-joins in the same shape as the clan-chat subscription,
+ * and are what makes the "under attack" filter possible without a denormalised column.
+ */
+export function setCommandCenterSubscription(enabled: boolean, allSuns = false) {
+  if (!conn) return;
+  const signature = enabled ? (allSuns ? "empire+suns" : "empire") : "";
+  if (signature === commandCenterSubscribed) return;
+  commandCenterSubscribed = signature;
+
+  if (!enabled) {
+    if (commandCenterSubscriptionHandle) {
+      try { commandCenterSubscriptionHandle.unsubscribe(); } catch { /* ignore */ }
+      commandCenterSubscriptionHandle = null;
+    }
+    return;
+  }
+
+  const hex = assertHex(primaryIdentity);
+  const oldHandle = commandCenterSubscriptionHandle;
+  commandCenterSubscriptionHandle = conn.subscriptionBuilder()
+    .onApplied(() => {
+      if (oldHandle) {
+        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
+      }
+    })
+    .onError((ctx) => {
+      console.warn("Command Center subscription error:", ctx.event);
+      commandCenterSubscriptionHandle = null;
+      commandCenterSubscribed = "";
+      if (oldHandle) {
+        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
+      }
+    })
+    .subscribe([
+      `SELECT * FROM planet WHERE owner_key = x'${hex}'`,
+      // The black-hole subject needs every sun, not just the player's: the
+      // collapse gate is a percentage of a galaxy's TOTAL suns. Suns are rare
+      // (~150 per galaxy), and the cluster-zoom path already subscribes the whole
+      // table, so this is a cost the client is known to bear.
+      allSuns ? "SELECT * FROM sun" : `SELECT * FROM sun WHERE owner_key = x'${hex}'`,
+      `SELECT swarm.* FROM swarm JOIN planet ON swarm.target_planet_id = planet.planet_id WHERE planet.owner_key = x'${hex}'`,
+      `SELECT sun_swarm.* FROM sun_swarm JOIN sun ON sun_swarm.target_sun_id = sun.sun_id WHERE sun.owner_key = x'${hex}'`,
+    ]) as { unsubscribe(): void };
 }
 
 /**
