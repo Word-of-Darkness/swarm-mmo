@@ -6,5 +6,8 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all procedure arg schemas
+import * as PreviewCommandProcedure from "../preview_command_procedure";
 
+export type PreviewCommandArgs = __Infer<typeof PreviewCommandProcedure.params>;
+export type PreviewCommandResult = __Infer<typeof PreviewCommandProcedure.returnType>;
 

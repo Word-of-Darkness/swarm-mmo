@@ -321,12 +321,13 @@ const SUBPAGES: WikiPage[] = [
 <h2>Action</h2>
 <p>One action per run.</p>
 <ul>
-<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; relay to the nearest friendly sun at a threshold of 100 to 10,000; relay to a target picked on the map; send a percentage of probes to the nearest friendly sun; send a percentage at a picked target.</li>
-<li><b>Suns:</b> relay to the galaxy black hole at a threshold of 100 to 10,000; relay to a picked sun; remove the relay; send a percentage of the garrison to the galaxy black hole; send a percentage at a picked sun.</li>
+<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; relay to the nearest friendly sun at a threshold of 100 to 10,000; relay to a target picked on the map; send a percentage of probes to the nearest friendly sun; send a percentage at a picked target; send a percentage at the nearest unclaimed planet; send a percentage at the nearest unclaimed sun.</li>
+<li><b>Suns:</b> relay to the galaxy black hole at a threshold of 100 to 10,000; relay to a picked sun; remove the relay; send a percentage of the garrison to the galaxy black hole; send a percentage at a picked sun; send a percentage at the nearest unclaimed sun.</li>
 <li><b>Every subject:</b> select the matches on the map, which hands them to the ordinary selection toolbar.</li>
 </ul>
 <p>Black holes have no bulk action. Collapsing a galaxy stays a single deliberate click on that galaxy.</p>
 <p>The two "picked target" actions take whatever single planet or sun is selected on the map. The per-body actions resolve a target for each body separately: every planet finds its own nearest friendly sun, and every sun feeds its own galaxy's black hole.</p>
+<p>The "nearest unclaimed" actions work the same way, against bodies nobody owns. Each body looks only inside its own galaxy, since a cross-galaxy swarm arrives at half strength. A body whose galaxy has nothing unclaimed left does nothing, and the footer counts it as matched but unchanged. These three actions are counted by the server rather than in the browser: you are not subscribed to bodies you do not own, so the panel cannot see the targets itself. The count takes a moment to settle and Apply waits for it.</p>
 
 <h2>Counts before you apply</h2>
 <p>The footer reads <b>matched</b>, <b>will change</b>, and <b>skipped</b>. Matched is how many bodies pass the filters. Will change excludes the ones the action would do nothing to, such as setting auto-upgrade on a planet that already has it. Skipped counts sends whose payload would land under the conversion floor: probes convert 100:1 into super-probes at a sun and super-probes convert 100:1 into megaprobes at a black hole, so anything under one full unit arrives as nothing. Apply is disabled when nothing would change.</p>

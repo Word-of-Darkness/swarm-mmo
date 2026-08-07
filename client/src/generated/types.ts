@@ -100,6 +100,14 @@ export const CommandFilter = __t.object("CommandFilter", {
 });
 export type CommandFilter = __Infer<typeof CommandFilter>;
 
+export const CommandPreview = __t.object("CommandPreview", {
+  matched: __t.u32(),
+  changed: __t.u32(),
+  skipped: __t.u32(),
+  truncated: __t.bool(),
+});
+export type CommandPreview = __Infer<typeof CommandPreview>;
+
 export const CommandRequest = __t.object("CommandRequest", {
   subject: __t.u8(),
   get filters() {

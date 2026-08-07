@@ -20,6 +20,7 @@ import {
   filtersFor,
   getAction,
   getFilter,
+  PREVIEW_SCAN_LIMIT,
   retargetQuery,
   tally as runTally,
   validate,
@@ -31,6 +32,18 @@ const MAX_RESULT_ROWS = 100;
 // How often the panel re-reads the wall clock: often enough that probe counts and
 // "days left" stay honest, rarely enough to be free.
 const CLOCK_INTERVAL_MS = 30_000;
+// Settle time before a `serverPreview` action asks the server to count. Long enough
+// that dragging the percentage input is one call rather than one per keystroke.
+const PREVIEW_DEBOUNCE_MS = 300;
+
+/** The counts the footer shows, from either the local evaluator or the server. */
+interface PreviewCounts {
+  matched: number;
+  changed: number;
+  skipped: number;
+  /** Server-only: the walk hit its scan limit, so these are a lower bound. */
+  truncated?: boolean;
+}
 
 const boxStyle: React.CSSProperties = {
   background: "#0d0d18",
@@ -161,13 +174,71 @@ export default function CommandCenterPanel({
   }, [conn, myIdentity, query.subject, needs, open, active, now, version]);
 
   const error = validate(query);
-  const { tally, matches } = useMemo(
+  const { tally: localTally, matches } = useMemo(
     () => (error ? { tally: { matched: 0, changed: 0, skipped: 0 }, matches: [] } : runTally(query, bodies)),
     [query, bodies, error]
   );
 
   const subjectMeta = SUBJECTS.find((s) => s.id === query.subject)!;
   const action = getAction(query.action);
+
+  // ── Server-counted preview ──
+  //
+  // The local evaluator cannot judge an action that resolves an unclaimed target:
+  // the client only subscribes to its own bodies. For those, ask the server what it
+  // would do. The local tally stays on screen until the answer lands, and takes over
+  // again if the call fails, so the panel is never blank.
+  const wantsServerCount = !error && (action?.serverPreview ?? false);
+  // The answer is stored with the query it answers rather than being cleared when the
+  // query changes, so a stale result is ignored by comparison instead of by a
+  // setState during render.
+  const queryKey = useMemo(
+    () => JSON.stringify(query, (_k, v) => (typeof v === "bigint" ? v.toString() : v)),
+    [query]
+  );
+  const [preview, setPreview] = useState<{ key: string; counts: PreviewCounts | null } | null>(null);
+
+  useEffect(() => {
+    if (!open || !active || !wantsServerCount) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      conn.procedures
+        .previewCommand({ req: encode(query) })
+        .then((p) => {
+          if (!live) return;
+          setPreview({
+            key: queryKey,
+            counts: {
+              matched: p.matched,
+              changed: p.changed,
+              skipped: p.skipped,
+              truncated: p.truncated,
+            },
+          });
+        })
+        .catch(() => {
+          // A null count falls back to the local estimate rather than blocking Apply
+          // on a transport failure. The server re-checks everything on Apply anyway.
+          if (live) setPreview({ key: queryKey, counts: null });
+        });
+    }, PREVIEW_DEBOUNCE_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [conn, query, queryKey, open, active, wantsServerCount]);
+
+  const answered = preview?.key === queryKey ? preview : null;
+  const serverTally = answered?.counts ?? null;
+  // Still waiting, whether in the debounce or in flight.
+  const counting = wantsServerCount && answered === null;
+
+  // What the footer reads and what Apply is gated on: one value, so the button can
+  // never disagree with the number next to it.
+  const tally = serverTally ?? localTally;
+  // Matched, not below the conversion floor, and still not changing: for a
+  // server-counted action the only remaining reason is an empty galaxy.
+  const idleForLackOfTarget = Math.max(0, tally.matched - tally.changed - tally.skipped);
   const availableFilters = filtersFor(query.subject).filter(
     (f) => !query.filters.some((a) => a.id === f.id)
   );
@@ -247,7 +318,9 @@ export default function CommandCenterPanel({
     run();
   }
 
-  const applyEnabled = !error && tally.changed > 0;
+  // While the server is still counting, its answer is what decides, so Apply waits
+  // for it rather than acting on a number about to be replaced.
+  const applyEnabled = !error && tally.changed > 0 && !counting;
 
   return (
     <SidePanel title="Command Center" open={open} onClose={onClose}>
@@ -466,6 +539,23 @@ export default function CommandCenterPanel({
                       {tally.skipped} skipped, payload below the conversion floor
                     </span>
                   </>
+                )}
+                {counting && (
+                  <div style={{ color: "#667", marginTop: 4 }}>Checking with the server…</div>
+                )}
+                {/* Matched but unchanged, for an action whose target the server
+                    resolves: the body's galaxy has nothing unclaimed left. */}
+                {serverTally && idleForLackOfTarget > 0 && (
+                  <div style={{ color: "#c9a227", marginTop: 4 }}>
+                    {idleForLackOfTarget} {idleForLackOfTarget === 1 ? "has" : "have"} nothing
+                    unclaimed left in their galaxy
+                  </div>
+                )}
+                {serverTally?.truncated && (
+                  <div style={{ color: "#667", marginTop: 4 }}>
+                    Counted the first {PREVIEW_SCAN_LIMIT.toLocaleString()} {subjectMeta.plural}; the
+                    real totals are higher.
+                  </div>
                 )}
               </div>
             )}

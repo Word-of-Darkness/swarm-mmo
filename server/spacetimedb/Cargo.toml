@@ -7,6 +7,11 @@ edition = "2024"
 crate-type = ["cdylib"]
 
 [dependencies]
-spacetimedb = "2.2.0"
+# "unstable" is what gates `#[procedure]` and `ProcedureContext`, which the Command
+# Center's `preview_command` needs: a procedure is the only thing that can return a
+# value to the caller, and the panel has to ask the server for counts it cannot
+# compute from the rows it subscribes to. Procedures are beta, so a SpacetimeDB
+# upgrade can break that API — check `preview_command` first when bumping the version.
+spacetimedb = { version = "2.2.0", features = ["unstable"] }
 log = "0.4"
 rand = "0.8"

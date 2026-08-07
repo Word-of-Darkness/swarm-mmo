@@ -5815,11 +5815,23 @@ const A_RELAY_NEAREST_SUN: u8 = 5;
 const A_RELAY_PICKED_TARGET: u8 = 6;
 const A_SEND_NEAREST_SUN: u8 = 7;
 const A_SEND_PICKED_TARGET: u8 = 8;
+const A_SEND_NEAREST_NEUTRAL_PLANET: u8 = 9;
+const A_SEND_NEAREST_NEUTRAL_SUN: u8 = 10;
 const A_RELAY_BLACK_HOLE: u8 = 20;
 const A_RELAY_PICKED_SUN: u8 = 21;
 const A_CLEAR_RELAY: u8 = 22;
 const A_SEND_BLACK_HOLE: u8 = 23;
 const A_SEND_PICKED_SUN: u8 = 24;
+const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: u8 = 25;
+
+/// What `BodyFacts.nearest_target` holds for an action. The field is a bare id with
+/// no tier tag: only one action runs per request, so the action implies which table
+/// the id belongs to. This also names the candidate set the slice has to collect.
+const TARGET_KIND_NONE: u8 = 0;
+const TARGET_KIND_FRIENDLY_SUN: u8 = 1;
+const TARGET_KIND_NEUTRAL_SUN: u8 = 2;
+const TARGET_KIND_NEUTRAL_PLANET: u8 = 3;
+const TARGET_KIND_BLACK_HOLE: u8 = 4;
 
 /// Per-body outcome of an action, computed before anything is written. The panel
 /// reports these as "N will change / M skipped", which is why a no-op and a
@@ -5977,9 +5989,10 @@ fn action_allows_subject(action: u8, subject: u8) -> bool {
     match action {
         A_SET_UPGRADE_AUTO | A_CLEAR_UPGRADE_AUTO | A_UPGRADE_ONCE | A_UPGRADE_MAX
         | A_CLEAR_ATTACK_AUTO | A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET
-        | A_SEND_NEAREST_SUN | A_SEND_PICKED_TARGET => subject == SUBJECT_PLANET,
+        | A_SEND_NEAREST_SUN | A_SEND_PICKED_TARGET | A_SEND_NEAREST_NEUTRAL_PLANET
+        | A_SEND_NEAREST_NEUTRAL_SUN => subject == SUBJECT_PLANET,
         A_RELAY_BLACK_HOLE | A_RELAY_PICKED_SUN | A_CLEAR_RELAY | A_SEND_BLACK_HOLE
-        | A_SEND_PICKED_SUN => subject == SUBJECT_SUN,
+        | A_SEND_PICKED_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => subject == SUBJECT_SUN,
         // Black holes have no bulk action: you hold a handful, and collapsing a
         // galaxy stays a deliberate per-galaxy click. The subject exists so the
         // panel can filter and focus them.
@@ -5998,7 +6011,8 @@ fn action_value_range(action: u8) -> Option<(u32, u32)> {
             TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
         )),
         A_SEND_NEAREST_SUN | A_SEND_PICKED_TARGET | A_SEND_BLACK_HOLE
-        | A_SEND_PICKED_SUN => Some((COMMAND_PERCENT_MIN, COMMAND_PERCENT_MAX)),
+        | A_SEND_PICKED_SUN | A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_NEUTRAL_SUN
+        | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => Some((COMMAND_PERCENT_MIN, COMMAND_PERCENT_MAX)),
         _ => None,
     }
 }
@@ -6025,10 +6039,12 @@ fn payload_for(percent: u32, probes: u32) -> u32 {
 /// lose the remainder, so anything under one full unit is wasted.
 fn action_min_payload(action: u8, target_is_sun: bool) -> u32 {
     match action {
-        A_SEND_NEAREST_SUN => SUPERPROBE_COST,
+        A_SEND_NEAREST_SUN | A_SEND_NEAREST_NEUTRAL_SUN => SUPERPROBE_COST,
         A_SEND_PICKED_TARGET => if target_is_sun { SUPERPROBE_COST } else { 1 },
         A_SEND_BLACK_HOLE => MEGAPROBE_COST,
         A_SEND_PICKED_SUN => 1,
+        // Planet→planet and sun→sun stay in tier, so a single probe survives.
+        A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => 1,
         _ => 1,
     }
 }
@@ -6122,6 +6138,13 @@ fn action_outcome(req: &CommandRequest, b: &BodyFacts) -> u8 {
         A_SEND_NEAREST_SUN | A_SEND_BLACK_HOLE => {
             if b.nearest_target == 0 { return OUTCOME_NOOP; }
             send(action_min_payload(req.action, true))
+        }
+        // A galaxy with nothing unclaimed left resolves to 0, which is a no-op rather
+        // than an error: the body simply has nowhere to expand.
+        A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_NEUTRAL_SUN
+        | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => {
+            if b.nearest_target == 0 { return OUTCOME_NOOP; }
+            send(action_min_payload(req.action, false))
         }
         A_SEND_PICKED_TARGET => {
             // Sending at yourself is not a thing the launch reducers allow.
@@ -6220,11 +6243,21 @@ fn request_needs_sun_proximity(req: &CommandRequest) -> bool {
     })
 }
 
+/// Which candidate set the action resolves `nearest_target` against, and so which
+/// one a slice has to collect. `TARGET_KIND_NONE` means the action ignores the field
+/// and neither side pays for the scan.
+fn nearest_target_kind(action: u8) -> u8 {
+    match action {
+        A_RELAY_NEAREST_SUN | A_SEND_NEAREST_SUN => TARGET_KIND_FRIENDLY_SUN,
+        A_SEND_NEAREST_NEUTRAL_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => TARGET_KIND_NEUTRAL_SUN,
+        A_SEND_NEAREST_NEUTRAL_PLANET => TARGET_KIND_NEUTRAL_PLANET,
+        A_RELAY_BLACK_HOLE | A_SEND_BLACK_HOLE => TARGET_KIND_BLACK_HOLE,
+        _ => TARGET_KIND_NONE,
+    }
+}
+
 fn request_needs_nearest_target(req: &CommandRequest) -> bool {
-    matches!(
-        req.action,
-        A_RELAY_NEAREST_SUN | A_SEND_NEAREST_SUN | A_RELAY_BLACK_HOLE | A_SEND_BLACK_HOLE
-    )
+    nearest_target_kind(req.action) != TARGET_KIND_NONE
 }
 
 fn request_needs_under_attack(req: &CommandRequest) -> bool {
@@ -6295,6 +6328,109 @@ fn friendly_suns_in_galaxy(ctx: &ReducerContext, owner: Identity, galaxy_id: u64
         .collect()
 }
 
+/// Unclaimed suns in `galaxy_id`, as (id, x, y). Same shape and the same
+/// once-per-galaxy-per-slice caching as `friendly_suns_in_galaxy`. A galaxy holds on
+/// the order of 150 suns (`SUN_MIN_SEPARATION` thins them), so the linear
+/// `nearest_sun_id` over this list is cheap enough to keep.
+fn neutral_suns_in_galaxy(ctx: &ReducerContext, galaxy_id: u64) -> Vec<(u64, i32, i32)> {
+    ctx.db.sun().galaxy_id().filter(galaxy_id)
+        .filter(|s| s.owner_id.is_none())
+        .map(|s| (s.sun_id, s.position_x, s.position_y))
+        .collect()
+}
+
+/// Cell size for `BodyGrid`, in grid units. A galaxy is 2 * GALAXY_RADIUS across, so
+/// this is at most 32 x 32 cells.
+const BODY_GRID_CELL: i32 = 16;
+
+/// Bucketed nearest-body lookup over one galaxy's unclaimed planets. Unlike suns,
+/// planets number in the tens of thousands per galaxy, so the linear scan
+/// `nearest_sun_id` does would be O(bodies x planets) over a slice.
+struct BodyGrid {
+    cells: HashMap<(i32, i32), Vec<(u64, i32, i32)>>,
+    empty: bool,
+}
+
+impl BodyGrid {
+    fn build(items: impl Iterator<Item = (u64, i32, i32)>) -> Self {
+        let mut cells: HashMap<(i32, i32), Vec<(u64, i32, i32)>> = HashMap::new();
+        let mut empty = true;
+        for item in items {
+            empty = false;
+            cells.entry(Self::key(item.1, item.2)).or_default().push(item);
+        }
+        BodyGrid { cells, empty }
+    }
+
+    fn key(x: i32, y: i32) -> (i32, i32) {
+        (x.div_euclid(BODY_GRID_CELL), y.div_euclid(BODY_GRID_CELL))
+    }
+
+    /// Id of the body nearest (x, y), or 0 when the grid is empty. On a tie the
+    /// first candidate found wins, as in `nearest_sun_id`; rings are walked in a
+    /// fixed order and each bucket holds the index-scan order, so "first" is stable
+    /// for a given world and a continuation slice resolves the same target.
+    ///
+    /// Rings expand outward from the query cell. A cell at ring `k` is at least
+    /// `(k - 1) * BODY_GRID_CELL` away, so once a candidate at distance `d` is found
+    /// the search only has to reach ring `ceil(d / BODY_GRID_CELL)` before it can
+    /// stop. That makes this exact, not an approximation.
+    fn nearest(&self, x: i32, y: i32) -> u64 {
+        if self.empty { return 0; }
+        let (cx, cy) = Self::key(x, y);
+        // A galaxy spans 2 * GALAXY_RADIUS; past that there is nothing left to find.
+        let max_ring = 2 * GALAXY_RADIUS / BODY_GRID_CELL + 2;
+        let mut best: Option<(u64, i64)> = None;
+        let mut ring = 0;
+        loop {
+            for (gx, gy) in Self::ring_cells(cx, cy, ring) {
+                let Some(bucket) = self.cells.get(&(gx, gy)) else { continue };
+                for &(id, bx, by) in bucket {
+                    let (dx, dy) = ((bx - x) as i64, (by - y) as i64);
+                    let d2 = dx * dx + dy * dy;
+                    if best.map_or(true, |(_, bd)| d2 < bd) {
+                        best = Some((id, d2));
+                    }
+                }
+            }
+            if let Some((_, d2)) = best {
+                // Stop once every remaining ring is further away than the best hit.
+                let d = (d2 as f64).sqrt();
+                let needed = (d / BODY_GRID_CELL as f64).ceil() as i32 + 1;
+                if ring >= needed { break; }
+            }
+            ring += 1;
+            if ring > max_ring { break; }
+        }
+        best.map_or(0, |(id, _)| id)
+    }
+
+    /// The cells exactly `ring` steps from (cx, cy) in Chebyshev distance: the square
+    /// shell, not the filled square, so no cell is visited twice.
+    fn ring_cells(cx: i32, cy: i32, ring: i32) -> Vec<(i32, i32)> {
+        if ring == 0 { return vec![(cx, cy)]; }
+        let mut out = Vec::new();
+        for d in -ring..=ring {
+            out.push((cx + d, cy - ring));
+            out.push((cx + d, cy + ring));
+        }
+        for d in (-ring + 1)..ring {
+            out.push((cx - ring, cy + d));
+            out.push((cx + ring, cy + d));
+        }
+        out
+    }
+}
+
+/// Unclaimed planets in `galaxy_id`, bucketed for nearest lookup.
+fn neutral_planet_grid(ctx: &ReducerContext, galaxy_id: u64) -> BodyGrid {
+    BodyGrid::build(
+        ctx.db.planet().galaxy_id().filter(galaxy_id)
+            .filter(|p| p.owner_id.is_none())
+            .map(|p| (p.planet_id, p.position_x, p.position_y)),
+    )
+}
+
 /// Id of the sun nearest (x, y), or 0 for an empty list. Pure so the tie-break and
 /// the empty case are testable.
 fn nearest_sun_id(suns: &[(u64, i32, i32)], x: i32, y: i32) -> u64 {
@@ -6308,6 +6444,52 @@ fn nearest_sun_id(suns: &[(u64, i32, i32)], x: i32, y: i32) -> u64 {
         }
     }
     best.map_or(0, |(id, _)| id)
+}
+
+/// Per-galaxy candidate sets for `nearest_target`, collected at most once per galaxy
+/// per slice — a per-body scan would be quadratic. Only one kind is ever needed per
+/// request, since the request carries exactly one action.
+struct CandidateCache {
+    kind: u8,
+    owner: Identity,
+    suns: HashMap<u64, Vec<(u64, i32, i32)>>,
+    planets: HashMap<u64, BodyGrid>,
+}
+
+impl CandidateCache {
+    fn new(kind: u8, owner: Identity) -> Self {
+        CandidateCache { kind, owner, suns: HashMap::new(), planets: HashMap::new() }
+    }
+
+    /// The nearest target for a body at (x, y) in `galaxy_id`, or 0 for none.
+    /// Candidates never cross a galaxy border: a cross-galaxy launch loses
+    /// CROSS_GALAXY_LOSS_PCT, so the nearest body in another galaxy is not the
+    /// cheapest target even when it is the closest one.
+    fn nearest(&mut self, ctx: &ReducerContext, galaxy_id: u64, x: i32, y: i32) -> u64 {
+        match self.kind {
+            TARGET_KIND_FRIENDLY_SUN => {
+                let owner = self.owner;
+                let suns = self.suns.entry(galaxy_id)
+                    .or_insert_with(|| friendly_suns_in_galaxy(ctx, owner, galaxy_id));
+                nearest_sun_id(suns, x, y)
+            }
+            TARGET_KIND_NEUTRAL_SUN => {
+                let suns = self.suns.entry(galaxy_id)
+                    .or_insert_with(|| neutral_suns_in_galaxy(ctx, galaxy_id));
+                nearest_sun_id(suns, x, y)
+            }
+            TARGET_KIND_NEUTRAL_PLANET => {
+                let grid = self.planets.entry(galaxy_id)
+                    .or_insert_with(|| neutral_planet_grid(ctx, galaxy_id));
+                grid.nearest(x, y)
+            }
+            // A sun's black-hole target is its own galaxy, when one exists there.
+            TARGET_KIND_BLACK_HOLE => {
+                if ctx.db.black_hole().galaxy_id().find(galaxy_id).is_some() { galaxy_id } else { 0 }
+            }
+            _ => 0,
+        }
+    }
 }
 
 /// Whether a hostile swarm is currently inbound at this planet.
@@ -6412,6 +6594,14 @@ fn apply_planet_action(
                 launch_swarm(ctx, planet_id, t.planet_id, payload)
             }
         }
+        A_SEND_NEAREST_NEUTRAL_PLANET => {
+            let payload = payload_for(req.action_value, probes);
+            launch_swarm(ctx, planet_id, facts.nearest_target, payload)
+        }
+        A_SEND_NEAREST_NEUTRAL_SUN => {
+            let payload = payload_for(req.action_value, probes);
+            launch_swarm_at_sun(ctx, planet_id, facts.nearest_target, payload)
+        }
         _ => Err("Action does not apply to planets".to_string()),
     }
 }
@@ -6442,32 +6632,131 @@ fn apply_sun_action(
             let payload = payload_for(req.action_value, sun.probe_count);
             launch_sun_swarm(ctx, sun_id, t.sun_id, payload)
         }
+        A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => {
+            let payload = payload_for(req.action_value, sun.probe_count);
+            launch_sun_swarm(ctx, sun_id, facts.nearest_target, payload)
+        }
         _ => Err("Action does not apply to suns".to_string()),
     }
 }
 
-/// Run one bounded slice. Returns the slice's tally and, when the subject is not
-/// yet exhausted, the cursor to resume from.
-fn run_command_slice(
-    ctx: &ReducerContext,
-    sender: Identity,
-    req: &CommandRequest,
-    cursor: u64,
-) -> (CommandTally, Option<u64>) {
-    let needs_prox = request_needs_sun_proximity(req);
-    let needs_attack = request_needs_under_attack(req);
-    let needs_target = request_needs_nearest_target(req);
-    let needs_nearby = request_needs_nearby_planets(req);
-    let picked = resolve_picked_target(ctx, req);
-    // A picked-target action whose target has since vanished changes nothing; stop
-    // rather than walking the whole empire to fail on every body.
-    if action_target_requirement(req.action) != 0 && picked.is_none() {
-        return (CommandTally::default(), None);
-    }
+/// The opt-in facts a request actually reads, decided once per request so no body
+/// pays for a spatial query nobody asked about. Mirrored by `factNeeds` client-side.
+#[derive(Clone, Copy)]
+struct FactNeeds {
+    proximity: bool,
+    under_attack: bool,
+    nearest_target: bool,
+    nearby_planets: bool,
+}
 
-    // Enumerated through the `owner_key` mirror: the real `owner_id` is an `Option`,
-    // which cannot be filtered through the index API at all.
-    let mut ids: Vec<u64> = match req.subject {
+impl FactNeeds {
+    fn of(req: &CommandRequest) -> Self {
+        FactNeeds {
+            proximity: request_needs_sun_proximity(req),
+            under_attack: request_needs_under_attack(req),
+            nearest_target: request_needs_nearest_target(req),
+            nearby_planets: request_needs_nearby_planets(req),
+        }
+    }
+}
+
+/// Flatten one planet into the facts the evaluator reads, alongside the live probe
+/// count and tick its action will need. Shared by `run_command_slice` and
+/// `preview_command`, so the preview evaluates exactly what Apply would.
+fn planet_facts(
+    ctx: &ReducerContext,
+    planet: &Planet,
+    sender: Identity,
+    needs: FactNeeds,
+    cache: &mut CandidateCache,
+) -> (BodyFacts, u32, Timestamp) {
+    let id = planet.planet_id;
+    let (interval, rate) = effective_interval_and_rate(ctx, planet);
+    let (probes, new_tick) = apply_production_with_interval(planet, ctx.timestamp, interval, rate);
+    let auto = ctx.db.attack_automation().source_planet_id().find(id);
+    let facts = BodyFacts {
+        id,
+        probes,
+        level: planet.level,
+        galaxy_id: planet.galaxy_id,
+        x: planet.position_x,
+        y: planet.position_y,
+        upgrade_cost: if planet.level >= MAX_LEVEL { 0 } else { upgrade_cost(planet.level) },
+        has_upgrade_auto: ctx.db.upgrade_automation().planet_id().find(id).is_some(),
+        has_attack_auto: auto.is_some(),
+        auto_target_id: auto.as_ref().map_or(0, |a| {
+            if a.target_sun_id != 0 { a.target_sun_id } else { a.target_planet_id }
+        }),
+        auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_sun_id != 0),
+        auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
+        near_friendly_sun: needs.proximity && planet_near_friendly_sun(ctx, planet).is_some(),
+        under_attack: needs.under_attack && planet_under_attack(ctx, id, sender),
+        owner_rel: OWNER_REL_MINE,
+        nearby_planets: 0,
+        sun_control_pct: 0,
+        collapse_ready: false,
+        nearest_target: if needs.nearest_target {
+            cache.nearest(ctx, planet.galaxy_id, planet.position_x, planet.position_y)
+        } else {
+            0
+        },
+    };
+    (facts, probes, new_tick)
+}
+
+/// The sun counterpart of `planet_facts`. A sun has no level and no upgrade, so those
+/// fields are the tier-agnostic zeros `BodyFacts` documents.
+fn sun_facts(
+    ctx: &ReducerContext,
+    sun: &Sun,
+    sender: Identity,
+    needs: FactNeeds,
+    cache: &mut CandidateCache,
+) -> BodyFacts {
+    let id = sun.sun_id;
+    let auto = ctx.db.sun_attack_automation().source_sun_id().find(id);
+    BodyFacts {
+        id,
+        probes: sun.probe_count,
+        level: 0,
+        galaxy_id: sun.galaxy_id,
+        x: sun.position_x,
+        y: sun.position_y,
+        upgrade_cost: 0,
+        has_upgrade_auto: false,
+        has_attack_auto: auto.is_some(),
+        auto_target_id: auto.as_ref().map_or(0, |a| a.target_sun_id),
+        auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_black_hole),
+        auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
+        near_friendly_sun: false,
+        under_attack: needs.under_attack && sun_under_attack(ctx, id, sender),
+        owner_rel: OWNER_REL_MINE,
+        nearby_planets: if needs.nearby_planets {
+            planets_in_radius(ctx, sun.position_x, sun.position_y)
+                .iter()
+                .filter(|p| p.owner_id == Some(sender))
+                .count() as u32
+        } else {
+            0
+        },
+        sun_control_pct: 0,
+        collapse_ready: false,
+        nearest_target: if needs.nearest_target {
+            cache.nearest(ctx, sun.galaxy_id, sun.position_x, sun.position_y)
+        } else {
+            0
+        },
+    }
+}
+
+/// Ids of the caller's bodies for this subject, above `cursor`, in ascending order.
+/// Enumerated through the `owner_key` mirror: the real `owner_id` is an `Option`,
+/// which cannot be filtered through the index API at all. Auto-inc ids are not handed
+/// out in order, so sorting is what makes the cursor a real resume point rather than
+/// an arbitrary one.
+fn command_subject_ids(ctx: &ReducerContext, sender: Identity, subject: u8, cursor: u64) -> Vec<u64> {
+    let mut ids: Vec<u64> = match subject {
         SUBJECT_PLANET => ctx.db.planet().owner_key().filter(sender)
             .map(|p| p.planet_id)
             .filter(|id| *id > cursor)
@@ -6480,11 +6769,29 @@ fn run_command_slice(
         // panel can filter and focus them client-side.
         _ => Vec::new(),
     };
-    // Auto-inc ids are not handed out in order, so sorting is what makes the cursor
-    // a real resume point rather than an arbitrary one.
     ids.sort_unstable();
+    ids
+}
 
-    let mut sun_cache: std::collections::HashMap<u64, Vec<(u64, i32, i32)>> = std::collections::HashMap::new();
+/// Run one bounded slice. Returns the slice's tally and, when the subject is not
+/// yet exhausted, the cursor to resume from.
+fn run_command_slice(
+    ctx: &ReducerContext,
+    sender: Identity,
+    req: &CommandRequest,
+    cursor: u64,
+) -> (CommandTally, Option<u64>) {
+    let needs = FactNeeds::of(req);
+    let picked = resolve_picked_target(ctx, req);
+    // A picked-target action whose target has since vanished changes nothing; stop
+    // rather than walking the whole empire to fail on every body.
+    if action_target_requirement(req.action) != 0 && picked.is_none() {
+        return (CommandTally::default(), None);
+    }
+
+    let ids = command_subject_ids(ctx, sender, req.subject, cursor);
+
+    let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender);
     let mut tally = CommandTally::default();
     let mut examined = 0usize;
     let mut last = cursor;
@@ -6504,38 +6811,7 @@ fn run_command_slice(
             // flipped since the first slice.
             if planet.owner_id != Some(sender) { continue; }
 
-            let (interval, rate) = effective_interval_and_rate(ctx, &planet);
-            let (probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval, rate);
-            let auto = ctx.db.attack_automation().source_planet_id().find(id);
-            let facts = BodyFacts {
-                id,
-                probes,
-                level: planet.level,
-                galaxy_id: planet.galaxy_id,
-                x: planet.position_x,
-                y: planet.position_y,
-                upgrade_cost: if planet.level >= MAX_LEVEL { 0 } else { upgrade_cost(planet.level) },
-                has_upgrade_auto: ctx.db.upgrade_automation().planet_id().find(id).is_some(),
-                has_attack_auto: auto.is_some(),
-                auto_target_id: auto.as_ref().map_or(0, |a| {
-                    if a.target_sun_id != 0 { a.target_sun_id } else { a.target_planet_id }
-                }),
-                auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_sun_id != 0),
-                auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
-                near_friendly_sun: needs_prox && planet_near_friendly_sun(ctx, &planet).is_some(),
-                under_attack: needs_attack && planet_under_attack(ctx, id, sender),
-                owner_rel: OWNER_REL_MINE,
-                nearby_planets: 0,
-                sun_control_pct: 0,
-                collapse_ready: false,
-                nearest_target: if needs_target {
-                    let suns = sun_cache.entry(planet.galaxy_id)
-                        .or_insert_with(|| friendly_suns_in_galaxy(ctx, sender, planet.galaxy_id));
-                    nearest_sun_id(suns, planet.position_x, planet.position_y)
-                } else {
-                    0
-                },
-            };
+            let (facts, probes, new_tick) = planet_facts(ctx, &planet, sender, needs, &mut cache);
 
             if !all_filters_match(&req.filters, &facts) { continue; }
             tally.matched += 1;
@@ -6555,40 +6831,7 @@ fn run_command_slice(
             let Some(sun) = ctx.db.sun().sun_id().find(id) else { continue };
             if sun.owner_id != Some(sender) { continue; }
 
-            let auto = ctx.db.sun_attack_automation().source_sun_id().find(id);
-            let facts = BodyFacts {
-                id,
-                probes: sun.probe_count,
-                level: 0,
-                galaxy_id: sun.galaxy_id,
-                x: sun.position_x,
-                y: sun.position_y,
-                upgrade_cost: 0,
-                has_upgrade_auto: false,
-                has_attack_auto: auto.is_some(),
-                auto_target_id: auto.as_ref().map_or(0, |a| a.target_sun_id),
-                auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_black_hole),
-                auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
-                near_friendly_sun: false,
-                under_attack: needs_attack && sun_under_attack(ctx, id, sender),
-                owner_rel: OWNER_REL_MINE,
-                nearby_planets: if needs_nearby {
-                    planets_in_radius(ctx, sun.position_x, sun.position_y)
-                        .iter()
-                        .filter(|p| p.owner_id == Some(sender))
-                        .count() as u32
-                } else {
-                    0
-                },
-                sun_control_pct: 0,
-                collapse_ready: false,
-                // A sun's per-body target is its own galaxy's black hole.
-                nearest_target: if needs_target && ctx.db.black_hole().galaxy_id().find(sun.galaxy_id).is_some() {
-                    sun.galaxy_id
-                } else {
-                    0
-                },
-            };
+            let facts = sun_facts(ctx, &sun, sender, needs, &mut cache);
 
             if !all_filters_match(&req.filters, &facts) { continue; }
             tally.matched += 1;
@@ -6663,6 +6906,96 @@ pub fn run_command(ctx: &ReducerContext, req: CommandRequest) -> Result<(), Stri
     finish_or_continue(ctx, sender, &req, tally, next_cursor);
     touch_active(ctx, sender);
     Ok(())
+}
+
+/// What `run_command` would do, without doing it.
+#[derive(SpacetimeType, Clone, Debug, PartialEq)]
+pub struct CommandPreview {
+    pub matched: u32,
+    pub changed: u32,
+    pub skipped: u32,
+    /// The walk stopped at `COMMAND_PREVIEW_SCAN_LIMIT`, so the counts are a lower
+    /// bound rather than a total.
+    pub truncated: bool,
+}
+
+/// Bodies a preview examines before it gives up and reports a lower bound. Higher
+/// than `COMMAND_SCAN_LIMIT` because a preview writes nothing and wants the whole
+/// total, but still bounded: this runs inside one transaction.
+const COMMAND_PREVIEW_SCAN_LIMIT: usize = 20_000;
+
+/// Count what a Command Center query would do, so the panel can show exact numbers
+/// for actions it cannot evaluate itself. A planet's nearest unclaimed neighbour is
+/// the case that forces this: the client only subscribes to its own bodies, so it has
+/// no unclaimed ones to measure against.
+///
+/// This is a procedure rather than a reducer because only a procedure can return a
+/// value to the caller. It reads and writes nothing, but `with_tx` is how a procedure
+/// gets database access at all.
+///
+/// It walks the same bodies through the same `planet_facts` / `sun_facts`,
+/// `all_filters_match` and `action_outcome` that `run_command_slice` uses, so the
+/// preview is the server's own answer rather than a second implementation of it.
+#[spacetimedb::procedure]
+fn preview_command(ctx: &mut spacetimedb::ProcedureContext, req: CommandRequest) -> CommandPreview {
+    let sender = ctx.sender();
+    ctx.with_tx(|ctx| {
+        // A procedure's panic message goes back to the caller, which is the only way
+        // to signal failure from a procedure that returns a plain value.
+        // `acting_identity` reads it off a ReducerContext; inside a procedure the
+        // sender has to be carried in and resolved the same way.
+        let sender = primary_identity(ctx, sender);
+        if let Err(e) = require_feature(ctx, sender, FEATURE_COMMAND_CENTER) {
+            panic!("{}", e);
+        }
+        if let Err(e) = request_valid(&req) {
+            panic!("{}", e);
+        }
+
+        let needs = FactNeeds::of(&req);
+        // A picked-target action whose target has vanished would change nothing.
+        if action_target_requirement(req.action) != 0 && resolve_picked_target(ctx, &req).is_none() {
+            return CommandPreview { matched: 0, changed: 0, skipped: 0, truncated: false };
+        }
+
+        let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender);
+        let mut tally = CommandTally::default();
+        let mut examined = 0usize;
+        let mut truncated = false;
+
+        for id in command_subject_ids(ctx, sender, req.subject, 0) {
+            if examined >= COMMAND_PREVIEW_SCAN_LIMIT {
+                truncated = true;
+                break;
+            }
+            examined += 1;
+
+            let facts = if req.subject == SUBJECT_PLANET {
+                let Some(planet) = ctx.db.planet().planet_id().find(id) else { continue };
+                if planet.owner_id != Some(sender) { continue; }
+                planet_facts(ctx, &planet, sender, needs, &mut cache).0
+            } else {
+                let Some(sun) = ctx.db.sun().sun_id().find(id) else { continue };
+                if sun.owner_id != Some(sender) { continue; }
+                sun_facts(ctx, &sun, sender, needs, &mut cache)
+            };
+
+            if !all_filters_match(&req.filters, &facts) { continue; }
+            tally.matched += 1;
+            match action_outcome(&req, &facts) {
+                OUTCOME_CHANGE => tally.changed += 1,
+                OUTCOME_UNDER_FLOOR => tally.skipped += 1,
+                _ => {}
+            }
+        }
+
+        CommandPreview {
+            matched: tally.matched,
+            changed: tally.changed,
+            skipped: tally.skipped,
+            truncated,
+        }
+    })
 }
 
 #[reducer]
@@ -7686,6 +8019,143 @@ mod tests {
         // (30, 40) is 50 away; (45, 0) is 45 away and must win despite the larger x.
         let suns = [(1u64, 30, 40), (2, 45, 0)];
         assert_eq!(nearest_sun_id(&suns, 0, 0), 2);
+    }
+
+    /// Brute-force nearest, for checking `BodyGrid` against something obviously right.
+    fn nearest_by_scan(items: &[(u64, i32, i32)], x: i32, y: i32) -> u64 {
+        let mut best: Option<(u64, i64)> = None;
+        for &(id, bx, by) in items {
+            let (dx, dy) = ((bx - x) as i64, (by - y) as i64);
+            let d2 = dx * dx + dy * dy;
+            if best.map_or(true, |(_, bd)| d2 < bd) {
+                best = Some((id, d2));
+            }
+        }
+        best.map_or(0, |(id, _)| id)
+    }
+
+    #[test]
+    fn body_grid_agrees_with_a_brute_force_scan() {
+        // Spread over several cells so the ring walk actually has to expand. Values
+        // are fixed rather than random: a flaky spatial test is worse than none.
+        let items: Vec<(u64, i32, i32)> = vec![
+            (1, 0, 0), (2, 5, 7), (3, -20, 13), (4, 40, 40), (5, -33, -2),
+            (6, 17, -29), (7, 64, 3), (8, -5, 51), (9, 100, -100), (10, 12, 12),
+        ];
+        let grid = BodyGrid::build(items.iter().copied());
+        for &(qx, qy) in &[
+            (0, 0), (10, 10), (-30, 0), (50, 50), (99, -99), (7, -28), (-100, -100), (33, 3),
+        ] {
+            assert_eq!(
+                grid.nearest(qx, qy),
+                nearest_by_scan(&items, qx, qy),
+                "grid and scan disagree at ({}, {})",
+                qx, qy
+            );
+        }
+    }
+
+    #[test]
+    fn body_grid_of_nothing_is_zero() {
+        // 0 is what makes "send at nearest unclaimed" a no-op rather than an error
+        // for a body whose galaxy has nothing unclaimed left.
+        let grid = BodyGrid::build(std::iter::empty());
+        assert_eq!(grid.nearest(5, 5), 0);
+    }
+
+    #[test]
+    fn body_grid_keeps_expanding_past_the_first_hit() {
+        // The whole point of the ring bound. Querying at (15, 0): the candidate at
+        // (16, 0) sits in the next cell over (cell size 16), while (0, 0) is in the
+        // query's own cell but 15 away. Stopping at the first ring that produced a
+        // hit would wrongly answer 1.
+        let items = vec![(1u64, 0, 0), (2u64, 16, 0)];
+        let grid = BodyGrid::build(items.iter().copied());
+        assert_eq!(grid.nearest(15, 0), 2);
+        assert_eq!(grid.nearest(15, 0), nearest_by_scan(&items, 15, 0));
+    }
+
+    #[test]
+    fn body_grid_finds_a_far_body_from_an_empty_neighbourhood() {
+        // A body deep in claimed space still has to reach the frontier: the query
+        // point's own cell and everything near it are empty.
+        let items = vec![(7u64, 200, 150)];
+        let grid = BodyGrid::build(items.iter().copied());
+        assert_eq!(grid.nearest(0, 0), 7);
+    }
+
+    #[test]
+    fn unclaimed_sends_are_no_ops_without_a_target() {
+        // A galaxy with nothing unclaimed left resolves nearest_target to 0.
+        for action in [
+            A_SEND_NEAREST_NEUTRAL_PLANET,
+            A_SEND_NEAREST_NEUTRAL_SUN,
+            A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
+        ] {
+            let req = planet_req(action, 50, vec![]);
+            let facts = BodyFacts { probes: 100_000, nearest_target: 0, ..planet_facts() };
+            assert_eq!(action_outcome(&req, &facts), OUTCOME_NOOP, "action {}", action);
+        }
+    }
+
+    #[test]
+    fn unclaimed_sun_sends_need_a_full_super_probe() {
+        // Planet→sun converts 100:1, so 99 probes would arrive as nothing.
+        let req = planet_req(A_SEND_NEAREST_NEUTRAL_SUN, 1, vec![]);
+        let under = BodyFacts { probes: 9_900, nearest_target: 42, ..planet_facts() };
+        assert_eq!(action_outcome(&req, &under), OUTCOME_UNDER_FLOOR);
+        let over = BodyFacts { probes: 10_000, nearest_target: 42, ..planet_facts() };
+        assert_eq!(action_outcome(&req, &over), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn same_tier_unclaimed_sends_only_need_one_probe() {
+        // Planet→planet and sun→sun stay in tier, so there is no conversion floor.
+        for action in [A_SEND_NEAREST_NEUTRAL_PLANET, A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN] {
+            let req = planet_req(action, 1, vec![]);
+            let one = BodyFacts { probes: 100, nearest_target: 42, ..planet_facts() };
+            assert_eq!(action_outcome(&req, &one), OUTCOME_CHANGE, "action {}", action);
+            let none = BodyFacts { probes: 99, nearest_target: 42, ..planet_facts() };
+            assert_eq!(action_outcome(&req, &none), OUTCOME_UNDER_FLOOR, "action {}", action);
+        }
+    }
+
+    #[test]
+    fn unclaimed_sends_belong_to_one_subject_each() {
+        assert!(action_allows_subject(A_SEND_NEAREST_NEUTRAL_PLANET, SUBJECT_PLANET));
+        assert!(action_allows_subject(A_SEND_NEAREST_NEUTRAL_SUN, SUBJECT_PLANET));
+        assert!(!action_allows_subject(A_SEND_NEAREST_NEUTRAL_SUN, SUBJECT_SUN));
+        assert!(action_allows_subject(A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, SUBJECT_SUN));
+        assert!(!action_allows_subject(A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, SUBJECT_PLANET));
+    }
+
+    #[test]
+    fn unclaimed_sends_take_a_percentage() {
+        for action in [
+            A_SEND_NEAREST_NEUTRAL_PLANET,
+            A_SEND_NEAREST_NEUTRAL_SUN,
+            A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
+        ] {
+            assert_eq!(
+                action_value_range(action),
+                Some((COMMAND_PERCENT_MIN, COMMAND_PERCENT_MAX)),
+                "action {}",
+                action
+            );
+            // No map pick: the target is resolved per body.
+            assert_eq!(action_target_requirement(action), 0, "action {}", action);
+        }
+    }
+
+    #[test]
+    fn unclaimed_sends_name_the_candidate_set_they_need() {
+        assert_eq!(nearest_target_kind(A_SEND_NEAREST_NEUTRAL_PLANET), TARGET_KIND_NEUTRAL_PLANET);
+        assert_eq!(nearest_target_kind(A_SEND_NEAREST_NEUTRAL_SUN), TARGET_KIND_NEUTRAL_SUN);
+        assert_eq!(nearest_target_kind(A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN), TARGET_KIND_NEUTRAL_SUN);
+        // The pre-existing actions keep the sets they always used.
+        assert_eq!(nearest_target_kind(A_SEND_NEAREST_SUN), TARGET_KIND_FRIENDLY_SUN);
+        assert_eq!(nearest_target_kind(A_RELAY_BLACK_HOLE), TARGET_KIND_BLACK_HOLE);
+        assert_eq!(nearest_target_kind(A_SET_UPGRADE_AUTO), TARGET_KIND_NONE);
     }
 
     #[test]

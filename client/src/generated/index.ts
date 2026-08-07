@@ -91,6 +91,7 @@ import VerifyEmailReducer from "./verify_email_reducer";
 import WithdrawClanInviteReducer from "./withdraw_clan_invite_reducer";
 
 // Import all procedure arg schemas
+import * as PreviewCommandProcedure from "./preview_command_procedure";
 
 // Import all table schema definitions
 import AttackAutomationRow from "./attack_automation_table";
@@ -599,6 +600,7 @@ const reducersSchema = __reducers(
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
 const proceduresSchema = __procedures(
+  __procedureSchema("preview_command", PreviewCommandProcedure.params, PreviewCommandProcedure.returnType),
 );
 
 /** The remote SpacetimeDB module schema, both runtime and type information. */

@@ -12,6 +12,7 @@ import {
   allFiltersMatch,
   emptyQuery,
   encode,
+  factNeeds,
   filterMatches,
   filtersFor,
   getAction,
@@ -387,6 +388,73 @@ describe("action outcomes", () => {
     expect(actionMinPayload(getAction("send_black_hole")!.op, true)).toBe(MEGAPROBE_COST);
     expect(actionMinPayload(getAction("send_picked_target")!.op, false)).toBe(1);
     expect(actionMinPayload(getAction("send_picked_target")!.op, true)).toBe(SUPERPROBE_COST);
+    expect(actionMinPayload(getAction("send_nearest_neutral_sun")!.op, false)).toBe(SUPERPROBE_COST);
+    expect(actionMinPayload(getAction("send_nearest_neutral_planet")!.op, false)).toBe(1);
+    expect(actionMinPayload(getAction("send_nearest_neutral_sun_from_sun")!.op, false)).toBe(1);
+  });
+});
+
+describe("unclaimed-target actions", () => {
+  const UNCLAIMED = [
+    "send_nearest_neutral_planet",
+    "send_nearest_neutral_sun",
+    "send_nearest_neutral_sun_from_sun",
+  ];
+
+  it("hands the count to the server instead of guessing", () => {
+    for (const id of UNCLAIMED) {
+      expect(getAction(id)!.serverPreview, id).toBe(true);
+    }
+    // Everything the local evaluator can judge stays local.
+    expect(getAction("send_nearest_sun")!.serverPreview).toBeUndefined();
+  });
+
+  it("still counts as a change without a locally known target", () => {
+    // The client has no unclaimed bodies subscribed, so nearestTarget is always 0n.
+    // Mirroring the server's zero-target no-op here would report a confident zero and
+    // disable Apply, which is why these actions deliberately skip that guard.
+    const b = facts({ probes: 50_000, nearestTarget: 0n });
+    for (const id of UNCLAIMED) {
+      expect(actionOutcome(query({ action: id, actionValue: 100 }), b), id).toBe("change");
+    }
+    // The friendly-sun send does mirror the server, because it can.
+    expect(actionOutcome(query({ action: "send_nearest_sun", actionValue: 100 }), b)).toBe("noop");
+  });
+
+  it("applies the conversion floor of the tier it attacks", () => {
+    const b = facts({ probes: 500 });
+    // Planet→sun converts 100:1: 50 probes arrive as nothing.
+    expect(actionOutcome(query({ action: "send_nearest_neutral_sun", actionValue: 10 }), b))
+      .toBe("under-floor");
+    expect(actionOutcome(query({ action: "send_nearest_neutral_sun", actionValue: 20 }), b))
+      .toBe("change");
+    // Planet→planet stays in tier, so 50 probes is a real attack.
+    expect(actionOutcome(query({ action: "send_nearest_neutral_planet", actionValue: 10 }), b))
+      .toBe("change");
+  });
+
+  it("needs no map pick and takes a percentage", () => {
+    for (const id of UNCLAIMED) {
+      const def = getAction(id)!;
+      expect(def.target, id).toBeUndefined();
+      expect(def.operand?.unit, id).toBe("%");
+      expect(def.confirm, id).toBe(true);
+      expect(validate(query({ subject: def.subjects[0], action: id, actionValue: 50 })), id).toBeNull();
+    }
+  });
+
+  it("costs no local spatial work", () => {
+    // Unlike the friendly-sun actions, there is nothing in the cache to search.
+    for (const id of UNCLAIMED) {
+      expect(factNeeds(query({ action: id })).nearestTarget, id).toBe(false);
+    }
+    expect(factNeeds(query({ action: "send_nearest_sun" })).nearestTarget).toBe(true);
+  });
+
+  it("belongs to one subject each", () => {
+    expect(getAction("send_nearest_neutral_planet")!.subjects).toEqual(["planet"]);
+    expect(getAction("send_nearest_neutral_sun")!.subjects).toEqual(["planet"]);
+    expect(getAction("send_nearest_neutral_sun_from_sun")!.subjects).toEqual(["sun"]);
   });
 });
 

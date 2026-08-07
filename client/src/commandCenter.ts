@@ -58,11 +58,14 @@ const A_RELAY_NEAREST_SUN = 5;
 const A_RELAY_PICKED_TARGET = 6;
 const A_SEND_NEAREST_SUN = 7;
 const A_SEND_PICKED_TARGET = 8;
+const A_SEND_NEAREST_NEUTRAL_PLANET = 9;
+const A_SEND_NEAREST_NEUTRAL_SUN = 10;
 const A_RELAY_BLACK_HOLE = 20;
 const A_RELAY_PICKED_SUN = 21;
 const A_CLEAR_RELAY = 22;
 const A_SEND_BLACK_HOLE = 23;
 const A_SEND_PICKED_SUN = 24;
+const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN = 25;
 /// Client-only: hands the matched set to the map selection instead of the server.
 const A_CLIENT_ONLY = -1;
 
@@ -70,6 +73,11 @@ const A_CLIENT_ONLY = -1;
 export const THRESHOLD_MIN = 100;
 export const THRESHOLD_MAX = 10000;
 export const MAX_FILTERS = 8;
+/**
+ * Bodies the server's `preview_command` examines before it reports a lower bound.
+ * Mirror of `COMMAND_PREVIEW_SCAN_LIMIT`; the panel only uses it to word the notice.
+ */
+export const PREVIEW_SCAN_LIMIT = 20_000;
 /** Grid units around a sun in which its bonuses apply (mirror of server SUN_RADIUS). */
 export const SUN_RADIUS = 8;
 
@@ -140,6 +148,13 @@ export interface ActionDef {
   confirm?: boolean;
   /** Never sent to the server; the panel handles it locally. */
   clientOnly?: boolean;
+  /**
+   * The local evaluator cannot judge this action, so the panel asks the server for
+   * the counts through the `previewCommand` procedure. True for the actions that
+   * resolve an unclaimed target: the client only subscribes to its own bodies, so it
+   * has no unclaimed ones to measure against.
+   */
+  serverPreview?: boolean;
 }
 
 const probes = (label: string): OperandSpec => ({ label, min: 0, max: 1_000_000_000, default: 1000 });
@@ -449,6 +464,24 @@ export const ACTIONS: ActionDef[] = [
     target: "any",
     confirm: true,
   },
+  {
+    id: "send_nearest_neutral_planet",
+    op: A_SEND_NEAREST_NEUTRAL_PLANET,
+    subjects: ["planet"],
+    label: "Send probes at nearest unclaimed planet",
+    operand: percent,
+    confirm: true,
+    serverPreview: true,
+  },
+  {
+    id: "send_nearest_neutral_sun",
+    op: A_SEND_NEAREST_NEUTRAL_SUN,
+    subjects: ["planet"],
+    label: "Send probes at nearest unclaimed sun",
+    operand: percent,
+    confirm: true,
+    serverPreview: true,
+  },
 
   // ── Suns ──
   {
@@ -483,6 +516,17 @@ export const ACTIONS: ActionDef[] = [
     operand: percent,
     target: "sun",
     confirm: true,
+  },
+  {
+    // Distinct from the planet subject's `send_nearest_neutral_sun`: same target
+    // tier, different source tier, and ids are the registry's primary key.
+    id: "send_nearest_neutral_sun_from_sun",
+    op: A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
+    subjects: ["sun"],
+    label: "Send super-probes at nearest unclaimed sun",
+    operand: percent,
+    confirm: true,
+    serverPreview: true,
   },
 
   // ── Every subject ──
@@ -617,9 +661,11 @@ export function payloadFor(percentValue: number, probeCount: number): number {
 /** Smallest payload that survives the tier conversion on arrival. */
 export function actionMinPayload(actionOp: number, targetIsSun: boolean): number {
   switch (actionOp) {
-    case A_SEND_NEAREST_SUN: return SUPERPROBE_COST;
+    case A_SEND_NEAREST_SUN:
+    case A_SEND_NEAREST_NEUTRAL_SUN: return SUPERPROBE_COST;
     case A_SEND_PICKED_TARGET: return targetIsSun ? SUPERPROBE_COST : 1;
     case A_SEND_BLACK_HOLE: return MEGAPROBE_COST;
+    // Planet→planet and sun→sun stay in tier, so a single probe survives.
     default: return 1;
   }
 }
@@ -661,6 +707,15 @@ export function actionOutcome(q: Query, b: BodyFacts): Outcome {
     case A_SEND_BLACK_HOLE:
       if (b.nearestTarget === 0n) return "noop";
       return send(actionMinPayload(def.op, true));
+    // Deliberately unlike the server, which returns a no-op when the body's galaxy
+    // has nothing unclaimed left. The client has no unclaimed bodies subscribed, so
+    // `nearestTarget` is always 0n here and that guard would report a confident zero
+    // and disable Apply. This is the optimistic estimate the panel shows until the
+    // `previewCommand` procedure answers, and the fallback if that call fails.
+    case A_SEND_NEAREST_NEUTRAL_PLANET:
+    case A_SEND_NEAREST_NEUTRAL_SUN:
+    case A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN:
+      return send(actionMinPayload(def.op, false));
     case A_SEND_PICKED_TARGET:
       if (q.targetId === b.id && !q.targetIsSun) return "noop";
       return send(actionMinPayload(def.op, q.targetIsSun));
@@ -768,6 +823,9 @@ export function factNeeds(q: Query): FactNeeds {
   const has = (id: string) => q.filters.some((f) => f.id === id);
   const op = getAction(q.action)?.op;
   return {
+    // The unclaimed-target actions are absent: their candidates are bodies the
+    // client never subscribes to, so there is nothing local to compute and
+    // `serverPreview` sends the question to the server instead.
     nearestTarget:
       op === A_RELAY_NEAREST_SUN ||
       op === A_SEND_NEAREST_SUN ||
