@@ -20,10 +20,27 @@ const ROOT = resolve(__dirname, "../..");
 const SERVER_DIR = resolve(ROOT, "server/spacetimedb");
 const SPACETIME_BIN = resolve(os.homedir(), ".local/bin/spacetime");
 const TEST_DATA_DIR = resolve(os.tmpdir(), "spacetimedb-e2e-test");
+const SPACETIMEDB_LOG = resolve(__dirname, ".e2e-spacetimedb.log");
 
 let spacetimeProcess: ChildProcess | null = null;
 let viteProcess: ChildProcess | null = null;
 let expressProcess: ChildProcess | null = null;
+
+/**
+ * Send a piped child's output to a log file.
+ *
+ * A pipe nobody reads is not a pipe to nowhere: it holds 64KB, and the next
+ * write after that blocks. SpacetimeDB logs steadily, so leaving its stdio
+ * undrained wedges the server partway through a run — it stops answering, and
+ * every test from that point on fails on connection timeouts. Express and Vite
+ * are drained by the console forwarders further down; SpacetimeDB is too chatty
+ * to mix into the test output, so it gets a file.
+ */
+function drainToLog(child: ChildProcess) {
+  const log = fs.createWriteStream(SPACETIMEDB_LOG, { flags: "a" });
+  child.stdout?.pipe(log);
+  child.stderr?.pipe(log);
+}
 
 function waitForPort(port: number, timeout = 30000): Promise<void> {
   const start = Date.now();
@@ -53,6 +70,7 @@ async function globalSetup() {
     fs.rmSync(TEST_DATA_DIR, { recursive: true });
   }
   fs.mkdirSync(TEST_DATA_DIR, { recursive: true });
+  fs.writeFileSync(SPACETIMEDB_LOG, "");
 
   // Kill anything on test ports from previous runs
   try { execSync(`lsof -ti :${TEST_SPACETIMEDB_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
@@ -68,6 +86,7 @@ async function globalSetup() {
     ["start", "--listen-addr", `127.0.0.1:${TEST_SPACETIMEDB_PORT}`, "--in-memory", "--data-dir", TEST_DATA_DIR],
     { stdio: "pipe", detached: false }
   );
+  drainToLog(spacetimeProcess);
 
   // Store PID for teardown
   process.env.TEST_SPACETIMEDB_PID = String(spacetimeProcess.pid);

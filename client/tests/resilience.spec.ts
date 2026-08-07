@@ -1,18 +1,44 @@
-import { test, expect } from "./helpers/base-test";
+import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame } from "./helpers/test-utils";
 
+// The live connection db.ts exposes for tests. `stamped` marks the connection
+// object that was live before the drop, so a reconnect (which builds a fresh
+// DbConnection) is distinguishable from the old one simply still being there.
+type ProbedConnection = { isActive?: boolean; __probe?: boolean; disconnect(): void };
+function readConnection(page: Page) {
+  return page.evaluate(() => {
+    const c = (window as unknown as { __spacetimeDbConn?: ProbedConnection }).__spacetimeDbConn;
+    const identity = (window as unknown as { __testIdentity?: string }).__testIdentity || "";
+    return { active: !!c?.isActive, stamped: !!c?.__probe, identity };
+  });
+}
+
 test.describe("Connection Resilience", () => {
-  test("reconnects after brief network interruption", async ({ page }) => {
+  test("reconnects after the connection drops", async ({ page }) => {
     await enterGame(page);
-    await page.waitForTimeout(2000);
+    await expect.poll(async () => (await readConnection(page)).active, { timeout: 20000 }).toBe(true);
+    const before = await readConnection(page);
 
-    // Simulate going offline then back online
-    await page.context().setOffline(true);
-    await page.waitForTimeout(1000);
-    await page.context().setOffline(false);
+    // Close the socket and mark the connection that owned it. Note that
+    // context.setOffline() cannot be used here: Chromium leaves an already
+    // established WebSocket open, so the client never sees a disconnect.
+    await page.evaluate(() => {
+      const c = (window as unknown as { __spacetimeDbConn?: ProbedConnection }).__spacetimeDbConn;
+      if (!c) throw new Error("no live connection to drop");
+      c.__probe = true;
+      c.disconnect();
+    });
 
-    // Should recover — canvas still visible
-    await page.waitForTimeout(3000);
+    // db.ts waits 1s before the first retry and doubles the delay after every
+    // failed attempt, so allow well over that for a replacement connection.
+    await expect.poll(async () => {
+      const c = await readConnection(page);
+      return c.active && !c.stamped;
+    }, { timeout: 30000 }).toBe(true);
+
+    // The reconnect reuses the stored token, so the player keeps their account
+    // instead of being spawned as a new guest, and stays in the game.
+    expect((await readConnection(page)).identity).toBe(before.identity);
     await expect(page.locator("canvas")).toBeVisible();
   });
 

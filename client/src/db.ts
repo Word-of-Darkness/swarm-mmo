@@ -357,19 +357,32 @@ export function reconnectWithToken(token: string) {
   connect();
 }
 
+// Drop the pending backoff and retry now. Only when there is no connection at
+// all: `conn` is non-null while one is live or still being built, and racing a
+// second connect against it would retire the socket we are waiting on.
+function reconnectNow() {
+  if (conn) return;
+  reconnectDelay = 1000;
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  connect();
+}
+
 // On mobile, immediately reconnect when page becomes visible again
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && !conn) {
-      // Reset backoff and reconnect immediately when user returns
-      reconnectDelay = 1000;
-      if (reconnectTimer) {
-        clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-      connect();
-    }
+    if (!document.hidden) reconnectNow();
   });
+}
+
+// A lost network is the usual reason the socket died, and the backoff doubles
+// on every failed retry while it is down — after a two-minute outage the next
+// attempt is up to 30s away. The browser knows the moment the network is back,
+// so retry then instead of waiting out a delay that was set while offline.
+if (typeof window !== "undefined") {
+  window.addEventListener("online", reconnectNow);
 }
 
 // Swap the active chunk subscription to `queries`, keeping the old one alive until the

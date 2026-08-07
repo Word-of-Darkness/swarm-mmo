@@ -1,5 +1,5 @@
 import { type Page } from "@playwright/test";
-import { execSync, spawn } from "child_process";
+import { execSync, spawn, type ChildProcess } from "child_process";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import net from "net";
@@ -17,6 +17,19 @@ const WASM_PATH = resolve(__dirname, "../../../server/spacetimedb/target/wasm32-
 const PID_FILE = resolve(__dirname, "../.e2e-pids.json");
 const SERVICE_TOKEN_FILE = resolve(__dirname, "../.e2e-service-token");
 const TEST_DATA_DIR = resolve(os.tmpdir(), "spacetimedb-e2e-test");
+const SPACETIMEDB_LOG = resolve(__dirname, "../.e2e-spacetimedb.log");
+
+/**
+ * Send a piped child's output to the SpacetimeDB log file. An undrained pipe
+ * fills after 64KB and blocks the child's next write, which wedges the server
+ * (or Express) partway through the run. Same reason global-setup drains the
+ * processes it starts.
+ */
+function drainToLog(child: ChildProcess) {
+  const log = fs.createWriteStream(SPACETIMEDB_LOG, { flags: "a" });
+  child.stdout?.pipe(log);
+  child.stderr?.pipe(log);
+}
 
 function waitForPort(port: number, timeout = 30000): Promise<void> {
   const start = Date.now();
@@ -68,6 +81,7 @@ export async function resetModuleState() {
     ["start", "--listen-addr", `127.0.0.1:${TEST_SPACETIMEDB_PORT}`, "--in-memory", "--data-dir", TEST_DATA_DIR],
     { stdio: "pipe", detached: true }
   );
+  drainToLog(spacetimeProcess);
   spacetimeProcess.unref();
 
   // Update PID file
@@ -137,6 +151,7 @@ async function restartExpress(pids: { express?: number; [k: string]: unknown }, 
       RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL || "noreply@test.swarm.game",
     },
   });
+  drainToLog(expressProcess);
   expressProcess.unref();
 
   pids.express = expressProcess.pid;
@@ -167,12 +182,17 @@ export async function enterGame(page: Page, { freshIdentity = false } = {}) {
     await page.goto("/");
   }
 
-  // Check if app auto-connects with existing token (shows canvas directly)
-  try {
-    await page.locator("canvas").waitFor({ state: "visible", timeout: 10000 });
-    return;
-  } catch {
-    // Not auto-connected, try PLAY button
+  // The app only auto-connects when a token is already stored (see App.tsx);
+  // without one it parks on the landing screen, so waiting for a canvas that
+  // cannot appear would burn 10s of the test's 60s budget for nothing.
+  const autoConnects = await page.evaluate(() => !!localStorage.getItem("spacetimedb_token"));
+  if (autoConnects) {
+    try {
+      await page.locator("canvas").waitFor({ state: "visible", timeout: 10000 });
+      return;
+    } catch {
+      // Auto-connect stalled, fall through to the PLAY button.
+    }
   }
 
   const playBtn = page.getByRole("button", { name: "PLAY" });
