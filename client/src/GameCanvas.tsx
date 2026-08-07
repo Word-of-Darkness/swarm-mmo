@@ -1,7 +1,9 @@
-import { useEffect, useRef, useCallback, useState, forwardRef, useImperativeHandle } from "react";
+import { useEffect, useRef, useCallback, useState, memo, forwardRef, useImperativeHandle } from "react";
 import { X } from "lucide-react";
 import { DbConnection } from "./generated";
-import type { Meteorite } from "./generated/types";
+import type { Identity } from "spacetimedb";
+import type { Meteorite, Sun } from "./generated/types";
+import { hexOf, hexOfOrNull, identityIs, hexKey } from "./identityHex";
 import { updateChunkSubscriptions, updatePinnedSubscriptions, updateGalaxySunSubscription } from "./db";
 import { AttackRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
 import {
@@ -70,6 +72,9 @@ const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) 
 const MIN_ZOOM = 0.001; // low enough to fit many galaxies on screen at once
 const MAX_ZOOM = 5;
 const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
+// Below this zoom the per-body cosmetic skins stop drawing. Their particles are a
+// pixel or two across by then, and a large empire renders thousands of them.
+const COSMETIC_LOD_ZOOM = 0.4;
 // In the galaxy-cluster view, suns/black holes are floored to this many *screen* pixels
 // (dividing by zoom) so each galaxy still reads as a cluster of dots when zoomed far out.
 const GALAXY_ENTITY_MIN_PX = 3;
@@ -90,44 +95,65 @@ for (let lvl = 0; lvl <= MAX_LEVEL; lvl++) {
   PLANET_PROBE_FONT_BY_LEVEL[lvl] = PROBE_FONT(radiusForLevel(lvl));
 }
 const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
+// The remaining fixed-size labels: meteorite timers, swarm probe counts (two sizes,
+// depending on whether the swarm carries super-probes) and the drag-distance readout.
+// Same reasoning as above — these were rebuilding a template string per entity per frame.
+const METEORITE_TIMER_FONT = `11px ${FONT_FAMILY}`;
+const SWARM_FONT = `11px ${FONT_FAMILY}`;
+const SWARM_SUPER_FONT = `13px ${FONT_FAMILY}`;
+const DRAG_LABEL_FONT = `12px ${FONT_FAMILY}`;
 
 /**
- * Aggregates derived from the clan/sun/planet tables that are expensive to
- * recompute. Cached per-frame behind a dirty flag and rebuilt only when the
- * underlying tables change, instead of every animation frame.
+ * Player-scoped aggregates: clan membership and tech upgrade levels. Derived from
+ * `clan_member` and `player_upgrade`, both of which are subscribed globally, so
+ * these change whenever any player anywhere joins a clan or buys an upgrade.
+ * Kept separate from `BodyData` precisely because of that: a stranger's upgrade
+ * must not force a rebuild of the planet and sun maps.
  */
-interface DerivedData {
+interface PlayerData {
   /** player identity hex -> clan id */
   playerClanMap: Map<string, number>;
   /** player identity hex -> { velocity, construction } upgrade levels */
   playerUpgrades: Map<string, { velocity: number; construction: number }>;
-  /** clan id -> positions of suns owned by that clan */
-  clanSuns: Map<number, Array<{ x: number; y: number }>>;
-  /** owner hex -> positions of suns owned by clan-less ("solo") players */
-  soloSuns: Map<string, Array<{ x: number; y: number }>>;
   /** clan id -> set of member identity hexes */
   clanMemberSets: Map<number, Set<string>>;
   /** my identity + clanmates (for sun control indicator) */
   myGroup: Set<string>;
-  /** sun id -> aggregated planet levels within its radius */
-  sunStats: Map<bigint, { total: number; controlled: number; ownerGroup: number }>;
+}
+
+/**
+ * Aggregates over the planet, sun and meteorite tables. These are the big ones,
+ * rebuilt whenever a body row changes — which under normal server tick churn is
+ * many times per second — so everything here is a single linear pass.
+ *
+ * `clanSuns`/`soloSuns` also depend on clan membership, so a `clan_member` change
+ * invalidates this section too. That is rare compared to planet churn.
+ */
+interface BodyData {
+  /** clan id -> positions of suns owned by that clan */
+  clanSuns: Map<number, Array<{ x: number; y: number }>>;
+  /** owner hex -> positions of suns owned by clan-less ("solo") players */
+  soloSuns: Map<string, Array<{ x: number; y: number }>>;
   /** "posX,posY" -> planet owner hex (null if unowned). For zoomed-out maps. */
   planetOwnerHexByPos: Map<string, string | null>;
-  /** planet id -> grid position. For zoomed-out logistics automation lines. */
-  planetPosById: Map<bigint, { x: number; y: number }>;
+  /** planet id -> grid position and level. Replaces the SDK's O(n) `find()`. */
+  planetById: Map<bigint, { x: number; y: number; level: number }>;
   /** "posX,posY" -> sun owner hex (null if unowned). For zoomed-out maps. */
   sunOwnerHexByPos: Map<string, string | null>;
-  /** sun id -> grid position. For zoomed-out logistics automation lines. */
-  sunPosById: Map<bigint, { x: number; y: number }>;
+  /** sun id -> grid position and owner hex. Replaces the SDK's O(n) `find()`. */
+  sunById: Map<bigint, { x: number; y: number; ownerHex: string | null }>;
   /** planet id -> its meteorite row, for the planets that are meteorites. */
   meteoriteByPlanetId: Map<bigint, Meteorite>;
 }
 
-function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
+/** The two sections together, as the draw passes and input handlers consume them. */
+type DerivedData = PlayerData & BodyData;
+
+function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerData {
   // Per-player upgrade levels: owner hex -> { velocity, construction }
   const playerUpgrades = new Map<string, { velocity: number; construction: number }>();
   for (const u of conn.db.player_upgrade.iter()) {
-    const hex = u.playerId.toHexString();
+    const hex = hexOf(u.playerId);
     const entry = playerUpgrades.get(hex) || { velocity: 0, construction: 0 };
     if (u.upgradeType === 0) entry.velocity = u.level;
     else if (u.upgradeType === 1) entry.construction = u.level;
@@ -138,7 +164,7 @@ function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
   const playerClanMap = new Map<string, number>();
   const clanMemberSets = new Map<number, Set<string>>();
   for (const m of conn.db.clan_member.iter()) {
-    const hex = m.playerId.toHexString();
+    const hex = hexOf(m.playerId);
     const cid = Number(m.clanId);
     playerClanMap.set(hex, cid);
     let s = clanMemberSets.get(cid);
@@ -146,14 +172,31 @@ function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
     s.add(hex);
   }
 
+  // My group (me + clanmates)
+  const myGroup = new Set<string>([myIdentity]);
+  const myClanId = playerClanMap.get(myIdentity);
+  if (myClanId !== undefined) {
+    const s = clanMemberSets.get(myClanId);
+    if (s) for (const h of s) myGroup.add(h);
+  }
+
+  return { playerClanMap, playerUpgrades, clanMemberSets, myGroup };
+}
+
+function buildBodyData(conn: DbConnection, players: PlayerData): BodyData {
   // Friendly suns: grouped per clan for clan members, and per owner for
   // clan-less players (so soloists still benefit from their own suns).
   const clanSuns = new Map<number, Array<{ x: number; y: number }>>();
   const soloSuns = new Map<string, Array<{ x: number; y: number }>>();
+  const sunOwnerHexByPos = new Map<string, string | null>();
+  const sunById = new Map<bigint, { x: number; y: number; ownerHex: string | null }>();
   for (const sun of conn.db.sun.iter()) {
+    const sunOwnerHex = hexOfOrNull(sun.ownerId);
+    sunOwnerHexByPos.set(`${sun.positionX},${sun.positionY}`, sunOwnerHex);
+    sunById.set(sun.sunId, { x: sun.positionX, y: sun.positionY, ownerHex: sunOwnerHex });
     if (!sun.ownerId) continue;
-    const ownerHex = sun.ownerId.toHexString();
-    const sunOwnerClan = playerClanMap.get(ownerHex);
+    const ownerHex = hexOf(sun.ownerId);
+    const sunOwnerClan = players.playerClanMap.get(ownerHex);
     if (sunOwnerClan !== undefined) {
       const arr = clanSuns.get(sunOwnerClan) || [];
       arr.push({ x: sun.positionX, y: sun.positionY });
@@ -165,26 +208,15 @@ function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
     }
   }
 
-  // My group (me + clanmates)
-  const myGroup = new Set<string>([myIdentity]);
-  const myClanId = playerClanMap.get(myIdentity);
-  if (myClanId !== undefined) {
-    const s = clanMemberSets.get(myClanId);
-    if (s) for (const h of s) myGroup.add(h);
-  }
-
-  // Position/owner lookup maps used by the zoomed-out strategic/logistics views.
-  // Previously rebuilt from scratch every animation frame; cached here behind the
-  // same dirty flag (invalidated on planet/sun changes) so they rebuild only when
-  // the underlying tables actually change.
+  // Position/owner lookup maps used by the zoomed-out strategic/logistics views
+  // and by the selection/automation passes, which would otherwise call the SDK's
+  // `find()` — a linear scan with a `deepEqual` per row — once per entity per frame.
   const planetOwnerHexByPos = new Map<string, string | null>();
-  const planetPosById = new Map<bigint, { x: number; y: number }>();
+  const planetById = new Map<bigint, { x: number; y: number; level: number }>();
   for (const p of conn.db.planet.iter()) {
-    planetOwnerHexByPos.set(`${p.positionX},${p.positionY}`, p.ownerId ? p.ownerId.toHexString() : null);
-    planetPosById.set(p.planetId, { x: p.positionX, y: p.positionY });
+    planetOwnerHexByPos.set(`${p.positionX},${p.positionY}`, hexOfOrNull(p.ownerId));
+    planetById.set(p.planetId, { x: p.positionX, y: p.positionY, level: p.level });
   }
-  const sunOwnerHexByPos = new Map<string, string | null>();
-  const sunPosById = new Map<bigint, { x: number; y: number }>();
 
   // Meteorites are subscribed whole, so this map is complete even for planets
   // outside the current chunk subscription.
@@ -193,37 +225,9 @@ function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
     meteoriteByPlanetId.set(m.planetId, m);
   }
 
-  // Per-sun planet stats (total / controlled-by-my-group / owner-group levels).
-  const sunStats = new Map<bigint, { total: number; controlled: number; ownerGroup: number }>();
-  for (const sun of conn.db.sun.iter()) {
-    sunOwnerHexByPos.set(`${sun.positionX},${sun.positionY}`, sun.ownerId ? sun.ownerId.toHexString() : null);
-    sunPosById.set(sun.sunId, { x: sun.positionX, y: sun.positionY });
-    let total = 0, controlled = 0, ownerGroup = 0;
-    let ownerGroupSet: Set<string> | undefined;
-    if (sun.ownerId) {
-      const ownerHex = sun.ownerId.toHexString();
-      const ownerClan = playerClanMap.get(ownerHex);
-      if (ownerClan !== undefined) ownerGroupSet = clanMemberSets.get(ownerClan);
-      if (!ownerGroupSet) ownerGroupSet = new Set([ownerHex]);
-    }
-    for (const planet of conn.db.planet.iter()) {
-      const dx = planet.positionX - sun.positionX;
-      const dy = planet.positionY - sun.positionY;
-      if (Math.abs(dx) > SUN_RADIUS_GU || Math.abs(dy) > SUN_RADIUS_GU) continue;
-      if (Math.sqrt(dx * dx + dy * dy) > SUN_RADIUS_GU) continue;
-      total += planet.level;
-      if (planet.ownerId) {
-        const pHex = planet.ownerId.toHexString();
-        if (myGroup.has(pHex)) controlled += planet.level;
-        if (ownerGroupSet && ownerGroupSet.has(pHex)) ownerGroup += planet.level;
-      }
-    }
-    sunStats.set(sun.sunId, { total, controlled, ownerGroup });
-  }
-
   return {
-    playerClanMap, playerUpgrades, clanSuns, soloSuns, clanMemberSets, myGroup, sunStats,
-    planetOwnerHexByPos, planetPosById, sunOwnerHexByPos, sunPosById, meteoriteByPlanetId,
+    clanSuns, soloSuns, planetOwnerHexByPos, planetById,
+    sunOwnerHexByPos, sunById, meteoriteByPlanetId,
   };
 }
 
@@ -248,11 +252,11 @@ function friendlySunsForOwner(
  */
 function effectiveStats(
   derived: DerivedData,
-  planet: { positionX: number; positionY: number; level: number; ownerId: { toHexString(): string } | null | undefined },
+  planet: { positionX: number; positionY: number; level: number; ownerId: Identity | null | undefined },
 ): [number, number] {
   const base = productionPerTick(planet.level);
   if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, base];
-  const ownerHex = planet.ownerId.toHexString();
+  const ownerHex = hexOf(planet.ownerId);
   const suns = friendlySunsForOwner(derived, ownerHex);
   if (!suns) return [PRODUCTION_INTERVAL_MS, base];
   let nearSun = false;
@@ -276,10 +280,10 @@ function effectiveStats(
  */
 function velocityMultiplier(
   derived: DerivedData,
-  planet: { positionX: number; positionY: number; ownerId: { toHexString(): string } | null | undefined },
+  planet: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
 ): number {
   if (!planet.ownerId) return 1;
-  const ownerHex = planet.ownerId.toHexString();
+  const ownerHex = hexOf(planet.ownerId);
   const suns = friendlySunsForOwner(derived, ownerHex);
   if (!suns) return 1;
   let nearSun = false;
@@ -360,6 +364,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Same, for sun swarms — lets the sun-automation indicator skip its dashed line
   // when a swarm is already in flight, without an O(automations*sun_swarms) scan.
   const activeSunSwarmPathsRef = useRef<Set<string>>(new Set());
+  // Largest in-flight sun swarm, used to normalise supply-line opacity. Maintained
+  // alongside the path set above so the zoomed-out pass does not rescan sun_swarm
+  // once per frame just to find a maximum.
+  const maxSunSwarmProbesRef = useRef(1);
+  const maxSunSwarmProbesDirtyRef = useRef(true);
   // Cached automation maps to avoid per-planet DB lookups in render loop
   const attackAutoRef = useRef<Set<bigint>>(new Set());
   const attackAutoTargetRef = useRef<Map<bigint, bigint>>(new Map());
@@ -370,8 +379,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const sunAttackAutoRef = useRef<Set<bigint>>(new Set());
   const sunAttackAutoTargetRef = useRef<Map<bigint, bigint>>(new Map());
   // Cached clan/sun/planet aggregates, rebuilt only when those tables change.
+  // The two halves carry their own dirty flags: `player_upgrade` and `clan_member`
+  // are subscribed globally, so without the split any stranger's tech purchase
+  // would force a full re-walk of every subscribed planet and sun.
+  const playerDataRef = useRef<PlayerData | null>(null);
+  const bodyDataRef = useRef<BodyData | null>(null);
+  const playerDataDirtyRef = useRef(true);
+  const bodyDataDirtyRef = useRef(true);
+  // The merged view handed to the draw passes, rebuilt only when a half changes
+  // so consumers can keep destructuring one object.
   const derivedRef = useRef<DerivedData | null>(null);
-  const derivedDirtyRef = useRef(true);
   // Black-hole collapse animation (client-only): we don't get a "collapsed"
   // event, so we diff the black_hole table each frame — a black hole that was
   // present last frame and is now gone triggers an implosion at its last spot.
@@ -379,6 +396,35 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const collapseAnimsRef = useRef<Array<{ x: number; y: number; r: number; color: string; start: number }>>([]);
   // Track whether tab is visible for pausing RAF
   const tabVisibleRef = useRef(!document.hidden);
+
+  /**
+   * The cached aggregates, rebuilding only the half (or halves) whose source
+   * tables changed since the last call. Called once per frame by the render loop
+   * and on demand by the input handlers that need production estimates.
+   */
+  const getDerived = useCallback((): DerivedData => {
+    let changed = false;
+    if (playerDataDirtyRef.current || !playerDataRef.current) {
+      playerDataRef.current = buildPlayerData(conn, myIdentity);
+      playerDataDirtyRef.current = false;
+      changed = true;
+    }
+    // Deliberately no body invalidation here. Body data reads `playerClanMap`, which
+    // is built purely from `clan_member` — and that table's callback already marks
+    // both halves. Forcing a rebuild on every player-data change would put
+    // `player_upgrade` (unfiltered, so it churns with the whole world's purchases)
+    // right back in the path of the expensive planet/sun walk.
+    // Players are always rebuilt before bodies above, so the clan map is fresh.
+    if (bodyDataDirtyRef.current || !bodyDataRef.current) {
+      bodyDataRef.current = buildBodyData(conn, playerDataRef.current);
+      bodyDataDirtyRef.current = false;
+      changed = true;
+    }
+    if (changed || !derivedRef.current) {
+      derivedRef.current = { ...playerDataRef.current, ...bodyDataRef.current };
+    }
+    return derivedRef.current;
+  }, [conn, myIdentity]);
 
   const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
   // Mirror of the selection set sizes for the top-center header. The selection
@@ -596,10 +642,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         [tx, ty, targetGalaxyId] = [t.positionX, t.positionY, t.galaxyId];
       }
 
-      if (descriptor.sourceKind === "planet" && (derivedDirtyRef.current || !derivedRef.current)) {
-        derivedRef.current = buildDerivedData(conn, myIdentity);
-        derivedDirtyRef.current = false;
-      }
+      const derivedForSources = descriptor.sourceKind === "planet" ? getDerived() : null;
       // Skip self-targeting only when source and target are the same kind (a body can't
       // attack itself); planet→sun / sun→black-hole use disjoint id spaces.
       const selfTargetable = descriptor.sourceKind === descriptor.targetKind;
@@ -615,7 +658,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (descriptor.sourceKind === "planet") {
           const source = conn.db.planet.planetId.find(id);
           if (!source) continue;
-          const [srcInterval, srcRate] = effectiveStats(derivedRef.current!, source);
+          const [srcInterval, srcRate] = effectiveStats(derivedForSources!, source);
           max = computeProbes(
             source.probeCount,
             source.level,
@@ -626,7 +669,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           );
           sourceX = source.positionX;
           sourceY = source.positionY;
-          velMult = velocityMultiplier(derivedRef.current!, source);
+          velMult = velocityMultiplier(derivedForSources!, source);
           sourceGalaxyId = source.galaxyId;
         } else {
           const source = conn.db.sun.sun_id.find(id);
@@ -663,7 +706,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         screenY: tsy,
       });
     },
-    [conn, myIdentity, worldToScreen],
+    [conn, worldToScreen, getDerived],
   );
 
   // Push the current selection sizes into state so the header re-renders. Safe to
@@ -719,7 +762,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   useEffect(() => {
     if (hasCenteredRef.current) return;
     for (const player of conn.db.player.iter()) {
-      if (player.identity.toHexString() === myIdentity) {
+      if (hexOf(player.identity) === myIdentity) {
         cameraRef.current.x = player.homeX * GRID_UNIT;
         cameraRef.current.y = player.homeY * GRID_UNIT;
         hasCenteredRef.current = true;
@@ -734,7 +777,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const map = new Map<string, { color: string; username: string; animation: number }>();
       let foundMyPlayer: object | null = null;
       for (const p of conn.db.player.iter()) {
-        const hex = p.identity.toHexString();
+        const hex = hexOf(p.identity);
         map.set(hex, { color: hueToColor(p.color), username: p.username, animation: p.animation });
         if (hex === myIdentity) {
           foundMyPlayer = {};
@@ -816,18 +859,27 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       paths.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
     }
     activeSunSwarmPathsRef.current = paths;
+    maxSunSwarmProbesDirtyRef.current = true;
 
-    const onInsert = (_ctx: unknown, s: { sourceX: number; sourceY: number; targetX: number; targetY: number }) => {
+    type SunSwarmRow = { sourceX: number; sourceY: number; targetX: number; targetY: number; probeCount: number };
+    const onInsert = (_ctx: unknown, s: SunSwarmRow) => {
       activeSunSwarmPathsRef.current.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
+      // A new swarm can only raise the maximum, so no rescan is needed.
+      if (s.probeCount > maxSunSwarmProbesRef.current) maxSunSwarmProbesRef.current = s.probeCount;
     };
-    const onDelete = (_ctx: unknown, s: { sourceX: number; sourceY: number; targetX: number; targetY: number }) => {
+    const onDelete = (_ctx: unknown, s: SunSwarmRow) => {
       activeSunSwarmPathsRef.current.delete(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
+      // Removing the row that held the maximum lowers it; the next reader rescans.
+      if (s.probeCount >= maxSunSwarmProbesRef.current) maxSunSwarmProbesDirtyRef.current = true;
     };
+    const onUpdate = () => { maxSunSwarmProbesDirtyRef.current = true; };
     conn.db.sun_swarm.onInsert(onInsert);
     conn.db.sun_swarm.onDelete(onDelete);
+    conn.db.sun_swarm.onUpdate?.(onUpdate);
     return () => {
       conn.db.sun_swarm.removeOnInsert(onInsert);
       conn.db.sun_swarm.removeOnDelete(onDelete);
+      conn.db.sun_swarm.removeOnUpdate?.(onUpdate);
     };
   }, [conn]);
 
@@ -901,39 +953,46 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // tables change, so the render loop rebuilds them at most once per frame
   // (and never while nothing has changed) instead of every animation frame.
   useEffect(() => {
-    derivedDirtyRef.current = true;
-    const markDirty = () => { derivedDirtyRef.current = true; };
-    conn.db.planet.onInsert(markDirty);
-    conn.db.planet.onUpdate(markDirty);
-    conn.db.planet.onDelete(markDirty);
-    conn.db.sun.onInsert(markDirty);
-    conn.db.sun.onUpdate(markDirty);
-    conn.db.sun.onDelete(markDirty);
-    conn.db.clan_member.onInsert(markDirty);
-    conn.db.clan_member.onUpdate(markDirty);
-    conn.db.clan_member.onDelete(markDirty);
-    conn.db.player_upgrade.onInsert(markDirty);
-    conn.db.player_upgrade.onUpdate(markDirty);
-    conn.db.player_upgrade.onDelete(markDirty);
-    conn.db.meteorite.onInsert(markDirty);
-    conn.db.meteorite.onUpdate(markDirty);
-    conn.db.meteorite.onDelete(markDirty);
+    playerDataDirtyRef.current = true;
+    bodyDataDirtyRef.current = true;
+    // `player_upgrade` only feeds the player half. Splitting the flags is the point
+    // of the exercise: that table is subscribed unfiltered, so it churns with the
+    // whole world's tech purchases while the planet/sun maps stay valid.
+    const markPlayers = () => { playerDataDirtyRef.current = true; };
+    // Clan membership feeds both halves — it groups the friendly-sun lists.
+    const markBoth = () => { playerDataDirtyRef.current = true; bodyDataDirtyRef.current = true; };
+    const markBodies = () => { bodyDataDirtyRef.current = true; };
+    conn.db.planet.onInsert(markBodies);
+    conn.db.planet.onUpdate(markBodies);
+    conn.db.planet.onDelete(markBodies);
+    conn.db.sun.onInsert(markBodies);
+    conn.db.sun.onUpdate(markBodies);
+    conn.db.sun.onDelete(markBodies);
+    conn.db.meteorite.onInsert(markBodies);
+    conn.db.meteorite.onUpdate(markBodies);
+    conn.db.meteorite.onDelete(markBodies);
+    conn.db.clan_member.onInsert(markBoth);
+    conn.db.clan_member.onUpdate(markBoth);
+    conn.db.clan_member.onDelete(markBoth);
+    conn.db.player_upgrade.onInsert(markPlayers);
+    conn.db.player_upgrade.onUpdate(markPlayers);
+    conn.db.player_upgrade.onDelete(markPlayers);
     return () => {
-      conn.db.planet.removeOnInsert(markDirty);
-      conn.db.planet.removeOnUpdate(markDirty);
-      conn.db.planet.removeOnDelete(markDirty);
-      conn.db.sun.removeOnInsert(markDirty);
-      conn.db.sun.removeOnUpdate(markDirty);
-      conn.db.sun.removeOnDelete(markDirty);
-      conn.db.clan_member.removeOnInsert(markDirty);
-      conn.db.clan_member.removeOnUpdate(markDirty);
-      conn.db.clan_member.removeOnDelete(markDirty);
-      conn.db.player_upgrade.removeOnInsert(markDirty);
-      conn.db.player_upgrade.removeOnUpdate(markDirty);
-      conn.db.player_upgrade.removeOnDelete(markDirty);
-      conn.db.meteorite.removeOnInsert(markDirty);
-      conn.db.meteorite.removeOnUpdate(markDirty);
-      conn.db.meteorite.removeOnDelete(markDirty);
+      conn.db.planet.removeOnInsert(markBodies);
+      conn.db.planet.removeOnUpdate(markBodies);
+      conn.db.planet.removeOnDelete(markBodies);
+      conn.db.sun.removeOnInsert(markBodies);
+      conn.db.sun.removeOnUpdate(markBodies);
+      conn.db.sun.removeOnDelete(markBodies);
+      conn.db.meteorite.removeOnInsert(markBodies);
+      conn.db.meteorite.removeOnUpdate(markBodies);
+      conn.db.meteorite.removeOnDelete(markBodies);
+      conn.db.clan_member.removeOnInsert(markBoth);
+      conn.db.clan_member.removeOnUpdate(markBoth);
+      conn.db.clan_member.removeOnDelete(markBoth);
+      conn.db.player_upgrade.removeOnInsert(markPlayers);
+      conn.db.player_upgrade.removeOnUpdate(markPlayers);
+      conn.db.player_upgrade.removeOnDelete(markPlayers);
     };
   }, [conn]);
 
@@ -952,7 +1011,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     focusIdentity(identity: string) {
       // Find a sun owned by this player to center on (suns are higher value)
       for (const sun of conn.db.sun.iter()) {
-        if (sun.ownerId?.toHexString() === identity) {
+        if (hexOfOrNull(sun.ownerId) === identity) {
           cameraRef.current.x = sun.positionX * GRID_UNIT;
           cameraRef.current.y = sun.positionY * GRID_UNIT;
           cameraRef.current.zoom = 1;
@@ -961,7 +1020,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
       // Find a planet owned by this player to center on
       for (const planet of conn.db.planet.iter()) {
-        if (planet.ownerId?.toHexString() === identity) {
+        if (hexOfOrNull(planet.ownerId) === identity) {
           cameraRef.current.x = planet.positionX * GRID_UNIT;
           cameraRef.current.y = planet.positionY * GRID_UNIT;
           cameraRef.current.zoom = 1;
@@ -970,7 +1029,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
       // Fallback to home position
       for (const player of conn.db.player.iter()) {
-        if (player.identity.toHexString() === identity) {
+        if (hexOf(player.identity) === identity) {
           cameraRef.current.x = player.homeX * GRID_UNIT;
           cameraRef.current.y = player.homeY * GRID_UNIT;
           cameraRef.current.zoom = 1;
@@ -1014,20 +1073,37 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext("2d")!;
 
+    // The u256 behind `myIdentity`, so the per-entity "is this mine?" tests in the
+    // draw passes are a bigint compare instead of a hex conversion plus a string
+    // compare. Null for a malformed identity, which `identityIs` treats as no match.
+    const myIdentityKey = hexKey(myIdentity);
+
     // Cap DPR on mobile to reduce fill-rate cost (3x DPR phones create huge backing buffers)
     const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     const maxDpr = isMobile ? 2 : Infinity;
     const getClampedDpr = () => Math.min(window.devicePixelRatio || 1, maxDpr);
+    // The render loop needs the DPR every frame to derive logical dimensions, but
+    // `window.devicePixelRatio` is a layout-adjacent read. It only changes when the
+    // window moves between displays or zooms, both of which fire a resize.
+    let currentDpr = getClampedDpr();
 
     const resize = () => {
-      const dpr = getClampedDpr();
-      canvas.width = window.innerWidth * dpr;
-      canvas.height = window.innerHeight * dpr;
+      currentDpr = getClampedDpr();
+      canvas.width = window.innerWidth * currentDpr;
+      canvas.height = window.innerHeight * currentDpr;
       canvas.style.width = window.innerWidth + "px";
       canvas.style.height = window.innerHeight + "px";
     };
     resize();
-    window.addEventListener("resize", resize);
+    // Reassigning canvas.width reallocates and clears the backing store, so this is
+    // not something to run per event: a dragged window corner, and the mobile URL bar
+    // showing and hiding, both fire resize continuously. Coalesce into one frame.
+    let resizeRaf = 0;
+    const onResize = () => {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; resize(); });
+    };
+    window.addEventListener("resize", onResize);
 
     const PAN_SPEED = 5;
     const EDGE_PAN_ZONE = 50;
@@ -1083,7 +1159,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
 
       const cam = cameraRef.current;
-      const dpr = getClampedDpr();
+      const dpr = currentDpr;
       const w = canvas.width;
       const h = canvas.height;
       // Logical (CSS pixel) dimensions for coordinate math
@@ -1142,6 +1218,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const playerColors = playerColorsRef.current;
       const myColor = playerColors.get(myIdentity)?.color || CYAN;
       const isZoomedOut = cam.zoom < ZOOMED_OUT_GRID_THRESHOLD;
+      // Cosmetic skins draw up to 60 individually filled arcs per owned body and 25 per
+      // swarm head. Between the zoomed-out threshold and this one the whole scene is
+      // scaled down far enough that those arcs land on a pixel or two each, so a few
+      // hundred owned bodies cost thousands of fills for detail nobody can resolve.
+      const showCosmetics = cam.zoom >= COSMETIC_LOD_ZOOM;
       // Galaxy-cluster view: planets are neither streamed (see updateChunkSubscriptions)
       // nor drawn — only suns and black holes. Implies isZoomedOut (threshold is lower).
       const isGalaxyView = cam.zoom < GALAXY_VIEW_ZOOM;
@@ -1153,26 +1234,31 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Rebuild the cached clan/sun/planet aggregates only when a source table
       // has changed since the last frame (see the dirty-flag effect above).
-      if (derivedDirtyRef.current || !derivedRef.current) {
-        derivedRef.current = buildDerivedData(conn, myIdentity);
-        derivedDirtyRef.current = false;
-      }
-      const derived = derivedRef.current;
+      const derived = getDerived();
 
       // Draw sun background layer: single semi-transparent filled circle showing influence radius.
+      //
+      // The sun body pass further down needs exactly the same culled set with the same
+      // owner resolution, so collect it once here instead of walking the table twice.
+      // The walk itself is the cost worth avoiding: the Command Center subscription can
+      // put the whole sun table in the cache, far more rows than are ever on screen.
+      const visibleSuns: Array<{
+        sun: Sun; px: number; py: number; ownerHex: string; isMine: boolean; sunColor: string;
+      }> = [];
       if (!isZoomedOut) {
+        const radiusPx = SUN_RADIUS_GU * GRID_UNIT;
         for (const sun of conn.db.sun.iter()) {
           const px = sun.positionX * GRID_UNIT;
           const py = sun.positionY * GRID_UNIT;
-          const radiusPx = SUN_RADIUS_GU * GRID_UNIT;
 
           // Viewport culling (include radius circle in check)
           if (px - radiusPx > right || px + radiusPx < left || py - radiusPx > bottom || py + radiusPx < top) continue;
 
           const isOwned = sun.ownerId != null;
-          const ownerHex = isOwned ? sun.ownerId!.toHexString() : "";
-          const isMine = isOwned && ownerHex === myIdentity;
+          const ownerHex = isOwned ? hexOf(sun.ownerId!) : "";
+          const isMine = identityIs(sun.ownerId, myIdentityKey);
           const sunColor = isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : "#b0b0c0";
+          visibleSuns.push({ sun, px, py, ownerHex, isMine, sunColor });
 
           ctx.save();
           ctx.globalAlpha = 0.11;
@@ -1217,16 +1303,25 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           : SUN_BODY_RADIUS_PX;
 
         const isOwned = bh.ownerId != null;
-        const ownerHex = isOwned ? bh.ownerId!.toHexString() : "";
+        const ownerHex = isOwned ? hexOf(bh.ownerId!) : "";
         const isMine = isOwned && ownerHex === myIdentity;
         const ringColor = bhStrategic
           ? (isOwned ? strategicColor(bhRelationOf(ownerHex)) : NEUTRAL_RING)
           : isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
 
         // Remember it (last known position/color) so we can animate its collapse
-        // once it vanishes from the table.
+        // once it vanishes from the table. This has to run before the viewport cull
+        // below: culling first would leave a black hole that scrolled off-screen with
+        // a stale entry, and collapsing it would then implode at the wrong place.
+        // Mutated in place — black_hole is subscribed world-wide, so allocating a
+        // fresh object per galaxy per frame is a steady drip of garbage.
         stillPresent.add(bh.galaxyId);
-        seen.set(bh.galaxyId, { x: px, y: py, r, color: ringColor });
+        const prev = seen.get(bh.galaxyId);
+        if (prev) {
+          prev.x = px; prev.y = py; prev.r = r; prev.color = ringColor;
+        } else {
+          seen.set(bh.galaxyId, { x: px, y: py, r, color: ringColor });
+        }
 
         if (px - r * 1.3 > right || px + r * 1.3 < left || py - r * 1.3 > bottom || py + r * 1.3 < top) continue;
 
@@ -1360,8 +1455,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let fillColor: string;
         const isOwned = planet.ownerId != null;
         // Resolve the owner hex once and reuse it for the mine-check, color
-        // lookup, and lazy-production owner key below (toHexString allocates).
-        const ownerHex = isOwned ? planet.ownerId!.toHexString() : "";
+        // lookup, and lazy-production owner key below.
+        const ownerHex = isOwned ? hexOf(planet.ownerId!) : "";
         const isMine = isOwned && ownerHex === myIdentity;
 
         if (isMine) {
@@ -1442,14 +1537,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const sunTargetId = attackAutoSunTargetRef.current.get(planet.planetId);
             const targetId = attackAutoTargetRef.current.get(planet.planetId);
             const target = sunTargetId != null
-              ? conn.db.sun.sun_id.find(sunTargetId)
-              : (targetId != null ? conn.db.planet.planetId.find(targetId) : undefined);
+              ? derived.sunById.get(sunTargetId)
+              : (targetId != null ? derived.planetById.get(targetId) : undefined);
             if (target) {
-              const swarmKey = `${planet.positionX},${planet.positionY}->${target.positionX},${target.positionY}`;
+              const swarmKey = `${planet.positionX},${planet.positionY}->${target.x},${target.y}`;
               const hasActiveSwarm = activeSwarmPathsRef.current.has(swarmKey);
               if (!hasActiveSwarm) {
-                const tx = target.positionX * GRID_UNIT;
-                const ty = target.positionY * GRID_UNIT;
+                const tx = target.x * GRID_UNIT;
+                const ty = target.y * GRID_UNIT;
                 ctx.save();
                 ctx.globalAlpha = 0.25;
                 ctx.strokeStyle = myColor;
@@ -1483,7 +1578,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
 
         // Owner's cosmetic animation (owned skin; rendered for all viewers)
-        if (isOwned) {
+        if (isOwned && showCosmetics) {
           getAnimation(playerColors.get(ownerHex)?.animation ?? 0).drawBody?.(
             ctx, px, py, r, displayProbes, ringColor, now,
           );
@@ -1505,7 +1600,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.stroke();
           ctx.lineCap = "butt";
           ctx.fillStyle = METEORITE_COLOR;
-          ctx.font = `11px ${FONT_FAMILY}`;
+          ctx.font = METEORITE_TIMER_FONT;
           ctx.textAlign = "center";
           ctx.textBaseline = "top";
           ctx.fillText(formatTravelTime(remainingMs), px, py + r + 12);
@@ -1579,17 +1674,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Remaining probe count label
         ctx.globalAlpha = 0.6;
         ctx.fillStyle = color;
-        ctx.font = `${Math.max(10, isSuper ? 13 : 11)}px ${FONT_FAMILY}`;
+        ctx.font = isSuper ? SWARM_SUPER_FONT : SWARM_FONT;
         ctx.textAlign = "center";
         ctx.fillText(String(remaining), headX, headY - (isSuper ? 9 : 7));
 
         ctx.globalAlpha = 1;
 
         // Owner's cosmetic animation (owned skin; rendered for all viewers)
-        const travelAngle = Math.atan2(ty - sy, tx - sx);
-        getAnimation(playerColors.get(ownerId)?.animation ?? 0).drawTransit?.(
-          ctx, headX, headY, remaining, color, now, isSuper, travelAngle,
-        );
+        if (showCosmetics) {
+          const travelAngle = Math.atan2(ty - sy, tx - sx);
+          getAnimation(playerColors.get(ownerId)?.animation ?? 0).drawTransit?.(
+            ctx, headX, headY, remaining, color, now, isSuper, travelAngle,
+          );
+        }
       };
 
       // Draw swarms (attack lines) — on top of planets (hidden when zoomed out)
@@ -1598,29 +1695,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         drawSwarm(
           swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
           swarm.launchTime.toMillis(), swarm.arrivalTime.toMillis(),
-          swarm.probeCount, swarm.ownerId.toHexString(),
+          swarm.probeCount, hexOf(swarm.ownerId),
         );
       }
 
-      // myGroup and the per-sun planet stats (sunStats) come from the cached
-      // `derived` aggregates built once per change, avoiding an O(suns*planets)
-      // recomputation on every animation frame.
-
-      // Draw suns (same as planets but with glow + radius indicator)
-      for (const sun of conn.db.sun.iter()) {
-        const px = sun.positionX * GRID_UNIT;
-        const py = sun.positionY * GRID_UNIT;
+      // Draw suns (same as planets but with glow + radius indicator). Iterates the
+      // culled set built by the influence-halo pass above rather than the table again.
+      for (const { sun, px, py, ownerHex, isMine } of visibleSuns) {
         const r = SUN_BODY_RADIUS_PX;
-
-        // Viewport culling (include radius circle in check)
-        const radiusPx = SUN_RADIUS_GU * GRID_UNIT;
-        if (px - radiusPx > right || px + radiusPx < left || py - radiusPx > bottom || py + radiusPx < top) continue;
-
         const isOwned = sun.ownerId != null;
-        // Resolve owner hex once; reused for the mine-check, ring color, and the
-        // cosmetic-animation lookup below (toHexString allocates a new string).
-        const ownerHex = isOwned ? sun.ownerId!.toHexString() : "";
-        const isMine = isOwned && ownerHex === myIdentity;
 
         let ringColor: string;
         let fillColor: string;
@@ -1646,7 +1729,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        ctx.restore(); // remove shadow for subsequent draws
+        ctx.restore(); // isolate the body's fill/stroke state from the label below
 
         // Super-probe garrison count (combat-fed; no auto-production, so no interpolation).
         const displayProbes = sun.probeCount;
@@ -1659,7 +1742,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.fillText(String(displayProbes), px, py);
 
         // Owner's cosmetic animation (owned skin; rendered for all viewers)
-        if (isOwned) {
+        if (isOwned && showCosmetics) {
           getAnimation(playerColors.get(ownerHex)?.animation ?? 0).drawBody?.(
             ctx, px, py, r, displayProbes, ringColor, now,
           );
@@ -1669,17 +1752,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Draw sun automation indicators (dashed lines between suns)
       for (const [sourceSunId, targetSunId] of sunAttackAutoTargetRef.current) {
-        const sourceSun = conn.db.sun.sun_id.find(sourceSunId);
-        const targetSun = conn.db.sun.sun_id.find(targetSunId);
+        const sourceSun = derived.sunById.get(sourceSunId);
+        const targetSun = derived.sunById.get(targetSunId);
         if (!sourceSun || !targetSun) continue;
-        if (sourceSun.ownerId?.toHexString() !== myIdentity) continue;
-        const sx = sourceSun.positionX * GRID_UNIT;
-        const sy = sourceSun.positionY * GRID_UNIT;
-        const tx = targetSun.positionX * GRID_UNIT;
-        const ty = targetSun.positionY * GRID_UNIT;
+        if (sourceSun.ownerHex !== myIdentity) continue;
+        const sx = sourceSun.x * GRID_UNIT;
+        const sy = sourceSun.y * GRID_UNIT;
+        const tx = targetSun.x * GRID_UNIT;
+        const ty = targetSun.y * GRID_UNIT;
         // Skip if there's an active swarm on this path (O(1) cached-set lookup
         // instead of a full sun_swarm scan per automation).
-        const swarmKey = `${sourceSun.positionX},${sourceSun.positionY}->${targetSun.positionX},${targetSun.positionY}`;
+        const swarmKey = `${sourceSun.x},${sourceSun.y}->${targetSun.x},${targetSun.y}`;
         if (activeSunSwarmPathsRef.current.has(swarmKey)) continue;
         ctx.save();
         ctx.globalAlpha = 0.25;
@@ -1700,7 +1783,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         drawSwarm(
           swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
           swarm.launchTime.toMillis(), swarm.arrivalTime.toMillis(),
-          swarm.probeCount, swarm.ownerId.toHexString(), true,
+          swarm.probeCount, hexOf(swarm.ownerId), true,
         );
       }
 
@@ -1715,7 +1798,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // O(n) scan, so resolving owners per-swarm with it would be O(swarms*planets).
       const zoomedPlayerClanMap = derived.playerClanMap;
       const myClanId: number | undefined = zoomedPlayerClanMap.get(myIdentity);
-      const { planetOwnerHexByPos, planetPosById, sunOwnerHexByPos, sunPosById } = derived;
+      const { planetOwnerHexByPos, planetById, sunOwnerHexByPos, sunById } = derived;
 
       // Build set of planets/suns under hostile attack for strategic mode (blink
       // targets). A swarm only counts as a hostile attack — and so only blinks its
@@ -1739,7 +1822,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const targetKey = `${swarm.targetX},${swarm.targetY}`;
           const targetOwnerHex = planetOwnerHexByPos.get(targetKey);
           if (!targetOwnerHex) continue; // unowned planets are not attack targets here
-          if (isFriendlyOwner(swarm.ownerId.toHexString()) !== isFriendlyOwner(targetOwnerHex)) {
+          if (isFriendlyOwner(hexOf(swarm.ownerId)) !== isFriendlyOwner(targetOwnerHex)) {
             attackedPlanets.add(targetKey);
           }
         }
@@ -1747,23 +1830,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const targetKey = `${swarm.targetX},${swarm.targetY}`;
           const targetOwnerHex = sunOwnerHexByPos.get(targetKey);
           if (!targetOwnerHex) continue;
-          if (isFriendlyOwner(swarm.ownerId.toHexString()) !== isFriendlyOwner(targetOwnerHex)) {
+          if (isFriendlyOwner(hexOf(swarm.ownerId)) !== isFriendlyOwner(targetOwnerHex)) {
             attackedSuns.add(targetKey);
           }
         }
       }
 
-      // Build automation lookup sets for logistics mode
-      const autoAttackPlanets = new Set<bigint>();
-      const autoUpgradePlanets = new Set<bigint>();
-      if (currentMapMode === "logistics") {
-        for (const a of conn.db.attack_automation.iter()) {
-          autoAttackPlanets.add(a.sourcePlanetId);
-        }
-        for (const u of conn.db.upgrade_automation.iter()) {
-          autoUpgradePlanets.add(u.planetId);
-        }
-      }
+      // Automation lookup sets for logistics mode. `attackAutoRef`/`upgradeAutoRef`
+      // are already maintained incrementally off the automation tables' row
+      // callbacks and hold exactly these ids, so there is nothing to rebuild here.
+      const autoAttackPlanets = attackAutoRef.current;
+      const autoUpgradePlanets = upgradeAutoRef.current;
 
       // Strong, fast pulse for strategic/logistics blink targets.
       // blinkAlpha swings the full 0.15..1.0 range; blinkGlow (0..1) drives a pulsing halo.
@@ -1771,16 +1848,81 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const blinkAlpha = blinkPhase * 0.425 + 0.575; // ~0.15 .. 1.0
       const blinkGlow = blinkPhase * 0.5 + 0.5; // 0 .. 1
 
-      // Draw a pulsing glow halo behind a blinking square to make it pop.
-      const drawBlinkHalo = (px: number, py: number, size: number, color: string) => {
-        const grow = size * (0.5 + blinkGlow * 0.9);
+      // --- Batching for the zoomed-out square passes ---
+      //
+      // At this zoom a few thousand planets are on screen. Drawn one at a time each
+      // costs a `fillStyle` write, a `globalAlpha` write and a `fillRect`. Grouping by
+      // colour and quantised alpha collapses that to one state change and one `fill()`
+      // per group — the same trick the grid pass already uses. Alpha is quantised to
+      // 1/16 steps; the value encodes stockpile progress as brightness, and a 16th of
+      // an alpha step is not distinguishable on a square this size.
+      const ALPHA_STEPS = 16;
+      type SquareBatch = { color: string; alpha: number; path: Path2D };
+      const makeBatcher = () => {
+        const batches = new Map<string, SquareBatch>();
+        return {
+          add(px: number, py: number, size: number, color: string, alpha: number) {
+            const q = Math.max(1, Math.min(ALPHA_STEPS, Math.round(alpha * ALPHA_STEPS)));
+            const key = `${color}|${q}`;
+            let b = batches.get(key);
+            if (!b) { b = { color, alpha: q / ALPHA_STEPS, path: new Path2D() }; batches.set(key, b); }
+            b.path.rect(px - size / 2, py - size / 2, size, size);
+          },
+          flush() {
+            for (const b of batches.values()) {
+              ctx.fillStyle = b.color;
+              ctx.globalAlpha = b.alpha;
+              ctx.fill(b.path);
+            }
+            ctx.globalAlpha = 1;
+            batches.clear();
+          },
+        };
+      };
+
+      // Blinking bodies are collected and drawn after their pass rather than inline,
+      // so the halos can be batched too. Squares do not overlap, so the only z-order
+      // change is that a halo now sits above its neighbours instead of being partly
+      // painted over by them.
+      type Blinker = { px: number; py: number; size: number; color: string; alpha: number };
+      // Past this many blinkers in one frame, halos drop the shadow blur. In logistics
+      // mode every own planet lacking automation blinks, so a large manual empire would
+      // otherwise pay for hundreds of blurred rects — by far the most expensive
+      // primitive in the frame. The plain oversized square reads nearly the same here.
+      const BLINK_HALO_SHADOW_LIMIT = 64;
+      const drawBlinkers = (list: Blinker[]) => {
+        if (list.length === 0) return;
+        const haloAlpha = 0.25 + blinkGlow * 0.45;
         ctx.save();
-        ctx.fillStyle = color;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 12 + blinkGlow * 18;
-        ctx.globalAlpha = 0.25 + blinkGlow * 0.45;
-        ctx.fillRect(px - (size + grow) / 2, py - (size + grow) / 2, size + grow, size + grow);
+        if (list.length <= BLINK_HALO_SHADOW_LIMIT) {
+          ctx.globalAlpha = haloAlpha;
+          ctx.shadowBlur = 12 + blinkGlow * 18;
+          for (const b of list) {
+            const grow = b.size * (0.5 + blinkGlow * 0.9);
+            ctx.fillStyle = b.color;
+            ctx.shadowColor = b.color;
+            ctx.fillRect(b.px - (b.size + grow) / 2, b.py - (b.size + grow) / 2, b.size + grow, b.size + grow);
+          }
+        } else {
+          const haloPaths = new Map<string, Path2D>();
+          for (const b of list) {
+            const grow = b.size * (0.5 + blinkGlow * 0.9);
+            let p = haloPaths.get(b.color);
+            if (!p) { p = new Path2D(); haloPaths.set(b.color, p); }
+            p.rect(b.px - (b.size + grow) / 2, b.py - (b.size + grow) / 2, b.size + grow, b.size + grow);
+          }
+          ctx.globalAlpha = haloAlpha;
+          for (const [color, path] of haloPaths) {
+            ctx.fillStyle = color;
+            ctx.fill(path);
+          }
+        }
         ctx.restore();
+
+        // The bodies themselves, with the shared pulse folded into their alpha.
+        const pulse = makeBatcher();
+        for (const b of list) pulse.add(b.px, b.py, b.size, b.color, b.alpha * blinkAlpha);
+        pulse.flush();
       };
 
       // Shared relation helper: classify an owner (by identity hex) relative to me.
@@ -1809,6 +1951,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Planets are omitted entirely in the galaxy-cluster view (not streamed at that
       // zoom, and would be sub-pixel noise anyway) — only suns and black holes remain.
+      const planetSquares = makeBatcher();
+      const planetBlinkers: Blinker[] = [];
       if (!isGalaxyView)
       for (const planet of conn.db.planet.iter()) {
         const px = planet.positionX * GRID_UNIT;
@@ -1818,9 +1962,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (px + GRID_UNIT / 2 < left || px - GRID_UNIT / 2 > right ||
             py + GRID_UNIT / 2 < top || py - GRID_UNIT / 2 > bottom) continue;
 
+        // One hex conversion per planet, not two: `isMine` is a u256 compare that
+        // needs no string at all, and `ownerHex` reuses the single `hexOf` call.
         const isOwned = planet.ownerId != null;
-        const isMine = isOwned && planet.ownerId!.toHexString() === myIdentity;
-        const ownerHex = isOwned ? planet.ownerId!.toHexString() : "";
+        const isMine = identityIs(planet.ownerId, myIdentityKey);
+        const ownerHex = isOwned ? hexOf(planet.ownerId!) : "";
 
         const color = resolveEntityColor(isMine, isOwned, ownerHex, NEUTRAL_RING);
         let alpha: number;
@@ -1857,12 +2003,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           alpha = isOwned ? 0.7 : 0.6;
         }
 
-        if (shouldBlink) drawBlinkHalo(px, py, squareSize, color);
-        ctx.fillStyle = color;
-        ctx.globalAlpha = shouldBlink ? alpha * blinkAlpha : alpha;
-        ctx.fillRect(px - squareSize / 2, py - squareSize / 2, squareSize, squareSize);
-        ctx.globalAlpha = 1;
+        if (shouldBlink) planetBlinkers.push({ px, py, size: squareSize, color, alpha });
+        else planetSquares.add(px, py, squareSize, color, alpha);
       }
+      planetSquares.flush();
+      drawBlinkers(planetBlinkers);
 
       // Meteorite markers. Drawn from the meteorite table's own coordinates rather than
       // from planet rows, and outside the `!isGalaxyView` guard above, so they show up at
@@ -1890,6 +2035,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Draw suns as larger squares in zoomed-out view (sunSquareSize is computed up in
       // the black-hole pass, which matches it).
+      const sunSquares = makeBatcher();
+      const sunBlinkers: Blinker[] = [];
       for (const sun of conn.db.sun.iter()) {
         const px = sun.positionX * GRID_UNIT;
         const py = sun.positionY * GRID_UNIT;
@@ -1898,8 +2045,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             py + GRID_UNIT < top || py - GRID_UNIT > bottom) continue;
 
         const isOwned = sun.ownerId != null;
-        const isMine = isOwned && sun.ownerId!.toHexString() === myIdentity;
-        const ownerHex = isOwned ? sun.ownerId!.toHexString() : "";
+        const isMine = identityIs(sun.ownerId, myIdentityKey);
+        const ownerHex = isOwned ? hexOf(sun.ownerId!) : "";
 
         const color = resolveEntityColor(isMine, isOwned, ownerHex, NEUTRAL_RING);
         const alpha = isOwned ? 0.9 : 0.4;
@@ -1909,12 +2056,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           shouldBlink = true;
         }
 
-        if (shouldBlink) drawBlinkHalo(px, py, sunSquareSize, color);
-        ctx.fillStyle = color;
-        ctx.globalAlpha = shouldBlink ? alpha * blinkAlpha : alpha;
-        ctx.fillRect(px - sunSquareSize / 2, py - sunSquareSize / 2, sunSquareSize, sunSquareSize);
-        ctx.globalAlpha = 1;
+        if (shouldBlink) sunBlinkers.push({ px, py, size: sunSquareSize, color, alpha });
+        else sunSquares.add(px, py, sunSquareSize, color, alpha);
       }
+      sunSquares.flush();
+      drawBlinkers(sunBlinkers);
 
       // --- Movement lines: attack lines (strategic) / supply lines (logistics) ---
       if (currentMapMode === "strategic" || currentMapMode === "logistics") {
@@ -1928,11 +2074,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const norm = upgradeCost(lvl) || 1;
           return Math.max(0.2, Math.min(1.0, probeCount / norm));
         };
-        // Suns have no static capacity; normalize against the largest in-flight sun swarm.
-        let maxSunSwarmProbes = 1;
-        for (const sw of conn.db.sun_swarm.iter()) {
-          if (sw.probeCount > maxSunSwarmProbes) maxSunSwarmProbes = sw.probeCount;
+        // Suns have no static capacity; normalize against the largest in-flight sun
+        // swarm. Rescanned only when a sun_swarm row changed in a way that could have
+        // lowered the maximum, not on every frame.
+        if (maxSunSwarmProbesDirtyRef.current) {
+          let max = 1;
+          for (const sw of conn.db.sun_swarm.iter()) {
+            if (sw.probeCount > max) max = sw.probeCount;
+          }
+          maxSunSwarmProbesRef.current = max;
+          maxSunSwarmProbesDirtyRef.current = false;
         }
+        const maxSunSwarmProbes = maxSunSwarmProbesRef.current;
         const sunLineIntensity = (probeCount: number): number =>
           Math.max(0.2, Math.min(1.0, probeCount / maxSunSwarmProbes));
 
@@ -1971,7 +2124,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Every in-flight swarm is an attack line, colored by sender relation.
           // Blink lines that are a hostile strike against you or an ally.
           for (const swarm of conn.db.swarm.iter()) {
-            const senderRel = strategicRelationOf(swarm.ownerId.toHexString());
+            const senderRel = strategicRelationOf(hexOf(swarm.ownerId));
             const targetRel = strategicRelationOf(planetOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null);
             const blink = senderRel === "enemy" && isFriendly(targetRel);
             drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
@@ -1979,7 +2132,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               planetLineIntensity(swarm.probeCount, swarm.sourceX, swarm.sourceY));
           }
           for (const swarm of conn.db.sun_swarm.iter()) {
-            const senderRel = strategicRelationOf(swarm.ownerId.toHexString());
+            const senderRel = strategicRelationOf(hexOf(swarm.ownerId));
             const targetRel = strategicRelationOf(sunOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null);
             const blink = senderRel === "enemy" && isFriendly(targetRel);
             drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
@@ -1989,33 +2142,33 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         } else {
           // Logistics: supply lines = friendly sender -> friendly target, in the sender's color.
           for (const swarm of conn.db.swarm.iter()) {
-            if (!isFriendly(strategicRelationOf(swarm.ownerId.toHexString()))) continue;
+            if (!isFriendly(strategicRelationOf(hexOf(swarm.ownerId)))) continue;
             if (!isFriendly(strategicRelationOf(planetOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null))) continue;
             drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
-              senderColor(swarm.ownerId.toHexString()), false, false,
+              senderColor(hexOf(swarm.ownerId)), false, false,
               planetLineIntensity(swarm.probeCount, swarm.sourceX, swarm.sourceY));
           }
           for (const swarm of conn.db.sun_swarm.iter()) {
-            if (!isFriendly(strategicRelationOf(swarm.ownerId.toHexString()))) continue;
+            if (!isFriendly(strategicRelationOf(hexOf(swarm.ownerId)))) continue;
             if (!isFriendly(strategicRelationOf(sunOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null))) continue;
             drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
-              senderColor(swarm.ownerId.toHexString()), false, false,
+              senderColor(hexOf(swarm.ownerId)), false, false,
               sunLineIntensity(swarm.probeCount));
           }
           // Existing automations as dashed lines (friendly-owned, source -> target).
           for (const a of conn.db.attack_automation.iter()) {
-            const ownerHex = a.ownerId.toHexString();
+            const ownerHex = hexOf(a.ownerId);
             if (!isFriendly(strategicRelationOf(ownerHex))) continue;
-            const src = planetPosById.get(a.sourcePlanetId);
-            const tgt = planetPosById.get(a.targetPlanetId);
+            const src = planetById.get(a.sourcePlanetId);
+            const tgt = planetById.get(a.targetPlanetId);
             if (!src || !tgt) continue;
             drawMapLine(src.x, src.y, tgt.x, tgt.y, senderColor(ownerHex), true, false, 1);
           }
           for (const a of conn.db.sun_attack_automation.iter()) {
-            const ownerHex = a.ownerId.toHexString();
+            const ownerHex = hexOf(a.ownerId);
             if (!isFriendly(strategicRelationOf(ownerHex))) continue;
-            const src = sunPosById.get(a.sourceSunId);
-            const tgt = sunPosById.get(a.targetSunId);
+            const src = sunById.get(a.sourceSunId);
+            const tgt = sunById.get(a.targetSunId);
             if (!src || !tgt) continue;
             drawMapLine(src.x, src.y, tgt.x, tgt.y, senderColor(ownerHex), true, false, 1);
           }
@@ -2025,40 +2178,56 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Draw selection rings (click-to-select sources, alternative to drag).
       // One ring per selected planet/sun; prune ids whose entity is gone.
+      //
+      // Resolved through the cached by-id maps rather than the SDK's `find()`, which
+      // is a linear scan with a `deepEqual` per row — a marquee of a few hundred
+      // sources against a few thousand subscribed rows made this the most expensive
+      // pass in the frame. Rings also cull against the viewport and batch into one
+      // path, since they all share the same stroke state.
       {
         ctx.strokeStyle = myColor;
         ctx.lineWidth = 2;
         ctx.globalAlpha = 0.9;
-        const stalePlanets: bigint[] = [];
+        ctx.beginPath();
+        // Allocated only when something actually needs pruning; the common case is
+        // a frame where every selected id is still live.
+        let stalePlanets: bigint[] | null = null;
         for (const selPlanetId of selectedPlanetIdsRef.current) {
-          const sp = conn.db.planet.planetId.find(selPlanetId);
+          const sp = derived.planetById.get(selPlanetId);
           if (sp) {
             const ringR = radiusForLevel(sp.level) + 7;
-            ctx.beginPath();
-            ctx.arc(sp.positionX * GRID_UNIT, sp.positionY * GRID_UNIT, ringR, 0, Math.PI * 2);
-            ctx.stroke();
+            const cx = sp.x * GRID_UNIT;
+            const cy = sp.y * GRID_UNIT;
+            if (cx + ringR < left || cx - ringR > right ||
+                cy + ringR < top || cy - ringR > bottom) continue;
+            ctx.moveTo(cx + ringR, cy);
+            ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
           } else {
-            stalePlanets.push(selPlanetId);
+            (stalePlanets ??= []).push(selPlanetId);
           }
         }
-        for (const id of stalePlanets) selectedPlanetIdsRef.current.delete(id);
+        let staleSuns: bigint[] | null = null;
+        for (const selSunId of selectedSunIdsRef.current) {
+          const ss = derived.sunById.get(selSunId);
+          if (ss) {
+            const ringR = SUN_BODY_RADIUS_PX + 9;
+            const cx = ss.x * GRID_UNIT;
+            const cy = ss.y * GRID_UNIT;
+            if (cx + ringR < left || cx - ringR > right ||
+                cy + ringR < top || cy - ringR > bottom) continue;
+            ctx.moveTo(cx + ringR, cy);
+            ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+          } else {
+            (staleSuns ??= []).push(selSunId);
+          }
+        }
+        ctx.stroke();
+        if (stalePlanets) for (const id of stalePlanets) selectedPlanetIdsRef.current.delete(id);
+        if (staleSuns) for (const id of staleSuns) selectedSunIdsRef.current.delete(id);
         // A pruned (genuinely-gone) selection also drops from the pin; without
         // this the pin would keep referencing a deleted id. No-op when nothing
         // was pruned (updatePinnedSubscriptions early-outs on an unchanged set).
-        if (stalePlanets.length > 0) syncSelCounts();
-        const staleSuns: bigint[] = [];
-        for (const selSunId of selectedSunIdsRef.current) {
-          const ss = conn.db.sun.sun_id.find(selSunId);
-          if (ss) {
-            const ringR = SUN_BODY_RADIUS_PX + 9;
-            ctx.beginPath();
-            ctx.arc(ss.positionX * GRID_UNIT, ss.positionY * GRID_UNIT, ringR, 0, Math.PI * 2);
-            ctx.stroke();
-          } else {
-            staleSuns.push(selSunId);
-          }
-        }
-        for (const id of staleSuns) selectedSunIdsRef.current.delete(id);
+        if (stalePlanets) syncSelCounts();
         ctx.globalAlpha = 1;
       }
 
@@ -2141,7 +2310,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // not probe loss) is always visible.
         if (sendCount > 0) {
           ctx.fillStyle = myColor;
-          ctx.font = `12px ${FONT_FAMILY}`;
+          ctx.font = DRAG_LABEL_FONT;
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
           const srcCenter = galaxyCenterFor(conn.db.galaxy.iter(), srcX, srcY);
@@ -2162,9 +2331,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
     return () => {
       cancelAnimationFrame(animFrameRef.current);
-      window.removeEventListener("resize", resize);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      window.removeEventListener("resize", onResize);
     };
-  }, [conn, myIdentity, screenToWorld]);
+  }, [conn, myIdentity, screenToWorld, getDerived]);
 
   // Input handlers
   useEffect(() => {
@@ -2216,7 +2386,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const sunId = findSunAt(wx, wy);
         if (sunId !== null) {
           const sun = conn.db.sun.sun_id.find(sunId);
-          if (sun && sun.ownerId?.toHexString() === myIdentity) {
+          if (sun && hexOfOrNull(sun.ownerId) === myIdentity) {
             dragRef.current = {
               type: "launch",
               startScreenX: e.clientX,
@@ -2251,7 +2421,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (planetId !== null && !isZoomedOut) {
         // Check if we own it
         const planet = conn.db.planet.planetId.find(planetId);
-        if (planet && planet.ownerId?.toHexString() === myIdentity) {
+        if (planet && hexOfOrNull(planet.ownerId) === myIdentity) {
           dragRef.current = {
             type: "launch",
             startScreenX: e.clientX,
@@ -2324,7 +2494,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const sunId = findSunAt(cx, cy);
             if (sunId !== null) {
               const sun = conn.db.sun.sun_id.find(sunId);
-              if (sun && sun.ownerId?.toHexString() === myIdentity) {
+              if (sun && hexOfOrNull(sun.ownerId) === myIdentity) {
                 handleSunSelectToggle(sunId);
               }
               return;
@@ -2333,7 +2503,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const planetId = isZoomedOut ? findPlanetInGridCell(cx, cy) : findPlanetAt(cx, cy);
           if (planetId !== null) {
             const planet = conn.db.planet.planetId.find(planetId);
-            if (planet && planet.ownerId?.toHexString() === myIdentity) {
+            if (planet && hexOfOrNull(planet.ownerId) === myIdentity) {
               handlePlanetSelectToggle(planetId);
             }
           }
@@ -2345,7 +2515,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const minY = Math.min(ay, by), maxY = Math.max(ay, by);
         let added = false;
         for (const planet of conn.db.planet.iter()) {
-          if (planet.ownerId?.toHexString() !== myIdentity) continue;
+          if (hexOfOrNull(planet.ownerId) !== myIdentity) continue;
           const px = planet.positionX * GRID_UNIT;
           const py = planet.positionY * GRID_UNIT;
           if (px >= minX && px <= maxX && py >= minY && py <= maxY) {
@@ -2417,7 +2587,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
           const sun = conn.db.sun.sun_id.find(drag.sourceSunId);
           if (sun?.ownerId && onPlayerSelect) {
-            onPlayerSelect(sun.ownerId.toHexString());
+            onPlayerSelect(hexOf(sun.ownerId));
           }
         }
         return;
@@ -2438,7 +2608,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
           const planet = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (planet?.ownerId && onPlayerSelect) {
-            onPlayerSelect(planet.ownerId.toHexString());
+            onPlayerSelect(hexOf(planet.ownerId));
           }
         }
         return;
@@ -2596,11 +2766,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (!source) return;
           const target = conn.db.planet.planetId.find(targetId);
           if (!target) return;
-          if (derivedDirtyRef.current || !derivedRef.current) {
-            derivedRef.current = buildDerivedData(conn, myIdentity);
-            derivedDirtyRef.current = false;
-          }
-          const [srcInterval, srcRate] = effectiveStats(derivedRef.current, source);
+          const [srcInterval, srcRate] = effectiveStats(getDerived(), source);
           const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
 
           if (maxProbes >= 1 && quickPercent !== null) {
@@ -2635,11 +2801,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
           const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (!source) return;
-          if (derivedDirtyRef.current || !derivedRef.current) {
-            derivedRef.current = buildDerivedData(conn, myIdentity);
-            derivedDirtyRef.current = false;
-          }
-          const [srcInterval, srcRate] = effectiveStats(derivedRef.current, source);
+          const [srcInterval, srcRate] = effectiveStats(getDerived(), source);
           const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
           if (maxProbes >= SUPERPROBE_COST && quickPercent !== null) {
             const count = computeSendCount(maxProbes, quickPercent, 1);
@@ -2786,7 +2948,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("touchmove", handleTouchMove);
       canvas.removeEventListener("touchend", handleTouchEnd);
     };
-  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openAttackMenu, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openAttackMenu, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle, getDerived]);
 
   // Apply the chosen percentage to each source individually and launch via the
   // descriptor. Sources below the conversion floor (`outOfRange`) are skipped, as is any
@@ -3136,7 +3298,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Look up by the resolved `myIdentity`, not `conn.identity`: on a linked
         // secondary device those differ, and the account row lives under the primary.
         const me = [...conn.db.player.iter()].find(
-          (p) => p.identity.toHexString() === myIdentity,
+          (p) => hexOf(p.identity) === myIdentity,
         );
         const prestige = me?.collapseCount ?? 0;
         const before = sunEnergyPerTick(prestige);
@@ -3163,5 +3325,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   );
 });
 
-export default GameCanvas;
+// Memoized so opening or closing a popup in App — which re-renders App and every
+// child — does not re-render the canvas component and its overlay JSX. Its own state
+// (selection counts, drag, map mode) still re-renders it normally. This only pays off
+// while every prop stays referentially stable; `onPlayerSelect` is wrapped in
+// `useCallback` in App for exactly that reason.
+export default memo(GameCanvas);
 

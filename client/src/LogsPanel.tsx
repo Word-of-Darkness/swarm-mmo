@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING, LOG_TYPE_METEORITE, LOG_TYPE_REFERRAL, METEORITE_COLOR, formatTimeAgo } from "./constants";
 import { isPushSupported, isPushEnabled, subscribeToPush, unsubscribeFromPush } from "./pushNotifications";
 import { useDbChange } from "./useDbChange";
+import { hexOf } from "./identityHex";
 
 export default function LogsPanel({
   conn,
@@ -18,7 +19,7 @@ export default function LogsPanel({
   onClose: () => void;
   onFocusPlanet: (x: number, y: number) => void;
 }) {
-  useDbChange([conn.db.game_log, conn.db.log_preference]);
+  const dbVersion = useDbChange([conn.db.game_log, conn.db.log_preference]);
 
   // Mark logs as seen when opening
   useEffect(() => {
@@ -30,21 +31,30 @@ export default function LogsPanel({
   // Log types the player has unsubscribed from. Unsubscribed types are not
   // generated server-side, but already-stored entries are hidden here too so the
   // panel reflects the setting immediately.
-  const pref = [...conn.db.log_preference.iter()].find(
-    (p) => p.identity.toHexString() === myIdentity,
-  );
-  const disabled = new Set(
-    (pref?.disabledTypes ?? "").split(",").filter((t) => t.length > 0),
-  );
+  const disabled = useMemo(() => {
+    let pref;
+    for (const p of conn.db.log_preference.iter()) {
+      if (hexOf(p.identity) === myIdentity) { pref = p; break; }
+    }
+    return new Set((pref?.disabledTypes ?? "").split(",").filter((t) => t.length > 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conn, myIdentity, dbVersion]);
 
   const setDisabled = (next: Set<string>) => {
     conn.reducers.setLogPreferences({ disabledTypes: [...next].join(",") });
   };
 
-  const logs = [...conn.db.game_log.iter()]
-    .filter((l) => l.playerId.toHexString() === myIdentity)
-    .filter((l) => !disabled.has(l.logType))
-    .sort((a, b) => Number(b.logId) - Number(a.logId));
+  // Spreading, filtering twice and sorting the whole game_log table ran on every
+  // render, including renders driven by the push-toggle state below. Keyed on the
+  // debounced db version so it only re-runs when the log rows actually changed.
+  const logs = useMemo(() => {
+    const rows = [];
+    for (const l of conn.db.game_log.iter()) {
+      if (hexOf(l.playerId) === myIdentity && !disabled.has(l.logType)) rows.push(l);
+    }
+    return rows.sort((a, b) => Number(b.logId) - Number(a.logId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conn, myIdentity, disabled, dbVersion]);
 
   return (
     <SidePanel title="Logs" open={open} onClose={onClose}>

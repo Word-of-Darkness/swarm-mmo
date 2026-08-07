@@ -1,4 +1,26 @@
 import { DbConnection } from "./generated";
+import { hexOf } from "./identityHex";
+
+/**
+ * Find a player row by identity hex, or undefined if there is none. Stops at the
+ * match rather than spreading the whole player table into an array first.
+ */
+export function findPlayerByHex(conn: DbConnection, identityHex: string) {
+  for (const p of conn.db.player.iter()) {
+    if (hexOf(p.identity) === identityHex) return p;
+  }
+  return undefined;
+}
+
+/**
+ * The owner-only companion row (energy, credits, unread markers) for an identity.
+ */
+export function findPlayerPrivateByHex(conn: DbConnection, identityHex: string) {
+  for (const p of conn.db.player_private.iter()) {
+    if (hexOf(p.identity) === identityHex) return p;
+  }
+  return undefined;
+}
 
 /**
  * Find the clan_member row for the given player identity, or undefined if the
@@ -7,7 +29,7 @@ import { DbConnection } from "./generated";
  */
 export function getMyClanMembership(conn: DbConnection, myIdentity: string) {
   for (const m of conn.db.clan_member.iter()) {
-    if (m.playerId.toHexString() === myIdentity) return m;
+    if (hexOf(m.playerId) === myIdentity) return m;
   }
   return undefined;
 }
@@ -40,7 +62,7 @@ export function getAllianceHexes(conn: DbConnection, myIdentity: string): Set<st
   if (!membership) return new Set([myIdentity]);
   const hexes = new Set<string>([myIdentity]);
   for (const m of conn.db.clan_member.iter()) {
-    if (m.clanId === membership.clanId) hexes.add(m.playerId.toHexString());
+    if (m.clanId === membership.clanId) hexes.add(hexOf(m.playerId));
   }
   return hexes;
 }

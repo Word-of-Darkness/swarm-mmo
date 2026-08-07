@@ -8,6 +8,8 @@ import { setCommandCenterSubscription } from "./db";
 import { CYAN, PINK, TEXT_COLOR, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER } from "./constants";
 import type { GameCanvasHandle } from "./GameCanvas";
 import { collectBodies } from "./commandCenterFacts";
+import { findPlayerByHex, findPlayerPrivateByHex } from "./dbHelpers";
+import { hexOf } from "./identityHex";
 import {
   SUBJECTS,
   actionsFor,
@@ -128,11 +130,12 @@ export default function CommandCenterPanel({
     return () => clearInterval(t);
   }, [open]);
 
-  const player = [...conn.db.player.iter()].find((p) => p.identity.toHexString() === myIdentity);
-  const priv = [...conn.db.player_private.iter()].find((p) => p.identity.toHexString() === myIdentity);
-  const subscription = [...conn.db.feature_subscription.iter()].find(
-    (s) => s.playerId.toHexString() === myIdentity && s.featureId === FEATURE_COMMAND_CENTER
-  );
+  const player = findPlayerByHex(conn, myIdentity);
+  const priv = findPlayerPrivateByHex(conn, myIdentity);
+  let subscription;
+  for (const s of conn.db.feature_subscription.iter()) {
+    if (hexOf(s.playerId) === myIdentity && s.featureId === FEATURE_COMMAND_CENTER) { subscription = s; break; }
+  }
 
   const verified = player?.verified ?? false;
   const credits = Number(priv?.credits ?? 0n);

@@ -9,8 +9,9 @@
 // from authoritative state when Apply runs.
 import { DbConnection } from "./generated";
 import { MAX_LEVEL, upgradeCost, productionPerTick, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns } from "./constants";
-import { computeProbes, countGalaxySunControl, PRODUCTION_INTERVAL_MS } from "./gameLogic";
+import { computeProbes, countGalaxySunControl, PRODUCTION_INTERVAL_MS, type SunControlInput } from "./gameLogic";
 import { getAllianceHexes } from "./dbHelpers";
+import { hexOf, hexOfOrNull } from "./identityHex";
 import { SUN_RADIUS, type BodyFacts, type FactNeeds, type Subject } from "./commandCenter";
 
 interface SunPoint {
@@ -98,7 +99,7 @@ export function collectBodies(
   // both the proximity bonus and the relay target.
   const friendlySuns: SunPoint[] = [];
   for (const sun of conn.db.sun.iter()) {
-    const hex = sun.ownerId?.toHexString();
+    const hex = hexOfOrNull(sun.ownerId);
     if (!hex || !allyHexes.has(hex)) continue;
     friendlySuns.push({ id: sun.sunId, x: sun.positionX, y: sun.positionY, galaxyId: sun.galaxyId });
   }
@@ -136,7 +137,7 @@ function collectPlanets(
   if (needs.underAttack) {
     for (const s of conn.db.swarm.iter()) {
       if (s.targetSunId !== 0n || s.targetPlanetId === 0n) continue;
-      if (allyHexes.has(s.ownerId.toHexString())) continue;
+      if (allyHexes.has(hexOf(s.ownerId))) continue;
       attacked.add(s.targetPlanetId);
     }
   }
@@ -157,11 +158,11 @@ function collectPlanets(
   // sun's radius (mirror of `effective_interval_and_rate`).
   let construction = 0;
   for (const u of conn.db.player_upgrade.iter()) {
-    if (u.playerId.toHexString() === myIdentity && u.upgradeType === 1) construction = u.level;
+    if (hexOf(u.playerId) === myIdentity && u.upgradeType === 1) construction = u.level;
   }
   const out: BodyFacts[] = [];
   for (const p of conn.db.planet.iter()) {
-    if (p.ownerId?.toHexString() !== myIdentity) continue;
+    if (hexOfOrNull(p.ownerId) !== myIdentity) continue;
     const nearSun = grid.hasWithinRadius(p.positionX, p.positionY);
     const interval = nearSun && construction > 0
       ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * construction))
@@ -212,12 +213,12 @@ function collectSuns(
     // `targetSunId`, so the flag has to be checked first.
     for (const s of conn.db.swarm.iter()) {
       if (s.targetSunId === 0n) continue;
-      if (allyHexes.has(s.ownerId.toHexString())) continue;
+      if (allyHexes.has(hexOf(s.ownerId))) continue;
       attacked.add(s.targetSunId);
     }
     for (const s of conn.db.sun_swarm.iter()) {
       if (s.targetBlackHole) continue;
-      if (allyHexes.has(s.ownerId.toHexString())) continue;
+      if (allyHexes.has(hexOf(s.ownerId))) continue;
       attacked.add(s.targetSunId);
     }
   }
@@ -234,7 +235,7 @@ function collectSuns(
   const myPlanets: { x: number; y: number }[] = [];
   if (needs.nearbyPlanets) {
     for (const p of conn.db.planet.iter()) {
-      if (p.ownerId?.toHexString() === myIdentity) myPlanets.push({ x: p.positionX, y: p.positionY });
+      if (hexOfOrNull(p.ownerId) === myIdentity) myPlanets.push({ x: p.positionX, y: p.positionY });
     }
   }
 
@@ -243,7 +244,7 @@ function collectSuns(
 
   const out: BodyFacts[] = [];
   for (const s of conn.db.sun.iter()) {
-    if (s.ownerId?.toHexString() !== myIdentity) continue;
+    if (hexOfOrNull(s.ownerId) !== myIdentity) continue;
     const relay = relays.get(s.sunId);
     out.push({
       id: s.sunId,
@@ -285,24 +286,32 @@ function collectBlackHoles(
   needs: FactNeeds
 ): BodyFacts[] {
   // Sun control needs every sun of the galaxy, not just the player's, which is why
-  // the panel widens its subscription for this subject.
-  const suns = needs.sunControl
-    ? [...conn.db.sun.iter()].map((s) => ({
-        galaxyId: s.galaxyId,
-        ownerHex: s.ownerId?.toHexString() ?? null,
-      }))
-    : [];
+  // the panel widens its subscription for this subject. Note this loop runs over
+  // every black hole in the world (that table is global), so the widened
+  // subscription genuinely needs every galaxy's suns, not just the current one.
+  //
+  // Bucketed by galaxy up front: `countGalaxySunControl` scans whatever array it is
+  // given, so passing the full list once per black hole made this O(galaxies x suns).
+  const sunsByGalaxy = new Map<bigint, SunControlInput[]>();
+  if (needs.sunControl) {
+    for (const s of conn.db.sun.iter()) {
+      let arr = sunsByGalaxy.get(s.galaxyId);
+      if (!arr) { arr = []; sunsByGalaxy.set(s.galaxyId, arr); }
+      arr.push({ galaxyId: s.galaxyId, ownerHex: hexOfOrNull(s.ownerId) });
+    }
+  }
 
   const out: BodyFacts[] = [];
   for (const bh of conn.db.black_hole.iter()) {
-    const ownerHex = bh.ownerId?.toHexString() ?? null;
+    const ownerHex = hexOfOrNull(bh.ownerId) ?? null;
     const ownerRel: BodyFacts["ownerRel"] =
       ownerHex === null ? "neutral" : ownerHex === myIdentity ? "mine" : "hostile";
 
     let sunControlPct = 0;
     let collapseReady = false;
     if (needs.sunControl) {
-      const { friendly, total } = countGalaxySunControl(suns, bh.galaxyId, allyHexes);
+      const galaxySuns = sunsByGalaxy.get(bh.galaxyId) ?? [];
+      const { friendly, total } = countGalaxySunControl(galaxySuns, bh.galaxyId, allyHexes);
       sunControlPct = total === 0 ? 0 : Math.floor((friendly * 100) / total);
       collapseReady =
         ownerRel === "mine" &&

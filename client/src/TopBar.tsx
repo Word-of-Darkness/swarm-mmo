@@ -3,6 +3,8 @@ import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import { CYAN } from "./constants";
 import { useDbChange } from "./useDbChange";
+import { findPlayerByHex, findPlayerPrivateByHex, getMyClanMembership } from "./dbHelpers";
+import { hexOf } from "./identityHex";
 
 type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | null;
 
@@ -22,26 +24,9 @@ function Badge({ color }: { color: string }) {
   );
 }
 
-// Resolve the caller's own player row without spreading the whole player table
-// into an array on every (debounced) re-render — stop at the matching row.
-function findMyPlayer(conn: DbConnection, myIdentity: string) {
-  for (const p of conn.db.player.iter()) {
-    if (p.identity.toHexString() === myIdentity) return p;
-  }
-  return undefined;
-}
-
-// The unread markers (last_seen_*) live on the owner-only companion row.
-function findMyPrivate(conn: DbConnection, myIdentity: string) {
-  for (const p of conn.db.player_private.iter()) {
-    if (p.identity.toHexString() === myIdentity) return p;
-  }
-  return undefined;
-}
-
 function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
   useDbChange([conn.db.player]);
-  const player = findMyPlayer(conn, myIdentity);
+  const player = findPlayerByHex(conn, myIdentity);
   const isGuest = !(player?.verified ?? false);
 
   return (
@@ -61,11 +46,12 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
 function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
   useDbChange([conn.db.game_log, conn.db.player_private]);
 
-  const priv = findMyPrivate(conn, myIdentity);
+  const priv = findPlayerPrivateByHex(conn, myIdentity);
   const lastSeen = priv ? Number(priv.lastSeenLogId) : 0;
-  const hasUnread = [...conn.db.game_log.iter()].some(
-    (l) => l.playerId.toHexString() === myIdentity && Number(l.logId) > lastSeen
-  );
+  let hasUnread = false;
+  for (const l of conn.db.game_log.iter()) {
+    if (hexOf(l.playerId) === myIdentity && Number(l.logId) > lastSeen) { hasUnread = true; break; }
+  }
 
   return (
     <div style={{ position: "relative", flexShrink: 0 }}>
@@ -78,20 +64,23 @@ function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
 function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
   useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player_private, conn.db.clan_member]);
 
-  const priv = findMyPrivate(conn, myIdentity);
+  const priv = findPlayerPrivateByHex(conn, myIdentity);
   const lastSeenChat = priv ? Number(priv.lastSeenChatId) : 0;
   const lastSeenClanChat = priv ? Number(priv.lastSeenClanChatId) : 0;
-  const hasUnreadGlobal = [...conn.db.chat_message.iter()].some(
-    (m) => Number(m.messageId) > lastSeenChat && m.senderIdentity.toHexString() !== myIdentity
-  );
-  const myClanMembership = [...conn.db.clan_member.iter()].find(
-    (m) => m.playerId.toHexString() === myIdentity
-  );
-  const myClanId = myClanMembership ? Number(myClanMembership.clanId) : null;
-  const hasUnreadClan = myClanId !== null && [...conn.db.clan_chat_message.iter()].some(
-    (m) => Number(m.clanId) === myClanId && Number(m.messageId) > lastSeenClanChat && m.senderIdentity.toHexString() !== myIdentity
-  );
-  const hasUnread = hasUnreadGlobal || hasUnreadClan;
+  let hasUnread = false;
+  for (const m of conn.db.chat_message.iter()) {
+    if (Number(m.messageId) > lastSeenChat && hexOf(m.senderIdentity) !== myIdentity) { hasUnread = true; break; }
+  }
+  if (!hasUnread) {
+    const myClanMembership = getMyClanMembership(conn, myIdentity);
+    const myClanId = myClanMembership ? Number(myClanMembership.clanId) : null;
+    if (myClanId !== null) {
+      for (const m of conn.db.clan_chat_message.iter()) {
+        if (Number(m.clanId) === myClanId && Number(m.messageId) > lastSeenClanChat
+            && hexOf(m.senderIdentity) !== myIdentity) { hasUnread = true; break; }
+      }
+    }
+  }
 
   return (
     <div style={{ position: "relative", flexShrink: 0 }}>

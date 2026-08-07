@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { connect, onConnected, onConnectFailed, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity, needsIdentityResolve } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
@@ -217,6 +217,13 @@ export default function App() {
     if (retryTimerRef.current !== null) clearTimeout(retryTimerRef.current);
   }, []);
 
+  // Stable identity so the memoized GameCanvas is not re-rendered by every App render.
+  // Declared here, above the early returns below, so the hook order never varies.
+  const openPlayerPanel = useCallback((identity: string) => {
+    setViewedPlayerIdentity(identity);
+    setActivePopup("player");
+  }, []);
+
   // Handle credit-purchase success/cancelled and referral URL params
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -252,10 +259,6 @@ export default function App() {
 
   if (!conn) return null;
 
-  const openPlayerPanel = (identity: string) => {
-    setViewedPlayerIdentity(identity);
-    setActivePopup("player");
-  };
 
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden" }}>

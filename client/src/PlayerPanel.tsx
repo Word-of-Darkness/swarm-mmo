@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { FONT_FAMILY, CYAN, hueToColor, sunEnergyPerTick } from "./constants";
+import { useDbChange } from "./useDbChange";
+import { findPlayerByHex } from "./dbHelpers";
 
 interface Props {
   conn: DbConnection;
@@ -13,37 +14,18 @@ interface Props {
 }
 
 export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, onClose, onFocusMap }: Props) {
-  const [, forceUpdate] = useState(0);
-
-  useEffect(() => {
-    const onChange = () => forceUpdate((n) => n + 1);
-    conn.db.player.onInsert(onChange);
-    conn.db.player.onUpdate(onChange);
-    conn.db.player.onDelete(onChange);
-    conn.db.clan.onInsert(onChange);
-    conn.db.clan.onDelete(onChange);
-    conn.db.clan_member.onInsert(onChange);
-    conn.db.clan_member.onDelete(onChange);
-    conn.db.clan_invite.onInsert(onChange);
-    conn.db.clan_invite.onDelete(onChange);
-    return () => {
-      conn.db.player.removeOnInsert(onChange);
-      conn.db.player.removeOnUpdate(onChange);
-      conn.db.player.removeOnDelete(onChange);
-      conn.db.clan.removeOnInsert(onChange);
-      conn.db.clan.removeOnDelete(onChange);
-      conn.db.clan_member.removeOnInsert(onChange);
-      conn.db.clan_member.removeOnDelete(onChange);
-      conn.db.clan_invite.removeOnInsert(onChange);
-      conn.db.clan_invite.removeOnDelete(onChange);
-    };
-  }, [conn]);
+  // Previously this registered its own row callbacks and called setState straight
+  // from `player.onUpdate`. That table carries totalEnergy/planetCount/sunCount,
+  // which the server rewrites on its tick, so the panel re-rendered once per row
+  // update — the only unthrottled DB-to-render path in the app. `useDbChange`
+  // coalesces the same events into one render per 200 ms. It also registers update
+  // callbacks for the clan tables, which the hand-rolled version never did (while
+  // still removing `player.removeOnUpdate`).
+  useDbChange([conn.db.player, conn.db.clan, conn.db.clan_member, conn.db.clan_invite]);
 
   if (!viewedIdentity) return null;
 
-  const player = [...conn.db.player.iter()].find(
-    (p) => p.identity.toHexString() === viewedIdentity
-  );
+  const player = findPlayerByHex(conn, viewedIdentity);
 
   if (!player) return null;
 
