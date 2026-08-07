@@ -46,6 +46,7 @@ import { getAnimation } from "./animations";
 import ConfirmDialog from "./ConfirmDialog";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
 import { ATTACK, type AttackDescriptor } from "./attackControls";
+import { isMeteorite } from "./dbHelpers";
 
 // Build the travel-time label for an attack menu: the spread across non-empty
 // sources. Speed depends on each source's distance from the galaxy center (not on
@@ -2755,6 +2756,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (targetId !== null && targetId !== drag.sourcePlanetId) {
           // If SPACE is held, set attack automation instead of launching
           if (keys.has(" ")) {
+            // A meteorite expires within the hour, so the server refuses it as an
+            // automation target. Open the menu instead of quietly launching a swarm
+            // the player did not ask for — its Auto control is greyed out there.
+            if (isMeteorite(conn, targetId)) {
+              openAttackMenu([drag.sourcePlanetId], ATTACK.planetPlanet, targetId);
+              return;
+            }
             // Quick SPACE-drag setup uses the default threshold; use the radial
             // menu's Auto dial to pick a custom one.
             conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, threshold: 1000 });
@@ -3229,6 +3237,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // but keep Auto reachable (automation waits for the source to grow).
           minPayload={attackSlider.descriptor.minPayload}
           sendDisabled={attackSlider.aggMax === 0}
+          // A meteorite is gone within the hour, so the server refuses it as an
+          // automation target. Sending at one by hand is still how you take it.
+          automationDisabled={
+            attackSlider.descriptor.targetKind === "planet" && isMeteorite(conn, attackSlider.targetId)
+          }
           // Warn before committing: crossing a galaxy boundary halves the swarm at launch.
           crossGalaxy={
             attackSlider.sources.every((s) => s.crossGalaxy)

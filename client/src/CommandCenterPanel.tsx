@@ -8,7 +8,7 @@ import { setCommandCenterSubscription } from "./db";
 import { CYAN, PINK, TEXT_COLOR, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER } from "./constants";
 import type { GameCanvasHandle } from "./GameCanvas";
 import { collectBodies } from "./commandCenterFacts";
-import { findPlayerByHex, findPlayerPrivateByHex } from "./dbHelpers";
+import { findPlayerByHex, findPlayerPrivateByHex, isMeteorite } from "./dbHelpers";
 import { hexOf } from "./identityHex";
 import {
   SUBJECTS,
@@ -173,7 +173,18 @@ export default function CommandCenterPanel({
     return open && active ? collectBodies(conn, myIdentity, query.subject, needs, now) : [];
   }, [conn, myIdentity, query.subject, needs, open, active, now, version]);
 
-  const error = validate(query);
+  // A meteorite expires within the hour, so `set_attack_automation` refuses it and a
+  // relay pointed at one would walk the empire and change nothing. Caught here so the
+  // panel says why instead of reporting a batch that quietly did nothing. Sending
+  // probes at a meteorite is still allowed, so only the relay action is checked.
+  const meteoriteTarget =
+    query.action === "relay_picked_target" &&
+    !query.targetIsSun &&
+    query.targetId !== 0n &&
+    isMeteorite(conn, query.targetId)
+      ? "A meteorite cannot be an automation target."
+      : null;
+  const error = validate(query) ?? meteoriteTarget;
   const { tally: localTally, matches } = useMemo(
     () => (error ? { tally: { matched: 0, changed: 0, skipped: 0 }, matches: [] } : runTally(query, bodies)),
     [query, bodies, error]

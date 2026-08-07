@@ -3037,8 +3037,13 @@ pub fn process_meteorite_spawn(ctx: &ReducerContext, _job: MeteoriteSpawnSchedul
 /// drawing a live arrow to nothing). The narrow-scope twin of the per-planet cleanup in
 /// `collapse_galaxy`.
 ///
-/// In-flight swarms need no sweep: `process_swarm_arrival` already discards a swarm whose
-/// target planet is gone.
+/// In-flight swarms aimed at the body go too. `process_swarm_arrival` would discard them
+/// on arrival anyway, but a swarm launched just before the timer ran out would keep flying
+/// for minutes toward a planet that is no longer on the map — visible to its owner and
+/// counted by `planet_under_attack` the whole way. Dropping them here makes the attack
+/// vanish with the meteorite. Their arrival jobs are left to fire and no-op on the missing
+/// row: `swarm_arrival_schedule` has no index on `swarm_id`, so clearing them would cost a
+/// full scan of every pending arrival in the world.
 fn remove_meteorite_body(ctx: &ReducerContext, planet_id: u64) {
     ctx.db.attack_automation().source_planet_id().delete(planet_id);
     ctx.db.upgrade_automation().planet_id().delete(planet_id);
@@ -3058,6 +3063,14 @@ fn remove_meteorite_body(ctx: &ReducerContext, planet_id: u64) {
         // The source keeps producing and its pending schedule was sized for the
         // automation just removed — re-evaluate so the timer matches reality.
         reschedule_planet_automation(ctx, source_id);
+    }
+
+    let inbound: Vec<u64> = ctx.db.swarm().target_planet_id().filter(planet_id)
+        .filter(|s| s.target_sun_id == 0)
+        .map(|s| s.swarm_id)
+        .collect();
+    for swarm_id in inbound {
+        ctx.db.swarm().swarm_id().delete(swarm_id);
     }
 
     ctx.db.planet().planet_id().delete(planet_id);
@@ -5304,6 +5317,13 @@ pub fn set_attack_automation(
     if source_planet_id == target_planet_id {
         return Err("Cannot target the same planet".to_string());
     }
+    // A meteorite lives at most METEORITE_LIFETIME_MS and then takes its body with it,
+    // so an automation aimed at one would fire a few times and spend the rest of its
+    // life pointing at a planet id that no longer exists. Taking a meteorite is a
+    // manual `launch_swarm`.
+    if ctx.db.meteorite().planet_id().find(target_planet_id).is_some() {
+        return Err("Cannot automate attacks on a meteorite".to_string());
+    }
     // Upsert (planet target → target_sun_id = 0).
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
     ctx.db.attack_automation().insert(AttackAutomation {
@@ -6525,6 +6545,15 @@ fn resolve_picked_target(ctx: &ReducerContext, req: &CommandRequest) -> Option<P
         Some(PickedTarget { planet_id: 0, sun_id: s.sun_id })
     } else {
         let p = ctx.db.planet().planet_id().find(req.target_id)?;
+        // `set_attack_automation` refuses a meteorite, so a relay pointed at one would
+        // fail on every body in the empire. Resolve it as no target instead: the slice
+        // then stops before it starts, the same as for a target that has vanished.
+        // Sending at a meteorite is still fine — only the automation is barred.
+        if req.action == A_RELAY_PICKED_TARGET
+            && ctx.db.meteorite().planet_id().find(p.planet_id).is_some()
+        {
+            return None;
+        }
         Some(PickedTarget { planet_id: p.planet_id, sun_id: 0 })
     }
 }

@@ -65,6 +65,7 @@ export function AttackRadialMenu({
   thresholdUnit = "probes",
   minPayload = 1,
   sendDisabled = false,
+  automationDisabled = false,
   crossGalaxy = "none",
   arrivingAt,
 }: {
@@ -92,6 +93,10 @@ export function AttackRadialMenu({
   /** When true, no source can field one conversion unit — the percentage send is
    *  disabled (the Auto/threshold control stays reachable). */
   sendDisabled?: boolean;
+  /** When true, the target cannot be automated at all and the Auto control is greyed
+   *  out. Meteorites: they expire within the hour, so the server refuses them as an
+   *  automation target. The percentage send stays available. */
+  automationDisabled?: boolean;
   /** Whether the target lies in another galaxy than "all" / "some" / "none" of the
    *  selected sources. Anything but "none" raises the intergalactic loss warning. */
   crossGalaxy?: "none" | "some" | "all";
@@ -204,6 +209,8 @@ export function AttackRadialMenu({
             label={thresholdMode ? "Set" : "Auto"}
             size={44}
             active={isAutomated || thresholdMode}
+            disabled={automationDisabled}
+            title={automationDisabled ? "A meteorite expires within the hour and cannot be automated" : undefined}
             onClick={handleAutoToggle}
           />
         </>

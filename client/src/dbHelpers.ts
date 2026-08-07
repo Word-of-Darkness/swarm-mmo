@@ -50,6 +50,15 @@ export function getMyClan(conn: DbConnection, myIdentity: string) {
 }
 
 /**
+ * Whether this planet is a meteorite. Mirrors the server's `meteorite_planet_ids` check
+ * in `set_attack_automation`: a meteorite is a legitimate target for a launched swarm but
+ * never for an attack automation, because it is gone within the hour.
+ */
+export function isMeteorite(conn: DbConnection, planetId: bigint): boolean {
+  return conn.db.meteorite.planetId.find(planetId) !== undefined;
+}
+
+/**
  * The set of identities that count as "me or my ally": the player's whole clan roster,
  * or just the player themselves when they have no clan. Always includes `myIdentity`.
  *
