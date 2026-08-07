@@ -308,7 +308,8 @@ export function BlackHoleRadialMenu({
   if (bh.ownerId?.toHexString() !== myIdentity) return null;
 
   // Two independent gates, mirroring the server's `collapse_eligibility`. Both must
-  // pass; the label reports whichever is blocking so the player knows what is missing.
+  // pass. Both are reported, as straight text under the menu centre rather than as the
+  // button's curved rim label: the rim fits one short word, not "1,000/1,000".
   const megaprobes = bh.probeCount;
   const hasProbes = megaprobes >= BLACK_HOLE_COLLAPSE_THRESHOLD;
 
@@ -325,23 +326,30 @@ export function BlackHoleRadialMenu({
   const hasSuns = friendly >= requiredSuns;
 
   const canCollapse = hasProbes && hasSuns;
-  const label = !hasProbes
-    ? `${megaprobes.toLocaleString()}/${BLACK_HOLE_COLLAPSE_THRESHOLD.toLocaleString()}`
-    : !hasSuns
-      ? `${friendly}/${requiredSuns} suns`
-      : "Collapse";
 
   const items: RadialMenuItem[] = [
     { icon: <X size={18} />, label: "Close", action: onClose },
     {
       icon: <Sparkles size={18} />,
-      label,
+      label: "Collapse",
       action: canCollapse ? () => onCollapse(galaxyId) : undefined,
       disabled: !canCollapse,
     },
   ];
 
-  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel="Black Hole" />;
+  return (
+    <RadialMenu
+      items={items}
+      x={screenX}
+      y={screenY}
+      onClose={onClose}
+      centerLabel="Black Hole"
+      centerLines={[
+        `${megaprobes.toLocaleString()} / ${BLACK_HOLE_COLLAPSE_THRESHOLD.toLocaleString()} megaprobes`,
+        `${friendly.toLocaleString()} / ${requiredSuns.toLocaleString()} suns`,
+      ]}
+    />
+  );
 }
 
 export function SunRadialMenu({

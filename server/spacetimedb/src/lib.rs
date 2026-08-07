@@ -896,8 +896,9 @@ pub struct SunAttackAutomation {
     /// When true the relay targets a galaxy's black hole (target_sun_id holds the
     /// target galaxy_id) and fires at `threshold` super-probes.
     pub target_black_hole: bool,
-    /// Super-probe count at which a black-hole relay fires (player-configurable,
-    /// 1000..=100000). Ignored for sun→sun relays (those fire at SUN_ATTACK_AUTO_THRESHOLD).
+    /// Super-probe count at which a black-hole relay fires (player-configurable, within
+    /// TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN..=MAX, currently 100..=10_000). Ignored for
+    /// sun→sun relays (those fire at SUN_ATTACK_AUTO_THRESHOLD).
     pub threshold: u32,
 }
 
@@ -4440,7 +4441,7 @@ pub fn launch_sun_swarm_at_black_hole(
 
 /// Set a sun to auto-relay its garrison at a galaxy's black hole: once it reaches
 /// `threshold` super-probes it launches them all (converting to megaprobes on arrival).
-/// `threshold` is player-configurable within the tiered range (1000..=100000).
+/// `threshold` is player-configurable within the tiered range (100..=10_000).
 /// One auto-target per sun — replaces any sun-target relay (and vice versa).
 #[reducer]
 pub fn set_sun_black_hole_attack_automation(

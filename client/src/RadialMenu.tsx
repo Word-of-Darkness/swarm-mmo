@@ -21,6 +21,7 @@ export default function RadialMenu({
   radius = 72,
   onClose,
   centerLabel,
+  centerLines,
 }: {
   items: RadialMenuItem[];
   x: number;
@@ -28,29 +29,41 @@ export default function RadialMenu({
   radius?: number;
   onClose: () => void;
   centerLabel?: string;
+  /** Extra straight-text lines under `centerLabel`. Use these for anything numeric:
+   *  the curved rim labels on the buttons only stay readable for one short word. */
+  centerLines?: string[];
 }) {
   return (
     <div
       style={{ position: "fixed", inset: 0, zIndex: 100 }}
       onClick={onClose}
     >
-      {centerLabel ? (
+      {centerLabel || centerLines?.length ? (
         <div
           style={{
             position: "absolute",
             left: x,
             top: y,
             transform: "translate(-50%, -50%)",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 2,
             color: TEXT_COLOR,
             fontSize: 12,
             fontWeight: 600,
             fontFamily: FONT_FAMILY,
             whiteSpace: "nowrap",
             pointerEvents: "none",
-            textShadow: "0 0 4px rgba(0,0,0,0.8)",
+            textShadow: "0 0 4px rgba(0,0,0,0.9), 0 0 4px rgba(0,0,0,0.9)",
           }}
         >
-          {centerLabel}
+          {centerLabel ? <div>{centerLabel}</div> : null}
+          {centerLines?.map((line, i) => (
+            <div key={i} style={{ fontSize: 11, fontWeight: 500, color: "#e8e8f2" }}>
+              {line}
+            </div>
+          ))}
         </div>
       ) : null}
       {items.map((item, i) => {

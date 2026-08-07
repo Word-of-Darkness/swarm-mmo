@@ -53,7 +53,9 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
         justifyContent: "center",
         transition: "background 0.15s, border-color 0.15s",
         padding: 0,
-        opacity: disabled ? 0.3 : 1,
+        // 0.3 left the rim label unreadable against the canvas; 0.5 still reads as
+        // disabled next to a live button.
+        opacity: disabled ? 0.5 : 1,
         color: active ? "#fff" : "#ccc",
         ...style,
       }}
@@ -79,10 +81,10 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
         >
           <path id={arcId} d={arcPath} fill="none" />
           <text
-            fontSize={9}
+            fontSize={10}
             fontFamily={FONT_FAMILY}
             fontWeight={600}
-            letterSpacing="0.3"
+            letterSpacing="0.2"
             fill={active ? "#fff" : TEXT_COLOR}
           >
             <textPath href={`#${arcId}`} startOffset="50%" textAnchor="middle">
