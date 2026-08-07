@@ -40,8 +40,9 @@ export default function CosmeticsPanel({
     (p) => p.identity.toHexString() === myIdentity
   );
   const credits = priv ? Number(priv.credits) : 0;
-  // Premium content requires a verified account — guests cannot hold credits or
-  // cosmetics (mirrors the server `require_verified_player` gate).
+  // Buying and spending both require a verified account (mirrors the server
+  // `require_verified_player` gate). A guest CAN hold credits — meteorites pay
+  // regardless of verification — so the balance above may be non-zero here.
   const verified = player?.verified ?? false;
 
   const ownedSkins = new Set<number>([0]);
@@ -187,8 +188,9 @@ export default function CosmeticsPanel({
             borderRadius: 6,
           }}
         >
-          Verify your email to buy credits, cosmetics, and colors. Your progress
-          stays on this account when you sign up.
+          Verify your email to spend credits and buy more. Credits you win from
+          meteorites are kept, and your progress stays on this account when you
+          sign up.
         </div>
       )}
       <div style={{ display: "flex", gap: 8, opacity: verified ? 1 : 0.4, pointerEvents: verified ? "auto" : "none" }}>

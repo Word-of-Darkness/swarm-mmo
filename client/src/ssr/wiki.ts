@@ -63,7 +63,25 @@ const SUBPAGES: WikiPage[] = [
 <p>There is <b>no capacity limit</b>. Probe counts grow without bound and nothing decays, so a planet can sit on a large stockpile indefinitely.</p>
 <h2>Upgrading</h2>
 <p>Click one of your planets to check its info or upgrade it. An upgrade costs <b>100 &times; level&sup2; probes</b>: 100 to reach level 2, 400 for level 3, 900 for level 4, and so on, up to a maximum of level 10. You can also automate upgrades so a planet levels itself up as soon as it can afford to (see <a href="/wiki/automation">Automation</a>).</p>`,
-    related: ["getting-started", "attacking", "automation"],
+    related: ["getting-started", "attacking", "meteorites", "automation"],
+  },
+  {
+    slug: "meteorites",
+    nav: "Meteorites",
+    title: "Meteorites &amp; Free Credits" + SUFFIX,
+    description:
+      "Meteorites are temporary planets in Swarm MMO. Hold one for the hour it lasts and it pays 1 credit, the only way to earn credits without buying them.",
+    heading: "Meteorites",
+    lead: "Temporary planets that pay a credit to whoever holds them at the end.",
+    body: `
+<p>A meteorite lands on an empty tile in every galaxy every <b>15 minutes</b> and lasts <b>1 hour</b>. It is marked in amber on the map at every zoom level, with a ring that empties as its hour runs down and the time remaining written underneath.</p>
+<h2>Taking one</h2>
+<p>A meteorite is an ordinary <b>level-1</b> planet in every other respect. It starts neutral, produces 1 probe per minute once you own it, can be reinforced, upgraded and attacked, and changes hands the same way any other planet does (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
+<p>Its garrison depends on where it lands. Meteorites in the outer half of a galaxy hold <b>1 to 5 probes</b> and can be taken with a single small swarm. Closer to the core the garrison climbs, up to <b>200 to 1,000 probes</b> at the centre. Meteorites land anywhere in the disk, so most of them are the cheap kind.</p>
+<h2>The payout</h2>
+<p>When the hour is up, whoever owns the meteorite is paid <b>1 credit</b> and the planet disappears. A meteorite nobody took, or one that was lost back to neutral, pays nothing. Any swarms still in flight toward it are lost with it, and it never counts toward your planet total on the leaderboard.</p>
+<p>This is the only way to get credits without buying them, and it works on a guest account. Spending them still needs a verified email (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>), and credits you earn as a guest follow you into the account you sign into.</p>`,
+    related: ["planets", "attacking", "cosmetics"],
   },
   {
     slug: "attacking",
@@ -79,7 +97,7 @@ const SUBPAGES: WikiPage[] = [
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, while swarms from deep in the core move at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. A slow swarm gives the defender more time to react.</p>
 <h2>Capture</h2>
 <p>When your swarm reaches an enemy or neutral planet, its probes fight the defenders. Have more probes left at the end and the planet is yours. Probes sent to your own planets, or an ally's, <b>reinforce</b> them instead.</p>`,
-    related: ["planets", "suns", "strategy"],
+    related: ["planets", "meteorites", "suns", "strategy"],
   },
   {
     slug: "suns",
@@ -261,14 +279,14 @@ const SUBPAGES: WikiPage[] = [
       "Credits are Swarm MMO's optional premium currency for skins and recolors. They are purely cosmetic and never affect the outcome of a battle.",
     heading: "Credits & Cosmetics",
     body: `
-<p><b>Credits</b> are a premium currency bought in the Customize panel (the palette icon). Credits buy cosmetics and tools for managing an empire you already have. They never grant probes, production, or combat strength. Spend them on:</p>
+<p><b>Credits</b> are bought in the Customize panel (the palette icon), or earned by holding a <a href="/wiki/meteorites">meteorite</a> for its hour. Credits buy cosmetics and tools for managing an empire you already have. They never grant probes, production, or combat strength. Spend them on:</p>
 <ul>
 <li><b>Skins:</b> animated looks for your planets, suns, and swarms that everyone can see. Preview them live before buying, then equip.</li>
 <li><b>Color:</b> recolor your empire (50 credits per change).</li>
 <li><b>Reset upgrades:</b> from the Tech panel, refund all energy spent on tech upgrades and reset them to level 0 (500 credits).</li>
 <li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns and black holes by condition and apply one action to all of them (100 credits for 30 days).</li>
 </ul>`,
-    related: ["energy-and-tech", "getting-started", "command-center"],
+    related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
   },
   {
     slug: "command-center",

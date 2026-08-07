@@ -123,15 +123,51 @@ function captureOwnerToken(): string {
   return token;
 }
 
+/** Resolves once nothing is listening on `port`. */
+function waitForPortFree(port: number, timeout = 15000): Promise<void> {
+  const start = Date.now();
+  return new Promise((resolve, reject) => {
+    const probe = () => {
+      const socket = net.createConnection({ port, host: "127.0.0.1" });
+      socket.on("connect", () => {
+        socket.destroy();
+        if (Date.now() - start > timeout) {
+          reject(new Error(`Timeout waiting for port ${port} to free up`));
+          return;
+        }
+        setTimeout(probe, 200);
+      });
+      socket.on("error", () => {
+        socket.destroy();
+        resolve();
+      });
+    };
+    probe();
+  });
+}
+
 /**
  * Replace the Express test server with one holding `ownerToken`. Mirrors the
  * spawn in global-setup; the old process is killed first so the port frees up.
+ *
+ * Clearing the port is load-bearing, not politeness, and the recorded pid is not enough
+ * to do it: `tsx` is a wrapper that runs `server.ts` in a child node process, and that
+ * child is what binds 8081. Killing the wrapper leaves it listening. The new server then
+ * dies on EADDRINUSE while `waitForPort` below is satisfied by the OLD one — which still
+ * holds a token issued by the SpacetimeDB instance `resetModuleState` just killed. That
+ * token no longer verifies, so its connection registers some other identity as the
+ * service identity, and every service-gated reducer called with the owner token fails
+ * "Not authorized" for the rest of the run. Hence the port sweep, the same one
+ * global-setup uses to clear leftovers from a previous run.
  */
 async function restartExpress(pids: { express?: number; [k: string]: unknown }, ownerToken: string) {
   if (pids.express) {
     try { process.kill(pids.express, "SIGKILL"); } catch { /* already gone */ }
   }
-  await new Promise((r) => setTimeout(r, 500));
+  try {
+    execSync(`lsof -ti :${TEST_EXPRESS_PORT} | xargs kill -9`, { stdio: "pipe" });
+  } catch { /* nothing listening */ }
+  await waitForPortFree(TEST_EXPRESS_PORT);
 
   const clientDir = resolve(__dirname, "../..");
   const tsxBin = resolve(clientDir, "node_modules/.bin/tsx");
@@ -276,6 +312,29 @@ export async function seedPendingCode(identityHex: string, email: string, code: 
   // An empty 200 means the reducer committed successfully. A non-empty body or
   // a non-2xx status indicates an authorization or argument error.
   return res.ok && text.trim() === "";
+}
+
+/**
+ * Forces a meteorite into `galaxyId` via the service-only `spawn_meteorite` reducer,
+ * so a test does not have to wait out the 15-minute spawn cadence. `lifetimeMs` of 0
+ * uses the standard one-hour lifetime. Returns true on success.
+ */
+export async function spawnMeteorite(galaxyId: number | string, lifetimeMs = 0): Promise<boolean> {
+  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/call/spawn_meteorite`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${getServiceToken()}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify([Number(galaxyId), lifetimeMs]),
+  });
+  const text = await res.text();
+  const ok = res.ok && text.trim() === "";
+  // The reducer's own errors ("No such galaxy", "Could not place a meteorite") come back
+  // in the body. Surfacing them beats debugging a bare `false` in the spec.
+  if (!ok) console.warn(`[spawn_meteorite] ${res.status}: ${text}`);
+  return ok;
 }
 
 /**

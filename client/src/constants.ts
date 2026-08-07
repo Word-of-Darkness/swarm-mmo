@@ -66,6 +66,14 @@ export const LOG_TYPE_SUN_SUPPORTED = "sun_supported";
 export const LOG_TYPE_INCOMING = "incoming";
 export const LOG_TYPE_SUN_INCOMING = "sun_incoming";
 export const LOG_TYPE_COMMAND = "command";
+export const LOG_TYPE_METEORITE = "meteorite";
+
+// Meteorites: temporary planets that pay whoever holds them when they expire.
+// Mirrors of the server constants of the same names. METEORITE_LIFETIME_MS is only
+// used to scale the countdown ring — the server's `expires_at` is the real deadline.
+export const METEORITE_REWARD_CREDITS = 1;
+export const METEORITE_LIFETIME_MS = 60 * 60 * 1000;
+export const METEORITE_COLOR = "#ffb648";
 
 // Credits per Command Center period, and the days each purchase grants (mirrors of
 // server COMMAND_CENTER_COST_CREDITS / COMMAND_CENTER_PERIOD_DAYS). Renewing before

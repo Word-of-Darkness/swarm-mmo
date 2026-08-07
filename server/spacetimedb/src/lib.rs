@@ -123,6 +123,20 @@ const GALAXY_GEN_TICK_MS: u64 = 50;         // delay between generation bands
 const GUEST_DECAY_NEVER_ACTIVE_MS: u64 = 3_600_000; // 1 hour
 const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
+
+// ── Meteorites ────────────────────────────────────────────────────────────────
+// A meteorite is a temporary planet that pays whoever holds it when it expires. It
+// is the only way to earn credits without buying them. Placement is uniform over the
+// whole disk and the garrison comes from `initial_neutral_probe_count`, so a rim
+// meteorite costs 1-5 probes and a core one up to 1000.
+const METEORITE_SPAWN_INTERVAL_MS: u64 = 15 * 60 * 1000;
+const METEORITE_LIFETIME_MS: u64 = 60 * 60 * 1000;
+const METEORITE_REWARD_CREDITS: u64 = 1;
+/// Steady state is LIFETIME/INTERVAL = 4 per galaxy; the cap is only a drift guard.
+const METEORITE_MAX_PER_GALAXY: usize = 6;
+/// Placement is rejection-sampled against occupied cells. A galaxy is mostly empty
+/// space, so this many tries effectively never runs out.
+const METEORITE_PLACEMENT_ATTEMPTS: u32 = 32;
 // Collapsing a galaxy no longer pays a one-shot energy prize. The reward is prestige:
 // `Player.collapse_count`, which permanently raises the collapser's per-sun income
 // (see `sun_energy_per_tick` / `grant_collapse_prestige`).
@@ -198,6 +212,8 @@ const LOG_TYPE_INCOMING: &str = "incoming";
 const LOG_TYPE_SUN_INCOMING: &str = "sun_incoming";
 /// One line per Command Center run, summarizing what the batch touched.
 const LOG_TYPE_COMMAND: &str = "command";
+/// Written to the holder of a meteorite when its hour is up and the credit is paid.
+const LOG_TYPE_METEORITE: &str = "meteorite";
 
 #[table(accessor = player, public)]
 pub struct Player {
@@ -522,6 +538,49 @@ pub struct BlackHole {
     pub position_y: i32,
     pub owner_id: Option<Identity>,
     pub probe_count: u32, // megaprobe garrison
+}
+
+/// A temporary planet worth METEORITE_REWARD_CREDITS to whoever owns it at `expires_at`.
+///
+/// The body itself is an ordinary `planet` row — capturable, producing, launchable,
+/// upgradable — so every existing mechanic applies to it unchanged. This row only adds
+/// the deadline. `planet_id` is the primary key, the same one-row-per-planet shape as
+/// `upgrade_automation`.
+///
+/// Position is duplicated from the planet on purpose. Clients subscribe to planets one
+/// viewport chunk at a time and drop them entirely below galaxy zoom, whereas this table
+/// is small enough to subscribe to whole — so the client can mark a meteorite on the map
+/// from anywhere, which is the only reason anyone finds one inside its hour.
+#[table(accessor = meteorite, public)]
+pub struct Meteorite {
+    #[primary_key]
+    pub planet_id: u64,
+    #[index(btree)]
+    pub galaxy_id: u64,
+    pub position_x: i32,
+    pub position_y: i32,
+    pub expires_at: Timestamp,
+}
+
+/// Drives meteorite spawning. A single row self-reschedules every
+/// METEORITE_SPAWN_INTERVAL_MS and seeds one meteorite per ready galaxy.
+#[table(accessor = meteorite_spawn_schedule, scheduled(process_meteorite_spawn))]
+pub struct MeteoriteSpawnSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+}
+
+/// One-shot per meteorite, fired at its `expires_at` to pay out and remove it.
+#[table(accessor = meteorite_expiry_schedule, scheduled(process_meteorite_expiry))]
+pub struct MeteoriteExpirySchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    #[index(btree)]
+    pub planet_id: u64,
 }
 
 /// Scheduled driver that generates one galaxy a horizontal band at a time so a single
@@ -1279,10 +1338,13 @@ fn find_spawn_planet(ctx: &ReducerContext, galaxy_id: u64) -> Option<Vec2> {
     // Scan neutral planets once: collect every one inside the spawn ring that is clear of
     // all players. Planets deeper than the ring are never eligible.
     let rim_min2 = (spawn_min_radius * spawn_min_radius) as i64;
+    // A meteorite is a valid target but never a home — it vanishes within the hour.
+    let meteorites = meteorite_planet_ids(ctx);
     let mut clear_rim: Vec<Vec2> = Vec::new();
     for p in ctx.db.planet().iter() {
         if p.galaxy_id != galaxy_id { continue; }
         if p.owner_id.is_some() { continue; }
+        if meteorites.contains(&p.planet_id) { continue; }
         let ddx = (p.position_x - gcx) as i64;
         let ddy = (p.position_y - gcy) as i64;
         let d2 = ddx * ddx + ddy * ddy;
@@ -1346,10 +1408,14 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
     for s in ctx.db.sun().position_x().filter(x_min..=x_max).filter(|s| (s.position_y - pos.y).abs() <= r) {
         occupied.insert((s.position_x, s.position_y));
     }
+    // Meteorites count as occupied above (nothing may be dropped on one) but not as
+    // starter planets: the pocket has to still be there in an hour.
+    let meteorites = meteorite_planet_ids(ctx);
     let mut neutral_nearby = ctx.db.planet().position_x()
         .filter(x_min..=x_max)
         .filter(|p| {
             if p.owner_id.is_some() { return false; }
+            if meteorites.contains(&p.planet_id) { return false; }
             let dx = (p.position_x - pos.x) as i64;
             let dy = (p.position_y - pos.y) as i64;
             dx * dx + dy * dy <= r2
@@ -1685,8 +1751,15 @@ fn compute_schedule_delay_ms(
 }
 
 /// Recount owned planets from DB and update the player's planet_count.
+///
+/// Meteorites are excluded: they are temporary, so counting them would make the
+/// leaderboard flicker as they expire and would credit a player for holdings they cannot
+/// keep.
 fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
-    let count = ctx.db.planet().iter().filter(|p| p.owner_id == Some(player_id)).count() as u32;
+    let meteorites = meteorite_planet_ids(ctx);
+    let count = ctx.db.planet().iter()
+        .filter(|p| p.owner_id == Some(player_id) && !meteorites.contains(&p.planet_id))
+        .count() as u32;
     if let Some(p) = ctx.db.player().identity().find(player_id) {
         ctx.db.player().identity().update(Player {
             planet_count: count,
@@ -2049,6 +2122,9 @@ pub fn init(ctx: &ReducerContext) {
     schedule_guest_decay(ctx);
     // Bootstrap the galaxy-capacity maintenance loop (provisions new galaxies as the world fills).
     schedule_galaxy_maintenance(ctx);
+    // Bootstrap the meteorite spawner. On an existing database `init` does not re-run,
+    // so `migration_update` starts this loop instead.
+    schedule_meteorite_spawn(ctx);
     // Create the first galaxy (centered at the origin); it generates in batched bands.
     create_galaxy(ctx);
 }
@@ -2196,14 +2272,29 @@ fn require_feature(ctx: &ReducerContext, id: Identity, feature_id: u32) -> Resul
     }
 }
 
-/// Discard a device's guest account when it logs into an existing account.
+/// Discard a device's guest account when it logs into an existing account, moving its
+/// credits to `into` (the account being logged into).
 ///
-/// A guest holds only throwaway world state (and at most in-game-earned progress)
-/// — never credits or cosmetics, which require a verified account — so removing it
-/// is lossless. Releases world assets and cleans up clan membership/leadership,
-/// pending invites, and private account rows so no orphaned references to
-/// `identity` remain.
-fn discard_guest_account(ctx: &ReducerContext, identity: Identity) {
+/// A guest holds throwaway world state and no cosmetics, but since meteorites pay guests
+/// (`process_meteorite_expiry`) it CAN hold credits — the one thing here worth real
+/// money, and the one thing a player would notice vanishing. Sweeping it into `into` is
+/// what keeps this operation lossless; the transfer lives in this function rather than at
+/// the call site so it cannot be forgotten. Everything else — world assets, clan
+/// membership/leadership, pending invites, private account rows — is released or deleted
+/// so no orphaned references to `identity` remain.
+fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identity) {
+    // Move any credits earned as a guest before the private row is deleted below.
+    if identity != into {
+        let carried = effective_private(ctx, identity).map_or(0, |pp| pp.credits);
+        if carried > 0 {
+            update_private(ctx, into, |pp| pp.credits = pp.credits.saturating_add(carried));
+            log::info!(
+                "discard_guest_account: carried {} credits from {} to {}",
+                carried, identity.to_hex().to_string(), into.to_hex().to_string()
+            );
+        }
+    }
+
     // Release world assets (planets, swarms, suns, automations).
     release_player_assets(ctx, identity, true);
 
@@ -2359,9 +2450,16 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
 /// Fraction of a galaxy's planets that are owned by some player (0.0 = all neutral,
 /// 1.0 = fully claimed). Empty galaxy → 0.0.
 fn galaxy_owned_fraction(ctx: &ReducerContext, galaxy_id: u64) -> f64 {
+    // Meteorites are not capacity — they come and go on their own timer. Build the set
+    // once (a handful of rows) rather than an index lookup per planet: this runs on the
+    // 2 s galaxy-maintenance tick over every planet in the galaxy.
+    let meteorites: HashSet<u64> = ctx.db.meteorite().galaxy_id().filter(galaxy_id)
+        .map(|m| m.planet_id)
+        .collect();
     let mut total = 0u32;
     let mut owned = 0u32;
     for p in ctx.db.planet().galaxy_id().filter(galaxy_id) {
+        if meteorites.contains(&p.planet_id) { continue; }
         total += 1;
         if p.owner_id.is_some() { owned += 1; }
     }
@@ -2434,6 +2532,205 @@ pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceS
     }
     // Keep the loop alive.
     schedule_galaxy_maintenance(ctx);
+}
+
+// ── Meteorites ────────────────────────────────────────────────────────────────
+
+/// Pure math: an area-uniform point in a disk of `radius`, from two rolls in [0, 1).
+/// `u1.sqrt()` is what makes it uniform over AREA — using `u1` directly would pile
+/// meteorites into the core, where the garrison is 200-1000 probes and nobody could
+/// take them.
+fn disk_offset_from_rolls(u1: f64, u2: f64, radius: i32) -> (i32, i32) {
+    let r = u1.clamp(0.0, 1.0).sqrt() * radius as f64;
+    let theta = u2.clamp(0.0, 1.0) * std::f64::consts::TAU;
+    // `round` can land one unit outside the disk at the rim; clamp back so the result
+    // always satisfies dx² + dy² <= radius².
+    let mut dx = (r * theta.cos()).round() as i32;
+    let mut dy = (r * theta.sin()).round() as i32;
+    while dx * dx + dy * dy > radius * radius {
+        dx -= dx.signum();
+        dy -= dy.signum();
+    }
+    (dx, dy)
+}
+
+/// Whether a body already stands on the exact cell (x, y). Planets and suns share the
+/// grid, so both must be checked. Indexed on `position_x` with `position_y` filtered in
+/// Rust, the same shape as `sun_exists_within` and the starter-cluster placement.
+fn cell_occupied(ctx: &ReducerContext, x: i32, y: i32) -> bool {
+    ctx.db.planet().position_x().filter(x..=x).any(|p| p.position_y == y)
+        || ctx.db.sun().position_x().filter(x..=x).any(|s| s.position_y == y)
+}
+
+/// Place one meteorite on a free cell of `galaxy`, alive for `lifetime_ms`, and arm its
+/// expiry. Returns the new planet id, or `None` if the galaxy is already at
+/// METEORITE_MAX_PER_GALAXY or every sampled cell was taken.
+///
+/// The body is a plain neutral level-1 planet with the standard garrison for its
+/// distance from the core (`initial_neutral_probe_count`) — the same roll galaxy
+/// generation uses, which is what makes rim meteorites free money and core ones a fight.
+fn try_spawn_meteorite(ctx: &ReducerContext, galaxy: &Galaxy, lifetime_ms: u64) -> Option<u64> {
+    if ctx.db.meteorite().galaxy_id().filter(galaxy.galaxy_id).count() >= METEORITE_MAX_PER_GALAXY {
+        return None;
+    }
+    let (cx, cy) = (galaxy.center_x, galaxy.center_y);
+    for _ in 0..METEORITE_PLACEMENT_ATTEMPTS {
+        let (dx, dy) = disk_offset_from_rolls(
+            ctx.rng().gen_range(0.0..1.0),
+            ctx.rng().gen_range(0.0..1.0),
+            GALAXY_RADIUS,
+        );
+        if dx == 0 && dy == 0 {
+            continue; // reserved for the black hole
+        }
+        let (ax, ay) = (cx + dx, cy + dy);
+        if cell_occupied(ctx, ax, ay) {
+            continue;
+        }
+        let planet = insert_planet(ctx, Planet {
+            planet_id: 0,
+            owner_id: None,
+            position_x: ax,
+            position_y: ay,
+            probe_count: initial_neutral_probe_count(ctx, ax, ay, cx, cy),
+            level: 1,
+            last_update_tick: ctx.timestamp,
+            galaxy_id: galaxy.galaxy_id,
+            owner_key: unowned_key(), // `insert_planet` derives it from `owner_id` anyway
+        });
+        let expires_at = ctx.timestamp + std::time::Duration::from_millis(lifetime_ms);
+        ctx.db.meteorite().insert(Meteorite {
+            planet_id: planet.planet_id,
+            galaxy_id: galaxy.galaxy_id,
+            position_x: ax,
+            position_y: ay,
+            expires_at,
+        });
+        ctx.db.meteorite_expiry_schedule().insert(MeteoriteExpirySchedule {
+            scheduled_id: 0,
+            scheduled_at: ScheduleAt::Time(expires_at),
+            planet_id: planet.planet_id,
+        });
+        return Some(planet.planet_id);
+    }
+    log::warn!(
+        "try_spawn_meteorite: no free cell in galaxy {} after {} attempts",
+        galaxy.galaxy_id, METEORITE_PLACEMENT_ATTEMPTS
+    );
+    None
+}
+
+fn schedule_meteorite_spawn(ctx: &ReducerContext) {
+    let fire_at = ctx.timestamp + std::time::Duration::from_millis(METEORITE_SPAWN_INTERVAL_MS);
+    ctx.db.meteorite_spawn_schedule().insert(MeteoriteSpawnSchedule {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(fire_at),
+    });
+}
+
+/// Seed one meteorite in every ready galaxy, then re-arm. With a 60 min lifetime and a
+/// 15 min interval each galaxy settles at four live meteorites.
+#[reducer]
+pub fn process_meteorite_spawn(ctx: &ReducerContext, _job: MeteoriteSpawnSchedule) {
+    let galaxies: Vec<Galaxy> = ctx.db.galaxy().iter().filter(|g| g.ready).collect();
+    for galaxy in galaxies {
+        try_spawn_meteorite(ctx, &galaxy, METEORITE_LIFETIME_MS);
+    }
+    // Keep the loop alive.
+    schedule_meteorite_spawn(ctx);
+}
+
+/// Remove a meteorite's body and everything that pointed at it: its own automations and
+/// pending schedules, plus `attack_automation` rows ELSEWHERE that were relaying into it
+/// (their target row is about to vanish, so they could never fire again and would keep
+/// drawing a live arrow to nothing). The narrow-scope twin of the per-planet cleanup in
+/// `collapse_galaxy`.
+///
+/// In-flight swarms need no sweep: `process_swarm_arrival` already discards a swarm whose
+/// target planet is gone.
+fn remove_meteorite_body(ctx: &ReducerContext, planet_id: u64) {
+    ctx.db.attack_automation().source_planet_id().delete(planet_id);
+    ctx.db.upgrade_automation().planet_id().delete(planet_id);
+    let scheds: Vec<u64> = ctx.db.planet_automation_schedule().planet_id().filter(planet_id)
+        .map(|s| s.scheduled_id)
+        .collect();
+    for sid in scheds {
+        ctx.db.planet_automation_schedule().scheduled_id().delete(sid);
+    }
+
+    let stale_sources: Vec<u64> = ctx.db.attack_automation().iter()
+        .filter(|a| a.target_sun_id == 0 && a.target_planet_id == planet_id)
+        .map(|a| a.source_planet_id)
+        .collect();
+    for source_id in stale_sources {
+        ctx.db.attack_automation().source_planet_id().delete(source_id);
+        // The source keeps producing and its pending schedule was sized for the
+        // automation just removed — re-evaluate so the timer matches reality.
+        reschedule_planet_automation(ctx, source_id);
+    }
+
+    ctx.db.planet().planet_id().delete(planet_id);
+    ctx.db.meteorite().planet_id().delete(planet_id);
+}
+
+/// Pay out a meteorite and remove it. Whoever owns the body at this moment gets
+/// METEORITE_REWARD_CREDITS; a meteorite nobody took (or that was released back to
+/// neutral when its holder restarted or decayed) simply pays nobody.
+///
+/// Deliberately NOT gated on `require_verified_player`, unlike every other path that
+/// touches credits. Meteorites are the game's only free credit income and gating them on
+/// a linked email would put the one thing a guest can earn behind the sign-up. A guest
+/// can hold the credits but still cannot spend them — every spend reducer keeps its own
+/// verified check — so the balance is what prompts them to link an email. See
+/// `process_guest_decay` and the log-in path in `verify_email` for the two invariants
+/// this decision changed.
+#[reducer]
+pub fn process_meteorite_expiry(ctx: &ReducerContext, job: MeteoriteExpirySchedule) {
+    let Some(meteorite) = ctx.db.meteorite().planet_id().find(job.planet_id) else {
+        return; // already collapsed away with its galaxy, or reset
+    };
+    if let Some(planet) = ctx.db.planet().planet_id().find(job.planet_id) {
+        if let Some(owner) = planet.owner_id {
+            // Credit the ACCOUNT, not the device: a player logged in on a second device
+            // holds planets under an alias identity whose own private row is discarded.
+            let account = primary_identity(ctx, owner);
+            update_private(ctx, account, |pp| {
+                pp.credits = pp.credits.saturating_add(METEORITE_REWARD_CREDITS)
+            });
+            insert_log(
+                ctx, account, LOG_TYPE_METEORITE,
+                meteorite.planet_id, meteorite.position_x, meteorite.position_y,
+                format!(
+                    "+{} credit{}",
+                    METEORITE_REWARD_CREDITS,
+                    if METEORITE_REWARD_CREDITS == 1 { "" } else { "s" },
+                ),
+            );
+        }
+    }
+    remove_meteorite_body(ctx, job.planet_id);
+}
+
+/// Service-only: force a meteorite into `galaxy_id` now, outside the spawn cadence, with
+/// `lifetime_ms` to live (0 = the standard METEORITE_LIFETIME_MS). Lets an operator run a
+/// shower or a short-fuse event, and lets the e2e suite watch a full spawn-to-payout cycle
+/// without waiting an hour. Gated because meteorites mint credits.
+#[reducer]
+pub fn spawn_meteorite(ctx: &ReducerContext, galaxy_id: u64, lifetime_ms: u64) -> Result<(), String> {
+    require_service(ctx)?;
+    let galaxy = ctx.db.galaxy().galaxy_id().find(galaxy_id)
+        .ok_or("No such galaxy")?;
+    let lifetime = if lifetime_ms == 0 { METEORITE_LIFETIME_MS } else { lifetime_ms };
+    match try_spawn_meteorite(ctx, &galaxy, lifetime) {
+        Some(_) => Ok(()),
+        None => Err("Could not place a meteorite in that galaxy".to_string()),
+    }
+}
+
+/// Planet ids that are meteorites, for the counters that must ignore them. The table
+/// holds a handful of rows per galaxy, so one set beats an index lookup per planet.
+fn meteorite_planet_ids(ctx: &ReducerContext) -> HashSet<u64> {
+    ctx.db.meteorite().iter().map(|m| m.planet_id).collect()
 }
 
 /// Respawn an eliminated player in-place: pick a galaxy, release leftover assets,
@@ -2605,19 +2902,23 @@ pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
         .as_millis() as u64;
 
     // Find inactive guest players (not verified, not paying, not eliminated).
-    // "Paying" = bought credits or owns any cosmetic unlock — protect them too.
+    // "Paying" = owns any cosmetic unlock — protect them too.
+    //
+    // Deliberately NOT a credit-balance check. Meteorites pay guests
+    // (`process_meteorite_expiry`), so a balance no longer implies a purchase, and
+    // treating it as one would make any guest who ever won a meteorite unreapable —
+    // the world would fill with abandoned one-credit accounts. An unlock still implies
+    // a verified purchase, so that term stands.
     let inactive_guests: Vec<Identity> = ctx.db.player().iter()
         .filter(|p| {
             if p.verified || p.eliminated {
                 return false;
             }
-            // Private fields (credits / last_active / has_interacted) live on the
-            // companion table; read them without mutating (this is a scan, it must
-            // not create rows).
+            // Private fields (last_active / has_interacted) live on the companion
+            // table; read them without mutating (this is a scan, it must not create
+            // rows).
             let Some(pp) = effective_private(ctx, p.identity) else { return false; };
-            let has_paid = pp.credits > 0
-                || ctx.db.player_unlock().player_id().filter(&p.identity).next().is_some();
-            if has_paid {
+            if ctx.db.player_unlock().player_id().filter(&p.identity).next().is_some() {
                 return false;
             }
             let last_ms = pp.last_active
@@ -3134,6 +3435,17 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
         ctx.db.planet().planet_id().delete(pid);
     }
 
+    // Drop this galaxy's meteorites with the planets that were their bodies. Their
+    // expiry jobs go too: `process_meteorite_expiry` tolerates a missing row, but a
+    // pending job for a body that no longer exists is dead weight on the scheduler.
+    // Nobody is paid — a galaxy collapsing mid-hour voids the prize.
+    let meteorite_ids: Vec<u64> = ctx.db.meteorite().galaxy_id().filter(galaxy_id).map(|m| m.planet_id).collect();
+    for pid in meteorite_ids {
+        let jobs: Vec<u64> = ctx.db.meteorite_expiry_schedule().planet_id().filter(pid).map(|j| j.scheduled_id).collect();
+        for id in jobs { ctx.db.meteorite_expiry_schedule().scheduled_id().delete(id); }
+        ctx.db.meteorite().planet_id().delete(pid);
+    }
+
     // Delete this galaxy's suns + their automation/production schedules.
     let sun_ids: Vec<u64> = ctx.db.sun().galaxy_id().filter(galaxy_id).map(|s| s.sun_id).collect();
     for &sid in &sun_ids {
@@ -3262,6 +3574,14 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     for id in ids { ctx.db.upgrade_automation().planet_id().delete(id); }
     let ids: Vec<u64> = ctx.db.planet().iter().map(|p| p.planet_id).collect();
     for id in ids { ctx.db.planet().planet_id().delete(id); }
+
+    // Meteorites and their pending payouts. The spawn loop itself is left armed — it is
+    // a world fixture like the galaxy-maintenance loop, and re-arming a second one would
+    // double the spawn rate for good.
+    let ids: Vec<u64> = ctx.db.meteorite_expiry_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in ids { ctx.db.meteorite_expiry_schedule().scheduled_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.meteorite().iter().map(|m| m.planet_id).collect();
+    for id in ids { ctx.db.meteorite().planet_id().delete(id); }
 
     // Planet swarms in transit and their arrivals.
     let ids: Vec<u64> = ctx.db.swarm_arrival_schedule().iter().map(|s| s.scheduled_id).collect();
@@ -4051,8 +4371,10 @@ pub fn grant_credits(
     // so credit the account's primary identity — otherwise the purchase is lost.
     let device_identity = parse_identity(&identity_hex)?;
     let target_identity = primary_identity(ctx, device_identity);
-    // Only ever credit a verified account — a guest must not be able to hold
-    // premium currency (keeps the log-in-discards-guest path lossless).
+    // A PURCHASE only ever lands on a verified account: a guest has no way to prove the
+    // identity is theirs on the next device, so paying into one would strand the money.
+    // (Meteorite payouts are the one credit source that does reach guests — see
+    // `process_meteorite_expiry` — because they are earned in-world, not paid for.)
     require_verified_player(ctx, target_identity)?;
     // Record the session in the same (transactional) reducer as the grant, so the
     // two can never diverge — if the grant rolls back, so does the record.
@@ -4181,8 +4503,8 @@ pub fn verify_email(
 
     // The email is either unowned (→ SIGN UP: this identity claims it) or already
     // owned by another account (→ LOG IN: alias this device to that account and
-    // discard its guest). There is never a value merge: guests hold no premium
-    // content (see `require_verified_player`), so discarding one is lossless.
+    // discard its guest). The only value a guest can hold is meteorite credits, and
+    // `discard_guest_account` carries those over, so nothing is lost either way.
     let existing_owner = ctx.db.player_email().iter().find(|pe| {
         pe.identity != target && pe.email == email
     });
@@ -4199,8 +4521,7 @@ pub fn verify_email(
         // address — reject it (just as sign-up refuses a taken email) rather than
         // destroying this account. Only an unverified guest may claim a taken
         // email, and for a guest it means "log into that existing account"
-        // (discarding the guest, which is lossless since guests hold no premium
-        // value).
+        // (discarding the guest, whose credits follow it into the account).
         if ctx.db.player().identity().find(account).map_or(false, |p| p.verified) {
             return Err("That email is already in use by another account".to_string());
         }
@@ -4211,8 +4532,9 @@ pub fn verify_email(
 
         if account != primary {
             // Discard the guest player this device belongs to (it lives under
-            // `account`, not the raw device identity).
-            discard_guest_account(ctx, account);
+            // `account`, not the raw device identity), carrying its credits into the
+            // account being logged into.
+            discard_guest_account(ctx, account, primary);
 
             // Re-point every identity that resolved to the old guest account —
             // the account identity itself and all of its device aliases — at the
@@ -7035,6 +7357,68 @@ mod tests {
         // missing — the latter would leak the garrison of a black hole they don't hold.
         let err = collapse_eligibility(false, 0, 0, 145).unwrap_err();
         assert!(err.contains("own"), "unexpected message: {err}");
+    }
+
+    // ─── meteorite placement tests ────────────────────────────────────────
+
+    #[test]
+    fn meteorite_placement_stays_inside_the_disk() {
+        // Sweep the roll space; every offset must satisfy dx² + dy² <= R². The rim rolls
+        // are the ones that matter — `round` can push a point one unit past the edge, and
+        // a meteorite outside the disk would sit in the void between galaxies.
+        for i in 0..=100u32 {
+            for j in 0..=100u32 {
+                let (dx, dy) = disk_offset_from_rolls(i as f64 / 100.0, j as f64 / 100.0, GALAXY_RADIUS);
+                assert!(
+                    dx * dx + dy * dy <= GALAXY_RADIUS * GALAXY_RADIUS,
+                    "({dx}, {dy}) escaped the disk for rolls ({i}, {j})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn meteorite_placement_is_area_uniform_not_core_biased() {
+        // `sqrt(u1)` is what makes this uniform over area rather than over radius. Half
+        // the disk's area lies outside r = R/√2 (the spawn ring), so half the placements
+        // must land there. Without the sqrt only ~29% would, and most meteorites would
+        // appear in the core behind a 200-1000 probe garrison.
+        let ring2 = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64).powi(2);
+        let samples = 1000;
+        let in_ring = (0..samples)
+            .filter(|i| {
+                let u1 = (*i as f64 + 0.5) / samples as f64;
+                let (dx, dy) = disk_offset_from_rolls(u1, 0.123, GALAXY_RADIUS);
+                (dx * dx + dy * dy) as f64 >= ring2
+            })
+            .count();
+        let frac = in_ring as f64 / samples as f64;
+        assert!((frac - 0.5).abs() < 0.02, "expected ~50% in the spawn ring, got {frac}");
+    }
+
+    #[test]
+    fn meteorite_garrison_scales_toward_the_core() {
+        // The reward is fixed at 1 credit, so distance from the core is the entire price
+        // curve: a rim meteorite is a free grab, a core one is a siege. This pins the
+        // bounds `initial_neutral_probe_count` rolls between at each end.
+        assert_eq!(core_proximity(0, 0, 0, 0), 1.0);
+        assert_eq!(core_proximity(GALAXY_RADIUS, 0, 0, 0), 0.0);
+        // Anywhere in the outer spawn ring the band is flat at the rim values.
+        let ring_edge = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64).ceil() as i32;
+        assert_eq!(core_proximity(ring_edge, 0, 0, 0), 0.0);
+        assert!(NEUTRAL_PROBE_RIM_MAX < NEUTRAL_PROBE_CORE_MIN);
+    }
+
+    #[test]
+    fn meteorite_steady_state_fits_under_the_cap() {
+        // Four alive per galaxy at equilibrium (60 min life / 15 min interval). The cap is
+        // only a drift guard, so it must stay clear of the steady state — set them equal
+        // and the spawner starts dropping meteorites on the boundary tick.
+        let steady = (METEORITE_LIFETIME_MS / METEORITE_SPAWN_INTERVAL_MS) as usize;
+        assert!(
+            METEORITE_MAX_PER_GALAXY > steady,
+            "cap {METEORITE_MAX_PER_GALAXY} does not clear the steady state {steady}"
+        );
     }
 
     // ─── compute_production tests ─────────────────────────────────────────

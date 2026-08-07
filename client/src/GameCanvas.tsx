@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, useState, forwardRef, useImperativeHandle } from "react";
 import { X } from "lucide-react";
 import { DbConnection } from "./generated";
+import type { Meteorite } from "./generated/types";
 import { updateChunkSubscriptions, updatePinnedSubscriptions, updateGalaxySunSubscription } from "./db";
 import { AttackRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
 import {
@@ -23,6 +24,8 @@ import {
   strategicColor,
   GALAXY_VIEW_ZOOM,
   sunEnergyPerTick,
+  METEORITE_COLOR,
+  METEORITE_LIFETIME_MS,
   type StrategicRelation,
 } from "./constants";
 import {
@@ -116,6 +119,8 @@ interface DerivedData {
   sunOwnerHexByPos: Map<string, string | null>;
   /** sun id -> grid position. For zoomed-out logistics automation lines. */
   sunPosById: Map<bigint, { x: number; y: number }>;
+  /** planet id -> its meteorite row, for the planets that are meteorites. */
+  meteoriteByPlanetId: Map<bigint, Meteorite>;
 }
 
 function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
@@ -181,6 +186,13 @@ function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
   const sunOwnerHexByPos = new Map<string, string | null>();
   const sunPosById = new Map<bigint, { x: number; y: number }>();
 
+  // Meteorites are subscribed whole, so this map is complete even for planets
+  // outside the current chunk subscription.
+  const meteoriteByPlanetId = new Map<bigint, Meteorite>();
+  for (const m of conn.db.meteorite.iter()) {
+    meteoriteByPlanetId.set(m.planetId, m);
+  }
+
   // Per-sun planet stats (total / controlled-by-my-group / owner-group levels).
   const sunStats = new Map<bigint, { total: number; controlled: number; ownerGroup: number }>();
   for (const sun of conn.db.sun.iter()) {
@@ -211,7 +223,7 @@ function buildDerivedData(conn: DbConnection, myIdentity: string): DerivedData {
 
   return {
     playerClanMap, playerUpgrades, clanSuns, soloSuns, clanMemberSets, myGroup, sunStats,
-    planetOwnerHexByPos, planetPosById, sunOwnerHexByPos, sunPosById,
+    planetOwnerHexByPos, planetPosById, sunOwnerHexByPos, sunPosById, meteoriteByPlanetId,
   };
 }
 
@@ -903,6 +915,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     conn.db.player_upgrade.onInsert(markDirty);
     conn.db.player_upgrade.onUpdate(markDirty);
     conn.db.player_upgrade.onDelete(markDirty);
+    conn.db.meteorite.onInsert(markDirty);
+    conn.db.meteorite.onUpdate(markDirty);
+    conn.db.meteorite.onDelete(markDirty);
     return () => {
       conn.db.planet.removeOnInsert(markDirty);
       conn.db.planet.removeOnUpdate(markDirty);
@@ -916,6 +931,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.player_upgrade.removeOnInsert(markDirty);
       conn.db.player_upgrade.removeOnUpdate(markDirty);
       conn.db.player_upgrade.removeOnDelete(markDirty);
+      conn.db.meteorite.removeOnInsert(markDirty);
+      conn.db.meteorite.removeOnUpdate(markDirty);
+      conn.db.meteorite.removeOnDelete(markDirty);
     };
   }, [conn]);
 
@@ -1471,6 +1489,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           );
         }
 
+        // Meteorite: an amber ring that empties as the hour runs out, plus the time
+        // left. Drawn outside the production clock so the two never overlap — one says
+        // how close the next probe is, the other how long the credit is still winnable.
+        const meteorite = derived.meteoriteByPlanetId.get(planet.planetId);
+        if (meteorite) {
+          const remainingMs = Math.max(0, Number(meteorite.expiresAt.toMillis()) - now);
+          const remainingFrac = Math.min(1, remainingMs / METEORITE_LIFETIME_MS);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(px, py, r + 8, -Math.PI / 2, -Math.PI / 2 + remainingFrac * Math.PI * 2);
+          ctx.strokeStyle = METEORITE_COLOR;
+          ctx.lineWidth = 2.5;
+          ctx.lineCap = "round";
+          ctx.stroke();
+          ctx.lineCap = "butt";
+          ctx.fillStyle = METEORITE_COLOR;
+          ctx.font = `11px ${FONT_FAMILY}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText(formatTravelTime(remainingMs), px, py + r + 12);
+          ctx.restore();
+        }
+
       }
 
       // Shared swarm rendering helper
@@ -1821,6 +1862,30 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = shouldBlink ? alpha * blinkAlpha : alpha;
         ctx.fillRect(px - squareSize / 2, py - squareSize / 2, squareSize, squareSize);
         ctx.globalAlpha = 1;
+      }
+
+      // Meteorite markers. Drawn from the meteorite table's own coordinates rather than
+      // from planet rows, and outside the `!isGalaxyView` guard above, so they show up at
+      // every zoom — including the galaxy-cluster view, where planets are not streamed at
+      // all. Finding one is the whole game here; a meteorite you cannot see is nothing.
+      // The size floor keeps the diamond legible when a galaxy is a few pixels wide.
+      for (const meteorite of conn.db.meteorite.iter()) {
+        const px = meteorite.positionX * GRID_UNIT;
+        const py = meteorite.positionY * GRID_UNIT;
+        const size = Math.max(GRID_UNIT * 0.9, 9 / cam.zoom);
+        if (px + size < left || px - size > right || py + size < top || py - size > bottom) continue;
+
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(Math.PI / 4);
+        ctx.strokeStyle = METEORITE_COLOR;
+        ctx.fillStyle = METEORITE_COLOR;
+        ctx.lineWidth = 2 / cam.zoom;
+        ctx.globalAlpha = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(now * 0.004));
+        ctx.fillRect(-size / 2, -size / 2, size, size);
+        ctx.globalAlpha = 1;
+        ctx.strokeRect(-size / 2, -size / 2, size, size);
+        ctx.restore();
       }
 
       // Draw suns as larger squares in zoomed-out view (sunSquareSize is computed up in

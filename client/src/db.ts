@@ -260,6 +260,12 @@ export function connect() {
               // visible, even zoomed out).
               "SELECT * FROM galaxy",
               "SELECT * FROM black_hole",
+              // Meteorites are global and unfiltered on purpose. Planets stream one
+              // viewport chunk at a time and are dropped entirely below galaxy zoom, so a
+              // meteorite would be invisible until you happened to pan over it — and it
+              // is only there for an hour. A few rows per galaxy is a cheap price for
+              // being able to mark every one of them on the map from anywhere.
+              "SELECT * FROM meteorite",
               "SELECT * FROM chat_message",
               `SELECT clan_chat_message.* FROM clan_chat_message JOIN clan_member ON clan_chat_message.clan_id = clan_member.clan_id WHERE clan_member.player_id = x'${primaryHex}'`,
             ]);

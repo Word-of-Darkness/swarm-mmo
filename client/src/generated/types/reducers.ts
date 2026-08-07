@@ -52,6 +52,7 @@ import SetSunAttackAutomationReducer from "../set_sun_attack_automation_reducer"
 import SetSunBlackHoleAttackAutomationReducer from "../set_sun_black_hole_attack_automation_reducer";
 import SetUpgradeAutomationReducer from "../set_upgrade_automation_reducer";
 import SetUsernameReducer from "../set_username_reducer";
+import SpawnMeteoriteReducer from "../spawn_meteorite_reducer";
 import StorePendingCodeReducer from "../store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "../unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "../upgrade_planet_reducer";
@@ -105,6 +106,7 @@ export type SetSunAttackAutomationParams = __Infer<typeof SetSunAttackAutomation
 export type SetSunBlackHoleAttackAutomationParams = __Infer<typeof SetSunBlackHoleAttackAutomationReducer>;
 export type SetUpgradeAutomationParams = __Infer<typeof SetUpgradeAutomationReducer>;
 export type SetUsernameParams = __Infer<typeof SetUsernameReducer>;
+export type SpawnMeteoriteParams = __Infer<typeof SpawnMeteoriteReducer>;
 export type StorePendingCodeParams = __Infer<typeof StorePendingCodeReducer>;
 export type UnregisterPushSubscriptionParams = __Infer<typeof UnregisterPushSubscriptionReducer>;
 export type UpgradePlanetParams = __Infer<typeof UpgradePlanetReducer>;

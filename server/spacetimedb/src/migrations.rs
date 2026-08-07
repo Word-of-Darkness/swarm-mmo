@@ -30,6 +30,23 @@ use crate::*;
 pub fn migration_update(ctx: &ReducerContext) {
     migrate_tech_quadratic_reset(ctx);
     migrate_backfill_owner_key(ctx);
+    start_meteorite_spawner(ctx);
+}
+
+/// Start the meteorite spawn loop on an existing database. `init` only runs on a database's
+/// first publish, so the deploy that introduces meteorites would otherwise leave the loop
+/// unarmed forever and not one would ever appear.
+///
+/// Self-draining by construction rather than marker-guarded: the loop keeps exactly one
+/// pending schedule row alive at all times (`process_meteorite_spawn` re-arms itself before
+/// it returns), so the presence of a row IS the "already started" flag and a second run is a
+/// no-op. Firing this early is harmless — the first meteorites just appear sooner.
+fn start_meteorite_spawner(ctx: &ReducerContext) {
+    if ctx.db.meteorite_spawn_schedule().iter().next().is_some() {
+        return;
+    }
+    schedule_meteorite_spawn(ctx);
+    log::info!("migration_update: armed the meteorite spawner");
 }
 
 /// Tech upgrade costs moved from linear `100·(L+1)` to quadratic `100·(L+1)²`

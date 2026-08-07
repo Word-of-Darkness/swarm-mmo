@@ -179,6 +179,28 @@ export const LogPreference = __t.object("LogPreference", {
 });
 export type LogPreference = __Infer<typeof LogPreference>;
 
+export const Meteorite = __t.object("Meteorite", {
+  planetId: __t.u64(),
+  galaxyId: __t.u64(),
+  positionX: __t.i32(),
+  positionY: __t.i32(),
+  expiresAt: __t.timestamp(),
+});
+export type Meteorite = __Infer<typeof Meteorite>;
+
+export const MeteoriteExpirySchedule = __t.object("MeteoriteExpirySchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  planetId: __t.u64(),
+});
+export type MeteoriteExpirySchedule = __Infer<typeof MeteoriteExpirySchedule>;
+
+export const MeteoriteSpawnSchedule = __t.object("MeteoriteSpawnSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type MeteoriteSpawnSchedule = __Infer<typeof MeteoriteSpawnSchedule>;
+
 export const PendingVerification = __t.object("PendingVerification", {
   identity: __t.identity(),
   email: __t.string(),

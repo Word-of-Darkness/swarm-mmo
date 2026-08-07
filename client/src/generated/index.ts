@@ -80,6 +80,7 @@ import SetSunAttackAutomationReducer from "./set_sun_attack_automation_reducer";
 import SetSunBlackHoleAttackAutomationReducer from "./set_sun_black_hole_attack_automation_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
 import SetUsernameReducer from "./set_username_reducer";
+import SpawnMeteoriteReducer from "./spawn_meteorite_reducer";
 import StorePendingCodeReducer from "./store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "./unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
@@ -102,6 +103,7 @@ import GalaxyRow from "./galaxy_table";
 import GameLogRow from "./game_log_table";
 import IdentityLinkRow from "./identity_link_table";
 import LogPreferenceRow from "./log_preference_table";
+import MeteoriteRow from "./meteorite_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import PlayerPrivateRow from "./player_private_table";
@@ -285,6 +287,20 @@ const tablesSchema = __schema({
       { name: 'log_preference_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
   }, LogPreferenceRow),
+  meteorite: __table({
+    name: 'meteorite',
+    indexes: [
+      { accessor: 'galaxy_id', name: 'meteorite_galaxy_id_idx_btree', algorithm: 'btree', columns: [
+        'galaxyId',
+      ] },
+      { accessor: 'planet_id', name: 'meteorite_planet_id_idx_btree', algorithm: 'btree', columns: [
+        'planetId',
+      ] },
+    ],
+    constraints: [
+      { name: 'meteorite_planet_id_key', constraint: 'unique', columns: ['planetId'] },
+    ],
+  }, MeteoriteRow),
   planet: __table({
     name: 'planet',
     indexes: [
@@ -535,6 +551,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_sun_black_hole_attack_automation", SetSunBlackHoleAttackAutomationReducer),
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
   __reducerSchema("set_username", SetUsernameReducer),
+  __reducerSchema("spawn_meteorite", SpawnMeteoriteReducer),
   __reducerSchema("store_pending_code", StorePendingCodeReducer),
   __reducerSchema("unregister_push_subscription", UnregisterPushSubscriptionReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),
