@@ -74,9 +74,12 @@ async function globalSetup() {
   fs.writeFileSync(SPACETIMEDB_LOG, "");
 
   // Kill anything on test ports from previous runs
-  try { execSync(`lsof -ti :${TEST_SPACETIMEDB_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
-  try { execSync(`lsof -ti :${TEST_VITE_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
-  try { execSync(`lsof -ti :${TEST_EXPRESS_PORT} | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
+  // `-sTCP:LISTEN` restricts the sweep to servers. A bare `lsof -ti` also matches clients
+  // holding an established socket, so it can kill unrelated processes that merely talked to
+  // these ports — see the same note in test-utils' restartExpress.
+  try { execSync(`lsof -ti :${TEST_SPACETIMEDB_PORT} -sTCP:LISTEN | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
+  try { execSync(`lsof -ti :${TEST_VITE_PORT} -sTCP:LISTEN | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
+  try { execSync(`lsof -ti :${TEST_EXPRESS_PORT} -sTCP:LISTEN | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
 
   console.log("[e2e] Building SpacetimeDB module...");
   execSync(`${SPACETIME_BIN} build`, { cwd: SERVER_DIR, stdio: "pipe" });

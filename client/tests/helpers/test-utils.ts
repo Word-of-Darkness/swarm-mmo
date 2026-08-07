@@ -164,7 +164,13 @@ function waitForPortFree(port: number, timeout = 15000): Promise<void> {
 async function restartExpress(pids: { express?: number; [k: string]: unknown }, ownerToken: string) {
   killIfStillOurs(pids.express as number | undefined, /server\.ts|tsx/);
   try {
-    execSync(`lsof -ti :${TEST_EXPRESS_PORT} | xargs kill -9`, { stdio: "pipe" });
+    // `-sTCP:LISTEN` is load-bearing: without it `lsof -ti` also lists every process holding
+    // an ESTABLISHED socket on this port, which includes the Playwright worker itself —
+    // `apiCall`/`querySql` use `fetch`, and Node keeps those connections alive between specs.
+    // The sweep then `kill -9`s the worker, surfacing as
+    // "worker process exited unexpectedly (code=null, signal=SIGKILL)" with no failed
+    // assertion. That was the real cause of the flaky first-test-after-reset failures.
+    execSync(`lsof -ti :${TEST_EXPRESS_PORT} -sTCP:LISTEN | xargs kill -9`, { stdio: "pipe" });
   } catch { /* nothing listening */ }
   await waitForPortFree(TEST_EXPRESS_PORT);
 
