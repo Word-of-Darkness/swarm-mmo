@@ -113,8 +113,14 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                           cursor: canAfford ? "pointer" : "default",
                           whiteSpace: "nowrap",
                         }}
+                        title={`${Number(energy).toLocaleString()} / ${cost.toLocaleString()} energy`}
                       >
-                        {cost.toLocaleString()}
+                        Upgrade
+                        {/* The cost is what decides the click, so it stays on the button
+                            rather than moving to the tooltip. */}
+                        <span style={{ display: "block", fontSize: "0.6rem", opacity: 0.8 }}>
+                          {cost.toLocaleString()} energy
+                        </span>
                       </button>
                     )}
                     {atMax && (
