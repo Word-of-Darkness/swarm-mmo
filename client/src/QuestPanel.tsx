@@ -1,6 +1,12 @@
+import { useState } from "react";
+import { CheckCircle2, ChevronDown, ChevronUp, Circle } from "lucide-react";
 import { DbConnection } from "./generated";
-import { FONT_FAMILY, CYAN } from "./constants";
+import IconButton from "./IconButton";
+import OverlayChip from "./OverlayChip";
+import { CYAN, SURFACE_TEXT, TEXT_COLOR } from "./constants";
 import { useDbChange } from "./useDbChange";
+
+const COLLAPSED_KEY = "questsCollapsed";
 
 interface Quest {
   id: string;
@@ -35,30 +41,40 @@ const QUESTS: Quest[] = [
 
 export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; myIdentity: string }) {
   useDbChange([conn.db.planet]);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === "1");
 
   const allComplete = QUESTS.every((q) => q.isComplete(conn, myIdentity));
   if (allComplete) return null;
 
+  const toggle = () => {
+    setCollapsed((c) => {
+      localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
+      return !c;
+    });
+  };
+
   return (
-    <div
+    <OverlayChip
       style={{
         position: "absolute",
         bottom: 16,
         left: 16,
         zIndex: 1000,
-        background: "rgba(10, 10, 20, 0.92)",
-        border: "1px solid #1a1a2e",
-        borderRadius: 10,
-        padding: "12px 16px",
-        fontFamily: FONT_FAMILY,
-        minWidth: 220,
+        padding: "8px 10px",
+        textAlign: "left",
         maxWidth: 280,
       }}
     >
-      <div style={{ color: CYAN, fontWeight: 700, fontSize: "0.85rem", marginBottom: 8 }}>
-        Quests
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <span style={{ fontWeight: 600 }}>Quests</span>
+        <IconButton
+          size={28}
+          icon={collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          title={collapsed ? "Show quests" : "Hide quests"}
+          onClick={toggle}
+        />
       </div>
-      {QUESTS.map((quest) => {
+      {!collapsed && QUESTS.map((quest) => {
         const complete = quest.isComplete(conn, myIdentity);
         return (
           <div
@@ -67,55 +83,29 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
               display: "flex",
               alignItems: "flex-start",
               gap: 8,
-              marginBottom: 8,
+              marginTop: 8,
               opacity: complete ? 0.5 : 1,
             }}
           >
-            <div
-              style={{
-                width: 16,
-                height: 16,
-                borderRadius: 3,
-                border: `1.5px solid ${complete ? CYAN : "#555"}`,
-                background: complete ? CYAN : "transparent",
-                flexShrink: 0,
-                marginTop: 2,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              {complete && (
-                <svg width="10" height="10" viewBox="0 0 10 10">
-                  <polyline
-                    points="2,5 4.5,7.5 8,3"
-                    fill="none"
-                    stroke="#000"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              )}
-            </div>
+            <span style={{ color: complete ? CYAN : TEXT_COLOR, flexShrink: 0, marginTop: 1 }}>
+              {complete ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+            </span>
             <div>
               <div
                 style={{
-                  color: complete ? "#888" : "#ddd",
-                  fontSize: "0.8rem",
+                  color: SURFACE_TEXT,
+                  fontSize: 12,
                   fontWeight: 600,
                   textDecoration: complete ? "line-through" : "none",
                 }}
               >
                 {quest.title}
               </div>
-              <div style={{ color: "#667", fontSize: "0.72rem", marginTop: 2 }}>
-                {quest.description}
-              </div>
+              <div style={{ color: TEXT_COLOR, marginTop: 2 }}>{quest.description}</div>
             </div>
           </div>
         );
       })}
-    </div>
+    </OverlayChip>
   );
 }

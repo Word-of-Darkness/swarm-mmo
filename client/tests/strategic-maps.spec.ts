@@ -1,16 +1,20 @@
 import { test, expect } from "./helpers/base-test";
 import { enterGame } from "./helpers/test-utils";
 
+// The map-mode buttons sit in the bottom-right cluster and only appear on the zoomed-out
+// map. They are round IconButtons, so their on/off state is read from aria-pressed.
+const mode = (name: string) => `[title="${name} map"]`;
+
 test.describe("Strategic Maps", () => {
-  test("map mode radio buttons appear when zoomed out", async ({ page }) => {
+  test("map mode buttons appear when zoomed out", async ({ page }) => {
     await enterGame(page);
 
     const canvas = page.locator("canvas");
     const box = await canvas.boundingBox();
     expect(box).not.toBeNull();
 
-    // Radio buttons should NOT be visible at normal zoom
-    await expect(page.locator('input[name="mapMode"]').first()).not.toBeVisible();
+    // Not visible at normal zoom
+    await expect(page.locator(mode("Strategic"))).toHaveCount(0);
 
     // Zoom out far enough to trigger minimap mode (zoom < 0.12)
     const cx = box!.x + box!.width / 2;
@@ -21,10 +25,9 @@ test.describe("Strategic Maps", () => {
     }
     await page.waitForTimeout(500);
 
-    // Radio buttons should now be visible
-    const radios = page.locator('input[name="mapMode"]');
-    await expect(radios.first()).toBeVisible();
-    expect(await radios.count()).toBe(3);
+    for (const name of ["Default", "Strategic", "Logistics"]) {
+      await expect(page.locator(mode(name))).toBeVisible();
+    }
   });
 
   test("every map mode is selectable", async ({ page }) => {
@@ -42,19 +45,17 @@ test.describe("Strategic Maps", () => {
     }
     await page.waitForTimeout(500);
 
-    // Default is selected initially.
-    const defaultRadio = page.locator('input[name="mapMode"][value="default"]');
-    await expect(defaultRadio).toBeChecked();
+    // Default is on initially.
+    await expect(page.locator(mode("Default"))).toHaveAttribute("aria-pressed", "true");
 
     // Map modes are not gated — all three are selectable.
-    const strategic = page.locator('input[name="mapMode"][value="strategic"]');
-    const logistics = page.locator('input[name="mapMode"][value="logistics"]');
-    await expect(strategic).toBeEnabled();
-    await expect(logistics).toBeEnabled();
+    await expect(page.locator(mode("Strategic"))).toBeEnabled();
+    await expect(page.locator(mode("Logistics"))).toBeEnabled();
 
-    // Switching mode takes effect.
-    await strategic.check();
-    await expect(strategic).toBeChecked();
+    // Switching mode takes effect, and only one is on at a time.
+    await page.locator(mode("Strategic")).click();
+    await expect(page.locator(mode("Strategic"))).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(mode("Default"))).toHaveAttribute("aria-pressed", "false");
   });
 
   test("map mode persists in localStorage", async ({ page }) => {

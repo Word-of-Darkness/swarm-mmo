@@ -220,12 +220,13 @@ const SUBPAGES: WikiPage[] = [
     body: `
 <h2>Multi-select</h2>
 <p>You can command several of your planets at once.</p>
-<p><b>Building a selection:</b> click one of your planets and pick the <b>Select</b> action to add it, then repeat on more planets to keep adding. You can also <b>Ctrl-drag</b> (or Cmd-drag) a box over the map to select every planet you own inside it. The top-center readout shows how many are selected, and the <b>&times;</b> there clears it; clicking empty space or pressing <b>Escape</b> clears it too. While a selection is live, hovering a body draws a line to it from every selected source, with what would arrive and how long it would take.</p>
-<p><b>Acting on the selection:</b> click an enemy or neutral planet, or a sun, to attack it from <b>all</b> selected planets at once. The percentage you pick is sent from each one, and holding SPACE instead sets <b>attack automation</b> for the whole group. Upgrades and upgrade automation are per-planet, so open a single planet's menu for those. Suns work the same way with their own selection, and planets and suns cannot be selected at the same time.</p>
+<p><b>Building a selection:</b> click one of your planets and pick the <b>Select</b> action to add it, then repeat on more planets to keep adding. You can also draw a box: switch on <b>Box</b> in the bottom-right corner (or press <b>B</b>) and drag across empty space, which works on a touchscreen too. A box replaces the selection; hold Shift to add to it. <b>Ctrl-drag</b> (or Cmd-drag) draws the same box without switching the mode on, and always adds.</p>
+<p>The top-center readout shows how many are selected, and <b>Clear</b> below it empties the selection; clicking empty space or pressing <b>Escape</b> does the same. While a selection is live, hovering a body draws a line to it from every selected source, with what would arrive and how long it would take.</p>
+<p><b>Acting on the selection:</b> click an enemy or neutral planet, or a sun, to attack it from <b>all</b> selected planets at once. The percentage you pick is sent from each one, and holding SPACE instead sets <b>attack automation</b> for the whole group. The readout's other buttons act on every selected planet: <b>Upgrade</b> raises the level of each one that can afford it, <b>Auto</b> toggles upgrade automation, and <b>NoAuto</b> clears their attack automations. Suns work the same way with their own selection, and planets and suns cannot be selected at the same time.</p>
 <h2>Maps</h2>
 <p><b>Strategic map:</b> when zoomed out, it recolors entities by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun that is under attack.</p>
 <p><b>Logistics map:</b> when zoomed out, it draws your supply lines and blinks your planets that are missing automations, so you can see where your coverage has gaps.</p>
-<p>Switch between the Default, Strategic, and Logistics maps with the toggle in the bottom-left corner while zoomed out. All three are free.</p>`,
+<p>Switch between the Default, Strategic, and Logistics maps with the buttons in the bottom-right corner while zoomed out. All three are free.</p>`,
     related: ["controls", "automation", "attacking"],
   },
   {
@@ -259,7 +260,9 @@ const SUBPAGES: WikiPage[] = [
 <tr><td>Hold SPACE + drag</td><td>Set attack automation</td></tr>
 <tr><td>Click own planet</td><td>Planet menu (upgrade / auto / select)</td></tr>
 <tr><td>Select in menu</td><td>Add planet or sun to selection</td></tr>
-<tr><td>Ctrl / Cmd + drag</td><td>Box-select your planets</td></tr>
+<tr><td>Box button, or B</td><td>Box-select mode: drag empty space to select</td></tr>
+<tr><td>Shift + box drag</td><td>Add the box to the selection instead of replacing it</td></tr>
+<tr><td>Ctrl / Cmd + drag</td><td>Box-select your planets without switching the mode on</td></tr>
 <tr><td>Drag sun</td><td>Launch sun swarm</td></tr>
 <tr><td>Drag sun &rarr; black hole</td><td>Attack black hole (100 super-probes = 1 megaprobe)</td></tr>
 <tr><td>Click own sun</td><td>Sun menu (select)</td></tr>

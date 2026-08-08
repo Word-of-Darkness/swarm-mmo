@@ -1,6 +1,8 @@
 import { useEffect, useRef, useCallback, useState, memo, forwardRef, useImperativeHandle } from "react";
-import { X } from "lucide-react";
+import { Ban, ChevronsUp, Globe, Repeat, Route, SquareDashedMousePointer, Swords, X } from "lucide-react";
 import { DbConnection } from "./generated";
+import IconButton from "./IconButton";
+import OverlayChip from "./OverlayChip";
 import type { Identity } from "spacetimedb";
 import type { Meteorite, Sun } from "./generated/types";
 import { hexOf, hexOfOrNull, identityIs, hexKey } from "./identityHex";
@@ -15,6 +17,7 @@ import {
   NEUTRAL_COLOR,
   NEUTRAL_RING,
   NEUTRAL_TEXT,
+  TEXT_COLOR,
   FONT_FAMILY,
   MAX_LEVEL,
   SUPERPROBE_COST,
@@ -172,6 +175,16 @@ function drawOverlayBlock(ctx: CanvasRenderingContext2D, block: OverlayBlock, vi
   });
   ctx.restore();
 }
+
+type MapMode = "default" | "strategic" | "logistics";
+
+/** The zoomed-out map modes, in the order their buttons stack. Labels are the names the
+ *  wiki uses; nine characters is the most a rim label holds at the default button size. */
+const MAP_MODES: Array<{ mode: MapMode; icon: React.ReactNode; label: string }> = [
+  { mode: "default", icon: <Globe size={18} />, label: "Default" },
+  { mode: "strategic", icon: <Swords size={18} />, label: "Strategic" },
+  { mode: "logistics", icon: <Route size={18} />, label: "Logistics" },
+];
 
 /** What a payload becomes where it lands: probes at a planet, super-probes at a sun,
  *  megaprobes at a black hole. */
@@ -395,6 +408,10 @@ interface DragState {
   /** When the pointer first travelled further than the click threshold. Undefined
    *  while the gesture could still turn out to be a click. */
   movedAt?: number;
+  /** A marquee started by box-select mode rather than by Ctrl/Cmd. The two commit
+   *  differently: box mode replaces the selection and clears it on a click, the
+   *  modifier keeps its long-standing additive behaviour. */
+  fromBoxMode?: boolean;
 }
 
 /** A body picked on the map, used as the target of a Command Center action. */
@@ -423,10 +440,9 @@ interface Props {
   conn: DbConnection;
   myIdentity: string;
   onPlayerSelect?: (identity: string) => void;
-  onZoomStateChange?: (isZoomedOut: boolean) => void;
 }
 
-const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ conn, myIdentity, onPlayerSelect, onZoomStateChange }, ref) {
+const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ conn, myIdentity, onPlayerSelect }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
   const dragRef = useRef<DragState | null>(null);
@@ -545,15 +561,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // updated alongside every selection mutation so the header re-renders reactively.
   const [selCounts, setSelCounts] = useState<{ planets: number; suns: number }>({ planets: 0, suns: 0 });
   const [isDragging, setIsDragging] = useState(false);
-  const [mapMode, setMapMode] = useState<"default" | "strategic" | "logistics">(() => {
+  const [mapMode, setMapMode] = useState<MapMode>(() => {
     const saved = localStorage.getItem("mapMode");
     if (saved === "strategic" || saved === "logistics") return saved;
     return "default";
   });
   const mapModeRef = useRef(mapMode);
   useEffect(() => { mapModeRef.current = mapMode; localStorage.setItem("mapMode", mapMode); }, [mapMode]);
+  // Box-select mode: while it is on, dragging empty space draws a marquee instead of
+  // panning. State drives the button and the cursor; the input handlers read the ref, so
+  // toggling the mode never rebinds every listener. Deliberately not persisted — a mode
+  // that takes away one-finger panning must not come back after a reload.
+  const [boxSelect, setBoxSelect] = useState(false);
+  const boxSelectRef = useRef(boxSelect);
+  useEffect(() => { boxSelectRef.current = boxSelect; }, [boxSelect]);
   const [isZoomedOutState, setIsZoomedOutState] = useState(false);
-  useEffect(() => { onZoomStateChange?.(isZoomedOutState); }, [isZoomedOutState, onZoomStateChange]);
   const isZoomedOutRef = useRef(false);
   // Attack/reinforce menu state. `sources` is the list of selected source planets
   // (a single-element list for drag-to-launch); the chosen percentage is applied
@@ -2849,12 +2871,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
-      // Pan (also stores planet under cursor for click detection)
+      // Nothing of yours under the pointer. In box-select mode this is where a marquee
+      // starts; otherwise it is a pan that also remembers the planet under the cursor for
+      // click detection. Every branch above has already returned, so launching from your
+      // own bodies and opening a black hole's menu still work with the mode on, and a
+      // planet under the cursor stays a click target for the group attack.
+      //
+      // `e.button ?? 0`, never `e.button !== 0`: handleTouchStart forwards a bare
+      // {clientX, clientY}, and a strict check would take box select away from touch —
+      // the one place it was unreachable to begin with. Keeping the other buttons on the
+      // pan path also leaves a way to pan without leaving the mode.
+      const startsMarquee = boxSelectRef.current && planetId === null && (e.button ?? 0) === 0;
       dragRef.current = {
-        type: "pan",
+        type: startsMarquee ? "selectRect" : "pan",
+        fromBoxMode: startsMarquee || undefined,
         startScreenX: e.clientX,
         startScreenY: e.clientY,
-        sourcePlanetId: planetId ?? undefined,
+        sourcePlanetId: startsMarquee ? undefined : planetId ?? undefined,
         currentScreenX: e.clientX,
         currentScreenY: e.clientY,
       };
@@ -2906,6 +2939,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientX - drag.startScreenX,
           e.clientY - drag.startScreenY
         );
+        // A box-mode marquee only ever starts on empty space, so a click here is a click
+        // on nothing: clear the selection, the way clicking empty space does with the
+        // mode off. Gated on `fromBoxMode` so the Ctrl/Cmd path below is untouched —
+        // clearing there would break Ctrl+click, and reading the modifier at mouseup
+        // cannot fix it, since the player may let go of the key before the button.
+        if (movedDist < CLICK_THRESHOLD && drag.fromBoxMode) {
+          selectedPlanetIdsRef.current.clear();
+          selectedSunIdsRef.current.clear();
+          syncSelCounts();
+          return;
+        }
         // Ctrl/Cmd + click (no drag) on an owned entity toggles its selection.
         if (movedDist < CLICK_THRESHOLD) {
           const [cx, cy] = screenToWorld(e.clientX, e.clientY);
@@ -2933,6 +2977,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const [bx, by] = screenToWorld(e.clientX, e.clientY);
         const minX = Math.min(ax, bx), maxX = Math.max(ax, bx);
         const minY = Math.min(ay, by), maxY = Math.max(ay, by);
+        // A box drawn in box-select mode replaces the selection; Shift adds to it, and
+        // the Ctrl/Cmd marquee stays additive as it has always been. So an empty box
+        // clears, which is what a box drawn around nothing should do.
+        if (drag.fromBoxMode && !e.shiftKey) {
+          selectedPlanetIdsRef.current.clear();
+          selectedSunIdsRef.current.clear();
+        }
         let added = false;
         for (const planet of conn.db.planet.iter()) {
           if (hexOfOrNull(planet.ownerId) !== myIdentity) continue;
@@ -3291,20 +3342,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       keysRef.current.add(e.key);
-      // Escape backs out one layer at a time: whatever is open first, then the
-      // selection. The collapse dialog cancels itself, so it counts as open here and
-      // the selection survives it.
+      // Escape backs out one layer at a time: whatever is open, then the selection, then
+      // box-select mode. The collapse dialog cancels itself, so it counts as open here
+      // and the selection survives it.
       if (e.key === "Escape") {
         if (menuOpenRef.current) {
           setPlanetPopup(null);
           setSunPopup(null);
           setBlackHolePopup(null);
           setAttackSlider(null);
-        } else {
+        } else if (selectedPlanetIdsRef.current.size > 0 || selectedSunIdsRef.current.size > 0) {
           selectedPlanetIdsRef.current.clear();
           selectedSunIdsRef.current.clear();
           syncSelCounts();
+        } else {
+          setBoxSelect(false);
         }
+        return;
+      }
+      // `e.repeat` guard: a held key fires keydown over and over, which would flip the
+      // mode dozens of times a second.
+      if ((e.key === "b" || e.key === "B") && !e.repeat) {
+        setBoxSelect((v) => !v);
         return;
       }
       if (e.key === "=" || e.key === "+") {
@@ -3326,9 +3385,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const handleWindowBlur = () => keysRef.current.clear();
 
     // Suppress the native context menu during Ctrl+drag marquee selection
-    // (Ctrl+click otherwise opens it, especially on macOS).
+    // (Ctrl+click otherwise opens it, especially on macOS) and throughout box-select
+    // mode, where a right-click on the map is nearly always a mis-aimed box.
     const handleContextMenu = (e: MouseEvent) => {
-      if (e.ctrlKey || e.metaKey || dragRef.current?.type === "selectRect") {
+      if (e.ctrlKey || e.metaKey || boxSelectRef.current || dragRef.current?.type === "selectRect") {
         e.preventDefault();
       }
     };
@@ -3339,7 +3399,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
     canvas.addEventListener("mousedown", handleMouseDown);
     canvas.addEventListener("mousemove", handleMouseMove);
-    canvas.addEventListener("mouseup", handleMouseUp);
+    // Mouseup on the window, not the canvas: a release over the top bar, over a side
+    // panel or outside the window otherwise never ends the drag, leaving a marquee that
+    // follows the cursor until the next click. Dragging to the edge and letting go is
+    // routine with box select on. `mousemove` stays on the canvas so `hoverRef` keeps
+    // meaning "the pointer is over the map".
+    window.addEventListener("mouseup", handleMouseUp);
     canvas.addEventListener("mouseleave", handleMouseLeave);
     canvas.addEventListener("contextmenu", handleContextMenu);
     canvas.addEventListener("wheel", handleWheel, { passive: false });
@@ -3412,7 +3477,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     return () => {
       canvas.removeEventListener("mousedown", handleMouseDown);
       canvas.removeEventListener("mousemove", handleMouseMove);
-      canvas.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("mouseup", handleMouseUp);
       canvas.removeEventListener("mouseleave", handleMouseLeave);
       canvas.removeEventListener("contextmenu", handleContextMenu);
       canvas.removeEventListener("wheel", handleWheel);
@@ -3560,27 +3625,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     <>
       <canvas
         ref={canvasRef}
-        style={{ display: "block", width: "100%", height: "100%", cursor: isDragging ? "grabbing" : "default" }}
+        style={{
+          display: "block",
+          width: "100%",
+          height: "100%",
+          // Box-select mode wins over the drag cursor: while it is on, a drag draws a
+          // rectangle, and "grabbing" would say the map is being panned.
+          cursor: boxSelect ? "crosshair" : isDragging ? "grabbing" : "default",
+        }}
       />
       {toast && (
-        <div style={{
+        <OverlayChip style={{
           position: "absolute",
           bottom: 24,
           left: "50%",
           transform: "translateX(-50%)",
-          background: "rgba(8, 8, 15, 0.85)",
-          border: "1px solid #222",
-          borderRadius: 6,
           padding: "6px 12px",
-          fontFamily: FONT_FAMILY,
-          fontSize: "0.78rem",
-          color: "#fff",
-          whiteSpace: "nowrap",
+          // Clear of the map controls in the bottom-right corner on a narrow screen.
+          maxWidth: "calc(100vw - 160px)",
           pointerEvents: "none",
           zIndex: 20,
         }}>
           {toast}
-        </div>
+        </OverlayChip>
       )}
       {(selectedPlanetCount > 0 || selectedSunCount > 0) && (
         <div style={{
@@ -3592,134 +3659,83 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           flexDirection: "column",
           alignItems: "center",
           gap: 6,
-          fontFamily: FONT_FAMILY,
-          fontSize: "0.8rem",
-          color: "#fff",
           zIndex: 20,
         }}>
-          <div style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            background: "rgba(8, 8, 15, 0.85)",
-            borderRadius: 6,
-            padding: "6px 10px",
-            border: "1px solid #222",
-          }}>
-            <span>
+          <OverlayChip style={{ padding: "6px 10px" }}>
+            {/* The count keeps its own element: the Command Center test matches this
+                string exactly, and the hint below states the mode the selection puts
+                the map into — every click is now a target. */}
+            <div>
               {selectedPlanetCount > 0
                 ? `${selectedPlanetCount} ${selectedPlanetCount === 1 ? "planet" : "planets"} selected`
                 : `${selectedSunCount} ${selectedSunCount === 1 ? "sun" : "suns"} selected`}
-            </span>
-            <button
-              onClick={clearSelection}
-              title="Clear selection"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: 20,
-                height: 20,
-                borderRadius: "50%",
-                border: "1px solid rgba(255,255,255,0.2)",
-                background: "rgba(255,255,255,0.08)",
-                color: "#fff",
-                cursor: "pointer",
-                padding: 0,
-                lineHeight: 1,
-                fontSize: "0.8rem",
-              }}
-            >
-              <X size={14} />
-            </button>
-          </div>
-          {selectedPlanetCount > 0 && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <button
-                onClick={() => handleAutoUpgrade(selectedPlanetIds)}
-                title={allSelectedAutoUpgrade ? "Disable auto-upgrade on selected planets" : "Enable auto-upgrade on selected planets"}
-                style={{
-                  fontFamily: FONT_FAMILY,
-                  fontSize: "0.75rem",
-                  color: "#fff",
-                  cursor: "pointer",
-                  borderRadius: 6,
-                  padding: "5px 9px",
-                  border: allSelectedAutoUpgrade ? `1px solid ${CYAN}` : "1px solid #222",
-                  background: allSelectedAutoUpgrade ? "rgba(0, 200, 255, 0.18)" : "rgba(8, 8, 15, 0.85)",
-                }}
-              >
-                Auto-upgrade{allSelectedAutoUpgrade ? " ✓" : ""}
-              </button>
-              <button
-                onClick={() => handleUpgrade(selectedPlanetIds)}
-                title="Upgrade level of selected planets (only those that can afford it)"
-                style={{
-                  fontFamily: FONT_FAMILY,
-                  fontSize: "0.75rem",
-                  color: "#fff",
-                  cursor: "pointer",
-                  borderRadius: 6,
-                  padding: "5px 9px",
-                  border: "1px solid #222",
-                  background: "rgba(8, 8, 15, 0.85)",
-                }}
-              >
-                Upgrade level
-              </button>
-              <button
-                onClick={() => handleRemoveAutoAttacks(selectedPlanetIds)}
-                disabled={!anySelectedAutoAttack}
-                title="Remove auto attacks from selected planets"
-                style={{
-                  fontFamily: FONT_FAMILY,
-                  fontSize: "0.75rem",
-                  color: anySelectedAutoAttack ? "#fff" : "#667",
-                  cursor: anySelectedAutoAttack ? "pointer" : "default",
-                  borderRadius: 6,
-                  padding: "5px 9px",
-                  border: "1px solid #222",
-                  background: "rgba(8, 8, 15, 0.85)",
-                  opacity: anySelectedAutoAttack ? 1 : 0.5,
-                }}
-              >
-                Remove auto attacks
-              </button>
             </div>
-          )}
+            <div style={{ color: TEXT_COLOR }}>tap a target to send</div>
+          </OverlayChip>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {selectedPlanetCount > 0 && (
+              <>
+                <IconButton
+                  icon={<ChevronsUp size={18} />}
+                  label="Upgrade"
+                  title="Upgrade level of selected planets (only those that can afford it)"
+                  onClick={() => handleUpgrade(selectedPlanetIds)}
+                />
+                <IconButton
+                  icon={<Repeat size={18} />}
+                  label="Auto"
+                  active={allSelectedAutoUpgrade}
+                  title={allSelectedAutoUpgrade ? "Disable auto-upgrade on selected planets" : "Enable auto-upgrade on selected planets"}
+                  onClick={() => handleAutoUpgrade(selectedPlanetIds)}
+                />
+                <IconButton
+                  icon={<Ban size={18} />}
+                  label="NoAuto"
+                  disabled={!anySelectedAutoAttack}
+                  title="Remove auto attacks from selected planets"
+                  onClick={() => handleRemoveAutoAttacks(selectedPlanetIds)}
+                />
+              </>
+            )}
+            <IconButton
+              icon={<X size={18} />}
+              label="Clear"
+              title="Clear selection"
+              onClick={clearSelection}
+            />
+          </div>
         </div>
       )}
-      {isZoomedOutState && (
-        <div style={{
-          position: "absolute",
-          bottom: 16,
-          left: 16,
-          display: "flex",
-          flexDirection: "column",
-          gap: 4,
-          fontFamily: FONT_FAMILY,
-          fontSize: "0.72rem",
-          zIndex: 10,
-          background: "rgba(8, 8, 15, 0.85)",
-          borderRadius: 6,
-          padding: "8px 10px",
-          border: "1px solid #222",
-        }}>
-          {(["default", "strategic", "logistics"] as const).map((mode) => (
-            <label key={mode} style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", color: mapMode === mode ? "#fff" : "#667" }}>
-              <input
-                type="radio"
-                name="mapMode"
-                value={mode}
-                checked={mapMode === mode}
-                onChange={() => setMapMode(mode)}
-                style={{ accentColor: CYAN, margin: 0 }}
-              />
-              {mode === "default" ? "Default" : mode === "strategic" ? "Strategic" : "Logistics"}
-            </label>
-          ))}
-        </div>
-      )}
+      {/* Map controls. The mode buttons only mean anything on the zoomed-out map, so
+          they come and go with it; box select is a tool for any zoom and stays. */}
+      <div style={{
+        position: "absolute",
+        bottom: 16,
+        right: 16,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "flex-end",
+        gap: 8,
+        zIndex: 20,
+      }}>
+        {isZoomedOutState && MAP_MODES.map(({ mode, icon, label }) => (
+          <IconButton
+            key={mode}
+            icon={icon}
+            label={label}
+            active={mapMode === mode}
+            title={`${label} map`}
+            onClick={() => setMapMode(mode)}
+          />
+        ))}
+        <IconButton
+          icon={<SquareDashedMousePointer size={18} />}
+          label="Box"
+          active={boxSelect}
+          title="Box select: drag empty space to pick your planets (B). Hold Shift to add to the selection."
+          onClick={() => setBoxSelect((v) => !v)}
+        />
+      </div>
       {attackSlider && (
         <AttackRadialMenu
           max={attackSlider.aggMax}

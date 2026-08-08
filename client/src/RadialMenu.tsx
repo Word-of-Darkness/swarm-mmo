@@ -1,5 +1,6 @@
 import React from "react";
 import IconButton from "./IconButton";
+import OverlayChip from "./OverlayChip";
 import { TEXT_COLOR, FONT_FAMILY } from "./constants";
 
 const BTN_SIZE = 52;
@@ -78,23 +79,14 @@ export default function RadialMenu({
         </div>
       ) : null}
       {detailed.length ? (
-        <div
+        <OverlayChip
           style={{
             position: "absolute",
             left: x,
             top: captionAbove ? y - ringEdge : y + ringEdge,
             transform: captionAbove ? "translate(-50%, -100%)" : "translate(-50%, 0)",
-            padding: "4px 8px",
-            borderRadius: 6,
-            background: "rgba(8,8,15,0.82)",
-            border: "1px solid rgba(255,255,255,0.15)",
-            color: "#e8e8f2",
-            fontSize: 11,
-            fontWeight: 500,
             lineHeight: `${CAPTION_LINE_H}px`,
-            fontFamily: FONT_FAMILY,
             whiteSpace: "nowrap",
-            textAlign: "center",
             pointerEvents: "none",
           }}
         >
@@ -108,7 +100,7 @@ export default function RadialMenu({
               ))}
             </div>
           ))}
-        </div>
+        </OverlayChip>
       ) : null}
       {items.map((item, i) => {
         const angle = (i / items.length) * Math.PI * 2 - Math.PI / 2;

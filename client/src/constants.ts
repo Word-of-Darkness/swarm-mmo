@@ -28,6 +28,15 @@ export const NEUTRAL_TEXT = "#7878b8";
 export const TEXT_COLOR = "#c0c0d0";
 export const FONT_FAMILY = "'Helvetica Neue', sans-serif";
 
+// The floating surface over the map: the radial-menu caption, the selection readout,
+// the quest panel and the toast are all this one thing. `drawOverlayBlock` in
+// GameCanvas is its canvas twin and draws the same values. Secondary text on a
+// surface is TEXT_COLOR; there is no third level.
+export const SURFACE_BG = "rgba(8, 8, 15, 0.82)";
+export const SURFACE_BORDER = "rgba(255, 255, 255, 0.15)";
+export const SURFACE_RADIUS = 6;
+export const SURFACE_TEXT = "#e8e8f2";
+
 // Strategic-map relation palette (self / ally / enemy). Shared by entity squares
 // and movement lines so the colors stay in sync.
 export const STRATEGIC_SELF_COLOR = "#3388ff";

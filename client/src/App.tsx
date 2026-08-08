@@ -58,7 +58,6 @@ export default function App() {
   const retryTimerRef = useRef<number | null>(null);
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
-  const [isMinimapActive, setIsMinimapActive] = useState(false);
   const connectingRef = useRef(false);
   const connRef = useRef<DbConnection | null>(null);
   const pendingCallbacksRef = useRef<((c: DbConnection) => void)[]>([]);
@@ -261,7 +260,7 @@ export default function App() {
 
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden" }}>
-      <GameCanvas ref={gameRef} conn={conn} myIdentity={myIdentity} onPlayerSelect={openPlayerPanel} onZoomStateChange={setIsMinimapActive} />
+      <GameCanvas ref={gameRef} conn={conn} myIdentity={myIdentity} onPlayerSelect={openPlayerPanel} />
       <TopBar
         conn={conn}
         myIdentity={myIdentity}
@@ -278,7 +277,7 @@ export default function App() {
       {activePopup === "tech" && <TechPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
       {activePopup === "command" && <CommandCenterPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
       {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
-      {!isMinimapActive && <QuestPanel conn={conn} myIdentity={myIdentity} />}
+      <QuestPanel conn={conn} myIdentity={myIdentity} />
     </div>
   );
 }

@@ -11,8 +11,11 @@ const ICON_BTN_ACTIVE_BORDER = "rgba(0,255,200,0.6)";
 interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   /** Centered glyph — typically a Lucide icon element, e.g. `<Zap size={18} />`. */
   icon: React.ReactNode;
-  /** Optional short label, curved along the lower rim. Keep it ≤7 chars. */
+  /** Optional short label, curved along the lower rim. One word; nine characters is
+   *  the most that reads cleanly at the default size. */
   label?: string;
+  /** On/off state for a toggle. Left undefined by buttons that are not toggles, so
+   *  only real toggles report `aria-pressed`. */
   active?: boolean;
   /** Diameter in px. Default fits an 18px icon plus a one-word arc label. */
   size?: number;
@@ -24,7 +27,7 @@ interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> 
  * tint follows the button's `color`.
  */
 const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { icon, label, active = false, size = 52, style, disabled, ...rest },
+  { icon, label, active, size = 52, style, disabled, ...rest },
   ref
 ) {
   const rawId = useId();
@@ -40,6 +43,7 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
     <button
       ref={ref}
       disabled={disabled}
+      aria-pressed={active}
       style={{
         position: "relative",
         width: size,
