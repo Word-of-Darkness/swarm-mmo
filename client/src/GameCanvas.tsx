@@ -28,6 +28,7 @@ import {
   sunEnergyPerTick,
   METEORITE_COLOR,
   METEORITE_LIFETIME_MS,
+  CROSS_GALAXY_LOSS_PCT,
   type StrategicRelation,
 } from "./constants";
 import {
@@ -45,7 +46,8 @@ import {
 import { getAnimation } from "./animations";
 import ConfirmDialog from "./ConfirmDialog";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
-import { ATTACK, type AttackDescriptor } from "./attackControls";
+import { ATTACK, type AttackDescriptor, type SourceKind } from "./attackControls";
+import { attackDescriptorFor, dropVerdict, groupTargetAllowed, type BodyKind } from "./targeting";
 import { isMeteorite } from "./dbHelpers";
 
 // Build the travel-time label for an attack menu: the spread across non-empty
@@ -102,7 +104,81 @@ const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
 const METEORITE_TIMER_FONT = `11px ${FONT_FAMILY}`;
 const SWARM_FONT = `11px ${FONT_FAMILY}`;
 const SWARM_SUPER_FONT = `13px ${FONT_FAMILY}`;
-const DRAG_LABEL_FONT = `12px ${FONT_FAMILY}`;
+// Overlay text (drag readout, hover preview, failure notice) is drawn after the world
+// transform is popped, so it keeps one size at every zoom level.
+const OVERLAY_FONT = `12px ${FONT_FAMILY}`;
+const OVERLAY_LINE_H = 15;
+
+// A drag-launch drops any active multi-selection on release (see handleMouseUp), so the
+// rings fade out the moment the drag starts moving rather than vanishing at the end.
+const SELECTION_FADE_MS = 220;
+// How long a failure notice stays pinned to the map point where it was earned.
+const FLASH_MS = 1800;
+// How long a confirmation toast stays up.
+const TOAST_MS = 2600;
+// Recompute the hover preview's aggregate at most this often. The lines redraw every
+// frame; summing a few hundred sources' production does not need to.
+const HOVER_AGG_INTERVAL_MS = 250;
+// Threshold a SPACE-drag gives the automation it sets up. The radial menu's Auto dial
+// is how a different one is picked; the drag readout quotes this so the two agree.
+const QUICK_AUTOMATION_THRESHOLD = 1000;
+// The modifier hint rides along with the drag readout for this many launches per
+// session, then stops. Long enough to be read, short enough not to become furniture.
+const DRAG_LEGEND_LAUNCHES = 6;
+
+/** A screen-space text block drawn over the map. The drag readout, the hover preview and
+ *  the failure notice all use it, so map feedback reads as one thing. */
+interface OverlayBlock {
+  /** Top-left corner, clamped into the viewport at draw time. */
+  sx: number;
+  sy: number;
+  lines: Array<{ text: string; color?: string }>;
+  /** Whole-block opacity, for the notice that fades as it expires. */
+  alpha?: number;
+}
+
+function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** Draws one overlay block in the radial menus' caption style, kept inside the viewport. */
+function drawOverlayBlock(ctx: CanvasRenderingContext2D, block: OverlayBlock, viewW: number, viewH: number) {
+  ctx.save();
+  ctx.globalAlpha = block.alpha ?? 1;
+  ctx.font = OVERLAY_FONT;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  let textW = 0;
+  for (const line of block.lines) textW = Math.max(textW, ctx.measureText(line.text).width);
+  const w = textW + 16;
+  const h = block.lines.length * OVERLAY_LINE_H + 10;
+  const x = Math.min(Math.max(8, block.sx), Math.max(8, viewW - w - 8));
+  const y = Math.min(Math.max(8, block.sy), Math.max(8, viewH - h - 8));
+  roundRectPath(ctx, x, y, w, h, 6);
+  ctx.fillStyle = "rgba(8, 8, 15, 0.82)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  block.lines.forEach((line, i) => {
+    ctx.fillStyle = line.color ?? "#c8c8d8";
+    ctx.fillText(line.text, x + 8, y + 5 + i * OVERLAY_LINE_H);
+  });
+  ctx.restore();
+}
+
+/** What a payload becomes where it lands: probes at a planet, super-probes at a sun,
+ *  megaprobes at a black hole. */
+function arrivingUnit(targetKind: BodyKind): string {
+  if (targetKind === "planet") return "probes";
+  return targetKind === "sun" ? "super-probes" : "megaprobes";
+}
 
 /**
  * Player-scoped aggregates: clan membership and tech upgrade levels. Derived from
@@ -137,12 +213,12 @@ interface BodyData {
   soloSuns: Map<string, Array<{ x: number; y: number }>>;
   /** "posX,posY" -> planet owner hex (null if unowned). For zoomed-out maps. */
   planetOwnerHexByPos: Map<string, string | null>;
-  /** planet id -> grid position and level. Replaces the SDK's O(n) `find()`. */
-  planetById: Map<bigint, { x: number; y: number; level: number }>;
+  /** planet id -> grid position, level and galaxy. Replaces the SDK's O(n) `find()`. */
+  planetById: Map<bigint, { x: number; y: number; level: number; galaxyId: bigint }>;
   /** "posX,posY" -> sun owner hex (null if unowned). For zoomed-out maps. */
   sunOwnerHexByPos: Map<string, string | null>;
-  /** sun id -> grid position and owner hex. Replaces the SDK's O(n) `find()`. */
-  sunById: Map<bigint, { x: number; y: number; ownerHex: string | null }>;
+  /** sun id -> grid position, owner hex and galaxy. Replaces the SDK's O(n) `find()`. */
+  sunById: Map<bigint, { x: number; y: number; ownerHex: string | null; galaxyId: bigint }>;
   /** planet id -> its meteorite row, for the planets that are meteorites. */
   meteoriteByPlanetId: Map<bigint, Meteorite>;
 }
@@ -190,11 +266,11 @@ function buildBodyData(conn: DbConnection, players: PlayerData): BodyData {
   const clanSuns = new Map<number, Array<{ x: number; y: number }>>();
   const soloSuns = new Map<string, Array<{ x: number; y: number }>>();
   const sunOwnerHexByPos = new Map<string, string | null>();
-  const sunById = new Map<bigint, { x: number; y: number; ownerHex: string | null }>();
+  const sunById = new Map<bigint, { x: number; y: number; ownerHex: string | null; galaxyId: bigint }>();
   for (const sun of conn.db.sun.iter()) {
     const sunOwnerHex = hexOfOrNull(sun.ownerId);
     sunOwnerHexByPos.set(`${sun.positionX},${sun.positionY}`, sunOwnerHex);
-    sunById.set(sun.sunId, { x: sun.positionX, y: sun.positionY, ownerHex: sunOwnerHex });
+    sunById.set(sun.sunId, { x: sun.positionX, y: sun.positionY, ownerHex: sunOwnerHex, galaxyId: sun.galaxyId });
     if (!sun.ownerId) continue;
     const ownerHex = hexOf(sun.ownerId);
     const sunOwnerClan = players.playerClanMap.get(ownerHex);
@@ -213,10 +289,10 @@ function buildBodyData(conn: DbConnection, players: PlayerData): BodyData {
   // and by the selection/automation passes, which would otherwise call the SDK's
   // `find()` — a linear scan with a `deepEqual` per row — once per entity per frame.
   const planetOwnerHexByPos = new Map<string, string | null>();
-  const planetById = new Map<bigint, { x: number; y: number; level: number }>();
+  const planetById = new Map<bigint, { x: number; y: number; level: number; galaxyId: bigint }>();
   for (const p of conn.db.planet.iter()) {
     planetOwnerHexByPos.set(`${p.positionX},${p.positionY}`, hexOfOrNull(p.ownerId));
-    planetById.set(p.planetId, { x: p.positionX, y: p.positionY, level: p.level });
+    planetById.set(p.planetId, { x: p.positionX, y: p.positionY, level: p.level, galaxyId: p.galaxyId });
   }
 
   // Meteorites are subscribed whole, so this map is complete even for planets
@@ -316,6 +392,9 @@ interface DragState {
   sourceWorldY?: number;
   currentScreenX: number;
   currentScreenY: number;
+  /** When the pointer first travelled further than the click threshold. Undefined
+   *  while the gesture could still turn out to be a click. */
+  movedAt?: number;
 }
 
 /** A body picked on the map, used as the target of a Command Center action. */
@@ -355,6 +434,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // stays subscribed if the camera pans/zooms out mid-drag (see refreshPins).
   const dragPinRef = useRef<{ planetId?: bigint; sunId?: bigint }>({});
   const keysRef = useRef<Set<string>>(new Set());
+  // Last known pointer position in screen coords, tracked with or without a drag so the
+  // hover preview can hit-test the body under the cursor. Null when the pointer has left
+  // the canvas, and cleared on touch end — a finger has no hover.
+  const hoverRef = useRef<{ x: number; y: number } | null>(null);
+  // Transient notice for an action that did nothing, pinned to the world point where it
+  // was attempted so it reads as an answer to that click rather than as a system message.
+  const flashRef = useRef<{ text: string; worldX: number; worldY: number; until: number } | null>(null);
+  // Cached readout for the hover preview. The lines to the target redraw every frame;
+  // summing what a few hundred sources can field does not need to (HOVER_AGG_INTERVAL_MS).
+  const hoverAggRef = useRef<{ key: string; at: number; lines: string[]; crossGalaxy: boolean } | null>(null);
+  // Launches completed this session, gating the modifier hint on the drag readout.
+  const launchesSeenRef = useRef(0);
   const animFrameRef = useRef<number>(0);
   const playerColorsRef = useRef<Map<string, { color: string; username: string; animation: number }>>(new Map());
   const myPlayerRef = useRef<object | null>(null);
@@ -428,6 +519,27 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   }, [conn, myIdentity]);
 
   const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
+  // Confirmation line for actions whose only other feedback is a faint change on the
+  // map (automation set or cleared, a group toggle). Cleared on a timer.
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const showToast = useCallback((text: string) => {
+    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
+    setToast(text);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, TOAST_MS);
+  }, []);
+  useEffect(() => () => {
+    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
+  }, []);
+
+  // Say why an action did nothing, at the point on the map where it was attempted.
+  const showFlash = useCallback((text: string, worldX: number, worldY: number) => {
+    flashRef.current = { text, worldX, worldY, until: Date.now() + FLASH_MS };
+  }, []);
+
   // Mirror of the selection set sizes for the top-center header. The selection
   // itself lives in refs (read imperatively by the canvas loop); this state is
   // updated alongside every selection mutation so the header re-renders reactively.
@@ -489,6 +601,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Galaxy awaiting collapse confirmation. Held here rather than in the radial menu
   // because that menu unmounts as soon as the click lands outside it.
   const [confirmCollapse, setConfirmCollapse] = useState<bigint | null>(null);
+
+  // Whether any menu, dial or dialog is open, mirrored into a ref for the Escape
+  // handler — it lives in the input effect and must not re-bind on every popup change.
+  const menuOpenRef = useRef(false);
+  useEffect(() => {
+    menuOpenRef.current =
+      planetPopup !== null || sunPopup !== null || blackHolePopup !== null ||
+      attackSlider !== null || confirmCollapse !== null;
+  }, [planetPopup, sunPopup, blackHolePopup, attackSlider, confirmCollapse]);
 
   // While a black-hole menu is open, subscribe to every sun in that galaxy. The
   // collapse gate counts galaxy-wide sun control, but the viewport chunk subscription
@@ -616,33 +737,54 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     [conn]
   );
 
-  // Open the unified attack/reinforce radial menu for one or more sources → a target,
-  // driven by an attack descriptor (source/target kind, conversion floor, reducers).
-  // Shared by drag-to-launch (single source) and click-to-attack with a multi-selection.
-  // Opens even when every source is below the conversion floor so the Auto button stays
-  // reachable; the percentage send is then disabled (see AttackRadialMenu `sendDisabled`).
-  const openAttackMenu = useCallback(
-    (sourceIds: bigint[], descriptor: AttackDescriptor, targetId: bigint) => {
-      // Resolve the target's world position and galaxy by kind. Planets, suns and black
-      // holes all carry `galaxyId`, so the cross-galaxy check is a direct id comparison
-      // against each source — no need to infer the galaxy from position.
-      let tx: number;
-      let ty: number;
-      let targetGalaxyId: bigint;
-      if (descriptor.targetKind === "planet") {
-        const t = conn.db.planet.planetId.find(targetId);
-        if (!t) return;
-        [tx, ty, targetGalaxyId] = [t.positionX, t.positionY, t.galaxyId];
-      } else if (descriptor.targetKind === "sun") {
-        const t = conn.db.sun.sun_id.find(targetId);
-        if (!t) return;
-        [tx, ty, targetGalaxyId] = [t.positionX, t.positionY, t.galaxyId];
-      } else {
-        const t = conn.db.black_hole.galaxyId.find(targetId);
-        if (!t) return;
-        [tx, ty, targetGalaxyId] = [t.positionX, t.positionY, t.galaxyId];
+  // The body under a world point. `planetFirst` mirrors the drop handler for a planet
+  // source, which tests the planet grid before anything else; every other path (clicks,
+  // sun drags, the hover preview) tests black hole, then sun, then planet.
+  const findBodyAt = useCallback(
+    (wx: number, wy: number, planetFirst: boolean): { kind: BodyKind; id: bigint } | null => {
+      if (planetFirst) {
+        const p = findPlanetAt(wx, wy);
+        if (p !== null) return { kind: "planet", id: p };
       }
+      const bh = findBlackHoleAt(wx, wy);
+      if (bh !== null) return { kind: "blackhole", id: bh };
+      const s = findSunAt(wx, wy);
+      if (s !== null) return { kind: "sun", id: s };
+      if (planetFirst) return null;
+      const p = findPlanetAt(wx, wy);
+      return p !== null ? { kind: "planet", id: p } : null;
+    },
+    [findPlanetAt, findSunAt, findBlackHoleAt],
+  );
 
+  // The target's grid position and galaxy, by kind. Planets, suns and black holes all
+  // carry `galaxyId`, so the cross-galaxy check is a direct id comparison against each
+  // source — no need to infer the galaxy from position.
+  const resolveTarget = useCallback(
+    (kind: BodyKind, targetId: bigint): { x: number; y: number; galaxyId: bigint } | null => {
+      if (kind === "planet") {
+        const t = conn.db.planet.planetId.find(targetId);
+        return t ? { x: t.positionX, y: t.positionY, galaxyId: t.galaxyId } : null;
+      }
+      if (kind === "sun") {
+        const t = conn.db.sun.sun_id.find(targetId);
+        return t ? { x: t.positionX, y: t.positionY, galaxyId: t.galaxyId } : null;
+      }
+      const t = conn.db.black_hole.galaxyId.find(targetId);
+      return t ? { x: t.positionX, y: t.positionY, galaxyId: t.galaxyId } : null;
+    },
+    [conn],
+  );
+
+  // What each source can field against a given target, how far it has to travel and
+  // whether it pays the cross-galaxy toll. Shared by the attack menu and the hover
+  // preview, so the preview can never promise something the menu then contradicts.
+  const collectAttackSources = useCallback(
+    (
+      sourceIds: Iterable<bigint>,
+      descriptor: AttackDescriptor,
+      target: { id: bigint; x: number; y: number; galaxyId: bigint },
+    ) => {
       const derivedForSources = descriptor.sourceKind === "planet" ? getDerived() : null;
       // Skip self-targeting only when source and target are the same kind (a body can't
       // attack itself); planet→sun / sun→black-hole use disjoint id spaces.
@@ -650,7 +792,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean; crossGalaxy: boolean }> = [];
       for (const id of sourceIds) {
-        if (selfTargetable && id === targetId) continue;
+        if (selfTargetable && id === target.id) continue;
         let max: number;
         let sourceX: number;
         let sourceY: number;
@@ -683,16 +825,32 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           velMult = 1;
           sourceGalaxyId = source.galaxyId;
         }
-        const dx = tx - sourceX;
-        const dy = ty - sourceY;
+        const dx = target.x - sourceX;
+        const dy = target.y - sourceY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
         full.push({
           id, max, distGU, velMult, sourceX, sourceY,
           ...galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY),
           outOfRange: max < descriptor.minPayload,
-          crossGalaxy: sourceGalaxyId !== targetGalaxyId,
+          crossGalaxy: sourceGalaxyId !== target.galaxyId,
         });
       }
+      return full;
+    },
+    [conn, getDerived],
+  );
+
+  // Open the unified attack/reinforce radial menu for one or more sources → a target,
+  // driven by an attack descriptor (source/target kind, conversion floor, reducers).
+  // Shared by drag-to-launch (single source) and click-to-attack with a multi-selection.
+  // Opens even when every source is below the conversion floor so the Auto button stays
+  // reachable; the percentage send is then disabled (see AttackRadialMenu `sendDisabled`).
+  const openAttackMenu = useCallback(
+    (sourceIds: bigint[], descriptor: AttackDescriptor, targetId: bigint) => {
+      const target = resolveTarget(descriptor.targetKind, targetId);
+      if (!target) return;
+      const { x: tx, y: ty } = target;
+      const full = collectAttackSources(sourceIds, descriptor, { id: targetId, ...target });
       if (full.length === 0) return;
       // Preview and send only count sources that can actually field one conversion unit.
       const aggMax = full.reduce((s, x) => s + (x.outOfRange ? 0 : x.max), 0);
@@ -707,7 +865,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         screenY: tsy,
       });
     },
-    [conn, worldToScreen, getDerived],
+    [worldToScreen, resolveTarget, collectAttackSources],
   );
 
   // Push the current selection sizes into state so the header re-renders. Safe to
@@ -1105,6 +1263,32 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; resize(); });
     };
     window.addEventListener("resize", onResize);
+
+    // Hit-testing a point walks the sun and black-hole tables, and the pointer overlays
+    // want it every frame. The answer only changes when the pointer or the camera moves,
+    // so it is memoized against both: a cursor resting over a live selection then costs
+    // nothing per frame. Bodies never move, so a stale entry can only outlive a body that
+    // was just destroyed, and the position lookup returns null for those anyway.
+    const hitCache = {
+      px: NaN, py: NaN, camX: NaN, camY: NaN, zoom: NaN, planetFirst: false,
+      body: null as { kind: BodyKind; id: bigint } | null,
+    };
+    const bodyUnder = (screenX: number, screenY: number, planetFirst: boolean) => {
+      const c = cameraRef.current;
+      if (screenX === hitCache.px && screenY === hitCache.py && c.x === hitCache.camX &&
+          c.y === hitCache.camY && c.zoom === hitCache.zoom && planetFirst === hitCache.planetFirst) {
+        return hitCache.body;
+      }
+      const [wx, wy] = screenToWorld(screenX, screenY);
+      hitCache.px = screenX;
+      hitCache.py = screenY;
+      hitCache.camX = c.x;
+      hitCache.camY = c.y;
+      hitCache.zoom = c.zoom;
+      hitCache.planetFirst = planetFirst;
+      hitCache.body = findBodyAt(wx, wy, planetFirst);
+      return hitCache.body;
+    };
 
     const PAN_SPEED = 5;
     const EDGE_PAN_ZONE = 50;
@@ -2185,10 +2369,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // sources against a few thousand subscribed rows made this the most expensive
       // pass in the frame. Rings also cull against the viewport and batch into one
       // path, since they all share the same stroke state.
+      //
+      // A drag-launch from a single body drops the whole selection on release, so the
+      // rings fade as soon as that drag starts moving: the selection visibly goes away
+      // while the swarm can still be called off, not silently at the moment it lands.
       {
+        const fadingDrag = dragRef.current;
+        const selAlpha =
+          fadingDrag && fadingDrag.type === "launch" && fadingDrag.movedAt !== undefined
+            ? 0.9 * Math.max(0, 1 - (now - fadingDrag.movedAt) / SELECTION_FADE_MS)
+            : 0.9;
         ctx.strokeStyle = myColor;
         ctx.lineWidth = 2;
-        ctx.globalAlpha = 0.9;
+        ctx.globalAlpha = selAlpha;
         ctx.beginPath();
         // Allocated only when something actually needs pruning; the common case is
         // a frame where every selected id is still live.
@@ -2222,7 +2415,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             (staleSuns ??= []).push(selSunId);
           }
         }
-        ctx.stroke();
+        if (selAlpha > 0) ctx.stroke();
         if (stalePlanets) for (const id of stalePlanets) selectedPlanetIdsRef.current.delete(id);
         if (staleSuns) for (const id of staleSuns) selectedSunIdsRef.current.delete(id);
         // A pruned (genuinely-gone) selection also drops from the pin; without
@@ -2251,13 +2444,126 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = 1;
       }
 
-      // Draw drag line
+      // ---- pointer overlays -------------------------------------------------------
+      // Three things share this section: the group-launch preview under the cursor, the
+      // drag line with its drop verdict, and the notice left by an action that did
+      // nothing. Rings and lines are drawn here in world space; their text goes into
+      // `overlayBlocks` and is drawn once the world transform is popped, so it keeps one
+      // size at every zoom level.
+      const overlayBlocks: OverlayBlock[] = [];
+      // Grid position, galaxy and drawn radius of a hit-tested body. Planets and suns come
+      // from the cached maps; black holes are one per galaxy, so that lookup is cheap and
+      // only runs when the pointer is actually over one.
+      const bodyInfoOf = (kind: BodyKind, id: bigint): { x: number; y: number; galaxyId: bigint; radius: number } | null => {
+        if (kind === "planet") {
+          const p = derived.planetById.get(id);
+          return p ? { x: p.x, y: p.y, galaxyId: p.galaxyId, radius: radiusForLevel(p.level) } : null;
+        }
+        if (kind === "sun") {
+          const s = derived.sunById.get(id);
+          return s ? { x: s.x, y: s.y, galaxyId: s.galaxyId, radius: SUN_BODY_RADIUS_PX } : null;
+        }
+        const bh = conn.db.black_hole.galaxyId.find(id);
+        // Radius matches the black-hole hit radius in findBlackHoleAt.
+        return bh ? { x: bh.positionX, y: bh.positionY, galaxyId: bh.galaxyId, radius: SUN_BODY_RADIUS_PX * 1.4 } : null;
+      };
+
+      // Group-launch preview. With a multi-selection live, clicking a body sends every
+      // selected source at it — a mode change with nothing on screen to announce it. Draw
+      // it as lines converging on the body under the cursor, so it can be seen before the
+      // click rather than read off the result.
+      const hoverPos = hoverRef.current;
+      const selectionKind: SourceKind | null =
+        selectedPlanetIdsRef.current.size > 0 ? "planet"
+          : selectedSunIdsRef.current.size > 0 ? "sun" : null;
+      // Not while a menu or the dial is open: the pointer is busy with that, so the
+      // hover position is stale and the lines would sit frozen under the dial.
+      if (hoverPos && selectionKind && !dragRef.current && !isZoomedOut && !menuOpenRef.current) {
+        const body = bodyUnder(hoverPos.x, hoverPos.y, false);
+        const sunOwnerHex = body?.kind === "sun" ? derived.sunById.get(body.id)?.ownerHex ?? null : null;
+        const allowed = body != null && groupTargetAllowed(selectionKind, {
+          kind: body.kind,
+          owned: body.kind === "sun" ? sunOwnerHex !== null : true,
+          ownedByMe: sunOwnerHex === myIdentity,
+        });
+        const descriptor = body && allowed ? attackDescriptorFor(selectionKind, body.kind) : null;
+        const target = body && descriptor ? bodyInfoOf(body.kind, body.id) : null;
+        if (body && descriptor && target) {
+          const sourceIds = selectionKind === "planet" ? selectedPlanetIdsRef.current : selectedSunIdsRef.current;
+          const tx = target.x * GRID_UNIT;
+          const ty = target.y * GRID_UNIT;
+
+          ctx.save();
+          ctx.strokeStyle = myColor;
+          ctx.globalAlpha = 0.35;
+          // Dash sizes and widths divided by the zoom so they stay constant on screen:
+          // a selection can span a galaxy, and the lines have to read at every zoom.
+          ctx.lineWidth = 1 / cam.zoom;
+          ctx.setLineDash([6 / cam.zoom, 5 / cam.zoom]);
+          ctx.lineDashOffset = -((now * 0.004) % 11) / cam.zoom;
+          ctx.beginPath();
+          for (const id of sourceIds) {
+            const s = selectionKind === "planet" ? derived.planetById.get(id) : derived.sunById.get(id);
+            if (!s) continue;
+            ctx.moveTo(s.x * GRID_UNIT, s.y * GRID_UNIT);
+            ctx.lineTo(tx, ty);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 0.55 + 0.35 * Math.sin(now * 0.006);
+          ctx.lineWidth = 2 / cam.zoom;
+          ctx.beginPath();
+          ctx.arc(tx, ty, target.radius + 8 / cam.zoom, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          const key = `${body.kind}:${body.id}:${sourceIds.size}`;
+          let agg = hoverAggRef.current;
+          if (!agg || agg.key !== key || now - agg.at > HOVER_AGG_INTERVAL_MS) {
+            const collected = collectAttackSources(sourceIds, descriptor, { id: body.id, ...target });
+            const eligible = collected.filter((s) => !s.outOfRange);
+            const arriving = eligible.reduce(
+              (n, s) => n + Math.floor(applyCrossGalaxyLoss(s.max, s.crossGalaxy) / descriptor.minPayload),
+              0,
+            );
+            const time = travelTimeRangeLabel(collected, descriptor.minPayload);
+            const noun = selectionKind === "planet"
+              ? (collected.length === 1 ? "planet" : "planets")
+              : (collected.length === 1 ? "sun" : "suns");
+            agg = {
+              key,
+              at: now,
+              // "up to": the click opens the dial, it does not send. This is the ceiling.
+              lines: [
+                `up to ${arriving.toLocaleString()} ${arrivingUnit(descriptor.targetKind)}`,
+                `${eligible.length} of ${collected.length} ${noun}${time ? ` · ${time}` : ""}`,
+              ],
+              crossGalaxy: collected.some((s) => s.crossGalaxy),
+            };
+            hoverAggRef.current = agg;
+          }
+          overlayBlocks.push({
+            sx: hoverPos.x + 16,
+            sy: hoverPos.y + 16,
+            lines: [
+              { text: agg.lines[0], color: myColor },
+              { text: agg.lines[1] },
+              ...(agg.crossGalaxy
+                ? [{ text: `INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% LOST`, color: PINK }]
+                : []),
+            ],
+          });
+        }
+      }
+
+      // Drag line, drop verdict and readout.
       const activeDrag = dragRef.current;
       if (activeDrag && activeDrag.type === "launch" && activeDrag.sourceWorldX !== undefined) {
         const [mx, my] = screenToWorld(activeDrag.currentScreenX, activeDrag.currentScreenY);
         const dxDrag = mx - activeDrag.sourceWorldX;
         const dyDrag = my - activeDrag.sourceWorldY!;
         const distGU = Math.sqrt(dxDrag * dxDrag + dyDrag * dyDrag) / GRID_UNIT;
+        const dragSourceKind: SourceKind = activeDrag.sourceSunId != null ? "sun" : "planet";
 
         // Check if source has enough probes for at least 1 to arrive. `velMult` is
         // the Velocity travel bonus (planets near a friendly sun; 1 for sun swarms).
@@ -2266,10 +2572,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let velMult = 1;
         let srcX = 0;
         let srcY = 0;
+        let srcGalaxyId: bigint | null = null;
         if (activeDrag.sourceSunId != null) {
           const sourceSun = conn.db.sun.sun_id.find(activeDrag.sourceSunId);
           sourceProbes = sourceSun ? sourceSun.probeCount : 0;
-          if (sourceSun) { srcX = sourceSun.positionX; srcY = sourceSun.positionY; }
+          if (sourceSun) { srcX = sourceSun.positionX; srcY = sourceSun.positionY; srcGalaxyId = sourceSun.galaxyId; }
         } else if (activeDrag.sourcePlanetId != null) {
           const sourcePlanet = conn.db.planet.planetId.find(activeDrag.sourcePlanetId);
           if (sourcePlanet) {
@@ -2278,13 +2585,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             sourceProbes = computeProbes(sourcePlanet.probeCount, sourcePlanet.level, sourcePlanet.ownerId != null, spElapsed, spInterval, spCap);
             velMult = velocityMultiplier(derived, sourcePlanet);
             srcX = sourcePlanet.positionX; srcY = sourcePlanet.positionY;
+            srcGalaxyId = sourcePlanet.galaxyId;
           }
         }
 
         // Preview the number of probes that would actually be sent: a held number
         // key picks a percentage (matching launch-on-release), otherwise the whole
         // swarm. Travel time depends on the source's distance from center, not count.
+        // SPACE swaps the launch for an automation, which the readout has to say — the
+        // modifiers are invisible otherwise, and a swarm sent by accident is not free.
         const dragKeys = keysRef.current;
+        const autoMode = dragKeys.has(" ");
         let dragQuickPercent: number | null = null;
         for (let d = 0; d <= 9; d++) {
           if (dragKeys.has(String(d))) {
@@ -2296,33 +2607,130 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ? computeSendCount(sourceProbes, dragQuickPercent, 1)
           : sourceProbes;
 
-        ctx.strokeStyle = myColor;
+        // What is under the cursor, and what releasing there would do.
+        const dropTarget = bodyUnder(activeDrag.currentScreenX, activeDrag.currentScreenY, dragSourceKind === "planet");
+        const onSourceBody = dropTarget != null && (
+          (dropTarget.kind === "planet" && dropTarget.id === activeDrag.sourcePlanetId) ||
+          (dropTarget.kind === "sun" && dropTarget.id === activeDrag.sourceSunId));
+        const verdict = dropVerdict(
+          dragSourceKind,
+          dropTarget ? { kind: dropTarget.kind, isSource: onSourceBody } : null,
+        );
+        const dropDescriptor = verdict.ok && dropTarget
+          ? attackDescriptorFor(dragSourceKind, dropTarget.kind)
+          : null;
+        const dropTargetInfo = dropTarget && !onSourceBody ? bodyInfoOf(dropTarget.kind, dropTarget.id) : null;
+        const crossGalaxy = dropDescriptor != null && dropTargetInfo != null && srcGalaxyId != null
+          && dropTargetInfo.galaxyId !== srcGalaxyId;
+        const lineColor = verdict.reason ? PINK : autoMode ? CYAN : myColor;
+
+        ctx.save();
+        ctx.strokeStyle = lineColor;
         ctx.lineWidth = 1;
         ctx.globalAlpha = 0.6;
         ctx.setLineDash([6, 4]);
+        // An automation line crawls the way the automation indicators do, so the two
+        // read as the same thing before and after the drop.
+        if (autoMode) ctx.lineDashOffset = -(now * 0.004) % 10;
         ctx.beginPath();
         ctx.moveTo(activeDrag.sourceWorldX, activeDrag.sourceWorldY!);
         ctx.lineTo(mx, my);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.globalAlpha = 1;
 
-        // Show the travel time at the cursor so the cost of distance (now speed,
-        // not probe loss) is always visible.
-        if (sendCount > 0) {
-          ctx.fillStyle = myColor;
-          ctx.font = DRAG_LABEL_FONT;
-          ctx.textAlign = "left";
-          ctx.textBaseline = "middle";
-          const srcCenter = galaxyCenterFor(conn.db.galaxy.iter(), srcX, srcY);
-          const label = formatTravelTime(computeTravelTimeMs(distGU, srcX, srcY, srcCenter.cx, srcCenter.cy) / velMult);
-          ctx.fillText(label, mx + 12 / cam.zoom, my - 12 / cam.zoom);
-          ctx.textBaseline = "alphabetic";
-          ctx.textAlign = "center";
+        // Mark the body under the cursor: a ring where the drop lands, a crossed ring
+        // where it would do nothing.
+        if (dropTargetInfo) {
+          const dtx = dropTargetInfo.x * GRID_UNIT;
+          const dty = dropTargetInfo.y * GRID_UNIT;
+          const ringR = dropTargetInfo.radius + 8 / cam.zoom;
+          ctx.strokeStyle = lineColor;
+          ctx.lineWidth = 2 / cam.zoom;
+          ctx.globalAlpha = verdict.ok ? 0.55 + 0.35 * Math.sin(now * 0.008) : 0.8;
+          ctx.beginPath();
+          ctx.arc(dtx, dty, ringR, 0, Math.PI * 2);
+          if (!verdict.ok) {
+            const d = ringR * Math.SQRT1_2;
+            ctx.moveTo(dtx - d, dty - d);
+            ctx.lineTo(dtx + d, dty + d);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Readout at the cursor: what is going, where it lands, and what it costs.
+        const sourceUnit = dragSourceKind === "planet" ? "probes" : "super-probes";
+        const readout: OverlayBlock["lines"] = [];
+        if (verdict.reason) {
+          readout.push({ text: verdict.reason, color: PINK });
+        } else if (autoMode) {
+          readout.push({ text: "AUTO", color: CYAN });
+          const meteorite = dropTarget?.kind === "planet" && derived.meteoriteByPlanetId.has(dropTarget.id);
+          if (meteorite) {
+            readout.push({ text: "meteorites expire too soon to automate", color: PINK });
+          } else if (dropDescriptor) {
+            readout.push({
+              text: dropDescriptor.threshold.configurable
+                ? `fires at ${QUICK_AUTOMATION_THRESHOLD.toLocaleString()} ${dropDescriptor.threshold.unit}`
+                : "fires as soon as the garrison fills",
+            });
+          } else {
+            readout.push({ text: "release on a target" });
+          }
+        } else {
+          // A held digit sends that percentage on release; without one the release opens
+          // the dial, so the count is a ceiling rather than a promise.
+          readout.push({
+            text: dragQuickPercent !== null
+              ? `${dragQuickPercent}% · ${sendCount.toLocaleString()} ${sourceUnit}`
+              : `${sendCount.toLocaleString()} ${sourceUnit} available`,
+            color: myColor,
+          });
+          if (sendCount > 0) {
+            const srcCenter = galaxyCenterFor(conn.db.galaxy.iter(), srcX, srcY);
+            readout.push({
+              text: formatTravelTime(computeTravelTimeMs(distGU, srcX, srcY, srcCenter.cx, srcCenter.cy) / velMult),
+            });
+          }
+          // Only worth spelling out where the payload changes unit on arrival.
+          if (dropDescriptor && dropDescriptor.minPayload > 1) {
+            const arriving = Math.floor(applyCrossGalaxyLoss(sendCount, crossGalaxy) / dropDescriptor.minPayload);
+            readout.push({
+              text: `${dragQuickPercent !== null ? "arrives as" : "up to"} ${arriving.toLocaleString()} ${arrivingUnit(dropDescriptor.targetKind)}`,
+              color: arriving === 0 ? PINK : undefined,
+            });
+          }
+        }
+        if (crossGalaxy) {
+          readout.push({ text: `INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% LOST`, color: PINK });
+        }
+        // The modifiers are documented nowhere the player will look, so they ride along
+        // with the readout for the first few launches of a session and then stop. Touch
+        // has no keyboard, and a player already holding a modifier has found them.
+        if (!isMobile && launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && dragQuickPercent === null) {
+          readout.push({ text: "hold 0-9 to send that %, SPACE to automate" });
+        }
+        overlayBlocks.push({ sx: activeDrag.currentScreenX + 16, sy: activeDrag.currentScreenY + 16, lines: readout });
+      }
+
+      // Why the last action did nothing, pinned to the map point where it was attempted.
+      const flash = flashRef.current;
+      if (flash) {
+        if (now >= flash.until) {
+          flashRef.current = null;
+        } else {
+          const [fsx, fsy] = worldToScreen(flash.worldX, flash.worldY);
+          overlayBlocks.push({
+            sx: fsx + 16,
+            sy: fsy + 16,
+            lines: [{ text: flash.text, color: PINK }],
+            alpha: Math.min(1, (flash.until - now) / 400),
+          });
         }
       }
 
       ctx.restore(); // world transform
+      for (const block of overlayBlocks) drawOverlayBlock(ctx, block, lw, lh);
       ctx.restore(); // DPR scale
 
       animFrameRef.current = requestAnimationFrame(render);
@@ -2335,7 +2743,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (resizeRaf) cancelAnimationFrame(resizeRaf);
       window.removeEventListener("resize", onResize);
     };
-  }, [conn, myIdentity, screenToWorld, getDerived]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, getDerived, findBodyAt, resolveTarget, collectAttackSources]);
 
   // Input handlers
   useEffect(() => {
@@ -2349,6 +2757,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       setSunPopup(null);
       setBlackHolePopup(null);
       setIsDragging(true);
+      // A new gesture answers the last one; drop any notice still on the map.
+      flashRef.current = null;
 
       // Ctrl/Cmd + drag starts a rectangle (marquee) selection of own planets.
       if (e.ctrlKey || e.metaKey) {
@@ -2451,8 +2861,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     };
 
     const handleMouseMove = (e: MouseEvent) => {
+      hoverRef.current = { x: e.clientX, y: e.clientY };
       const drag = dragRef.current;
       if (!drag) return;
+
+      // Latch the moment the gesture stops being a click. The selection rings fade from
+      // here (a launch drag drops the selection on release), and it must not un-latch
+      // when the pointer wanders back over the source.
+      if (drag.movedAt === undefined &&
+          Math.hypot(e.clientX - drag.startScreenX, e.clientY - drag.startScreenY) >= CLICK_THRESHOLD) {
+        drag.movedAt = Date.now();
+      }
 
       if (drag.type === "pan") {
         const dx = e.clientX - drag.currentScreenX;
@@ -2634,6 +3053,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
         const keys = keysRef.current;
+        launchesSeenRef.current++;
 
         // Dropped on a black hole → sun attacks it (super-probes convert
         // MEGAPROBE_COST:1 into megaprobes on arrival).
@@ -2642,7 +3062,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (keys.has(" ")) {
             // Quick SPACE-drag uses the default (one megaprobe) threshold; use the
             // radial menu's Auto dial to pick a custom one.
-            conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, threshold: 1000 });
+            conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, threshold: QUICK_AUTOMATION_THRESHOLD });
+            showToast(`Auto-relay set at ${QUICK_AUTOMATION_THRESHOLD.toLocaleString()} super-probes.`);
             forceUpdate((n) => n + 1);
             return;
           }
@@ -2656,6 +3077,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const count = computeSendCount(maxProbes, quickPercent, 1);
             if (count >= MEGAPROBE_COST && count <= maxProbes) {
               conn.reducers.launchSunSwarmAtBlackHole({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, probeCount: count });
+            } else {
+              // The percentage rounded below one megaprobe, so nothing would arrive.
+              showFlash(`${quickPercent}% is under the ${MEGAPROBE_COST.toLocaleString()} super-probes one megaprobe costs.`, wx, wy);
             }
           } else {
             openAttackMenu([drag.sourceSunId], ATTACK.sunBlackHole, targetBhGalaxyId);
@@ -2664,12 +3088,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
 
         const targetSunId = findSunAt(wx, wy);
-        if (targetSunId === null || targetSunId === drag.sourceSunId) return;
+        if (targetSunId === null || targetSunId === drag.sourceSunId) {
+          // Released on a planet: a sun swarm has nowhere to go there. Empty space is a
+          // deliberate cancel and stays silent.
+          if (findPlanetAt(wx, wy) !== null) {
+            showFlash("Sun swarms only reach suns and black holes.", wx, wy);
+          }
+          return;
+        }
 
         // If SPACE is held, set sun attack automation — allowed even when the
         // source has 0 super-probes (the automation fires once probes build up).
         if (keys.has(" ")) {
           conn.reducers.setSunAttackAutomation({ sourceSunId: drag.sourceSunId, targetSunId });
+          showToast("Auto-relay set. It fires as soon as the garrison fills.");
           forceUpdate((n) => n + 1);
           return;
         }
@@ -2741,6 +3173,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
         const targetId = findPlanetAt(wx, wy);
+        launchesSeenRef.current++;
 
         // Check for quick % send via held number key
         const keys = keysRef.current;
@@ -2760,12 +3193,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             // automation target. Open the menu instead of quietly launching a swarm
             // the player did not ask for — its Auto control is greyed out there.
             if (isMeteorite(conn, targetId)) {
+              showFlash("Meteorites expire within the hour and cannot be automated.", wx, wy);
               openAttackMenu([drag.sourcePlanetId], ATTACK.planetPlanet, targetId);
               return;
             }
             // Quick SPACE-drag setup uses the default threshold; use the radial
             // menu's Auto dial to pick a custom one.
-            conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, threshold: 1000 });
+            conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, threshold: QUICK_AUTOMATION_THRESHOLD });
+            showToast(`Auto-attack set at ${QUICK_AUTOMATION_THRESHOLD.toLocaleString()} probes.`);
             forceUpdate((n) => n + 1);
             return;
           }
@@ -2793,7 +3228,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Planets cannot attack a black hole directly — only suns can (super-probes
         // convert into megaprobes there). Dropping a planet swarm on a black hole is
         // an explicit no-op so it can never fall through to an attack.
-        if (findBlackHoleAt(wx, wy) !== null) return;
+        if (findBlackHoleAt(wx, wy) !== null) {
+          showFlash("Planets cannot reach a black hole. Send from a sun.", wx, wy);
+          return;
+        }
 
         // Otherwise: dropped on a sun → planet attacks the sun (probes convert
         // 1000:1 into super-probes on arrival). Same flow as a planet attack, no warning.
@@ -2803,7 +3241,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (keys.has(" ")) {
             // Quick SPACE-drag setup uses the default threshold; use the radial
             // menu's Auto dial to pick a custom one.
-            conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId, threshold: 1000 });
+            conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId, threshold: QUICK_AUTOMATION_THRESHOLD });
+            showToast(`Auto-attack set at ${QUICK_AUTOMATION_THRESHOLD.toLocaleString()} probes.`);
             forceUpdate((n) => n + 1);
             return;
           }
@@ -2816,6 +3255,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             // A sun attack needs at least one whole super-probe; skip otherwise.
             if (count >= SUPERPROBE_COST && count <= maxProbes) {
               conn.reducers.launchSwarmAtSun({ sourcePlanetId: drag.sourcePlanetId, targetSunId, probeCount: count });
+            } else {
+              // The percentage rounded below one super-probe, so nothing would arrive.
+              showFlash(`${quickPercent}% is under the ${SUPERPROBE_COST.toLocaleString()} probes one super-probe costs.`, wx, wy);
             }
           } else {
             openAttackMenu([drag.sourcePlanetId], ATTACK.planetSun, targetSunId);
@@ -2849,6 +3291,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       keysRef.current.add(e.key);
+      // Escape backs out one layer at a time: whatever is open first, then the
+      // selection. The collapse dialog cancels itself, so it counts as open here and
+      // the selection survives it.
+      if (e.key === "Escape") {
+        if (menuOpenRef.current) {
+          setPlanetPopup(null);
+          setSunPopup(null);
+          setBlackHolePopup(null);
+          setAttackSlider(null);
+        } else {
+          selectedPlanetIdsRef.current.clear();
+          selectedSunIdsRef.current.clear();
+          syncSelCounts();
+        }
+        return;
+      }
       if (e.key === "=" || e.key === "+") {
         cameraRef.current.zoom = Math.min(MAX_ZOOM, cameraRef.current.zoom * 1.1);
       } else if (e.key === "-") {
@@ -2875,9 +3333,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
     };
 
+    // The pointer is gone, so nothing is hovered. Without this the group-launch preview
+    // would stay pinned to the body the cursor left the canvas over.
+    const handleMouseLeave = () => { hoverRef.current = null; };
+
     canvas.addEventListener("mousedown", handleMouseDown);
     canvas.addEventListener("mousemove", handleMouseMove);
     canvas.addEventListener("mouseup", handleMouseUp);
+    canvas.addEventListener("mouseleave", handleMouseLeave);
     canvas.addEventListener("contextmenu", handleContextMenu);
     canvas.addEventListener("wheel", handleWheel, { passive: false });
     window.addEventListener("keydown", handleKeyDown);
@@ -2937,6 +3400,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const t = e.changedTouches[0];
         handleMouseUp({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
       }
+      // A finger has no hover: drop the position the touch fed through handleMouseMove,
+      // or the preview would stay on screen after the finger is lifted.
+      hoverRef.current = null;
     };
 
     canvas.addEventListener("touchstart", handleTouchStart, { passive: false });
@@ -2947,6 +3413,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("mousedown", handleMouseDown);
       canvas.removeEventListener("mousemove", handleMouseMove);
       canvas.removeEventListener("mouseup", handleMouseUp);
+      canvas.removeEventListener("mouseleave", handleMouseLeave);
       canvas.removeEventListener("contextmenu", handleContextMenu);
       canvas.removeEventListener("wheel", handleWheel);
       window.removeEventListener("keydown", handleKeyDown);
@@ -2956,7 +3423,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       canvas.removeEventListener("touchmove", handleTouchMove);
       canvas.removeEventListener("touchend", handleTouchEnd);
     };
-  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openAttackMenu, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle, getDerived]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openAttackMenu, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle, getDerived, showToast, showFlash]);
 
   // Apply the chosen percentage to each source individually and launch via the
   // descriptor. Sources below the conversion floor (`outOfRange`) are skipped, as is any
@@ -3016,6 +3483,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         descriptor.setAutomation(conn, { sourceId: s.id, targetId, threshold });
       }
     }
+    const noun = descriptor.sourceKind === "planet"
+      ? (sources.length === 1 ? "planet" : "planets")
+      : (sources.length === 1 ? "sun" : "suns");
+    showToast(
+      allAuto
+        ? `Auto-attack cleared on ${sources.length} ${noun}.`
+        : descriptor.threshold.configurable
+          ? `Auto-attack set on ${sources.length} ${noun} at ${threshold.toLocaleString()} ${descriptor.threshold.unit}.`
+          : `Auto-relay set on ${sources.length} ${noun}.`,
+    );
     setAttackSlider(null);
     forceUpdate((n) => n + 1);
   };
@@ -3040,6 +3517,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         conn.reducers.setUpgradeAutomation({ planetId });
       }
     }
+    const noun = planetIds.length === 1 ? "planet" : "planets";
+    showToast(`Auto-upgrade ${allAuto ? "cleared" : "set"} on ${planetIds.length} ${noun}.`);
     setPlanetPopup(null);
     forceUpdate((n) => n + 1);
   };
@@ -3047,11 +3526,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Clear any attack automation on the given planets (no-op for planets without it).
   const handleRemoveAutoAttacks = (planetIds: bigint[]) => {
     if (planetIds.length === 0) return;
+    let cleared = 0;
     for (const planetId of planetIds) {
       if (conn.db.attack_automation.sourcePlanetId.find(planetId)) {
         conn.reducers.clearAttackAutomation({ sourcePlanetId: planetId });
+        cleared++;
       }
     }
+    showToast(`Auto-attack cleared on ${cleared} ${cleared === 1 ? "planet" : "planets"}.`);
     forceUpdate((n) => n + 1);
   };
 
@@ -3080,6 +3562,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ref={canvasRef}
         style={{ display: "block", width: "100%", height: "100%", cursor: isDragging ? "grabbing" : "default" }}
       />
+      {toast && (
+        <div style={{
+          position: "absolute",
+          bottom: 24,
+          left: "50%",
+          transform: "translateX(-50%)",
+          background: "rgba(8, 8, 15, 0.85)",
+          border: "1px solid #222",
+          borderRadius: 6,
+          padding: "6px 12px",
+          fontFamily: FONT_FAMILY,
+          fontSize: "0.78rem",
+          color: "#fff",
+          whiteSpace: "nowrap",
+          pointerEvents: "none",
+          zIndex: 20,
+        }}>
+          {toast}
+        </div>
+      )}
       {(selectedPlanetCount > 0 || selectedSunCount > 0) && (
         <div style={{
           position: "absolute",
