@@ -254,6 +254,10 @@ export function connect() {
               "SELECT player.* FROM player JOIN clan_member ON player.identity = clan_member.player_id",
               "SELECT * FROM player_upgrade",
               `SELECT * FROM player_unlock WHERE player_id = x'${primaryHex}'`,
+              // Completed tutorial quests. Deliberately here and not derived from the planet
+              // cache: that cache is a viewport window, so a client-side check would report a
+              // quest as undone the moment the camera leaves the player's own planets.
+              `SELECT * FROM player_quest WHERE player_id = x'${primaryHex}'`,
               // Rented features. One tiny row, but it gates panel UI and shows the
               // days remaining, so it is worth having before any panel is opened.
               `SELECT * FROM feature_subscription WHERE player_id = x'${primaryHex}'`,

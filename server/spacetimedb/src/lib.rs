@@ -125,9 +125,10 @@ const GUEST_DECAY_INACTIVE_MS: u64 = 7 * 24 * 3_600_000; // 7 days
 const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
 
 // ── Meteorites ────────────────────────────────────────────────────────────────
-// A meteorite is a temporary planet that pays whoever holds it when it expires. It
-// is the only way to earn credits without buying them. Placement is uniform over the
-// whole disk and the garrison comes from `initial_neutral_probe_count`, so a rim
+// A meteorite is a temporary planet that pays whoever holds it when it expires. It is
+// one of three in-world credit sources, alongside the tutorial quests
+// (QUEST_REWARD_CREDITS) and referrals (REFERRAL_REWARD_CREDITS). Placement is uniform
+// over the whole disk and the garrison comes from `initial_neutral_probe_count`, so a rim
 // meteorite costs 1-5 probes and a core one up to 1000.
 const METEORITE_SPAWN_INTERVAL_MS: u64 = 15 * 60 * 1000;
 const METEORITE_LIFETIME_MS: u64 = 60 * 60 * 1000;
@@ -182,6 +183,23 @@ const REFERRAL_CODE_LEN: usize = 6;
 /// No I, O, 0 or 1: a code gets read aloud and retyped.
 /// Mirrored client-side by the character class in `isValidReferralCode`.
 const REFERRAL_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+// ── Tutorial quests ───────────────────────────────────────────────────────────
+// Three one-off objectives that walk a new player through taking a planet, upgrading it
+// and taking a sun. Completion is stored in `player_quest` and evaluated server-side (see
+// `evaluate_quests`); each pays QUEST_REWARD_CREDITS once per account.
+// Mirrored client-side as QUESTS in client/src/QuestPanel.tsx.
+const QUEST_CONQUER_PLANET: u8 = 0;
+const QUEST_UPGRADE_PLANET: u8 = 1;
+const QUEST_CONQUER_SUN: u8 = 2;
+const QUEST_KINDS: [u8; 3] = [QUEST_CONQUER_PLANET, QUEST_UPGRADE_PLANET, QUEST_CONQUER_SUN];
+/// Credits paid for each quest. Mirrored client-side as QUEST_REWARD_CREDITS in
+/// client/src/constants.ts.
+const QUEST_REWARD_CREDITS: u64 = 10;
+/// Planets a player must own for QUEST_CONQUER_PLANET: their home planet plus one taken.
+const QUEST_CONQUER_PLANET_COUNT: u32 = 2;
+/// Planet level that completes QUEST_UPGRADE_PLANET.
+const QUEST_UPGRADE_PLANET_LEVEL: u32 = 2;
 
 /// Credit price of a skin (animation), keyed by animation id. Index 0 ("None")
 /// is free and never purchased. Tunable per skin.
@@ -769,6 +787,26 @@ pub struct PlayerUnlock {
     pub item_kind: u8,
     /// Animation id (matches the client `ANIMATIONS` registry).
     pub item_id: u32,
+}
+
+/// Tutorial quests a player has completed. One row per (player, quest_kind).
+///
+/// Completion is stored rather than derived on the client: the client's planet cache is a
+/// viewport window (see the chunk subscriptions in `client/src/db.ts`), so a client-side
+/// check flips back to "not done" as soon as the camera moves away from the player's own
+/// planets. Rows are only ever inserted, never deleted — each quest pays
+/// `QUEST_REWARD_CREDITS` once per account, so `restart_player` and `reset_world` leave them
+/// alone, the same way they leave credits and tech alone.
+#[table(accessor = player_quest, public)]
+pub struct PlayerQuest {
+    #[primary_key]
+    #[auto_inc]
+    pub quest_row_id: u64,
+    #[index(btree)]
+    pub player_id: Identity,
+    /// See the `QUEST_*` constants: 0 = conquer a planet, 1 = upgrade a planet, 2 = conquer a sun.
+    pub quest_kind: u8,
+    pub completed_at: Timestamp,
 }
 
 /// Time-limited feature access bought with credits. One row per (player, feature);
@@ -1954,6 +1992,9 @@ fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
     let meteorites = meteorite_planet_ids(ctx);
     let count = countable_planets(owned_planet_ids(ctx, player_id), &meteorites);
     write_planet_count(ctx, player_id, count);
+    // Every capture and every level change routes through here, so this is where the
+    // planet-flavoured quests are checked. Runs after the write above so it reads the new count.
+    evaluate_quests(ctx, player_id);
 }
 
 /// How many of `owned_ids` count toward `planet_count`: all of them except meteorites.
@@ -1969,14 +2010,16 @@ fn recount_suns(ctx: &ReducerContext, player_id: Identity) {
     let count = owned_sun_ids(ctx, player_id).count() as u32;
     if let Some(p) = ctx.db.player().identity().find(player_id) {
         // Same no-op guard as `write_planet_count` — see there.
-        if p.sun_count == count {
-            return;
+        if p.sun_count != count {
+            ctx.db.player().identity().update(Player {
+                sun_count: count,
+                ..p
+            });
         }
-        ctx.db.player().identity().update(Player {
-            sun_count: count,
-            ..p
-        });
     }
+    // Outside the guard on purpose: a player whose sun count is unchanged may still have an
+    // unclaimed sun quest, which is exactly the case on the backfill path.
+    evaluate_quests(ctx, player_id);
 }
 
 /// Write `count` to the player's `planet_count`, skipping the write when it already matches.
@@ -2042,6 +2085,81 @@ fn owned_sun_ids(ctx: &ReducerContext, player_id: Identity) -> Box<dyn Iterator<
                 .filter(move |s| s.owner_id == Some(player_id))
                 .map(|s| s.sun_id),
         )
+    }
+}
+
+/// Quest kinds `player_id` has already completed.
+fn completed_quest_kinds(ctx: &ReducerContext, player_id: Identity) -> HashSet<u8> {
+    ctx.db.player_quest().player_id().filter(player_id)
+        .map(|q| q.quest_kind)
+        .collect()
+}
+
+/// Record `kind` as complete for `player_id` and pay QUEST_REWARD_CREDITS.
+///
+/// Idempotent: a kind the player already holds is a no-op, so no quest can pay twice however
+/// often the evaluators run.
+fn complete_quest(ctx: &ReducerContext, player_id: Identity, kind: u8) {
+    if ctx.db.player_quest().player_id().filter(player_id).any(|q| q.quest_kind == kind) {
+        return;
+    }
+    ctx.db.player_quest().insert(PlayerQuest {
+        quest_row_id: 0,
+        player_id,
+        quest_kind: kind,
+        completed_at: ctx.timestamp,
+    });
+    update_private(ctx, player_id, |pp| {
+        pp.credits = pp.credits.saturating_add(QUEST_REWARD_CREDITS)
+    });
+}
+
+/// Whether quest `kind` is satisfied by a player's holdings.
+///
+/// The single definition of the quest conditions, split out from `evaluate_quests` so it is
+/// unit-testable without a `ReducerContext`. `max_planet_level` is a closure because only the
+/// upgrade quest reads it and producing it costs a scan of the player's planets — the two
+/// counter-backed quests must not pay for it.
+fn quest_satisfied(
+    kind: u8,
+    planet_count: u32,
+    sun_count: u32,
+    max_planet_level: impl FnOnce() -> u32,
+) -> bool {
+    match kind {
+        QUEST_CONQUER_PLANET => planet_count >= QUEST_CONQUER_PLANET_COUNT,
+        QUEST_UPGRADE_PLANET => max_planet_level() >= QUEST_UPGRADE_PLANET_LEVEL,
+        QUEST_CONQUER_SUN => sun_count >= 1,
+        _ => false,
+    }
+}
+
+/// Re-check the outstanding quests for `player_id` and complete the ones now satisfied.
+///
+/// Hangs off `recount_planets` and `recount_suns`, the two chokepoints every ownership and
+/// level change already passes through, plus `client_connected`, which backfills accounts
+/// that met a condition before quests existed.
+///
+/// The all-done early-out is what keeps this cheap: past the tutorial it is one index probe,
+/// and the planet scan never runs.
+fn evaluate_quests(ctx: &ReducerContext, player_id: Identity) {
+    let done = completed_quest_kinds(ctx, player_id);
+    if QUEST_KINDS.iter().all(|kind| done.contains(kind)) {
+        return;
+    }
+    let Some(player) = ctx.db.player().identity().find(player_id) else {
+        return;
+    };
+    for kind in QUEST_KINDS {
+        if done.contains(&kind) {
+            continue;
+        }
+        let satisfied = quest_satisfied(kind, player.planet_count, player.sun_count, || {
+            owned_planets(ctx, player_id).iter().map(|p| p.level).max().unwrap_or(0)
+        });
+        if satisfied {
+            complete_quest(ctx, player_id, kind);
+        }
     }
 }
 
@@ -2514,6 +2632,13 @@ pub fn client_connected(ctx: &ReducerContext) {
     if ctx.db.galaxy_maintenance_schedule().iter().next().is_none() {
         schedule_galaxy_maintenance(ctx);
     }
+
+    // Backfill quests. Accounts that already held a planet, a level-2 planet or a sun before
+    // quests existed never trigger a recount on their own, so without this they would sit on
+    // an unclaimed quest until their holdings happened to change. `evaluate_quests` is
+    // idempotent and early-outs once all three are done, so this costs one index probe per
+    // connection thereafter.
+    evaluate_quests(ctx, primary_identity(ctx, ctx.sender()));
 }
 
 /// Release all assets owned by a player: planets become neutral, swarms and automations are deleted.
@@ -2684,6 +2809,26 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
         .collect();
     for id in player_unlocks {
         ctx.db.player_unlock().unlock_id().delete(id);
+    }
+
+    // Move completed quests to `into` rather than deleting them. The guest's credits went
+    // across above, so a quest deleted here would be re-earned and paid a second time the
+    // next time `evaluate_quests` runs. Kinds `into` already holds are dropped instead.
+    if identity != into {
+        let quest_rows: Vec<(u64, u8)> = ctx.db.player_quest().player_id().filter(identity)
+            .map(|q| (q.quest_row_id, q.quest_kind))
+            .collect();
+        let target_kinds = completed_quest_kinds(ctx, into);
+        for (row_id, kind) in quest_rows {
+            match ctx.db.player_quest().quest_row_id().find(row_id) {
+                Some(q) if !target_kinds.contains(&kind) => {
+                    ctx.db.player_quest().quest_row_id().update(PlayerQuest { player_id: into, ..q });
+                }
+                _ => {
+                    ctx.db.player_quest().quest_row_id().delete(row_id);
+                }
+            }
+        }
     }
 
     // Remove this device's push subscriptions so no orphaned rows remain pointing at
@@ -8670,6 +8815,53 @@ mod tests {
     fn a_player_holding_only_meteorites_counts_zero_planets() {
         let meteorites: HashSet<u64> = [4u64, 5].into_iter().collect();
         assert_eq!(countable_planets([4u64, 5].into_iter(), &meteorites), 0);
+    }
+
+    // ─── quest condition tests ────────────────────────────────────────────
+
+    /// A fresh spawn holds one planet at level 1 and no sun: nothing is claimable yet.
+    #[test]
+    fn a_fresh_spawn_satisfies_no_quest() {
+        for kind in QUEST_KINDS {
+            assert!(
+                !quest_satisfied(kind, 1, 0, || 1),
+                "quest {kind} was satisfied at spawn"
+            );
+        }
+    }
+
+    #[test]
+    fn taking_a_second_planet_satisfies_the_conquer_quest() {
+        assert!(!quest_satisfied(QUEST_CONQUER_PLANET, 1, 0, || 1));
+        assert!(quest_satisfied(QUEST_CONQUER_PLANET, 2, 0, || 1));
+    }
+
+    #[test]
+    fn the_upgrade_quest_needs_a_planet_above_level_one() {
+        assert!(!quest_satisfied(QUEST_UPGRADE_PLANET, 9, 0, || 1));
+        assert!(quest_satisfied(QUEST_UPGRADE_PLANET, 1, 0, || 2));
+    }
+
+    #[test]
+    fn the_sun_quest_needs_one_sun() {
+        assert!(!quest_satisfied(QUEST_CONQUER_SUN, 20, 0, || 10));
+        assert!(quest_satisfied(QUEST_CONQUER_SUN, 1, 1, || 1));
+    }
+
+    /// The planet scan behind `max_planet_level` is the expensive part of `evaluate_quests`,
+    /// and it runs on every capture. Only the upgrade quest may pay for it.
+    #[test]
+    fn the_counter_backed_quests_never_read_the_planet_level() {
+        for kind in [QUEST_CONQUER_PLANET, QUEST_CONQUER_SUN] {
+            quest_satisfied(kind, 5, 1, || panic!("quest {kind} scanned planet levels"));
+        }
+    }
+
+    #[test]
+    fn an_unknown_quest_kind_is_never_satisfied() {
+        // Guards the client/server mirror: a kind only the client knows about must not be
+        // silently treated as done (and paid for) by a stale server.
+        assert!(!quest_satisfied(99, u32::MAX, u32::MAX, || u32::MAX));
     }
 
     // ─── galaxy provisioning decision tests ───────────────────────────────

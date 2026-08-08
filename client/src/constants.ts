@@ -85,6 +85,13 @@ export const METEORITE_REWARD_CREDITS = 1;
 export const METEORITE_LIFETIME_MS = 60 * 60 * 1000;
 export const METEORITE_COLOR = "#ffb648";
 
+// Tutorial quests. Completion lives in the server's `player_quest` table; the kinds below
+// mirror the server `QUEST_*` constants and are matched on `quest_kind`.
+export const QUEST_REWARD_CREDITS = 10;
+export const QUEST_CONQUER_PLANET = 0;
+export const QUEST_UPGRADE_PLANET = 1;
+export const QUEST_CONQUER_SUN = 2;
+
 // Referral links: share `/?ref=<code>`, get paid when an invited player reaches
 // REFERRAL_QUALIFY_TOTAL_ENERGY lifetime energy. Mirrors of the server constants of the
 // same names.

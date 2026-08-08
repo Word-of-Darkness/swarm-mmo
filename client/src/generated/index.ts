@@ -110,6 +110,7 @@ import MeteoriteRow from "./meteorite_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import PlayerPrivateRow from "./player_private_table";
+import PlayerQuestRow from "./player_quest_table";
 import PlayerUnlockRow from "./player_unlock_table";
 import PlayerUpgradeRow from "./player_upgrade_table";
 import ReferralRow from "./referral_table";
@@ -364,6 +365,20 @@ const tablesSchema = __schema({
       { name: 'player_private_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
   }, PlayerPrivateRow),
+  player_quest: __table({
+    name: 'player_quest',
+    indexes: [
+      { accessor: 'player_id', name: 'player_quest_player_id_idx_btree', algorithm: 'btree', columns: [
+        'playerId',
+      ] },
+      { accessor: 'quest_row_id', name: 'player_quest_quest_row_id_idx_btree', algorithm: 'btree', columns: [
+        'questRowId',
+      ] },
+    ],
+    constraints: [
+      { name: 'player_quest_quest_row_id_key', constraint: 'unique', columns: ['questRowId'] },
+    ],
+  }, PlayerQuestRow),
   player_unlock: __table({
     name: 'player_unlock',
     indexes: [

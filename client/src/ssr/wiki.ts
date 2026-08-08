@@ -46,9 +46,17 @@ const SUBPAGES: WikiPage[] = [
 <li><b>Watch your borders.</b> Other players spawn near you. Planets changing colour around you mean someone is expanding in your direction.</li>
 <li><b>Upgrade.</b> Higher-level planets produce more probes. Save up and upgrade the planets you intend to hold.</li>
 </ol>
+<h2>Quests</h2>
+<p>Three one-off quests sit in the bottom-left corner of the screen and cover the same first moves. Each pays <b>10 credits</b> once, and the panel disappears when all three are done.</p>
+<ol>
+<li><b>Conquer a planet.</b> Own a second planet alongside your home planet.</li>
+<li><b>Upgrade a planet.</b> Take any planet to level 2.</li>
+<li><b>Conquer a sun.</b> Send at least 100 probes at a sun; every 100 becomes 1 super-probe on arrival (see <a href="/wiki/suns">Suns</a>).</li>
+</ol>
+<p>Progress is tracked on the server, so it survives a reload and is not affected by where the camera is. Credits earned this way work on a guest account; spending them needs a verified email (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>).</p>
 <h2>How you win</h2>
 <p>Every galaxy has a <b>black hole</b> at its core. Once every sun in the galaxy is held by you or your clan, you can capture that black hole, stockpile <b>1,000 megaprobes</b> there and <b>collapse</b> it. A collapse destroys the whole galaxy, including your own holdings, and permanently raises the energy that every sun you own produces (see <a href="/wiki/prestige">Prestige</a>). See <a href="/wiki/black-holes">Black Holes</a> for the full path.</p>`,
-    related: ["planets", "attacking", "black-holes", "prestige"],
+    related: ["planets", "attacking", "black-holes", "prestige", "cosmetics"],
   },
   {
     slug: "planets",
@@ -70,7 +78,7 @@ const SUBPAGES: WikiPage[] = [
     nav: "Meteorites",
     title: "Meteorites &amp; Free Credits" + SUFFIX,
     description:
-      "Meteorites are temporary planets in Swarm MMO. Hold one for the hour it lasts and it pays 1 credit, the only way to earn credits without buying them.",
+      "Meteorites are temporary planets in Swarm MMO. Hold one for the hour it lasts and it pays 1 credit, one of three ways to earn credits without buying them.",
     heading: "Meteorites",
     lead: "Temporary planets that pay a credit to whoever holds them at the end.",
     body: `
@@ -81,7 +89,7 @@ const SUBPAGES: WikiPage[] = [
 <p>Its garrison depends on where it lands. Meteorites in the outer half of a galaxy hold <b>1 to 5 probes</b> and can be taken with a single small swarm. Closer to the core the garrison climbs, up to <b>200 to 1,000 probes</b> at the centre. Meteorites land anywhere in the disk, so most of them are the cheap kind.</p>
 <h2>The payout</h2>
 <p>When the hour is up, whoever owns the meteorite is paid <b>1 credit</b> and the planet disappears. A meteorite nobody took, or one that was lost back to neutral, pays nothing. Any swarms still in flight toward it are lost with it, and it never counts toward your planet total on the leaderboard.</p>
-<p>This is the only way to get credits without buying them, and it works on a guest account. Spending them still needs a verified email (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>), and credits you earn as a guest follow you into the account you sign into.</p>`,
+<p>Meteorites are the repeatable way to get credits without buying them, and they work on a guest account. The other two free sources are one-off: the three <a href="/wiki/getting-started">quests</a> pay 10 credits each, and an invited player who reaches 1,000 total energy pays 100 (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>). Spending credits still needs a verified email, and credits you earn as a guest follow you into the account you sign into.</p>`,
     related: ["planets", "attacking", "cosmetics"],
   },
   {
@@ -281,10 +289,10 @@ const SUBPAGES: WikiPage[] = [
     nav: "Credits & Cosmetics",
     title: "Credits & Cosmetics" + SUFFIX,
     description:
-      "Credits are Swarm MMO's optional premium currency for skins and recolors. Buy them, win them from meteorites, or earn them by inviting players.",
+      "Credits are Swarm MMO's optional premium currency for skins and recolors. Buy them, win them from meteorites and quests, or earn them by inviting players.",
     heading: "Credits & Cosmetics",
     body: `
-<p><b>Credits</b> are bought in the Customize panel (the palette icon), earned by holding a <a href="/wiki/meteorites">meteorite</a> for its hour, or earned by inviting other players (see below). Credits buy cosmetics and tools for managing an empire you already have. They never grant probes, production, or combat strength. Spend them on:</p>
+<p><b>Credits</b> are bought in the Customize panel (the palette icon), earned by holding a <a href="/wiki/meteorites">meteorite</a> for its hour, earned once each from the three <a href="/wiki/getting-started">quests</a> at 10 credits apiece, or earned by inviting other players (see below). Credits buy cosmetics and tools for managing an empire you already have. They never grant probes, production, or combat strength. Spend them on:</p>
 <ul>
 <li><b>Skins:</b> animated looks for your planets, suns, and swarms that everyone can see. Preview them live before buying, then equip.</li>
 <li><b>Color:</b> recolor your empire (50 credits per change).</li>

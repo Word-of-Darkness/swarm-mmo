@@ -224,8 +224,8 @@ export default function CosmeticsPanel({
           }}
         >
           Verify your email to spend credits and buy more. Credits you win from
-          meteorites are kept, and your progress stays on this account when you
-          sign up.
+          meteorites and quests are kept, and your progress stays on this account
+          when you sign up.
         </div>
       )}
       <div style={{ display: "flex", gap: 8, opacity: verified ? 1 : 0.4, pointerEvents: verified ? "auto" : "none" }}>

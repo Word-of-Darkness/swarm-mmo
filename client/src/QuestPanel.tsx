@@ -3,54 +3,65 @@ import { CheckCircle2, ChevronDown, ChevronUp, Circle } from "lucide-react";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import OverlayChip from "./OverlayChip";
-import { CYAN, SURFACE_TEXT, TEXT_COLOR } from "./constants";
+import {
+  CYAN,
+  QUEST_CONQUER_PLANET,
+  QUEST_CONQUER_SUN,
+  QUEST_REWARD_CREDITS,
+  QUEST_UPGRADE_PLANET,
+  SURFACE_TEXT,
+  TEXT_COLOR,
+} from "./constants";
 import { useDbChange } from "./useDbChange";
 
 const COLLAPSED_KEY = "questsCollapsed";
 
 interface Quest {
-  id: string;
+  /** Matches the server `quest_kind` column. */
+  kind: number;
   title: string;
   description: string;
-  isComplete: (conn: DbConnection, myIdentity: string) => boolean;
 }
 
 const QUESTS: Quest[] = [
   {
-    id: "attack_nearest",
+    kind: QUEST_CONQUER_PLANET,
     title: "Conquer a Planet",
     description: "Drag from your planet onto a target planet and release. A ring appears: drag it around to pick how many probes to send, then release to launch. (Shortcut: hold 0 while dragging to send everything.)",
-    isComplete: (conn, myIdentity) => {
-      const count = [...conn.db.planet.iter()].filter(
-        (p) => p.ownerId && p.ownerId.toHexString() === myIdentity
-      ).length;
-      return count > 1;
-    },
   },
   {
-    id: "upgrade_planet",
+    kind: QUEST_UPGRADE_PLANET,
     title: "Upgrade a Planet",
     description: "Build one planet up to 100 probes, then click it and pick the ⌃ 100 action in its menu to upgrade it",
-    isComplete: (conn, myIdentity) => {
-      return [...conn.db.planet.iter()].some(
-        (p) => p.ownerId && p.ownerId.toHexString() === myIdentity && p.level > 1
-      );
-    },
+  },
+  {
+    kind: QUEST_CONQUER_SUN,
+    title: "Conquer a Sun",
+    description: "Drag from one of your planets onto a sun, the same way you attack a planet. On arrival every 100 probes becomes 1 super-probe and the rest is lost, so send at least 100. Beat the sun's defenders and it is yours.",
   },
 ];
 
 export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; myIdentity: string }) {
-  useDbChange([conn.db.planet]);
+  useDbChange([conn.db.player_quest]);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === "1");
 
-  const allComplete = QUESTS.every((q) => q.isComplete(conn, myIdentity));
-  if (allComplete) return null;
+  // Completion is server state (`player_quest`), not something derived from the planet
+  // cache: that cache only holds the current viewport, so a derived check flips back to
+  // "not done" whenever the camera moves away from the player's own planets.
+  const done = new Set(
+    [...conn.db.player_quest.iter()]
+      .filter((q) => q.playerId.toHexString() === myIdentity)
+      .map((q) => q.questKind)
+  );
+  if (QUESTS.every((q) => done.has(q.kind))) return null;
+
+  // Only the quest being worked on carries its instructions; the rest are one line each.
+  const nextKind = QUESTS.find((q) => !done.has(q.kind))?.kind;
 
   const toggle = () => {
-    setCollapsed((c) => {
-      localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
-      return !c;
-    });
+    const next = !collapsed;
+    setCollapsed(next);
+    localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
   };
 
   return (
@@ -75,10 +86,10 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
         />
       </div>
       {!collapsed && QUESTS.map((quest) => {
-        const complete = quest.isComplete(conn, myIdentity);
+        const complete = done.has(quest.kind);
         return (
           <div
-            key={quest.id}
+            key={quest.kind}
             style={{
               display: "flex",
               alignItems: "flex-start",
@@ -100,8 +111,13 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
                 }}
               >
                 {quest.title}
+                <span style={{ color: TEXT_COLOR, fontWeight: 400, marginLeft: 6 }}>
+                  +{QUEST_REWARD_CREDITS} credits
+                </span>
               </div>
-              <div style={{ color: TEXT_COLOR, marginTop: 2 }}>{quest.description}</div>
+              {quest.kind === nextKind && (
+                <div style={{ color: TEXT_COLOR, marginTop: 2 }}>{quest.description}</div>
+              )}
             </div>
           </div>
         );

@@ -275,6 +275,14 @@ export const PlayerPrivate = __t.object("PlayerPrivate", {
 });
 export type PlayerPrivate = __Infer<typeof PlayerPrivate>;
 
+export const PlayerQuest = __t.object("PlayerQuest", {
+  questRowId: __t.u64(),
+  playerId: __t.identity(),
+  questKind: __t.u8(),
+  completedAt: __t.timestamp(),
+});
+export type PlayerQuest = __Infer<typeof PlayerQuest>;
+
 export const PlayerUnlock = __t.object("PlayerUnlock", {
   unlockId: __t.u64(),
   playerId: __t.identity(),
