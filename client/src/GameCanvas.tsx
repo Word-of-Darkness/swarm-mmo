@@ -3652,7 +3652,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       {(selectedPlanetCount > 0 || selectedSunCount > 0) && (
         <div style={{
           position: "absolute",
-          top: 68,
+          // Clear of the top bar buttons, which end around y=64 with their labels.
+          top: 88,
           left: "50%",
           transform: "translateX(-50%)",
           display: "flex",
