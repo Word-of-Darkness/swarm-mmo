@@ -266,7 +266,12 @@ export function PlanetRadialMenu({
     { icon: <X size={18} />, label: "Close", action: onClose },
     {
       icon: <ChevronsUp size={18} />,
-      label: isMax ? "MAX" : `${cost}`,
+      label: isMax ? "MAX" : "Upgrade",
+      // The rim label fits one short word, so the probe cost goes in the caption
+      // below the ring, same as the black hole's collapse gates.
+      detail: isMax
+        ? undefined
+        : [`${Math.floor(probes).toLocaleString()} / ${cost.toLocaleString()} probes`],
       action: canUpgrade ? () => onUpgrade([planetId]) : undefined,
       disabled: !canUpgrade,
     },
