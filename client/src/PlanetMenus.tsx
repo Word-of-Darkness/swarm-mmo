@@ -174,7 +174,7 @@ export function AttackRadialMenu({
     else if (!sendDisabled) onSend(v);
   };
 
-  // Crossing a galaxy boundary destroys half the swarm at launch. Warn before the player
+  // Crossing a galaxy boundary destroys most of the swarm at launch. Warn before the player
   // commits — this is the single most expensive mistake available in the attack menu.
   // Shown in threshold mode too: an automated relay pays the toll on every firing.
   const warning =

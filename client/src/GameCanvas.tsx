@@ -590,7 +590,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // `aggMax` sums only eligible sources so the preview never counts sources that would
   // be dropped on send. `distGU` per source drives the travel-time range.
   // `crossGalaxy` per source: the target sits in a different galaxy than that source, so
-  // the server halves the payload at launch (CROSS_GALAXY_LOSS_PCT). Per-source because a
+  // the server cuts the payload at launch (CROSS_GALAXY_LOSS_PCT). Per-source because a
   // multi-selection can mix galaxies.
   const [attackSlider, setAttackSlider] = useState<{
     descriptor: AttackDescriptor;
@@ -1867,7 +1867,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.lineTo(headX, headY);
         ctx.stroke();
 
-        // Probe count is constant in flight (no attrition). The intergalactic 50% loss is
+        // Probe count is constant in flight (no attrition). The intergalactic loss is
         // applied server-side at launch, so this is already the count that will arrive.
         const remaining = probeCount;
 
@@ -3760,7 +3760,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           automationDisabled={
             attackSlider.descriptor.targetKind === "planet" && isMeteorite(conn, attackSlider.targetId)
           }
-          // Warn before committing: crossing a galaxy boundary halves the swarm at launch.
+          // Warn before committing: crossing a galaxy boundary guts the swarm at launch.
           crossGalaxy={
             attackSlider.sources.every((s) => s.crossGalaxy)
               ? "all"

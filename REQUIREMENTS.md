@@ -26,7 +26,7 @@
 ### Combat & Expansion
 
 - **Launching**: Dragging from an owned planet to a target planet opens a **probe slider** on release. The slider lets the player choose how many probes to send (1 to current count). Confirming launches the swarm.
-- **Intergalactic Loss**: If the target lies in a different galaxy than the source, **50%** of the swarm is destroyed at launch (floored, never below 1 probe). The source is debited the full amount, so only half of what is paid ever arrives. Applies to every tier — probes, super-probes and megaprobes — and to automated relays on every firing. Within a galaxy there is no attrition and every probe arrives.
+- **Intergalactic Loss**: If the target lies in a different galaxy than the source, **90%** of the swarm is destroyed at launch (floored, never below 1 probe). The source is debited the full amount, so only a tenth of what is paid ever arrives. Applies to every tier — probes, super-probes and megaprobes — and to automated relays on every firing. Within a galaxy there is no attrition and every probe arrives.
 - **Multiple Swarms**: A player can launch multiple swarms simultaneously. Each resolves independently on arrival.
 - **Arrival (Friendly)**: If the target is owned by the same player, surviving probes are added to the planet's probe count.
 - **Arrival (Enemy/Neutral)**: Surviving probes are subtracted from the planet's probe count.

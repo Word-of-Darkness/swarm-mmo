@@ -52,7 +52,7 @@ const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
 const COLLAPSE_SUN_CONTROL_PCT: u32 = 100;
 /// Percentage of a swarm destroyed when it crosses a galaxy boundary. Applies to every
 /// tier (probes, super-probes, megaprobes); see `apply_cross_galaxy_loss`.
-const CROSS_GALAXY_LOSS_PCT: u32 = 50;
+const CROSS_GALAXY_LOSS_PCT: u32 = 90;
 /// Empty gap (grid units) between two galaxy disks — three galaxy diameters of void.
 /// Sized so `GALAXY_MIN_SEPARATION` lands at 4 diameters; see there.
 const GALAXY_MARGIN: i32 = 1536;
@@ -1763,7 +1763,7 @@ fn apply_cross_galaxy_loss(probe_count: u32, cross_galaxy: bool) -> u32 {
     if !cross_galaxy {
         return probe_count;
     }
-    // u64 intermediate: probe_count * 50 would overflow u32 past ~86M.
+    // u64 intermediate: probe_count * 10 would overflow u32 past ~430M.
     ((probe_count as u64 * (100 - CROSS_GALAXY_LOSS_PCT) as u64) / 100).max(1) as u32
 }
 
@@ -8232,15 +8232,16 @@ mod tests {
     }
 
     #[test]
-    fn cross_galaxy_launch_halves() {
-        assert_eq!(apply_cross_galaxy_loss(1_000, true), 500);
-        assert_eq!(apply_cross_galaxy_loss(100, true), 50);
-        assert_eq!(apply_cross_galaxy_loss(2, true), 1);
+    fn cross_galaxy_launch_keeps_a_tenth() {
+        assert_eq!(apply_cross_galaxy_loss(1_000, true), 100);
+        assert_eq!(apply_cross_galaxy_loss(100, true), 10);
+        assert_eq!(apply_cross_galaxy_loss(20, true), 2);
     }
 
     #[test]
     fn cross_galaxy_loss_floors() {
-        assert_eq!(apply_cross_galaxy_loss(999, true), 499);
+        assert_eq!(apply_cross_galaxy_loss(999, true), 99);
+        assert_eq!(apply_cross_galaxy_loss(19, true), 1);
         assert_eq!(apply_cross_galaxy_loss(3, true), 1);
     }
 
@@ -8252,9 +8253,9 @@ mod tests {
 
     #[test]
     fn cross_galaxy_loss_does_not_overflow() {
-        // probe_count * 50 exceeds u32 past ~86M, so the math runs in u64.
-        assert_eq!(apply_cross_galaxy_loss(u32::MAX, true), u32::MAX / 2);
-        assert_eq!(apply_cross_galaxy_loss(200_000_000, true), 100_000_000);
+        // probe_count * 10 exceeds u32 past ~430M, so the math runs in u64.
+        assert_eq!(apply_cross_galaxy_loss(u32::MAX, true), u32::MAX / 10);
+        assert_eq!(apply_cross_galaxy_loss(2_000_000_000, true), 200_000_000);
     }
 
     // ─── tech pricing tests ───────────────────────────────────────────────

@@ -93,7 +93,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Attacking & Capture",
     body: `
 <p>Drag from your planet to a target, then release to pick how many probes to send. Within your galaxy every probe arrives, so there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.</p>
-<p>Targeting a body in <b>another galaxy</b> is the exception: half the swarm is destroyed crossing the border, so only <b>50%</b> of what you pay arrives. This applies to probes, super-probes and megaprobes alike, and to automated relays every time they fire. The attack dial warns you before you send.</p>
+<p>Targeting a body in <b>another galaxy</b> is the exception: <b>90%</b> of the swarm is destroyed crossing the border, so only a tenth of what you pay arrives. This applies to probes, super-probes and megaprobes alike, and to automated relays every time they fire. The attack dial warns you before you send.</p>
 <h2>Speed depends on where you launch</h2>
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, while swarms from deep in the core move at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. A slow swarm gives the defender more time to react.</p>
 <h2>Capture</h2>
@@ -332,7 +332,7 @@ const SUBPAGES: WikiPage[] = [
 </ul>
 <p>Black holes have no bulk action. Collapsing a galaxy stays a single deliberate click on that galaxy.</p>
 <p>The two "picked target" actions take whatever single planet or sun is selected on the map. The per-body actions resolve a target for each body separately: every planet finds its own nearest friendly sun, and every sun feeds its own galaxy's black hole.</p>
-<p>The "nearest unclaimed" actions work the same way, against bodies nobody owns. Each body looks only inside its own galaxy, since a cross-galaxy swarm arrives at half strength. A body whose galaxy has nothing unclaimed left does nothing, and the footer counts it as matched but unchanged. These three actions are counted by the server rather than in the browser: you are not subscribed to bodies you do not own, so the panel cannot see the targets itself. The count takes a moment to settle and Apply waits for it.</p>
+<p>The "nearest unclaimed" actions work the same way, against bodies nobody owns. Each body looks only inside its own galaxy, since a cross-galaxy swarm arrives at a tenth of its strength. A body whose galaxy has nothing unclaimed left does nothing, and the footer counts it as matched but unchanged. These three actions are counted by the server rather than in the browser: you are not subscribed to bodies you do not own, so the panel cannot see the targets itself. The count takes a moment to settle and Apply waits for it.</p>
 
 <h2>Counts before you apply</h2>
 <p>The footer reads <b>matched</b>, <b>will change</b>, and <b>skipped</b>. Matched is how many bodies pass the filters. Will change excludes the ones the action would do nothing to, such as setting auto-upgrade on a planet that already has it. Skipped counts sends whose payload would land under the conversion floor: probes convert 100:1 into super-probes at a sun and super-probes convert 100:1 into megaprobes at a black hole, so anything under one full unit arrives as nothing. Apply is disabled when nothing would change.</p>

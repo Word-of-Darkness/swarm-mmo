@@ -207,14 +207,15 @@ describe("applyCrossGalaxyLoss", () => {
     expect(applyCrossGalaxyLoss(1000, false)).toBe(1000);
   });
 
-  it("halves a cross-galaxy launch", () => {
-    expect(applyCrossGalaxyLoss(1000, true)).toBe(500);
-    expect(applyCrossGalaxyLoss(100, true)).toBe(50);
-    expect(applyCrossGalaxyLoss(2, true)).toBe(1);
+  it("keeps a tenth of a cross-galaxy launch", () => {
+    expect(applyCrossGalaxyLoss(1000, true)).toBe(100);
+    expect(applyCrossGalaxyLoss(100, true)).toBe(10);
+    expect(applyCrossGalaxyLoss(20, true)).toBe(2);
   });
 
-  it("floors the halved count", () => {
-    expect(applyCrossGalaxyLoss(999, true)).toBe(499);
+  it("floors the surviving count", () => {
+    expect(applyCrossGalaxyLoss(999, true)).toBe(99);
+    expect(applyCrossGalaxyLoss(19, true)).toBe(1);
     expect(applyCrossGalaxyLoss(3, true)).toBe(1);
   });
 

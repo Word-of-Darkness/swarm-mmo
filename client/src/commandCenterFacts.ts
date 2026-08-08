@@ -122,7 +122,7 @@ function collectPlanets(
   const grid = new SunGrid(friendlySuns);
 
   // Friendly suns bucketed by galaxy: "nearest friendly sun" never crosses a
-  // galaxy border, because a cross-galaxy launch loses half the swarm.
+  // galaxy border, because a cross-galaxy launch loses most of the swarm.
   const sunsByGalaxy = new Map<string, SunPoint[]>();
   if (needs.nearestTarget) {
     for (const s of friendlySuns) {

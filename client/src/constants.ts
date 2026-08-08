@@ -14,10 +14,10 @@ export const GALAXY_SPAWN_MIN_RADIUS_FRAC = Math.SQRT1_2;
 // renderer (GameCanvas) and the subscription logic (db.ts) so the two stay in lock-step.
 export const GALAXY_VIEW_ZOOM = 0.03;
 // Percentage of a swarm destroyed when it crosses a galaxy boundary (mirror of
-// server-side CROSS_GALAXY_LOSS_PCT). The source pays the full launch cost; only half
+// server-side CROSS_GALAXY_LOSS_PCT). The source pays the full launch cost; only a tenth
 // of it survives the border. Applied server-side at launch, so an in-flight swarm's
 // probe_count is already the reduced figure.
-export const CROSS_GALAXY_LOSS_PCT = 50;
+export const CROSS_GALAXY_LOSS_PCT = 90;
 export const BG_COLOR = "#08080f";
 export const GRID_COLOR = "#1a1a30";
 export const CYAN = "#00e5ff";

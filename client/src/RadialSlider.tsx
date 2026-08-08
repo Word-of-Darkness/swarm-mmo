@@ -59,7 +59,7 @@ export default function RadialSlider({
   initialValue?: number;
   centerLabel?: (value: number) => React.ReactNode;
   /** Banner rendered above the dial. Used for warnings that must be read before
-   *  committing (e.g. the intergalactic 50% loss). Never intercepts pointer events. */
+   *  committing (e.g. the intergalactic probe loss). Never intercepts pointer events. */
   topLabel?: React.ReactNode;
   onCommit: (value: number) => void;
   onCancel: () => void;
