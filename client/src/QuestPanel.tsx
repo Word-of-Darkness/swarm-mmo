@@ -32,7 +32,7 @@ const QUESTS: Quest[] = [
   {
     kind: QUEST_UPGRADE_PLANET,
     title: "Upgrade a Planet",
-    description: "Build one planet up to 100 probes, then click it and pick the ⌃ 100 action in its menu to upgrade it",
+    description: "Build one planet up to 100 probes, then click it and pick Upgrade in its menu. The first level costs 100 probes.",
   },
   {
     kind: QUEST_CONQUER_SUN,
