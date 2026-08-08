@@ -27,7 +27,12 @@ import {
   upgradeCost,
   hueToColor,
   strategicColor,
+  MIN_ZOOM,
+  MAX_ZOOM,
+  ZOOMED_OUT_GRID_THRESHOLD,
   GALAXY_VIEW_ZOOM,
+  GALAXY_DISK_ZOOM,
+  GALAXY_RADIUS,
   sunEnergyPerTick,
   METEORITE_COLOR,
   METEORITE_LIFETIME_MS,
@@ -75,11 +80,10 @@ function travelTimeRangeLabel(
 
 const SUN_RADIUS_GU = 8; // Sun influence radius in grid units
 const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
-const MIN_ZOOM = 0.001; // low enough to fit many galaxies on screen at once
-const MAX_ZOOM = 5;
-const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
-// Below this zoom the per-body cosmetic skins stop drawing. Their particles are a
-// pixel or two across by then, and a large empire renders thousands of them.
+// Zoom limits and level-of-detail thresholds live in constants.ts, next to each other and
+// shared with db.ts. Below this one the per-body cosmetic skins stop drawing: their
+// particles are a pixel or two across by then, and a large empire renders thousands of
+// them. Purely a render concern, so it stays here.
 const COSMETIC_LOD_ZOOM = 0.4;
 // In the galaxy-cluster view, suns/black holes are floored to this many *screen* pixels
 // (dividing by zoom) so each galaxy still reads as a cluster of dots when zoomed far out.
@@ -1433,6 +1437,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Galaxy-cluster view: planets are neither streamed (see updateChunkSubscriptions)
       // nor drawn — only suns and black holes. Implies isZoomedOut (threshold is lower).
       const isGalaxyView = cam.zoom < GALAXY_VIEW_ZOOM;
+      // Galaxy-disk view, one level further out: a galaxy is a single filled disk in the
+      // colour of whoever holds its black hole, and nothing else draws but the grid.
+      // Nothing streams here either, so the planet/sun/swarm caches are empty.
+      const isDiskView = cam.zoom < GALAXY_DISK_ZOOM;
       if (isZoomedOut !== isZoomedOutRef.current) {
         isZoomedOutRef.current = isZoomedOut;
         setIsZoomedOutState(isZoomedOut);
@@ -1501,6 +1509,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ownerClan = bhClanMap.get(ownerHex);
         return (bhMyClanId !== undefined && ownerClan === bhMyClanId) ? "ally" : "enemy";
       };
+      // Owner colour per galaxy, for the galaxy-disk pass below. Filled from this loop
+      // rather than walked again there: the two want exactly the same colour, including
+      // the strategic-mode recolouring.
+      const bhColorByGalaxy = isDiskView ? new Map<bigint, string>() : null;
       for (const bh of conn.db.black_hole.iter()) {
         const px = bh.positionX * GRID_UNIT;
         const py = bh.positionY * GRID_UNIT;
@@ -1515,6 +1527,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ringColor = bhStrategic
           ? (isOwned ? strategicColor(bhRelationOf(ownerHex)) : NEUTRAL_RING)
           : isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
+        bhColorByGalaxy?.set(bh.galaxyId, ringColor);
 
         // Remember it (last known position/color) so we can animate its collapse
         // once it vanishes from the table. This has to run before the viewport cull
@@ -1529,6 +1542,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         } else {
           seen.set(bh.galaxyId, { x: px, y: py, r, color: ringColor });
         }
+
+        // In the galaxy-disk view the black hole is not drawn — its owner colours the
+        // whole galaxy disk instead. Only the drawing is skipped: the bookkeeping above
+        // has to keep running, or `stillPresent` would come out empty and the collapse
+        // detection below would implode every galaxy in the world at once.
+        if (isDiskView) continue;
 
         if (px - r * 1.3 > right || px + r * 1.3 < left || py - r * 1.3 > bottom || py + r * 1.3 < top) continue;
 
@@ -1571,6 +1590,31 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (!stillPresent.has(galaxyId)) {
           collapseAnimsRef.current.push({ ...info, start: now });
           seen.delete(galaxyId);
+        }
+      }
+
+      // Galaxy-disk view: one filled disk per galaxy at the true galaxy radius, in the
+      // colour of whoever holds its black hole. A galaxy with no black_hole row has been
+      // collapsed and is not drawn at all — an empty patch of grid is what a collapsed
+      // galaxy looks like from out here. Drawn before the implosions below so a collapse
+      // in progress plays on top of the disk it is destroying.
+      if (bhColorByGalaxy) {
+        const diskR = GALAXY_RADIUS * GRID_UNIT;
+        for (const g of conn.db.galaxy.iter()) {
+          const color = bhColorByGalaxy.get(g.galaxyId);
+          if (!color) continue;
+          const cx = g.centerX * GRID_UNIT;
+          const cy = g.centerY * GRID_UNIT;
+          if (cx - diskR > right || cx + diskR < left || cy - diskR > bottom || cy + diskR < top) continue;
+
+          ctx.save();
+          // Neutral galaxies sit back so the owned ones read first.
+          ctx.globalAlpha = color === NEUTRAL_RING ? 0.35 : 0.7;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(cx, cy, diskR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
       }
 
@@ -2217,10 +2261,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       drawBlinkers(planetBlinkers);
 
       // Meteorite markers. Drawn from the meteorite table's own coordinates rather than
-      // from planet rows, and outside the `!isGalaxyView` guard above, so they show up at
-      // every zoom — including the galaxy-cluster view, where planets are not streamed at
-      // all. Finding one is the whole game here; a meteorite you cannot see is nothing.
-      // The size floor keeps the diamond legible when a galaxy is a few pixels wide.
+      // from planet rows, and outside the `!isGalaxyView` guard above, so they survive
+      // into the galaxy-cluster view, where planets are not streamed at all. Finding one
+      // is the whole game there; a meteorite you cannot see is nothing. The size floor
+      // keeps the diamond legible when a galaxy is a few pixels wide. They stop at the
+      // galaxy-disk view, which draws nothing but the disks.
+      if (!isDiskView)
       for (const meteorite of conn.db.meteorite.iter()) {
         const px = meteorite.positionX * GRID_UNIT;
         const py = meteorite.positionY * GRID_UNIT;
@@ -2242,8 +2288,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Draw suns as larger squares in zoomed-out view (sunSquareSize is computed up in
       // the black-hole pass, which matches it).
+      // Suppressed in the galaxy-disk view, where nothing but the disks draws. The sun
+      // cache empties there anyway once the subscription drops, but that takes a round
+      // trip, and this keeps the frames in between from flashing a stale cluster.
       const sunSquares = makeBatcher();
       const sunBlinkers: Blinker[] = [];
+      if (!isDiskView)
       for (const sun of conn.db.sun.iter()) {
         const px = sun.positionX * GRID_UNIT;
         const py = sun.positionY * GRID_UNIT;
@@ -2270,7 +2320,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       drawBlinkers(sunBlinkers);
 
       // --- Movement lines: attack lines (strategic) / supply lines (logistics) ---
-      if (currentMapMode === "strategic" || currentMapMode === "logistics") {
+      if (!isDiskView && (currentMapMode === "strategic" || currentMapMode === "logistics")) {
         const isFriendly = (rel: StrategicRelation): boolean => rel === "self" || rel === "ally";
         const senderColor = (hex: string): string =>
           hex === myIdentity ? myColor : (playerColors.get(hex)?.color || PINK);

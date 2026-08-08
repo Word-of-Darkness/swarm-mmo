@@ -1,5 +1,5 @@
 import { DbConnection } from "./generated";
-import { GALAXY_VIEW_ZOOM } from "./constants";
+import { GALAXY_DISK_ZOOM, GALAXY_VIEW_ZOOM } from "./constants";
 import { CHUNK_SIZE, CLUSTER_CHUNK_SIZE, boundsCoverViewport, computeChunkBounds } from "./gameLogic";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
 
@@ -422,6 +422,15 @@ function swapChunkSubscription(queries: string[]) {
     .subscribe(queries) as { unsubscribe(): void };
 }
 
+// Drop the active chunk subscription without opening a replacement. Used by the
+// galaxy-disk view, which draws nothing that comes from a streamed table. An empty
+// query list would not do: that is a subscription, just one that matches no rows.
+function clearChunkSubscription() {
+  if (!activeSubscriptionHandle) return;
+  try { activeSubscriptionHandle.unsubscribe(); } catch { /* ignore */ }
+  activeSubscriptionHandle = null;
+}
+
 /**
  * Keep the given planets/suns subscribed regardless of the viewport, so selected
  * attack sources stay in the local cache after the camera pans away from them.
@@ -581,6 +590,16 @@ export function updateChunkSubscriptions(
   zoom: number
 ) {
   if (!conn) return;
+
+  // Galaxy-disk view: every galaxy is one filled disk, drawn from `galaxy` and `black_hole`,
+  // which are globally subscribed. Nothing else is on screen, so nothing else needs to be
+  // streamed. Invalidating the bounds is what makes zooming back in re-subscribe rather
+  // than reuse a region that no longer has any rows behind it.
+  if (zoom < GALAXY_DISK_ZOOM) {
+    clearChunkSubscription();
+    currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
+    return;
+  }
 
   // Galaxy-cluster view: the player is looking at whole galaxies at once. Planets are far
   // too numerous (and sub-pixel) to be worth streaming here, so we subscribe only to suns

@@ -82,7 +82,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Meteorites",
     lead: "Temporary planets that pay a credit to whoever holds them at the end.",
     body: `
-<p>A meteorite lands on an empty tile in every galaxy every <b>15 minutes</b> and lasts <b>1 hour</b>. It is marked in amber on the map at every zoom level, with a ring that empties as its hour runs down and the time remaining written underneath.</p>
+<p>A meteorite lands on an empty tile in every galaxy every <b>15 minutes</b> and lasts <b>1 hour</b>. It is marked in amber on the map, with a ring that empties as its hour runs down and the time remaining written underneath. The marker survives every zoom level except the furthest, which draws nothing but a disk per galaxy.</p>
 <h2>Taking one</h2>
 <p>A meteorite is an ordinary <b>level-1</b> planet in every other respect. It starts neutral, produces 1 probe per minute once you own it, can be reinforced, upgraded and attacked, and changes hands the same way any other planet does (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
 <p>An <a href="/wiki/automation">attack automation</a> cannot target a meteorite. It is gone within the hour, so an automation pointed at one would spend most of its life aiming at a planet that no longer exists. The radial menu greys out its Auto control for a meteorite, and the <a href="/wiki/command-center">Command Center</a> refuses an automation pointed at one. Take a meteorite by hand.</p>
@@ -134,7 +134,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Black Holes & Prestige",
     lead: "At the center of every galaxy sits a black hole. Collapsing one is the endgame, and it destroys the galaxy you conquered to reach it.",
     body: `
-<p>The black hole stays visible even when zoomed out, holds a garrison of <b>megaprobes</b>, and starts out neutral.</p>
+<p>The black hole stays visible even when zoomed out, holds a garrison of <b>megaprobes</b>, and starts out neutral. At the furthest zoom it is the only thing left: the whole galaxy draws as one disk in its owner's colour.</p>
 <h2>Attacking</h2>
 <p>Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one.</p>
 <h2>Collapsing</h2>
@@ -231,8 +231,10 @@ const SUBPAGES: WikiPage[] = [
 <p><b>Building a selection:</b> click one of your planets and pick the <b>Select</b> action to add it, then repeat on more planets to keep adding. You can also draw a box: switch on <b>Box</b> in the bottom-right corner (or press <b>B</b>) and drag across empty space, which works on a touchscreen too. A box replaces the selection; hold Shift to add to it. <b>Ctrl-drag</b> (or Cmd-drag) draws the same box without switching the mode on, and always adds.</p>
 <p>The top-center readout shows how many are selected, and <b>Clear</b> below it empties the selection; clicking empty space or pressing <b>Escape</b> does the same. While a selection is live, hovering a body draws a line to it from every selected source, with what would arrive and how long it would take.</p>
 <p><b>Acting on the selection:</b> click an enemy or neutral planet, or a sun, to attack it from <b>all</b> selected planets at once. The percentage you pick is sent from each one, and holding SPACE instead sets <b>attack automation</b> for the whole group. The readout's other buttons act on every selected planet: <b>Upgrade</b> raises the level of each one that can afford it, <b>Auto</b> toggles upgrade automation, and <b>NoAuto</b> clears their attack automations. Suns work the same way with their own selection, and planets and suns cannot be selected at the same time.</p>
+<h2>Zoom levels</h2>
+<p>Zooming out drops detail in three steps. First, planets and suns become squares and the map buttons appear. Further out, planets stop being drawn at all and only suns, black holes and meteorites remain, each held at a few pixels so a galaxy reads as a cluster of dots. Furthest out, a galaxy is a single filled disk in the colour of whoever holds its black hole, grey if the black hole is still neutral, and nothing else is drawn. A galaxy that has been collapsed leaves an empty patch of grid.</p>
 <h2>Maps</h2>
-<p><b>Strategic map:</b> when zoomed out, it recolors entities by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun that is under attack.</p>
+<p><b>Strategic map:</b> when zoomed out, it recolors entities by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun that is under attack. Galaxy disks take the same three colours.</p>
 <p><b>Logistics map:</b> when zoomed out, it draws your supply lines and blinks your planets that are missing automations, so you can see where your coverage has gaps.</p>
 <p>Switch between the Default, Strategic, and Logistics maps with the buttons in the bottom-right corner while zoomed out. All three are free.</p>`,
     related: ["controls", "automation", "attacking"],

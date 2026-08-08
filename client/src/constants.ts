@@ -8,11 +8,31 @@ export const GALAXY_RADIUS = 256;
 // band and only ramps within it (see `core_proximity`). frac = 1/√2 makes the ring exactly
 // half the disk area: 1 − frac² = ½.
 export const GALAXY_SPAWN_MIN_RADIUS_FRAC = Math.SQRT1_2;
-// Below this camera zoom the map enters "galaxy cluster" view: the whole world of
-// galaxies is visible at once, so planets (far too many and sub-pixel at this scale)
-// are neither drawn nor streamed — only suns and black holes are. Shared by the
-// renderer (GameCanvas) and the subscription logic (db.ts) so the two stay in lock-step.
+// Camera zoom limits and the thresholds between the map's levels of detail, ordered
+// from closest to furthest out:
+//
+//   MAX_ZOOM ............ 5       closest
+//   COSMETIC_LOD_ZOOM ... 0.4     below it, per-body cosmetic skins stop drawing
+//   ZOOMED_OUT_GRID ..... 0.12    below it, the minimap: bodies become squares
+//   GALAXY_VIEW_ZOOM .... 0.03    below it, the galaxy-cluster view: no planets
+//   GALAXY_DISK_ZOOM .... 0.005   below it, the galaxy-disk view: one disk per galaxy
+//   MIN_ZOOM ............ 0.0002  furthest out
+//
+// Each threshold implies the ones above it. GALAXY_VIEW_ZOOM and GALAXY_DISK_ZOOM are
+// shared by the renderer (GameCanvas) and the subscription logic (db.ts) so the two stay
+// in lock-step: what is not drawn at a level is not streamed either.
+export const MIN_ZOOM = 0.0002;
+export const MAX_ZOOM = 5;
+export const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
+// Galaxy-cluster view: the whole world of galaxies is visible at once, so planets (far
+// too many and sub-pixel at this scale) are neither drawn nor streamed — only suns and
+// black holes are.
 export const GALAXY_VIEW_ZOOM = 0.03;
+// Galaxy-disk view: a galaxy is 512 grid units across, which at this zoom is about 300
+// screen pixels, and its ~137 suns have all shrunk to the same few-pixel floor. Below it
+// each galaxy draws as a single filled disk coloured by whoever holds its black hole,
+// over the background grid, and nothing streams at all.
+export const GALAXY_DISK_ZOOM = 0.005;
 // Percentage of a swarm destroyed when it crosses a galaxy boundary (mirror of
 // server-side CROSS_GALAXY_LOSS_PCT). The source pays the full launch cost; only a tenth
 // of it survives the border. Applied server-side at launch, so an in-flight swarm's

@@ -32,7 +32,11 @@ import {
   techStepCost,
   techCumulativeCost,
   MAX_UPGRADE_LEVEL,
+  MIN_ZOOM,
+  MAX_ZOOM,
+  ZOOMED_OUT_GRID_THRESHOLD,
   GALAXY_VIEW_ZOOM,
+  GALAXY_DISK_ZOOM,
   GRID_UNIT,
 } from "./constants";
 
@@ -509,7 +513,10 @@ describe("cluster-view chunking (§4d)", () => {
   // Below GALAXY_VIEW_ZOOM only suns and sun-swarms stream. Today that subscription is the
   // whole table; §4d bounds it by viewport at CLUSTER_CHUNK_SIZE. These pin the properties
   // that bound has to keep.
-  const CLUSTER_ZOOMS = [0.001, 0.005, 0.01, GALAXY_VIEW_ZOOM - 0.001];
+  //
+  // The band is bounded below by GALAXY_DISK_ZOOM: further out than that is the galaxy-disk
+  // view, which streams nothing at all, so chunking there is not a thing that happens.
+  const CLUSTER_ZOOMS = [GALAXY_DISK_ZOOM, 0.01, 0.02, GALAXY_VIEW_ZOOM - 0.001];
   const VIEW_W = 1920;
   const VIEW_H = 1080;
 
@@ -582,5 +589,34 @@ describe("cluster-view chunking (§4d)", () => {
 
     expect(full.friendly >= requiredFriendlySuns(full.total)).toBe(false);
     expect(partial.friendly >= requiredFriendlySuns(partial.total)).toBe(true);
+  });
+});
+
+describe("zoom level-of-detail thresholds", () => {
+  it("orders the levels from closest to furthest out", () => {
+    // Each level is written as a plain `zoom < THRESHOLD` test in GameCanvas, so the
+    // narrower ones only reach their code at all if they sit below the wider ones. Reorder
+    // two of these and a level silently stops existing.
+    expect(MIN_ZOOM).toBeLessThan(GALAXY_DISK_ZOOM);
+    expect(GALAXY_DISK_ZOOM).toBeLessThan(GALAXY_VIEW_ZOOM);
+    expect(GALAXY_VIEW_ZOOM).toBeLessThan(ZOOMED_OUT_GRID_THRESHOLD);
+    expect(ZOOMED_OUT_GRID_THRESHOLD).toBeLessThan(MAX_ZOOM);
+  });
+
+  it("leaves the galaxy-disk view room to show more than one galaxy", () => {
+    // The view exists to answer "who owns which galaxy" at a glance, which needs many
+    // galaxies on screen at once. Galaxy centres are GALAXY_MIN_SEPARATION apart, so at
+    // MIN_ZOOM a 1920px screen has to span a good number of them.
+    const separationPx = (2 * GALAXY_RADIUS + 1536) * GRID_UNIT;
+    expect(1920 / (separationPx * MIN_ZOOM)).toBeGreaterThan(20);
+  });
+
+  it("enters the disk view once a galaxy no longer resolves as a cluster of suns", () => {
+    // Above the threshold a galaxy is wide enough on screen for its ~137 suns to read as
+    // separate dots. Below it they have all collapsed onto the same few-pixel floor, which
+    // is the point at which one disk says more than the cluster does.
+    const galaxyWidthPx = 2 * GALAXY_RADIUS * GRID_UNIT * GALAXY_DISK_ZOOM;
+    expect(galaxyWidthPx).toBeGreaterThan(150);
+    expect(galaxyWidthPx).toBeLessThan(500);
   });
 });
