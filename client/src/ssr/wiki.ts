@@ -85,7 +85,7 @@ const SUBPAGES: WikiPage[] = [
 <p>A meteorite lands on an empty tile in every galaxy every <b>15 minutes</b> and lasts <b>1 hour</b>. It is marked in amber on the map at every zoom level, with a ring that empties as its hour runs down and the time remaining written underneath.</p>
 <h2>Taking one</h2>
 <p>A meteorite is an ordinary <b>level-1</b> planet in every other respect. It starts neutral, produces 1 probe per minute once you own it, can be reinforced, upgraded and attacked, and changes hands the same way any other planet does (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
-<p>An <a href="/wiki/automation">attack automation</a> cannot target a meteorite. It is gone within the hour, so a relay pointed at one would spend most of its life aiming at a planet that no longer exists. The radial menu greys out its Auto control for a meteorite, and the <a href="/wiki/command-center">Command Center</a> refuses a relay pointed at one. Take a meteorite by hand.</p>
+<p>An <a href="/wiki/automation">attack automation</a> cannot target a meteorite. It is gone within the hour, so an automation pointed at one would spend most of its life aiming at a planet that no longer exists. The radial menu greys out its Auto control for a meteorite, and the <a href="/wiki/command-center">Command Center</a> refuses an automation pointed at one. Take a meteorite by hand.</p>
 <p>Its garrison depends on where it lands. Meteorites in the outer half of a galaxy hold <b>1 to 5 probes</b> and can be taken with a single small swarm. Closer to the core the garrison climbs, up to <b>200 to 1,000 probes</b> at the centre. Meteorites land anywhere in the disk, so most of them are the cheap kind.</p>
 <h2>The payout</h2>
 <p>When the hour is up, whoever owns the meteorite is paid <b>1 credit</b> and the planet disappears. A meteorite nobody took, or one that was lost back to neutral, pays nothing. Any swarms still in flight toward it are lost with it, and it never counts toward your planet total on the leaderboard.</p>
@@ -101,7 +101,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Attacking & Capture",
     body: `
 <p>Drag from your planet to a target, then release to pick how many probes to send. Within your galaxy every probe arrives, so there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.</p>
-<p>Targeting a body in <b>another galaxy</b> is the exception: <b>90%</b> of the swarm is destroyed crossing the border, so only a tenth of what you pay arrives. This applies to probes, super-probes and megaprobes alike, and to automated relays every time they fire. The attack dial warns you before you send.</p>
+<p>Targeting a body in <b>another galaxy</b> is the exception: <b>90%</b> of the swarm is destroyed crossing the border, so only a tenth of what you pay arrives. This applies to probes, super-probes and megaprobes alike, and to automations every time they fire. The attack dial warns you before you send.</p>
 <h2>Speed depends on where you launch</h2>
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, while swarms from deep in the core move at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. A slow swarm gives the defender more time to react.</p>
 <h2>Capture</h2>
@@ -242,7 +242,7 @@ const SUBPAGES: WikiPage[] = [
     nav: "Automation",
     title: "Automation" + SUFFIX,
     description:
-      "Automate attacks, sun relays, and upgrades in Swarm MMO so your empire keeps expanding and reinforcing while you are away.",
+      "Automate attacks, sun reinforcements, and upgrades in Swarm MMO so your empire keeps expanding and reinforcing while you are away.",
     heading: "Automation",
     body: `
 <p><b>Attack automation:</b> one of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. The range is <b>100 to 10,000 probes</b> for both planet and sun targets, since probes sent at a sun convert to super-probes on arrival. Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release. A <a href="/wiki/meteorites">meteorite</a> cannot be an automation target: it expires within the hour, so the Auto control is greyed out for one.</p>
@@ -326,7 +326,7 @@ const SUBPAGES: WikiPage[] = [
 <li><b>All subjects:</b> probes above or below a number; in a given galaxy; within a distance of a point.</li>
 <li><b>Planets:</b> level above, below or exactly a number; at max level (10); below max level; can afford its upgrade (100 &times; level&sup2; probes); has or has no auto-upgrade; has or has no probe automation; idle, meaning neither kind; inside or outside a friendly sun's radius (8 grid units); under attack.</li>
 <li><b>Planets and suns:</b> the automation aims at the same tier or the tier above; its threshold is above or below a number. These three need the "has automation" filter alongside them.</li>
-<li><b>Suns:</b> more than N of your planets within the sun's radius.</li>
+<li><b>Suns:</b> has or has no super-probe automation; more than N of your planets within the sun's radius.</li>
 <li><b>Black holes:</b> yours, unclaimed, or held by someone else; ready to collapse; your sun control at or above a percentage.</li>
 </ul>
 <p>The panel refuses combinations no body could satisfy, such as "has auto-upgrade" together with "has no auto-upgrade", or a range like "probes &gt; 900" with "probes &lt; 400".</p>
@@ -334,13 +334,13 @@ const SUBPAGES: WikiPage[] = [
 <h2>Action</h2>
 <p>One action per run.</p>
 <ul>
-<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; relay to the nearest friendly sun at a threshold of 100 to 10,000; relay to a target picked on the map; send a percentage of probes to the nearest friendly sun; send a percentage at a picked target; send a percentage at the nearest unclaimed planet; send a percentage at the nearest unclaimed sun.</li>
-<li><b>Suns:</b> relay to the galaxy black hole at a threshold of 100 to 10,000; relay to a picked sun; remove the relay; send a percentage of the garrison to the galaxy black hole; send a percentage at a picked sun; send a percentage at the nearest unclaimed sun.</li>
+<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; automate to the nearest friendly sun at a threshold of 100 to 10,000; automate at a target picked on the map; send a percentage of probes to the nearest friendly sun; send a percentage at a picked target.</li>
+<li><b>Suns:</b> automate to the galaxy black hole at a threshold of 100 to 10,000; automate at a picked sun; remove super-probe automation; send a percentage of the garrison to the galaxy black hole; send a percentage at a picked sun.</li>
 <li><b>Every subject:</b> select the matches on the map, which hands them to the ordinary selection toolbar.</li>
 </ul>
 <p>Black holes have no bulk action. Collapsing a galaxy stays a single deliberate click on that galaxy.</p>
 <p>The two "picked target" actions take whatever single planet or sun is selected on the map. The per-body actions resolve a target for each body separately: every planet finds its own nearest friendly sun, and every sun feeds its own galaxy's black hole.</p>
-<p>The "nearest unclaimed" actions work the same way, against bodies nobody owns. Each body looks only inside its own galaxy, since a cross-galaxy swarm arrives at a tenth of its strength. A body whose galaxy has nothing unclaimed left does nothing, and the footer counts it as matched but unchanged. These three actions are counted by the server rather than in the browser: you are not subscribed to bodies you do not own, so the panel cannot see the targets itself. The count takes a moment to settle and Apply waits for it.</p>
+<p>There is no action that expands into unclaimed space on its own. Taking a planet or a sun nobody owns means picking the target on the map.</p>
 
 <h2>Counts before you apply</h2>
 <p>The footer reads <b>matched</b>, <b>will change</b>, and <b>skipped</b>. Matched is how many bodies pass the filters. Will change excludes the ones the action would do nothing to, such as setting auto-upgrade on a planet that already has it. Skipped counts sends whose payload would land under the conversion floor: probes convert 100:1 into super-probes at a sun and super-probes convert 100:1 into megaprobes at a black hole, so anything under one full unit arrives as nothing. Apply is disabled when nothing would change.</p>

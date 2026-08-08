@@ -162,54 +162,32 @@ test.describe("Command Center", () => {
     await expect(apply).toBeDisabled();
   });
 
-  test("counts an unclaimed-target action on the server before enabling Apply", async ({ page }) => {
-    const id = await enterWithSubscription(page);
-    const owned = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`);
-    expect(owned.length).toBeGreaterThan(0);
+  test("offers no unclaimed-target action, and rejects one built by hand", async ({ page }) => {
+    await enterWithSubscription(page);
 
-    // The client has no unclaimed planets subscribed, so this count can only have
-    // come from the `preview_command` procedure.
-    await panel(page).getByLabel("Action").selectOption("send_nearest_neutral_planet");
-    await expect(panel(page)).toContainText("Checking with the server");
+    // The three unclaimed-target actions are turned off. The panel does not list
+    // them at all, for either subject.
+    const actionSelect = panel(page).getByLabel("Action");
+    const planetOptions = await actionSelect.locator("option").evaluateAll((os) =>
+      os.map((o) => (o as HTMLOptionElement).value)
+    );
+    expect(planetOptions).not.toContain("send_nearest_neutral_planet");
+    expect(planetOptions).not.toContain("send_nearest_neutral_sun");
 
-    const apply = panel(page).getByRole("button", { name: "Apply" });
-    await expect(apply).toBeEnabled({ timeout: 15000 });
-    await expect(panel(page)).not.toContainText("Checking with the server");
-    await expect(panel(page)).toContainText(`${owned.length} will change`);
-  });
+    await panel(page).getByRole("button", { name: "Suns", exact: true }).click();
+    const sunOptions = await actionSelect.locator("option").evaluateAll((os) =>
+      os.map((o) => (o as HTMLOptionElement).value)
+    );
+    expect(sunOptions).not.toContain("send_nearest_neutral_sun_from_sun");
 
-  test("sends probes at the nearest unclaimed planet", async ({ page }) => {
-    const id = await enterWithSubscription(page);
-
-    // Give the planets enough probes that half of each garrison is a real payload.
-    await execSql(`UPDATE planet SET probe_count = 1000 WHERE owner_key = x'${id}'`);
-
-    await panel(page).getByLabel("Action").selectOption("send_nearest_neutral_planet");
-    const apply = panel(page).getByRole("button", { name: "Apply" });
-    await expect(apply).toBeEnabled({ timeout: 15000 });
-    await apply.click();
-    await page.getByRole("button", { name: "Confirm" }).click();
-
-    await expect
-      .poll(
-        async () => (await querySql(`SELECT swarm_id FROM swarm WHERE owner_id = x'${id}'`)).length,
-        { timeout: 20000 }
-      )
-      .toBeGreaterThan(0);
-
-    // Every swarm must be aimed at a planet nobody owns — that is the whole action.
-    // Compared in SQL rather than by reading an Identity column back, and both counts
-    // are read together so an arrival between them cannot skew the comparison.
-    const UNOWNED = "0".repeat(64);
-    const [launched, atUnclaimed] = await Promise.all([
-      querySql(`SELECT swarm_id FROM swarm WHERE owner_id = x'${id}'`),
-      querySql(
-        `SELECT s.swarm_id FROM swarm s JOIN planet p ON s.target_planet_id = p.planet_id ` +
-          `WHERE s.owner_id = x'${id}' AND p.owner_key = x'${UNOWNED}'`
-      ),
-    ]);
-    expect(atUnclaimed.length).toBeGreaterThan(0);
-    expect(atUnclaimed.length).toBe(launched.length);
+    // A_SEND_NEAREST_NEUTRAL_PLANET is 9, A_SEND_NEAREST_NEUTRAL_SUN 10, and
+    // A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN 25 on the sun subject.
+    for (const [subject, action] of [[0, 9], [0, 10], [1, 25]]) {
+      const err = await callAsPlayer(page, "run_command", [
+        { subject, filters: [], action, action_value: 50, target_id: 0, target_is_sun: false },
+      ]);
+      expect(err, `action ${action}`).toContain("turned off");
+    }
   });
 
   test("hands the matched planets to the map selection", async ({ page }) => {

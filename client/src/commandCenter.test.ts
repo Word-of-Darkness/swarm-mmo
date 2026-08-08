@@ -439,8 +439,19 @@ describe("unclaimed-target actions", () => {
       expect(def.target, id).toBeUndefined();
       expect(def.operand?.unit, id).toBe("%");
       expect(def.confirm, id).toBe(true);
-      expect(validate(query({ subject: def.subjects[0], action: id, actionValue: 50 })), id).toBeNull();
     }
+  });
+
+  it("is turned off, so the panel never lists it and Apply refuses it", () => {
+    for (const id of UNCLAIMED) {
+      const def = getAction(id)!;
+      expect(def.disabled, id).toBe(true);
+      expect(actionsFor(def.subjects[0]).map((a) => a.id), id).not.toContain(id);
+      expect(validate(query({ subject: def.subjects[0], action: id, actionValue: 50 })), id)
+        .not.toBeNull();
+    }
+    // The rest of the registry is untouched.
+    expect(getAction("send_nearest_sun")!.disabled).toBeUndefined();
   });
 
   it("costs no local spatial work", () => {

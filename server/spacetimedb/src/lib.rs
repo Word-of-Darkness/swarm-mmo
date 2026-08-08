@@ -6150,6 +6150,17 @@ fn filter_requires(op: u8) -> Option<u8> {
     }
 }
 
+/// Actions the server currently refuses, whatever the panel offers. The evaluation,
+/// preview and execution paths for these are all still in place, so re-enabling one
+/// is removing it from this list and clearing `disabled` on its client registry entry.
+fn action_disabled(action: u8) -> bool {
+    matches!(
+        action,
+        A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_NEUTRAL_SUN
+            | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN
+    )
+}
+
 fn action_allows_subject(action: u8, subject: u8) -> bool {
     match action {
         A_SET_UPGRADE_AUTO | A_CLEAR_UPGRADE_AUTO | A_UPGRADE_ONCE | A_UPGRADE_MAX
@@ -6376,6 +6387,9 @@ fn request_valid(req: &CommandRequest) -> Result<(), String> {
         }
     }
 
+    if action_disabled(req.action) {
+        return Err("That action is turned off".to_string());
+    }
     if !action_allows_subject(req.action, req.subject) {
         return Err("Action does not apply to this subject".to_string());
     }
@@ -8292,6 +8306,22 @@ mod tests {
             let none = BodyFacts { probes: 99, nearest_target: 42, ..planet_facts() };
             assert_eq!(action_outcome(&req, &none), OUTCOME_UNDER_FLOOR, "action {}", action);
         }
+    }
+
+    #[test]
+    fn unclaimed_sends_are_turned_off() {
+        // The panel no longer offers them, and a hand-built request is refused before
+        // a row is read. Everything else about them still works, so re-enabling is a
+        // one-line change in `action_disabled`.
+        for action in [
+            A_SEND_NEAREST_NEUTRAL_PLANET,
+            A_SEND_NEAREST_NEUTRAL_SUN,
+            A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
+        ] {
+            assert!(action_disabled(action), "action {}", action);
+            assert!(request_valid(&planet_req(action, 50, vec![])).is_err(), "action {}", action);
+        }
+        assert!(!action_disabled(A_SEND_NEAREST_SUN));
     }
 
     #[test]

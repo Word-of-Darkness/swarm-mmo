@@ -155,6 +155,13 @@ export interface ActionDef {
    * has no unclaimed ones to measure against.
    */
   serverPreview?: boolean;
+  /**
+   * Turned off for now: `actionsFor` hides it from the panel and `validate` rejects
+   * it, and the server rejects the op in `action_disabled` as well. The evaluation,
+   * preview and execution paths are all still here, so re-enabling is this flag plus
+   * the server's list.
+   */
+  disabled?: boolean;
 }
 
 const probes = (label: string): OperandSpec => ({ label, min: 0, max: 1_000_000_000, default: 1000 });
@@ -277,7 +284,7 @@ export const FILTERS: FilterDef[] = [
     id: "has_attack_auto",
     op: F_HAS_ATTACK_AUTO,
     subjects: ["planet", "sun"],
-    label: { planet: "has probe automation", sun: "has a relay" },
+    label: { planet: "has probe automation", sun: "has super-probe automation" },
     operands: [],
     conflicts: ["no_attack_auto", "no_automation"],
   },
@@ -285,7 +292,7 @@ export const FILTERS: FilterDef[] = [
     id: "no_attack_auto",
     op: F_NO_ATTACK_AUTO,
     subjects: ["planet", "sun"],
-    label: { planet: "has no probe automation", sun: "has no relay" },
+    label: { planet: "has no probe automation", sun: "has no super-probe automation" },
     operands: [],
     conflicts: ["has_attack_auto"],
   },
@@ -293,7 +300,7 @@ export const FILTERS: FilterDef[] = [
     id: "auto_targets_same_tier",
     op: F_AUTO_TARGETS_SAME_TIER,
     subjects: ["planet", "sun"],
-    label: { planet: "automation aims at a planet", sun: "relay aims at a sun" },
+    label: { planet: "automation aims at a planet", sun: "automation aims at a sun" },
     operands: [],
     conflicts: ["auto_targets_upper_tier"],
     requires: "has_attack_auto",
@@ -302,7 +309,7 @@ export const FILTERS: FilterDef[] = [
     id: "auto_targets_upper_tier",
     op: F_AUTO_TARGETS_UPPER_TIER,
     subjects: ["planet", "sun"],
-    label: { planet: "automation aims at a sun", sun: "relay aims at the black hole" },
+    label: { planet: "automation aims at a sun", sun: "automation aims at the black hole" },
     operands: [],
     conflicts: ["auto_targets_same_tier"],
     requires: "has_attack_auto",
@@ -436,14 +443,14 @@ export const ACTIONS: ActionDef[] = [
     id: "relay_nearest_sun",
     op: A_RELAY_NEAREST_SUN,
     subjects: ["planet"],
-    label: "Relay to nearest friendly sun",
+    label: "Automate to nearest friendly sun",
     operand: threshold,
   },
   {
     id: "relay_picked_target",
     op: A_RELAY_PICKED_TARGET,
     subjects: ["planet"],
-    label: "Relay to the picked target",
+    label: "Automate at the picked target",
     operand: threshold,
     target: "any",
   },
@@ -472,6 +479,7 @@ export const ACTIONS: ActionDef[] = [
     operand: percent,
     confirm: true,
     serverPreview: true,
+    disabled: true,
   },
   {
     id: "send_nearest_neutral_sun",
@@ -481,6 +489,7 @@ export const ACTIONS: ActionDef[] = [
     operand: percent,
     confirm: true,
     serverPreview: true,
+    disabled: true,
   },
 
   // ── Suns ──
@@ -488,18 +497,24 @@ export const ACTIONS: ActionDef[] = [
     id: "relay_black_hole",
     op: A_RELAY_BLACK_HOLE,
     subjects: ["sun"],
-    label: "Relay to the galaxy black hole",
+    label: "Automate to the galaxy black hole",
     operand: threshold,
   },
   {
     id: "relay_picked_sun",
     op: A_RELAY_PICKED_SUN,
     subjects: ["sun"],
-    // Sun→sun relays fire as soon as the garrison is non-empty, so no threshold.
-    label: "Relay to the picked sun",
+    // Sun→sun automation fires as soon as the garrison is non-empty, so no threshold.
+    label: "Automate at the picked sun",
     target: "sun",
   },
-  { id: "clear_relay", op: A_CLEAR_RELAY, subjects: ["sun"], label: "Remove relay", confirm: true },
+  {
+    id: "clear_relay",
+    op: A_CLEAR_RELAY,
+    subjects: ["sun"],
+    label: "Remove super-probe automation",
+    confirm: true,
+  },
   {
     id: "send_black_hole",
     op: A_SEND_BLACK_HOLE,
@@ -527,6 +542,7 @@ export const ACTIONS: ActionDef[] = [
     operand: percent,
     confirm: true,
     serverPreview: true,
+    disabled: true,
   },
 
   // ── Every subject ──
@@ -561,7 +577,7 @@ export function filtersFor(subject: Subject): FilterDef[] {
 }
 
 export function actionsFor(subject: Subject): ActionDef[] {
-  return ACTIONS.filter((a) => a.subjects.includes(subject));
+  return ACTIONS.filter((a) => a.subjects.includes(subject) && !a.disabled);
 }
 
 export interface ActiveFilter {
@@ -776,6 +792,7 @@ export function validate(q: Query): string | null {
 
   const action = getAction(q.action);
   if (!action) return "Unknown action.";
+  if (action.disabled) return "That action is turned off.";
   if (!action.subjects.includes(q.subject)) return "That action does not apply to this subject.";
   if (action.operand) {
     if (q.actionValue < action.operand.min || q.actionValue > action.operand.max) {
