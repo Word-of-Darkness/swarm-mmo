@@ -102,6 +102,7 @@ const SUBPAGES: WikiPage[] = [
     body: `
 <p>Drag from your planet to a target, then release to pick how many probes to send. Within your galaxy every probe arrives, so there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.</p>
 <p>Targeting a body in <b>another galaxy</b> is the exception: <b>90%</b> of the swarm is destroyed crossing the border, so only a tenth of what you pay arrives. This applies to probes, super-probes and megaprobes alike, and to automations every time they fire. The attack dial warns you before you send.</p>
+<p>The border is taken before the arrival conversion, so an intergalactic attack on a sun or a black hole needs ten times the usual payload: <b>1,000 probes</b> for one super-probe, <b>1,000 super-probes</b> for one megaprobe. Smaller launches are refused rather than accepted and lost, and an automation aimed across a border cannot be set below 1,000 either.</p>
 <h2>Speed depends on where you launch</h2>
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, while swarms from deep in the core move at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. A slow swarm gives the defender more time to react.</p>
 <h2>Capture</h2>
@@ -118,7 +119,7 @@ const SUBPAGES: WikiPage[] = [
     lead: "Suns are special objectives marked with a dashed circle for their radius.",
     body: `
 <h2>Taking a sun</h2>
-<p>Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send. On arrival every <b>100 probes becomes 1 super-probe</b> and any leftover is lost, so an attack needs at least 100 probes. The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.</p>
+<p>Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send. On arrival every <b>100 probes becomes 1 super-probe</b> and any leftover is lost, so an attack needs at least 100 probes, or 1,000 from another galaxy (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.</p>
 <h2>Defending</h2>
 <p>A sun's super-probes come <b>only from combat</b>, since suns do not produce any on their own. Reinforce a sun you own by sending it more super-probes. Every attack wears its garrison down, so contested suns change hands after repeated attacks.</p>
 <h2>Sun swarms</h2>
@@ -136,7 +137,7 @@ const SUBPAGES: WikiPage[] = [
     body: `
 <p>The black hole stays visible even when zoomed out, holds a garrison of <b>megaprobes</b>, and starts out neutral. At the furthest zoom it is the only thing left: the whole galaxy draws as one disk in its owner's colour.</p>
 <h2>Attacking</h2>
-<p>Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one.</p>
+<p>Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one — from outside its galaxy the border toll raises the minimum to <b>1,000 super-probes</b>.</p>
 <h2>Collapsing</h2>
 <p>Two conditions must both be met before you can collapse a black hole you own:</p>
 <ul>
@@ -247,8 +248,8 @@ const SUBPAGES: WikiPage[] = [
       "Automate attacks, sun reinforcements, and upgrades in Swarm MMO so your empire keeps expanding and reinforcing while you are away.",
     heading: "Automation",
     body: `
-<p><b>Attack automation:</b> one of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. The range is <b>100 to 10,000 probes</b> for both planet and sun targets, since probes sent at a sun convert to super-probes on arrival. Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release. A <a href="/wiki/meteorites">meteorite</a> cannot be an automation target: it expires within the hour, so the Auto control is greyed out for one.</p>
-<p><b>Sun attack automation:</b> the same for suns. A source sun forwards its super-probes to another sun as soon as it has any, which is useful for relaying reinforcements toward the front. Pointed at a black hole instead, it fires once it reaches a threshold you pick (100 to 10,000 super-probes), which then convert to megaprobes on arrival.</p>
+<p><b>Attack automation:</b> one of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. The range is <b>100 to 10,000 probes</b> for both planet and sun targets, since probes sent at a sun convert to super-probes on arrival. A relay that crosses a galaxy border pays the toll on every firing, so there the floor rises to <b>1,000</b>. Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release. A <a href="/wiki/meteorites">meteorite</a> cannot be an automation target: it expires within the hour, so the Auto control is greyed out for one.</p>
+<p><b>Sun attack automation:</b> the same for suns. A source sun forwards its super-probes to another sun as soon as it has any, which is useful for relaying reinforcements toward the front. Pointed at a black hole instead, it fires once it reaches a threshold you pick (100 to 10,000 super-probes, or 1,000 to 10,000 when the black hole is in another galaxy), which then convert to megaprobes on arrival.</p>
 <p><b>Upgrade automation:</b> a planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away.</p>`,
     related: ["planets", "strategy", "controls"],
   },

@@ -159,6 +159,37 @@ export const SUPERPROBE_COST = 100;
 // (mirror of server MEGAPROBE_COST). A black-hole attack must field at least one.
 export const MEGAPROBE_COST = 100;
 
+// Lowest attack-automation threshold for a tier-up relay before the cross-galaxy
+// correction below (mirror of server TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN/MAX).
+export const TIERED_THRESHOLD_MIN = 100;
+export const TIERED_THRESHOLD_MAX = 10000;
+
+/**
+ * The smallest payload a source must field for at least ONE unit to survive the border
+ * AND convert, given a tier-up conversion costing `unitCost` per unit.
+ *
+ * Within a galaxy that is just `unitCost`. Across one the border takes
+ * CROSS_GALAXY_LOSS_PCT at launch and the conversion floors on arrival, so the two
+ * compound: `unitCost` probes crossing a border arrive as a tenth of `unitCost`, which
+ * converts to zero and is lost outright. Rounds up, so the floor is never one probe short.
+ *
+ * Mirror of server `min_payload_for`. At the shipped constants this is 100 within a
+ * galaxy and 1000 across one.
+ */
+export function minPayloadFor(unitCost: number, crossGalaxy: boolean): number {
+  if (!crossGalaxy) return unitCost;
+  return Math.ceil((unitCost * 100) / (100 - CROSS_GALAXY_LOSS_PCT));
+}
+
+/**
+ * The lowest legal threshold for a tier-up attack automation. An automation drains its
+ * source in full on every firing, so a threshold below the payload floor burns the whole
+ * output on a timer and delivers nothing. Mirror of server `tiered_threshold_floor`.
+ */
+export function tieredThresholdFloor(unitCost: number, crossGalaxy: boolean): number {
+  return Math.max(TIERED_THRESHOLD_MIN, minPayloadFor(unitCost, crossGalaxy));
+}
+
 // Megaprobes the black hole's owner needs before they may collapse it
 // (mirror of server BLACK_HOLE_COLLAPSE_THRESHOLD).
 export const BLACK_HOLE_COLLAPSE_THRESHOLD = 1000;

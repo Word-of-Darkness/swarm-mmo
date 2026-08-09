@@ -143,14 +143,16 @@ export function AttackRadialMenu({
     // fallback covers callers that don't supply it.
     const count = v >= 100 ? max : Math.floor((max * v) / 100);
     const arriving = arrivingAt ? arrivingAt(v) : Math.floor(count / minPayload);
-    const preview = `~${arriving}`;
     return (
       <>
         {v}%
         <br />
-        <span style={{ fontSize: 11, opacity: 0.8 }}>
-          {preview}
-          {timeLabel ? ` \u00b7 ${timeLabel}` : ""}
+        {/* Nothing would land at this percentage, so releasing here is refused (see
+            `onCommit`). Say so in the readout rather than letting a release look like a
+            launch that quietly did nothing. */}
+        <span style={{ fontSize: 11, opacity: 0.8, color: arriving === 0 ? PINK : undefined }}>
+          {arriving === 0 ? "nothing arrives" : `~${arriving}`}
+          {timeLabel && arriving > 0 ? ` \u00b7 ${timeLabel}` : ""}
         </span>
       </>
     );
@@ -173,8 +175,16 @@ export function AttackRadialMenu({
   };
 
   const onCommit = (v: number) => {
-    if (thresholdMode) onAutomate(v);
-    else if (!sendDisabled) onSend(v);
+    if (thresholdMode) {
+      onAutomate(v);
+      return;
+    }
+    if (sendDisabled) return;
+    // A percentage that lands nothing is refused rather than sent. The raw probes are
+    // still debited server-side for a launch that converts to zero on arrival, so
+    // releasing here would cost the player the swarm and change nothing on the map.
+    if (arrivingAt && arrivingAt(v) === 0) return;
+    onSend(v);
   };
 
   // Crossing a galaxy boundary destroys most of the swarm at launch. Warn before the player

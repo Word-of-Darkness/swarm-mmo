@@ -22,6 +22,8 @@ import {
   MAX_LEVEL,
   SUPERPROBE_COST,
   MEGAPROBE_COST,
+  minPayloadFor,
+  tieredThresholdFloor,
   radiusForLevel,
   productionPerTick,
   upgradeCost,
@@ -63,12 +65,15 @@ import { isMeteorite } from "./dbHelpers";
 // send count), so the spread reflects differing source distances. `velMult` is the
 // per-source Velocity bonus (1 for sun swarms). Returns a single value when all
 // sources match, else "min–max".
+// Sources that cannot field one arriving unit are excluded — they contribute nothing on
+// send, so quoting their travel time would widen the range with journeys nobody makes.
+// `outOfRange` is decided per source in `collectAttackSources`, which is the only place
+// that knows each one's cross-galaxy floor.
 function travelTimeRangeLabel(
-  sources: Array<{ max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx?: number; cy?: number }>,
-  minPayload = 1,
+  sources: Array<{ outOfRange: boolean; distGU: number; velMult: number; sourceX: number; sourceY: number; cx?: number; cy?: number }>,
 ): string {
   const times = sources
-    .filter((s) => s.max >= minPayload)
+    .filter((s) => !s.outOfRange)
     .map((s) => computeTravelTimeMs(s.distGU, s.sourceX, s.sourceY, s.cx ?? 0, s.cy ?? 0) / s.velMult);
   if (times.length === 0) return "";
   const lo = Math.min(...times);
@@ -592,7 +597,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // planet→sun, sun→sun, sun→black-hole). The `descriptor` (from attackControls)
   // carries the launch/automation reducers, conversion floor (`minPayload`), and
   // threshold-dial config, so a single open/send/auto/render path serves all four.
-  // `outOfRange` per source = `max < descriptor.minPayload` (below one conversion unit);
+  // `outOfRange` per source = below one arriving conversion unit AFTER the cross-galaxy
+  // toll, i.e. `max < minPayloadFor(descriptor.minPayload, crossGalaxy)`;
   // `aggMax` sums only eligible sources so the preview never counts sources that would
   // be dropped on send. `distGU` per source drives the travel-time range.
   // `crossGalaxy` per source: the target sits in a different galaxy than that source, so
@@ -600,7 +606,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // multi-selection can mix galaxies.
   const [attackSlider, setAttackSlider] = useState<{
     descriptor: AttackDescriptor;
-    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; outOfRange: boolean; crossGalaxy: boolean }>;
+    // `floor` is the per-source payload that lands one unit, already including the
+    // cross-galaxy toll — the server rejects anything under it.
+    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>;
     targetId: bigint;
     aggMax: number;
     timeLabel: string;
@@ -818,7 +826,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // attack itself); planet→sun / sun→black-hole use disjoint id spaces.
       const selfTargetable = descriptor.sourceKind === descriptor.targetKind;
 
-      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; outOfRange: boolean; crossGalaxy: boolean }> = [];
+      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }> = [];
       for (const id of sourceIds) {
         if (selfTargetable && id === target.id) continue;
         let max: number;
@@ -856,11 +864,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dx = target.x - sourceX;
         const dy = target.y - sourceY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
+        // The border toll is taken at launch and the conversion floors on arrival, so a
+        // crossing source needs ten times the payload to land one unit. `minPayloadFor`
+        // folds both in, mirroring the server gate in `launch_swarm_at_sun` and friends.
+        const crossGalaxy = sourceGalaxyId !== target.galaxyId;
         full.push({
           id, max, distGU, velMult, sourceX, sourceY,
           ...galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY),
-          outOfRange: max < descriptor.minPayload,
-          crossGalaxy: sourceGalaxyId !== target.galaxyId,
+          floor: minPayloadFor(descriptor.minPayload, crossGalaxy),
+          outOfRange: max < minPayloadFor(descriptor.minPayload, crossGalaxy),
+          crossGalaxy,
         });
       }
       return full;
@@ -885,10 +898,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const [tsx, tsy] = worldToScreen(tx * GRID_UNIT, ty * GRID_UNIT);
       setAttackSlider({
         descriptor,
-        sources: full.map(({ id, max, distGU, velMult, outOfRange, crossGalaxy }) => ({ id, max, distGU, velMult, outOfRange, crossGalaxy })),
+        sources: full.map(({ id, max, distGU, velMult, floor, outOfRange, crossGalaxy }) => ({ id, max, distGU, velMult, floor, outOfRange, crossGalaxy })),
         targetId,
         aggMax,
-        timeLabel: travelTimeRangeLabel(full, descriptor.minPayload),
+        timeLabel: travelTimeRangeLabel(full),
         screenX: tsx,
         screenY: tsy,
       });
@@ -2602,7 +2615,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               (n, s) => n + Math.floor(applyCrossGalaxyLoss(s.max, s.crossGalaxy) / descriptor.minPayload),
               0,
             );
-            const time = travelTimeRangeLabel(collected, descriptor.minPayload);
+            const time = travelTimeRangeLabel(collected);
             const noun = selectionKind === "planet"
               ? (collected.length === 1 ? "planet" : "planets")
               : (collected.length === 1 ? "sun" : "suns");
@@ -3167,8 +3180,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (keys.has(" ")) {
             // Quick SPACE-drag uses the default (one megaprobe) threshold; use the
             // radial menu's Auto dial to pick a custom one.
-            conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, threshold: QUICK_AUTOMATION_THRESHOLD });
-            showToast(`Auto-relay set at ${QUICK_AUTOMATION_THRESHOLD.toLocaleString()} super-probes.`);
+            // Raised to the crossing floor when the relay leaves its galaxy: below it the
+            // sun would drain into a border that converts the payload to zero, forever.
+            const threshold = Math.max(
+              QUICK_AUTOMATION_THRESHOLD,
+              tieredThresholdFloor(MEGAPROBE_COST, conn.db.sun.sun_id.find(drag.sourceSunId)?.galaxyId !== targetBhGalaxyId),
+            );
+            conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, threshold });
+            showToast(`Auto-relay set at ${threshold.toLocaleString()} super-probes.`);
             forceUpdate((n) => n + 1);
             return;
           }
@@ -3178,13 +3197,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           for (let d = 0; d <= 9; d++) {
             if (keys.has(String(d))) { quickPercent = d === 0 ? 100 : d * 10; break; }
           }
-          if (maxProbes >= MEGAPROBE_COST && quickPercent !== null) {
+          // Crossing a galaxy border costs CROSS_GALAXY_LOSS_PCT at launch, so the floor
+          // there is ten times higher — anything under it converts to zero on arrival and
+          // the super-probes are simply gone. Same number the server checks.
+          const bhFloor = minPayloadFor(
+            MEGAPROBE_COST,
+            source != null && source.galaxyId !== targetBhGalaxyId,
+          );
+          if (maxProbes >= bhFloor && quickPercent !== null) {
             const count = computeSendCount(maxProbes, quickPercent, 1);
-            if (count >= MEGAPROBE_COST && count <= maxProbes) {
+            if (count >= bhFloor && count <= maxProbes) {
               conn.reducers.launchSunSwarmAtBlackHole({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, probeCount: count });
             } else {
-              // The percentage rounded below one megaprobe, so nothing would arrive.
-              showFlash(`${quickPercent}% is under the ${MEGAPROBE_COST.toLocaleString()} super-probes one megaprobe costs.`, wx, wy);
+              // The percentage rounded below one arriving megaprobe, so nothing would land.
+              showFlash(`${quickPercent}% is under the ${bhFloor.toLocaleString()} super-probes one megaprobe costs from here.`, wx, wy);
             }
           } else {
             openAttackMenu([drag.sourceSunId], ATTACK.sunBlackHole, targetBhGalaxyId);
@@ -3346,8 +3372,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (keys.has(" ")) {
             // Quick SPACE-drag setup uses the default threshold; use the radial
             // menu's Auto dial to pick a custom one.
-            conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId, threshold: QUICK_AUTOMATION_THRESHOLD });
-            showToast(`Auto-attack set at ${QUICK_AUTOMATION_THRESHOLD.toLocaleString()} probes.`);
+            // Raised to the crossing floor when the relay leaves its galaxy: below it the
+            // planet would drain into a border that converts the payload to zero, forever.
+            const srcGalaxyId = conn.db.planet.planetId.find(drag.sourcePlanetId)?.galaxyId;
+            const threshold = Math.max(
+              QUICK_AUTOMATION_THRESHOLD,
+              tieredThresholdFloor(SUPERPROBE_COST, conn.db.sun.sun_id.find(targetSunId)?.galaxyId !== srcGalaxyId),
+            );
+            conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId, threshold });
+            showToast(`Auto-attack set at ${threshold.toLocaleString()} probes.`);
             forceUpdate((n) => n + 1);
             return;
           }
@@ -3355,14 +3388,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (!source) return;
           const [srcInterval, srcRate] = effectiveStats(getDerived(), source);
           const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
-          if (maxProbes >= SUPERPROBE_COST && quickPercent !== null) {
+          // Crossing a galaxy border costs CROSS_GALAXY_LOSS_PCT at launch, so the floor
+          // there is ten times higher — anything under it converts to zero on arrival and
+          // the probes are simply gone. Same number the server checks.
+          const sunFloor = minPayloadFor(
+            SUPERPROBE_COST,
+            conn.db.sun.sun_id.find(targetSunId)?.galaxyId !== source.galaxyId,
+          );
+          if (maxProbes >= sunFloor && quickPercent !== null) {
             const count = computeSendCount(maxProbes, quickPercent, 1);
-            // A sun attack needs at least one whole super-probe; skip otherwise.
-            if (count >= SUPERPROBE_COST && count <= maxProbes) {
+            // A sun attack needs at least one whole ARRIVING super-probe; skip otherwise.
+            if (count >= sunFloor && count <= maxProbes) {
               conn.reducers.launchSwarmAtSun({ sourcePlanetId: drag.sourcePlanetId, targetSunId, probeCount: count });
             } else {
-              // The percentage rounded below one super-probe, so nothing would arrive.
-              showFlash(`${quickPercent}% is under the ${SUPERPROBE_COST.toLocaleString()} probes one super-probe costs.`, wx, wy);
+              // The percentage rounded below one arriving super-probe, so nothing would land.
+              showFlash(`${quickPercent}% is under the ${sunFloor.toLocaleString()} probes one super-probe costs from here.`, wx, wy);
             }
           } else {
             openAttackMenu([drag.sourcePlanetId], ATTACK.planetSun, targetSunId);
@@ -3553,7 +3593,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       for (const s of attackSlider.sources) {
         if (s.outOfRange) continue;
         const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
-        if (count < descriptor.minPayload || count > s.max) continue;
+        // `s.floor` already includes the cross-galaxy toll, so this is the same number
+        // the server checks — a count under it would be rejected there anyway, and
+        // sending it would only cost the probes.
+        if (count < s.floor || count > s.max) continue;
         descriptor.launch(conn, { sourceId: s.id, targetId, count });
       }
     }
@@ -3573,7 +3616,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     for (const s of sources) {
       if (s.outOfRange) continue;
       const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
-      if (count < descriptor.minPayload || count > s.max) continue;
+      if (count < s.floor || count > s.max) continue;
       total += Math.floor(applyCrossGalaxyLoss(count, s.crossGalaxy) / descriptor.minPayload);
     }
     return total;
@@ -3803,12 +3846,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Automated when every source already relays to THIS target (target-aware).
           isAutomated={attackSlider.sources.every((s) => attackSlider.descriptor.matchAutomation(conn, s.id, attackSlider.targetId) !== undefined)}
           thresholdAuto={attackSlider.descriptor.threshold.configurable}
-          thresholdMin={attackSlider.descriptor.threshold.min}
+          // A relay pays the border toll on EVERY firing, so a threshold below the
+          // crossing floor would drain the source forever and deliver nothing. Take the
+          // largest floor in the selection: one threshold has to satisfy every source, and
+          // the server validates each pair separately.
+          thresholdMin={Math.max(
+            attackSlider.descriptor.threshold.min,
+            ...attackSlider.sources.map((s) =>
+              tieredThresholdFloor(attackSlider.descriptor.minPayload, s.crossGalaxy),
+            ),
+          )}
           thresholdMax={attackSlider.descriptor.threshold.max}
           thresholdUnit={attackSlider.descriptor.threshold.unit}
-          // No eligible source (all below the conversion floor) → disable the % send,
-          // but keep Auto reachable (automation waits for the source to grow).
-          minPayload={attackSlider.descriptor.minPayload}
+          // No eligible source (none can field one ARRIVING unit) → disable the % send,
+          // but keep Auto reachable (automation waits for the source to grow). The hint
+          // quotes the cheapest floor in the selection, which is what the nearest source
+          // actually has to reach.
+          minPayload={Math.min(...attackSlider.sources.map((s) => s.floor))}
           sendDisabled={attackSlider.aggMax === 0}
           // A meteorite is gone within the hour, so the server refuses it as an
           // automation target. Sending at one by hand is still how you take it.
