@@ -67,6 +67,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Planets",
     body: `
 <p>Each planet you own produces probes every minute, and higher levels produce more: a <b>level-1</b> planet produces 1 per minute, a <b>level-10</b> planet 10. Higher-level planets are also drawn larger. The one body that never produces is a <a href="/wiki/meteorites">meteorite</a>.</p>
+<p>A planet carries two numbers in its owner's colour: the probes sitting on it, and its level in smaller type underneath. Both are dropped when you zoom out far enough that planets become squares.</p>
 <h2>No capacity</h2>
 <p>There is <b>no capacity limit</b>. Probe counts grow without bound and nothing decays, so a planet can sit on a large stockpile indefinitely.</p>
 <h2>Upgrading</h2>

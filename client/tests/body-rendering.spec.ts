@@ -1,10 +1,12 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame, querySql, getIdentityFromPage } from "./helpers/test-utils";
+import { radiusForLevel } from "../src/constants";
 
 // Suns and black holes are drawn so they cannot be mistaken for a planet: a sun is a
 // disc filled in its owner's colour, a black hole is a black disc with arcs of
-// infalling matter around it. Both are canvas-only, so the checks read pixels back
-// out of the canvas rather than looking for DOM.
+// infalling matter around it. A planet writes two numbers on itself, its garrison and
+// its level under it. All of it is canvas-only, so the checks read pixels back out of
+// the canvas rather than looking for DOM.
 
 const GRID_UNIT = 120;
 const SUN_BODY_RADIUS_PX = 48; // SUN_BODY_RADIUS_PX in GameCanvas
@@ -31,6 +33,41 @@ async function samplePixels(page: Page, points: Pt[]): Promise<number[][]> {
       return [d[0], d[1], d[2]];
     });
   }, points);
+}
+
+/**
+ * Rows of the canvas that carry label ink, as offsets in viewport px from `centre.y`.
+ * Only a column `halfWidth` px either side of `centre.x` is read, and only rows within
+ * `halfHeight`. Ink is anything brighter than the grid background (#08080f) and a
+ * planet's fill (#0a1a2a), which the owner-coloured labels always are.
+ */
+async function inkRows(page: Page, centre: Pt, halfWidth: number, halfHeight: number): Promise<number[]> {
+  return page.evaluate(
+    ({ centre, halfWidth, halfHeight }) => {
+      const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+      const ctx = canvas.getContext("2d")!;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const x0 = Math.round((centre.x - halfWidth - rect.left) * scaleX);
+      const y0 = Math.round((centre.y - halfHeight - rect.top) * scaleY);
+      const w = Math.max(1, Math.round(halfWidth * 2 * scaleX));
+      const h = Math.max(1, Math.round(halfHeight * 2 * scaleY));
+      const d = ctx.getImageData(x0, y0, w, h).data;
+      const out: number[] = [];
+      for (let row = 0; row < h; row++) {
+        for (let col = 0; col < w; col++) {
+          const i = (row * w + col) * 4;
+          if (Math.max(d[i], d[i + 1], d[i + 2]) > 90) {
+            out.push(row / scaleY - halfHeight);
+            break;
+          }
+        }
+      }
+      return out;
+    },
+    { centre, halfWidth, halfHeight },
+  );
 }
 
 /**
@@ -220,5 +257,53 @@ test.describe("Body rendering", () => {
     }
     const lit = (await samplePixels(page, ring)).filter(([r0, g0, b0]) => Math.max(r0, g0, b0) > 60);
     expect(lit.length).toBeGreaterThanOrEqual(3);
+  });
+
+  test("a planet writes its level as a small number under the probe count", async ({ page }) => {
+    test.setTimeout(90000);
+    await enterGame(page);
+    await page.waitForTimeout(3000);
+
+    const hex = await getIdentityFromPage(page);
+    expect(hex).not.toBeNull();
+    const home = await homeOf(page);
+    expect(home).not.toBeNull();
+    const planets = await querySql(
+      `SELECT level FROM planet WHERE position_x = ${home!.x / GRID_UNIT} AND position_y = ${home!.y / GRID_UNIT}`,
+    );
+    expect(planets.length).toBe(1);
+    const level = cell(planets[0], 0, "level");
+
+    // The camera starts on the home planet, so it is already at the canvas centre. Zoom
+    // in on it (1.1^12) so the two label lines are tens of pixels apart, then park the
+    // cursor in a corner so nothing hover-driven paints over the body.
+    const box = (await page.locator("canvas").boundingBox())!;
+    const centre = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+    const notches = 12;
+    const zoom = Math.pow(1.1, notches);
+    await zoomBy(page, centre, notches, false);
+    await page.mouse.move(Math.round(box.x + 10), Math.round(box.y + 10));
+    await page.waitForTimeout(800);
+
+    // The label geometry from GameCanvas, in screen px at this zoom.
+    const r = radiusForLevel(level) * zoom;
+    const probePx = Math.max(12, radiusForLevel(level) * 0.55) * zoom;
+    const levelPx = Math.max(9, radiusForLevel(level) * 0.28) * zoom;
+    const probeDy = -levelPx / 2;
+    const levelDy = probePx / 2;
+
+    // Rows are read out to just inside the ring, which is ink of its own.
+    const rows = await inkRows(page, centre, levelPx, r - 3);
+    expect(rows.length).toBeGreaterThan(0);
+
+    // The garrison sits above centre, the level below it, and the two are separate
+    // lines: the band between them carries no ink. A digit covers about 0.7em, so
+    // 0.42em out from each line's middle is already past the glyph.
+    expect(rows.some((y) => y <= probeDy)).toBe(true);
+    expect(rows.some((y) => Math.abs(y - levelDy) <= 2)).toBe(true);
+    const gapTop = probeDy + 0.42 * probePx;
+    const gapBottom = levelDy - 0.42 * levelPx;
+    expect(gapBottom).toBeGreaterThan(gapTop + 2);
+    expect(rows.filter((y) => y > gapTop && y < gapBottom)).toEqual([]);
   });
 });

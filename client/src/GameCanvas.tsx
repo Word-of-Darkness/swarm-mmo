@@ -138,17 +138,33 @@ const GALAXY_ENTITY_MIN_PX = 3;
 // template string (and forcing the canvas to reparse the font) for every entity
 // on every frame was pure overhead. Indexed by level for planets.
 // Shared label scaling so planets and suns look identical at a given body radius.
-// Only the primary number (probe / super-probe count, drawn at the body centre) is
-// rendered now; it uses ONE size formula for both entity types — the only difference
-// between a planet and a sun label is the body radius fed in. The size has a floor so it
-// stays legible on the smallest planets, even when zoomed out (the scene scales uniformly).
+// The primary number (probe / super-probe count) uses ONE size formula for both entity
+// types — the only difference between a planet and a sun label is the body radius fed
+// in. The size has a floor so it stays legible on the smallest planets, even when zoomed
+// out (the scene scales uniformly). A planet carries a second, smaller number under it:
+// its level. Both are precomputed per level, along with the vertical offsets that centre
+// the two lines as one block on the body.
 const PROBE_PX = (r: number) => Math.max(12, r * 0.55);
 const PROBE_FONT = (r: number) => `${PROBE_PX(r)}px ${FONT_FAMILY}`;
+const LEVEL_PX = (r: number) => Math.max(9, r * 0.28);
 const PLANET_PROBE_FONT_BY_LEVEL: string[] = [];
+const PLANET_LEVEL_FONT_BY_LEVEL: string[] = [];
+// Offsets from the body centre to each line's middle baseline. The probe number moves up
+// by half the level line, the level number down by half the probe line, so the pair sits
+// centred with the two lines touching.
+const PLANET_PROBE_DY_BY_LEVEL: number[] = [];
+const PLANET_LEVEL_DY_BY_LEVEL: number[] = [];
 for (let lvl = 0; lvl <= MAX_LEVEL; lvl++) {
-  PLANET_PROBE_FONT_BY_LEVEL[lvl] = PROBE_FONT(radiusForLevel(lvl));
+  const r = radiusForLevel(lvl);
+  PLANET_PROBE_FONT_BY_LEVEL[lvl] = PROBE_FONT(r);
+  PLANET_LEVEL_FONT_BY_LEVEL[lvl] = `${LEVEL_PX(r)}px ${FONT_FAMILY}`;
+  PLANET_PROBE_DY_BY_LEVEL[lvl] = -LEVEL_PX(r) / 2;
+  PLANET_LEVEL_DY_BY_LEVEL[lvl] = PROBE_PX(r) / 2;
 }
 const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
+// The level number is the same colour as the probe count, dimmed so the garrison stays
+// the number the eye lands on first.
+const PLANET_LEVEL_ALPHA = 0.65;
 // The remaining fixed-size labels: meteorite timers, swarm probe counts (two sizes,
 // depending on whether the swarm carries super-probes) and the drag-distance readout.
 // Same reasoning as above — these were rebuilding a template string per entity per frame.
@@ -1668,12 +1684,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.lineCap = "butt";
         }
 
-        // Probe count text (use owner color, brighter for neutrals)
+        // Probe count text (use owner color, brighter for neutrals), with the planet's
+        // level as a smaller number under it.
         ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
-        ctx.font = PLANET_PROBE_FONT_BY_LEVEL[planet.level];
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(String(displayProbes), px, py);
+        ctx.font = PLANET_PROBE_FONT_BY_LEVEL[planet.level];
+        ctx.fillText(String(displayProbes), px, py + PLANET_PROBE_DY_BY_LEVEL[planet.level]);
+        ctx.font = PLANET_LEVEL_FONT_BY_LEVEL[planet.level];
+        ctx.globalAlpha = PLANET_LEVEL_ALPHA;
+        ctx.fillText(String(planet.level), px, py + PLANET_LEVEL_DY_BY_LEVEL[planet.level]);
+        ctx.globalAlpha = 1;
 
         // Pulsating ring when upgrade is affordable
         if (isMine && planet.level < MAX_LEVEL) {
