@@ -19,6 +19,7 @@ import {
 import { ANIMATIONS, getAnimation, skinPrice } from "./animations";
 import { referralCounts } from "./referral";
 import { useDbChange } from "./useDbChange";
+import { hexOf } from "./identityHex";
 
 // Credit packs offered for one-time purchase. Must mirror the server-side
 // CREDIT_PACKS in client/server.ts (priced in CHF in the Stripe dashboard).
@@ -47,11 +48,11 @@ export default function CosmeticsPanel({
   useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock, conn.db.feature_subscription, conn.db.referral, conn.db.referral_code]);
 
   const player = [...conn.db.player.iter()].find(
-    (p) => p.identity.toHexString() === myIdentity
+    (p) => hexOf(p.identity) === myIdentity
   );
   // credits live on the owner-only companion row.
   const priv = [...conn.db.player_private.iter()].find(
-    (p) => p.identity.toHexString() === myIdentity
+    (p) => hexOf(p.identity) === myIdentity
   );
   const credits = priv ? Number(priv.credits) : 0;
   // Buying and spending both require a verified account (mirrors the server
@@ -61,7 +62,7 @@ export default function CosmeticsPanel({
 
   const ownedSkins = new Set<number>([0]);
   for (const u of conn.db.player_unlock.iter()) {
-    if (u.playerId.toHexString() === myIdentity && u.itemKind === 0) {
+    if (hexOf(u.playerId) === myIdentity && u.itemKind === 0) {
       ownedSkins.add(Number(u.itemId));
     }
   }
@@ -71,7 +72,7 @@ export default function CosmeticsPanel({
   // reading the clock once at mount is enough and keeps render pure.
   const [nowMs] = useState(() => Date.now());
   const commandCenterSub = [...conn.db.feature_subscription.iter()].find(
-    (f) => f.playerId.toHexString() === myIdentity && f.featureId === FEATURE_COMMAND_CENTER
+    (f) => hexOf(f.playerId) === myIdentity && f.featureId === FEATURE_COMMAND_CENTER
   );
   const commandCenterMsLeft = commandCenterSub
     ? Math.max(0, Number(commandCenterSub.expiresAt.toMillis()) - nowMs)
@@ -151,11 +152,11 @@ export default function CosmeticsPanel({
   // --- Invite link ---
   // The code row is created lazily, so most players have none until this panel opens.
   const myCode = [...conn.db.referral_code.iter()].find(
-    (r) => r.identity.toHexString() === myIdentity
+    (r) => hexOf(r.identity) === myIdentity
   )?.code;
   const inviteLink = myCode ? referralLink(window.location.origin, myCode) : "";
   const inviteCounts = referralCounts(
-    [...conn.db.referral.iter()].filter((r) => r.referrer.toHexString() === myIdentity)
+    [...conn.db.referral.iter()].filter((r) => hexOf(r.referrer) === myIdentity)
   );
   const [copied, setCopied] = useState(false);
 

@@ -17,6 +17,7 @@ import {
   TONE_GOLD,
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
+import { hexOf } from "./identityHex";
 
 // Must mirror server UPGRADE_RESET_COST_CREDITS.
 const UPGRADE_RESET_COST = 500;
@@ -27,11 +28,11 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
   useDbChange([conn.db.player, conn.db.player_private, conn.db.player_upgrade]);
 
   const player = [...conn.db.player.iter()].find(
-    (p) => p.identity.toHexString() === myIdentity
+    (p) => hexOf(p.identity) === myIdentity
   );
   // energy/credits live on the owner-only companion row.
   const priv = [...conn.db.player_private.iter()].find(
-    (p) => p.identity.toHexString() === myIdentity
+    (p) => hexOf(p.identity) === myIdentity
   );
   const energy = priv?.energy ?? 0n;
   const credits = priv?.credits ?? 0n;
@@ -40,7 +41,7 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
     <SidePanel title="Tech Upgrades" open={open} onClose={onClose}>
       {player && (() => {
         const upgrades = [...conn.db.player_upgrade.iter()].filter(
-          (u) => u.playerId.toHexString() === myIdentity
+          (u) => hexOf(u.playerId) === myIdentity
         );
         const getLevel = (type: number) =>
           upgrades.find((u) => u.upgradeType === type)?.level ?? 0;

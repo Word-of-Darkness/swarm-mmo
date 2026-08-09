@@ -13,6 +13,7 @@ import {
   TEXT_COLOR,
 } from "./constants";
 import { useDbChange } from "./useDbChange";
+import { hexOf } from "./identityHex";
 
 const COLLAPSED_KEY = "questsCollapsed";
 
@@ -50,7 +51,7 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
   // "not done" whenever the camera moves away from the player's own planets.
   const done = new Set(
     [...conn.db.player_quest.iter()]
-      .filter((q) => q.playerId.toHexString() === myIdentity)
+      .filter((q) => hexOf(q.playerId) === myIdentity)
       .map((q) => q.questKind)
   );
   if (QUESTS.every((q) => done.has(q.kind))) return null;

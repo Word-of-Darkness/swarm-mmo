@@ -14,6 +14,7 @@ import {
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { rankPlayers, rankClans } from "./leaderboard";
+import { hexOf } from "./identityHex";
 
 const PAGE_SIZE = 20;
 
@@ -40,7 +41,7 @@ export default function LeaderboardPanel({
     // Map DB rows into the plain shapes shared with the server-rendered
     // /leaderboard page, then rank via the pure functions in ./leaderboard.
     const playerInputs = [...conn.db.player.iter()].map((p) => ({
-      identity: p.identity.toHexString(),
+      identity: hexOf(p.identity),
       username: p.username,
       totalEnergy: Number(p.totalEnergy),
       eliminated: p.eliminated,
@@ -51,7 +52,7 @@ export default function LeaderboardPanel({
     }));
     const memberInputs = [...conn.db.clan_member.iter()].map((m) => ({
       clanId: Number(m.clanId),
-      playerId: m.playerId.toHexString(),
+      playerId: hexOf(m.playerId),
     }));
 
     return {

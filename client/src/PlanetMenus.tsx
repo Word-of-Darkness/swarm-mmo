@@ -5,50 +5,27 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider from "./RadialSlider";
 import IconButton from "./IconButton";
-import { upgradeCost, MAX_LEVEL, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, CROSS_GALAXY_LOSS_PCT, PINK } from "./constants";
-import { computeProbes, countGalaxySunControl, PRODUCTION_INTERVAL_MS } from "./gameLogic";
-import { getAllianceHexes, isMeteorite } from "./dbHelpers";
+import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, CROSS_GALAXY_LOSS_PCT, PINK } from "./constants";
+import { computeProbes, countGalaxySunControl } from "./gameLogic";
+import { getAllianceHexes } from "./dbHelpers";
+import { hexOfOrNull } from "./identityHex";
+import { buildBodyData, buildPlayerData, effectiveStats } from "./derivedData";
 import { useDbChange } from "./useDbChange";
 
-const SUN_RADIUS_GU = 8;
-
-// Returns [effectiveIntervalMs, effectiveRate] for a planet, applying the friendly-sun
-// Construction (faster interval) bonus when near one. The rate is always the base rate,
-// except on a meteorite, which produces nothing (mirror of the server's
-// `effective_interval_and_rate`).
-function getEffectiveStatsForPlanet(conn: DbConnection, planet: { planetId: bigint; positionX: number; positionY: number; level: number; ownerId: { toHexString(): string } | null | undefined }): [number, number] {
-  if (isMeteorite(conn, planet.planetId)) return [PRODUCTION_INTERVAL_MS, 0];
-  const baseRate = productionPerTick(planet.level);
-  if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, baseRate];
-  const ownerHex = planet.ownerId.toHexString();
-  // The owner's clan (if any). Clan members share suns; clan-less owners use
-  // only their own suns.
-  let ownerClan: number | undefined;
-  for (const m of conn.db.clan_member.iter()) {
-    if (m.playerId.toHexString() === ownerHex) { ownerClan = Number(m.clanId); break; }
-  }
-  let nearSun = false;
-  for (const sun of conn.db.sun.iter()) {
-    if (!sun.ownerId) continue;
-    const sunOwnerHex = sun.ownerId.toHexString();
-    let friendly = sunOwnerHex === ownerHex;
-    if (!friendly && ownerClan !== undefined) {
-      for (const m of conn.db.clan_member.iter()) {
-        if (m.playerId.toHexString() === sunOwnerHex) { friendly = Number(m.clanId) === ownerClan; break; }
-      }
-    }
-    if (!friendly) continue;
-    const dx = planet.positionX - sun.positionX;
-    const dy = planet.positionY - sun.positionY;
-    if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) { nearSun = true; break; }
-  }
-  if (!nearSun) return [PRODUCTION_INTERVAL_MS, baseRate];
-  let conLevel = 0;
-  for (const u of conn.db.player_upgrade.iter()) {
-    if (u.playerId.toHexString() !== ownerHex) continue;
-    if (u.upgradeType === 1) conLevel = u.level;
-  }
-  return [constructionInterval(conLevel), baseRate];
+/**
+ * The friendly-sun aggregates `effectiveStats` reads, built from the current cache.
+ *
+ * The menus previously walked `sun`, `clan_member` and `player_upgrade` themselves to
+ * answer the same question the canvas already answers every frame, and that fourth copy
+ * is where the Construction coefficient had drifted. Building the aggregates here costs a
+ * pass over the cached bodies, which a radial menu opening once per click can afford;
+ * GameCanvas keeps its dirty-flagged cache for the render loop.
+ */
+function derivedFor(conn: DbConnection) {
+  // The identity argument only populates `myGroup`, which is for the canvas's sun-control
+  // indicator; nothing the menus read touches it.
+  const players = buildPlayerData(conn, "");
+  return { ...players, ...buildBodyData(conn, players) };
 }
 
 export function AttackRadialMenu({
@@ -260,7 +237,7 @@ export function PlanetRadialMenu({
   const planet = conn.db.planet.planetId.find(planetId);
   if (!planet) return null;
 
-  const isMine = planet.ownerId?.toHexString() === myIdentity;
+  const isMine = hexOfOrNull(planet.ownerId) === myIdentity;
   if (!isMine) return null;
 
   // Upgrade / Auto act on the clicked planet only. (Group actions go through the
@@ -270,7 +247,7 @@ export function PlanetRadialMenu({
   const isMax = planet.level >= MAX_LEVEL;
   const cost = upgradeCost(planet.level);
   const elapsedMs = Math.max(0, now - Number(planet.lastUpdateTick.toMillis()));
-  const [effInterval, effRate] = getEffectiveStatsForPlanet(conn, planet);
+  const [effInterval, effRate] = effectiveStats(derivedFor(conn), planet);
   const probes = computeProbes(planet.probeCount, planet.level, true, elapsedMs, effInterval, effRate);
   const canUpgrade = !isMax && probes >= cost;
 
@@ -332,7 +309,7 @@ export function BlackHoleRadialMenu({
   if (!bh) return null;
 
   // Only the owner can act on the black hole.
-  if (bh.ownerId?.toHexString() !== myIdentity) return null;
+  if (hexOfOrNull(bh.ownerId) !== myIdentity) return null;
 
   // Two independent gates, mirroring the server's `collapse_eligibility`. Both must
   // pass. Both are reported as the Collapse button's `detail` rather than as its curved
@@ -342,7 +319,7 @@ export function BlackHoleRadialMenu({
 
   const suns = [...conn.db.sun.iter()].map((s) => ({
     galaxyId: s.galaxyId,
-    ownerHex: s.ownerId?.toHexString() ?? null,
+    ownerHex: hexOfOrNull(s.ownerId),
   }));
   const { friendly, total } = countGalaxySunControl(
     suns,
@@ -393,7 +370,7 @@ export function SunRadialMenu({
   const sun = conn.db.sun.sun_id.find(sunId);
   if (!sun) return null;
 
-  const isMine = sun.ownerId?.toHexString() === myIdentity;
+  const isMine = hexOfOrNull(sun.ownerId) === myIdentity;
   if (!isMine) return null;
 
   const isSelected = selectedSunIds.includes(sunId);

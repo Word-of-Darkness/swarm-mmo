@@ -78,8 +78,9 @@ export const MAX_FILTERS = 8;
  * Mirror of `COMMAND_PREVIEW_SCAN_LIMIT`; the panel only uses it to word the notice.
  */
 export const PREVIEW_SCAN_LIMIT = 20_000;
-/** Grid units around a sun in which its bonuses apply (mirror of server SUN_RADIUS). */
-export const SUN_RADIUS = 8;
+/** Re-exported so the Command Center's own modules keep importing it from here, while
+ *  the value itself lives with the rest of the server mirrors. */
+export { SUN_RADIUS } from "./constants";
 
 export type Outcome = "change" | "noop" | "under-floor";
 

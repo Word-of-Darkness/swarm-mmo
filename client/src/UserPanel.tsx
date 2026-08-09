@@ -13,6 +13,7 @@ import {
   TONE_DANGER,
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
+import { hexOf } from "./identityHex";
 
 export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void; onRestart: () => void }) {
   const [step, setStep] = useState<"idle" | "verify">("idle");
@@ -26,11 +27,11 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   useDbChange([conn.db.player, conn.db.player_private]);
 
   const player = [...conn.db.player.iter()].find(
-    (p) => p.identity.toHexString() === myIdentity
+    (p) => hexOf(p.identity) === myIdentity
   );
   // emailUnsubscribed lives on the owner-only companion row.
   const priv = [...conn.db.player_private.iter()].find(
-    (p) => p.identity.toHexString() === myIdentity
+    (p) => hexOf(p.identity) === myIdentity
   );
   const playerEmail = player?.verified ?? false;
   const username = player?.username || "Guest";

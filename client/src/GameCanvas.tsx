@@ -3,8 +3,7 @@ import { Ban, ChevronsUp, Globe, Repeat, Route, SquareDashedMousePointer, Swords
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import OverlayChip from "./OverlayChip";
-import type { Identity } from "spacetimedb";
-import type { Meteorite, Sun } from "./generated/types";
+import type { Sun } from "./generated/types";
 import { hexOf, hexOfOrNull, identityIs, hexKey } from "./identityHex";
 import { updateChunkSubscriptions, updatePinnedSubscriptions, updateGalaxySunSubscription } from "./db";
 import { AttackRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
@@ -41,6 +40,7 @@ import {
   METEORITE_LIFETIME_MS,
   CROSS_GALAXY_LOSS_PCT,
   type StrategicRelation,
+  SUN_RADIUS,
 } from "./constants";
 import {
   computeProbes,
@@ -54,6 +54,16 @@ import {
   applyCrossGalaxyLoss,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
+import {
+  buildPlayerData,
+  buildBodyData,
+  effectiveStats,
+  nearFriendlySun,
+  velocityMultiplier,
+  type BodyData,
+  type DerivedData,
+  type PlayerData,
+} from "./derivedData";
 import { getAnimation } from "./animations";
 import ConfirmDialog from "./ConfirmDialog";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
@@ -84,7 +94,6 @@ function travelTimeRangeLabel(
   return loStr === hiStr ? loStr : `${loStr}–${hiStr}`;
 }
 
-const SUN_RADIUS_GU = 8; // Sun influence radius in grid units
 const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
 // Zoom limits and level-of-detail thresholds live in constants.ts, next to each other and
 // shared with db.ts. Below this one the per-body cosmetic skins stop drawing: their
@@ -201,198 +210,6 @@ const MAP_MODES: Array<{ mode: MapMode; icon: React.ReactNode; label: string }> 
 function arrivingUnit(targetKind: BodyKind): string {
   if (targetKind === "planet") return "probes";
   return targetKind === "sun" ? "super-probes" : "megaprobes";
-}
-
-/**
- * Player-scoped aggregates: clan membership and tech upgrade levels. Derived from
- * `clan_member` and `player_upgrade`, both of which are subscribed globally, so
- * these change whenever any player anywhere joins a clan or buys an upgrade.
- * Kept separate from `BodyData` precisely because of that: a stranger's upgrade
- * must not force a rebuild of the planet and sun maps.
- */
-interface PlayerData {
-  /** player identity hex -> clan id */
-  playerClanMap: Map<string, number>;
-  /** player identity hex -> { velocity, construction } upgrade levels */
-  playerUpgrades: Map<string, { velocity: number; construction: number }>;
-  /** clan id -> set of member identity hexes */
-  clanMemberSets: Map<number, Set<string>>;
-  /** my identity + clanmates (for sun control indicator) */
-  myGroup: Set<string>;
-}
-
-/**
- * Aggregates over the planet, sun and meteorite tables. These are the big ones,
- * rebuilt whenever a body row changes — which under normal server tick churn is
- * many times per second — so everything here is a single linear pass.
- *
- * `clanSuns`/`soloSuns` also depend on clan membership, so a `clan_member` change
- * invalidates this section too. That is rare compared to planet churn.
- */
-interface BodyData {
-  /** clan id -> positions of suns owned by that clan */
-  clanSuns: Map<number, Array<{ x: number; y: number }>>;
-  /** owner hex -> positions of suns owned by clan-less ("solo") players */
-  soloSuns: Map<string, Array<{ x: number; y: number }>>;
-  /** "posX,posY" -> planet owner hex (null if unowned). For zoomed-out maps. */
-  planetOwnerHexByPos: Map<string, string | null>;
-  /** planet id -> grid position, level and galaxy. Replaces the SDK's O(n) `find()`. */
-  planetById: Map<bigint, { x: number; y: number; level: number; galaxyId: bigint }>;
-  /** "posX,posY" -> sun owner hex (null if unowned). For zoomed-out maps. */
-  sunOwnerHexByPos: Map<string, string | null>;
-  /** sun id -> grid position, owner hex and galaxy. Replaces the SDK's O(n) `find()`. */
-  sunById: Map<bigint, { x: number; y: number; ownerHex: string | null; galaxyId: bigint }>;
-  /** planet id -> its meteorite row, for the planets that are meteorites. */
-  meteoriteByPlanetId: Map<bigint, Meteorite>;
-}
-
-/** The two sections together, as the draw passes and input handlers consume them. */
-type DerivedData = PlayerData & BodyData;
-
-function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerData {
-  // Per-player upgrade levels: owner hex -> { velocity, construction }
-  const playerUpgrades = new Map<string, { velocity: number; construction: number }>();
-  for (const u of conn.db.player_upgrade.iter()) {
-    const hex = hexOf(u.playerId);
-    const entry = playerUpgrades.get(hex) || { velocity: 0, construction: 0 };
-    if (u.upgradeType === 0) entry.velocity = u.level;
-    else if (u.upgradeType === 1) entry.construction = u.level;
-    playerUpgrades.set(hex, entry);
-  }
-
-  // Player -> clan id, and clan id -> member set
-  const playerClanMap = new Map<string, number>();
-  const clanMemberSets = new Map<number, Set<string>>();
-  for (const m of conn.db.clan_member.iter()) {
-    const hex = hexOf(m.playerId);
-    const cid = Number(m.clanId);
-    playerClanMap.set(hex, cid);
-    let s = clanMemberSets.get(cid);
-    if (!s) { s = new Set(); clanMemberSets.set(cid, s); }
-    s.add(hex);
-  }
-
-  // My group (me + clanmates)
-  const myGroup = new Set<string>([myIdentity]);
-  const myClanId = playerClanMap.get(myIdentity);
-  if (myClanId !== undefined) {
-    const s = clanMemberSets.get(myClanId);
-    if (s) for (const h of s) myGroup.add(h);
-  }
-
-  return { playerClanMap, playerUpgrades, clanMemberSets, myGroup };
-}
-
-function buildBodyData(conn: DbConnection, players: PlayerData): BodyData {
-  // Friendly suns: grouped per clan for clan members, and per owner for
-  // clan-less players (so soloists still benefit from their own suns).
-  const clanSuns = new Map<number, Array<{ x: number; y: number }>>();
-  const soloSuns = new Map<string, Array<{ x: number; y: number }>>();
-  const sunOwnerHexByPos = new Map<string, string | null>();
-  const sunById = new Map<bigint, { x: number; y: number; ownerHex: string | null; galaxyId: bigint }>();
-  for (const sun of conn.db.sun.iter()) {
-    const sunOwnerHex = hexOfOrNull(sun.ownerId);
-    sunOwnerHexByPos.set(`${sun.positionX},${sun.positionY}`, sunOwnerHex);
-    sunById.set(sun.sunId, { x: sun.positionX, y: sun.positionY, ownerHex: sunOwnerHex, galaxyId: sun.galaxyId });
-    if (!sun.ownerId) continue;
-    const ownerHex = hexOf(sun.ownerId);
-    const sunOwnerClan = players.playerClanMap.get(ownerHex);
-    if (sunOwnerClan !== undefined) {
-      const arr = clanSuns.get(sunOwnerClan) || [];
-      arr.push({ x: sun.positionX, y: sun.positionY });
-      clanSuns.set(sunOwnerClan, arr);
-    } else {
-      const arr = soloSuns.get(ownerHex) || [];
-      arr.push({ x: sun.positionX, y: sun.positionY });
-      soloSuns.set(ownerHex, arr);
-    }
-  }
-
-  // Position/owner lookup maps used by the zoomed-out strategic/logistics views
-  // and by the selection/automation passes, which would otherwise call the SDK's
-  // `find()` — a linear scan with a `deepEqual` per row — once per entity per frame.
-  const planetOwnerHexByPos = new Map<string, string | null>();
-  const planetById = new Map<bigint, { x: number; y: number; level: number; galaxyId: bigint }>();
-  for (const p of conn.db.planet.iter()) {
-    planetOwnerHexByPos.set(`${p.positionX},${p.positionY}`, hexOfOrNull(p.ownerId));
-    planetById.set(p.planetId, { x: p.positionX, y: p.positionY, level: p.level, galaxyId: p.galaxyId });
-  }
-
-  // Meteorites are subscribed whole, so this map is complete even for planets
-  // outside the current chunk subscription.
-  const meteoriteByPlanetId = new Map<bigint, Meteorite>();
-  for (const m of conn.db.meteorite.iter()) {
-    meteoriteByPlanetId.set(m.planetId, m);
-  }
-
-  return {
-    clanSuns, soloSuns, planetOwnerHexByPos, planetById,
-    sunOwnerHexByPos, sunById, meteoriteByPlanetId,
-  };
-}
-
-/**
- * Friendly suns whose radius confers a tech bonus to a planet owned by `ownerHex`.
- * Clan members share their clan's suns; clan-less players use their own suns.
- */
-function friendlySunsForOwner(
-  derived: DerivedData,
-  ownerHex: string,
-): Array<{ x: number; y: number }> | undefined {
-  const clanId = derived.playerClanMap.get(ownerHex);
-  if (clanId !== undefined) return derived.clanSuns.get(clanId);
-  return derived.soloSuns.get(ownerHex);
-}
-
-/**
- * Effective production interval and rate for a planet, derived from cached
- * upgrade/sun aggregates. Returns [interval, rate]; base values for unowned
- * planets or owners not near a friendly sun. The rate is always the base rate;
- * only the Construction upgrade (interval) varies near a friendly sun. A meteorite
- * produces nothing, mirroring the server's `effective_interval_and_rate`.
- */
-function effectiveStats(
-  derived: DerivedData,
-  planet: { planetId: bigint; positionX: number; positionY: number; level: number; ownerId: Identity | null | undefined },
-): [number, number] {
-  if (derived.meteoriteByPlanetId.has(planet.planetId)) return [PRODUCTION_INTERVAL_MS, 0];
-  const base = productionPerTick(planet.level);
-  if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, base];
-  const ownerHex = hexOf(planet.ownerId);
-  const suns = friendlySunsForOwner(derived, ownerHex);
-  if (!suns) return [PRODUCTION_INTERVAL_MS, base];
-  let nearSun = false;
-  for (const s of suns) {
-    const dx = planet.positionX - s.x;
-    const dy = planet.positionY - s.y;
-    if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) { nearSun = true; break; }
-  }
-  if (!nearSun) return [PRODUCTION_INTERVAL_MS, base];
-  return [constructionInterval(derived.playerUpgrades.get(ownerHex)?.construction ?? 0), base];
-}
-
-/**
- * Velocity travel-time multiplier for a planet, mirroring the server: the Velocity
- * upgrade (`1 + 0.01·level`) only applies when the planet is near a friendly sun.
- * Returns 1 otherwise. Sun swarms get no velocity bonus (server matches).
- */
-function velocityMultiplier(
-  derived: DerivedData,
-  planet: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
-): number {
-  if (!planet.ownerId) return 1;
-  const ownerHex = hexOf(planet.ownerId);
-  const suns = friendlySunsForOwner(derived, ownerHex);
-  if (!suns) return 1;
-  let nearSun = false;
-  for (const s of suns) {
-    const dx = planet.positionX - s.x;
-    const dy = planet.positionY - s.y;
-    if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) { nearSun = true; break; }
-  }
-  if (!nearSun) return 1;
-  const vel = derived.playerUpgrades.get(ownerHex)?.velocity ?? 0;
-  return 1 + 0.01 * vel;
 }
 
 interface Camera {
@@ -1473,7 +1290,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         sun: Sun; px: number; py: number; ownerHex: string; isMine: boolean; sunColor: string;
       }> = [];
       if (!isZoomedOut) {
-        const radiusPx = SUN_RADIUS_GU * GRID_UNIT;
+        const radiusPx = SUN_RADIUS * GRID_UNIT;
         for (const sun of conn.db.sun.iter()) {
           const px = sun.positionX * GRID_UNIT;
           const py = sun.positionY * GRID_UNIT;
@@ -1687,19 +1504,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // playerUpgrades and friendly suns come from the cached `derived`
       // aggregates built once per change above (not rebuilt every frame).
 
-      // Helper: get effective production interval for a planet
-      const getEffectiveInterval = (ownerId: string, planetX: number, planetY: number): number => {
-        const suns = friendlySunsForOwner(derived, ownerId);
-        if (!suns) return PRODUCTION_INTERVAL_MS;
-        for (const s of suns) {
-          const dx = planetX - s.x;
-          const dy = planetY - s.y;
-          if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) {
-            return constructionInterval(derived.playerUpgrades.get(ownerId)?.construction ?? 0);
-          }
-        }
-        return PRODUCTION_INTERVAL_MS;
-      };
+      // Production interval for the clock arc. Same friendly-sun gate and same tech
+      // pricing as `effectiveStats`, taking an owner hex and a position rather than a
+      // planet row because the draw pass has already destructured both.
+      const getEffectiveInterval = (ownerHex: string, planetX: number, planetY: number): number =>
+        nearFriendlySun(derived, ownerHex, planetX, planetY)
+          ? constructionInterval(derived.playerUpgrades.get(ownerHex)?.construction ?? 0)
+          : PRODUCTION_INTERVAL_MS;
 
 
       // Draw planets

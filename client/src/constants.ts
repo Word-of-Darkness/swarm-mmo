@@ -156,6 +156,11 @@ export const FEATURE_COMMAND_CENTER = 1;
 
 export const MAX_LEVEL = 10;
 
+// Grid units around a sun in which its owner's (and their clan's) tech bonuses apply.
+// Mirror of server SUN_RADIUS. Every "is this body near a friendly sun" test measures
+// against this one value — it used to be declared separately in three modules.
+export const SUN_RADIUS = 8;
+
 // Ordinary probes consumed per super-probe when a planet swarm attacks a sun
 // (mirror of server SUPERPROBE_COST). A sun attack must field at least one.
 export const SUPERPROBE_COST = 100;

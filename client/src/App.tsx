@@ -16,6 +16,7 @@ import ChatPanel from "./ChatPanel";
 import ClanPanel from "./ClanPanel";
 import { initPushIfEnabled } from "./pushNotifications";
 import { isValidReferralCode, REFERRAL_CODE_KEY } from "./constants";
+import { hexOf } from "./identityHex";
 
 type Screen = "landing" | "login" | "game";
 type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | null;
@@ -104,7 +105,7 @@ export default function App() {
 
   const hasPlayer = (c: DbConnection, identity: string): boolean => {
     return [...c.db.player.iter()].some(
-      (p) => p.identity.toHexString() === identity && !p.eliminated
+      (p) => hexOf(p.identity) === identity && !p.eliminated
     );
   };
 

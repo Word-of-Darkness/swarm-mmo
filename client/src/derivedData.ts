@@ -1,0 +1,207 @@
+// The derived aggregates the canvas draws from, and the tech bonuses read off them.
+//
+// A planet's production and swarm speed both depend on whether it sits inside the radius
+// of a sun friendly to its owner, and that predicate needs three things at once: who owns
+// the sun, whether that owner is a clan-mate of the planet's owner, and the distance. It
+// was written out three times in GameCanvas and re-derived from scratch a fourth time in
+// PlanetMenus, straight off the `sun` and `clan_member` tables. The copies had already
+// drifted on the Construction coefficient. This module is the one implementation; the
+// Command Center keeps its own `SunGrid` in commandCenterFacts.ts, which indexes a
+// different set of suns for a different access pattern.
+import { DbConnection } from "./generated";
+import type { Identity } from "spacetimedb";
+import type { Meteorite } from "./generated/types";
+import { PRODUCTION_INTERVAL_MS, SUN_RADIUS, constructionInterval, productionPerTick } from "./constants";
+import { hexOf, hexOfOrNull } from "./identityHex";
+
+/**
+ * Player-scoped aggregates: clan membership and tech upgrade levels. Derived from
+ * `clan_member` and `player_upgrade`, both of which are subscribed globally, so
+ * these change whenever any player anywhere joins a clan or buys an upgrade.
+ * Kept separate from `BodyData` precisely because of that: a stranger's upgrade
+ * must not force a rebuild of the planet and sun maps.
+ */
+export interface PlayerData {
+  /** player identity hex -> clan id */
+  playerClanMap: Map<string, number>;
+  /** player identity hex -> { velocity, construction } upgrade levels */
+  playerUpgrades: Map<string, { velocity: number; construction: number }>;
+  /** clan id -> set of member identity hexes */
+  clanMemberSets: Map<number, Set<string>>;
+  /** my identity + clanmates (for sun control indicator) */
+  myGroup: Set<string>;
+}
+
+/**
+ * Aggregates over the planet, sun and meteorite tables. These are the big ones,
+ * rebuilt whenever a body row changes — which under normal server tick churn is
+ * many times per second — so everything here is a single linear pass.
+ *
+ * `clanSuns`/`soloSuns` also depend on clan membership, so a `clan_member` change
+ * invalidates this section too. That is rare compared to planet churn.
+ */
+export interface BodyData {
+  /** clan id -> positions of suns owned by that clan */
+  clanSuns: Map<number, Array<{ x: number; y: number }>>;
+  /** owner hex -> positions of suns owned by clan-less ("solo") players */
+  soloSuns: Map<string, Array<{ x: number; y: number }>>;
+  /** "posX,posY" -> planet owner hex (null if unowned). For zoomed-out maps. */
+  planetOwnerHexByPos: Map<string, string | null>;
+  /** planet id -> grid position, level and galaxy. Replaces the SDK's O(n) `find()`. */
+  planetById: Map<bigint, { x: number; y: number; level: number; galaxyId: bigint }>;
+  /** "posX,posY" -> sun owner hex (null if unowned). For zoomed-out maps. */
+  sunOwnerHexByPos: Map<string, string | null>;
+  /** sun id -> grid position, owner hex and galaxy. Replaces the SDK's O(n) `find()`. */
+  sunById: Map<bigint, { x: number; y: number; ownerHex: string | null; galaxyId: bigint }>;
+  /** planet id -> its meteorite row, for the planets that are meteorites. */
+  meteoriteByPlanetId: Map<bigint, Meteorite>;
+}
+
+/** The two sections together, as the draw passes and input handlers consume them. */
+export type DerivedData = PlayerData & BodyData;
+
+export function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerData {
+  // Per-player upgrade levels: owner hex -> { velocity, construction }
+  const playerUpgrades = new Map<string, { velocity: number; construction: number }>();
+  for (const u of conn.db.player_upgrade.iter()) {
+    const hex = hexOf(u.playerId);
+    const entry = playerUpgrades.get(hex) || { velocity: 0, construction: 0 };
+    if (u.upgradeType === 0) entry.velocity = u.level;
+    else if (u.upgradeType === 1) entry.construction = u.level;
+    playerUpgrades.set(hex, entry);
+  }
+
+  // Player -> clan id, and clan id -> member set
+  const playerClanMap = new Map<string, number>();
+  const clanMemberSets = new Map<number, Set<string>>();
+  for (const m of conn.db.clan_member.iter()) {
+    const hex = hexOf(m.playerId);
+    const cid = Number(m.clanId);
+    playerClanMap.set(hex, cid);
+    let s = clanMemberSets.get(cid);
+    if (!s) { s = new Set(); clanMemberSets.set(cid, s); }
+    s.add(hex);
+  }
+
+  // My group (me + clanmates)
+  const myGroup = new Set<string>([myIdentity]);
+  const myClanId = playerClanMap.get(myIdentity);
+  if (myClanId !== undefined) {
+    const s = clanMemberSets.get(myClanId);
+    if (s) for (const h of s) myGroup.add(h);
+  }
+
+  return { playerClanMap, playerUpgrades, clanMemberSets, myGroup };
+}
+
+export function buildBodyData(conn: DbConnection, players: PlayerData): BodyData {
+  // Friendly suns: grouped per clan for clan members, and per owner for
+  // clan-less players (so soloists still benefit from their own suns).
+  const clanSuns = new Map<number, Array<{ x: number; y: number }>>();
+  const soloSuns = new Map<string, Array<{ x: number; y: number }>>();
+  const sunOwnerHexByPos = new Map<string, string | null>();
+  const sunById = new Map<bigint, { x: number; y: number; ownerHex: string | null; galaxyId: bigint }>();
+  for (const sun of conn.db.sun.iter()) {
+    const sunOwnerHex = hexOfOrNull(sun.ownerId);
+    sunOwnerHexByPos.set(`${sun.positionX},${sun.positionY}`, sunOwnerHex);
+    sunById.set(sun.sunId, { x: sun.positionX, y: sun.positionY, ownerHex: sunOwnerHex, galaxyId: sun.galaxyId });
+    if (!sun.ownerId) continue;
+    const ownerHex = hexOf(sun.ownerId);
+    const sunOwnerClan = players.playerClanMap.get(ownerHex);
+    if (sunOwnerClan !== undefined) {
+      const arr = clanSuns.get(sunOwnerClan) || [];
+      arr.push({ x: sun.positionX, y: sun.positionY });
+      clanSuns.set(sunOwnerClan, arr);
+    } else {
+      const arr = soloSuns.get(ownerHex) || [];
+      arr.push({ x: sun.positionX, y: sun.positionY });
+      soloSuns.set(ownerHex, arr);
+    }
+  }
+
+  // Position/owner lookup maps used by the zoomed-out strategic/logistics views
+  // and by the selection/automation passes, which would otherwise call the SDK's
+  // `find()` — a linear scan with a `deepEqual` per row — once per entity per frame.
+  const planetOwnerHexByPos = new Map<string, string | null>();
+  const planetById = new Map<bigint, { x: number; y: number; level: number; galaxyId: bigint }>();
+  for (const p of conn.db.planet.iter()) {
+    planetOwnerHexByPos.set(`${p.positionX},${p.positionY}`, hexOfOrNull(p.ownerId));
+    planetById.set(p.planetId, { x: p.positionX, y: p.positionY, level: p.level, galaxyId: p.galaxyId });
+  }
+
+  // Meteorites are subscribed whole, so this map is complete even for planets
+  // outside the current chunk subscription.
+  const meteoriteByPlanetId = new Map<bigint, Meteorite>();
+  for (const m of conn.db.meteorite.iter()) {
+    meteoriteByPlanetId.set(m.planetId, m);
+  }
+
+  return {
+    clanSuns, soloSuns, planetOwnerHexByPos, planetById,
+    sunOwnerHexByPos, sunById, meteoriteByPlanetId,
+  };
+}
+
+/**
+ * Friendly suns whose radius confers a tech bonus to a planet owned by `ownerHex`.
+ * Clan members share their clan's suns; clan-less players use their own suns.
+ */
+export function friendlySunsForOwner(
+  derived: DerivedData,
+  ownerHex: string,
+): Array<{ x: number; y: number }> | undefined {
+  const clanId = derived.playerClanMap.get(ownerHex);
+  if (clanId !== undefined) return derived.clanSuns.get(clanId);
+  return derived.soloSuns.get(ownerHex);
+}
+
+/**
+ * Whether (x, y) sits inside the radius of a sun friendly to `ownerHex`. The single
+ * gate on every tech bonus: outside a friendly sun's radius no upgrade does anything,
+ * which is what the server's `pos_near_friendly_sun` enforces.
+ */
+export function nearFriendlySun(derived: DerivedData, ownerHex: string, x: number, y: number): boolean {
+  const suns = friendlySunsForOwner(derived, ownerHex);
+  if (!suns) return false;
+  for (const s of suns) {
+    const dx = x - s.x;
+    const dy = y - s.y;
+    if (dx * dx + dy * dy <= SUN_RADIUS * SUN_RADIUS) return true;
+  }
+  return false;
+}
+
+/**
+ * Effective production interval and rate for a planet, derived from cached
+ * upgrade/sun aggregates. Returns [interval, rate]; base values for unowned
+ * planets or owners not near a friendly sun. The rate is always the base rate;
+ * only the Construction upgrade (interval) varies near a friendly sun. A meteorite
+ * produces nothing, mirroring the server's `effective_interval_and_rate`.
+ */
+export function effectiveStats(
+  derived: DerivedData,
+  planet: { planetId: bigint; positionX: number; positionY: number; level: number; ownerId: Identity | null | undefined },
+): [number, number] {
+  if (derived.meteoriteByPlanetId.has(planet.planetId)) return [PRODUCTION_INTERVAL_MS, 0];
+  const base = productionPerTick(planet.level);
+  const ownerHex = hexOfOrNull(planet.ownerId);
+  if (!ownerHex || !nearFriendlySun(derived, ownerHex, planet.positionX, planet.positionY)) {
+    return [PRODUCTION_INTERVAL_MS, base];
+  }
+  return [constructionInterval(derived.playerUpgrades.get(ownerHex)?.construction ?? 0), base];
+}
+
+/**
+ * Velocity travel-time multiplier for a planet, mirroring the server: the Velocity
+ * upgrade (`1 + 0.01·level`) only applies when the planet is near a friendly sun.
+ * Returns 1 otherwise. Sun swarms get no velocity bonus (server matches).
+ */
+export function velocityMultiplier(
+  derived: DerivedData,
+  planet: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
+): number {
+  const ownerHex = hexOfOrNull(planet.ownerId);
+  if (!ownerHex || !nearFriendlySun(derived, ownerHex, planet.positionX, planet.positionY)) return 1;
+  return 1 + 0.01 * (derived.playerUpgrades.get(ownerHex)?.velocity ?? 0);
+}
+

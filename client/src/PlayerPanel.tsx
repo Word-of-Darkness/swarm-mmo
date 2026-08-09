@@ -10,6 +10,7 @@ import {
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { findPlayerByHex } from "./dbHelpers";
+import { hexOf } from "./identityHex";
 
 interface Props {
   conn: DbConnection;
@@ -41,20 +42,20 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
 
   // My clan info
   const myMembership = [...conn.db.clan_member.iter()].find(
-    (m) => m.playerId.toHexString() === myIdentity
+    (m) => hexOf(m.playerId) === myIdentity
   );
   const myClan = myMembership
     ? [...conn.db.clan.iter()].find((c) => Number(c.clanId) === Number(myMembership.clanId))
     : null;
   // Owner (Clan.leader) — the only one who can kick / manage roles.
-  const isOwner = myClan?.leader.toHexString() === myIdentity;
+  const isOwner = (myClan ? hexOf(myClan.leader) : null) === myIdentity;
   // Manager = owner OR an elected leader (role 1). Mirrors the server's
   // `is_clan_manager`, which gates invites/withdrawals. Kick stays owner-only.
   const isManager = isOwner || (myMembership?.role ?? 0) === 1;
 
   // Viewed player's clan info
   const viewedMembership = [...conn.db.clan_member.iter()].find(
-    (m) => m.playerId.toHexString() === viewedIdentity
+    (m) => hexOf(m.playerId) === viewedIdentity
   );
   const viewedClan = viewedMembership
     ? [...conn.db.clan.iter()].find((c) => Number(c.clanId) === Number(viewedMembership.clanId))
@@ -65,14 +66,14 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
   // Pending invite from my clan to this player
   const pendingInvite = myClan
     ? [...conn.db.clan_invite.iter()].find(
-        (inv) => Number(inv.clanId) === Number(myClan.clanId) && inv.toPlayer.toHexString() === viewedIdentity
+        (inv) => Number(inv.clanId) === Number(myClan.clanId) && hexOf(inv.toPlayer) === viewedIdentity
       )
     : null;
 
   // Pending invite from their clan to me
   const incomingInvite = viewedClan
     ? [...conn.db.clan_invite.iter()].find(
-        (inv) => Number(inv.clanId) === Number(viewedClan.clanId) && inv.toPlayer.toHexString() === myIdentity
+        (inv) => Number(inv.clanId) === Number(viewedClan.clanId) && hexOf(inv.toPlayer) === myIdentity
       )
     : null;
 

@@ -17,6 +17,7 @@ import {
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { getMyClan } from "./dbHelpers";
+import { hexOf } from "./identityHex";
 
 interface Props {
   conn: DbConnection;
@@ -40,14 +41,14 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
   const myMembership = myClanInfo?.membership;
   const myClan = myClanInfo?.clan ?? null;
 
-  const isOwner = myClan?.leader.toHexString() === myIdentity;
+  const isOwner = (myClan ? hexOf(myClan.leader) : null) === myIdentity;
   const myRole = myMembership?.role ?? 0;
   // Owners and elected leaders can invite, withdraw invites, and buy upgrades.
   const isManager = isOwner || myRole === 1;
 
   // Pending invites for me
   const pendingInvites = useMemo(
-    () => [...conn.db.clan_invite.iter()].filter((inv) => inv.toPlayer.toHexString() === myIdentity),
+    () => [...conn.db.clan_invite.iter()].filter((inv) => hexOf(inv.toPlayer) === myIdentity),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [conn, myIdentity, dbVersion]
   );
@@ -57,13 +58,13 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
     if (!myClan) return [];
     const playerByHex = new Map<string, { username: string; color: number }>();
     for (const p of conn.db.player.iter()) {
-      playerByHex.set(p.identity.toHexString(), { username: p.username || "Guest", color: p.color });
+      playerByHex.set(hexOf(p.identity), { username: p.username || "Guest", color: p.color });
     }
-    const leaderHex = myClan.leader.toHexString();
+    const leaderHex = hexOf(myClan.leader);
     return [...conn.db.clan_member.iter()]
       .filter((m) => Number(m.clanId) === Number(myClan.clanId))
       .map((m) => {
-        const hex = m.playerId.toHexString();
+        const hex = hexOf(m.playerId);
         const player = playerByHex.get(hex);
         return {
           memberId: Number(m.memberId),
@@ -115,7 +116,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
       setError("Player not found");
       return;
     }
-    conn.reducers.inviteToClan({ targetHex: target.identity.toHexString() });
+    conn.reducers.inviteToClan({ targetHex: hexOf(target.identity) });
     setInviteUsername("");
   };
 
@@ -294,7 +295,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                   <SectionLabel style={{ marginTop: 4, marginBottom: 4 }}>PENDING INVITES</SectionLabel>
                   {outgoingInvites.map((inv) => {
                     const target = [...conn.db.player.iter()].find(
-                      (p) => p.identity.toHexString() === inv.toPlayer.toHexString()
+                      (p) => hexOf(p.identity) === hexOf(inv.toPlayer)
                     );
                     return (
                       <div

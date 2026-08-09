@@ -16,6 +16,7 @@ import {
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { getMyClanMembership } from "./dbHelpers";
+import { hexOf } from "./identityHex";
 
 const MAX_MESSAGE_LENGTH = 200;
 
@@ -127,7 +128,7 @@ export default function ChatPanel({
   // Build a color map from players
   const playerColors = new Map<string, string>();
   for (const p of conn.db.player.iter()) {
-    playerColors.set(p.identity.toHexString(), hueToColor(p.color));
+    playerColors.set(hexOf(p.identity), hueToColor(p.color));
   }
 
   return (
@@ -159,7 +160,7 @@ export default function ChatPanel({
         }}
       >
         {messages.map((msg) => {
-          const hex = msg.senderIdentity.toHexString();
+          const hex = hexOf(msg.senderIdentity);
           const isMine = hex === myIdentity;
           const color = playerColors.get(hex) || TEXT_MUTED;
           const timeAgo = formatTimeAgo(Number(msg.timestamp.toMillis()));
