@@ -2321,7 +2321,14 @@ fn pos_near_friendly_sun(ctx: &ReducerContext, x: i32, y: i32, owner_id: Identit
 /// planet while resolving its friendly-sun proximity (and the owner's upgrade
 /// levels) exactly once. Near a friendly sun, Construction (tech 1) shortens the
 /// production interval by 0.5% per level. The per-tick rate is always the planet's base rate.
+///
+/// A meteorite is the one exception: it produces nothing for the hour it lasts, so its
+/// garrison only ever changes through arriving and departing swarms. Every production
+/// path resolves its rate here, which is why the exception lives here and nowhere else.
 fn effective_interval_and_rate(ctx: &ReducerContext, planet: &Planet) -> (u64, u32) {
+    if ctx.db.meteorite().planet_id().find(planet.planet_id).is_some() {
+        return (PROBE_PRODUCTION_INTERVAL_MS, 0);
+    }
     let base_rate = production_per_tick(planet.level);
     if let Some(owner_id) = planet_near_friendly_sun(ctx, planet) {
         let construction = get_player_upgrade_level(ctx, owner_id, 1); // 1 = Construction
@@ -5732,6 +5739,12 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
     // Threshold = whichever active automation fires first: upgrade at upgrade_cost(level),
     // attack at the automation's configured threshold.
     let (interval, rate) = effective_interval_and_rate(ctx, &planet);
+    if rate == 0 {
+        // A meteorite produces nothing, so no threshold is ever reached by waiting.
+        // Its automations still fire reactively, from the arrival path that calls
+        // `reschedule_planet_automation` after probes land.
+        return;
+    }
     let mut threshold: Option<u32> = None;
     if has_upgrade && planet.level < MAX_LEVEL {
         threshold = Some(upgrade_cost(planet.level));
@@ -9165,6 +9178,16 @@ mod tests {
     fn production_no_owner_no_growth() {
         // Unowned planet: no growth
         let (count, consumed) = compute_production(5, 1, false, 10 * 60_000);
+        assert_eq!(count, 5);
+        assert_eq!(consumed, 10 * 60_000);
+    }
+
+    #[test]
+    fn production_zero_rate_no_growth() {
+        // A meteorite is owned but `effective_interval_and_rate` gives it rate 0, so the
+        // garrison stays put while the tick still advances by the consumed intervals.
+        let (count, consumed) =
+            compute_production_with_interval(5, 0, true, 10 * 60_000, PROBE_PRODUCTION_INTERVAL_MS);
         assert_eq!(count, 5);
         assert_eq!(consumed, 10 * 60_000);
     }

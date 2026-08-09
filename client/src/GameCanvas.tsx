@@ -342,12 +342,14 @@ function friendlySunsForOwner(
  * Effective production interval and rate for a planet, derived from cached
  * upgrade/sun aggregates. Returns [interval, rate]; base values for unowned
  * planets or owners not near a friendly sun. The rate is always the base rate;
- * only the Construction upgrade (interval) varies near a friendly sun.
+ * only the Construction upgrade (interval) varies near a friendly sun. A meteorite
+ * produces nothing, mirroring the server's `effective_interval_and_rate`.
  */
 function effectiveStats(
   derived: DerivedData,
-  planet: { positionX: number; positionY: number; level: number; ownerId: Identity | null | undefined },
+  planet: { planetId: bigint; positionX: number; positionY: number; level: number; ownerId: Identity | null | undefined },
 ): [number, number] {
+  if (derived.meteoriteByPlanetId.has(planet.planetId)) return [PRODUCTION_INTERVAL_MS, 0];
   const base = productionPerTick(planet.level);
   if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, base];
   const ownerHex = hexOf(planet.ownerId);
@@ -1733,15 +1735,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Compute client-side lazy production (ownerHex resolved once above)
+        // Compute client-side lazy production (ownerHex resolved once above). A
+        // meteorite produces nothing, so it gets rate 0 and no clock arc.
+        const isMeteoritePlanet = derived.meteoriteByPlanetId.has(planet.planetId);
         const interval = isOwned ? getEffectiveInterval(ownerHex, planet.positionX, planet.positionY) : PRODUCTION_INTERVAL_MS;
-        const rate = productionPerTick(planet.level);
+        const rate = isMeteoritePlanet ? 0 : productionPerTick(planet.level);
         const lastTickMs = Number(planet.lastUpdateTick.toMillis());
         const elapsedMs = Math.max(0, now - lastTickMs);
         const displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs, interval, rate);
 
         // Production clock arc (owned planets always produce now — no capacity).
-        if (isOwned) {
+        if (isOwned && !isMeteoritePlanet) {
           const fraction = computeProductionFraction(elapsedMs, interval);
           ctx.beginPath();
           ctx.arc(

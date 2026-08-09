@@ -85,6 +85,10 @@ describe("computeProbes", () => {
     expect(computeProbes(5, 1, true, 20 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 3)).toBe(65);
   });
 
+  it("does not grow at rate 0 (a meteorite)", () => {
+    expect(computeProbes(5, 1, true, 20 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 0)).toBe(5);
+  });
+
   it("uses both custom interval and effective rate together", () => {
     // 30s interval, rate=2, start at 10, 5 ticks (150s elapsed) → 10 + 10 = 20.
     expect(computeProbes(10, 1, true, 150_000, 30_000, 2)).toBe(20);

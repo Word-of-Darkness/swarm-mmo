@@ -160,6 +160,11 @@ function collectPlanets(
   for (const u of conn.db.player_upgrade.iter()) {
     if (hexOf(u.playerId) === myIdentity && u.upgradeType === 1) construction = u.level;
   }
+  // Collected once: `isMeteorite` scans the table per call, and this loop runs over
+  // every planet the player owns.
+  const meteorites = new Set<bigint>();
+  for (const m of conn.db.meteorite.iter()) meteorites.add(m.planetId);
+
   const out: BodyFacts[] = [];
   for (const p of conn.db.planet.iter()) {
     if (hexOfOrNull(p.ownerId) !== myIdentity) continue;
@@ -168,8 +173,10 @@ function collectPlanets(
       ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * construction))
       : PRODUCTION_INTERVAL_MS;
     const elapsed = Math.max(0, now - Number(p.lastUpdateTick.toMillis()));
+    // A meteorite produces nothing, so its garrison is whatever the last tick left.
+    const rate = meteorites.has(p.planetId) ? 0 : productionPerTick(p.level);
     const probes = computeProbes(
-      p.probeCount, p.level, true, elapsed, interval, productionPerTick(p.level)
+      p.probeCount, p.level, true, elapsed, interval, rate
     );
     const auto = attackAuto.get(p.planetId);
 

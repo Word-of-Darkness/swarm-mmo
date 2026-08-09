@@ -66,7 +66,7 @@ const SUBPAGES: WikiPage[] = [
       "How planets work in Swarm MMO: probe production per minute, planet levels, upgrade costs, and why there is no capacity cap.",
     heading: "Planets",
     body: `
-<p>Each planet you own produces probes every minute, and higher levels produce more: a <b>level-1</b> planet produces 1 per minute, a <b>level-10</b> planet 10. Higher-level planets are also drawn larger.</p>
+<p>Each planet you own produces probes every minute, and higher levels produce more: a <b>level-1</b> planet produces 1 per minute, a <b>level-10</b> planet 10. Higher-level planets are also drawn larger. The one body that never produces is a <a href="/wiki/meteorites">meteorite</a>.</p>
 <h2>No capacity</h2>
 <p>There is <b>no capacity limit</b>. Probe counts grow without bound and nothing decays, so a planet can sit on a large stockpile indefinitely.</p>
 <h2>Upgrading</h2>
@@ -84,7 +84,7 @@ const SUBPAGES: WikiPage[] = [
     body: `
 <p>A meteorite lands on an empty tile in every galaxy every <b>15 minutes</b> and lasts <b>1 hour</b>. It is marked in amber on the map, with a ring that empties as its hour runs down and the time remaining written underneath. The marker survives every zoom level except the furthest, which draws nothing but a disk per galaxy.</p>
 <h2>Taking one</h2>
-<p>A meteorite is an ordinary <b>level-1</b> planet in every other respect. It starts neutral, produces 1 probe per minute once you own it, can be reinforced, upgraded and attacked, and changes hands the same way any other planet does (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
+<p>A meteorite is an ordinary <b>level-1</b> planet in most other respects. It starts neutral, can be reinforced, upgraded and attacked, and changes hands the same way any other planet does (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). It produces <b>no probes</b> at any level: its garrison changes only when swarms arrive or leave, and whatever sits on it when the hour is up disappears with it.</p>
 <p>An <a href="/wiki/automation">attack automation</a> cannot target a meteorite. It is gone within the hour, so an automation pointed at one would spend most of its life aiming at a planet that no longer exists. The radial menu greys out its Auto control for a meteorite, and the <a href="/wiki/command-center">Command Center</a> refuses an automation pointed at one. Take a meteorite by hand.</p>
 <p>Its garrison depends on where it lands. Meteorites in the outer half of a galaxy hold <b>1 to 5 probes</b> and can be taken with a single small swarm. Closer to the core the garrison climbs, up to <b>200 to 1,000 probes</b> at the centre. Meteorites land anywhere in the disk, so most of them are the cheap kind.</p>
 <h2>The payout</h2>

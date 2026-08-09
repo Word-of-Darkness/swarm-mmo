@@ -7,14 +7,17 @@ import RadialSlider from "./RadialSlider";
 import IconButton from "./IconButton";
 import { upgradeCost, MAX_LEVEL, productionPerTick, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, CROSS_GALAXY_LOSS_PCT, PINK } from "./constants";
 import { computeProbes, countGalaxySunControl, PRODUCTION_INTERVAL_MS } from "./gameLogic";
-import { getAllianceHexes } from "./dbHelpers";
+import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import { useDbChange } from "./useDbChange";
 
 const SUN_RADIUS_GU = 8;
 
 // Returns [effectiveIntervalMs, effectiveRate] for a planet, applying the friendly-sun
-// Construction (faster interval) bonus when near one. The rate is always the base rate.
-function getEffectiveStatsForPlanet(conn: DbConnection, planet: { positionX: number; positionY: number; level: number; ownerId: { toHexString(): string } | null | undefined }): [number, number] {
+// Construction (faster interval) bonus when near one. The rate is always the base rate,
+// except on a meteorite, which produces nothing (mirror of the server's
+// `effective_interval_and_rate`).
+function getEffectiveStatsForPlanet(conn: DbConnection, planet: { planetId: bigint; positionX: number; positionY: number; level: number; ownerId: { toHexString(): string } | null | undefined }): [number, number] {
+  if (isMeteorite(conn, planet.planetId)) return [PRODUCTION_INTERVAL_MS, 0];
   const baseRate = productionPerTick(planet.level);
   if (!planet.ownerId) return [PRODUCTION_INTERVAL_MS, baseRate];
   const ownerHex = planet.ownerId.toHexString();
