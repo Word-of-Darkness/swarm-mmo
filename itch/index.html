@@ -11,31 +11,77 @@
         margin: 0;
         background: #08080f;
         color: #e8e8f0;
-        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
-        display: grid;
-        place-items: center;
-        text-align: center;
+        font: 16px/1.6 "Helvetica Neue", Helvetica, Arial, sans-serif;
         overflow: hidden;
       }
+      #scene {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      /* Edge vignette and bottom scrim, matching the promo card. */
+      .vignette,
+      .scrim {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+      .vignette {
+        background: radial-gradient(
+          ellipse at 50% 50%,
+          rgba(8, 8, 15, 0) 35%,
+          rgba(8, 8, 15, 0.6) 100%
+        );
+      }
+      .scrim {
+        background: linear-gradient(
+          to top,
+          rgba(8, 8, 15, 0.96) 0%,
+          rgba(8, 8, 15, 0.86) 22%,
+          rgba(8, 8, 15, 0.55) 45%,
+          rgba(8, 8, 15, 0) 72%
+        );
+      }
+      .overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: center;
+        text-align: center;
+        padding: 0 24px clamp(1.5rem, 5vh, 3rem);
+        box-sizing: border-box;
+        pointer-events: none;
+      }
       .wrap {
-        padding: 24px;
-        max-width: 34rem;
+        max-width: 40rem;
+        pointer-events: auto;
       }
       h1 {
-        font-size: clamp(1.75rem, 6vw, 2.5rem);
-        font-weight: 600;
-        letter-spacing: 0.04em;
-        margin: 0 0 0.75rem;
+        font-size: clamp(2.5rem, 11vw, 6rem);
+        font-weight: 900;
+        letter-spacing: 0.2em;
+        margin: 0 0 0.35rem;
+        /* the tracking adds a trailing gap; nudge it back to optical centre */
+        text-indent: 0.2em;
+        color: #00e5ff;
+        text-shadow: 0 0 0.35em rgba(0, 229, 255, 0.5),
+          0 0 0.9em rgba(0, 229, 255, 0.25);
       }
       p {
-        opacity: 0.7;
-        margin: 0 0 2rem;
+        margin: 0 0 1.6rem;
+        font-size: clamp(0.95rem, 2.4vw, 1.15rem);
+        color: rgba(220, 225, 240, 0.88);
       }
       a.play {
         display: inline-block;
-        padding: 0.9rem 3rem;
+        padding: 0.85rem 3.5rem;
         border: 1px solid #4a4a7a;
         border-radius: 4px;
+        background: rgba(10, 12, 24, 0.6);
         color: #e8e8f0;
         text-decoration: none;
         letter-spacing: 0.14em;
@@ -49,37 +95,759 @@
       }
       small {
         display: block;
-        margin-top: 1.5rem;
+        margin-top: 1.1rem;
+        font-size: 0.8rem;
         opacity: 0.4;
       }
-      ul {
-        list-style: none;
-        padding: 0;
-        margin: 2.5rem 0 0;
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 0.5rem 1.5rem;
-        font-size: 0.85rem;
-        opacity: 0.45;
+      @media (max-height: 420px) {
+        p {
+          margin-bottom: 1rem;
+        }
+        small {
+          margin-top: 0.7rem;
+        }
       }
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <h1>SWARM MMO</h1>
-      <p>
-        A persistent browser-based space strategy MMO. Own planets, launch
-        swarms of probes, form clans, and conquer an infinite galaxy that keeps
-        running while you are offline.
-      </p>
-      <a class="play" href="https://swarm-mmo.com/" target="_blank" rel="noopener">PLAY</a>
-      <small>Opens in a new tab. Free, no download, no sign-up required.</small>
-      <ul>
-        <li>Real-time multiplayer</li>
-        <li>Persistent universe</li>
-        <li>Desktop and mobile</li>
-      </ul>
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <div class="vignette"></div>
+    <div class="scrim"></div>
+    <div class="overlay">
+      <div class="wrap">
+        <h1>SWARM</h1>
+        <p>
+          Free online space strategy game. Own planets, launch swarms of probes,
+          form clans, and fight over a galaxy that keeps running while you are
+          offline.
+        </p>
+        <a class="play" href="https://swarm-mmo.com/" target="_blank" rel="noopener">PLAY</a>
+        <small>Opens in a new tab. No download, no sign-up required.</small>
+      </div>
     </div>
+
+    <script>
+      // Live version of the promo artwork: the same draw calls as the game
+      // renderer (grid, planets, production arcs, swarm paths, skins, impacts),
+      // driven by a small simulation so the front line keeps fighting.
+      (function () {
+        "use strict";
+
+        var GRID_UNIT = 120;
+        var BG_COLOR = "#08080f";
+        var GRID_COLOR = "#1a1a30";
+        var NEUTRAL_COLOR = "#33334e";
+        var NEUTRAL_RING = "#5c5c8c";
+        var NEUTRAL_TEXT = "#7878b8";
+        var FONT_FAMILY = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+
+        var MAX_LEVEL = 10;
+        var MIN_PLANET_RADIUS = 12;
+        var MAX_PLANET_RADIUS = 40;
+        var SUN_RADIUS_GU = 8;
+        var SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, MAX_PLANET_RADIUS + 8);
+
+        var SWARM_SPEED = 150; // world px per second
+        var SUPER_SPEED = 95;
+        var IMPACT_TIME = 0.9; // seconds for a shockwave to play out
+        var MAX_SWARMS = 16;
+
+        function radiusForLevel(level) {
+          if (level <= 1) return MIN_PLANET_RADIUS;
+          var progress = (Math.min(level, MAX_LEVEL) - 1) / (MAX_LEVEL - 1);
+          return MIN_PLANET_RADIUS + progress * (MAX_PLANET_RADIUS - MIN_PLANET_RADIUS);
+        }
+
+        function hueToColor(hue) {
+          return "hsl(" + hue + ", 80%, 60%)";
+        }
+
+        function alphaOf(color, alpha) {
+          var hsl = color.match(/^hsl\(\s*([\d.]+)[,\s]+([\d.]+)%[,\s]+([\d.]+)%\s*\)$/);
+          if (hsl) return "hsla(" + hsl[1] + ", " + hsl[2] + "%, " + hsl[3] + "%, " + alpha + ")";
+          var hex = color.match(/^#([0-9a-f]{6})$/i);
+          if (hex) {
+            var n = parseInt(hex[1], 16);
+            return "rgba(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ", " + alpha + ")";
+          }
+          return color;
+        }
+
+        function probeFont(r) {
+          return Math.max(12, r * 0.55) + "px " + FONT_FAMILY;
+        }
+
+        // -------------------------------------------------------------------
+        // Cosmetic skins, ported from client/src/animations.ts
+        // -------------------------------------------------------------------
+
+        function fireflyBody(ctx, cx, cy, bodyR, count, color, now) {
+          var numF = Math.min(40, 3 + Math.floor(count / 20));
+          var range = bodyR + 10 + Math.min(count / 500, 1) * 25;
+          ctx.fillStyle = color;
+          for (var i = 0; i < numF; i++) {
+            var seed = i * 97.531;
+            var baseAngle = seed % 6.28;
+            var baseDist = bodyR + 4 + ((seed * 0.3) % (range - bodyR));
+            var x = cx + Math.cos(baseAngle + now * 0.0008) * baseDist + Math.sin(now * 0.002 + seed) * 5;
+            var y = cy + Math.sin(baseAngle + now * 0.0008) * baseDist + Math.cos(now * 0.0025 + seed * 1.3) * 5;
+            var blink = Math.max(0, Math.sin(now * 0.005 + seed * 2));
+            ctx.beginPath();
+            ctx.arc(x, y, 1.5 + blink * 1.5, 0, Math.PI * 2);
+            ctx.globalAlpha = 0.2 + blink * 0.8;
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        function fireflyTransit(ctx, headX, headY, count, color, now, isSuper) {
+          var numF = Math.min(18, 3 + Math.floor(count / 40));
+          var range = isSuper ? 14 : 8;
+          ctx.fillStyle = color;
+          for (var i = 0; i < numF; i++) {
+            var seed = i * 97.531;
+            var baseAngle = seed % 6.28;
+            var baseDist = 3 + ((seed * 0.3) % range);
+            var x = headX + Math.cos(baseAngle + now * 0.002) * baseDist + Math.sin(now * 0.003 + seed) * 3;
+            var y = headY + Math.sin(baseAngle + now * 0.002) * baseDist + Math.cos(now * 0.004 + seed * 1.3) * 3;
+            var blink = Math.max(0, Math.sin(now * 0.006 + seed * 2));
+            ctx.beginPath();
+            ctx.arc(x, y, (isSuper ? 2.5 : 1.5) + blink * 1.5, 0, Math.PI * 2);
+            ctx.globalAlpha = 0.2 + blink * 0.8;
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        function drawChevron(ctx, lx, ly, travel, perArm, spacing, dotR, flapAmp, now, seed, leadAlpha) {
+          var back = travel + Math.PI;
+          var spread = 0.5;
+          ctx.globalAlpha = leadAlpha;
+          ctx.beginPath();
+          ctx.arc(lx, ly, dotR + 0.4, 0, Math.PI * 2);
+          ctx.fill();
+          for (var arm = 0; arm < 2; arm++) {
+            var dir = back + (arm === 0 ? spread : -spread);
+            var perpX = Math.cos(dir + Math.PI / 2);
+            var perpY = Math.sin(dir + Math.PI / 2);
+            for (var i = 1; i <= perArm; i++) {
+              var d = i * spacing;
+              var flap = Math.sin(now * 0.008 + i * 0.7 + seed) * flapAmp;
+              ctx.globalAlpha = Math.max(0.25, leadAlpha - i / (perArm + 1));
+              ctx.beginPath();
+              ctx.arc(lx + Math.cos(dir) * d + perpX * flap, ly + Math.sin(dir) * d + perpY * flap, dotR, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        function vFormationBody(ctx, cx, cy, bodyR, count, color, now) {
+          var numFlocks = Math.min(4, 1 + Math.floor(count / 40));
+          var perArm = Math.min(5, 1 + Math.floor(count / 30));
+          var orbit = bodyR + 12 + Math.min(count / 500, 1) * 20;
+          ctx.fillStyle = color;
+          for (var f = 0; f < numFlocks; f++) {
+            var orbA = now * 0.0006 + (f / numFlocks) * Math.PI * 2;
+            drawChevron(
+              ctx,
+              cx + Math.cos(orbA) * orbit,
+              cy + Math.sin(orbA) * orbit,
+              orbA + Math.PI / 2,
+              perArm,
+              4,
+              1.6,
+              1,
+              now,
+              f * 2.399,
+              0.9
+            );
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        function vFormationTransit(ctx, headX, headY, count, color, now, isSuper, angle) {
+          var perArm = Math.min(8, 1 + Math.floor(count / 15));
+          ctx.fillStyle = color;
+          drawChevron(ctx, headX, headY, angle, perArm, isSuper ? 5 : 3.5, isSuper ? 2.2 : 1.4, isSuper ? 1.2 : 0.8, now, 0, 1);
+          ctx.globalAlpha = 1;
+        }
+
+        function electricScatterBody(ctx, cx, cy, bodyR, count, color, now) {
+          var numDots = Math.min(34, 3 + Math.floor(count / 24));
+          var range = bodyR + 8 + Math.min(count / 500, 1) * 28;
+          ctx.fillStyle = color;
+          for (var i = 0; i < numDots; i++) {
+            var seed = i * 41.17;
+            var baseAngle = ((seed * 2.618) % (Math.PI * 2)) + now * 0.0005;
+            var baseDist = bodyR + 3 + ((seed * 0.4) % (range - bodyR));
+            var x = cx + Math.cos(baseAngle) * baseDist + Math.sin(now * 0.01 + seed * 7) * 4;
+            var y = cy + Math.sin(baseAngle) * baseDist + Math.cos(now * 0.012 + seed * 5) * 4;
+            var flash = Math.abs(Math.sin(now * 0.006 + seed * 3));
+            ctx.beginPath();
+            ctx.arc(x, y, 1.3 + flash * 1.5, 0, Math.PI * 2);
+            ctx.globalAlpha = 0.2 + flash * 0.7;
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        function electricScatterTransit(ctx, headX, headY, count, color, now, isSuper) {
+          var numDots = Math.min(18, 3 + Math.floor(count / 40));
+          var range = isSuper ? 14 : 8;
+          ctx.fillStyle = color;
+          for (var i = 0; i < numDots; i++) {
+            var seed = i * 41.17;
+            var baseAngle = seed % 6.28;
+            var baseDist = 3 + ((seed * 0.3) % range);
+            var x = headX + Math.cos(baseAngle) * baseDist + Math.sin(now * 0.01 + seed * 7) * (isSuper ? 6 : 3);
+            var y = headY + Math.sin(baseAngle) * baseDist + Math.cos(now * 0.012 + seed * 5) * (isSuper ? 6 : 3);
+            var flash = Math.abs(Math.sin(now * 0.008 + seed * 3));
+            ctx.beginPath();
+            ctx.arc(x, y, (isSuper ? 2.5 : 1.5) + flash, 0, Math.PI * 2);
+            ctx.globalAlpha = 0.3 + flash * 0.6;
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        var ANIMATIONS = [
+          {},
+          { drawBody: fireflyBody, drawTransit: fireflyTransit },
+          { drawBody: vFormationBody, drawTransit: vFormationTransit },
+          { drawBody: electricScatterBody, drawTransit: electricScatterTransit },
+        ];
+
+        // -------------------------------------------------------------------
+        // The scene: "Front Line", four players deep on a contested border.
+        // -------------------------------------------------------------------
+
+        var PLAYERS = {
+          me: { hue: 190, animation: 2 },
+          crimson: { hue: 350, animation: 1 },
+          green: { hue: 140, animation: 3 },
+          amber: { hue: 40, animation: 1 },
+          violet: { hue: 275, animation: 2 },
+        };
+
+        var MY_SUN = { x: -6.5, y: -3.4, owner: "me", probes: 96 };
+        var ENEMY_SUN = { x: 7.2, y: 2.6, owner: "crimson", probes: 133 };
+        var BLACK_HOLE = { x: 0.2, y: -2.6, owner: "crimson", probes: 42 };
+
+        var LAYOUT = [
+          // my territory (left)
+          { x: -9.4, y: -3.6, level: 7, owner: "me", probes: 940 },
+          { x: -8.6, y: -1.1, level: 9, owner: "me", probes: 2260 },
+          { x: -7.4, y: -2.9, level: 6, owner: "me", probes: 610 },
+          { x: -6.5, y: 2.0, level: 8, owner: "me", probes: 1490 },
+          { x: -5.9, y: -2.0, level: 10, owner: "me", probes: 3410 },
+          { x: -5.0, y: 0.6, level: 7, owner: "me", probes: 870 },
+          { x: -3.9, y: -3.5, level: 5, owner: "me", probes: 330 },
+          { x: -9.1, y: 2.4, level: 4, owner: "me", probes: 210 },
+          // allied clan (green)
+          { x: -2.8, y: 2.2, level: 6, owner: "green", probes: 520 },
+          { x: -5.4, y: 2.55, level: 5, owner: "green", probes: 360 },
+          { x: -1.5, y: -4.0, level: 7, owner: "green", probes: 780 },
+          // enemy territory (right)
+          { x: 4.9, y: -2.3, level: 9, owner: "crimson", probes: 2140 },
+          { x: 6.6, y: 0.35, level: 8, owner: "crimson", probes: 1320 },
+          { x: 8.2, y: -3.2, level: 7, owner: "crimson", probes: 900 },
+          { x: 9.2, y: 1.5, level: 6, owner: "crimson", probes: 540 },
+          { x: 3.8, y: 1.4, level: 8, owner: "crimson", probes: 1610 },
+          { x: 5.9, y: 2.5, level: 5, owner: "crimson", probes: 300 },
+          { x: 9.6, y: -1.0, level: 7, owner: "violet", probes: 820 },
+          { x: 9.0, y: 2.5, level: 6, owner: "violet", probes: 470 },
+          { x: 2.5, y: -3.7, level: 6, owner: "violet", probes: 640 },
+          { x: -0.2, y: 3.1, level: 6, owner: "amber", probes: 560 },
+          { x: 2.9, y: 3.4, level: 5, owner: "amber", probes: 340 },
+          // contested no-man's-land
+          { x: 0.6, y: 0.85, level: 2, owner: null, probes: 45 },
+          { x: -1.1, y: -1.9, level: 3, owner: null, probes: 80 },
+          { x: 1.8, y: 2.1, level: 1, owner: null, probes: 20 },
+          { x: -2.2, y: 1.05, level: 2, owner: null, probes: 38 },
+          { x: 2.1, y: -0.9, level: 3, owner: null, probes: 72 },
+        ];
+
+        var planets = [];
+        var swarms = [];
+        var impacts = [];
+        var suns = [MY_SUN, ENEMY_SUN];
+        var launchTimer = 0.6;
+        var superTimer = 5;
+
+        // A deterministic-ish PRNG keeps the fight varied without Math.random
+        // pulling in surprises across reloads being a problem either way.
+        var rngState = 0x2f6e2b1;
+        function rnd() {
+          rngState = (rngState * 1664525 + 1013904223) & 0x7fffffff;
+          return rngState / 0x7fffffff;
+        }
+        function pick(list) {
+          return list[Math.floor(rnd() * list.length) % list.length];
+        }
+
+        function resetPlanets() {
+          planets = LAYOUT.map(function (p) {
+            return {
+              x: p.x,
+              y: p.y,
+              level: p.level,
+              owner: p.owner,
+              probes: p.probes,
+              cycle: Math.max(0.4, 3.2 - p.level * 0.26),
+              arc: rnd(),
+            };
+          });
+        }
+        resetPlanets();
+
+        function dist(a, b) {
+          var dx = a.x - b.x;
+          var dy = a.y - b.y;
+          return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        function spawnImpact(x, y, r, color) {
+          impacts.push({ x: x, y: y, r: r, color: color, t: 0 });
+        }
+
+        function colorOf(owner) {
+          return owner == null ? NEUTRAL_RING : hueToColor(PLAYERS[owner].hue);
+        }
+
+        function animOf(owner) {
+          return owner == null ? ANIMATIONS[0] : ANIMATIONS[PLAYERS[owner].animation] || ANIMATIONS[0];
+        }
+
+        function launch() {
+          if (swarms.length >= MAX_SWARMS) return;
+          var senders = planets.filter(function (p) {
+            return p.owner != null && p.probes > 120;
+          });
+          if (!senders.length) return;
+          var from = pick(senders);
+          var best = null;
+          var bestScore = Infinity;
+          for (var i = 0; i < planets.length; i++) {
+            var to = planets[i];
+            if (to === from || to.owner === from.owner) continue;
+            var d = dist(from, to);
+            // prefer close targets, and weakly-held ones
+            var score = d * (0.6 + to.probes / (from.probes + 1)) * (0.7 + rnd() * 0.6);
+            if (score < bestScore) {
+              bestScore = score;
+              best = to;
+            }
+          }
+          if (!best) return;
+          var sent = Math.max(20, Math.floor(from.probes * (0.45 + rnd() * 0.35)));
+          from.probes -= sent;
+          swarms.push({
+            sx: from.x,
+            sy: from.y,
+            target: best,
+            owner: from.owner,
+            probes: sent,
+            t: 0,
+            age: 0,
+            speed: SWARM_SPEED / (dist(from, best) * GRID_UNIT),
+          });
+        }
+
+        function launchSuper() {
+          var sun = rnd() < 0.5 ? MY_SUN : ENEMY_SUN;
+          if (sun.probes < 12) return;
+          var sent = Math.max(4, Math.floor(sun.probes * 0.12));
+          sun.probes -= sent;
+          swarms.push({
+            sx: sun.x,
+            sy: sun.y,
+            target: BLACK_HOLE,
+            owner: sun.owner,
+            probes: sent,
+            t: 0,
+            age: 0,
+            isSuper: true,
+            speed: SUPER_SPEED / (dist(sun, BLACK_HOLE) * GRID_UNIT),
+          });
+        }
+
+        function resolve(s) {
+          var to = s.target;
+          var r = to === BLACK_HOLE ? SUN_BODY_RADIUS_PX : radiusForLevel(to.level);
+          spawnImpact(to.x, to.y, r, colorOf(s.owner));
+          if (to.owner === s.owner) {
+            to.probes += s.probes;
+            return;
+          }
+          if (s.probes > to.probes) {
+            to.owner = s.owner;
+            to.probes = s.probes - to.probes;
+          } else {
+            to.probes -= s.probes;
+          }
+        }
+
+        // Keep the border contested. When one player runs away with the map a
+        // rival lands on a single weak planet, which looks like any other
+        // capture, so the fight never settles and nothing on screen jumps.
+        function reseedIfStale() {
+          var owners = {};
+          var owned = 0;
+          for (var i = 0; i < planets.length; i++) {
+            if (planets[i].owner == null) continue;
+            owners[planets[i].owner] = (owners[planets[i].owner] || 0) + 1;
+            owned++;
+          }
+          var leader = null;
+          for (var key in owners) {
+            if (leader == null || owners[key] > owners[leader]) leader = key;
+          }
+          if (leader == null || owners[leader] < owned * 0.65) return;
+          var weakest = null;
+          for (var j = 0; j < planets.length; j++) {
+            var p = planets[j];
+            if (p.owner !== leader) continue;
+            if (weakest == null || p.probes < weakest.probes) weakest = p;
+          }
+          if (!weakest) return;
+          var rivals = Object.keys(PLAYERS).filter(function (k) {
+            return k !== leader;
+          });
+          weakest.owner = pick(rivals);
+          weakest.probes = Math.max(40, Math.floor(weakest.probes * 0.5));
+          spawnImpact(weakest.x, weakest.y, radiusForLevel(weakest.level), colorOf(weakest.owner));
+        }
+
+        function step(dt) {
+          for (var i = 0; i < planets.length; i++) {
+            var p = planets[i];
+            if (p.owner == null) continue;
+            p.arc += dt / p.cycle;
+            while (p.arc >= 1) {
+              p.arc -= 1;
+              p.probes += p.level;
+            }
+          }
+          for (var k = 0; k < suns.length; k++) {
+            suns[k].probes += dt * 0.35;
+          }
+
+          launchTimer -= dt;
+          if (launchTimer <= 0) {
+            launchTimer = 0.5 + rnd() * 1.1;
+            launch();
+            reseedIfStale();
+          }
+          superTimer -= dt;
+          if (superTimer <= 0) {
+            superTimer = 9 + rnd() * 9;
+            launchSuper();
+          }
+
+          for (var s = swarms.length - 1; s >= 0; s--) {
+            var sw = swarms[s];
+            sw.age += dt;
+            sw.t += sw.speed * dt;
+            if (sw.t >= 1) {
+              resolve(sw);
+              swarms.splice(s, 1);
+            }
+          }
+
+          for (var a = impacts.length - 1; a >= 0; a--) {
+            impacts[a].t += dt / IMPACT_TIME;
+            if (impacts[a].t >= 1) impacts.splice(a, 1);
+          }
+        }
+
+        // -------------------------------------------------------------------
+        // Rendering, ported from the game canvas
+        // -------------------------------------------------------------------
+
+        function drawImpactBehind(ctx, a) {
+          var x = a.x * GRID_UNIT;
+          var y = a.y * GRID_UNIT;
+          var r = a.r;
+          var ease = 1 - (1 - a.t) * (1 - a.t);
+          ctx.save();
+          var flareR = r * (1.15 + 0.9 * ease);
+          var g = ctx.createRadialGradient(x, y, r * 0.5, x, y, flareR);
+          g.addColorStop(0, alphaOf(a.color, 0.85 * (1 - a.t * 0.6)));
+          g.addColorStop(0.55, alphaOf(a.color, 0.3 * (1 - a.t * 0.6)));
+          g.addColorStop(1, alphaOf(a.color, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, flareR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = 0.95 * (1 - ease * 0.5);
+          ctx.beginPath();
+          ctx.arc(x, y, r * (1.05 + 2.1 * ease), 0, Math.PI * 2);
+          ctx.strokeStyle = a.color;
+          ctx.lineWidth = 2 + 7 * (1 - ease);
+          ctx.stroke();
+
+          ctx.globalAlpha = 0.55 * (1 - ease);
+          ctx.beginPath();
+          ctx.arc(x, y, r * (1.05 + 2.1 * ease) - 2, 0, Math.PI * 2);
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        function drawImpactFront(ctx, a) {
+          var x = a.x * GRID_UNIT;
+          var y = a.y * GRID_UNIT;
+          var r = a.r;
+          var ease = 1 - (1 - a.t) * (1 - a.t);
+          ctx.save();
+          ctx.fillStyle = a.color;
+          for (var i = 0; i < 22; i++) {
+            var seed = i * 73.13;
+            var angle = (seed % (Math.PI * 2)) + i * 0.29;
+            var spread = 0.55 + ((seed * 0.37) % 1);
+            var d = r * (1.1 + 2.4 * ease * spread);
+            ctx.globalAlpha = Math.max(0, (1 - ease * spread) * 0.9);
+            ctx.beginPath();
+            ctx.arc(x + Math.cos(angle) * d, y + Math.sin(angle) * d, 1 + 2.2 * (1 - ease), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        function drawSwarm(ctx, s, now) {
+          var sx = s.sx * GRID_UNIT;
+          var sy = s.sy * GRID_UNIT;
+          var tx = s.target.x * GRID_UNIT;
+          var ty = s.target.y * GRID_UNIT;
+          var color = colorOf(s.owner);
+          var isSuper = Boolean(s.isSuper);
+          // Ease the path in so a launch does not pop a full-length line on.
+          var fade = Math.min(1, s.age / 0.45);
+
+          ctx.globalAlpha = 0.2 * fade;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = isSuper ? 3 : 1.75;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+
+          var headX = sx + (tx - sx) * s.t;
+          var headY = sy + (ty - sy) * s.t;
+          ctx.globalAlpha = 0.5 * fade;
+          ctx.lineWidth = isSuper ? 4.5 : 2.75;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(headX, headY);
+          ctx.stroke();
+
+          ctx.globalAlpha = fade;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(headX, headY, isSuper ? 4.5 : 2.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = 0.6 * fade;
+          ctx.font = (isSuper ? 13 : 11) + "px " + FONT_FAMILY;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "alphabetic";
+          ctx.fillText(String(s.probes), headX, headY - (isSuper ? 9 : 7));
+          ctx.globalAlpha = 1;
+
+          var anim = animOf(s.owner);
+          if (anim.drawTransit) {
+            anim.drawTransit(ctx, headX, headY, s.probes, color, now, isSuper, Math.atan2(ty - sy, tx - sx));
+          }
+        }
+
+        function drawBody(ctx, body, r, now, isBlackHole) {
+          var px = body.x * GRID_UNIT;
+          var py = body.y * GRID_UNIT;
+          var ring = colorOf(body.owner);
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fillStyle = isBlackHole
+            ? "#000000"
+            : body.owner == null
+            ? NEUTRAL_COLOR
+            : body.owner === "me"
+            ? "#0a1a2a"
+            : "#1a0a1a";
+          ctx.fill();
+          ctx.strokeStyle = ring;
+          ctx.lineWidth = isBlackHole ? 2 : 1.5;
+          ctx.stroke();
+
+          if (body.owner != null && body.arc != null) {
+            ctx.beginPath();
+            ctx.arc(px, py, r + 4, -Math.PI / 2, -Math.PI / 2 + body.arc * Math.PI * 2);
+            ctx.strokeStyle = ring;
+            ctx.lineWidth = 2;
+            ctx.lineCap = "round";
+            ctx.stroke();
+            ctx.lineCap = "butt";
+          }
+
+          ctx.fillStyle = body.owner == null ? NEUTRAL_TEXT : ring;
+          ctx.font = probeFont(r);
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(Math.floor(body.probes)), px, py);
+
+          var anim = animOf(body.owner);
+          if (body.owner != null && anim.drawBody) {
+            anim.drawBody(ctx, px, py, r, body.probes, ring, now);
+          }
+        }
+
+        function render(ctx, W, H, cam, now) {
+          ctx.fillStyle = BG_COLOR;
+          ctx.fillRect(0, 0, W, H);
+
+          ctx.save();
+          ctx.translate(W / 2, H / 2);
+          ctx.scale(cam.zoom, cam.zoom);
+          ctx.translate(-cam.x, -cam.y);
+
+          var left = cam.x - W / 2 / cam.zoom;
+          var right = cam.x + W / 2 / cam.zoom;
+          var top = cam.y - H / 2 / cam.zoom;
+          var bottom = cam.y + H / 2 / cam.zoom;
+
+          var gridSize = GRID_UNIT;
+          while (gridSize * cam.zoom < 6) gridSize *= 2;
+          ctx.strokeStyle = GRID_COLOR;
+          ctx.lineWidth = 1 / cam.zoom;
+          ctx.beginPath();
+          for (var gx = Math.floor(left / gridSize) * gridSize; gx <= right; gx += gridSize) {
+            ctx.moveTo(gx, top);
+            ctx.lineTo(gx, bottom);
+          }
+          for (var gy = Math.floor(top / gridSize) * gridSize; gy <= bottom; gy += gridSize) {
+            ctx.moveTo(left, gy);
+            ctx.lineTo(right, gy);
+          }
+          ctx.stroke();
+
+          // sun influence fields
+          for (var i = 0; i < suns.length; i++) {
+            ctx.save();
+            ctx.globalAlpha = 0.11;
+            ctx.fillStyle = colorOf(suns[i].owner);
+            ctx.beginPath();
+            ctx.arc(suns[i].x * GRID_UNIT, suns[i].y * GRID_UNIT, SUN_RADIUS_GU * GRID_UNIT, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // "under attack" halo on every body a swarm is closing in on
+          for (var h = 0; h < swarms.length; h++) {
+            var sw = swarms[h];
+            // ramps in as the swarm closes, so the glow never switches on
+            var near = Math.min(1, Math.max(0, (sw.t - 0.3) / 0.3));
+            if (near <= 0) continue;
+            var t = sw.target;
+            var hr = t === BLACK_HOLE ? SUN_BODY_RADIUS_PX : radiusForLevel(t.level);
+            var hx = t.x * GRID_UNIT;
+            var hy = t.y * GRID_UNIT;
+            var pulse = near * (0.55 + 0.45 * Math.sin(now * 0.006));
+            var hg = ctx.createRadialGradient(hx, hy, hr * 0.6, hx, hy, hr * 3.2);
+            var hc = colorOf(sw.owner);
+            hg.addColorStop(0, alphaOf(hc, 0.34 * pulse));
+            hg.addColorStop(0.45, alphaOf(hc, 0.12 * pulse));
+            hg.addColorStop(1, alphaOf(hc, 0));
+            ctx.fillStyle = hg;
+            ctx.beginPath();
+            ctx.arc(hx, hy, hr * 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          for (var b = 0; b < impacts.length; b++) drawImpactBehind(ctx, impacts[b]);
+
+          drawBody(ctx, BLACK_HOLE, SUN_BODY_RADIUS_PX, now, true);
+
+          for (var p = 0; p < planets.length; p++) {
+            drawBody(ctx, planets[p], radiusForLevel(planets[p].level), now, false);
+          }
+
+          for (var s = 0; s < swarms.length; s++) if (!swarms[s].isSuper) drawSwarm(ctx, swarms[s], now);
+          for (var u = 0; u < suns.length; u++) drawBody(ctx, suns[u], SUN_BODY_RADIUS_PX, now, false);
+          for (var v = 0; v < swarms.length; v++) if (swarms[v].isSuper) drawSwarm(ctx, swarms[v], now);
+
+          for (var f = 0; f < impacts.length; f++) drawImpactFront(ctx, impacts[f]);
+
+          ctx.restore();
+        }
+
+        // -------------------------------------------------------------------
+        // Canvas setup and the frame loop
+        // -------------------------------------------------------------------
+
+        var canvas = document.getElementById("scene");
+        var ctx = canvas.getContext("2d");
+        var W = 0;
+        var H = 0;
+        var zoom = 0.5;
+
+        // The layout spans roughly this box in world pixels; cover it so the
+        // frame is always full of galaxy, whatever the embed size.
+        var SPAN_X = 21 * GRID_UNIT;
+        var SPAN_Y = 11 * GRID_UNIT;
+        var CENTER = { x: 0, y: -30 };
+
+        function resize() {
+          var dpr = Math.min(window.devicePixelRatio || 1, 2);
+          W = canvas.clientWidth;
+          H = canvas.clientHeight;
+          canvas.width = Math.round(W * dpr);
+          canvas.height = Math.round(H * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          zoom = Math.max(0.32, Math.min(0.9, Math.max(W / SPAN_X, H / SPAN_Y)));
+        }
+        resize();
+        window.addEventListener("resize", resize);
+
+        var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var clock = 0;
+        var last = 0;
+
+        // Open mid-battle: run the simulation forward before the first frame so
+        // there is no quiet stretch while the first swarms are still building.
+        function warmUp(seconds) {
+          for (var i = 0; i < seconds * 20; i++) step(0.05);
+          impacts.length = 0;
+          clock += seconds;
+        }
+
+        function frame(ts) {
+          var dt = last ? Math.min((ts - last) / 1000, 0.05) : 0.016;
+          last = ts;
+          clock += dt;
+          step(dt);
+          var cam = {
+            x: CENTER.x + Math.sin(clock * 0.045) * 220,
+            y: CENTER.y + Math.cos(clock * 0.031) * 90,
+            zoom: zoom * (1 + Math.sin(clock * 0.024) * 0.045),
+          };
+          render(ctx, W, H, cam, clock * 1000);
+          requestAnimationFrame(frame);
+        }
+
+        if (reduce) {
+          // One settled frame, with swarms mid-flight but nothing moving.
+          warmUp(13);
+          var still = function () {
+            render(ctx, W, H, { x: CENTER.x, y: CENTER.y, zoom: zoom }, 13000);
+          };
+          still();
+          window.addEventListener("resize", still);
+        } else {
+          warmUp(9);
+          requestAnimationFrame(frame);
+        }
+      })();
+    </script>
   </body>
 </html>
