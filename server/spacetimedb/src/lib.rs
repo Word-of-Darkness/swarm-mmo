@@ -3971,7 +3971,16 @@ pub fn launch_swarm(
     target_planet_id: u64,
     probe_count: u32,
 ) -> Result<(), String> {
-    let sender = acting_identity(ctx);
+    launch_swarm_as(ctx, acting_identity(ctx), source_planet_id, target_planet_id, probe_count)
+}
+
+fn launch_swarm_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_planet_id: u64,
+    target_planet_id: u64,
+    probe_count: u32,
+) -> Result<(), String> {
     let _launcher = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     if source_planet_id == target_planet_id {
@@ -4006,7 +4015,16 @@ pub fn launch_swarm_at_sun(
     target_sun_id: u64,
     probe_count: u32,
 ) -> Result<(), String> {
-    let sender = acting_identity(ctx);
+    launch_swarm_at_sun_as(ctx, acting_identity(ctx), source_planet_id, target_sun_id, probe_count)
+}
+
+fn launch_swarm_at_sun_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_planet_id: u64,
+    target_sun_id: u64,
+    probe_count: u32,
+) -> Result<(), String> {
     let _launcher = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let source = ctx.db.planet().planet_id().find(source_planet_id)
@@ -4563,7 +4581,16 @@ pub fn launch_sun_swarm(
     target_sun_id: u64,
     probe_count: u32,
 ) -> Result<(), String> {
-    let sender = acting_identity(ctx);
+    launch_sun_swarm_as(ctx, acting_identity(ctx), source_sun_id, target_sun_id, probe_count)
+}
+
+fn launch_sun_swarm_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_sun_id: u64,
+    target_sun_id: u64,
+    probe_count: u32,
+) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
 
@@ -4658,7 +4685,18 @@ pub fn launch_sun_swarm_at_black_hole(
     target_galaxy_id: u64,
     probe_count: u32,
 ) -> Result<(), String> {
-    let sender = acting_identity(ctx);
+    launch_sun_swarm_at_black_hole_as(
+        ctx, acting_identity(ctx), source_sun_id, target_galaxy_id, probe_count,
+    )
+}
+
+fn launch_sun_swarm_at_black_hole_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_sun_id: u64,
+    target_galaxy_id: u64,
+    probe_count: u32,
+) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let source = ctx.db.sun().sun_id().find(source_sun_id)
@@ -4747,7 +4785,18 @@ pub fn set_sun_black_hole_attack_automation(
     target_galaxy_id: u64,
     threshold: u32,
 ) -> Result<(), String> {
-    let sender = acting_identity(ctx);
+    set_sun_black_hole_attack_automation_as(
+        ctx, acting_identity(ctx), source_sun_id, target_galaxy_id, threshold,
+    )
+}
+
+fn set_sun_black_hole_attack_automation_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_sun_id: u64,
+    target_galaxy_id: u64,
+    threshold: u32,
+) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let source = ctx.db.sun().sun_id().find(source_sun_id)
@@ -4902,7 +4951,15 @@ pub fn set_sun_attack_automation(
     source_sun_id: u64,
     target_sun_id: u64,
 ) -> Result<(), String> {
-    let sender = acting_identity(ctx);
+    set_sun_attack_automation_as(ctx, acting_identity(ctx), source_sun_id, target_sun_id)
+}
+
+fn set_sun_attack_automation_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_sun_id: u64,
+    target_sun_id: u64,
+) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let source = ctx.db.sun().sun_id().find(source_sun_id)
@@ -4943,7 +5000,14 @@ pub fn clear_sun_attack_automation(
     ctx: &ReducerContext,
     source_sun_id: u64,
 ) -> Result<(), String> {
-    let sender = acting_identity(ctx);
+    clear_sun_attack_automation_as(ctx, acting_identity(ctx), source_sun_id)
+}
+
+fn clear_sun_attack_automation_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_sun_id: u64,
+) -> Result<(), String> {
     let auto = ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id)
         .ok_or("No attack automation for this sun")?;
     if auto.owner_id != sender {
@@ -5604,13 +5668,22 @@ pub fn set_attack_automation(
     target_planet_id: u64,
     threshold: u32,
 ) -> Result<(), String> {
+    set_attack_automation_as(ctx, acting_identity(ctx), source_planet_id, target_planet_id, threshold)
+}
+
+fn set_attack_automation_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_planet_id: u64,
+    target_planet_id: u64,
+    threshold: u32,
+) -> Result<(), String> {
     if !(ATTACK_AUTOMATION_THRESHOLD_MIN..=ATTACK_AUTOMATION_THRESHOLD_MAX).contains(&threshold) {
         return Err(format!(
             "Threshold must be between {} and {}",
             ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX
         ));
     }
-    let sender = acting_identity(ctx);
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let source = ctx.db.planet().planet_id().find(source_planet_id)
@@ -5655,7 +5728,18 @@ pub fn set_planet_sun_attack_automation(
     target_sun_id: u64,
     threshold: u32,
 ) -> Result<(), String> {
-    let sender = acting_identity(ctx);
+    set_planet_sun_attack_automation_as(
+        ctx, acting_identity(ctx), source_planet_id, target_sun_id, threshold,
+    )
+}
+
+fn set_planet_sun_attack_automation_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_planet_id: u64,
+    target_sun_id: u64,
+    threshold: u32,
+) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let source = ctx.db.planet().planet_id().find(source_planet_id)
@@ -5694,7 +5778,14 @@ pub fn clear_attack_automation(
     ctx: &ReducerContext,
     source_planet_id: u64,
 ) -> Result<(), String> {
-    let sender = acting_identity(ctx);
+    clear_attack_automation_as(ctx, acting_identity(ctx), source_planet_id)
+}
+
+fn clear_attack_automation_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_planet_id: u64,
+) -> Result<(), String> {
     let auto = ctx.db.attack_automation().source_planet_id().find(source_planet_id)
         .ok_or("No attack automation for this planet")?;
     if auto.owner_id != sender {
@@ -5711,7 +5802,14 @@ pub fn set_upgrade_automation(
     ctx: &ReducerContext,
     planet_id: u64,
 ) -> Result<(), String> {
-    let sender = acting_identity(ctx);
+    set_upgrade_automation_as(ctx, acting_identity(ctx), planet_id)
+}
+
+fn set_upgrade_automation_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    planet_id: u64,
+) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let planet = ctx.db.planet().planet_id().find(planet_id)
@@ -5735,7 +5833,14 @@ pub fn clear_upgrade_automation(
     ctx: &ReducerContext,
     planet_id: u64,
 ) -> Result<(), String> {
-    let sender = acting_identity(ctx);
+    clear_upgrade_automation_as(ctx, acting_identity(ctx), planet_id)
+}
+
+fn clear_upgrade_automation_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    planet_id: u64,
+) -> Result<(), String> {
     let auto = ctx.db.upgrade_automation().planet_id().find(planet_id)
         .ok_or("No upgrade automation for this planet")?;
     if auto.owner_id != sender {
@@ -6897,13 +7002,21 @@ fn resolve_picked_target(ctx: &ReducerContext, req: &CommandRequest) -> Option<P
 }
 
 /// Apply one planet action to one already-matched planet. Reuses the ordinary
-/// reducers wherever they are cheap, so validation and rescheduling stay in exactly
-/// one place. The exception is upgrading: `upgrade_planet` ends with
+/// reducers' bodies wherever they are cheap, so validation and rescheduling stay in
+/// exactly one place. The exception is upgrading: `upgrade_planet` ends with
 /// `recount_planets`, which walks every planet the owner holds (plus the meteorite
 /// table) and re-evaluates their quests, which would make a batch quadratic. An upgrade changes no ownership, so the count cannot move and
 /// `do_upgrade_planet` is used directly instead.
+///
+/// `owner` is passed in rather than resolved from `ctx.sender()`, and every call below
+/// goes to a `*_as` variant for that reason. A continuation slice runs inside
+/// `process_command_continuation`, a SCHEDULED reducer, where `ctx.sender()` is the
+/// module's own identity — so the reducers' own `acting_identity(ctx)` would resolve to
+/// an identity with no `player` row, every action would fail its ownership check, and
+/// `run_command_slice` would silently count zero changes for every slice after the first.
 fn apply_planet_action(
     ctx: &ReducerContext,
+    owner: Identity,
     req: &CommandRequest,
     planet: Planet,
     probes: u32,
@@ -6913,9 +7026,9 @@ fn apply_planet_action(
 ) -> Result<(), String> {
     let planet_id = planet.planet_id;
     match req.action {
-        A_SET_UPGRADE_AUTO => set_upgrade_automation(ctx, planet_id),
-        A_CLEAR_UPGRADE_AUTO => clear_upgrade_automation(ctx, planet_id),
-        A_CLEAR_ATTACK_AUTO => clear_attack_automation(ctx, planet_id),
+        A_SET_UPGRADE_AUTO => set_upgrade_automation_as(ctx, owner, planet_id),
+        A_CLEAR_UPGRADE_AUTO => clear_upgrade_automation_as(ctx, owner, planet_id),
+        A_CLEAR_ATTACK_AUTO => clear_attack_automation_as(ctx, owner, planet_id),
         A_UPGRADE_ONCE => {
             do_upgrade_planet(ctx, planet, probes, new_tick)?;
             reschedule_planet_automation(ctx, planet_id);
@@ -6938,43 +7051,46 @@ fn apply_planet_action(
             Ok(())
         }
         A_RELAY_NEAREST_SUN => {
-            set_planet_sun_attack_automation(ctx, planet_id, facts.nearest_target, req.action_value)
+            set_planet_sun_attack_automation_as(ctx, owner, planet_id, facts.nearest_target, req.action_value)
         }
         A_RELAY_PICKED_TARGET => {
             let t = picked.as_ref().ok_or("Target not found")?;
             if t.sun_id != 0 {
-                set_planet_sun_attack_automation(ctx, planet_id, t.sun_id, req.action_value)
+                set_planet_sun_attack_automation_as(ctx, owner, planet_id, t.sun_id, req.action_value)
             } else {
-                set_attack_automation(ctx, planet_id, t.planet_id, req.action_value)
+                set_attack_automation_as(ctx, owner, planet_id, t.planet_id, req.action_value)
             }
         }
         A_SEND_NEAREST_SUN => {
             let payload = payload_for(req.action_value, probes);
-            launch_swarm_at_sun(ctx, planet_id, facts.nearest_target, payload)
+            launch_swarm_at_sun_as(ctx, owner, planet_id, facts.nearest_target, payload)
         }
         A_SEND_PICKED_TARGET => {
             let t = picked.as_ref().ok_or("Target not found")?;
             let payload = payload_for(req.action_value, probes);
             if t.sun_id != 0 {
-                launch_swarm_at_sun(ctx, planet_id, t.sun_id, payload)
+                launch_swarm_at_sun_as(ctx, owner, planet_id, t.sun_id, payload)
             } else {
-                launch_swarm(ctx, planet_id, t.planet_id, payload)
+                launch_swarm_as(ctx, owner, planet_id, t.planet_id, payload)
             }
         }
         A_SEND_NEAREST_NEUTRAL_PLANET => {
             let payload = payload_for(req.action_value, probes);
-            launch_swarm(ctx, planet_id, facts.nearest_target, payload)
+            launch_swarm_as(ctx, owner, planet_id, facts.nearest_target, payload)
         }
         A_SEND_NEAREST_NEUTRAL_SUN => {
             let payload = payload_for(req.action_value, probes);
-            launch_swarm_at_sun(ctx, planet_id, facts.nearest_target, payload)
+            launch_swarm_at_sun_as(ctx, owner, planet_id, facts.nearest_target, payload)
         }
         _ => Err("Action does not apply to planets".to_string()),
     }
 }
 
+/// The sun counterpart of `apply_planet_action`; `owner` is threaded for the same
+/// reason. See there.
 fn apply_sun_action(
     ctx: &ReducerContext,
+    owner: Identity,
     req: &CommandRequest,
     sun: &Sun,
     facts: &BodyFacts,
@@ -6982,26 +7098,26 @@ fn apply_sun_action(
 ) -> Result<(), String> {
     let sun_id = sun.sun_id;
     match req.action {
-        A_CLEAR_RELAY => clear_sun_attack_automation(ctx, sun_id),
+        A_CLEAR_RELAY => clear_sun_attack_automation_as(ctx, owner, sun_id),
         A_RELAY_BLACK_HOLE => {
-            set_sun_black_hole_attack_automation(ctx, sun_id, facts.nearest_target, req.action_value)
+            set_sun_black_hole_attack_automation_as(ctx, owner, sun_id, facts.nearest_target, req.action_value)
         }
         A_RELAY_PICKED_SUN => {
             let t = picked.as_ref().ok_or("Target not found")?;
-            set_sun_attack_automation(ctx, sun_id, t.sun_id)
+            set_sun_attack_automation_as(ctx, owner, sun_id, t.sun_id)
         }
         A_SEND_BLACK_HOLE => {
             let payload = payload_for(req.action_value, sun.probe_count);
-            launch_sun_swarm_at_black_hole(ctx, sun_id, facts.nearest_target, payload)
+            launch_sun_swarm_at_black_hole_as(ctx, owner, sun_id, facts.nearest_target, payload)
         }
         A_SEND_PICKED_SUN => {
             let t = picked.as_ref().ok_or("Target not found")?;
             let payload = payload_for(req.action_value, sun.probe_count);
-            launch_sun_swarm(ctx, sun_id, t.sun_id, payload)
+            launch_sun_swarm_as(ctx, owner, sun_id, t.sun_id, payload)
         }
         A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => {
             let payload = payload_for(req.action_value, sun.probe_count);
-            launch_sun_swarm(ctx, sun_id, facts.nearest_target, payload)
+            launch_sun_swarm_as(ctx, owner, sun_id, facts.nearest_target, payload)
         }
         _ => Err("Action does not apply to suns".to_string()),
     }
@@ -7187,7 +7303,7 @@ fn run_command_slice(
                     // A body that fails its action (a race with an arriving swarm,
                     // say) is simply not counted as changed. One body must never
                     // abort the batch.
-                    if apply_planet_action(ctx, req, planet, probes, new_tick, &facts, &picked).is_ok() {
+                    if apply_planet_action(ctx, sender, req, planet, probes, new_tick, &facts, &picked).is_ok() {
                         tally.changed += 1;
                     }
                 }
@@ -7204,7 +7320,7 @@ fn run_command_slice(
             tally.matched += 1;
             match action_outcome(req, &facts) {
                 OUTCOME_CHANGE => {
-                    if apply_sun_action(ctx, req, &sun, &facts, &picked).is_ok() {
+                    if apply_sun_action(ctx, sender, req, &sun, &facts, &picked).is_ok() {
                         tally.changed += 1;
                     }
                 }
