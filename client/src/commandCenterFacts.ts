@@ -43,7 +43,7 @@ function bodyFloors(
   };
 }
 
-interface SunPoint {
+export interface SunPoint {
   id: bigint;
   x: number;
   y: number;
@@ -92,15 +92,24 @@ class SunGrid {
   }
 }
 
-/** Nearest sun to (x, y) among `suns`, lowest id on a tie. Mirrors `nearest_sun_id`. */
-function nearestSun(suns: SunPoint[], x: number, y: number): bigint {
+/**
+ * Nearest sun to (x, y) among `suns`, lowest id on a tie. Mirror of `nearest_sun_id`.
+ *
+ * The tie is compared explicitly rather than left to whichever candidate came first in
+ * `suns`. This side walks the local row cache and the server walks a btree index, so with
+ * "first wins" two equidistant friendly suns resolved differently on the two sides and the
+ * preview named a target Apply did not use.
+ *
+ * Exported for the unit test only; `collectBodies` is the real entry point.
+ */
+export function nearestSun(suns: SunPoint[], x: number, y: number): bigint {
   let bestId = 0n;
   let bestD2 = Infinity;
   for (const s of suns) {
     const dx = s.x - x;
     const dy = s.y - y;
     const d2 = dx * dx + dy * dy;
-    if (d2 < bestD2) {
+    if (d2 < bestD2 || (d2 === bestD2 && s.id < bestId)) {
       bestD2 = d2;
       bestId = s.id;
     }

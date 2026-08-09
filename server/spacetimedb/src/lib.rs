@@ -7030,15 +7030,16 @@ impl BodyGrid {
         (x.div_euclid(BODY_GRID_CELL), y.div_euclid(BODY_GRID_CELL))
     }
 
-    /// Id of the body nearest (x, y), or 0 when the grid is empty. On a tie the
-    /// first candidate found wins, as in `nearest_sun_id`; rings are walked in a
-    /// fixed order and each bucket holds the index-scan order, so "first" is stable
-    /// for a given world and a continuation slice resolves the same target.
+    /// Id of the body nearest (x, y), or 0 when the grid is empty. Ties go to the lowest
+    /// id, as in `nearest_sun_id`, so the answer does not depend on which order the rings
+    /// and buckets happened to be walked in.
     ///
     /// Rings expand outward from the query cell. A cell at ring `k` is at least
     /// `(k - 1) * BODY_GRID_CELL` away, so once a candidate at distance `d` is found
     /// the search only has to reach ring `ceil(d / BODY_GRID_CELL)` before it can
-    /// stop. That makes this exact, not an approximation.
+    /// stop. That makes this exact, not an approximation — and exact for the tie-break
+    /// too: every ring that can hold a body at distance `d` is at most
+    /// `floor(d / BODY_GRID_CELL) + 1`, which the stopping condition always passes.
     fn nearest(&self, x: i32, y: i32) -> u64 {
         if self.empty { return 0; }
         let (cx, cy) = Self::key(x, y);
@@ -7052,7 +7053,7 @@ impl BodyGrid {
                 for &(id, bx, by) in bucket {
                     let (dx, dy) = ((bx - x) as i64, (by - y) as i64);
                     let d2 = dx * dx + dy * dy;
-                    if best.map_or(true, |(_, bd)| d2 < bd) {
+                    if best.map_or(true, |(bid, bd)| d2 < bd || (d2 == bd && id < bid)) {
                         best = Some((id, d2));
                     }
                 }
@@ -7097,13 +7098,21 @@ fn neutral_planet_grid(ctx: &ReducerContext, galaxy_id: u64) -> BodyGrid {
 
 /// Id of the sun nearest (x, y), or 0 for an empty list. Pure so the tie-break and
 /// the empty case are testable.
+///
+/// Ties go to the LOWEST id, compared explicitly rather than left to whichever candidate
+/// the loop reached first. `suns` arrives in whatever order its source produced —
+/// `friendly_suns_in_galaxy` walks a btree index, the client mirror walks its local row
+/// cache — so "first wins" made two equidistant suns resolve differently on the two sides,
+/// and the Command Center's preview promised a target that Apply then did not use. It also
+/// made a continuation slice free to change its mind mid-batch.
+///
+/// Mirrored client-side as `nearestSun` in client/src/commandCenterFacts.ts.
 fn nearest_sun_id(suns: &[(u64, i32, i32)], x: i32, y: i32) -> u64 {
     let mut best: Option<(u64, i64)> = None;
     for &(id, sx, sy) in suns {
         let (dx, dy) = ((sx - x) as i64, (sy - y) as i64);
         let d2 = dx * dx + dy * dy;
-        // Strictly-less keeps the lowest id on a tie, so a command is deterministic.
-        if best.map_or(true, |(_, bd)| d2 < bd) {
+        if best.map_or(true, |(bid, bd)| d2 < bd || (d2 == bd && id < bid)) {
             best = Some((id, d2));
         }
     }
@@ -9124,13 +9133,30 @@ mod tests {
     }
 
     #[test]
-    fn nearest_sun_breaks_ties_by_lowest_id() {
-        // Equidistant suns must resolve the same way on every slice, or a
-        // continuation could aim the second half of an empire somewhere else.
+    fn nearest_sun_id_breaks_a_tie_on_the_lowest_id() {
+        // Equidistant suns must resolve the same way however the list was ordered. This
+        // test used to assert the opposite — whichever came first — under this same name:
+        // `suns` arrives in btree-index order here and in local-cache order in the client
+        // mirror, so first-wins let the Command Center's preview name one target while
+        // Apply used the other, and let a continuation slice aim the second half of an
+        // empire somewhere else. Mirrored by `nearestSun` in commandCenter.test.ts.
         let suns = [(9u64, 3, 0), (4, -3, 0)];
-        assert_eq!(nearest_sun_id(&suns, 0, 0), 9);
+        assert_eq!(nearest_sun_id(&suns, 0, 0), 4);
         let reordered = [(4u64, -3, 0), (9, 3, 0)];
         assert_eq!(nearest_sun_id(&reordered, 0, 0), 4);
+    }
+
+    #[test]
+    fn body_grid_breaks_a_tie_on_the_lowest_id() {
+        // Same rule as `nearest_sun_id`, and the ring walk does not weaken it: every ring
+        // that can hold a body at the winning distance is within the stopping bound, so
+        // both candidates are seen before the search gives up. The two sit in different
+        // cells (cell size 16) so the walk really does have to expand.
+        let items = vec![(9u64, 20, 0), (4u64, -20, 0)];
+        let grid = BodyGrid::build(items.iter().copied());
+        assert_eq!(grid.nearest(0, 0), 4);
+        let reversed = vec![(4u64, -20, 0), (9u64, 20, 0)];
+        assert_eq!(BodyGrid::build(reversed.iter().copied()).nearest(0, 0), 4);
     }
 
     #[test]
@@ -9141,12 +9167,13 @@ mod tests {
     }
 
     /// Brute-force nearest, for checking `BodyGrid` against something obviously right.
+    /// Ties go to the lowest id, like the thing it is checking.
     fn nearest_by_scan(items: &[(u64, i32, i32)], x: i32, y: i32) -> u64 {
         let mut best: Option<(u64, i64)> = None;
         for &(id, bx, by) in items {
             let (dx, dy) = ((bx - x) as i64, (by - y) as i64);
             let d2 = dx * dx + dy * dy;
-            if best.map_or(true, |(_, bd)| d2 < bd) {
+            if best.map_or(true, |(bid, bd)| d2 < bd || (d2 == bd && id < bid)) {
                 best = Some((id, d2));
             }
         }

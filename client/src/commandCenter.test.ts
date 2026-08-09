@@ -40,6 +40,7 @@ import {
   upgradeCost,
 } from "./constants";
 import { payloadFloor, relayThresholdRange } from "./launchSpec";
+import { nearestSun } from "./commandCenterFacts";
 
 /** A body with no floors, for the filter tests. Any test that exercises a send or a
  *  relay outcome must use `factsFor`, so its floors are the ones `collectBodies` would
@@ -629,5 +630,29 @@ describe("encoding", () => {
   it("truncates fractional operands rather than sending a float", () => {
     const wire = encode(query({ filters: [cmp("probes_gt", 100.9)] }));
     expect(wire.filters[0].values).toEqual([100n]);
+  });
+});
+
+describe("nearestSun", () => {
+  const at = (id: bigint, x: number, y: number) => ({ id, x, y, galaxyId: 1n });
+
+  it("picks the closest sun", () => {
+    expect(nearestSun([at(7n, 50, 0), at(3n, 5, 0)], 0, 0)).toBe(3n);
+  });
+
+  it("returns 0 for an empty candidate list", () => {
+    // A galaxy with no friendly sun leaves the action a no-op rather than an error.
+    expect(nearestSun([], 0, 0)).toBe(0n);
+  });
+
+  it("breaks a tie on the lowest id, whatever order the candidates arrive in", () => {
+    // This side walks the local row cache and the server walks a btree index, so a
+    // first-wins tie-break let the two resolve two equidistant suns differently: the
+    // preview named one target and Apply used the other. Mirror of the Rust
+    // `nearest_sun_id_breaks_a_tie_on_the_lowest_id`.
+    const low = at(4n, 10, 0);
+    const high = at(9n, -10, 0);
+    expect(nearestSun([low, high], 0, 0)).toBe(4n);
+    expect(nearestSun([high, low], 0, 0)).toBe(4n);
   });
 });
