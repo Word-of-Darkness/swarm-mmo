@@ -3880,8 +3880,9 @@ fn do_launch_swarm(
     }
     let remaining = current_probes - probe_count;
 
-    // Leaving the source's galaxy destroys half the swarm at the border. The planet is
-    // still debited the full `probe_count`; only `launched` ever reaches the target.
+    // Leaving the source's galaxy destroys CROSS_GALAXY_LOSS_PCT of the swarm at the
+    // border. The planet is still debited the full `probe_count`; only `launched` ever
+    // reaches the target.
     let target_galaxy_id = if target_sun_id != 0 {
         ctx.db.sun().sun_id().find(target_sun_id).map(|s| s.galaxy_id)
     } else {
@@ -4590,7 +4591,8 @@ pub fn launch_sun_swarm(
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
 
     let remaining = source.probe_count - probe_count;
-    // Border toll: only half the super-probes survive leaving the source's galaxy.
+    // Border toll: only 100 - CROSS_GALAXY_LOSS_PCT percent of the super-probes survive
+    // leaving the source's galaxy.
     let launched = apply_cross_galaxy_loss(probe_count, target.galaxy_id != source.galaxy_id);
     let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
     let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy));
@@ -4680,7 +4682,8 @@ pub fn launch_sun_swarm_at_black_hole(
     let materialized_tick = source.last_update_tick;
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
     let remaining = source.probe_count - probe_count;
-    // Border toll: attacking another galaxy's black hole costs half the super-probes.
+    // Border toll: attacking another galaxy's black hole costs CROSS_GALAXY_LOSS_PCT of
+    // the super-probes.
     let launched = apply_cross_galaxy_loss(probe_count, target_galaxy_id != source.galaxy_id);
     let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
     let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
@@ -5019,8 +5022,9 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
         let (gcx, gcy) = galaxy_center(ctx, sun.galaxy_id);
         let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
             compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y, gcx, gcy));
-        // The garrison is always drained in full; the border toll then halves whatever
-        // actually flies when the relay points at another galaxy.
+        // The garrison is always drained in full; the border toll then takes
+        // CROSS_GALAXY_LOSS_PCT of whatever flies when the relay points at another galaxy.
+        // The threshold above is floored so what survives still makes at least one unit.
         let launched = apply_cross_galaxy_loss(sun.probe_count, target_galaxy_id != sun.galaxy_id);
         put_sun(ctx, Sun {
             probe_count: 0,
@@ -6895,8 +6899,8 @@ fn resolve_picked_target(ctx: &ReducerContext, req: &CommandRequest) -> Option<P
 /// Apply one planet action to one already-matched planet. Reuses the ordinary
 /// reducers wherever they are cheap, so validation and rescheduling stay in exactly
 /// one place. The exception is upgrading: `upgrade_planet` ends with
-/// `recount_planets`, a full scan of every planet in the world, which would make a
-/// batch quadratic. An upgrade changes no ownership, so the count cannot move and
+/// `recount_planets`, which walks every planet the owner holds (plus the meteorite
+/// table) and re-evaluates their quests, which would make a batch quadratic. An upgrade changes no ownership, so the count cannot move and
 /// `do_upgrade_planet` is used directly instead.
 fn apply_planet_action(
     ctx: &ReducerContext,

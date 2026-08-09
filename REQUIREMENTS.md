@@ -4,24 +4,23 @@
 
 ### Entities & World
 
-- **Map**: A persistent 2D plane divided into a grid. The world is infinite and generated as players join.
-- **Solar Systems**: Planets are grouped into **solar systems** (clusters of planets).
+- **Map**: A persistent 2D plane divided into a grid. The world is a set of finite spiral **galaxies**, each generated up front; new ones are provisioned as the existing ones fill up.
+- **Galaxies**: A galaxy is a disk of planets and suns around a central **black hole**, dense at the core and thinning along spiral arms toward the rim.
 - **Planets**: Rendered as circles. Each planet has a **level** (1–10) and a **probe count** (displayed as a number on the circle). Circle radius grows linearly with level. Planets are either neutral (unowned) or owned by a player.
-- **Traveling Swarms**: Probes in transit between planets. They move in straight lines. Within a galaxy there is no travel attrition — the cost of distance is time, not probes. A swarm whose target lies in a **different galaxy** loses **50%** of its size at launch (see Combat & Expansion).
+- **Traveling Swarms**: Probes in transit between bodies. They move in straight lines. Within a galaxy there is no travel attrition — the cost of distance is time, not probes. A swarm whose target lies in a **different galaxy** loses most of its size at launch (see Combat & Expansion).
 - **Visual Identity**: Each player is assigned a unique color derived from their identity. Neutral planets are grey.
 
 ### Spawning
 
-- **Home System**: Each new player spawns with their own solar system. 1 planet is owned at level 1 with full capacity. The rest are neutral.
-- **Neighboring Systems**: Additional neutral systems are placed within reach as expansion targets.
-- **Player Spacing**: New players spawn with sufficient distance from any existing player's home system.
-- **Reachability**: Within a system, all planets can reach each other from L1. Between systems, only upgraded planets can project probes effectively.
+- **Home Planet**: Each new player spawns owning a single level-1 planet in the outer **spawn ring** of a galaxy (the outer half of the disk by area). Everything around it starts neutral.
+- **Player Spacing**: A spawn is kept clear of any planet already owned by another player, so a newcomer never lands inside an established empire.
+- **Neutral Defenders**: A neutral planet's starting garrison scales with proximity to the core: a handful of probes at the rim, up to a thousand at the centre.
 
 ### Production & Growth
 
-- **Production**: All owned planets generate **1 probe per minute**, regardless of level. A clock-like arc around the planet fills up to show progress toward the next probe.
-- **Overpopulation Decay**: If a planet's probe count exceeds its capacity, the clock arc runs in reverse, removing 1 probe per minute until the count returns to capacity.
-- **Upgrading**: Planets can be upgraded in increments of **10** capacity (10 levels total). Upgrade cost = next level's capacity. When a planet's probe count reaches the upgrade cost, an **↑ icon** appears on the planet. The player **double-clicks** the planet to upgrade, consuming the probes. Production rate stays fixed at 1 probe/min.
+- **Production**: An owned planet produces one probe per minute per level: a level-1 planet makes 1/min, a level-10 planet 10/min. A clock-like arc around the planet shows progress toward the next tick.
+- **No Capacity**: Probe counts have no ceiling and never decay. A planet left alone accumulates indefinitely.
+- **Upgrading**: A planet has 10 levels. Upgrading from level L costs **100 × L² probes**, consumed on upgrade. Levels can also be bought automatically (see Automation).
 
 ### Combat & Expansion
 
@@ -34,8 +33,20 @@
 
 ### Player Lifecycle
 
-- Players persist indefinitely. There is no inactivity timeout or cleanup.
-- If all of a player's planets are captured, they are eliminated. On next visit they start fresh with a new home system.
+- Players persist indefinitely. Losing every planet does **not** eliminate a player: they keep their identity, any suns and swarms, and can rebuild or choose to restart.
+- Elimination is only ever deliberate: a manual restart, guest inactivity decay, the collapse of a galaxy they were in, or an admin world reset.
+
+### Suns, Black Holes & Prestige
+
+- **Suns**: Rare bodies scattered through a galaxy. A planet swarm sent at a sun converts **100 probes → 1 super-probe** on arrival and fights the sun's garrison. An owned sun pays its owner energy every minute and confers the owner's tech bonuses on their planets within its radius.
+- **Energy & Tech**: Energy buys five upgrades (Velocity, Construction, Defense, Toughness, Conversion), each to level 100, priced at 100 × level² energy. Bonuses apply only inside a friendly sun's radius.
+- **Black Holes**: One per galaxy, at its core. A sun swarm sent at one converts **100 super-probes → 1 megaprobe** on arrival.
+- **Collapse**: Holding a galaxy's black hole with 1,000 megaprobes garrisoned, plus every sun in that galaxy, allows a **collapse**: the whole galaxy is destroyed, including the collapser's own holdings there, in exchange for a permanent prestige level that raises the energy every sun they own produces.
+
+### Automation
+
+- **Upgrade automation**: a planet levels itself as soon as it can afford to.
+- **Attack automation**: a planet or sun sends its whole stockpile at a chosen target whenever it reaches a threshold. Tier-up relays (planet→sun, sun→black hole) have a floor high enough that the payload always survives to at least one converted unit.
 
 ### Accounts & Persistence
 
@@ -86,7 +97,7 @@ Design principle: **minimal**. No clutter, no chrome — the game world is the i
 
 | Reducer              | Description                                                                        |
 | -------------------- | ---------------------------------------------------------------------------------- |
-| **launch_swarm**     | Validates ownership; creates a Swarm row; subtracts 50% probes from source planet. |
+| **launch_swarm**     | Validates ownership; debits the chosen probe count from the source; creates a Swarm row carrying what survives the launch. |
 | **on_swarm_arrival** | Triggered by scheduler; resolves combat or merge; updates planet owner/probes.     |
 | **request_magic_link** | Generates a code, stores it in PendingVerification, sends email via Resend.      |
 | **verify_magic_link**  | Validates code and expiry; links email to player identity.                       |
