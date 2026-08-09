@@ -240,6 +240,25 @@ export function requiredFriendlySuns(totalSuns: number): number {
   return Math.ceil((totalSuns * COLLAPSE_SUN_CONTROL_PCT) / 100);
 }
 
+/**
+ * Whether holding `friendly` of a galaxy's `total` suns clears the collapse requirement.
+ * The one gate every client-side collapse indicator goes through.
+ *
+ * `total === 0` is refused rather than trivially satisfied, which is the part that has no
+ * server counterpart. `count_galaxy_sun_control` always sees every sun row; a client counts
+ * only what it has subscribed, so a galaxy whose suns have not streamed in yet reports 0 and
+ * `requiredFriendlySuns(0)` is 0 — the gate would open on an empty cache and the server would
+ * reject the click. See "a partial sun cache can open the collapse gate early" in
+ * gameLogic.test.ts, and `updateGalaxySunSubscription` in db.ts for the subscription that
+ * fills the count in.
+ *
+ * The cost is that a galaxy which genuinely holds no suns reads as un-collapsible here while
+ * the server would allow it. Generation always places suns, so that galaxy does not exist.
+ */
+export function sunControlMet(friendly: number, total: number): boolean {
+  return total > 0 && friendly >= requiredFriendlySuns(total);
+}
+
 /** Energy an owned sun grants its owner per production tick: 1 plus one per galaxy the
  *  owner has collapsed. This is the whole prestige reward — collapsing grants no energy
  *  directly. Mirror of server `sun_energy_per_tick`. */

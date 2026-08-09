@@ -5,7 +5,7 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider from "./RadialSlider";
 import IconButton from "./IconButton";
-import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, CROSS_GALAXY_LOSS_PCT, PINK } from "./constants";
+import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, sunControlMet, CROSS_GALAXY_LOSS_PCT, PINK } from "./constants";
 import { computeProbes, countGalaxySunControl } from "./gameLogic";
 import { getAllianceHexes } from "./dbHelpers";
 import { hexOfOrNull } from "./identityHex";
@@ -327,7 +327,12 @@ export function BlackHoleRadialMenu({
     getAllianceHexes(conn, myIdentity),
   );
   const requiredSuns = requiredFriendlySuns(total);
-  const hasSuns = friendly >= requiredSuns;
+  // `sunControlMet` refuses `total === 0` — the galaxy-wide sun subscription is opened as
+  // this menu mounts, so the first render sees only whatever the viewport had cached, and
+  // `requiredFriendlySuns(0)` is 0. Without that the button lit up on an empty count and the
+  // server rejected the click. The Command Center's copy of this gate goes through the same
+  // function.
+  const hasSuns = sunControlMet(friendly, total);
 
   const canCollapse = hasProbes && hasSuns;
 
@@ -338,7 +343,11 @@ export function BlackHoleRadialMenu({
       label: "Collapse",
       detail: [
         `${megaprobes.toLocaleString()} / ${BLACK_HOLE_COLLAPSE_THRESHOLD.toLocaleString()} megaprobes`,
-        `${friendly.toLocaleString()} / ${requiredSuns.toLocaleString()} suns`,
+        // "0 / 0 suns" next to a disabled button reads like a bug, so say what is actually
+        // happening while the galaxy's suns are still arriving.
+        total === 0
+          ? "counting this galaxy's suns"
+          : `${friendly.toLocaleString()} / ${requiredSuns.toLocaleString()} suns`,
       ],
       action: canCollapse ? () => onCollapse(galaxyId) : undefined,
       disabled: !canCollapse,

@@ -8,7 +8,7 @@
 // ally's sun that is off-screen cannot be seen. The server re-derives everything
 // from authoritative state when Apply runs.
 import { DbConnection } from "./generated";
-import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns } from "./constants";
+import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, sunControlMet } from "./constants";
 import { computeProbes, countGalaxySunControl, PRODUCTION_INTERVAL_MS, type SunControlInput } from "./gameLogic";
 import { getAllianceHexes } from "./dbHelpers";
 import { hexOf, hexOfOrNull } from "./identityHex";
@@ -365,8 +365,7 @@ function collectBlackHoles(
       collapseReady =
         ownerRel === "mine" &&
         bh.probeCount >= BLACK_HOLE_COLLAPSE_THRESHOLD &&
-        total > 0 &&
-        friendly >= requiredFriendlySuns(total);
+        sunControlMet(friendly, total);
     }
 
     out.push({

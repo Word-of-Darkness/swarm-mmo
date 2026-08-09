@@ -28,6 +28,7 @@ import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   COLLAPSE_SUN_CONTROL_PCT,
   requiredFriendlySuns,
+  sunControlMet,
   minPayloadFor,
   superProbeCostAtConversion,
   SUPERPROBE_COST,
@@ -615,8 +616,35 @@ describe("cluster-view chunking (§4d)", () => {
     const full = countGalaxySunControl(whole, galaxy, mine);
     const partial = countGalaxySunControl(clipped, galaxy, mine);
 
-    expect(full.friendly >= requiredFriendlySuns(full.total)).toBe(false);
-    expect(partial.friendly >= requiredFriendlySuns(partial.total)).toBe(true);
+    expect(sunControlMet(full.friendly, full.total)).toBe(false);
+    expect(sunControlMet(partial.friendly, partial.total)).toBe(true);
+  });
+
+  it("an empty sun cache does not open the collapse gate", () => {
+    // The one case `sunControlMet` catches that a clipped count cannot: an empty count makes
+    // `requiredFriendlySuns(0)` zero, so a plain `friendly >= required` is trivially true and
+    // the gate opens before a single sun has streamed in. Both the black-hole radial menu and
+    // the Command Center's `collapseReady` go through this.
+    expect(requiredFriendlySuns(0)).toBe(0);
+    expect(sunControlMet(0, 0)).toBe(false);
+
+    const galaxy = 7n;
+    const mine = new Set(["aa"]);
+    const nothingCached = countGalaxySunControl([], galaxy, mine);
+    expect(nothingCached.total).toBe(0);
+    expect(sunControlMet(nothingCached.friendly, nothingCached.total)).toBe(false);
+  });
+
+  it("holding every sun of a counted galaxy opens the gate", () => {
+    // The guard rejects an empty count, not a satisfied one.
+    const galaxy = 7n;
+    const me = "aa";
+    const suns = [
+      { galaxyId: galaxy, ownerHex: me },
+      { galaxyId: galaxy, ownerHex: me },
+    ];
+    const { friendly, total } = countGalaxySunControl(suns, galaxy, new Set([me]));
+    expect(sunControlMet(friendly, total)).toBe(true);
   });
 });
 
