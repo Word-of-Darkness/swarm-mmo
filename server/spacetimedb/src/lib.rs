@@ -1620,7 +1620,7 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
         if existing.owner_id.is_none() || existing.owner_id == Some(owner) {
             put_planet(ctx, Planet {
                 owner_id: Some(owner),
-                probe_count: 10, // start at capacity for level 1
+                probe_count: HOME_PLANET_START_PROBES,
                 level: 1,
                 last_update_tick: ctx.timestamp,
                 ..existing
@@ -1633,7 +1633,7 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
             owner_id: Some(owner),
             position_x: pos.x,
             position_y: pos.y,
-            probe_count: 10,
+            probe_count: HOME_PLANET_START_PROBES,
             level: 1,
             last_update_tick: ctx.timestamp,
             galaxy_id,
@@ -2620,6 +2620,10 @@ fn generate_color(ctx: &ReducerContext) -> u16 {
 // still get a fair, capturable starting area.
 const STARTER_CLUSTER_RADIUS: i32 = 5;
 const STARTER_CLUSTER_MIN_PLANETS: u32 = 6;
+/// Probes a home planet starts with, enough to take a rim neutral (1-5 probes) without
+/// waiting out a production tick. Nothing to do with capacity — there has been none since
+/// probe counts became unbounded.
+const HOME_PLANET_START_PROBES: u32 = 10;
 
 #[reducer(init)]
 pub fn init(ctx: &ReducerContext) {
