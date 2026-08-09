@@ -1,0 +1,206 @@
+/* eslint-disable react-refresh/only-export-components --
+   The style helpers belong next to the components that share their tokens; splitting
+   them into a second module would only move the import. Nothing here holds state. */
+import React from "react";
+import { CYAN, FONT_FAMILY, TEXT_COLOR } from "./constants";
+
+/**
+ * The visual language of the side panels. Every panel that renders into `SidePanel`
+ * draws its cards, inputs and buttons from here, so a treatment is defined once and
+ * changing it changes every panel.
+ *
+ * These tokens stay module-local rather than moving into `constants.ts`, which holds
+ * game rules mirrored from the server and colours the canvas also paints (see the
+ * SURFACE_* note there). Panel chrome is neither. `IconButton` keeps its own tokens
+ * for the same reason.
+ */
+export const PANEL_BG = "#0d0d18"; // card fill
+export const PANEL_BORDER = "#1a1a2e"; // card border, panel edge, dividers
+const PANEL_INPUT_BG = "#05050c";
+export const PANEL_INPUT_BORDER = "#22223a"; // input border, and a disabled button's
+const PANEL_BORDER_STRONG = "#33334d"; // secondary button border
+export const PANEL_TINT = "#12303a"; // filled cyan button, active tab
+// One tint for "this row is mine". The panels used to carry four of them
+// (rgba(0,229,255,0.04/0.05/0.06/0.08)) for the same idea.
+export const PANEL_ROW_ACTIVE = "rgba(0, 229, 255, 0.06)";
+
+// Text ramp, brightest to dimmest. TEXT_COLOR (#c0c0d0) sits between STRONG and MUTED
+// and is the default body colour.
+export const TEXT_STRONG = "#fff";
+export const TEXT_MUTED = "#99a";
+export const TEXT_DIM = "#889";
+export const TEXT_FAINT = "#667";
+export const TEXT_GHOST = "#556";
+export const TEXT_DISABLED = "#444";
+
+export const TONE_DANGER = "#ff4444";
+export const TONE_SUCCESS = "#44ff88";
+export const TONE_GOLD = "#ffd700";
+export const TONE_INFO = "#7fdfff";
+export const TONE_WARN = "#c9a227";
+
+export type PanelTone = "cyan" | "neutral" | "danger" | "success" | "gold" | "info";
+
+const TONE_FG: Record<PanelTone, string> = {
+  cyan: CYAN,
+  neutral: TEXT_COLOR,
+  danger: TONE_DANGER,
+  success: TONE_SUCCESS,
+  gold: TONE_GOLD,
+  info: TONE_INFO,
+};
+
+const TONE_BORDER: Record<PanelTone, string> = {
+  cyan: CYAN,
+  neutral: PANEL_BORDER_STRONG,
+  danger: TONE_DANGER,
+  success: TONE_SUCCESS,
+  gold: TONE_GOLD,
+  info: TONE_INFO,
+};
+
+const TONE_FILL: Record<PanelTone, string> = {
+  cyan: PANEL_TINT,
+  neutral: "#1b1b2b",
+  danger: "rgba(255, 68, 68, 0.12)",
+  success: "rgba(68, 255, 136, 0.12)",
+  gold: "rgba(255, 215, 0, 0.12)",
+  info: "rgba(127, 223, 255, 0.12)",
+};
+
+const BUTTON_SIZES = {
+  sm: { fontSize: "0.65rem", padding: "2px 6px" },
+  md: { fontSize: "0.72rem", padding: "6px 10px" },
+  lg: { fontSize: "0.78rem", padding: "8px 12px" },
+} as const;
+
+export interface PanelButtonOptions {
+  /** Accent colour. Default cyan; `neutral` is the quieter secondary action. */
+  tone?: PanelTone;
+  /** Default true. False greys the border and text and drops the pointer cursor;
+   *  set `disabled` on the element separately. */
+  enabled?: boolean;
+  /** Tinted fill in the tone colour. Marks the one action a section is about. */
+  filled?: boolean;
+  /** `sm` for a button inside a row, `md` inline, `lg` for a panel's full-width call
+   *  to action. Default `md`. */
+  size?: "sm" | "md" | "lg";
+  /** Stretch to the panel width. */
+  block?: boolean;
+}
+
+/**
+ * The panel button. Returned as a style rather than a component because call sites
+ * spread layout onto it (`{ ...panelButtonStyle(), display: "flex", gap: 4 }`) and
+ * attach it to buttons that differ in everything but their look.
+ *
+ * Borders are emitted as longhands so a call site overriding only `borderColor` wins
+ * regardless of key order; the `border` shorthand would clobber it half the time.
+ */
+export function panelButtonStyle({
+  tone = "cyan",
+  enabled = true,
+  filled = false,
+  size = "md",
+  block = false,
+}: PanelButtonOptions = {}): React.CSSProperties {
+  return {
+    background: enabled && filled ? TONE_FILL[tone] : "transparent",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: enabled ? TONE_BORDER[tone] : PANEL_INPUT_BORDER,
+    borderRadius: 3,
+    color: enabled ? TONE_FG[tone] : TEXT_DISABLED,
+    cursor: enabled ? "pointer" : "default",
+    // Form controls do not inherit the panel's font.
+    fontFamily: FONT_FAMILY,
+    ...BUTTON_SIZES[size],
+    width: block ? "100%" : undefined,
+  };
+}
+
+/** One segment of a segmented control: Players|Clans, Global|Clan, Planets|Suns|Black holes. */
+export function panelTabStyle(active: boolean): React.CSSProperties {
+  return {
+    flex: 1,
+    background: active ? PANEL_TINT : "transparent",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: active ? CYAN : PANEL_INPUT_BORDER,
+    borderRadius: 3,
+    color: active ? CYAN : TEXT_DIM,
+    cursor: "pointer",
+    fontFamily: FONT_FAMILY,
+    fontSize: "0.72rem",
+    padding: "5px 4px",
+  };
+}
+
+/** Spread onto an `<input>` or `<select>`; override the width where a field is narrow. */
+export const panelInputStyle: React.CSSProperties = {
+  background: PANEL_INPUT_BG,
+  borderWidth: 1,
+  borderStyle: "solid",
+  borderColor: PANEL_INPUT_BORDER,
+  borderRadius: 3,
+  boxSizing: "border-box",
+  color: TEXT_COLOR,
+  fontFamily: FONT_FAMILY,
+  fontSize: "0.75rem",
+  padding: "3px 6px",
+  width: "100%",
+};
+
+/**
+ * The card. Takes every div prop, so a clickable row (a log entry, a skin) is the same
+ * primitive as a static block. `style` merges last.
+ */
+export function PanelBox({ style, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      {...rest}
+      style={{
+        background: PANEL_BG,
+        borderWidth: 1,
+        borderStyle: "solid",
+        borderColor: PANEL_BORDER,
+        borderRadius: 4,
+        padding: 10,
+        ...style,
+      }}
+    />
+  );
+}
+
+/** Heading above a group of controls. Renders uppercase; write the label as prose. */
+export function SectionLabel({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <div
+      style={{
+        color: TEXT_FAINT,
+        fontSize: "0.65rem",
+        letterSpacing: "0.12em",
+        textTransform: "uppercase",
+        marginBottom: 6,
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Stands in for a list that has nothing in it yet. */
+export function PanelEmpty({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{ color: TEXT_GHOST, fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
+      {children}
+    </div>
+  );
+}

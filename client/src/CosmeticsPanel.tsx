@@ -2,7 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
-import { FONT_FAMILY, CYAN, hueToColor, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER, REFERRAL_REWARD_CREDITS, REFERRAL_QUALIFY_TOTAL_ENERGY, referralLink } from "./constants";
+import { CYAN, hueToColor, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER, REFERRAL_REWARD_CREDITS, REFERRAL_QUALIFY_TOTAL_ENERGY, referralLink } from "./constants";
+import {
+  PanelBox,
+  SectionLabel,
+  PANEL_BG,
+  PANEL_BORDER,
+  PANEL_TINT,
+  panelButtonStyle,
+  panelInputStyle,
+  TEXT_DIM,
+  TEXT_FAINT,
+  TEXT_MUTED,
+  TEXT_STRONG,
+} from "./PanelUI";
 import { ANIMATIONS, getAnimation, skinPrice } from "./animations";
 import { referralCounts } from "./referral";
 import { useDbChange } from "./useDbChange";
@@ -185,13 +198,6 @@ export default function CosmeticsPanel({
     }
   };
 
-  const sectionLabel: React.CSSProperties = {
-    color: "#99a",
-    fontSize: "0.75rem",
-    fontWeight: 600,
-    marginTop: 4,
-  };
-
   const colorChanged = player ? previewHue !== player.color : false;
 
   return (
@@ -205,28 +211,21 @@ export default function CosmeticsPanel({
           width: "100%",
           height: "auto",
           background: "radial-gradient(circle at 38% 50%, #0e0e1c, #07070f)",
-          border: "1px solid #1a1a2e",
+          border: `1px solid ${PANEL_BORDER}`,
           borderRadius: 8,
         }}
       />
 
       {/* Credits balance + packs */}
-      <div style={sectionLabel}>CREDITS — {credits.toLocaleString()}</div>
+      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>
+        CREDITS — {credits.toLocaleString()}
+      </SectionLabel>
       {!verified && (
-        <div
-          style={{
-            color: "#99a",
-            fontSize: "0.75rem",
-            padding: "8px 10px",
-            background: "rgba(0,229,255,0.05)",
-            border: "1px solid #1a1a2e",
-            borderRadius: 6,
-          }}
-        >
+        <PanelBox style={{ color: TEXT_MUTED, fontSize: "0.75rem", padding: "8px 10px" }}>
           Verify your email to spend credits and buy more. Credits you win from
           meteorites and quests are kept, and your progress stays on this account
           when you sign up.
-        </div>
+        </PanelBox>
       )}
       <div style={{ display: "flex", gap: 8, opacity: verified ? 1 : 0.4, pointerEvents: verified ? "auto" : "none" }}>
         {CREDIT_PACKS.map((p) => (
@@ -235,14 +234,9 @@ export default function CosmeticsPanel({
             onClick={() => buyPack(p.credits)}
             disabled={sending}
             style={{
+              ...panelButtonStyle({ enabled: !sending, filled: true }),
               flex: 1,
-              fontFamily: FONT_FAMILY,
               padding: "10px 4px",
-              background: "rgba(0,229,255,0.06)",
-              color: "#fff",
-              border: `1px solid ${CYAN}`,
-              borderRadius: 6,
-              cursor: sending ? "default" : "pointer",
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
@@ -257,8 +251,8 @@ export default function CosmeticsPanel({
       {/* Invite friends. Sits directly above the packs on purpose: it is the earn path
           for the same currency. Not gated on `verified` — anybody may share a link and
           anybody may be paid for it (mirrors the server's `ensure_referral_code`). */}
-      <div style={sectionLabel}>INVITE FRIENDS</div>
-      <div style={{ color: "#889", fontSize: "0.7rem" }}>
+      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>INVITE FRIENDS</SectionLabel>
+      <div style={{ color: TEXT_DIM, fontSize: "0.7rem" }}>
         {REFERRAL_REWARD_CREDITS} credits when somebody who follows your link reaches{" "}
         {REFERRAL_QUALIFY_TOTAL_ENERGY.toLocaleString()} total energy.
       </div>
@@ -269,36 +263,27 @@ export default function CosmeticsPanel({
           onFocus={(e) => e.currentTarget.select()}
           placeholder="Generating your link..."
           style={{
+            ...panelInputStyle,
             flex: 1,
             minWidth: 0,
-            fontFamily: FONT_FAMILY,
             fontSize: "0.72rem",
             padding: "8px 10px",
-            background: "rgba(255,255,255,0.03)",
-            color: inviteLink ? "#fff" : "#667",
-            border: "1px solid #1a1a2e",
-            borderRadius: 6,
+            color: inviteLink ? TEXT_STRONG : TEXT_FAINT,
           }}
         />
         <button
           onClick={copyInviteLink}
           disabled={!inviteLink}
           style={{
-            fontFamily: FONT_FAMILY,
-            fontSize: "0.72rem",
+            ...panelButtonStyle({ enabled: !!inviteLink, filled: !!inviteLink }),
             padding: "8px 12px",
-            background: "rgba(0,229,255,0.06)",
-            color: inviteLink ? CYAN : "#556",
-            border: `1px solid ${inviteLink ? CYAN : "#333"}`,
-            borderRadius: 6,
-            cursor: inviteLink ? "pointer" : "default",
             whiteSpace: "nowrap",
           }}
         >
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <div style={{ color: "#889", fontSize: "0.7rem" }}>
+      <div style={{ color: TEXT_DIM, fontSize: "0.7rem" }}>
         {inviteCounts.invited === 0
           ? "No invites yet."
           : `Invited ${inviteCounts.invited} · Rewarded ${inviteCounts.rewarded} · Earned ${inviteCounts.creditsEarned} credits`}
@@ -306,7 +291,7 @@ export default function CosmeticsPanel({
 
       {/* Features — rented rather than owned, so this section reads a subscription
           row rather than player_unlock. */}
-      <div style={sectionLabel}>Features</div>
+      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>Features</SectionLabel>
       <div
         style={{
           alignItems: "center",
@@ -318,8 +303,8 @@ export default function CosmeticsPanel({
         }}
       >
         <div>
-          <div style={{ color: "#fff", fontSize: "0.85rem" }}>Command Center</div>
-          <div style={{ color: "#889", fontSize: "0.7rem" }}>
+          <div style={{ color: TEXT_STRONG, fontSize: "0.85rem" }}>Command Center</div>
+          <div style={{ color: TEXT_DIM, fontSize: "0.7rem" }}>
             {commandCenterDaysLeft > 0
               ? `${commandCenterDaysLeft} ${commandCenterDaysLeft === 1 ? "day" : "days"} left`
               : `Bulk-manage planets and suns by condition. ${COMMAND_CENTER_PERIOD_DAYS} days.`}
@@ -338,14 +323,10 @@ export default function CosmeticsPanel({
             })
           }
           style={{
-            background: "none",
-            border: `1px solid ${credits >= COMMAND_CENTER_COST_CREDITS ? "#ffd700" : "#333"}`,
-            borderRadius: 4,
-            color: credits >= COMMAND_CENTER_COST_CREDITS ? "#ffd700" : "#555",
-            cursor: credits >= COMMAND_CENTER_COST_CREDITS ? "pointer" : "default",
-            fontFamily: FONT_FAMILY,
-            fontSize: "0.75rem",
-            padding: "6px 10px",
+            ...panelButtonStyle({
+              tone: "gold",
+              enabled: credits >= COMMAND_CENTER_COST_CREDITS,
+            }),
             whiteSpace: "nowrap",
           }}
         >
@@ -354,7 +335,7 @@ export default function CosmeticsPanel({
       </div>
 
       {/* Color */}
-      <div style={sectionLabel}>Color</div>
+      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>Color</SectionLabel>
       <input
         type="range"
         min={0}
@@ -382,29 +363,24 @@ export default function CosmeticsPanel({
             run: () => conn.reducers.setColor({ hue: previewHue }),
           })
         }
-        style={{
-          fontFamily: FONT_FAMILY,
-          fontSize: "0.78rem",
-          padding: "7px 0",
-          background: "transparent",
-          color: colorChanged && credits >= SET_COLOR_COST ? CYAN : "#556",
-          border: `1px solid ${colorChanged && credits >= SET_COLOR_COST ? CYAN : "#333"}`,
-          borderRadius: 4,
-          cursor: colorChanged && credits >= SET_COLOR_COST ? "pointer" : "default",
-        }}
+        style={panelButtonStyle({
+          enabled: colorChanged && credits >= SET_COLOR_COST,
+          size: "lg",
+          block: true,
+        })}
       >
         Apply color — {SET_COLOR_COST} credits
       </button>
 
       {/* Skins */}
-      <div style={sectionLabel}>Skins</div>
+      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>Skins</SectionLabel>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {ANIMATIONS.map((a) => {
           const owned = ownedSkins.has(a.id);
           const equipped = player?.animation === a.id;
           const price = skinPrice(a.id);
           return (
-            <div
+            <PanelBox
               key={a.id}
               onClick={() => setPreviewSkin(a.id)}
               style={{
@@ -412,13 +388,12 @@ export default function CosmeticsPanel({
                 alignItems: "center",
                 gap: 8,
                 padding: "8px 10px",
-                background: previewSkin === a.id ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.03)",
-                border: `1px solid ${previewSkin === a.id ? CYAN : "#222"}`,
-                borderRadius: 6,
+                background: previewSkin === a.id ? PANEL_TINT : PANEL_BG,
+                borderColor: previewSkin === a.id ? CYAN : PANEL_BORDER,
                 cursor: "pointer",
               }}
             >
-              <div style={{ flex: 1, color: "#fff", fontSize: "0.82rem" }}>{a.label}</div>
+              <div style={{ flex: 1, color: TEXT_STRONG, fontSize: "0.82rem" }}>{a.label}</div>
               {owned ? (
                 <button
                   disabled={equipped}
@@ -427,14 +402,8 @@ export default function CosmeticsPanel({
                     conn.reducers.setAnimation({ animation: a.id });
                   }}
                   style={{
-                    fontFamily: FONT_FAMILY,
-                    fontSize: "0.7rem",
+                    ...panelButtonStyle({ enabled: !equipped, filled: !equipped, size: "sm" }),
                     padding: "4px 10px",
-                    background: equipped ? "transparent" : "rgba(0,229,255,0.15)",
-                    color: equipped ? "#667" : CYAN,
-                    border: `1px solid ${equipped ? "#334" : CYAN}`,
-                    borderRadius: 4,
-                    cursor: equipped ? "default" : "pointer",
                   }}
                 >
                   {equipped ? "Equipped" : "Equip"}
@@ -451,21 +420,20 @@ export default function CosmeticsPanel({
                   }}
                   disabled={credits < price}
                   style={{
-                    fontFamily: FONT_FAMILY,
-                    fontSize: "0.7rem",
+                    ...panelButtonStyle({
+                      tone: "gold",
+                      enabled: credits >= price,
+                      filled: credits >= price,
+                      size: "sm",
+                    }),
                     padding: "4px 10px",
-                    background: credits >= price ? "rgba(255,215,0,0.12)" : "transparent",
-                    color: credits >= price ? "#ffd700" : "#555",
-                    border: `1px solid ${credits >= price ? "#ffd700" : "#333"}`,
-                    borderRadius: 4,
-                    cursor: credits >= price ? "pointer" : "default",
                     whiteSpace: "nowrap",
                   }}
                 >
                   Buy — {price}
                 </button>
               )}
-            </div>
+            </PanelBox>
           );
         })}
       </div>

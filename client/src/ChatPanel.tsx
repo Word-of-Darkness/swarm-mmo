@@ -1,7 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, FONT_FAMILY, hueToColor, formatTimeAgo } from "./constants";
+import { TEXT_COLOR, hueToColor, formatTimeAgo } from "./constants";
+import {
+  PanelBox,
+  PanelEmpty,
+  PANEL_BG,
+  PANEL_BORDER,
+  PANEL_ROW_ACTIVE,
+  panelButtonStyle,
+  panelInputStyle,
+  panelTabStyle,
+  TEXT_GHOST,
+  TEXT_MUTED,
+} from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { getMyClanMembership } from "./dbHelpers";
 
@@ -118,29 +130,15 @@ export default function ChatPanel({
     playerColors.set(p.identity.toHexString(), hueToColor(p.color));
   }
 
-  const tabBtnStyle = (active: boolean): React.CSSProperties => ({
-    flex: 1,
-    padding: "5px 0",
-    fontSize: "0.75rem",
-    fontFamily: FONT_FAMILY,
-    fontWeight: 600,
-    background: active ? "rgba(0,229,255,0.12)" : "transparent",
-    color: active ? CYAN : "#667",
-    border: "none",
-    borderBottom: active ? `2px solid ${CYAN}` : "2px solid transparent",
-    cursor: "pointer",
-    letterSpacing: "0.05em",
-  });
-
   return (
     <SidePanel title="Chat" open={open} onClose={onClose}>
       {/* Tab toggle */}
-      <div style={{ display: "flex", marginBottom: 8 }}>
-        <button style={tabBtnStyle(tab === "global")} onClick={() => setTab("global")}>
+      <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+        <button style={panelTabStyle(tab === "global")} onClick={() => setTab("global")}>
           Global
         </button>
         <button
-          style={{ ...tabBtnStyle(tab === "clan"), opacity: myClanId === null ? 0.4 : 1 }}
+          style={{ ...panelTabStyle(tab === "clan"), opacity: myClanId === null ? 0.4 : 1 }}
           onClick={() => { if (myClanId !== null) setTab("clan"); }}
           title={myClanId === null ? "Join a clan to use clan chat" : undefined}
         >
@@ -163,39 +161,37 @@ export default function ChatPanel({
         {messages.map((msg) => {
           const hex = msg.senderIdentity.toHexString();
           const isMine = hex === myIdentity;
-          const color = playerColors.get(hex) || "#99a";
+          const color = playerColors.get(hex) || TEXT_MUTED;
           const timeAgo = formatTimeAgo(Number(msg.timestamp.toMillis()));
 
           return (
-            <div
+            <PanelBox
               key={Number(msg.messageId)}
               style={{
                 padding: "6px 10px",
-                borderRadius: 6,
-                background: isMine ? "rgba(0,229,255,0.06)" : "rgba(255,255,255,0.03)",
-                border: "1px solid #1a1a2e",
+                background: isMine ? PANEL_ROW_ACTIVE : PANEL_BG,
               }}
             >
               <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 2 }}>
                 <span style={{ color, fontSize: "0.75rem", fontWeight: 600 }}>
                   {msg.senderName}
                 </span>
-                <span style={{ color: "#556", fontSize: "0.65rem", flexShrink: 0 }}>
+                <span style={{ color: TEXT_GHOST, fontSize: "0.65rem", flexShrink: 0 }}>
                   {timeAgo}
                 </span>
               </div>
-              <div style={{ color: "#ccd", fontSize: "0.78rem", wordBreak: "break-word", whiteSpace: "pre-wrap" }}>
+              <div style={{ color: TEXT_COLOR, fontSize: "0.78rem", wordBreak: "break-word", whiteSpace: "pre-wrap" }}>
                 {msg.content}
               </div>
-            </div>
+            </PanelBox>
           );
         })}
         {messages.length === 0 && (
-          <div style={{ color: "#556", fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
+          <PanelEmpty>
             {tab === "clan" && myClanId === null
               ? "Join a clan to use clan chat"
               : "No messages yet"}
-          </div>
+          </PanelEmpty>
         )}
       </div>
 
@@ -204,7 +200,7 @@ export default function ChatPanel({
         display: "flex",
         gap: 8,
         padding: "8px 0 0",
-        borderTop: "1px solid #1a1a2e",
+        borderTop: `1px solid ${PANEL_BORDER}`,
         flexShrink: 0,
       }}>
         <input
@@ -215,31 +211,13 @@ export default function ChatPanel({
           placeholder={tab === "clan" ? "Message your clan..." : "Type a message..."}
           maxLength={MAX_MESSAGE_LENGTH}
           disabled={tab === "clan" && myClanId === null}
-          style={{
-            flex: 1,
-            background: "rgba(255,255,255,0.05)",
-            border: "1px solid #1a1a2e",
-            borderRadius: 6,
-            padding: "8px 10px",
-            color: "#ccd",
-            fontSize: "0.8rem",
-            fontFamily: FONT_FAMILY,
-            outline: "none",
-          }}
+          style={{ ...panelInputStyle, flex: 1, fontSize: "0.8rem", padding: "8px 10px" }}
         />
         <button
           onClick={handleSend}
           disabled={!draft.trim() || (tab === "clan" && myClanId === null)}
           style={{
-            background: draft.trim() ? CYAN : "#333",
-            color: draft.trim() ? "#000" : "#666",
-            border: "none",
-            borderRadius: 6,
-            padding: "8px 14px",
-            fontSize: "0.8rem",
-            fontWeight: 600,
-            cursor: draft.trim() ? "pointer" : "default",
-            fontFamily: FONT_FAMILY,
+            ...panelButtonStyle({ enabled: !!draft.trim(), filled: true, size: "lg" }),
             flexShrink: 0,
           }}
         >

@@ -1,7 +1,20 @@
 import { useMemo, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { FONT_FAMILY, CYAN, hueToColor } from "./constants";
+import { CYAN, hueToColor } from "./constants";
+import {
+  PanelBox,
+  SectionLabel,
+  PANEL_ROW_ACTIVE,
+  panelButtonStyle,
+  panelInputStyle,
+  TEXT_GHOST,
+  TEXT_MUTED,
+  TEXT_STRONG,
+  TONE_DANGER,
+  TONE_GOLD,
+  TONE_INFO,
+} from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { getMyClan } from "./dbHelpers";
 
@@ -65,20 +78,6 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conn, myClan, myIdentity, dbVersion]);
 
-  const btnStyle: React.CSSProperties = {
-    fontSize: "0.8rem",
-    fontFamily: FONT_FAMILY,
-    fontWeight: "bold",
-    padding: "7px 16px",
-    background: "transparent",
-    color: CYAN,
-    border: `1px solid ${CYAN}`,
-    borderRadius: 4,
-    cursor: "pointer",
-    letterSpacing: "0.05em",
-    width: "100%",
-  };
-
   const handleCreate = () => {
     setError("");
     if (!clanName.trim()) {
@@ -136,33 +135,31 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
       {/* Pending invites */}
       {pendingInvites.length > 0 && (
         <div style={{ marginBottom: 12 }}>
-          <div style={{ color: "#99a", fontSize: "0.75rem", marginBottom: 6, fontWeight: 600 }}>
-            PENDING INVITES
-          </div>
+          <SectionLabel>PENDING INVITES</SectionLabel>
           {pendingInvites.map((inv) => {
             const clan = [...conn.db.clan.iter()].find(
               (c) => Number(c.clanId) === Number(inv.clanId)
             );
             return (
-              <div key={Number(inv.inviteId)} style={{ marginBottom: 8, padding: "6px 8px", background: "rgba(0,229,255,0.05)", borderRadius: 4 }}>
-                <div style={{ color: "#fff", fontSize: "0.82rem", marginBottom: 4 }}>
+              <PanelBox key={Number(inv.inviteId)} style={{ marginBottom: 8, padding: "6px 8px" }}>
+                <div style={{ color: TEXT_STRONG, fontSize: "0.82rem", marginBottom: 4 }}>
                   {clan?.name || "Unknown Clan"}
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
                   <button
                     onClick={() => handleAcceptInvite(inv.inviteId)}
-                    style={{ ...btnStyle, color: "#44ff88", borderColor: "#44ff88", width: "auto", flex: 1 }}
+                    style={{ ...panelButtonStyle({ tone: "success" }), flex: 1 }}
                   >
                     Join
                   </button>
                   <button
                     onClick={() => handleRejectInvite(inv.inviteId)}
-                    style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444", width: "auto", flex: 1 }}
+                    style={{ ...panelButtonStyle({ tone: "danger" }), flex: 1 }}
                   >
                     Decline
                   </button>
                 </div>
-              </div>
+              </PanelBox>
             );
           })}
         </div>
@@ -171,7 +168,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
       {/* No clan — create form */}
       {!myClan && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ color: "#99a", fontSize: "0.8rem" }}>You are not in a clan.</div>
+          <div style={{ color: TEXT_MUTED, fontSize: "0.8rem" }}>You are not in a clan.</div>
           <input
             type="text"
             value={clanName}
@@ -179,19 +176,10 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
             placeholder="Clan name"
             maxLength={20}
-            style={{
-              fontFamily: FONT_FAMILY,
-              fontSize: "0.85rem",
-              padding: "7px 12px",
-              background: "rgba(255,255,255,0.05)",
-              border: `1px solid #333`,
-              borderRadius: 4,
-              color: "#fff",
-              outline: "none",
-            }}
+            style={{ ...panelInputStyle, fontSize: "0.8rem", padding: "7px 10px" }}
           />
-          {error && <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>{error}</div>}
-          <button onClick={handleCreate} style={btnStyle}>
+          {error && <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>{error}</div>}
+          <button onClick={handleCreate} style={panelButtonStyle({ size: "lg", block: true })}>
             Create Clan
           </button>
         </div>
@@ -203,16 +191,16 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <div style={{ color: CYAN, fontSize: "1rem", fontWeight: 700 }}>{myClan.name}</div>
             {isOwner ? (
-              <span style={{ color: "#ffd700", fontSize: "0.7rem", fontWeight: 600 }}>OWNER</span>
+              <span style={{ color: TONE_GOLD, fontSize: "0.7rem", fontWeight: 600 }}>OWNER</span>
             ) : myRole === 1 ? (
-              <span style={{ color: "#7fdfff", fontSize: "0.7rem", fontWeight: 600 }}>LEADER</span>
+              <span style={{ color: TONE_INFO, fontSize: "0.7rem", fontWeight: 600 }}>LEADER</span>
             ) : null}
           </div>
 
           {/* Member list */}
-          <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600 }}>MEMBERS{" "}
-            <span style={{ color: "#556" }}>({clanMembers.length}/10)</span>
-          </div>
+          <SectionLabel style={{ marginBottom: 0 }}>MEMBERS{" "}
+            <span style={{ color: TEXT_GHOST }}>({clanMembers.length}/10)</span>
+          </SectionLabel>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             {clanMembers.map((m) => {
                 const isMemberOwner = m.isMemberOwner;
@@ -227,7 +215,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                       gap: 8,
                       padding: "4px 6px",
                       borderRadius: 3,
-                      background: isMe ? "rgba(0,229,255,0.06)" : "transparent",
+                      background: isMe ? PANEL_ROW_ACTIVE : "transparent",
                     }}
                   >
                     <div
@@ -242,7 +230,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                     <div
                       onClick={() => onViewPlayer(m.playerIdHex)}
                       style={{
-                        color: isMe ? CYAN : "#fff",
+                        color: isMe ? CYAN : TEXT_STRONG,
                         fontSize: "0.82rem",
                         cursor: "pointer",
                         flex: 1,
@@ -251,9 +239,9 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                       {m.username}
                     </div>
                     {isMemberOwner ? (
-                      <span style={{ color: "#ffd700", fontSize: "0.65rem", fontWeight: 600 }} title="Owner">OWNER</span>
+                      <span style={{ color: TONE_GOLD, fontSize: "0.65rem", fontWeight: 600 }} title="Owner">OWNER</span>
                     ) : isMemberLeader ? (
-                      <span style={{ color: "#7fdfff", fontSize: "0.65rem", fontWeight: 600 }} title="Leader">LEADER</span>
+                      <span style={{ color: TONE_INFO, fontSize: "0.65rem", fontWeight: 600 }} title="Leader">LEADER</span>
                     ) : null}
                     {isOwner && !isMe && !isMemberOwner && (
                       <button
@@ -264,16 +252,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                           })
                         }
                         title={isMemberLeader ? "Demote to member" : "Promote to leader"}
-                        style={{
-                          fontSize: "0.65rem",
-                          fontFamily: FONT_FAMILY,
-                          padding: "2px 6px",
-                          background: "transparent",
-                          color: "#7fdfff",
-                          border: "1px solid #7fdfff",
-                          borderRadius: 3,
-                          cursor: "pointer",
-                        }}
+                        style={panelButtonStyle({ tone: "info", size: "sm" })}
                       >
                         {isMemberLeader ? "Demote" : "Promote"}
                       </button>
@@ -281,16 +260,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                     {isOwner && !isMe && (
                       <button
                         onClick={() => conn.reducers.kickFromClan({ targetHex: m.playerIdHex })}
-                        style={{
-                          fontSize: "0.65rem",
-                          fontFamily: FONT_FAMILY,
-                          padding: "2px 6px",
-                          background: "transparent",
-                          color: "#ff4444",
-                          border: "1px solid #ff4444",
-                          borderRadius: 3,
-                          cursor: "pointer",
-                        }}
+                        style={panelButtonStyle({ tone: "danger", size: "sm" })}
                       >
                         Kick
                       </button>
@@ -303,7 +273,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
           {/* Outgoing invites + invite by username (owner & leaders only) */}
           {isManager && (
             <>
-              <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600, marginTop: 4 }}>INVITE PLAYER</div>
+              <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>INVITE PLAYER</SectionLabel>
               <div style={{ display: "flex", gap: 6 }}>
                 <input
                   type="text"
@@ -312,26 +282,16 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                   onKeyDown={(e) => e.key === "Enter" && handleInviteByUsername()}
                   placeholder="Username"
                   maxLength={30}
-                  style={{
-                    fontFamily: FONT_FAMILY,
-                    fontSize: "0.8rem",
-                    padding: "6px 10px",
-                    background: "rgba(255,255,255,0.05)",
-                    border: "1px solid #333",
-                    borderRadius: 4,
-                    color: "#fff",
-                    outline: "none",
-                    flex: 1,
-                  }}
+                  style={{ ...panelInputStyle, fontSize: "0.8rem", padding: "6px 10px", flex: 1 }}
                 />
-                <button onClick={handleInviteByUsername} style={{ ...btnStyle, width: "auto", padding: "6px 12px" }}>
+                <button onClick={handleInviteByUsername} style={panelButtonStyle()}>
                   Invite
                 </button>
               </div>
-              {error && <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>{error}</div>}
+              {error && <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>{error}</div>}
               {outgoingInvites.length > 0 && (
                 <div>
-                  <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600, marginTop: 4, marginBottom: 4 }}>PENDING INVITES</div>
+                  <SectionLabel style={{ marginTop: 4, marginBottom: 4 }}>PENDING INVITES</SectionLabel>
                   {outgoingInvites.map((inv) => {
                     const target = [...conn.db.player.iter()].find(
                       (p) => p.identity.toHexString() === inv.toPlayer.toHexString()
@@ -346,24 +306,15 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                           padding: "4px 6px",
                           marginBottom: 3,
                           borderRadius: 3,
-                          background: "rgba(0,229,255,0.04)",
+                          background: PANEL_ROW_ACTIVE,
                         }}
                       >
-                        <span style={{ color: "#fff", fontSize: "0.82rem" }}>
+                        <span style={{ color: TEXT_STRONG, fontSize: "0.82rem" }}>
                           {target?.username || "Unknown"}
                         </span>
                         <button
                           onClick={() => handleWithdrawInvite(inv.inviteId)}
-                          style={{
-                            fontSize: "0.65rem",
-                            fontFamily: FONT_FAMILY,
-                            padding: "2px 6px",
-                            background: "transparent",
-                            color: "#ff4444",
-                            border: "1px solid #ff4444",
-                            borderRadius: 3,
-                            cursor: "pointer",
-                          }}
+                          style={panelButtonStyle({ tone: "danger", size: "sm" })}
                         >
                           Cancel
                         </button>
@@ -379,14 +330,14 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
           {isOwner ? (
             <button
               onClick={handleDisband}
-              style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
+              style={panelButtonStyle({ tone: "danger", size: "lg", block: true })}
             >
               Disband Clan
             </button>
           ) : (
             <button
               onClick={handleLeave}
-              style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
+              style={panelButtonStyle({ tone: "danger", size: "lg", block: true })}
             >
               Leave Clan
             </button>

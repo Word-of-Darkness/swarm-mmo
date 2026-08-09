@@ -1,6 +1,13 @@
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { FONT_FAMILY, CYAN, hueToColor, sunEnergyPerTick } from "./constants";
+import { CYAN, hueToColor, sunEnergyPerTick } from "./constants";
+import {
+  panelButtonStyle,
+  TEXT_GHOST,
+  TEXT_MUTED,
+  TEXT_STRONG,
+  TONE_SUCCESS,
+} from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { findPlayerByHex } from "./dbHelpers";
 
@@ -95,20 +102,6 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
     }
   };
 
-  const btnStyle: React.CSSProperties = {
-    fontSize: "0.8rem",
-    fontFamily: FONT_FAMILY,
-    fontWeight: "bold",
-    padding: "7px 16px",
-    background: "transparent",
-    color: CYAN,
-    border: `1px solid ${CYAN}`,
-    borderRadius: 4,
-    cursor: "pointer",
-    letterSpacing: "0.05em",
-    width: "100%",
-  };
-
   return (
     <SidePanel title="Player" open={open} onClose={onClose}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
@@ -121,12 +114,12 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
             flexShrink: 0,
           }}
         />
-        <div style={{ color: "#fff", fontSize: "0.95rem", fontWeight: 600 }}>{username}</div>
+        <div style={{ color: TEXT_STRONG, fontSize: "0.95rem", fontWeight: 600 }}>{username}</div>
       </div>
 
       {viewedClan && (
-        <div style={{ color: "#99a", fontSize: "0.8rem", display: "flex", alignItems: "center", gap: 4 }}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#99a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <div style={{ color: TEXT_MUTED, fontSize: "0.8rem", display: "flex", alignItems: "center", gap: 4 }}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={TEXT_MUTED} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
             <circle cx="9" cy="7" r="4" />
             <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
@@ -136,14 +129,14 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
         </div>
       )}
 
-      <div style={{ color: "#99a", fontSize: "0.8rem" }}>
+      <div style={{ color: TEXT_MUTED, fontSize: "0.8rem" }}>
         Planets: {player.planetCount.toLocaleString()}
       </div>
 
       {player.collapseCount > 0 && (
-        <div style={{ color: "#99a", fontSize: "0.8rem" }}>
+        <div style={{ color: TEXT_MUTED, fontSize: "0.8rem" }}>
           Galaxies collapsed: {player.collapseCount.toLocaleString()}
-          <span style={{ color: "#556" }}>
+          <span style={{ color: TEXT_GHOST }}>
             {" "}({sunEnergyPerTick(player.collapseCount)} energy/sun/min)
           </span>
         </div>
@@ -154,7 +147,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
           onFocusMap(viewedIdentity);
           onClose();
         }}
-        style={btnStyle}
+        style={panelButtonStyle({ size: "lg", block: true })}
       >
         Focus on Map
       </button>
@@ -164,14 +157,14 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
           {/* Same clan — show status + kick button for leader */}
           {inSameClan && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ color: "#44ff88", fontSize: "0.8rem", fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#44ff88" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-3-3.87" /><path d="M7 21v-2a4 4 0 0 1 3-3.87" /><circle cx="12" cy="7" r="4" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+              <div style={{ color: TONE_SUCCESS, fontSize: "0.8rem", fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={TONE_SUCCESS} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-3-3.87" /><path d="M7 21v-2a4 4 0 0 1 3-3.87" /><circle cx="12" cy="7" r="4" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
                 Clan Member
               </div>
               {isOwner && (
                 <button
                   onClick={handleKick}
-                  style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
+                  style={panelButtonStyle({ tone: "danger", size: "lg", block: true })}
                 >
                   Kick from Clan
                 </button>
@@ -181,7 +174,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
 
           {/* Not in same clan + I can manage the clan + they're not in any clan: invite */}
           {!inSameClan && isManager && !viewedClan && !pendingInvite && (
-            <button onClick={handleInvite} style={btnStyle}>
+            <button onClick={handleInvite} style={panelButtonStyle({ size: "lg", block: true })}>
               Invite to Clan
             </button>
           )}
@@ -190,7 +183,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
           {!inSameClan && isManager && pendingInvite && (
             <button
               onClick={handleWithdrawInvite}
-              style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
+              style={panelButtonStyle({ tone: "danger", size: "lg", block: true })}
             >
               Cancel Clan Invite
             </button>
@@ -205,13 +198,13 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
               <div style={{ display: "flex", gap: 6 }}>
                 <button
                   onClick={handleAcceptInvite}
-                  style={{ ...btnStyle, color: "#44ff88", borderColor: "#44ff88" }}
+                  style={{ ...panelButtonStyle({ tone: "success", size: "lg" }), flex: 1 }}
                 >
                   Join
                 </button>
                 <button
                   onClick={handleRejectInvite}
-                  style={{ ...btnStyle, color: "#ff4444", borderColor: "#ff4444" }}
+                  style={{ ...panelButtonStyle({ tone: "danger", size: "lg" }), flex: 1 }}
                 >
                   Decline
                 </button>

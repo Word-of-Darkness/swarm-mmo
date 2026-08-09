@@ -2,7 +2,16 @@ import { useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
-import { FONT_FAMILY, CYAN } from "./constants";
+import { CYAN, FONT_FAMILY } from "./constants";
+import {
+  PanelBox,
+  panelButtonStyle,
+  panelInputStyle,
+  TEXT_FAINT,
+  TEXT_MUTED,
+  TEXT_STRONG,
+  TONE_DANGER,
+} from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 
 export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void; onRestart: () => void }) {
@@ -54,31 +63,24 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
     }, 500);
   };
 
-  const inputStyle: React.CSSProperties = {
-    fontSize: "0.85rem",
-    fontFamily: FONT_FAMILY,
-    padding: "8px 10px",
-    background: "#111118",
-    color: "#fff",
-    border: "1px solid #334",
-    borderRadius: 4,
-    outline: "none",
-    width: "100%",
-    boxSizing: "border-box",
-  };
+  const inputStyle: React.CSSProperties = { ...panelInputStyle, fontSize: "0.8rem", padding: "8px 10px" };
 
-  const btnStyle: React.CSSProperties = {
-    fontSize: "0.8rem",
+  // Log out and Restart are borderless on purpose: they sit below the panel's real
+  // actions and should not compete with them until the pointer is on one.
+  const textButtonStyle: React.CSSProperties = {
+    fontSize: "0.75rem",
     fontFamily: FONT_FAMILY,
-    fontWeight: "bold",
-    padding: "7px 16px",
-    background: "transparent",
-    color: CYAN,
-    border: `1px solid ${CYAN}`,
-    borderRadius: 4,
+    padding: "6px 0",
+    background: "none",
+    color: TEXT_FAINT,
+    border: "none",
     cursor: "pointer",
-    letterSpacing: "0.05em",
-    width: "100%",
+    textAlign: "center",
+    marginTop: 4,
+  };
+  const textButtonHover = {
+    onMouseOver: (e: React.MouseEvent<HTMLButtonElement>) => (e.currentTarget.style.color = TONE_DANGER),
+    onMouseOut: (e: React.MouseEvent<HTMLButtonElement>) => (e.currentTarget.style.color = TEXT_FAINT),
   };
 
   return (
@@ -102,14 +104,14 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
           <button
             onClick={handleSaveName}
             disabled={sending}
-            style={{ ...btnStyle, width: "auto", padding: "7px 12px", flexShrink: 0 }}
+            style={{ ...panelButtonStyle({ size: "lg" }), flexShrink: 0 }}
           >
             {sending ? "..." : "OK"}
           </button>
         </div>
       ) : (
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <div style={{ color: "#fff", fontSize: "0.9rem", fontWeight: 600 }}>{displayName}</div>
+          <div style={{ color: TEXT_STRONG, fontSize: "0.9rem", fontWeight: 600 }}>{displayName}</div>
           {playerEmail && (
             <button
               onClick={() => { setNameInput(username); setEditingName(true); setError(""); }}
@@ -123,7 +125,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
               }}
               title="Edit username"
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#667" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={TEXT_FAINT} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
                 <path d="m15 5 4 4" />
               </svg>
@@ -134,10 +136,10 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
 
       {playerEmail && step === "idle" && (
         <>
-          <div style={{ color: "#667", fontSize: "0.8rem" }}>Verified</div>
+          <div style={{ color: TEXT_FAINT, fontSize: "0.8rem" }}>Verified</div>
           <button
             onClick={() => setStep("verify")}
-            style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+            style={panelButtonStyle({ tone: "neutral", size: "lg", block: true })}
           >
             {playerEmail ? "Change Email" : "Link Email"}
           </button>
@@ -146,20 +148,19 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
 
       {!playerEmail && step === "idle" && (
         <>
-          <div style={{
+          <PanelBox style={{
             background: "rgba(255, 153, 0, 0.1)",
-            border: "1px solid rgba(255, 153, 0, 0.3)",
-            borderRadius: 6,
+            borderColor: "rgba(255, 153, 0, 0.3)",
             padding: "10px 12px",
             fontSize: "0.78rem",
             color: "#cc8800",
             lineHeight: 1.4,
           }}>
             Guest accounts are not permanent. You may lose access after a while. Link an email to keep your account.
-          </div>
+          </PanelBox>
           <button
             onClick={() => setStep("verify")}
-            style={btnStyle}
+            style={panelButtonStyle({ size: "lg", block: true })}
           >
             Link Email
           </button>
@@ -177,10 +178,10 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
         />
       )}
 
-      {step === "idle" && error && <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>{error}</div>}
+      {step === "idle" && error && <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>{error}</div>}
 
       {playerEmail && (
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: "#99a", cursor: "pointer", marginTop: 8 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: TEXT_MUTED, cursor: "pointer", marginTop: 8 }}>
           <input
             type="checkbox"
             checked={!priv?.emailUnsubscribed}
@@ -198,19 +199,8 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
           localStorage.removeItem("spacetimedb_token");
           window.location.reload();
         }}
-        style={{
-          fontSize: "0.75rem",
-          fontFamily: FONT_FAMILY,
-          padding: "6px 0",
-          background: "none",
-          color: "#667",
-          border: "none",
-          cursor: "pointer",
-          textAlign: "center",
-          marginTop: 4,
-        }}
-        onMouseOver={(e) => (e.currentTarget.style.color = "#ff4444")}
-        onMouseOut={(e) => (e.currentTarget.style.color = "#667")}
+        style={textButtonStyle}
+        {...textButtonHover}
       >
         Log out
       </button>
@@ -218,25 +208,14 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
       {!restartConfirm ? (
         <button
           onClick={() => setRestartConfirm(true)}
-          style={{
-            fontSize: "0.75rem",
-            fontFamily: FONT_FAMILY,
-            padding: "6px 0",
-            background: "none",
-            color: "#667",
-            border: "none",
-            cursor: "pointer",
-            textAlign: "center",
-            marginTop: 4,
-          }}
-          onMouseOver={(e) => (e.currentTarget.style.color = "#ff4444")}
-          onMouseOut={(e) => (e.currentTarget.style.color = "#667")}
+          style={textButtonStyle}
+          {...textButtonHover}
         >
           Restart
         </button>
       ) : (
         <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
-          <div style={{ color: "#ff4444", fontSize: "0.75rem" }}>
+          <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>
             This will eliminate you and restart on a fresh planet. Type "restart" to confirm.
           </div>
           <input
@@ -271,16 +250,19 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
               }}
               disabled={restartInput !== "restart"}
               style={{
-                ...btnStyle,
-                color: restartInput === "restart" ? "#ff4444" : "#444",
-                borderColor: restartInput === "restart" ? "#ff4444" : "#334",
+                ...panelButtonStyle({
+                  tone: "danger",
+                  enabled: restartInput === "restart",
+                  size: "lg",
+                }),
+                flex: 1,
               }}
             >
               Confirm Restart
             </button>
             <button
               onClick={() => { setRestartConfirm(false); setRestartInput(""); }}
-              style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+              style={{ ...panelButtonStyle({ tone: "neutral", size: "lg" }), flex: 1 }}
             >
               Cancel
             </button>

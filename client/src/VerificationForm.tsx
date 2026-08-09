@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { FONT_FAMILY, CYAN } from "./constants";
+import { panelButtonStyle, panelInputStyle, TEXT_FAINT, TEXT_MUTED, TONE_DANGER } from "./PanelUI";
 import { reconnectWithToken } from "./db";
 
 interface Props {
@@ -118,19 +119,10 @@ export default function VerificationForm({
         width: "min(260px, 80vw)",
         textAlign: "center",
       }
-    : {
-        fontSize: "0.85rem",
-        fontFamily: FONT_FAMILY,
-        padding: "8px 10px",
-        background: "#111118",
-        color: "#fff",
-        border: "1px solid #334",
-        borderRadius: 4,
-        outline: "none",
-        width: "100%",
-        boxSizing: "border-box" as const,
-      };
+    : { ...panelInputStyle, fontSize: "0.8rem", padding: "8px 10px" };
 
+  // The page variant belongs to the landing screen and keeps its own larger type; only
+  // the panel variant draws from the shared panel language.
   const btnStyle: React.CSSProperties = isPage
     ? {
         fontSize: "1rem",
@@ -144,22 +136,14 @@ export default function VerificationForm({
         cursor: "pointer",
         letterSpacing: "0.1em",
       }
-    : {
-        fontSize: "0.8rem",
-        fontFamily: FONT_FAMILY,
-        fontWeight: "bold",
-        padding: "7px 16px",
-        background: "transparent",
-        color: CYAN,
-        border: `1px solid ${CYAN}`,
-        borderRadius: 4,
-        cursor: "pointer",
-        letterSpacing: "0.05em",
-        width: "100%",
-      };
+    : panelButtonStyle({ size: "lg", block: true });
+
+  const secondaryBtnStyle: React.CSSProperties = isPage
+    ? { ...btnStyle, color: TEXT_FAINT, borderColor: "#334" }
+    : panelButtonStyle({ tone: "neutral", size: "lg", block: true });
 
   const hintStyle: React.CSSProperties = {
-    color: isPage ? "#99a" : "#667",
+    color: isPage ? TEXT_MUTED : TEXT_FAINT,
     fontSize: isPage ? "0.9rem" : "0.75rem",
     marginBottom: isPage ? 8 : 0,
   };
@@ -184,7 +168,7 @@ export default function VerificationForm({
           {onCancel && (
             <button
               onClick={onCancel}
-              style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+              style={secondaryBtnStyle}
             >
               Cancel
             </button>
@@ -208,14 +192,14 @@ export default function VerificationForm({
           </button>
           <button
             onClick={() => { setStep("email"); setCode(""); setError(""); }}
-            style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+            style={secondaryBtnStyle}
           >
             Re-enter Email
           </button>
           {onCancel && (
             <button
               onClick={onCancel}
-              style={{ ...btnStyle, color: "#667", borderColor: "#334" }}
+              style={secondaryBtnStyle}
             >
               Cancel
             </button>
@@ -223,7 +207,7 @@ export default function VerificationForm({
         </>
       )}
       {displayError && (
-        <div style={{ color: "#ff4444", fontSize: isPage ? "0.85rem" : "0.75rem" }}>
+        <div style={{ color: TONE_DANGER, fontSize: isPage ? "0.85rem" : "0.75rem" }}>
           {displayError}
         </div>
       )}

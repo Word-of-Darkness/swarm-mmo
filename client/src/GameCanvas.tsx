@@ -2625,7 +2625,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               { text: agg.lines[0], color: myColor },
               { text: agg.lines[1] },
               ...(agg.crossGalaxy
-                ? [{ text: `INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% LOST`, color: PINK }]
+                ? [{ text: `INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% lost in transit`, color: PINK }]
                 : []),
             ],
           });
@@ -2778,7 +2778,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
         if (crossGalaxy) {
-          readout.push({ text: `INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% LOST`, color: PINK });
+          readout.push({ text: `INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% lost in transit`, color: PINK });
         }
         // The modifiers are documented nowhere the player will look, so they ride along
         // with the readout for the first few launches of a session and then stop. Touch

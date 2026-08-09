@@ -3,13 +3,19 @@ import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
 import {
-  FONT_FAMILY,
-  CYAN,
   sunEnergyPerTick,
   techStepCost,
   techCumulativeCost,
   MAX_UPGRADE_LEVEL,
 } from "./constants";
+import {
+  PanelBox,
+  panelButtonStyle,
+  TEXT_GHOST,
+  TEXT_MUTED,
+  TEXT_STRONG,
+  TONE_GOLD,
+} from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 
 // Must mirror server UPGRADE_RESET_COST_CREDITS.
@@ -58,16 +64,16 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
         );
         return (
           <div>
-            <div style={{ color: "#99a", fontSize: "0.75rem", fontWeight: 600, marginBottom: 6 }}>
+            <div style={{ color: TEXT_MUTED, fontSize: "0.75rem", fontWeight: 600, marginBottom: 6 }}>
               Energy: {Number(energy).toLocaleString()}
               {player.sunCount > 0 && (
-                <span style={{ color: "#556", fontWeight: 400 }}>
+                <span style={{ color: TEXT_GHOST, fontWeight: 400 }}>
                   {" "}(+{(player.sunCount * sunEnergyPerTick(player.collapseCount)).toLocaleString()}/min)
                 </span>
               )}
             </div>
             {player.collapseCount > 0 && (
-              <div style={{ color: "#556", fontSize: "0.7rem", marginBottom: 6 }}>
+              <div style={{ color: TEXT_GHOST, fontSize: "0.7rem", marginBottom: 6 }}>
                 {player.collapseCount} {player.collapseCount === 1 ? "collapse" : "collapses"} —
                 each sun earns {sunEnergyPerTick(player.collapseCount)} instead of 1
               </div>
@@ -78,24 +84,22 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                 const canAfford = Number(energy) >= cost;
                 const atMax = u.level >= MAX_UPGRADE_LEVEL;
                 return (
-                  <div
+                  <PanelBox
                     key={u.type}
                     style={{
                       display: "flex",
                       alignItems: "center",
                       gap: 8,
                       padding: "6px 8px",
-                      background: "rgba(0,229,255,0.04)",
-                      borderRadius: 4,
                     }}
                   >
                     <div style={{ flex: 1 }}>
-                      <div style={{ color: "#fff", fontSize: "0.8rem", fontWeight: 600 }}>
-                        {u.name} <span style={{ color: "#99a", fontWeight: 400 }}>Lv {u.level}</span>
+                      <div style={{ color: TEXT_STRONG, fontSize: "0.8rem", fontWeight: 600 }}>
+                        {u.name} <span style={{ color: TEXT_MUTED, fontWeight: 400 }}>Lv {u.level}</span>
                       </div>
-                      <div style={{ color: "#77a", fontSize: "0.7rem" }}>
+                      <div style={{ color: TEXT_MUTED, fontSize: "0.7rem" }}>
                         {u.desc}
-                        {!atMax && <span style={{ color: "#556" }}>{" -> "}{u.next}</span>}
+                        {!atMax && <span style={{ color: TEXT_GHOST }}>{" -> "}{u.next}</span>}
                       </div>
                     </div>
                     {!atMax && (
@@ -103,14 +107,8 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                         onClick={() => conn.reducers.upgradePlayerTech({ upgradeType: u.type })}
                         disabled={!canAfford}
                         style={{
-                          fontSize: "0.65rem",
-                          fontFamily: FONT_FAMILY,
+                          ...panelButtonStyle({ enabled: canAfford, filled: canAfford, size: "sm" }),
                           padding: "3px 8px",
-                          background: canAfford ? "rgba(0,229,255,0.15)" : "transparent",
-                          color: canAfford ? CYAN : "#555",
-                          border: `1px solid ${canAfford ? CYAN : "#333"}`,
-                          borderRadius: 3,
-                          cursor: canAfford ? "pointer" : "default",
                           whiteSpace: "nowrap",
                         }}
                         title={`${Number(energy).toLocaleString()} / ${cost.toLocaleString()} energy`}
@@ -124,13 +122,13 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                       </button>
                     )}
                     {atMax && (
-                      <span style={{ color: "#ffd700", fontSize: "0.65rem" }}>MAX</span>
+                      <span style={{ color: TONE_GOLD, fontSize: "0.65rem" }}>MAX</span>
                     )}
-                  </div>
+                  </PanelBox>
                 );
               })}
             </div>
-            <div style={{ color: "#556", fontSize: "0.65rem", marginTop: 8 }}>
+            <div style={{ color: TEXT_GHOST, fontSize: "0.65rem", marginTop: 8 }}>
               Earn energy from suns. Upgrades only apply within the radius of a
               sun owned by you or a clan ally.
             </div>
@@ -143,16 +141,8 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                   onClick={() => { if (canAfford) setConfirmReset(true); }}
                   disabled={!canAfford}
                   style={{
+                    ...panelButtonStyle({ enabled: canAfford, tone: "gold", block: true }),
                     marginTop: 8,
-                    width: "100%",
-                    fontSize: "0.72rem",
-                    fontFamily: FONT_FAMILY,
-                    padding: "6px 0",
-                    background: "transparent",
-                    color: canAfford ? "#ffd700" : "#556",
-                    border: `1px solid ${canAfford ? "#ffd700" : "#333"}`,
-                    borderRadius: 4,
-                    cursor: canAfford ? "pointer" : "default",
                   }}
                   title={`Refunds ${resetRefund.toLocaleString()} energy`}
                 >

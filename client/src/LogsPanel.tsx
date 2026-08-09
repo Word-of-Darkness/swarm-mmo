@@ -2,6 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING, LOG_TYPE_METEORITE, LOG_TYPE_REFERRAL, METEORITE_COLOR, formatTimeAgo } from "./constants";
+import {
+  PanelBox,
+  PanelEmpty,
+  PANEL_BG,
+  PANEL_BORDER,
+  PANEL_INPUT_BORDER,
+  PANEL_ROW_ACTIVE,
+  TEXT_FAINT,
+  TEXT_GHOST,
+  TEXT_MUTED,
+  TEXT_STRONG,
+  TONE_DANGER,
+  TONE_SUCCESS,
+} from "./PanelUI";
+import { TEXT_COLOR } from "./constants";
 import { isPushSupported, isPushEnabled, subscribeToPush, unsubscribeFromPush } from "./pushNotifications";
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
@@ -81,13 +96,42 @@ export default function LogsPanel({
             />
           );
         })}
-        {logs.length === 0 && (
-          <div style={{ color: "#556", fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
-            No logs yet
-          </div>
-        )}
+        {logs.length === 0 && <PanelEmpty>No logs yet</PanelEmpty>}
       </div>
     </SidePanel>
+  );
+}
+
+/** The panel's on/off switch. Local to this file: nothing else in the client has one. */
+function Switch({ on, width, style }: { on: boolean; width: 30 | 34; style?: React.CSSProperties }) {
+  const height = width === 34 ? 18 : 16;
+  const knob = height - 4;
+  return (
+    <div
+      style={{
+        width,
+        height,
+        borderRadius: height / 2,
+        background: on ? CYAN : PANEL_INPUT_BORDER,
+        position: "relative",
+        transition: "background 0.2s",
+        flexShrink: 0,
+        ...style,
+      }}
+    >
+      <div
+        style={{
+          width: knob,
+          height: knob,
+          borderRadius: "50%",
+          background: TEXT_STRONG,
+          position: "absolute",
+          top: 2,
+          left: on ? width - knob - 2 : 2,
+          transition: "left 0.2s",
+        }}
+      />
+    </div>
   );
 }
 
@@ -110,29 +154,9 @@ function PushToggle() {
   return (
     <div
       onClick={loading ? undefined : handleToggle}
-      style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.78rem", color: "#99a", cursor: loading ? "wait" : "pointer", padding: "8px 0" }}
+      style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.78rem", color: TEXT_MUTED, cursor: loading ? "wait" : "pointer", padding: "8px 0" }}
     >
-      <div style={{
-        width: 34,
-        height: 18,
-        borderRadius: 9,
-        background: enabled ? CYAN : "#333",
-        position: "relative",
-        transition: "background 0.2s",
-        flexShrink: 0,
-        opacity: loading ? 0.5 : 1,
-      }}>
-        <div style={{
-          width: 14,
-          height: 14,
-          borderRadius: "50%",
-          background: "#fff",
-          position: "absolute",
-          top: 2,
-          left: enabled ? 18 : 2,
-          transition: "left 0.2s",
-        }} />
-      </div>
+      <Switch on={enabled} width={34} style={{ opacity: loading ? 0.5 : 1 }} />
       Push notifications
     </div>
   );
@@ -149,12 +173,12 @@ function SubscriptionsSection({ disabled, onChange }: { disabled: Set<string>; o
   };
 
   return (
-    <div style={{ borderBottom: "1px solid #1a1a2e", marginBottom: 8 }}>
+    <div style={{ borderBottom: `1px solid ${PANEL_BORDER}`, marginBottom: 8 }}>
       <div
         onClick={() => setExpanded((e) => !e)}
-        style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: "#99a", cursor: "pointer", padding: "8px 0" }}
+        style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: TEXT_MUTED, cursor: "pointer", padding: "8px 0" }}
       >
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#99a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }}>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={TEXT_MUTED} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }}>
           <polyline points="9 18 15 12 9 6" />
         </svg>
         Subscriptions
@@ -163,35 +187,16 @@ function SubscriptionsSection({ disabled, onChange }: { disabled: Set<string>; o
         <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingBottom: 8 }}>
           {ALL_LOG_TYPES.map((type) => {
             const enabled = !disabled.has(type);
-            const color = logColorMap[type] || "#99a";
+            const color = logColorMap[type] || TEXT_MUTED;
             return (
               <div
                 key={type}
                 onClick={() => toggle(type)}
-                style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.74rem", color: enabled ? "#ccd" : "#667", cursor: "pointer", padding: "4px 0" }}
+                style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.74rem", color: enabled ? TEXT_COLOR : TEXT_FAINT, cursor: "pointer", padding: "4px 0" }}
               >
                 <span style={{ flexShrink: 0, display: "flex", alignItems: "center", opacity: enabled ? 1 : 0.4 }}><LogIcon type={type} color={color} /></span>
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{logTitleMap[type] || type}</span>
-                <div style={{
-                  width: 30,
-                  height: 16,
-                  borderRadius: 8,
-                  background: enabled ? CYAN : "#333",
-                  position: "relative",
-                  transition: "background 0.2s",
-                  flexShrink: 0,
-                }}>
-                  <div style={{
-                    width: 12,
-                    height: 12,
-                    borderRadius: "50%",
-                    background: "#fff",
-                    position: "absolute",
-                    top: 2,
-                    left: enabled ? 16 : 2,
-                    transition: "left 0.2s",
-                  }} />
-                </div>
+                <Switch on={enabled} width={30} />
               </div>
             );
           })}
@@ -240,13 +245,14 @@ function LogIcon({ type, color }: { type: string; color: string }) {
 }
 
 const logColorMap: Record<string, string> = {
-  [LOG_TYPE_ATTACKED]: "#ff4444",
-  [LOG_TYPE_CONQUERED]: "#44ff88",
-  [LOG_TYPE_LOST]: "#ff4444",
+  [LOG_TYPE_ATTACKED]: TONE_DANGER,
+  [LOG_TYPE_CONQUERED]: TONE_SUCCESS,
+  [LOG_TYPE_LOST]: TONE_DANGER,
   [LOG_TYPE_CLAN_INVITE]: CYAN,
-  [LOG_TYPE_CLAN_JOINED]: "#44ff88",
-  [LOG_TYPE_CLAN_KICKED]: "#ff4444",
-  [LOG_TYPE_SUPPORTED]: "#44ff88",
+  [LOG_TYPE_CLAN_JOINED]: TONE_SUCCESS,
+  [LOG_TYPE_CLAN_KICKED]: TONE_DANGER,
+  [LOG_TYPE_SUPPORTED]: TONE_SUCCESS,
+  // The sun palette is per-log-type semantics, not panel chrome, so it stays local.
   [LOG_TYPE_SUN_ATTACKED]: "#ff8844",
   [LOG_TYPE_SUN_CONQUERED]: "#ffd166",
   [LOG_TYPE_SUN_LOST]: "#ff8844",
@@ -254,7 +260,7 @@ const logColorMap: Record<string, string> = {
   [LOG_TYPE_INCOMING]: "#ffaa44",
   [LOG_TYPE_SUN_INCOMING]: "#ffaa44",
   [LOG_TYPE_METEORITE]: METEORITE_COLOR,
-  [LOG_TYPE_REFERRAL]: "#44ff88",
+  [LOG_TYPE_REFERRAL]: TONE_SUCCESS,
 };
 
 const logTitleMap: Record<string, string> = {
@@ -295,39 +301,36 @@ const ALL_LOG_TYPES: string[] = [
 ];
 
 function LogCard({ logType, detail, timestamp, onClick }: { logType: string; detail: string; timestamp: { toMillis(): bigint }; onClick: () => void }) {
-  const color = logColorMap[logType] || "#99a";
+  const color = logColorMap[logType] || TEXT_MUTED;
   const timeAgo = formatTimeAgo(Number(timestamp.toMillis()));
 
   return (
-    <div
+    <PanelBox
       onClick={onClick}
       style={{
         display: "flex",
         alignItems: "center",
         gap: 10,
         padding: "8px 10px",
-        borderRadius: 6,
-        background: "rgba(255,255,255,0.03)",
-        border: "1px solid #1a1a2e",
         cursor: "pointer",
         transition: "background 0.15s",
       }}
-      onMouseOver={(e) => (e.currentTarget.style.background = "rgba(0,229,255,0.06)")}
-      onMouseOut={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.03)")}
+      onMouseOver={(e) => (e.currentTarget.style.background = PANEL_ROW_ACTIVE)}
+      onMouseOut={(e) => (e.currentTarget.style.background = PANEL_BG)}
     >
       <span style={{ flexShrink: 0, display: "flex", alignItems: "center" }}><LogIcon type={logType} color={color} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ color, fontSize: "0.78rem", fontWeight: 600, textTransform: "capitalize" }}>
           {logTitleMap[logType] || logType}
         </div>
-        <div style={{ color: "#99a", fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div style={{ color: TEXT_MUTED, fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {detail}
         </div>
       </div>
-      <span style={{ color: "#556", fontSize: "0.68rem", flexShrink: 0, whiteSpace: "nowrap" }}>
+      <span style={{ color: TEXT_GHOST, fontSize: "0.68rem", flexShrink: 0, whiteSpace: "nowrap" }}>
         {timeAgo}
       </span>
-    </div>
+    </PanelBox>
   );
 }
 

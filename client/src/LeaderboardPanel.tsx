@@ -1,7 +1,17 @@
 import { useMemo, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, FONT_FAMILY } from "./constants";
+import { CYAN } from "./constants";
+import {
+  PanelEmpty,
+  PANEL_ROW_ACTIVE,
+  panelTabStyle,
+  TEXT_DISABLED,
+  TEXT_FAINT,
+  TEXT_GHOST,
+  TEXT_MUTED,
+  TEXT_STRONG,
+} from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { rankPlayers, rankClans } from "./leaderboard";
 
@@ -55,28 +65,14 @@ export default function LeaderboardPanel({
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const clamped = Math.min(page, totalPages - 1);
 
-  const tabBtnStyle = (active: boolean): React.CSSProperties => ({
-    flex: 1,
-    padding: "5px 0",
-    fontSize: "0.75rem",
-    fontFamily: FONT_FAMILY,
-    fontWeight: 600,
-    background: active ? "rgba(0,229,255,0.12)" : "transparent",
-    color: active ? CYAN : "#667",
-    border: "none",
-    borderBottom: active ? `2px solid ${CYAN}` : "2px solid transparent",
-    cursor: "pointer",
-    letterSpacing: "0.05em",
-  });
-
   return (
     <SidePanel title="Leaderboard" open={open} onClose={onClose}>
       {/* Tab toggle */}
-      <div style={{ display: "flex", marginBottom: 8 }}>
-        <button style={tabBtnStyle(tab === "players")} onClick={() => { setTab("players"); setPage(0); }}>
+      <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+        <button style={panelTabStyle(tab === "players")} onClick={() => { setTab("players"); setPage(0); }}>
           Players
         </button>
-        <button style={tabBtnStyle(tab === "clans")} onClick={() => { setTab("clans"); setPage(0); }}>
+        <button style={panelTabStyle(tab === "clans")} onClick={() => { setTab("clans"); setPage(0); }}>
           Clans
         </button>
       </div>
@@ -85,9 +81,7 @@ export default function LeaderboardPanel({
       {tab === "clans" && <ClansTable clans={clans} page={clamped} />}
 
       {items.length === 0 && (
-        <div style={{ color: "#556", fontSize: "0.8rem", textAlign: "center", padding: 12 }}>
-          {tab === "players" ? "No players yet" : "No clans yet"}
-        </div>
+        <PanelEmpty>{tab === "players" ? "No players yet" : "No clans yet"}</PanelEmpty>
       )}
 
       {totalPages > 1 && (
@@ -98,7 +92,7 @@ export default function LeaderboardPanel({
             style={{
               background: "none",
               border: "none",
-              color: clamped === 0 ? "#333" : CYAN,
+              color: clamped === 0 ? TEXT_DISABLED : CYAN,
               cursor: clamped === 0 ? "default" : "pointer",
               fontSize: "0.85rem",
               fontWeight: "bold",
@@ -106,7 +100,7 @@ export default function LeaderboardPanel({
           >
             &lsaquo;
           </button>
-          <span style={{ color: "#667", fontSize: "0.75rem" }}>
+          <span style={{ color: TEXT_FAINT, fontSize: "0.75rem" }}>
             {clamped + 1} / {totalPages}
           </span>
           <button
@@ -115,7 +109,7 @@ export default function LeaderboardPanel({
             style={{
               background: "none",
               border: "none",
-              color: clamped >= totalPages - 1 ? "#333" : CYAN,
+              color: clamped >= totalPages - 1 ? TEXT_DISABLED : CYAN,
               cursor: clamped >= totalPages - 1 ? "default" : "pointer",
               fontSize: "0.85rem",
               fontWeight: "bold",
@@ -144,7 +138,7 @@ function PlayersTable({
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
       <thead>
-        <tr style={{ color: "#556", fontSize: "0.7rem", textAlign: "right" }}>
+        <tr style={{ color: TEXT_GHOST, fontSize: "0.7rem", textAlign: "right" }}>
           <th style={{ textAlign: "right", padding: "2px 4px", fontWeight: 400, width: 24 }}>#</th>
           <th style={{ textAlign: "left", padding: "2px 8px", fontWeight: 400 }}>Player</th>
           <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Energy</th>
@@ -158,15 +152,15 @@ function PlayersTable({
             <tr
               key={p.identity}
               style={{
-                background: isMe ? "rgba(0,229,255,0.08)" : "transparent",
+                background: isMe ? PANEL_ROW_ACTIVE : "transparent",
                 borderRadius: 4,
               }}
             >
-              <td style={{ color: "#556", textAlign: "right", padding: "5px 4px" }}>{rank}</td>
+              <td style={{ color: TEXT_GHOST, textAlign: "right", padding: "5px 4px" }}>{rank}</td>
               <td
                 onClick={() => onFocusIdentity(p.identity)}
                 style={{
-                  color: isMe ? CYAN : "#fff",
+                  color: isMe ? CYAN : TEXT_STRONG,
                   fontWeight: isMe ? 600 : 400,
                   padding: "5px 8px",
                   overflow: "hidden",
@@ -177,11 +171,11 @@ function PlayersTable({
                 }}
               >
                 {p.clanName && (
-                  <span style={{ color: "#667", fontSize: "0.65rem", marginRight: 4 }}>[{p.clanName}]</span>
+                  <span style={{ color: TEXT_FAINT, fontSize: "0.65rem", marginRight: 4 }}>[{p.clanName}]</span>
                 )}
                 {p.username}
               </td>
-              <td style={{ color: "#99a", textAlign: "right", padding: "5px 8px" }}>
+              <td style={{ color: TEXT_MUTED, textAlign: "right", padding: "5px 8px" }}>
                 {p.energy.toLocaleString()}
               </td>
             </tr>
@@ -203,7 +197,7 @@ function ClansTable({
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
       <thead>
-        <tr style={{ color: "#556", fontSize: "0.7rem", textAlign: "right" }}>
+        <tr style={{ color: TEXT_GHOST, fontSize: "0.7rem", textAlign: "right" }}>
           <th style={{ textAlign: "right", padding: "2px 4px", fontWeight: 400, width: 24 }}>#</th>
           <th style={{ textAlign: "left", padding: "2px 8px", fontWeight: 400 }}>Clan</th>
           <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Members</th>
@@ -215,14 +209,14 @@ function ClansTable({
           const rank = page * PAGE_SIZE + i + 1;
           return (
             <tr key={c.id}>
-              <td style={{ color: "#556", textAlign: "right", padding: "5px 4px" }}>{rank}</td>
+              <td style={{ color: TEXT_GHOST, textAlign: "right", padding: "5px 4px" }}>{rank}</td>
               <td style={{ color: CYAN, padding: "5px 8px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 120 }}>
                 {c.name}
               </td>
-              <td style={{ color: "#99a", textAlign: "right", padding: "5px 8px" }}>
+              <td style={{ color: TEXT_MUTED, textAlign: "right", padding: "5px 8px" }}>
                 {c.members}
               </td>
-              <td style={{ color: "#99a", textAlign: "right", padding: "5px 8px" }}>
+              <td style={{ color: TEXT_MUTED, textAlign: "right", padding: "5px 8px" }}>
                 {c.energy.toLocaleString()}
               </td>
             </tr>

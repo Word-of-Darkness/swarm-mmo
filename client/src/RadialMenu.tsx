@@ -1,11 +1,9 @@
 import React from "react";
 import IconButton from "./IconButton";
-import OverlayChip from "./OverlayChip";
+import RadialCaption, { CAPTION_BLOCK_GAP, CAPTION_LINE_H } from "./RadialCaption";
 import { TEXT_COLOR, FONT_FAMILY } from "./constants";
 
 const BTN_SIZE = 52;
-const CAPTION_LINE_H = 14;
-const CAPTION_BLOCK_GAP = 6;
 
 export interface RadialMenuItem {
   /** Centered icon — typically a Lucide element. */
@@ -48,11 +46,7 @@ export default function RadialMenu({
     (detailed.length - 1) * CAPTION_BLOCK_GAP +
     8;
 
-  // Below the ring by default, flipped above when that would run off the bottom of
-  // the viewport. Menu coordinates are already viewport-relative (position: fixed).
   const ringEdge = radius + BTN_SIZE / 2 + 8;
-  const spaceBelow = typeof window === "undefined" ? Infinity : window.innerHeight - (y + ringEdge);
-  const captionAbove = spaceBelow < captionH;
 
   return (
     <div
@@ -79,16 +73,13 @@ export default function RadialMenu({
         </div>
       ) : null}
       {detailed.length ? (
-        <OverlayChip
-          style={{
-            position: "absolute",
-            left: x,
-            top: captionAbove ? y - ringEdge : y + ringEdge,
-            transform: captionAbove ? "translate(-50%, -100%)" : "translate(-50%, 0)",
-            lineHeight: `${CAPTION_LINE_H}px`,
-            whiteSpace: "nowrap",
-            pointerEvents: "none",
-          }}
+        <RadialCaption
+          x={x}
+          y={y}
+          ringEdge={ringEdge}
+          height={captionH}
+          prefer="below"
+          style={{ whiteSpace: "nowrap" }}
         >
           {detailed.map((item, i) => (
             <div key={i} style={{ marginTop: i > 0 ? CAPTION_BLOCK_GAP : 0 }}>
@@ -100,7 +91,7 @@ export default function RadialMenu({
               ))}
             </div>
           ))}
-        </OverlayChip>
+        </RadialCaption>
       ) : null}
       {items.map((item, i) => {
         const angle = (i / items.length) * Math.PI * 2 - Math.PI / 2;

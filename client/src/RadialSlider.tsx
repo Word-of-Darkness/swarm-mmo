@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import RadialCaption, { CAPTION_LINE_H } from "./RadialCaption";
 import { TEXT_COLOR, FONT_FAMILY, CYAN } from "./constants";
 
 // The arc is an open ring with a gap at the bottom (for the Cancel/Auto controls).
@@ -8,6 +9,9 @@ const SWEEP_DEG = 360 - GAP_DEG; // arc travel
 const START_DEG = 90 + GAP_DEG / 2; // left edge of the bottom gap
 // Pointer must land within this many px of the ring to begin a drag.
 const HIT_BAND = 36;
+// `topLabel` is a headline plus one line of consequence. Fixed, so the caption knows
+// its height without measuring.
+const WARNING_LINES = 2;
 
 export type RadialSliderMode = "percent" | "threshold";
 
@@ -58,8 +62,9 @@ export default function RadialSlider({
   mode: RadialSliderMode;
   initialValue?: number;
   centerLabel?: (value: number) => React.ReactNode;
-  /** Banner rendered above the dial. Used for warnings that must be read before
-   *  committing (e.g. the intergalactic probe loss). Never intercepts pointer events. */
+  /** Two lines of caption shown clear of the dial, on the same overlay surface as the
+   *  radial menu's item details. Used for warnings that must be read before committing
+   *  (e.g. the intergalactic probe loss). Never intercepts pointer events. */
   topLabel?: React.ReactNode;
   onCommit: (value: number) => void;
   onCancel: () => void;
@@ -139,28 +144,19 @@ export default function RadialSlider({
         <circle cx={handle.x} cy={handle.y} r={10} fill="#fff" stroke={CYAN} strokeWidth={3} />
       </svg>
 
-      {/* Warning banner above the dial. Must stay readable over the canvas, and must not
-          swallow pointer events so a drag started here still moves the dial. */}
+      {/* Warning caption. Above the dial by default and flipped below when the dial
+          opens near the top of the viewport, where the old fixed position clipped it.
+          Never swallows pointer events, so a drag started here still moves the dial. */}
       {topLabel ? (
-        <div
-          style={{
-            position: "absolute",
-            left: x,
-            top: y - radius - 24,
-            transform: "translate(-50%, -50%)",
-            textAlign: "center",
-            fontFamily: FONT_FAMILY,
-            fontSize: 12,
-            fontWeight: 700,
-            letterSpacing: 0.5,
-            lineHeight: 1.2,
-            pointerEvents: "none",
-            textShadow: "0 0 4px rgba(0,0,0,0.8)",
-            whiteSpace: "nowrap",
-          }}
+        <RadialCaption
+          x={x}
+          y={y}
+          ringEdge={radius + 16}
+          height={WARNING_LINES * CAPTION_LINE_H + 8}
+          prefer="above"
         >
           {topLabel}
-        </div>
+        </RadialCaption>
       ) : null}
 
       {/* Live value readout in the center. */}

@@ -21,6 +21,15 @@ async function openHomeMenu(page: import("@playwright/test").Page) {
 }
 
 test.describe("Map controls", () => {
+  test("the radial menu captions the upgrade cost below the ring", async ({ page }) => {
+    await enterGame(page);
+    await openHomeMenu(page);
+
+    // The rim label fits one word, so the probe cost lives in the caption chip that
+    // RadialCaption renders clear of the ring. A level-1 planet costs 100 probes.
+    await expect(page.getByText(/\/ 100 probes$/)).toBeVisible();
+  });
+
   test("Escape closes the radial menu, then clears the selection", async ({ page }) => {
     await enterGame(page);
     await openHomeMenu(page);

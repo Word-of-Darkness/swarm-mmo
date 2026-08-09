@@ -180,13 +180,16 @@ export function AttackRadialMenu({
   // Crossing a galaxy boundary destroys most of the swarm at launch. Warn before the player
   // commits — this is the single most expensive mistake available in the attack menu.
   // Shown in threshold mode too: an automated relay pays the toll on every firing.
+  // Two lines rather than one: the single line ran off the side of a phone, and the
+  // caption's height is fixed at two lines either way.
   const warning =
     crossGalaxy === "none" ? null : (
-      <span style={{ color: PINK }}>
-        {crossGalaxy === "all"
-          ? `INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% LOST IN TRANSIT`
-          : `SOME SOURCES INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% LOST`}
-      </span>
+      <>
+        <div style={{ color: PINK, fontWeight: 700 }}>
+          {crossGalaxy === "all" ? "INTERGALACTIC" : "SOME SOURCES INTERGALACTIC"}
+        </div>
+        <div>{CROSS_GALAXY_LOSS_PCT}% lost in transit</div>
+      </>
     );
 
   return (

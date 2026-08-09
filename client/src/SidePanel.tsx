@@ -1,5 +1,6 @@
 import React from "react";
 import { FONT_FAMILY, CYAN } from "./constants";
+import { PANEL_BORDER, TEXT_FAINT } from "./PanelUI";
 
 export default function SidePanel({
   title,
@@ -22,7 +23,7 @@ export default function SidePanel({
         height: "100%",
         width: 400,
         background: "rgba(10, 10, 20, 0.97)",
-        borderLeft: "1px solid #1a1a2e",
+        borderLeft: `1px solid ${PANEL_BORDER}`,
         transform: open ? "translateX(0)" : "translateX(100%)",
         transition: "transform 0.25s ease",
         zIndex: 1100,
@@ -39,7 +40,7 @@ export default function SidePanel({
           alignItems: "center",
           justifyContent: "space-between",
           padding: "16px 16px 12px",
-          borderBottom: "1px solid #1a1a2e",
+          borderBottom: `1px solid ${PANEL_BORDER}`,
           flexShrink: 0,
         }}
       >
@@ -49,7 +50,7 @@ export default function SidePanel({
           style={{
             background: "none",
             border: "none",
-            color: "#667",
+            color: TEXT_FAINT,
             cursor: "pointer",
             fontSize: "1.2rem",
             lineHeight: 1,

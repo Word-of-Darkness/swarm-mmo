@@ -6,6 +6,17 @@ import ConfirmDialog from "./ConfirmDialog";
 import { useDbChange } from "./useDbChange";
 import { setCommandCenterSubscription } from "./db";
 import { CYAN, PINK, TEXT_COLOR, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER } from "./constants";
+import {
+  PanelBox,
+  SectionLabel,
+  panelButtonStyle,
+  panelInputStyle,
+  panelTabStyle,
+  TEXT_FAINT,
+  TEXT_GHOST,
+  TEXT_DIM,
+  TONE_WARN,
+} from "./PanelUI";
 import type { GameCanvasHandle } from "./GameCanvas";
 import { collectBodies } from "./commandCenterFacts";
 import { findPlayerByHex, findPlayerPrivateByHex, isMeteorite } from "./dbHelpers";
@@ -43,56 +54,6 @@ interface PreviewCounts {
   skipped: number;
   /** Server-only: the walk hit its scan limit, so these are a lower bound. */
   truncated?: boolean;
-}
-
-const boxStyle: React.CSSProperties = {
-  background: "#0d0d18",
-  border: "1px solid #1a1a2e",
-  borderRadius: 4,
-  padding: 10,
-};
-
-const sectionLabelStyle: React.CSSProperties = {
-  color: "#667",
-  fontSize: "0.65rem",
-  letterSpacing: "0.12em",
-  textTransform: "uppercase",
-  marginBottom: 6,
-};
-
-const inputStyle: React.CSSProperties = {
-  background: "#05050c",
-  border: "1px solid #22223a",
-  borderRadius: 3,
-  color: TEXT_COLOR,
-  fontSize: "0.75rem",
-  padding: "3px 6px",
-  width: "100%",
-};
-
-function subjectButtonStyle(active: boolean): React.CSSProperties {
-  return {
-    flex: 1,
-    background: active ? "#12303a" : "transparent",
-    border: `1px solid ${active ? CYAN : "#22223a"}`,
-    borderRadius: 3,
-    color: active ? CYAN : "#889",
-    cursor: "pointer",
-    fontSize: "0.72rem",
-    padding: "5px 4px",
-  };
-}
-
-function actionButtonStyle(enabled: boolean, primary = false): React.CSSProperties {
-  return {
-    background: enabled && primary ? "#12303a" : "transparent",
-    border: `1px solid ${enabled ? (primary ? CYAN : "#33334d") : "#22223a"}`,
-    borderRadius: 3,
-    color: enabled ? (primary ? CYAN : TEXT_COLOR) : "#444",
-    cursor: enabled ? "pointer" : "default",
-    fontSize: "0.72rem",
-    padding: "6px 10px",
-  };
 }
 
 interface PendingApply {
@@ -336,7 +297,7 @@ export default function CommandCenterPanel({
   return (
     <SidePanel title="Command Center" open={open} onClose={onClose}>
       {!active && (
-        <div style={{ ...boxStyle, color: TEXT_COLOR, fontSize: "0.75rem", lineHeight: 1.5 }}>
+        <PanelBox style={{ color: TEXT_COLOR, fontSize: "0.75rem", lineHeight: 1.5 }}>
           {!verified ? (
             <>Verify your email to rent the Command Center.</>
           ) : (
@@ -347,7 +308,10 @@ export default function CommandCenterPanel({
               running after the subscription ends.
               <div style={{ marginTop: 10 }}>
                 <button
-                  style={actionButtonStyle(credits >= COMMAND_CENTER_COST_CREDITS, true)}
+                  style={panelButtonStyle({
+                    enabled: credits >= COMMAND_CENTER_COST_CREDITS,
+                    filled: true,
+                  })}
                   disabled={credits < COMMAND_CENTER_COST_CREDITS}
                   onClick={() =>
                     setPending({
@@ -359,22 +323,29 @@ export default function CommandCenterPanel({
                   Rent for {COMMAND_CENTER_COST_CREDITS} credits
                 </button>
                 {credits < COMMAND_CENTER_COST_CREDITS && (
-                  <div style={{ color: "#667", fontSize: "0.7rem", marginTop: 6 }}>
+                  <div style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 6 }}>
                     You have {credits} credits. Buy more under Skins.
                   </div>
                 )}
               </div>
             </>
           )}
-        </div>
+        </PanelBox>
       )}
 
       {active && (
         <>
-          <div style={{ color: "#667", fontSize: "0.7rem" }}>
+          <div style={{ color: TEXT_FAINT, fontSize: "0.7rem" }}>
             {daysLeft} {daysLeft === 1 ? "day" : "days"} left
             <button
-              style={{ ...actionButtonStyle(credits >= COMMAND_CENTER_COST_CREDITS), marginLeft: 8, padding: "2px 8px", fontSize: "0.68rem" }}
+              style={{
+                ...panelButtonStyle({
+                  enabled: credits >= COMMAND_CENTER_COST_CREDITS,
+                  tone: "neutral",
+                  size: "sm",
+                }),
+                marginLeft: 8,
+              }}
               disabled={credits < COMMAND_CENTER_COST_CREDITS}
               onClick={() =>
                 setPending({
@@ -388,26 +359,26 @@ export default function CommandCenterPanel({
           </div>
 
           {/* ── SELECT ── */}
-          <div style={boxStyle}>
-            <div style={sectionLabelStyle}>Select</div>
+          <PanelBox>
+            <SectionLabel>Select</SectionLabel>
             <div style={{ display: "flex", gap: 6 }}>
               {SUBJECTS.map((s) => (
                 <button
                   key={s.id}
-                  style={subjectButtonStyle(query.subject === s.id)}
+                  style={panelTabStyle(query.subject === s.id)}
                   onClick={() => setSubject(s.id)}
                 >
                   {s.label}
                 </button>
               ))}
             </div>
-          </div>
+          </PanelBox>
 
           {/* ── FILTER ── */}
-          <div style={boxStyle}>
-            <div style={sectionLabelStyle}>Filter</div>
+          <PanelBox>
+            <SectionLabel>Filter</SectionLabel>
             {query.filters.length === 0 && (
-              <div style={{ color: "#556", fontSize: "0.72rem", marginBottom: 6 }}>
+              <div style={{ color: TEXT_GHOST, fontSize: "0.72rem", marginBottom: 6 }}>
                 No filters: every one of your {subjectMeta.plural}.
               </div>
             )}
@@ -430,13 +401,13 @@ export default function CommandCenterPanel({
                       max={spec.max}
                       value={f.values[i]}
                       onChange={(e) => setFilterValue(f.id, i, Number(e.target.value))}
-                      style={{ ...inputStyle, width: 74 }}
+                      style={{ ...panelInputStyle, width: 74 }}
                     />
                   ))}
                   <button
                     aria-label={`Remove ${f.id}`}
                     onClick={() => removeFilter(f.id)}
-                    style={{ background: "none", border: "none", color: "#667", cursor: "pointer", padding: 2 }}
+                    style={{ background: "none", border: "none", color: TEXT_FAINT, cursor: "pointer", padding: 2 }}
                   >
                     <X size={13} />
                   </button>
@@ -451,7 +422,7 @@ export default function CommandCenterPanel({
                 defaultValue=""
                 onChange={(e) => addFilter(e.target.value)}
                 onBlur={() => setAddingFilter(false)}
-                style={inputStyle}
+                style={panelInputStyle}
               >
                 <option value="" disabled>
                   Choose a filter…
@@ -464,18 +435,23 @@ export default function CommandCenterPanel({
               </select>
             ) : (
               <button
-                style={{ ...actionButtonStyle(availableFilters.length > 0), alignItems: "center", display: "flex", gap: 4 }}
+                style={{
+                  ...panelButtonStyle({ enabled: availableFilters.length > 0, tone: "neutral" }),
+                  alignItems: "center",
+                  display: "flex",
+                  gap: 4,
+                }}
                 disabled={availableFilters.length === 0}
                 onClick={() => setAddingFilter(true)}
               >
                 <Plus size={12} /> Add filter
               </button>
             )}
-          </div>
+          </PanelBox>
 
           {/* ── ACTION ── */}
-          <div style={boxStyle}>
-            <div style={sectionLabelStyle}>Action</div>
+          <PanelBox>
+            <SectionLabel>Action</SectionLabel>
             <select
               aria-label="Action"
               value={query.action}
@@ -488,7 +464,7 @@ export default function CommandCenterPanel({
                 }));
                 setNotice(null);
               }}
-              style={inputStyle}
+              style={panelInputStyle}
             >
               {actionsFor(query.subject).map((a) => (
                 <option key={a.id} value={a.id}>
@@ -499,7 +475,7 @@ export default function CommandCenterPanel({
 
             {action?.operand && (
               <div style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 8 }}>
-                <span style={{ color: "#889", fontSize: "0.72rem", flex: 1 }}>
+                <span style={{ color: TEXT_DIM, fontSize: "0.72rem", flex: 1 }}>
                   {action.operand.label}
                 </span>
                 <input
@@ -509,10 +485,10 @@ export default function CommandCenterPanel({
                   max={action.operand.max}
                   value={query.actionValue}
                   onChange={(e) => setQuery((q) => ({ ...q, actionValue: Number(e.target.value) }))}
-                  style={{ ...inputStyle, width: 88 }}
+                  style={{ ...panelInputStyle, width: 88 }}
                 />
                 {action.operand.unit && (
-                  <span style={{ color: "#667", fontSize: "0.72rem" }}>{action.operand.unit}</span>
+                  <span style={{ color: TEXT_FAINT, fontSize: "0.72rem" }}>{action.operand.unit}</span>
                 )}
               </div>
             )}
@@ -520,22 +496,27 @@ export default function CommandCenterPanel({
             {action?.target && (
               <div style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 8 }}>
                 <button
-                  style={{ ...actionButtonStyle(true), alignItems: "center", display: "flex", gap: 4 }}
+                  style={{
+                    ...panelButtonStyle({ tone: "neutral" }),
+                    alignItems: "center",
+                    display: "flex",
+                    gap: 4,
+                  }}
                   onClick={pickTargetFromMap}
                 >
                   <Crosshair size={12} /> Use map selection
                 </button>
-                <span style={{ color: query.targetId === 0n ? "#667" : CYAN, fontSize: "0.7rem" }}>
+                <span style={{ color: query.targetId === 0n ? TEXT_FAINT : CYAN, fontSize: "0.7rem" }}>
                   {query.targetId === 0n
                     ? "no target"
                     : `${query.targetIsSun ? "sun" : "planet"} #${query.targetId}`}
                 </span>
               </div>
             )}
-          </div>
+          </PanelBox>
 
           {/* ── PREVIEW ── */}
-          <div style={boxStyle}>
+          <PanelBox>
             {error ? (
               <div style={{ color: PINK, fontSize: "0.72rem" }}>{error}</div>
             ) : (
@@ -546,24 +527,24 @@ export default function CommandCenterPanel({
                   <>
                     {" "}
                     ·{" "}
-                    <span style={{ color: "#c9a227" }}>
+                    <span style={{ color: TONE_WARN }}>
                       {tally.skipped} skipped, payload below the conversion floor
                     </span>
                   </>
                 )}
                 {counting && (
-                  <div style={{ color: "#667", marginTop: 4 }}>Checking with the server…</div>
+                  <div style={{ color: TEXT_FAINT, marginTop: 4 }}>Checking with the server…</div>
                 )}
                 {/* Matched but unchanged, for an action whose target the server
                     resolves: the body's galaxy has nothing unclaimed left. */}
                 {serverTally && idleForLackOfTarget > 0 && (
-                  <div style={{ color: "#c9a227", marginTop: 4 }}>
+                  <div style={{ color: TONE_WARN, marginTop: 4 }}>
                     {idleForLackOfTarget} {idleForLackOfTarget === 1 ? "has" : "have"} nothing
                     unclaimed left in their galaxy
                   </div>
                 )}
                 {serverTally?.truncated && (
-                  <div style={{ color: "#667", marginTop: 4 }}>
+                  <div style={{ color: TEXT_FAINT, marginTop: 4 }}>
                     Counted the first {PREVIEW_SCAN_LIMIT.toLocaleString()} {subjectMeta.plural}; the
                     real totals are higher.
                   </div>
@@ -573,29 +554,33 @@ export default function CommandCenterPanel({
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
               <button
-                style={actionButtonStyle(matches.length > 0)}
+                style={panelButtonStyle({ enabled: matches.length > 0, tone: "neutral" })}
                 disabled={matches.length === 0}
                 onClick={selectMatchesOnMap}
               >
                 Select on map
               </button>
-              <button style={actionButtonStyle(applyEnabled, true)} disabled={!applyEnabled} onClick={apply}>
+              <button
+                style={panelButtonStyle({ enabled: applyEnabled, filled: true })}
+                disabled={!applyEnabled}
+                onClick={apply}
+              >
                 Apply
               </button>
             </div>
 
             {notice && (
-              <div style={{ color: "#667", fontSize: "0.7rem", marginTop: 8 }}>{notice}</div>
+              <div style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 8 }}>{notice}</div>
             )}
-          </div>
+          </PanelBox>
 
           {/* ── RESULTS ── */}
           {matches.length > 0 && (
-            <div style={boxStyle}>
-              <div style={sectionLabelStyle}>
+            <PanelBox>
+              <SectionLabel>
                 Matches
                 {matches.length > MAX_RESULT_ROWS && ` (showing ${MAX_RESULT_ROWS} of ${matches.length})`}
-              </div>
+              </SectionLabel>
               <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 {matches.slice(0, MAX_RESULT_ROWS).map((m) => (
                   <button
@@ -614,13 +599,13 @@ export default function CommandCenterPanel({
                       textAlign: "left",
                     }}
                   >
-                    <span style={{ color: "#667" }}>#{m.id.toString()}</span>
+                    <span style={{ color: TEXT_FAINT }}>#{m.id.toString()}</span>
                     {query.subject === "planet" && <span>L{m.level}</span>}
                     <span>{m.probes.toLocaleString()}</span>
                   </button>
                 ))}
               </div>
-            </div>
+            </PanelBox>
           )}
         </>
       )}
