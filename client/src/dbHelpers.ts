@@ -55,7 +55,9 @@ export function getMyClan(conn: DbConnection, myIdentity: string) {
  * never for an attack automation, because it is gone within the hour.
  */
 export function isMeteorite(conn: DbConnection, planetId: bigint): boolean {
-  return conn.db.meteorite.planetId.find(planetId) !== undefined;
+  // `find` returns the row or `null`, never `undefined` — comparing against `undefined`
+  // made this true for every planet, which greyed out Auto everywhere.
+  return conn.db.meteorite.planetId.find(planetId) !== null;
 }
 
 /**
