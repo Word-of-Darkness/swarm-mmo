@@ -2919,9 +2919,13 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
         ctx.db.clan_invite().invite_id().delete(id);
     }
 
-    // Remove private account rows for this device identity.
+    // Remove private account rows for this device identity. `log_preference` is keyed by
+    // identity like the other two and is never rewritten once set, so a row left here
+    // would outlive its player forever, and a later account that somehow reused the
+    // identity would inherit its mutes.
     ctx.db.player_email().identity().delete(identity);
     ctx.db.pending_verification().identity().delete(identity);
+    ctx.db.log_preference().identity().delete(identity);
 
     // Drop any guest-fingerprint mapping pointing at this account so a stale
     // entry can't block a future guest on the same device.
