@@ -5830,6 +5830,14 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
             });
             recount_planets(ctx, owner_id);
         }
+        // Step 4's staleness check ran against the level this planet had on entry, so a
+        // run that takes it TO MAX_LEVEL leaves the row behind. Nothing then schedules
+        // for it (`schedule_automation` needs `level < MAX_LEVEL`), so without this the
+        // row survives until some unrelated event pokes the planet — and the radial menu
+        // shows Auto lit on a planet that can never upgrade again.
+        if new_level >= MAX_LEVEL {
+            ctx.db.upgrade_automation().planet_id().delete(planet_id);
+        }
     }
 
     // Re-read planet: state may have changed from upgrade above
