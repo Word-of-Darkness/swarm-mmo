@@ -3059,11 +3059,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
-        if (maxProbes >= 1 && quickPercent !== null) {
+        // A relay stays in tier, so within a galaxy one super-probe is enough; across a
+        // border the toll destroys anything under `minPayloadFor(1, true)` outright, and
+        // the server refuses it. The radial menu enforces the same floor via `outOfRange`.
+        const relayFloor = minPayloadFor(ATTACK.sunSun.minPayload, target.galaxyId !== source.galaxyId);
+        if (maxProbes >= relayFloor && quickPercent !== null) {
           // Quick send when number key held — skip slider
           const count = computeSendCount(maxProbes, quickPercent, 1);
-          if (count <= maxProbes) {
+          if (count >= relayFloor && count <= maxProbes) {
             conn.reducers.launchSunSwarm({ sourceSunId: drag.sourceSunId, targetSunId, probeCount: count });
+          } else {
+            showFlash(`${quickPercent}% is under the ${relayFloor.toLocaleString()} super-probes that survive the border.`, wx, wy);
           }
         } else {
           openAttackMenu([drag.sourceSunId], ATTACK.sunSun, targetSunId);
@@ -3148,12 +3154,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (!target) return;
           const [srcInterval, srcRate] = effectiveStats(getDerived(), source);
           const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
+          // Same tier, so one probe reaches a target in this galaxy; across a border the
+          // toll destroys anything under `minPayloadFor(1, true)` and the server refuses it.
+          const planetFloor = minPayloadFor(ATTACK.planetPlanet.minPayload, target.galaxyId !== source.galaxyId);
 
-          if (maxProbes >= 1 && quickPercent !== null) {
+          if (maxProbes >= planetFloor && quickPercent !== null) {
             // Quick send when number key held — skip slider
             const count = computeSendCount(maxProbes, quickPercent, 1);
-            if (count <= maxProbes) {
+            if (count >= planetFloor && count <= maxProbes) {
               conn.reducers.launchSwarm({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, probeCount: count });
+            } else {
+              showFlash(`${quickPercent}% is under the ${planetFloor.toLocaleString()} probes that survive the border.`, wx, wy);
             }
           } else {
             // Show the attack/reinforce radial menu (single source from this drag)

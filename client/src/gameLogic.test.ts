@@ -28,6 +28,7 @@ import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   COLLAPSE_SUN_CONTROL_PCT,
   requiredFriendlySuns,
+  minPayloadFor,
   sunEnergyPerTick,
   techStepCost,
   techCumulativeCost,
@@ -224,11 +225,16 @@ describe("applyCrossGalaxyLoss", () => {
   it("floors the surviving count", () => {
     expect(applyCrossGalaxyLoss(999, true)).toBe(99);
     expect(applyCrossGalaxyLoss(19, true)).toBe(1);
-    expect(applyCrossGalaxyLoss(3, true)).toBe(1);
+    expect(applyCrossGalaxyLoss(10, true)).toBe(1);
   });
 
-  it("never empties a swarm", () => {
-    expect(applyCrossGalaxyLoss(1, true)).toBe(1);
+  it("destroys a payload under the same-tier floor outright", () => {
+    // The loss used to be floored at 1, which made the toll optional for anyone
+    // willing to send one unit at a time. `minPayloadFor(1, true)` is the floor every
+    // launch path now gates on.
+    expect(applyCrossGalaxyLoss(9, true)).toBe(0);
+    expect(applyCrossGalaxyLoss(1, true)).toBe(0);
+    expect(minPayloadFor(1, true)).toBe(10);
   });
 });
 

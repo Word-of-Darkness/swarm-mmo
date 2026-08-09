@@ -1807,16 +1807,23 @@ fn compute_travel_time_ms(dist_gu: f64, source_x: i32, source_y: i32, cx: i32, c
 }
 
 /// Pure math: the size a swarm actually flies with. Crossing a galaxy boundary destroys
-/// CROSS_GALAXY_LOSS_PCT% of the launched probes (floored, but never below 1 so a launch
-/// always lands something). The source pays the full `probe_count` either way — the loss is
-/// the crossing, not a refund. Applied at LAUNCH, so a swarm row always carries the count
-/// that will arrive and `probe_count` stays constant in flight.
+/// CROSS_GALAXY_LOSS_PCT% of the launched probes, floored. The source pays the full
+/// `probe_count` either way — the loss is the crossing, not a refund. Applied at LAUNCH,
+/// so a swarm row always carries the count that will arrive and `probe_count` stays
+/// constant in flight.
+///
+/// Fewer than `min_payload_for(1, true)` units crossing therefore arrive as NOTHING. There
+/// used to be a `.max(1)` here to avoid that, and it made the toll optional: a payload of 1
+/// arrived intact, so anyone sending one unit at a time paid 0% instead of 90%. Reached
+/// without scripting through a sun→sun relay, which fires at SUN_ATTACK_AUTO_THRESHOLD.
+/// The launch paths gate on `min_payload_for` instead, so a swarm that would vanish is
+/// refused rather than silently swallowed.
 fn apply_cross_galaxy_loss(probe_count: u32, cross_galaxy: bool) -> u32 {
     if !cross_galaxy {
         return probe_count;
     }
     // u64 intermediate: probe_count * 10 would overflow u32 past ~430M.
-    ((probe_count as u64 * (100 - CROSS_GALAXY_LOSS_PCT) as u64) / 100).max(1) as u32
+    ((probe_count as u64 * (100 - CROSS_GALAXY_LOSS_PCT) as u64) / 100) as u32
 }
 
 /// Pure math: the smallest payload a source must field for at least ONE unit to survive
@@ -3890,6 +3897,18 @@ fn do_launch_swarm(
     };
     let cross_galaxy = target_galaxy_id.map_or(false, |g| g != source.galaxy_id);
     let launched = apply_cross_galaxy_loss(probe_count, cross_galaxy);
+    // The single chokepoint for every planet launch, manual or automated: a payload the
+    // border destroys in full must not leave, or the source pays for a swarm nobody ever
+    // sees. The tier-up reducers gate higher (`min_payload_for(SUPERPROBE_COST, ..)`);
+    // this is the same-tier floor of `min_payload_for(1, cross_galaxy)`, expressed as the
+    // outcome rather than the input so it cannot drift from the loss function.
+    if launched < 1 {
+        return Err(format!(
+            "Crossing a galaxy border destroys {}% of a swarm. Send at least {} probes.",
+            CROSS_GALAXY_LOSS_PCT,
+            min_payload_for(1, cross_galaxy),
+        ));
+    }
     // Preserve partial production/decay progress: `new_tick` has only advanced by
     // whole consumed ticks, so the sub-interval remainder carries over. Launching
     // probes must not reset the production timer.
@@ -4615,6 +4634,14 @@ fn launch_sun_swarm_as(
     let target = ctx.db.sun().sun_id().find(target_sun_id)
         .ok_or("Target sun not found")?;
 
+    // A relay stays in tier, so one super-probe is a whole unit — but the border still
+    // takes CROSS_GALAXY_LOSS_PCT of it, and anything under the compounded floor arrives
+    // as nothing. Refuse it rather than debit the source for a swarm that vanishes.
+    let floor = min_payload_for(1, target.galaxy_id != source.galaxy_id);
+    if probe_count < floor {
+        return Err(format!("Need at least {} super-probes to reach that sun", floor));
+    }
+
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
 
     let remaining = source.probe_count - probe_count;
@@ -5075,11 +5102,16 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     // least one megaprobe); a sun→sun relay fires at SUN_ATTACK_AUTO_THRESHOLD.
     // A black-hole relay converts 100:1 on arrival, so it must clear the conversion floor
     // (raised tenfold across a border) however low its stored threshold was written.
-    // A sun→sun relay converts nothing and fires as soon as it has a garrison.
+    // A sun→sun relay converts nothing and fires as soon as it has a garrison — except
+    // across a border, where the toll alone would destroy a garrison that small. Firing at
+    // SUN_ATTACK_AUTO_THRESHOLD there used to deliver one super-probe per firing whatever
+    // the toll said, because the loss was floored at 1; now it would deliver zero, so the
+    // relay waits for a payload the border leaves something of.
+    let cross = target_galaxy_id != sun.galaxy_id;
     let threshold = if auto.target_black_hole {
-        auto.threshold.max(tiered_threshold_floor(MEGAPROBE_COST, target_galaxy_id != sun.galaxy_id))
+        auto.threshold.max(tiered_threshold_floor(MEGAPROBE_COST, cross))
     } else {
-        SUN_ATTACK_AUTO_THRESHOLD
+        SUN_ATTACK_AUTO_THRESHOLD.max(min_payload_for(1, cross))
     };
     if sun.probe_count >= threshold {
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, tx, ty);
@@ -5089,7 +5121,7 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
         // The garrison is always drained in full; the border toll then takes
         // CROSS_GALAXY_LOSS_PCT of whatever flies when the relay points at another galaxy.
         // The threshold above is floored so what survives still makes at least one unit.
-        let launched = apply_cross_galaxy_loss(sun.probe_count, target_galaxy_id != sun.galaxy_id);
+        let launched = apply_cross_galaxy_loss(sun.probe_count, cross);
         put_sun(ctx, Sun {
             probe_count: 0,
             last_update_tick: ctx.timestamp,
@@ -8713,13 +8745,19 @@ mod tests {
     fn cross_galaxy_loss_floors() {
         assert_eq!(apply_cross_galaxy_loss(999, true), 99);
         assert_eq!(apply_cross_galaxy_loss(19, true), 1);
-        assert_eq!(apply_cross_galaxy_loss(3, true), 1);
+        assert_eq!(apply_cross_galaxy_loss(10, true), 1);
     }
 
     #[test]
-    fn cross_galaxy_loss_never_empties_a_swarm() {
-        // A one-probe swarm still lands one probe rather than vanishing at the border.
-        assert_eq!(apply_cross_galaxy_loss(1, true), 1);
+    fn a_swarm_under_the_same_tier_floor_is_destroyed_outright() {
+        // The toll used to be floored at 1, which made it optional: one unit sent at a
+        // time arrived intact, so a sun→sun relay firing at SUN_ATTACK_AUTO_THRESHOLD
+        // ferried a whole empire across a border for free. The launch paths gate on
+        // `min_payload_for` so nobody can actually pay for one of these.
+        for n in [1u32, 3, 9] {
+            assert_eq!(apply_cross_galaxy_loss(n, true), 0);
+        }
+        assert_eq!(min_payload_for(1, true), 10);
     }
 
     #[test]
@@ -8750,12 +8788,10 @@ mod tests {
     #[test]
     fn the_cross_galaxy_floor_actually_delivers_a_unit() {
         // The property the constant exists for: one below the floor arrives as nothing,
-        // the floor itself arrives as exactly one unit.
-        //
-        // `unit_cost == 1` is deliberately excluded: `apply_cross_galaxy_loss` never
-        // returns 0, so a 1:1 "conversion" can never be starved and the sub-floor half of
-        // the property does not hold. No tier-up costs 1 — both real ones cost 100.
-        for unit_cost in [7u32, 100, 250, 1_000] {
+        // the floor itself arrives as exactly one unit. `unit_cost == 1` is the same-tier
+        // case (a relay, or planet→planet), and it holds too now that the loss is no
+        // longer floored at 1.
+        for unit_cost in [1u32, 7, 100, 250, 1_000] {
             let floor = min_payload_for(unit_cost, true);
             assert_eq!(
                 apply_cross_galaxy_loss(floor, true) / unit_cost,

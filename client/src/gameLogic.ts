@@ -64,13 +64,16 @@ export function computeTravelTimeMs(distGU: number, sourceX: number, sourceY: nu
 
 /**
  * Client-side mirror of server `apply_cross_galaxy_loss`: the size a swarm actually flies
- * with. Crossing a galaxy boundary destroys CROSS_GALAXY_LOSS_PCT% of the launched probes
- * (floored, but never below 1 so a launch always lands something). The source pays the full
- * count either way. Preview only — the server applies this at launch and is authoritative.
+ * with. Crossing a galaxy boundary destroys CROSS_GALAXY_LOSS_PCT% of the launched probes,
+ * floored. The source pays the full count either way. Preview only — the server applies
+ * this at launch and is authoritative.
+ *
+ * A payload under `minPayloadFor(1, true)` arrives as nothing, which is why every launch
+ * path gates on that floor before sending.
  */
 export function applyCrossGalaxyLoss(count: number, crossGalaxy: boolean): number {
   if (!crossGalaxy) return count;
-  return Math.max(1, Math.floor((count * (100 - CROSS_GALAXY_LOSS_PCT)) / 100));
+  return Math.floor((count * (100 - CROSS_GALAXY_LOSS_PCT)) / 100);
 }
 
 /**
