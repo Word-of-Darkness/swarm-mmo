@@ -3197,7 +3197,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
 
         // Otherwise: dropped on a sun → planet attacks the sun (probes convert
-        // 1000:1 into super-probes on arrival). Same flow as a planet attack, no warning.
+        // 100:1 into super-probes on arrival). Same flow as a planet attack, no warning.
         const targetSunId = findSunAt(wx, wy);
         if (targetSunId !== null) {
           // If SPACE is held, set planet→sun attack automation instead of launching.
