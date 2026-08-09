@@ -2392,6 +2392,36 @@ fn pos_near_friendly_sun(ctx: &ReducerContext, x: i32, y: i32, owner_id: Identit
     false
 }
 
+/// Ordinary probes one super-probe costs for a swarm launched from (x, y) by `owner_id`.
+///
+/// The Conversion upgrade (tech 4) cuts the base SUPERPROBE_COST by 0.5% per level, but
+/// like every other tech only when the launch point sits in the area of a friendly sun —
+/// so at level 100 a super-probe costs 50 probes instead of 100.
+///
+/// Read at BOTH ends: `launch_swarm_at_sun` prices its floor with it so the discount is
+/// actually spendable, and `process_swarm_sun_arrival` converts with it. The two can
+/// disagree if the source loses its friendly sun mid-flight, in which case a launch
+/// between the discounted and the base cost arrives as nothing. That is the same
+/// evaluated-on-arrival exposure every tech bonus has, and it is bounded by a single
+/// sub-SUPERPROBE_COST swarm. The automation floor deliberately does NOT take the
+/// discount (see `tiered_threshold_floor` at its call sites): a relay fires forever, so
+/// there the same drift would burn a planet's whole output on a timer.
+fn superprobe_conversion_cost(ctx: &ReducerContext, x: i32, y: i32, owner_id: Identity) -> u32 {
+    if !pos_near_friendly_sun(ctx, x, y, owner_id) {
+        return SUPERPROBE_COST;
+    }
+    let conversion = get_player_upgrade_level(ctx, owner_id, 4); // 4 = Conversion
+    superprobe_cost_at_conversion(conversion)
+}
+
+/// Pure half of `superprobe_conversion_cost`: the discounted cost at `level`, never below
+/// one probe. Split out so the curve is testable without a `ReducerContext`.
+/// Mirrored client-side as `superProbeCostAtConversion` in client/src/constants.ts.
+fn superprobe_cost_at_conversion(level: u32) -> u32 {
+    let level = level.min(MAX_UPGRADE_LEVEL);
+    ((SUPERPROBE_COST as f64) * (1.0 - 0.005 * level as f64)).round().max(1.0) as u32
+}
+
 /// Combined helper that returns `(effective_interval_ms, effective_rate)` for a
 /// planet while resolving its friendly-sun proximity (and the owner's upgrade
 /// levels) exactly once. Near a friendly sun, Construction (tech 1) shortens the
@@ -4056,7 +4086,12 @@ fn launch_swarm_at_sun_as(
     // A sun attack must field at least one super-probe; anything less converts to zero on
     // arrival and is lost outright. Across a galaxy border the toll is taken FIRST, so the
     // floor is ten times higher there — `min_payload_for` folds both in.
-    let floor = min_payload_for(SUPERPROBE_COST, target.galaxy_id != source.galaxy_id);
+    //
+    // Priced at the source's own conversion cost, so a player who has bought Conversion
+    // can actually launch the smaller swarm the tech says they can afford. Arrival prices
+    // it the same way (`process_swarm_sun_arrival`).
+    let unit_cost = superprobe_conversion_cost(ctx, source.position_x, source.position_y, sender);
+    let floor = min_payload_for(unit_cost, target.galaxy_id != source.galaxy_id);
     if probe_count < floor {
         return Err(format!("Need at least {} probes to attack that sun", floor));
     }
@@ -4164,15 +4199,8 @@ fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
 
     // Convert ordinary probes into super-probes; any sub-cost remainder is lost
     // (the sink that drains hoards). A swarm too small to make one super-probe
-    // simply fizzles. The Conversion upgrade (tech 4) cuts the per-super-probe
-    // cost by 0.5% per level, but only when the swarm launched from the area of a
-    // friendly sun.
-    let conversion_cost = if pos_near_friendly_sun(ctx, swarm.source_x, swarm.source_y, owner_id) {
-        let conversion = get_player_upgrade_level(ctx, owner_id, 4); // 4 = Conversion
-        ((SUPERPROBE_COST as f64) * (1.0 - 0.005 * conversion as f64)).round().max(1.0) as u32
-    } else {
-        SUPERPROBE_COST
-    };
+    // simply fizzles.
+    let conversion_cost = superprobe_conversion_cost(ctx, swarm.source_x, swarm.source_y, owner_id);
     let arriving = swarm.probe_count / conversion_cost;
     if arriving == 0 {
         return;
@@ -8840,6 +8868,30 @@ mod tests {
     // The border toll is taken at launch and the tier-up conversion floors on arrival,
     // so the two compound. `min_payload_for` is what keeps a launch that pays the toll
     // from arriving as zero units.
+
+    #[test]
+    fn conversion_discounts_the_super_probe_cost_by_half_a_percent_a_level() {
+        assert_eq!(superprobe_cost_at_conversion(0), SUPERPROBE_COST);
+        // 99.5 rounds away from zero, so the first level buys nothing; the second does.
+        assert_eq!(superprobe_cost_at_conversion(1), 100);
+        assert_eq!(superprobe_cost_at_conversion(2), 99);
+        assert_eq!(superprobe_cost_at_conversion(50), 75);
+        assert_eq!(superprobe_cost_at_conversion(100), 50);
+        // Never free, and never wrapped by an out-of-range level.
+        assert_eq!(superprobe_cost_at_conversion(u32::MAX), 50);
+        assert!(superprobe_cost_at_conversion(MAX_UPGRADE_LEVEL) >= 1);
+    }
+
+    #[test]
+    fn the_discounted_cost_still_lands_a_super_probe_across_a_border() {
+        // The launch floor is priced at the discounted cost, so the compounded
+        // cross-galaxy floor has to keep delivering exactly one unit.
+        for level in [0u32, 50, 100] {
+            let cost = superprobe_cost_at_conversion(level);
+            let floor = min_payload_for(cost, true);
+            assert!(apply_cross_galaxy_loss(floor, true) / cost >= 1, "level {level}");
+        }
+    }
 
     #[test]
     fn within_a_galaxy_the_floor_is_one_conversion() {

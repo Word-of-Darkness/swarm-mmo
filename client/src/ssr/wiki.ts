@@ -120,7 +120,7 @@ const SUBPAGES: WikiPage[] = [
     lead: "Suns are special objectives marked with a dashed circle for their radius.",
     body: `
 <h2>Taking a sun</h2>
-<p>Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send. On arrival every <b>100 probes becomes 1 super-probe</b> and any leftover is lost, so an attack needs at least 100 probes, or 1,000 from another galaxy (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.</p>
+<p>Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send. On arrival every <b>100 probes becomes 1 super-probe</b> and any leftover is lost, so an attack needs at least 100 probes, or 1,000 from another galaxy (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). Launching from inside a friendly sun's radius, the <a href="/wiki/energy-and-tech">Conversion</a> tech lowers both figures. The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.</p>
 <h2>Defending</h2>
 <p>A sun's super-probes come <b>only from combat</b>, since suns do not produce any on their own. Reinforce a sun you own by sending it more super-probes. Every attack wears its garrison down, so contested suns change hands after repeated attacks.</p>
 <h2>Sun swarms</h2>
@@ -203,7 +203,7 @@ const SUBPAGES: WikiPage[] = [
 <li><b>Construction (+0.5%/lvl):</b> boosted planets produce probes faster.</li>
 <li><b>Defense (+1%/lvl):</b> when a boosted planet is attacked, its garrison counts for more.</li>
 <li><b>Toughness (0.5%/lvl):</b> when a boosted planet holds off an attack, that share of the probes it would have lost survive.</li>
-<li><b>Conversion (0.5%/lvl):</b> super-probes cost that much less to convert when the swarm launched from near a friendly sun.</li>
+<li><b>Conversion (0.5%/lvl):</b> super-probes cost that much less to convert when the swarm launched from near a friendly sun, so at level 100 one costs 50 probes instead of 100. The minimum a sun attack has to field drops with it. An automation keeps the undiscounted 100 floor: it fires for as long as it is set, and losing the sun that grants the discount would leave it burning the planet's whole output on a timer.</li>
 </ul>
 <p>A tech level costs <b>100 &times; the square of the level you are buying</b>, in energy: 100 to reach level 1, 400 for level 2, 900 for level 3, 2,500 for level 5, and 1,000,000 for level 100. Reaching level 100 in one tech costs about 33.8 million energy in total, so a steady stream of prestige-boosted suns is what pays for the upper half of the tree. (Do not confuse this with the separate <a href="/wiki/planets">planet</a> upgrade cost, which is paid in probes and counted from the level you are leaving.)</p>`,
     related: ["suns", "prestige", "black-holes", "cosmetics"],

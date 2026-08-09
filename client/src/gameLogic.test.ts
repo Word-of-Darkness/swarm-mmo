@@ -29,6 +29,8 @@ import {
   COLLAPSE_SUN_CONTROL_PCT,
   requiredFriendlySuns,
   minPayloadFor,
+  superProbeCostAtConversion,
+  SUPERPROBE_COST,
   sunEnergyPerTick,
   techStepCost,
   techCumulativeCost,
@@ -235,6 +237,22 @@ describe("applyCrossGalaxyLoss", () => {
     expect(applyCrossGalaxyLoss(9, true)).toBe(0);
     expect(applyCrossGalaxyLoss(1, true)).toBe(0);
     expect(minPayloadFor(1, true)).toBe(10);
+  });
+});
+
+describe("superProbeCostAtConversion (constants)", () => {
+  it("takes half a percent off per level", () => {
+    expect(superProbeCostAtConversion(0)).toBe(SUPERPROBE_COST);
+    // 99.5 rounds up, so the first level buys nothing; the second does.
+    expect(superProbeCostAtConversion(1)).toBe(100);
+    expect(superProbeCostAtConversion(2)).toBe(99);
+    expect(superProbeCostAtConversion(50)).toBe(75);
+    expect(superProbeCostAtConversion(100)).toBe(50);
+  });
+
+  it("clamps an out-of-range level and never goes free", () => {
+    expect(superProbeCostAtConversion(1000)).toBe(50);
+    expect(superProbeCostAtConversion(-5)).toBe(SUPERPROBE_COST);
   });
 });
 

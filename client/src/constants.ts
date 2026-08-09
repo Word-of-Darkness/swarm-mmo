@@ -171,6 +171,18 @@ export const SUN_RADIUS = 8;
 // (mirror of server SUPERPROBE_COST). A sun attack must field at least one.
 export const SUPERPROBE_COST = 100;
 
+/**
+ * Probes one super-probe costs at `level` of the Conversion tech: 0.5% off per level, so
+ * 50 at level 100. Never below one probe. Mirror of server `superprobe_cost_at_conversion`.
+ *
+ * Only applies when the swarm launches from inside a friendly sun's radius, like every
+ * other tech bonus — callers decide that; this only prices the level.
+ */
+export function superProbeCostAtConversion(level: number): number {
+  const l = Math.min(Math.max(level, 0), MAX_UPGRADE_LEVEL);
+  return Math.max(1, Math.round(SUPERPROBE_COST * (1 - 0.005 * l)));
+}
+
 // Super-probes consumed per megaprobe when a sun swarm attacks a black hole
 // (mirror of server MEGAPROBE_COST). A black-hole attack must field at least one.
 export const MEGAPROBE_COST = 100;

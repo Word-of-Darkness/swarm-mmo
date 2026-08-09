@@ -58,6 +58,7 @@ import {
   buildPlayerData,
   buildBodyData,
   effectiveStats,
+  superProbeCost,
   nearFriendlySun,
   velocityMultiplier,
   type BodyData,
@@ -422,7 +423,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     descriptor: AttackDescriptor;
     // `floor` is the per-source payload that lands one unit, already including the
     // cross-galaxy toll — the server rejects anything under it.
-    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>;
+    // `unitCost` is what one ARRIVING unit costs this source: the descriptor's flat
+    // floor, except planet→sun, where the Conversion tech discounts it per source.
+    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>;
     targetId: bigint;
     aggMax: number;
     timeLabel: string;
@@ -640,7 +643,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // attack itself); planet→sun / sun→black-hole use disjoint id spaces.
       const selfTargetable = descriptor.sourceKind === descriptor.targetKind;
 
-      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }> = [];
+      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }> = [];
       for (const id of sourceIds) {
         if (selfTargetable && id === target.id) continue;
         let max: number;
@@ -648,9 +651,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let sourceY: number;
         let velMult: number;
         let sourceGalaxyId: bigint;
+        // Only the planet→sun conversion is discountable; every other pairing converts
+        // at a flat rate (or not at all).
+        let unitCost = descriptor.minPayload;
         if (descriptor.sourceKind === "planet") {
           const source = conn.db.planet.planetId.find(id);
           if (!source) continue;
+          if (descriptor.targetKind === "sun") unitCost = superProbeCost(derivedForSources!, source);
           const [srcInterval, srcRate] = effectiveStats(derivedForSources!, source);
           max = computeProbes(
             source.probeCount,
@@ -685,8 +692,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         full.push({
           id, max, distGU, velMult, sourceX, sourceY,
           ...galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY),
-          floor: minPayloadFor(descriptor.minPayload, crossGalaxy),
-          outOfRange: max < minPayloadFor(descriptor.minPayload, crossGalaxy),
+          unitCost,
+          floor: minPayloadFor(unitCost, crossGalaxy),
+          outOfRange: max < minPayloadFor(unitCost, crossGalaxy),
           crossGalaxy,
         });
       }
@@ -712,7 +720,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const [tsx, tsy] = worldToScreen(tx * GRID_UNIT, ty * GRID_UNIT);
       setAttackSlider({
         descriptor,
-        sources: full.map(({ id, max, distGU, velMult, floor, outOfRange, crossGalaxy }) => ({ id, max, distGU, velMult, floor, outOfRange, crossGalaxy })),
+        sources: full.map(({ id, max, distGU, velMult, unitCost, floor, outOfRange, crossGalaxy }) => ({ id, max, distGU, velMult, unitCost, floor, outOfRange, crossGalaxy })),
         targetId,
         aggMax,
         timeLabel: travelTimeRangeLabel(full),
@@ -2418,7 +2426,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const collected = collectAttackSources(sourceIds, descriptor, { id: body.id, ...target });
             const eligible = collected.filter((s) => !s.outOfRange);
             const arriving = eligible.reduce(
-              (n, s) => n + Math.floor(applyCrossGalaxyLoss(s.max, s.crossGalaxy) / descriptor.minPayload),
+              (n, s) => n + Math.floor(applyCrossGalaxyLoss(s.max, s.crossGalaxy) / s.unitCost),
               0,
             );
             const time = travelTimeRangeLabel(collected);
@@ -2468,6 +2476,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let srcX = 0;
         let srcY = 0;
         let srcGalaxyId: bigint | null = null;
+        // What one super-probe costs THIS source, once the Conversion tech is priced in.
+        // null for a sun source, which converts nothing on a sun→sun relay.
+        let dragSuperProbeCost: number | null = null;
         if (activeDrag.sourceSunId != null) {
           const sourceSun = conn.db.sun.sun_id.find(activeDrag.sourceSunId);
           sourceProbes = sourceSun ? sourceSun.probeCount : 0;
@@ -2481,6 +2492,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             velMult = velocityMultiplier(derived, sourcePlanet);
             srcX = sourcePlanet.positionX; srcY = sourcePlanet.positionY;
             srcGalaxyId = sourcePlanet.galaxyId;
+            dragSuperProbeCost = superProbeCost(derived, sourcePlanet);
           }
         }
 
@@ -2589,7 +2601,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
           // Only worth spelling out where the payload changes unit on arrival.
           if (dropDescriptor && dropDescriptor.minPayload > 1) {
-            const arriving = Math.floor(applyCrossGalaxyLoss(sendCount, crossGalaxy) / dropDescriptor.minPayload);
+            const unitCost = dropDescriptor.targetKind === "sun" && dragSuperProbeCost !== null
+              ? dragSuperProbeCost
+              : dropDescriptor.minPayload;
+            const arriving = Math.floor(applyCrossGalaxyLoss(sendCount, crossGalaxy) / unitCost);
             readout.push({
               text: `${dragQuickPercent !== null ? "arrives as" : "up to"} ${arriving.toLocaleString()} ${arrivingUnit(dropDescriptor.targetKind)}`,
               color: arriving === 0 ? PINK : undefined,
@@ -3209,7 +3224,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // there is ten times higher — anything under it converts to zero on arrival and
           // the probes are simply gone. Same number the server checks.
           const sunFloor = minPayloadFor(
-            SUPERPROBE_COST,
+            superProbeCost(getDerived(), source),
             conn.db.sun.sun_id.find(targetSunId)?.galaxyId !== source.galaxyId,
           );
           if (maxProbes >= sunFloor && quickPercent !== null) {
@@ -3424,17 +3439,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   };
 
   // Exact arriving-unit preview for a send percentage: mirrors `handleAttackSend`'s
-  // per-source loop, then applies the server's cross-galaxy loss and the minPayload
-  // conversion. Per-source because a selection can straddle a galaxy boundary.
+  // per-source loop, then applies the server's cross-galaxy loss and each source's own
+  // conversion cost. Per-source because a selection can straddle a galaxy boundary, and
+  // because Conversion is priced against the source's proximity to a friendly sun.
   const attackArrivingAt = (percent: number): number => {
     if (!attackSlider) return 0;
-    const { descriptor, sources } = attackSlider;
+    const { sources } = attackSlider;
     let total = 0;
     for (const s of sources) {
       if (s.outOfRange) continue;
       const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
       if (count < s.floor || count > s.max) continue;
-      total += Math.floor(applyCrossGalaxyLoss(count, s.crossGalaxy) / descriptor.minPayload);
+      total += Math.floor(applyCrossGalaxyLoss(count, s.crossGalaxy) / s.unitCost);
     }
     return total;
   };

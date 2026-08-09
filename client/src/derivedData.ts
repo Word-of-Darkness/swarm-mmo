@@ -11,7 +11,7 @@
 import { DbConnection } from "./generated";
 import type { Identity } from "spacetimedb";
 import type { Meteorite } from "./generated/types";
-import { PRODUCTION_INTERVAL_MS, SUN_RADIUS, constructionInterval, productionPerTick } from "./constants";
+import { PRODUCTION_INTERVAL_MS, SUN_RADIUS, SUPERPROBE_COST, constructionInterval, productionPerTick, superProbeCostAtConversion } from "./constants";
 import { hexOf, hexOfOrNull } from "./identityHex";
 
 /**
@@ -24,8 +24,8 @@ import { hexOf, hexOfOrNull } from "./identityHex";
 export interface PlayerData {
   /** player identity hex -> clan id */
   playerClanMap: Map<string, number>;
-  /** player identity hex -> { velocity, construction } upgrade levels */
-  playerUpgrades: Map<string, { velocity: number; construction: number }>;
+  /** player identity hex -> { velocity, construction, conversion } upgrade levels */
+  playerUpgrades: Map<string, { velocity: number; construction: number; conversion: number }>;
   /** clan id -> set of member identity hexes */
   clanMemberSets: Map<number, Set<string>>;
   /** my identity + clanmates (for sun control indicator) */
@@ -61,13 +61,14 @@ export interface BodyData {
 export type DerivedData = PlayerData & BodyData;
 
 export function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerData {
-  // Per-player upgrade levels: owner hex -> { velocity, construction }
-  const playerUpgrades = new Map<string, { velocity: number; construction: number }>();
+  // Per-player upgrade levels: owner hex -> { velocity, construction, conversion }
+  const playerUpgrades = new Map<string, { velocity: number; construction: number; conversion: number }>();
   for (const u of conn.db.player_upgrade.iter()) {
     const hex = hexOf(u.playerId);
-    const entry = playerUpgrades.get(hex) || { velocity: 0, construction: 0 };
+    const entry = playerUpgrades.get(hex) || { velocity: 0, construction: 0, conversion: 0 };
     if (u.upgradeType === 0) entry.velocity = u.level;
     else if (u.upgradeType === 1) entry.construction = u.level;
+    else if (u.upgradeType === 4) entry.conversion = u.level;
     playerUpgrades.set(hex, entry);
   }
 
@@ -189,6 +190,25 @@ export function effectiveStats(
     return [PRODUCTION_INTERVAL_MS, base];
   }
   return [constructionInterval(derived.playerUpgrades.get(ownerHex)?.construction ?? 0), base];
+}
+
+/**
+ * Probes one super-probe costs for a swarm launched from this planet, mirroring the
+ * server's `superprobe_conversion_cost`: the Conversion upgrade (0.5% off per level)
+ * only applies when the launch point sits inside a friendly sun's radius.
+ *
+ * Both the launch floor and the arrival conversion are priced with this, so the
+ * "arrives as N super-probes" preview and the minimum the server accepts agree.
+ */
+export function superProbeCost(
+  derived: DerivedData,
+  planet: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
+): number {
+  const ownerHex = hexOfOrNull(planet.ownerId);
+  if (!ownerHex || !nearFriendlySun(derived, ownerHex, planet.positionX, planet.positionY)) {
+    return SUPERPROBE_COST;
+  }
+  return superProbeCostAtConversion(derived.playerUpgrades.get(ownerHex)?.conversion ?? 0);
 }
 
 /**
