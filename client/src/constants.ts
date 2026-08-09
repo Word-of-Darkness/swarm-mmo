@@ -191,6 +191,11 @@ export const MEGAPROBE_COST = 100;
 // correction below (mirror of server TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN/MAX).
 export const TIERED_THRESHOLD_MIN = 100;
 export const TIERED_THRESHOLD_MAX = 10000;
+// Super-probe garrison at which an automated sun relaunches at its target sun (mirror of
+// server SUN_ATTACK_AUTO_THRESHOLD). A sun→sun relay converts nothing, so one super-probe
+// is a whole unit and it fires as soon as it has one; the border correction on top of this
+// lives in `relayThresholdRange`.
+export const SUN_ATTACK_AUTO_THRESHOLD = 1;
 // Threshold range for a planet→planet attack automation, which converts nothing (mirrors
 // of server ATTACK_AUTOMATION_THRESHOLD_MIN/MAX). Equal to the tiered pair above today,
 // and kept separate for exactly that reason: the server checks a different constant for

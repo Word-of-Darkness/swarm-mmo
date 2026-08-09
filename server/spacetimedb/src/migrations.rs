@@ -31,8 +31,54 @@ pub fn migration_update(ctx: &ReducerContext) {
     migrate_tech_quadratic_reset(ctx);
     migrate_backfill_owner_key(ctx);
     migrate_clear_email_tokens(ctx);
+    migrate_sun_relay_thresholds(ctx);
     start_meteorite_spawner(ctx);
     start_referral_sweep(ctx);
+}
+
+/// Correct the `threshold` column on sun→sun relay rows.
+///
+/// The setter used to write a flat TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN (100) for this
+/// pairing, purely to keep the column inside a range nothing validated, while the relay
+/// actually fired at one super-probe (ten across a galaxy border). The number on the row
+/// described nothing, and the Command Center's "automation threshold above/below" filters
+/// read it. `sun_relay_stored_threshold` is now the value written; this brings the existing
+/// rows to it.
+///
+/// Self-draining rather than marker-guarded: nothing writes the old value any more, so the
+/// first run corrects every row and later runs find none. Firing it early is harmless — the
+/// firing path derives its own threshold either way, so this only changes what is reported.
+///
+/// Black-hole relays are untouched: their threshold is the player's, and their setter has
+/// always validated it against the range.
+fn migrate_sun_relay_thresholds(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let stale: Vec<(SunAttackAutomation, u32)> = ctx.db.sun_attack_automation().iter()
+        .filter(|a| !a.target_black_hole)
+        .filter_map(|a| {
+            // A row whose source or target sun is gone is left alone; the firing path
+            // deletes it the next time it looks at that sun.
+            let source = ctx.db.sun().sun_id().find(a.source_sun_id)?;
+            let target = ctx.db.sun().sun_id().find(a.target_sun_id)?;
+            let want = sun_relay_stored_threshold(&source, target.galaxy_id);
+            if a.threshold == want { None } else { Some((a, want)) }
+        })
+        .collect();
+    if stale.is_empty() {
+        return;
+    }
+
+    let corrected = stale.len();
+    for (row, threshold) in stale {
+        ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
+            threshold,
+            ..row
+        });
+    }
+    log::info!(
+        "migration_update: corrected the threshold on {} sun-to-sun relays",
+        corrected
+    );
 }
 
 /// Blank the retired `player_email.token` column.

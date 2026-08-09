@@ -782,7 +782,9 @@ function relayOutcome(q: Query, b: BodyFacts, kind: LaunchKind): Outcome {
   if (target === 0n) return "noop";
   // A body aimed at itself would relay into its own garrison forever.
   if (sameTier(kind) && target === b.id) return "noop";
-  const stored = relayStoredThreshold(kind, q.actionValue);
+  // `thresholdFloor` is this body's `relayThresholdRange(kind, ..)[0]`, which is what a
+  // sun→sun relay stores — so the two arguments below are the two the setter will use.
+  const stored = relayStoredThreshold(kind, q.actionValue, b.thresholdFloor);
   if (stored < b.thresholdFloor) return "under-floor";
   return b.hasAttackAuto &&
     b.autoTargetId === target &&

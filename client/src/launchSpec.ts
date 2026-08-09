@@ -20,9 +20,9 @@ import {
   ATTACK_THRESHOLD_MAX,
   ATTACK_THRESHOLD_MIN,
   MEGAPROBE_COST,
+  SUN_ATTACK_AUTO_THRESHOLD,
   SUPERPROBE_COST,
   TIERED_THRESHOLD_MAX,
-  TIERED_THRESHOLD_MIN,
   minPayloadFor,
   superProbeCostAtConversion,
   tieredThresholdFloor,
@@ -93,18 +93,37 @@ export function relayThresholdRange(kind: LaunchKind, crossGalaxy: boolean): [nu
   switch (kind) {
     // A planet→planet relay converts nothing, so it keeps the non-tiered range.
     case "planet->planet": return [ATTACK_THRESHOLD_MIN, ATTACK_THRESHOLD_MAX];
-    // A sun→sun relay takes no threshold from the player; the setter stores
-    // `relayStoredThreshold` itself. Stated anyway so the column stays in range.
-    case "sun->sun": return [TIERED_THRESHOLD_MIN, TIERED_THRESHOLD_MAX];
+    // A sun→sun relay takes no threshold from the player: it fires as soon as its garrison
+    // is worth sending, which is one super-probe within a galaxy and whatever survives the
+    // border across one. That single value is the floor AND what the setter stores, so the
+    // column reads as the number the relay is waiting for. The ceiling stays the tiered one
+    // — nothing validates a request against it, but a zero-width range would give the
+    // threshold dial a degenerate log scale if the pairing ever became configurable.
+    case "sun->sun": return [
+      Math.max(SUN_ATTACK_AUTO_THRESHOLD, payloadFloor(kind, false, 0, crossGalaxy)),
+      TIERED_THRESHOLD_MAX,
+    ];
     default:
       return [tieredThresholdFloor(baseUnitCost(kind), crossGalaxy), TIERED_THRESHOLD_MAX];
   }
 }
 
-/** The threshold the setter actually WRITES. A sun→sun relay fires as soon as its
- *  garrison is non-empty, so it ignores the request and stores the tiered floor. */
-export function relayStoredThreshold(kind: LaunchKind, requested: number): number {
-  return kind === "sun->sun" ? TIERED_THRESHOLD_MIN : requested;
+/**
+ * The threshold the setter actually WRITES, and so the number the relay fires at.
+ *
+ * `floor` is this pairing's `relayThresholdRange(..)[0]`, passed in rather than re-derived
+ * for the same reason `BodyFacts` carries a pre-computed floor: `relayOutcome` has no
+ * cross-galaxy flag to derive one from, and a second derivation is a second thing to drift.
+ *
+ * A sun→sun relay ignores `requested` — the player never picks one — and stores its floor.
+ * Every other pairing stores the request, already validated against the range.
+ */
+export function relayStoredThreshold(
+  kind: LaunchKind,
+  requested: number,
+  floor: number,
+): number {
+  return kind === "sun->sun" ? floor : requested;
 }
 
 /** Whether an automation of `kind` aims at the tier above its source. */

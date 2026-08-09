@@ -48,7 +48,10 @@ describe("launchSpec parity with the Rust launch_spec", () => {
         .toBe(r.payloadFloor);
       expect(relayThresholdRange(r.kind, r.cross), `range ${where}`)
         .toEqual([r.thresholdLo, r.thresholdHi]);
-      expect(relayStoredThreshold(r.kind, 4242), `stored ${where}`).toBe(r.storedThreshold);
+      // The generator passes the row's own floor, so a sun→sun relay's stored threshold is
+      // pinned against the border-corrected figure rather than a flat constant.
+      expect(relayStoredThreshold(r.kind, 4242, r.thresholdLo), `stored ${where}`)
+        .toBe(r.storedThreshold);
       expect(relayTargetsUpperTier(r.kind), `upper ${where}`).toBe(r.targetsUpperTier);
       expect(sameTier(r.kind), `sameTier ${where}`).toBe(r.sameTier);
       expect(arrivingUnits(r.kind, r.near, r.conversion, r.cross, 1000), `arriving ${where}`)

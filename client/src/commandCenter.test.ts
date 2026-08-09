@@ -33,13 +33,14 @@ import {
   MAX_LEVEL,
   MAX_UPGRADE_LEVEL,
   MEGAPROBE_COST,
+  SUN_ATTACK_AUTO_THRESHOLD,
   SUPERPROBE_COST,
   minPayloadFor,
   superProbeCostAtConversion,
   tieredThresholdFloor,
   upgradeCost,
 } from "./constants";
-import { payloadFloor, relayThresholdRange } from "./launchSpec";
+import { payloadFloor, relayStoredThreshold, relayThresholdRange } from "./launchSpec";
 import { nearestSun } from "./commandCenterFacts";
 
 /** A body with no floors, for the filter tests. Any test that exercises a send or a
@@ -449,6 +450,39 @@ describe("action outcomes", () => {
     // Not vacuous: the discount really does move the floor.
     expect(payloadFloor("planet->sun", true, MAX_UPGRADE_LEVEL, false))
       .toBeLessThan(payloadFloor("planet->sun", false, 0, false));
+  });
+
+  it("stores a sun-to-sun relay's threshold as the garrison it fires at", () => {
+    // The player picks no threshold for this pairing, and the column used to hold a flat
+    // TIERED_THRESHOLD_MIN while the relay fired at one super-probe — so the number the
+    // "automation threshold above/below" filters read described nothing. Both ends now come
+    // from `relayThresholdRange`.
+    for (const cross of [false, true]) {
+      const floor = relayThresholdRange("sun->sun", cross)[0];
+      expect(floor).toBe(payloadFloor("sun->sun", false, 0, cross));
+      // Whatever the panel had in `actionValue` is ignored.
+      expect(relayStoredThreshold("sun->sun", 7777, floor)).toBe(floor);
+    }
+    expect(relayThresholdRange("sun->sun", false)[0]).toBe(SUN_ATTACK_AUTO_THRESHOLD);
+    expect(relayThresholdRange("sun->sun", true)[0]).toBe(10);
+    // Every other pairing still stores the request.
+    expect(relayStoredThreshold("sun->blackhole", 7777, 100)).toBe(7777);
+  });
+
+  it("does not report a sun-to-sun relay as below its own floor", () => {
+    // `relayOutcome` compares the stored threshold against the same floor the setter uses,
+    // and for this pairing they are one number — so the action can never come out as
+    // "skipped", whatever `actionValue` happens to hold.
+    for (const actionValue of [0, 1, 100, 7777]) {
+      const q = query({
+        subject: "sun",
+        action: "relay_picked_sun",
+        actionValue,
+        targetId: 42n,
+        targetIsSun: true,
+      });
+      expect(actionOutcome(q, factsFor(q, { id: 7n }))).toBe("change");
+    }
   });
 
   it("only discounts the planet-to-sun conversion", () => {
