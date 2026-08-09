@@ -1,6 +1,4 @@
-import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, CROSS_GALAXY_LOSS_PCT, GRID_UNIT } from "./constants";
-
-const PRODUCTION_INTERVAL_MS = 60000;
+import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, CROSS_GALAXY_LOSS_PCT, GRID_UNIT, PRODUCTION_INTERVAL_MS } from "./constants";
 
 /**
  * Client-side mirror of server apply_production logic.

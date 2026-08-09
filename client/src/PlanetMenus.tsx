@@ -5,7 +5,7 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider from "./RadialSlider";
 import IconButton from "./IconButton";
-import { upgradeCost, MAX_LEVEL, productionPerTick, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, CROSS_GALAXY_LOSS_PCT, PINK } from "./constants";
+import { upgradeCost, MAX_LEVEL, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, CROSS_GALAXY_LOSS_PCT, PINK } from "./constants";
 import { computeProbes, countGalaxySunControl, PRODUCTION_INTERVAL_MS } from "./gameLogic";
 import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import { useDbChange } from "./useDbChange";
@@ -48,8 +48,7 @@ function getEffectiveStatsForPlanet(conn: DbConnection, planet: { planetId: bigi
     if (u.playerId.toHexString() !== ownerHex) continue;
     if (u.upgradeType === 1) conLevel = u.level;
   }
-  const interval = conLevel > 0 ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * conLevel)) : PRODUCTION_INTERVAL_MS;
-  return [interval, baseRate];
+  return [constructionInterval(conLevel), baseRate];
 }
 
 export function AttackRadialMenu({

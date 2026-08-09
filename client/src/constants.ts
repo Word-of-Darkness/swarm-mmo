@@ -266,6 +266,28 @@ export function upgradeCost(level: number): number {
   return 100 * level * level;
 }
 
+/** Production interval in ms, one minute at base speed. Mirror of server
+ *  `PROBE_PRODUCTION_INTERVAL_MS`. */
+export const PRODUCTION_INTERVAL_MS = 60000;
+
+/**
+ * Effective production interval for a planet whose owner holds `constructionLevel`
+ * levels of the Construction tech, applied only inside a friendly sun's radius:
+ * `PRODUCTION_INTERVAL_MS / (1 + 0.005·level)`, i.e. +0.5% production per level.
+ *
+ * Mirror of the interval half of server `effective_interval_and_rate`. Lives here as one
+ * function rather than inline at each call site: the coefficient was previously written
+ * out four times across the client and three of them said 0.01, so a level-100 planet's
+ * probe count read 33% high in the planet menu, the production clock and the Command
+ * Center — enough for the client to offer an upgrade the server then refused.
+ *
+ * Callers decide whether the planet is near a friendly sun; this only prices the tech.
+ */
+export function constructionInterval(constructionLevel: number): number {
+  if (constructionLevel <= 0) return PRODUCTION_INTERVAL_MS;
+  return Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.005 * constructionLevel));
+}
+
 /** Format a past timestamp (ms since epoch) as a short relative string. */
 export function formatTimeAgo(ms: number): string {
   const now = Date.now();

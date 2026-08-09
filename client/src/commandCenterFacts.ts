@@ -8,7 +8,7 @@
 // ally's sun that is off-screen cannot be seen. The server re-derives everything
 // from authoritative state when Apply runs.
 import { DbConnection } from "./generated";
-import { MAX_LEVEL, upgradeCost, productionPerTick, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns } from "./constants";
+import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns } from "./constants";
 import { computeProbes, countGalaxySunControl, PRODUCTION_INTERVAL_MS, type SunControlInput } from "./gameLogic";
 import { getAllianceHexes } from "./dbHelpers";
 import { hexOf, hexOfOrNull } from "./identityHex";
@@ -169,9 +169,7 @@ function collectPlanets(
   for (const p of conn.db.planet.iter()) {
     if (hexOfOrNull(p.ownerId) !== myIdentity) continue;
     const nearSun = grid.hasWithinRadius(p.positionX, p.positionY);
-    const interval = nearSun && construction > 0
-      ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * construction))
-      : PRODUCTION_INTERVAL_MS;
+    const interval = nearSun ? constructionInterval(construction) : PRODUCTION_INTERVAL_MS;
     const elapsed = Math.max(0, now - Number(p.lastUpdateTick.toMillis()));
     // A meteorite produces nothing, so its garrison is whatever the last tick left.
     const rate = meteorites.has(p.planetId) ? 0 : productionPerTick(p.level);

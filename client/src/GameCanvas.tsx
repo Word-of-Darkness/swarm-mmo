@@ -26,6 +26,7 @@ import {
   tieredThresholdFloor,
   radiusForLevel,
   productionPerTick,
+  constructionInterval,
   upgradeCost,
   hueToColor,
   strategicColor,
@@ -367,11 +368,7 @@ function effectiveStats(
     if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) { nearSun = true; break; }
   }
   if (!nearSun) return [PRODUCTION_INTERVAL_MS, base];
-  const up = derived.playerUpgrades.get(ownerHex);
-  const interval = up && up.construction > 0
-    ? Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.005 * up.construction))
-    : PRODUCTION_INTERVAL_MS;
-  return [interval, base];
+  return [constructionInterval(derived.playerUpgrades.get(ownerHex)?.construction ?? 0), base];
 }
 
 /**
@@ -1698,9 +1695,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const dx = planetX - s.x;
           const dy = planetY - s.y;
           if (Math.sqrt(dx * dx + dy * dy) <= SUN_RADIUS_GU) {
-            const level = derived.playerUpgrades.get(ownerId)?.construction ?? 0;
-            if (level === 0) return PRODUCTION_INTERVAL_MS;
-            return Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.01 * level));
+            return constructionInterval(derived.playerUpgrades.get(ownerId)?.construction ?? 0);
           }
         }
         return PRODUCTION_INTERVAL_MS;
