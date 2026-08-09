@@ -7,7 +7,13 @@
 // server/spacetimedb/src/lib.rs, including the `F_*` / `A_*` wire ids below. The
 // client evaluation is a preview only: the server re-runs every rule authoritatively,
 // and the world moves between preview and Apply regardless.
-import { MAX_LEVEL, SUPERPROBE_COST, MEGAPROBE_COST, minPayloadFor, tieredThresholdFloor } from "./constants";
+import { MAX_LEVEL } from "./constants";
+import {
+  relayStoredThreshold,
+  relayTargetsUpperTier,
+  sameTier,
+  type LaunchKind,
+} from "./launchSpec";
 import type { CommandRequest } from "./generated/types";
 
 export type Subject = "planet" | "sun" | "blackhole";
@@ -110,10 +116,17 @@ export interface BodyFacts {
   collapseReady: boolean;
   /** A planet's nearest friendly sun, or a sun's galaxy black hole. 0n for none. */
   nearestTarget: bigint;
-  /** Whether the map-picked target sits in a different galaxy than this body, so a
-   *  launch from here pays the border toll and every floor rises tenfold. Always false
-   *  for the per-body targeting actions, which never leave the body's own galaxy. */
-  targetCrossGalaxy: boolean;
+  /** Smallest payload this body's send action is accepted at, already folding in the
+   *  Conversion discount and the border toll. Produced by `payloadFloor` — the same call
+   *  the server's launch reducers gate on. 0 when the request sends nothing.
+   *
+   *  Pre-computed rather than carried as ingredients on purpose: with no unit cost and no
+   *  cross-galaxy flag reachable from `BodyFacts`, `actionOutcome` cannot re-derive a
+   *  floor, which is how this mirror and the launcher drifted apart before. */
+  payloadFloor: number;
+  /** Lowest threshold this body's relay action is accepted at, from
+   *  `relayThresholdRange`. 0 when the request sets no automation. */
+  thresholdFloor: number;
 }
 
 export interface OperandSpec {
@@ -679,37 +692,49 @@ export function payloadFor(percentValue: number, probeCount: number): number {
   return Math.floor((probeCount * percentValue) / 100);
 }
 
-/** Smallest payload that survives the tier conversion on arrival. `crossGalaxy` folds in
- *  the border toll, which is taken BEFORE the conversion, so the two compound — the same
- *  number the launch reducers gate on. */
-export function actionMinPayload(actionOp: number, targetIsSun: boolean, crossGalaxy: boolean): number {
-  const unitCost = (() => {
-    switch (actionOp) {
-      case A_SEND_NEAREST_SUN:
-      case A_SEND_NEAREST_NEUTRAL_SUN: return SUPERPROBE_COST;
-      case A_SEND_PICKED_TARGET: return targetIsSun ? SUPERPROBE_COST : 1;
-      case A_SEND_BLACK_HOLE: return MEGAPROBE_COST;
-      // Planet→planet and sun→sun stay in tier, so within a galaxy a single probe
-      // survives. Across one, `minPayloadFor` still raises this to 10.
-      default: return 1;
-    }
-  })();
-  return minPayloadFor(unitCost, crossGalaxy);
+/** Which pairing this query launches at, from a body's point of view. The lookup that
+ *  picks the floor, mirroring the server's `request_launch_kind`. */
+export function queryLaunchKind(q: Query): LaunchKind | null {
+  switch (getAction(q.action)?.op) {
+    case A_SEND_NEAREST_SUN:
+    case A_SEND_NEAREST_NEUTRAL_SUN: return "planet->sun";
+    case A_SEND_NEAREST_NEUTRAL_PLANET: return "planet->planet";
+    case A_SEND_PICKED_TARGET: return q.targetIsSun ? "planet->sun" : "planet->planet";
+    case A_SEND_BLACK_HOLE: return "sun->blackhole";
+    case A_SEND_PICKED_SUN:
+    case A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: return "sun->sun";
+    default: return null;
+  }
 }
 
-/** What Apply would do to this body. Mirrors the server's `action_outcome`. */
+/** The automation counterpart of `queryLaunchKind`. */
+export function queryRelayKind(q: Query): LaunchKind | null {
+  switch (getAction(q.action)?.op) {
+    case A_RELAY_NEAREST_SUN: return "planet->sun";
+    case A_RELAY_PICKED_TARGET: return q.targetIsSun ? "planet->sun" : "planet->planet";
+    case A_RELAY_BLACK_HOLE: return "sun->blackhole";
+    case A_RELAY_PICKED_SUN: return "sun->sun";
+    default: return null;
+  }
+}
+
+/** Where this action aims from this body: the id picked on the map for the picked-target
+ *  actions, the body's own resolved candidate otherwise. */
+function actionTargetFor(q: Query, b: BodyFacts): bigint {
+  return getAction(q.action)?.target ? q.targetId : b.nearestTarget;
+}
+
+/**
+ * What Apply would do to this body. Mirrors the server's `action_outcome`.
+ *
+ * Holds no floor, no unit cost and no tier flag of its own: every number arrives on
+ * `BodyFacts` from the same `launchSpec` calls the server's reducers gate on, and every
+ * tier question is asked of `LaunchKind`. What is left is shape.
+ */
 export function actionOutcome(q: Query, b: BodyFacts): Outcome {
   const def = getAction(q.action);
   if (!def) return "noop";
   const change = (cond: boolean): Outcome => (cond ? "change" : "noop");
-  const relayIsIdentical = (target: bigint, upper: boolean, thresholdValue: number) =>
-    b.hasAttackAuto &&
-    b.autoTargetId === target &&
-    b.autoTargetsUpperTier === upper &&
-    b.autoThreshold === thresholdValue;
-  const send = (minPayload: number): Outcome =>
-    payloadFor(q.actionValue, b.probes) < Math.max(minPayload, 1) ? "under-floor" : "change";
-
   switch (def.op) {
     // Automation on a maxed planet is dropped as stale server-side.
     case A_SET_UPGRADE_AUTO: return change(!b.hasUpgradeAuto && b.level < MAX_LEVEL);
@@ -718,48 +743,53 @@ export function actionOutcome(q: Query, b: BodyFacts): Outcome {
     case A_UPGRADE_MAX: return change(b.level < MAX_LEVEL && b.probes >= b.upgradeCost);
     case A_CLEAR_ATTACK_AUTO:
     case A_CLEAR_RELAY: return change(b.hasAttackAuto);
-    case A_RELAY_NEAREST_SUN:
-    case A_RELAY_BLACK_HOLE:
-      if (b.nearestTarget === 0n) return "noop";
-      return change(!relayIsIdentical(b.nearestTarget, true, q.actionValue));
-    case A_RELAY_PICKED_TARGET:
-      // A planet aimed at itself would relay into its own garrison forever.
-      if (q.targetId === b.id && !q.targetIsSun) return "noop";
-      // A relay at a sun across a border converts on arrival after paying the toll, so
-      // `set_planet_sun_attack_automation` refuses a threshold under the compounded floor.
-      if (q.targetIsSun && q.actionValue < tieredThresholdFloor(SUPERPROBE_COST, b.targetCrossGalaxy)) {
-        return "under-floor";
-      }
-      return change(!relayIsIdentical(q.targetId, q.targetIsSun, q.actionValue));
-    // Sun→sun relays store the tiered floor rather than a chosen threshold.
-    case A_RELAY_PICKED_SUN:
-      if (q.targetId === b.id) return "noop";
-      return change(!relayIsIdentical(q.targetId, false, THRESHOLD_MIN));
-    // The per-body targeting actions never leave the body's own galaxy, so they pass
-    // false for the toll rather than reading `targetCrossGalaxy`.
-    case A_SEND_NEAREST_SUN:
-    case A_SEND_BLACK_HOLE:
-      if (b.nearestTarget === 0n) return "noop";
-      return send(actionMinPayload(def.op, true, false));
-    // Deliberately unlike the server, which returns a no-op when the body's galaxy
-    // has nothing unclaimed left. The client has no unclaimed bodies subscribed, so
-    // `nearestTarget` is always 0n here and that guard would report a confident zero
-    // and disable Apply. This is the optimistic estimate the panel shows until the
-    // `previewCommand` procedure answers, and the fallback if that call fails.
-    case A_SEND_NEAREST_NEUTRAL_PLANET:
-    case A_SEND_NEAREST_NEUTRAL_SUN:
-    case A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN:
-      return send(actionMinPayload(def.op, false, false));
-    case A_SEND_PICKED_TARGET:
-      if (q.targetId === b.id && !q.targetIsSun) return "noop";
-      return send(actionMinPayload(def.op, q.targetIsSun, b.targetCrossGalaxy));
-    case A_SEND_PICKED_SUN:
-      if (q.targetId === b.id) return "noop";
-      return send(actionMinPayload(def.op, false, b.targetCrossGalaxy));
     // "Select on map" applies to every match by definition.
     case A_CLIENT_ONLY: return "change";
-    default: return "noop";
+    default: break;
   }
+  const launch = queryLaunchKind(q);
+  if (launch) return sendOutcome(q, b, launch);
+  const relay = queryRelayKind(q);
+  if (relay) return relayOutcome(q, b, relay);
+  return "noop";
+}
+
+/** A launch: somewhere to go, and a payload clearing the floor the reducer gates on. */
+function sendOutcome(q: Query, b: BodyFacts, kind: LaunchKind): Outcome {
+  const target = actionTargetFor(q, b);
+  // Deliberately unlike the server, which returns a no-op when the body's galaxy has
+  // nothing unclaimed left. The client subscribes to no unclaimed bodies, so
+  // `nearestTarget` is always 0n for those three actions and that guard would report a
+  // confident zero and disable Apply. This is the optimistic estimate the panel shows
+  // until `previewCommand` answers, and the fallback if that call fails.
+  const unclaimed =
+    q.action === "send_nearest_neutral_planet" ||
+    q.action === "send_nearest_neutral_sun" ||
+    q.action === "send_nearest_neutral_sun_from_sun";
+  if (target === 0n && !unclaimed) return "noop";
+  // Sending at yourself is not a thing the launch reducers allow — but only a same-tier
+  // pairing can express it, since the two tiers draw ids from different tables.
+  if (sameTier(kind) && target !== 0n && target === b.id) return "noop";
+  return payloadFor(q.actionValue, b.probes) < Math.max(b.payloadFloor, 1)
+    ? "under-floor"
+    : "change";
+}
+
+/** An automation: same target questions, then the threshold the setter would actually
+ *  write against the range it enforces, then whether the row is already identical. */
+function relayOutcome(q: Query, b: BodyFacts, kind: LaunchKind): Outcome {
+  const target = actionTargetFor(q, b);
+  if (target === 0n) return "noop";
+  // A body aimed at itself would relay into its own garrison forever.
+  if (sameTier(kind) && target === b.id) return "noop";
+  const stored = relayStoredThreshold(kind, q.actionValue);
+  if (stored < b.thresholdFloor) return "under-floor";
+  return b.hasAttackAuto &&
+    b.autoTargetId === target &&
+    b.autoTargetsUpperTier === relayTargetsUpperTier(kind) &&
+    b.autoThreshold === stored
+    ? "noop"
+    : "change";
 }
 
 /**

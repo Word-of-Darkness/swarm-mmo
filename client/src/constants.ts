@@ -191,6 +191,12 @@ export const MEGAPROBE_COST = 100;
 // correction below (mirror of server TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN/MAX).
 export const TIERED_THRESHOLD_MIN = 100;
 export const TIERED_THRESHOLD_MAX = 10000;
+// Threshold range for a planet→planet attack automation, which converts nothing (mirrors
+// of server ATTACK_AUTOMATION_THRESHOLD_MIN/MAX). Equal to the tiered pair above today,
+// and kept separate for exactly that reason: the server checks a different constant for
+// each, so collapsing them here would hide the day one of them is retuned.
+export const ATTACK_THRESHOLD_MIN = 100;
+export const ATTACK_THRESHOLD_MAX = 10000;
 
 /**
  * The smallest payload a source must field for at least ONE unit to survive the border

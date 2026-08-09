@@ -1,0 +1,132 @@
+// The four attack pairings, and every rule that differs between them.
+//
+// Hand-written mirror of server/spacetimedb/src/launch_spec.rs — same function names in
+// camelCase, same semantics — and pinned against it by the generated fixture in
+// shared/launch-spec.json, so a rule that moves on the server fails this side's tests.
+//
+// A launch has a source tier and a target tier, and almost everything about it follows
+// from that pair: what one arriving unit costs, the smallest payload worth sending, the
+// threshold range an automation may be set to, whether a body could aim at itself. Those
+// rules used to be written out once per consumer — the launch reducer, the Command
+// Center's preview, this mirror of it, the radial menu and the drag-to-launch quick send.
+// They drifted: the previews kept charging the undiscounted SUPERPROBE_COST after the
+// launcher started honouring the Conversion tech, so the Command Center reported sends as
+// "skipped" that the drag path performed.
+//
+// Everything here is pure. Callers resolve the two circumstantial inputs — whether the
+// launch point sits inside a friendly sun's radius, and the owner's Conversion level —
+// and pass them in.
+import {
+  ATTACK_THRESHOLD_MAX,
+  ATTACK_THRESHOLD_MIN,
+  MEGAPROBE_COST,
+  SUPERPROBE_COST,
+  TIERED_THRESHOLD_MAX,
+  TIERED_THRESHOLD_MIN,
+  minPayloadFor,
+  superProbeCostAtConversion,
+  tieredThresholdFloor,
+} from "./constants";
+import { applyCrossGalaxyLoss } from "./gameLogic";
+
+/**
+ * Which (source, target) pairing a launch or automation belongs to. These strings are
+ * `AttackDescriptor.key` in attackControls.ts — the descriptors were already keyed this
+ * way, so the spec introduces no new vocabulary — and `LaunchKind::name()` server-side.
+ */
+export type LaunchKind = "planet->planet" | "planet->sun" | "sun->sun" | "sun->blackhole";
+
+/** Every variant, for the parity fixture and its coverage assertions. */
+export const LAUNCH_KINDS: LaunchKind[] = [
+  "planet->planet",
+  "planet->sun",
+  "sun->sun",
+  "sun->blackhole",
+];
+
+/** Units one ARRIVING unit costs before any discount. Same-tier pairings convert
+ *  nothing, so one unit costs one; the two tier-up pairings convert 100:1. */
+export function baseUnitCost(kind: LaunchKind): number {
+  switch (kind) {
+    case "planet->sun": return SUPERPROBE_COST;
+    case "sun->blackhole": return MEGAPROBE_COST;
+    default: return 1;
+  }
+}
+
+/**
+ * What one arriving unit costs a source with this friendly-sun proximity and Conversion
+ * level. Only `planet->sun` is discountable — the Conversion tech prices super-probes and
+ * nothing else, and only inside a friendly sun's radius — so every other pairing ignores
+ * both inputs.
+ */
+export function unitCost(
+  kind: LaunchKind,
+  nearFriendlySun: boolean,
+  conversionLevel: number,
+): number {
+  if (kind === "planet->sun" && nearFriendlySun) {
+    return superProbeCostAtConversion(conversionLevel);
+  }
+  return baseUnitCost(kind);
+}
+
+/** The smallest payload a launch of `kind` is accepted at: enough that one unit survives
+ *  the border toll and then converts. The number every launch reducer gates on. */
+export function payloadFloor(
+  kind: LaunchKind,
+  nearFriendlySun: boolean,
+  conversionLevel: number,
+  crossGalaxy: boolean,
+): number {
+  return minPayloadFor(unitCost(kind, nearFriendlySun, conversionLevel), crossGalaxy);
+}
+
+/**
+ * The inclusive threshold range the automation setter for `kind` accepts.
+ *
+ * Deliberately UNDISCOUNTED, unlike `payloadFloor`: a relay fires for as long as it is
+ * set, so a floor priced at today's Conversion discount would keep firing after the sun
+ * that granted it changed hands, burning the source's whole output on a timer.
+ */
+export function relayThresholdRange(kind: LaunchKind, crossGalaxy: boolean): [number, number] {
+  switch (kind) {
+    // A planet→planet relay converts nothing, so it keeps the non-tiered range.
+    case "planet->planet": return [ATTACK_THRESHOLD_MIN, ATTACK_THRESHOLD_MAX];
+    // A sun→sun relay takes no threshold from the player; the setter stores
+    // `relayStoredThreshold` itself. Stated anyway so the column stays in range.
+    case "sun->sun": return [TIERED_THRESHOLD_MIN, TIERED_THRESHOLD_MAX];
+    default:
+      return [tieredThresholdFloor(baseUnitCost(kind), crossGalaxy), TIERED_THRESHOLD_MAX];
+  }
+}
+
+/** The threshold the setter actually WRITES. A sun→sun relay fires as soon as its
+ *  garrison is non-empty, so it ignores the request and stores the tiered floor. */
+export function relayStoredThreshold(kind: LaunchKind, requested: number): number {
+  return kind === "sun->sun" ? TIERED_THRESHOLD_MIN : requested;
+}
+
+/** Whether an automation of `kind` aims at the tier above its source. */
+export function relayTargetsUpperTier(kind: LaunchKind): boolean {
+  return kind === "planet->sun" || kind === "sun->blackhole";
+}
+
+/** Whether source and target are the same tier, so the two ids come from one table and a
+ *  body could aim at itself. The tier-up pairings draw from disjoint id spaces. */
+export function sameTier(kind: LaunchKind): boolean {
+  return kind === "planet->planet" || kind === "sun->sun";
+}
+
+/** The units that actually arrive from a payload of `probes`: the border toll first, then
+ *  the conversion, in the order the server applies them. */
+export function arrivingUnits(
+  kind: LaunchKind,
+  nearFriendlySun: boolean,
+  conversionLevel: number,
+  crossGalaxy: boolean,
+  probes: number,
+): number {
+  const cost = Math.max(1, unitCost(kind, nearFriendlySun, conversionLevel));
+  return Math.floor(applyCrossGalaxyLoss(probes, crossGalaxy) / cost);
+}

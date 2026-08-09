@@ -19,10 +19,6 @@ import {
   TEXT_COLOR,
   FONT_FAMILY,
   MAX_LEVEL,
-  SUPERPROBE_COST,
-  MEGAPROBE_COST,
-  minPayloadFor,
-  tieredThresholdFloor,
   radiusForLevel,
   productionPerTick,
   constructionInterval,
@@ -58,7 +54,7 @@ import {
   buildPlayerData,
   buildBodyData,
   effectiveStats,
-  superProbeCost,
+  launchInputs,
   nearFriendlySun,
   velocityMultiplier,
   type BodyData,
@@ -69,6 +65,13 @@ import { getAnimation } from "./animations";
 import ConfirmDialog from "./ConfirmDialog";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
 import { ATTACK, type AttackDescriptor, type SourceKind } from "./attackControls";
+import {
+  arrivingUnits,
+  baseUnitCost,
+  payloadFloor,
+  relayThresholdRange,
+  unitCost as unitCostFor,
+} from "./launchSpec";
 import { attackDescriptorFor, dropVerdict, groupTargetAllowed, type BodyKind } from "./targeting";
 import { isMeteorite } from "./dbHelpers";
 
@@ -651,13 +654,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let sourceY: number;
         let velMult: number;
         let sourceGalaxyId: bigint;
-        // Only the planet→sun conversion is discountable; every other pairing converts
-        // at a flat rate (or not at all).
-        let unitCost = descriptor.minPayload;
+        // The two circumstantial inputs every spec rule takes. A sun source has neither:
+        // it launches super-probes it already holds, so nothing converts on the way out.
+        let near = false;
+        let conversion = 0;
         if (descriptor.sourceKind === "planet") {
           const source = conn.db.planet.planetId.find(id);
           if (!source) continue;
-          if (descriptor.targetKind === "sun") unitCost = superProbeCost(derivedForSources!, source);
+          ({ nearFriendlySun: near, conversionLevel: conversion } =
+            launchInputs(derivedForSources!, source));
           const [srcInterval, srcRate] = effectiveStats(derivedForSources!, source);
           max = computeProbes(
             source.probeCount,
@@ -686,21 +691,33 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dy = target.y - sourceY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
         // The border toll is taken at launch and the conversion floors on arrival, so a
-        // crossing source needs ten times the payload to land one unit. `minPayloadFor`
-        // folds both in, mirroring the server gate in `launch_swarm_at_sun` and friends.
+        // crossing source needs ten times the payload to land one unit. The spec folds
+        // both in, and it is the same call the server's launch reducers gate on.
         const crossGalaxy = sourceGalaxyId !== target.galaxyId;
+        const floor = payloadFloor(descriptor.key, near, conversion, crossGalaxy);
         full.push({
           id, max, distGU, velMult, sourceX, sourceY,
           ...galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY),
-          unitCost,
-          floor: minPayloadFor(unitCost, crossGalaxy),
-          outOfRange: max < minPayloadFor(unitCost, crossGalaxy),
+          unitCost: unitCostFor(descriptor.key, near, conversion),
+          floor,
+          outOfRange: max < floor,
           crossGalaxy,
         });
       }
       return full;
     },
     [conn, getDerived],
+  );
+
+  // The two circumstantial inputs `launchSpec` takes, positioned for its signatures.
+  // A sun source never has either: it launches super-probes it already holds, so nothing
+  // converts on the way out and no Conversion level applies.
+  const planetSpecInputs = useCallback(
+    (planet: Parameters<typeof launchInputs>[1]): [boolean, number] => {
+      const { nearFriendlySun: near, conversionLevel } = launchInputs(getDerived(), planet);
+      return [near, conversionLevel];
+    },
+    [getDerived],
   );
 
   // Open the unified attack/reinforce radial menu for one or more sources → a target,
@@ -2476,9 +2493,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let srcX = 0;
         let srcY = 0;
         let srcGalaxyId: bigint | null = null;
-        // What one super-probe costs THIS source, once the Conversion tech is priced in.
-        // null for a sun source, which converts nothing on a sun→sun relay.
-        let dragSuperProbeCost: number | null = null;
+        // The two spec inputs for the dragged source. A sun source has neither.
+        let dragNear = false;
+        let dragConversion = 0;
         if (activeDrag.sourceSunId != null) {
           const sourceSun = conn.db.sun.sun_id.find(activeDrag.sourceSunId);
           sourceProbes = sourceSun ? sourceSun.probeCount : 0;
@@ -2492,7 +2509,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             velMult = velocityMultiplier(derived, sourcePlanet);
             srcX = sourcePlanet.positionX; srcY = sourcePlanet.positionY;
             srcGalaxyId = sourcePlanet.galaxyId;
-            dragSuperProbeCost = superProbeCost(derived, sourcePlanet);
+            ({ nearFriendlySun: dragNear, conversionLevel: dragConversion } =
+              launchInputs(derived, sourcePlanet));
           }
         }
 
@@ -2600,11 +2618,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             });
           }
           // Only worth spelling out where the payload changes unit on arrival.
-          if (dropDescriptor && dropDescriptor.minPayload > 1) {
-            const unitCost = dropDescriptor.targetKind === "sun" && dragSuperProbeCost !== null
-              ? dragSuperProbeCost
-              : dropDescriptor.minPayload;
-            const arriving = Math.floor(applyCrossGalaxyLoss(sendCount, crossGalaxy) / unitCost);
+          if (dropDescriptor && baseUnitCost(dropDescriptor.key) > 1) {
+            const arriving = arrivingUnits(
+              dropDescriptor.key, dragNear, dragConversion, crossGalaxy, sendCount,
+            );
             readout.push({
               text: `${dragQuickPercent !== null ? "arrives as" : "up to"} ${arriving.toLocaleString()} ${arrivingUnit(dropDescriptor.targetKind)}`,
               color: arriving === 0 ? PINK : undefined,
@@ -3005,7 +3022,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             // sun would drain into a border that converts the payload to zero, forever.
             const threshold = Math.max(
               QUICK_AUTOMATION_THRESHOLD,
-              tieredThresholdFloor(MEGAPROBE_COST, conn.db.sun.sun_id.find(drag.sourceSunId)?.galaxyId !== targetBhGalaxyId),
+              relayThresholdRange(
+                ATTACK.sunBlackHole.key,
+                conn.db.sun.sun_id.find(drag.sourceSunId)?.galaxyId !== targetBhGalaxyId,
+              )[0],
             );
             conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, threshold });
             showToast(`Auto-relay set at ${threshold.toLocaleString()} super-probes.`);
@@ -3021,8 +3041,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Crossing a galaxy border costs CROSS_GALAXY_LOSS_PCT at launch, so the floor
           // there is ten times higher — anything under it converts to zero on arrival and
           // the super-probes are simply gone. Same number the server checks.
-          const bhFloor = minPayloadFor(
-            MEGAPROBE_COST,
+          const bhFloor = payloadFloor(
+            ATTACK.sunBlackHole.key, false, 0,
             source != null && source.galaxyId !== targetBhGalaxyId,
           );
           if (maxProbes >= bhFloor && quickPercent !== null) {
@@ -3077,7 +3097,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // A relay stays in tier, so within a galaxy one super-probe is enough; across a
         // border the toll destroys anything under `minPayloadFor(1, true)` outright, and
         // the server refuses it. The radial menu enforces the same floor via `outOfRange`.
-        const relayFloor = minPayloadFor(ATTACK.sunSun.minPayload, target.galaxyId !== source.galaxyId);
+        const relayFloor = payloadFloor(
+          ATTACK.sunSun.key, false, 0, target.galaxyId !== source.galaxyId,
+        );
         if (maxProbes >= relayFloor && quickPercent !== null) {
           // Quick send when number key held — skip slider
           const count = computeSendCount(maxProbes, quickPercent, 1);
@@ -3157,8 +3179,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             }
             // Quick SPACE-drag setup uses the default threshold; use the radial
             // menu's Auto dial to pick a custom one.
-            conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, threshold: QUICK_AUTOMATION_THRESHOLD });
-            showToast(`Auto-attack set at ${QUICK_AUTOMATION_THRESHOLD.toLocaleString()} probes.`);
+            // Clamped into the range `set_attack_automation` enforces rather than
+            // trusting the literal to sit inside it, which is only true today because
+            // both constants happen to be 100/10,000.
+            const [lo, hi] = relayThresholdRange(ATTACK.planetPlanet.key, false);
+            const threshold = Math.min(hi, Math.max(lo, QUICK_AUTOMATION_THRESHOLD));
+            conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, threshold });
+            showToast(`Auto-attack set at ${threshold.toLocaleString()} probes.`);
             forceUpdate((n) => n + 1);
             return;
           }
@@ -3171,7 +3198,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
           // Same tier, so one probe reaches a target in this galaxy; across a border the
           // toll destroys anything under `minPayloadFor(1, true)` and the server refuses it.
-          const planetFloor = minPayloadFor(ATTACK.planetPlanet.minPayload, target.galaxyId !== source.galaxyId);
+          const planetFloor = payloadFloor(
+            ATTACK.planetPlanet.key, ...planetSpecInputs(source), target.galaxyId !== source.galaxyId,
+          );
 
           if (maxProbes >= planetFloor && quickPercent !== null) {
             // Quick send when number key held — skip slider
@@ -3209,7 +3238,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const srcGalaxyId = conn.db.planet.planetId.find(drag.sourcePlanetId)?.galaxyId;
             const threshold = Math.max(
               QUICK_AUTOMATION_THRESHOLD,
-              tieredThresholdFloor(SUPERPROBE_COST, conn.db.sun.sun_id.find(targetSunId)?.galaxyId !== srcGalaxyId),
+              relayThresholdRange(
+                ATTACK.planetSun.key,
+                conn.db.sun.sun_id.find(targetSunId)?.galaxyId !== srcGalaxyId,
+              )[0],
             );
             conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId, threshold });
             showToast(`Auto-attack set at ${threshold.toLocaleString()} probes.`);
@@ -3223,8 +3255,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Crossing a galaxy border costs CROSS_GALAXY_LOSS_PCT at launch, so the floor
           // there is ten times higher — anything under it converts to zero on arrival and
           // the probes are simply gone. Same number the server checks.
-          const sunFloor = minPayloadFor(
-            superProbeCost(getDerived(), source),
+          const sunFloor = payloadFloor(
+            ATTACK.planetSun.key, ...planetSpecInputs(source),
             conn.db.sun.sun_id.find(targetSunId)?.galaxyId !== source.galaxyId,
           );
           if (maxProbes >= sunFloor && quickPercent !== null) {
@@ -3684,12 +3716,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // largest floor in the selection: one threshold has to satisfy every source, and
           // the server validates each pair separately.
           thresholdMin={Math.max(
-            attackSlider.descriptor.threshold.min,
-            ...attackSlider.sources.map((s) =>
-              tieredThresholdFloor(attackSlider.descriptor.minPayload, s.crossGalaxy),
+            ...attackSlider.sources.map(
+              (s) => relayThresholdRange(attackSlider.descriptor.key, s.crossGalaxy)[0],
             ),
           )}
-          thresholdMax={attackSlider.descriptor.threshold.max}
+          thresholdMax={relayThresholdRange(attackSlider.descriptor.key, false)[1]}
           thresholdUnit={attackSlider.descriptor.threshold.unit}
           // No eligible source (none can field one ARRIVING unit) → disable the % send,
           // but keep Auto reachable (automation waits for the source to grow). The hint

@@ -143,9 +143,9 @@ export default function CommandCenterPanel({
     // bumps it whenever a watched table changes.
     void version;
     return open && active
-      ? collectBodies(conn, myIdentity, query.subject, needs, now, pickedGalaxyId)
+      ? collectBodies(conn, myIdentity, query, needs, now, pickedGalaxyId)
       : [];
-  }, [conn, myIdentity, query.subject, needs, open, active, now, version, pickedGalaxyId]);
+  }, [conn, myIdentity, query, needs, open, active, now, version, pickedGalaxyId]);
 
   // A meteorite expires within the hour, so `set_attack_automation` refuses it and a
   // relay pointed at one would walk the empire and change nothing. Caught here so the
@@ -173,7 +173,14 @@ export default function CommandCenterPanel({
   // the client only subscribes to its own bodies. For those, ask the server what it
   // would do. The local tally stays on screen until the answer lands, and takes over
   // again if the call fails, so the panel is never blank.
-  const wantsServerCount = !error && (action?.serverPreview ?? false);
+  // Also asked when the local estimate would leave nothing to do. This side's floors are
+  // priced from a subscription-limited view: a planet beside an ALLIED sun the client has
+  // not subscribed to reads as not-near, so its Conversion discount is missed and its
+  // floor comes out too high. Without this the panel would dead-button Apply on a batch
+  // the server would happily run. Asking in exactly that case makes any client/server
+  // floor disagreement cost a round trip rather than the whole command.
+  const localTallyIsEmpty = localTally.matched > 0 && localTally.changed === 0;
+  const wantsServerCount = !error && ((action?.serverPreview ?? false) || localTallyIsEmpty);
   // The answer is stored with the query it answers rather than being cleared when the
   // query changes, so a stale result is ignored by comparison instead of by a
   // setState during render.

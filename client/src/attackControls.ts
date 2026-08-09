@@ -4,22 +4,21 @@
 // the threshold-dial config, so the four attack paths (planet→planet, planet→sun,
 // sun→sun, sun→black-hole) share one open/send/auto/render code path.
 //
-// `minPayload` is the conversion floor: payloads convert 100:1 into the next unit on
-// arrival for tier-up attacks (planet→sun, sun→black-hole), and anything below one full
-// unit is lost — so those need ≥ SUPERPROBE_COST / MEGAPROBE_COST to matter. Same-tier
-// attacks (planet→planet, sun→sun) have a floor of 1.
+// The conversion floor, the threshold range and what one arriving unit costs are NOT
+// here: they vary by pairing and by the source's own circumstances (the Conversion tech
+// discounts a planet→sun launch from inside a friendly sun's radius), so they live in
+// launchSpec.ts, keyed on `key`, and are read per source. That is the same spec the
+// server's launch reducers gate on.
 import { DbConnection } from "./generated";
-import { SUPERPROBE_COST, MEGAPROBE_COST } from "./constants";
+import type { LaunchKind } from "./launchSpec";
 
 export type SourceKind = "planet" | "sun";
 export type TargetKind = "planet" | "sun" | "blackhole";
 
 export interface AttackThresholdConfig {
   /** Whether the automation threshold is player-configurable (a dial is shown).
-   *  Sun→sun relays fire immediately (threshold fixed at 1), so they are not. */
+   *  Sun→sun relays fire immediately, so they are not. */
   configurable: boolean;
-  min: number;
-  max: number;
   /** Unit shown under the threshold dial (e.g. "probes", "super-probes"). */
   unit: string;
 }
@@ -30,11 +29,11 @@ export interface AutomationMatch {
 }
 
 export interface AttackDescriptor {
-  key: string;
+  /** Also the pairing this descriptor launches at — `key` and `LaunchKind` are the same
+   *  four strings, which is why the spec introduced no new vocabulary. */
+  key: LaunchKind;
   sourceKind: SourceKind;
   targetKind: TargetKind;
-  /** Conversion floor: a per-source payload below this contributes nothing on arrival. */
-  minPayload: number;
   threshold: AttackThresholdConfig;
   /** Launch an immediate attack from one source at the target. */
   launch(conn: DbConnection, args: { sourceId: bigint; targetId: bigint; count: number }): void;
@@ -46,14 +45,11 @@ export interface AttackDescriptor {
   clearAutomation(conn: DbConnection, sourceId: bigint): void;
 }
 
-const TIERED = { configurable: true, min: 100, max: 10000 };
-
 const planetPlanet: AttackDescriptor = {
   key: "planet->planet",
   sourceKind: "planet",
   targetKind: "planet",
-  minPayload: 1,
-  threshold: { configurable: true, min: 100, max: 10000, unit: "probes" },
+  threshold: { configurable: true, unit: "probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSwarm({ sourcePlanetId: sourceId, targetPlanetId: targetId, probeCount: count }),
   matchAutomation: (conn, sourceId, targetId) => {
@@ -69,8 +65,7 @@ const planetSun: AttackDescriptor = {
   key: "planet->sun",
   sourceKind: "planet",
   targetKind: "sun",
-  minPayload: SUPERPROBE_COST,
-  threshold: { ...TIERED, unit: "probes" },
+  threshold: { configurable: true, unit: "probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSwarmAtSun({ sourcePlanetId: sourceId, targetSunId: targetId, probeCount: count }),
   matchAutomation: (conn, sourceId, targetId) => {
@@ -86,9 +81,8 @@ const sunSun: AttackDescriptor = {
   key: "sun->sun",
   sourceKind: "sun",
   targetKind: "sun",
-  minPayload: 1,
   // Sun→sun relays fire as soon as the garrison is non-empty, so no configurable dial.
-  threshold: { configurable: false, min: 100, max: 10000, unit: "super-probes" },
+  threshold: { configurable: false, unit: "super-probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSunSwarm({ sourceSunId: sourceId, targetSunId: targetId, probeCount: count }),
   matchAutomation: (conn, sourceId, targetId) => {
@@ -105,8 +99,7 @@ const sunBlackHole: AttackDescriptor = {
   key: "sun->blackhole",
   sourceKind: "sun",
   targetKind: "blackhole",
-  minPayload: MEGAPROBE_COST,
-  threshold: { ...TIERED, unit: "super-probes" },
+  threshold: { configurable: true, unit: "super-probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSunSwarmAtBlackHole({ sourceSunId: sourceId, targetGalaxyId: targetId, probeCount: count }),
   matchAutomation: (conn, sourceId, targetId) => {

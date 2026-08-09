@@ -11,7 +11,8 @@
 import { DbConnection } from "./generated";
 import type { Identity } from "spacetimedb";
 import type { Meteorite } from "./generated/types";
-import { PRODUCTION_INTERVAL_MS, SUN_RADIUS, SUPERPROBE_COST, constructionInterval, productionPerTick, superProbeCostAtConversion } from "./constants";
+import { PRODUCTION_INTERVAL_MS, SUN_RADIUS, constructionInterval, productionPerTick } from "./constants";
+import { unitCost } from "./launchSpec";
 import { hexOf, hexOfOrNull } from "./identityHex";
 
 /**
@@ -193,22 +194,38 @@ export function effectiveStats(
 }
 
 /**
- * Probes one super-probe costs for a swarm launched from this planet, mirroring the
- * server's `superprobe_conversion_cost`: the Conversion upgrade (0.5% off per level)
- * only applies when the launch point sits inside a friendly sun's radius.
+ * The two circumstantial inputs every `launchSpec` rule takes for a source: whether the
+ * launch point sits inside a friendly sun's radius, and its owner's Conversion level.
  *
- * Both the launch floor and the arrival conversion are priced with this, so the
- * "arrives as N super-probes" preview and the minimum the server accepts agree.
+ * Resolving them here, once, is what lets the attack menu, the drag preview and the
+ * Command Center's fact builder all reach the same floors as the server's launch
+ * reducers — they differ only in which pairing they then ask about.
+ */
+export function launchInputs(
+  derived: DerivedData,
+  body: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
+): { nearFriendlySun: boolean; conversionLevel: number } {
+  const ownerHex = hexOfOrNull(body.ownerId);
+  if (!ownerHex || !nearFriendlySun(derived, ownerHex, body.positionX, body.positionY)) {
+    return { nearFriendlySun: false, conversionLevel: 0 };
+  }
+  return {
+    nearFriendlySun: true,
+    conversionLevel: derived.playerUpgrades.get(ownerHex)?.conversion ?? 0,
+  };
+}
+
+/**
+ * Probes one super-probe costs for a swarm launched from this planet, mirroring the
+ * server's `superprobe_conversion_cost`. Thin wrapper over the spec, kept because the
+ * arrival preview reads it directly.
  */
 export function superProbeCost(
   derived: DerivedData,
   planet: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
 ): number {
-  const ownerHex = hexOfOrNull(planet.ownerId);
-  if (!ownerHex || !nearFriendlySun(derived, ownerHex, planet.positionX, planet.positionY)) {
-    return SUPERPROBE_COST;
-  }
-  return superProbeCostAtConversion(derived.playerUpgrades.get(ownerHex)?.conversion ?? 0);
+  const { nearFriendlySun: near, conversionLevel } = launchInputs(derived, planet);
+  return unitCost("planet->sun", near, conversionLevel);
 }
 
 /**

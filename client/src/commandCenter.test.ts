@@ -6,7 +6,8 @@ import {
   MAX_FILTERS,
   THRESHOLD_MIN,
   THRESHOLD_MAX,
-  actionMinPayload,
+  queryLaunchKind,
+  queryRelayKind,
   actionOutcome,
   actionsFor,
   allFiltersMatch,
@@ -26,8 +27,23 @@ import {
   type Query,
   type Subject,
 } from "./commandCenter";
-import { MAX_LEVEL, SUPERPROBE_COST, MEGAPROBE_COST, upgradeCost } from "./constants";
+import {
+  ATTACK_THRESHOLD_MAX,
+  ATTACK_THRESHOLD_MIN,
+  MAX_LEVEL,
+  MAX_UPGRADE_LEVEL,
+  MEGAPROBE_COST,
+  SUPERPROBE_COST,
+  minPayloadFor,
+  superProbeCostAtConversion,
+  tieredThresholdFloor,
+  upgradeCost,
+} from "./constants";
+import { payloadFloor, relayThresholdRange } from "./launchSpec";
 
+/** A body with no floors, for the filter tests. Any test that exercises a send or a
+ *  relay outcome must use `factsFor`, so its floors are the ones `collectBodies` would
+ *  actually have produced. */
 function facts(over: Partial<BodyFacts> = {}): BodyFacts {
   return {
     id: 7n,
@@ -49,9 +65,28 @@ function facts(over: Partial<BodyFacts> = {}): BodyFacts {
     sunControlPct: 0,
     collapseReady: false,
     nearestTarget: 0n,
-    targetCrossGalaxy: false,
+    payloadFloor: 0,
+    thresholdFloor: 0,
     ...over,
   };
+}
+
+/** A body as `collectBodies` would build it for `q`: floors through the same `launchSpec`
+ *  calls the server's reducers gate on, so a test cannot assert against a floor the
+ *  server would never produce. */
+function factsFor(
+  q: Query,
+  opts: { near?: boolean; conversion?: number; cross?: boolean } & Partial<BodyFacts> = {},
+): BodyFacts {
+  const { near = false, conversion = 0, cross = false, ...over } = opts;
+  const launch = queryLaunchKind(q);
+  const relay = queryRelayKind(q);
+  return facts({
+    nearFriendlySun: near,
+    payloadFloor: launch ? payloadFloor(launch, near, conversion, cross) : 0,
+    thresholdFloor: relay ? relayThresholdRange(relay, cross)[0] : 0,
+    ...over,
+  });
 }
 
 const flag = (id: string): ActiveFilter => ({ id, values: [] });
@@ -345,14 +380,15 @@ describe("action outcomes", () => {
   });
 
   it("reports a payload under the conversion floor as skipped, not changed", () => {
-    const b = facts({ probes: 500, nearestTarget: 3n });
-    expect(actionOutcome(query({ action: "send_nearest_sun", actionValue: 10 }), b)).toBe("under-floor");
-    expect(actionOutcome(query({ action: "send_nearest_sun", actionValue: 20 }), b)).toBe("change");
+    const low = query({ action: "send_nearest_sun", actionValue: 10 });
+    const high = query({ action: "send_nearest_sun", actionValue: 20 });
+    expect(actionOutcome(low, factsFor(low, { probes: 500, nearestTarget: 3n }))).toBe("under-floor");
+    expect(actionOutcome(high, factsFor(high, { probes: 500, nearestTarget: 3n }))).toBe("change");
   });
 
   it("reports a send with no reachable target as a no-op, not a skip", () => {
-    const b = facts({ nearestTarget: 0n });
-    expect(actionOutcome(query({ action: "send_nearest_sun", actionValue: 100 }), b)).toBe("noop");
+    const q = query({ action: "send_nearest_sun", actionValue: 100 });
+    expect(actionOutcome(q, factsFor(q, { nearestTarget: 0n }))).toBe("noop");
   });
 
   it("reports a relay that already points there as a no-op", () => {
@@ -385,35 +421,78 @@ describe("action outcomes", () => {
   });
 
   it("uses the tier costs as conversion floors", () => {
-    expect(actionMinPayload(getAction("send_nearest_sun")!.op, true, false)).toBe(SUPERPROBE_COST);
-    expect(actionMinPayload(getAction("send_black_hole")!.op, true, false)).toBe(MEGAPROBE_COST);
-    expect(actionMinPayload(getAction("send_picked_target")!.op, false, false)).toBe(1);
-    expect(actionMinPayload(getAction("send_picked_target")!.op, true, false)).toBe(SUPERPROBE_COST);
-    expect(actionMinPayload(getAction("send_nearest_neutral_sun")!.op, false, false)).toBe(SUPERPROBE_COST);
-    expect(actionMinPayload(getAction("send_nearest_neutral_planet")!.op, false, false)).toBe(1);
-    expect(actionMinPayload(getAction("send_nearest_neutral_sun_from_sun")!.op, false, false)).toBe(1);
+    expect(payloadFloor("planet->sun", false, 0, false)).toBe(SUPERPROBE_COST);
+    expect(payloadFloor("sun->blackhole", false, 0, false)).toBe(MEGAPROBE_COST);
+    expect(payloadFloor("planet->planet", false, 0, false)).toBe(1);
+    expect(payloadFloor("sun->sun", false, 0, false)).toBe(1);
   });
 
-  it("compounds the border toll into every floor for a picked target", () => {
-    // The toll is taken before the conversion, so a picked target in another galaxy
-    // needs ten times the payload — the same number the launch reducers gate on.
-    expect(actionMinPayload(getAction("send_picked_target")!.op, true, true)).toBe(1000);
-    expect(actionMinPayload(getAction("send_picked_target")!.op, false, true)).toBe(10);
-    expect(actionMinPayload(getAction("send_picked_sun")!.op, false, true)).toBe(10);
+  it("compounds the border toll into every floor", () => {
+    // The toll is taken before the conversion, so a target in another galaxy needs ten
+    // times the payload — the same number the launch reducers gate on.
+    expect(payloadFloor("planet->sun", false, 0, true)).toBe(1000);
+    expect(payloadFloor("planet->planet", false, 0, true)).toBe(10);
+    expect(payloadFloor("sun->sun", false, 0, true)).toBe(10);
+  });
+
+  it("prices a sun send at the source's own conversion cost", () => {
+    // THE regression the unification exists for: `launch_swarm_at_sun` prices its floor
+    // at the source's discounted cost, so the preview has to as well or it reports a
+    // launch the launcher would have accepted as skipped and never attempts it.
+    for (const level of [0, 2, 50, MAX_UPGRADE_LEVEL]) {
+      for (const cross of [false, true]) {
+        expect(payloadFloor("planet->sun", true, level, cross))
+          .toBe(minPayloadFor(superProbeCostAtConversion(level), cross));
+      }
+    }
+    // Not vacuous: the discount really does move the floor.
+    expect(payloadFloor("planet->sun", true, MAX_UPGRADE_LEVEL, false))
+      .toBeLessThan(payloadFloor("planet->sun", false, 0, false));
+  });
+
+  it("only discounts the planet-to-sun conversion", () => {
+    for (const kind of ["planet->planet", "sun->sun", "sun->blackhole"] as const) {
+      expect(payloadFloor(kind, true, MAX_UPGRADE_LEVEL, false))
+        .toBe(payloadFloor(kind, false, 0, false));
+    }
+  });
+
+  it("does not report a discounted send as skipped", () => {
+    // 10% of 500 is 50 probes. At Conversion 100 inside a friendly sun's radius that is
+    // exactly one super-probe and the launcher accepts it; the panel used to call it
+    // "skipped below the conversion floor" and never try.
+    const q = query({ action: "send_nearest_sun", actionValue: 10 });
+    const discounted = factsFor(q, { near: true, conversion: MAX_UPGRADE_LEVEL, nearestTarget: 3n });
+    expect(actionOutcome(q, discounted)).toBe("change");
+    expect(actionOutcome(q, factsFor(q, { nearestTarget: 3n }))).toBe("under-floor");
   });
 
   it("reports a cross-border send the launcher would refuse as skipped", () => {
     const q = query({ action: "send_picked_target", actionValue: 100, targetId: 42n, targetIsSun: true });
     // In-galaxy 500 probes is five super-probes; across a border they arrive as 50.
-    expect(actionOutcome(q, facts({ probes: 500 }))).toBe("change");
-    expect(actionOutcome(q, facts({ probes: 500, targetCrossGalaxy: true }))).toBe("under-floor");
+    expect(actionOutcome(q, factsFor(q))).toBe("change");
+    expect(actionOutcome(q, factsFor(q, { cross: true }))).toBe("under-floor");
   });
 
   it("reports a cross-border relay under the threshold floor as skipped", () => {
     const q = query({ action: "relay_picked_target", actionValue: 100, targetId: 42n, targetIsSun: true });
-    expect(actionOutcome(q, facts())).toBe("change");
-    expect(actionOutcome(q, facts({ targetCrossGalaxy: true }))).toBe("under-floor");
-    expect(actionOutcome({ ...q, actionValue: 1000 }, facts({ targetCrossGalaxy: true }))).toBe("change");
+    expect(actionOutcome(q, factsFor(q))).toBe("change");
+    expect(actionOutcome(q, factsFor(q, { cross: true }))).toBe("under-floor");
+    const raised = { ...q, actionValue: 1000 };
+    expect(actionOutcome(raised, factsFor(raised, { cross: true }))).toBe("change");
+  });
+
+  it("never discounts a relay floor", () => {
+    // Deliberate asymmetry with the send floor: a relay fires for as long as it is set,
+    // so a floor priced at today's discount would keep firing after the sun that granted
+    // it changed hands.
+    for (const cross of [false, true]) {
+      expect(relayThresholdRange("planet->sun", cross)[0])
+        .toBe(tieredThresholdFloor(SUPERPROBE_COST, cross));
+    }
+    // A planet target converts nothing, so the non-tiered range.
+    expect(relayThresholdRange("planet->planet", false))
+      .toEqual([ATTACK_THRESHOLD_MIN, ATTACK_THRESHOLD_MAX]);
   });
 });
 
@@ -445,15 +524,14 @@ describe("unclaimed-target actions", () => {
   });
 
   it("applies the conversion floor of the tier it attacks", () => {
-    const b = facts({ probes: 500 });
     // Planet→sun converts 100:1: 50 probes arrive as nothing.
-    expect(actionOutcome(query({ action: "send_nearest_neutral_sun", actionValue: 10 }), b))
-      .toBe("under-floor");
-    expect(actionOutcome(query({ action: "send_nearest_neutral_sun", actionValue: 20 }), b))
-      .toBe("change");
+    const low = query({ action: "send_nearest_neutral_sun", actionValue: 10 });
+    const high = query({ action: "send_nearest_neutral_sun", actionValue: 20 });
+    expect(actionOutcome(low, factsFor(low, { probes: 500 }))).toBe("under-floor");
+    expect(actionOutcome(high, factsFor(high, { probes: 500 }))).toBe("change");
     // Planet→planet stays in tier, so 50 probes is a real attack.
-    expect(actionOutcome(query({ action: "send_nearest_neutral_planet", actionValue: 10 }), b))
-      .toBe("change");
+    const samesTier = query({ action: "send_nearest_neutral_planet", actionValue: 10 });
+    expect(actionOutcome(samesTier, factsFor(samesTier, { probes: 500 }))).toBe("change");
   });
 
   it("needs no map pick and takes a percentage", () => {
@@ -506,12 +584,12 @@ describe("tally", () => {
   });
 
   it("counts below-floor sends separately from no-ops", () => {
-    const bodies = [
-      facts({ id: 1n, probes: 500, nearestTarget: 3n }), // 10% = 50, under floor
-      facts({ id: 2n, probes: 5000, nearestTarget: 3n }), // 10% = 500, fine
-      facts({ id: 3n, probes: 5000, nearestTarget: 0n }), // nowhere to send
-    ];
     const q = query({ action: "send_nearest_sun", actionValue: 10 });
+    const bodies = [
+      factsFor(q, { id: 1n, probes: 500, nearestTarget: 3n }), // 10% = 50, under floor
+      factsFor(q, { id: 2n, probes: 5000, nearestTarget: 3n }), // 10% = 500, fine
+      factsFor(q, { id: 3n, probes: 5000, nearestTarget: 0n }), // nowhere to send
+    ];
     expect(tally(q, bodies).tally).toEqual({ matched: 3, changed: 1, skipped: 1 });
   });
 });

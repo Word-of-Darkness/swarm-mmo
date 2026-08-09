@@ -12,7 +12,36 @@ import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_
 import { computeProbes, countGalaxySunControl, PRODUCTION_INTERVAL_MS, type SunControlInput } from "./gameLogic";
 import { getAllianceHexes } from "./dbHelpers";
 import { hexOf, hexOfOrNull } from "./identityHex";
-import { SUN_RADIUS, type BodyFacts, type FactNeeds, type Subject } from "./commandCenter";
+import {
+  SUN_RADIUS,
+  queryLaunchKind,
+  queryRelayKind,
+  type BodyFacts,
+  type FactNeeds,
+  type Query,
+} from "./commandCenter";
+import { payloadFloor, relayThresholdRange } from "./launchSpec";
+
+/**
+ * The two floors a body's action is gated on, from the query's pairings and the body's own
+ * circumstances. Both come from `launchSpec`, so they are the numbers the server's launch
+ * reducer and automation setter will actually use — mirror of `body_floors`.
+ */
+function bodyFloors(
+  q: Query,
+  nearFriendlySun: boolean,
+  conversionLevel: number,
+  crossGalaxy: boolean,
+): { payloadFloor: number; thresholdFloor: number } {
+  const launch = queryLaunchKind(q);
+  const relay = queryRelayKind(q);
+  return {
+    payloadFloor: launch
+      ? payloadFloor(launch, nearFriendlySun, conversionLevel, crossGalaxy)
+      : 0,
+    thresholdFloor: relay ? relayThresholdRange(relay, crossGalaxy)[0] : 0,
+  };
+}
 
 interface SunPoint {
   id: bigint;
@@ -87,11 +116,12 @@ function nearestSun(suns: SunPoint[], x: number, y: number): bigint {
 export function collectBodies(
   conn: DbConnection,
   myIdentity: string,
-  subject: Subject,
+  query: Query,
   needs: FactNeeds,
   now: number,
   pickedGalaxyId: bigint | null = null
 ): BodyFacts[] {
+  const subject = query.subject;
   const allyHexes = getAllianceHexes(conn, myIdentity);
 
   if (subject === "blackhole") return collectBlackHoles(conn, myIdentity, allyHexes, needs);
@@ -105,8 +135,8 @@ export function collectBodies(
     friendlySuns.push({ id: sun.sunId, x: sun.positionX, y: sun.positionY, galaxyId: sun.galaxyId });
   }
 
-  if (subject === "sun") return collectSuns(conn, myIdentity, allyHexes, needs, pickedGalaxyId);
-  return collectPlanets(conn, myIdentity, allyHexes, friendlySuns, needs, now, pickedGalaxyId);
+  if (subject === "sun") return collectSuns(conn, myIdentity, allyHexes, query, needs, pickedGalaxyId);
+  return collectPlanets(conn, myIdentity, allyHexes, friendlySuns, query, needs, now, pickedGalaxyId);
 }
 
 function collectPlanets(
@@ -114,6 +144,7 @@ function collectPlanets(
   myIdentity: string,
   allyHexes: Set<string>,
   friendlySuns: SunPoint[],
+  query: Query,
   needs: FactNeeds,
   now: number,
   pickedGalaxyId: bigint | null
@@ -159,8 +190,11 @@ function collectPlanets(
   // Construction shortens the production interval, but only inside a friendly
   // sun's radius (mirror of `effective_interval_and_rate`).
   let construction = 0;
+  let conversion = 0;
   for (const u of conn.db.player_upgrade.iter()) {
-    if (hexOf(u.playerId) === myIdentity && u.upgradeType === 1) construction = u.level;
+    if (hexOf(u.playerId) !== myIdentity) continue;
+    if (u.upgradeType === 1) construction = u.level; // Construction: production interval
+    if (u.upgradeType === 4) conversion = u.level; // Conversion: super-probe price
   }
   // Collected once: `isMeteorite` scans the table per call, and this loop runs over
   // every planet the player owns.
@@ -202,7 +236,9 @@ function collectPlanets(
       nearestTarget: needs.nearestTarget
         ? nearestSun(sunsByGalaxy.get(p.galaxyId.toString()) ?? [], p.positionX, p.positionY)
         : 0n,
-      targetCrossGalaxy: pickedGalaxyId !== null && pickedGalaxyId !== p.galaxyId,
+      // `nearSun` is already resolved above for the production interval, so pricing the
+      // floor from it costs nothing — the same argument the server makes in `planet_facts`.
+      ...bodyFloors(query, nearSun, conversion, pickedGalaxyId !== null && pickedGalaxyId !== p.galaxyId),
     });
   }
   return out;
@@ -212,6 +248,7 @@ function collectSuns(
   conn: DbConnection,
   myIdentity: string,
   allyHexes: Set<string>,
+  query: Query,
   needs: FactNeeds,
   pickedGalaxyId: bigint | null
 ): BodyFacts[] {
@@ -283,7 +320,9 @@ function collectSuns(
       // A sun's per-body target is its own galaxy's black hole, identified by the
       // galaxy id (black holes are keyed by galaxy).
       nearestTarget: galaxiesWithBlackHole.has(s.galaxyId) ? s.galaxyId : 0n,
-      targetCrossGalaxy: pickedGalaxyId !== null && pickedGalaxyId !== s.galaxyId,
+      // A sun launches super-probes it already holds, so nothing converts on the way out
+      // and no Conversion level applies.
+      ...bodyFloors(query, false, 0, pickedGalaxyId !== null && pickedGalaxyId !== s.galaxyId),
     });
   }
   return out;
@@ -351,8 +390,9 @@ function collectBlackHoles(
       sunControlPct,
       collapseReady,
       nearestTarget: 0n,
-      // Black holes take no action, so nothing reads this.
-      targetCrossGalaxy: false,
+      // Black holes take no action, so no floor applies.
+      payloadFloor: 0,
+      thresholdFloor: 0,
     });
   }
   return out;
