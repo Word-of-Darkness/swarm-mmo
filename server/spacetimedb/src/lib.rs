@@ -478,7 +478,13 @@ pub struct SwarmArrivalSchedule {
     pub swarm_id: u64,
 }
 
+mod launch_spec;
 mod migrations;
+
+use launch_spec::{
+    payload_floor, relay_stored_threshold, relay_targets_upper_tier, relay_threshold_range,
+    same_tier, unit_cost, LaunchKind,
+};
 
 #[table(accessor = attack_automation, public)]
 pub struct AttackAutomation {
@@ -1877,7 +1883,7 @@ fn effective_planet_attack_threshold(
     }
     let cross = ctx.db.sun().sun_id().find(auto.target_sun_id)
         .map_or(false, |s| s.galaxy_id != source_galaxy_id);
-    auto.threshold.max(tiered_threshold_floor(SUPERPROBE_COST, cross))
+    auto.threshold.max(relay_threshold_range(LaunchKind::PlanetSun, cross).0)
 }
 
 /// The center of the galaxy a body belongs to. Falls back to (0,0) if the galaxy row
@@ -2407,11 +2413,11 @@ fn pos_near_friendly_sun(ctx: &ReducerContext, x: i32, y: i32, owner_id: Identit
 /// discount (see `tiered_threshold_floor` at its call sites): a relay fires forever, so
 /// there the same drift would burn a planet's whole output on a timer.
 fn superprobe_conversion_cost(ctx: &ReducerContext, x: i32, y: i32, owner_id: Identity) -> u32 {
-    if !pos_near_friendly_sun(ctx, x, y, owner_id) {
-        return SUPERPROBE_COST;
-    }
-    let conversion = get_player_upgrade_level(ctx, owner_id, 4); // 4 = Conversion
-    superprobe_cost_at_conversion(conversion)
+    unit_cost(
+        LaunchKind::PlanetSun,
+        pos_near_friendly_sun(ctx, x, y, owner_id),
+        get_player_upgrade_level(ctx, owner_id, 4), // 4 = Conversion
+    )
 }
 
 /// Pure half of `superprobe_conversion_cost`: the discounted cost at `level`, never below
@@ -2431,11 +2437,26 @@ fn superprobe_cost_at_conversion(level: u32) -> u32 {
 /// garrison only ever changes through arriving and departing swarms. Every production
 /// path resolves its rate here, which is why the exception lives here and nowhere else.
 fn effective_interval_and_rate(ctx: &ReducerContext, planet: &Planet) -> (u64, u32) {
+    interval_and_rate_near(ctx, planet, planet_near_friendly_sun(ctx, planet))
+}
+
+/// `effective_interval_and_rate` for a planet whose friendly-sun proximity has already
+/// been resolved. The split exists for `planet_facts`, which needs that same answer for
+/// three things at once — the production interval, the `near_friendly_sun` fact and the
+/// Conversion-priced launch floor — and used to pay for `suns_in_radius` twice to get it.
+///
+/// `near_owner` is `planet_near_friendly_sun`'s answer: the planet's owner when the body
+/// sits inside a friendly or allied sun's radius, `None` otherwise.
+fn interval_and_rate_near(
+    ctx: &ReducerContext,
+    planet: &Planet,
+    near_owner: Option<Identity>,
+) -> (u64, u32) {
     if ctx.db.meteorite().planet_id().find(planet.planet_id).is_some() {
         return (PROBE_PRODUCTION_INTERVAL_MS, 0);
     }
     let base_rate = production_per_tick(planet.level);
-    if let Some(owner_id) = planet_near_friendly_sun(ctx, planet) {
+    if let Some(owner_id) = near_owner {
         let construction = get_player_upgrade_level(ctx, owner_id, 1); // 1 = Construction
         let interval = (PROBE_PRODUCTION_INTERVAL_MS as f64 / (1.0 + 0.005 * construction as f64)) as u64;
         (interval, base_rate)
@@ -4098,8 +4119,12 @@ fn launch_swarm_at_sun_as(
     // Priced at the source's own conversion cost, so a player who has bought Conversion
     // can actually launch the smaller swarm the tech says they can afford. Arrival prices
     // it the same way (`process_swarm_sun_arrival`).
-    let unit_cost = superprobe_conversion_cost(ctx, source.position_x, source.position_y, sender);
-    let floor = min_payload_for(unit_cost, target.galaxy_id != source.galaxy_id);
+    let floor = payload_floor(
+        LaunchKind::PlanetSun,
+        pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender),
+        get_player_upgrade_level(ctx, sender, 4), // 4 = Conversion
+        target.galaxy_id != source.galaxy_id,
+    );
     if probe_count < floor {
         return Err(format!("Need at least {} probes to attack that sun", floor));
     }
@@ -4673,7 +4698,7 @@ fn launch_sun_swarm_as(
     // A relay stays in tier, so one super-probe is a whole unit — but the border still
     // takes CROSS_GALAXY_LOSS_PCT of it, and anything under the compounded floor arrives
     // as nothing. Refuse it rather than debit the source for a swarm that vanishes.
-    let floor = min_payload_for(1, target.galaxy_id != source.galaxy_id);
+    let floor = payload_floor(LaunchKind::SunSun, false, 0, target.galaxy_id != source.galaxy_id);
     if probe_count < floor {
         return Err(format!("Need at least {} super-probes to reach that sun", floor));
     }
@@ -4772,7 +4797,9 @@ fn launch_sun_swarm_at_black_hole_as(
     // Must field at least one megaprobe; less converts to zero on arrival and is lost
     // outright. The border toll applies before the conversion, so crossing raises the
     // floor tenfold (see `min_payload_for`).
-    let floor = min_payload_for(MEGAPROBE_COST, target_galaxy_id != source.galaxy_id);
+    let floor = payload_floor(
+        LaunchKind::SunBlackHole, false, 0, target_galaxy_id != source.galaxy_id,
+    );
     if probe_count < floor {
         return Err(format!("Need at least {} super-probes to attack that black hole", floor));
     }
@@ -4872,12 +4899,11 @@ fn set_sun_black_hole_attack_automation_as(
     // Super-probes convert 100:1 into megaprobes on arrival, so the threshold uses the
     // higher "tiered" range (>= one full conversion), raised tenfold when the relay
     // crosses a galaxy border and pays the toll on every firing.
-    let floor = tiered_threshold_floor(MEGAPROBE_COST, target_galaxy_id != source.galaxy_id);
-    if !(floor..=TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX).contains(&threshold) {
-        return Err(format!(
-            "Threshold must be between {} and {}",
-            floor, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX
-        ));
+    let (floor, ceiling) = relay_threshold_range(
+        LaunchKind::SunBlackHole, target_galaxy_id != source.galaxy_id,
+    );
+    if !(floor..=ceiling).contains(&threshold) {
+        return Err(format!("Threshold must be between {} and {}", floor, ceiling));
     }
     // Upsert (target_sun_id carries the target galaxy id; target_black_hole = true).
     if ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id).is_some() {
@@ -5043,7 +5069,7 @@ fn set_sun_attack_automation_as(
             owner_id: sender,
             target_sun_id,
             target_black_hole: false,
-            threshold: TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN,
+            threshold: relay_stored_threshold(LaunchKind::SunSun, 0),
         });
     } else {
         ctx.db.sun_attack_automation().insert(SunAttackAutomation {
@@ -5051,7 +5077,7 @@ fn set_sun_attack_automation_as(
             owner_id: sender,
             target_sun_id,
             target_black_hole: false,
-            threshold: TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN,
+            threshold: relay_stored_threshold(LaunchKind::SunSun, 0),
         });
     }
     reschedule_sun_automation(ctx, source_sun_id);
@@ -5145,9 +5171,9 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     // relay waits for a payload the border leaves something of.
     let cross = target_galaxy_id != sun.galaxy_id;
     let threshold = if auto.target_black_hole {
-        auto.threshold.max(tiered_threshold_floor(MEGAPROBE_COST, cross))
+        auto.threshold.max(relay_threshold_range(LaunchKind::SunBlackHole, cross).0)
     } else {
-        SUN_ATTACK_AUTO_THRESHOLD.max(min_payload_for(1, cross))
+        SUN_ATTACK_AUTO_THRESHOLD.max(payload_floor(LaunchKind::SunSun, false, 0, cross))
     };
     if sun.probe_count >= threshold {
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, tx, ty);
@@ -5746,11 +5772,10 @@ fn set_attack_automation_as(
     target_planet_id: u64,
     threshold: u32,
 ) -> Result<(), String> {
-    if !(ATTACK_AUTOMATION_THRESHOLD_MIN..=ATTACK_AUTOMATION_THRESHOLD_MAX).contains(&threshold) {
-        return Err(format!(
-            "Threshold must be between {} and {}",
-            ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX
-        ));
+    // A planet→planet relay converts nothing, so it keeps the non-tiered range.
+    let (floor, ceiling) = relay_threshold_range(LaunchKind::PlanetPlanet, false);
+    if !(floor..=ceiling).contains(&threshold) {
+        return Err(format!("Threshold must be between {} and {}", floor, ceiling));
     }
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
@@ -5821,12 +5846,11 @@ fn set_planet_sun_attack_automation_as(
     // the higher "tiered" range (>= one full conversion). A relay across a galaxy border
     // pays the toll on EVERY firing, so its floor is ten times higher — otherwise the
     // planet's whole output would arrive as zero, forever.
-    let floor = tiered_threshold_floor(SUPERPROBE_COST, target.galaxy_id != source.galaxy_id);
-    if !(floor..=TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX).contains(&threshold) {
-        return Err(format!(
-            "Threshold must be between {} and {}",
-            floor, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX
-        ));
+    let (floor, ceiling) = relay_threshold_range(
+        LaunchKind::PlanetSun, target.galaxy_id != source.galaxy_id,
+    );
+    if !(floor..=ceiling).contains(&threshold) {
+        return Err(format!("Threshold must be between {} and {}", floor, ceiling));
     }
     // Upsert (sun target → target_planet_id = 0).
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
@@ -6396,7 +6420,10 @@ pub struct CommandRequest {
 /// `ReducerContext`. The expensive fields (`under_attack`, `near_friendly_sun`,
 /// `nearby_planets`, `nearest_target`) are only filled in when the request
 /// actually asks for them — see `facts_needs_*`.
-#[derive(Clone, Debug, Default)]
+/// Deliberately NOT `Default`: `payload_floor` defaulting to 0 would collapse every
+/// send floor to `max(1)` and make the preview promise a launch the reducer refuses.
+/// Without the derive the compiler lists every construction site, tests included.
+#[derive(Clone, Debug)]
 pub struct BodyFacts {
     pub id: u64,
     pub probes: u32,
@@ -6427,11 +6454,18 @@ pub struct BodyFacts {
     /// friendly sun, or a sun's own galaxy black hole. 0 when there is none, which
     /// makes those actions a no-op rather than an error.
     pub nearest_target: u64,
-    /// Whether the request's map-picked target sits in a different galaxy than this
-    /// body, so a launch from here pays CROSS_GALAXY_LOSS_PCT and the floors rise
-    /// tenfold. Always false for the per-body targeting actions: `CandidateCache` never
-    /// resolves a candidate outside the body's own galaxy.
-    pub target_cross_galaxy: bool,
+    /// Smallest payload this body's send action is accepted at, already folding in the
+    /// Conversion discount and the border toll. Produced by `payload_floor` — the same
+    /// call `launch_*_as` gates on — so the preview cannot disagree with the launcher.
+    /// 0 when the request sends nothing.
+    ///
+    /// The floor arrives here pre-computed rather than as ingredients on purpose: with no
+    /// unit cost and no cross-galaxy flag reachable from `BodyFacts`, `action_outcome`
+    /// physically cannot re-derive a floor, which is how the two drifted apart before.
+    pub payload_floor: u32,
+    /// Lowest threshold this body's relay action is accepted at, from
+    /// `relay_threshold_range`. 0 when the request sets no automation.
+    pub threshold_floor: u32,
 }
 
 /// Number of operands `op` takes, or `None` if `op` is not a filter.
@@ -6567,29 +6601,6 @@ fn payload_for(percent: u32, probes: u32) -> u32 {
     ((probes as u64 * percent as u64) / 100) as u32
 }
 
-/// Smallest payload that survives the tier conversion on arrival. Same rule as
-/// `AttackDescriptor.minPayload` client-side: tier-up launches convert 100:1 and
-/// lose the remainder, so anything under one full unit is wasted.
-///
-/// `cross_galaxy` folds in the border toll, which is taken BEFORE the conversion — so a
-/// picked target in another galaxy raises the floor tenfold, exactly as the launch
-/// reducers compute it. Without it the panel promised a change for a payload
-/// `launch_swarm_at_sun` would then refuse, and the body was counted as neither changed
-/// nor skipped.
-fn action_min_payload(action: u8, target_is_sun: bool, cross_galaxy: bool) -> u32 {
-    let unit_cost = match action {
-        A_SEND_NEAREST_SUN | A_SEND_NEAREST_NEUTRAL_SUN => SUPERPROBE_COST,
-        A_SEND_PICKED_TARGET => if target_is_sun { SUPERPROBE_COST } else { 1 },
-        A_SEND_BLACK_HOLE => MEGAPROBE_COST,
-        A_SEND_PICKED_SUN => 1,
-        // Planet→planet and sun→sun stay in tier, so a single probe survives — within a
-        // galaxy. Across one, `min_payload_for` still raises this to 10.
-        A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => 1,
-        _ => 1,
-    };
-    min_payload_for(unit_cost, cross_galaxy)
-}
-
 /// Whether one filter holds for one body. Pure by construction: everything it needs
 /// is already in `BodyFacts`.
 fn filter_matches(f: &CommandFilter, b: &BodyFacts) -> bool {
@@ -6638,21 +6649,59 @@ fn all_filters_match(filters: &[CommandFilter], b: &BodyFacts) -> bool {
 
 /// What applying `req`'s action to `b` would do, before anything is written.
 /// Returns one of the `OUTCOME_*` constants.
+/// Which pairing this request launches at, from this body's point of view. The lookup
+/// that picks BOTH the floor and the reducer, so an action cannot be priced as one
+/// pairing and executed as another. The picked-target actions resolve on `target_is_sun`.
+fn request_launch_kind(req: &CommandRequest) -> Option<LaunchKind> {
+    match req.action {
+        A_SEND_NEAREST_SUN | A_SEND_NEAREST_NEUTRAL_SUN => Some(LaunchKind::PlanetSun),
+        A_SEND_NEAREST_NEUTRAL_PLANET => Some(LaunchKind::PlanetPlanet),
+        A_SEND_PICKED_TARGET => Some(if req.target_is_sun {
+            LaunchKind::PlanetSun
+        } else {
+            LaunchKind::PlanetPlanet
+        }),
+        A_SEND_BLACK_HOLE => Some(LaunchKind::SunBlackHole),
+        A_SEND_PICKED_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => Some(LaunchKind::SunSun),
+        _ => None,
+    }
+}
+
+/// The automation counterpart of `request_launch_kind`.
+fn request_relay_kind(req: &CommandRequest) -> Option<LaunchKind> {
+    match req.action {
+        A_RELAY_NEAREST_SUN => Some(LaunchKind::PlanetSun),
+        A_RELAY_PICKED_TARGET => Some(if req.target_is_sun {
+            LaunchKind::PlanetSun
+        } else {
+            LaunchKind::PlanetPlanet
+        }),
+        A_RELAY_BLACK_HOLE => Some(LaunchKind::SunBlackHole),
+        A_RELAY_PICKED_SUN => Some(LaunchKind::SunSun),
+        _ => None,
+    }
+}
+
+/// Where this action aims from this body: the id picked on the map for the picked-target
+/// actions, the body's own resolved candidate otherwise. 0 means nothing to aim at, which
+/// every caller treats as a no-op rather than an error.
+fn action_target_for(req: &CommandRequest, b: &BodyFacts) -> u64 {
+    if action_target_requirement(req.action) != 0 {
+        req.target_id
+    } else {
+        b.nearest_target
+    }
+}
+
+/// What applying `req`'s action to `b` would do, before anything is written.
+/// Returns one of the `OUTCOME_*` constants.
+///
+/// Holds no floor, no unit cost and no tier flag of its own: every number arrives on
+/// `BodyFacts` from the same `launch_spec` calls the reducers gate on, and every tier
+/// question is asked of `LaunchKind`. What is left is shape — is there a target, is it
+/// me, is the row already what we would write.
 fn action_outcome(req: &CommandRequest, b: &BodyFacts) -> u8 {
     let noop = |cond: bool| if cond { OUTCOME_CHANGE } else { OUTCOME_NOOP };
-    // A relay that already points where we are about to point it, at the same
-    // threshold, would rewrite an identical row.
-    let relay_is_identical = |target: u64, upper: bool, threshold: u32| {
-        b.has_attack_auto
-            && b.auto_target_id == target
-            && b.auto_targets_upper_tier == upper
-            && b.auto_threshold == threshold
-    };
-    let send = |min_payload: u32| {
-        let payload = payload_for(req.action_value, b.probes);
-        if payload < min_payload.max(1) { OUTCOME_UNDER_FLOOR } else { OUTCOME_CHANGE }
-    };
-
     match req.action {
         // Automation on a maxed planet is dropped by `reschedule_planet_automation`
         // as stale, so setting it there changes nothing.
@@ -6662,51 +6711,58 @@ fn action_outcome(req: &CommandRequest, b: &BodyFacts) -> u8 {
             noop(b.level < MAX_LEVEL && b.probes >= b.upgrade_cost)
         }
         A_CLEAR_ATTACK_AUTO | A_CLEAR_RELAY => noop(b.has_attack_auto),
-        A_RELAY_NEAREST_SUN | A_RELAY_BLACK_HOLE => {
-            if b.nearest_target == 0 { return OUTCOME_NOOP; }
-            noop(!relay_is_identical(b.nearest_target, true, req.action_value))
-        }
-        A_RELAY_PICKED_TARGET => {
-            // A planet aimed at itself would relay into its own garrison forever.
-            if req.target_id == b.id && !req.target_is_sun { return OUTCOME_NOOP; }
-            // A relay at a sun across a border converts on arrival AFTER paying the toll,
-            // so `set_planet_sun_attack_automation` refuses a threshold under the
-            // compounded floor. Report that as skipped rather than promising a change.
-            if req.target_is_sun
-                && req.action_value < tiered_threshold_floor(SUPERPROBE_COST, b.target_cross_galaxy)
-            {
-                return OUTCOME_UNDER_FLOOR;
-            }
-            noop(!relay_is_identical(req.target_id, req.target_is_sun, req.action_value))
-        }
-        // Sun→sun relays store the tiered floor rather than a chosen threshold.
-        A_RELAY_PICKED_SUN => {
-            if req.target_id == b.id { return OUTCOME_NOOP; }
-            noop(!relay_is_identical(req.target_id, false, TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN))
-        }
-        // The per-body targeting actions never leave the body's own galaxy, so they pass
-        // `false` for the toll rather than reading `target_cross_galaxy`.
-        A_SEND_NEAREST_SUN | A_SEND_BLACK_HOLE => {
-            if b.nearest_target == 0 { return OUTCOME_NOOP; }
-            send(action_min_payload(req.action, true, false))
-        }
-        // A galaxy with nothing unclaimed left resolves to 0, which is a no-op rather
-        // than an error: the body simply has nowhere to expand.
-        A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_NEUTRAL_SUN
-        | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => {
-            if b.nearest_target == 0 { return OUTCOME_NOOP; }
-            send(action_min_payload(req.action, false, false))
-        }
-        A_SEND_PICKED_TARGET => {
-            // Sending at yourself is not a thing the launch reducers allow.
-            if req.target_id == b.id && !req.target_is_sun { return OUTCOME_NOOP; }
-            send(action_min_payload(req.action, req.target_is_sun, b.target_cross_galaxy))
-        }
-        A_SEND_PICKED_SUN => {
-            if req.target_id == b.id { return OUTCOME_NOOP; }
-            send(action_min_payload(req.action, false, b.target_cross_galaxy))
-        }
-        _ => OUTCOME_NOOP,
+        _ => match (request_launch_kind(req), request_relay_kind(req)) {
+            (Some(kind), None) => send_outcome(req, b, kind),
+            (None, Some(kind)) => relay_outcome(req, b, kind),
+            _ => OUTCOME_NOOP,
+        },
+    }
+}
+
+/// A launch: does it have somewhere to go, and does the payload clear the floor the
+/// launch reducer will gate on?
+fn send_outcome(req: &CommandRequest, b: &BodyFacts, kind: LaunchKind) -> u8 {
+    let target = action_target_for(req, b);
+    // A galaxy with nothing left to aim at resolves to 0. That is a no-op, not an error:
+    // the body simply has nowhere to expand.
+    if target == 0 {
+        return OUTCOME_NOOP;
+    }
+    // Sending at yourself is not a thing the launch reducers allow — but only a same-tier
+    // pairing can express it, since the two tiers draw ids from different tables.
+    if same_tier(kind) && target == b.id {
+        return OUTCOME_NOOP;
+    }
+    if payload_for(req.action_value, b.probes) < b.payload_floor.max(1) {
+        OUTCOME_UNDER_FLOOR
+    } else {
+        OUTCOME_CHANGE
+    }
+}
+
+/// An automation: same target questions, then the threshold the setter would actually
+/// write against the range it enforces, then whether the row is already identical.
+fn relay_outcome(req: &CommandRequest, b: &BodyFacts, kind: LaunchKind) -> u8 {
+    let target = action_target_for(req, b);
+    if target == 0 {
+        return OUTCOME_NOOP;
+    }
+    // A body aimed at itself would relay into its own garrison forever.
+    if same_tier(kind) && target == b.id {
+        return OUTCOME_NOOP;
+    }
+    let stored = relay_stored_threshold(kind, req.action_value);
+    if stored < b.threshold_floor {
+        return OUTCOME_UNDER_FLOOR;
+    }
+    if b.has_attack_auto
+        && b.auto_target_id == target
+        && b.auto_targets_upper_tier == relay_targets_upper_tier(kind)
+        && b.auto_threshold == stored
+    {
+        OUTCOME_NOOP
+    } else {
+        OUTCOME_CHANGE
     }
 }
 
@@ -6787,14 +6843,6 @@ fn request_valid(req: &CommandRequest) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// Whether the request asks for a fact that costs a spatial query to compute, so
-/// `run_command` can skip building it for the common case.
-fn request_needs_sun_proximity(req: &CommandRequest) -> bool {
-    req.filters.iter().any(|f| {
-        f.op == F_NEAR_FRIENDLY_SUN || f.op == F_NOT_NEAR_FRIENDLY_SUN
-    })
 }
 
 /// Which candidate set the action resolves `nearest_target` against, and so which
@@ -7217,11 +7265,74 @@ fn apply_sun_action(
     }
 }
 
+/// Everything a slice resolves once, because none of it depends on the body being
+/// examined. Threading it keeps `planet_facts` flat: the owner's Conversion level is a
+/// per-slice constant, and looking it up per body would put an index scan in the loop.
+struct SliceContext {
+    needs: FactNeeds,
+    /// The caller's Conversion level. The only tech that moves a launch floor.
+    conversion_level: u32,
+    /// The pairing this request launches at, and the one it automates at. At most one is
+    /// ever `Some`; both are `None` for the upgrade and clear actions.
+    launch: Option<LaunchKind>,
+    relay: Option<LaunchKind>,
+    /// Galaxy of the map-picked target, for the border toll. `None` when the action needs
+    /// no picked target, or when that target has vanished.
+    picked_galaxy: Option<u64>,
+}
+
+impl SliceContext {
+    fn build(
+        ctx: &ReducerContext,
+        owner: Identity,
+        req: &CommandRequest,
+        picked_galaxy: Option<u64>,
+    ) -> Self {
+        SliceContext {
+            needs: FactNeeds::of(req),
+            conversion_level: get_player_upgrade_level(ctx, owner, 4), // 4 = Conversion
+            launch: request_launch_kind(req),
+            relay: request_relay_kind(req),
+            picked_galaxy,
+        }
+    }
+
+    /// The two floors for a body in `galaxy_id` with this friendly-sun proximity.
+    fn floors(&self, galaxy_id: u64, near_friendly_sun: bool) -> (u32, u32) {
+        body_floors(
+            self.launch,
+            self.relay,
+            near_friendly_sun,
+            self.conversion_level,
+            self.picked_galaxy.map_or(false, |g| g != galaxy_id),
+        )
+    }
+}
+
+/// `(payload_floor, threshold_floor)` for a body, from the request's pairings and the
+/// body's own circumstances. Both come from `launch_spec`, so they are exactly the
+/// numbers the launch reducer and the automation setter gate on.
+///
+/// Pure and free-standing so `mod tests` — which cannot build a `ReducerContext` — can
+/// produce the same numbers a real slice would, instead of asserting against hand-written
+/// floors the server might never generate.
+fn body_floors(
+    launch: Option<LaunchKind>,
+    relay: Option<LaunchKind>,
+    near_friendly_sun: bool,
+    conversion_level: u32,
+    cross_galaxy: bool,
+) -> (u32, u32) {
+    (
+        launch.map_or(0, |k| payload_floor(k, near_friendly_sun, conversion_level, cross_galaxy)),
+        relay.map_or(0, |k| relay_threshold_range(k, cross_galaxy).0),
+    )
+}
+
 /// The opt-in facts a request actually reads, decided once per request so no body
 /// pays for a spatial query nobody asked about. Mirrored by `factNeeds` client-side.
 #[derive(Clone, Copy)]
 struct FactNeeds {
-    proximity: bool,
     under_attack: bool,
     nearest_target: bool,
     nearby_planets: bool,
@@ -7230,7 +7341,6 @@ struct FactNeeds {
 impl FactNeeds {
     fn of(req: &CommandRequest) -> Self {
         FactNeeds {
-            proximity: request_needs_sun_proximity(req),
             under_attack: request_needs_under_attack(req),
             nearest_target: request_needs_nearest_target(req),
             nearby_planets: request_needs_nearby_planets(req),
@@ -7245,12 +7355,15 @@ fn planet_facts(
     ctx: &ReducerContext,
     planet: &Planet,
     sender: Identity,
-    needs: FactNeeds,
+    slice: &SliceContext,
     cache: &mut CandidateCache,
-    picked_galaxy: Option<u64>,
 ) -> (BodyFacts, u32, Timestamp) {
     let id = planet.planet_id;
-    let (interval, rate) = effective_interval_and_rate(ctx, planet);
+    // ONE spatial scan, feeding all three things that need it: the production interval,
+    // the `near_friendly_sun` fact, and the Conversion-priced launch floor.
+    let near_owner = planet_near_friendly_sun(ctx, planet);
+    let (payload_floor, threshold_floor) = slice.floors(planet.galaxy_id, near_owner.is_some());
+    let (interval, rate) = interval_and_rate_near(ctx, planet, near_owner);
     let (probes, new_tick) = apply_production_with_interval(planet, ctx.timestamp, interval, rate);
     let auto = ctx.db.attack_automation().source_planet_id().find(id);
     let facts = BodyFacts {
@@ -7268,18 +7381,19 @@ fn planet_facts(
         }),
         auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_sun_id != 0),
         auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
-        near_friendly_sun: needs.proximity && planet_near_friendly_sun(ctx, planet).is_some(),
-        under_attack: needs.under_attack && planet_under_attack(ctx, id, sender),
+        near_friendly_sun: near_owner.is_some(),
+        under_attack: slice.needs.under_attack && planet_under_attack(ctx, id, sender),
         owner_rel: OWNER_REL_MINE,
         nearby_planets: 0,
         sun_control_pct: 0,
         collapse_ready: false,
-        nearest_target: if needs.nearest_target {
+        nearest_target: if slice.needs.nearest_target {
             cache.nearest(ctx, planet.galaxy_id, planet.position_x, planet.position_y)
         } else {
             0
         },
-        target_cross_galaxy: picked_galaxy.map_or(false, |g| g != planet.galaxy_id),
+        payload_floor,
+        threshold_floor,
     };
     (facts, probes, new_tick)
 }
@@ -7290,11 +7404,13 @@ fn sun_facts(
     ctx: &ReducerContext,
     sun: &Sun,
     sender: Identity,
-    needs: FactNeeds,
+    slice: &SliceContext,
     cache: &mut CandidateCache,
-    picked_galaxy: Option<u64>,
 ) -> BodyFacts {
     let id = sun.sun_id;
+    // A sun launches super-probes it already holds, so nothing converts on the way out
+    // and no Conversion discount applies — hence `near = false`, `conversion = 0`.
+    let (payload_floor, threshold_floor) = slice.floors(sun.galaxy_id, false);
     let auto = ctx.db.sun_attack_automation().source_sun_id().find(id);
     BodyFacts {
         id,
@@ -7310,9 +7426,9 @@ fn sun_facts(
         auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_black_hole),
         auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
         near_friendly_sun: false,
-        under_attack: needs.under_attack && sun_under_attack(ctx, id, sender),
+        under_attack: slice.needs.under_attack && sun_under_attack(ctx, id, sender),
         owner_rel: OWNER_REL_MINE,
-        nearby_planets: if needs.nearby_planets {
+        nearby_planets: if slice.needs.nearby_planets {
             planets_in_radius(ctx, sun.position_x, sun.position_y)
                 .iter()
                 .filter(|p| p.owner_id == Some(sender))
@@ -7322,12 +7438,13 @@ fn sun_facts(
         },
         sun_control_pct: 0,
         collapse_ready: false,
-        nearest_target: if needs.nearest_target {
+        nearest_target: if slice.needs.nearest_target {
             cache.nearest(ctx, sun.galaxy_id, sun.position_x, sun.position_y)
         } else {
             0
         },
-        target_cross_galaxy: picked_galaxy.map_or(false, |g| g != sun.galaxy_id),
+        payload_floor,
+        threshold_floor,
     }
 }
 
@@ -7361,14 +7478,13 @@ fn run_command_slice(
     req: &CommandRequest,
     cursor: u64,
 ) -> (CommandTally, Option<u64>) {
-    let needs = FactNeeds::of(req);
     let picked = resolve_picked_target(ctx, req);
     // A picked-target action whose target has since vanished changes nothing; stop
     // rather than walking the whole empire to fail on every body.
     if action_target_requirement(req.action) != 0 && picked.is_none() {
         return (CommandTally::default(), None);
     }
-    let picked_galaxy = picked.as_ref().map(|p| p.galaxy_id);
+    let slice = SliceContext::build(ctx, sender, req, picked.as_ref().map(|p| p.galaxy_id));
 
     let ids = command_subject_ids(ctx, sender, req.subject, cursor);
 
@@ -7392,7 +7508,7 @@ fn run_command_slice(
             // flipped since the first slice.
             if planet.owner_id != Some(sender) { continue; }
 
-            let (facts, probes, new_tick) = planet_facts(ctx, &planet, sender, needs, &mut cache, picked_galaxy);
+            let (facts, probes, new_tick) = planet_facts(ctx, &planet, sender, &slice, &mut cache);
 
             if !all_filters_match(&req.filters, &facts) { continue; }
             tally.matched += 1;
@@ -7412,7 +7528,7 @@ fn run_command_slice(
             let Some(sun) = ctx.db.sun().sun_id().find(id) else { continue };
             if sun.owner_id != Some(sender) { continue; }
 
-            let facts = sun_facts(ctx, &sun, sender, needs, &mut cache, picked_galaxy);
+            let facts = sun_facts(ctx, &sun, sender, &slice, &mut cache);
 
             if !all_filters_match(&req.filters, &facts) { continue; }
             tally.matched += 1;
@@ -7533,13 +7649,12 @@ fn preview_command(ctx: &mut spacetimedb::ProcedureContext, req: CommandRequest)
             panic!("{}", e);
         }
 
-        let needs = FactNeeds::of(&req);
         // A picked-target action whose target has vanished would change nothing.
         let picked = resolve_picked_target(ctx, &req);
         if action_target_requirement(req.action) != 0 && picked.is_none() {
             return CommandPreview { matched: 0, changed: 0, skipped: 0, truncated: false };
         }
-        let picked_galaxy = picked.as_ref().map(|p| p.galaxy_id);
+        let slice = SliceContext::build(ctx, sender, &req, picked.as_ref().map(|p| p.galaxy_id));
 
         let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender);
         let mut tally = CommandTally::default();
@@ -7556,11 +7671,11 @@ fn preview_command(ctx: &mut spacetimedb::ProcedureContext, req: CommandRequest)
             let facts = if req.subject == SUBJECT_PLANET {
                 let Some(planet) = ctx.db.planet().planet_id().find(id) else { continue };
                 if planet.owner_id != Some(sender) { continue; }
-                planet_facts(ctx, &planet, sender, needs, &mut cache, picked_galaxy).0
+                planet_facts(ctx, &planet, sender, &slice, &mut cache).0
             } else {
                 let Some(sun) = ctx.db.sun().sun_id().find(id) else { continue };
                 if sun.owner_id != Some(sender) { continue; }
-                sun_facts(ctx, &sun, sender, needs, &mut cache, picked_galaxy)
+                sun_facts(ctx, &sun, sender, &slice, &mut cache)
             };
 
             if !all_filters_match(&req.filters, &facts) { continue; }
@@ -8171,7 +8286,28 @@ mod tests {
 
     // ─── Command Center: filters ──────────────────────────────────────────
 
+    /// A body with no floors, for the filter tests. Any test that exercises a send or a
+    /// relay outcome must use `facts_for` instead, so its floors are the ones a slice
+    /// would actually have produced.
     fn planet_facts() -> BodyFacts {
+        facts_for(&planet_req(A_SET_UPGRADE_AUTO, 0, vec![]), false, 0, false)
+    }
+
+    /// A body as `run_command_slice` would build it for `req`: floors through
+    /// `body_floors`, the same expression `SliceContext` uses in production.
+    fn facts_for(
+        req: &CommandRequest,
+        near_friendly_sun: bool,
+        conversion_level: u32,
+        cross_galaxy: bool,
+    ) -> BodyFacts {
+        let (payload_floor, threshold_floor) = body_floors(
+            request_launch_kind(req),
+            request_relay_kind(req),
+            near_friendly_sun,
+            conversion_level,
+            cross_galaxy,
+        );
         BodyFacts {
             id: 7,
             probes: 500,
@@ -8180,7 +8316,20 @@ mod tests {
             x: 10,
             y: 20,
             upgrade_cost: upgrade_cost(3),
-            ..Default::default()
+            has_upgrade_auto: false,
+            has_attack_auto: false,
+            auto_target_id: 0,
+            auto_targets_upper_tier: false,
+            auto_threshold: 0,
+            near_friendly_sun,
+            under_attack: false,
+            owner_rel: OWNER_REL_MINE,
+            nearby_planets: 0,
+            sun_control_pct: 0,
+            collapse_ready: false,
+            nearest_target: 0,
+            payload_floor,
+            threshold_floor,
         }
     }
 
@@ -8482,27 +8631,29 @@ mod tests {
 
     #[test]
     fn a_send_under_the_conversion_floor_is_reported_as_skipped() {
-        let mut b = planet_facts();
-        b.nearest_target = 3;
         // 10% of 500 = 50, under SUPERPROBE_COST, so it would arrive as nothing.
         let req = planet_req(A_SEND_NEAREST_SUN, 10, vec![]);
+        let mut b = facts_for(&req, false, 0, false);
+        b.nearest_target = 3;
         assert_eq!(action_outcome(&req, &b), OUTCOME_UNDER_FLOOR);
         // 20% of 500 = 100, exactly one super-probe.
         let req = planet_req(A_SEND_NEAREST_SUN, 20, vec![]);
+        let mut b = facts_for(&req, false, 0, false);
+        b.nearest_target = 3;
         assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
     }
 
     #[test]
     fn a_send_with_no_reachable_target_is_a_noop_not_a_skip() {
-        let mut b = planet_facts();
-        b.nearest_target = 0;
         let req = planet_req(A_SEND_NEAREST_SUN, 100, vec![]);
+        let mut b = facts_for(&req, false, 0, false);
+        b.nearest_target = 0;
         assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
     }
 
     #[test]
     fn a_relay_that_already_points_there_is_a_noop() {
-        let mut b = planet_facts();
+        let mut b = facts_for(&planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]), false, 0, false);
         b.nearest_target = 9;
         b.has_attack_auto = true;
         b.auto_target_id = 9;
@@ -8534,72 +8685,149 @@ mod tests {
 
     #[test]
     fn conversion_floors_match_the_tier_costs() {
-        assert_eq!(action_min_payload(A_SEND_NEAREST_SUN, true, false), SUPERPROBE_COST);
-        assert_eq!(action_min_payload(A_SEND_BLACK_HOLE, true, false), MEGAPROBE_COST);
+        let floor = |kind| payload_floor(kind, false, 0, false);
+        assert_eq!(floor(LaunchKind::PlanetSun), SUPERPROBE_COST);
+        assert_eq!(floor(LaunchKind::SunBlackHole), MEGAPROBE_COST);
         // Same-tier launches have no conversion, so one probe is enough.
-        assert_eq!(action_min_payload(A_SEND_PICKED_TARGET, false, false), 1);
-        assert_eq!(action_min_payload(A_SEND_PICKED_SUN, false, false), 1);
-        // Planet -> sun still converts even when the target was picked by hand.
-        assert_eq!(action_min_payload(A_SEND_PICKED_TARGET, true, false), SUPERPROBE_COST);
+        assert_eq!(floor(LaunchKind::PlanetPlanet), 1);
+        assert_eq!(floor(LaunchKind::SunSun), 1);
     }
 
     #[test]
     fn a_picked_target_across_a_border_raises_every_floor_tenfold() {
         // The toll is taken before the conversion, so the two compound — the same number
         // `launch_swarm_at_sun` and `launch_swarm` gate on.
-        assert_eq!(action_min_payload(A_SEND_PICKED_TARGET, true, true), 1_000);
-        assert_eq!(action_min_payload(A_SEND_PICKED_TARGET, false, true), 10);
-        assert_eq!(action_min_payload(A_SEND_PICKED_SUN, false, true), 10);
+        assert_eq!(payload_floor(LaunchKind::PlanetSun, false, 0, true), 1_000);
+        assert_eq!(payload_floor(LaunchKind::PlanetPlanet, false, 0, true), 10);
+        assert_eq!(payload_floor(LaunchKind::SunSun, false, 0, true), 10);
+    }
+
+    #[test]
+    fn a_sun_send_floor_is_priced_at_the_source_s_own_conversion_cost() {
+        // THE regression this whole unification exists for. `launch_swarm_at_sun_as`
+        // prices its floor at the source's discounted cost, so the preview has to as
+        // well, or it reports a launch the launcher would have accepted as skipped and
+        // never attempts it. Both sides are spelled as the reducer's own expression
+        // rather than as a number, so retuning a constant moves them together.
+        for level in [0u32, 2, 50, MAX_UPGRADE_LEVEL] {
+            for cross in [false, true] {
+                let launcher_floor =
+                    min_payload_for(superprobe_cost_at_conversion(level), cross);
+                assert_eq!(
+                    payload_floor(LaunchKind::PlanetSun, true, level, cross),
+                    launcher_floor,
+                    "level {level}, cross {cross}",
+                );
+            }
+        }
+        // Not vacuous: the discount really does move the floor.
+        assert!(
+            payload_floor(LaunchKind::PlanetSun, true, MAX_UPGRADE_LEVEL, false)
+                < payload_floor(LaunchKind::PlanetSun, false, MAX_UPGRADE_LEVEL, false)
+        );
+    }
+
+    #[test]
+    fn only_the_planet_to_sun_conversion_takes_the_discount() {
+        // A sun launches super-probes it already holds and a black hole converts at the
+        // flat MEGAPROBE_COST, so no Conversion level touches either.
+        for kind in [LaunchKind::PlanetPlanet, LaunchKind::SunSun, LaunchKind::SunBlackHole] {
+            assert_eq!(
+                payload_floor(kind, true, MAX_UPGRADE_LEVEL, false),
+                payload_floor(kind, false, 0, false),
+                "{}",
+                kind.name(),
+            );
+        }
+    }
+
+    #[test]
+    fn a_discounted_send_is_not_reported_as_skipped() {
+        // 10% of 500 is 50 probes. At Conversion 100 inside a friendly sun's radius that
+        // is exactly one super-probe and `launch_swarm_at_sun_as` accepts it; the panel
+        // used to call it "skipped below the conversion floor" and never try.
+        let req = planet_req(A_SEND_NEAREST_SUN, 10, vec![]);
+        let mut b = facts_for(&req, true, MAX_UPGRADE_LEVEL, false);
+        b.nearest_target = 3;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+        // The same planet with no discount arrives as nothing, and is skipped.
+        let mut plain = facts_for(&req, false, 0, false);
+        plain.nearest_target = 3;
+        assert_eq!(action_outcome(&req, &plain), OUTCOME_UNDER_FLOOR);
+    }
+
+    #[test]
+    fn a_relay_floor_never_takes_the_conversion_discount() {
+        // Deliberate asymmetry with `payload_floor`: a relay fires for as long as it is
+        // set, so a floor priced at today's discount would keep firing after the sun that
+        // granted it changed hands, burning the source's output on a timer.
+        for cross in [false, true] {
+            assert_eq!(
+                relay_threshold_range(LaunchKind::PlanetSun, cross),
+                (tiered_threshold_floor(SUPERPROBE_COST, cross), TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX),
+            );
+        }
+    }
+
+    #[test]
+    fn relay_previews_gate_on_the_automation_setters_own_ranges() {
+        // A planet target converts nothing, so `set_attack_automation_as`'s non-tiered
+        // range; a sun target converts, so the tiered one. The preview reaches both
+        // through the same call the setter does.
+        assert_eq!(
+            relay_threshold_range(LaunchKind::PlanetPlanet, false),
+            (ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX),
+        );
+        assert_eq!(
+            relay_threshold_range(LaunchKind::SunBlackHole, true),
+            (tiered_threshold_floor(MEGAPROBE_COST, true), TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX),
+        );
+        // A sun→sun relay ignores the requested threshold and stores the tiered floor.
+        assert_eq!(
+            relay_stored_threshold(LaunchKind::SunSun, 7_777),
+            TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN,
+        );
+        assert_eq!(relay_stored_threshold(LaunchKind::PlanetSun, 7_777), 7_777);
     }
 
     #[test]
     fn a_cross_border_send_the_launcher_would_refuse_is_reported_as_skipped() {
-        let mut b = planet_facts();
-        b.probes = 500;
         let mut req = planet_req(A_SEND_PICKED_TARGET, 100, vec![]);
         req.target_id = 42;
         req.target_is_sun = true;
         // In-galaxy: 500 probes is five super-probes.
-        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, false)), OUTCOME_CHANGE);
         // Across a border the same 500 arrive as 50 and convert to nothing.
-        b.target_cross_galaxy = true;
-        assert_eq!(action_outcome(&req, &b), OUTCOME_UNDER_FLOOR);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, true)), OUTCOME_UNDER_FLOOR);
     }
 
     #[test]
     fn a_cross_border_relay_under_the_threshold_floor_is_reported_as_skipped() {
-        let mut b = planet_facts();
         let mut req = planet_req(A_RELAY_PICKED_TARGET, TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN, vec![]);
         req.target_id = 42;
         req.target_is_sun = true;
-        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, false)), OUTCOME_CHANGE);
         // `set_planet_sun_attack_automation` refuses 100 across a border; the floor is 1,000.
-        b.target_cross_galaxy = true;
-        assert_eq!(action_outcome(&req, &b), OUTCOME_UNDER_FLOOR);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, true)), OUTCOME_UNDER_FLOOR);
         req.action_value = tiered_threshold_floor(SUPERPROBE_COST, true);
-        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, true)), OUTCOME_CHANGE);
     }
 
     #[test]
     fn a_body_never_sends_at_itself() {
-        let b = planet_facts(); // id 7
         let mut req = planet_req(A_SEND_PICKED_TARGET, 100, vec![]);
-        req.target_id = 7;
-        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
-        // The same id as a sun is a different body entirely.
+        req.target_id = 7; // == the fixture's own id
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, false)), OUTCOME_NOOP);
+        // The same id as a sun is a different body entirely — different tier, different table.
         req.target_is_sun = true;
-        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, false)), OUTCOME_CHANGE);
     }
 
     #[test]
     fn expensive_facts_are_only_requested_when_a_filter_asks() {
         let plain = planet_req(A_SET_UPGRADE_AUTO, 0, vec![cmp(F_PROBES_GT, 1)]);
-        assert!(!request_needs_sun_proximity(&plain));
         assert!(!request_needs_under_attack(&plain));
         assert!(!request_needs_nearest_target(&plain));
-
-        let spatial = planet_req(A_SET_UPGRADE_AUTO, 0, vec![flag(F_NEAR_FRIENDLY_SUN)]);
-        assert!(request_needs_sun_proximity(&spatial));
 
         let attacked = planet_req(A_SET_UPGRADE_AUTO, 0, vec![flag(F_UNDER_ATTACK)]);
         assert!(request_needs_under_attack(&attacked));
@@ -8714,7 +8942,9 @@ mod tests {
             A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
         ] {
             let req = planet_req(action, 50, vec![]);
-            let facts = BodyFacts { probes: 100_000, nearest_target: 0, ..planet_facts() };
+            let facts = BodyFacts {
+                probes: 100_000, nearest_target: 0, ..facts_for(&req, false, 0, false)
+            };
             assert_eq!(action_outcome(&req, &facts), OUTCOME_NOOP, "action {}", action);
         }
     }
@@ -8723,9 +8953,10 @@ mod tests {
     fn unclaimed_sun_sends_need_a_full_super_probe() {
         // Planet→sun converts 100:1, so 99 probes would arrive as nothing.
         let req = planet_req(A_SEND_NEAREST_NEUTRAL_SUN, 1, vec![]);
-        let under = BodyFacts { probes: 9_900, nearest_target: 42, ..planet_facts() };
+        let base = facts_for(&req, false, 0, false);
+        let under = BodyFacts { probes: 9_900, nearest_target: 42, ..base.clone() };
         assert_eq!(action_outcome(&req, &under), OUTCOME_UNDER_FLOOR);
-        let over = BodyFacts { probes: 10_000, nearest_target: 42, ..planet_facts() };
+        let over = BodyFacts { probes: 10_000, nearest_target: 42, ..base };
         assert_eq!(action_outcome(&req, &over), OUTCOME_CHANGE);
     }
 
@@ -8734,9 +8965,13 @@ mod tests {
         // Planet→planet and sun→sun stay in tier, so there is no conversion floor.
         for action in [A_SEND_NEAREST_NEUTRAL_PLANET, A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN] {
             let req = planet_req(action, 1, vec![]);
-            let one = BodyFacts { probes: 100, nearest_target: 42, ..planet_facts() };
+            let one = BodyFacts {
+                probes: 100, nearest_target: 42, ..facts_for(&req, false, 0, false)
+            };
             assert_eq!(action_outcome(&req, &one), OUTCOME_CHANGE, "action {}", action);
-            let none = BodyFacts { probes: 99, nearest_target: 42, ..planet_facts() };
+            let none = BodyFacts {
+                probes: 99, nearest_target: 42, ..facts_for(&req, false, 0, false)
+            };
             assert_eq!(action_outcome(&req, &none), OUTCOME_UNDER_FLOOR, "action {}", action);
         }
     }
