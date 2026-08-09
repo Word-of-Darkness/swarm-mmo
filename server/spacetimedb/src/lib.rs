@@ -6569,19 +6569,50 @@ fn action_allows_subject(action: u8, subject: u8) -> bool {
 
 /// Inclusive range `action_value` must fall in, or `None` if the action ignores it.
 fn action_value_range(action: u8) -> Option<(u32, u32)> {
-    match action {
-        // A_RELAY_PICKED_SUN is deliberately absent: sun→sun relays fire as soon as
-        // the garrison is non-empty, so `set_sun_attack_automation` takes no threshold
-        // and stores the tiered floor to keep the column in range.
-        A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET | A_RELAY_BLACK_HOLE => Some((
-            TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN,
-            TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
-        )),
-        A_SEND_NEAREST_SUN | A_SEND_PICKED_TARGET | A_SEND_BLACK_HOLE
-        | A_SEND_PICKED_SUN | A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_NEUTRAL_SUN
-        | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => Some((COMMAND_PERCENT_MIN, COMMAND_PERCENT_MAX)),
-        _ => None,
+    // Derived from the pairing lookups rather than from its own list of actions, so a new
+    // send or relay cannot be added without a pairing — it would fall through to `None`
+    // and fail its own operand validation immediately instead of silently inheriting a
+    // plausible range. `req` is synthesised because the range is per ACTION, not per body:
+    // `request_valid` runs before a single row is read and cannot know a body's galaxy, so
+    // it states the widest range any body could accept and `relay_outcome` narrows it
+    // per body against `BodyFacts.threshold_floor`.
+    let probe = CommandRequest {
+        subject: SUBJECT_PLANET,
+        filters: Vec::new(),
+        action,
+        action_value: 0,
+        target_id: 0,
+        // Both variants are consulted below; a picked target's real kind is unknown here.
+        target_is_sun: false,
+    };
+    if request_launch_kind(&probe).is_some() {
+        return Some((COMMAND_PERCENT_MIN, COMMAND_PERCENT_MAX));
     }
+    // The widest threshold range any body could accept: the lowest floor and the highest
+    // ceiling across both target kinds, in-galaxy (a border only ever raises the floor).
+    // A_RELAY_PICKED_SUN is absent from the relay lookup's threshold-taking set on
+    // purpose: sun→sun relays fire as soon as the garrison is non-empty, so
+    // `set_sun_attack_automation` takes no threshold at all.
+    if req_relay_takes_threshold(action) {
+        let mut lo = u32::MAX;
+        let mut hi = 0;
+        for target_is_sun in [false, true] {
+            if let Some(kind) = request_relay_kind(&CommandRequest { target_is_sun, ..probe.clone() }) {
+                let (f, c) = relay_threshold_range(kind, false);
+                lo = lo.min(f);
+                hi = hi.max(c);
+            }
+        }
+        return Some((lo, hi));
+    }
+    None
+}
+
+/// Whether the player picks this relay's threshold. A sun→sun relay does not — the setter
+/// writes `relay_stored_threshold` itself — so its `action_value` is unconstrained.
+fn req_relay_takes_threshold(action: u8) -> bool {
+    !matches!(action, A_RELAY_PICKED_SUN)
+        && matches!(action, A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET | A_RELAY_BLACK_HOLE)
 }
 
 /// What kind of map-picked target the action needs: 0 none, 1 a planet or a sun,
@@ -7147,8 +7178,10 @@ fn resolve_picked_target(ctx: &ReducerContext, req: &CommandRequest) -> Option<P
 /// reducers' bodies wherever they are cheap, so validation and rescheduling stay in
 /// exactly one place. The exception is upgrading: `upgrade_planet` ends with
 /// `recount_planets`, which walks every planet the owner holds (plus the meteorite
-/// table) and re-evaluates their quests, which would make a batch quadratic. An upgrade changes no ownership, so the count cannot move and
-/// `do_upgrade_planet` is used directly instead.
+/// table) and re-evaluates their quests, which would make a batch quadratic. An upgrade
+/// changes no ownership, so the count cannot move and `do_upgrade_planet` is used
+/// directly instead; the quest half of `recount_planets` is hoisted to once per slice at
+/// the end of `run_command_slice`.
 ///
 /// `owner` is passed in rather than resolved from `ctx.sender()`, and every call below
 /// goes to a `*_as` variant for that reason. A continuation slice runs inside
@@ -7490,6 +7523,13 @@ fn run_command_slice(
 
     let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender);
     let mut tally = CommandTally::default();
+    // Bodies `action_outcome` said would change that the reducer then refused. Always
+    // zero when the preview and the reducers agree, which is the whole point of pricing
+    // both from `launch_spec` — so a non-zero count is a bug report, not a game event,
+    // and it goes to the server log rather than the player's. Counted per slice and not
+    // carried in `CommandTally`: persisting it would mean a column on
+    // `command_continuation_schedule`, and the warning has already fired by then.
+    let mut refused = 0u32;
     let mut examined = 0usize;
     let mut last = cursor;
     let mut exhausted = true;
@@ -7519,6 +7559,8 @@ fn run_command_slice(
                     // abort the batch.
                     if apply_planet_action(ctx, sender, req, planet, probes, new_tick, &facts, &picked).is_ok() {
                         tally.changed += 1;
+                    } else {
+                        refused += 1;
                     }
                 }
                 OUTCOME_UNDER_FLOOR => tally.skipped += 1,
@@ -7536,12 +7578,34 @@ fn run_command_slice(
                 OUTCOME_CHANGE => {
                     if apply_sun_action(ctx, sender, req, &sun, &facts, &picked).is_ok() {
                         tally.changed += 1;
+                    } else {
+                        refused += 1;
                     }
                 }
                 OUTCOME_UNDER_FLOOR => tally.skipped += 1,
                 _ => {}
             }
         }
+    }
+
+    // An upgrade can satisfy QUEST_UPGRADE_PLANET, and `apply_planet_action` skips the
+    // per-body `recount_planets` that would normally notice — that call is O(planets
+    // owned) and paying it once per body would make a batch quadratic. Evaluating once
+    // per SLICE credits the quest in the same transaction instead of leaving it for the
+    // player's next reconnect. Unconditional rather than gated on the action, so the next
+    // action that can satisfy a quest is covered without anyone remembering to add it;
+    // `evaluate_quests` early-outs to a single index probe once all three are done.
+    //
+    // `write_planet_count` is deliberately not called: none of these actions changes
+    // ownership, so the cached count cannot have moved.
+    evaluate_quests(ctx, sender);
+
+    if refused > 0 {
+        log::warn!(
+            "run_command_slice: action {} previewed {} changes but {} were refused by the \
+             reducer — action_outcome and the launch/automation gate disagree",
+            req.action, tally.changed + refused, refused,
+        );
     }
 
     (tally, if exhausted { None } else { Some(last) })
