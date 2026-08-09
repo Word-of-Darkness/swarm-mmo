@@ -288,22 +288,25 @@ test.describe("Body rendering", () => {
     // The label geometry from GameCanvas, in screen px at this zoom.
     const r = radiusForLevel(level) * zoom;
     const probePx = Math.max(12, radiusForLevel(level) * 0.55) * zoom;
-    const levelPx = Math.max(9, radiusForLevel(level) * 0.28) * zoom;
-    const probeDy = -levelPx / 2;
-    const levelDy = probePx / 2;
+    const levelPx = Math.max(8, radiusForLevel(level) * 0.26) * zoom;
+    const levelDy = probePx / 2 + levelPx / 3;
 
     // Rows are read out to just inside the ring, which is ink of its own.
     const rows = await inkRows(page, centre, levelPx, r - 3);
     expect(rows.length).toBeGreaterThan(0);
 
-    // The garrison sits above centre, the level below it, and the two are separate
-    // lines: the band between them carries no ink. A digit covers about 0.7em, so
-    // 0.42em out from each line's middle is already past the glyph.
-    expect(rows.some((y) => y <= probeDy)).toBe(true);
+    // The garrison stays centred on the body, and the level hangs under it.
+    expect(rows.some((y) => Math.abs(y) <= 2)).toBe(true);
     expect(rows.some((y) => Math.abs(y - levelDy) <= 2)).toBe(true);
-    const gapTop = probeDy + 0.42 * probePx;
-    const gapBottom = levelDy - 0.42 * levelPx;
-    expect(gapBottom).toBeGreaterThan(gapTop + 2);
-    expect(rows.filter((y) => y > gapTop && y < gapBottom)).toEqual([]);
+
+    // They are two lines, not one: somewhere between the two middles is a run of blank
+    // rows, where one digit has ended and the next has not started. Read off the rows
+    // rather than from an em fraction, which depends on the font's digit height.
+    const between = rows.filter((y) => y > 0 && y < levelDy).sort((a, b) => a - b);
+    const blank = between.reduce(
+      (widest, y, i) => (i === 0 ? widest : Math.max(widest, y - between[i - 1])),
+      levelDy - (between[between.length - 1] ?? 0),
+    );
+    expect(blank).toBeGreaterThan(1.5);
   });
 });

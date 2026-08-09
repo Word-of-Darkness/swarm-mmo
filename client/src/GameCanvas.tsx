@@ -142,24 +142,22 @@ const GALAXY_ENTITY_MIN_PX = 3;
 // types — the only difference between a planet and a sun label is the body radius fed
 // in. The size has a floor so it stays legible on the smallest planets, even when zoomed
 // out (the scene scales uniformly). A planet carries a second, smaller number under it:
-// its level. Both are precomputed per level, along with the vertical offsets that centre
-// the two lines as one block on the body.
+// its level. Both are precomputed per level, along with the offset the level line hangs at.
 const PROBE_PX = (r: number) => Math.max(12, r * 0.55);
 const PROBE_FONT = (r: number) => `${PROBE_PX(r)}px ${FONT_FAMILY}`;
-const LEVEL_PX = (r: number) => Math.max(9, r * 0.28);
+const LEVEL_PX = (r: number) => Math.max(8, r * 0.26);
 const PLANET_PROBE_FONT_BY_LEVEL: string[] = [];
 const PLANET_LEVEL_FONT_BY_LEVEL: string[] = [];
-// Offsets from the body centre to each line's middle baseline. The probe number moves up
-// by half the level line, the level number down by half the probe line, so the pair sits
-// centred with the two lines touching.
-const PLANET_PROBE_DY_BY_LEVEL: number[] = [];
+// Offset from the body centre to the middle baseline of the level line. The probe count
+// stays centred on the body, so the level hangs under it: half the probe line clears the
+// digits above (a digit covers about 0.7 em, so half an em is past its foot), then a
+// third of the level line puts that glyph's own middle below the gap.
 const PLANET_LEVEL_DY_BY_LEVEL: number[] = [];
 for (let lvl = 0; lvl <= MAX_LEVEL; lvl++) {
   const r = radiusForLevel(lvl);
   PLANET_PROBE_FONT_BY_LEVEL[lvl] = PROBE_FONT(r);
   PLANET_LEVEL_FONT_BY_LEVEL[lvl] = `${LEVEL_PX(r)}px ${FONT_FAMILY}`;
-  PLANET_PROBE_DY_BY_LEVEL[lvl] = -LEVEL_PX(r) / 2;
-  PLANET_LEVEL_DY_BY_LEVEL[lvl] = PROBE_PX(r) / 2;
+  PLANET_LEVEL_DY_BY_LEVEL[lvl] = PROBE_PX(r) / 2 + LEVEL_PX(r) / 3;
 }
 const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
 // The level number is the same colour as the probe count, dimmed so the garrison stays
@@ -1690,7 +1688,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.font = PLANET_PROBE_FONT_BY_LEVEL[planet.level];
-        ctx.fillText(String(displayProbes), px, py + PLANET_PROBE_DY_BY_LEVEL[planet.level]);
+        ctx.fillText(String(displayProbes), px, py);
         ctx.font = PLANET_LEVEL_FONT_BY_LEVEL[planet.level];
         ctx.globalAlpha = PLANET_LEVEL_ALPHA;
         ctx.fillText(String(planet.level), px, py + PLANET_LEVEL_DY_BY_LEVEL[planet.level]);
