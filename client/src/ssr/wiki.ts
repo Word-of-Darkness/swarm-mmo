@@ -102,7 +102,7 @@ const SUBPAGES: WikiPage[] = [
     body: `
 <p>Drag from your planet to a target, then release to pick how many probes to send. Within your galaxy every probe arrives, so there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.</p>
 <p>Targeting a body in <b>another galaxy</b> is the exception: <b>90%</b> of the swarm is destroyed crossing the border, so only a tenth of what you pay arrives. This applies to probes, super-probes and megaprobes alike, and to automations every time they fire. The attack dial warns you before you send.</p>
-<p>The border is taken before the arrival conversion, so an intergalactic attack on a sun or a black hole needs ten times the usual payload: <b>1,000 probes</b> for one super-probe, <b>1,000 super-probes</b> for one megaprobe. Smaller launches are refused rather than accepted and lost, and an automation aimed across a border cannot be set below 1,000 either.</p>
+<p>The border is taken before the arrival conversion, so an intergalactic attack on a sun or a black hole needs ten times the usual payload: <b>1,000 probes</b> for one super-probe, <b>1,000 super-probes</b> for one megaprobe. Smaller launches are refused rather than accepted and lost, and an automation that converts on arrival cannot be set below 1,000 across a border either. A planet-to-planet automation keeps its usual 100 floor, since 100 probes still land 10.</p>
 <p>A launch that stays in tier has a floor too. A tenth of nine probes rounds to nothing, so sending probes at a planet in another galaxy, or super-probes at another galaxy's sun, needs at least <b>10</b>. Below that the launch is refused.</p>
 <h2>Speed depends on where you launch</h2>
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, while swarms from deep in the core move at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. A slow swarm gives the defender more time to react.</p>
@@ -124,7 +124,7 @@ const SUBPAGES: WikiPage[] = [
 <h2>Defending</h2>
 <p>A sun's super-probes come <b>only from combat</b>, since suns do not produce any on their own. Reinforce a sun you own by sending it more super-probes. Every attack wears its garrison down, so contested suns change hands after repeated attacks.</p>
 <h2>Sun swarms</h2>
-<p>You can also relay super-probes from one sun you own to another. They behave like normal swarms: all probes arrive (no loss), speed depends on where the source sun sits in its galaxy, and they fight on arrival. Drag from a sun you own to another sun to launch.</p>`,
+<p>You can also relay super-probes from one sun you own to another. They behave like normal swarms: speed depends on where the source sun sits in its galaxy, and they fight on arrival. Within a galaxy every super-probe arrives. Aimed at a sun in another galaxy the relay pays the same border toll every other swarm does, <b>90%</b>, so it needs at least 10 super-probes to land one (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). Drag from a sun you own to another sun to launch.</p>`,
     related: ["energy-and-tech", "black-holes", "prestige", "attacking"],
   },
   {
