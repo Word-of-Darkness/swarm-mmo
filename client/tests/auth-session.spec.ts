@@ -34,6 +34,15 @@ test.describe("Session Persistence", () => {
     const token2 = await page.evaluate(() => localStorage.getItem("spacetimedb_token"));
     expect(token2).toBeTruthy();
   });
+
+  // The endpoint used to take the identity from the request body and store a token against
+  // it without checking that the token belonged to it. Nothing reads a stored token any
+  // more (multi-device login goes through identity_link), so the route is gone rather than
+  // repaired.
+  test("the register-token endpoint no longer exists", async () => {
+    const res = await apiCall("/api/register-token", { token: "anything", identity: "abcdef" });
+    expect(res.status).toBe(404);
+  });
 });
 
 test.describe("Identity Aliasing (multi-device)", () => {

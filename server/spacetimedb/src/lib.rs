@@ -336,6 +336,12 @@ pub struct PlayerEmail {
     #[primary_key]
     pub identity: Identity,
     pub email: String,
+    /// Retired. This once held a device's auth token so a second device could recover a
+    /// valid one, but multi-device login moved to `identity_link` aliasing and the last
+    /// reader went with it. Nothing writes anything but `None` now, and
+    /// `migrate_clear_email_tokens` blanks the rows that predate that. The column itself
+    /// stays until the next wipe: dropping a column is a data-destroying schema change and
+    /// the publish scripts deliberately never pass `--delete-data`.
     pub token: Option<String>,
 }
 
@@ -1325,6 +1331,7 @@ fn start_galaxy_generation_for(ctx: &ReducerContext, galaxy_id: u64) {
 /// the black hole. Reschedules until the disk is covered, then marks the galaxy ready.
 #[reducer]
 pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
+    if !is_scheduler(ctx, "process_galaxy_gen") { return; }
     let Some(galaxy) = ctx.db.galaxy().galaxy_id().find(job.galaxy_id) else { return; };
     let (cx, cy) = (galaxy.center_x, galaxy.center_y);
     let seed = galaxy.seed;
@@ -2692,6 +2699,30 @@ fn require_service(ctx: &ReducerContext) -> Result<Identity, String> {
     Ok(sender)
 }
 
+/// Assert that a scheduled reducer was invoked by the scheduler and not by anyone else.
+///
+/// The `process_*` reducers pay out credits, mint energy and resolve swarms on the
+/// scheduler's authority, and the SDK documents them as ordinary reducers that "may still
+/// be called by clients" (`spacetimedb::reducer`, "Restricting scheduled reducers"),
+/// recommending exactly this check. On 2.2 the host is stricter than that doc suggests: an
+/// ordinary player is refused before the module sees the call, with "no such reducer" over
+/// the WebSocket and a 404 over `/v1/database/../call/..`. The database owner is not, and
+/// their call does reach the module.
+///
+/// So this closes the owner-shaped hole today and the client-shaped one if a later host
+/// version opens it. `ctx.identity()` is the module's own identity, which only the
+/// scheduler ever presents as the sender.
+///
+/// Every `process_*` reducer returns `()`, so callers log and return rather than erroring.
+fn is_scheduler(ctx: &ReducerContext, reducer: &str) -> bool {
+    let sender = ctx.sender();
+    if sender == ctx.identity() {
+        return true;
+    }
+    log::warn!("{}: refused direct call from {}", reducer, sender.to_hex());
+    false
+}
+
 /// Premium actions — spending or receiving credits, buying/applying cosmetics —
 /// require a verified (signed-up) account. Guests are deliberately barred from
 /// holding ANY premium value. That invariant is what makes logging into an
@@ -3054,6 +3085,7 @@ fn schedule_galaxy_maintenance(ctx: &ReducerContext) {
 /// the creation. Runs on the schedule set up by `schedule_galaxy_maintenance`.
 #[reducer]
 pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceSchedule) {
+    if !is_scheduler(ctx, "process_galaxy_maintenance") { return; }
     // Only ever generate one galaxy at a time; wait for the in-flight one to finish.
     if !ctx.db.galaxy().iter().any(|g| !g.ready) {
         // One walk of the planet table, feeding both the emptiest-fraction check and the
@@ -3175,6 +3207,7 @@ fn schedule_meteorite_spawn(ctx: &ReducerContext) {
 /// 15 min interval each galaxy settles at four live meteorites.
 #[reducer]
 pub fn process_meteorite_spawn(ctx: &ReducerContext, _job: MeteoriteSpawnSchedule) {
+    if !is_scheduler(ctx, "process_meteorite_spawn") { return; }
     let galaxies: Vec<Galaxy> = ctx.db.galaxy().iter().filter(|g| g.ready).collect();
     for galaxy in galaxies {
         try_spawn_meteorite(ctx, &galaxy, METEORITE_LIFETIME_MS);
@@ -3242,6 +3275,7 @@ fn remove_meteorite_body(ctx: &ReducerContext, planet_id: u64) {
 /// this decision changed.
 #[reducer]
 pub fn process_meteorite_expiry(ctx: &ReducerContext, job: MeteoriteExpirySchedule) {
+    if !is_scheduler(ctx, "process_meteorite_expiry") { return; }
     let Some(meteorite) = ctx.db.meteorite().planet_id().find(job.planet_id) else {
         return; // already collapsed away with its galaxy, or reset
     };
@@ -3438,6 +3472,7 @@ fn settle_referral(ctx: &ReducerContext, row: Referral) {
 /// without touching anything on the production path.
 #[reducer]
 pub fn process_referral_rewards(ctx: &ReducerContext, _job: ReferralCheckSchedule) {
+    if !is_scheduler(ctx, "process_referral_rewards") { return; }
     // Snapshot before mutating: never write a table while iterating it.
     let pending: Vec<Referral> = ctx.db.referral().paid().filter(false).collect();
     for row in pending {
@@ -3655,6 +3690,7 @@ fn schedule_guest_decay(ctx: &ReducerContext) {
 /// - Previously active: decay after 7 days of inactivity
 #[reducer]
 pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
+    if !is_scheduler(ctx, "process_guest_decay") { return; }
     let now_ms = ctx.timestamp
         .to_duration_since_unix_epoch()
         .unwrap_or_default()
@@ -4023,6 +4059,7 @@ fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
 
 #[reducer]
 pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
+    if !is_scheduler(ctx, "process_swarm_arrival") { return; }
     let Some(swarm) = ctx.db.swarm().swarm_id().find(job.swarm_id) else {
         return;
     };
@@ -4410,6 +4447,7 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
 
 #[reducer]
 pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) {
+    if !is_scheduler(ctx, "process_sun_production") { return; }
     let Some(sun) = ctx.db.sun().sun_id().find(job.sun_id) else { return; };
     let Some(owner_id) = sun.owner_id else { return; };
 
@@ -4687,6 +4725,7 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
 
 #[reducer]
 pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSchedule) {
+    if !is_scheduler(ctx, "process_sun_swarm_arrival") { return; }
     let Some(swarm) = ctx.db.sun_swarm().swarm_id().find(job.swarm_id) else { return; };
     if swarm.target_black_hole {
         process_sun_swarm_black_hole_arrival(ctx, swarm);
@@ -4769,6 +4808,7 @@ pub fn clear_sun_attack_automation(
 
 #[reducer]
 pub fn process_sun_automation(ctx: &ReducerContext, _job: SunAutomationSchedule) {
+    if !is_scheduler(ctx, "process_sun_automation") { return; }
     reschedule_sun_automation(ctx, _job.sun_id);
 }
 
@@ -5206,47 +5246,6 @@ pub fn delete_pending_code(
     Ok(())
 }
 
-/// Allow a connected player to refresh the stored auth token for their own
-/// email account. The client calls this reducer on every successful connect
-/// with its current token, so other devices logging in with the same email
-/// can recover a still-valid token from `player_email.token`.
-///
-/// Identity is taken from `ctx.sender()` so the caller can only update their
-/// own row.
-#[reducer]
-pub fn set_my_email_token(
-    ctx: &ReducerContext,
-    token: String,
-) -> Result<(), String> {
-    let sender = ctx.sender();
-    if let Some(existing) = ctx.db.player_email().identity().find(sender) {
-        ctx.db.player_email().identity().update(PlayerEmail {
-            token: Some(token),
-            ..existing
-        });
-    }
-    Ok(())
-}
-
-/// Service-only reducer: store an auth token for a given identity in player_email.
-/// Called by the Express server when it receives a client's token via API endpoints.
-#[reducer]
-pub fn set_player_email_token(
-    ctx: &ReducerContext,
-    identity_hex: String,
-    token: String,
-) -> Result<(), String> {
-    require_service(ctx)?;
-    let target = parse_identity(&identity_hex)?;
-    if let Some(existing) = ctx.db.player_email().identity().find(target) {
-        ctx.db.player_email().identity().update(PlayerEmail {
-            token: Some(token),
-            ..existing
-        });
-    }
-    Ok(())
-}
-
 /// Service-only reducer: verify a player's email (or recover an existing account).
 /// Called by the Express server after validating the 6-digit code.
 #[reducer]
@@ -5254,7 +5253,6 @@ pub fn verify_email(
     ctx: &ReducerContext,
     identity_hex: String,
     email: String,
-    token: String,
 ) -> Result<(), String> {
     require_service(ctx)?;
 
@@ -5363,13 +5361,13 @@ pub fn verify_email(
             ctx.db.player_email().identity().update(PlayerEmail {
                 identity: account,
                 email,
-                token: Some(token),
+                token: None,
             });
         } else {
             ctx.db.player_email().insert(PlayerEmail {
                 identity: account,
                 email,
-                token: Some(token),
+                token: None,
             });
         }
         // Player may not exist yet (login-before-play flow); mark verified if present.
@@ -5592,6 +5590,7 @@ pub fn clear_upgrade_automation(
 
 #[reducer]
 pub fn process_planet_automation(ctx: &ReducerContext, _job: PlanetAutomationSchedule) {
+    if !is_scheduler(ctx, "process_planet_automation") { return; }
     // Use reschedule which does a thorough cleanup of all schedules + re-evaluate
     reschedule_planet_automation(ctx, _job.planet_id);
 }
@@ -7201,6 +7200,7 @@ fn preview_command(ctx: &mut spacetimedb::ProcedureContext, req: CommandRequest)
 
 #[reducer]
 fn process_command_continuation(ctx: &ReducerContext, job: CommandContinuationSchedule) {
+    if !is_scheduler(ctx, "process_command_continuation") { return; }
     // The subscription is re-checked on every slice: letting a lapsed subscription
     // finish a queued batch would make the expiry meaningless for large empires.
     if require_feature(ctx, job.owner_id, FEATURE_COMMAND_CENTER).is_err() {

@@ -182,14 +182,6 @@ export function connect() {
       primaryIdentity = rawIdentity; // default until identity_link resolves below
       exposeIdentitiesForTests();
       localStorage.setItem(TOKEN_KEY, newToken);
-      // Register token with Express server for multi-device login recovery.
-      fetch("/api/register-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: newToken, identity: identity.toHexString() }),
-      }).catch(() => {});
-      // Also persist to SpacetimeDB player_email (belt-and-suspenders).
-      try { _conn.reducers.setMyEmailToken({ token: newToken }); } catch { /* ignore */ }
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
       // Reset chunk state so viewport re-subscribes after reconnect

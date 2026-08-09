@@ -281,6 +281,28 @@ export async function getToken(page: Page): Promise<string> {
 }
 
 /**
+ * Call a reducer AS THE PLAYER, using the token the browser holds. Resolves to "" when the
+ * reducer committed, otherwise to its error message.
+ *
+ * An empty string therefore means "the module accepted these arguments and ran", which is
+ * what makes it usable for authorization tests: a reducer that refuses a caller and returns
+ * early still commits, so "" plus unchanged state is a guard holding, while a non-empty
+ * result is a malformed payload that never reached the guard at all.
+ */
+export async function callAsPlayer(page: Page, reducer: string, args: unknown[]): Promise<string> {
+  const token = await getToken(page);
+  const res = await fetch(
+    `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/call/${reducer}`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+    }
+  );
+  return res.ok ? "" : await res.text();
+}
+
+/**
  * Reads the SpacetimeDB service token used by the Express test server. The
  * same token is injected into the Express process by global-setup, so calling
  * service reducers with it resolves to the registered service identity.

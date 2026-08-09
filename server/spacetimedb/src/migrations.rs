@@ -30,8 +30,34 @@ use crate::*;
 pub fn migration_update(ctx: &ReducerContext) {
     migrate_tech_quadratic_reset(ctx);
     migrate_backfill_owner_key(ctx);
+    migrate_clear_email_tokens(ctx);
     start_meteorite_spawner(ctx);
     start_referral_sweep(ctx);
+}
+
+/// Blank the retired `player_email.token` column.
+///
+/// It used to hold a device's SpacetimeDB auth token so another device signing in with the
+/// same email could recover a valid one. Multi-device login moved to `identity_link`
+/// aliasing, which took the last reader with it, and the writers have now gone too. What is
+/// left is a table of live credentials at rest that nothing consumes, so clear it.
+///
+/// Self-draining rather than marker-guarded: with no writer left, the first run empties the
+/// column and every later run finds nothing to do.
+fn migrate_clear_email_tokens(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let stale: Vec<PlayerEmail> = ctx.db.player_email().iter()
+        .filter(|pe| pe.token.is_some())
+        .collect();
+    if stale.is_empty() {
+        return;
+    }
+
+    let cleared = stale.len();
+    for row in stale {
+        ctx.db.player_email().identity().update(PlayerEmail { token: None, ..row });
+    }
+    log::info!("migration_update: cleared {} stored email tokens", cleared);
 }
 
 /// Start the meteorite spawn loop on an existing database. `init` only runs on a database's

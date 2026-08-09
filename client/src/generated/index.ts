@@ -75,9 +75,7 @@ import SetClanMemberRoleReducer from "./set_clan_member_role_reducer";
 import SetColorReducer from "./set_color_reducer";
 import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
 import SetLogPreferencesReducer from "./set_log_preferences_reducer";
-import SetMyEmailTokenReducer from "./set_my_email_token_reducer";
 import SetPlanetSunAttackAutomationReducer from "./set_planet_sun_attack_automation_reducer";
-import SetPlayerEmailTokenReducer from "./set_player_email_token_reducer";
 import SetSunAttackAutomationReducer from "./set_sun_attack_automation_reducer";
 import SetSunBlackHoleAttackAutomationReducer from "./set_sun_black_hole_attack_automation_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
@@ -597,9 +595,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_color", SetColorReducer),
   __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),
   __reducerSchema("set_log_preferences", SetLogPreferencesReducer),
-  __reducerSchema("set_my_email_token", SetMyEmailTokenReducer),
   __reducerSchema("set_planet_sun_attack_automation", SetPlanetSunAttackAutomationReducer),
-  __reducerSchema("set_player_email_token", SetPlayerEmailTokenReducer),
   __reducerSchema("set_sun_attack_automation", SetSunAttackAutomationReducer),
   __reducerSchema("set_sun_black_hole_attack_automation", SetSunBlackHoleAttackAutomationReducer),
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),

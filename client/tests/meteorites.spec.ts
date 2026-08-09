@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, spawnMeteorite, getServiceToken, getToken } from "./helpers/test-utils";
+import { enterGame, spawnMeteorite, getServiceToken, callAsPlayer } from "./helpers/test-utils";
 
 const TEST_SPACETIMEDB_PORT = 3001;
 const TEST_DB_NAME = "swarm-mmo-test";
@@ -51,21 +51,6 @@ async function execSql(sql: string): Promise<boolean> {
     body: sql,
   });
   return res.ok;
-}
-
-/** Call a reducer AS THE PLAYER, using the token the browser holds. "" on success,
- *  else the reducer's error message. */
-async function callAsPlayer(page: Page, reducer: string, args: unknown[]): Promise<string> {
-  const token = await getToken(page);
-  const res = await fetch(
-    `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/call/${reducer}`,
-    {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify(args),
-    }
-  );
-  return res.ok ? "" : await res.text();
 }
 
 async function identityOf(page: Page): Promise<string> {

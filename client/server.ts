@@ -123,16 +123,6 @@ const CREDIT_PACKS: { credits: number; priceId: string }[] = [
 
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
-/** Store a player's auth token in SpacetimeDB (when available). */
-function storeTokenForIdentity(identityHex: string, token: string): void {
-  if (!/^[0-9a-f]+$/i.test(identityHex)) return;
-  if (!token || typeof token !== "string") return;
-  if (!serviceConn) return;
-  serviceConn.reducers.setPlayerEmailToken({ identityHex, token }).catch((err: unknown) => {
-    console.warn(`[auth] setPlayerEmailToken failed for ${identityHex.slice(0, 8)}:`, err);
-  });
-}
-
 // --- Startup environment validation ---
 const REQUIRED_SECRETS = ["UNSUBSCRIBE_SECRET", "SPACETIMEDB_TOKEN"] as const;
 const missing = REQUIRED_SECRETS.filter((key) => !process.env[key]);
@@ -561,7 +551,7 @@ function parseIdentityHex(value: unknown): string | null {
   return null;
 }
 
-/** Fetch all account rows for an email (identity + optional token). */
+/** Fetch the account identities that hold a given email. */
 async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> {
   let data: unknown;
   try {
@@ -598,19 +588,6 @@ async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> 
   }
 
   return results;
-}
-
-/** Check if a player_email row exists for a given identity (used by register-token validation). */
-async function fetchEmailAccountRows_byIdentity(identityHex: string): Promise<boolean> {
-  if (!/^[0-9a-f]+$/i.test(identityHex)) return false;
-  let data: unknown;
-  try {
-    data = await sqlQuery(`SELECT identity FROM player_email WHERE identity = x'${identityHex}'`);
-  } catch (err) {
-    console.error(`[auth] email-by-identity lookup failed: ${describeConnectError(err)}`);
-    return false;
-  }
-  return Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows) && data[0].rows.length > 0;
 }
 
 /** Fetch email recipients for player notifications via SQL JOIN.
@@ -987,27 +964,6 @@ const apiLimiter = rateLimit({
   message: { error: "Too many requests. Try again later." },
 });
 
-// API endpoint: register auth token for multi-device login.
-// Client calls this on every connect so the Express server can persist the token in SpacetimeDB.
-app.post("/api/register-token", apiLimiter, async (req, res) => {
-  const { token, identity } = req.body;
-  if (!token || typeof token !== "string" || !identity || typeof identity !== "string") {
-    res.json({ ok: false });
-    return;
-  }
-  if (!/^[0-9a-f]+$/i.test(identity)) {
-    res.json({ ok: false });
-    return;
-  }
-  // Only store if this identity actually has a player_email row (i.e. is verified).
-  // This prevents attackers from poisoning tokens for arbitrary identities.
-  const hasEmail = await fetchEmailAccountRows_byIdentity(identity);
-  if (hasEmail) {
-    storeTokenForIdentity(identity, token);
-  }
-  res.json({ ok: true });
-});
-
 // API endpoint
 app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
   const { email, token } = req.body;
@@ -1033,9 +989,7 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
   const code = String(crypto.randomInt(100000, 1000000));
 
   try {
-    // Resolve identity from token and persist it for multi-device login
     const identity = await getIdentityFromToken(token);
-    storeTokenForIdentity(identity, token);
 
     // Persist the code BEFORE sending the email. Otherwise a failure here (e.g. the
     // service identity isn't registered) would surface as "failed to send" even though
@@ -1064,13 +1018,10 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
 
     res.json({ success: true });
   } catch (err: unknown) {
+    // Log the cause, don't return it: the underlying message can carry service-identity
+    // details and Resend rejections that a caller has no business seeing.
     console.error("Verification email error:", err);
-    res.status(500).json({
-      error: "Failed to send verification email",
-      // Surface the underlying cause so failures are diagnosable from the client
-      // (e.g. a service-identity mismatch or Resend rejection) instead of an opaque 500.
-      detail: err instanceof Error ? err.message : String(err),
-    });
+    res.status(500).json({ error: "Failed to send verification email" });
   }
 });
 
@@ -1090,7 +1041,6 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
 
   try {
     const identity = await getIdentityFromToken(token);
-    storeTokenForIdentity(identity, token);
     const pending = await fetchPendingCode(identity);
 
     if (!pending) {
@@ -1130,7 +1080,7 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
     // verify_email creates an identity_link aliasing this device to that
     // primary account (instead of swapping or migrating identities). This
     // device keeps its own SpacetimeDB identity but acts as the primary.
-    await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email, token });
+    await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email });
     await deletePendingCode(identity);
 
     // Signal the client to reconnect so it re-resolves its primary identity
@@ -1240,49 +1190,84 @@ async function findIdentitiesByEmail(email: string): Promise<string[]> {
   return Array.from(unique);
 }
 
-app.get("/api/unsubscribe", async (req, res) => {
-  const token = req.query.token;
-  if (!token || typeof token !== "string") {
-    res.status(400).send("<h1>Invalid link</h1>");
-    return;
-  }
+/** The shared shell for the unsubscribe pages. */
+function unsubscribePage(body: string): string {
+  return `<html><body style="font-family:sans-serif;background:#08080f;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
+    <div style="text-align:center;">${body}</div>
+  </body></html>`;
+}
 
-  const email = verifyUnsubscribeToken(token);
-  if (!email) {
-    res.status(400).send("<h1>Invalid or expired link</h1>");
-    return;
-  }
-
-  if (!serviceConn) {
-    res.status(500).send("<h1>Service unavailable, try again later</h1>");
-    return;
-  }
-
+/** Clear the subscription on every account holding this address. */
+async function applyUnsubscribe(email: string): Promise<"ok" | "not-found" | "failed"> {
   const identityHexes = await findIdentitiesByEmail(email);
-  if (identityHexes.length === 0) {
-    res.status(400).send("<h1>Account not found</h1>");
-    return;
-  }
+  if (identityHexes.length === 0) return "not-found";
 
   const results = await Promise.allSettled(
     identityHexes.map((identityHex) =>
       serviceConn!.reducers.setEmailUnsubscribed({ identityHex, unsubscribed: true })
     )
   );
+  return results.every((r) => r.status === "rejected") ? "failed" : "ok";
+}
 
-  if (results.every((r) => r.status === "rejected")) {
-    console.error("Failed to unsubscribe all matching identities for email", email);
-    res.status(500).send("<h1>Could not process unsubscribe right now</h1>");
+// Unsubscribing takes a POST. A GET only renders the confirmation form: mail clients and
+// link scanners fetch every URL they are shown, so a GET that wrote would unsubscribe
+// people who never clicked. The POST also serves RFC 8058 one-click unsubscribe, which is
+// what the List-Unsubscribe-Post header on the new-galaxy mail advertises; its body is
+// `List-Unsubscribe=One-Click` and it carries the token in the query string.
+app.get("/api/unsubscribe", apiLimiter, (req, res) => {
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  const email = token ? verifyUnsubscribeToken(token) : null;
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Robots-Tag", "noindex");
+  if (!email) {
+    res.status(400).send(unsubscribePage(`<h1 style="color:#00e5ff;">Invalid link</h1>`));
     return;
   }
 
-  res.send(`<html><body style="font-family:sans-serif;background:#08080f;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
-    <div style="text-align:center;">
+  // Re-derive the token from the verified email rather than echoing the query string
+  // back into the page. The result is base64url plus hex, so it needs no escaping.
+  const canonical = createUnsubscribeToken(email);
+  res.send(unsubscribePage(`
+      <h1 style="color:#00e5ff;">Unsubscribe</h1>
+      <p>Stop receiving mail when a new round starts?</p>
+      <form method="post" action="/api/unsubscribe">
+        <input type="hidden" name="token" value="${canonical}">
+        <button type="submit" style="font:inherit;background:#00e5ff;color:#08080f;border:0;border-radius:6px;padding:10px 20px;cursor:pointer;">Unsubscribe</button>
+      </form>
+      <p style="color:#556;font-size:0.85rem;">You can turn this back on in your in-game settings.</p>`));
+});
+
+app.post("/api/unsubscribe", apiLimiter, express.urlencoded({ extended: false }), async (req, res) => {
+  const raw = req.body?.token ?? req.query.token;
+  const token = typeof raw === "string" ? raw : "";
+  const email = token ? verifyUnsubscribeToken(token) : null;
+  res.setHeader("Cache-Control", "no-store");
+  if (!email) {
+    res.status(400).send(unsubscribePage(`<h1 style="color:#00e5ff;">Invalid link</h1>`));
+    return;
+  }
+
+  if (!serviceConn) {
+    res.status(500).send(unsubscribePage(`<h1 style="color:#00e5ff;">Service unavailable, try again later</h1>`));
+    return;
+  }
+
+  const outcome = await applyUnsubscribe(email);
+  if (outcome === "not-found") {
+    res.status(400).send(unsubscribePage(`<h1 style="color:#00e5ff;">Account not found</h1>`));
+    return;
+  }
+  if (outcome === "failed") {
+    console.error("Failed to unsubscribe all matching identities for email", email);
+    res.status(500).send(unsubscribePage(`<h1 style="color:#00e5ff;">Could not process unsubscribe right now</h1>`));
+    return;
+  }
+
+  res.send(unsubscribePage(`
       <h1 style="color:#00e5ff;">Unsubscribed</h1>
-      <p>You will no longer receive world reset emails.</p>
-      <p style="color:#556;font-size:0.85rem;">You can re-subscribe from your in-game settings.</p>
-    </div>
-  </body></html>`);
+      <p>You will no longer receive mail when a new round starts.</p>
+      <p style="color:#556;font-size:0.85rem;">You can re-subscribe from your in-game settings.</p>`));
 });
 
 // --- Push Notification Endpoints ---
