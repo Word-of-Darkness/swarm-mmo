@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING, LOG_TYPE_METEORITE, LOG_TYPE_REFERRAL, METEORITE_COLOR, formatTimeAgo } from "./constants";
+import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING, LOG_TYPE_BH_ATTACKED, LOG_TYPE_BH_CONQUERED, LOG_TYPE_BH_LOST, LOG_TYPE_BH_SUPPORTED, LOG_TYPE_BH_INCOMING, LOG_TYPE_METEORITE, LOG_TYPE_REFERRAL, METEORITE_COLOR, formatTimeAgo } from "./constants";
 import {
   PanelBox,
   PanelEmpty,
@@ -235,6 +235,14 @@ function LogIcon({ type, color }: { type: string; color: string }) {
       return <svg {...props}><path d="M12 2v10" /><path d="M8 8l4 4 4-4" /><path d="M4 18h16" /><path d="M4 22h16" /></svg>;
     case LOG_TYPE_SUN_INCOMING:
       return <svg {...props}><path d="M12 2v10" /><path d="M8 8l4 4 4-4" /><circle cx="12" cy="19" r="3" /></svg>;
+    case LOG_TYPE_BH_ATTACKED:
+    case LOG_TYPE_BH_LOST:
+      return <svg {...props}><circle cx="12" cy="12" r="4" /><path d="M12 2a10 10 0 0 1 0 20" /><line x1="2" y1="2" x2="7" y2="7" /></svg>;
+    case LOG_TYPE_BH_CONQUERED:
+    case LOG_TYPE_BH_SUPPORTED:
+      return <svg {...props}><circle cx="12" cy="12" r="4" /><ellipse cx="12" cy="12" rx="10" ry="4" /></svg>;
+    case LOG_TYPE_BH_INCOMING:
+      return <svg {...props}><path d="M12 2v9" /><path d="M8 7l4 4 4-4" /><circle cx="12" cy="18" r="3" /><ellipse cx="12" cy="18" rx="8" ry="3" /></svg>;
     case LOG_TYPE_METEORITE:
       return <svg {...props}><circle cx="15" cy="9" r="5" /><path d="M9 15l-6 6" /><path d="M6 14l-3 3" /><path d="M10 18l-3 3" /></svg>;
     case LOG_TYPE_REFERRAL:
@@ -259,6 +267,13 @@ const logColorMap: Record<string, string> = {
   [LOG_TYPE_SUN_SUPPORTED]: "#ffd166",
   [LOG_TYPE_INCOMING]: "#ffaa44",
   [LOG_TYPE_SUN_INCOMING]: "#ffaa44",
+  // Black holes read one step further up the same warm ramp as suns: the objective they
+  // sit above, and the loss the player most needs to notice.
+  [LOG_TYPE_BH_ATTACKED]: "#ff6b6b",
+  [LOG_TYPE_BH_CONQUERED]: "#c792ea",
+  [LOG_TYPE_BH_LOST]: "#ff6b6b",
+  [LOG_TYPE_BH_SUPPORTED]: "#c792ea",
+  [LOG_TYPE_BH_INCOMING]: "#ff8fa3",
   [LOG_TYPE_METEORITE]: METEORITE_COLOR,
   [LOG_TYPE_REFERRAL]: TONE_SUCCESS,
 };
@@ -274,6 +289,11 @@ const logTitleMap: Record<string, string> = {
   [LOG_TYPE_SUN_LOST]: "Sun Lost",
   [LOG_TYPE_SUN_SUPPORTED]: "Sun Supported",
   [LOG_TYPE_SUN_INCOMING]: "Sun Incoming Attack",
+  [LOG_TYPE_BH_ATTACKED]: "Black Hole Attacked",
+  [LOG_TYPE_BH_CONQUERED]: "Black Hole Conquered",
+  [LOG_TYPE_BH_LOST]: "Black Hole Lost",
+  [LOG_TYPE_BH_SUPPORTED]: "Black Hole Supported",
+  [LOG_TYPE_BH_INCOMING]: "Black Hole Incoming Attack",
   [LOG_TYPE_CLAN_INVITE]: "Clan Invite",
   [LOG_TYPE_CLAN_JOINED]: "Joined Clan",
   [LOG_TYPE_CLAN_KICKED]: "Kicked from Clan",
@@ -293,6 +313,11 @@ const ALL_LOG_TYPES: string[] = [
   LOG_TYPE_SUN_LOST,
   LOG_TYPE_SUN_SUPPORTED,
   LOG_TYPE_SUN_INCOMING,
+  LOG_TYPE_BH_ATTACKED,
+  LOG_TYPE_BH_CONQUERED,
+  LOG_TYPE_BH_LOST,
+  LOG_TYPE_BH_SUPPORTED,
+  LOG_TYPE_BH_INCOMING,
   LOG_TYPE_METEORITE,
   LOG_TYPE_REFERRAL,
   LOG_TYPE_CLAN_INVITE,

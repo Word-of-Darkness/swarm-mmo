@@ -138,6 +138,7 @@ const SUBPAGES: WikiPage[] = [
 <p>The black hole stays visible even when zoomed out, holds a garrison of <b>megaprobes</b>, and starts out neutral. At the furthest zoom it is the only thing left: the whole galaxy draws as one disk in its owner's colour.</p>
 <h2>Attacking</h2>
 <p>Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one — from outside its galaxy the border toll raises the minimum to <b>1,000 super-probes</b>.</p>
+<p>If you hold the black hole, a launch against it and its outcome both show up in your <b>Logs</b>, with their own entries you can mute separately from planet and sun attacks.</p>
 <h2>Collapsing</h2>
 <p>Two conditions must both be met before you can collapse a black hole you own:</p>
 <ul>

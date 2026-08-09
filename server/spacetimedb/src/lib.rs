@@ -252,6 +252,13 @@ const LOG_TYPE_SUN_LOST: &str = "sun_lost";
 const LOG_TYPE_SUN_SUPPORTED: &str = "sun_supported";
 const LOG_TYPE_INCOMING: &str = "incoming";
 const LOG_TYPE_SUN_INCOMING: &str = "sun_incoming";
+// Black-hole combat. A black hole is the win objective, so losing one has to be as
+// legible as losing a planet — these were the only fights in the game that told nobody.
+const LOG_TYPE_BH_ATTACKED: &str = "bh_attacked";
+const LOG_TYPE_BH_CONQUERED: &str = "bh_conquered";
+const LOG_TYPE_BH_LOST: &str = "bh_lost";
+const LOG_TYPE_BH_SUPPORTED: &str = "bh_supported";
+const LOG_TYPE_BH_INCOMING: &str = "bh_incoming";
 /// One line per Command Center run, summarizing what the batch touched.
 const LOG_TYPE_COMMAND: &str = "command";
 /// Written to the holder of a meteorite when its hour is up and the credit is paid.
@@ -4710,8 +4717,11 @@ pub fn launch_sun_swarm_at_black_hole(
             let attacker_name = username_for_identity(ctx, sender);
             // No planet/sun entity at a black hole — pass id 0; the log navigates by the
             // (planet_x, planet_y) coords, which already point at the black hole's center.
+            // Its own type, not the sun one it used to borrow: they are separate lines in
+            // the Logs panel's subscription list, and a player who muted sun attacks was
+            // silently muting warnings about their black hole too.
             insert_log(
-                ctx, defender_id, LOG_TYPE_SUN_INCOMING,
+                ctx, defender_id, LOG_TYPE_BH_INCOMING,
                 0, target.position_x, target.position_y,
                 format!("{} launched {} super-probes at the black hole", attacker_name, launched),
             );
@@ -4780,6 +4790,16 @@ pub fn set_sun_black_hole_attack_automation(
 /// convert MEGAPROBE_COST:1 into megaprobes (remainder lost), which then fight the black
 /// hole's garrison via the shared `resolve_combat`. Ownership can flip on a win. No win
 /// check here — winning is the explicit `collapse_black_hole`.
+///
+/// Emits the same four combat logs a planet and a sun fight do. A black hole is the win
+/// objective and its garrison is the single most expensive thing in the game to
+/// accumulate, so this was the one fight that could take everything from a player without
+/// telling them. Logs go out around the write in the same order as `apply_sun_combat`:
+/// support/attack against the defender who is still holding, then conquer/lose on a flip.
+///
+/// A black hole has no entity id of its own — the galaxy id is its key — so the logs pass
+/// id 0 and navigate by the (x, y) the Logs panel pans to, matching the incoming log in
+/// `launch_sun_swarm_at_black_hole`.
 fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
     let owner_id = swarm.owner_id;
     let galaxy_id = swarm.target_sun_id; // black-hole swarms carry the galaxy id here
@@ -4795,15 +4815,57 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
         return;
     }
 
-    let allied = target.owner_id.map_or(false, |def_id| are_allied(ctx, owner_id, def_id));
+    let old_owner = target.owner_id;
+    let pos_x = target.position_x;
+    let pos_y = target.position_y;
+    let allied = old_owner.map_or(false, |def_id| are_allied(ctx, owner_id, def_id));
     let (new_count, new_owner) = resolve_combat(
-        target.probe_count, target.owner_id, arriving, owner_id, allied,
+        target.probe_count, old_owner, arriving, owner_id, allied,
     );
+
+    // ── Pre-flip logs (support / attack against the current defender) ──
+    if allied && Some(owner_id) != old_owner {
+        if let Some(defender_id) = old_owner {
+            let supporter_name = username_for_identity(ctx, owner_id);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_BH_SUPPORTED, 0, pos_x, pos_y,
+                format!("{} sent {} megaprobes", supporter_name, arriving),
+            );
+        }
+    } else if let Some(defender_id) = old_owner {
+        if owner_id != defender_id {
+            let attacker_name = username_for_identity(ctx, owner_id);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_BH_ATTACKED, 0, pos_x, pos_y,
+                format!("{} sent {} megaprobes", attacker_name, arriving),
+            );
+        }
+    }
+
     ctx.db.black_hole().galaxy_id().update(BlackHole {
         probe_count: new_count,
         owner_id: new_owner,
         ..target
     });
+
+    // ── Ownership flip ──
+    if new_owner != old_owner {
+        if let Some(new_id) = new_owner {
+            let detail = if old_owner.is_some() {
+                format!("Taken from {}", username_for_identity(ctx, old_owner.unwrap()))
+            } else {
+                "Captured neutral black hole".to_string()
+            };
+            insert_log(ctx, new_id, LOG_TYPE_BH_CONQUERED, 0, pos_x, pos_y, detail);
+        }
+        if let Some(prev_id) = old_owner {
+            let attacker_name = username_for_identity(ctx, owner_id);
+            insert_log(
+                ctx, prev_id, LOG_TYPE_BH_LOST, 0, pos_x, pos_y,
+                format!("Lost to {}", attacker_name),
+            );
+        }
+    }
 }
 
 #[reducer]

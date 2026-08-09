@@ -443,6 +443,11 @@ function getLogTitle(logType: string): string {
     case "sun_lost": return "Sun lost";
     case "sun_supported": return "Sun supported";
     case "sun_incoming": return "Incoming sun attack";
+    case "bh_attacked": return "Black hole under attack";
+    case "bh_conquered": return "Black hole conquered";
+    case "bh_lost": return "Black hole lost";
+    case "bh_supported": return "Black hole supported";
+    case "bh_incoming": return "Incoming black hole attack";
     case "clan_invite": return "Clan invite";
     case "clan_joined": return "New clan member";
     case "clan_kicked": return "Removed from clan";
