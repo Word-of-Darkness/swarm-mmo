@@ -146,6 +146,9 @@ test.describe("Command Center", () => {
     // Re-running now changes nothing, and the panel says so by disabling Apply.
     await expect(panel(page)).toContainText("0 will change", { timeout: 15000 });
     await expect(apply).toBeDisabled();
+    // A batch that changes nothing because it is already applied sends the count to
+    // the server, and the answer used to be reported as an empty galaxy.
+    await expect(panel(page)).not.toContainText("unclaimed left in their galaxy");
   });
 
   test("credits the upgrade quest in the same run, without a reconnect", async ({ page }) => {

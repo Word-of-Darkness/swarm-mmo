@@ -228,9 +228,6 @@ export default function CommandCenterPanel({
   // What the footer reads and what Apply is gated on: one value, so the button can
   // never disagree with the number next to it.
   const tally = serverTally ?? localTally;
-  // Matched, not below the conversion floor, and still not changing: for a
-  // server-counted action the only remaining reason is an empty galaxy.
-  const idleForLackOfTarget = Math.max(0, tally.matched - tally.changed - tally.skipped);
   const availableFilters = filtersFor(query.subject).filter(
     (f) => !query.filters.some((a) => a.id === f.id)
   );
@@ -555,14 +552,11 @@ export default function CommandCenterPanel({
                 {counting && (
                   <div style={{ color: TEXT_FAINT, marginTop: 4 }}>Checking with the server…</div>
                 )}
-                {/* Matched but unchanged, for an action whose target the server
-                    resolves: the body's galaxy has nothing unclaimed left. */}
-                {serverTally && idleForLackOfTarget > 0 && (
-                  <div style={{ color: TONE_WARN, marginTop: 4 }}>
-                    {idleForLackOfTarget} {idleForLackOfTarget === 1 ? "has" : "have"} nothing
-                    unclaimed left in their galaxy
-                  </div>
-                )}
+                {/* Matched minus changed minus skipped has no single explanation: a
+                    body already carrying the automation, one aimed at itself and one
+                    with no target all land in it. The counts above say how many will
+                    change; guessing a reason for the rest is how this line used to
+                    claim an empty galaxy for a batch that was simply already applied. */}
                 {serverTally?.truncated && (
                   <div style={{ color: TEXT_FAINT, marginTop: 4 }}>
                     Counted the first {PREVIEW_SCAN_LIMIT.toLocaleString()} {subjectMeta.plural}; the
