@@ -482,8 +482,8 @@ mod launch_spec;
 mod migrations;
 
 use launch_spec::{
-    payload_floor, relay_stored_threshold, relay_targets_upper_tier, relay_threshold_range,
-    same_tier, unit_cost, LaunchKind,
+    arriving_units, payload_floor, relay_stored_threshold,
+    relay_targets_upper_tier, relay_threshold_range, same_tier, unit_cost, LaunchKind,
 };
 
 #[table(accessor = attack_automation, public)]
@@ -8346,6 +8346,181 @@ mod tests {
     fn expiry_exactly_now_runs_from_now() {
         let now = 1_000 * DAY_MS;
         assert_eq!(extended_expiry_ms(now, now, 30), now + 30 * DAY_MS);
+    }
+
+    // ─── Cross-language parity fixtures ───────────────────────────────────
+    //
+    // Rust is the source of truth for every rule in `launch_spec` and for
+    // `action_outcome`. The TypeScript mirror is hand-written, so nothing but a shared
+    // artefact stops the two drifting — which is exactly how the Conversion-discount
+    // bug shipped. These tests emit that artefact; client/src/*.parity.test.ts consume
+    // it, so a rule that moves here fails the client suite until the mirror follows.
+    //
+    // Regenerate with `UPDATE_FIXTURES=1 cargo test`. One case per line, in a fixed
+    // order, so a regeneration that flips a value is obvious in review rather than a
+    // wall of reformatted JSON.
+
+    fn fixture_path(name: &str) -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shared").join(name)
+    }
+
+    fn check_fixture(name: &str, generated: String) {
+        let path = fixture_path(name);
+        if std::env::var("UPDATE_FIXTURES").is_ok() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, &generated).unwrap();
+            return;
+        }
+        let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
+        assert_eq!(
+            generated.trim(),
+            on_disk.trim(),
+            "{} is stale — re-run with UPDATE_FIXTURES=1 cargo test, and update the \
+             TypeScript mirror to match",
+            path.display(),
+        );
+    }
+
+    #[test]
+    fn launch_spec_fixture_is_current() {
+        let mut rows: Vec<String> = Vec::new();
+        for kind in LaunchKind::ALL {
+            for cross in [false, true] {
+                for near in [false, true] {
+                    for conversion in [0u32, 1, 50, MAX_UPGRADE_LEVEL] {
+                        let (lo, hi) = relay_threshold_range(kind, cross);
+                        rows.push(format!(
+                            "  {{\"kind\":\"{}\",\"cross\":{},\"near\":{},\"conversion\":{},\
+                             \"unitCost\":{},\"payloadFloor\":{},\"thresholdLo\":{},\"thresholdHi\":{},\
+                             \"storedThreshold\":{},\"targetsUpperTier\":{},\"sameTier\":{},\
+                             \"arrivingFrom1000\":{}}}",
+                            kind.name(), cross, near, conversion,
+                            unit_cost(kind, near, conversion),
+                            payload_floor(kind, near, conversion, cross),
+                            lo, hi,
+                            relay_stored_threshold(kind, 4_242),
+                            relay_targets_upper_tier(kind),
+                            same_tier(kind),
+                            arriving_units(kind, near, conversion, cross, 1_000),
+                        ));
+                    }
+                }
+            }
+        }
+        check_fixture("launch-spec.json", format!("[\n{}\n]\n", rows.join(",\n")));
+    }
+
+    /// One `action_outcome` case, flattened to the JSON the mirror reads back.
+    fn outcome_row(name: &str, req: &CommandRequest, b: &BodyFacts) -> String {
+        let outcome = match action_outcome(req, b) {
+            OUTCOME_CHANGE => "change",
+            OUTCOME_UNDER_FLOOR => "under-floor",
+            _ => "noop",
+        };
+        format!(
+            "  {{\"name\":\"{}\",\"action\":{},\"actionValue\":{},\"targetId\":{},\
+             \"targetIsSun\":{},\"id\":{},\"probes\":{},\"level\":{},\"upgradeCost\":{},\
+             \"hasUpgradeAuto\":{},\"hasAttackAuto\":{},\"autoTargetId\":{},\
+             \"autoTargetsUpperTier\":{},\"autoThreshold\":{},\"nearestTarget\":{},\
+             \"payloadFloor\":{},\"thresholdFloor\":{},\"expect\":\"{}\"}}",
+            name, req.action, req.action_value, req.target_id, req.target_is_sun,
+            b.id, b.probes, b.level, b.upgrade_cost,
+            b.has_upgrade_auto, b.has_attack_auto, b.auto_target_id,
+            b.auto_targets_upper_tier, b.auto_threshold, b.nearest_target,
+            b.payload_floor, b.threshold_floor, outcome,
+        )
+    }
+
+    #[test]
+    fn command_outcome_fixture_is_current() {
+        let mut rows: Vec<String> = Vec::new();
+        let mut covered: HashSet<u8> = HashSet::new();
+        let mut push = |name: &str, req: CommandRequest, b: BodyFacts, rows: &mut Vec<String>,
+                        covered: &mut HashSet<u8>| {
+            covered.insert(req.action);
+            rows.push(outcome_row(name, &req, &b));
+        };
+
+        // Upgrade and clear actions: no floors involved, only shape.
+        for (name, action, mutate) in [
+            ("set-auto-upgrade-fresh", A_SET_UPGRADE_AUTO, 0u8),
+            ("set-auto-upgrade-already", A_SET_UPGRADE_AUTO, 1),
+            ("set-auto-upgrade-maxed", A_SET_UPGRADE_AUTO, 2),
+            ("clear-auto-upgrade-absent", A_CLEAR_UPGRADE_AUTO, 0),
+            ("clear-auto-upgrade-present", A_CLEAR_UPGRADE_AUTO, 1),
+            ("upgrade-once-affordable", A_UPGRADE_ONCE, 0),
+            ("upgrade-once-too-poor", A_UPGRADE_ONCE, 3),
+            ("upgrade-max-maxed", A_UPGRADE_MAX, 2),
+            ("clear-attack-auto-absent", A_CLEAR_ATTACK_AUTO, 0),
+            ("clear-attack-auto-present", A_CLEAR_ATTACK_AUTO, 4),
+            ("clear-relay-absent", A_CLEAR_RELAY, 0),
+            ("clear-relay-present", A_CLEAR_RELAY, 4),
+        ] {
+            let req = planet_req(action, 0, vec![]);
+            let mut b = facts_for(&req, false, 0, false);
+            match mutate {
+                1 => b.has_upgrade_auto = true,
+                2 => b.level = MAX_LEVEL,
+                3 => b.probes = 0,
+                4 => b.has_attack_auto = true,
+                _ => {}
+            }
+            push(name, req, b, &mut rows, &mut covered);
+        }
+
+        // Sends: floors, discounts and the border toll.
+        for (name, action, value, near, conversion, cross, target_is_sun) in [
+            ("send-sun-under-floor", A_SEND_NEAREST_SUN, 10u32, false, 0u32, false, true),
+            ("send-sun-exactly-one", A_SEND_NEAREST_SUN, 20, false, 0, false, true),
+            ("send-sun-discounted", A_SEND_NEAREST_SUN, 10, true, MAX_UPGRADE_LEVEL, false, true),
+            ("send-picked-sun-cross", A_SEND_PICKED_TARGET, 100, false, 0, true, true),
+            ("send-picked-planet-cross", A_SEND_PICKED_TARGET, 1, false, 0, true, false),
+            ("send-black-hole", A_SEND_BLACK_HOLE, 100, false, 0, false, true),
+            ("send-picked-sun-from-sun", A_SEND_PICKED_SUN, 100, false, 0, false, true),
+        ] {
+            let mut req = planet_req(action, value, vec![]);
+            req.target_is_sun = target_is_sun;
+            req.target_id = if action_target_requirement(action) != 0 { 42 } else { 0 };
+            let mut b = facts_for(&req, near, conversion, cross);
+            b.nearest_target = 3;
+            push(name, req, b, &mut rows, &mut covered);
+        }
+
+        // Relays: threshold floors and the already-identical no-op.
+        for (name, action, value, cross, identical) in [
+            ("relay-nearest-sun", A_RELAY_NEAREST_SUN, 1_000u32, false, false),
+            ("relay-nearest-sun-identical", A_RELAY_NEAREST_SUN, 1_000, false, true),
+            ("relay-picked-sun-cross-under", A_RELAY_PICKED_TARGET, 100, true, false),
+            ("relay-picked-sun-cross-ok", A_RELAY_PICKED_TARGET, 1_000, true, false),
+            ("relay-black-hole", A_RELAY_BLACK_HOLE, 500, false, false),
+            ("relay-picked-sun-from-sun", A_RELAY_PICKED_SUN, 0, false, false),
+        ] {
+            let mut req = planet_req(action, value, vec![]);
+            req.target_is_sun = action != A_RELAY_BLACK_HOLE;
+            req.target_id = if action_target_requirement(action) != 0 { 42 } else { 0 };
+            let mut b = facts_for(&req, false, 0, cross);
+            b.nearest_target = 9;
+            if identical {
+                b.has_attack_auto = true;
+                b.auto_target_id = if req.target_id != 0 { req.target_id } else { 9 };
+                b.auto_targets_upper_tier = true;
+                b.auto_threshold = value;
+            }
+            push(name, req, b, &mut rows, &mut covered);
+        }
+
+        // Coverage: every action the panel can send must appear, or a new one could ship
+        // with no parity case at all.
+        for action in [
+            A_SET_UPGRADE_AUTO, A_CLEAR_UPGRADE_AUTO, A_UPGRADE_ONCE, A_UPGRADE_MAX,
+            A_CLEAR_ATTACK_AUTO, A_RELAY_NEAREST_SUN, A_RELAY_PICKED_TARGET,
+            A_SEND_NEAREST_SUN, A_SEND_PICKED_TARGET, A_RELAY_BLACK_HOLE,
+            A_RELAY_PICKED_SUN, A_SEND_BLACK_HOLE, A_SEND_PICKED_SUN, A_CLEAR_RELAY,
+        ] {
+            assert!(covered.contains(&action), "action {action} has no parity case");
+        }
+
+        check_fixture("command-outcomes.json", format!("[\n{}\n]\n", rows.join(",\n")));
     }
 
     // ─── Command Center: filters ──────────────────────────────────────────
