@@ -161,18 +161,15 @@ test.describe("Confirmation dialogs", () => {
     await expect(confirm).toHaveCount(0);
 
     // Backdrop. The dialog stops propagation on its own box, so anything on the overlay
-    // around it cancels.
-    //
-    // That overlay is `position: fixed; inset: 0`, but SidePanel sets a `transform`, which
-    // makes the panel the containing block for fixed descendants — so the backdrop spans
-    // the 400px panel and not the viewport. Clicking at the edge of the SCREEN therefore
-    // does nothing at all. The click is aimed just above the dialog box for that reason;
-    // hard-coding a viewport corner here would be testing a layout the app does not have.
+    // around it cancels — and the far corner of the screen is on the overlay, which is the
+    // part worth asserting. Most callers render this dialog inside a SidePanel, and a
+    // SidePanel sets a `transform` for its slide-in; a transformed ancestor is the
+    // containing block for `position: fixed`, so before the dialog was portalled out of
+    // that subtree the backdrop covered the 400px panel and nothing else. A click here
+    // did nothing, and the map underneath a confirmation stayed live.
     await apply.click();
     await expect(confirm).toBeVisible();
-    const box = await confirm.locator("xpath=ancestor::div[1]/..").boundingBox();
-    expect(box, "the dialog has no box to aim beside").not.toBeNull();
-    await page.mouse.click(box!.x + box!.width / 2, box!.y - 30);
+    await page.mouse.click(5, 5);
     await expect(confirm).toHaveCount(0);
 
     // Neither route may have spent anything, and neither may have applied the colour.
@@ -199,13 +196,42 @@ test.describe("Confirmation dialogs", () => {
 
     // Exactly one charge. Confirming is the only place in the game that spends credits
     // without a second chance, so the count matters as much as the fact.
-    //
-    // Deliberately not asserting that the dialog is gone afterwards. Clicking Apply leaves
-    // that button focused, so the same Enter both runs the dialog's window-level handler
-    // AND activates the focused button underneath, which re-opens the dialog. The spend
-    // still happens once, which is what this test is about; the re-arm is a UI defect
-    // recorded here rather than frozen into an assertion.
     expect(await creditsOf(id)).toBe(SEEDED_CREDITS - SET_COLOR_COST);
+
+    // And the dialog is gone. Clicking Apply leaves that button focused, so unless the
+    // handler suppresses the keystroke's default action the same Enter both confirms and
+    // re-activates the focused button, putting a second dialog on screen and making a
+    // successful spend look like a failed one.
+    await expect(page.getByRole("button", { name: "Confirm" })).toHaveCount(0);
+  });
+
+  test("dismissing a dialog does not also reach the map behind it", async ({ page }) => {
+    await enterGame(page);
+    await makeSpender(page);
+
+    // Box-select mode is the cheapest observable piece of map state there is: it survives
+    // a panel opening and closing, and it is the last thing GameCanvas's Escape handler
+    // backs out of, so it only changes if that handler ran.
+    const boxToggle = page.locator("[title^='Box select']");
+    await boxToggle.click();
+    await expect(boxToggle).toHaveAttribute("aria-pressed", "true");
+
+    await page.locator("[title='Customize']").click();
+    const startingColor = await colorOf(await identityOf(page));
+    await page.getByLabel("Color hue").fill(String((startingColor + 45) % 360));
+    await page.getByRole("button", { name: `Apply color — ${SET_COLOR_COST} credits` }).click();
+    await expect(page.getByRole("button", { name: "Confirm" })).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Confirm" })).toHaveCount(0);
+
+    await page.locator(".side-panel button:has-text('✕')").click();
+
+    // GameCanvas listens for Escape on window and treats it as "back out one layer": close
+    // the open menu, else clear the selection, else leave box-select. It cannot see that a
+    // panel opened a dialog, so before the dialog started claiming the key, cancelling a
+    // spend also silently undid whatever the player had set up on the map.
+    await expect(boxToggle).toHaveAttribute("aria-pressed", "true");
   });
 
   test("the restart confirmation only enables on the exact word", async ({ page }) => {
