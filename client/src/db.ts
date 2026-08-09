@@ -56,25 +56,8 @@ let subscriptionReady = false;
 let onConnectedCb: ((c: DbConnection, reconnect: boolean) => void) | null = null;
 let onConnectFailedCb: (() => void) | null = null;
 let onTokenInvalidCb: (() => void) | null = null;
-let currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
-let activeSubscriptionHandle: { unsubscribe(): void } | null = null;
-// Pinned subscription: keeps specific planets/suns in cache regardless of the
-// viewport (see updatePinnedSubscriptions). Its own handle so it survives the
-// per-pan chunk re-subscriptions.
-let pinnedSubscriptionHandle: { unsubscribe(): void } | null = null;
-let pinnedSignature = "";
-// Galaxy-wide sun subscription: keeps EVERY sun of one galaxy in cache while its
-// black-hole menu is open (see updateGalaxySunSubscription). Its own handle for the
-// same reason as the pinned one — it must survive per-pan chunk re-subscriptions.
-let galaxySunSubscriptionHandle: { unsubscribe(): void } | null = null;
-let galaxySunSubscriptionId: bigint | null = null;
-// Owner-scoped subscription held while the Command Center panel is open: the player's
-// whole empire plus anything inbound at it. Its own handle for the same reason as the
-// two above — it must survive the per-pan chunk re-subscriptions.
-let commandCenterSubscriptionHandle: { unsubscribe(): void } | null = null;
-// "" when off, otherwise the query shape currently held. Compared as a signature so
-// switching to the black-hole subject (which needs every sun) re-subscribes.
-let commandCenterSubscribed = "";
+const INVALID_BOUNDS = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
+let currentBounds = INVALID_BOUNDS;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
@@ -184,17 +167,11 @@ export function connect() {
       localStorage.setItem(TOKEN_KEY, newToken);
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
-      // Reset chunk state so viewport re-subscribes after reconnect
-      currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
-      activeSubscriptionHandle = null;
-      // Reset pinned state so selected sources re-subscribe against the new connection.
-      pinnedSubscriptionHandle = null;
-      pinnedSignature = "";
-      galaxySunSubscriptionHandle = null;
-      galaxySunSubscriptionId = null;
-      // Same for the Command Center: the panel re-arms it on its next render.
-      commandCenterSubscriptionHandle = null;
-      commandCenterSubscribed = "";
+      // Every subscription belonged to the old connection and is already gone, so forget
+      // them rather than unsubscribing: the viewport re-subscribes on its next update,
+      // and the pinned/galaxy/Command Center slots re-arm on their next render.
+      for (const slot of allSubscriptionSlots) slot.reset();
+      currentBounds = INVALID_BOUNDS;
       const selfHex = assertHex(identity.toHexString());
       const wasReconnect = isReconnect;
       // Phase 1: resolve this device's primary identity from identity_link
@@ -393,35 +370,112 @@ if (typeof window !== "undefined") {
   window.addEventListener("online", reconnectNow);
 }
 
-// Swap the active chunk subscription to `queries`, keeping the old one alive until the
-// new snapshot has applied (avoids flicker) and cleaning it up on error.
-function swapChunkSubscription(queries: string[]) {
-  if (!conn) return;
-  const oldHandle = activeSubscriptionHandle;
-  activeSubscriptionHandle = conn.subscriptionBuilder()
-    .onApplied(() => {
-      if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
+/**
+ * One independently swappable subscription: a live handle plus the memo of what shape it
+ * holds, so a caller can ask for the same rows repeatedly without paying for a snapshot.
+ *
+ * The swap keeps the old subscription alive until the replacement has applied, which is
+ * what stops the world flickering empty for a frame mid-pan.
+ *
+ * The handle and the memo are one object on purpose. They were separate variables per
+ * call site, and three of the four error paths dropped the handle while keeping the memo:
+ * the next call for the same shape then matched the memo, returned early, and never
+ * re-subscribed, leaving that slot dead for the rest of the session. Selected attack
+ * sources silently stopped being launchable and the black-hole collapse gate counted a
+ * partial sun cache. Losing the subscription and forgetting the memo now happen in the
+ * same place and cannot drift apart.
+ */
+class SubscriptionSlot {
+  private handle: { unsubscribe(): void } | null = null;
+  /** The query shape currently held; "" when nothing is subscribed. */
+  private signature = "";
+
+  private readonly label: string;
+  /** Clears any caller-side state derived from these rows (see the chunk slot, whose
+   *  viewport-coverage hysteresis would otherwise keep vouching for rows that are no
+   *  longer streaming). */
+  private readonly onLost?: () => void;
+
+  constructor(label: string, onLost?: () => void) {
+    this.label = label;
+    this.onLost = onLost;
+  }
+
+  /** Forget everything without unsubscribing. For reconnects, where the old connection
+   *  (and every subscription on it) is already gone. */
+  reset() {
+    this.handle = null;
+    this.signature = "";
+  }
+
+  /** Release the subscription without opening a replacement. */
+  clear() {
+    if (this.handle) {
+      try { this.handle.unsubscribe(); } catch { /* ignore */ }
+      this.handle = null;
+    }
+    this.signature = "";
+  }
+
+  /**
+   * Hold exactly `queries`, or nothing if the list is empty. `signature` identifies the
+   * shape: an unchanged one is a no-op, so callers can call this every frame.
+   *
+   * An empty list clears rather than subscribing — an empty subscription is still a
+   * subscription, just one that matches no rows.
+   */
+  swap(signature: string, queries: string[]) {
+    if (!conn) return;
+    if (queries.length === 0) {
+      this.clear();
+      return;
+    }
+    if (signature === this.signature) return;
+    this.signature = signature;
+
+    const old = this.handle;
+    const releaseOld = () => {
+      if (old) {
+        try { old.unsubscribe(); } catch { /* ignore */ }
       }
-    })
-    .onError((ctx) => {
-      console.warn("Chunk subscription error:", ctx.event);
-      activeSubscriptionHandle = null;
-      if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
-      }
-    })
-    .subscribe(queries) as { unsubscribe(): void };
+    };
+    this.handle = conn.subscriptionBuilder()
+      .onApplied(releaseOld)
+      .onError((ctx) => {
+        console.warn(`${this.label} subscription error:`, ctx.event);
+        this.handle = null;
+        this.signature = "";
+        this.onLost?.();
+        releaseOld();
+      })
+      .subscribe(queries) as { unsubscribe(): void };
+  }
 }
 
-// Drop the active chunk subscription without opening a replacement. Used by the
-// galaxy-disk view, which draws nothing that comes from a streamed table. An empty
-// query list would not do: that is a subscription, just one that matches no rows.
-function clearChunkSubscription() {
-  if (!activeSubscriptionHandle) return;
-  try { activeSubscriptionHandle.unsubscribe(); } catch { /* ignore */ }
-  activeSubscriptionHandle = null;
-}
+// The four slots. Each is independent so it survives the others' churn — in particular
+// the per-pan chunk re-subscription, which the other three must outlive.
+//
+// Viewport chunks. Losing it also invalidates the coverage hysteresis: `currentBounds`
+// would otherwise keep reporting that the viewport is covered by rows that stopped
+// streaming, and the world would render empty until the camera left the buffered region.
+const chunkSubscription = new SubscriptionSlot("Chunk", () => { currentBounds = INVALID_BOUNDS; });
+// Specific planets/suns kept in cache regardless of the viewport (see
+// `updatePinnedSubscriptions`), so an off-screen attack source stays launchable.
+const pinnedSubscription = new SubscriptionSlot("Pinned");
+// Every sun of one galaxy, while its black-hole menu is open (see
+// `updateGalaxySunSubscription`), so the collapse gate counts the galaxy and not the
+// viewport.
+const galaxySunSubscription = new SubscriptionSlot("Galaxy sun");
+// The player's whole empire plus anything inbound at it, while the Command Center panel
+// is open (see `setCommandCenterSubscription`).
+const commandCenterSubscription = new SubscriptionSlot("Command Center");
+
+const allSubscriptionSlots = [
+  chunkSubscription,
+  pinnedSubscription,
+  galaxySunSubscription,
+  commandCenterSubscription,
+];
 
 /**
  * Keep the given planets/suns subscribed regardless of the viewport, so selected
@@ -433,21 +487,8 @@ function clearChunkSubscription() {
  * no-op fast path skips re-subscription when the id set is unchanged.
  */
 export function updatePinnedSubscriptions(planetIds: bigint[], sunIds: bigint[]) {
-  if (!conn) return;
-
   const planetKeys = planetIds.map(String).sort();
   const sunKeys = sunIds.map(String).sort();
-  const sig = `p:${planetKeys.join(",")}|s:${sunKeys.join(",")}`;
-  if (sig === pinnedSignature) return;
-  pinnedSignature = sig;
-
-  if (planetKeys.length === 0 && sunKeys.length === 0) {
-    if (pinnedSubscriptionHandle) {
-      try { pinnedSubscriptionHandle.unsubscribe(); } catch { /* ignore */ }
-      pinnedSubscriptionHandle = null;
-    }
-    return;
-  }
 
   const queries: string[] = [];
   if (planetKeys.length > 0) {
@@ -457,21 +498,7 @@ export function updatePinnedSubscriptions(planetIds: bigint[], sunIds: bigint[])
     queries.push(`SELECT * FROM sun WHERE ${sunKeys.map((id) => `sun_id = ${id}`).join(" OR ")}`);
   }
 
-  const oldHandle = pinnedSubscriptionHandle;
-  pinnedSubscriptionHandle = conn.subscriptionBuilder()
-    .onApplied(() => {
-      if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
-      }
-    })
-    .onError((ctx) => {
-      console.warn("Pinned subscription error:", ctx.event);
-      pinnedSubscriptionHandle = null;
-      if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
-      }
-    })
-    .subscribe(queries) as { unsubscribe(): void };
+  pinnedSubscription.swap(`p:${planetKeys.join(",")}|s:${sunKeys.join(",")}`, queries);
 }
 
 /**
@@ -487,33 +514,10 @@ export function updatePinnedSubscriptions(planetIds: bigint[], sunIds: bigint[])
  * of 150 rows.
  */
 export function updateGalaxySunSubscription(galaxyId: bigint | null) {
-  if (!conn) return;
-  if (galaxyId === galaxySunSubscriptionId) return;
-  galaxySunSubscriptionId = galaxyId;
-
-  if (galaxyId === null) {
-    if (galaxySunSubscriptionHandle) {
-      try { galaxySunSubscriptionHandle.unsubscribe(); } catch { /* ignore */ }
-      galaxySunSubscriptionHandle = null;
-    }
-    return;
-  }
-
-  const oldHandle = galaxySunSubscriptionHandle;
-  galaxySunSubscriptionHandle = conn.subscriptionBuilder()
-    .onApplied(() => {
-      if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
-      }
-    })
-    .onError((ctx) => {
-      console.warn("Galaxy sun subscription error:", ctx.event);
-      galaxySunSubscriptionHandle = null;
-      if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
-      }
-    })
-    .subscribe([`SELECT * FROM sun WHERE galaxy_id = ${galaxyId}`]) as { unsubscribe(): void };
+  galaxySunSubscription.swap(
+    galaxyId === null ? "" : `g:${galaxyId}`,
+    galaxyId === null ? [] : [`SELECT * FROM sun WHERE galaxy_id = ${galaxyId}`],
+  );
 }
 
 /**
@@ -529,45 +533,25 @@ export function updateGalaxySunSubscription(galaxyId: bigint | null) {
  * and are what makes the "under attack" filter possible without a denormalised column.
  */
 export function setCommandCenterSubscription(enabled: boolean, allSuns = false) {
-  if (!conn) return;
-  const signature = enabled ? (allSuns ? "empire+suns" : "empire") : "";
-  if (signature === commandCenterSubscribed) return;
-  commandCenterSubscribed = signature;
-
-  if (!enabled) {
-    if (commandCenterSubscriptionHandle) {
-      try { commandCenterSubscriptionHandle.unsubscribe(); } catch { /* ignore */ }
-      commandCenterSubscriptionHandle = null;
-    }
+  // The panel can render before phase 1 has resolved the primary identity, and every
+  // query below is scoped to it. Bail rather than let `assertHex` throw; the panel calls
+  // this again on its next render, by which point the identity is in place.
+  if (!enabled || !primaryIdentity) {
+    commandCenterSubscription.swap("", []);
     return;
   }
 
   const hex = assertHex(primaryIdentity);
-  const oldHandle = commandCenterSubscriptionHandle;
-  commandCenterSubscriptionHandle = conn.subscriptionBuilder()
-    .onApplied(() => {
-      if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
-      }
-    })
-    .onError((ctx) => {
-      console.warn("Command Center subscription error:", ctx.event);
-      commandCenterSubscriptionHandle = null;
-      commandCenterSubscribed = "";
-      if (oldHandle) {
-        try { oldHandle.unsubscribe(); } catch { /* ignore */ }
-      }
-    })
-    .subscribe([
-      `SELECT * FROM planet WHERE owner_key = x'${hex}'`,
-      // The black-hole subject needs every sun, not just the player's: the
-      // collapse gate is a percentage of a galaxy's TOTAL suns. Suns are rare
-      // (~150 per galaxy), and the cluster-zoom path already subscribes the whole
-      // table, so this is a cost the client is known to bear.
-      allSuns ? "SELECT * FROM sun" : `SELECT * FROM sun WHERE owner_key = x'${hex}'`,
-      `SELECT swarm.* FROM swarm JOIN planet ON swarm.target_planet_id = planet.planet_id WHERE planet.owner_key = x'${hex}'`,
-      `SELECT sun_swarm.* FROM sun_swarm JOIN sun ON sun_swarm.target_sun_id = sun.sun_id WHERE sun.owner_key = x'${hex}'`,
-    ]) as { unsubscribe(): void };
+  commandCenterSubscription.swap(allSuns ? "empire+suns" : "empire", [
+    `SELECT * FROM planet WHERE owner_key = x'${hex}'`,
+    // The black-hole subject needs every sun, not just the player's: the
+    // collapse gate is a percentage of a galaxy's TOTAL suns. Suns are rare
+    // (~150 per galaxy), and the cluster-zoom path already subscribes the whole
+    // table, so this is a cost the client is known to bear.
+    allSuns ? "SELECT * FROM sun" : `SELECT * FROM sun WHERE owner_key = x'${hex}'`,
+    `SELECT swarm.* FROM swarm JOIN planet ON swarm.target_planet_id = planet.planet_id WHERE planet.owner_key = x'${hex}'`,
+    `SELECT sun_swarm.* FROM sun_swarm JOIN sun ON sun_swarm.target_sun_id = sun.sun_id WHERE sun.owner_key = x'${hex}'`,
+  ]);
 }
 
 /**
@@ -588,8 +572,8 @@ export function updateChunkSubscriptions(
   // streamed. Invalidating the bounds is what makes zooming back in re-subscribe rather
   // than reuse a region that no longer has any rows behind it.
   if (zoom < GALAXY_DISK_ZOOM) {
-    clearChunkSubscription();
-    currentBounds = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
+    chunkSubscription.clear();
+    currentBounds = INVALID_BOUNDS;
     return;
   }
 
@@ -618,7 +602,7 @@ export function updateChunkSubscriptions(
     const cMaxX = assertInt((cluster.maxCX + 1) * CLUSTER_CHUNK_SIZE);
     const cMinY = assertInt(cluster.minCY * CLUSTER_CHUNK_SIZE);
     const cMaxY = assertInt((cluster.maxCY + 1) * CLUSTER_CHUNK_SIZE);
-    swapChunkSubscription([
+    chunkSubscription.swap(`cluster:${cMinX},${cMinY},${cMaxX},${cMaxY}`, [
       `SELECT * FROM sun WHERE position_x >= ${cMinX} AND position_x < ${cMaxX} AND position_y >= ${cMinY} AND position_y < ${cMaxY}`,
       // Both endpoints, mirroring the planet-scale path: a swarm is drawn as a line, so it
       // has to arrive whether its source or its target is the part that is on screen.
@@ -660,7 +644,7 @@ export function updateChunkSubscriptions(
     `SELECT * FROM sun_swarm WHERE target_x >= ${sMinX} AND target_x < ${sMaxX} AND target_y >= ${sMinY} AND target_y < ${sMaxY}`,
   ];
 
-  swapChunkSubscription(queries);
+  chunkSubscription.swap(`chunk:${sMinX},${sMinY},${sMaxX},${sMaxY}`, queries);
   currentBounds = { minCX, maxCX, minCY, maxCY, valid: true, sunOnly: false };
 }
 
