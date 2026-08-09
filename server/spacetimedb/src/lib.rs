@@ -1439,7 +1439,8 @@ fn galaxy_has_spawn_room(ctx: &ReducerContext, galaxy_id: u64) -> bool {
     has_spawn_room(&bodies, &homes, gcx, gcy)
 }
 
-/// The rows both spawn searches work from: this galaxy's planets, plus every player home.
+/// The rows both spawn searches work from: this galaxy's planets, plus every LIVE player's
+/// home.
 ///
 /// Reads only `galaxy_id`'s planets through the index rather than scanning the whole world.
 /// That is equivalent because every rejection radius is tiny next to the gap between galaxies:
@@ -1450,7 +1451,7 @@ fn galaxy_has_spawn_room(ctx: &ReducerContext, galaxy_id: u64) -> bool {
 /// never have rejected a candidate here, and `a_planet_in_another_galaxy_never_rejects_a_candidate`
 /// pins that.
 fn spawn_search_inputs(ctx: &ReducerContext, galaxy_id: u64) -> (Vec<SpawnBody>, Vec<(i32, i32)>) {
-    let homes: Vec<(i32, i32)> = ctx.db.player().iter().map(|p| (p.home_x, p.home_y)).collect();
+    let homes = blocking_homes(ctx.db.player().iter().map(|p| (p.eliminated, p.home_x, p.home_y)));
     // A meteorite is a valid target but never a home — it vanishes within the hour.
     let meteorites = meteorite_planet_ids(ctx);
     let bodies: Vec<SpawnBody> = ctx.db.planet().galaxy_id().filter(galaxy_id)
@@ -1463,6 +1464,27 @@ fn spawn_search_inputs(ctx: &ReducerContext, galaxy_id: u64) -> (Vec<SpawnBody>,
         })
         .collect();
     (bodies, homes)
+}
+
+/// The homes a spawn candidate must keep `PLAYER_SPAWN_SPACING` clear of, out of
+/// `(eliminated, home_x, home_y)` for every player row.
+///
+/// Eliminated players are dropped. Their home is not a place anybody lives: `process_guest_decay`
+/// and `restart_player` release every planet they held and never touch `home_x`/`home_y`, and if
+/// they do come back `respawn_player` picks them a fresh home from scratch. Keeping the stale
+/// coordinate in the grid retired the spot for good — and since a decayed guest's `player` row is
+/// never deleted, a galaxy accumulated these until its whole ring was blocked. It then failed
+/// `find_spawn_planet` forever, however many of its planets had gone back to neutral, so the
+/// maintenance tick provisioned a fresh galaxy instead of reusing it.
+///
+/// Split out of `spawn_search_inputs` so the exclusion is unit-testable, like
+/// `countable_planets` is for meteorites: a test world's players are all live, so an
+/// end-to-end test cannot tell whether this filter is applied.
+fn blocking_homes(players: impl Iterator<Item = (bool, i32, i32)>) -> Vec<(i32, i32)> {
+    players
+        .filter(|(eliminated, _, _)| !eliminated)
+        .map(|(_, x, y)| (x, y))
+        .collect()
 }
 
 /// One planet as the spawn search sees it, flattened out of the `planet` table so the
@@ -9748,6 +9770,35 @@ mod tests {
         let candidate = ring_body(200, 0);
         let homes = [(200 + PLAYER_SPAWN_SPACING - 1, 0)];
         assert!(clear_ring_candidates(&[candidate], &homes, 0, 0).is_empty());
+    }
+
+    #[test]
+    fn an_eliminated_players_home_stops_blocking_spawns() {
+        // A decayed guest's `player` row is never deleted and keeps its old `home_x`/`home_y`,
+        // so counting it retired that patch of ring permanently — enough of them and the
+        // galaxy could never take another spawn even with every planet back to neutral.
+        let home = (200 + PLAYER_SPAWN_SPACING - 1, 0);
+        assert_eq!(blocking_homes([(true, home.0, home.1)].into_iter()), Vec::new());
+
+        let candidate = ring_body(200, 0);
+        let live = blocking_homes([(false, home.0, home.1)].into_iter());
+        let dead = blocking_homes([(true, home.0, home.1)].into_iter());
+        assert!(clear_ring_candidates(&[candidate], &live, 0, 0).is_empty());
+        assert_eq!(
+            candidate_set(&clear_ring_candidates(&[candidate], &dead, 0, 0)),
+            vec![(200, 0)]
+        );
+    }
+
+    #[test]
+    fn a_live_players_home_still_blocks_alongside_an_eliminated_one() {
+        // The filter drops rows, it does not drop the rule: one live home in the list is
+        // still enough to reject a candidate inside its spacing.
+        let homes = blocking_homes(
+            [(true, 0, 0), (false, 200 + PLAYER_SPAWN_SPACING - 1, 0)].into_iter(),
+        );
+        assert_eq!(homes, vec![(200 + PLAYER_SPAWN_SPACING - 1, 0)]);
+        assert!(clear_ring_candidates(&[ring_body(200, 0)], &homes, 0, 0).is_empty());
     }
 
     #[test]
