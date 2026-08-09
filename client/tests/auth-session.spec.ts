@@ -110,6 +110,24 @@ test.describe("Identity Aliasing (multi-device)", () => {
       expect(bAfter.raw).toBe(bBefore.raw);
       expect(bAfter.raw).not.toBe(bAfter.primary);
       expect(bAfter.primary).toBe(aIds.primary);
+
+      // Entering the SAME address again on the aliased device is a re-verification, not a
+      // change to a taken one, so it must be a no-op rather than an error.
+      //
+      // `verify_email` looks the address up with `pe.identity != target`, where `target` is
+      // the raw DEVICE identity while the email row lives under the primary — so device B
+      // matched its own account's row, took it for somebody else's, and was refused with
+      // "That email is already in use by another account". `verifyEmailForDevice` throws on
+      // a non-ok response, so this call failing is the regression.
+      const bAgain = await verifyEmailForDevice(pageB, email);
+      expect(bAgain).not.toBeNull();
+      expect(bAgain!.success).toBe(true);
+
+      // And the account is untouched: same primary, still verified, one alias.
+      await pageB.reload();
+      await pageB.locator("canvas").waitFor({ state: "visible", timeout: 20000 });
+      await expect.poll(async () => (await readIdentities(pageB)).primary, { timeout: 15000 })
+        .toBe(aIds.primary);
     } finally {
       await pageB.evaluate(() => {
         const cleanup = (window as unknown as { __cleanupSpacetimeDb?: () => void }).__cleanupSpacetimeDb;

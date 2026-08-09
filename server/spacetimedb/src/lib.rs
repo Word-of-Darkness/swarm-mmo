@@ -5609,21 +5609,30 @@ pub fn verify_email(
         // device may be a mere alias (e.g. a fingerprint-resumed guest), so acting
         // on the raw device identity would miss the real account.
         let account = primary_identity(ctx, target);
+        // The true primary behind the owning row, in case that row is itself an alias.
+        // Resolved before the guard below, because the guard needs to know whether the
+        // address belongs to somebody else or to this very account.
+        let primary = primary_identity(ctx, owner.identity);
 
-        // The email already belongs to another account. If THIS account is already
-        // its own verified account, this is an attempt to *change* to a taken
-        // address — reject it (just as sign-up refuses a taken email) rather than
-        // destroying this account. Only an unverified guest may claim a taken
-        // email, and for a guest it means "log into that existing account"
-        // (discarding the guest, whose credits follow it into the account).
-        if ctx.db.player().identity().find(account).map_or(false, |p| p.verified) {
+        // The email belongs to a DIFFERENT account. If this one is already its own
+        // verified account, this is an attempt to *change* to a taken address — reject it
+        // (just as sign-up refuses a taken email) rather than destroying this account.
+        // Only an unverified guest may claim a taken email, and for a guest it means "log
+        // into that existing account" (discarding the guest, whose credits follow it).
+        //
+        // `account == primary` is not that case: the address already belongs to THIS
+        // account, and we are on one of its device aliases. The `find` above skips only
+        // `target`, the raw device identity, whereas the email row lives under the
+        // primary — so a verified player re-entering their own address on a second device
+        // landed here and was told it belonged to somebody else. It is a re-verification,
+        // so fall through to the idempotent relink below.
+        if account != primary
+            && ctx.db.player().identity().find(account).map_or(false, |p| p.verified)
+        {
             return Err("That email is already in use by another account".to_string());
         }
 
         // ── LOG IN (guest → existing account) ──
-        // Resolve the true primary in case the owning row is itself an alias.
-        let primary = primary_identity(ctx, owner.identity);
-
         if account != primary {
             // Discard the guest player this device belongs to (it lives under
             // `account`, not the raw device identity), carrying its credits into the
