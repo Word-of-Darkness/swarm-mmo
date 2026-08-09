@@ -15,7 +15,7 @@ export const GALAXY_SPAWN_MIN_RADIUS_FRAC = Math.SQRT1_2;
 //   COSMETIC_LOD_ZOOM ... 0.4     below it, per-body cosmetic skins stop drawing
 //   ZOOMED_OUT_GRID ..... 0.12    below it, the minimap: bodies become squares
 //   GALAXY_VIEW_ZOOM .... 0.03    below it, the galaxy-cluster view: no planets
-//   GALAXY_DISK_ZOOM .... 0.005   below it, the galaxy-disk view: one disk per galaxy
+//   GALAXY_DISK_ZOOM .... 0.002   below it, the galaxy-disk view: one disk per galaxy
 //   MIN_ZOOM ............ 0.0002  furthest out
 //
 // Each threshold implies the ones above it. GALAXY_VIEW_ZOOM and GALAXY_DISK_ZOOM are
@@ -28,11 +28,17 @@ export const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 // too many and sub-pixel at this scale) are neither drawn nor streamed — only suns and
 // black holes are.
 export const GALAXY_VIEW_ZOOM = 0.03;
-// Galaxy-disk view: a galaxy is 512 grid units across, which at this zoom is about 300
-// screen pixels, and its ~137 suns have all shrunk to the same few-pixel floor. Below it
-// each galaxy draws as a single filled disk coloured by whoever holds its black hole,
-// over the background grid, and nothing streams at all.
-export const GALAXY_DISK_ZOOM = 0.005;
+// Galaxy-disk view: a galaxy is 512 grid units across, which at this zoom is about 120
+// screen pixels, and the ~9 px between neighbouring suns is close enough to their 3 px
+// floor that the cluster stops reading as separate dots. Below it each galaxy draws as a
+// single filled disk coloured by whoever holds its black hole, over the background grid,
+// and nothing streams at all.
+//
+// Set from the point the cluster stops resolving, not from the point the galaxy stops
+// being large: at 0.005 a galaxy was still 300 px wide with 23 px between suns, so the
+// disk replaced a cluster that was perfectly legible, and it did so while barely two
+// galaxies fitted on screen.
+export const GALAXY_DISK_ZOOM = 0.002;
 // Percentage of a swarm destroyed when it crosses a galaxy boundary (mirror of
 // server-side CROSS_GALAXY_LOSS_PCT). The source pays the full launch cost; only a tenth
 // of it survives the border. Applied server-side at launch, so an in-flight swarm's

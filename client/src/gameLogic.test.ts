@@ -616,11 +616,18 @@ describe("zoom level-of-detail thresholds", () => {
   });
 
   it("enters the disk view once a galaxy no longer resolves as a cluster of suns", () => {
-    // Above the threshold a galaxy is wide enough on screen for its ~137 suns to read as
-    // separate dots. Below it they have all collapsed onto the same few-pixel floor, which
-    // is the point at which one disk says more than the cluster does.
-    const galaxyWidthPx = 2 * GALAXY_RADIUS * GRID_UNIT * GALAXY_DISK_ZOOM;
-    expect(galaxyWidthPx).toBeGreaterThan(150);
-    expect(galaxyWidthPx).toBeLessThan(500);
+    // What decides this is the gap between neighbouring suns, not the width of the galaxy.
+    // Each sun is held at a 3 px floor in cluster view, so once the gap is down to a few
+    // pixels the dots have merged and one disk says more than the cluster does. ~137 suns
+    // spread over a disk of GALAXY_RADIUS gives each one this much room:
+    const sunSpacingGrid = Math.sqrt((Math.PI * GALAXY_RADIUS * GALAXY_RADIUS) / 137);
+    const sunSpacingPx = sunSpacingGrid * GRID_UNIT * GALAXY_DISK_ZOOM;
+    expect(sunSpacingPx).toBeGreaterThan(4);
+    expect(sunSpacingPx).toBeLessThan(12);
+
+    // And the view exists to compare galaxies, so more than a couple have to fit on a
+    // 1920px screen the moment it takes over.
+    const separationPx = (2 * GALAXY_RADIUS + 1536) * GRID_UNIT;
+    expect(1920 / (separationPx * GALAXY_DISK_ZOOM)).toBeGreaterThan(3);
   });
 });
