@@ -204,12 +204,7 @@ function parsePushSubscriptionRows(data: unknown): Map<string, PushSubscriptionD
     }
   } else {
     // Array row format: use schema elements for column indices
-    const elements = result.schema?.elements ?? [];
-    const colIdx: Record<string, number> = {};
-    for (let i = 0; i < elements.length; i++) {
-      const n = elements[i].name;
-      colIdx[typeof n === "object" && n !== null && "some" in n ? n.some : String(n)] = i;
-    }
+    const colIdx = columnIndex(result.schema?.elements);
     const p256dhIdx = colIdx["p256dh"] ?? colIdx["p_256_dh"];
     for (const row of result.rows) {
       if (Array.isArray(row)) {
@@ -514,14 +509,7 @@ async function fetchPendingCode(identityHex: string): Promise<PendingCode | null
   if (!Array.isArray(data) || data.length === 0 || !Array.isArray(data[0].rows) || data[0].rows.length === 0) {
     return null;
   }
-  // Schema elements have shape: {name: {some: "col_name"}, ...} or {name: "col_name", ...}
-  const elements: Array<{ name: string | { some: string } }> = data[0].schema?.elements ?? [];
-  const colIdx: Record<string, number> = {};
-  for (let i = 0; i < elements.length; i++) {
-    const n = elements[i].name;
-    const colName = typeof n === "object" && n !== null && "some" in n ? n.some : String(n);
-    colIdx[colName] = i;
-  }
+  const colIdx = columnIndex(data[0].schema?.elements);
   const row = data[0].rows[0];
   // Timestamp is serialized as [microseconds] array
   const rawExpiresAt = row[colIdx["expires_at"]];
@@ -550,12 +538,59 @@ async function deletePendingCode(identityHex: string): Promise<void> {
   await serviceConn.reducers.deletePendingCode({ identityHex });
 }
 
+/**
+ * Map column name -> index from a SpacetimeDB `/sql` response's schema. Elements arrive as
+ * `{name: "col"}` or `{name: {some: "col"}}` depending on the driver, so both are handled.
+ */
+function columnIndex(elements: Array<{ name: string | { some: string } }> | undefined): Record<string, number> {
+  const colIdx: Record<string, number> = {};
+  for (let i = 0; i < (elements?.length ?? 0); i++) {
+    const n = elements![i].name;
+    colIdx[typeof n === "object" && n !== null && "some" in n ? n.some : String(n)] = i;
+  }
+  return colIdx;
+}
+
 function parseIdentityHex(value: unknown): string | null {
   if (typeof value === "string") return value.replace(/^0x/i, "").toLowerCase();
   if (Array.isArray(value) && value.length === 1 && typeof value[0] === "string") {
     return String(value[0]).replace(/^0x/i, "").toLowerCase();
   }
   return null;
+}
+
+/**
+ * Resolve a device identity to the primary identity of the account it belongs to, the way
+ * the module's `primary_identity` does. Unlinked identities resolve to themselves.
+ *
+ * A device that signed into an existing account keeps its own SpacetimeDB identity and is
+ * aliased to the account through `identity_link`, so the two differ for anyone playing on
+ * a second device. Everything the module writes on a player's behalf — `game_log` rows,
+ * `push_subscription` rows — is keyed by the primary, so anything here that has to line up
+ * with those has to resolve first.
+ *
+ * Falls back to the device identity when the lookup fails. That is the pre-existing
+ * behaviour and it is self-correcting: the push cache reconciles from the database every
+ * PUSH_SUBS_REFRESH_MS regardless.
+ */
+async function resolvePrimaryIdentity(identityHex: string): Promise<string> {
+  const device = identityHex.replace(/^0x/i, "").toLowerCase();
+  if (!/^[0-9a-f]+$/.test(device)) return device;
+  let data: unknown;
+  try {
+    data = await sqlQuery(`SELECT primary_identity FROM identity_link WHERE identity = x'${device}'`);
+  } catch (err) {
+    console.error(`[auth] primary-identity lookup failed: ${describeConnectError(err)}`);
+    return device;
+  }
+  if (!Array.isArray(data) || data.length === 0) return device;
+  const result = data[0] as { rows?: unknown[]; schema?: { elements?: Array<{ name: string | { some: string } }> } };
+  const row = result.rows?.[0];
+  if (row === undefined) return device; // no link row: this identity is its own primary
+  const value = Array.isArray(row)
+    ? row[columnIndex(result.schema?.elements)["primary_identity"]]
+    : (row as Record<string, unknown>).primary_identity;
+  return parseIdentityHex(value) ?? device;
 }
 
 /** Fetch the account identities that hold a given email. */
@@ -573,13 +608,7 @@ async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> 
 
   const rows = data[0].rows as unknown[];
   const results: EmailAccountRow[] = [];
-  const elements: Array<{ name: string | { some: string } }> = data[0].schema?.elements ?? [];
-  const colIdx: Record<string, number> = {};
-  for (let i = 0; i < elements.length; i++) {
-    const n = elements[i].name;
-    const colName = typeof n === "object" && n !== null && "some" in n ? n.some : String(n);
-    colIdx[colName] = i;
-  }
+  const colIdx = columnIndex(data[0].schema?.elements);
 
   for (const row of rows) {
     if (Array.isArray(row)) {
@@ -1308,16 +1337,22 @@ app.post("/api/push/subscribe", apiLimiter, async (req, res) => {
   }
 
   try {
-    const identityHex = await getIdentityFromToken(token);
+    const deviceHex = await getIdentityFromToken(token);
     await serviceConn.reducers.registerPushSubscription({
-      identityHex,
+      identityHex: deviceHex,
       endpoint: subscription.endpoint,
       p256Dh: subscription.keys.p256dh,
       auth: subscription.keys.auth,
     });
     // Mirror the write into the cache so this device gets notifications immediately
     // instead of waiting for the next reconcile.
-    cachePushSubscription(identityHex, {
+    //
+    // Under the ACCOUNT's identity, not the device's: the reducer files the row under
+    // the primary, and the fan-out looks subscriptions up by `game_log.player_id`, which
+    // is also the primary. Caching under the device identity put the entry somewhere
+    // nothing reads, so on a second device this optimistic write bought nothing.
+    const accountHex = await resolvePrimaryIdentity(deviceHex);
+    cachePushSubscription(accountHex, {
       endpoint: subscription.endpoint,
       keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
     });
@@ -1345,9 +1380,13 @@ app.post("/api/push/unsubscribe", apiLimiter, async (req, res) => {
   }
 
   try {
-    const identityHex = await getIdentityFromToken(token);
-    await serviceConn.reducers.unregisterPushSubscription({ identityHex, endpoint });
-    uncachePushSubscription(identityHex, endpoint);
+    const deviceHex = await getIdentityFromToken(token);
+    await serviceConn.reducers.unregisterPushSubscription({ identityHex: deviceHex, endpoint });
+    // Same key as the register path, and the more visible of the two if it is wrong:
+    // dropping the device's key left the real entry (under the account) in the cache, so
+    // a player who turned notifications off on a second device kept receiving them until
+    // the next reconcile.
+    uncachePushSubscription(await resolvePrimaryIdentity(deviceHex), endpoint);
     res.json({ success: true });
   } catch (err) {
     console.error("Push unsubscribe error:", err);
