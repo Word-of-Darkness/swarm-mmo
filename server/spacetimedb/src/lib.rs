@@ -7296,20 +7296,19 @@ fn sun_facts(
 }
 
 /// Ids of the caller's bodies for this subject, above `cursor`, in ascending order.
-/// Enumerated through the `owner_key` mirror: the real `owner_id` is an `Option`,
-/// which cannot be filtered through the index API at all. Auto-inc ids are not handed
-/// out in order, so sorting is what makes the cursor a real resume point rather than
-/// an arbitrary one.
+/// Auto-inc ids are not handed out in order, so sorting is what makes the cursor a real
+/// resume point rather than an arbitrary one.
+///
+/// Goes through `owned_planet_ids` / `owned_sun_ids` rather than probing the `owner_key`
+/// mirror directly, for the fallback they carry: `publish` and the `migration_update` call
+/// in scripts/publish-*.sh are separate transactions with a live gap between them, and
+/// inside that gap every pre-existing row still reads `Identity::ZERO` from the column
+/// default. Probing the mirror there reports nobody as owning anything, so the Command
+/// Center would find zero bodies for every player until the migration landed.
 fn command_subject_ids(ctx: &ReducerContext, sender: Identity, subject: u8, cursor: u64) -> Vec<u64> {
     let mut ids: Vec<u64> = match subject {
-        SUBJECT_PLANET => ctx.db.planet().owner_key().filter(sender)
-            .map(|p| p.planet_id)
-            .filter(|id| *id > cursor)
-            .collect(),
-        SUBJECT_SUN => ctx.db.sun().owner_key().filter(sender)
-            .map(|s| s.sun_id)
-            .filter(|id| *id > cursor)
-            .collect(),
+        SUBJECT_PLANET => owned_planet_ids(ctx, sender).filter(|id| *id > cursor).collect(),
+        SUBJECT_SUN => owned_sun_ids(ctx, sender).filter(|id| *id > cursor).collect(),
         // Black holes have no server-side action; the subject exists only so the
         // panel can filter and focus them client-side.
         _ => Vec::new(),
