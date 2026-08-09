@@ -89,7 +89,8 @@ export function collectBodies(
   myIdentity: string,
   subject: Subject,
   needs: FactNeeds,
-  now: number
+  now: number,
+  pickedGalaxyId: bigint | null = null
 ): BodyFacts[] {
   const allyHexes = getAllianceHexes(conn, myIdentity);
 
@@ -104,8 +105,8 @@ export function collectBodies(
     friendlySuns.push({ id: sun.sunId, x: sun.positionX, y: sun.positionY, galaxyId: sun.galaxyId });
   }
 
-  if (subject === "sun") return collectSuns(conn, myIdentity, allyHexes, needs);
-  return collectPlanets(conn, myIdentity, allyHexes, friendlySuns, needs, now);
+  if (subject === "sun") return collectSuns(conn, myIdentity, allyHexes, needs, pickedGalaxyId);
+  return collectPlanets(conn, myIdentity, allyHexes, friendlySuns, needs, now, pickedGalaxyId);
 }
 
 function collectPlanets(
@@ -114,7 +115,8 @@ function collectPlanets(
   allyHexes: Set<string>,
   friendlySuns: SunPoint[],
   needs: FactNeeds,
-  now: number
+  now: number,
+  pickedGalaxyId: bigint | null
 ): BodyFacts[] {
   // Always built, never gated on `needs`: friendly-sun proximity decides the
   // production interval, so the probe count depends on it whether a filter asked
@@ -200,6 +202,7 @@ function collectPlanets(
       nearestTarget: needs.nearestTarget
         ? nearestSun(sunsByGalaxy.get(p.galaxyId.toString()) ?? [], p.positionX, p.positionY)
         : 0n,
+      targetCrossGalaxy: pickedGalaxyId !== null && pickedGalaxyId !== p.galaxyId,
     });
   }
   return out;
@@ -209,7 +212,8 @@ function collectSuns(
   conn: DbConnection,
   myIdentity: string,
   allyHexes: Set<string>,
-  needs: FactNeeds
+  needs: FactNeeds,
+  pickedGalaxyId: bigint | null
 ): BodyFacts[] {
   const attacked = new Set<bigint>();
   if (needs.underAttack) {
@@ -279,6 +283,7 @@ function collectSuns(
       // A sun's per-body target is its own galaxy's black hole, identified by the
       // galaxy id (black holes are keyed by galaxy).
       nearestTarget: galaxiesWithBlackHole.has(s.galaxyId) ? s.galaxyId : 0n,
+      targetCrossGalaxy: pickedGalaxyId !== null && pickedGalaxyId !== s.galaxyId,
     });
   }
   return out;
@@ -346,6 +351,8 @@ function collectBlackHoles(
       sunControlPct,
       collapseReady,
       nearestTarget: 0n,
+      // Black holes take no action, so nothing reads this.
+      targetCrossGalaxy: false,
     });
   }
   return out;

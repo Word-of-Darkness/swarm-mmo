@@ -49,6 +49,7 @@ function facts(over: Partial<BodyFacts> = {}): BodyFacts {
     sunControlPct: 0,
     collapseReady: false,
     nearestTarget: 0n,
+    targetCrossGalaxy: false,
     ...over,
   };
 }
@@ -384,13 +385,35 @@ describe("action outcomes", () => {
   });
 
   it("uses the tier costs as conversion floors", () => {
-    expect(actionMinPayload(getAction("send_nearest_sun")!.op, true)).toBe(SUPERPROBE_COST);
-    expect(actionMinPayload(getAction("send_black_hole")!.op, true)).toBe(MEGAPROBE_COST);
-    expect(actionMinPayload(getAction("send_picked_target")!.op, false)).toBe(1);
-    expect(actionMinPayload(getAction("send_picked_target")!.op, true)).toBe(SUPERPROBE_COST);
-    expect(actionMinPayload(getAction("send_nearest_neutral_sun")!.op, false)).toBe(SUPERPROBE_COST);
-    expect(actionMinPayload(getAction("send_nearest_neutral_planet")!.op, false)).toBe(1);
-    expect(actionMinPayload(getAction("send_nearest_neutral_sun_from_sun")!.op, false)).toBe(1);
+    expect(actionMinPayload(getAction("send_nearest_sun")!.op, true, false)).toBe(SUPERPROBE_COST);
+    expect(actionMinPayload(getAction("send_black_hole")!.op, true, false)).toBe(MEGAPROBE_COST);
+    expect(actionMinPayload(getAction("send_picked_target")!.op, false, false)).toBe(1);
+    expect(actionMinPayload(getAction("send_picked_target")!.op, true, false)).toBe(SUPERPROBE_COST);
+    expect(actionMinPayload(getAction("send_nearest_neutral_sun")!.op, false, false)).toBe(SUPERPROBE_COST);
+    expect(actionMinPayload(getAction("send_nearest_neutral_planet")!.op, false, false)).toBe(1);
+    expect(actionMinPayload(getAction("send_nearest_neutral_sun_from_sun")!.op, false, false)).toBe(1);
+  });
+
+  it("compounds the border toll into every floor for a picked target", () => {
+    // The toll is taken before the conversion, so a picked target in another galaxy
+    // needs ten times the payload — the same number the launch reducers gate on.
+    expect(actionMinPayload(getAction("send_picked_target")!.op, true, true)).toBe(1000);
+    expect(actionMinPayload(getAction("send_picked_target")!.op, false, true)).toBe(10);
+    expect(actionMinPayload(getAction("send_picked_sun")!.op, false, true)).toBe(10);
+  });
+
+  it("reports a cross-border send the launcher would refuse as skipped", () => {
+    const q = query({ action: "send_picked_target", actionValue: 100, targetId: 42n, targetIsSun: true });
+    // In-galaxy 500 probes is five super-probes; across a border they arrive as 50.
+    expect(actionOutcome(q, facts({ probes: 500 }))).toBe("change");
+    expect(actionOutcome(q, facts({ probes: 500, targetCrossGalaxy: true }))).toBe("under-floor");
+  });
+
+  it("reports a cross-border relay under the threshold floor as skipped", () => {
+    const q = query({ action: "relay_picked_target", actionValue: 100, targetId: 42n, targetIsSun: true });
+    expect(actionOutcome(q, facts())).toBe("change");
+    expect(actionOutcome(q, facts({ targetCrossGalaxy: true }))).toBe("under-floor");
+    expect(actionOutcome({ ...q, actionValue: 1000 }, facts({ targetCrossGalaxy: true }))).toBe("change");
   });
 });
 

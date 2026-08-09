@@ -126,13 +126,26 @@ export default function CommandCenterPanel({
   }, [open, active, needsAllSuns]);
 
   const needs = useMemo(() => factNeeds(query), [query]);
+  // The galaxy the map-picked target sits in, so each body can price the border toll
+  // against its own. Mirrors `PickedTarget.galaxy_id` server-side; null when the action
+  // needs no picked target, or the target has since vanished.
+  const pickedGalaxyId = useMemo(() => {
+    void version;
+    if (query.targetId === 0n) return null;
+    const body = query.targetIsSun
+      ? conn.db.sun.sun_id.find(query.targetId)
+      : conn.db.planet.planetId.find(query.targetId);
+    return body?.galaxyId ?? null;
+  }, [conn, query.targetId, query.targetIsSun, version]);
   const bodies = useMemo(() => {
     // The SpacetimeDB cache is mutated in place, so no other dependency here would
     // ever tell the memo that the rows moved. `version` is what does: useDbChange
     // bumps it whenever a watched table changes.
     void version;
-    return open && active ? collectBodies(conn, myIdentity, query.subject, needs, now) : [];
-  }, [conn, myIdentity, query.subject, needs, open, active, now, version]);
+    return open && active
+      ? collectBodies(conn, myIdentity, query.subject, needs, now, pickedGalaxyId)
+      : [];
+  }, [conn, myIdentity, query.subject, needs, open, active, now, version, pickedGalaxyId]);
 
   // A meteorite expires within the hour, so `set_attack_automation` refuses it and a
   // relay pointed at one would walk the empire and change nothing. Caught here so the

@@ -348,7 +348,7 @@ const SUBPAGES: WikiPage[] = [
 <p>There is no action that expands into unclaimed space on its own. Taking a planet or a sun nobody owns means picking the target on the map.</p>
 
 <h2>Counts before you apply</h2>
-<p>The footer reads <b>matched</b>, <b>will change</b>, and <b>skipped</b>. Matched is how many bodies pass the filters. Will change excludes the ones the action would do nothing to, such as setting auto-upgrade on a planet that already has it. Skipped counts sends whose payload would land under the conversion floor: probes convert 100:1 into super-probes at a sun and super-probes convert 100:1 into megaprobes at a black hole, so anything under one full unit arrives as nothing. Apply is disabled when nothing would change.</p>
+<p>The footer reads <b>matched</b>, <b>will change</b>, and <b>skipped</b>. Matched is how many bodies pass the filters. Will change excludes the ones the action would do nothing to, such as setting auto-upgrade on a planet that already has it. Skipped counts sends whose payload would land under the conversion floor: probes convert 100:1 into super-probes at a sun and super-probes convert 100:1 into megaprobes at a black hole, so anything under one full unit arrives as nothing. A target you picked in another galaxy raises every one of those floors tenfold, and bodies that fall short of the higher figure are skipped as well. Apply is disabled when nothing would change.</p>
 
 <h2>Large empires</h2>
 <p>A command runs in slices of up to 200 changes, continuing automatically until it reaches the end of your bodies. Filters are re-checked on each slice against live probe counts, so a planet that spends its probes partway through is treated as it is at that moment. One line lands in your log when the run finishes.</p>`,

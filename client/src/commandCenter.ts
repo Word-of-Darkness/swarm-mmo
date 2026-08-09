@@ -7,7 +7,7 @@
 // server/spacetimedb/src/lib.rs, including the `F_*` / `A_*` wire ids below. The
 // client evaluation is a preview only: the server re-runs every rule authoritatively,
 // and the world moves between preview and Apply regardless.
-import { MAX_LEVEL, SUPERPROBE_COST, MEGAPROBE_COST } from "./constants";
+import { MAX_LEVEL, SUPERPROBE_COST, MEGAPROBE_COST, minPayloadFor, tieredThresholdFloor } from "./constants";
 import type { CommandRequest } from "./generated/types";
 
 export type Subject = "planet" | "sun" | "blackhole";
@@ -110,6 +110,10 @@ export interface BodyFacts {
   collapseReady: boolean;
   /** A planet's nearest friendly sun, or a sun's galaxy black hole. 0n for none. */
   nearestTarget: bigint;
+  /** Whether the map-picked target sits in a different galaxy than this body, so a
+   *  launch from here pays the border toll and every floor rises tenfold. Always false
+   *  for the per-body targeting actions, which never leave the body's own galaxy. */
+  targetCrossGalaxy: boolean;
 }
 
 export interface OperandSpec {
@@ -675,16 +679,22 @@ export function payloadFor(percentValue: number, probeCount: number): number {
   return Math.floor((probeCount * percentValue) / 100);
 }
 
-/** Smallest payload that survives the tier conversion on arrival. */
-export function actionMinPayload(actionOp: number, targetIsSun: boolean): number {
-  switch (actionOp) {
-    case A_SEND_NEAREST_SUN:
-    case A_SEND_NEAREST_NEUTRAL_SUN: return SUPERPROBE_COST;
-    case A_SEND_PICKED_TARGET: return targetIsSun ? SUPERPROBE_COST : 1;
-    case A_SEND_BLACK_HOLE: return MEGAPROBE_COST;
-    // Planet→planet and sun→sun stay in tier, so a single probe survives.
-    default: return 1;
-  }
+/** Smallest payload that survives the tier conversion on arrival. `crossGalaxy` folds in
+ *  the border toll, which is taken BEFORE the conversion, so the two compound — the same
+ *  number the launch reducers gate on. */
+export function actionMinPayload(actionOp: number, targetIsSun: boolean, crossGalaxy: boolean): number {
+  const unitCost = (() => {
+    switch (actionOp) {
+      case A_SEND_NEAREST_SUN:
+      case A_SEND_NEAREST_NEUTRAL_SUN: return SUPERPROBE_COST;
+      case A_SEND_PICKED_TARGET: return targetIsSun ? SUPERPROBE_COST : 1;
+      case A_SEND_BLACK_HOLE: return MEGAPROBE_COST;
+      // Planet→planet and sun→sun stay in tier, so within a galaxy a single probe
+      // survives. Across one, `minPayloadFor` still raises this to 10.
+      default: return 1;
+    }
+  })();
+  return minPayloadFor(unitCost, crossGalaxy);
 }
 
 /** What Apply would do to this body. Mirrors the server's `action_outcome`. */
@@ -715,15 +725,22 @@ export function actionOutcome(q: Query, b: BodyFacts): Outcome {
     case A_RELAY_PICKED_TARGET:
       // A planet aimed at itself would relay into its own garrison forever.
       if (q.targetId === b.id && !q.targetIsSun) return "noop";
+      // A relay at a sun across a border converts on arrival after paying the toll, so
+      // `set_planet_sun_attack_automation` refuses a threshold under the compounded floor.
+      if (q.targetIsSun && q.actionValue < tieredThresholdFloor(SUPERPROBE_COST, b.targetCrossGalaxy)) {
+        return "under-floor";
+      }
       return change(!relayIsIdentical(q.targetId, q.targetIsSun, q.actionValue));
     // Sun→sun relays store the tiered floor rather than a chosen threshold.
     case A_RELAY_PICKED_SUN:
       if (q.targetId === b.id) return "noop";
       return change(!relayIsIdentical(q.targetId, false, THRESHOLD_MIN));
+    // The per-body targeting actions never leave the body's own galaxy, so they pass
+    // false for the toll rather than reading `targetCrossGalaxy`.
     case A_SEND_NEAREST_SUN:
     case A_SEND_BLACK_HOLE:
       if (b.nearestTarget === 0n) return "noop";
-      return send(actionMinPayload(def.op, true));
+      return send(actionMinPayload(def.op, true, false));
     // Deliberately unlike the server, which returns a no-op when the body's galaxy
     // has nothing unclaimed left. The client has no unclaimed bodies subscribed, so
     // `nearestTarget` is always 0n here and that guard would report a confident zero
@@ -732,13 +749,13 @@ export function actionOutcome(q: Query, b: BodyFacts): Outcome {
     case A_SEND_NEAREST_NEUTRAL_PLANET:
     case A_SEND_NEAREST_NEUTRAL_SUN:
     case A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN:
-      return send(actionMinPayload(def.op, false));
+      return send(actionMinPayload(def.op, false, false));
     case A_SEND_PICKED_TARGET:
       if (q.targetId === b.id && !q.targetIsSun) return "noop";
-      return send(actionMinPayload(def.op, q.targetIsSun));
+      return send(actionMinPayload(def.op, q.targetIsSun, b.targetCrossGalaxy));
     case A_SEND_PICKED_SUN:
       if (q.targetId === b.id) return "noop";
-      return send(actionMinPayload(def.op, false));
+      return send(actionMinPayload(def.op, false, b.targetCrossGalaxy));
     // "Select on map" applies to every match by definition.
     case A_CLIENT_ONLY: return "change";
     default: return "noop";
