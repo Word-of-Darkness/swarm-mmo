@@ -148,6 +148,44 @@ test.describe("Command Center", () => {
     await expect(apply).toBeDisabled();
   });
 
+  test("credits the upgrade quest in the same run, without a reconnect", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+
+    // `apply_planet_action` upgrades through `do_upgrade_planet` and skips the per-body
+    // `recount_planets` — it is O(planets owned) and a batch would be quadratic — so the
+    // quest evaluation that hangs off it is hoisted to once per slice instead. Before
+    // that hoist this landed only on the player's next connect.
+    const before = await querySql(`SELECT quest_kind FROM player_quest WHERE player_id = x'${id}'`);
+    expect(before.flat()).not.toContain(1); // QUEST_UPGRADE_PLANET
+
+    // Level 1 -> 2 costs 100 probes; a fresh home planet starts with 10.
+    expect(await execSql(`UPDATE planet SET probe_count = 500 WHERE owner_key = x'${id}'`)).toBe(true);
+
+    await panel(page).getByLabel("Action").selectOption("upgrade_once");
+    const apply = panel(page).getByRole("button", { name: "Apply" });
+    await expect(apply).toBeEnabled({ timeout: 10000 });
+    await apply.click();
+
+    // The planet levels up...
+    await expect
+      .poll(
+        async () =>
+          (await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}' AND level > 1`))
+            .length,
+        { timeout: 15000 }
+      )
+      .toBeGreaterThan(0);
+
+    // ...and the quest is credited by the same transaction, with no reload in between.
+    await expect
+      .poll(
+        async () =>
+          (await querySql(`SELECT quest_kind FROM player_quest WHERE player_id = x'${id}'`)).flat(),
+        { timeout: 15000 }
+      )
+      .toContain(1);
+  });
+
   test("offers no unclaimed-target action, and rejects one built by hand", async ({ page }) => {
     await enterWithSubscription(page);
 
