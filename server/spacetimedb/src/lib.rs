@@ -3010,6 +3010,29 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
             });
         }
     }
+    // Release black holes, on the same terms as suns. Combat used to be the only writer
+    // of `black_hole.owner_id`, so a black hole held by a player who was then discarded
+    // (`discard_guest_account`) or decayed (`process_guest_decay`) stayed owned by an
+    // identity with no `player` row: it drew in no colour, reported "Unknown" as its
+    // holder, and could never be collapsed by anyone, because only its owner may collapse
+    // it. Nothing but a fresh conquest could free it.
+    //
+    // The garrison is cleared too, for the reason it is on a sun: a released body must not
+    // hand its next owner a stockpile the previous one paid for. That matters more here —
+    // BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes is the whole cost of a win.
+    let old_black_holes: Vec<u64> = ctx.db.black_hole().iter()
+        .filter(|b| b.owner_id == Some(player_id))
+        .map(|b| b.galaxy_id)
+        .collect();
+    for gid in old_black_holes {
+        if let Some(bh) = ctx.db.black_hole().galaxy_id().find(gid) {
+            ctx.db.black_hole().galaxy_id().update(BlackHole {
+                owner_id: None,
+                probe_count: 0,
+                ..bh
+            });
+        }
+    }
     // The player no longer owns any planets or suns; refresh both cached counts so they
     // don't stay frozen at the pre-release value (otherwise the win condition and the
     // "owned planets"/"owned suns" totals over-count released/respawned players).
