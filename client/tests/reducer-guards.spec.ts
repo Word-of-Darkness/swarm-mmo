@@ -1,0 +1,275 @@
+import { test, expect, type Page } from "./helpers/base-test";
+import { enterGame, callAsPlayer, querySql } from "./helpers/test-utils";
+import { col, identityOf, UNOWNED_KEY } from "./helpers/db";
+import { upgradeCost, techStepCost, MAX_LEVEL } from "../src/constants";
+
+/**
+ * Reducer rejection paths, called over the HTTP endpoint as the browser's own identity.
+ *
+ * What this file reaches: the wiring between an argument list and the guard that refuses
+ * it — arity, guard ORDER, and the exact message a player is shown. The pure predicates
+ * behind those guards (cost curves, threshold ranges, payload floors) are covered far
+ * more thoroughly by the Rust unit tests in lib.rs; re-testing them here would only be
+ * slower. What is not covered there is that the reducer calls them at all, calls them in
+ * the documented order, and hands back the string the client is written against.
+ *
+ * Guard order is load-bearing and easy to break silently. `set_color` checks the hue
+ * range BEFORE it checks the account, so a guest sees "Hue must be 0–359" and not the
+ * verification error; `launch_swarm` checks same-planet BEFORE ownership. Reordering
+ * either is invisible to a unit test over the predicates and visible to every player.
+ *
+ * What it cannot reach: anything that has to survive a scheduled reducer. Every call
+ * below either commits or rejects synchronously.
+ *
+ * Nothing here needs `resetModuleState`. The failing calls change nothing by definition,
+ * and the one call that commits (a chat message) is what `chat.spec.ts` already does.
+ */
+
+/** The numbers a reducer quotes back have to come from somewhere; assert against these. */
+const CHAT_MAX_LENGTH = 200;
+const ATTACK_AUTOMATION_THRESHOLD_MIN = 100;
+const ANIMATION_COUNT = 4;
+
+interface PlanetRow {
+  id: number;
+  level: number;
+  probes: number;
+}
+
+/** A planet the player owns, and a neutral one to point it at. */
+async function bodies(page: Page): Promise<{ home: PlanetRow; neutral: PlanetRow }> {
+  const id = await identityOf(page);
+
+  const mine = await querySql(
+    `SELECT planet_id, level, probe_count FROM planet WHERE owner_key = x'${id}'`,
+  );
+  expect(mine.length, "the player owns no planet").toBeGreaterThan(0);
+
+  // Any neutral body will do — none of these launches ever completes, so distance and
+  // galaxy do not matter. Bounded because the galaxy holds tens of thousands of rows.
+  const free = await querySql(
+    `SELECT planet_id, level, probe_count FROM planet WHERE owner_key = x'${UNOWNED_KEY}' LIMIT 5`,
+  );
+  expect(free.length, "the galaxy has no neutral planet").toBeGreaterThan(0);
+
+  const read = (row: unknown): PlanetRow => ({
+    id: Number(col(row, "planet_id", 0)),
+    level: Number(col(row, "level", 1)),
+    probes: Number(col(row, "probe_count", 2)),
+  });
+  return { home: read(mine[0]), neutral: read(free[0]) };
+}
+
+async function probesOn(planetId: number): Promise<number> {
+  const rows = await querySql(`SELECT probe_count FROM planet WHERE planet_id = ${planetId}`);
+  expect(rows.length, `planet ${planetId} vanished`).toBe(1);
+  return Number(col(rows[0], "probe_count", 0));
+}
+
+test.describe("Launch guards", () => {
+  test("a launch of nothing, or of more than the garrison, is refused and debits nothing", async ({ page }) => {
+    await enterGame(page);
+    const { home, neutral } = await bodies(page);
+
+    expect(await callAsPlayer(page, "launch_swarm", [home.id, neutral.id, 0])).toContain(
+      "Not enough probes",
+    );
+    // Production is lazy — `apply_production_with_interval` recomputes on read — so the
+    // garrison the reducer compares against can be a probe or two above the stored value.
+    // Overshooting by a whole level's worth of production clears that margin.
+    expect(
+      await callAsPlayer(page, "launch_swarm", [home.id, neutral.id, home.probes + 100_000]),
+    ).toContain("Not enough probes");
+
+    // The point of the test: a refused launch must not have paid for itself. A debit
+    // before the guard would show up here and nowhere else.
+    expect(await probesOn(home.id)).toBeGreaterThanOrEqual(home.probes);
+  });
+
+  test("a launch from a planet you do not own is refused", async ({ page }) => {
+    await enterGame(page);
+    const { home, neutral } = await bodies(page);
+
+    expect(await callAsPlayer(page, "launch_swarm", [neutral.id, home.id, 1])).toContain(
+      "You don't own the source planet",
+    );
+  });
+
+  test("a planet cannot attack itself", async ({ page }) => {
+    await enterGame(page);
+    const { home } = await bodies(page);
+
+    // Checked before ownership and before the garrison, so an owned planet is the
+    // unambiguous subject: any other error here means the order moved.
+    expect(await callAsPlayer(page, "launch_swarm", [home.id, home.id, 1])).toContain(
+      "Cannot target the same planet",
+    );
+  });
+});
+
+test.describe("Upgrade guards", () => {
+  test("an upgrade you cannot afford quotes the cost and the garrison", async ({ page }) => {
+    await enterGame(page);
+    const { home } = await bodies(page);
+    expect(home.level, "a fresh home should not start at max level").toBeLessThan(MAX_LEVEL);
+
+    const err = await callAsPlayer(page, "upgrade_planet", [home.id]);
+
+    // The cost is asserted against the client's mirror of the formula, so the two cannot
+    // drift apart unnoticed; the garrison is matched loosely because production keeps
+    // ticking underneath. A fresh home holds ten probes against a cost of a hundred.
+    const cost = upgradeCost(home.level);
+    const match = err.match(/Not enough probes\. Need (\d+) but have (\d+)/);
+    expect(match, `unexpected upgrade error: ${err}`).not.toBeNull();
+    expect(Number(match![1])).toBe(cost);
+    expect(Number(match![2])).toBeLessThan(cost);
+  });
+
+  test("upgrading a planet you do not own is refused", async ({ page }) => {
+    await enterGame(page);
+    const { neutral } = await bodies(page);
+
+    expect(await callAsPlayer(page, "upgrade_planet", [neutral.id])).toContain(
+      "You don't own this planet",
+    );
+  });
+});
+
+test.describe("Automation guards", () => {
+  test("a relay threshold below the floor is refused before anything else", async ({ page }) => {
+    await enterGame(page);
+    const { home, neutral } = await bodies(page);
+
+    // A planet→planet relay keeps the non-tiered range, and the range check runs ahead of
+    // the ownership check. Three reducers derive their own range from `relay_threshold_range`
+    // for three different pairings; wiring one to the wrong LaunchKind lands here.
+    const err = await callAsPlayer(page, "set_attack_automation", [home.id, neutral.id, 0]);
+    expect(err).toContain(`Threshold must be between ${ATTACK_AUTOMATION_THRESHOLD_MIN} and`);
+  });
+
+  test("clearing automation that was never set is refused", async ({ page }) => {
+    await enterGame(page);
+    const { home } = await bodies(page);
+
+    expect(await callAsPlayer(page, "clear_attack_automation", [home.id])).toContain(
+      "No attack automation for this planet",
+    );
+    expect(await callAsPlayer(page, "clear_upgrade_automation", [home.id])).toContain(
+      "No upgrade automation for this planet",
+    );
+  });
+});
+
+test.describe("Chat guards", () => {
+  test("a message of exactly the limit is accepted and one character more is not", async ({ page }) => {
+    await enterGame(page);
+
+    expect(await callAsPlayer(page, "send_chat_message", ["a".repeat(CHAT_MAX_LENGTH)])).toBe("");
+    expect(
+      await callAsPlayer(page, "send_chat_message", ["a".repeat(CHAT_MAX_LENGTH + 1)]),
+    ).toContain(`Message too long (max ${CHAT_MAX_LENGTH} characters)`);
+  });
+
+  test("a message that is only whitespace is refused", async ({ page }) => {
+    await enterGame(page);
+
+    // The server trims before measuring, so a blank-looking message and an empty one are
+    // the same case, and both must be refused rather than stored as an empty row.
+    expect(await callAsPlayer(page, "send_chat_message", [""])).toContain(
+      "Message cannot be empty",
+    );
+    expect(await callAsPlayer(page, "send_chat_message", ["   \n  "])).toContain(
+      "Message cannot be empty",
+    );
+  });
+
+  test("clan chat without a clan is refused", async ({ page }) => {
+    await enterGame(page);
+
+    expect(await callAsPlayer(page, "send_clan_chat_message", ["hello"])).toContain(
+      "You are not in a clan",
+    );
+  });
+});
+
+test.describe("Account and cosmetics guards", () => {
+  test("a guest cannot set a username", async ({ page }) => {
+    await enterGame(page);
+
+    expect(await callAsPlayer(page, "set_username", ["someone"])).toContain(
+      "Must verify email before setting username",
+    );
+  });
+
+  test("an out-of-range hue is refused before the account is looked at", async ({ page }) => {
+    await enterGame(page);
+
+    // A guest is unverified, so if the range check ever moves below `require_verified_player`
+    // this returns the verification error instead and the assertion fails. That ordering is
+    // the whole test. Note the EN DASH in the message — it is copied from lib.rs, not typed.
+    expect(await callAsPlayer(page, "set_color", [360])).toContain("Hue must be 0–359");
+
+    // A hue inside the range gets past it and lands on the account check, proving the two
+    // guards are distinguishable and that the first one is not simply refusing everything.
+    expect(await callAsPlayer(page, "set_color", [180])).toContain(
+      "Verify your email to use premium features",
+    );
+  });
+
+  test("an unknown skin is refused, and an unowned one cannot be equipped", async ({ page }) => {
+    await enterGame(page);
+
+    // Animation 0 is "None" and is not purchasable; anything at or above the count does
+    // not exist. Both are rejected ahead of the credit check, so no balance is needed.
+    expect(await callAsPlayer(page, "buy_skin", [0])).toContain("Unknown skin");
+    expect(await callAsPlayer(page, "buy_skin", [ANIMATION_COUNT])).toContain("Unknown skin");
+    expect(await callAsPlayer(page, "set_animation", [1])).toContain("Skin not owned");
+  });
+});
+
+test.describe("Tech guards", () => {
+  test("an unknown tech type is refused", async ({ page }) => {
+    await enterGame(page);
+
+    expect(await callAsPlayer(page, "upgrade_player_tech", [5])).toContain(
+      "Invalid upgrade type",
+    );
+  });
+
+  test("a player with no energy is quoted the price of the first step", async ({ page }) => {
+    await enterGame(page);
+
+    // Energy comes from suns on a sixty-second tick and a fresh spawn owns none, so this
+    // player has zero and stays there for the length of the test.
+    const err = await callAsPlayer(page, "upgrade_player_tech", [0]);
+    const match = err.match(/Not enough energy \(need (\d+), have (\d+)\)/);
+    expect(match, `unexpected tech error: ${err}`).not.toBeNull();
+    expect(Number(match![1])).toBe(techStepCost(0));
+    expect(Number(match![2])).toBe(0);
+  });
+
+  test("a guest cannot re-spec, whatever they have spent", async ({ page }) => {
+    await enterGame(page);
+
+    // Re-spec is credit-priced, so the premium gate runs first. A guest never reaches
+    // "No upgrades to reset" — if they do, the paid action lost its gate.
+    expect(await callAsPlayer(page, "reset_player_tech", [])).toContain(
+      "Verify your email to use premium features",
+    );
+  });
+});
+
+test.describe("Argument parsing", () => {
+  test("a malformed identity is rejected rather than parsed", async ({ page }) => {
+    await enterGame(page);
+
+    // `parse_identity` is the front door for every reducer that names another player by
+    // hex. A lenient parse here would let a caller address a truncated or padded identity.
+    expect(await callAsPlayer(page, "invite_to_clan", ["not-an-identity"])).toContain(
+      "Invalid identity hex",
+    );
+    expect(await callAsPlayer(page, "invite_to_clan", ["abc123"])).toContain(
+      "Invalid identity hex",
+    );
+  });
+});

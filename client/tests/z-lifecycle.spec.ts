@@ -1,0 +1,198 @@
+import { test, expect, type Page } from "./helpers/base-test";
+import { enterGame, callAsPlayer, querySql, resetModuleState } from "./helpers/test-utils";
+import { col, execSql, hex, identityOf, UNOWNED_KEY } from "./helpers/db";
+
+/**
+ * What a player leaves behind when they restart.
+ *
+ * `restart_player` runs `release_player_assets` inside one transaction, across seven
+ * tables, and this is the part of the module with the longest history of leaks: an
+ * eliminated player's home went on blocking other people's spawns, a black hole stayed
+ * owned by an identity with no player row and so could never be collapsed by anyone, an
+ * auto-upgrade row outlived the planet reaching max level, a discarded guest's log
+ * preferences survived. Each of those was a table someone forgot when they added it.
+ *
+ * That failure mode is invisible to a unit test over the release logic, because the bug
+ * IS the missing call. The only thing that finds it is enumerating the tables from the
+ * outside afterwards, which is what this file does.
+ *
+ * What it cannot reach: the black hole half of that list. `black_hole.owner_id` is an
+ * `Option<Identity>` with no `owner_key` mirror, and SpacetimeDB SQL can neither filter
+ * nor assign an Option column, so a test cannot put a black hole into a player's hands;
+ * winning one legitimately costs 1'000 megaprobes. It stays covered by the Rust unit
+ * tests. Suns are the same story for the same reason, so `sun_count` below is asserted
+ * for consistency rather than as a release test.
+ *
+ * `z-` prefixed and resetting: it eliminates a player and hands their tile to somebody
+ * else, which no later spec could work around.
+ */
+
+/** Above ATTACK_AUTOMATION_THRESHOLD_MAX's neighbourhood, so the relay never fires here. */
+const NEVER_FIRES_THRESHOLD = 10_000;
+const SEEDED_PROBES = 3000;
+
+interface Holdings {
+  planets: number;
+  suns: number;
+  swarms: number;
+  attackRelays: number;
+  upgradeRelays: number;
+}
+
+async function holdingsOf(identity: string): Promise<Holdings> {
+  const count = async (sql: string) => (await querySql(sql)).length;
+  return {
+    planets: await count(`SELECT planet_id FROM planet WHERE owner_key = x'${identity}'`),
+    suns: await count(`SELECT sun_id FROM sun WHERE owner_key = x'${identity}'`),
+    swarms: await count(`SELECT swarm_id FROM swarm WHERE owner_id = x'${identity}'`),
+    attackRelays: await count(
+      `SELECT source_planet_id FROM attack_automation WHERE owner_id = x'${identity}'`,
+    ),
+    upgradeRelays: await count(
+      `SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${identity}'`,
+    ),
+  };
+}
+
+async function playerRow(identity: string) {
+  const rows = await querySql(
+    `SELECT eliminated, planet_count, sun_count FROM player WHERE identity = x'${identity}'`,
+  );
+  expect(rows.length, "the player row vanished").toBe(1);
+  return {
+    eliminated: col(rows[0], "eliminated", 0) as boolean,
+    planetCount: Number(col(rows[0], "planet_count", 1)),
+    sunCount: Number(col(rows[0], "sun_count", 2)),
+  };
+}
+
+async function planetRow(planetId: number) {
+  const rows = await querySql(
+    `SELECT position_x, position_y, probe_count, owner_key FROM planet WHERE planet_id = ${planetId}`,
+  );
+  expect(rows.length, `planet ${planetId} is gone`).toBe(1);
+  return {
+    x: Number(col(rows[0], "position_x", 0)),
+    y: Number(col(rows[0], "position_y", 1)),
+    probes: Number(col(rows[0], "probe_count", 2)),
+    ownerKey: hex(col(rows[0], "owner_key", 3)),
+  };
+}
+
+test.describe.serial("Restarting", () => {
+  let leaver: Page;
+  let leaverId: string;
+  let homeId: number;
+  let homeBefore: { x: number; y: number };
+
+  test.beforeAll(async ({ browser }) => {
+    await resetModuleState();
+
+    leaver = await (await browser.newContext()).newPage();
+    await enterGame(leaver, { freshIdentity: true });
+    leaverId = await identityOf(leaver);
+
+    const mine = await querySql(
+      `SELECT planet_id FROM planet WHERE owner_key = x'${leaverId}'`,
+    );
+    expect(mine.length, "the player spawned with no planet").toBeGreaterThan(0);
+    homeId = Number(col(mine[0], "planet_id", 0));
+    homeBefore = await planetRow(homeId);
+  });
+
+  test.afterAll(async () => {
+    await leaver?.context().close();
+  });
+
+  test("a player can be given something in every table the release touches", async () => {
+    const neutral = await querySql(
+      `SELECT planet_id FROM planet WHERE owner_key = x'${UNOWNED_KEY}' LIMIT 1`,
+    );
+    expect(neutral.length, "the galaxy has no neutral planet").toBe(1);
+    const targetId = Number(col(neutral[0], "planet_id", 0));
+
+    // Seeded rather than earned: a planet produces one probe a minute per level, and the
+    // rows below need a garrison now. The SQL endpoint refuses a negative literal in a
+    // SET, which is why every seeded number in this suite is positive.
+    await execSql(`UPDATE planet SET probe_count = ${SEEDED_PROBES} WHERE planet_id = ${homeId}`);
+
+    // A relay with a threshold this high never fires, so the row is still there to be
+    // released rather than having spent itself on the way.
+    expect(
+      await callAsPlayer(leaver, "set_attack_automation", [homeId, targetId, NEVER_FIRES_THRESHOLD]),
+    ).toBe("");
+    expect(await callAsPlayer(leaver, "launch_swarm", [homeId, targetId, 10])).toBe("");
+
+    // Set last, and deliberately so. An upgrade relay materialises production and then
+    // levels the planet as many times as the garrison allows, all inside this call, so
+    // setting it first spends the seed and leaves nothing to launch. The seed is sized to
+    // stop short of MAX_LEVEL, where the relay would clear its own row.
+    expect(await callAsPlayer(leaver, "set_upgrade_automation", [homeId])).toBe("");
+
+    // Asserted before the restart, so a later "nothing is left" is not vacuously true.
+    // This is the trap the querySql helper warns about, in its most expensive form: a
+    // release test that seeds nothing passes perfectly.
+    const before = await holdingsOf(leaverId);
+    expect(before.planets).toBeGreaterThan(0);
+    expect(before.swarms).toBeGreaterThan(0);
+    expect(before.attackRelays).toBe(1);
+    expect(before.upgradeRelays).toBe(1);
+    expect((await playerRow(leaverId)).planetCount).toBeGreaterThan(0);
+  });
+
+  test("restarting releases every planet, swarm and automation the player held", async () => {
+    // `restart_player` returns nothing, so an empty body only says the call was accepted.
+    // The tables are the assertion.
+    expect(await callAsPlayer(leaver, "restart_player", [])).toBe("");
+
+    expect(await holdingsOf(leaverId)).toEqual({
+      planets: 0,
+      suns: 0,
+      swarms: 0,
+      attackRelays: 0,
+      upgradeRelays: 0,
+    });
+
+    const player = await playerRow(leaverId);
+    expect(player.eliminated).toBe(true);
+    // The cached counts are a separate write from the ownership rows themselves, and a
+    // voluntary restart used to leave planet_count frozen at its pre-restart value while
+    // the planets were already neutral. That is the one place the two could disagree.
+    expect(player.planetCount).toBe(0);
+    expect(player.sunCount).toBe(0);
+  });
+
+  test("a released planet keeps its cell and loses its garrison", async () => {
+    const after = await planetRow(homeId);
+
+    // The body stays where it was — releasing is not deleting — but it must not hand its
+    // next owner a stockpile the previous one paid for.
+    expect(after.x).toBe(homeBefore.x);
+    expect(after.y).toBe(homeBefore.y);
+    expect(after.ownerKey).toBe(UNOWNED_KEY);
+    expect(after.probes).toBe(0);
+  });
+
+  test("an eliminated player cannot chat", async () => {
+    expect(await callAsPlayer(leaver, "send_chat_message", ["still here"])).toContain(
+      "Eliminated players cannot chat",
+    );
+  });
+
+  test("an eliminated player's old home no longer blocks a spawn", async ({ browser }) => {
+    // The regression this exists for: elimination left the ex-home counted as an occupied
+    // home for spawn spacing, so the tile — and the clearance around it — was reserved for
+    // a player who no longer existed. Over a round that walls off the ring.
+    const newcomer = await (await browser.newContext()).newPage();
+    try {
+      await enterGame(newcomer, { freshIdentity: true });
+      const newcomerId = await identityOf(newcomer);
+
+      await expect
+        .poll(async () => (await holdingsOf(newcomerId)).planets, { timeout: 15000 })
+        .toBeGreaterThan(0);
+    } finally {
+      await newcomer.context().close();
+    }
+  });
+});

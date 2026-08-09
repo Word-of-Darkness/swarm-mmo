@@ -1,0 +1,268 @@
+import { test, expect, type Page } from "./helpers/base-test";
+import { enterGame, querySql } from "./helpers/test-utils";
+import { col, execSql, identityOf } from "./helpers/db";
+
+/**
+ * The panels and dialogs, exercised the way a player reaches them.
+ *
+ * Three things live here that nothing else covers. `ConfirmDialog` is the last gate in
+ * front of every credit spend in the game and had no test at all, keyboard or otherwise.
+ * The Restart confirmation is the only destructive action in the UI and its guard is an
+ * exact string comparison, which is the kind of check a refactor loosens without noticing.
+ * And opening a panel is the cheapest way there is to find out whether its React tree
+ * still mounts — `resilience.spec.ts` watches for console errors on the landing screen
+ * only, which is the one screen with almost nothing on it.
+ *
+ * The credit spend is real: this file seeds a verified account with credits and then
+ * spends fifty of them on a recolour, because a dialog that cancels correctly but does
+ * not commit is the same bug in the other direction.
+ *
+ * What it cannot reach: anything drawn on the canvas. The radial menus and the selection
+ * chip are pixels, and `map-controls.spec.ts` already covers what of that is assertable
+ * from the DOM.
+ */
+
+/** Mirror of the server's SET_COLOR_COST_CREDITS. */
+const SET_COLOR_COST = 50;
+const SEEDED_CREDITS = 1000;
+
+/** Every panel the top bar can open, by the title its button carries. */
+const PANELS = [
+  "Leaderboard",
+  "Clan",
+  "Tech upgrades",
+  "Command Center",
+  "Customize",
+  "Logs",
+  "Chat",
+  "User menu",
+] as const;
+
+async function creditsOf(identity: string): Promise<number> {
+  const rows = await querySql(
+    `SELECT credits FROM player_private WHERE identity = x'${identity}'`,
+  );
+  expect(rows.length, "the player has no private row").toBe(1);
+  return Number(col(rows[0], "credits", 0));
+}
+
+async function colorOf(identity: string): Promise<number> {
+  const rows = await querySql(`SELECT color FROM player WHERE identity = x'${identity}'`);
+  expect(rows.length, "the player row vanished").toBe(1);
+  return Number(col(rows[0], "color", 0));
+}
+
+/** Verify the account and give it a balance, then wait for the panel to see both. */
+async function makeSpender(page: Page): Promise<string> {
+  const id = await identityOf(page);
+  await execSql(`UPDATE player SET verified = true WHERE identity = x'${id}'`);
+  await execSql(
+    `UPDATE player_private SET credits = ${SEEDED_CREDITS} WHERE identity = x'${id}'`,
+  );
+  await expect.poll(() => creditsOf(id)).toBe(SEEDED_CREDITS);
+  return id;
+}
+
+test.describe("Panels", () => {
+  test("no panel throws when it opens", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(`console: ${msg.text()}`);
+    });
+
+    await enterGame(page);
+
+    // Eight React trees for the price of one test. A panel that throws on mount renders
+    // nothing and takes the overlay with it, which is easy to miss in a suite where every
+    // other spec opens one panel and asserts on its contents.
+    //
+    // Closed with its own ✕ rather than by clicking the top-bar button again: the open
+    // panel sits over that button and intercepts the second click.
+    for (const title of PANELS) {
+      await page.locator(`[title='${title}']`).click();
+      await expect(page.locator(".side-panel")).toBeVisible({ timeout: 5000 });
+      await page.locator(".side-panel button:has-text('✕')").click();
+      await expect(page.locator(".side-panel")).toHaveCount(0, { timeout: 5000 });
+    }
+
+    const critical = errors.filter(
+      (e) => !e.includes("ResizeObserver") && !e.includes("Non-Error"),
+    );
+    expect(critical, `panels logged errors:\n${critical.join("\n")}`).toHaveLength(0);
+  });
+
+  test("the clan chat tab is inert until you are in a clan", async ({ page }) => {
+    await enterGame(page);
+    await page.locator("[title='Chat']").click();
+    await expect(page.locator(".side-panel")).toBeVisible();
+
+    // The tab is dimmed and carries an explanation, but it is not a disabled element — the
+    // click handler simply declines to switch. A control that only LOOKS disabled and still
+    // fires is a recurring bug, so assert the outcome rather than the styling.
+    const clanTab = page.locator(".side-panel button", { hasText: "Clan" }).first();
+    await expect(clanTab).toHaveAttribute("title", "Join a clan to use clan chat");
+    await clanTab.click();
+
+    await expect(page.getByPlaceholder("Type a message...")).toBeVisible();
+    await expect(page.getByPlaceholder("Message your clan...")).toHaveCount(0);
+  });
+
+  test("a leaderboard row opens the player it names", async ({ page }) => {
+    await enterGame(page);
+    const id = await identityOf(page);
+
+    await page.locator("[title='Leaderboard']").click();
+    const rows = page.locator(".side-panel table tbody tr");
+    await expect(rows.first()).toBeVisible({ timeout: 10000 });
+
+    // The name cell is the click target, not the row.
+    const name = await rows.first().locator("td").nth(1).innerText();
+    await rows.first().locator("td").nth(1).click();
+
+    await expect(page.locator(".side-panel").getByText("Player", { exact: true })).toBeVisible();
+    await expect(page.locator(".side-panel")).toContainText(name.replace(/^\[.*?\]\s*/, ""));
+
+    // planet_count is a cached mirror the server recounts on every ownership change, and
+    // this is the only place a test reads it through the UI rather than out of SQL.
+    const rowsForMe = await querySql(
+      `SELECT planet_count FROM player WHERE identity = x'${id}'`,
+    );
+    if (rowsForMe.length === 1) {
+      const count = Number(col(rowsForMe[0], "planet_count", 0));
+      await expect(page.locator(".side-panel")).toContainText(
+        `Planets: ${count.toLocaleString("en-US")}`,
+      );
+    }
+  });
+});
+
+test.describe("Confirmation dialogs", () => {
+  test("Escape and the backdrop both cancel a credit spend", async ({ page }) => {
+    await enterGame(page);
+    const id = await makeSpender(page);
+
+    await page.locator("[title='Customize']").click();
+    await expect(page.locator(".side-panel")).toBeVisible();
+
+    const startingColor = await colorOf(id);
+    const newHue = String((startingColor + 90) % 360);
+    await page.getByLabel("Color hue").fill(newHue);
+
+    const apply = page.getByRole("button", { name: `Apply color — ${SET_COLOR_COST} credits` });
+    await expect(apply).toBeEnabled();
+
+    const confirm = page.getByRole("button", { name: "Confirm" });
+
+    // Escape.
+    await apply.click();
+    await expect(confirm).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
+
+    // Backdrop. The dialog stops propagation on its own box, so anything on the overlay
+    // around it cancels.
+    //
+    // That overlay is `position: fixed; inset: 0`, but SidePanel sets a `transform`, which
+    // makes the panel the containing block for fixed descendants — so the backdrop spans
+    // the 400px panel and not the viewport. Clicking at the edge of the SCREEN therefore
+    // does nothing at all. The click is aimed just above the dialog box for that reason;
+    // hard-coding a viewport corner here would be testing a layout the app does not have.
+    await apply.click();
+    await expect(confirm).toBeVisible();
+    const box = await confirm.locator("xpath=ancestor::div[1]/..").boundingBox();
+    expect(box, "the dialog has no box to aim beside").not.toBeNull();
+    await page.mouse.click(box!.x + box!.width / 2, box!.y - 30);
+    await expect(confirm).toHaveCount(0);
+
+    // Neither route may have spent anything, and neither may have applied the colour.
+    expect(await creditsOf(id)).toBe(SEEDED_CREDITS);
+    expect(await colorOf(id)).toBe(startingColor);
+  });
+
+  test("Enter confirms a credit spend and the balance moves once", async ({ page }) => {
+    await enterGame(page);
+    const id = await makeSpender(page);
+
+    await page.locator("[title='Customize']").click();
+    await expect(page.locator(".side-panel")).toBeVisible();
+
+    const startingColor = await colorOf(id);
+    const newHue = (startingColor + 120) % 360;
+    await page.getByLabel("Color hue").fill(String(newHue));
+
+    await page.getByRole("button", { name: `Apply color — ${SET_COLOR_COST} credits` }).click();
+    await expect(page.getByRole("button", { name: "Confirm" })).toBeVisible();
+    await page.keyboard.press("Enter");
+
+    await expect.poll(() => colorOf(id)).toBe(newHue);
+
+    // Exactly one charge. Confirming is the only place in the game that spends credits
+    // without a second chance, so the count matters as much as the fact.
+    //
+    // Deliberately not asserting that the dialog is gone afterwards. Clicking Apply leaves
+    // that button focused, so the same Enter both runs the dialog's window-level handler
+    // AND activates the focused button underneath, which re-opens the dialog. The spend
+    // still happens once, which is what this test is about; the re-arm is a UI defect
+    // recorded here rather than frozen into an assertion.
+    expect(await creditsOf(id)).toBe(SEEDED_CREDITS - SET_COLOR_COST);
+  });
+
+  test("the restart confirmation only enables on the exact word", async ({ page }) => {
+    await enterGame(page);
+    const id = await identityOf(page);
+
+    await page.locator("[title='User menu']").click();
+    await page.getByRole("button", { name: "Restart" }).click();
+
+    const input = page.getByPlaceholder('Type "restart"');
+    const confirm = page.getByRole("button", { name: "Confirm Restart" });
+    await expect(input).toBeVisible();
+    await expect(confirm).toBeDisabled();
+
+    // The guard is an exact comparison, so a prefix and a trailing space both stay locked.
+    // A refactor to `.trim()` or `.startsWith` would arm the only destructive button in
+    // the game against a half-typed word.
+    await input.fill("resta");
+    await expect(confirm).toBeDisabled();
+    await input.fill("restart ");
+    await expect(confirm).toBeDisabled();
+    await input.fill("RESTART");
+    await expect(confirm).toBeDisabled();
+    await input.fill("restart");
+    await expect(confirm).toBeEnabled();
+
+    // Escape backs out of the whole confirmation. Deliberately not confirmed here: this
+    // spec shares its world with every spec that follows, and z-lifecycle owns the
+    // restart itself.
+    await input.press("Escape");
+    await expect(input).toHaveCount(0);
+
+    const rows = await querySql(`SELECT eliminated FROM player WHERE identity = x'${id}'`);
+    expect(rows.length).toBe(1);
+    expect(col(rows[0], "eliminated", 0), "the player was restarted anyway").toBe(false);
+  });
+});
+
+test.describe("Entry URLs", () => {
+  for (const status of ["success", "cancelled"]) {
+    test(`a ?purchase=${status} return is stripped from the URL`, async ({ page }) => {
+      // Stripe sends the player back to one of these two, and the app rewrites the URL so a
+      // reload or a bookmark does not replay it. Nothing tested the rewrite, or that the
+      // game still starts with a query string attached.
+      await page.addInitScript(() => {
+        (window as unknown as { __testFingerprint?: string }).__testFingerprint =
+          "test" + Math.floor(Math.random() * 1e15).toString(16).padStart(28, "0").slice(0, 28);
+      });
+      await page.goto(`/?purchase=${status}`);
+
+      const playBtn = page.getByRole("button", { name: "PLAY" });
+      if (await playBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+        await playBtn.click();
+      }
+      await expect(page.locator("canvas")).toBeVisible({ timeout: 20000 });
+
+      await expect.poll(() => new URL(page.url()).search).toBe("");
+    });
+  }
+});

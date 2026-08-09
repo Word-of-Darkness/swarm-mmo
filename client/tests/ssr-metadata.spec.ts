@@ -1,0 +1,194 @@
+import { test, expect } from "./helpers/base-test";
+import { readFileSync } from "fs";
+import { resolve, dirname } from "path";
+import { fileURLToPath } from "url";
+import { WIKI_PATHS } from "../src/ssr/wiki";
+import { CANONICAL_ORIGIN } from "../src/ssr/layout";
+import {
+  BLACK_HOLE_COLLAPSE_THRESHOLD,
+  CROSS_GALAXY_LOSS_PCT,
+  COMMAND_CENTER_COST_CREDITS,
+  REFERRAL_REWARD_CREDITS,
+  REFERRAL_QUALIFY_TOTAL_ENERGY,
+  MAX_LEVEL,
+  upgradeCost,
+} from "../src/constants";
+
+/**
+ * The crawlable surface: every wiki page, the sitemap, the robots meta, robots.txt and
+ * the PWA manifest.
+ *
+ * `seo-pages.spec.ts` covers one wiki slug of fourteen and the shape of the sitemap. This
+ * file covers the rest, and the invariants that hold BETWEEN those files rather than
+ * inside any one of them — a slug renamed in wiki.ts leaving a 404 in the sitemap, a
+ * robots meta flipped to noindex, an og:image cache-buster that no longer matches the one
+ * the SPA ships. None of that breaks a page visibly; it costs search traffic quietly, and
+ * weeks later.
+ *
+ * Two hosts are in play and the distinction is load-bearing. The SSR pages come from
+ * Express, so they are fetched at its fixed port, matching `seo-pages.spec.ts`. The static
+ * assets under public/ are served by Express only out of a built `dist/`, which is
+ * gitignored and which the harness never builds, so those are fetched through the Vite dev
+ * server at baseURL instead.
+ */
+const EXPRESS = "http://127.0.0.1:8081";
+
+const __dirname_ = dirname(fileURLToPath(import.meta.url));
+const INDEX_HTML = resolve(__dirname_, "../index.html");
+
+test.describe("Wiki pages", () => {
+  test("every wiki page renders with its own canonical and one heading", async ({ request }) => {
+    // Driven off the exported list rather than a hand-copied one, so a page added to
+    // SUBPAGES is covered the moment it exists, and a page that renders a blank body or
+    // inherits the hub's canonical fails here instead of in a search console months later.
+    expect(WIKI_PATHS.length, "the wiki lost its pages").toBeGreaterThan(10);
+
+    const titles = new Set<string>();
+    for (const path of WIKI_PATHS) {
+      const res = await request.get(`${EXPRESS}${path}`);
+      expect(res.status(), `${path} did not render`).toBe(200);
+      const html = await res.text();
+
+      expect(html, `${path} has the wrong canonical`).toContain(
+        `rel="canonical" href="${CANONICAL_ORIGIN}${path}"`,
+      );
+      expect(html.match(/<h1>/g)?.length, `${path} should have exactly one h1`).toBe(1);
+
+      const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+      expect(title, `${path} has no title`).not.toBe("");
+      expect(titles.has(title), `${path} reuses the title "${title}"`).toBe(false);
+      titles.add(title);
+    }
+  });
+
+  test("the sitemap lists every wiki path, and every path it lists resolves", async ({ request }) => {
+    const xml = await (await request.get(`${EXPRESS}/sitemap.xml`)).text();
+    const listed = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+
+    const expected = ["/", "/leaderboard", ...WIKI_PATHS].map((p) => `${CANONICAL_ORIGIN}${p}`);
+    expect(listed.sort()).toEqual(expected.sort());
+
+    // A sitemap that advertises a URL which 404s is worse than one that omits it. "/" is
+    // excluded because Express serves it from the gitignored `dist/` build, which the
+    // harness does not produce; its presence in the list above is still asserted.
+    for (const loc of listed) {
+      const path = loc.slice(CANONICAL_ORIGIN.length);
+      if (path === "/") continue;
+      const res = await request.get(`${EXPRESS}${path}`, { maxRedirects: 0 });
+      expect(res.status(), `the sitemap lists ${path}, which does not resolve`).toBe(200);
+    }
+  });
+
+  test("the SSR pages are indexable and only the 404 is not", async ({ request }) => {
+    for (const path of ["/wiki", "/wiki/planets", "/leaderboard"]) {
+      const html = await (await request.get(`${EXPRESS}${path}`)).text();
+      expect(html, `${path} is not indexable`).toContain(
+        '<meta name="robots" content="index, follow" />',
+      );
+    }
+
+    const missing = await request.get(`${EXPRESS}/no-such-page-xyz`, { maxRedirects: 0 });
+    expect(missing.status()).toBe(404);
+    // Both halves matter: a 404 that is indexable pollutes the index, and "follow" is what
+    // keeps the links on the branded 404 page worth anything.
+    expect(await missing.text()).toContain('<meta name="robots" content="noindex, follow" />');
+  });
+
+  test("the share-card cache-buster matches the one the SPA ships", async ({ request }) => {
+    // layout.ts documents this as needing to stay in sync with index.html, and nothing
+    // else enforces it. Out of step, the two halves of the site advertise different
+    // share cards and one of them keeps serving whatever the crawler cached.
+    const spa = readFileSync(INDEX_HTML, "utf-8").match(/og-image\.png\?v=(\d+)/)?.[1];
+    expect(spa, "index.html no longer references a versioned og-image").toBeDefined();
+
+    const html = await (await request.get(`${EXPRESS}/wiki`)).text();
+    const ssr = html.match(/og-image\.png\?v=(\d+)/)?.[1];
+    expect(ssr, "the SSR pages no longer reference a versioned og-image").toBeDefined();
+
+    expect(ssr).toBe(spa);
+  });
+});
+
+test.describe("Crawler and install files", () => {
+  test("robots.txt keeps the API out of the index and points at the sitemap", async ({ request }) => {
+    const res = await request.get("/robots.txt");
+    expect(res.status()).toBe(200);
+    const text = await res.text();
+
+    // /v1/ is the SpacetimeDB endpoint and /api/ the Express one; neither returns a page
+    // and both are reachable from the same origin as the game.
+    expect(text).toContain("Disallow: /v1/");
+    expect(text).toContain("Disallow: /api/");
+    expect(text).toContain(`Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml`);
+  });
+
+  test("the PWA manifest parses and every icon it names resolves", async ({ request }) => {
+    const res = await request.get("/manifest.json");
+    expect(res.status()).toBe(200);
+
+    // Parsed, not string-matched: a manifest with a trailing comma is served happily and
+    // silently disables install, which is the one thing install-button.spec.ts assumes works.
+    const manifest = JSON.parse(await res.text());
+    expect(manifest.display).toBe("standalone");
+    expect(manifest.start_url).toBe("/");
+    expect(Array.isArray(manifest.icons) && manifest.icons.length).toBeTruthy();
+
+    for (const icon of manifest.icons) {
+      const iconRes = await request.get(icon.src);
+      expect(iconRes.status(), `the manifest names ${icon.src}, which is missing`).toBe(200);
+    }
+  });
+
+  test("the landing page ships structured data that parses", async ({ page }) => {
+    await page.goto("/");
+    const blocks = await page
+      .locator('script[type="application/ld+json"]')
+      .allTextContents();
+    expect(blocks.length, "the landing page lost its structured data").toBeGreaterThan(0);
+
+    // A trailing comma here costs the rich result and reports nothing anywhere.
+    const parsed = blocks.map((b) => JSON.parse(b));
+    const types = parsed.map((p) => p["@type"]);
+    expect(types).toContain("VideoGame");
+    expect(types).toContain("FAQPage");
+
+    const faq = parsed.find((p) => p["@type"] === "FAQPage");
+    expect(faq.mainEntity.length).toBeGreaterThan(0);
+    for (const entry of faq.mainEntity) {
+      expect(entry.name, "an FAQ entry has no question").toBeTruthy();
+      expect(entry.acceptedAnswer?.text, `"${entry.name}" has no answer`).toBeTruthy();
+    }
+  });
+});
+
+test.describe("Wiki and code agree on the numbers", () => {
+  test("the wiki quotes the balance constants the client compiles", async ({ request }) => {
+    // CLAUDE.md makes it a rule that a changed balance constant is grepped for and
+    // replaced across the wiki in the same change. This is the only thing that enforces
+    // it: assertions are built from the constants, so moving one fails here until the
+    // prose moves with it.
+    const page = async (path: string) => (await request.get(`${EXPRESS}${path}`)).text();
+
+    const blackHoles = await page("/wiki/black-holes");
+    expect(blackHoles).toContain(
+      `${BLACK_HOLE_COLLAPSE_THRESHOLD.toLocaleString("en-US")} megaprobes`,
+    );
+
+    const attacking = await page("/wiki/attacking");
+    expect(attacking).toContain(`<b>${CROSS_GALAXY_LOSS_PCT}%</b>`);
+
+    const cosmetics = await page("/wiki/cosmetics");
+    expect(cosmetics).toContain(`${COMMAND_CENTER_COST_CREDITS} credits for 30 days`);
+    expect(cosmetics).toContain(
+      `${REFERRAL_QUALIFY_TOTAL_ENERGY.toLocaleString("en-US")} total energy`,
+    );
+    expect(cosmetics).toContain(`<b>${REFERRAL_REWARD_CREDITS} credits</b>`);
+
+    const planets = await page("/wiki/planets");
+    // The prose spells the curve out term by term, so check the terms, not the formula.
+    expect(planets).toContain(`${upgradeCost(1)} to reach level 2`);
+    expect(planets).toContain(`${upgradeCost(2)} for level 3`);
+    expect(planets).toContain(`${upgradeCost(3)} for level 4`);
+    expect(planets).toContain(`maximum of level ${MAX_LEVEL}`);
+  });
+});
