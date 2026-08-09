@@ -117,7 +117,7 @@ const SUBPAGES: WikiPage[] = [
     description:
       "Suns are energy-generating objectives in Swarm MMO. Capture them with super-probes, defend them, and relay reinforcements between them.",
     heading: "Suns",
-    lead: "Suns are special objectives marked with a dashed circle for their radius.",
+    lead: "Suns are special objectives, drawn as a filled disc in their owner's colour with a halo around it. The faint tinted circle behind a sun is its radius.",
     body: `
 <h2>Taking a sun</h2>
 <p>Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send. On arrival every <b>100 probes becomes 1 super-probe</b> and any leftover is lost, so an attack needs at least 100 probes, or 1,000 from another galaxy (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). Launching from inside a friendly sun's radius, the <a href="/wiki/energy-and-tech">Conversion</a> tech lowers both figures. The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.</p>
@@ -136,7 +136,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Black Holes & Prestige",
     lead: "At the center of every galaxy sits a black hole. Collapsing one is the endgame, and it destroys the galaxy you conquered to reach it.",
     body: `
-<p>The black hole stays visible even when zoomed out, holds a garrison of <b>megaprobes</b>, and starts out neutral. At the furthest zoom it is the only thing left: the whole galaxy draws as one disk in its owner's colour.</p>
+<p>The black hole is a black disc ringed by arcs of infalling matter, with the grid going dark around it. It stays visible even when zoomed out, holds a garrison of <b>megaprobes</b>, and starts out neutral. At the furthest zoom it is the only thing left: the whole galaxy draws as one disk in its owner's colour.</p>
 <h2>Attacking</h2>
 <p>Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one — from outside its galaxy the border toll raises the minimum to <b>1,000 super-probes</b>.</p>
 <p>If you hold the black hole, a launch against it and its outcome both show up in your <b>Logs</b>, with their own entries you can mute separately from planet and sun attacks.</p>

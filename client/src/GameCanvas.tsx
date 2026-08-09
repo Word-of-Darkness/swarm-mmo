@@ -99,6 +99,31 @@ function travelTimeRangeLabel(
 }
 
 const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
+
+// A sun is a disc filled in the owner colour with two halo rings outside it, where a
+// planet is a dark disc with a bright outline. The fill carries the type: at 48 px
+// against a level-10 planet's 40 px, radius alone left the two nearly identical, and it
+// stays readable when the whole scene scales down. The probe count is knocked out in
+// BG_COLOR because it now sits on a bright body.
+const SUN_HALO_INNER_R = SUN_BODY_RADIUS_PX * 1.09;
+const SUN_HALO_INNER_W = 3;
+const SUN_HALO_OUTER_R = SUN_BODY_RADIUS_PX * 1.22;
+const SUN_HALO_OUTER_W = 10;
+// How far a drawn sun reaches, halo included. The selection ring and the attack-target
+// ring are placed outside this so they do not land inside the glow.
+const SUN_OUTER_PX = SUN_HALO_OUTER_R + SUN_HALO_OUTER_W / 2;
+
+// A black hole is the event horizon plus three broken arcs of infalling matter, each
+// turning at its own rate, over a gradient that darkens the grid around it. The dark
+// ground is what separates it from a planet before any outline is resolved.
+const BH_VOID_REACH = 2.4;
+const BH_ARCS = [
+  { radius: 1.25, speed: 0.0016, span: 2.1, alpha: 0.85, width: 3.5 },
+  { radius: 1.5, speed: -0.001, span: 1.6, alpha: 0.55, width: 3 },
+  { radius: 1.8, speed: 0.0006, span: 1.1, alpha: 0.35, width: 2.5 },
+];
+const BH_OUTER_PX = SUN_BODY_RADIUS_PX * 1.8 + 1.25;
+
 // Zoom limits and level-of-detail thresholds live in constants.ts, next to each other and
 // shared with db.ts. Below this one the per-body cosmetic skins stop drawing: their
 // particles are a pixel or two across by then, and a large empire renders thousands of
@@ -1367,6 +1392,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // rather than walked again there: the two want exactly the same colour, including
       // the strategic-mode recolouring.
       const bhColorByGalaxy = isDiskView ? new Map<bigint, string>() : null;
+      // Built on the first black hole that draws its void, then shared by the rest.
+      let voidGradient: CanvasGradient | null = null;
       for (const bh of conn.db.black_hole.iter()) {
         const px = bh.positionX * GRID_UNIT;
         const py = bh.positionY * GRID_UNIT;
@@ -1403,7 +1430,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // detection below would implode every galaxy in the world at once.
         if (isDiskView) continue;
 
-        if (px - r * 1.3 > right || px + r * 1.3 < left || py - r * 1.3 > bottom || py + r * 1.3 < top) continue;
+        // Cull against the void gradient, the widest thing the body draws.
+        const reach = r * BH_VOID_REACH;
+        if (px - reach > right || px + reach < left || py - reach > bottom || py + reach < top) continue;
 
         ctx.save();
         if (isZoomedOut) {
@@ -1417,13 +1446,46 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.lineWidth = 2 / cam.zoom;
           ctx.strokeRect(px - s / 2, py - s / 2, s, s);
         } else {
+          // The grid goes dark around the body. The gradient does not depend on the
+          // owner colour and `r` is constant here, so one object serves every black
+          // hole in the frame: it is built at the origin and placed by the translate,
+          // since a gradient is resolved through the transform in force when it paints.
+          if (!voidGradient) {
+            voidGradient = ctx.createRadialGradient(0, 0, r, 0, 0, r * BH_VOID_REACH);
+            voidGradient.addColorStop(0, "rgba(0,0,0,0.92)");
+            voidGradient.addColorStop(0.5, "rgba(0,0,0,0.45)");
+            voidGradient.addColorStop(1, "rgba(0,0,0,0)");
+          }
+          ctx.translate(px, py);
+          ctx.fillStyle = voidGradient;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * BH_VOID_REACH, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.translate(-px, -py);
+
+          // Infalling matter: three broken arcs, the innermost turning fastest.
+          ctx.strokeStyle = ringColor;
+          ctx.lineCap = "round";
+          for (const a of BH_ARCS) {
+            // Wrapped, not just fed in: `now` is epoch milliseconds, so an unwrapped
+            // angle lands near 2.8e9 radians, where the canvas path builder cannot
+            // separate `start` from `start + span` and every arc collapses to a dot.
+            const start = (now * a.speed) % (Math.PI * 2);
+            ctx.globalAlpha = a.alpha;
+            ctx.lineWidth = a.width;
+            ctx.beginPath();
+            ctx.arc(px, py, r * a.radius, start, start + a.span);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+          ctx.lineCap = "butt";
+
           // Event horizon (black disk) with owner-colored rim.
           ctx.beginPath();
           ctx.arc(px, py, r, 0, Math.PI * 2);
           ctx.fillStyle = "#000000";
           ctx.fill();
-          ctx.strokeStyle = ringColor;
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.5;
           ctx.stroke();
         }
         ctx.restore();
@@ -1798,43 +1860,48 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         );
       }
 
-      // Draw suns (same as planets but with glow + radius indicator). Iterates the
-      // culled set built by the influence-halo pass above rather than the table again.
+      // Draw suns: a disc filled in the owner colour with two halo rings, over the
+      // influence disc drawn by the pass above. Iterates the culled set that pass
+      // collected rather than walking the table again.
       for (const { sun, px, py, ownerHex, isMine } of visibleSuns) {
         const r = SUN_BODY_RADIUS_PX;
         const isOwned = sun.ownerId != null;
 
-        let ringColor: string;
-        let fillColor: string;
-        if (isMine) {
-          ringColor = myColor;
-          fillColor = "#0a1a2a";
-        } else if (isOwned) {
-          ringColor = playerColors.get(ownerHex)?.color || PINK;
-          fillColor = "#1a0a1a";
-        } else {
-          ringColor = NEUTRAL_RING;
-          fillColor = NEUTRAL_COLOR;
-        }
+        const ringColor = isMine
+          ? myColor
+          : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
 
         ctx.save();
 
-        // Sun body (same as planet)
+        // Two halo rings outside the body, breathing together. Drawn with globalAlpha
+        // rather than a translucent colour so no string has to be built per sun.
+        const halo = 0.5 + 0.5 * Math.sin(now * 0.0012);
+        ctx.strokeStyle = ringColor;
+        ctx.globalAlpha = 0.10 + 0.08 * halo;
+        ctx.lineWidth = SUN_HALO_OUTER_W;
+        ctx.beginPath();
+        ctx.arc(px, py, SUN_HALO_OUTER_R, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 0.28 + 0.12 * halo;
+        ctx.lineWidth = SUN_HALO_INNER_W;
+        ctx.beginPath();
+        ctx.arc(px, py, SUN_HALO_INNER_R, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Sun body: filled in the owner colour, no outline.
+        ctx.globalAlpha = 1;
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.fillStyle = fillColor;
+        ctx.fillStyle = ringColor;
         ctx.fill();
-        ctx.strokeStyle = ringColor;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
 
         ctx.restore(); // isolate the body's fill/stroke state from the label below
 
         // Super-probe garrison count (combat-fed; no auto-production, so no interpolation).
         const displayProbes = sun.probeCount;
 
-        // Probe count text
-        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
+        // Probe count text, knocked out of the filled body.
+        ctx.fillStyle = BG_COLOR;
         ctx.font = SUN_PROBE_FONT;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -2324,7 +2391,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         for (const selSunId of selectedSunIdsRef.current) {
           const ss = derived.sunById.get(selSunId);
           if (ss) {
-            const ringR = SUN_BODY_RADIUS_PX + 9;
+            const ringR = SUN_OUTER_PX + 6;
             const cx = ss.x * GRID_UNIT;
             const cy = ss.y * GRID_UNIT;
             if (cx + ringR < left || cx - ringR > right ||
@@ -2381,11 +2448,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
         if (kind === "sun") {
           const s = derived.sunById.get(id);
-          return s ? { x: s.x, y: s.y, galaxyId: s.galaxyId, radius: SUN_BODY_RADIUS_PX } : null;
+          return s ? { x: s.x, y: s.y, galaxyId: s.galaxyId, radius: SUN_OUTER_PX } : null;
         }
         const bh = conn.db.black_hole.galaxyId.find(id);
-        // Radius matches the black-hole hit radius in findBlackHoleAt.
-        return bh ? { x: bh.positionX, y: bh.positionY, galaxyId: bh.galaxyId, radius: SUN_BODY_RADIUS_PX * 1.4 } : null;
+        // Radius clears the outermost infalling arc, so the target ring sits outside the
+        // whole body rather than cutting through it. The hit radius in findBlackHoleAt is
+        // a separate, tighter figure.
+        return bh ? { x: bh.positionX, y: bh.positionY, galaxyId: bh.galaxyId, radius: BH_OUTER_PX } : null;
       };
 
       // Group-launch preview. With a multi-selection live, clicking a body sends every
