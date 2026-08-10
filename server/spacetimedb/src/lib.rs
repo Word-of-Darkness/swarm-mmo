@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use spacetimedb::rand::Rng;
-use spacetimedb::{reducer, table, Identity, ReducerContext, ScheduleAt, SpacetimeType, Table, Timestamp};
+use spacetimedb::{reducer, table, Identity, ReducerContext, ScheduleAt, SpacetimeType, Table, TimeDuration, Timestamp};
 
 #[derive(SpacetimeType, Clone, Debug, PartialEq)]
 pub struct Vec2 {
@@ -580,8 +580,8 @@ pub struct GuestDecaySchedule {
     pub scheduled_at: ScheduleAt,
 }
 
-/// Drives the periodic galaxy-capacity check (`process_galaxy_maintenance`). A single row
-/// self-reschedules every GALAXY_MAINTENANCE_INTERVAL_MS.
+/// Drives the periodic galaxy-capacity check (`process_galaxy_maintenance`). A single
+/// repeating row at GALAXY_MAINTENANCE_INTERVAL_MS, armed by `ensure_world_loops`.
 #[table(accessor = galaxy_maintenance_schedule, scheduled(process_galaxy_maintenance))]
 pub struct GalaxyMaintenanceSchedule {
     #[primary_key]
@@ -643,8 +643,8 @@ pub struct Meteorite {
     pub expires_at: Timestamp,
 }
 
-/// Drives meteorite spawning. A single row self-reschedules every
-/// METEORITE_SPAWN_INTERVAL_MS and seeds one meteorite per ready galaxy.
+/// Drives meteorite spawning. A single repeating row at METEORITE_SPAWN_INTERVAL_MS
+/// (armed by `ensure_world_loops`); each tick seeds one meteorite per ready galaxy.
 #[table(accessor = meteorite_spawn_schedule, scheduled(process_meteorite_spawn))]
 pub struct MeteoriteSpawnSchedule {
     #[primary_key]
@@ -712,8 +712,8 @@ pub struct Referral {
     pub paid: bool,
 }
 
-/// Drives `process_referral_rewards`. A single row self-reschedules every
-/// REFERRAL_CHECK_INTERVAL_MS, the same shape as `meteorite_spawn_schedule`.
+/// Drives `process_referral_rewards`. A single repeating row at REFERRAL_CHECK_INTERVAL_MS,
+/// the same shape as `meteorite_spawn_schedule`.
 #[table(accessor = referral_check_schedule, scheduled(process_referral_rewards))]
 pub struct ReferralCheckSchedule {
     #[primary_key]
@@ -2704,18 +2704,67 @@ const STARTER_CLUSTER_MIN_PLANETS: u32 = 6;
 /// probe counts became unbounded.
 const HOME_PLANET_START_PROBES: u32 = 10;
 
+// ── World loops ───────────────────────────────────────────────────────────────
+//
+// The four loops below tick forever at a fixed period, and none of them cares which
+// tick it is on. They are `ScheduleAt::Interval` rows: the scheduler keeps the row and
+// re-fires it, so a tick costs nothing but the reducer call.
+//
+// They used to be `ScheduleAt::Time` one-shots that each reducer re-armed before
+// returning. That works, but a one-shot row is consumed when it fires, so every tick
+// wrote two rows to the commitlog (the delete and the fresh insert) on top of whatever
+// the tick itself did. The commitlog is what the database's resident footprint tracks,
+// and these loops run whether or not anyone is online, so it was pure idle cost.
+//
+// Per-body schedules (`sun_production_schedule`, `planet_automation_schedule`,
+// `swarm_arrival_schedule`, …) stay one-shot: they fire at a computed moment, not on a
+// period, and they are created and cancelled as bodies change hands.
+
+/// The repeating `ScheduleAt` for a world loop that ticks every `ms`.
+fn every_ms(ms: u64) -> ScheduleAt {
+    ScheduleAt::Interval(TimeDuration::from_duration(std::time::Duration::from_millis(ms)))
+}
+
+/// Bring one world-loop schedule table to exactly one row carrying `$interval`.
+///
+/// Idempotent, which is what lets every entry point below call it unconditionally. It is
+/// also the upgrade path off the old one-shot rows: a `ScheduleAt::Time` row does not
+/// match the wanted interval, so it is deleted and replaced. Without that, the first
+/// deploy after the switch would let the pending one-shot fire into a reducer that no
+/// longer re-arms it, and the loop would stop for good.
+///
+/// A macro rather than four near-identical functions: each schedule table is its own
+/// type, with its own accessor and row struct, and nothing generic spans them.
+macro_rules! ensure_loop {
+    ($ctx:expr, $table:ident, $row:ident, $interval:expr) => {{
+        let want = $interval;
+        let rows: Vec<(u64, ScheduleAt)> = $ctx.db.$table().iter()
+            .map(|s| (s.scheduled_id, s.scheduled_at))
+            .collect();
+        let keep = rows.iter().find(|(_, at)| *at == want).map(|(id, _)| *id);
+        for (id, _) in rows.iter().filter(|(id, _)| Some(*id) != keep) {
+            $ctx.db.$table().scheduled_id().delete(*id);
+        }
+        if keep.is_none() {
+            $ctx.db.$table().insert($row { scheduled_id: 0, scheduled_at: want });
+        }
+    }};
+}
+
+/// Arm every fixed-period world loop, replacing any row that does not match the current
+/// interval. Called from `init` (fresh database), from `migration_update` (every deploy,
+/// which is how an already-running database picks up a loop it has never had or an
+/// interval that has changed) and from `reset_world`.
+fn ensure_world_loops(ctx: &ReducerContext) {
+    ensure_loop!(ctx, guest_decay_schedule, GuestDecaySchedule, every_ms(GUEST_DECAY_CHECK_INTERVAL_MS));
+    ensure_loop!(ctx, galaxy_maintenance_schedule, GalaxyMaintenanceSchedule, every_ms(GALAXY_MAINTENANCE_INTERVAL_MS));
+    ensure_loop!(ctx, meteorite_spawn_schedule, MeteoriteSpawnSchedule, every_ms(METEORITE_SPAWN_INTERVAL_MS));
+    ensure_loop!(ctx, referral_check_schedule, ReferralCheckSchedule, every_ms(REFERRAL_CHECK_INTERVAL_MS));
+}
+
 #[reducer(init)]
 pub fn init(ctx: &ReducerContext) {
-    // Bootstrap the guest decay schedule
-    schedule_guest_decay(ctx);
-    // Bootstrap the galaxy-capacity maintenance loop (provisions new galaxies as the world fills).
-    schedule_galaxy_maintenance(ctx);
-    // Bootstrap the meteorite spawner. On an existing database `init` does not re-run,
-    // so `migration_update` starts this loop instead.
-    schedule_meteorite_spawn(ctx);
-    // Bootstrap the referral payout sweep. Same caveat as the meteorite spawner above:
-    // `migration_update` arms it on an already-running database.
-    schedule_referral_rewards(ctx);
+    ensure_world_loops(ctx);
     // Create the first galaxy (centered at the origin); it generates in batched bands.
     create_galaxy(ctx);
 }
@@ -2820,13 +2869,12 @@ pub fn client_connected(ctx: &ReducerContext) {
     // Players must explicitly call play_as_guest or log in — no spawning happens here.
     //
     // But `init` only runs on a fresh publish, so upgrading an already-running database
-    // never re-seeds newly added schedules. Idempotently ensure the galaxy-capacity
-    // maintenance loop is running so the fix takes effect on the live world (which may be
-    // deadlocked with every galaxy full) without a data wipe. This commits on its own, so
-    // — unlike create_galaxy inside the erroring resolve_spawn path — it actually persists.
-    if ctx.db.galaxy_maintenance_schedule().iter().next().is_none() {
-        schedule_galaxy_maintenance(ctx);
-    }
+    // never re-seeds newly added schedules. Re-arm every world loop so a fix takes effect
+    // on the live world (which may be deadlocked with every galaxy full) without a data
+    // wipe. `migration_update` does this on each deploy too; this is the belt-and-braces
+    // path for a database that somehow missed it. Idempotent, and it commits on its own,
+    // so — unlike create_galaxy inside the erroring resolve_spawn path — it persists.
+    ensure_world_loops(ctx);
 
     // Backfill quests. Accounts that already held a planet, a level-2 planet or a sun before
     // quests existed never trigger a recount on their own, so without this they would sit on
@@ -3280,14 +3328,6 @@ fn resolve_spawn(ctx: &ReducerContext) -> Result<(u64, Vec2), String> {
     Err("The world is being generated — try again in a moment".to_string())
 }
 
-fn schedule_galaxy_maintenance(ctx: &ReducerContext) {
-    let fire_at = ctx.timestamp + std::time::Duration::from_millis(GALAXY_MAINTENANCE_INTERVAL_MS);
-    ctx.db.galaxy_maintenance_schedule().insert(GalaxyMaintenanceSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(fire_at),
-    });
-}
-
 /// Ensure there is always a galaxy players can spawn into. Galaxy creation lives here — in
 /// a reducer that COMMITS — rather than in `resolve_spawn`, whose Err return would roll back
 /// the creation. Runs on the schedule set up by `schedule_galaxy_maintenance`.
@@ -3313,8 +3353,6 @@ pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceS
             create_galaxy(ctx);
         }
     }
-    // Keep the loop alive.
-    schedule_galaxy_maintenance(ctx);
 }
 
 // ── Meteorites ────────────────────────────────────────────────────────────────
@@ -3403,16 +3441,8 @@ fn try_spawn_meteorite(ctx: &ReducerContext, galaxy: &Galaxy, lifetime_ms: u64) 
     None
 }
 
-fn schedule_meteorite_spawn(ctx: &ReducerContext) {
-    let fire_at = ctx.timestamp + std::time::Duration::from_millis(METEORITE_SPAWN_INTERVAL_MS);
-    ctx.db.meteorite_spawn_schedule().insert(MeteoriteSpawnSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(fire_at),
-    });
-}
-
-/// Seed one meteorite in every ready galaxy, then re-arm. With a 60 min lifetime and a
-/// 15 min interval each galaxy settles at four live meteorites.
+/// Seed one meteorite in every ready galaxy. With a 60 min lifetime and a 15 min interval
+/// each galaxy settles at four live meteorites.
 #[reducer]
 pub fn process_meteorite_spawn(ctx: &ReducerContext, _job: MeteoriteSpawnSchedule) {
     if !is_scheduler(ctx, "process_meteorite_spawn") { return; }
@@ -3420,8 +3450,6 @@ pub fn process_meteorite_spawn(ctx: &ReducerContext, _job: MeteoriteSpawnSchedul
     for galaxy in galaxies {
         try_spawn_meteorite(ctx, &galaxy, METEORITE_LIFETIME_MS);
     }
-    // Keep the loop alive.
-    schedule_meteorite_spawn(ctx);
 }
 
 /// Remove a meteorite's body and everything that pointed at it: its own automations and
@@ -3605,14 +3633,6 @@ fn record_referral(ctx: &ReducerContext, invitee: Identity, code: &str) {
     });
 }
 
-fn schedule_referral_rewards(ctx: &ReducerContext) {
-    let fire_at = ctx.timestamp + std::time::Duration::from_millis(REFERRAL_CHECK_INTERVAL_MS);
-    ctx.db.referral_check_schedule().insert(ReferralCheckSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(fire_at),
-    });
-}
-
 /// Pay out one referral if its invitee has crossed the energy bar. No-ops when the row is
 /// already paid, when either player row is gone, or when the bar is still outstanding.
 ///
@@ -3686,8 +3706,6 @@ pub fn process_referral_rewards(ctx: &ReducerContext, _job: ReferralCheckSchedul
     for row in pending {
         settle_referral(ctx, row);
     }
-    // Keep the loop alive.
-    schedule_referral_rewards(ctx);
 }
 
 /// Respawn an eliminated player in-place: pick a galaxy, release leftover assets,
@@ -3885,14 +3903,6 @@ pub fn restart_player(ctx: &ReducerContext) {
 pub fn client_disconnected(_ctx: &ReducerContext) {}
 
 /// Schedule the next guest decay check.
-fn schedule_guest_decay(ctx: &ReducerContext) {
-    let fire_at = ctx.timestamp + std::time::Duration::from_millis(GUEST_DECAY_CHECK_INTERVAL_MS);
-    ctx.db.guest_decay_schedule().insert(GuestDecaySchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(fire_at),
-    });
-}
-
 /// Periodic reducer: decay inactive guest players into unmanned planets.
 /// - Never interacted: decay after 1 hour
 /// - Previously active: decay after 7 days of inactivity
@@ -3949,9 +3959,6 @@ pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
             });
         }
     }
-
-    // Reschedule for next check
-    schedule_guest_decay(ctx);
 }
 
 /// Shared logic for upgrading a planet. Used by both manual `upgrade_planet`
@@ -4614,9 +4621,9 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     let ids: Vec<u64> = ctx.db.planet().iter().map(|p| p.planet_id).collect();
     for id in ids { ctx.db.planet().planet_id().delete(id); }
 
-    // Meteorites and their pending payouts. The spawn loop itself is left armed — it is
-    // a world fixture like the galaxy-maintenance loop, and re-arming a second one would
-    // double the spawn rate for good.
+    // Meteorites and their pending payouts. The spawn loop itself is a world fixture, left
+    // to `ensure_world_loops` at the bottom; it cannot end up double-armed because that
+    // brings the table to exactly one row.
     let ids: Vec<u64> = ctx.db.meteorite_expiry_schedule().iter().map(|s| s.scheduled_id).collect();
     for id in ids { ctx.db.meteorite_expiry_schedule().scheduled_id().delete(id); }
     let ids: Vec<u64> = ctx.db.meteorite().iter().map(|m| m.planet_id).collect();
@@ -4677,9 +4684,10 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     }
 
     // ── Regenerate the world (mirror `init`) ─────────────────────────────────
-    let old_decay: Vec<u64> = ctx.db.guest_decay_schedule().iter().map(|s| s.scheduled_id).collect();
-    for id in old_decay { ctx.db.guest_decay_schedule().scheduled_id().delete(id); }
-    schedule_guest_decay(ctx);
+    // Every world loop is a fixture that survives a reset; this only fills in one that is
+    // somehow missing. An already-correct loop keeps its row, so its phase is untouched —
+    // harmless here, since the reset leaves nothing for any of them to act on.
+    ensure_world_loops(ctx);
     create_galaxy(ctx);
 
     log::info!("World reset by service identity");
