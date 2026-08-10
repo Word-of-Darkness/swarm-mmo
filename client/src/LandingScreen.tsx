@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type MouseEvent } from "react";
+import { useT } from "./i18n";
 import { FONT_FAMILY, CYAN } from "./constants";
 import VerificationForm from "./VerificationForm";
 
@@ -9,6 +10,7 @@ import VerificationForm from "./VerificationForm";
  * retry.
  */
 export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestError, generating, entering }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void; guestError?: string | null; generating?: boolean; entering?: boolean }) {
+  const t = useT();
   const [clicked, setClicked] = useState(false);
 
   // Reset loading state when connection fails or a guest session is rejected.
@@ -101,7 +103,7 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
               WebkitTapHighlightColor: "transparent",
             }}
           >
-            {loading ? "CONNECTING..." : "RETRY"}
+            {loading ? t("landing.connecting") : t("landing.retry")}
           </button>
         </>
       ) : (
@@ -144,7 +146,7 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
             }
           }}
         >
-          {generating ? "GENERATING…" : loading ? "CONNECTING..." : "PLAY"}
+          {generating ? t("landing.generating") : loading ? t("landing.connecting") : t("landing.play")}
         </button>
         </>
       )}

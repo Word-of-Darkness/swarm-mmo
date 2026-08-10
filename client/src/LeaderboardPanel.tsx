@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { CYAN } from "./constants";
@@ -33,6 +34,7 @@ export default function LeaderboardPanel({
   onClose: () => void;
   onFocusIdentity: (identity: string) => void;
 }) {
+  const t = useT();
   const [page, setPage] = useState(0);
   const [tab, setTab] = useState<Tab>("players");
   const dbVersion = useDbChange([conn.db.player, conn.db.clan, conn.db.clan_member]);
@@ -67,7 +69,7 @@ export default function LeaderboardPanel({
   const clamped = Math.min(page, totalPages - 1);
 
   return (
-    <SidePanel title="Leaderboard" open={open} onClose={onClose}>
+    <SidePanel title={t("panel.leaderboard")} open={open} onClose={onClose}>
       {/* Tab toggle */}
       <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
         <button style={panelTabStyle(tab === "players")} onClick={() => { setTab("players"); setPage(0); }}>
@@ -82,7 +84,7 @@ export default function LeaderboardPanel({
       {tab === "clans" && <ClansTable clans={clans} page={clamped} />}
 
       {items.length === 0 && (
-        <PanelEmpty>{tab === "players" ? "No players yet" : "No clans yet"}</PanelEmpty>
+        <PanelEmpty>{tab === "players" ? t("ranks.noPlayers") : t("ranks.noClans")}</PanelEmpty>
       )}
 
       {totalPages > 1 && (
@@ -135,14 +137,15 @@ function PlayersTable({
   myIdentity: string;
   onFocusIdentity: (identity: string) => void;
 }) {
+  const t = useT();
   const pageSlice = players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
       <thead>
         <tr style={{ color: TEXT_GHOST, fontSize: "0.7rem", textAlign: "right" }}>
           <th style={{ textAlign: "right", padding: "2px 4px", fontWeight: 400, width: 24 }}>#</th>
-          <th style={{ textAlign: "left", padding: "2px 8px", fontWeight: 400 }}>Player</th>
-          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Energy</th>
+          <th style={{ textAlign: "left", padding: "2px 8px", fontWeight: 400 }}>{t("ranks.player")}</th>
+          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>{t("ranks.energy")}</th>
         </tr>
       </thead>
       <tbody>
@@ -194,6 +197,7 @@ function ClansTable({
   clans: { id: number; name: string; members: number; energy: number }[];
   page: number;
 }) {
+  const t = useT();
   const pageSlice = clans.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
@@ -201,8 +205,8 @@ function ClansTable({
         <tr style={{ color: TEXT_GHOST, fontSize: "0.7rem", textAlign: "right" }}>
           <th style={{ textAlign: "right", padding: "2px 4px", fontWeight: 400, width: 24 }}>#</th>
           <th style={{ textAlign: "left", padding: "2px 8px", fontWeight: 400 }}>Clan</th>
-          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Members</th>
-          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>Energy</th>
+          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>{t("ranks.members")}</th>
+          <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>{t("ranks.energy")}</th>
         </tr>
       </thead>
       <tbody>

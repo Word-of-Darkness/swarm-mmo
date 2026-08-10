@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useT } from "./i18n";
+import type { Key } from "./i18n";
 import { CheckCircle2, ChevronDown, ChevronUp, Circle } from "lucide-react";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
@@ -9,8 +11,10 @@ import {
   QUEST_CONQUER_SUN,
   QUEST_REWARD_CREDITS,
   QUEST_UPGRADE_PLANET,
+  SUPERPROBE_COST,
   SURFACE_TEXT,
   TEXT_COLOR,
+  upgradeCost,
 } from "./constants";
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
@@ -20,29 +24,28 @@ const COLLAPSED_KEY = "questsCollapsed";
 interface Quest {
   /** Matches the server `quest_kind` column. */
   kind: number;
-  title: string;
-  description: string;
+  /** Catalogue key stem: `quest.<key>.title` and `quest.<key>.body`. */
+  key: "conquerPlanet" | "upgradePlanet" | "conquerSun";
+  /** The balance figure the body quotes, when it quotes one. */
+  amount?: number;
 }
 
+/**
+ * The three one-off quests, in the order they are shown.
+ *
+ * Kind and catalogue key only: the prose is a translation, and the two figures it quotes
+ * are balance constants, so the entries take them rather than spelling them out. The
+ * upgrade cost and the conversion cost were typed into the sentences before, which is the
+ * kind of number that goes stale silently.
+ */
 const QUESTS: Quest[] = [
-  {
-    kind: QUEST_CONQUER_PLANET,
-    title: "Conquer a Planet",
-    description: "Drag from your planet onto a target planet and release. A ring appears: drag it around to pick how many probes to send, then release to launch. (Shortcut: hold 0 while dragging to send everything.)",
-  },
-  {
-    kind: QUEST_UPGRADE_PLANET,
-    title: "Upgrade a Planet",
-    description: "Build one planet up to 100 probes, then click it and pick Upgrade in its menu. The first level costs 100 probes.",
-  },
-  {
-    kind: QUEST_CONQUER_SUN,
-    title: "Conquer a Sun",
-    description: "Drag from one of your planets onto a sun, the same way you attack a planet. On arrival every 100 probes becomes 1 super-probe and the rest is lost, so send at least 100. Beat the sun's defenders and it is yours.",
-  },
+  { kind: QUEST_CONQUER_PLANET, key: "conquerPlanet" },
+  { kind: QUEST_UPGRADE_PLANET, key: "upgradePlanet", amount: upgradeCost(1) },
+  { kind: QUEST_CONQUER_SUN, key: "conquerSun", amount: SUPERPROBE_COST },
 ];
 
 export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; myIdentity: string }) {
+  const t = useT();
   useDbChange([conn.db.player_quest]);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === "1");
 
@@ -78,11 +81,11 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
       }}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        <span style={{ fontWeight: 600 }}>Quests</span>
+        <span style={{ fontWeight: 600 }}>{t("quest.heading")}</span>
         <IconButton
           size={28}
           icon={collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          title={collapsed ? "Show quests" : "Hide quests"}
+          title={collapsed ? t("quest.show") : t("quest.hide")}
           onClick={toggle}
         />
       </div>
@@ -111,13 +114,18 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
                   textDecoration: complete ? "line-through" : "none",
                 }}
               >
-                {quest.title}
+                {t(`quest.${quest.key}.title` as Key)}
                 <span style={{ color: TEXT_COLOR, fontWeight: 400, marginLeft: 6 }}>
-                  +{QUEST_REWARD_CREDITS} credits
+                  +{QUEST_REWARD_CREDITS} {t("noun.credit", QUEST_REWARD_CREDITS)}
                 </span>
               </div>
               {quest.kind === nextKind && (
-                <div style={{ color: TEXT_COLOR, marginTop: 2 }}>{quest.description}</div>
+                <div style={{ color: TEXT_COLOR, marginTop: 2 }}>
+                  {(t as (k: Key, n?: number) => string)(
+                    `quest.${quest.key}.body` as Key,
+                    quest.amount,
+                  )}
+                </div>
               )}
             </div>
           </div>

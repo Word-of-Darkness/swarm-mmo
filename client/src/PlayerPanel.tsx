@@ -1,4 +1,5 @@
 import { DbConnection } from "./generated";
+import { useT } from "./i18n";
 import SidePanel from "./SidePanel";
 import { CYAN, hueToColor, sunEnergyPerTick } from "./constants";
 import {
@@ -22,6 +23,7 @@ interface Props {
 }
 
 export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, onClose, onFocusMap }: Props) {
+  const t = useT();
   // Previously this registered its own row callbacks and called setState straight
   // from `player.onUpdate`. That table carries totalEnergy/planetCount/sunCount,
   // which the server rewrites on its tick, so the panel re-rendered once per row
@@ -104,7 +106,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
   };
 
   return (
-    <SidePanel title="Player" open={open} onClose={onClose}>
+    <SidePanel title={t("panel.player")} open={open} onClose={onClose}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
         <div
           style={{

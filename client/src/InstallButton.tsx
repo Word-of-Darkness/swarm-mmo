@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { useT } from "./i18n";
 import { Download } from "lucide-react";
 import IconButton from "./IconButton";
 import { useInstallPrompt } from "./installPrompt";
 import { CYAN, FONT_FAMILY } from "./constants";
 
 export default function InstallButton() {
+  const t = useT();
   const { canInstall, needsIosInstructions, install } = useInstallPrompt();
   const [showIosHelp, setShowIosHelp] = useState(false);
 
@@ -14,13 +16,13 @@ export default function InstallButton() {
     <div style={{ position: "relative", flexShrink: 0 }}>
       <IconButton
         icon={<Download size={18} />}
-        label="Install"
+        label={t("install.label")}
         active={showIosHelp}
         onClick={() => {
           if (needsIosInstructions) setShowIosHelp((v) => !v);
           else void install();
         }}
-        title="Install app"
+        title={t("install.title")}
       />
       {showIosHelp && (
         <div
@@ -42,7 +44,7 @@ export default function InstallButton() {
           }}
         >
           <div style={{ flex: 1 }}>
-            <div style={{ color: "#fff", fontSize: "0.85rem", fontWeight: 600 }}>Install SWARM</div>
+            <div style={{ color: "#fff", fontSize: "0.85rem", fontWeight: 600 }}>{t("install.cta")}</div>
             <div style={{ color: "#99a", fontSize: "0.75rem", marginTop: 2, lineHeight: 1.4 }}>
               Tap the Share button in the browser toolbar, then Add to Home Screen.
             </div>

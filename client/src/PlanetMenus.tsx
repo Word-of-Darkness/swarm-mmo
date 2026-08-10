@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useT } from "./i18n";
 import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles } from "lucide-react";
 import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
@@ -84,6 +85,7 @@ export function AttackRadialMenu({
    *  back to the aggregate estimate when omitted. */
   arrivingAt?: (percent: number) => number;
 }) {
+  const t = useT();
   // When `thresholdAuto`, the Auto toggle flips the dial into threshold-picking
   // mode; releasing then sets automation. Otherwise Auto is a one-tap toggle
   // (sun\u2192sun automation has no configurable probe threshold) and the slider only
@@ -172,7 +174,7 @@ export function AttackRadialMenu({
     crossGalaxy === "none" ? null : (
       <>
         <div style={{ color: PINK, fontWeight: 700 }}>
-          {crossGalaxy === "all" ? "INTERGALACTIC" : "SOME SOURCES INTERGALACTIC"}
+          {crossGalaxy === "all" ? t("radial.intergalactic") : t("radial.someIntergalactic")}
         </div>
         <div>{CROSS_GALAXY_LOSS_PCT}% lost in transit</div>
       </>
@@ -195,14 +197,14 @@ export function AttackRadialMenu({
       onCancel={onCancel}
       bottomControls={
         <>
-          <IconButton icon={<X size={16} />} label="Cancel" size={44} onClick={onCancel} />
+          <IconButton icon={<X size={16} />} label={t("radial.cancel")} size={44} onClick={onCancel} />
           <IconButton
             icon={<Repeat size={16} />}
-            label={thresholdMode ? "Set" : "Auto"}
+            label={thresholdMode ? "Set" : t("radial.auto")}
             size={44}
             active={isAutomated || thresholdMode}
             disabled={automationDisabled}
-            title={automationDisabled ? "A meteorite expires within the hour and cannot be automated" : undefined}
+            title={automationDisabled ? t("radial.meteoriteNoAuto") : undefined}
             onClick={handleAutoToggle}
           />
         </>
@@ -234,6 +236,7 @@ export function PlanetRadialMenu({
   onSelect: (planetId: bigint) => void;
   selectedPlanetIds: bigint[];
 }) {
+  const t = useT();
   const planet = conn.db.planet.planetId.find(planetId);
   if (!planet) return null;
 
@@ -255,10 +258,10 @@ export function PlanetRadialMenu({
   const isSelected = selectedPlanetIds.includes(planetId);
 
   const items: RadialMenuItem[] = [
-    { icon: <X size={18} />, label: "Close", action: onClose },
+    { icon: <X size={18} />, label: t("radial.close"), action: onClose },
     {
       icon: <ChevronsUp size={18} />,
-      label: isMax ? "MAX" : "Upgrade",
+      label: isMax ? "MAX" : t("radial.upgrade"),
       // The rim label fits one short word, so the probe cost goes in the caption
       // below the ring, same as the black hole's collapse gates.
       detail: isMax
@@ -269,13 +272,13 @@ export function PlanetRadialMenu({
     },
     {
       icon: <Repeat size={18} />,
-      label: "Auto",
+      label: t("radial.auto"),
       action: () => onAutoUpgrade([planetId]),
       active: isAutoUpgrade,
     },
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
-      label: isSelected ? "Selected" : "Select",
+      label: isSelected ? t("radial.selected") : t("radial.select"),
       action: () => onSelect(planetId),
       active: isSelected,
     },
@@ -301,6 +304,7 @@ export function BlackHoleRadialMenu({
   onClose: () => void;
   onCollapse: (galaxyId: bigint) => void;
 }) {
+  const t = useT();
   // Suns and clan rosters both feed the collapse gate below, so re-render as they
   // stream in — the galaxy-wide sun subscription lands a moment after the menu opens.
   useDbChange([conn.db.black_hole, conn.db.sun, conn.db.clan_member]);
@@ -337,10 +341,10 @@ export function BlackHoleRadialMenu({
   const canCollapse = hasProbes && hasSuns;
 
   const items: RadialMenuItem[] = [
-    { icon: <X size={18} />, label: "Close", action: onClose },
+    { icon: <X size={18} />, label: t("radial.close"), action: onClose },
     {
       icon: <Sparkles size={18} />,
-      label: "Collapse",
+      label: t("radial.collapse"),
       detail: [
         `${megaprobes.toLocaleString()} / ${BLACK_HOLE_COLLAPSE_THRESHOLD.toLocaleString()} megaprobes`,
         // "0 / 0 suns" next to a disabled button reads like a bug, so say what is actually
@@ -354,7 +358,7 @@ export function BlackHoleRadialMenu({
     },
   ];
 
-  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel="Black Hole" />;
+  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel={t("radial.blackHole")} />;
 }
 
 export function SunRadialMenu({
@@ -376,6 +380,7 @@ export function SunRadialMenu({
   onSelect: (sunId: bigint) => void;
   selectedSunIds: bigint[];
 }) {
+  const t = useT();
   const sun = conn.db.sun.sun_id.find(sunId);
   if (!sun) return null;
 
@@ -385,10 +390,10 @@ export function SunRadialMenu({
   const isSelected = selectedSunIds.includes(sunId);
 
   const items: RadialMenuItem[] = [
-    { icon: <X size={18} />, label: "Close", action: onClose },
+    { icon: <X size={18} />, label: t("radial.close"), action: onClose },
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
-      label: isSelected ? "Selected" : "Select",
+      label: isSelected ? t("radial.selected") : t("radial.select"),
       action: () => onSelect(sunId),
       active: isSelected,
     },

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
@@ -45,6 +46,7 @@ export default function CosmeticsPanel({
   open: boolean;
   onClose: () => void;
 }) {
+  const t = useT();
   useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock, conn.db.feature_subscription, conn.db.referral, conn.db.referral_code]);
 
   const player = [...conn.db.player.iter()].find(
@@ -202,7 +204,7 @@ export default function CosmeticsPanel({
   const colorChanged = player ? previewHue !== player.color : false;
 
   return (
-    <SidePanel title="Customize" open={open} onClose={onClose}>
+    <SidePanel title={t("panel.cosmetics")} open={open} onClose={onClose}>
       {/* Live preview */}
       <canvas
         ref={canvasRef}
@@ -262,7 +264,7 @@ export default function CosmeticsPanel({
           readOnly
           value={inviteLink}
           onFocus={(e) => e.currentTarget.select()}
-          placeholder="Generating your link..."
+          placeholder={t("skins.generatingLink")}
           style={{
             ...panelInputStyle,
             flex: 1,
@@ -281,18 +283,18 @@ export default function CosmeticsPanel({
             whiteSpace: "nowrap",
           }}
         >
-          {copied ? "Copied" : "Copy"}
+          {copied ? t("skins.copied") : t("skins.copy")}
         </button>
       </div>
       <div style={{ color: TEXT_DIM, fontSize: "0.7rem" }}>
         {inviteCounts.invited === 0
-          ? "No invites yet."
+          ? t("skins.noInvites")
           : `Invited ${inviteCounts.invited} · Rewarded ${inviteCounts.rewarded} · Earned ${inviteCounts.creditsEarned} credits`}
       </div>
 
       {/* Features — rented rather than owned, so this section reads a subscription
           row rather than player_unlock. */}
-      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>Features</SectionLabel>
+      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>{t("skins.features")}</SectionLabel>
       <div
         style={{
           alignItems: "center",
@@ -304,7 +306,7 @@ export default function CosmeticsPanel({
         }}
       >
         <div>
-          <div style={{ color: TEXT_STRONG, fontSize: "0.85rem" }}>Command Center</div>
+          <div style={{ color: TEXT_STRONG, fontSize: "0.85rem" }}>{t("skins.commandCenter")}</div>
           <div style={{ color: TEXT_DIM, fontSize: "0.7rem" }}>
             {commandCenterDaysLeft > 0
               ? `${commandCenterDaysLeft} ${commandCenterDaysLeft === 1 ? "day" : "days"} left`
@@ -315,7 +317,7 @@ export default function CosmeticsPanel({
           disabled={credits < COMMAND_CENTER_COST_CREDITS}
           onClick={() =>
             setPendingSpend({
-              title: commandCenterDaysLeft > 0 ? "Renew Command Center" : "Rent Command Center",
+              title: commandCenterDaysLeft > 0 ? t("skins.renewCommandCenter") : t("skins.rentCommandCenter"),
               detail:
                 commandCenterDaysLeft > 0
                   ? `${COMMAND_CENTER_COST_CREDITS} credits adds ${COMMAND_CENTER_PERIOD_DAYS} days to the ${commandCenterDaysLeft} you have left.`
@@ -331,12 +333,12 @@ export default function CosmeticsPanel({
             whiteSpace: "nowrap",
           }}
         >
-          {commandCenterDaysLeft > 0 ? "Renew" : "Rent"} · {COMMAND_CENTER_COST_CREDITS}
+          {commandCenterDaysLeft > 0 ? t("skins.renew") : t("skins.rent")} · {COMMAND_CENTER_COST_CREDITS}
         </button>
       </div>
 
       {/* Color */}
-      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>Color</SectionLabel>
+      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>{t("skins.colour")}</SectionLabel>
       <input
         type="range"
         min={0}
@@ -353,13 +355,13 @@ export default function CosmeticsPanel({
           height: 12,
           cursor: "pointer",
         }}
-        aria-label="Color hue"
+        aria-label={t("skins.colourHue")}
       />
       <button
         disabled={!colorChanged || credits < SET_COLOR_COST}
         onClick={() =>
           setPendingSpend({
-            title: "Apply color",
+            title: t("skins.applyColour"),
             detail: `Spend ${SET_COLOR_COST} credits — balance ${credits} → ${credits - SET_COLOR_COST}.`,
             run: () => conn.reducers.setColor({ hue: previewHue }),
           })
@@ -374,7 +376,7 @@ export default function CosmeticsPanel({
       </button>
 
       {/* Skins */}
-      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>Skins</SectionLabel>
+      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>{t("skins.skins")}</SectionLabel>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {ANIMATIONS.map((a) => {
           const owned = ownedSkins.has(a.id);
@@ -407,7 +409,7 @@ export default function CosmeticsPanel({
                     padding: "4px 10px",
                   }}
                 >
-                  {equipped ? "Equipped" : "Equip"}
+                  {equipped ? t("skins.equipped") : t("skins.equip")}
                 </button>
               ) : (
                 <button

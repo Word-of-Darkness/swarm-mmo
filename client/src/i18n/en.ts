@@ -201,6 +201,131 @@ export const en = {
   "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
     `${action} — ${f.n(+changed)} of your ${f.n(+matched)} matched ${subject} will change.`,
 
+  // ── Panels: leaderboard, player, chat, quests, tech ────────────────────────────
+  "panel.leaderboard": "Leaderboard",
+  "panel.player": "Player",
+  "panel.tech": "Tech Upgrades",
+  "ranks.player": "Player",
+  "ranks.energy": "Energy",
+  "ranks.members": "Members",
+  "ranks.noPlayers": "No players yet",
+  "ranks.noClans": "No clans yet",
+  "player.guest": "Guest",
+
+  "chat.joinClanToUse": "Join a clan to use clan chat",
+  "chat.empty": "No messages yet",
+  "chat.placeholderClan": "Message your clan...",
+  "chat.placeholderGlobal": "Type a message...",
+
+  "quest.heading": "Quests",
+  "quest.show": "Show quests",
+  "quest.hide": "Hide quests",
+  "quest.conquerPlanet.title": "Conquer a Planet",
+  "quest.conquerPlanet.body":
+    "Drag from your planet onto a target planet and release. A ring appears: drag it around to pick how many probes to send, then release to launch. (Shortcut: hold 0 while dragging to send everything.)",
+  "quest.upgradePlanet.title": "Upgrade a Planet",
+  "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
+    `Build one planet up to ${f.n(cost)} probes, then click it and pick Upgrade in its menu. The first level costs ${f.n(cost)} probes.`,
+  "quest.conquerSun.title": "Conquer a Sun",
+  "quest.conquerSun.body": (f: Fmt, cost: number) =>
+    `Drag from one of your planets onto a sun, the same way you attack a planet. On arrival every ${f.n(cost)} probes becomes 1 super-probe and the rest is lost, so send at least ${f.n(cost)}. Beat the sun's defenders and it is yours.`,
+
+  // Tech upgrade names and what each level buys. The multipliers are computed from the
+  // level, so the sentence takes the already-formatted figure.
+  "tech.velocity": "Velocity",
+  "tech.construction": "Construction",
+  "tech.defense": "Defense",
+  "tech.toughness": "Toughness",
+  "tech.conversion": "Conversion",
+  "tech.velocity.desc": (_f: Fmt, x: string) => `${x}x swarm speed`,
+  "tech.construction.desc": (_f: Fmt, x: string) => `${x}x production rate`,
+  "tech.defense.desc": (_f: Fmt, x: string) => `${x}x defense near suns`,
+  "tech.toughness.desc": (_f: Fmt, pct: string) => `recover ${pct}% of losses`,
+  "tech.conversion.desc": (_f: Fmt, pct: string) => `super-probes ${pct}% cheaper`,
+  "tech.resetAll": "Reset all upgrades",
+
+  "common.confirm": "Confirm",
+  "install.label": "Install",
+  "install.title": "Install app",
+  "install.cta": "Install SWARM",
+
+  // ── Clan panel ─────────────────────────────────────────────────────────────────
+  "panel.clan": "Clan",
+  "clan.notInAClan": "You are not in a clan.",
+  "clan.namePlaceholder": "Clan name",
+  "clan.usernamePlaceholder": "Username",
+  "clan.unknownClan": "Unknown Clan",
+  "clan.unknownPlayer": "Unknown",
+  "clan.roleOwner": "Owner",
+  "clan.roleLeader": "Leader",
+  "clan.promote": "Promote",
+  "clan.demote": "Demote",
+  "clan.promoteToLeader": "Promote to leader",
+  "clan.demoteToMember": "Demote to member",
+  "clan.error.emptyName": "Name cannot be empty",
+  "clan.error.playerNotFound": "Player not found",
+
+  // ── Account ────────────────────────────────────────────────────────────────────
+  "panel.account": "Account",
+  "user.guest": "Guest",
+  "user.usernamePlaceholder": "username",
+  "user.editUsername": "Edit username",
+  "user.verified": "Verified",
+  "user.linkEmail": "Link Email",
+  "user.changeEmail": "Change Email",
+  "user.error.usernameLength": "Username must be 1-24 characters",
+
+  // ── Email verification ─────────────────────────────────────────────────────────
+  "verify.sending": "Sending…",
+  "verify.sendCode": "Send Code",
+  "verify.checkEmail": "Check your email for a 6-digit code",
+  "verify.codePlaceholder": "000000",
+  "verify.verifying": "Verifying…",
+  "verify.verify": "Verify",
+  "verify.error.sendFailed": "Failed to send email",
+  "verify.error.failed": "Verification failed",
+  "verify.error.badEmail": "Enter a valid email",
+  "verify.error.badCode": "Enter the 6-digit code",
+
+  // ── Cosmetics and the store ────────────────────────────────────────────────────
+  "panel.cosmetics": "Customize",
+  "skins.features": "Features",
+  "skins.commandCenter": "Command Center",
+  "skins.rent": "Rent",
+  "skins.renew": "Renew",
+  "skins.rentCommandCenter": "Rent Command Center",
+  "skins.renewCommandCenter": "Renew Command Center",
+  "skins.colour": "Color",
+  "skins.colourHue": "Color hue",
+  "skins.applyColour": "Apply color",
+  "skins.skins": "Skins",
+  "skins.equip": "Equip",
+  "skins.equipped": "Equipped",
+  "skins.copy": "Copy",
+  "skins.copied": "Copied",
+  "skins.noInvites": "No invites yet.",
+  "skins.generatingLink": "Generating your link...",
+
+  // ── Radial menus ───────────────────────────────────────────────────────────────
+  // Short by necessity: these sit on a small arc around the body they act on.
+  "radial.close": "Close",
+  "radial.cancel": "Cancel",
+  "radial.upgrade": "Upgrade",
+  "radial.auto": "Auto",
+  "radial.select": "Select",
+  "radial.selected": "Selected",
+  "radial.collapse": "Collapse",
+  "radial.blackHole": "Black Hole",
+  "radial.intergalactic": "INTERGALACTIC",
+  "radial.someIntergalactic": "SOME SOURCES INTERGALACTIC",
+  "radial.meteoriteNoAuto": "A meteorite expires within the hour and cannot be automated",
+
+  // ── Entry screen ───────────────────────────────────────────────────────────────
+  "landing.play": "PLAY",
+  "landing.connecting": "CONNECTING...",
+  "landing.generating": "GENERATING…",
+  "landing.retry": "RETRY",
+
   // ── Relative time ──────────────────────────────────────────────────────────────
   // The thresholds live in makeFmt and are the same everywhere; only the wording is here.
   "time.justNow": "just now",

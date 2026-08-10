@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
@@ -16,6 +17,7 @@ import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
 
 export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void; onRestart: () => void }) {
+  const t = useT();
   const [step, setStep] = useState<"idle" | "verify">("idle");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -51,7 +53,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   const handleSaveName = () => {
     const trimmed = nameInput.trim();
     if (!trimmed || trimmed.length > 24) {
-      setError("Username must be 1-24 characters");
+      setError(t("user.error.usernameLength"));
       return;
     }
     setSending(true);
@@ -85,13 +87,13 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   };
 
   return (
-    <SidePanel title={playerEmail ? "Account" : "Guest"} open={open} onClose={onClose}>
+    <SidePanel title={playerEmail ? t("panel.account") : "Guest"} open={open} onClose={onClose}>
       {/* Username display with inline edit (registered only) */}
       {playerEmail && editingName ? (
         <div style={{ display: "flex", gap: 6 }}>
           <input
             type="text"
-            placeholder="username"
+            placeholder={t("user.usernamePlaceholder")}
             maxLength={24}
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
@@ -124,7 +126,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
                 display: "flex",
                 alignItems: "center",
               }}
-              title="Edit username"
+              title={t("user.editUsername")}
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={TEXT_FAINT} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
@@ -137,12 +139,12 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
 
       {playerEmail && step === "idle" && (
         <>
-          <div style={{ color: TEXT_FAINT, fontSize: "0.8rem" }}>Verified</div>
+          <div style={{ color: TEXT_FAINT, fontSize: "0.8rem" }}>{t("user.verified")}</div>
           <button
             onClick={() => setStep("verify")}
             style={panelButtonStyle({ tone: "neutral", size: "lg", block: true })}
           >
-            {playerEmail ? "Change Email" : "Link Email"}
+            {playerEmail ? t("user.changeEmail") : t("user.linkEmail")}
           </button>
         </>
       )}

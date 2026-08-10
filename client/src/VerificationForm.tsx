@@ -1,4 +1,15 @@
 import React, { useState } from "react";
+import { useT, hasKey, type Key, type TFunc } from "./i18n";
+
+/**
+ * An API failure as a sentence. The endpoint may answer with a catalogue key, with
+ * English of its own, or with nothing at all; only the first can be translated, and
+ * the second still beats a generic fallback.
+ */
+function apiErrorText(reported: string | null | undefined, fallback: Key, t: TFunc): string {
+  if (reported && hasKey(reported)) return t(reported);
+  return reported || t(fallback);
+}
 import { FONT_FAMILY, CYAN } from "./constants";
 import { panelButtonStyle, panelInputStyle, TEXT_FAINT, TEXT_MUTED, TONE_DANGER } from "./PanelUI";
 import { reconnectWithToken } from "./db";
@@ -18,6 +29,13 @@ interface Props {
   onErrorClear?: () => void;
 }
 
+/**
+ * Throws a catalogue key when the API names one, and the API's own English otherwise.
+ *
+ * Not translated here: this is a module-level helper with no component to hold a locale,
+ * and the endpoint knows what went wrong far better than a generic message does.
+ * `apiErrorText` turns whichever it is into a sentence at the call site.
+ */
 async function sendVerificationEmail(email: string, token: string): Promise<void> {
   const res = await fetch("/api/send-verification-email", {
     method: "POST",
@@ -25,7 +43,7 @@ async function sendVerificationEmail(email: string, token: string): Promise<void
     body: JSON.stringify({ email, token }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Failed to send email");
+  if (!res.ok) throw new Error(data.code || data.error || "verify.error.sendFailed");
 }
 
 export default function VerificationForm({
@@ -36,6 +54,7 @@ export default function VerificationForm({
   error: externalError,
   onErrorClear,
 }: Props) {
+  const t = useT();
   const [step, setStepRaw] = useState<"email" | "code">(() => {
     return sessionStorage.getItem("verification_step") === "code" ? "code" : "email";
   });
@@ -53,7 +72,7 @@ export default function VerificationForm({
 
   const handleRequestLink = async () => {
     if (!email.includes("@")) {
-      setError("Enter a valid email");
+      setError(t("verify.error.badEmail"));
       return;
     }
     setSending(true);
@@ -64,7 +83,7 @@ export default function VerificationForm({
       sessionStorage.setItem("verification_email", email);
       setStep("code");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to send email");
+      setError(apiErrorText(err instanceof Error ? err.message : null, "verify.error.sendFailed", t));
     } finally {
       setSending(false);
     }
@@ -72,7 +91,7 @@ export default function VerificationForm({
 
   const handleVerify = async () => {
     if (code.length !== 6) {
-      setError("Enter the 6-digit code");
+      setError(t("verify.error.badCode"));
       return;
     }
     setSending(true);
@@ -86,7 +105,7 @@ export default function VerificationForm({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Verification failed");
+        setError(apiErrorText(data.code || data.error, "verify.error.failed", t));
         return;
       }
       // If this device was linked as an alias of an existing account, reconnect
@@ -98,7 +117,7 @@ export default function VerificationForm({
       sessionStorage.removeItem("verification_email");
       onVerified();
     } catch {
-      setError("Verification failed");
+      setError(t("verify.error.failed"));
     } finally {
       setSending(false);
     }
@@ -163,7 +182,7 @@ export default function VerificationForm({
             autoFocus
           />
           <button onClick={handleRequestLink} disabled={sending} style={btnStyle}>
-            {sending ? "Sending…" : "Send Code"}
+            {sending ? t("verify.sending") : t("verify.sendCode")}
           </button>
           {onCancel && (
             <button
@@ -176,10 +195,10 @@ export default function VerificationForm({
         </>
       ) : (
         <>
-          <div style={hintStyle}>Check your email for a 6-digit code</div>
+          <div style={hintStyle}>{t("verify.checkEmail")}</div>
           <input
             type="text"
-            placeholder="000000"
+            placeholder={t("verify.codePlaceholder")}
             maxLength={6}
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
@@ -188,7 +207,7 @@ export default function VerificationForm({
             autoFocus
           />
           <button onClick={handleVerify} disabled={sending} style={btnStyle}>
-            {sending ? "Verifying…" : "Verify"}
+            {sending ? t("verify.verifying") : t("verify.verify")}
           </button>
           <button
             onClick={() => { setStep("email"); setCode(""); setError(""); }}

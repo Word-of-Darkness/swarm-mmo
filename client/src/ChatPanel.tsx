@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
+import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { TEXT_COLOR, hueToColor, formatTimeAgo } from "./constants";
@@ -33,6 +34,7 @@ export default function ChatPanel({
   open: boolean;
   onClose: () => void;
 }) {
+  const t = useT();
   const dbVersion = useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player, conn.db.clan_member]);
 
   const [tab, setTab] = useState<Tab>("global");
@@ -132,7 +134,7 @@ export default function ChatPanel({
   }
 
   return (
-    <SidePanel title="Chat" open={open} onClose={onClose}>
+    <SidePanel title={t("panel.chat")} open={open} onClose={onClose}>
       {/* Tab toggle */}
       <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
         <button style={panelTabStyle(tab === "global")} onClick={() => setTab("global")}>
@@ -141,7 +143,7 @@ export default function ChatPanel({
         <button
           style={{ ...panelTabStyle(tab === "clan"), opacity: myClanId === null ? 0.4 : 1 }}
           onClick={() => { if (myClanId !== null) setTab("clan"); }}
-          title={myClanId === null ? "Join a clan to use clan chat" : undefined}
+          title={myClanId === null ? t("chat.joinClanToUse") : undefined}
         >
           Clan
         </button>
@@ -190,8 +192,8 @@ export default function ChatPanel({
         {messages.length === 0 && (
           <PanelEmpty>
             {tab === "clan" && myClanId === null
-              ? "Join a clan to use clan chat"
-              : "No messages yet"}
+              ? t("chat.joinClanToUse")
+              : t("chat.empty")}
           </PanelEmpty>
         )}
       </div>
@@ -209,7 +211,7 @@ export default function ChatPanel({
           value={draft}
           onChange={(e) => setDraft(e.target.value.slice(0, MAX_MESSAGE_LENGTH))}
           onKeyDown={handleKeyDown}
-          placeholder={tab === "clan" ? "Message your clan..." : "Type a message..."}
+          placeholder={tab === "clan" ? t("chat.placeholderClan") : t("chat.placeholderGlobal")}
           maxLength={MAX_MESSAGE_LENGTH}
           disabled={tab === "clan" && myClanId === null}
           style={{ ...panelInputStyle, flex: 1, fontSize: "0.8rem", padding: "8px 10px" }}

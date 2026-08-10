@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { CYAN, hueToColor } from "./constants";
@@ -28,6 +29,7 @@ interface Props {
 }
 
 export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlayer }: Props) {
+  const t = useT();
   const [clanName, setClanName] = useState("");
   const [inviteUsername, setInviteUsername] = useState("");
   const [error, setError] = useState("");
@@ -82,7 +84,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
   const handleCreate = () => {
     setError("");
     if (!clanName.trim()) {
-      setError("Name cannot be empty");
+      setError(t("clan.error.emptyName"));
       return;
     }
     conn.reducers.createClan({ name: clanName.trim() });
@@ -113,7 +115,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
       (p) => p.username.toLowerCase() === trimmed.toLowerCase()
     );
     if (!target) {
-      setError("Player not found");
+      setError(t("clan.error.playerNotFound"));
       return;
     }
     conn.reducers.inviteToClan({ targetHex: hexOf(target.identity) });
@@ -132,7 +134,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
     : [];
 
   return (
-    <SidePanel title="Clan" open={open} onClose={onClose}>
+    <SidePanel title={t("panel.clan")} open={open} onClose={onClose}>
       {/* Pending invites */}
       {pendingInvites.length > 0 && (
         <div style={{ marginBottom: 12 }}>
@@ -144,7 +146,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
             return (
               <PanelBox key={Number(inv.inviteId)} style={{ marginBottom: 8, padding: "6px 8px" }}>
                 <div style={{ color: TEXT_STRONG, fontSize: "0.82rem", marginBottom: 4 }}>
-                  {clan?.name || "Unknown Clan"}
+                  {clan?.name || t("clan.unknownClan")}
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
                   <button
@@ -169,13 +171,13 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
       {/* No clan — create form */}
       {!myClan && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ color: TEXT_MUTED, fontSize: "0.8rem" }}>You are not in a clan.</div>
+          <div style={{ color: TEXT_MUTED, fontSize: "0.8rem" }}>{t("clan.notInAClan")}</div>
           <input
             type="text"
             value={clanName}
             onChange={(e) => setClanName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
-            placeholder="Clan name"
+            placeholder={t("clan.namePlaceholder")}
             maxLength={20}
             style={{ ...panelInputStyle, fontSize: "0.8rem", padding: "7px 10px" }}
           />
@@ -240,9 +242,9 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                       {m.username}
                     </div>
                     {isMemberOwner ? (
-                      <span style={{ color: TONE_GOLD, fontSize: "0.65rem", fontWeight: 600 }} title="Owner">OWNER</span>
+                      <span style={{ color: TONE_GOLD, fontSize: "0.65rem", fontWeight: 600 }} title={t("clan.roleOwner")}>OWNER</span>
                     ) : isMemberLeader ? (
-                      <span style={{ color: TONE_INFO, fontSize: "0.65rem", fontWeight: 600 }} title="Leader">LEADER</span>
+                      <span style={{ color: TONE_INFO, fontSize: "0.65rem", fontWeight: 600 }} title={t("clan.roleLeader")}>LEADER</span>
                     ) : null}
                     {isOwner && !isMe && !isMemberOwner && (
                       <button
@@ -252,10 +254,10 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                             role: isMemberLeader ? 0 : 1,
                           })
                         }
-                        title={isMemberLeader ? "Demote to member" : "Promote to leader"}
+                        title={isMemberLeader ? t("clan.demoteToMember") : t("clan.promoteToLeader")}
                         style={panelButtonStyle({ tone: "info", size: "sm" })}
                       >
-                        {isMemberLeader ? "Demote" : "Promote"}
+                        {isMemberLeader ? t("clan.demote") : t("clan.promote")}
                       </button>
                     )}
                     {isOwner && !isMe && (
@@ -281,7 +283,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                   value={inviteUsername}
                   onChange={(e) => setInviteUsername(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleInviteByUsername()}
-                  placeholder="Username"
+                  placeholder={t("clan.usernamePlaceholder")}
                   maxLength={30}
                   style={{ ...panelInputStyle, fontSize: "0.8rem", padding: "6px 10px", flex: 1 }}
                 />
