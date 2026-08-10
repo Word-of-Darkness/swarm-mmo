@@ -123,9 +123,16 @@ async function globalSetup() {
   fs.writeFileSync(resolve(__dirname, ".e2e-service-token"), ownerToken);
   console.log("[e2e] Captured owner token for service operations");
 
+  // Build and run the same bundle the runtime image runs, rather than server.ts through
+  // tsx. Production ships one bundled file (client/vite.config.server.ts) and nothing else
+  // would exercise it: a bundling problem — an import a bundler resolves differently, or a
+  // dependency that does not survive externalization — would pass every test here and fail
+  // at boot in the container. The build is a couple of hundred milliseconds.
+  console.log("[e2e] Bundling the server");
+  execSync("npm run build:server", { cwd: resolve(ROOT, "client"), stdio: "inherit" });
+
   console.log("[e2e] Starting Express API server on port", TEST_EXPRESS_PORT);
-  const tsxBin = resolve(ROOT, "client/node_modules/.bin/tsx");
-  expressProcess = spawn(tsxBin, ["server.ts"], {
+  expressProcess = spawn("node", ["dist-server/server.js"], {
     cwd: resolve(ROOT, "client"),
     stdio: ["pipe", "pipe", "pipe"],
     env: {
