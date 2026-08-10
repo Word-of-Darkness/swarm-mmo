@@ -1,0 +1,52 @@
+// The log types the subscription list offers, in the order it shows them.
+//
+// Data, not a component: the catalogue coverage test enumerates these to prove every one
+// has a title, and importing a .tsx panel to get at a list of constants would drag React
+// into a test that has no use for it.
+import {
+  LOG_TYPE_ATTACKED,
+  LOG_TYPE_CONQUERED,
+  LOG_TYPE_LOST,
+  LOG_TYPE_SUPPORTED,
+  LOG_TYPE_INCOMING,
+  LOG_TYPE_SUN_ATTACKED,
+  LOG_TYPE_SUN_CONQUERED,
+  LOG_TYPE_SUN_LOST,
+  LOG_TYPE_SUN_SUPPORTED,
+  LOG_TYPE_SUN_INCOMING,
+  LOG_TYPE_BH_ATTACKED,
+  LOG_TYPE_BH_CONQUERED,
+  LOG_TYPE_BH_LOST,
+  LOG_TYPE_BH_SUPPORTED,
+  LOG_TYPE_BH_INCOMING,
+  LOG_TYPE_METEORITE,
+  LOG_TYPE_REFERRAL,
+  LOG_TYPE_COMMAND,
+  LOG_TYPE_CLAN_INVITE,
+  LOG_TYPE_CLAN_JOINED,
+  LOG_TYPE_CLAN_KICKED,
+} from "./constants";
+
+export const ALL_LOG_TYPES: string[] = [
+  LOG_TYPE_ATTACKED,
+  LOG_TYPE_CONQUERED,
+  LOG_TYPE_LOST,
+  LOG_TYPE_SUPPORTED,
+  LOG_TYPE_INCOMING,
+  LOG_TYPE_SUN_ATTACKED,
+  LOG_TYPE_SUN_CONQUERED,
+  LOG_TYPE_SUN_LOST,
+  LOG_TYPE_SUN_SUPPORTED,
+  LOG_TYPE_SUN_INCOMING,
+  LOG_TYPE_BH_ATTACKED,
+  LOG_TYPE_BH_CONQUERED,
+  LOG_TYPE_BH_LOST,
+  LOG_TYPE_BH_SUPPORTED,
+  LOG_TYPE_BH_INCOMING,
+  LOG_TYPE_METEORITE,
+  LOG_TYPE_REFERRAL,
+  LOG_TYPE_COMMAND,
+  LOG_TYPE_CLAN_INVITE,
+  LOG_TYPE_CLAN_JOINED,
+  LOG_TYPE_CLAN_KICKED,
+];

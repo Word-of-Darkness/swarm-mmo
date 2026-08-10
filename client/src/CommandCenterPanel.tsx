@@ -27,17 +27,27 @@ import {
   emptyQuery,
   encode,
   factNeeds,
+  actionLabelKey,
+  actionOperandKey,
+  actionUnitKey,
+  commandProblemText,
   filterLabel,
+  filterOperandKey,
+  filterUnitKey,
   filtersFor,
   getAction,
   getFilter,
   PREVIEW_SCAN_LIMIT,
   retargetQuery,
+  subjectLabelKey,
   tally as runTally,
   validate,
+  type CommandProblem,
   type Query,
   type Subject,
 } from "./commandCenter";
+import { hasKey, useT } from "./i18n";
+import type { Key } from "./i18n";
 
 const MAX_RESULT_ROWS = 100;
 // How often the panel re-reads the wall clock: often enough that probe counts and
@@ -173,7 +183,7 @@ export default function CommandCenterPanel({
     !query.targetIsSun &&
     query.targetId !== 0n &&
     isMeteorite(conn, query.targetId)
-      ? "A meteorite cannot be an automation target."
+      ? ({ key: "cc.error.meteoriteTarget", args: [] } as CommandProblem)
       : null;
   const error = validate(query) ?? meteoriteTarget;
   const { tally: localTally, matches } = useMemo(
@@ -181,7 +191,10 @@ export default function CommandCenterPanel({
     [query, bodies, error]
   );
 
-  const subjectMeta = SUBJECTS.find((s) => s.id === query.subject)!;
+  const t = useT();
+  /** The subject as a countable noun, so "1 planet" and "2 planets" both read right. */
+  const subjectNoun = (count: number) =>
+    (t as (key: Key, n: number) => string)(`noun.${query.subject}` as Key, count);
   const action = getAction(query.action);
 
   // ── Server-counted preview ──
@@ -348,7 +361,7 @@ export default function CommandCenterPanel({
       return;
     }
     canvasRef.current?.selectBodies(query.subject, matches.map((m) => m.id));
-    setNotice(`${matches.length} ${subjectMeta.plural} selected on the map.`);
+    setNotice(t("cc.selectedOnMap", String(matches.length), subjectNoun(matches.length)));
   }
 
   function apply() {
@@ -359,11 +372,24 @@ export default function CommandCenterPanel({
     }
     const run = () => {
       conn.reducers.runCommand({ req: encode(query) });
-      setNotice(`Running "${action?.label}" on ${tally.changed} ${subjectMeta.plural}.`);
+      setNotice(
+        t(
+          "cc.running",
+          action ? t(actionLabelKey(action.id) as Key) : "",
+          String(tally.changed),
+          subjectNoun(tally.changed),
+        ),
+      );
     };
     if (action?.confirm) {
       setPending({
-        detail: `${action.label} — ${tally.changed} of your ${tally.matched} matched ${subjectMeta.plural} will change.`,
+        detail: t(
+          "cc.confirmDetail",
+          t(actionLabelKey(action.id) as Key),
+          String(tally.changed),
+          String(tally.matched),
+          subjectNoun(tally.matched),
+        ),
         run,
       });
       return;
@@ -449,7 +475,7 @@ export default function CommandCenterPanel({
                   style={panelTabStyle(query.subject === s.id)}
                   onClick={() => setSubject(s.id)}
                 >
-                  {s.label}
+                  {t(subjectLabelKey(s.id) as Key)}
                 </button>
               ))}
             </div>
@@ -457,17 +483,17 @@ export default function CommandCenterPanel({
 
           {/* ── FILTER ── */}
           <PanelBox>
-            <SectionLabel>Filter</SectionLabel>
+            <SectionLabel>{t("cc.section.filter")}</SectionLabel>
             {query.filters.length === 0 && (
               <div style={{ color: TEXT_GHOST, fontSize: "0.72rem", marginBottom: 6 }}>
-                No filters: every one of your {subjectMeta.plural}.
+                {t("cc.noFilters", subjectNoun(2))}
               </div>
             )}
             {query.filters.map((f) => {
               const def = getFilter(f.id)!;
               const removeButton = (
                 <button
-                  aria-label={`Remove ${f.id}`}
+                  aria-label={t("cc.removeFilter", filterLabel(def, query.subject, t))}
                   onClick={() => removeFilter(f.id)}
                   style={{ background: "none", border: "none", color: TEXT_FAINT, cursor: "pointer", padding: 2 }}
                 >
@@ -485,7 +511,7 @@ export default function CommandCenterPanel({
                   <div key={f.id} style={{ marginBottom: 8 }}>
                     <div style={{ alignItems: "center", display: "flex", gap: 6 }}>
                       <span style={{ color: TEXT_COLOR, flex: 1, fontSize: "0.72rem" }}>
-                        {filterLabel(def, query.subject)}
+                        {filterLabel(def, query.subject, t)}
                       </span>
                       {removeButton}
                     </div>
@@ -518,19 +544,21 @@ export default function CommandCenterPanel({
                           style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 4 }}
                         >
                           <span style={{ color: TEXT_DIM, flex: 1, fontSize: "0.72rem" }}>
-                            {spec.label}
+                            {t(filterOperandKey(f.id, i) as Key)}
                           </span>
                           <input
                             type="number"
-                            aria-label={`${f.id} ${spec.label}`}
+                            aria-label={`${f.id} ${t(filterOperandKey(f.id, i) as Key)}`}
                             min={spec.min}
                             max={spec.max}
                             value={f.values[i]}
                             onChange={(e) => setFilterValue(f.id, i, Number(e.target.value))}
                             style={{ ...panelInputStyle, width: 74 }}
                           />
-                          {spec.unit && (
-                            <span style={{ color: TEXT_FAINT, fontSize: "0.72rem" }}>{spec.unit}</span>
+                          {hasKey(filterUnitKey(f.id, i)) && (
+                            <span style={{ color: TEXT_FAINT, fontSize: "0.72rem" }}>
+                              {t(filterUnitKey(f.id, i) as Key)}
+                            </span>
                           )}
                         </div>
                       )
@@ -545,13 +573,13 @@ export default function CommandCenterPanel({
                   style={{ alignItems: "center", display: "flex", gap: 6, marginBottom: 6 }}
                 >
                   <span style={{ color: TEXT_COLOR, flex: 1, fontSize: "0.72rem" }}>
-                    {filterLabel(def, query.subject)}
+                    {filterLabel(def, query.subject, t)}
                   </span>
                   {def.operands.map((spec, i) => (
                     <input
                       key={i}
                       type="number"
-                      aria-label={`${f.id} ${spec.label}`}
+                      aria-label={`${f.id} ${t(filterOperandKey(f.id, i) as Key)}`}
                       min={spec.min}
                       max={spec.max}
                       value={f.values[i]}
@@ -567,7 +595,7 @@ export default function CommandCenterPanel({
             {addingFilter ? (
               <select
                 autoFocus
-                aria-label="Choose a filter"
+                aria-label={t("cc.chooseFilter")}
                 defaultValue=""
                 onChange={(e) => addFilter(e.target.value)}
                 onBlur={() => setAddingFilter(false)}
@@ -578,7 +606,7 @@ export default function CommandCenterPanel({
                 </option>
                 {availableFilters.map((f) => (
                   <option key={f.id} value={f.id}>
-                    {filterLabel(f, query.subject)}
+                    {filterLabel(f, query.subject, t)}
                   </option>
                 ))}
               </select>
@@ -600,9 +628,9 @@ export default function CommandCenterPanel({
 
           {/* ── ACTION ── */}
           <PanelBox>
-            <SectionLabel>Action</SectionLabel>
+            <SectionLabel>{t("cc.section.action")}</SectionLabel>
             <select
-              aria-label="Action"
+              aria-label={t("cc.section.action")}
               value={query.action}
               onChange={(e) => {
                 const next = getAction(e.target.value);
@@ -617,7 +645,7 @@ export default function CommandCenterPanel({
             >
               {actionsFor(query.subject).map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.label}
+                  {t(actionLabelKey(a.id) as Key)}
                 </option>
               ))}
             </select>
@@ -625,19 +653,20 @@ export default function CommandCenterPanel({
             {action?.operand && (
               <div style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 8 }}>
                 <span style={{ color: TEXT_DIM, fontSize: "0.72rem", flex: 1 }}>
-                  {action.operand.label}
+                  {t(actionOperandKey(action.id) as Key)}
                 </span>
                 <input
                   type="number"
-                  aria-label={action.operand.label}
+                  aria-label={t(actionOperandKey(action.id) as Key)}
                   min={action.operand.min}
                   max={action.operand.max}
                   value={query.actionValue}
                   onChange={(e) => setQuery((q) => ({ ...q, actionValue: Number(e.target.value) }))}
                   style={{ ...panelInputStyle, width: 88 }}
                 />
-                {action.operand.unit && (
-                  <span style={{ color: TEXT_FAINT, fontSize: "0.72rem" }}>{action.operand.unit}</span>
+                {hasKey(actionUnitKey(action.id)) && (
+                  <span style={{ color: TEXT_FAINT, fontSize: "0.72rem" }}>
+                    {t(actionUnitKey(action.id) as Key)}</span>
                 )}
               </div>
             )}
@@ -667,11 +696,13 @@ export default function CommandCenterPanel({
           {/* ── PREVIEW ── */}
           <PanelBox>
             {error ? (
-              <div style={{ color: PINK, fontSize: "0.72rem" }}>{error}</div>
+              <div style={{ color: PINK, fontSize: "0.72rem" }}>
+                {commandProblemText(error, t)}
+              </div>
             ) : (
               <div style={{ color: TEXT_COLOR, fontSize: "0.75rem" }}>
                 <b style={{ color: CYAN }}>{tally.matched}</b> of {bodies.length}{" "}
-                {subjectMeta.plural} matched · <b>{tally.changed}</b> will change
+                {subjectNoun(bodies.length)} matched · <b>{tally.changed}</b> will change
                 {tally.skipped > 0 && (
                   <>
                     {" "}
@@ -691,7 +722,7 @@ export default function CommandCenterPanel({
                     claim an empty galaxy for a batch that was simply already applied. */}
                 {serverTally?.truncated && (
                   <div style={{ color: TEXT_FAINT, marginTop: 4 }}>
-                    Counted the first {PREVIEW_SCAN_LIMIT.toLocaleString()} {subjectMeta.plural}; the
+                    Counted the first {PREVIEW_SCAN_LIMIT.toLocaleString()} {subjectNoun(PREVIEW_SCAN_LIMIT)}; the
                     real totals are higher.
                   </div>
                 )}

@@ -21,6 +21,7 @@ import { isPushSupported, isPushEnabled, subscribeToPush, unsubscribeFromPush } 
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
 import { logTitle, renderLogDetail } from "./logDetail";
+import { ALL_LOG_TYPES } from "./logTypes";
 import { useFmt, useT } from "./i18n";
 import type { Fmt, TFunc } from "./i18n";
 
@@ -300,30 +301,6 @@ const NON_SPATIAL_LOG_TYPES = new Set<string>([
   LOG_TYPE_COMMAND,
 ]);
 
-// Ordered list of all log types shown in the subscription settings.
-const ALL_LOG_TYPES: string[] = [
-  LOG_TYPE_ATTACKED,
-  LOG_TYPE_CONQUERED,
-  LOG_TYPE_LOST,
-  LOG_TYPE_SUPPORTED,
-  LOG_TYPE_INCOMING,
-  LOG_TYPE_SUN_ATTACKED,
-  LOG_TYPE_SUN_CONQUERED,
-  LOG_TYPE_SUN_LOST,
-  LOG_TYPE_SUN_SUPPORTED,
-  LOG_TYPE_SUN_INCOMING,
-  LOG_TYPE_BH_ATTACKED,
-  LOG_TYPE_BH_CONQUERED,
-  LOG_TYPE_BH_LOST,
-  LOG_TYPE_BH_SUPPORTED,
-  LOG_TYPE_BH_INCOMING,
-  LOG_TYPE_METEORITE,
-  LOG_TYPE_REFERRAL,
-  LOG_TYPE_COMMAND,
-  LOG_TYPE_CLAN_INVITE,
-  LOG_TYPE_CLAN_JOINED,
-  LOG_TYPE_CLAN_KICKED,
-];
 
 function LogCard({ logType, detail, timestamp, onClick, t, f }: { logType: string; detail: string; timestamp: { toMillis(): bigint }; onClick: () => void; t: TFunc; f: Fmt }) {
   const color = logColorMap[logType] || TEXT_MUTED;

@@ -13,6 +13,7 @@
 //
 // No React import, no window access: client/server.ts loads this in Node to render push
 // notifications, so it must stay free of both.
+import { MAX_LEVEL } from "../constants.js";
 import type { Fmt } from "./format.js";
 
 export const en = {
@@ -62,6 +63,143 @@ export const en = {
   "logs.empty": "No logs yet",
   "logs.push": "Push notifications",
   "logs.subscriptions": "Subscriptions",
+
+  // ── Command Center ─────────────────────────────────────────────────────────────
+  // The filter/action registry in commandCenter.ts is a table of wire ids and rules with
+  // no prose left in it. Labels resolve from the id through these keys, which is what
+  // makes catalogCoverage.test.ts able to prove every filter, action and operand has one:
+  // adding a filter and forgetting its label is a failing test rather than a blank row.
+  //
+  // A filter whose wording differs by subject has one key per subject.
+  // Subjects.
+  "cc.subject.planet": "Planets",
+  "cc.subject.sun": "Suns",
+  "cc.subject.blackhole": "Black holes",
+
+  // Filters. A per-subject object becomes one key per subject.
+  "cc.filter.probes_gt.planet": "probes >",
+  "cc.filter.probes_gt.sun": "super-probes >",
+  "cc.filter.probes_gt.blackhole": "megaprobes >",
+  "cc.filter.probes_gt.operand0": "more than",
+  "cc.filter.probes_lt.planet": "probes <",
+  "cc.filter.probes_lt.sun": "super-probes <",
+  "cc.filter.probes_lt.blackhole": "megaprobes <",
+  "cc.filter.probes_lt.operand0": "fewer than",
+  "cc.filter.in_galaxy": "in galaxy",
+  "cc.filter.in_galaxy.operand0": "galaxy",
+  "cc.filter.within_radius": "within distance of a point",
+  "cc.filter.within_radius.operand0": "centre x",
+  "cc.filter.within_radius.operand1": "centre y",
+  "cc.filter.within_radius.operand2": "distance",
+  "cc.filter.within_radius.unit2": "grid units",
+  "cc.filter.level_gt": "level >",
+  "cc.filter.level_gt.operand0": "above",
+  "cc.filter.level_lt": "level <",
+  "cc.filter.level_lt.operand0": "below",
+  "cc.filter.level_eq": "level =",
+  "cc.filter.level_eq.operand0": "exactly",
+  // Interpolated, not typed: the ceiling is a balance constant and the label has to
+  // move when it does.
+  "cc.filter.max_level": (_f: Fmt) => `at max level (${MAX_LEVEL})`,
+  "cc.filter.not_max_level": "below max level",
+  "cc.filter.can_upgrade": "can afford its upgrade",
+  "cc.filter.has_upgrade_auto": "has auto-upgrade",
+  "cc.filter.no_upgrade_auto": "has no auto-upgrade",
+  "cc.filter.has_attack_auto.planet": "has probe automation",
+  "cc.filter.has_attack_auto.sun": "has super-probe automation",
+  "cc.filter.no_attack_auto.planet": "has no probe automation",
+  "cc.filter.no_attack_auto.sun": "has no super-probe automation",
+  "cc.filter.auto_targets_same_tier.planet": "automation aims at a planet",
+  "cc.filter.auto_targets_same_tier.sun": "automation aims at a sun",
+  "cc.filter.auto_targets_upper_tier.planet": "automation aims at a sun",
+  "cc.filter.auto_targets_upper_tier.sun": "automation aims at the black hole",
+  "cc.filter.auto_threshold_gt": "automation threshold >",
+  "cc.filter.auto_threshold_gt.operand0": "above",
+  "cc.filter.auto_threshold_lt": "automation threshold <",
+  "cc.filter.auto_threshold_lt.operand0": "below",
+  "cc.filter.no_automation": "idle (no automation at all)",
+  "cc.filter.near_friendly_sun": "inside a friendly sun's radius",
+  "cc.filter.not_near_friendly_sun": "outside a friendly sun's radius",
+  "cc.filter.under_attack": "under attack",
+  "cc.filter.planets_in_radius_gt": "your planets in radius >",
+  "cc.filter.planets_in_radius_gt.operand0": "more than",
+  "cc.filter.owner_mine": "yours",
+  "cc.filter.owner_neutral": "unclaimed",
+  "cc.filter.owner_hostile": "held by someone else",
+  "cc.filter.collapse_ready": "ready to collapse",
+  "cc.filter.sun_control_gte": "your sun control ≥",
+  "cc.filter.sun_control_gte.operand0": "at least",
+  "cc.filter.sun_control_gte.unit0": "%",
+
+  // Actions.
+  "cc.action.set_upgrade_auto": "Set auto-upgrade",
+  "cc.action.clear_upgrade_auto": "Unset auto-upgrade",
+  "cc.action.upgrade_once": "Upgrade one level",
+  "cc.action.upgrade_max": "Upgrade as far as affordable",
+  "cc.action.clear_attack_auto": "Remove probe automation",
+  "cc.action.relay_nearest_sun": "Automate to nearest friendly sun",
+  "cc.action.relay_nearest_sun.operand": "threshold",
+  "cc.action.relay_picked_target": "Automate at the picked target",
+  "cc.action.relay_picked_target.operand": "threshold",
+  "cc.action.send_nearest_sun": "Send probes to nearest friendly sun",
+  "cc.action.send_nearest_sun.operand": "share",
+  "cc.action.send_nearest_sun.unit": "%",
+  "cc.action.send_picked_target": "Send probes at the picked target",
+  "cc.action.send_picked_target.operand": "share",
+  "cc.action.send_picked_target.unit": "%",
+  "cc.action.send_nearest_neutral_planet": "Send probes at nearest unclaimed planet",
+  "cc.action.send_nearest_neutral_planet.operand": "share",
+  "cc.action.send_nearest_neutral_planet.unit": "%",
+  "cc.action.send_nearest_neutral_sun": "Send probes at nearest unclaimed sun",
+  "cc.action.send_nearest_neutral_sun.operand": "share",
+  "cc.action.send_nearest_neutral_sun.unit": "%",
+  "cc.action.relay_black_hole": "Automate to the galaxy black hole",
+  "cc.action.relay_black_hole.operand": "threshold",
+  "cc.action.relay_picked_sun": "Automate at the picked sun",
+  "cc.action.clear_relay": "Remove super-probe automation",
+  "cc.action.send_black_hole": "Send super-probes to the galaxy black hole",
+  "cc.action.send_black_hole.operand": "share",
+  "cc.action.send_black_hole.unit": "%",
+  "cc.action.send_picked_sun": "Send super-probes at the picked sun",
+  "cc.action.send_picked_sun.operand": "share",
+  "cc.action.send_picked_sun.unit": "%",
+  "cc.action.send_nearest_neutral_sun_from_sun": "Send super-probes at nearest unclaimed sun",
+  "cc.action.send_nearest_neutral_sun_from_sun.operand": "share",
+  "cc.action.send_nearest_neutral_sun_from_sun.unit": "%",
+  "cc.action.select_on_map": "Select on map",
+
+  // Command Center messages. Arguments naming a catalogue key are resolved before the
+  // sentence is built, so a range complaint shows the operand's translated name.
+  "cc.error.tooManyFilters": (f: Fmt, max: string) => `At most ${f.n(+max)} filters.`,
+  "cc.error.unknownFilter": "Unknown filter.",
+  "cc.error.filterWrongSubject": "A filter does not apply to this subject.",
+  "cc.error.filterMissingValue": "A filter is missing a value.",
+  "cc.error.filterNeedsNumber": (_f: Fmt, label: string) => `${label} needs a number.`,
+  "cc.error.operandRange": (f: Fmt, label: string, min: string, max: string) =>
+    `${label} must be between ${f.n(+min)} and ${f.n(+max)}.`,
+  "cc.error.duplicateFilter": "That filter is already in the list.",
+  "cc.error.contradictoryFilters": "Those two filters contradict each other.",
+  "cc.error.requiresFilter": (_f: Fmt, label: string) => `Add "${label}" first.`,
+  "cc.error.emptyRange": "No body can match that range.",
+  "cc.error.unknownAction": "Unknown action.",
+  "cc.error.actionDisabled": "That action is turned off.",
+  "cc.error.actionWrongSubject": "That action does not apply to this subject.",
+  "cc.error.pickSun": "Pick a sun on the map.",
+  "cc.error.pickTarget": "Pick a target on the map.",
+  "cc.error.meteoriteTarget": "A meteorite cannot be an automation target.",
+
+  // Command Center panel chrome.
+  "cc.section.filter": "Filter",
+  "cc.section.action": "Action",
+  "cc.chooseFilter": "Choose a filter",
+  "cc.removeFilter": (_f: Fmt, label: string) => `Remove ${label}`,
+  "cc.noFilters": (_f: Fmt, subject: string) => `No filters: every one of your ${subject}.`,
+  "cc.selectedOnMap": (f: Fmt, n: string, subject: string) =>
+    `${f.n(+n)} ${subject} selected on the map.`,
+  "cc.running": (f: Fmt, action: string, n: string, subject: string) =>
+    `Running "${action}" on ${f.n(+n)} ${subject}.`,
+  "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
+    `${action} — ${f.n(+changed)} of your ${f.n(+matched)} matched ${subject} will change.`,
 
   // ── Relative time ──────────────────────────────────────────────────────────────
   // The thresholds live in makeFmt and are the same everywhere; only the wording is here.

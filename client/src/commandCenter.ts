@@ -15,13 +15,15 @@ import {
   type LaunchKind,
 } from "./launchSpec";
 import type { CommandRequest } from "./generated/types";
+import { hasKey, type TFunc } from "./i18n/t";
+import type { Key } from "./i18n/types";
 
 export type Subject = "planet" | "sun" | "blackhole";
 
-export const SUBJECTS: { id: Subject; wire: number; label: string; plural: string }[] = [
-  { id: "planet", wire: 0, label: "Planets", plural: "planets" },
-  { id: "sun", wire: 1, label: "Suns", plural: "suns" },
-  { id: "blackhole", wire: 2, label: "Black holes", plural: "black holes" },
+export const SUBJECTS: { id: Subject; wire: number }[] = [
+  { id: "planet", wire: 0 },
+  { id: "sun", wire: 1 },
+  { id: "blackhole", wire: 2 },
 ];
 
 // Wire ids. Must match the server's F_* constants exactly; never renumber, only append.
@@ -130,12 +132,9 @@ export interface BodyFacts {
 }
 
 export interface OperandSpec {
-  label: string;
   min: number;
   max: number;
   default: number;
-  /** Shown after the input, e.g. "probes", "%". */
-  unit?: string;
 }
 
 export interface FilterDef {
@@ -143,8 +142,11 @@ export interface FilterDef {
   /** Wire op sent to the server. */
   op: number;
   subjects: Subject[];
-  /** A string, or per-subject labels where the wording differs by tier. */
-  label: string | Partial<Record<Subject, string>>;
+  /**
+   * Set when the wording differs by subject ("probes >" against "super-probes >"), which
+   * makes the label key `cc.filter.<id>.<subject>` rather than `cc.filter.<id>`.
+   */
+  perSubjectLabel?: boolean;
   operands: OperandSpec[];
   /** Filter ids no body could satisfy alongside this one. */
   conflicts?: string[];
@@ -166,7 +168,6 @@ export interface ActionDef {
   id: string;
   op: number;
   subjects: Subject[];
-  label: string;
   operand?: OperandSpec;
   /** What the action needs picked on the map. */
   target?: "any" | "sun";
@@ -190,15 +191,14 @@ export interface ActionDef {
   disabled?: boolean;
 }
 
-const probes = (label: string): OperandSpec => ({ label, min: 0, max: 1_000_000_000, default: 1000 });
-const level = (label: string): OperandSpec => ({ label, min: 1, max: MAX_LEVEL, default: 5 });
+const probes = (): OperandSpec => ({ min: 0, max: 1_000_000_000, default: 1000 });
+const level = (): OperandSpec => ({ min: 1, max: MAX_LEVEL, default: 5 });
 const threshold: OperandSpec = {
-  label: "threshold",
   min: THRESHOLD_MIN,
   max: THRESHOLD_MAX,
   default: 1000,
 };
-const percent: OperandSpec = { label: "share", min: 1, max: 100, default: 50, unit: "%" };
+const percent: OperandSpec = { min: 1, max: 100, default: 50 };
 
 export const FILTERS: FilterDef[] = [
   // ── Garrison, position, galaxy: every subject has these ──
@@ -206,35 +206,33 @@ export const FILTERS: FilterDef[] = [
     id: "probes_gt",
     op: F_PROBES_GT,
     subjects: ["planet", "sun", "blackhole"],
-    label: { planet: "probes >", sun: "super-probes >", blackhole: "megaprobes >" },
-    operands: [probes("more than")],
+    perSubjectLabel: true,
+    operands: [probes()],
     rangePartner: "probes_lt",
   },
   {
     id: "probes_lt",
     op: F_PROBES_LT,
     subjects: ["planet", "sun", "blackhole"],
-    label: { planet: "probes <", sun: "super-probes <", blackhole: "megaprobes <" },
-    operands: [probes("fewer than")],
+    perSubjectLabel: true,
+    operands: [probes()],
     rangePartner: "probes_gt",
   },
   {
     id: "in_galaxy",
     op: F_IN_GALAXY,
     subjects: ["planet", "sun", "blackhole"],
-    label: "in galaxy",
-    operands: [{ label: "galaxy", min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 }],
+    operands: [{ min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 }],
     fromMap: "galaxy",
   },
   {
     id: "within_radius",
     op: F_WITHIN_RADIUS,
     subjects: ["planet", "sun", "blackhole"],
-    label: "within distance of a point",
     operands: [
-      { label: "centre x", min: -1_000_000, max: 1_000_000, default: 0 },
-      { label: "centre y", min: -1_000_000, max: 1_000_000, default: 0 },
-      { label: "distance", min: 0, max: 1_000_000, default: 100, unit: "grid units" },
+      { min: -1_000_000, max: 1_000_000, default: 0 },
+      { min: -1_000_000, max: 1_000_000, default: 0 },
+      { min: 0, max: 1_000_000, default: 100 },
     ],
     fromMap: "point",
   },
@@ -244,8 +242,7 @@ export const FILTERS: FilterDef[] = [
     id: "level_gt",
     op: F_LEVEL_GT,
     subjects: ["planet"],
-    label: "level >",
-    operands: [level("above")],
+    operands: [level()],
     conflicts: ["level_eq"],
     rangePartner: "level_lt",
   },
@@ -253,8 +250,7 @@ export const FILTERS: FilterDef[] = [
     id: "level_lt",
     op: F_LEVEL_LT,
     subjects: ["planet"],
-    label: "level <",
-    operands: [level("below")],
+    operands: [level()],
     conflicts: ["level_eq", "max_level"],
     rangePartner: "level_gt",
   },
@@ -262,15 +258,13 @@ export const FILTERS: FilterDef[] = [
     id: "level_eq",
     op: F_LEVEL_EQ,
     subjects: ["planet"],
-    label: "level =",
-    operands: [level("exactly")],
+    operands: [level()],
     conflicts: ["level_gt", "level_lt"],
   },
   {
     id: "max_level",
     op: F_MAX_LEVEL,
     subjects: ["planet"],
-    label: `at max level (${MAX_LEVEL})`,
     operands: [],
     conflicts: ["not_max_level", "level_lt", "can_upgrade"],
   },
@@ -278,7 +272,6 @@ export const FILTERS: FilterDef[] = [
     id: "not_max_level",
     op: F_NOT_MAX_LEVEL,
     subjects: ["planet"],
-    label: "below max level",
     operands: [],
     conflicts: ["max_level"],
   },
@@ -286,7 +279,6 @@ export const FILTERS: FilterDef[] = [
     id: "can_upgrade",
     op: F_CAN_UPGRADE,
     subjects: ["planet"],
-    label: "can afford its upgrade",
     operands: [],
     conflicts: ["max_level"],
   },
@@ -296,7 +288,6 @@ export const FILTERS: FilterDef[] = [
     id: "has_upgrade_auto",
     op: F_HAS_UPGRADE_AUTO,
     subjects: ["planet"],
-    label: "has auto-upgrade",
     operands: [],
     conflicts: ["no_upgrade_auto", "no_automation"],
   },
@@ -304,7 +295,6 @@ export const FILTERS: FilterDef[] = [
     id: "no_upgrade_auto",
     op: F_NO_UPGRADE_AUTO,
     subjects: ["planet"],
-    label: "has no auto-upgrade",
     operands: [],
     conflicts: ["has_upgrade_auto"],
   },
@@ -312,7 +302,7 @@ export const FILTERS: FilterDef[] = [
     id: "has_attack_auto",
     op: F_HAS_ATTACK_AUTO,
     subjects: ["planet", "sun"],
-    label: { planet: "has probe automation", sun: "has super-probe automation" },
+    perSubjectLabel: true,
     operands: [],
     conflicts: ["no_attack_auto", "no_automation"],
   },
@@ -320,7 +310,7 @@ export const FILTERS: FilterDef[] = [
     id: "no_attack_auto",
     op: F_NO_ATTACK_AUTO,
     subjects: ["planet", "sun"],
-    label: { planet: "has no probe automation", sun: "has no super-probe automation" },
+    perSubjectLabel: true,
     operands: [],
     conflicts: ["has_attack_auto"],
   },
@@ -328,7 +318,7 @@ export const FILTERS: FilterDef[] = [
     id: "auto_targets_same_tier",
     op: F_AUTO_TARGETS_SAME_TIER,
     subjects: ["planet", "sun"],
-    label: { planet: "automation aims at a planet", sun: "automation aims at a sun" },
+    perSubjectLabel: true,
     operands: [],
     conflicts: ["auto_targets_upper_tier"],
     requires: "has_attack_auto",
@@ -337,7 +327,7 @@ export const FILTERS: FilterDef[] = [
     id: "auto_targets_upper_tier",
     op: F_AUTO_TARGETS_UPPER_TIER,
     subjects: ["planet", "sun"],
-    label: { planet: "automation aims at a sun", sun: "automation aims at the black hole" },
+    perSubjectLabel: true,
     operands: [],
     conflicts: ["auto_targets_same_tier"],
     requires: "has_attack_auto",
@@ -346,8 +336,7 @@ export const FILTERS: FilterDef[] = [
     id: "auto_threshold_gt",
     op: F_AUTO_THRESHOLD_GT,
     subjects: ["planet", "sun"],
-    label: "automation threshold >",
-    operands: [{ ...threshold, label: "above" }],
+    operands: [threshold],
     requires: "has_attack_auto",
     rangePartner: "auto_threshold_lt",
   },
@@ -355,8 +344,7 @@ export const FILTERS: FilterDef[] = [
     id: "auto_threshold_lt",
     op: F_AUTO_THRESHOLD_LT,
     subjects: ["planet", "sun"],
-    label: "automation threshold <",
-    operands: [{ ...threshold, label: "below" }],
+    operands: [threshold],
     requires: "has_attack_auto",
     rangePartner: "auto_threshold_gt",
   },
@@ -364,7 +352,6 @@ export const FILTERS: FilterDef[] = [
     id: "no_automation",
     op: F_NO_AUTOMATION,
     subjects: ["planet"],
-    label: "idle (no automation at all)",
     operands: [],
     conflicts: ["has_upgrade_auto", "has_attack_auto"],
   },
@@ -374,7 +361,6 @@ export const FILTERS: FilterDef[] = [
     id: "near_friendly_sun",
     op: F_NEAR_FRIENDLY_SUN,
     subjects: ["planet"],
-    label: "inside a friendly sun's radius",
     operands: [],
     conflicts: ["not_near_friendly_sun"],
   },
@@ -382,7 +368,6 @@ export const FILTERS: FilterDef[] = [
     id: "not_near_friendly_sun",
     op: F_NOT_NEAR_FRIENDLY_SUN,
     subjects: ["planet"],
-    label: "outside a friendly sun's radius",
     operands: [],
     conflicts: ["near_friendly_sun"],
   },
@@ -390,15 +375,13 @@ export const FILTERS: FilterDef[] = [
     id: "under_attack",
     op: F_UNDER_ATTACK,
     subjects: ["planet", "sun"],
-    label: "under attack",
     operands: [],
   },
   {
     id: "planets_in_radius_gt",
     op: F_PLANETS_IN_RADIUS_GT,
     subjects: ["sun"],
-    label: "your planets in radius >",
-    operands: [{ label: "more than", min: 0, max: 1000, default: 0 }],
+    operands: [{ min: 0, max: 1000, default: 0 }],
   },
 
   // ── Black holes ──
@@ -406,7 +389,6 @@ export const FILTERS: FilterDef[] = [
     id: "owner_mine",
     op: F_OWNER_MINE,
     subjects: ["blackhole"],
-    label: "yours",
     operands: [],
     conflicts: ["owner_neutral", "owner_hostile"],
   },
@@ -414,7 +396,6 @@ export const FILTERS: FilterDef[] = [
     id: "owner_neutral",
     op: F_OWNER_NEUTRAL,
     subjects: ["blackhole"],
-    label: "unclaimed",
     operands: [],
     conflicts: ["owner_mine", "owner_hostile", "collapse_ready"],
   },
@@ -422,7 +403,6 @@ export const FILTERS: FilterDef[] = [
     id: "owner_hostile",
     op: F_OWNER_HOSTILE,
     subjects: ["blackhole"],
-    label: "held by someone else",
     operands: [],
     conflicts: ["owner_mine", "owner_neutral", "collapse_ready"],
   },
@@ -430,7 +410,6 @@ export const FILTERS: FilterDef[] = [
     id: "collapse_ready",
     op: F_COLLAPSE_READY,
     subjects: ["blackhole"],
-    label: "ready to collapse",
     operands: [],
     conflicts: ["owner_neutral", "owner_hostile"],
   },
@@ -438,47 +417,41 @@ export const FILTERS: FilterDef[] = [
     id: "sun_control_gte",
     op: F_SUN_CONTROL_GTE,
     subjects: ["blackhole"],
-    label: "your sun control ≥",
-    operands: [{ label: "at least", min: 0, max: 100, default: 50, unit: "%" }],
+    operands: [{ min: 0, max: 100, default: 50 }],
   },
 ];
 
 export const ACTIONS: ActionDef[] = [
   // ── Planets ──
-  { id: "set_upgrade_auto", op: A_SET_UPGRADE_AUTO, subjects: ["planet"], label: "Set auto-upgrade" },
+  { id: "set_upgrade_auto", op: A_SET_UPGRADE_AUTO, subjects: ["planet"] },
   {
     id: "clear_upgrade_auto",
     op: A_CLEAR_UPGRADE_AUTO,
     subjects: ["planet"],
-    label: "Unset auto-upgrade",
     confirm: true,
   },
-  { id: "upgrade_once", op: A_UPGRADE_ONCE, subjects: ["planet"], label: "Upgrade one level" },
+  { id: "upgrade_once", op: A_UPGRADE_ONCE, subjects: ["planet"] },
   {
     id: "upgrade_max",
     op: A_UPGRADE_MAX,
     subjects: ["planet"],
-    label: "Upgrade as far as affordable",
   },
   {
     id: "clear_attack_auto",
     op: A_CLEAR_ATTACK_AUTO,
     subjects: ["planet"],
-    label: "Remove probe automation",
     confirm: true,
   },
   {
     id: "relay_nearest_sun",
     op: A_RELAY_NEAREST_SUN,
     subjects: ["planet"],
-    label: "Automate to nearest friendly sun",
     operand: threshold,
   },
   {
     id: "relay_picked_target",
     op: A_RELAY_PICKED_TARGET,
     subjects: ["planet"],
-    label: "Automate at the picked target",
     operand: threshold,
     target: "any",
   },
@@ -486,7 +459,6 @@ export const ACTIONS: ActionDef[] = [
     id: "send_nearest_sun",
     op: A_SEND_NEAREST_SUN,
     subjects: ["planet"],
-    label: "Send probes to nearest friendly sun",
     operand: percent,
     confirm: true,
   },
@@ -494,7 +466,6 @@ export const ACTIONS: ActionDef[] = [
     id: "send_picked_target",
     op: A_SEND_PICKED_TARGET,
     subjects: ["planet"],
-    label: "Send probes at the picked target",
     operand: percent,
     target: "any",
     confirm: true,
@@ -503,7 +474,6 @@ export const ACTIONS: ActionDef[] = [
     id: "send_nearest_neutral_planet",
     op: A_SEND_NEAREST_NEUTRAL_PLANET,
     subjects: ["planet"],
-    label: "Send probes at nearest unclaimed planet",
     operand: percent,
     confirm: true,
     serverPreview: true,
@@ -513,7 +483,6 @@ export const ACTIONS: ActionDef[] = [
     id: "send_nearest_neutral_sun",
     op: A_SEND_NEAREST_NEUTRAL_SUN,
     subjects: ["planet"],
-    label: "Send probes at nearest unclaimed sun",
     operand: percent,
     confirm: true,
     serverPreview: true,
@@ -525,7 +494,6 @@ export const ACTIONS: ActionDef[] = [
     id: "relay_black_hole",
     op: A_RELAY_BLACK_HOLE,
     subjects: ["sun"],
-    label: "Automate to the galaxy black hole",
     operand: threshold,
   },
   {
@@ -533,21 +501,18 @@ export const ACTIONS: ActionDef[] = [
     op: A_RELAY_PICKED_SUN,
     subjects: ["sun"],
     // Sun→sun automation fires as soon as the garrison is non-empty, so no threshold.
-    label: "Automate at the picked sun",
     target: "sun",
   },
   {
     id: "clear_relay",
     op: A_CLEAR_RELAY,
     subjects: ["sun"],
-    label: "Remove super-probe automation",
     confirm: true,
   },
   {
     id: "send_black_hole",
     op: A_SEND_BLACK_HOLE,
     subjects: ["sun"],
-    label: "Send super-probes to the galaxy black hole",
     operand: percent,
     confirm: true,
   },
@@ -555,7 +520,6 @@ export const ACTIONS: ActionDef[] = [
     id: "send_picked_sun",
     op: A_SEND_PICKED_SUN,
     subjects: ["sun"],
-    label: "Send super-probes at the picked sun",
     operand: percent,
     target: "sun",
     confirm: true,
@@ -566,7 +530,6 @@ export const ACTIONS: ActionDef[] = [
     id: "send_nearest_neutral_sun_from_sun",
     op: A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
     subjects: ["sun"],
-    label: "Send super-probes at nearest unclaimed sun",
     operand: percent,
     confirm: true,
     serverPreview: true,
@@ -578,7 +541,6 @@ export const ACTIONS: ActionDef[] = [
     id: "select_on_map",
     op: A_CLIENT_ONLY,
     subjects: ["planet", "sun", "blackhole"],
-    label: "Select on map",
     clientOnly: true,
   },
 ];
@@ -596,8 +558,31 @@ const ACTION_BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 export const getFilter = (id: string) => FILTER_BY_ID.get(id);
 export const getAction = (id: string) => ACTION_BY_ID.get(id);
 
-export function filterLabel(def: FilterDef, subject: Subject): string {
-  return typeof def.label === "string" ? def.label : def.label[subject] ?? def.id;
+/*
+ * Label lookup. The registry is a table of wire ids and rules with no prose in it, so
+ * every label is resolved from an id through the catalogue. Building the keys here rather
+ * than at each call site is what lets catalogCoverage.test.ts enumerate them and prove
+ * every filter, action and operand has one.
+ */
+
+/** Key for a filter's label. Per-subject when the wording differs by tier. */
+export function filterLabelKey(def: FilterDef, subject: Subject): string {
+  return def.perSubjectLabel ? `cc.filter.${def.id}.${subject}` : `cc.filter.${def.id}`;
+}
+
+/** Key for the name of a filter's nth operand. */
+export const filterOperandKey = (id: string, index: number) => `cc.filter.${id}.operand${index}`;
+
+/** Key for the unit shown after a filter's nth operand input, if it has one. */
+export const filterUnitKey = (id: string, index: number) => `cc.filter.${id}.unit${index}`;
+
+export const actionLabelKey = (id: string) => `cc.action.${id}`;
+export const actionOperandKey = (id: string) => `cc.action.${id}.operand`;
+export const actionUnitKey = (id: string) => `cc.action.${id}.unit`;
+export const subjectLabelKey = (id: Subject) => `cc.subject.${id}`;
+
+export function filterLabel(def: FilterDef, subject: Subject, t: TFunc): string {
+  return t(filterLabelKey(def, subject) as Key);
 }
 
 export function filtersFor(subject: Subject): FilterDef[] {
@@ -809,34 +794,61 @@ function relayOutcome(q: Query, b: BodyFacts, kind: LaunchKind): Outcome {
  * `request_valid`, and is what disables Apply rather than letting a doomed batch
  * reach the server.
  */
-export function validate(q: Query): string | null {
-  if (q.filters.length > MAX_FILTERS) return `At most ${MAX_FILTERS} filters.`;
+/**
+ * What is wrong with a query, as a catalogue key and its arguments rather than a sentence.
+ *
+ * Same shape as an event-log payload, and for the same reason: this is a pure function the
+ * unit tests drive directly, and giving it a language would mean giving it a `t` and a
+ * locale to be pure about. The panel renders it with `commandProblemText`.
+ */
+export interface CommandProblem {
+  key: string;
+  args: string[];
+}
+
+const problem = (key: string, ...args: (string | number)[]): CommandProblem => ({
+  key,
+  args: args.map(String),
+});
+
+export function validate(q: Query): CommandProblem | null {
+  if (q.filters.length > MAX_FILTERS) return problem("cc.error.tooManyFilters", MAX_FILTERS);
 
   for (let i = 0; i < q.filters.length; i++) {
     const active = q.filters[i];
     const def = getFilter(active.id);
-    if (!def) return "Unknown filter.";
-    if (!def.subjects.includes(q.subject)) return "A filter does not apply to this subject.";
-    if (active.values.length !== def.operands.length) return "A filter is missing a value.";
+    if (!def) return problem("cc.error.unknownFilter");
+    if (!def.subjects.includes(q.subject)) return problem("cc.error.filterWrongSubject");
+    if (active.values.length !== def.operands.length) return problem("cc.error.filterMissingValue");
     for (let v = 0; v < def.operands.length; v++) {
       const spec = def.operands[v];
       const value = active.values[v];
-      if (!Number.isFinite(value)) return `${filterLabel(def, q.subject)} needs a number.`;
+      if (!Number.isFinite(value)) {
+        return problem("cc.error.filterNeedsNumber", filterLabelKey(def, q.subject));
+      }
       if (value < spec.min || value > spec.max) {
-        return `${spec.label} must be between ${spec.min} and ${spec.max}.`;
+        return problem(
+          "cc.error.operandRange",
+          filterOperandKey(active.id, v),
+          spec.min,
+          spec.max,
+        );
       }
     }
     for (let j = i + 1; j < q.filters.length; j++) {
       const other = q.filters[j];
-      if (other.id === active.id) return "That filter is already in the list.";
+      if (other.id === active.id) return problem("cc.error.duplicateFilter");
       const otherDef = getFilter(other.id);
       if (def.conflicts?.includes(other.id) || otherDef?.conflicts?.includes(active.id)) {
-        return "Those two filters contradict each other.";
+        return problem("cc.error.contradictoryFilters");
       }
     }
     if (def.requires && !q.filters.some((f) => f.id === def.requires)) {
       const req = getFilter(def.requires);
-      return `Add "${req ? filterLabel(req, q.subject) : def.requires}" first.`;
+      return problem(
+        "cc.error.requiresFilter",
+        req ? filterLabelKey(req, q.subject) : def.requires,
+      );
     }
   }
 
@@ -846,24 +858,38 @@ export function validate(q: Query): string | null {
     const lo = q.filters.find((f) => f.id === gt)?.values[0];
     const hi = q.filters.find((f) => f.id === lt)?.values[0];
     if (lo !== undefined && hi !== undefined && lo + 1 >= hi) {
-      return "No body can match that range.";
+      return problem("cc.error.emptyRange");
     }
   }
 
   const action = getAction(q.action);
-  if (!action) return "Unknown action.";
-  if (action.disabled) return "That action is turned off.";
-  if (!action.subjects.includes(q.subject)) return "That action does not apply to this subject.";
+  if (!action) return problem("cc.error.unknownAction");
+  if (action.disabled) return problem("cc.error.actionDisabled");
+  if (!action.subjects.includes(q.subject)) return problem("cc.error.actionWrongSubject");
   if (action.operand) {
     if (q.actionValue < action.operand.min || q.actionValue > action.operand.max) {
-      return `${action.operand.label} must be between ${action.operand.min} and ${action.operand.max}.`;
+      return problem(
+        "cc.error.operandRange",
+        actionOperandKey(action.id),
+        action.operand.min,
+        action.operand.max,
+      );
     }
   }
   if (action.target && q.targetId === 0n) {
-    return action.target === "sun" ? "Pick a sun on the map." : "Pick a target on the map.";
+    return problem(action.target === "sun" ? "cc.error.pickSun" : "cc.error.pickTarget");
   }
-  if (action.target === "sun" && !q.targetIsSun) return "Pick a sun on the map.";
+  if (action.target === "sun" && !q.targetIsSun) return problem("cc.error.pickSun");
   return null;
+}
+
+/**
+ * Render a problem. Arguments that name a catalogue key are resolved first, so a message
+ * about an operand shows the operand's translated name rather than its id.
+ */
+export function commandProblemText(p: CommandProblem, t: TFunc): string {
+  const args = p.args.map((a) => (hasKey(a) ? t(a as Key) : a));
+  return (t as (key: Key, ...rest: string[]) => string)(p.key as Key, ...args);
 }
 
 /** Encode for the wire. Only call on a query `validate` has accepted. */

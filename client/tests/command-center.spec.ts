@@ -125,7 +125,11 @@ test.describe("Command Center", () => {
 
     const owned = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`);
     expect(owned.length).toBeGreaterThan(0);
-    await expect(panel(page)).toContainText(`${owned.length} planets matched`);
+    // The noun agrees with the count. It used to be a hardcoded "planets", so a player
+    // with one planet read "1 planets matched"; the panel pluralises through the
+    // catalogue now, and a one-planet spawn is the common case here.
+    const planets = owned.length === 1 ? "planet" : "planets";
+    await expect(panel(page)).toContainText(`${owned.length} ${planets} matched`);
 
     // Default action is "Set auto-upgrade", with no filters: every owned planet.
     const apply = panel(page).getByRole("button", { name: "Apply" });

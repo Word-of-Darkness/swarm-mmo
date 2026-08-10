@@ -573,7 +573,10 @@ describe("unclaimed-target actions", () => {
     for (const id of UNCLAIMED) {
       const def = getAction(id)!;
       expect(def.target, id).toBeUndefined();
-      expect(def.operand?.unit, id).toBe("%");
+      // The unit is display text and lives in the catalogue now; what the registry has
+      // to get right is the range that makes it a percentage.
+      expect(def.operand?.min, id).toBe(1);
+      expect(def.operand?.max, id).toBe(100);
       expect(def.confirm, id).toBe(true);
     }
   });
