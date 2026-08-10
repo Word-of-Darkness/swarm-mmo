@@ -21,11 +21,8 @@ import { faqPageJsonLd, jsonLdScript, videoGameJsonLd, webSiteJsonLd } from "./s
 import { wikiCards } from "./wiki.js";
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
-  MAX_LEVEL,
-  MEGAPROBE_COST,
   SUPERPROBE_COST,
   isValidReferralCode,
-  upgradeCost,
 } from "../constants.js";
 
 const TITLE = "Swarm MMO — Free Online Space Strategy Game";
@@ -139,19 +136,12 @@ ${sceneCanvas("frontline")}
 ${factStrip(FACTS)}`;
 
   const body = `
-<h2>What the game is</h2>
-<p>Swarm MMO is a browser-based space strategy game with one resource and one gesture. Planets you own produce <b>probes</b>, and you drag probes at whatever you want to take. There is no build queue and no capacity limit: a planet can sit on a stockpile indefinitely, and nothing decays.</p>
+<h2>About the game</h2>
+<p>Swarm MMO is a browser-based space strategy game with one resource and one gesture. Planets you own produce probes, and you drag probes at whatever you want to take. There is no build queue and no capacity limit: a planet can sit on a stockpile indefinitely, and nothing decays.</p>
 <p>You spawn on a home planet surrounded by neutral ones, in a galaxy that also holds suns and a black hole at its core. Suns pay energy, energy pays for tech, and the black hole is the only win condition. Collapsing one destroys the whole galaxy, your own holdings included, and pays a permanent bonus in return.</p>
 
-<h2>The first ten minutes</h2>
 ${sceneTiles(TILES)}
-<ol>
-<li><b>Expand while it is cheap.</b> A neutral planet is the cheapest production you will ever buy, and every one you take compounds.</li>
-<li><b>Watch your borders.</b> Other players spawn near you. Planets changing colour at the edge of your territory are the only warning you get.</li>
-<li><b>Upgrade what you can hold.</b> A planet produces its level in probes every minute, up to level ${MAX_LEVEL}, and an upgrade costs ${upgradeCost(1)} &times; level&sup2; probes.</li>
-</ol>
-<p>Everything after that is a question of where you point the swarms: at a neutral planet, at the player on your border, at a sun for energy, or at the black hole that ends the galaxy. Every ${SUPERPROBE_COST} probes sent at a sun arrive as 1 super-probe, and every ${MEGAPROBE_COST} super-probes sent at a black hole arrive as 1 megaprobe.</p>
-<p>${playLink({ label: "PLAY NOW", variant: "cta", query })} <span class="muted">or read <a href="/wiki/getting-started">Getting started</a> first.</span></p>
+<p><a href="/wiki/getting-started">Getting started</a></p>
 
 <h2>Questions</h2>
 ${faqList(FAQ)}

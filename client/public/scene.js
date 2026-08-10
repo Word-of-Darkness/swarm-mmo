@@ -35,6 +35,21 @@
   var SUN_RADIUS_GU = 8;
   var SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, MAX_PLANET_RADIUS + 8);
 
+  // A sun is a disc filled in the owner colour with two breathing halo rings, where a
+  // planet is a dark disc with a bright outline. A black hole is an event horizon over a
+  // darkened patch of grid with three broken arcs of infalling matter. Both ported from
+  // GameCanvas: drawn like planets, neither one reads as what it is.
+  var SUN_HALO_INNER_R = SUN_BODY_RADIUS_PX * 1.09;
+  var SUN_HALO_INNER_W = 3;
+  var SUN_HALO_OUTER_R = SUN_BODY_RADIUS_PX * 1.22;
+  var SUN_HALO_OUTER_W = 10;
+  var BH_VOID_REACH = 2.4;
+  var BH_ARCS = [
+    { radius: 1.25, speed: 0.0016, span: 2.1, alpha: 0.85, width: 3.5 },
+    { radius: 1.5, speed: -0.001, span: 1.6, alpha: 0.55, width: 3 },
+    { radius: 1.8, speed: 0.0006, span: 1.1, alpha: 0.35, width: 2.5 },
+  ];
+
   var SWARM_SPEED = 150; // world px per second
   var SUPER_SPEED = 95;
   var IMPACT_TIME = 0.9;
@@ -60,8 +75,17 @@
     return color;
   }
 
+  function probePx(r) {
+    return Math.max(12, r * 0.55);
+  }
+
   function probeFont(r) {
-    return Math.max(11, r * 0.55) + "px " + FONT_FAMILY;
+    return probePx(r) + "px " + FONT_FAMILY;
+  }
+
+  // A planet carries its level in smaller type under the garrison count.
+  function levelPx(r) {
+    return Math.max(8, r * 0.26);
   }
 
   // ── Cosmetic skins, ported from client/src/animations.ts ───────────────────
@@ -252,6 +276,7 @@
         // the frame keeps changing hands.
         superLaunch: { every: [9, 18], share: 0.12, min: 4, toBlackHole: true, raw: true },
         sunGrowth: 0.35,
+        showSunRadius: true,
         reseed: "rival",
         span: { x: 21, y: 11 },
         center: { x: 0, y: -0.25 },
@@ -261,84 +286,80 @@
       };
     },
 
-    // "Take the neutrals": one home system eating the grey planets around it.
+    // "Take the neutrals": one home planet eating the grey ones around it. Composed for
+    // a tile, so the subject is a handful of large bodies rather than a whole cluster:
+    // everything sits inside the 3.1 x 2.0 grid-unit frame the tiles resolve to.
     expand: function () {
       return {
         planets: [
-          { x: 0, y: 0, level: 5, owner: "me", probes: 240 },
-          { x: -1.9, y: -1.1, level: 3, owner: "me", probes: 90 },
-          { x: 1.7, y: 1.3, level: 1, owner: null, probes: 14 },
-          { x: 2.2, y: -1.4, level: 2, owner: null, probes: 32 },
-          { x: -0.4, y: 2.0, level: 2, owner: null, probes: 26 },
-          { x: -2.6, y: 1.5, level: 1, owner: null, probes: 11 },
-          { x: 0.9, y: -2.2, level: 3, owner: null, probes: 55 },
-          { x: 3.1, y: 0.4, level: 1, owner: null, probes: 18 },
-          { x: -3.3, y: -0.6, level: 2, owner: null, probes: 24 },
+          { x: -1.1, y: 0.08, level: 7, owner: "me", probes: 150 },
+          { x: -1.3, y: -0.66, level: 4, owner: "me", probes: 50 },
+          { x: -0.05, y: -0.6, level: 2, owner: null, probes: 16 },
+          { x: 0.3, y: 0.55, level: 1, owner: null, probes: 9 },
+          { x: 1.2, y: -0.2, level: 2, owner: null, probes: 22 },
+          { x: 1.15, y: 0.7, level: 1, owner: null, probes: 12 },
         ],
         suns: [],
         blackHole: null,
-        launch: { every: [0.55, 1.1], minProbes: 40 },
-        production: 3,
+        launch: { every: [0.3, 0.65], minProbes: 25 },
+        production: 6,
         reseed: "neutral",
-        span: { x: 8.4, y: 5.6 },
+        span: { x: 3.1, y: 2.0 },
         center: { x: 0, y: 0 },
-        drift: { x: 26, y: 14, zoom: 0.02 },
-        zoom: [0.5, 1.5],
+        drift: { x: 9, y: 5, zoom: 0.012 },
+        zoom: [0.45, 1.1],
+        warm: 3,
+      };
+    },
+
+    // Holding a sun: four planets around one contested sun, close enough that the sun and
+    // its halo are the middle of the frame.
+    sun: function () {
+      return {
+        planets: [
+          { x: -1.15, y: -0.5, level: 8, owner: "me", probes: 520 },
+          { x: -1.2, y: 0.52, level: 7, owner: "me", probes: 380 },
+          { x: 1.15, y: 0.5, level: 7, owner: "crimson", probes: 400 },
+          { x: 1.2, y: -0.52, level: 6, owner: "crimson", probes: 260 },
+        ],
+        suns: [{ x: 0, y: 0, owner: "me", probes: 12 }],
+        blackHole: null,
+        launch: { every: [0.35, 0.7], minProbes: 110, atSuns: true },
+        production: 7,
+        reseed: "rival",
+        cast: ["me", "crimson"],
+        span: { x: 3.1, y: 2.0 },
+        center: { x: 0, y: 0 },
+        drift: { x: 8, y: 4, zoom: 0.01 },
+        zoom: [0.45, 1.1],
         warm: 4,
       };
     },
 
-    // Planets feeding a sun: 100 probes arrive as 1 super-probe.
-    sun: function () {
-      return {
-        planets: [
-          { x: -2.9, y: -1.5, level: 8, owner: "me", probes: 620 },
-          { x: -3.4, y: 1.4, level: 7, owner: "me", probes: 410 },
-          { x: -1.2, y: 2.3, level: 6, owner: "me", probes: 300 },
-          { x: 2.8, y: -2.0, level: 7, owner: "crimson", probes: 480 },
-          { x: 3.4, y: 1.1, level: 6, owner: "crimson", probes: 360 },
-          { x: 1.4, y: 2.6, level: 5, owner: "crimson", probes: 210 },
-        ],
-        suns: [{ x: 0, y: 0, owner: "me", probes: 24 }],
-        blackHole: null,
-        launch: { every: [0.8, 1.5], minProbes: 120, atSuns: true },
-        production: 3,
-        reseed: "rival",
-        span: { x: 9.5, y: 6.4 },
-        center: { x: 0, y: 0.1 },
-        drift: { x: 20, y: 10, zoom: 0.018 },
-        zoom: [0.4, 1.1],
-        warm: 5,
-      };
-    },
-
-    // The endgame: suns relaying super-probes into a black hole until it
-    // reaches 1,000 megaprobes, then the collapse flash and a reset.
-    // Numbers are late-game sized on purpose: a black hole needs 100,000
-    // super-probes to reach the real 1,000-megaprobe threshold, so the garrisons
-    // here start where a galaxy about to fall would.
+    // Collapsing a galaxy: two suns relaying super-probes into the black hole between
+    // them until it reaches 1,000 megaprobes, then the collapse and a reset. No planets,
+    // so nothing competes with the event horizon for the middle of a tile.
+    //
+    // The garrisons are late-game sized on purpose: a black hole needs 100,000
+    // super-probes to reach the real threshold, so these start where a galaxy about to
+    // fall would.
     blackhole: function () {
       return {
-        planets: [
-          { x: -3.2, y: 2.4, level: 10, owner: "me", probes: 62000 },
-          { x: 3.6, y: 2.2, level: 9, owner: "me", probes: 48000 },
-          { x: -4.1, y: -1.7, level: 9, owner: "me", probes: 39000 },
-          { x: 4.2, y: -1.4, level: 8, owner: "me", probes: 44000 },
-        ],
+        planets: [],
         suns: [
-          { x: -3.6, y: 0.4, owner: "me", probes: 9000 },
-          { x: 3.7, y: 0.5, owner: "me", probes: 7500 },
+          { x: -1.32, y: -0.06, owner: "me", probes: 9000 },
+          { x: 1.32, y: 0.06, owner: "me", probes: 7500 },
         ],
         blackHole: { x: 0, y: 0, owner: "me", probes: 880 },
-        launch: { every: [1.4, 2.6], minProbes: 5000, atSuns: true },
-        superLaunch: { every: [1.8, 3.4], share: 0.35, toBlackHole: true },
+        launch: { every: [4, 6], minProbes: 5000 },
+        superLaunch: { every: [0.9, 1.7], share: 0.3, toBlackHole: true },
         reseed: null,
         collapseAt: 1000,
-        span: { x: 11, y: 7 },
-        center: { x: 0, y: 0.2 },
-        drift: { x: 22, y: 12, zoom: 0.022 },
-        zoom: [0.36, 1.0],
-        warm: 6,
+        span: { x: 3.1, y: 2.0 },
+        center: { x: 0, y: 0 },
+        drift: { x: 7, y: 4, zoom: 0.01 },
+        zoom: [0.45, 1.1],
+        warm: 5,
       };
     },
 
@@ -363,6 +384,7 @@
         launch: { every: [0.6, 1.2], minProbes: 90 },
         production: 1.6,
         reseed: "rival",
+        cast: ["me", "green", "crimson"],
         span: { x: 10, y: 7 },
         center: { x: 0, y: -0.1 },
         drift: { x: 24, y: 12, zoom: 0.02 },
@@ -386,6 +408,7 @@
         launch: { every: [0.8, 1.6], minProbes: 60 },
         production: 3,
         reseed: "rival",
+        cast: ["me", "crimson"],
         span: { x: 7.6, y: 5.2 },
         center: { x: 0, y: 0 },
         drift: { x: 16, y: 9, zoom: 0.015 },
@@ -605,9 +628,13 @@
         weakest.owner = null;
         weakest.probes = Math.max(10, Math.floor(20 * weakest.level * (0.5 + rnd())));
       } else {
-        var rivals = Object.keys(PLAYERS).filter(function (k) {
+        // From the preset's cast where it names one: a tile composed of two colours that
+        // reseeds into a third stops matching the caption above it.
+        var pool = w.spec.cast || Object.keys(PLAYERS);
+        var rivals = pool.filter(function (k) {
           return !isAlly(leader, k);
         });
+        if (!rivals.length) return;
         weakest.owner = pick(rivals);
         weakest.probes = Math.max(40, Math.floor(weakest.probes * 0.5));
       }
@@ -796,22 +823,17 @@
     }
   }
 
-  function drawBody(ctx, w, body, r, now) {
+  // A planet: dark disc, bright outline, production arc, garrison over its level.
+  function drawPlanet(ctx, w, body, r, now) {
     var px = body.x * GRID_UNIT;
     var py = body.y * GRID_UNIT;
     var ring = w.colorOf(body);
     ctx.beginPath();
     ctx.arc(px, py, r, 0, Math.PI * 2);
-    ctx.fillStyle = body.isBlackHole
-      ? "#000000"
-      : body.owner == null
-      ? NEUTRAL_COLOR
-      : body.owner === "me"
-      ? "#0a1a2a"
-      : "#1a0a1a";
+    ctx.fillStyle = body.owner == null ? NEUTRAL_COLOR : body.owner === "me" ? "#0a1a2a" : "#1a0a1a";
     ctx.fill();
     ctx.strokeStyle = ring;
-    ctx.lineWidth = body.isBlackHole ? 2 : 1.5;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
     // Production arc for planets, countdown ring for meteorites.
@@ -823,7 +845,7 @@
       ctx.lineCap = "round";
       ctx.stroke();
       ctx.lineCap = "butt";
-    } else if (body.owner != null && body.arc != null && !body.isSun) {
+    } else if (body.owner != null && body.arc != null) {
       ctx.beginPath();
       ctx.arc(px, py, r + 4, -Math.PI / 2, -Math.PI / 2 + body.arc * Math.PI * 2);
       ctx.strokeStyle = ring;
@@ -834,15 +856,109 @@
     }
 
     ctx.fillStyle = body.owner == null && !body.meteorite ? NEUTRAL_TEXT : ring;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = probeFont(r);
+    ctx.fillText(String(Math.floor(body.probes)), px, py);
+    if (!body.meteorite) {
+      ctx.globalAlpha = 0.65;
+      ctx.font = levelPx(r) + "px " + FONT_FAMILY;
+      ctx.fillText(String(body.level), px, py + probePx(r) / 2 + levelPx(r) / 3);
+      ctx.globalAlpha = 1;
+    }
+
+    var anim = animOf(body.owner);
+    if (body.owner != null && anim.drawBody) {
+      anim.drawBody(ctx, px, py, r, body.probes, ring, now);
+    }
+  }
+
+  // A sun: two halo rings breathing outside a disc filled in the owner colour, with the
+  // super-probe count knocked out of the bright body.
+  function drawSun(ctx, w, body, r, now) {
+    var px = body.x * GRID_UNIT;
+    var py = body.y * GRID_UNIT;
+    var ring = w.colorOf(body);
+    ctx.save();
+    var halo = 0.5 + 0.5 * Math.sin(now * 0.0012);
+    ctx.strokeStyle = ring;
+    ctx.globalAlpha = 0.1 + 0.08 * halo;
+    ctx.lineWidth = SUN_HALO_OUTER_W;
+    ctx.beginPath();
+    ctx.arc(px, py, SUN_HALO_OUTER_R, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 0.28 + 0.12 * halo;
+    ctx.lineWidth = SUN_HALO_INNER_W;
+    ctx.beginPath();
+    ctx.arc(px, py, SUN_HALO_INNER_R, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fillStyle = ring;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = BG_COLOR;
     ctx.font = probeFont(r);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(String(Math.floor(body.probes)), px, py);
 
     var anim = animOf(body.owner);
-    if (body.owner != null && anim.drawBody && !body.isBlackHole) {
-      anim.drawBody(ctx, px, py, r, body.probes, ring, now);
+    if (body.owner != null && anim.drawBody) {
+      anim.drawBody(ctx, px, py, SUN_HALO_OUTER_R, body.probes, ring, now);
     }
+  }
+
+  // A black hole: the grid goes dark around it, three broken arcs of infalling matter
+  // turn at their own rates, and the event horizon sits inside them with an owner rim.
+  function drawBlackHole(ctx, w, body, r, now) {
+    var px = body.x * GRID_UNIT;
+    var py = body.y * GRID_UNIT;
+    var ring = w.colorOf(body);
+    ctx.save();
+    ctx.translate(px, py);
+    var g = ctx.createRadialGradient(0, 0, r, 0, 0, r * BH_VOID_REACH);
+    g.addColorStop(0, "rgba(0,0,0,0.92)");
+    g.addColorStop(0.5, "rgba(0,0,0,0.45)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * BH_VOID_REACH, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.translate(-px, -py);
+
+    ctx.strokeStyle = ring;
+    ctx.lineCap = "round";
+    for (var i = 0; i < BH_ARCS.length; i++) {
+      var a = BH_ARCS[i];
+      // Wrapped: an unwrapped angle from a large clock lands where the canvas path
+      // builder cannot separate start from start + span, and every arc becomes a dot.
+      var start = (now * a.speed) % (Math.PI * 2);
+      ctx.globalAlpha = a.alpha;
+      ctx.lineWidth = a.width;
+      ctx.beginPath();
+      ctx.arc(px, py, r * a.radius, start, start + a.span);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineCap = "butt";
+
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fillStyle = "#000000";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = body.owner == null ? NEUTRAL_TEXT : ring;
+    ctx.font = probeFont(r);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(Math.floor(body.probes)), px, py);
   }
 
   function render(ctx, W, H, cam, now, w) {
@@ -874,8 +990,9 @@
     }
     ctx.stroke();
 
-    // Sun radius fields: the area where tech upgrades apply.
-    for (var i = 0; i < w.suns.length; i++) {
+    // Sun radius fields: the area where tech upgrades apply. Off for the close-in tiles,
+    // where 8 grid units is wider than the frame and the circle reads as a flat tint.
+    for (var i = 0; w.spec.showSunRadius && i < w.suns.length; i++) {
       ctx.save();
       ctx.globalAlpha = 0.11;
       ctx.fillStyle = w.colorOf(w.suns[i]);
@@ -908,10 +1025,10 @@
 
     for (var b = 0; b < w.impacts.length; b++) drawImpactBehind(ctx, w.impacts[b]);
 
-    if (w.blackHole) drawBody(ctx, w, w.blackHole, SUN_BODY_RADIUS_PX, now);
-    for (var p = 0; p < w.planets.length; p++) drawBody(ctx, w, w.planets[p], radiusForLevel(w.planets[p].level), now);
+    if (w.blackHole) drawBlackHole(ctx, w, w.blackHole, SUN_BODY_RADIUS_PX, now);
+    for (var p = 0; p < w.planets.length; p++) drawPlanet(ctx, w, w.planets[p], radiusForLevel(w.planets[p].level), now);
     for (var s = 0; s < w.swarms.length; s++) if (!w.swarms[s].isSuper) drawSwarm(ctx, w, w.swarms[s], now);
-    for (var u = 0; u < w.suns.length; u++) drawBody(ctx, w, w.suns[u], SUN_BODY_RADIUS_PX, now);
+    for (var u = 0; u < w.suns.length; u++) drawSun(ctx, w, w.suns[u], SUN_BODY_RADIUS_PX, now);
     for (var v = 0; v < w.swarms.length; v++) if (w.swarms[v].isSuper) drawSwarm(ctx, w, w.swarms[v], now);
     for (var f = 0; f < w.impacts.length; f++) drawImpactFront(ctx, w.impacts[f]);
 

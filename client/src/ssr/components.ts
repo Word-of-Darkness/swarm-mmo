@@ -22,7 +22,7 @@ export const COMPONENT_STYLE = `
   /* Live scene tiles, framed like .card. */
   .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0 24px}
   .tile{border:1px solid #1a1a30;border-radius:6px;overflow:hidden}
-  .tile canvas{display:block;width:100%;height:132px;border-bottom:1px solid #1a1a30}
+  .tile canvas{display:block;width:100%;height:150px;border-bottom:1px solid #1a1a30}
   .tile .t{color:#fff;font-weight:600;padding:12px 14px 0}
   .tile .d{color:#778;font-size:.85rem;padding:2px 14px 14px}
   /* FAQ rows. */
@@ -37,7 +37,7 @@ export const COMPONENT_STYLE = `
     .facts>div:nth-child(3){border-left:0}
     .facts>div:nth-child(n+3){border-top:1px solid #1a1a30}
     .tiles{grid-template-columns:1fr}
-    .tile canvas{height:170px}
+    .tile canvas{height:190px}
   }
 `;
 
