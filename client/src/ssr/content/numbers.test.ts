@@ -53,7 +53,7 @@ const NOT_COMPILED_BY_THE_CLIENT = [
   // Same sentence in German. One entry per language on purpose: an exemption is a
   // decision about a specific sentence, and a translator should have to make it rather
   // than inherit it.
-  "200 bis 1'000 Sonden",
+  "200 bis 1.000 Sonden",
 ];
 
 describe("prose does not hard-code balance figures", () => {

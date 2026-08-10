@@ -3,8 +3,9 @@
 // Getippt als `Catalog`, also meldet der Compiler jeden fehlenden und jeden erfundenen
 // Schlüssel. Die englische Fassung in en.ts ist das Schema; hier steht nur die Sprache.
 //
-// Schweizer Rechtschreibung: "ss" statt "ß" durchgehend. Zahlen gruppiert de-CH sie mit
-// einem Apostroph (1'000), siehe BCP47 in locale.ts.
+// Rechtschreibung: "ss" statt "ß" durchgehend, was in der Schweiz Norm und in Deutschland
+// lesbar ist. Zahlen formatiert de-DE, gruppiert also mit einem Punkt (1.000), siehe
+// BCP47 in locale.ts.
 //
 // Wie in en.ts: kein React, kein window. client/server.ts lädt diese Datei in Node, um
 // Push-Benachrichtigungen zu bauen.

@@ -23,12 +23,15 @@ const OG_LOCALE: Record<Locale, string> = { en: "en_US", de: "de_DE" };
 /**
  * The tag Intl formatting uses.
  *
- * German maps to de-CH, not de-DE: Swiss German groups thousands with an apostrophe
- * (1'000) where German German uses a dot (1.000). This is a Swiss project and that is the
- * convention it writes numbers in. Changing it is this one line, on both sides - the game
- * has the same map in src/i18n/locale.ts, and a test holds the two in step.
+ * German maps to de-DE, so thousands group with a dot: 1.000, 33.835.000. Swiss German
+ * would group with an apostrophe instead (1'000); the audience decides this, not the
+ * project's own location.
+ *
+ * Changing it is this one line on both sides - the game has the same map in
+ * src/i18n/locale.ts and a test holds the two in step - plus any figure a translation
+ * spelled out by hand, which numbers.test.ts lists.
  */
-const BCP47: Record<Locale, string> = { en: "en-US", de: "de-CH" };
+const BCP47: Record<Locale, string> = { en: "en-US", de: "de-DE" };
 
 /** Shown in the language switcher, in its own language. */
 export const LOCALE_NAME: Record<Locale, string> = { en: "English", de: "Deutsch" };
