@@ -441,7 +441,10 @@ pub struct Planet {
     /// which is the whole reason `owner_key` below exists. It carried one for a while, at
     /// a 33-byte key per planet in memory and in every snapshot, serving nothing.
     pub owner_id: Option<Identity>,
-    #[index(btree)]
+    /// Position is indexed by the `planet_pos` composite above, not per column. A btree on
+    /// `(position_x, position_y)` answers everything a btree on `(position_x)` can — a
+    /// leading-column range is a prefix scan, which is the shape the index primitive takes
+    /// — and answers an exact cell as a point lookup, which the single column cannot.
     pub position_x: i32,
     pub position_y: i32,
     pub probe_count: u32,
@@ -470,10 +473,10 @@ pub struct Swarm {
     pub swarm_id: u64,
     #[index(btree)]
     pub owner_id: Identity,
-    #[index(btree)]
+    /// Endpoints are indexed by the `swarm_source` / `swarm_target` composites above, not
+    /// per column; see `Planet.position_x` for why the composite is the whole story.
     pub source_x: i32,
     pub source_y: i32,
-    #[index(btree)]
     pub target_x: i32,
     pub target_y: i32,
     /// Indexed for the "under attack" lookup, and so the client can subscribe to
@@ -904,7 +907,7 @@ pub struct Sun {
     #[primary_key]
     #[auto_inc]
     pub sun_id: u64,
-    #[index(btree)]
+    /// Indexed by the `sun_pos` composite above, not per column; see `Planet.position_x`.
     pub position_x: i32,
     pub position_y: i32,
     pub owner_id: Option<Identity>,
@@ -928,9 +931,10 @@ pub struct SunSwarm {
     #[index(btree)]
     pub owner_id: Identity,
     pub source_sun_id: u64,
+    /// Endpoints are indexed by the `sun_swarm_source` / `sun_swarm_target` composites
+    /// above, not per column; see `Planet.position_x`.
     pub source_x: i32,
     pub source_y: i32,
-    #[index(btree)]
     pub target_x: i32,
     pub target_y: i32,
     /// Indexed for the "under attack" lookup. Carries the target GALAXY id when
@@ -1679,9 +1683,7 @@ impl SpawnRejection {
 fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: u64) {
     let (gcx, gcy) = galaxy_center(ctx, galaxy_id);
     // Claim (or create) the home planet — never steal another player's planet.
-    if let Some(existing) = ctx.db.planet().position_x().filter(pos.x..=pos.x)
-        .find(|p| p.position_y == pos.y)
-    {
+    if let Some(existing) = ctx.db.planet().planet_pos().filter((pos.x, pos.y)).next() {
         if existing.owner_id.is_none() || existing.owner_id == Some(owner) {
             put_planet(ctx, Planet {
                 owner_id: Some(owner),
@@ -1711,19 +1713,19 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
     let r2 = (r * r) as i64;
     let x_min = pos.x - r;
     let x_max = pos.x + r;
-    let mut occupied: HashSet<(i32, i32)> = ctx.db.planet().position_x()
+    let mut occupied: HashSet<(i32, i32)> = ctx.db.planet().planet_pos()
         .filter(x_min..=x_max)
         .filter(|p| (p.position_y - pos.y).abs() <= r)
         .map(|p| (p.position_x, p.position_y))
         .collect();
     // Never drop a starter planet on a sun's cell.
-    for s in ctx.db.sun().position_x().filter(x_min..=x_max).filter(|s| (s.position_y - pos.y).abs() <= r) {
+    for s in ctx.db.sun().sun_pos().filter(x_min..=x_max).filter(|s| (s.position_y - pos.y).abs() <= r) {
         occupied.insert((s.position_x, s.position_y));
     }
     // Meteorites count as occupied above (nothing may be dropped on one) but not as
     // starter planets: the pocket has to still be there in an hour.
     let meteorites = meteorite_planet_ids(ctx);
-    let mut neutral_nearby = ctx.db.planet().position_x()
+    let mut neutral_nearby = ctx.db.planet().planet_pos()
         .filter(x_min..=x_max)
         .filter(|p| {
             if p.owner_id.is_some() { return false; }
@@ -2419,11 +2421,11 @@ fn tech_cumulative(ctx: &ReducerContext, level: u32) -> u64 {
 }
 
 /// Collect all suns whose center lies within SUN_RADIUS grid units of (cx, cy).
-/// Uses the position_x index to bound the scan to a small box, then filters by
-/// the exact circular distance. Centralizes the spatial-query idiom that was
+/// Scans the `sun_pos` index over the x band to bound the work to a small box, then filters
+/// by the exact circular distance. Centralizes the spatial-query idiom that was
 /// previously copy-pasted across the module.
 fn suns_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Sun> {
-    ctx.db.sun().position_x()
+    ctx.db.sun().sun_pos()
         .filter((cx - SUN_RADIUS)..=(cx + SUN_RADIUS))
         .filter(|s| s.position_y >= cy - SUN_RADIUS && s.position_y <= cy + SUN_RADIUS)
         .filter(|s| distance_grid_units(s.position_x, s.position_y, cx, cy) <= SUN_RADIUS as f64)
@@ -2433,7 +2435,7 @@ fn suns_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Sun> {
 /// Whether any sun already exists strictly within `dist` grid units of (cx, cy).
 /// Used during generation to keep suns spaced so their influence radii never overlap.
 fn sun_exists_within(ctx: &ReducerContext, cx: i32, cy: i32, dist: i32) -> bool {
-    ctx.db.sun().position_x()
+    ctx.db.sun().sun_pos()
         .filter((cx - dist)..=(cx + dist))
         .filter(|s| (s.position_y - cy).abs() <= dist)
         .any(|s| distance_grid_units(s.position_x, s.position_y, cx, cy) < dist as f64)
@@ -2442,7 +2444,7 @@ fn sun_exists_within(ctx: &ReducerContext, cx: i32, cy: i32, dist: i32) -> bool 
 /// Collect all planets whose center lies within SUN_RADIUS grid units of (cx, cy).
 /// See `suns_in_radius` for the indexing strategy.
 fn planets_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Planet> {
-    ctx.db.planet().position_x()
+    ctx.db.planet().planet_pos()
         .filter((cx - SUN_RADIUS)..=(cx + SUN_RADIUS))
         .filter(|p| p.position_y >= cy - SUN_RADIUS && p.position_y <= cy + SUN_RADIUS)
         .filter(|p| distance_grid_units(p.position_x, p.position_y, cx, cy) <= SUN_RADIUS as f64)
@@ -3370,11 +3372,11 @@ fn disk_offset_from_rolls(u1: f64, u2: f64, radius: i32) -> (i32, i32) {
 }
 
 /// Whether a body already stands on the exact cell (x, y). Planets and suns share the
-/// grid, so both must be checked. Indexed on `position_x` with `position_y` filtered in
-/// Rust, the same shape as `sun_exists_within` and the starter-cluster placement.
+/// grid, so both must be checked. A point lookup on each position index — both columns are
+/// in the key, so nothing is filtered in Rust.
 fn cell_occupied(ctx: &ReducerContext, x: i32, y: i32) -> bool {
-    ctx.db.planet().position_x().filter(x..=x).any(|p| p.position_y == y)
-        || ctx.db.sun().position_x().filter(x..=x).any(|s| s.position_y == y)
+    ctx.db.planet().planet_pos().filter((x, y)).next().is_some()
+        || ctx.db.sun().sun_pos().filter((x, y)).next().is_some()
 }
 
 /// Place one meteorite on a free cell of `galaxy`, alive for `lifetime_ms`, and arm its
