@@ -1,40 +1,29 @@
 // The /wiki landing page: what the game is, and the grid of guides.
 import { renderDocument } from "../components/Document.js";
 import { CardGrid, PlayLink } from "../components/blocks.js";
-import { DISCORD_URL } from "../site.js";
+import { Raw } from "../components/Raw.js";
+import { CONTENT } from "../content/index.js";
+import type { Locale } from "../i18n/locales.js";
 import type { Card } from "../types.js";
 
-export function renderWikiHub(cards: Card[]): string {
+export function renderWikiHub(locale: Locale, cards: Card[]): string {
+  const c = CONTENT[locale].wikiHub;
   return renderDocument({
-    title: "Swarm MMO Wiki — Guides, Mechanics & Controls",
-    description:
-      "The official Swarm MMO wiki: how to play, planets and production, combat, suns, black holes, energy and tech, clans, automation, and controls.",
-    canonicalPath: "/wiki",
+    locale,
+    id: { kind: "wiki-hub" },
+    title: c.title,
+    description: c.description,
     children: (
       <>
-        <h1>Swarm MMO Wiki</h1>
-        <p class="lead">
-          Guides to the mechanics, controls and endgame of Swarm MMO, a free real-time space
-          strategy MMO.
-        </p>
+        <h1>{c.heading}</h1>
+        <p class="lead">{c.lead}</p>
+        <Raw class="prose" html={c.introHtml} />
         <p>
-          Swarm MMO is a persistent, browser-based space strategy game. You own planets that
-          produce probes, launch swarms to capture enemy and neutral worlds, hold suns for
-          energy, and work toward conquering a whole galaxy so you can collapse its black hole
-          for permanent prestige. The universe keeps running while you are offline.
+          <PlayLink variant="cta" />
         </p>
-        <p>
-          <PlayLink label="Play now" variant="cta" />
-        </p>
-        <h2>Guides</h2>
+        <h2>{c.guidesHeading}</h2>
         <CardGrid cards={cards} />
-        <p class="muted">
-          Questions or want to team up?{" "}
-          <a href={DISCORD_URL} rel="noopener">
-            Join the Discord
-          </a>
-          .
-        </p>
+        <Raw as="p" class="muted" html={c.outroHtml} />
       </>
     ),
   });

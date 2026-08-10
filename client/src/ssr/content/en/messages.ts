@@ -1,0 +1,43 @@
+// The English chrome strings: nav labels, button text, table headings. Single words and
+// phrases with no internal structure. Whole sentences live in pages.ts, landing.ts and
+// wiki.ts as prose; see the note in ../../types.ts for why the two are kept apart.
+//
+// This object is the schema. `Messages` is its type, so every other locale is checked
+// against it and a missing key is a compile error rather than an English word appearing in
+// the middle of a translated page.
+
+export const messages = {
+  nav: {
+    play: "Play",
+    wiki: "Wiki",
+    leaderboard: "Leaderboard",
+    /** aria-label on the language switcher. */
+    language: "Language",
+  },
+  footer: {
+    play: "Play Swarm MMO",
+    wiki: "Wiki",
+    leaderboard: "Leaderboard",
+    discord: "Discord",
+  },
+  play: {
+    /** The big filled button. */
+    label: "PLAY",
+    /** The outlined inline one. */
+    now: "Play now",
+  },
+  wiki: {
+    readNext: "Read next:",
+    allTopics: "All topics",
+  },
+  leaderboard: {
+    rank: "#",
+    player: "Player",
+    clan: "Clan",
+    members: "Members",
+    energy: "Energy",
+    noPlayers: "No players yet.",
+    noClans: "No clans yet.",
+    updating: "Live standings are updating — check back in a moment.",
+  },
+};

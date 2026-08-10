@@ -12,12 +12,13 @@ import { join, resolve } from "path";
 import { createLandingRouter } from "../src/ssr/landing.ts";
 import { createWikiRouter, WIKI_PATHS } from "../src/ssr/wiki.ts";
 import { render404 } from "../src/ssr/pages/NotFound.tsx";
+import { DEFAULT_LOCALE } from "../src/ssr/i18n/locales.ts";
 
 const outDir = resolve(process.argv[2] ?? "ssr-snapshot");
 
 const app = express();
-app.use(createLandingRouter());
-app.use(createWikiRouter());
+app.use(createLandingRouter(DEFAULT_LOCALE));
+app.use(createWikiRouter(DEFAULT_LOCALE));
 app.use((_req, res) => {
   res.status(404).type("html").send(render404());
 });

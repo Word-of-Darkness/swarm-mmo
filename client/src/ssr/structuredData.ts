@@ -5,10 +5,11 @@
 // Builders only: rendering is the <JsonLd> component's job. Kept JSX-free so the
 // Playwright specs can import these without pulling in Preact.
 import { CANONICAL_ORIGIN, OG_IMAGE } from "./site.js";
+import { htmlLang, type Locale } from "./i18n/locales.js";
 import type { QuestionAnswer } from "./types.js";
 
 /** The game itself. Carried by the landing page, which is its canonical URL. */
-export function videoGameJsonLd(): Record<string, unknown> {
+export function videoGameJsonLd(locale: Locale): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
     "@type": "VideoGame",
@@ -30,17 +31,17 @@ export function videoGameJsonLd(): Record<string, unknown> {
     },
     image: OG_IMAGE,
     screenshot: OG_IMAGE,
-    inLanguage: "en",
+    inLanguage: htmlLang(locale),
   };
 }
 
-export function webSiteJsonLd(): Record<string, unknown> {
+export function webSiteJsonLd(locale: Locale): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: "Swarm MMO",
     url: `${CANONICAL_ORIGIN}/`,
-    inLanguage: "en",
+    inLanguage: htmlLang(locale),
   };
 }
 

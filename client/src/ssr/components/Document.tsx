@@ -1,14 +1,22 @@
 // The HTML document every server-rendered page is wrapped in. One shell keeps the look
 // consistent and the SEO tags correct in a single place.
 //
+// A page states which page it *is* (a PageId), not which URL it lives at: the canonical
+// URL, the hreflang alternates and the language switcher are all derived from that one
+// value through routes.ts, so they cannot disagree with each other.
+//
 // Attribute order in the head is deliberate and matches what the string templates emitted
-// before the port: Preact serialises attributes in JSX source order, and a couple of the
-// SEO tests assert on rendered substrings.
+// before the Preact port: Preact serialises attributes in JSX source order, and some of
+// the SEO tests assert on rendered substrings.
 import { render } from "preact-render-to-string";
 import type { ComponentChildren } from "preact";
 
 import { COMPONENT_STYLE, SITE_STYLE } from "../styles.js";
-import { CANONICAL_ORIGIN, DISCORD_URL, OG_IMAGE, OG_IMAGE_ALT, PLAY_PATH } from "../site.js";
+import { OG_IMAGE, OG_IMAGE_ALT } from "../site.js";
+import { MESSAGES } from "../i18n/messages.js";
+import { LOCALES, LOCALE_NAME, htmlLang, ogLocale, type Locale } from "../i18n/locales.js";
+import { alternatesFor, pathFor, playHref, urlFor, type PageId } from "../routes.js";
+import { SiteProvider, useSite } from "./site-context.js";
 
 /** Google Analytics (GA4). Kept identical to the tag in index.html so the
  *  server-rendered pages report into the same property. */
@@ -21,10 +29,11 @@ const ANALYTICS_INLINE = `
 `;
 
 export interface DocumentProps {
+  locale: Locale;
+  /** Which page this is. Drives the canonical URL, the alternates and the switcher. */
+  id: PageId;
   title: string;
   description: string;
-  /** Path beginning with "/", used for the canonical URL and og:url. */
-  canonicalPath: string;
   /** When false, emit noindex (used for the 404 page). Defaults to true. */
   index?: boolean;
   /** Extra head content, e.g. JSON-LD blocks. */
@@ -39,10 +48,65 @@ export interface DocumentProps {
   children?: ComponentChildren;
 }
 
+function SiteHeader({ id }: { id: PageId }) {
+  const { locale, t } = useSite();
+  return (
+    <header class="site">
+      <a class="brand" href={pathFor(locale, { kind: "landing" })}>
+        SWARM MMO
+      </a>
+      <nav>
+        <a href={playHref(locale)}>{t.nav.play}</a>
+        <a href={pathFor(locale, { kind: "wiki-hub" })}>{t.nav.wiki}</a>
+        <a href={pathFor(locale, { kind: "leaderboard" })}>{t.nav.leaderboard}</a>
+      </nav>
+      <LanguageSwitcher id={id} />
+    </header>
+  );
+}
+
+/**
+ * Rendered even when only one locale is published, where it is a single inert label. That
+ * keeps the wiring visible, and lets a test assert the switcher lists exactly LOCALES.
+ */
+function LanguageSwitcher({ id }: { id: PageId }) {
+  const { locale, t } = useSite();
+  return (
+    <nav class="lang" aria-label={t.nav.language}>
+      {LOCALES.map((l) =>
+        l === locale ? (
+          <span class="cur" lang={htmlLang(l)} key={l}>
+            {LOCALE_NAME[l]}
+          </span>
+        ) : (
+          <a href={pathFor(l, id)} lang={htmlLang(l)} hreflang={htmlLang(l)} key={l}>
+            {LOCALE_NAME[l]}
+          </a>
+        ),
+      )}
+    </nav>
+  );
+}
+
+function SiteFooter() {
+  const { locale, t } = useSite();
+  return (
+    <footer class="site">
+      <a href={playHref(locale)}>{t.footer.play}</a> &middot;{" "}
+      <a href={pathFor(locale, { kind: "wiki-hub" })}>{t.footer.wiki}</a> &middot;{" "}
+      <a href={pathFor(locale, { kind: "leaderboard" })}>{t.footer.leaderboard}</a> &middot;{" "}
+      <a href="https://discord.gg/82mEuFVGdN" rel="noopener">
+        {t.footer.discord}
+      </a>
+    </footer>
+  );
+}
+
 function Document({
+  locale,
+  id,
   title,
   description,
-  canonicalPath,
   index = true,
   head,
   style = "",
@@ -50,66 +114,58 @@ function Document({
   bodyEnd,
   children,
 }: DocumentProps) {
-  const url = `${CANONICAL_ORIGIN}${canonicalPath}`;
+  const url = urlFor(locale, id);
   const robots = index ? "index, follow" : "noindex, follow";
   return (
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{title}</title>
-        <meta name="description" content={description} />
-        <meta name="robots" content={robots} />
-        <meta name="theme-color" content="#08080f" />
-        <link rel="canonical" href={url} />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <meta property="og:type" content="website" />
-        <meta property="og:title" content={title} />
-        <meta property="og:description" content={description} />
-        <meta property="og:url" content={url} />
-        <meta property="og:image" content={OG_IMAGE} />
-        <meta property="og:image:secure_url" content={OG_IMAGE} />
-        <meta property="og:image:type" content="image/png" />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content={OG_IMAGE_ALT} />
-        <meta property="og:site_name" content="Swarm MMO" />
-        <meta property="og:locale" content="en_US" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content={title} />
-        <meta name="twitter:description" content={description} />
-        <meta name="twitter:image" content={OG_IMAGE} />
-        <meta name="twitter:image:alt" content={OG_IMAGE_ALT} />
-        {/* Not a text child: Preact escapes quotes in children, which would turn
-            `content:" \2212"` into `content:&quot; \2212&quot;` and silently drop it. */}
-        <style dangerouslySetInnerHTML={{ __html: SITE_STYLE + COMPONENT_STYLE + style }} />
-        {head}
-        <script async src="https://www.googletagmanager.com/gtag/js?id=G-7LT5628ZMH"></script>
-        <script dangerouslySetInnerHTML={{ __html: ANALYTICS_INLINE }} />
-      </head>
-      <body>
-        <header class="site">
-          <a class="brand" href="/">
-            SWARM MMO
-          </a>
-          <nav>
-            <a href={PLAY_PATH}>Play</a>
-            <a href="/wiki">Wiki</a>
-            <a href="/leaderboard">Leaderboard</a>
-          </nav>
-        </header>
-        {aboveMain}
-        <main>{children}</main>
-        <footer class="site">
-          <a href={PLAY_PATH}>Play Swarm MMO</a> &middot; <a href="/wiki">Wiki</a> &middot;{" "}
-          <a href="/leaderboard">Leaderboard</a> &middot;{" "}
-          <a href={DISCORD_URL} rel="noopener">
-            Discord
-          </a>
-        </footer>
-        {bodyEnd}
-      </body>
-    </html>
+    <SiteProvider value={{ locale, t: MESSAGES[locale] }}>
+      <html lang={htmlLang(locale)}>
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>{title}</title>
+          <meta name="description" content={description} />
+          <meta name="robots" content={robots} />
+          <meta name="theme-color" content="#08080f" />
+          <link rel="canonical" href={url} />
+          {/* One per published locale plus x-default. Emitted even with a single locale,
+              so the day a second one lands the tags are already correct. */}
+          {alternatesFor(id).map((alt) => (
+            <link rel="alternate" hreflang={alt.hreflang} href={alt.href} key={alt.hreflang} />
+          ))}
+          <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+          <meta property="og:type" content="website" />
+          <meta property="og:title" content={title} />
+          <meta property="og:description" content={description} />
+          <meta property="og:url" content={url} />
+          <meta property="og:image" content={OG_IMAGE} />
+          <meta property="og:image:secure_url" content={OG_IMAGE} />
+          <meta property="og:image:type" content="image/png" />
+          <meta property="og:image:width" content="1200" />
+          <meta property="og:image:height" content="630" />
+          <meta property="og:image:alt" content={OG_IMAGE_ALT} />
+          <meta property="og:site_name" content="Swarm MMO" />
+          <meta property="og:locale" content={ogLocale(locale)} />
+          <meta name="twitter:card" content="summary_large_image" />
+          <meta name="twitter:title" content={title} />
+          <meta name="twitter:description" content={description} />
+          <meta name="twitter:image" content={OG_IMAGE} />
+          <meta name="twitter:image:alt" content={OG_IMAGE_ALT} />
+          {/* Not a text child: Preact escapes quotes in children, which would turn
+              `content:" \2212"` into `content:&quot; \2212&quot;` and silently drop it. */}
+          <style dangerouslySetInnerHTML={{ __html: SITE_STYLE + COMPONENT_STYLE + style }} />
+          {head}
+          <script async src="https://www.googletagmanager.com/gtag/js?id=G-7LT5628ZMH"></script>
+          <script dangerouslySetInnerHTML={{ __html: ANALYTICS_INLINE }} />
+        </head>
+        <body>
+          <SiteHeader id={id} />
+          {aboveMain}
+          <main>{children}</main>
+          <SiteFooter />
+          {bodyEnd}
+        </body>
+      </html>
+    </SiteProvider>
   );
 }
 

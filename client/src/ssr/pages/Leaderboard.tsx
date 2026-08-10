@@ -2,6 +2,10 @@
 // in-game panel); this only renders the result.
 import { renderDocument } from "../components/Document.js";
 import { PlayLink } from "../components/blocks.js";
+import { Raw } from "../components/Raw.js";
+import { CONTENT } from "../content/index.js";
+import { MESSAGES } from "../i18n/messages.js";
+import { bcp47, type Locale } from "../i18n/locales.js";
 
 export interface LeaderboardPlayer {
   username: string;
@@ -16,42 +20,42 @@ export interface LeaderboardClan {
 }
 
 export function renderLeaderboard(
+  locale: Locale,
   players: LeaderboardPlayer[],
   clans: LeaderboardClan[],
   updating = false,
 ): string {
+  const c = CONTENT[locale].leaderboard;
+  const t = MESSAGES[locale].leaderboard;
+  // Grouping follows the page's language, not the server's or the reader's browser.
+  const n = (value: number) => value.toLocaleString(bcp47(locale));
   return renderDocument({
-    title: "Leaderboard — Swarm MMO",
-    description:
-      "Live Swarm MMO leaderboard: the top players and clans ranked by lifetime energy in this free browser-based space strategy MMO.",
-    canonicalPath: "/leaderboard",
+    locale,
+    id: { kind: "leaderboard" },
+    title: c.title,
+    description: c.description,
     children: (
       <>
-        <h1>Swarm MMO Leaderboard</h1>
-        <p class="lead">
-          The top commanders and clans in Swarm MMO, ranked by lifetime energy earned.
-        </p>
+        <h1>{c.heading}</h1>
+        <p class="lead">{c.lead}</p>
         <p>
-          Rankings update continuously as players capture suns, win galaxies, and grow their
-          empires. Think you can crack the top 100? <PlayLink label="Play now" variant="cta" />
+          {c.introHtml} <PlayLink variant="cta" />
         </p>
-        {updating && (
-          <p class="muted">Live standings are updating &mdash; check back in a moment.</p>
-        )}
-        <h2>Top Players</h2>
+        {updating && <p class="muted">{t.updating}</p>}
+        <h2>{c.playersHeading}</h2>
         <table>
           <thead>
             <tr>
-              <th class="rank">#</th>
-              <th>Player</th>
-              <th class="num">Energy</th>
+              <th class="rank">{t.rank}</th>
+              <th>{t.player}</th>
+              <th class="num">{t.energy}</th>
             </tr>
           </thead>
           <tbody>
             {players.length === 0 ? (
               <tr>
                 <td colspan={3} class="muted">
-                  No players yet.
+                  {t.noPlayers}
                 </td>
               </tr>
             ) : (
@@ -63,27 +67,27 @@ export function renderLeaderboard(
                     {p.clanName ? " " : null}
                     {p.username}
                   </td>
-                  <td class="num">{p.energy.toLocaleString("en-US")}</td>
+                  <td class="num">{n(p.energy)}</td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
-        <h2>Top Clans</h2>
+        <h2>{c.clansHeading}</h2>
         <table>
           <thead>
             <tr>
-              <th class="rank">#</th>
-              <th>Clan</th>
-              <th class="num">Members</th>
-              <th class="num">Energy</th>
+              <th class="rank">{t.rank}</th>
+              <th>{t.clan}</th>
+              <th class="num">{t.members}</th>
+              <th class="num">{t.energy}</th>
             </tr>
           </thead>
           <tbody>
             {clans.length === 0 ? (
               <tr>
                 <td colspan={4} class="muted">
-                  No clans yet.
+                  {t.noClans}
                 </td>
               </tr>
             ) : (
@@ -91,17 +95,14 @@ export function renderLeaderboard(
                 <tr key={c.name}>
                   <td class="rank">{i + 1}</td>
                   <td>{c.name}</td>
-                  <td class="num">{c.members.toLocaleString("en-US")}</td>
-                  <td class="num">{c.energy.toLocaleString("en-US")}</td>
+                  <td class="num">{n(c.members)}</td>
+                  <td class="num">{n(c.energy)}</td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
-        <p class="muted">
-          New here? Read the <a href="/wiki">Swarm MMO Wiki</a> to learn how energy, suns, and
-          black holes work.
-        </p>
+        <Raw as="p" class="muted" html={c.outroHtml} />
       </>
     ),
   });

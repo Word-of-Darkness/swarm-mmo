@@ -5,11 +5,10 @@ import { fileURLToPath } from "url";
 import { config } from "dotenv";
 import { Resend } from "resend";
 import { DbConnection } from "./src/generated/index.js";
-import { createWikiRouter, WIKI_PATHS } from "./src/ssr/wiki.js";
-import { createLeaderboardRouter } from "./src/ssr/leaderboard.js";
-import { createLandingRouter } from "./src/ssr/landing.js";
+import { mountSsrRoutes } from "./src/ssr/mount.js";
+import { alternatesFor, sitemapPages, urlFor } from "./src/ssr/routes.js";
 import { render404 } from "./src/ssr/pages/NotFound.js";
-import { CANONICAL_ORIGIN, PLAY_PATH } from "./src/ssr/site.js";
+import { PLAY_PATH } from "./src/ssr/site.js";
 import httpProxy from "http-proxy";
 import { createServer } from "http";
 import type { Socket } from "net";
@@ -1402,24 +1401,30 @@ app.post("/api/push/unsubscribe", apiLimiter, async (req, res) => {
 // Registered before express.static so the dynamic /sitemap.xml wins over any stale
 // static file, and before the SPA/404 fallback so these paths resolve to real HTML.
 
-// Dynamic sitemap: homepage + leaderboard + every wiki URL, all on the canonical
-// www host. Replaces the old single-URL static sitemap.xml.
-const SITEMAP_PATHS = ["/", "/leaderboard", ...WIKI_PATHS];
+// Dynamic sitemap: every indexable page, in every published locale, on the canonical
+// www host. Each entry carries the full set of hreflang alternates, which is what tells
+// a crawler that the locale variants are one page rather than duplicates of each other.
 app.get("/sitemap.xml", (_req, res) => {
-  const urls = SITEMAP_PATHS.map(
-    (p) => `  <url><loc>${CANONICAL_ORIGIN}${p}</loc><changefreq>${p === "/leaderboard" ? "hourly" : "weekly"}</changefreq></url>`,
-  ).join("\n");
+  const urls = sitemapPages()
+    .map(({ locale, id }) => {
+      const links = alternatesFor(id)
+        .map(
+          (a) =>
+            `    <xhtml:link rel="alternate" hreflang="${a.hreflang}" href="${a.href}"/>`,
+        )
+        .join("\n");
+      const changefreq = id.kind === "leaderboard" ? "hourly" : "weekly";
+      return `  <url>\n    <loc>${urlFor(locale, id)}</loc>\n${links}\n    <changefreq>${changefreq}</changefreq>\n  </url>`;
+    })
+    .join("\n");
   res.type("application/xml").send(
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`,
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>\n`,
   );
 });
 
-// The landing page owns "/", so it has to be registered before express.static would
-// answer that path with dist/index.html.
-app.use(createLandingRouter());
-
 // The game. Serves the SPA shell from any /play URL, kept out of the index because
 // "/" is the indexable page and the two would otherwise be duplicates of each other.
+// Registered before the locale routers so no locale prefix can shadow it.
 app.get(PLAY_PATH, (_req, res) => {
   res.setHeader("X-Robots-Tag", "noindex, follow");
   // The shell names hashed asset bundles, so a cached copy of it survives a deploy
@@ -1428,14 +1433,13 @@ app.get(PLAY_PATH, (_req, res) => {
   res.sendFile(resolve(__dirname, "dist", "index.html"));
 });
 
-app.use(createWikiRouter());
-app.use(
-  createLeaderboardRouter({
-    internalUrl: SPACETIMEDB_INTERNAL_URL,
-    moduleName: MODULE_NAME,
-    serviceToken: SERVICE_TOKEN,
-  }),
-);
+// Landing, wiki and leaderboard, once per locale. The landing router owns "/", so this
+// has to be registered before express.static would answer that path with dist/index.html.
+mountSsrRoutes(app, {
+  internalUrl: SPACETIMEDB_INTERNAL_URL,
+  moduleName: MODULE_NAME,
+  serviceToken: SERVICE_TOKEN,
+});
 
 // Share-card and icon assets are fetched cross-origin by link-preview crawlers and
 // embedded into other sites' pages. Helmet's default `Cross-Origin-Resource-Policy:

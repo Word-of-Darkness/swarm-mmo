@@ -7,28 +7,37 @@
 // through a wrapper that has no border or padding.
 import { renderDocument } from "../components/Document.js";
 import { Raw } from "../components/Raw.js";
+import { useSite } from "../components/site-context.js";
+import { pathFor } from "../routes.js";
+import type { Locale } from "../i18n/locales.js";
 import type { WikiPage } from "../types.js";
 
 function Siblings({ pages }: { pages: WikiPage[] }) {
+  const { locale, t } = useSite();
   return (
     <div class="siblings">
-      <b>Read next:</b>{" "}
+      <b>{t.wiki.readNext}</b>{" "}
       {pages.map((p) => (
         <>
-          <a href={`/wiki/${p.slug}`}>{p.nav}</a>
+          <a href={pathFor(locale, { kind: "wiki-article", page: p.page })}>{p.nav}</a>
           {" · "}
         </>
       ))}
-      <a href="/wiki">All topics</a>
+      <a href={pathFor(locale, { kind: "wiki-hub" })}>{t.wiki.allTopics}</a>
     </div>
   );
 }
 
-export function renderWikiArticle(page: WikiPage, related: WikiPage[]): string {
+export function renderWikiArticle(
+  locale: Locale,
+  page: WikiPage,
+  related: WikiPage[],
+): string {
   return renderDocument({
+    locale,
+    id: { kind: "wiki-article", page: page.page },
     title: page.title,
     description: page.description,
-    canonicalPath: `/wiki/${page.slug}`,
     children: (
       <>
         <h1>{page.heading}</h1>

@@ -4,6 +4,7 @@
 // sync. Imported only by the Express server (config is injected, not read from env).
 import express from "express";
 import { renderLeaderboard } from "./pages/Leaderboard.js";
+import type { Locale } from "./i18n/locales.js";
 import {
   rankPlayers,
   rankClans,
@@ -76,7 +77,10 @@ function decodeRows(data: unknown): Record<string, unknown>[] {
   return out;
 }
 
-export function createLeaderboardRouter(config: LeaderboardConfig): express.Router {
+export function createLeaderboardRouter(
+  locale: Locale,
+  config: LeaderboardConfig,
+): express.Router {
   const router = express.Router();
   const sqlUrl = `${config.internalUrl}/v1/database/${config.moduleName}/sql`;
   const ttlMs = config.ttlMs ?? 5 * 60 * 1000;
@@ -132,7 +136,7 @@ export function createLeaderboardRouter(config: LeaderboardConfig): express.Rout
 
     const rankedPlayers = rankPlayers(players, clans, members).slice(0, TOP_N);
     const rankedClans = rankClans(players, clans, members).slice(0, TOP_N);
-    return renderLeaderboard(rankedPlayers, rankedClans);
+    return renderLeaderboard(locale, rankedPlayers, rankedClans);
   }
 
   router.get("/leaderboard", async (_req, res) => {
@@ -149,7 +153,7 @@ export function createLeaderboardRouter(config: LeaderboardConfig): express.Rout
       console.error("Leaderboard render failed:", err instanceof Error ? err.message : err);
       // Never 500 for a crawler — serve a valid page with an updating notice, and
       // briefly cache it so a DB blip doesn't turn into a fetch storm.
-      const html = renderLeaderboard([], [], true);
+      const html = renderLeaderboard(locale, [], [], true);
       cache = { html, expires: now + 30 * 1000 };
       res.type("html").send(html);
     }

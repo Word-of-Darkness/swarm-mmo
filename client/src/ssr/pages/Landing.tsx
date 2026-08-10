@@ -14,35 +14,30 @@ import {
   SceneScript,
   SceneTiles,
 } from "../components/blocks.js";
+import { Raw } from "../components/Raw.js";
+import { CONTENT } from "../content/index.js";
 import { LANDING_STYLE } from "../styles.js";
-import { PLAY_PATH } from "../site.js";
 import { faqPageJsonLd, videoGameJsonLd, webSiteJsonLd } from "../structuredData.js";
-import type { Card, Fact, QuestionAnswer, SceneTile } from "../types.js";
-
-export interface LandingContent {
-  title: string;
-  description: string;
-  facts: Fact[];
-  tiles: SceneTile[];
-  faq: QuestionAnswer[];
-}
+import type { Locale } from "../i18n/locales.js";
+import type { Card } from "../types.js";
 
 export function renderLanding(
-  content: LandingContent,
+  locale: Locale,
   wikiCards: Card[],
-  query: string,
+  referral?: string,
 ): string {
-  const { title, description, facts, tiles, faq } = content;
+  const c = CONTENT[locale].landing;
   return renderDocument({
-    title,
-    description,
-    canonicalPath: "/",
+    locale,
+    id: { kind: "landing" },
+    title: c.title,
+    description: c.description,
     style: LANDING_STYLE,
     head: (
       <>
-        <JsonLd data={videoGameJsonLd()} />
-        <JsonLd data={webSiteJsonLd()} />
-        <JsonLd data={faqPageJsonLd(faq)} />
+        <JsonLd data={videoGameJsonLd(locale)} />
+        <JsonLd data={webSiteJsonLd(locale)} />
+        <JsonLd data={faqPageJsonLd(c.faq)} />
       </>
     ),
     bodyEnd: <SceneScript />,
@@ -55,53 +50,33 @@ export function renderLanding(
           <div class="inner">
             <h1>
               SWARM
-              <span class="sub">
-                <b>Free online space strategy game.</b> Own planets, launch swarms of probes,
-                and fight other players for a galaxy that keeps running while you are offline.
-              </span>
+              <Raw as="span" class="sub" html={c.heroLeadHtml} />
             </h1>
             <p>
-              <PlayLink query={query} />
+              <PlayLink referral={referral} />
             </p>
-            <p class="play-note">
-              No download, no sign-up. You spawn as a guest.{" "}
-              <a href={`${PLAY_PATH}?login=1`}>Log in instead</a>
-            </p>
+            <Raw as="p" class="play-note" html={c.playNoteHtml} />
           </div>
         </div>
-        <FactStrip facts={facts} />
+        <FactStrip facts={c.facts} />
       </>
     ),
     children: (
       <>
-        <h2>About the game</h2>
-        <p>
-          Swarm MMO is a browser-based space strategy game with one resource and one gesture.
-          Planets you own produce probes, and you drag probes at whatever you want to take.
-          There is no build queue and no capacity limit: a planet can sit on a stockpile
-          indefinitely, and nothing decays.
-        </p>
-        <p>
-          You spawn on a home planet surrounded by neutral ones, in a galaxy that also holds
-          suns and a black hole at its core. Suns pay energy, energy pays for tech, and the
-          black hole is the only win condition. Collapsing one destroys the whole galaxy, your
-          own holdings included, and pays a permanent bonus in return.
-        </p>
-        <SceneTiles tiles={tiles} />
-        <h2>Questions</h2>
-        <FaqList items={faq} />
-        <h2>Guides</h2>
-        <p>The wiki documents every mechanic with the numbers the code uses.</p>
+        <h2>{c.aboutHeading}</h2>
+        <Raw class="prose" html={c.aboutHtml} />
+        <SceneTiles tiles={c.tiles} />
+        <h2>{c.questionsHeading}</h2>
+        <FaqList items={c.faq} />
+        <h2>{c.guidesHeading}</h2>
+        <Raw as="p" html={c.guidesLeadHtml} />
         <CardGrid cards={wikiCards} />
         <div class="closer">
-          <h2>Somebody is taking planets right now</h2>
+          <h2>{c.closerHeading}</h2>
           <p>
-            <PlayLink query={query} />
+            <PlayLink referral={referral} />
           </p>
-          <p class="muted">
-            Free, in your browser, no sign-up. Or see who is ahead on the{" "}
-            <a href="/leaderboard">leaderboard</a>.
-          </p>
+          <Raw as="p" class="muted" html={c.closerHtml} />
         </div>
       </>
     ),

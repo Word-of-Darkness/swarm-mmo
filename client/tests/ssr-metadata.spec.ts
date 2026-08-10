@@ -5,6 +5,8 @@ import { fileURLToPath } from "url";
 import { WIKI_PATHS } from "../src/ssr/wiki";
 import { CANONICAL_ORIGIN, PLAY_PATH } from "../src/ssr/site";
 import { LANDING_FAQ } from "../src/ssr/landing";
+import { alternatesFor, pathFor, sitemapPages, urlFor } from "../src/ssr/routes";
+import { LOCALES, htmlLang, ogLocale } from "../src/ssr/i18n/locales";
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   CROSS_GALAXY_LOSS_PCT,
@@ -62,11 +64,15 @@ test.describe("Wiki pages", () => {
     }
   });
 
-  test("the sitemap lists every wiki path, and every path it lists resolves", async ({ request }) => {
+  test("the sitemap lists every page in every locale, and every path it lists resolves", async ({
+    request,
+  }) => {
     const xml = await (await request.get(`${EXPRESS}/sitemap.xml`)).text();
     const listed = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 
-    const expected = ["/", "/leaderboard", ...WIKI_PATHS].map((p) => `${CANONICAL_ORIGIN}${p}`);
+    // Driven off the same helper the pages build their canonicals from, so publishing a
+    // locale grows this assertion rather than leaving it asserting only English.
+    const expected = sitemapPages().map(({ locale, id }) => urlFor(locale, id));
     expect(listed.sort()).toEqual(expected.sort());
 
     // A sitemap that advertises a URL which 404s is worse than one that omits it. Every

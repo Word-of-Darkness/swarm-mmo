@@ -4,7 +4,8 @@
 //
 // Their CSS lives in styles.ts (COMPONENT_STYLE), which Document always includes, so these
 // are available to any page without it shipping CSS of its own.
-import { PLAY_PATH } from "../site.js";
+import { playHref } from "../routes.js";
+import { useSite } from "./site-context.js";
 import type { Card, Fact, QuestionAnswer, SceneTile } from "../types.js";
 
 /** Loads the landing-page canvas scenes. Deferred, and it attaches itself. */
@@ -13,36 +14,38 @@ export function SceneScript() {
 }
 
 /**
- * A link into the game.
+ * A link into the game, carrying the reader's language across the hop into the SPA.
  *
  * `variant: "big"` is the filled hero button, `"cta"` the outlined inline one the wiki and
- * leaderboard use. `query` carries params that have to survive the hop into the SPA, which
- * today means a referral code.
+ * leaderboard use. `referral` is a referral code, the one param that has to survive the hop
+ * into the SPA. It is not called `ref`: that name is reserved by the JSX runtime, which
+ * swallows it instead of passing it to the component, and the link silently loses the code.
  *
  * Attribute order matters: the SEO tests assert on `class="play" href="/play"`, and Preact
  * serialises attributes in source order.
  */
 export function PlayLink({
-  label = "PLAY",
+  label,
   variant = "big",
-  query = "",
+  referral,
 }: {
   label?: string;
   variant?: "big" | "cta";
-  query?: string;
+  referral?: string;
 } = {}) {
-  const href = `${PLAY_PATH}${query}`;
+  const { locale, t } = useSite();
+  const href = playHref(locale, referral ? { ref: referral } : {});
   if (variant === "cta") {
     return (
       <a class="cta" href={href}>
-        {label}
+        {label ?? t.play.now}
       </a>
     );
   }
   return (
     <a class="play" href={href}>
       <span class="tri" aria-hidden="true"></span>
-      {label}
+      {label ?? t.play.label}
     </a>
   );
 }
