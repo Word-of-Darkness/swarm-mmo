@@ -311,9 +311,6 @@ const tablesSchema = __schema({
       { accessor: 'galaxy_id', name: 'planet_galaxy_id_idx_btree', algorithm: 'btree', columns: [
         'galaxyId',
       ] },
-      { accessor: 'owner_id', name: 'planet_owner_id_idx_btree', algorithm: 'btree', columns: [
-        'ownerId',
-      ] },
       { accessor: 'owner_key', name: 'planet_owner_key_idx_btree', algorithm: 'btree', columns: [
         'ownerKey',
       ] },

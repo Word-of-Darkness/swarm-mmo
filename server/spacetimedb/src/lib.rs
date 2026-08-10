@@ -435,7 +435,11 @@ pub struct Planet {
     #[primary_key]
     #[auto_inc]
     pub planet_id: u64,
-    #[index(btree)]
+    /// Deliberately NOT indexed. SpacetimeDB cannot index-filter an `Option` column
+    /// (`owner_id().filter(&Some(id))` does not compile) and its SQL cannot compare one
+    /// either, so a btree here is unreachable from both Rust and every subscription —
+    /// which is the whole reason `owner_key` below exists. It carried one for a while, at
+    /// a 33-byte key per planet in memory and in every snapshot, serving nothing.
     pub owner_id: Option<Identity>,
     #[index(btree)]
     pub position_x: i32,
