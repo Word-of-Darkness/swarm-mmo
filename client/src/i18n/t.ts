@@ -7,6 +7,13 @@ import { makeFmt, type AgoWords, type Fmt } from "./format.js";
 import { DEFAULT_LOCALE, type Locale } from "./locale.js";
 import type { Catalog, Key } from "./types.js";
 
+/**
+ * Vite defines import.meta.env in the browser bundle; Node, which loads this module to
+ * render push notifications, does not. Read defensively rather than declared, so this file
+ * type-checks under both the app and the server tsconfig.
+ */
+const IS_DEV = (import.meta as { env?: { DEV?: boolean } }).env?.DEV === true;
+
 /** Every published locale's catalogue. A new locale is added here and to LOCALES. */
 const CATALOGS: Record<Locale, Catalog> = { en };
 
@@ -51,7 +58,7 @@ export function makeT(locale: Locale): TFunc {
       // written by a newer server module can name a key this bundle does not have. Echo
       // the key rather than throwing - this runs inside a list render and inside the draw
       // loop, and a throw there takes the frame with it.
-      if (import.meta.env?.DEV) console.error(`[i18n] missing key: ${String(key)}`);
+      if (IS_DEV) console.error(`[i18n] missing key: ${String(key)}`);
       return String(key);
     }
     if (typeof entry === "string") return entry;

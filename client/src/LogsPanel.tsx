@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING, LOG_TYPE_BH_ATTACKED, LOG_TYPE_BH_CONQUERED, LOG_TYPE_BH_LOST, LOG_TYPE_BH_SUPPORTED, LOG_TYPE_BH_INCOMING, LOG_TYPE_METEORITE, LOG_TYPE_REFERRAL, LOG_TYPE_COMMAND, METEORITE_COLOR, formatTimeAgo } from "./constants";
+import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING, LOG_TYPE_BH_ATTACKED, LOG_TYPE_BH_CONQUERED, LOG_TYPE_BH_LOST, LOG_TYPE_BH_SUPPORTED, LOG_TYPE_BH_INCOMING, LOG_TYPE_METEORITE, LOG_TYPE_REFERRAL, LOG_TYPE_COMMAND, METEORITE_COLOR } from "./constants";
 import {
   PanelBox,
   PanelEmpty,
@@ -20,6 +20,9 @@ import { TEXT_COLOR } from "./constants";
 import { isPushSupported, isPushEnabled, subscribeToPush, unsubscribeFromPush } from "./pushNotifications";
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
+import { logTitle, renderLogDetail } from "./logDetail";
+import { useFmt, useT } from "./i18n";
+import type { Fmt, TFunc } from "./i18n";
 
 export default function LogsPanel({
   conn,
@@ -35,6 +38,8 @@ export default function LogsPanel({
   onFocusPlanet: (x: number, y: number) => void;
 }) {
   const dbVersion = useDbChange([conn.db.game_log, conn.db.log_preference]);
+  const t = useT();
+  const f = useFmt();
 
   // Mark logs as seen when opening
   useEffect(() => {
@@ -77,7 +82,6 @@ export default function LogsPanel({
       {isPushSupported() && <PushToggle />}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {logs.map((log) => {
-          const isClanLog = log.logType === LOG_TYPE_CLAN_INVITE || log.logType === LOG_TYPE_CLAN_JOINED || log.logType === LOG_TYPE_CLAN_KICKED;
           const handleClick = () => {
             // Clan logs are about people, and a Command Center summary covers the whole
             // empire and is written at (0, 0) — panning to either throws the camera
@@ -90,9 +94,11 @@ export default function LogsPanel({
             <LogCard
               key={Number(log.logId)}
               logType={log.logType}
-              detail={isClanLog ? log.detail.split("|").join(" — ") : log.detail}
+              detail={renderLogDetail(log.detail, t)}
               timestamp={log.timestamp}
               onClick={handleClick}
+              t={t}
+              f={f}
             />
           );
         })}
@@ -163,6 +169,7 @@ function PushToggle() {
 }
 
 function SubscriptionsSection({ disabled, onChange }: { disabled: Set<string>; onChange: (next: Set<string>) => void }) {
+  const t = useT();
   const [expanded, setExpanded] = useState(false);
 
   const toggle = (type: string) => {
@@ -195,7 +202,7 @@ function SubscriptionsSection({ disabled, onChange }: { disabled: Set<string>; o
                 style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.74rem", color: enabled ? TEXT_COLOR : TEXT_FAINT, cursor: "pointer", padding: "4px 0" }}
               >
                 <span style={{ flexShrink: 0, display: "flex", alignItems: "center", opacity: enabled ? 1 : 0.4 }}><LogIcon type={type} color={color} /></span>
-                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{logTitleMap[type] || type}</span>
+                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{logTitle(type, t)}</span>
                 <Switch on={enabled} width={30} />
               </div>
             );
@@ -282,29 +289,6 @@ const logColorMap: Record<string, string> = {
   [LOG_TYPE_COMMAND]: CYAN,
 };
 
-const logTitleMap: Record<string, string> = {
-  [LOG_TYPE_ATTACKED]: "Planet Attacked",
-  [LOG_TYPE_CONQUERED]: "Planet Conquered",
-  [LOG_TYPE_LOST]: "Planet Lost",
-  [LOG_TYPE_SUPPORTED]: "Planet Supported",
-  [LOG_TYPE_INCOMING]: "Incoming Attack",
-  [LOG_TYPE_SUN_ATTACKED]: "Sun Attacked",
-  [LOG_TYPE_SUN_CONQUERED]: "Sun Conquered",
-  [LOG_TYPE_SUN_LOST]: "Sun Lost",
-  [LOG_TYPE_SUN_SUPPORTED]: "Sun Supported",
-  [LOG_TYPE_SUN_INCOMING]: "Sun Incoming Attack",
-  [LOG_TYPE_BH_ATTACKED]: "Black Hole Attacked",
-  [LOG_TYPE_BH_CONQUERED]: "Black Hole Conquered",
-  [LOG_TYPE_BH_LOST]: "Black Hole Lost",
-  [LOG_TYPE_BH_SUPPORTED]: "Black Hole Supported",
-  [LOG_TYPE_BH_INCOMING]: "Black Hole Incoming Attack",
-  [LOG_TYPE_CLAN_INVITE]: "Clan Invite",
-  [LOG_TYPE_CLAN_JOINED]: "Joined Clan",
-  [LOG_TYPE_CLAN_KICKED]: "Kicked from Clan",
-  [LOG_TYPE_METEORITE]: "Meteorite Claimed",
-  [LOG_TYPE_REFERRAL]: "Invite Rewarded",
-  [LOG_TYPE_COMMAND]: "Command Center",
-};
 
 /// Log types the panel must not navigate from. Clan logs are about people; a Command
 /// Center summary covers the whole empire and carries (0, 0) as its position.
@@ -340,9 +324,9 @@ const ALL_LOG_TYPES: string[] = [
   LOG_TYPE_CLAN_KICKED,
 ];
 
-function LogCard({ logType, detail, timestamp, onClick }: { logType: string; detail: string; timestamp: { toMillis(): bigint }; onClick: () => void }) {
+function LogCard({ logType, detail, timestamp, onClick, t, f }: { logType: string; detail: string; timestamp: { toMillis(): bigint }; onClick: () => void; t: TFunc; f: Fmt }) {
   const color = logColorMap[logType] || TEXT_MUTED;
-  const timeAgo = formatTimeAgo(Number(timestamp.toMillis()));
+  const timeAgo = f.ago(Number(timestamp.toMillis()));
 
   return (
     <PanelBox
@@ -361,7 +345,7 @@ function LogCard({ logType, detail, timestamp, onClick }: { logType: string; det
       <span style={{ flexShrink: 0, display: "flex", alignItems: "center" }}><LogIcon type={logType} color={color} /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ color, fontSize: "0.78rem", fontWeight: 600, textTransform: "capitalize" }}>
-          {logTitleMap[logType] || logType}
+          {logTitle(logType, t)}
         </div>
         <div style={{ color: TEXT_MUTED, fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {detail}

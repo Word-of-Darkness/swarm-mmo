@@ -8,6 +8,9 @@ import { DbConnection } from "./src/generated/index.js";
 import { mountSsrRoutes } from "./src/ssr/mount.js";
 import { alternatesFor, sitemapPages, urlFor } from "./src/ssr/routes.js";
 import { render404 } from "./src/ssr/pages/NotFound.js";
+import { logTitle, renderLogDetail } from "./src/logDetail.js";
+import { makeT } from "./src/i18n/t.js";
+import { DEFAULT_LOCALE } from "./src/i18n/locale.js";
 import { PLAY_PATH } from "./src/ssr/site.js";
 import httpProxy from "http-proxy";
 import { createServer } from "http";
@@ -399,10 +402,13 @@ function setupLogNotifications(conn: DbConnection) {
 
     if (validSubs.length === 0) return;
 
-    const logTitle = getLogTitle(log.logType);
+    // Same catalogue the Logs panel renders from, so the two cannot drift again, and the
+    // same renderer, so a structured row becomes a sentence here too. Until a per-player
+    // language is stored, that sentence is English.
+    const t = makeT(DEFAULT_LOCALE);
     const payload = JSON.stringify({
       title: "SWARM",
-      body: `${logTitle}: ${log.detail.split("|")[0]}`,
+      body: `${logTitle(log.logType, t)}: ${renderLogDetail(log.detail, t)}`,
       tag: `swarm-log-${log.logId}`,
     });
 
@@ -425,34 +431,6 @@ function setupLogNotifications(conn: DbConnection) {
   });
 }
 
-// Titles must mirror the LOG_TYPE_* constants emitted by the server module
-// (server/spacetimedb/src/lib.rs). Keep in sync when adding a log type.
-function getLogTitle(logType: string): string {
-  switch (logType) {
-    case "attacked": return "Planet under attack";
-    case "conquered": return "Planet conquered";
-    case "lost": return "Planet lost";
-    case "supported": return "Planet supported";
-    case "incoming": return "Incoming attack";
-    case "sun_attacked": return "Sun under attack";
-    case "sun_conquered": return "Sun conquered";
-    case "sun_lost": return "Sun lost";
-    case "sun_supported": return "Sun supported";
-    case "sun_incoming": return "Incoming sun attack";
-    case "bh_attacked": return "Black hole under attack";
-    case "bh_conquered": return "Black hole conquered";
-    case "bh_lost": return "Black hole lost";
-    case "bh_supported": return "Black hole supported";
-    case "bh_incoming": return "Incoming black hole attack";
-    case "clan_invite": return "Clan invite";
-    case "clan_joined": return "New clan member";
-    case "clan_kicked": return "Removed from clan";
-    case "meteorite": return "Meteorite claimed";
-    case "referral": return "Invite rewarded";
-    case "command": return "Command Center";
-    default: return "New event";
-  }
-}
 
 // Allowed host patterns for Stripe redirect URLs (prevents open redirect via Host header)
 const ALLOWED_HOST_PATTERNS = [
