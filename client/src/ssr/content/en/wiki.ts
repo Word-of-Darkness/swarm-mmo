@@ -8,13 +8,15 @@
 // JSX-free on purpose: the Playwright specs import this module, and they are transpiled by
 // Playwright's own toolchain, which does not know about the Preact JSX runtime.
 import { PLAY_PATH } from "../../site.js";
+import type { Balance } from "../numbers.js";
 import type { WikiPage } from "../../types.js";
 
 const SUFFIX = " — Swarm MMO Wiki";
 
 // ── Sub-pages ─────────────────────────────────────────────────────────────────
 
-export const WIKI_PAGES: WikiPage[] = [
+export function wikiPages(b: Balance): WikiPage[] {
+  return [
   {
     page: "getting-started",
     slug: "getting-started",
@@ -33,7 +35,7 @@ export const WIKI_PAGES: WikiPage[] = [
 <li><b>Upgrade.</b> Higher-level planets produce more probes. Save up and upgrade the planets you intend to hold.</li>
 </ol>
 <h2>Quests</h2>
-<p>Three one-off quests sit in the bottom-left corner of the screen and cover the same first moves. Each pays <b>10 credits</b> once, and the panel disappears when all three are done.</p>
+<p>Three one-off quests sit in the bottom-left corner of the screen and cover the same first moves. Each pays <b>${b.questReward} credits</b> once, and the panel disappears when all three are done.</p>
 <ol>
 <li><b>Conquer a planet.</b> Own a second planet alongside your home planet.</li>
 <li><b>Upgrade a planet.</b> Take any planet to level 2.</li>
@@ -41,7 +43,7 @@ export const WIKI_PAGES: WikiPage[] = [
 </ol>
 <p>Progress is tracked on the server, so it survives a reload and is not affected by where the camera is. Credits earned this way work on a guest account; spending them needs a verified email (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>).</p>
 <h2>How you win</h2>
-<p>Every galaxy has a <b>black hole</b> at its core. Once every sun in the galaxy is held by you or your clan, you can capture that black hole, stockpile <b>1,000 megaprobes</b> there and <b>collapse</b> it. A collapse destroys the whole galaxy, including your own holdings, and permanently raises the energy that every sun you own produces (see <a href="/wiki/prestige">Prestige</a>). See <a href="/wiki/black-holes">Black Holes</a> for the full path.</p>`,
+<p>Every galaxy has a <b>black hole</b> at its core. Once every sun in the galaxy is held by you or your clan, you can capture that black hole, stockpile <b>${b.collapseThreshold} megaprobes</b> there and <b>collapse</b> it. A collapse destroys the whole galaxy, including your own holdings, and permanently raises the energy that every sun you own produces (see <a href="/wiki/prestige">Prestige</a>). See <a href="/wiki/black-holes">Black Holes</a> for the full path.</p>`,
     related: ["planets", "attacking", "black-holes", "prestige", "cosmetics"],
   },
   {
@@ -58,7 +60,7 @@ export const WIKI_PAGES: WikiPage[] = [
 <h2>No capacity</h2>
 <p>There is <b>no capacity limit</b>. Probe counts grow without bound and nothing decays, so a planet can sit on a large stockpile indefinitely.</p>
 <h2>Upgrading</h2>
-<p>Click one of your planets to check its info or upgrade it. An upgrade costs <b>100 &times; level&sup2; probes</b>: 100 to reach level 2, 400 for level 3, 900 for level 4, and so on, up to a maximum of level 10. You can also automate upgrades so a planet levels itself up as soon as it can afford to (see <a href="/wiki/automation">Automation</a>).</p>`,
+<p>Click one of your planets to check its info or upgrade it. An upgrade costs <b>100 &times; level&sup2; probes</b>: ${b.upgradeToLevel2} to reach level 2, ${b.upgradeToLevel3} for level 3, ${b.upgradeToLevel4} for level 4, and so on, up to a maximum of level ${b.maxPlanetLevel}. You can also automate upgrades so a planet levels itself up as soon as it can afford to (see <a href="/wiki/automation">Automation</a>).</p>`,
     related: ["getting-started", "attacking", "meteorites", "automation"],
   },
   {
@@ -80,7 +82,7 @@ export const WIKI_PAGES: WikiPage[] = [
 <p>Its garrison depends on where it lands. Meteorites in the outer half of a galaxy hold <b>1 to 5 probes</b> and can be taken with a single small swarm. Closer to the core the garrison climbs, up to <b>200 to 1,000 probes</b> at the centre. Meteorites land anywhere in the disk, so most of them are the cheap kind.</p>
 <h2>The payout</h2>
 <p>When the hour is up, whoever owns the meteorite is paid <b>1 credit</b> and the planet disappears. A meteorite nobody took, or one that was lost back to neutral, pays nothing. Any swarms still in flight toward it are lost with it, and it never counts toward your planet total on the leaderboard.</p>
-<p>Meteorites are the repeatable way to get credits without buying them, and they work on a guest account. The other two free sources are one-off: the three <a href="/wiki/getting-started">quests</a> pay 10 credits each, and an invited player who reaches 1,000 total energy pays 100 (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>). Spending credits still needs a verified email, and credits you earn as a guest follow you into the account you sign into.</p>`,
+<p>Meteorites are the repeatable way to get credits without buying them, and they work on a guest account. The other two free sources are one-off: the three <a href="/wiki/getting-started">quests</a> pay ${b.questReward} credits each, and an invited player who reaches ${b.referralQualifyEnergy} total energy pays 100 (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>). Spending credits still needs a verified email, and credits you earn as a guest follow you into the account you sign into.</p>`,
     related: ["planets", "attacking", "cosmetics"],
   },
   {
@@ -93,8 +95,8 @@ export const WIKI_PAGES: WikiPage[] = [
     heading: "Attacking & Capture",
     body: `
 <p>Drag from your planet to a target, then release to pick how many probes to send. Within your galaxy every probe arrives, so there is <b>no loss in transit</b>, and any target is reachable. While dragging, the cursor shows the <b>travel time</b>.</p>
-<p>Targeting a body in <b>another galaxy</b> is the exception: <b>90%</b> of the swarm is destroyed crossing the border, so only a tenth of what you pay arrives. This applies to probes, super-probes and megaprobes alike, and to automations every time they fire. The attack dial warns you before you send.</p>
-<p>The border is taken before the arrival conversion, so an intergalactic attack on a sun or a black hole needs ten times the usual payload: <b>1,000 probes</b> for one super-probe, <b>1,000 super-probes</b> for one megaprobe. Smaller launches are refused rather than accepted and lost, and an automation that converts on arrival cannot be set below 1,000 across a border either. A planet-to-planet automation keeps its usual 100 floor, since 100 probes still land 10.</p>
+<p>Targeting a body in <b>another galaxy</b> is the exception: <b>${b.crossGalaxyLossPct}%</b> of the swarm is destroyed crossing the border, so only a tenth of what you pay arrives. This applies to probes, super-probes and megaprobes alike, and to automations every time they fire. The attack dial warns you before you send.</p>
+<p>The border is taken before the arrival conversion, so an intergalactic attack on a sun or a black hole needs ten times the usual payload: <b>${b.superProbeCostCrossGalaxy} probes</b> for one super-probe, <b>${b.megaProbeCostCrossGalaxy} super-probes</b> for one megaprobe. Smaller launches are refused rather than accepted and lost, and an automation that converts on arrival cannot be set below ${b.superProbeCostCrossGalaxy} across a border either. A planet-to-planet automation keeps its usual 100 floor, since 100 probes still land 10.</p>
 <p>A launch that stays in tier has a floor too. A tenth of nine probes rounds to nothing, so sending probes at a planet in another galaxy, or super-probes at another galaxy's sun, needs at least <b>10</b>. Below that the launch is refused.</p>
 <h2>Speed depends on where you launch</h2>
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, while swarms from deep in the core move at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. A slow swarm gives the defender more time to react.</p>
@@ -114,11 +116,11 @@ export const WIKI_PAGES: WikiPage[] = [
     lead: "Suns are special objectives, drawn as a filled disc in their owner's colour with a halo around it. The faint tinted circle behind a sun is its radius.",
     body: `
 <h2>Taking a sun</h2>
-<p>Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send. On arrival every <b>100 probes becomes 1 super-probe</b> and any leftover is lost, so an attack needs at least 100 probes, or 1,000 from another galaxy (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). Launching from inside a friendly sun's radius, the <a href="/wiki/energy-and-tech">Conversion</a> tech lowers both figures. The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.</p>
+<p>Suns are captured with <b>super-probes</b>. Drag from one of your planets to a sun and choose how many probes to send. On arrival every <b>${b.superProbeCost} probes becomes 1 super-probe</b> and any leftover is lost, so an attack needs at least ${b.superProbeCost} probes, or ${b.superProbeCostCrossGalaxy} from another galaxy (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). Launching from inside a friendly sun's radius, the <a href="/wiki/energy-and-tech">Conversion</a> tech lowers both figures. The super-probes fight the sun's defenders; finish with more than the defender and the sun is yours, along with its energy income.</p>
 <h2>Defending</h2>
 <p>A sun's super-probes come <b>only from combat</b>, since suns do not produce any on their own. Reinforce a sun you own by sending it more super-probes. Every attack wears its garrison down, so contested suns change hands after repeated attacks.</p>
 <h2>Sun swarms</h2>
-<p>You can also relay super-probes from one sun you own to another. They behave like normal swarms: speed depends on where the source sun sits in its galaxy, and they fight on arrival. Within a galaxy every super-probe arrives. Aimed at a sun in another galaxy the relay pays the same border toll every other swarm does, <b>90%</b>, so it needs at least 10 super-probes to land one (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). Drag from a sun you own to another sun to launch.</p>`,
+<p>You can also relay super-probes from one sun you own to another. They behave like normal swarms: speed depends on where the source sun sits in its galaxy, and they fight on arrival. Within a galaxy every super-probe arrives. Aimed at a sun in another galaxy the relay pays the same border toll every other swarm does, <b>${b.crossGalaxyLossPct}%</b>, so it needs at least 10 super-probes to land one (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). Drag from a sun you own to another sun to launch.</p>`,
     related: ["energy-and-tech", "black-holes", "prestige", "attacking"],
   },
   {
@@ -133,13 +135,13 @@ export const WIKI_PAGES: WikiPage[] = [
     body: `
 <p>The black hole is a black disc ringed by arcs of infalling matter, with the grid going dark around it. It stays visible even when zoomed out, holds a garrison of <b>megaprobes</b>, and starts out neutral. At the furthest zoom it is the only thing left: the whole galaxy draws as one disk in its owner's colour.</p>
 <h2>Attacking</h2>
-<p>Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>100 super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least 100 super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one — from outside its galaxy the border toll raises the minimum to <b>1,000 super-probes</b>.</p>
+<p>Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>${b.megaProbeCost} super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least ${b.megaProbeCost} super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one — from outside its galaxy the border toll raises the minimum to <b>${b.megaProbeCostCrossGalaxy} super-probes</b>.</p>
 <p>If you hold the black hole, a launch against it and its outcome both show up in your <b>Logs</b>, with their own entries you can mute separately from planet and sun attacks.</p>
 <h2>Collapsing</h2>
 <p>Two conditions must both be met before you can collapse a black hole you own:</p>
 <ul>
 <li><b>Every sun in the galaxy</b> must be held by you or a clan ally. Suns owned by other players count against you, and so do neutral suns.</li>
-<li><b>1,000 megaprobes</b> must be garrisoned at the black hole. Reinforce it by sending more super-probes; every enemy attack wears the garrison down.</li>
+<li><b>${b.collapseThreshold} megaprobes</b> must be garrisoned at the black hole. Reinforce it by sending more super-probes; every enemy attack wears the garrison down.</li>
 </ul>
 <p>Once both hold, click the black hole and choose <b>Collapse</b>.</p>
 <h2>Prestige</h2>
@@ -160,7 +162,7 @@ export const WIKI_PAGES: WikiPage[] = [
     body: `
 <p>You gain one prestige level each time you collapse a <a href="/wiki/black-holes">black hole</a>. A sun then produces <b>1 + your prestige level</b> energy per minute for you: 1 before your first collapse, 2 after it, 3 after the second. There is no cap on the number of levels, and the bonus applies to every sun you hold, not only to suns in the galaxy you collapsed.</p>
 <h2>Earning a level</h2>
-<p>A collapse requires you to own the black hole with <b>1,000 megaprobes</b> garrisoned there, and every sun in the galaxy to be held by you or a clan ally. <a href="/wiki/black-holes">Black Holes</a> has the full path; <a href="/wiki/suns">Suns</a> covers the super-probes you need to get there.</p>
+<p>A collapse requires you to own the black hole with <b>${b.collapseThreshold} megaprobes</b> garrisoned there, and every sun in the galaxy to be held by you or a clan ally. <a href="/wiki/black-holes">Black Holes</a> has the full path; <a href="/wiki/suns">Suns</a> covers the super-probes you need to get there.</p>
 <h2>What a level is worth</h2>
 <table>
 <thead><tr><th>Prestige</th><th>Energy per sun per minute</th><th>Income from 20 suns</th></tr></thead>
@@ -172,7 +174,7 @@ export const WIKI_PAGES: WikiPage[] = [
 <tr><td>10</td><td>11</td><td>220 / min</td></tr>
 </tbody>
 </table>
-<p>Each level adds the same flat 1 energy per sun, so the early ones matter most: the first collapse doubles your rate, the second adds 50% on top of that, and the tenth adds 10%. What keeps later levels worth taking is the tech tree, where a single upgrade run to level 100 costs 33,835,000 energy (see <a href="/wiki/energy-and-tech">Energy &amp; Tech</a>).</p>
+<p>Each level adds the same flat 1 energy per sun, so the early ones matter most: the first collapse doubles your rate, the second adds 50% on top of that, and the tenth adds 10%. What keeps later levels worth taking is the tech tree, where a single upgrade run to level ${b.maxTechLevel} costs ${b.techRunTotal} energy (see <a href="/wiki/energy-and-tech">Energy &amp; Tech</a>).</p>
 <h2>What a collapse costs</h2>
 <p>The collapse deletes the galaxy: every planet and sun in it, yours included, along with their automations. Holdings in other galaxies are untouched, and nobody is removed from the game. If the collapse leaves you with nothing at all, you can rebuild from whatever you hold elsewhere or use <b>Restart</b> in the account panel for a fresh home system. Prestige, your energy balance, tech levels, credits and skins live on your account and survive either way.</p>
 <p>Whether a collapse costs you income depends on how much of your sun count was in that galaxy. At prestige 0 the rate goes from 1 to 2, so losing up to <b>half</b> your suns still leaves you earning more than before. At prestige 1 the break-even is a third of your suns, at prestige 2 a quarter, and it keeps tightening. Probe production takes the harder hit: the planets are gone, and only re-expansion brings them back.</p>
@@ -194,15 +196,15 @@ export const WIKI_PAGES: WikiPage[] = [
 <h2>Energy</h2>
 <p>Energy is your personal research currency, and suns are its only source: every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> pays no energy directly; it permanently raises that rate by one per sun instead (see <a href="/wiki/prestige">Prestige</a>). A player who has collapsed two galaxies therefore earns 3 energy per minute from every sun they hold. Energy is never shared inside a clan, so each player spends their own.</p>
 <h2>Tech upgrades</h2>
-<p>Spend energy in the <b>Tech</b> panel on five upgrades. Each runs to <b>level 100</b>, but the price climbs steeply, so the last levels are a long-term goal for players who have collapsed galaxies rather than something you finish. Upgrades only help planets and swarms in the radius of a sun owned by you or a clan ally; anything outside a friendly sun's radius gets no bonus.</p>
+<p>Spend energy in the <b>Tech</b> panel on five upgrades. Each runs to <b>level ${b.maxTechLevel}</b>, but the price climbs steeply, so the last levels are a long-term goal for players who have collapsed galaxies rather than something you finish. Upgrades only help planets and swarms in the radius of a sun owned by you or a clan ally; anything outside a friendly sun's radius gets no bonus.</p>
 <ul>
 <li><b>Velocity (+1%/lvl):</b> swarms launched from boosted planets travel faster.</li>
 <li><b>Construction (+0.5%/lvl):</b> boosted planets produce probes faster.</li>
 <li><b>Defense (+1%/lvl):</b> when a boosted planet is attacked, its garrison counts for more.</li>
 <li><b>Toughness (0.5%/lvl):</b> when a boosted planet holds off an attack, that share of the probes it would have lost survive.</li>
-<li><b>Conversion (0.5%/lvl):</b> super-probes cost that much less to convert when the swarm launched from near a friendly sun, so at level 100 one costs 50 probes instead of 100. The minimum a sun attack has to field drops with it. An automation keeps the undiscounted 100 floor: it fires for as long as it is set, and losing the sun that grants the discount would leave it burning the planet's whole output on a timer.</li>
+<li><b>Conversion (0.5%/lvl):</b> super-probes cost that much less to convert when the swarm launched from near a friendly sun, so at level ${b.maxTechLevel} one costs 50 probes instead of 100. The minimum a sun attack has to field drops with it. An automation keeps the undiscounted 100 floor: it fires for as long as it is set, and losing the sun that grants the discount would leave it burning the planet's whole output on a timer.</li>
 </ul>
-<p>A tech level costs <b>100 &times; the square of the level you are buying</b>, in energy: 100 to reach level 1, 400 for level 2, 900 for level 3, 2,500 for level 5, and 1,000,000 for level 100. Reaching level 100 in one tech costs about 33.8 million energy in total, so a steady stream of prestige-boosted suns is what pays for the upper half of the tree. (Do not confuse this with the separate <a href="/wiki/planets">planet</a> upgrade cost, which is paid in probes and counted from the level you are leaving.)</p>`,
+<p>A tech level costs <b>100 &times; the square of the level you are buying</b>, in energy: ${b.techCostLevel1} to reach level 1, ${b.techCostLevel2} for level 2, ${b.techCostLevel3} for level 3, ${b.techCostLevel5} for level 5, and ${b.techCostMaxLevel} for level ${b.maxTechLevel}. Reaching level 100 in one tech costs about 33.8 million energy in total, so a steady stream of prestige-boosted suns is what pays for the upper half of the tree. (Do not confuse this with the separate <a href="/wiki/planets">planet</a> upgrade cost, which is paid in probes and counted from the level you are leaving.)</p>`,
     related: ["suns", "prestige", "black-holes", "cosmetics"],
   },
   {
@@ -250,8 +252,8 @@ export const WIKI_PAGES: WikiPage[] = [
       "Automate attacks, sun reinforcements, and upgrades in Swarm MMO so your empire keeps expanding and reinforcing while you are away.",
     heading: "Automation",
     body: `
-<p><b>Attack automation:</b> one of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. The range is <b>100 to 10,000 probes</b> for both planet and sun targets, since probes sent at a sun convert to super-probes on arrival. A relay that crosses a galaxy border pays the toll on every firing, so there the floor rises to <b>1,000</b>. Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release. A <a href="/wiki/meteorites">meteorite</a> cannot be an automation target: it expires within the hour, so the Auto control is greyed out for one.</p>
-<p><b>Sun attack automation:</b> the same for suns. A source sun forwards its super-probes to another sun as soon as it has any, which is useful for relaying reinforcements toward the front. Aimed at a sun in another galaxy it waits for <b>10</b>, the smallest payload that survives the border. Pointed at a black hole instead, it fires once it reaches a threshold you pick (100 to 10,000 super-probes, or 1,000 to 10,000 when the black hole is in another galaxy), which then convert to megaprobes on arrival.</p>
+<p><b>Attack automation:</b> one of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. The range is <b>${b.thresholdMin} to ${b.thresholdMax} probes</b> for both planet and sun targets, since probes sent at a sun convert to super-probes on arrival. A relay that crosses a galaxy border pays the toll on every firing, so there the floor rises to <b>${b.thresholdMinCrossGalaxy}</b>. Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release. A <a href="/wiki/meteorites">meteorite</a> cannot be an automation target: it expires within the hour, so the Auto control is greyed out for one.</p>
+<p><b>Sun attack automation:</b> the same for suns. A source sun forwards its super-probes to another sun as soon as it has any, which is useful for relaying reinforcements toward the front. Aimed at a sun in another galaxy it waits for <b>10</b>, the smallest payload that survives the border. Pointed at a black hole instead, it fires once it reaches a threshold you pick (${b.thresholdMin} to ${b.thresholdMax} super-probes, or ${b.thresholdMinCrossGalaxy} to ${b.thresholdMax} when the black hole is in another galaxy), which then convert to megaprobes on arrival.</p>
 <p><b>Upgrade automation:</b> a planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away.</p>`,
     related: ["planets", "strategy", "controls"],
   },
@@ -278,9 +280,9 @@ export const WIKI_PAGES: WikiPage[] = [
 <tr><td>Shift + box drag</td><td>Add the box to the selection instead of replacing it</td></tr>
 <tr><td>Ctrl / Cmd + drag</td><td>Box-select your planets without switching the mode on</td></tr>
 <tr><td>Drag sun</td><td>Launch sun swarm</td></tr>
-<tr><td>Drag sun &rarr; black hole</td><td>Attack black hole (100 super-probes = 1 megaprobe)</td></tr>
+<tr><td>Drag sun &rarr; black hole</td><td>Attack black hole (${b.megaProbeCost} super-probes = 1 megaprobe)</td></tr>
 <tr><td>Click own sun</td><td>Sun menu (select)</td></tr>
-<tr><td>Click own black hole</td><td>Black hole menu (collapse at 1,000 megaprobes, with every sun in the galaxy held by you or an ally)</td></tr>
+<tr><td>Click own black hole</td><td>Black hole menu (collapse at ${b.collapseThreshold} megaprobes, with every sun in the galaxy held by you or an ally)</td></tr>
 <tr><td>Escape</td><td>Close the open menu; again to clear the selection</td></tr>
 <tr><td>WASD / Arrows</td><td>Pan camera</td></tr>
 <tr><td>Scroll / + / -</td><td>Zoom in / out</td></tr>
@@ -304,11 +306,11 @@ export const WIKI_PAGES: WikiPage[] = [
 <li><b>Skins:</b> animated looks for your planets, suns, and swarms that everyone can see. Preview them live before buying, then equip.</li>
 <li><b>Color:</b> recolor your empire (50 credits per change).</li>
 <li><b>Reset upgrades:</b> from the Tech panel, refund all energy spent on tech upgrades and reset them to level 0 (500 credits).</li>
-<li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns and black holes by condition and apply one action to all of them (100 credits for 30 days).</li>
+<li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns and black holes by condition and apply one action to all of them (${b.commandCentreCredits} credits for ${b.commandCentreDays} days).</li>
 </ul>
 <h2>Invite links</h2>
-<p>The Customize panel also holds your invite link, <code>swarm-mmo.com/?ref=CODE</code>. When somebody starts a new account through your link and reaches <b>1,000 total energy</b>, you get <b>100 credits</b>. There is no limit on how many invites you can be paid for.</p>
-<p>Energy comes from owned suns at 1 per sun per minute, so 1,000 total energy is around 17 hours of holding one. The reward arrives long after the player signs up, and only if they stay. You can see how many people you have invited, and how many have paid out, in the same panel.</p>
+<p>The Customize panel also holds your invite link, <code>swarm-mmo.com/?ref=CODE</code>. When somebody starts a new account through your link and reaches <b>${b.referralQualifyEnergy} total energy</b>, you get <b>${b.referralReward} credits</b>. There is no limit on how many invites you can be paid for.</p>
+<p>Energy comes from owned suns at 1 per sun per minute, so ${b.referralQualifyEnergy} total energy is around 17 hours of holding one. The reward arrives long after the player signs up, and only if they stay. You can see how many people you have invited, and how many have paid out, in the same panel.</p>
 <p>The link works without a verified account, and so does the reward: the credits land in your balance either way. Spending them needs a verified email, as it does for credits from any source.</p>`,
     related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
   },
@@ -323,7 +325,7 @@ export const WIKI_PAGES: WikiPage[] = [
     lead:
       "A query builder for an empire too large to click through. Pick a subject, stack filters, pick one action, apply it to every match.",
     body: `
-<p>The Command Center costs <b>100 credits for 30 days</b> and needs a verified account. Open it from the sliders icon in the top bar. Renewing before it runs out adds 30 days to what is left rather than restarting the period. Automation you set up through it keeps running after the subscription lapses; only the panel locks.</p>
+<p>The Command Center costs <b>${b.commandCentreCredits} credits for ${b.commandCentreDays} days</b> and needs a verified account. Open it from the sliders icon in the top bar. Renewing before it runs out adds 30 days to what is left rather than restarting the period. Automation you set up through it keeps running after the subscription lapses; only the panel locks.</p>
 
 <h2>Select</h2>
 <p>One subject at a time: <b>planets</b>, <b>suns</b>, or <b>black holes</b>. Planets and suns cover the ones you own. Black holes cover every black hole in the world, including neutral and hostile ones, so the panel doubles as a way to find them. Switching subject drops any filter or action that does not apply to the new one.</p>
@@ -343,8 +345,8 @@ export const WIKI_PAGES: WikiPage[] = [
 <h2>Action</h2>
 <p>One action per run.</p>
 <ul>
-<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; automate to the nearest friendly sun at a threshold of 100 to 10,000; automate at a target picked on the map; send a percentage of probes to the nearest friendly sun; send a percentage at a picked target.</li>
-<li><b>Suns:</b> automate to the galaxy black hole at a threshold of 100 to 10,000; automate at a picked sun; remove super-probe automation; send a percentage of the garrison to the galaxy black hole; send a percentage at a picked sun.</li>
+<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; automate to the nearest friendly sun at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a target picked on the map; send a percentage of probes to the nearest friendly sun; send a percentage at a picked target.</li>
+<li><b>Suns:</b> automate to the galaxy black hole at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a picked sun; remove super-probe automation; send a percentage of the garrison to the galaxy black hole; send a percentage at a picked sun.</li>
 <li><b>Every subject:</b> select the matches on the map, which hands them to the ordinary selection toolbar.</li>
 </ul>
 <p>Black holes have no bulk action. Collapsing a galaxy stays a single deliberate click on that galaxy.</p>
@@ -358,4 +360,5 @@ export const WIKI_PAGES: WikiPage[] = [
 <p>A command runs in slices of up to 200 changes, continuing automatically until it reaches the end of your bodies. Filters are re-checked on each slice against live probe counts, so a planet that spends its probes partway through is treated as it is at that moment. One line lands in your log when the run finishes.</p>`,
     related: ["automation", "planets", "suns", "cosmetics"],
   },
-];
+  ];
+}

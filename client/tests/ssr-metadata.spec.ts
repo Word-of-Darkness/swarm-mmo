@@ -5,8 +5,9 @@ import { fileURLToPath } from "url";
 import { WIKI_PATHS } from "../src/ssr/wiki";
 import { CANONICAL_ORIGIN, PLAY_PATH } from "../src/ssr/site";
 import { LANDING_FAQ } from "../src/ssr/landing";
-import { alternatesFor, pathFor, sitemapPages, urlFor } from "../src/ssr/routes";
-import { LOCALES, htmlLang, ogLocale } from "../src/ssr/i18n/locales";
+import { pathFor, sitemapPages, urlFor } from "../src/ssr/routes";
+import { LOCALES, bcp47 } from "../src/ssr/i18n/locales";
+import { balance } from "../src/ssr/content/numbers";
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   CROSS_GALAXY_LOSS_PCT,
@@ -180,33 +181,57 @@ test.describe("Crawler and install files", () => {
 });
 
 test.describe("Wiki and code agree on the numbers", () => {
-  test("the wiki quotes the balance constants the client compiles", async ({ request }) => {
+  test("every locale's wiki quotes the balance constants the client compiles", async ({
+    request,
+  }) => {
     // CLAUDE.md makes it a rule that a changed balance constant is grepped for and
     // replaced across the wiki in the same change. This is the only thing that enforces
     // it: assertions are built from the constants, so moving one fails here until the
     // prose moves with it.
-    const page = async (path: string) => (await request.get(`${EXPRESS}${path}`)).text();
+    //
+    // Looped over LOCALES and formatted per locale, so publishing a language extends the
+    // rule to it rather than leaving fourteen more pages of numbers unchecked. `balance`
+    // is what the prose interpolates, so this compares the rendered page against the same
+    // source the page was built from - one step removed from the constants themselves,
+    // which is what the imports below pin down.
+    for (const locale of LOCALES) {
+      const b = balance(locale);
+      const page = async (id: Parameters<typeof pathFor>[1]) =>
+        (await request.get(`${EXPRESS}${pathFor(locale, id)}`)).text();
+      const where = `[${locale}]`;
 
-    const blackHoles = await page("/wiki/black-holes");
-    expect(blackHoles).toContain(
-      `${BLACK_HOLE_COLLAPSE_THRESHOLD.toLocaleString("en-US")} megaprobes`,
-    );
+      // The formatter really is the locale's, not a hardcoded en-US.
+      expect(b.collapseThreshold, `${where} numbers are not formatted for the locale`).toBe(
+        BLACK_HOLE_COLLAPSE_THRESHOLD.toLocaleString(bcp47(locale)),
+      );
+      expect(b.crossGalaxyLossPct).toBe(String(CROSS_GALAXY_LOSS_PCT));
+      expect(b.commandCentreCredits).toBe(String(COMMAND_CENTER_COST_CREDITS));
+      expect(b.referralReward).toBe(String(REFERRAL_REWARD_CREDITS));
+      expect(b.maxPlanetLevel).toBe(String(MAX_LEVEL));
+      expect(b.upgradeToLevel2).toBe(upgradeCost(1).toLocaleString(bcp47(locale)));
+      expect(b.referralQualifyEnergy).toBe(
+        REFERRAL_QUALIFY_TOTAL_ENERGY.toLocaleString(bcp47(locale)),
+      );
 
-    const attacking = await page("/wiki/attacking");
-    expect(attacking).toContain(`<b>${CROSS_GALAXY_LOSS_PCT}%</b>`);
+      const blackHoles = await page({ kind: "wiki-article", page: "black-holes" });
+      expect(blackHoles, where).toContain(`${b.collapseThreshold} megaprobes`);
 
-    const cosmetics = await page("/wiki/cosmetics");
-    expect(cosmetics).toContain(`${COMMAND_CENTER_COST_CREDITS} credits for 30 days`);
-    expect(cosmetics).toContain(
-      `${REFERRAL_QUALIFY_TOTAL_ENERGY.toLocaleString("en-US")} total energy`,
-    );
-    expect(cosmetics).toContain(`<b>${REFERRAL_REWARD_CREDITS} credits</b>`);
+      const attacking = await page({ kind: "wiki-article", page: "attacking" });
+      expect(attacking, where).toContain(`<b>${b.crossGalaxyLossPct}%</b>`);
 
-    const planets = await page("/wiki/planets");
-    // The prose spells the curve out term by term, so check the terms, not the formula.
-    expect(planets).toContain(`${upgradeCost(1)} to reach level 2`);
-    expect(planets).toContain(`${upgradeCost(2)} for level 3`);
-    expect(planets).toContain(`${upgradeCost(3)} for level 4`);
-    expect(planets).toContain(`maximum of level ${MAX_LEVEL}`);
+      const cosmetics = await page({ kind: "wiki-article", page: "cosmetics" });
+      expect(cosmetics, where).toContain(
+        `${b.commandCentreCredits} credits for ${b.commandCentreDays} days`,
+      );
+      expect(cosmetics, where).toContain(`${b.referralQualifyEnergy} total energy`);
+      expect(cosmetics, where).toContain(`<b>${b.referralReward} credits</b>`);
+
+      const planets = await page({ kind: "wiki-article", page: "planets" });
+      // The prose spells the curve out term by term, so check the terms, not the formula.
+      expect(planets, where).toContain(`${b.upgradeToLevel2} to reach level 2`);
+      expect(planets, where).toContain(`${b.upgradeToLevel3} for level 3`);
+      expect(planets, where).toContain(`${b.upgradeToLevel4} for level 4`);
+      expect(planets, where).toContain(`maximum of level ${b.maxPlanetLevel}`);
+    }
   });
 });

@@ -13,8 +13,9 @@
 // stays an honest claim.
 import { LANDING_CONTENT } from "./en/landing.js";
 import { LEADERBOARD, NOT_FOUND, WIKI_HUB } from "./en/pages.js";
-import { WIKI_PAGES } from "./en/wiki.js";
-import type { Locale } from "../i18n/locales.js";
+import { wikiPages } from "./en/wiki.js";
+import { balance } from "./numbers.js";
+import { LOCALES, type Locale } from "../i18n/locales.js";
 import type {
   LandingContent,
   LeaderboardContent,
@@ -31,12 +32,22 @@ export interface LocaleContent {
   notFound: NotFoundContent;
 }
 
-export const CONTENT: Record<Locale, LocaleContent> = {
-  en: {
+/**
+ * Built once per locale at module load. The content modules are functions of the balance
+ * so their prose can quote the constants the client compiles; the numbers are formatted
+ * for the locale, so this cannot be shared between locales.
+ */
+function build(locale: Locale): LocaleContent {
+  const b = balance(locale);
+  return {
     landing: LANDING_CONTENT,
     wikiHub: WIKI_HUB,
-    wiki: WIKI_PAGES,
+    wiki: wikiPages(b),
     leaderboard: LEADERBOARD,
     notFound: NOT_FOUND,
-  },
-};
+  };
+}
+
+export const CONTENT: Record<Locale, LocaleContent> = Object.fromEntries(
+  LOCALES.map((l) => [l, build(l)]),
+) as Record<Locale, LocaleContent>;

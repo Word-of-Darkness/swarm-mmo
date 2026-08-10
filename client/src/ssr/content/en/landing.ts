@@ -78,6 +78,8 @@ const FAQ: QuestionAnswer[] = [
   },
 ];
 
+// No balance figures in this copy: the landing page is a pitch, and the numbers live on
+// the wiki. If one appears here, take a Balance the way content/en/wiki.ts does.
 export const LANDING_CONTENT: LandingContent = {
   title: TITLE,
   description: DESCRIPTION,
