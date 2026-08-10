@@ -49,4 +49,8 @@ else
   echo "         spacetime call ${MODULE_NAME} migration_update --server ${PUBLISH_URL}" >&2
 fi
 
-exec node_modules/.bin/tsx server.ts
+# The bundle built by client/vite.config.server.ts. Plain node: nothing transpiles at
+# runtime, so no TypeScript toolchain sits resident in the web process for the life of the
+# container. `--enable-source-maps` picks up server.js.map so stack traces name the original
+# .ts files.
+exec node --enable-source-maps server.js

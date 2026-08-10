@@ -8,8 +8,9 @@
   },
   "scripts": {
     "dev": "tsx server.ts & vite",
-    "build": "tsc -b && vite build",
-    "start": "tsx server.ts",
+    "build": "tsc -b && tsc -p tsconfig.server.json && vite build && vite build --config vite.config.server.ts",
+    "build:server": "vite build --config vite.config.server.ts",
+    "start": "node dist-server/server.js",
     "lint": "eslint .",
     "preview": "vite preview",
     "test:e2e": "npx playwright test",
@@ -34,10 +35,10 @@
     "resend": "^6.12.2",
     "spacetimedb": "2.2.0",
     "stripe": "^22.1.0",
-    "tsx": "^4.21.0",
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "tsx": "^4.21.0",
     "@eslint/js": "^10.0.1",
     "@napi-rs/canvas": "^1.0.0",
     "@playwright/test": "^1.60.0",

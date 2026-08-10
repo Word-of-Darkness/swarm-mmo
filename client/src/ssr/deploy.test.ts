@@ -1,121 +1,66 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync, existsSync, statSync } from "fs";
-import { dirname, relative, resolve } from "path";
+import { readFileSync } from "fs";
+import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 
 /**
- * The runtime image runs server.ts through tsx, so it needs the TypeScript sources of
- * everything server.ts imports, and the Dockerfile copies that set file by file. Adding
- * an import to a server-rendered page therefore has a deploy step attached to it, and
- * forgetting the step fails nowhere locally: `tsc -b`, `vite build` and the whole test
- * suite pass, the image builds, and the container then dies at boot with
- * ERR_MODULE_NOT_FOUND.
+ * How the server reaches production, guarded at the two places it can silently break.
  *
- * This walks the real import graph from server.ts and checks every local module it
- * reaches against the COPY lines of the Dockerfile's final stage.
+ * This used to walk the server's import graph and check every module against the
+ * Dockerfile's COPY lines, because the image ran server.ts through tsx and therefore needed
+ * the TypeScript sources, copied across one by one. Forgetting a line failed nowhere
+ * locally — `tsc -b`, `vite build` and the whole suite passed, the image built, and the
+ * container died at boot with ERR_MODULE_NOT_FOUND.
+ *
+ * The server is bundled now, so that whole failure mode is gone: the bundler resolves the
+ * graph, an unresolvable import fails the build, and the image copies one file. What is left
+ * to protect is the wiring itself — that the runtime stage ships the bundle and runs it with
+ * plain node. Putting tsx back would work, which is exactly why nothing else would catch it.
  */
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLIENT_ROOT = resolve(HERE, "../..");
 const REPO_ROOT = resolve(CLIENT_ROOT, "..");
-const DOCKERFILE = resolve(REPO_ROOT, "Dockerfile");
-
-/** Every relative import in `source`, as written. */
-function relativeSpecifiers(source: string): string[] {
-  const specs: string[] = [];
-  // Covers `from "x"`, `import "x"` and `import("x")`, which is all this codebase uses.
-  for (const match of source.matchAll(/(?:from|import)\s*\(?\s*["'](\.[^"']*)["']/g)) {
-    specs.push(match[1]);
-  }
-  return specs;
-}
-
-/** Resolve an ESM specifier written with a .js extension back to its source file. */
-function resolveSource(fromFile: string, spec: string): string | null {
-  const base = resolve(dirname(fromFile), spec);
-  const candidates = spec.endsWith(".js")
-    ? [base.replace(/\.js$/, ".ts"), base.replace(/\.js$/, ".tsx"), base]
-    : [`${base}.ts`, `${base}.tsx`, base];
-  // isFile, because a bare directory specifier exists on disk without being a module,
-  // and reading it below would throw EISDIR instead of failing the assertion.
-  const file = candidates.find((c) => existsSync(c) && statSync(c).isFile());
-  if (file) return file;
-  return [resolve(base, "index.ts"), resolve(base, "index.tsx")].find((c) => existsSync(c)) ?? null;
-}
-
-/** Transitive closure of local modules reachable from `entry`, as client-relative paths. */
-function importGraph(entry: string): { reached: Set<string>; unresolved: string[] } {
-  const reached = new Set<string>();
-  const unresolved: string[] = [];
-  const queue = [entry];
-  while (queue.length) {
-    const file = queue.pop() as string;
-    const rel = relative(CLIENT_ROOT, file);
-    if (reached.has(rel)) continue;
-    reached.add(rel);
-    for (const spec of relativeSpecifiers(readFileSync(file, "utf-8"))) {
-      const target = resolveSource(file, spec);
-      if (!target) {
-        unresolved.push(`${rel} -> ${spec}`);
-        continue;
-      }
-      queue.push(target);
-    }
-  }
-  reached.delete(relative(CLIENT_ROOT, entry));
-  return { reached, unresolved };
-}
+const DOCKERFILE = readFileSync(resolve(REPO_ROOT, "Dockerfile"), "utf-8");
+const ENTRYPOINT = readFileSync(resolve(REPO_ROOT, "entrypoint.sh"), "utf-8");
+const PACKAGE_JSON = JSON.parse(readFileSync(resolve(CLIENT_ROOT, "package.json"), "utf-8"));
 
 /**
- * What the final stage puts under /app, as client-relative prefixes.
- *
- * Only the last stage counts: the client build stage copies the whole directory
- * (`COPY client/ .`), which would make every path look covered.
+ * The Dockerfile's final stage. Only the last one counts: the client build stage copies the
+ * whole directory (`COPY client/ .`), which would make any path look covered.
  */
-function runtimePaths(): string[] {
-  const stages = readFileSync(DOCKERFILE, "utf-8").split(/^FROM /m);
-  const runtime = stages[stages.length - 1];
-  const paths: string[] = [];
-  for (const line of runtime.split("\n")) {
-    const copy = line.match(/^COPY\s+(.*)$/);
-    if (!copy) continue;
-    const parts = copy[1].trim().split(/\s+/);
-    const from = parts[0].startsWith("--from=");
-    const sources = parts.slice(from ? 1 : 0, -1);
-    const dest = parts[parts.length - 1];
-    if (from) {
-      // Built inside the image rather than copied from the host, so the destination is
-      // what tells us which paths exist (e.g. /generated -> ./src/generated).
-      paths.push(dest.replace(/^\.\//, "").replace(/\/$/, ""));
-      continue;
-    }
-    for (const src of sources) {
-      if (!src.startsWith("client/")) continue;
-      paths.push(src.slice("client/".length).replace(/\/$/, ""));
-    }
-  }
-  return paths;
+function runtimeStage(): string {
+  const stages = DOCKERFILE.split(/^FROM /m);
+  return stages[stages.length - 1];
 }
 
-describe("the runtime image ships what the server imports", () => {
-  it("copies every module reachable from server.ts", () => {
-    const { reached, unresolved } = importGraph(resolve(CLIENT_ROOT, "server.ts"));
-    expect(unresolved, "an import in the server graph points at a file that is not there").toEqual([]);
-    // A sanity floor: if the walk stops finding anything, the check below passes for the
-    // wrong reason.
-    expect(reached.size).toBeGreaterThan(5);
-
-    const shipped = runtimePaths();
-    const missing = [...reached].filter(
-      (path) => !shipped.some((p) => path === p || path.startsWith(`${p}/`)),
-    );
-
-    expect(
-      missing,
-      `server.ts imports these, and the Dockerfile's runtime stage does not copy them:\n  ${missing.join("\n  ")}\nAdd a COPY line for each, or drop the import.`,
-    ).toEqual([]);
+describe("the runtime image ships a bundled server", () => {
+  it("copies the bundle to the path the entrypoint runs", () => {
+    expect(runtimeStage()).toMatch(/COPY --from=client-build \S*dist-server\/server\.js \.\/server\.js/);
+    expect(ENTRYPOINT).toMatch(/exec node .*server\.js/);
   });
 
-  it("copies server.ts itself", () => {
-    expect(runtimePaths()).toContain("server.ts");
+  it("does not run a TypeScript transpiler in production", () => {
+    // Both halves matter: tsx absent from the image, and the entrypoint not reaching for it.
+    expect(runtimeStage()).not.toMatch(/tsx/);
+    expect(ENTRYPOINT).not.toMatch(/tsx/);
+    // `npm ci --omit=dev` is what keeps it out, so tsx has to stay a dev dependency even
+    // though `npm run dev` uses it.
+    expect(Object.keys(PACKAGE_JSON.dependencies)).not.toContain("tsx");
+    expect(Object.keys(PACKAGE_JSON.devDependencies)).toContain("tsx");
+  });
+
+  it("copies no TypeScript sources into the runtime image", () => {
+    // The bundle is self-contained. A stray source copy means somebody is importing at
+    // runtime again, which is the arrangement this replaced.
+    const copies = runtimeStage().split("\n").filter((l) => /^COPY\s/.test(l));
+    expect(copies.filter((l) => /\.ts(\s|$)/.test(l) || /\/src\//.test(l))).toEqual([]);
+  });
+
+  it("builds the bundle as part of npm run build", () => {
+    // Not a separate step somebody has to remember: `npm run build` is what CI and the
+    // Dockerfile's build stage run, and the image copies out of its output.
+    expect(PACKAGE_JSON.scripts.build).toContain("vite.config.server.ts");
+    // And the server is type-checked, which nothing did while it was tsx's problem.
+    expect(PACKAGE_JSON.scripts.build).toContain("tsconfig.server.json");
   });
 });

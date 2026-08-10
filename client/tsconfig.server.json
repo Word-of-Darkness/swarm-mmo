@@ -1,0 +1,37 @@
+{
+  /*
+   * Type-checks the Express server and everything it imports. Nothing checked server.ts
+   * before this: tsconfig.app.json covers `src` and tsconfig.node.json covers
+   * vite.config.ts, and server.ts fell between them.
+   *
+   * Checking only, like its two siblings. The bundle the runtime image runs is produced by
+   * vite.config.server.ts — a bundler, because `src/generated` is written by
+   * `spacetime generate` with extensionless relative imports, which plain Node ESM cannot
+   * resolve. (That is the one thing tsx was buying us, and it cost a transpiler resident in
+   * the production process to buy it.)
+   *
+   * Only server.ts is listed; TypeScript follows its imports, so the checked set is the
+   * server's real graph and cannot fall out of step with it.
+   */
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.server.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "module": "esnext",
+    "types": ["node"],
+    "skipLibCheck": true,
+
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    /* Linting, matching tsconfig.app.json */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["server.ts"]
+}

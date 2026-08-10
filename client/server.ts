@@ -12,6 +12,7 @@ import { render404 } from "./src/ssr/notFound.js";
 import { CANONICAL_ORIGIN, PLAY_PATH } from "./src/ssr/layout.js";
 import httpProxy from "http-proxy";
 import { createServer } from "http";
+import type { Socket } from "net";
 import Stripe from "stripe";
 import crypto from "crypto";
 import rateLimit from "express-rate-limit";
@@ -1501,8 +1502,12 @@ const server = createServer(app);
 server.keepAliveTimeout = 0;
 server.headersTimeout = 0;
 
-// Only proxy WebSocket upgrades for allowed paths
-server.on("upgrade", (req, socket, head) => {
+// Only proxy WebSocket upgrades for allowed paths.
+//
+// Node types the upgrade socket as the base `Duplex`, but an HTTP upgrade always hands over
+// the underlying TCP socket, so narrowing to `net.Socket` is what lets us reach
+// `setKeepAlive` below. (Listener parameters are bivariant, so a narrower type is accepted.)
+server.on("upgrade", (req, socket: Socket, head) => {
   const url = req.url || "";
   // Allow: /v1/database/<name>/subscribe (client WebSocket)
   // Allow: /v1/identity (required by TS SDK)

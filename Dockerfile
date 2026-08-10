@@ -33,24 +33,21 @@ COPY --from=server-build /root/.local/bin/spacetime /root/.local/bin/spacetime
 COPY --from=server-build /root/.local/share/spacetime /root/.local/share/spacetime
 ENV PATH="/root/.local/bin:$PATH"
 
-# Node dependencies
+# Node dependencies. Runtime only: the server arrives pre-bundled, so nothing here
+# compiles or transpiles TypeScript.
 COPY client/package*.json ./
-RUN npm ci --omit=dev && npm install tsx
+RUN npm ci --omit=dev
 
 # Frontend build output
 COPY --from=client-build /app/dist ./dist
 
-# Server + generated types (from build, not git)
-COPY client/server.ts ./
-# Server-rendered pages (/, /wiki, /leaderboard, 404) imported by server.ts, plus the
-# modules under src/ they pull in: the leaderboard ranking helpers, and the shared
-# constants the landing page quotes its numbers from. Both are pure and import nothing
-# further. src/ssr/deploy.test.ts checks this list against the real import graph, since
-# a module that is missing here typechecks and builds fine and only fails at boot.
-COPY client/src/ssr/ ./src/ssr/
-COPY client/src/leaderboard.ts ./src/
-COPY client/src/constants.ts ./src/
-COPY --from=server-build /generated ./src/generated
+# The server, bundled from server.ts and everything it imports by
+# client/vite.config.server.ts. One file, so there is no list of source modules to keep in
+# step with the import graph — the bundler resolves it. Deps stay external and come from
+# npm ci above. Landing, /wiki, /leaderboard and the 404 page are all inside it.
+# Sits at /app/server.js so `import.meta.url` resolves .env the same way it always has.
+COPY --from=client-build /app/dist-server/server.js ./server.js
+COPY --from=client-build /app/dist-server/server.js.map ./server.js.map
 
 # Pre-built WASM module
 COPY --from=server-build /app/target/wasm32-unknown-unknown/release/server.wasm ./module.wasm
