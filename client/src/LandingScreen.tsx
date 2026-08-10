@@ -2,8 +2,14 @@ import { useState, type CSSProperties, type MouseEvent } from "react";
 import { FONT_FAMILY, CYAN } from "./constants";
 import VerificationForm from "./VerificationForm";
 
-export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestError, generating }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void; guestError?: string | null; generating?: boolean }) {
-  const [loading, setLoading] = useState(false);
+/**
+ * The screen behind the game. "/" is a server-rendered landing page that links here,
+ * so most visitors arrive with `entering` set and never see the button: what is left
+ * is the surface for a failed connection, a world still being generated, and a manual
+ * retry.
+ */
+export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestError, generating, entering }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void; guestError?: string | null; generating?: boolean; entering?: boolean }) {
+  const [clicked, setClicked] = useState(false);
 
   // Reset loading state when connection fails or a guest session is rejected.
   // Adjusting state during render (instead of in an effect) is the documented
@@ -12,17 +18,21 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
   const [prevHasError, setPrevHasError] = useState(hasError);
   if (hasError !== prevHasError) {
     setPrevHasError(hasError);
-    if (hasError) setLoading(false);
+    if (hasError) setClicked(false);
   }
+
+  // An entry started by the URL counts as loading too, but an error ends it: the
+  // button has to come back for the retry, and `entering` does not clear itself.
+  const loading = clicked || (Boolean(entering) && !hasError);
 
   const handlePlay = () => {
     if (loading) return;
-    setLoading(true);
+    setClicked(true);
     onPlay();
   };
 
   const handleRetry = () => {
-    setLoading(true);
+    setClicked(true);
     if (onRetry) onRetry();
   };
 
@@ -54,9 +64,8 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
       >
         SWARM
       </h1>
-      {/* Keyword-bearing subtitle. The H1 is the logo word, so this line carries
-          what the game actually is — for players landing cold and for crawlers,
-          which otherwise find no prose on this route at all. */}
+      {/* The H1 is the logo word, so this line carries what the game actually is, for
+          anyone who reaches this screen without having read the landing page. */}
       <p
         style={{
           color: "#8a8aa8",
@@ -164,10 +173,9 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
 }
 
 /**
- * Footer on the landing route. This is the only crawlable prose and the only set of
- * real <a href> links on "/" — the in-game nav opens the wiki through a click
- * handler, so without this the server-rendered wiki and leaderboard pages had no
- * internal links pointing at them from the site's most-linked URL.
+ * Footer on the entry screen: a way out to the pages that are not the game. The prose
+ * that used to sit here was there because "/" rendered nothing a crawler could read;
+ * the server-rendered landing page carries it now, so this is links only.
  */
 function LandingFooter() {
   const link: CSSProperties = {
@@ -193,12 +201,10 @@ function LandingFooter() {
         color: "#55556b",
       }}
     >
-      <p style={{ maxWidth: 620, margin: "0 auto 8px" }}>
-        Swarm is a free browser-based space strategy MMO. Claim planets, grow probe
-        swarms, capture suns and black holes, and fight other players for control of
-        a persistent galaxy — no download, no account needed.
-      </p>
       <nav style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
+        <a href="/" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>
+          Home
+        </a>
         <a href="/wiki" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>
           How to Play
         </a>

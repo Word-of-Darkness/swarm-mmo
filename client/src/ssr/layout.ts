@@ -1,32 +1,20 @@
-// Shared server-rendered HTML shell for the crawlable pages (/wiki, /leaderboard,
+// Shared server-rendered HTML shell for the crawlable pages (/, /wiki, /leaderboard,
 // 404). One layout keeps the look consistent and the SEO tags correct in a single
 // place. These modules are imported only by the Express server (never bundled into
 // the client), and must avoid Node globals so they typecheck under the app tsconfig.
+import { COMPONENT_STYLE } from "./components.js";
+import {
+  CANONICAL_ORIGIN,
+  DISCORD_URL,
+  OG_IMAGE,
+  OG_IMAGE_ALT,
+  PLAY_PATH,
+  escapeHtml,
+} from "./site.js";
 
-/** Canonical origin. The apex 301s here, so every canonical signal points at www. */
-export const CANONICAL_ORIGIN = "https://www.swarm-mmo.com";
-
-const DISCORD_URL = "https://discord.gg/82mEuFVGdN";
-
-/**
- * Share card. The ?v= suffix is a cache-buster: link-preview platforms cache by
- * image URL, so new art at the same path would keep showing the old card. Bump it
- * whenever public/og-image.png is regenerated, and keep it in sync with the
- * og:image tags in index.html.
- */
-const OG_IMAGE = `${CANONICAL_ORIGIN}/og-image.png?v=2`;
-const OG_IMAGE_ALT =
-  "Swarm MMO battle: probe swarms from three players converging on a defended sun.";
-
-/** Escape untrusted text (e.g. player/clan names) for safe HTML interpolation. */
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+// Re-exported so existing importers (and anything reaching for the origin next to
+// renderPage) keep working; site.ts is the definition.
+export { CANONICAL_ORIGIN, PLAY_PATH, DISCORD_URL, escapeHtml };
 
 export interface PageOptions {
   title: string;
@@ -37,6 +25,14 @@ export interface PageOptions {
   bodyHtml: string;
   /** When false, emit noindex (used for the 404 page). Defaults to true. */
   index?: boolean;
+  /** Extra trusted <head> HTML, e.g. JSON-LD blocks. */
+  headHtml?: string;
+  /** Extra CSS, appended after the shared stylesheet. */
+  styleHtml?: string;
+  /** Trusted full-width HTML between the site header and <main>, e.g. a hero. */
+  aboveMainHtml?: string;
+  /** Trusted HTML before </body>, e.g. a deferred script tag. */
+  bodyEndHtml?: string;
 }
 
 /** Google Analytics (GA4). Kept identical to the tag in index.html so the
@@ -89,7 +85,17 @@ const STYLE = `
 
 /** Render a full HTML document around trusted body HTML. */
 export function renderPage(opts: PageOptions): string {
-  const { title, description, canonicalPath, bodyHtml, index = true } = opts;
+  const {
+    title,
+    description,
+    canonicalPath,
+    bodyHtml,
+    index = true,
+    headHtml = "",
+    styleHtml = "",
+    aboveMainHtml = "",
+    bodyEndHtml = "",
+  } = opts;
   const url = `${CANONICAL_ORIGIN}${canonicalPath}`;
   const robots = index ? "index, follow" : "noindex, follow";
   const desc = escapeHtml(description);
@@ -121,24 +127,27 @@ export function renderPage(opts: PageOptions): string {
 <meta name="twitter:description" content="${desc}" />
 <meta name="twitter:image" content="${OG_IMAGE}" />
 <meta name="twitter:image:alt" content="${OG_IMAGE_ALT}" />
-<style>${STYLE}</style>
+<style>${STYLE}${COMPONENT_STYLE}${styleHtml}</style>
+${headHtml}
 ${ANALYTICS}
 </head>
 <body>
 <header class="site">
 <a class="brand" href="/">SWARM MMO</a>
 <nav>
-<a href="/">Play</a>
+<a href="${PLAY_PATH}">Play</a>
 <a href="/wiki">Wiki</a>
 <a href="/leaderboard">Leaderboard</a>
 </nav>
 </header>
+${aboveMainHtml}
 <main>
 ${bodyHtml}
 </main>
 <footer class="site">
-<a href="/">Play Swarm MMO</a> &middot; <a href="/wiki">Wiki</a> &middot; <a href="/leaderboard">Leaderboard</a> &middot; <a href="${DISCORD_URL}" rel="noopener">Discord</a>
+<a href="${PLAY_PATH}">Play Swarm MMO</a> &middot; <a href="/wiki">Wiki</a> &middot; <a href="/leaderboard">Leaderboard</a> &middot; <a href="${DISCORD_URL}" rel="noopener">Discord</a>
 </footer>
+${bodyEndHtml}
 </body>
 </html>`;
 }

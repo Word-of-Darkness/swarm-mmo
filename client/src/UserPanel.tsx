@@ -198,7 +198,9 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
       <button
         onClick={() => {
           localStorage.removeItem("spacetimedb_token");
-          window.location.reload();
+          // Navigate to the landing page rather than reloading: a reload at /play would
+          // re-run the entry flow and spawn a fresh guest account on the way out.
+          window.location.assign("/");
         }}
         style={textButtonStyle}
         {...textButtonHover}

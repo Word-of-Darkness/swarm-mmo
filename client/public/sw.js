@@ -1,6 +1,8 @@
-const CACHE_NAME = 'swarm-mmo-v2';
+const CACHE_NAME = 'swarm-mmo-v3';
+// The app shell is /play, not '/': "/" is the server-rendered landing page, which is
+// no use as an offline fallback for the game.
 const PRECACHE_URLS = [
-  '/',
+  '/play',
   '/favicon.svg',
   '/icons.svg',
 ];
@@ -32,7 +34,7 @@ self.addEventListener('fetch', (event) => {
   // Network-first for navigation and API calls
   if (request.mode === 'navigate' || request.url.includes('/api/')) {
     event.respondWith(
-      fetch(request).catch(() => caches.match('/'))
+      fetch(request).catch(() => caches.match('/play'))
     );
     return;
   }
@@ -66,7 +68,7 @@ self.addEventListener('push', (event) => {
     badge: '/favicon.svg',
     tag: data.tag || 'swarm-notification',
     renotify: true,
-    data: { url: '/' },
+    data: { url: '/play' },
   };
 
   event.waitUntil(
@@ -86,7 +88,7 @@ self.addEventListener('notificationclick', (event) => {
         }
       }
       // Otherwise open a new window
-      return self.clients.openWindow('/');
+      return self.clients.openWindow('/play');
     })
   );
 });

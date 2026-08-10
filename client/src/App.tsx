@@ -15,7 +15,7 @@ import QuestPanel from "./QuestPanel";
 import ChatPanel from "./ChatPanel";
 import ClanPanel from "./ClanPanel";
 import { initPushIfEnabled } from "./pushNotifications";
-import { isValidReferralCode, REFERRAL_CODE_KEY } from "./constants";
+import { isValidReferralCode, PLAY_PATH, REFERRAL_CODE_KEY } from "./constants";
 import { hexOf } from "./identityHex";
 
 type Screen = "landing" | "login" | "game";
@@ -28,6 +28,20 @@ const GENERATING_MSG = "being generated";
 const GUEST_RETRY_MS = 2000;
 // ~80s of retries: a fresh galaxy generates in a few seconds, this is generous headroom.
 const GUEST_MAX_RETRIES = 40;
+
+/**
+ * How this page load should enter the game.
+ *
+ * "/" is the server-rendered landing page and it links to PLAY_PATH, so a load here
+ * means the visitor already pressed Play: entering directly is what they asked for,
+ * and making them press a second button would be a step for nothing. The landing
+ * screen below stays as the surface for connection failures and manual retries.
+ */
+function entryIntent(): "play" | "login" | "none" {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("login") === "1") return "login";
+  return window.location.pathname === PLAY_PATH ? "play" : "none";
+}
 
 export default function App() {
   const [screen, setScreenRaw] = useState<Screen>(() => {
@@ -42,8 +56,12 @@ export default function App() {
   // user has landed somewhere, a later blip can no longer re-run the callback and
   // spawn them back into the game unbidden.
   const awaitingEntryRef = useRef(false);
+  // True from mount when the URL says to enter straight away, so the landing screen
+  // renders its connecting state rather than a PLAY button that is already pressed.
+  const [entering, setEntering] = useState(() => entryIntent() !== "none");
   const setScreen = (s: Screen) => {
     awaitingEntryRef.current = false;
+    setEntering(false);
     setScreenRaw(s);
     if (s === "login") {
       sessionStorage.setItem("app_screen", "login");
@@ -126,7 +144,10 @@ export default function App() {
       connectingRef.current = false;
       setScreen("landing");
     });
-    if (hasToken()) {
+    // A URL that says how to enter is handled by the effect further down, next to the
+    // handlers it calls. This is the plain case: the shell opened on its own, so resume
+    // whatever session the stored token belongs to.
+    if (entryIntent() === "none" && hasToken()) {
       doConnect((c) => {
         const id = getConnectedIdentity();
         if (hasPlayer(c, id)) {
@@ -243,8 +264,29 @@ export default function App() {
     doConnect(() => setScreen("login"));
   };
 
+  // Enter the way the URL asks, once, on mount. Login is checked first: somebody who
+  // followed "Log in instead" wants the form, not to be resumed into the guest session
+  // they already have. handlePlay covers both spawning and resuming, so a stored token
+  // needs no separate branch here.
+  //
+  // Deferred by a tick because both handlers set state on their way to a connection:
+  // doing that in the effect body re-renders the tree before the entry screen has been
+  // painted, so the "CONNECTING..." state would never be seen.
+  useEffect(() => {
+    const intent = entryIntent();
+    if (intent === "none") return;
+    const timer = window.setTimeout(() => {
+      if (intent === "login") handleLogin();
+      else handlePlay();
+    }, 0);
+    return () => clearTimeout(timer);
+    // Mount only: the URL is read once, and re-running this when a handler's identity
+    // changes would re-enter the game.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (screen === "landing") {
-    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} guestError={guestError} generating={generating} />;
+    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} guestError={guestError} generating={generating} entering={entering} />;
   }
 
   if (screen === "login") {

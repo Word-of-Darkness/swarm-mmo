@@ -22,7 +22,8 @@ The world is persistent — your planets keep producing while you are offline.
 
 ## How to Play
 
-1. Open https://www.swarm-mmo.com and press Play to start as a guest
+1. Open https://www.swarm-mmo.com and press Play to start as a guest (the game
+   itself is at https://www.swarm-mmo.com/play)
 2. You spawn with a home planet in a galaxy's outer spawn ring, surrounded by neutrals
 3. Every planet you own produces probes each minute (a level-L planet makes L per minute)
 4. Drag from your planet to a target and release, then pick how many probes to send
@@ -85,7 +86,8 @@ The world is persistent — your planets keep producing while you are offline.
 
 ## Links
 
-- Play: https://www.swarm-mmo.com
+- Home: https://www.swarm-mmo.com
+- Play: https://www.swarm-mmo.com/play
 - Wiki (how to play): https://www.swarm-mmo.com/wiki
 - Getting started: https://www.swarm-mmo.com/wiki/getting-started
 - Leaderboard: https://www.swarm-mmo.com/leaderboard

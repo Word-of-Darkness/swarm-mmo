@@ -4,6 +4,7 @@
 // sync. Imported only by the Express server (config is injected, not read from env).
 import express from "express";
 import { renderPage, escapeHtml } from "./layout.js";
+import { playLink } from "./components.js";
 import {
   rankPlayers,
   rankClans,
@@ -187,7 +188,7 @@ function renderBody(
   const body = `
 <h1>Swarm MMO Leaderboard</h1>
 <p class="lead">The top commanders and clans in Swarm MMO, ranked by lifetime energy earned.</p>
-<p>Rankings update continuously as players capture suns, win galaxies, and grow their empires. Think you can crack the top 100? <a href="/">Play now</a> and start conquering.</p>
+<p>Rankings update continuously as players capture suns, win galaxies, and grow their empires. Think you can crack the top 100? ${playLink({ label: "Play now", variant: "cta" })}</p>
 ${notice}
 <h2>Top Players</h2>
 <table>

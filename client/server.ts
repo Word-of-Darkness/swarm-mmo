@@ -7,8 +7,9 @@ import { Resend } from "resend";
 import { DbConnection } from "./src/generated/index.js";
 import { createWikiRouter, WIKI_PATHS } from "./src/ssr/wiki.js";
 import { createLeaderboardRouter } from "./src/ssr/leaderboard.js";
+import { createLandingRouter } from "./src/ssr/landing.js";
 import { render404 } from "./src/ssr/notFound.js";
-import { CANONICAL_ORIGIN } from "./src/ssr/layout.js";
+import { CANONICAL_ORIGIN, PLAY_PATH } from "./src/ssr/layout.js";
 import httpProxy from "http-proxy";
 import { createServer } from "http";
 import Stripe from "stripe";
@@ -1173,8 +1174,10 @@ app.post("/api/create-checkout-session", apiLimiter, async (req, res) => {
       mode: "payment",
       line_items: [{ price: selected.priceId, quantity: 1 }],
       allow_promotion_codes: true,
-      success_url: `${origin}/?purchase=success`,
-      cancel_url: `${origin}/?purchase=cancelled`,
+      // Back into the game, not the landing page: the SPA is what reads ?purchase
+      // and shows the outcome.
+      success_url: `${origin}${PLAY_PATH}?purchase=success`,
+      cancel_url: `${origin}${PLAY_PATH}?purchase=cancelled`,
       metadata: { identity_hex: identityHex, credits: String(selected.credits) },
     });
 
@@ -1410,6 +1413,20 @@ app.get("/sitemap.xml", (_req, res) => {
   );
 });
 
+// The landing page owns "/", so it has to be registered before express.static would
+// answer that path with dist/index.html.
+app.use(createLandingRouter());
+
+// The game. Serves the SPA shell from any /play URL, kept out of the index because
+// "/" is the indexable page and the two would otherwise be duplicates of each other.
+app.get(PLAY_PATH, (_req, res) => {
+  res.setHeader("X-Robots-Tag", "noindex, follow");
+  // The shell names hashed asset bundles, so a cached copy of it survives a deploy
+  // and asks for files that are no longer there.
+  res.setHeader("Cache-Control", "no-cache");
+  res.sendFile(resolve(__dirname, "dist", "index.html"));
+});
+
 app.use(createWikiRouter());
 app.use(
   createLeaderboardRouter({
@@ -1432,8 +1449,10 @@ app.use(
   },
 );
 
-// Serve static Vite build
-app.use(express.static(resolve(__dirname, "dist")));
+// Serve static Vite build. `index: false` keeps it from answering "/" (and any other
+// directory) with index.html: the landing router above owns that path, and the SPA is
+// served explicitly at PLAY_PATH.
+app.use(express.static(resolve(__dirname, "dist"), { index: false }));
 
 // WebSocket proxy — only allow safe SpacetimeDB routes
 const proxy = httpProxy.createProxyServer({
@@ -1470,9 +1489,9 @@ app.all("/v1/identity/{*splat}", (req, res) => {
 
 // Real 404 for unknown paths. Previously this served dist/index.html with a 200 for
 // EVERY path, turning every typo'd or invented URL into an indexable duplicate of the
-// homepage (a soft 404). The SPA has no client-side path routing — only "/" plus query
-// params — so "/" is still served by express.static above, and everything else that
-// isn't a real asset, API route, proxy route, or SSR page is genuinely not found.
+// homepage (a soft 404). The SPA has no client-side path routing — it lives at
+// PLAY_PATH plus query params — so anything that is not a real asset, API route,
+// proxy route, or SSR page is genuinely not found.
 app.use((_req, res) => {
   res.status(404).type("html").send(render404());
 });

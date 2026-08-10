@@ -2,5 +2,8 @@ User-agent: *
 Allow: /
 Disallow: /v1/
 Disallow: /api/
+# The app shell. Loading it enters the game and creates a guest account, and it has
+# nothing to index: the crawlable page is "/".
+Disallow: /play
 
 Sitemap: https://www.swarm-mmo.com/sitemap.xml

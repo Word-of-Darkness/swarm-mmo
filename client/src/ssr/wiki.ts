@@ -4,8 +4,9 @@
 // sitemap). Imported only by the Express server, never bundled into the client.
 import express from "express";
 import { renderPage } from "./layout.js";
+import { DISCORD_URL, PLAY_PATH } from "./site.js";
+import { cardGrid, playLink, type Card } from "./components.js";
 
-const DISCORD_URL = "https://discord.gg/82mEuFVGdN";
 const SUFFIX = " — Swarm MMO Wiki";
 
 interface WikiPage {
@@ -39,7 +40,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Getting Started",
     lead: "A short overview of the game for new players.",
     body: `
-<p>Press <a href="/">Play</a> and you spawn with a single home planet surrounded by neutral planets. Every planet you own produces probes over time, and probes are what you use to take more planets.</p>
+<p>Press <a href="${PLAY_PATH}">Play</a> and you spawn with a single home planet surrounded by neutral planets. Every planet you own produces probes over time, and probes are what you use to take more planets.</p>
 <h2>Your first moves</h2>
 <ol>
 <li><b>Take the neutrals.</b> Drag from your home planet to a nearby neutral one and send probes. Every planet you take adds to your production, so expand early.</li>
@@ -383,20 +384,26 @@ function renderSubpage(page: WikiPage): string {
   });
 }
 
+/**
+ * Card data for every wiki sub-page. Consumed by the hub below and by the landing
+ * page, so a page added to SUBPAGES appears in both link grids at once.
+ */
+export function wikiCards(): Card[] {
+  return SUBPAGES.map((p) => ({
+    href: `/wiki/${p.slug}`,
+    title: p.nav,
+    description: p.description,
+  }));
+}
+
 function renderHub(): string {
-  const cards = SUBPAGES.map(
-    (p) =>
-      `<a class="card" href="/wiki/${p.slug}"><div class="t">${p.nav}</div><div class="d">${p.description}</div></a>`,
-  ).join("\n");
   const body = `
 <h1>Swarm MMO Wiki</h1>
 <p class="lead">Guides to the mechanics, controls and endgame of Swarm MMO, a free real-time space strategy MMO.</p>
 <p>Swarm MMO is a persistent, browser-based space strategy game. You own planets that produce probes, launch swarms to capture enemy and neutral worlds, hold suns for energy, and work toward conquering a whole galaxy so you can collapse its black hole for permanent prestige. The universe keeps running while you are offline.</p>
-<p><a class="cta" href="/">Play now</a></p>
+<p>${playLink({ label: "Play now", variant: "cta" })}</p>
 <h2>Guides</h2>
-<div class="cards">
-${cards}
-</div>
+${cardGrid(wikiCards())}
 <p class="muted">Questions or want to team up? <a href="${DISCORD_URL}" rel="noopener">Join the Discord</a>.</p>`;
   return renderPage({
     title: "Swarm MMO Wiki — Guides, Mechanics & Controls",

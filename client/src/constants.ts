@@ -123,6 +123,13 @@ export const QUEST_CONQUER_PLANET = 0;
 export const QUEST_UPGRADE_PLANET = 1;
 export const QUEST_CONQUER_SUN = 2;
 
+/**
+ * Where the game lives. "/" is the server-rendered landing page, so the SPA is served
+ * from here, and a load at this path means the visitor already pressed Play (see
+ * App.tsx). Shared with the server-rendered pages through src/ssr/site.ts.
+ */
+export const PLAY_PATH = "/play";
+
 // Referral links: share `/?ref=<code>`, get paid when an invited player reaches
 // REFERRAL_QUALIFY_TOTAL_ENERGY lifetime energy. Mirrors of the server constants of the
 // same names.
