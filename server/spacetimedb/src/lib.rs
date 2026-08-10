@@ -3308,6 +3308,105 @@ fn needs_new_galaxy(readiest: Option<f64>, spawn_available: impl FnOnce() -> boo
     }
 }
 
+/// Whether the world can give up `candidate` without immediately wanting a replacement.
+///
+/// This is `needs_new_galaxy` asked about the galaxies that would be left. Reaping and
+/// provisioning therefore read the same rule, which is what keeps them from fighting: a
+/// galaxy the world would re-provision the moment it vanished is never reaped, so there is
+/// no create/reclaim loop. It also covers the last galaxy for free — remove the only one and
+/// `readiest` is `None`, which always wants a replacement.
+///
+/// `fracs` is `(galaxy_id, owned_fraction)` for every ready galaxy, and `spawn_available`
+/// must answer for the survivors only, not including `candidate`.
+fn reaping_leaves_capacity(
+    candidate: u64,
+    fracs: &[(u64, f64)],
+    spawn_available: impl FnOnce() -> bool,
+) -> bool {
+    let survivors: Vec<f64> = fracs.iter()
+        .filter(|(id, _)| *id != candidate)
+        .map(|(_, frac)| *frac)
+        .collect();
+    !needs_new_galaxy(readiest_fraction(&survivors), spawn_available)
+}
+
+/// Whether nobody is using `galaxy_id` at all: no owned body of any kind, no player homed
+/// inside its disk, and nothing in flight toward it.
+///
+/// Stricter than "owned fraction is zero". That figure deliberately ignores meteorites, and
+/// a meteorite can be captured, so a galaxy at 0.0 may still hold somebody's property. An
+/// inbound swarm counts as use as well: the bodies here are all neutral, so anything flying
+/// in is a player mid-expansion, and deleting the target under them would eat the probes
+/// with nothing to show for it. (A collapse does destroy swarms in flight, but that is an
+/// enemy's doing and the loser can see why. Reclamation has to be invisible.)
+fn galaxy_is_unclaimed(ctx: &ReducerContext, galaxy_id: u64) -> bool {
+    let galaxy = match ctx.db.galaxy().galaxy_id().find(galaxy_id) {
+        Some(g) => g,
+        None => return false,
+    };
+    if ctx.db.planet().galaxy_id().filter(galaxy_id).any(|p| p.owner_id.is_some()) {
+        return false;
+    }
+    if ctx.db.sun().galaxy_id().filter(galaxy_id).any(|s| s.owner_id.is_some()) {
+        return false;
+    }
+    match ctx.db.black_hole().galaxy_id().find(galaxy_id) {
+        Some(bh) if bh.owner_id.is_some() => return false,
+        _ => {}
+    }
+    // A home is only a spawn hint, but a live player pointed at this disk expects to find
+    // it there — and `find_spawn_planet` keeps newcomers clear of it.
+    let inside = |x: i32, y: i32| {
+        let dx = (x - galaxy.center_x) as i64;
+        let dy = (y - galaxy.center_y) as i64;
+        dx * dx + dy * dy <= (GALAXY_RADIUS as i64) * (GALAXY_RADIUS as i64)
+    };
+    if ctx.db.player().iter().any(|p| !p.eliminated && inside(p.home_x, p.home_y)) {
+        return false;
+    }
+    if ctx.db.swarm().iter().any(|s| inside(s.target_x, s.target_y)) {
+        return false;
+    }
+    if ctx.db.sun_swarm().iter().any(|s| inside(s.target_x, s.target_y)) {
+        return false;
+    }
+    true
+}
+
+/// Reclaim one galaxy nobody is using, so a world that has been played through and drained
+/// does not keep every galaxy it ever provisioned.
+///
+/// Galaxies are created whenever the emptiest passes GALAXY_PREP_THRESHOLD and, before this,
+/// were only ever removed by a player collapsing a black hole (1,000 megaprobes) or by an
+/// admin world reset. Players decaying away released their planets but left the disk itself
+/// standing, so the body count only ever grew: ~7,300 planets and ~135 suns per galaxy, all
+/// of it resident and in every snapshot.
+///
+/// At most one per tick. Removing a galaxy is thousands of row deletes, and the tick runs
+/// every GALAXY_MAINTENANCE_INTERVAL_MS, so there is no reason to do several at once.
+fn reap_redundant_galaxy(ctx: &ReducerContext, fracs: &[(u64, f64)]) {
+    // Emptiest first, so a world with several idle galaxies converges on keeping the one
+    // that is actually being used.
+    let mut candidates: Vec<(u64, f64)> = fracs.to_vec();
+    candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+
+    for (galaxy_id, _) in candidates {
+        if !galaxy_is_unclaimed(ctx, galaxy_id) {
+            continue;
+        }
+        let survivors: Vec<u64> = spawnable_ordered(fracs).into_iter()
+            .filter(|id| *id != galaxy_id)
+            .collect();
+        if reaping_leaves_capacity(galaxy_id, fracs, || {
+            survivors.into_iter().any(|id| galaxy_has_spawn_room(ctx, id))
+        }) {
+            log::info!("reclaimed unused galaxy {}", galaxy_id);
+            remove_galaxy(ctx, galaxy_id);
+            return;
+        }
+    }
+}
+
 /// Resolve both the galaxy and the home position a joining player should spawn at: the
 /// emptiest under-capacity galaxy that still has a clear planet inside its spawn ring, and a
 /// random such planet within it. Because spawns are confined to the ring (see
@@ -3324,17 +3423,18 @@ fn resolve_spawn(ctx: &ReducerContext) -> Result<(u64, Vec2), String> {
     Err("The world is being generated — try again in a moment".to_string())
 }
 
-/// Ensure there is always a galaxy players can spawn into. Galaxy creation lives here — in
-/// a reducer that COMMITS — rather than in `resolve_spawn`, whose Err return would roll back
-/// the creation. Runs on the schedule set up by `schedule_galaxy_maintenance`.
+/// Keep the world's galaxy count matched to its use: always one a player can spawn into,
+/// and no galaxy standing that nobody needs. Galaxy creation lives here — in a reducer that
+/// COMMITS — rather than in `resolve_spawn`, whose Err return would roll back the creation.
+/// Runs on the loop `ensure_world_loops` arms.
 #[reducer]
 pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceSchedule) {
     if !is_scheduler(ctx, "process_galaxy_maintenance") { return; }
     // Only ever generate one galaxy at a time; wait for the in-flight one to finish.
     if !ctx.db.galaxy().iter().any(|g| !g.ready) {
-        // One walk of the planet table, feeding both the emptiest-fraction check and the
-        // spawnable ordering below. This runs every GALAXY_MAINTENANCE_INTERVAL_MS whether or
-        // not anyone is online, so it is worth not doing twice.
+        // One walk of the planet table, feeding the emptiest-fraction check, the spawnable
+        // ordering, and the reaper below. This runs every GALAXY_MAINTENANCE_INTERVAL_MS
+        // whether or not anyone is online, so it is worth not doing three times.
         let fracs = ready_galaxy_fractions(ctx);
         let readiest = readiest_fraction(&fracs.iter().map(|(_, f)| *f).collect::<Vec<f64>>());
         // Past the prep threshold we already know a galaxy is needed, and the ring check is by
@@ -3347,6 +3447,11 @@ pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceS
             spawnable_ordered(&fracs).into_iter().any(|id| galaxy_has_spawn_room(ctx, id))
         }) {
             create_galaxy(ctx);
+        } else {
+            // Only when the world is not short of capacity, so the two halves can never
+            // both act on one tick. `reaping_leaves_capacity` re-asks the same question
+            // about the survivors, so a galaxy that is wanted is left alone.
+            reap_redundant_galaxy(ctx, &fracs);
         }
     }
 }
@@ -4449,6 +4554,17 @@ fn grant_collapse_prestige(ctx: &ReducerContext, player_id: Identity) {
     }
 }
 
+/// Collapse `galaxy_id` on behalf of `collapser`: grant the prestige level, then remove the
+/// galaxy. This is the in-game "win" and the only path that pays a reward; `remove_galaxy`
+/// is the teardown on its own, which `reap_redundant_galaxy` also uses.
+fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
+    // Reward the collapser with prestige. Must happen before the deletions below: it
+    // reads the collapser's `player` row, which survives, but keeping it first also
+    // means any future reward that inspects the doomed galaxy still sees it intact.
+    grant_collapse_prestige(ctx, collapser);
+    remove_galaxy(ctx, galaxy_id);
+}
+
 /// Remove an entire galaxy and everything in it (planets, suns, their automations and
 /// schedules, the black hole, the galaxy row, pending generation bands), plus any
 /// automation elsewhere in the world that targeted one of those bodies. Owners simply
@@ -4456,12 +4572,7 @@ fn grant_collapse_prestige(ctx: &ReducerContext, player_id: Identity) {
 /// eliminated, because a player may be colonizing several galaxies (there is no "home
 /// galaxy"). In-flight swarms targeting/leaving the galaxy self-clean on arrival (their
 /// target body is gone), so they need no special sweep.
-fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
-    // Reward the collapser with prestige. Must happen before the deletions below: it
-    // reads the collapser's `player` row, which survives, but keeping it first also
-    // means any future reward that inspects the doomed galaxy still sees it intact.
-    grant_collapse_prestige(ctx, collapser);
-
+fn remove_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
     let mut affected: HashSet<Identity> = HashSet::new();
 
     // Delete this galaxy's planets + their automations/schedules.
@@ -10219,6 +10330,64 @@ mod tests {
         assert_eq!(readiest_fraction(&[]), None);
         assert_eq!(readiest_fraction(&[0.4, 0.1, 0.25]), Some(0.1));
         assert_eq!(readiest_fraction(&[0.3]), Some(0.3));
+    }
+
+    // ─── galaxy reclamation tests ─────────────────────────────────────────
+
+    #[test]
+    fn the_last_galaxy_is_never_reaped() {
+        // Removing the only galaxy leaves `readiest` at None, which always wants a
+        // replacement — so the world can never end up with nothing to spawn into.
+        assert!(!reaping_leaves_capacity(1, &[(1, 0.0)], || true));
+        assert!(!reaping_leaves_capacity(1, &[(1, 0.0)], || false));
+    }
+
+    #[test]
+    fn one_of_two_idle_galaxies_is_redundant() {
+        // The drained world this exists for: two galaxies, nobody in either. One survives
+        // as spawn headroom, the other goes.
+        assert!(reaping_leaves_capacity(2, &[(1, 0.0), (2, 0.0)], || true));
+    }
+
+    #[test]
+    fn an_empty_galaxy_is_kept_as_headroom_for_a_filling_one() {
+        // The case that would otherwise thrash. Galaxy 1 is past the prep threshold, which
+        // is why galaxy 2 was provisioned; reaping 2 would leave `readiest` at 0.40 and the
+        // very next tick would create it again.
+        let fracs = [(1, 0.40), (2, 0.0)];
+        assert!(!reaping_leaves_capacity(2, &fracs, || true));
+        // Same shape one notch below the threshold: galaxy 1 alone is still spawnable, so
+        // the spare is genuinely spare.
+        let fracs = [(1, GALAXY_PREP_THRESHOLD - 0.01), (2, 0.0)];
+        assert!(reaping_leaves_capacity(2, &fracs, || true));
+    }
+
+    #[test]
+    fn a_galaxy_is_kept_when_the_survivors_have_no_ring_room() {
+        // Under the occupancy cap but with every ring saturated, the survivors cannot take
+        // a spawn, so the world still needs this disk.
+        let fracs = [(1, 0.1), (2, 0.0)];
+        assert!(!reaping_leaves_capacity(2, &fracs, || false));
+    }
+
+    #[test]
+    fn reaping_and_provisioning_never_both_fire() {
+        // The invariant that makes the pair stable: for any world, reaping a galaxy is
+        // allowed only where provisioning is not wanted. Sweep the occupancy space with a
+        // spare empty galaxy present and check the two are never both true.
+        for pct in 0..=100 {
+            let other = pct as f64 / 100.0;
+            for room in [true, false] {
+                let fracs = [(1, other), (2, 0.0)];
+                let readiest = readiest_fraction(&fracs.iter().map(|(_, f)| *f).collect::<Vec<f64>>());
+                let wants_new = needs_new_galaxy(readiest, || room);
+                let can_reap = reaping_leaves_capacity(2, &fracs, || room);
+                assert!(
+                    !(wants_new && can_reap),
+                    "occupancy {other} with room={room}: provisioning and reaping both fired"
+                );
+            }
+        }
     }
 
     // ─── meteorite placement tests ────────────────────────────────────────
