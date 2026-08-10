@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+
+import { en } from "./en.js";
+import { makeFmt } from "./format.js";
+import { DEFAULT_LOCALE, LOCALES, LOCALE_NAME, bcp47, isLocale } from "./locale.js";
+import { LENGTH_LIMITS } from "./limits.js";
+import { hasKey, makeT } from "./t.js";
+import type { Fmt } from "./format.js";
+import type { Catalog } from "./types.js";
+
+/** Every locale's catalogue, reached the way the resolver reaches it. */
+const CATALOGS: Record<string, Catalog> = { en };
+
+const words = {
+  justNow: en["time.justNow"],
+  minutes: en["time.minutesAgo"],
+  hours: en["time.hoursAgo"],
+  days: en["time.daysAgo"],
+};
+
+describe("resolving keys", () => {
+  it("returns plain entries and calls function entries", () => {
+    const t = makeT(DEFAULT_LOCALE);
+    expect(t("time.justNow")).toBe("just now");
+    expect(t("noun.planet", 1)).toBe("planet");
+    expect(t("noun.planet", 2)).toBe("planets");
+  });
+
+  it("echoes an unknown key instead of throwing", () => {
+    // Reachable from data, not from code: an event-log row written by a newer server
+    // module can name a key this bundle does not have. This runs inside a list render and
+    // inside the canvas draw loop, where a throw costs the frame.
+    const t = makeT(DEFAULT_LOCALE) as (key: string) => string;
+    expect(() => t("log.notARealKey")).not.toThrow();
+    expect(t("log.notARealKey")).toBe("log.notARealKey");
+  });
+
+  it("knows which keys it has", () => {
+    expect(hasKey("noun.planet")).toBe(true);
+    expect(hasKey("noun.notAThing")).toBe(false);
+    // Inherited properties are not entries.
+    expect(hasKey("toString")).toBe(false);
+  });
+
+  it("returns a stable reference so it is safe in a dependency array", () => {
+    expect(makeT(DEFAULT_LOCALE)).toBe(makeT(DEFAULT_LOCALE));
+  });
+});
+
+describe("formatting", () => {
+  it.each(LOCALES)("%s groups numbers its own way", (locale) => {
+    const f = makeFmt(locale, words);
+    // Against Intl rather than a literal, so this keeps meaning something for a locale
+    // that groups with an apostrophe or a dot.
+    expect(f.n(12400)).toBe((12400).toLocaleString(bcp47(locale)));
+    expect(f.n(12400)).not.toBe("12400");
+  });
+
+  it.each(LOCALES)("%s picks plural forms through Intl", (locale) => {
+    const f = makeFmt(locale, words);
+    expect(f.pluralCat(1)).toBe("one");
+    expect(f.pluralCat(2)).toBe("other");
+    expect(f.pluralCat(0)).toBe("other");
+  });
+
+  it("buckets relative time at the boundaries", () => {
+    const now = 1_000_000_000;
+    const f = makeFmt(DEFAULT_LOCALE, words, () => now);
+    const ago = (seconds: number) => f.ago(now - seconds * 1000);
+
+    expect(ago(0)).toBe("just now");
+    expect(ago(59)).toBe("just now");
+    expect(ago(60)).toBe("1m ago");
+    expect(ago(59 * 60)).toBe("59m ago");
+    expect(ago(60 * 60)).toBe("1h ago");
+    expect(ago(23 * 3600)).toBe("23h ago");
+    expect(ago(24 * 3600)).toBe("1d ago");
+    // A timestamp in the future is not a negative age.
+    expect(f.ago(now + 60_000)).toBe("just now");
+  });
+
+  it("formats durations as digits, which need no translation", () => {
+    const f = makeFmt(DEFAULT_LOCALE, words);
+    expect(f.duration(65_000)).toBe("1:05");
+    expect(f.duration(3_725_000)).toBe("1:02:05");
+  });
+});
+
+describe("catalogue completeness", () => {
+  it.each(LOCALES)("%s is published with a name and a usable Intl tag", (locale) => {
+    expect(isLocale(locale)).toBe(true);
+    expect(LOCALE_NAME[locale]).toBeTruthy();
+    expect(() => new Intl.NumberFormat(bcp47(locale))).not.toThrow();
+    expect(CATALOGS[locale], `${locale} has no catalogue`).toBeDefined();
+  });
+
+  it.each(LOCALES)("%s has exactly the English key set", (locale) => {
+    // The compiler already enforces this for a catalogue typed as Catalog. This catches
+    // the case where one was added to the map without that annotation.
+    const expected = Object.keys(en).sort();
+    expect(Object.keys(CATALOGS[locale]).sort()).toEqual(expected);
+  });
+
+  it.each(LOCALES)("%s keeps length-constrained labels within budget", (locale) => {
+    const catalog = CATALOGS[locale] as Record<string, unknown>;
+    for (const [prefix, max] of Object.entries(LENGTH_LIMITS)) {
+      for (const key of Object.keys(catalog).filter((k) => k.startsWith(prefix))) {
+        const value = catalog[key];
+        expect(typeof value, `${key} should be a plain string`).toBe("string");
+        const label = value as string;
+        expect(label.length, `${key} is ${label.length} chars, budget is ${max}`).toBeLessThanOrEqual(max);
+        // The arc does not wrap, so a two-word label overflows even within the budget.
+        expect(label, `${key} must be one word`).not.toMatch(/\s/);
+      }
+    }
+  });
+});
+
+describe("the catalogue type constrains a translation", () => {
+  it("rejects a catalogue that is missing a key, has an extra one, or mistypes an entry", () => {
+    // Type-level assertions. vitest strips types, so what proves these is `tsc -b` during
+    // `npm run build` - the @ts-expect-error comments fail the build if the error they
+    // claim stops happening, which is what would mean the guarantee had been lost.
+
+    // @ts-expect-error - missing every key but one
+    const missing: Catalog = { "time.justNow": "jetzt" };
+
+    const extra: Catalog = {
+      ...en,
+      // @ts-expect-error - a key the English catalogue does not define
+      "noun.invented": "nope",
+    };
+
+    const tooManyArgs: Catalog = {
+      ...en,
+      // @ts-expect-error - noun.planet is called with (Fmt, number) and nothing more
+      "noun.planet": (_f: Fmt, _n: number, _extra: string) => "planet",
+    };
+
+    const wrongReturn: Catalog = {
+      ...en,
+      // @ts-expect-error - entries render to a string
+      "noun.planet": (_f: Fmt, n: number) => n,
+    };
+
+    const wrongType: Catalog = {
+      ...en,
+      // @ts-expect-error - time.justNow is a plain string, not a function
+      "time.justNow": () => "just now",
+    };
+
+    // Not asserted, because TypeScript permits it and so does JavaScript: an entry may
+    // declare fewer parameters than it is called with. A translation whose plural form
+    // does not depend on the count is allowed to ignore it.
+    const fewerArgs: Catalog = { ...en, "noun.planet": () => "planet" };
+
+    expect([missing, extra, tooManyArgs, wrongReturn, wrongType, fewerArgs]).toHaveLength(6);
+  });
+});
