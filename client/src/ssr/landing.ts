@@ -19,11 +19,7 @@ import {
 } from "./components.js";
 import { faqPageJsonLd, jsonLdScript, videoGameJsonLd, webSiteJsonLd } from "./structuredData.js";
 import { wikiCards } from "./wiki.js";
-import {
-  BLACK_HOLE_COLLAPSE_THRESHOLD,
-  SUPERPROBE_COST,
-  isValidReferralCode,
-} from "../constants.js";
+import { isValidReferralCode } from "../constants.js";
 
 const TITLE = "Swarm MMO — Free Online Space Strategy Game";
 const DESCRIPTION =
@@ -58,19 +54,19 @@ const TILES = [
     preset: "expand",
     label: "A home planet capturing the neutral planets around it",
     title: "Take the neutrals",
-    description: "Drag, release, pick a number. Inside your galaxy nothing is lost in transit.",
+    description: "Capture neutral or enemy planets to increase your territory",
   },
   {
     preset: "sun",
     label: "Two players sending probes at a contested sun",
     title: "Hold a sun",
-    description: `Every ${SUPERPROBE_COST} probes that arrive become 1 super-probe. A sun pays 1 energy per minute.`,
+    description: "Capture suns to collect energy and upgrade your technology",
   },
   {
     preset: "blackhole",
     label: "Suns relaying super-probes into a black hole until it collapses",
     title: "Collapse the galaxy",
-    description: `${BLACK_HOLE_COLLAPSE_THRESHOLD.toLocaleString("en-US")} megaprobes and every sun in the galaxy, then the whole thing goes.`,
+    description: "Collapse a black hole and destroy entire galaxies",
   },
 ];
 
@@ -141,7 +137,6 @@ ${factStrip(FACTS)}`;
 <p>You spawn on a home planet surrounded by neutral ones, in a galaxy that also holds suns and a black hole at its core. Suns pay energy, energy pays for tech, and the black hole is the only win condition. Collapsing one destroys the whole galaxy, your own holdings included, and pays a permanent bonus in return.</p>
 
 ${sceneTiles(TILES)}
-<p><a href="/wiki/getting-started">Getting started</a></p>
 
 <h2>Questions</h2>
 ${faqList(FAQ)}
