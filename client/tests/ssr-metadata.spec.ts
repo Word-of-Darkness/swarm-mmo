@@ -3,7 +3,8 @@ import { readFileSync } from "fs";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import { WIKI_PATHS } from "../src/ssr/wiki";
-import { CANONICAL_ORIGIN } from "../src/ssr/layout";
+import { CANONICAL_ORIGIN, PLAY_PATH } from "../src/ssr/layout";
+import { LANDING_FAQ } from "../src/ssr/landing";
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   CROSS_GALAXY_LOSS_PCT,
@@ -68,19 +69,17 @@ test.describe("Wiki pages", () => {
     const expected = ["/", "/leaderboard", ...WIKI_PATHS].map((p) => `${CANONICAL_ORIGIN}${p}`);
     expect(listed.sort()).toEqual(expected.sort());
 
-    // A sitemap that advertises a URL which 404s is worse than one that omits it. "/" is
-    // excluded because Express serves it from the gitignored `dist/` build, which the
-    // harness does not produce; its presence in the list above is still asserted.
+    // A sitemap that advertises a URL which 404s is worse than one that omits it. Every
+    // path here is server-rendered, "/" included, so none of them depends on a build.
     for (const loc of listed) {
       const path = loc.slice(CANONICAL_ORIGIN.length);
-      if (path === "/") continue;
       const res = await request.get(`${EXPRESS}${path}`, { maxRedirects: 0 });
       expect(res.status(), `the sitemap lists ${path}, which does not resolve`).toBe(200);
     }
   });
 
   test("the SSR pages are indexable and only the 404 is not", async ({ request }) => {
-    for (const path of ["/wiki", "/wiki/planets", "/leaderboard"]) {
+    for (const path of ["/", "/wiki", "/wiki/planets", "/leaderboard"]) {
       const html = await (await request.get(`${EXPRESS}${path}`)).text();
       expect(html, `${path} is not indexable`).toContain(
         '<meta name="robots" content="index, follow" />',
@@ -130,7 +129,9 @@ test.describe("Crawler and install files", () => {
     // silently disables install, which is the one thing install-button.spec.ts assumes works.
     const manifest = JSON.parse(await res.text());
     expect(manifest.display).toBe("standalone");
-    expect(manifest.start_url).toBe("/");
+    // The app shell, not the landing page: an installed PWA that opened "/" would put a
+    // marketing page in a standalone window with no way back to the game.
+    expect(manifest.start_url).toBe(PLAY_PATH);
     expect(Array.isArray(manifest.icons) && manifest.icons.length).toBeTruthy();
 
     for (const icon of manifest.icons) {
@@ -139,11 +140,13 @@ test.describe("Crawler and install files", () => {
     }
   });
 
-  test("the landing page ships structured data that parses", async ({ page }) => {
-    await page.goto("/");
-    const blocks = await page
-      .locator('script[type="application/ld+json"]')
-      .allTextContents();
+  test("the landing page ships structured data that parses", async ({ request }) => {
+    // From Express: "/" is the server-rendered landing page, and the structured data is
+    // in its markup rather than in the SPA shell, which is noindex.
+    const html = await (await request.get(`${EXPRESS}/`)).text();
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(
+      (m) => m[1],
+    );
     expect(blocks.length, "the landing page lost its structured data").toBeGreaterThan(0);
 
     // A trailing comma here costs the rich result and reports nothing anywhere.
@@ -153,10 +156,15 @@ test.describe("Crawler and install files", () => {
     expect(types).toContain("FAQPage");
 
     const faq = parsed.find((p) => p["@type"] === "FAQPage");
-    expect(faq.mainEntity.length).toBeGreaterThan(0);
+    // Built from the same array the page renders, so a question that reaches a crawler
+    // and one that reaches a reader cannot drift apart.
+    expect(faq.mainEntity.length).toBe(LANDING_FAQ.length);
     for (const entry of faq.mainEntity) {
       expect(entry.name, "an FAQ entry has no question").toBeTruthy();
       expect(entry.acceptedAnswer?.text, `"${entry.name}" has no answer`).toBeTruthy();
+      // Tags belong in the page, not in the answer text a rich result quotes.
+      expect(entry.acceptedAnswer.text, `"${entry.name}" leaks markup`).not.toContain("<");
+      expect(html, `"${entry.name}" is not on the page itself`).toContain(entry.name);
     }
   });
 });

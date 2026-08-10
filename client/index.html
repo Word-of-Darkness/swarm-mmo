@@ -19,12 +19,14 @@
       gtag('config', 'G-7LT5628ZMH');
     </script>
 
-    <!-- SEO -->
-    <title>Swarm MMO — Free Online Space Strategy Game</title>
-    <meta name="description" content="Conquer the galaxy in Swarm MMO, a free browser-based space strategy game. Own planets, launch swarms of probes, form clans, and dominate a persistent online universe. No download required." />
-    <meta name="keywords" content="space MMO game, browser strategy game, online space strategy, free browser MMO, multiplayer space game, space conquest game, real-time strategy browser, planet conquest MMO, free online strategy game, no download MMO" />
+    <!-- The app shell, served at /play. The indexable page is "/", rendered by
+         src/ssr/landing.ts: it carries the description, the structured data and the
+         prose, and this canonical points at it. Noindex here keeps the two from
+         competing as duplicates of each other. -->
+    <title>Play Swarm MMO</title>
+    <meta name="description" content="Play Swarm MMO, a free browser-based space strategy game. Own planets, launch swarms of probes, and fight other players for a persistent galaxy." />
     <meta name="theme-color" content="#08080f" />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="noindex, follow" />
     <meta name="rating" content="General" />
     <meta name="application-name" content="Swarm MMO" />
     <meta name="author" content="Swarm MMO" />
@@ -57,82 +59,6 @@
     <meta name="twitter:image" content="https://www.swarm-mmo.com/og-image.png?v=2" />
     <meta name="twitter:image:alt" content="Swarm MMO battle: probe swarms from three players converging on a defended sun." />
 
-    <!-- Structured Data -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "VideoGame",
-      "name": "Swarm MMO",
-      "description": "A persistent browser-based space MMO strategy game where players own planets, launch swarms of probes, and compete for galactic domination.",
-      "genre": ["Strategy", "MMO", "Real-Time Strategy"],
-      "gamePlatform": ["Web Browser", "Mobile Browser"],
-      "applicationCategory": "Game",
-      "operatingSystem": "Any",
-      "playMode": "MultiPlayer",
-      "numberOfPlayers": {
-        "@type": "QuantitativeValue",
-        "minValue": 1
-      },
-      "offers": {
-        "@type": "Offer",
-        "price": "0",
-        "priceCurrency": "USD",
-        "availability": "https://schema.org/InStock"
-      },
-      "image": "https://www.swarm-mmo.com/og-image.png",
-      "screenshot": "https://www.swarm-mmo.com/og-image.png",
-      "url": "https://www.swarm-mmo.com/",
-      "inLanguage": "en"
-    }
-    </script>
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      "mainEntity": [
-        {
-          "@type": "Question",
-          "name": "What is Swarm MMO?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Swarm MMO is a free, persistent browser-based space strategy game. Players own planets, produce probes, launch swarms to conquer enemy territory, and compete for galactic domination in real time."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Is Swarm MMO free to play?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Yes, Swarm MMO is completely free to play. No download or installation is required. Just open your browser and start playing immediately as a guest."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "How do I play Swarm MMO?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Drag from one of your planets to a target to launch probes. Conquer neutral or enemy planets by overwhelming them with your swarm. Upgrade planets to increase capacity. Form clans with other players to dominate the galaxy."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "What platforms does Swarm MMO support?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Swarm MMO runs in any modern web browser on desktop or mobile. It works as a Progressive Web App (PWA) so you can install it on your home screen for a native app experience."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Do I need to create an account?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "No. You can start playing immediately as a guest. To save your progress across devices, you can optionally link an email address using a magic link — no password required."
-          }
-        }
-      ]
-    }
-    </script>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body, #root { width: 100%; height: 100dvh; overflow: hidden; background: #08080f; overscroll-behavior: none; }
@@ -147,22 +73,17 @@
       }
       .nav-scroll { scrollbar-width: none; -ms-overflow-style: none; }
       .nav-scroll::-webkit-scrollbar { display: none; }
-      /* Landing footer: on very short viewports (landscape phones) the blurb would
-         run into the centered PLAY block, so drop it there and keep just the links. */
-      @media (max-height: 480px) {
-        .landing-footer p { display: none; }
-      }
     </style>
   </head>
   <body>
     <div id="root"></div>
     <noscript>
       <h1>Swarm MMO</h1>
-      <p>Swarm MMO is a free online space strategy game. Own planets, launch swarms of probes, capture suns and black holes, and compete for galactic domination — all in your browser, with no download and no account. Enable JavaScript to play.</p>
+      <p>The game needs JavaScript. Everything else on the site does not.</p>
       <ul>
+        <li><a href="/">Swarm MMO: what the game is</a></li>
         <li><a href="/wiki">How to play — Swarm MMO wiki</a></li>
         <li><a href="/wiki/getting-started">Getting started</a></li>
-        <li><a href="/wiki/strategy">Strategy and maps</a></li>
         <li><a href="/leaderboard">Leaderboard</a></li>
       </ul>
     </noscript>

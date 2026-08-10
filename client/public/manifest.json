@@ -2,7 +2,7 @@
   "name": "Swarm MMO",
   "short_name": "Swarm MMO",
   "description": "Conquer the galaxy in Swarm MMO. Own planets, launch swarms of probes, and dominate a persistent online universe.",
-  "start_url": "/",
+  "start_url": "/play",
   "scope": "/",
   "display": "standalone",
   "background_color": "#08080f",

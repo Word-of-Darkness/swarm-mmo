@@ -4,8 +4,9 @@
 // sitemap). Imported only by the Express server, never bundled into the client.
 import express from "express";
 import { renderPage } from "./layout.js";
+import { DISCORD_URL, PLAY_PATH } from "./site.js";
+import { cardGrid, playLink, type Card } from "./components.js";
 
-const DISCORD_URL = "https://discord.gg/82mEuFVGdN";
 const SUFFIX = " — Swarm MMO Wiki";
 
 interface WikiPage {
@@ -39,7 +40,7 @@ const SUBPAGES: WikiPage[] = [
     heading: "Getting Started",
     lead: "A short overview of the game for new players.",
     body: `
-<p>Press <a href="/">Play</a> and you spawn with a single home planet surrounded by neutral planets. Every planet you own produces probes over time, and probes are what you use to take more planets.</p>
+<p>Press <a href="${PLAY_PATH}">Play</a> and you spawn with a single home planet surrounded by neutral planets. Every planet you own produces probes over time, and probes are what you use to take more planets.</p>
 <h2>Your first moves</h2>
 <ol>
 <li><b>Take the neutrals.</b> Drag from your home planet to a nearby neutral one and send probes. Every planet you take adds to your production, so expand early.</li>
@@ -108,7 +109,8 @@ const SUBPAGES: WikiPage[] = [
 <h2>Speed depends on where you launch</h2>
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, while swarms from deep in the core move at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. A slow swarm gives the defender more time to react.</p>
 <h2>Capture</h2>
-<p>When your swarm reaches an enemy or neutral planet, its probes fight the defenders. Have more probes left at the end and the planet is yours. Probes sent to your own planets, or an ally's, <b>reinforce</b> them instead.</p>`,
+<p>When your swarm reaches an enemy or neutral planet, its probes fight the defenders. Have more probes left at the end and the planet is yours. Probes sent to your own planets, or an ally's, <b>reinforce</b> them instead.</p>
+<p>An arrival is drawn as a shockwave in the attacker's colour, scaled to the body it landed on, so a landing you were not watching for is still visible on the map. It plays for under a second and means only that a swarm arrived; whether the planet changed hands is the number on it.</p>`,
     related: ["planets", "meteorites", "suns", "strategy"],
   },
   {
@@ -383,20 +385,26 @@ function renderSubpage(page: WikiPage): string {
   });
 }
 
+/**
+ * Card data for every wiki sub-page. Consumed by the hub below and by the landing
+ * page, so a page added to SUBPAGES appears in both link grids at once.
+ */
+export function wikiCards(): Card[] {
+  return SUBPAGES.map((p) => ({
+    href: `/wiki/${p.slug}`,
+    title: p.nav,
+    description: p.description,
+  }));
+}
+
 function renderHub(): string {
-  const cards = SUBPAGES.map(
-    (p) =>
-      `<a class="card" href="/wiki/${p.slug}"><div class="t">${p.nav}</div><div class="d">${p.description}</div></a>`,
-  ).join("\n");
   const body = `
 <h1>Swarm MMO Wiki</h1>
 <p class="lead">Guides to the mechanics, controls and endgame of Swarm MMO, a free real-time space strategy MMO.</p>
 <p>Swarm MMO is a persistent, browser-based space strategy game. You own planets that produce probes, launch swarms to capture enemy and neutral worlds, hold suns for energy, and work toward conquering a whole galaxy so you can collapse its black hole for permanent prestige. The universe keeps running while you are offline.</p>
-<p><a class="cta" href="/">Play now</a></p>
+<p>${playLink({ label: "Play now", variant: "cta" })}</p>
 <h2>Guides</h2>
-<div class="cards">
-${cards}
-</div>
+${cardGrid(wikiCards())}
 <p class="muted">Questions or want to team up? <a href="${DISCORD_URL}" rel="noopener">Join the Discord</a>.</p>`;
   return renderPage({
     title: "Swarm MMO Wiki — Guides, Mechanics & Controls",

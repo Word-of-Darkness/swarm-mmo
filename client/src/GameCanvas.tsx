@@ -4,6 +4,7 @@ import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import OverlayChip from "./OverlayChip";
 import type { Sun } from "./generated/types";
+import { Identity } from "spacetimedb";
 import { hexOf, hexOfOrNull, identityIs, hexKey } from "./identityHex";
 import { updateChunkSubscriptions, updatePinnedSubscriptions, updateGalaxySunSubscription } from "./db";
 import { AttackRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
@@ -37,6 +38,7 @@ import {
   CROSS_GALAXY_LOSS_PCT,
   type StrategicRelation,
   SUN_RADIUS,
+  withAlpha,
 } from "./constants";
 import {
   computeProbes,
@@ -74,6 +76,17 @@ import {
 } from "./launchSpec";
 import { attackDescriptorFor, dropVerdict, groupTargetAllowed, type BodyKind } from "./targeting";
 import { isMeteorite } from "./dbHelpers";
+import {
+  IMPACT_SPARKS,
+  addImpact,
+  impactProgress,
+  impactReach,
+  impactShape,
+  impactSpark,
+  isArrivalDelete,
+  pruneImpacts,
+  type Impact,
+} from "./impacts";
 
 // Build the travel-time label for an attack menu: the spread across non-empty
 // sources. Speed depends on each source's distance from the galaxy center (not on
@@ -160,6 +173,7 @@ for (let lvl = 0; lvl <= MAX_LEVEL; lvl++) {
   PLANET_LEVEL_DY_BY_LEVEL[lvl] = PROBE_PX(r) / 2 + LEVEL_PX(r) / 3;
 }
 const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
+
 // The level number is the same colour as the probe count, dimmed so the garrison stays
 // the number the eye lands on first.
 const PLANET_LEVEL_ALPHA = 0.65;
@@ -190,6 +204,20 @@ const QUICK_AUTOMATION_THRESHOLD = 1000;
 // The modifier hint rides along with the drag readout for this many launches per
 // session, then stops. Long enough to be read, short enough not to become furniture.
 const DRAG_LEGEND_LAUNCHES = 6;
+
+/**
+ * Start an arrival shockwave, and count it.
+ *
+ * The count is a test hook in the same style as `__testIdentity` in db.ts: a canvas
+ * animation is otherwise unobservable from a Playwright test, and what is worth
+ * asserting is that a landing produces exactly one of these while panning the camera
+ * (which also deletes swarm rows) produces none.
+ */
+function spawnImpact(list: Impact[], impact: Impact): void {
+  addImpact(list, impact);
+  const w = window as unknown as { __impactCount?: number };
+  w.__impactCount = (w.__impactCount ?? 0) + 1;
+}
 
 /** A screen-space text block drawn over the map. The drag readout, the hover preview and
  *  the failure notice all use it, so map feedback reads as one thing. */
@@ -373,6 +401,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // present last frame and is now gone triggers an implosion at its last spot.
   const blackHolesSeenRef = useRef<Map<bigint, { x: number; y: number; r: number; color: string }>>(new Map());
   const collapseAnimsRef = useRef<Array<{ x: number; y: number; r: number; color: string; start: number }>>([]);
+  // Arrival shockwaves (client-only, same reasoning as the implosions above): a swarm
+  // landing is not an event we receive, it is the swarm row being deleted by the server
+  // tick that resolved it. See impacts.ts for how that is told apart from a row merely
+  // leaving the viewport subscription.
+  const impactsRef = useRef<Impact[]>([]);
   // Track whether tab is visible for pausing RAF
   const tabVisibleRef = useRef(!document.hidden);
 
@@ -921,8 +954,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const onInsert = (_ctx: unknown, s: { sourceX: number; sourceY: number; targetX: number; targetY: number }) => {
       activeSwarmPathsRef.current.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
     };
-    const onDelete = (_ctx: unknown, s: { sourceX: number; sourceY: number; targetX: number; targetY: number }) => {
+    const onDelete = (
+      ctx: { event?: { tag?: string } },
+      s: {
+        sourceX: number; sourceY: number; targetX: number; targetY: number;
+        targetSunId: bigint; arrivalTime: { toMillis(): bigint | number }; ownerId: Identity;
+      },
+    ) => {
       activeSwarmPathsRef.current.delete(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
+      // The row going away IS the landing, so this is where the shockwave starts. A sun
+      // target keeps the sun's radius; a planet takes its own, read from the position
+      // index rather than the table so this stays a map lookup.
+      if (!isArrivalDelete(ctx.event?.tag ?? "", Number(s.arrivalTime.toMillis()), Date.now())) return;
+      // Level 1 if the target is not in the index: a planet deleted in the same tick that
+      // resolved the swarm still gets a flash, at the smallest size rather than none.
+      const level = planetGridRef.current.get(`${s.targetX},${s.targetY}`)?.level ?? 1;
+      spawnImpact(impactsRef.current, {
+        x: s.targetX * GRID_UNIT,
+        y: s.targetY * GRID_UNIT,
+        r: s.targetSunId !== 0n ? SUN_BODY_RADIUS_PX : radiusForLevel(level),
+        ownerHex: hexOf(s.ownerId),
+        start: Date.now(),
+      });
     };
     conn.db.swarm.onInsert(onInsert);
     conn.db.swarm.onDelete(onDelete);
@@ -942,16 +995,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     activeSunSwarmPathsRef.current = paths;
     maxSunSwarmProbesDirtyRef.current = true;
 
-    type SunSwarmRow = { sourceX: number; sourceY: number; targetX: number; targetY: number; probeCount: number };
+    type SunSwarmRow = {
+      sourceX: number; sourceY: number; targetX: number; targetY: number; probeCount: number;
+      arrivalTime: { toMillis(): bigint | number }; ownerId: Identity;
+    };
     const onInsert = (_ctx: unknown, s: SunSwarmRow) => {
       activeSunSwarmPathsRef.current.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
       // A new swarm can only raise the maximum, so no rescan is needed.
       if (s.probeCount > maxSunSwarmProbesRef.current) maxSunSwarmProbesRef.current = s.probeCount;
     };
-    const onDelete = (_ctx: unknown, s: SunSwarmRow) => {
+    const onDelete = (ctx: { event?: { tag?: string } }, s: SunSwarmRow) => {
       activeSunSwarmPathsRef.current.delete(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
       // Removing the row that held the maximum lowers it; the next reader rescans.
       if (s.probeCount >= maxSunSwarmProbesRef.current) maxSunSwarmProbesDirtyRef.current = true;
+      // Super-probes land on a sun or a black hole, and both are drawn at sun size.
+      if (!isArrivalDelete(ctx.event?.tag ?? "", Number(s.arrivalTime.toMillis()), Date.now())) return;
+      spawnImpact(impactsRef.current, {
+        x: s.targetX * GRID_UNIT,
+        y: s.targetY * GRID_UNIT,
+        r: SUN_BODY_RADIUS_PX,
+        ownerHex: hexOf(s.ownerId),
+        start: Date.now(),
+      });
     };
     const onUpdate = () => { maxSunSwarmProbesDirtyRef.current = true; };
     conn.db.sun_swarm.onInsert(onInsert);
@@ -1559,6 +1624,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
+      // Arrival shockwaves expire on a wall clock, so they are pruned at every zoom
+      // level: the draw passes below only run zoomed in, and a list that is only
+      // cleaned while it is being drawn would still be holding the landings from
+      // before you zoomed out.
+      pruneImpacts(impactsRef.current, now);
+
       // Render active collapse implosions. Two stages: the event horizon and an
       // accretion ring rush inward, then a bright white shockwave bursts outward.
       const COLLAPSE_MS = 1100;
@@ -1624,6 +1695,58 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ? constructionInterval(derived.playerUpgrades.get(ownerHex)?.construction ?? 0)
           : PRODUCTION_INTERVAL_MS;
 
+
+      // Arrival shockwaves, first half: the coloured flare and the expanding rings go
+      // UNDER the bodies, so the planet or sun that was hit sits inside its own glow.
+      // The sparks are drawn over everything further down. Both halves are skipped
+      // while zoomed out, where the bodies they belong to are not drawn either.
+      //
+      // Widths and radii are world pixels, not divided by zoom: the whole shape is
+      // scaled off the body radius, so it keeps its proportions to the thing it landed
+      // on at every zoom level, the way the swarms and planets do.
+      const drawImpactColor = (i: Impact): string =>
+        i.ownerHex === myIdentity ? myColor : playerColors.get(i.ownerHex)?.color || PINK;
+
+      for (const impact of impactsRef.current) {
+        const reach = impactReach(impact.r);
+        if (impact.x - reach > right || impact.x + reach < left) continue;
+        if (impact.y - reach > bottom || impact.y + reach < top) continue;
+        const t = impactProgress(impact, now);
+        const shape = impactShape(impact.r, t);
+        const color = drawImpactColor(impact);
+
+        ctx.save();
+        // Flare. The gradient is rebuilt per impact per frame, which the rest of this
+        // file avoids for per-entity work — impacts are capped at MAX_IMPACTS and
+        // culled above, so this is a couple of gradients a frame, not thousands.
+        const flare = ctx.createRadialGradient(
+          impact.x, impact.y, impact.r * 0.5,
+          impact.x, impact.y, shape.flareR,
+        );
+        flare.addColorStop(0, withAlpha(color, shape.flareInner));
+        flare.addColorStop(0.55, withAlpha(color, shape.flareMid));
+        flare.addColorStop(1, withAlpha(color, 0));
+        ctx.fillStyle = flare;
+        ctx.beginPath();
+        ctx.arc(impact.x, impact.y, shape.flareR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // The shock front, in the attacker's colour...
+        ctx.globalAlpha = shape.ringAlpha;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = shape.ringWidth;
+        ctx.beginPath();
+        ctx.arc(impact.x, impact.y, shape.ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        // ...and a white edge just inside it, which is what reads as the hit.
+        ctx.globalAlpha = shape.innerAlpha;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(impact.x, impact.y, Math.max(0.1, shape.ringR - 2), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Draw planets
       for (const planet of conn.db.planet.iter()) {
@@ -1981,6 +2104,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           swarm.launchTime.toMillis(), swarm.arrivalTime.toMillis(),
           swarm.probeCount, hexOf(swarm.ownerId), true,
         );
+      }
+
+      // Arrival shockwaves, second half: the sparks thrown off the hit, over the body
+      // and over the swarm that is still drawn behind them for a frame or two.
+      for (const impact of impactsRef.current) {
+        const reach = impactReach(impact.r);
+        if (impact.x - reach > right || impact.x + reach < left) continue;
+        if (impact.y - reach > bottom || impact.y + reach < top) continue;
+        const t = impactProgress(impact, now);
+        ctx.save();
+        ctx.fillStyle = drawImpactColor(impact);
+        for (let i = 0; i < IMPACT_SPARKS; i++) {
+          const spark = impactSpark(impact.x, impact.y, impact.r, t, i);
+          if (spark.alpha <= 0) continue;
+          ctx.globalAlpha = spark.alpha;
+          ctx.beginPath();
+          ctx.arc(spark.x, spark.y, spark.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
 
       } else {

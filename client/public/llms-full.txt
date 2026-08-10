@@ -9,7 +9,7 @@ Swarm MMO is a real-time multiplayer strategy game that runs entirely in the bro
 The universe is persistent: planets keep producing and can be attacked while players
 are offline.
 
-**URL**: https://www.swarm-mmo.com
+**URL**: https://www.swarm-mmo.com (the game itself: https://www.swarm-mmo.com/play)
 **Price**: Free. Optional cosmetics only — not pay-to-win.
 **Platforms**: Any modern web browser (desktop and mobile), installable as a PWA
 **Account**: Optional — play instantly as a guest, link an email to keep progress
@@ -196,7 +196,8 @@ Yes, completely free — no download, no installation, no credit card. Optional 
 cosmetics only and never affect combat.
 
 ### How do I start playing?
-Open https://www.swarm-mmo.com and press Play. You spawn immediately as a guest with a
+Open https://www.swarm-mmo.com and press Play, or go straight to
+https://www.swarm-mmo.com/play. You spawn immediately as a guest with a
 home planet. No account creation needed.
 
 ### What platforms does it support?

@@ -86,6 +86,25 @@ export function hueToColor(hue: number): string {
   return `hsl(${hue}, 80%, 60%)`;
 }
 
+/**
+ * The same colour at a given alpha, for the few places that need a translucent stop
+ * inside a gradient rather than a globalAlpha over a solid fill.
+ *
+ * Player colours are hsl() strings from hueToColor and the fixed ones are #rrggbb, so
+ * both forms are handled; anything else is returned unchanged, which degrades to a
+ * fully opaque stop rather than an invalid colour the canvas would ignore.
+ */
+export function withAlpha(color: string, alpha: number): string {
+  const hsl = /^hsl\(\s*([\d.]+)[,\s]+([\d.]+)%[,\s]+([\d.]+)%\s*\)$/.exec(color);
+  if (hsl) return `hsla(${hsl[1]}, ${hsl[2]}%, ${hsl[3]}%, ${alpha})`;
+  const hex = /^#([0-9a-f]{6})$/i.exec(color);
+  if (hex) {
+    const n = parseInt(hex[1], 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  }
+  return color;
+}
+
 // Log type constants (must match server-side LOG_TYPE_* values)
 export const LOG_TYPE_ATTACKED = "attacked";
 export const LOG_TYPE_CONQUERED = "conquered";
@@ -122,6 +141,13 @@ export const QUEST_REWARD_CREDITS = 10;
 export const QUEST_CONQUER_PLANET = 0;
 export const QUEST_UPGRADE_PLANET = 1;
 export const QUEST_CONQUER_SUN = 2;
+
+/**
+ * Where the game lives. "/" is the server-rendered landing page, so the SPA is served
+ * from here, and a load at this path means the visitor already pressed Play (see
+ * App.tsx). Shared with the server-rendered pages through src/ssr/site.ts.
+ */
+export const PLAY_PATH = "/play";
 
 // Referral links: share `/?ref=<code>`, get paid when an invited player reaches
 // REFERRAL_QUALIFY_TOTAL_ENERGY lifetime energy. Mirrors of the server constants of the
