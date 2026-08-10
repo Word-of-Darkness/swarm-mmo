@@ -1,4 +1,5 @@
 import { HelpCircle, Crosshair, Trophy, Users, Bell, MessageSquare, CircleUser, Palette, FlaskConical, SlidersHorizontal } from "lucide-react";
+import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import InstallButton from "./InstallButton";
@@ -26,6 +27,7 @@ function Badge({ color }: { color: string }) {
 }
 
 function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myIdentity: string; open: boolean; setOpen: (v: boolean) => void }) {
+  const t = useT();
   useDbChange([conn.db.player]);
   const player = findPlayerByHex(conn, myIdentity);
   const isGuest = !(player?.verified ?? false);
@@ -34,10 +36,10 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
     <div style={{ position: "relative", flexShrink: 0 }}>
       <IconButton
         icon={<CircleUser size={18} />}
-        label="Account"
+        label={t("rim.account")}
         active={open}
         onClick={() => setOpen(!open)}
-        title="User menu"
+        title={t("topbar.account")}
       />
       {isGuest && <Badge color="#ff9900" />}
     </div>
@@ -45,6 +47,7 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
 }
 
 function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
+  const t = useT();
   useDbChange([conn.db.game_log, conn.db.player_private]);
 
   const priv = findPlayerPrivateByHex(conn, myIdentity);
@@ -56,13 +59,14 @@ function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
 
   return (
     <div style={{ position: "relative", flexShrink: 0 }}>
-      <IconButton icon={<Bell size={18} />} label="Logs" active={active} onClick={onClick} title="Logs" />
+      <IconButton icon={<Bell size={18} />} label={t("rim.logs")} active={active} onClick={onClick} title={t("topbar.logs")} />
       {hasUnread && <Badge color={CYAN} />}
     </div>
   );
 }
 
 function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
+  const t = useT();
   useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player_private, conn.db.clan_member]);
 
   const priv = findPlayerPrivateByHex(conn, myIdentity);
@@ -85,7 +89,7 @@ function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
 
   return (
     <div style={{ position: "relative", flexShrink: 0 }}>
-      <IconButton icon={<MessageSquare size={18} />} label="Chat" active={active} onClick={onClick} title="Chat" />
+      <IconButton icon={<MessageSquare size={18} />} label={t("rim.chat")} active={active} onClick={onClick} title={t("topbar.chat")} />
       {hasUnread && <Badge color={CYAN} />}
     </div>
   );
@@ -104,6 +108,7 @@ export default function TopBar({
   activePopup: ActivePopup;
   setActivePopup: (p: ActivePopup) => void;
 }) {
+  const t = useT();
   const toggle = (p: ActivePopup) => setActivePopup(activePopup === p ? null : p);
 
   return (
@@ -126,13 +131,13 @@ export default function TopBar({
       }}
     >
       <InstallButton />
-      <IconButton style={{ flexShrink: 0 }} icon={<HelpCircle size={18} />} label="Help" onClick={() => window.open("/wiki", "_blank", "noopener")} title="How to play" />
-      <IconButton style={{ flexShrink: 0 }} icon={<Crosshair size={18} />} label="Focus" onClick={onFocusPlayer} title="Focus player" />
-      <IconButton style={{ flexShrink: 0 }} icon={<Trophy size={18} />} label="Ranks" active={activePopup === "leaderboard"} onClick={() => toggle("leaderboard")} title="Leaderboard" />
-      <IconButton style={{ flexShrink: 0 }} icon={<Users size={18} />} label="Clan" active={activePopup === "clan"} onClick={() => toggle("clan")} title="Clan" />
-      <IconButton style={{ flexShrink: 0 }} icon={<FlaskConical size={18} />} label="Tech" active={activePopup === "tech"} onClick={() => toggle("tech")} title="Tech upgrades" />
-      <IconButton style={{ flexShrink: 0 }} icon={<SlidersHorizontal size={18} />} label="Command" active={activePopup === "command"} onClick={() => toggle("command")} title="Command Center" />
-      <IconButton style={{ flexShrink: 0 }} icon={<Palette size={18} />} label="Skins" active={activePopup === "cosmetics"} onClick={() => toggle("cosmetics")} title="Customize" />
+      <IconButton style={{ flexShrink: 0 }} icon={<HelpCircle size={18} />} label={t("rim.help")} onClick={() => window.open("/wiki", "_blank", "noopener")} title={t("topbar.help")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<Crosshair size={18} />} label={t("rim.focus")} onClick={onFocusPlayer} title={t("topbar.focus")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<Trophy size={18} />} label={t("rim.ranks")} active={activePopup === "leaderboard"} onClick={() => toggle("leaderboard")} title={t("topbar.ranks")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<Users size={18} />} label={t("rim.clan")} active={activePopup === "clan"} onClick={() => toggle("clan")} title={t("topbar.clan")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<FlaskConical size={18} />} label={t("rim.tech")} active={activePopup === "tech"} onClick={() => toggle("tech")} title={t("topbar.tech")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<SlidersHorizontal size={18} />} label={t("rim.command")} active={activePopup === "command"} onClick={() => toggle("command")} title={t("topbar.command")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<Palette size={18} />} label={t("rim.skins")} active={activePopup === "cosmetics"} onClick={() => toggle("cosmetics")} title={t("topbar.skins")} />
       <LogsButton conn={conn} myIdentity={myIdentity} active={activePopup === "logs"} onClick={() => toggle("logs")} />
       <ChatButton conn={conn} myIdentity={myIdentity} active={activePopup === "chat"} onClick={() => toggle("chat")} />
       <UserMenu conn={conn} myIdentity={myIdentity} open={activePopup === "user"} setOpen={(v) => setActivePopup(v ? "user" : null)} />

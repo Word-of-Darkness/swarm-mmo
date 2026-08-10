@@ -77,7 +77,7 @@ export default function LogsPanel({
   }, [conn, myIdentity, disabled, dbVersion]);
 
   return (
-    <SidePanel title="Logs" open={open} onClose={onClose}>
+    <SidePanel title={t("panel.logs")} open={open} onClose={onClose}>
       <SubscriptionsSection disabled={disabled} onChange={setDisabled} />
       {isPushSupported() && <PushToggle />}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -102,7 +102,7 @@ export default function LogsPanel({
             />
           );
         })}
-        {logs.length === 0 && <PanelEmpty>No logs yet</PanelEmpty>}
+        {logs.length === 0 && <PanelEmpty>{t("logs.empty")}</PanelEmpty>}
       </div>
     </SidePanel>
   );
@@ -142,6 +142,7 @@ function Switch({ on, width, style }: { on: boolean; width: 30 | 34; style?: Rea
 }
 
 function PushToggle() {
+  const t = useT();
   const [enabled, setEnabled] = useState(isPushEnabled());
   const [loading, setLoading] = useState(false);
 
@@ -163,7 +164,7 @@ function PushToggle() {
       style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.78rem", color: TEXT_MUTED, cursor: loading ? "wait" : "pointer", padding: "8px 0" }}
     >
       <Switch on={enabled} width={34} style={{ opacity: loading ? 0.5 : 1 }} />
-      Push notifications
+      {t("logs.push")}
     </div>
   );
 }
@@ -188,7 +189,7 @@ function SubscriptionsSection({ disabled, onChange }: { disabled: Set<string>; o
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={TEXT_MUTED} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }}>
           <polyline points="9 18 15 12 9 6" />
         </svg>
-        Subscriptions
+        {t("logs.subscriptions")}
       </div>
       {expanded && (
         <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingBottom: 8 }}>

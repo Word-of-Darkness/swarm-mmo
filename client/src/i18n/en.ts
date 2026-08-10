@@ -28,6 +28,41 @@ export const en = {
   "noun.credit": (f: Fmt, n: number) => f.plural(n, "credit", "credits"),
   "noun.member": (f: Fmt, n: number) => f.plural(n, "member", "members"),
 
+  // ── Icon-button rim labels ─────────────────────────────────────────────────────
+  // Length-constrained: these curve along the lower rim of a round button and neither
+  // wrap nor clip. See limits.ts, which pairs this prefix with the budget and has a test
+  // that enforces it across every locale and against the pseudo-locale.
+  "rim.help": "Help",
+  "rim.focus": "Focus",
+  "rim.ranks": "Ranks",
+  "rim.clan": "Clan",
+  "rim.tech": "Tech",
+  "rim.command": "Command",
+  "rim.skins": "Skins",
+  "rim.logs": "Logs",
+  "rim.chat": "Chat",
+  "rim.account": "Account",
+
+  // ── Tooltips on the same buttons ───────────────────────────────────────────────
+  // Not length-constrained, so they can say more than the rim label does.
+  "topbar.help": "How to play",
+  "topbar.focus": "Focus player",
+  "topbar.ranks": "Leaderboard",
+  "topbar.clan": "Clan",
+  "topbar.tech": "Tech upgrades",
+  "topbar.command": "Command Center",
+  "topbar.skins": "Customize",
+  "topbar.logs": "Logs",
+  "topbar.chat": "Chat",
+  "topbar.account": "User menu",
+
+  // ── Panel titles ───────────────────────────────────────────────────────────────
+  "panel.logs": "Logs",
+  "panel.chat": "Chat",
+  "logs.empty": "No logs yet",
+  "logs.push": "Push notifications",
+  "logs.subscriptions": "Subscriptions",
+
   // ── Relative time ──────────────────────────────────────────────────────────────
   // The thresholds live in makeFmt and are the same everywhere; only the wording is here.
   "time.justNow": "just now",
