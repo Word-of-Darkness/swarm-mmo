@@ -25,6 +25,12 @@ export default defineConfig({
   // `public/` is the frontend's, and the browser build already copies it into dist. Left on,
   // this would duplicate every icon and the service worker into the server output too.
   publicDir: false,
+  // The pages under src/ssr are Preact, not the React that runs the game. Oxc would otherwise
+  // take the runtime from whichever tsconfig it resolves per file, so it is named here as well
+  // as in src/ssr/tsconfig.json; neither is left load-bearing on its own.
+  oxc: {
+    jsx: { runtime: "automatic", importSource: "preact" },
+  },
   build: {
     ssr: "server.ts",
     outDir: "dist-server",

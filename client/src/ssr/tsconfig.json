@@ -1,0 +1,26 @@
+{
+  /*
+   * Not a build project. `tsc -b` never runs it and nothing references it.
+   *
+   * It exists for Vite's Oxc transform, which resolves the *nearest* tsconfig.json per file
+   * to pick up jsx/jsxImportSource. Without this, the nearest one for src/ssr/*.tsx would be
+   * client/tsconfig.json -> tsconfig.app.json, which names React's JSX runtime, and these
+   * components would be compiled against the wrong runtime.
+   *
+   * Type-checking for these files is tsconfig.server.json's job: it follows server.ts's
+   * imports, which is exactly the set of modules rendered here.
+   *
+   * `npm run dev` also points tsx at this file (tsx picks one tsconfig for the whole run,
+   * from the working directory, rather than resolving per file). Moving or renaming this
+   * file means updating the dev script too, or the dev server dies on the first page render
+   * with "React is not defined".
+   */
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "verbatimModuleSyntax": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
+  }
+}

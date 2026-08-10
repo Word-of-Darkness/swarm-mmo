@@ -1,0 +1,123 @@
+// Reusable blocks for the server-rendered pages. Every page that needs a Play button, a
+// card grid, a live scene or an FAQ builds it from here rather than hand-writing markup,
+// so the look and the hrefs stay in one place.
+//
+// Their CSS lives in styles.ts (COMPONENT_STYLE), which Document always includes, so these
+// are available to any page without it shipping CSS of its own.
+import { PLAY_PATH } from "../site.js";
+import type { Card, Fact, QuestionAnswer, SceneTile } from "../types.js";
+
+/** Loads the landing-page canvas scenes. Deferred, and it attaches itself. */
+export function SceneScript() {
+  return <script src="/scene.js" defer></script>;
+}
+
+/**
+ * A link into the game.
+ *
+ * `variant: "big"` is the filled hero button, `"cta"` the outlined inline one the wiki and
+ * leaderboard use. `query` carries params that have to survive the hop into the SPA, which
+ * today means a referral code.
+ *
+ * Attribute order matters: the SEO tests assert on `class="play" href="/play"`, and Preact
+ * serialises attributes in source order.
+ */
+export function PlayLink({
+  label = "PLAY",
+  variant = "big",
+  query = "",
+}: {
+  label?: string;
+  variant?: "big" | "cta";
+  query?: string;
+} = {}) {
+  const href = `${PLAY_PATH}${query}`;
+  if (variant === "cta") {
+    return (
+      <a class="cta" href={href}>
+        {label}
+      </a>
+    );
+  }
+  return (
+    <a class="play" href={href}>
+      <span class="tri" aria-hidden="true"></span>
+      {label}
+    </a>
+  );
+}
+
+/** The four-up strip of plain facts (price, platform, account, world). */
+export function FactStrip({ facts }: { facts: Fact[] }) {
+  return (
+    <dl class="facts">
+      {facts.map((f) => (
+        <div key={f.label}>
+          <dt>{f.label}</dt>
+          <dd>{f.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * A canvas driven by public/scene.js. `preset` is one of its scenes (frontline, expand,
+ * sun, blackhole, clan, meteorite); `label` describes what it shows for anyone who cannot
+ * see it. Decorative canvases pass no label.
+ */
+export function SceneCanvas({ preset, label }: { preset: string; label?: string }) {
+  return label ? (
+    <canvas data-scene={preset} aria-label={label}></canvas>
+  ) : (
+    <canvas data-scene={preset} aria-hidden="true"></canvas>
+  );
+}
+
+/** A row of live scenes with a caption each. */
+export function SceneTiles({ tiles }: { tiles: SceneTile[] }) {
+  return (
+    <div class="tiles">
+      {tiles.map((t) => (
+        <div class="tile" key={t.preset}>
+          <SceneCanvas preset={t.preset} label={t.label} />
+          <div class="t">{t.title}</div>
+          <div class="d">{t.description}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The auto-filling grid of links used by the wiki hub and the landing page. */
+export function CardGrid({ cards }: { cards: Card[] }) {
+  return (
+    <div class="cards">
+      {cards.map((c) => (
+        <a class="card" href={c.href} key={c.href}>
+          <div class="t">{c.title}</div>
+          <div class="d">{c.description}</div>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Collapsible FAQ rows. Pair with faqPageJsonLd() over the same array.
+ *
+ * Answers carry <a> tags, so they are injected raw. The questions are ordinary children
+ * and are escaped.
+ */
+export function FaqList({ items }: { items: QuestionAnswer[] }) {
+  return (
+    <>
+      {items.map((qa, i) => (
+        <details open={i === 0} key={qa.question}>
+          <summary>{qa.question}</summary>
+          <p dangerouslySetInnerHTML={{ __html: qa.answer }} />
+        </details>
+      ))}
+    </>
+  );
+}

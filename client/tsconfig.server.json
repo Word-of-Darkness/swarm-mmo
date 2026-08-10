@@ -27,6 +27,18 @@
     "moduleDetection": "force",
     "noEmit": true,
 
+    /*
+     * The server-rendered pages under src/ssr are Preact. React 19 lives in the same package
+     * for the game, so the JSX runtime is named per project rather than globally:
+     * tsconfig.app.json keeps react-jsx/React for src/ and excludes src/ssr, and this project
+     * owns src/ssr because server.ts's import graph is exactly that set.
+     *
+     * src/ssr/tsconfig.json says the same thing a third time, for Vite's Oxc transform, which
+     * resolves the nearest tsconfig.json per file and never sees this one.
+     */
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
+
     /* Linting, matching tsconfig.app.json */
     "noUnusedLocals": true,
     "noUnusedParameters": true,

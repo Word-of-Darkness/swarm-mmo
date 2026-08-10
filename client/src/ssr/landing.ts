@@ -5,42 +5,15 @@
 // It is a pitch, not a reference. The mechanics live on the wiki, and every number
 // quoted here is interpolated from src/constants.ts so it cannot drift from the code.
 import express from "express";
-import { renderPage } from "./layout.js";
-import { DISCORD_URL, PLAY_PATH } from "./site.js";
-import {
-  SCENE_SCRIPT,
-  cardGrid,
-  factStrip,
-  faqList,
-  playLink,
-  sceneCanvas,
-  sceneTiles,
-  type QuestionAnswer,
-} from "./components.js";
-import { faqPageJsonLd, jsonLdScript, videoGameJsonLd, webSiteJsonLd } from "./structuredData.js";
+import { DISCORD_URL } from "./site.js";
+import { renderLanding, type LandingContent } from "./pages/Landing.js";
 import { wikiCards } from "./wiki.js";
 import { isValidReferralCode } from "../constants.js";
+import type { QuestionAnswer } from "./types.js";
 
 const TITLE = "Swarm MMO — Free Online Space Strategy Game";
 const DESCRIPTION =
   "Swarm MMO is a free browser-based space strategy game. Own planets, launch swarms of probes, capture suns and black holes, form clans, and collapse a galaxy for permanent prestige. No download, no account.";
-
-/** Hero band above the prose column: the live battle, a wordmark, the play button. */
-const LANDING_STYLE = `
-  .hero{position:relative;overflow:hidden;border-bottom:1px solid #1a1a30}
-  .hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-  .hero .vignette,.hero .scrim{position:absolute;inset:0;pointer-events:none}
-  .hero .vignette{background:radial-gradient(ellipse at 50% 45%,rgba(8,8,15,0) 32%,rgba(8,8,15,.66) 100%)}
-  .hero .scrim{background:linear-gradient(to top,rgba(8,8,15,.97) 0%,rgba(8,8,15,.88) 24%,rgba(8,8,15,.52) 56%,rgba(8,8,15,.08) 84%)}
-  .hero .inner{position:relative;z-index:2;max-width:760px;margin:0 auto;padding:clamp(56px,11vh,104px) 20px clamp(30px,6vh,46px);text-align:center}
-  .hero h1{font-size:clamp(2.6rem,9vw,4.6rem);font-weight:900;letter-spacing:.18em;text-indent:.18em;color:#00e5ff;margin-bottom:10px;text-shadow:0 0 .3em rgba(0,229,255,.45),0 0 .9em rgba(0,229,255,.2)}
-  .hero h1 .sub{display:block;margin-top:.34em;font-size:clamp(.95rem,2.4vw,1.15rem);font-weight:500;letter-spacing:.02em;text-indent:0;color:#c0c0d0;text-shadow:none}
-  .hero h1 .sub b{color:#fff;font-weight:600}
-  .play-note{color:#889;font-size:.85rem}
-  .play-note a{color:#778}
-  .closer{text-align:center;margin-top:40px;padding-top:28px;border-top:1px solid #1a1a30}
-  .closer h2{margin-top:0}
-`;
 
 const FACTS = [
   { label: "Price", value: "Free to play" },
@@ -117,55 +90,13 @@ function playQuery(ref: unknown): string {
   return `?ref=${encodeURIComponent(ref.trim().toUpperCase())}`;
 }
 
-function renderLanding(query: string): string {
-  const hero = `
-<div class="hero">
-${sceneCanvas("frontline")}
-<div class="vignette"></div>
-<div class="scrim"></div>
-<div class="inner">
-<h1>SWARM<span class="sub"><b>Free online space strategy game.</b> Own planets, launch swarms of probes, and fight other players for a galaxy that keeps running while you are offline.</span></h1>
-<p>${playLink({ query })}</p>
-<p class="play-note">No download, no sign-up. You spawn as a guest. <a href="${PLAY_PATH}?login=1">Log in instead</a></p>
-</div>
-</div>
-${factStrip(FACTS)}`;
-
-  const body = `
-<h2>About the game</h2>
-<p>Swarm MMO is a browser-based space strategy game with one resource and one gesture. Planets you own produce probes, and you drag probes at whatever you want to take. There is no build queue and no capacity limit: a planet can sit on a stockpile indefinitely, and nothing decays.</p>
-<p>You spawn on a home planet surrounded by neutral ones, in a galaxy that also holds suns and a black hole at its core. Suns pay energy, energy pays for tech, and the black hole is the only win condition. Collapsing one destroys the whole galaxy, your own holdings included, and pays a permanent bonus in return.</p>
-
-${sceneTiles(TILES)}
-
-<h2>Questions</h2>
-${faqList(FAQ)}
-
-<h2>Guides</h2>
-<p>The wiki documents every mechanic with the numbers the code uses.</p>
-${cardGrid(wikiCards())}
-
-<div class="closer">
-<h2>Somebody is taking planets right now</h2>
-<p>${playLink({ query })}</p>
-<p class="muted">Free, in your browser, no sign-up. Or see who is ahead on the <a href="/leaderboard">leaderboard</a>.</p>
-</div>`;
-
-  return renderPage({
-    title: TITLE,
-    description: DESCRIPTION,
-    canonicalPath: "/",
-    aboveMainHtml: hero,
-    bodyHtml: body,
-    styleHtml: LANDING_STYLE,
-    headHtml: [
-      jsonLdScript(videoGameJsonLd()),
-      jsonLdScript(webSiteJsonLd()),
-      jsonLdScript(faqPageJsonLd(FAQ)),
-    ].join("\n"),
-    bodyEndHtml: SCENE_SCRIPT,
-  });
-}
+const CONTENT: LandingContent = {
+  title: TITLE,
+  description: DESCRIPTION,
+  facts: FACTS,
+  tiles: TILES,
+  faq: FAQ,
+};
 
 /** Express router serving the landing page at "/". */
 export function createLandingRouter(): express.Router {
@@ -174,7 +105,7 @@ export function createLandingRouter(): express.Router {
   router.get("/", (req, res) => {
     // Rendered per request only because of the referral code; there is nothing else
     // dynamic on the page, so it is cheap either way.
-    res.type("html").send(renderLanding(playQuery(req.query.ref)));
+    res.type("html").send(renderLanding(CONTENT, wikiCards(), playQuery(req.query.ref)));
   });
 
   return router;
@@ -182,7 +113,7 @@ export function createLandingRouter(): express.Router {
 
 /** Exposed for tests: the page HTML with no referral code attached. */
 export function renderLandingPage(): string {
-  return renderLanding("");
+  return renderLanding(CONTENT, wikiCards(), "");
 }
 
 /** Exposed for tests: the questions the page and its rich result share. */

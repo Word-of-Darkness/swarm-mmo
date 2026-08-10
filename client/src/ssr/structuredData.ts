@@ -1,19 +1,11 @@
 // JSON-LD for the server-rendered pages. One builder per schema.org type, so a
 // page states which structured data it carries instead of pasting a blob of JSON
 // into its <head>.
+//
+// Builders only: rendering is the <JsonLd> component's job. Kept JSX-free so the
+// Playwright specs can import these without pulling in Preact.
 import { CANONICAL_ORIGIN, OG_IMAGE } from "./site.js";
-import type { QuestionAnswer } from "./components.js";
-
-/**
- * Wrap an object as a JSON-LD script tag.
- *
- * `</` is escaped because a string inside the JSON containing it would otherwise
- * close the script element early and spill the rest of the document into text.
- */
-export function jsonLdScript(data: unknown): string {
-  const json = JSON.stringify(data).replace(/<\//g, "<\\/");
-  return `<script type="application/ld+json">${json}</script>`;
-}
+import type { QuestionAnswer } from "./types.js";
 
 /** The game itself. Carried by the landing page, which is its canonical URL. */
 export function videoGameJsonLd(): Record<string, unknown> {

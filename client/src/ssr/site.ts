@@ -1,7 +1,10 @@
-// Site-wide constants and helpers for the server-rendered pages. Split out of
-// layout.ts so the shared components can reach them without importing the layout
-// that renders them (which would be a cycle). Imported only by the Express server,
-// so this must avoid Node globals to keep typechecking under the app tsconfig.
+// Site-wide constants for the server-rendered pages. Kept separate from the document
+// shell so the shared components can reach them without importing the layout that renders
+// them, which would be a cycle. Imported only by the Express server.
+//
+// No escaping helper lives here any more: the pages are Preact components and escape
+// their text by construction. The few places that inject trusted markup go through
+// components/Raw.tsx, which is greppable in a way a bypassed escapeHtml() was not.
 
 /** Canonical origin. The apex 301s here, so every canonical signal points at www. */
 export const CANONICAL_ORIGIN = "https://www.swarm-mmo.com";
@@ -21,13 +24,3 @@ export const DISCORD_URL = "https://discord.gg/82mEuFVGdN";
 export const OG_IMAGE = `${CANONICAL_ORIGIN}/og-image.png?v=2`;
 export const OG_IMAGE_ALT =
   "Swarm MMO battle: probe swarms from three players converging on a defended sun.";
-
-/** Escape untrusted text (e.g. player/clan names) for safe HTML interpolation. */
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}

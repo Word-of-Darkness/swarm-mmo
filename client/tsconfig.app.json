@@ -4,7 +4,13 @@
     "target": "es2023",
     "lib": ["ES2023", "DOM"],
     "module": "esnext",
-    "types": ["vite/client"],
+    /*
+     * "node" is here for the Vitest suites under src/, which read fixtures with fs/path/url.
+     * They always did; the types used to arrive by accident, because src/ssr imported express
+     * and @types/express pulls in @types/node for the whole program. src/ssr moved out to
+     * tsconfig.server.json, so the dependency is now stated instead of inherited.
+     */
+    "types": ["vite/client", "node"],
     "skipLibCheck": true,
 
     /* Bundler mode */
@@ -21,5 +27,15 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  /*
+   * The server-rendered pages are Preact components, and this project names React's JSX
+   * runtime ("jsx": "react-jsx" with no jsxImportSource). They are type-checked by
+   * tsconfig.server.json instead, which follows server.ts's imports and therefore covers
+   * exactly the set of modules the server actually renders.
+   *
+   * Safe to exclude: nothing under src/ outside src/ssr/ imports src/ssr/, so this removes
+   * them from the project rather than pulling them back in as a dependency of something else.
+   */
+  "exclude": ["src/ssr"]
 }

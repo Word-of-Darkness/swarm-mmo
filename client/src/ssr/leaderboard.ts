@@ -3,8 +3,7 @@
 // to the pure functions in ../leaderboard so the page and the in-game panel stay in
 // sync. Imported only by the Express server (config is injected, not read from env).
 import express from "express";
-import { renderPage, escapeHtml } from "./layout.js";
-import { playLink } from "./components.js";
+import { renderLeaderboard } from "./pages/Leaderboard.js";
 import {
   rankPlayers,
   rankClans,
@@ -133,7 +132,7 @@ export function createLeaderboardRouter(config: LeaderboardConfig): express.Rout
 
     const rankedPlayers = rankPlayers(players, clans, members).slice(0, TOP_N);
     const rankedClans = rankClans(players, clans, members).slice(0, TOP_N);
-    return renderBody(rankedPlayers, rankedClans);
+    return renderLeaderboard(rankedPlayers, rankedClans);
   }
 
   router.get("/leaderboard", async (_req, res) => {
@@ -150,67 +149,11 @@ export function createLeaderboardRouter(config: LeaderboardConfig): express.Rout
       console.error("Leaderboard render failed:", err instanceof Error ? err.message : err);
       // Never 500 for a crawler — serve a valid page with an updating notice, and
       // briefly cache it so a DB blip doesn't turn into a fetch storm.
-      const html = renderBody([], [], true);
+      const html = renderLeaderboard([], [], true);
       cache = { html, expires: now + 30 * 1000 };
       res.type("html").send(html);
     }
   });
 
   return router;
-}
-
-function renderBody(
-  players: Array<{ username: string; energy: number; clanName: string | null }>,
-  clans: Array<{ name: string; members: number; energy: number }>,
-  updating = false,
-): string {
-  const notice = updating
-    ? `<p class="muted">Live standings are updating &mdash; check back in a moment.</p>`
-    : "";
-
-  const playerRows =
-    players
-      .map((p, i) => {
-        const clan = p.clanName ? `<span class="muted">[${escapeHtml(p.clanName)}]</span> ` : "";
-        return `<tr><td class="rank">${i + 1}</td><td>${clan}${escapeHtml(p.username)}</td><td class="num">${p.energy.toLocaleString("en-US")}</td></tr>`;
-      })
-      .join("\n") ||
-    `<tr><td colspan="3" class="muted">No players yet.</td></tr>`;
-
-  const clanRows =
-    clans
-      .map(
-        (c, i) =>
-          `<tr><td class="rank">${i + 1}</td><td>${escapeHtml(c.name)}</td><td class="num">${c.members.toLocaleString("en-US")}</td><td class="num">${c.energy.toLocaleString("en-US")}</td></tr>`,
-      )
-      .join("\n") || `<tr><td colspan="4" class="muted">No clans yet.</td></tr>`;
-
-  const body = `
-<h1>Swarm MMO Leaderboard</h1>
-<p class="lead">The top commanders and clans in Swarm MMO, ranked by lifetime energy earned.</p>
-<p>Rankings update continuously as players capture suns, win galaxies, and grow their empires. Think you can crack the top 100? ${playLink({ label: "Play now", variant: "cta" })}</p>
-${notice}
-<h2>Top Players</h2>
-<table>
-<thead><tr><th class="rank">#</th><th>Player</th><th class="num">Energy</th></tr></thead>
-<tbody>
-${playerRows}
-</tbody>
-</table>
-<h2>Top Clans</h2>
-<table>
-<thead><tr><th class="rank">#</th><th>Clan</th><th class="num">Members</th><th class="num">Energy</th></tr></thead>
-<tbody>
-${clanRows}
-</tbody>
-</table>
-<p class="muted">New here? Read the <a href="/wiki">Swarm MMO Wiki</a> to learn how energy, suns, and black holes work.</p>`;
-
-  return renderPage({
-    title: "Leaderboard — Swarm MMO",
-    description:
-      "Live Swarm MMO leaderboard: the top players and clans ranked by lifetime energy in this free browser-based space strategy MMO.",
-    canonicalPath: "/leaderboard",
-    bodyHtml: body,
-  });
 }

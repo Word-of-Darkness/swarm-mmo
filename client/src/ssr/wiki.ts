@@ -3,30 +3,12 @@
 // is interpolated raw. Exposes an Express router and the list of wiki paths (for the
 // sitemap). Imported only by the Express server, never bundled into the client.
 import express from "express";
-import { renderPage } from "./layout.js";
-import { DISCORD_URL, PLAY_PATH } from "./site.js";
-import { cardGrid, playLink, type Card } from "./components.js";
+import { PLAY_PATH } from "./site.js";
+import { renderWikiArticle } from "./pages/WikiArticle.js";
+import { renderWikiHub } from "./pages/WikiHub.js";
+import type { Card, WikiPage } from "./types.js";
 
 const SUFFIX = " — Swarm MMO Wiki";
-
-interface WikiPage {
-  /** URL slug after /wiki/ ("" is the hub at /wiki). */
-  slug: string;
-  /** Short nav/label used in sibling link lists. */
-  nav: string;
-  /** <title> text (SUFFIX appended automatically). */
-  title: string;
-  /** Meta description. */
-  description: string;
-  /** <h1> heading. */
-  heading: string;
-  /** Optional lead paragraph shown under the heading. */
-  lead?: string;
-  /** Trusted body HTML. */
-  body: string;
-  /** Slugs of related sub-pages to cross-link (hub excluded). */
-  related?: string[];
-}
 
 // ── Sub-pages ─────────────────────────────────────────────────────────────────
 
@@ -78,7 +60,9 @@ const SUBPAGES: WikiPage[] = [
   {
     slug: "meteorites",
     nav: "Meteorites",
-    title: "Meteorites &amp; Free Credits" + SUFFIX,
+    // Plain "&": these fields are rendered as JSX children and escaped once. The entity
+    // that used to be here was escaped again and showed up as literal "&amp;" in the tab.
+    title: "Meteorites & Free Credits" + SUFFIX,
     description:
       "Meteorites are temporary planets in Swarm MMO. Hold one for the hour it lasts and it pays 1 credit, one of three ways to earn credits without buying them.",
     heading: "Meteorites",
@@ -365,24 +349,11 @@ const BY_SLUG = new Map<string, WikiPage>(SUBPAGES.map((p) => [p.slug, p]));
 /** All wiki URL paths, hub first — consumed by the sitemap. */
 export const WIKI_PATHS: string[] = ["/wiki", ...SUBPAGES.map((p) => `/wiki/${p.slug}`)];
 
-function siblingsHtml(slugs: string[] | undefined): string {
-  const links = (slugs ?? [])
+/** The sub-pages a page cross-links to, in the order it lists them. */
+function relatedPages(page: WikiPage): WikiPage[] {
+  return (page.related ?? [])
     .map((s) => BY_SLUG.get(s))
-    .filter((p): p is WikiPage => Boolean(p))
-    .map((p) => `<a href="/wiki/${p.slug}">${p.nav}</a>`);
-  const backToHub = `<a href="/wiki">All topics</a>`;
-  return `<div class="siblings"><b>Read next:</b> ${[...links, backToHub].join(" &middot; ")}</div>`;
-}
-
-function renderSubpage(page: WikiPage): string {
-  const lead = page.lead ? `<p class="lead">${page.lead}</p>` : "";
-  const body = `<h1>${page.heading}</h1>${lead}${page.body}${siblingsHtml(page.related)}`;
-  return renderPage({
-    title: page.title,
-    description: page.description,
-    canonicalPath: `/wiki/${page.slug}`,
-    bodyHtml: body,
-  });
+    .filter((p): p is WikiPage => Boolean(p));
 }
 
 /**
@@ -397,36 +368,18 @@ export function wikiCards(): Card[] {
   }));
 }
 
-function renderHub(): string {
-  const body = `
-<h1>Swarm MMO Wiki</h1>
-<p class="lead">Guides to the mechanics, controls and endgame of Swarm MMO, a free real-time space strategy MMO.</p>
-<p>Swarm MMO is a persistent, browser-based space strategy game. You own planets that produce probes, launch swarms to capture enemy and neutral worlds, hold suns for energy, and work toward conquering a whole galaxy so you can collapse its black hole for permanent prestige. The universe keeps running while you are offline.</p>
-<p>${playLink({ label: "Play now", variant: "cta" })}</p>
-<h2>Guides</h2>
-${cardGrid(wikiCards())}
-<p class="muted">Questions or want to team up? <a href="${DISCORD_URL}" rel="noopener">Join the Discord</a>.</p>`;
-  return renderPage({
-    title: "Swarm MMO Wiki — Guides, Mechanics & Controls",
-    description:
-      "The official Swarm MMO wiki: how to play, planets and production, combat, suns, black holes, energy and tech, clans, automation, and controls.",
-    canonicalPath: "/wiki",
-    bodyHtml: body,
-  });
-}
-
 /** Express router serving the wiki hub and sub-pages. */
 export function createWikiRouter(): express.Router {
   const router = express.Router();
 
   router.get("/wiki", (_req, res) => {
-    res.type("html").send(renderHub());
+    res.type("html").send(renderWikiHub(wikiCards()));
   });
 
   router.get("/wiki/:slug", (req, res, next) => {
     const page = BY_SLUG.get(req.params.slug);
     if (!page) return next(); // unknown slug → falls through to the 404 handler
-    res.type("html").send(renderSubpage(page));
+    res.type("html").send(renderWikiArticle(page, relatedPages(page)));
   });
 
   return router;

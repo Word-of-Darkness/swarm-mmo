@@ -1,0 +1,41 @@
+// A single wiki sub-page. The body is hand-authored HTML (intentional <b>/<table>) and is
+// injected raw; everything around it is components.
+//
+// The <Raw> wrapper adds a <div class="prose"> the string version did not have. That is
+// safe here: no stylesheet rule selects a direct child of <main>, the h1 and lead stay
+// outside the wrapper so `h1+p.lead` still matches, and .siblings' top margin collapses
+// through a wrapper that has no border or padding.
+import { renderDocument } from "../components/Document.js";
+import { Raw } from "../components/Raw.js";
+import type { WikiPage } from "../types.js";
+
+function Siblings({ pages }: { pages: WikiPage[] }) {
+  return (
+    <div class="siblings">
+      <b>Read next:</b>{" "}
+      {pages.map((p) => (
+        <>
+          <a href={`/wiki/${p.slug}`}>{p.nav}</a>
+          {" · "}
+        </>
+      ))}
+      <a href="/wiki">All topics</a>
+    </div>
+  );
+}
+
+export function renderWikiArticle(page: WikiPage, related: WikiPage[]): string {
+  return renderDocument({
+    title: page.title,
+    description: page.description,
+    canonicalPath: `/wiki/${page.slug}`,
+    children: (
+      <>
+        <h1>{page.heading}</h1>
+        {page.lead ? <Raw as="p" class="lead" html={page.lead} /> : null}
+        <Raw class="prose" html={page.body} />
+        <Siblings pages={related} />
+      </>
+    ),
+  });
+}

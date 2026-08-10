@@ -3,7 +3,7 @@ import { readFileSync } from "fs";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import { WIKI_PATHS } from "../src/ssr/wiki";
-import { CANONICAL_ORIGIN, PLAY_PATH } from "../src/ssr/layout";
+import { CANONICAL_ORIGIN, PLAY_PATH } from "../src/ssr/site";
 import { LANDING_FAQ } from "../src/ssr/landing";
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
@@ -79,18 +79,22 @@ test.describe("Wiki pages", () => {
   });
 
   test("the SSR pages are indexable and only the 404 is not", async ({ request }) => {
+    // Matched loosely on the self-closing slash: the renderer emits `/>` and the string
+    // templates it replaced emitted ` />`. Which one is a serialisation detail; that the
+    // directive is present and says the right thing is the assertion.
+    const robots = (value: string) =>
+      new RegExp(`<meta name="robots" content="${value}"\\s*/?>`);
+
     for (const path of ["/", "/wiki", "/wiki/planets", "/leaderboard"]) {
       const html = await (await request.get(`${EXPRESS}${path}`)).text();
-      expect(html, `${path} is not indexable`).toContain(
-        '<meta name="robots" content="index, follow" />',
-      );
+      expect(html, `${path} is not indexable`).toMatch(robots("index, follow"));
     }
 
     const missing = await request.get(`${EXPRESS}/no-such-page-xyz`, { maxRedirects: 0 });
     expect(missing.status()).toBe(404);
     // Both halves matter: a 404 that is indexable pollutes the index, and "follow" is what
     // keeps the links on the branded 404 page worth anything.
-    expect(await missing.text()).toContain('<meta name="robots" content="noindex, follow" />');
+    expect(await missing.text()).toMatch(robots("noindex, follow"));
   });
 
   test("the share-card cache-buster matches the one the SPA ships", async ({ request }) => {

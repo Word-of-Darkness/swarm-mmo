@@ -34,4 +34,14 @@ export default defineConfig([
       'react-hooks/rules-of-hooks': 'off',
     },
   },
+  {
+    // The server-rendered pages are Preact components rendered once per request. There is
+    // no Fast Refresh boundary to preserve, so exporting routers and constants alongside
+    // components is fine, and there are no React hooks to have rules about.
+    files: ['src/ssr/**'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+      'react-hooks/rules-of-hooks': 'off',
+    },
+  },
 ])

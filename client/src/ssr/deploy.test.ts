@@ -56,6 +56,16 @@ describe("the runtime image ships a bundled server", () => {
     expect(copies.filter((l) => /\.ts(\s|$)/.test(l) || /\/src\//.test(l))).toEqual([]);
   });
 
+  it("keeps the renderer's runtime dependencies out of devDependencies", () => {
+    // The bundle leaves bare imports external (vite.config.server.ts) and the runtime stage
+    // installs with `npm ci --omit=dev`, so a renderer dependency parked in devDependencies
+    // builds, tests and ships perfectly well, then dies on the first page render. Same shape
+    // of failure as tsx above, one layer further in.
+    for (const dep of ["preact", "preact-render-to-string"]) {
+      expect(Object.keys(PACKAGE_JSON.dependencies)).toContain(dep);
+    }
+  });
+
   it("builds the bundle as part of npm run build", () => {
     // Not a separate step somebody has to remember: `npm run build` is what CI and the
     // Dockerfile's build stage run, and the image copies out of its output.
