@@ -35,19 +35,28 @@ async function nearestNeutral(page: Page): Promise<{ home: number; target: numbe
     galaxy: Number(col(mine[0], "galaxy_id", 4)),
   };
 
-  const free = await querySql(
-    `SELECT planet_id, position_x, position_y FROM planet WHERE owner_key = x'${UNOWNED_KEY}' AND galaxy_id = ${home.galaxy} LIMIT 200`,
-  );
-  expect(free.length, "the home galaxy has no neutral planet").toBeGreaterThan(0);
-
-  // Nearest, because swarm speed scales with distance and this test waits out the flight.
+  // Nearest, because travel time is linear in distance (15 s per grid unit out on the spawn
+  // ring) and this test waits out the flight. Search a box around home and widen it until a
+  // neutral planet turns up, rather than scanning the galaxy: a plain `LIMIT 200` returns an
+  // arbitrary 200 of the galaxy's neutrals in storage order, not distance order, so the
+  // "nearest" of that set can sit tens of grid units away and the flight then outlasts the
+  // test. GALAXY_RADIUS is 256, so a box of 128 covers any spawn.
   let best = { id: 0, d: Infinity };
-  for (const row of free) {
-    const x = Number(col(row, "position_x", 1));
-    const y = Number(col(row, "position_y", 2));
-    const d = Math.hypot(x - home.x, y - home.y);
-    if (d < best.d) best = { id: Number(col(row, "planet_id", 0)), d };
+  for (let reach = 4; reach <= 128 && best.id === 0; reach *= 2) {
+    const free = await querySql(
+      `SELECT planet_id, position_x, position_y FROM planet WHERE owner_key = x'${UNOWNED_KEY}'` +
+        ` AND galaxy_id = ${home.galaxy}` +
+        ` AND position_x > ${home.x - reach} AND position_x < ${home.x + reach}` +
+        ` AND position_y > ${home.y - reach} AND position_y < ${home.y + reach}`,
+    );
+    for (const row of free) {
+      const x = Number(col(row, "position_x", 1));
+      const y = Number(col(row, "position_y", 2));
+      const d = Math.hypot(x - home.x, y - home.y);
+      if (d < best.d) best = { id: Number(col(row, "planet_id", 0)), d };
+    }
   }
+  expect(best.id, "the home galaxy has no neutral planet").toBeGreaterThan(0);
   return { home: home.id, target: best.id, probes: home.probes };
 }
 
@@ -70,13 +79,25 @@ test.describe("Arrival shockwaves", () => {
     expect(await callAsPlayer(page, "launch_swarm", [home, target, Math.max(1, Math.floor(probes / 2))])).toBe("");
 
     const due = await arrivalOf(target);
-    // Wait past the arrival, then give the client a moment to see the row go.
-    await page.waitForTimeout(Math.max(0, due - Date.now()) + 1500);
+    const flight = Math.max(0, due - Date.now());
+    // How far the nearest neutral planet sits from a spawn is up to the galaxy generator, so
+    // the flight can be longer than the default 60 s test timeout. Budget from the arrival
+    // the server actually scheduled instead of hoping it fits.
+    test.setTimeout(flight + 60000);
 
-    const after = await impactCount(page);
-    expect(after, "the landing played no shockwave").toBeGreaterThan(before);
-    // One swarm, one flash: a per-frame diff that re-fires would show up as many.
-    expect(after - before).toBe(1);
+    // Poll rather than sleep the flight out, so a landing that registers late still counts
+    // and one that registers on time does not cost the full budget.
+    await expect
+      .poll(() => impactCount(page), {
+        message: "the landing played no shockwave",
+        timeout: flight + 20000,
+      })
+      .toBeGreaterThan(before);
+
+    // One swarm, one flash: a per-frame diff that re-fires would show up as many. Give it a
+    // moment past the first flash for a second one to appear.
+    await page.waitForTimeout(1500);
+    expect(await impactCount(page)).toBe(before + 1);
   });
 
   test("panning the camera during a flight plays none", async ({ page }) => {
