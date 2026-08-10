@@ -145,6 +145,7 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
               e.currentTarget.style.color = CYAN;
             }
           }}
+          data-testid="play"
         >
           {generating ? t("landing.generating") : loading ? t("landing.connecting") : t("landing.play")}
         </button>

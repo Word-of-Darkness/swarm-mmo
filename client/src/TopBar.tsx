@@ -36,7 +36,7 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
     <div style={{ position: "relative", flexShrink: 0 }}>
       <IconButton
         icon={<CircleUser size={18} />}
-        label={t("rim.account")}
+        label={t("rim.account")} data-testid="btn-account"
         active={open}
         onClick={() => setOpen(!open)}
         title={t("topbar.account")}
@@ -59,7 +59,7 @@ function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
 
   return (
     <div style={{ position: "relative", flexShrink: 0 }}>
-      <IconButton icon={<Bell size={18} />} label={t("rim.logs")} active={active} onClick={onClick} title={t("topbar.logs")} />
+      <IconButton icon={<Bell size={18} />} label={t("rim.logs")} data-testid="btn-logs" active={active} onClick={onClick} title={t("topbar.logs")} />
       {hasUnread && <Badge color={CYAN} />}
     </div>
   );
@@ -89,7 +89,7 @@ function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
 
   return (
     <div style={{ position: "relative", flexShrink: 0 }}>
-      <IconButton icon={<MessageSquare size={18} />} label={t("rim.chat")} active={active} onClick={onClick} title={t("topbar.chat")} />
+      <IconButton icon={<MessageSquare size={18} />} label={t("rim.chat")} data-testid="btn-chat" active={active} onClick={onClick} title={t("topbar.chat")} />
       {hasUnread && <Badge color={CYAN} />}
     </div>
   );
@@ -131,13 +131,13 @@ export default function TopBar({
       }}
     >
       <InstallButton />
-      <IconButton style={{ flexShrink: 0 }} icon={<HelpCircle size={18} />} label={t("rim.help")} onClick={() => window.open("/wiki", "_blank", "noopener")} title={t("topbar.help")} />
-      <IconButton style={{ flexShrink: 0 }} icon={<Crosshair size={18} />} label={t("rim.focus")} onClick={onFocusPlayer} title={t("topbar.focus")} />
-      <IconButton style={{ flexShrink: 0 }} icon={<Trophy size={18} />} label={t("rim.ranks")} active={activePopup === "leaderboard"} onClick={() => toggle("leaderboard")} title={t("topbar.ranks")} />
-      <IconButton style={{ flexShrink: 0 }} icon={<Users size={18} />} label={t("rim.clan")} active={activePopup === "clan"} onClick={() => toggle("clan")} title={t("topbar.clan")} />
-      <IconButton style={{ flexShrink: 0 }} icon={<FlaskConical size={18} />} label={t("rim.tech")} active={activePopup === "tech"} onClick={() => toggle("tech")} title={t("topbar.tech")} />
-      <IconButton style={{ flexShrink: 0 }} icon={<SlidersHorizontal size={18} />} label={t("rim.command")} active={activePopup === "command"} onClick={() => toggle("command")} title={t("topbar.command")} />
-      <IconButton style={{ flexShrink: 0 }} icon={<Palette size={18} />} label={t("rim.skins")} active={activePopup === "cosmetics"} onClick={() => toggle("cosmetics")} title={t("topbar.skins")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<HelpCircle size={18} />} label={t("rim.help")} data-testid="btn-help" onClick={() => window.open("/wiki", "_blank", "noopener")} title={t("topbar.help")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<Crosshair size={18} />} label={t("rim.focus")} data-testid="btn-focus" onClick={onFocusPlayer} title={t("topbar.focus")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<Trophy size={18} />} label={t("rim.ranks")} data-testid="btn-ranks" active={activePopup === "leaderboard"} onClick={() => toggle("leaderboard")} title={t("topbar.ranks")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<Users size={18} />} label={t("rim.clan")} data-testid="btn-clan" active={activePopup === "clan"} onClick={() => toggle("clan")} title={t("topbar.clan")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<FlaskConical size={18} />} label={t("rim.tech")} data-testid="btn-tech" active={activePopup === "tech"} onClick={() => toggle("tech")} title={t("topbar.tech")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<SlidersHorizontal size={18} />} label={t("rim.command")} data-testid="btn-command" active={activePopup === "command"} onClick={() => toggle("command")} title={t("topbar.command")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<Palette size={18} />} label={t("rim.skins")} data-testid="btn-skins" active={activePopup === "cosmetics"} onClick={() => toggle("cosmetics")} title={t("topbar.skins")} />
       <LogsButton conn={conn} myIdentity={myIdentity} active={activePopup === "logs"} onClick={() => toggle("logs")} />
       <ChatButton conn={conn} myIdentity={myIdentity} active={activePopup === "chat"} onClick={() => toggle("chat")} />
       <UserMenu conn={conn} myIdentity={myIdentity} open={activePopup === "user"} setOpen={(v) => setActivePopup(v ? "user" : null)} />

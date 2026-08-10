@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback, useState, memo, forwardRef, useImperativeHandle } from "react";
+import { useT, type TFunc } from "./i18n";
 import { Ban, ChevronsUp, Globe, Repeat, Route, SquareDashedMousePointer, Swords, X } from "lucide-react";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
@@ -268,19 +269,28 @@ function drawOverlayBlock(ctx: CanvasRenderingContext2D, block: OverlayBlock, vi
 
 type MapMode = "default" | "strategic" | "logistics";
 
-/** The zoomed-out map modes, in the order their buttons stack. Labels are the names the
- *  wiki uses; nine characters is the most a rim label holds at the default button size. */
-const MAP_MODES: Array<{ mode: MapMode; icon: React.ReactNode; label: string }> = [
-  { mode: "default", icon: <Globe size={18} />, label: "Default" },
-  { mode: "strategic", icon: <Swords size={18} />, label: "Strategic" },
-  { mode: "logistics", icon: <Route size={18} />, label: "Logistics" },
-];
+/**
+ * The zoomed-out map modes, in the order their buttons stack. Labels are the names the
+ * wiki uses; nine characters is the most a rim label holds at the default button size.
+ *
+ * A function rather than a const: a module-level array would capture the labels at import
+ * time and keep showing them after a language change.
+ */
+function mapModes(t: TFunc): Array<{ mode: MapMode; icon: React.ReactNode; label: string }> {
+  return [
+    { mode: "default", icon: <Globe size={18} />, label: t("rim.mapDefault") },
+    { mode: "strategic", icon: <Swords size={18} />, label: t("rim.mapStrategic") },
+    { mode: "logistics", icon: <Route size={18} />, label: t("rim.mapLogistics") },
+  ];
+}
 
-/** What a payload becomes where it lands: probes at a planet, super-probes at a sun,
- *  megaprobes at a black hole. */
-function arrivingUnit(targetKind: BodyKind): string {
-  if (targetKind === "planet") return "probes";
-  return targetKind === "sun" ? "super-probes" : "megaprobes";
+/**
+ * What a payload becomes where it lands: probes at a planet, super-probes at a sun,
+ * megaprobes at a black hole. Takes the count so the noun agrees with it.
+ */
+function arrivingUnit(t: TFunc, targetKind: BodyKind, count: number): string {
+  if (targetKind === "planet") return t("noun.probe", count);
+  return targetKind === "sun" ? t("noun.superProbe", count) : t("noun.megaprobe", count);
 }
 
 interface Camera {
@@ -342,6 +352,7 @@ interface Props {
 }
 
 const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ conn, myIdentity, onPlayerSelect }, ref) {
+  const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
   const dragRef = useRef<DragState | null>(null);
@@ -2689,16 +2700,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               0,
             );
             const time = travelTimeRangeLabel(collected);
-            const noun = selectionKind === "planet"
-              ? (collected.length === 1 ? "planet" : "planets")
-              : (collected.length === 1 ? "sun" : "suns");
+            const noun =
+              selectionKind === "planet"
+                ? t("noun.planet", collected.length)
+                : t("noun.sun", collected.length);
             agg = {
               key,
               at: now,
               // "up to": the click opens the dial, it does not send. This is the ceiling.
               lines: [
-                `up to ${arriving.toLocaleString()} ${arrivingUnit(descriptor.targetKind)}`,
-                `${eligible.length} of ${collected.length} ${noun}${time ? ` · ${time}` : ""}`,
+                t("drag.upTo", arriving, arrivingUnit(t, descriptor.targetKind, arriving)),
+                t("drag.sourcesInRange", eligible.length, collected.length, noun, time ?? ""),
               ],
               crossGalaxy: collected.some((s) => s.crossGalaxy),
             };
@@ -2826,31 +2838,34 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.restore();
 
         // Readout at the cursor: what is going, where it lands, and what it costs.
-        const sourceUnit = dragSourceKind === "planet" ? "probes" : "super-probes";
+        const sourceUnit =
+          dragSourceKind === "planet"
+            ? t("noun.probe", sendCount)
+            : t("noun.superProbe", sendCount);
         const readout: OverlayBlock["lines"] = [];
         if (verdict.reason) {
           readout.push({ text: verdict.reason, color: PINK });
         } else if (autoMode) {
-          readout.push({ text: "AUTO", color: CYAN });
+          readout.push({ text: t("drag.auto"), color: CYAN });
           const meteorite = dropTarget?.kind === "planet" && derived.meteoriteByPlanetId.has(dropTarget.id);
           if (meteorite) {
-            readout.push({ text: "meteorites expire too soon to automate", color: PINK });
+            readout.push({ text: t("drag.meteoriteTooSoon"), color: PINK });
           } else if (dropDescriptor) {
             readout.push({
               text: dropDescriptor.threshold.configurable
-                ? `fires at ${QUICK_AUTOMATION_THRESHOLD.toLocaleString()} ${dropDescriptor.threshold.unit}`
-                : "fires as soon as the garrison fills",
+                ? t("drag.firesAt", QUICK_AUTOMATION_THRESHOLD, dropDescriptor.threshold.unit)
+                : t("drag.firesWhenFull"),
             });
           } else {
-            readout.push({ text: "release on a target" });
+            readout.push({ text: t("drag.releaseOnTarget") });
           }
         } else {
           // A held digit sends that percentage on release; without one the release opens
           // the dial, so the count is a ceiling rather than a promise.
           readout.push({
             text: dragQuickPercent !== null
-              ? `${dragQuickPercent}% · ${sendCount.toLocaleString()} ${sourceUnit}`
-              : `${sendCount.toLocaleString()} ${sourceUnit} available`,
+              ? t("drag.percentOfUnits", dragQuickPercent, sendCount, sourceUnit)
+              : t("drag.unitsAvailable", sendCount, sourceUnit),
             color: myColor,
           });
           if (sendCount > 0) {
@@ -2865,19 +2880,24 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               dropDescriptor.key, dragNear, dragConversion, crossGalaxy, sendCount,
             );
             readout.push({
-              text: `${dragQuickPercent !== null ? "arrives as" : "up to"} ${arriving.toLocaleString()} ${arrivingUnit(dropDescriptor.targetKind)}`,
+              // Two entries, not a verb spliced in front of a count: "arrives as" and
+              // "up to" govern the rest of the phrase differently in other languages.
+              text:
+                dragQuickPercent !== null
+                  ? t("drag.arrivesAs", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving))
+                  : t("drag.upTo", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving)),
               color: arriving === 0 ? PINK : undefined,
             });
           }
         }
         if (crossGalaxy) {
-          readout.push({ text: `INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% lost in transit`, color: PINK });
+          readout.push({ text: t("drag.intergalactic", CROSS_GALAXY_LOSS_PCT), color: PINK });
         }
         // The modifiers are documented nowhere the player will look, so they ride along
         // with the readout for the first few launches of a session and then stop. Touch
         // has no keyboard, and a player already holding a modifier has found them.
         if (!isMobile && launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && dragQuickPercent === null) {
-          readout.push({ text: "hold 0-9 to send that %, SPACE to automate" });
+          readout.push({ text: t("drag.legend") });
         }
         overlayBlocks.push({ sx: activeDrag.currentScreenX + 16, sy: activeDrag.currentScreenY + 16, lines: readout });
       }
@@ -3270,7 +3290,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               )[0],
             );
             conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, threshold });
-            showToast(`Auto-relay set at ${threshold.toLocaleString()} super-probes.`);
+            showToast(t("toast.autoRelayAt", threshold));
             forceUpdate((n) => n + 1);
             return;
           }
@@ -3293,7 +3313,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               conn.reducers.launchSunSwarmAtBlackHole({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, probeCount: count });
             } else {
               // The percentage rounded below one arriving megaprobe, so nothing would land.
-              showFlash(`${quickPercent}% is under the ${bhFloor.toLocaleString()} super-probes one megaprobe costs from here.`, wx, wy);
+              showFlash(t("flash.belowMegaprobeFloor", quickPercent, bhFloor), wx, wy);
             }
           } else {
             openAttackMenu([drag.sourceSunId], ATTACK.sunBlackHole, targetBhGalaxyId);
@@ -3306,7 +3326,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Released on a planet: a sun swarm has nowhere to go there. Empty space is a
           // deliberate cancel and stays silent.
           if (findPlanetAt(wx, wy) !== null) {
-            showFlash("Sun swarms only reach suns and black holes.", wx, wy);
+            showFlash(t("flash.sunSwarmsTargets"), wx, wy);
           }
           return;
         }
@@ -3315,7 +3335,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // source has 0 super-probes (the automation fires once probes build up).
         if (keys.has(" ")) {
           conn.reducers.setSunAttackAutomation({ sourceSunId: drag.sourceSunId, targetSunId });
-          showToast("Auto-relay set. It fires as soon as the garrison fills.");
+          showToast(t("toast.autoRelayWhenFull"));
           forceUpdate((n) => n + 1);
           return;
         }
@@ -3348,7 +3368,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (count >= relayFloor && count <= maxProbes) {
             conn.reducers.launchSunSwarm({ sourceSunId: drag.sourceSunId, targetSunId, probeCount: count });
           } else {
-            showFlash(`${quickPercent}% is under the ${relayFloor.toLocaleString()} super-probes that survive the border.`, wx, wy);
+            showFlash(t("flash.belowBorderSuperProbes", quickPercent, relayFloor), wx, wy);
           }
         } else {
           openAttackMenu([drag.sourceSunId], ATTACK.sunSun, targetSunId);
@@ -3415,7 +3435,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             // automation target. Open the menu instead of quietly launching a swarm
             // the player did not ask for — its Auto control is greyed out there.
             if (isMeteorite(conn, targetId)) {
-              showFlash("Meteorites expire within the hour and cannot be automated.", wx, wy);
+              showFlash(t("flash.meteoriteNoAuto"), wx, wy);
               openAttackMenu([drag.sourcePlanetId], ATTACK.planetPlanet, targetId);
               return;
             }
@@ -3450,7 +3470,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             if (count >= planetFloor && count <= maxProbes) {
               conn.reducers.launchSwarm({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, probeCount: count });
             } else {
-              showFlash(`${quickPercent}% is under the ${planetFloor.toLocaleString()} probes that survive the border.`, wx, wy);
+              showFlash(t("flash.belowBorderProbes", quickPercent, planetFloor), wx, wy);
             }
           } else {
             // Show the attack/reinforce radial menu (single source from this drag)
@@ -3463,7 +3483,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // convert into megaprobes there). Dropping a planet swarm on a black hole is
         // an explicit no-op so it can never fall through to an attack.
         if (findBlackHoleAt(wx, wy) !== null) {
-          showFlash("Planets cannot reach a black hole. Send from a sun.", wx, wy);
+          showFlash(t("flash.planetsCannotReachBlackHole"), wx, wy);
           return;
         }
 
@@ -3508,7 +3528,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               conn.reducers.launchSwarmAtSun({ sourcePlanetId: drag.sourcePlanetId, targetSunId, probeCount: count });
             } else {
               // The percentage rounded below one arriving super-probe, so nothing would land.
-              showFlash(`${quickPercent}% is under the ${sunFloor.toLocaleString()} probes one super-probe costs from here.`, wx, wy);
+              showFlash(t("flash.belowSuperProbeFloor", quickPercent, sunFloor), wx, wy);
             }
           } else {
             openAttackMenu([drag.sourcePlanetId], ATTACK.planetSun, targetSunId);
@@ -3752,15 +3772,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         descriptor.setAutomation(conn, { sourceId: s.id, targetId, threshold });
       }
     }
-    const noun = descriptor.sourceKind === "planet"
-      ? (sources.length === 1 ? "planet" : "planets")
-      : (sources.length === 1 ? "sun" : "suns");
+    const noun =
+      descriptor.sourceKind === "planet"
+        ? t("noun.planet", sources.length)
+        : t("noun.sun", sources.length);
     showToast(
       allAuto
-        ? `Auto-attack cleared on ${sources.length} ${noun}.`
+        ? t("toast.autoAttackCleared", sources.length, noun)
         : descriptor.threshold.configurable
-          ? `Auto-attack set on ${sources.length} ${noun} at ${threshold.toLocaleString()} ${descriptor.threshold.unit}.`
-          : `Auto-relay set on ${sources.length} ${noun}.`,
+          ? t(
+              "toast.autoAttackSetAt",
+              sources.length,
+              noun,
+              threshold,
+              descriptor.threshold.unit,
+            )
+          : t("toast.autoRelaySetOn", sources.length, noun),
     );
     setAttackSlider(null);
     forceUpdate((n) => n + 1);
@@ -3786,8 +3813,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         conn.reducers.setUpgradeAutomation({ planetId });
       }
     }
-    const noun = planetIds.length === 1 ? "planet" : "planets";
-    showToast(`Auto-upgrade ${allAuto ? "cleared" : "set"} on ${planetIds.length} ${noun}.`);
+    // One entry per outcome rather than a verb spliced into a sentence: "set" and
+    // "cleared" do not sit in the same place in every language.
+    const noun = t("noun.planet", planetIds.length);
+    showToast(
+      allAuto
+        ? t("toast.autoUpgradeCleared", planetIds.length, noun)
+        : t("toast.autoUpgradeSet", planetIds.length, noun),
+    );
     setPlanetPopup(null);
     forceUpdate((n) => n + 1);
   };
@@ -3802,7 +3835,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         cleared++;
       }
     }
-    showToast(`Auto-attack cleared on ${cleared} ${cleared === 1 ? "planet" : "planets"}.`);
+    showToast(t("toast.autoAttackCleared", cleared, t("noun.planet", cleared)));
     forceUpdate((n) => n + 1);
   };
 
@@ -3882,30 +3915,30 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               <>
                 <IconButton
                   icon={<ChevronsUp size={18} />}
-                  label="Upgrade"
-                  title="Upgrade level of selected planets (only those that can afford it)"
+                  label={t("radial.upgrade")}
+                  title={t("select.upgrade")}
                   onClick={() => handleUpgrade(selectedPlanetIds)}
                 />
                 <IconButton
                   icon={<Repeat size={18} />}
-                  label="Auto"
+                  label={t("radial.auto")}
                   active={allSelectedAutoUpgrade}
-                  title={allSelectedAutoUpgrade ? "Disable auto-upgrade on selected planets" : "Enable auto-upgrade on selected planets"}
+                  title={allSelectedAutoUpgrade ? t("select.disableAutoUpgrade") : t("select.enableAutoUpgrade")}
                   onClick={() => handleAutoUpgrade(selectedPlanetIds)}
                 />
                 <IconButton
                   icon={<Ban size={18} />}
-                  label="NoAuto"
+                  label={t("rim.noAuto")}
                   disabled={!anySelectedAutoAttack}
-                  title="Remove auto attacks from selected planets"
+                  title={t("select.removeAutoAttacks")}
                   onClick={() => handleRemoveAutoAttacks(selectedPlanetIds)}
                 />
               </>
             )}
             <IconButton
               icon={<X size={18} />}
-              label="Clear"
-              title="Clear selection"
+              label={t("rim.clear")}
+              title={t("select.clearSelection")}
               onClick={clearSelection}
             />
           </div>
@@ -3923,7 +3956,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         gap: 8,
         zIndex: 20,
       }}>
-        {isZoomedOutState && MAP_MODES.map(({ mode, icon, label }) => (
+        {isZoomedOutState && mapModes(t).map(({ mode, icon, label }) => (
           <IconButton
             key={mode}
             icon={icon}

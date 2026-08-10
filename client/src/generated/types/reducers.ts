@@ -46,6 +46,7 @@ import SetAttackAutomationReducer from "../set_attack_automation_reducer";
 import SetClanMemberRoleReducer from "../set_clan_member_role_reducer";
 import SetColorReducer from "../set_color_reducer";
 import SetEmailUnsubscribedReducer from "../set_email_unsubscribed_reducer";
+import SetLocaleReducer from "../set_locale_reducer";
 import SetLogPreferencesReducer from "../set_log_preferences_reducer";
 import SetPlanetSunAttackAutomationReducer from "../set_planet_sun_attack_automation_reducer";
 import SetSunAttackAutomationReducer from "../set_sun_attack_automation_reducer";
@@ -100,6 +101,7 @@ export type SetAttackAutomationParams = __Infer<typeof SetAttackAutomationReduce
 export type SetClanMemberRoleParams = __Infer<typeof SetClanMemberRoleReducer>;
 export type SetColorParams = __Infer<typeof SetColorReducer>;
 export type SetEmailUnsubscribedParams = __Infer<typeof SetEmailUnsubscribedReducer>;
+export type SetLocaleParams = __Infer<typeof SetLocaleReducer>;
 export type SetLogPreferencesParams = __Infer<typeof SetLogPreferencesReducer>;
 export type SetPlanetSunAttackAutomationParams = __Infer<typeof SetPlanetSunAttackAutomationReducer>;
 export type SetSunAttackAutomationParams = __Infer<typeof SetSunAttackAutomationReducer>;

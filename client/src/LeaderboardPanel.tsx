@@ -73,10 +73,10 @@ export default function LeaderboardPanel({
       {/* Tab toggle */}
       <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
         <button style={panelTabStyle(tab === "players")} onClick={() => { setTab("players"); setPage(0); }}>
-          Players
+          {t("ranks.tabPlayers")}
         </button>
         <button style={panelTabStyle(tab === "clans")} onClick={() => { setTab("clans"); setPage(0); }}>
-          Clans
+          {t("ranks.tabClans")}
         </button>
       </div>
 

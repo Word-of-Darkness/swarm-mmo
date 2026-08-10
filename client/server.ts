@@ -10,7 +10,7 @@ import { alternatesFor, sitemapPages, urlFor } from "./src/ssr/routes.js";
 import { render404 } from "./src/ssr/pages/NotFound.js";
 import { logTitle, renderLogDetail } from "./src/logDetail.js";
 import { makeT } from "./src/i18n/t.js";
-import { DEFAULT_LOCALE } from "./src/i18n/locale.js";
+import { DEFAULT_LOCALE, isLocale, type Locale } from "./src/i18n/locale.js";
 import { PLAY_PATH } from "./src/ssr/site.js";
 import httpProxy from "http-proxy";
 import { createServer } from "http";
@@ -607,12 +607,19 @@ async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> 
 
 /** Fetch email recipients for player notifications via SQL JOIN.
  *  Returns only verified, non-unsubscribed players who have an email on file. */
-async function fetchPlayerEmailRecipients(): Promise<string[]> {
+/**
+ * Verified, subscribed players, with the language each reads the game in.
+ *
+ * The locale is projected here rather than taken from a request because this is called by
+ * the new-galaxy announcement, which has no request in scope. An unset locale means the
+ * player has never told us, which means English.
+ */
+async function fetchPlayerEmailRecipients(): Promise<Array<{ email: string; locale: Locale }>> {
   try {
     // email_unsubscribed now lives on player_private (the frozen player-row
     // column is stale after the split), so join it for the unsubscribe check.
     return parseEmailRows(await sqlQuery(
-      "SELECT pe.email FROM player_email pe JOIN player p ON pe.identity = p.identity JOIN player_private pp ON pe.identity = pp.identity WHERE p.verified = true AND pp.email_unsubscribed = false",
+      "SELECT pe.email, pp.locale FROM player_email pe JOIN player p ON pe.identity = p.identity JOIN player_private pp ON pe.identity = pp.identity WHERE p.verified = true AND pp.email_unsubscribed = false",
     ));
   } catch (err) {
     console.error(`[email] Failed to fetch recipients: ${describeConnectError(err)}`);
@@ -620,15 +627,22 @@ async function fetchPlayerEmailRecipients(): Promise<string[]> {
   }
 }
 
-function parseEmailRows(data: unknown): string[] {
-  const emails: string[] = [];
+function parseEmailRows(data: unknown): Array<{ email: string; locale: Locale }> {
+  const out: Array<{ email: string; locale: Locale }> = [];
   if (Array.isArray(data) && data.length > 0 && Array.isArray((data as Array<{rows?: unknown[]}>)[0].rows)) {
     for (const row of (data as Array<{rows: unknown[]}>)[0].rows) {
-      const email = Array.isArray(row) ? String(row[0]) : String((row as Record<string, unknown>).email ?? "");
-      if (email) emails.push(email);
+      const cells = row as Record<string, unknown>;
+      const email = Array.isArray(row) ? String(row[0]) : String(cells.email ?? "");
+      // The column is nullable and SpacetimeDB wraps an Option, so it can arrive as null,
+      // as a bare string, or as a one-element array. Anything that is not a published
+      // locale falls back rather than reaching a template.
+      const raw = Array.isArray(row) ? row[1] : cells.locale;
+      const tag = Array.isArray(raw) ? raw[0] : raw;
+      const locale = isLocale(tag) ? tag : DEFAULT_LOCALE;
+      if (email) out.push({ email, locale });
     }
   }
-  return emails;
+  return out;
 }
 
 /**
@@ -815,7 +829,8 @@ async function sendNewGalaxyEmails(_conn: DbConnection) {
   // Fetch emails directly via SQL JOIN — avoids identity encoding issues
   const recipients = await fetchPlayerEmailRecipients();
 
-  for (const email of recipients) {
+  for (const { email, locale } of recipients) {
+    const t = makeT(locale);
     const unsubscribeToken = createUnsubscribeToken(email);
     const unsubscribeUrl = `${process.env.PUBLIC_URL || "http://localhost:8080"}/api/unsubscribe?token=${unsubscribeToken}`;
 
@@ -823,18 +838,18 @@ async function sendNewGalaxyEmails(_conn: DbConnection) {
       await resend.emails.send({
         from: fromEmail,
         to: email,
-        subject: `SWARM - A new galaxy has spawned!`,
+        subject: t("email.newGalaxy.subject"),
         headers: {
           "List-Unsubscribe": `<${unsubscribeUrl}>`,
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
         html: `<div style="font-family:sans-serif;max-width:500px;margin:0 auto;padding:32px;background:#08080f;color:#fff;border-radius:12px;">
           <h2 style="color:#00e5ff;margin:0 0 16px;">SWARM</h2>
-          <p style="color:#ccc;margin:0 0 12px;">A <strong>new galaxy</strong> has just spawned.</p>
-          <p style="color:#ccc;margin:0 0 24px;">Be among the first to stake a claim before it fills up.</p>
-          <p style="color:#ccc;margin:0 0 24px;"><a href="https://www.swarm-mmo.com" style="color:#00e5ff;text-decoration:underline;">Jump back in and claim your territory!</a></p>
+          <p style="color:#ccc;margin:0 0 12px;">${t("email.newGalaxy.lead")}</p>
+          <p style="color:#ccc;margin:0 0 24px;">${t("email.newGalaxy.body")}</p>
+          <p style="color:#ccc;margin:0 0 24px;"><a href="https://www.swarm-mmo.com" style="color:#00e5ff;text-decoration:underline;">${t("email.newGalaxy.cta")}</a></p>
           <hr style="border:none;border-top:1px solid #333;margin:24px 0;">
-          <p style="color:#556;font-size:0.75rem;margin:0;"><a href="${unsubscribeUrl}" style="color:#556;">Unsubscribe from notifications</a></p>
+          <p style="color:#556;font-size:0.75rem;margin:0;"><a href="${unsubscribeUrl}" style="color:#556;">${t("email.unsubscribe")}</a></p>
         </div>`,
       });
     } catch (err) {
@@ -984,7 +999,7 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
   const { email, token } = req.body;
 
   if (!email || typeof email !== "string" || !email.includes("@")) {
-    res.status(400).json({ error: "Invalid email" });
+    res.status(400).json({ code: "api.verify.invalidEmail", error: "Invalid email" });
     return;
   }
 
@@ -1036,7 +1051,7 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
     // Log the cause, don't return it: the underlying message can carry service-identity
     // details and Resend rejections that a caller has no business seeing.
     console.error("Verification email error:", err);
-    res.status(500).json({ error: "Failed to send verification email" });
+    res.status(500).json({ code: "api.verify.sendFailed", error: "Failed to send verification email" });
   }
 });
 
@@ -1059,19 +1074,19 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
     const pending = await fetchPendingCode(identity);
 
     if (!pending) {
-      res.status(400).json({ error: "No pending verification. Request a new code." });
+      res.status(400).json({ code: "api.verify.noPending", error: "No pending verification. Request a new code." });
       return;
     }
 
     if (Date.now() > pending.expiresAt) {
       await deletePendingCode(identity);
-      res.status(400).json({ error: "Code expired. Request a new code." });
+      res.status(400).json({ code: "api.verify.expired", error: "Code expired. Request a new code." });
       return;
     }
 
     if (pending.attempts >= MAX_ATTEMPTS) {
       await deletePendingCode(identity);
-      res.status(400).json({ error: "Too many attempts. Request a new code." });
+      res.status(400).json({ code: "api.verify.tooManyAttempts", error: "Too many attempts. Request a new code." });
       return;
     }
 
@@ -1083,7 +1098,7 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
 
     // Code is valid — call service reducer to verify the email
     if (!serviceConn) {
-      res.status(500).json({ error: "Service unavailable. Try again later." });
+      res.status(500).json({ code: "api.verify.unavailable", error: "Service unavailable. Try again later." });
       return;
     }
 
@@ -1103,7 +1118,7 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
     res.json({ success: true, linked: otherAccounts.length > 0 });
   } catch (err: unknown) {
     console.error("Verify code error:", err);
-    res.status(500).json({ error: "Verification failed" });
+    res.status(500).json({ code: "api.verify.failed", error: "Verification failed" });
   }
 });
 

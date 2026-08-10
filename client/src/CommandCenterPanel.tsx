@@ -62,16 +62,8 @@ const PREVIEW_DEBOUNCE_MS = 300;
  * "take it from the view" button says, and how the filled values read back.
  */
 const FROM_MAP = {
-  point: {
-    fills: 2,
-    viewLabel: "View centre",
-    readout: (v: number[]) => `centred on ${v[0]}, ${v[1]}`,
-  },
-  galaxy: {
-    fills: 1,
-    viewLabel: "Galaxy in view",
-    readout: (v: number[]) => `galaxy #${v[0]}`,
-  },
+  point: { fills: 2, viewLabelKey: "cc.viewCentre", readoutKey: "cc.readout.point" },
+  galaxy: { fills: 1, viewLabelKey: "cc.galaxyInView", readoutKey: "cc.readout.galaxy" },
 } as const;
 
 /** The counts the footer shows, from either the local evaluator or the server. */
@@ -310,7 +302,7 @@ export default function CommandCenterPanel({
   function placeFilter(id: string, kind: "point" | "galaxy", from: "selection" | "view") {
     const leading = mapValues(kind, from);
     if (!leading) {
-      setNotice("Select exactly one planet or sun on the map first.");
+      setNotice(t("cc.pickOneBody"));
       return;
     }
     setNotice(null);
@@ -345,7 +337,7 @@ export default function CommandCenterPanel({
   function pickTargetFromMap() {
     const picked = canvasRef.current?.getPickedBody();
     if (!picked) {
-      setNotice("Select exactly one planet or sun on the map first.");
+      setNotice(t("cc.pickOneBody"));
       return;
     }
     setNotice(null);
@@ -402,11 +394,11 @@ export default function CommandCenterPanel({
   const applyEnabled = !error && tally.changed > 0 && !counting;
 
   return (
-    <SidePanel title="Command Center" open={open} onClose={onClose}>
+    <SidePanel title={t("skins.commandCenter")} open={open} onClose={onClose}>
       {!active && (
         <PanelBox style={{ color: TEXT_COLOR, fontSize: "0.75rem", lineHeight: 1.5 }}>
           {!verified ? (
-            <>Verify your email to rent the Command Center.</>
+            <>{t("cc.verifyToRent")}</>
           ) : (
             <>
               The Command Center selects planets, suns and black holes by condition and
@@ -467,7 +459,7 @@ export default function CommandCenterPanel({
 
           {/* ── SELECT ── */}
           <PanelBox>
-            <SectionLabel>Select</SectionLabel>
+            <SectionLabel>{t("cc.selectOnMap")}</SectionLabel>
             <div style={{ display: "flex", gap: 6 }}>
               {SUBJECTS.map((s) => (
                 <button
@@ -531,11 +523,14 @@ export default function CommandCenterPanel({
                         style={panelButtonStyle({ tone: "neutral" })}
                         onClick={() => placeFilter(f.id, kind, "view")}
                       >
-                        {meta.viewLabel}
+                        {t(meta.viewLabelKey)}
                       </button>
                     </div>
                     <div style={{ color: CYAN, fontSize: "0.7rem", marginTop: 4 }}>
-                      {meta.readout(f.values)}
+                      {(t as (k: Key, ...a: string[]) => string)(
+                        meta.readoutKey,
+                        ...f.values.map(String),
+                      )}
                     </div>
                     {def.operands.map((spec, i) =>
                       i < meta.fills ? null : (
@@ -713,7 +708,7 @@ export default function CommandCenterPanel({
                   </>
                 )}
                 {counting && (
-                  <div style={{ color: TEXT_FAINT, marginTop: 4 }}>Checking with the server…</div>
+                  <div style={{ color: TEXT_FAINT, marginTop: 4 }}>{t("cc.checkingWithServer")}</div>
                 )}
                 {/* Matched minus changed minus skipped has no single explanation: a
                     body already carrying the automation, one aimed at itself and one
@@ -790,9 +785,9 @@ export default function CommandCenterPanel({
       {pending && (
         <ConfirmDialog
           open
-          title="Command Center"
+          title={t("skins.commandCenter")}
           detail={pending.detail}
-          confirmLabel="Confirm"
+          confirmLabel={t("common.confirm")}
           onConfirm={() => {
             pending.run();
             setPending(null);

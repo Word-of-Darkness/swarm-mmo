@@ -353,6 +353,20 @@ pub struct PlayerPrivate {
     /// Checkout, granted by `grant_credits`) and spent on skins, recolors, and
     /// upgrade re-specs.
     pub credits: u64,
+    /// Language the player reads the game in, as a BCP 47 tag.
+    ///
+    /// Only the asynchronous emails need this: everything rendered in the browser reads
+    /// the locale from the client, but the new-galaxy announcement is composed with no
+    /// request in scope, so the preference has to be stored.
+    ///
+    /// `None` means unset, and unset means English.
+    ///
+    /// Option rather than String because the default has to be const-evaluable for
+    /// SpacetimeDB to backfill existing rows at publish time, and an empty String is not
+    /// (it allocates). `None` is, so this column is self-migrating and the publish scripts
+    /// never need `--clear-database`.
+    #[default(None::<String>)]
+    pub locale: Option<String>,
 }
 
 #[table(accessor = player_email, private)]
@@ -2621,6 +2635,7 @@ fn empty_player_private(id: Identity) -> PlayerPrivate {
         last_seen_clan_chat_id: 0,
         energy: 0,
         credits: 0,
+        locale: None,
     }
 }
 
@@ -3851,6 +3866,7 @@ fn play_as_guest_inner(
         last_seen_clan_chat_id: 0,
         energy: 0,
         credits: 0,
+        locale: None,
     });
     establish_home(ctx, &home_pos, sender, galaxy_id);
     recount_planets(ctx, sender);
@@ -6275,6 +6291,22 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
 }
 
 
+
+/// Record the language the caller reads the game in.
+///
+/// Everything drawn in the browser takes the language from the client; this is stored only
+/// so the asynchronous emails, which are composed with no request in scope, can be sent in
+/// it. Validated rather than trusted: the value reaches an email template.
+#[reducer]
+pub fn set_locale(ctx: &ReducerContext, locale: String) -> Result<(), String> {
+    if locale.len() > 8
+        || !locale.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return Err("Invalid locale".to_string());
+    }
+    update_private(ctx, acting_identity(ctx), |pp| pp.locale = Some(locale.clone()));
+    Ok(())
+}
 
 #[reducer]
 pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String> {

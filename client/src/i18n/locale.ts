@@ -35,6 +35,17 @@ let current: Locale = DEFAULT_LOCALE;
 const listeners = new Set<() => void>();
 
 /**
+ * A tag the running build can render: a published locale, or the pseudo-locale when this
+ * is not a production build. Injected by t.ts rather than imported, because the catalogue
+ * registry lives there and importing it here would be a cycle.
+ */
+let renderable: (tag: string) => boolean = isLocale;
+
+export function registerRenderableLocales(check: (tag: string) => boolean): void {
+  renderable = check;
+}
+
+/**
  * Where the language comes from, in order: an explicit ?lang= on the URL, then whatever
  * was stored last, then the browser's preference, then English.
  *
@@ -46,18 +57,18 @@ function detect(): Locale {
   if (typeof window === "undefined") return DEFAULT_LOCALE;
 
   const fromUrl = new URLSearchParams(window.location.search).get("lang");
-  if (isLocale(fromUrl)) {
+  if (fromUrl && renderable(fromUrl)) {
     try {
       localStorage.setItem(STORAGE_KEY, fromUrl);
     } catch {
       // Private browsing, or storage disabled. The URL still applies for this visit.
     }
-    return fromUrl;
+    return fromUrl as Locale;
   }
 
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (isLocale(stored)) return stored;
+    if (stored && renderable(stored)) return stored as Locale;
   } catch {
     // As above.
   }

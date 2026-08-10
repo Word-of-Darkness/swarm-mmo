@@ -20,4 +20,5 @@ export default __t.row({
   lastSeenClanChatId: __t.u64().name("last_seen_clan_chat_id"),
   energy: __t.u64(),
   credits: __t.u64(),
+  locale: __t.option(__t.string()),
 });

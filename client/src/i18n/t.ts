@@ -5,6 +5,7 @@
 import { en } from "./en.js";
 import { makeFmt, type AgoWords, type Fmt } from "./format.js";
 import { DEFAULT_LOCALE, type Locale } from "./locale.js";
+import { PSEUDO_LOCALE, pseudo } from "./pseudo.js";
 import type { Catalog, Key } from "./types.js";
 
 /**
@@ -16,6 +17,20 @@ const IS_DEV = (import.meta as { env?: { DEV?: boolean } }).env?.DEV === true;
 
 /** Every published locale's catalogue. A new locale is added here and to LOCALES. */
 const CATALOGS: Record<Locale, Catalog> = { en };
+
+/**
+ * Catalogues reachable at runtime but not published: today just the pseudo-locale, which
+ * exists to prove no string is hardcoded and must never appear in the language switcher.
+ *
+ * Registered only outside a production build, so it cannot be reached by typing ?lang= at
+ * the live game.
+ */
+const TEST_CATALOGS: Record<string, Catalog> = IS_DEV ? { [PSEUDO_LOCALE]: pseudo } : {};
+
+/** Whether a tag names a catalogue the running build can render, published or not. */
+export function isRenderableLocale(tag: string): boolean {
+  return tag in CATALOGS || tag in TEST_CATALOGS;
+}
 
 /**
  * The arguments a key takes, read off the English entry. A plain-string entry takes none,
@@ -35,21 +50,21 @@ export function hasKey(key: string): key is Key {
   return Object.prototype.hasOwnProperty.call(en, key);
 }
 
-const cache = new Map<Locale, TFunc>();
+const cache = new Map<string, TFunc>();
 
-export function makeT(locale: Locale): TFunc {
+export function makeT(locale: Locale | string): TFunc {
   const cached = cache.get(locale);
   // Memoised so `t` is referentially stable and safe in a dependency array.
   if (cached) return cached;
 
-  const catalog = CATALOGS[locale] ?? en;
+  const catalog = CATALOGS[locale as Locale] ?? TEST_CATALOGS[locale] ?? en;
   const words: AgoWords = {
     justNow: catalog["time.justNow"],
     minutes: catalog["time.minutesAgo"],
     hours: catalog["time.hoursAgo"],
     days: catalog["time.daysAgo"],
   };
-  const fmt = makeFmt(locale, words);
+  const fmt = makeFmt(locale as Locale, words);
 
   const t = (<K extends Key>(key: K, ...args: Args<K>): string => {
     const entry = catalog[key] ?? en[key];

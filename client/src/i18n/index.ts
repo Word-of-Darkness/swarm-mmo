@@ -4,7 +4,7 @@
 export { en } from "./en.js";
 export type { Catalog, Key } from "./types.js";
 export type { Fmt } from "./format.js";
-export { hasKey, makeT, fmtFor, tDefault, type Args, type TFunc } from "./t.js";
+export { hasKey, makeT, fmtFor, tDefault, isRenderableLocale, type Args, type TFunc } from "./t.js";
 export { useT, useFmt, useLocale } from "./useT.js";
 export {
   DEFAULT_LOCALE,
@@ -14,6 +14,7 @@ export {
   getLocale,
   initLocale,
   isLocale,
+  registerRenderableLocales,
   setLocale,
   subscribeLocale,
   type Locale,

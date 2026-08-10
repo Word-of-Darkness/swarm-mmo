@@ -272,6 +272,7 @@ export const PlayerPrivate = __t.object("PlayerPrivate", {
   lastSeenClanChatId: __t.u64(),
   energy: __t.u64(),
   credits: __t.u64(),
+  locale: __t.option(__t.string()),
 });
 export type PlayerPrivate = __Infer<typeof PlayerPrivate>;
 

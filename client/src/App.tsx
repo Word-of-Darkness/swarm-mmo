@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
+import { getLocale } from "./i18n";
 import { connect, onConnected, onConnectFailed, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity, needsIdentityResolve } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
@@ -108,6 +109,11 @@ export default function App() {
       const id = getConnectedIdentity();
       setMyIdentity(id);
       initPushIfEnabled();
+      // Tell the server which language to write emails in. Everything drawn in the
+      // browser reads the locale locally; the announcement email is composed in Node with
+      // no request in scope, so the preference has to be on the row. Fire-and-forget: a
+      // failure here costs a translated email, not a session.
+      c.reducers.setLocale({ locale: getLocale() }).catch(() => {});
       // On reconnect, don't re-evaluate the screen — keep the user where they were.
       // Exception: an entry flow still waiting on this callback (spawn / resume),
       // which would otherwise strand the landing screen on "CONNECTING..." forever

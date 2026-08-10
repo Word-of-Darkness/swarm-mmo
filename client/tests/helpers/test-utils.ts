@@ -247,7 +247,9 @@ export async function enterGame(page: Page, { freshIdentity = false } = {}) {
     }
   }
 
-  const playBtn = page.getByRole("button", { name: "PLAY" });
+  // By testid, not by label: the entry helper runs under the pseudo-locale too, where
+  // every label is accented and padded.
+  const playBtn = page.getByTestId("play");
   if (await playBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
     await playBtn.click();
   }
@@ -265,7 +267,7 @@ export async function enterGame(page: Page, { freshIdentity = false } = {}) {
     } catch {
       // Still no canvas, click PLAY again
     }
-    const retryBtn = page.getByRole("button", { name: "PLAY" });
+    const retryBtn = page.getByTestId("play");
     if (await retryBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
       await retryBtn.click();
     }

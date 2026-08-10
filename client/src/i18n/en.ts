@@ -191,6 +191,14 @@ export const en = {
   // Command Center panel chrome.
   "cc.section.filter": "Filter",
   "cc.section.action": "Action",
+  "cc.selectOnMap": "Select",
+  "cc.viewCentre": "View centre",
+  "cc.readout.point": (f: Fmt, x: string, y: string) => `centred on ${f.n(+x)}, ${f.n(+y)}`,
+  "cc.readout.galaxy": (f: Fmt, id: string) => `galaxy #${f.n(+id)}`,
+  "cc.galaxyInView": "Galaxy in view",
+  "cc.checkingWithServer": "Checking with the server…",
+  "cc.pickOneBody": "Select exactly one planet or sun on the map first.",
+  "cc.verifyToRent": "Verify your email to rent the Command Center.",
   "cc.chooseFilter": "Choose a filter",
   "cc.removeFilter": (_f: Fmt, label: string) => `Remove ${label}`,
   "cc.noFilters": (_f: Fmt, subject: string) => `No filters: every one of your ${subject}.`,
@@ -205,6 +213,8 @@ export const en = {
   "panel.leaderboard": "Leaderboard",
   "panel.player": "Player",
   "panel.tech": "Tech Upgrades",
+  "ranks.tabPlayers": "Players",
+  "ranks.tabClans": "Clans",
   "ranks.player": "Player",
   "ranks.energy": "Energy",
   "ranks.members": "Members",
@@ -286,6 +296,26 @@ export const en = {
   "verify.error.failed": "Verification failed",
   "verify.error.badEmail": "Enter a valid email",
   "verify.error.badCode": "Enter the 6-digit code",
+  // Codes the verification endpoints answer with. Only these two endpoints are ever
+  // rendered to a player; the rest of the API's errors are read by developers.
+  "api.verify.invalidEmail": "Invalid email",
+  "api.verify.authRequired": "Authentication token required",
+  "api.verify.sendFailed": "Failed to send verification email",
+  "api.verify.invalidCode": "Invalid code",
+  "api.verify.noPending": "No pending verification. Request a new code.",
+  "api.verify.expired": "Code expired. Request a new code.",
+  "api.verify.tooManyAttempts": "Too many attempts. Request a new code.",
+  "api.verify.unavailable": "Service unavailable. Try again later.",
+  "api.verify.failed": "Verification failed",
+
+  // ── Transactional email ────────────────────────────────────────────────────────
+  // Sent from Node, with no browser in scope: the language comes from the locale stored
+  // on the player row (new-galaxy) or posted with the request (verification).
+  "email.newGalaxy.subject": "SWARM - A new galaxy has spawned!",
+  "email.newGalaxy.lead": "A <strong>new galaxy</strong> has just spawned.",
+  "email.newGalaxy.body": "Be among the first to stake a claim before it fills up.",
+  "email.newGalaxy.cta": "Jump back in and claim your territory!",
+  "email.unsubscribe": "Unsubscribe from notifications",
 
   // ── Cosmetics and the store ────────────────────────────────────────────────────
   "panel.cosmetics": "Customize",
@@ -325,6 +355,71 @@ export const en = {
   "landing.connecting": "CONNECTING...",
   "landing.generating": "GENERATING…",
   "landing.retry": "RETRY",
+
+  // ── Canvas: map modes and drag readout ─────────────────────────────────────────
+  // Rim labels on the map-mode buttons, so the same nine-character budget applies.
+  "rim.mapDefault": "Default",
+  "rim.mapStrategic": "Strategic",
+  "rim.mapLogistics": "Logistics",
+
+  // The readout that follows the cursor mid-drag. Whole lines, not fragments: word
+  // order is a translator's to choose, and these are assembled from a count, a unit and
+  // a verb that different languages put in different places.
+  "drag.auto": "AUTO",
+  "drag.meteoriteTooSoon": "meteorites expire too soon to automate",
+  "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
+    `fires at ${f.n(threshold)} ${unit}`,
+  "drag.firesWhenFull": "fires as soon as the garrison fills",
+  "drag.releaseOnTarget": "release on a target",
+  "drag.percentOfUnits": (f: Fmt, pct: number, count: number, unit: string) =>
+    `${f.n(pct)}% · ${f.n(count)} ${unit}`,
+  "drag.unitsAvailable": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} available`,
+  "drag.arrivesAs": (f: Fmt, count: number, unit: string) => `arrives as ${f.n(count)} ${unit}`,
+  "drag.upTo": (f: Fmt, count: number, unit: string) => `up to ${f.n(count)} ${unit}`,
+  "drag.intergalactic": (f: Fmt, pct: number) => `INTERGALACTIC - ${f.n(pct)}% lost in transit`,
+  "drag.legend": "hold 0-9 to send that %, SPACE to automate",
+  /** Multi-source preview: how many sources are in range, and the travel time spread. */
+  "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
+    `${f.n(eligible)} of ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
+
+  // ── Canvas: toasts and flashes ─────────────────────────────────────────────────
+  "toast.autoRelayAt": (f: Fmt, threshold: number) =>
+    `Auto-relay set at ${f.n(threshold)} super-probes.`,
+  "toast.autoRelayWhenFull": "Auto-relay set. It fires as soon as the garrison fills.",
+  "toast.autoAttackAt": (f: Fmt, threshold: number) =>
+    `Auto-attack set at ${f.n(threshold)} probes.`,
+  "toast.autoAttackCleared": (f: Fmt, count: number, noun: string) =>
+    `Auto-attack cleared on ${f.n(count)} ${noun}.`,
+  "toast.autoAttackSetAt": (f: Fmt, count: number, noun: string, threshold: number, unit: string) =>
+    `Auto-attack set on ${f.n(count)} ${noun} at ${f.n(threshold)} ${unit}.`,
+  "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
+    `Auto-relay set on ${f.n(count)} ${noun}.`,
+  "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
+    `Auto-upgrade set on ${f.n(count)} ${noun}.`,
+  "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
+    `Auto-upgrade cleared on ${f.n(count)} ${noun}.`,
+
+  "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% is under the ${f.n(floor)} super-probes one megaprobe costs from here.`,
+  "flash.belowSuperProbeFloor": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% is under the ${f.n(floor)} probes one super-probe costs from here.`,
+  "flash.belowBorderSuperProbes": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% is under the ${f.n(floor)} super-probes that survive the border.`,
+  "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% is under the ${f.n(floor)} probes that survive the border.`,
+  "flash.sunSwarmsTargets": "Sun swarms only reach suns and black holes.",
+  "flash.meteoriteNoAuto": "Meteorites expire within the hour and cannot be automated.",
+  "flash.planetsCannotReachBlackHole": "Planets cannot reach a black hole. Send from a sun.",
+
+  // ── Canvas: selection toolbar ──────────────────────────────────────────────────
+  "rim.noAuto": "NoAuto",
+  "rim.clear": "Clear",
+  "select.clearSelection": "Clear selection",
+  "select.upgrade": "Upgrade level of selected planets (only those that can afford it)",
+  "select.enableAutoUpgrade": "Enable auto-upgrade on selected planets",
+  "select.disableAutoUpgrade": "Disable auto-upgrade on selected planets",
+  "select.removeAutoAttacks": "Remove auto attacks from selected planets",
 
   // ── Relative time ──────────────────────────────────────────────────────────────
   // The thresholds live in makeFmt and are the same everywhere; only the wording is here.

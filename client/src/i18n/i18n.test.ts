@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { en } from "./en.js";
 import { makeFmt } from "./format.js";
 import { DEFAULT_LOCALE, LOCALES, LOCALE_NAME, bcp47, isLocale } from "./locale.js";
-import { LENGTH_LIMITS } from "./limits.js";
+import { LENGTH_LIMITS, RIM_MAX_CHARS } from "./limits.js";
 import { hasKey, makeT } from "./t.js";
 import type { Fmt } from "./format.js";
+import { PSEUDO_LOCALE, pseudo } from "./pseudo.js";
 import type { Catalog } from "./types.js";
 
 /** Every locale's catalogue, reached the way the resolver reaches it. */
@@ -155,5 +156,55 @@ describe("the catalogue type constrains a translation", () => {
     const fewerArgs: Catalog = { ...en, "noun.planet": () => "planet" };
 
     expect([missing, extra, tooManyArgs, wrongReturn, wrongType, fewerArgs]).toHaveLength(6);
+  });
+});
+
+describe("the pseudo-locale", () => {
+  it("expands and accents every entry, arguments included", () => {
+    // Wrapping the rendered sentence rather than the template is what makes an English
+    // value interpolated into a translated string visible.
+    const plain = pseudo["time.justNow"] as string;
+    expect(plain).toMatch(/^⟦.*⟧$/);
+    expect(plain).not.toContain("just now");
+
+    const rendered = (pseudo["noun.planet"] as (f: unknown, n: number) => string)(
+      makeFmt(DEFAULT_LOCALE, words),
+      2,
+    );
+    expect(rendered).toMatch(/^⟦.*⟧$/);
+  });
+
+  it("covers exactly the English key set", () => {
+    expect(Object.keys(pseudo).sort()).toEqual(Object.keys(en).sort());
+  });
+
+  it("is not a shipped language", () => {
+    // It is a test instrument. A pseudo-locale in LOCALES would appear in the language
+    // switcher and in the sitemap.
+    expect(LOCALES as readonly string[]).not.toContain(PSEUDO_LOCALE);
+  });
+
+  it("pins the rim labels that have no room to grow", () => {
+    // English fits the nine-character rim budget comfortably, which says nothing about
+    // whether the budget is real. The pseudo-locale expands by roughly what German costs,
+    // so a label that overflows here is one no translator can fix by choosing a better
+    // word: it needs a bigger button, an abbreviation, or no label at all.
+    //
+    // Pinned rather than left to fail, because this is a design decision and not a defect
+    // in the catalogue. The list is what a translation has to resolve first, and a change
+    // to it should be a deliberate edit here.
+    const noHeadroom = Object.keys(en)
+      .filter((k) => k.startsWith("rim."))
+      // The brackets are a marker, not part of the word.
+      .filter((k) => (pseudo[k as keyof Catalog] as string).slice(1, -1).length > RIM_MAX_CHARS)
+      .sort();
+
+    expect(noHeadroom).toEqual([
+      "rim.account",
+      "rim.command",
+      "rim.mapDefault",
+      "rim.mapLogistics",
+      "rim.mapStrategic",
+    ]);
   });
 });
