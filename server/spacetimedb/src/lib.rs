@@ -3522,11 +3522,7 @@ pub fn process_meteorite_expiry(ctx: &ReducerContext, job: MeteoriteExpirySchedu
             insert_log(
                 ctx, account, LOG_TYPE_METEORITE,
                 meteorite.planet_id, meteorite.position_x, meteorite.position_y,
-                format!(
-                    "+{} credit{}",
-                    METEORITE_REWARD_CREDITS,
-                    if METEORITE_REWARD_CREDITS == 1 { "" } else { "s" },
-                ),
+                log_detail("log.meteorite", &[&METEORITE_REWARD_CREDITS.to_string()]),
             );
         }
     }
@@ -3677,11 +3673,13 @@ fn settle_referral(ctx: &ReducerContext, row: Referral) {
     insert_log(
         ctx, referrer, LOG_TYPE_REFERRAL,
         0, referrer_home.0, referrer_home.1,
-        format!(
-            "{} reached {} energy. +{} credits",
-            username_for_identity(ctx, invitee),
-            REFERRAL_QUALIFY_TOTAL_ENERGY,
-            REFERRAL_REWARD_CREDITS,
+        log_detail(
+            "log.referral",
+            &[
+                &username_for_identity(ctx, invitee),
+                &REFERRAL_QUALIFY_TOTAL_ENERGY.to_string(),
+                &REFERRAL_REWARD_CREDITS.to_string(),
+            ],
         ),
     );
 }
@@ -4081,7 +4079,7 @@ fn do_launch_swarm(
                     insert_log(
                         ctx, defender_id, LOG_TYPE_SUN_INCOMING,
                         target_sun_id, target_x, target_y,
-                        format!("{} launched {} probes at your sun", attacker_name, launched),
+                        log_detail("log.sunIncoming", &[&attacker_name, &launched.to_string()]),
                     );
                 }
             }
@@ -4094,7 +4092,7 @@ fn do_launch_swarm(
                 insert_log(
                     ctx, defender_id, LOG_TYPE_INCOMING,
                     target_planet_id, target_x, target_y,
-                    format!("{} launched {} probes", attacker_name, launched),
+                    log_detail("log.incoming", &[&attacker_name, &launched.to_string()]),
                 );
             }
         }
@@ -4225,7 +4223,7 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
             let supporter_name = username_for_identity(ctx, attacker);
             insert_log(
                 ctx, defender_id, LOG_TYPE_SUN_SUPPORTED, sun_id, pos_x, pos_y,
-                format!("{} sent {} super-probes", supporter_name, arriving),
+                log_detail("log.sentSuperProbes", &[&supporter_name, &arriving.to_string()]),
             );
         }
     } else if let Some(defender_id) = old_owner {
@@ -4233,7 +4231,7 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
             let attacker_name = username_for_identity(ctx, attacker);
             insert_log(
                 ctx, defender_id, LOG_TYPE_SUN_ATTACKED, sun_id, pos_x, pos_y,
-                format!("{} sent {} super-probes", attacker_name, arriving),
+                log_detail("log.sentSuperProbes", &[&attacker_name, &arriving.to_string()]),
             );
         }
     }
@@ -4249,14 +4247,17 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
     if new_owner != old_owner {
         if let Some(new_id) = new_owner {
             let detail = if old_owner.is_some() {
-                format!("Conquered by super-probes from {}", username_for_identity(ctx, attacker))
+                log_detail(
+                    "log.sunConqueredFrom",
+                    &[&username_for_identity(ctx, attacker)],
+                )
             } else {
-                "Captured neutral sun with super-probes".to_string()
+                log_detail("log.capturedNeutralSun", &[])
             };
             insert_log(ctx, new_id, LOG_TYPE_SUN_CONQUERED, sun_id, pos_x, pos_y, detail);
         }
         if let Some(prev_id) = old_owner {
-            let detail = format!("Lost to super-probe attack from {}", username_for_identity(ctx, attacker));
+            let detail = log_detail("log.sunLostTo", &[&username_for_identity(ctx, attacker)]);
             insert_log(ctx, prev_id, LOG_TYPE_SUN_LOST, sun_id, pos_x, pos_y, detail);
         }
         if let Some(old) = old_owner {
@@ -4361,7 +4362,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
             insert_log(
                 ctx, defender_id, LOG_TYPE_ATTACKED,
                 swarm.target_planet_id, target.position_x, target.position_y,
-                format!("{} sent {} probes", attacker_name, arriving_probes),
+                log_detail("log.sentProbes", &[&attacker_name, &arriving_probes.to_string()]),
             );
         }
     }
@@ -4371,7 +4372,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
             insert_log(
                 ctx, defender_id, LOG_TYPE_SUPPORTED,
                 swarm.target_planet_id, target.position_x, target.position_y,
-                format!("{} sent {} probes", supporter_name, arriving_probes),
+                log_detail("log.sentProbes", &[&supporter_name, &arriving_probes.to_string()]),
             );
         }
     }
@@ -4379,9 +4380,9 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         // "conquered" log for the new owner
         if let Some(new_id) = new_owner {
             let detail = if let Some(prev_id) = prev_owner {
-                format!("Taken from {}", username_for_identity(ctx, prev_id))
+                log_detail("log.takenFrom", &[&username_for_identity(ctx, prev_id)])
             } else {
-                "Captured neutral planet".to_string()
+                log_detail("log.capturedNeutralPlanet", &[])
             };
             insert_log(
                 ctx, new_id, LOG_TYPE_CONQUERED,
@@ -4395,7 +4396,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
             insert_log(
                 ctx, prev_id, LOG_TYPE_LOST,
                 swarm.target_planet_id, target.position_x, target.position_y,
-                format!("Lost to {}", attacker_name),
+                log_detail("log.lostTo", &[&attacker_name]),
             );
         }
     }
@@ -4825,7 +4826,7 @@ fn launch_sun_swarm_as(
             insert_log(
                 ctx, defender_id, LOG_TYPE_SUN_INCOMING,
                 target_sun_id, target.position_x, target.position_y,
-                format!("{} launched {} probes", attacker_name, launched),
+                log_detail("log.incoming", &[&attacker_name, &launched.to_string()]),
             );
         }
     }
@@ -4931,7 +4932,7 @@ fn launch_sun_swarm_at_black_hole_as(
             insert_log(
                 ctx, defender_id, LOG_TYPE_BH_INCOMING,
                 0, target.position_x, target.position_y,
-                format!("{} launched {} super-probes at the black hole", attacker_name, launched),
+                log_detail("log.bhIncoming", &[&attacker_name, &launched.to_string()]),
             );
         }
     }
@@ -5047,7 +5048,7 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
             let supporter_name = username_for_identity(ctx, owner_id);
             insert_log(
                 ctx, defender_id, LOG_TYPE_BH_SUPPORTED, 0, pos_x, pos_y,
-                format!("{} sent {} megaprobes", supporter_name, arriving),
+                log_detail("log.sentMegaprobes", &[&supporter_name, &arriving.to_string()]),
             );
         }
     } else if let Some(defender_id) = old_owner {
@@ -5055,7 +5056,7 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
             let attacker_name = username_for_identity(ctx, owner_id);
             insert_log(
                 ctx, defender_id, LOG_TYPE_BH_ATTACKED, 0, pos_x, pos_y,
-                format!("{} sent {} megaprobes", attacker_name, arriving),
+                log_detail("log.sentMegaprobes", &[&attacker_name, &arriving.to_string()]),
             );
         }
     }
@@ -5070,9 +5071,12 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
     if new_owner != old_owner {
         if let Some(new_id) = new_owner {
             let detail = if old_owner.is_some() {
-                format!("Taken from {}", username_for_identity(ctx, old_owner.unwrap()))
+                log_detail(
+                    "log.takenFrom",
+                    &[&username_for_identity(ctx, old_owner.unwrap())],
+                )
             } else {
-                "Captured neutral black hole".to_string()
+                log_detail("log.capturedNeutralBlackHole", &[])
             };
             insert_log(ctx, new_id, LOG_TYPE_BH_CONQUERED, 0, pos_x, pos_y, detail);
         }
@@ -5080,7 +5084,7 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
             let attacker_name = username_for_identity(ctx, owner_id);
             insert_log(
                 ctx, prev_id, LOG_TYPE_BH_LOST, 0, pos_x, pos_y,
-                format!("Lost to {}", attacker_name),
+                log_detail("log.lostTo", &[&attacker_name]),
             );
         }
     }
@@ -5300,6 +5304,39 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
 }
 
 // ── Game Logs ─────────────────────────────────────────────────────────────────
+
+/// Marks `GameLog::detail` as a structured payload rather than a finished sentence.
+///
+/// Rows written before this change carry no marker and hold English composed here. The
+/// client renders those verbatim, which is what the player already saw, so there is no
+/// migration: `MAX_LOGS_PER_PLAYER` pruning retires them. Parsing free-form English back
+/// into arguments would be strictly worse than waiting.
+const LOG_MARK: char = '\u{1}';
+
+/// Separates the message key from its arguments.
+///
+/// A control character, not '|'. `set_username` validates length and nothing else, so a
+/// player can put a pipe in their name, which already corrupted the clan logs that used
+/// `format!("{}|{}", ..)` as an ad-hoc payload.
+const LOG_SEP: char = '\u{1F}';
+
+/// Build a `detail` payload.
+///
+/// `key` names an entry in the client's catalogue (client/src/i18n/en.ts, the `log.*`
+/// keys); `args` are substituted positionally. The sentence is composed on the client, in
+/// the reader's language, so nothing here is English any more.
+fn log_detail(key: &str, args: &[&str]) -> String {
+    let mut out = String::with_capacity(48);
+    out.push(LOG_MARK);
+    out.push_str(key);
+    for arg in args {
+        out.push(LOG_SEP);
+        // Usernames and clan names are unvalidated beyond length. One control character
+        // in a name would otherwise shift every argument after it.
+        out.extend(arg.chars().filter(|c| !c.is_control()));
+    }
+    out
+}
 
 fn insert_log(
     ctx: &ReducerContext,
@@ -7719,20 +7756,29 @@ fn run_command_slice(
     (tally, if exhausted { None } else { Some(last) })
 }
 
-/// Human-readable summary of a finished command, written to the game log so the
-/// player sees what a batch actually did without watching the map.
+/// Summary of a finished command, written to the game log so the player sees what a batch
+/// actually did without watching the map.
+///
+/// The subject is passed through as a name rather than a noun: picking "planet" over
+/// "planets" is the catalogue's job, and doing it here meant the module carried English
+/// plural rules for one language.
 fn command_summary(req: &CommandRequest, tally: CommandTally) -> String {
-    let noun = match (req.subject, tally.changed) {
-        (SUBJECT_SUN, 1) => "sun",
-        (SUBJECT_SUN, _) => "suns",
-        (_, 1) => "planet",
-        _ => "planets",
+    let subject = match req.subject {
+        SUBJECT_SUN => "sun",
+        SUBJECT_BLACK_HOLE => "blackhole",
+        _ => "planet",
     };
-    let mut s = format!("{} {} changed of {} matched", tally.changed, noun, tally.matched);
+    let key = if tally.skipped > 0 { "log.commandSkipped" } else { "log.command" };
+    let mut args = vec![
+        subject.to_string(),
+        tally.changed.to_string(),
+        tally.matched.to_string(),
+    ];
     if tally.skipped > 0 {
-        s.push_str(&format!(", {} skipped below the conversion floor", tally.skipped));
+        args.push(tally.skipped.to_string());
     }
-    s
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    log_detail(key, &refs)
 }
 
 /// Queue the rest of a command, or log its summary when there is no rest.
@@ -8027,7 +8073,7 @@ pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
     insert_log(
         ctx, target, LOG_TYPE_CLAN_INVITE,
         0, _target_player.home_x, _target_player.home_y,
-        format!("{}|{}", clan.name, sender_name),
+        log_detail("log.clanInvite", &[&clan.name, &sender_name]),
     );
 
     touch_active(ctx, sender);
@@ -8085,7 +8131,10 @@ pub fn accept_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), St
     insert_log(
         ctx, clan.leader, LOG_TYPE_CLAN_JOINED,
         0, px, py,
-        format!("{}|{}", joiner_name, sender),
+        // The clan's name, not `sender`. The other two clan logs pair a name with a name;
+        // this one interpolated the joiner's raw Identity, so the leader's notification
+        // read "Ada — c200a7e1f3b4...". Nothing depended on that.
+        log_detail("log.clanJoined", &[&joiner_name, &clan.name]),
     );
 
     // Check if clan membership change affects sun ownership
@@ -8178,7 +8227,7 @@ pub fn kick_from_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
     insert_log(
         ctx, target, LOG_TYPE_CLAN_KICKED,
         0, px, py,
-        format!("{}|{}", clan.name, leader_name),
+        log_detail("log.clanKicked", &[&clan.name, &leader_name]),
     );
 
     // Check if kicking affects sun ownership
@@ -9452,32 +9501,56 @@ mod tests {
         assert_eq!(total, CommandTally { matched: 7, changed: 5, skipped: 1 });
     }
 
+    // These used to assert the English sentence this function composed. It composes a
+    // payload now, so they assert the payload, and the English they used to pin is
+    // asserted in client/src/logDetail.test.ts by feeding these exact payloads through the
+    // renderer. That is a wider check than before, not a narrower one: it covers what the
+    // player actually reads, across the whole Rust-to-TypeScript boundary.
+    //
+    // \u{1} marks a structured payload, \u{1F} separates the fields.
+
     #[test]
     fn the_summary_mentions_skips_only_when_there_were_some() {
         let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
         let clean = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 0 });
-        assert_eq!(clean, "4 planets changed of 10 matched");
-        assert!(!clean.contains("skipped"));
+        assert_eq!(clean, "\u{1}log.command\u{1F}planet\u{1F}4\u{1F}10");
 
         let with_skips = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 6 });
-        assert!(with_skips.contains("6 skipped below the conversion floor"));
+        assert_eq!(
+            with_skips,
+            "\u{1}log.commandSkipped\u{1F}planet\u{1F}4\u{1F}10\u{1F}6"
+        );
     }
 
     #[test]
     fn the_summary_names_the_subject() {
+        // The subject travels as a name, not as a noun: choosing "planet" over "planets"
+        // is the catalogue's job, in whichever language the reader has.
         let mut req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
-        assert!(command_summary(&req, CommandTally::default()).contains("planets"));
+        assert!(command_summary(&req, CommandTally::default()).contains("\u{1F}planet\u{1F}"));
         req.subject = SUBJECT_SUN;
-        assert!(command_summary(&req, CommandTally::default()).contains("suns"));
+        assert!(command_summary(&req, CommandTally::default()).contains("\u{1F}sun\u{1F}"));
+        req.subject = SUBJECT_BLACK_HOLE;
+        assert!(command_summary(&req, CommandTally::default()).contains("\u{1F}blackhole\u{1F}"));
     }
 
     #[test]
-    fn the_summary_says_one_planet_not_one_planets() {
+    fn the_summary_carries_the_counts_unrounded() {
         let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
         let one = CommandTally { matched: 1, changed: 1, skipped: 0 };
-        assert_eq!(command_summary(&req, one), "1 planet changed of 1 matched");
+        assert_eq!(command_summary(&req, one), "\u{1}log.command\u{1F}planet\u{1F}1\u{1F}1");
         let sun_req = CommandRequest { subject: SUBJECT_SUN, ..planet_req(A_CLEAR_RELAY, 0, vec![]) };
-        assert_eq!(command_summary(&sun_req, one), "1 sun changed of 1 matched");
+        assert_eq!(command_summary(&sun_req, one), "\u{1}log.command\u{1F}sun\u{1F}1\u{1F}1");
+    }
+
+    #[test]
+    fn log_detail_survives_a_control_character_in_a_name() {
+        // Usernames are validated for length and nothing else, so a name can contain the
+        // separator. Stripped rather than escaped: a name is display text, and losing an
+        // invisible character from it beats shifting every argument after it.
+        let payload = log_detail("log.clanInvite", &["Cl\u{1F}an", "Ada"]);
+        assert_eq!(payload, "\u{1}log.clanInvite\u{1F}Clan\u{1F}Ada");
+        assert_eq!(payload.matches('\u{1F}').count(), 2);
     }
 
     // ─── apply_cross_galaxy_loss tests ────────────────────────────────────
