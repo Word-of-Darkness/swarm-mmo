@@ -237,14 +237,50 @@ export default function CommandCenterPanel({
     setNotice(null);
   }
 
+  /** Where a `point` filter should sit: the single body selected on the map, or the
+   *  middle of the view. Null when the selection was asked for and the map does not
+   *  hold exactly one body, which is the only case a player can hit. */
+  function mapPoint(from: "selection" | "view"): { x: number; y: number } | null {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    if (from === "view") return canvas.getViewCenter();
+    const picked = canvas.getPickedBody();
+    return picked ? { x: picked.x, y: picked.y } : null;
+  }
+
   function addFilter(id: string) {
     const def = getFilter(id);
     if (!def) return;
+    const values = def.operands.map((o) => o.default);
+    if (def.point) {
+      // Land on somewhere the player is actually looking. The bare default is (0, 0),
+      // which is the middle of the first galaxy ever created and nowhere near most
+      // empires, so a freshly added filter would otherwise match nothing.
+      const point = mapPoint("selection") ?? mapPoint("view");
+      if (point) {
+        values[0] = point.x;
+        values[1] = point.y;
+      }
+    }
+    setQuery((q) => ({ ...q, filters: [...q.filters, { id, values }] }));
+    setAddingFilter(false);
+  }
+
+  function centreFilter(id: string, from: "selection" | "view") {
+    const point = mapPoint(from);
+    if (!point) {
+      setNotice("Select exactly one planet or sun on the map first.");
+      return;
+    }
+    setNotice(null);
     setQuery((q) => ({
       ...q,
-      filters: [...q.filters, { id, values: def.operands.map((o) => o.default) }],
+      filters: q.filters.map((f) =>
+        f.id === id
+          ? { ...f, values: f.values.map((v, i) => (i === 0 ? point.x : i === 1 ? point.y : v)) }
+          : f
+      ),
     }));
-    setAddingFilter(false);
   }
 
   function removeFilter(id: string) {
@@ -401,6 +437,78 @@ export default function CommandCenterPanel({
             )}
             {query.filters.map((f) => {
               const def = getFilter(f.id)!;
+              const removeButton = (
+                <button
+                  aria-label={`Remove ${f.id}`}
+                  onClick={() => removeFilter(f.id)}
+                  style={{ background: "none", border: "none", color: TEXT_FAINT, cursor: "pointer", padding: 2 }}
+                >
+                  <X size={13} />
+                </button>
+              );
+
+              // A point filter's centre comes off the map, so its first two operands are
+              // a readout and two buttons instead of number inputs. Nothing in the game
+              // shows a player a grid coordinate to type.
+              if (def.point) {
+                return (
+                  <div key={f.id} style={{ marginBottom: 8 }}>
+                    <div style={{ alignItems: "center", display: "flex", gap: 6 }}>
+                      <span style={{ color: TEXT_COLOR, flex: 1, fontSize: "0.72rem" }}>
+                        {filterLabel(def, query.subject)}
+                      </span>
+                      {removeButton}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                      <button
+                        style={{
+                          ...panelButtonStyle({ tone: "neutral" }),
+                          alignItems: "center",
+                          display: "flex",
+                          gap: 4,
+                        }}
+                        onClick={() => centreFilter(f.id, "selection")}
+                      >
+                        <Crosshair size={12} /> Map selection
+                      </button>
+                      <button
+                        style={panelButtonStyle({ tone: "neutral" })}
+                        onClick={() => centreFilter(f.id, "view")}
+                      >
+                        View centre
+                      </button>
+                    </div>
+                    <div style={{ color: CYAN, fontSize: "0.7rem", marginTop: 4 }}>
+                      centred on {f.values[0]}, {f.values[1]}
+                    </div>
+                    {def.operands.map((spec, i) =>
+                      i < 2 ? null : (
+                        <div
+                          key={i}
+                          style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 4 }}
+                        >
+                          <span style={{ color: TEXT_DIM, flex: 1, fontSize: "0.72rem" }}>
+                            {spec.label}
+                          </span>
+                          <input
+                            type="number"
+                            aria-label={`${f.id} ${spec.label}`}
+                            min={spec.min}
+                            max={spec.max}
+                            value={f.values[i]}
+                            onChange={(e) => setFilterValue(f.id, i, Number(e.target.value))}
+                            style={{ ...panelInputStyle, width: 74 }}
+                          />
+                          {spec.unit && (
+                            <span style={{ color: TEXT_FAINT, fontSize: "0.72rem" }}>{spec.unit}</span>
+                          )}
+                        </div>
+                      )
+                    )}
+                  </div>
+                );
+              }
+
               return (
                 <div
                   key={f.id}
@@ -421,13 +529,7 @@ export default function CommandCenterPanel({
                       style={{ ...panelInputStyle, width: 74 }}
                     />
                   ))}
-                  <button
-                    aria-label={`Remove ${f.id}`}
-                    onClick={() => removeFilter(f.id)}
-                    style={{ background: "none", border: "none", color: TEXT_FAINT, cursor: "pointer", padding: 2 }}
-                  >
-                    <X size={13} />
-                  </button>
+                  {removeButton}
                 </div>
               );
             })}

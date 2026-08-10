@@ -152,6 +152,13 @@ export interface FilterDef {
   requires?: string;
   /** Group id: two filters in the same group form a range rather than conflicting. */
   rangePartner?: string;
+  /**
+   * Operands 0 and 1 are a world point. Nothing in the game shows a player the grid
+   * coordinates of anything, so the panel fills these two from the map (the selected
+   * body, or the middle of the view) instead of rendering number inputs for them.
+   * Operand 2 onward is typed as usual.
+   */
+  point?: boolean;
 }
 
 export interface ActionDef {
@@ -221,12 +228,13 @@ export const FILTERS: FilterDef[] = [
     id: "within_radius",
     op: F_WITHIN_RADIUS,
     subjects: ["planet", "sun", "blackhole"],
-    label: "within distance of",
+    label: "within distance of a point",
     operands: [
-      { label: "x", min: -1_000_000, max: 1_000_000, default: 0 },
-      { label: "y", min: -1_000_000, max: 1_000_000, default: 0 },
-      { label: "distance", min: 0, max: 1_000_000, default: 100 },
+      { label: "centre x", min: -1_000_000, max: 1_000_000, default: 0 },
+      { label: "centre y", min: -1_000_000, max: 1_000_000, default: 0 },
+      { label: "distance", min: 0, max: 1_000_000, default: 100, unit: "grid units" },
     ],
+    point: true,
   },
 
   // ── Planet level ──

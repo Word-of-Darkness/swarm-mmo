@@ -302,6 +302,9 @@ export interface GameCanvasHandle {
    *  empty or holds more than one. Reading the selection is what lets the panel take
    *  a target without a separate picking mode. */
   getPickedBody: () => PickedBody | null;
+  /** Middle of the view in grid units. The other half of "centre this on somewhere I
+   *  can see", for when the selection is not a single body. */
+  getViewCenter: () => { x: number; y: number };
 }
 
 interface Props {
@@ -1143,6 +1146,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return s ? { id, isSun: true, x: s.positionX, y: s.positionY } : null;
       }
       return null;
+    },
+    getViewCenter() {
+      // The camera rides in pixels; every body position the game talks about is in
+      // grid units, so divide before handing it out.
+      return {
+        x: Math.round(cameraRef.current.x / GRID_UNIT),
+        y: Math.round(cameraRef.current.y / GRID_UNIT),
+      };
     },
   }), [conn, myIdentity, syncSelCounts]);
 

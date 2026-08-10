@@ -335,6 +335,7 @@ const SUBPAGES: WikiPage[] = [
 <li><b>Suns:</b> has or has no super-probe automation; more than N of your planets within the sun's radius.</li>
 <li><b>Black holes:</b> yours, unclaimed, or held by someone else; ready to collapse; your sun control at or above a percentage.</li>
 </ul>
+<p>The distance filter is centred with a button instead of typed coordinates. <b>Map selection</b> puts the centre on the single planet or sun selected on the map; <b>View centre</b> puts it in the middle of what is on screen. Adding the filter centres it on whichever of those is available. The distance is in grid units, the same unit a sun's radius of 8 is measured in.</p>
 <p>The panel refuses combinations no body could satisfy, such as "has auto-upgrade" together with "has no auto-upgrade", or a range like "probes &gt; 900" with "probes &lt; 400".</p>
 
 <h2>Action</h2>
