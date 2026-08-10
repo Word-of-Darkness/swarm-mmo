@@ -72,8 +72,25 @@ const GALAXY_OCCUPANCY_FULL: f64 = 0.5;
 /// "world is being generated" wait during normal play.
 const GALAXY_PREP_THRESHOLD: f64 = 0.35;
 /// How often the galaxy-capacity maintenance reducer re-checks whether a new galaxy is
-/// needed. Short, because provisioning must be prompt when a world is filling.
-const GALAXY_MAINTENANCE_INTERVAL_MS: u64 = 2_000;
+/// needed.
+///
+/// The check is not cheap — it walks every planet of every ready galaxy
+/// (`ready_galaxy_fractions`) and, below GALAXY_PREP_THRESHOLD, also builds the spawn
+/// rejection grids for one galaxy at a time (`galaxy_has_spawn_room`). It runs whether or
+/// not anyone is online, so the interval is the whole idle cost of the world: at 2 s that
+/// was 43k transactions and 43k full planet walks a day to answer a question that changes
+/// a few times a week.
+///
+/// The ceiling is set by the client's join retry budget, not by the game: a player who
+/// finds no spawn room retries every GUEST_RETRY_MS for GUEST_MAX_RETRIES (~80 s, see
+/// client/src/App.tsx), and the retry can only succeed once this loop has noticed and
+/// provisioned a galaxy. Worst case here is one full interval to notice plus a couple of
+/// seconds to generate, so 30 s leaves the retry window roughly half spare. Raising it
+/// further means raising GUEST_MAX_RETRIES with it.
+///
+/// Ordinary play never reaches that path: GALAXY_PREP_THRESHOLD provisions the next galaxy
+/// at 35% occupancy, long before any ring saturates.
+const GALAXY_MAINTENANCE_INTERVAL_MS: u64 = 30_000;
 const PLAYER_SPAWN_SPACING: i32 = 24; // grid units
 // A new player must not spawn within this many grid units of any planet already
 // owned by another player. The home-spacing check above only guards a player's
@@ -3180,7 +3197,7 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
 fn galaxy_owned_fraction(ctx: &ReducerContext, galaxy_id: u64) -> f64 {
     // Meteorites are not capacity — they come and go on their own timer. Build the set
     // once (a handful of rows) rather than an index lookup per planet: this runs on the
-    // 2 s galaxy-maintenance tick over every planet in the galaxy.
+    // galaxy-maintenance tick over every planet in the galaxy.
     let meteorites: HashSet<u64> = ctx.db.meteorite().galaxy_id().filter(galaxy_id)
         .map(|m| m.planet_id)
         .collect();
