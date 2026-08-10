@@ -950,13 +950,20 @@ pub struct SunSwarmArrivalSchedule {
     pub swarm_id: u64,
 }
 
+/// Drives the sun energy payout. A single repeating row at SUN_PRODUCTION_INTERVAL_MS,
+/// armed by `ensure_world_loops`; each tick pays every sun owner once.
 #[table(accessor = sun_production_schedule, scheduled(process_sun_production))]
 pub struct SunProductionSchedule {
     #[primary_key]
     #[auto_inc]
     pub scheduled_id: u64,
     pub scheduled_at: ScheduleAt,
-    #[index(btree)]
+    /// Retired. This table used to hold one row per owned sun, each firing on its own
+    /// phase, and this named the sun being paid. `process_sun_production` now tallies
+    /// every owner in one pass, so there is nothing to name and the column is always 0.
+    /// It stays until the next wipe: dropping a column is a data-destroying schema change
+    /// and the publish scripts deliberately never pass `--delete-data`. (The btree index
+    /// went with the readers; on a one-row table it indexed nothing.)
     pub sun_id: u64,
 }
 
@@ -1049,6 +1056,15 @@ fn production_per_tick(level: u32) -> u32 {
 /// as `sunEnergyPerTick` in client/src/constants.ts.
 fn sun_energy_per_tick(collapse_count: u32) -> u64 {
     1 + collapse_count as u64
+}
+
+/// Energy one owner earns in a single tick: their per-sun rate times the suns they hold.
+///
+/// `process_sun_production` pays this once per owner, where it used to pay
+/// `sun_energy_per_tick` once per sun. The two agree by construction, which is the point —
+/// batching the payout must not change what anyone earns.
+fn sun_energy_for_owner(suns: u32, collapse_count: u32) -> u64 {
+    suns as u64 * sun_energy_per_tick(collapse_count)
 }
 
 /// Probes required to upgrade a planet FROM `current_level` to the next: 100·L².
@@ -2523,34 +2539,6 @@ fn interval_and_rate_near(
     }
 }
 
-/// Schedule the next per-minute energy tick for an owned sun. Suns no longer
-/// produce a garrison (it is fed only by combat), but each owned sun still grants
-/// its owner energy every interval, so the tick keeps running while owned.
-fn schedule_sun_production(ctx: &ReducerContext, sun_id: u64) {
-    // Cancel existing schedule first
-    cancel_sun_production_schedule(ctx, sun_id);
-
-    let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return; };
-    if sun.owner_id.is_none() { return; }
-
-    let fire_at = ctx.timestamp + std::time::Duration::from_millis(SUN_PRODUCTION_INTERVAL_MS);
-    ctx.db.sun_production_schedule().insert(SunProductionSchedule {
-        scheduled_id: 0,
-        scheduled_at: ScheduleAt::Time(fire_at),
-        sun_id,
-    });
-}
-
-/// Cancel sun production schedule for a given sun.
-fn cancel_sun_production_schedule(ctx: &ReducerContext, sun_id: u64) {
-    let schedules: Vec<u64> = ctx.db.sun_production_schedule().sun_id().filter(sun_id)
-        .map(|s| s.scheduled_id)
-        .collect();
-    for sid in schedules {
-        ctx.db.sun_production_schedule().scheduled_id().delete(sid);
-    }
-}
-
 /// Reschedule automation for all owned planets within a sun's radius
 /// (their production interval may have changed due to boost).
 fn reschedule_planets_near_sun(ctx: &ReducerContext, sun: &Sun) {
@@ -2716,8 +2704,8 @@ const HOME_PLANET_START_PROBES: u32 = 10;
 // the tick itself did. The commitlog is what the database's resident footprint tracks,
 // and these loops run whether or not anyone is online, so it was pure idle cost.
 //
-// Per-body schedules (`sun_production_schedule`, `planet_automation_schedule`,
-// `swarm_arrival_schedule`, …) stay one-shot: they fire at a computed moment, not on a
+// Per-body schedules (`planet_automation_schedule`, `swarm_arrival_schedule`,
+// `sun_automation_schedule`, …) stay one-shot: they fire at a computed moment, not on a
 // period, and they are created and cancelled as bodies change hands.
 
 /// The repeating `ScheduleAt` for a world loop that ticks every `ms`.
@@ -2733,10 +2721,11 @@ fn every_ms(ms: u64) -> ScheduleAt {
 /// deploy after the switch would let the pending one-shot fire into a reducer that no
 /// longer re-arms it, and the loop would stop for good.
 ///
-/// A macro rather than four near-identical functions: each schedule table is its own
-/// type, with its own accessor and row struct, and nothing generic spans them.
+/// A macro rather than one function per loop: each schedule table is its own type, with
+/// its own accessor and row struct, and nothing generic spans them. Trailing
+/// `field: value` pairs fill in any column beyond the two every schedule table has.
 macro_rules! ensure_loop {
-    ($ctx:expr, $table:ident, $row:ident, $interval:expr) => {{
+    ($ctx:expr, $table:ident, $row:ident, $interval:expr $(, $field:ident: $value:expr)* $(,)?) => {{
         let want = $interval;
         let rows: Vec<(u64, ScheduleAt)> = $ctx.db.$table().iter()
             .map(|s| (s.scheduled_id, s.scheduled_at))
@@ -2746,7 +2735,7 @@ macro_rules! ensure_loop {
             $ctx.db.$table().scheduled_id().delete(*id);
         }
         if keep.is_none() {
-            $ctx.db.$table().insert($row { scheduled_id: 0, scheduled_at: want });
+            $ctx.db.$table().insert($row { scheduled_id: 0, scheduled_at: want $(, $field: $value)* });
         }
     }};
 }
@@ -2760,6 +2749,7 @@ fn ensure_world_loops(ctx: &ReducerContext) {
     ensure_loop!(ctx, galaxy_maintenance_schedule, GalaxyMaintenanceSchedule, every_ms(GALAXY_MAINTENANCE_INTERVAL_MS));
     ensure_loop!(ctx, meteorite_spawn_schedule, MeteoriteSpawnSchedule, every_ms(METEORITE_SPAWN_INTERVAL_MS));
     ensure_loop!(ctx, referral_check_schedule, ReferralCheckSchedule, every_ms(REFERRAL_CHECK_INTERVAL_MS));
+    ensure_loop!(ctx, sun_production_schedule, SunProductionSchedule, every_ms(SUN_PRODUCTION_INTERVAL_MS), sun_id: 0);
 }
 
 #[reducer(init)]
@@ -4269,10 +4259,10 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
         if let Some(new_id) = new_owner {
             recount_suns(ctx, new_id);
         }
-        // (Re)schedule the per-minute energy tick for the sun's new owner.
-        // `schedule_sun_production` cancels any existing schedule first (covering the
-        // old owner) and no-ops when the sun ends up neutral.
-        schedule_sun_production(ctx, sun_id);
+        // Nothing to schedule for the energy payout: `process_sun_production` reads
+        // ownership off the sun rows on its own tick, so a change of hands is picked up
+        // by the next one.
+        //
         // Ownership decides which nearby planets see a *friendly* sun (and thus get the
         // Construction production boost), so refresh their automation timing.
         if let Some(updated) = ctx.db.sun().sun_id().find(sun_id) {
@@ -4492,7 +4482,8 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
         ctx.db.meteorite().planet_id().delete(pid);
     }
 
-    // Delete this galaxy's suns + their automation/production schedules.
+    // Delete this galaxy's suns + their automations and pending relay ticks. The energy
+    // payout needs nothing dropped here: it is one world loop that reads live sun rows.
     let sun_ids: Vec<u64> = ctx.db.sun().galaxy_id().filter(galaxy_id).map(|s| s.sun_id).collect();
     for &sid in &sun_ids {
         if let Some(s) = ctx.db.sun().sun_id().find(sid) {
@@ -4501,8 +4492,6 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
         ctx.db.sun_attack_automation().source_sun_id().delete(sid);
         let asch: Vec<u64> = ctx.db.sun_automation_schedule().sun_id().filter(sid).map(|s| s.scheduled_id).collect();
         for id in asch { ctx.db.sun_automation_schedule().scheduled_id().delete(id); }
-        let psch: Vec<u64> = ctx.db.sun_production_schedule().sun_id().filter(sid).map(|s| s.scheduled_id).collect();
-        for id in psch { ctx.db.sun_production_schedule().scheduled_id().delete(id); }
         ctx.db.sun().sun_id().delete(sid);
     }
 
@@ -4635,13 +4624,12 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     let ids: Vec<u64> = ctx.db.swarm().iter().map(|s| s.swarm_id).collect();
     for id in ids { ctx.db.swarm().swarm_id().delete(id); }
 
-    // Suns and their automations / production / swarm schedules.
+    // Suns and their automations / swarm schedules. The energy payout loop is a world
+    // fixture, left to `ensure_world_loops` below with the other four.
     let ids: Vec<u64> = ctx.db.sun_automation_schedule().iter().map(|s| s.scheduled_id).collect();
     for id in ids { ctx.db.sun_automation_schedule().scheduled_id().delete(id); }
     let ids: Vec<u64> = ctx.db.sun_attack_automation().iter().map(|a| a.source_sun_id).collect();
     for id in ids { ctx.db.sun_attack_automation().source_sun_id().delete(id); }
-    let ids: Vec<u64> = ctx.db.sun_production_schedule().iter().map(|s| s.scheduled_id).collect();
-    for id in ids { ctx.db.sun_production_schedule().scheduled_id().delete(id); }
     let ids: Vec<u64> = ctx.db.sun_swarm_arrival_schedule().iter().map(|s| s.scheduled_id).collect();
     for id in ids { ctx.db.sun_swarm_arrival_schedule().scheduled_id().delete(id); }
     let ids: Vec<u64> = ctx.db.sun_swarm().iter().map(|s| s.swarm_id).collect();
@@ -4696,28 +4684,45 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
 
 // ── Sun Reducers ──────────────────────────────────────────────────────────────
 
+/// Pay every sun owner their energy for one interval: `1 + collapse_count` per owned sun,
+/// so every galaxy an owner has collapsed raises their rate permanently. Suns do not
+/// auto-produce a garrison (it is fed only by combat); energy is the whole payout.
+///
+/// One tick for the world, one write per owner. This used to be a schedule row per owned
+/// sun, each on its own phase, which meant a transaction and a public `player` row write
+/// per sun per minute — and every one of those writes fans the row out to every client
+/// subscribed to `player`. A player holding sixty suns was sixty broadcasts a minute
+/// carrying one number between them.
+///
+/// The payout rate is unchanged. What changes is the phase: a sun pays on the world's
+/// minute rather than on the minute it was captured, so its first interval is short and
+/// its last is unpaid, exactly as with a per-sun timer.
 #[reducer]
-pub fn process_sun_production(ctx: &ReducerContext, job: SunProductionSchedule) {
+pub fn process_sun_production(ctx: &ReducerContext, _job: SunProductionSchedule) {
     if !is_scheduler(ctx, "process_sun_production") { return; }
-    let Some(sun) = ctx.db.sun().sun_id().find(job.sun_id) else { return; };
-    let Some(owner_id) = sun.owner_id else { return; };
 
-    // Suns no longer auto-produce a garrison (it is fed only by combat). The owned sun
-    // still grants its owner energy per tick — `1 + collapse_count`, so every galaxy
-    // they have collapsed raises this permanently — then reschedules itself.
-    if let Some(player) = ctx.db.player().identity().find(owner_id) {
-        let gain = sun_energy_per_tick(player.collapse_count);
-        // total_energy stays public (leaderboard); the spendable energy balance
-        // moves to the owner-only companion so this per-sun 60 s tick no longer
-        // fans out the full player row to every connected client.
+    // Tally in one pass over the suns, then pay each owner once. Sorted before paying so
+    // the write order does not depend on `HashMap` iteration order.
+    let mut owned: HashMap<Identity, u32> = HashMap::new();
+    for sun in ctx.db.sun().iter() {
+        if let Some(owner_id) = sun.owner_id {
+            *owned.entry(owner_id).or_insert(0) += 1;
+        }
+    }
+    let mut owners: Vec<(Identity, u32)> = owned.into_iter().collect();
+    owners.sort_by_key(|(id, _)| *id);
+
+    for (owner_id, suns) in owners {
+        let Some(player) = ctx.db.player().identity().find(owner_id) else { continue };
+        let gain = sun_energy_for_owner(suns, player.collapse_count);
+        // total_energy stays public — the in-game leaderboard reads it off the `player`
+        // subscription. The spendable balance lives on the owner-only companion.
         ctx.db.player().identity().update(Player {
             total_energy: player.total_energy + gain,
             ..player
         });
         update_private(ctx, owner_id, |pp| pp.energy += gain);
     }
-
-    schedule_sun_production(ctx, job.sun_id);
 }
 
 #[reducer]
@@ -9729,10 +9734,35 @@ mod tests {
     #[test]
     fn prestige_income_accumulates_over_ticks() {
         // 3 suns x 10 ticks at prestige 2 = 3 * 10 * 3 = 90 energy.
-        let suns: u64 = 3;
         let ticks: u64 = 10;
-        let total = suns * ticks * sun_energy_per_tick(2);
+        let total = ticks * sun_energy_for_owner(3, 2);
         assert_eq!(total, 90);
+    }
+
+    #[test]
+    fn batched_payout_matches_paying_each_sun() {
+        // The whole safety property of the batched tick: one payment for N suns must equal
+        // N payments of one sun's worth, at every prestige level. If these ever disagree,
+        // `process_sun_production` has silently changed the economy.
+        for collapse_count in [0, 1, 2, 7, 100] {
+            for suns in [0, 1, 2, 5, 137] {
+                let per_sun: u64 = (0..suns).map(|_| sun_energy_per_tick(collapse_count)).sum();
+                assert_eq!(
+                    sun_energy_for_owner(suns, collapse_count),
+                    per_sun,
+                    "{suns} suns at prestige {collapse_count}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_owner_with_no_suns_earns_nothing() {
+        // `process_sun_production` only visits owners it found a sun for, so this is the
+        // formula's own guard rather than a reachable state — but a non-zero answer here
+        // would mean prestige alone paid out.
+        assert_eq!(sun_energy_for_owner(0, 0), 0);
+        assert_eq!(sun_energy_for_owner(0, 50), 0);
     }
 
     // ─── collapse_eligibility tests ───────────────────────────────────────
