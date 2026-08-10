@@ -4,13 +4,23 @@
 // that a compile error rather than a silent fallback, and `LocaleContent` lists exactly
 // what the directory has to export.
 //
-// Not covered by this Record, and needed before a locale is really complete:
-//   - public/manifest.json carries "lang": "en" and would need a per-locale variant
-//   - public/llms.txt and llms-full.txt are English site copy
-//   - the Record<Locale, ...> maps in i18n/locales.ts (html lang, og:locale, Intl tag,
-//     the switcher's label)
-// Those are listed here rather than discovered later, so "adding a locale is content-only"
-// stays an honest claim.
+// Still English, whatever this Record says, and deliberately so for now:
+//
+//   - public/manifest.json carries "lang": "en". A PWA manifest names one language, and
+//     the SPA is a single URL (/play) for every language, so a per-locale manifest would
+//     have to be swapped by script at runtime. Not worth it for an install prompt.
+//   - public/llms.txt and llms-full.txt are English site copy at a fixed path.
+//
+// index.html is not on this list: it hardcodes lang="en", but initLocale() overwrites
+// document.documentElement.lang before the first render, so the shell reports the
+// language the player actually gets.
+import { LANDING_CONTENT as LANDING_DE } from "./de/landing.js";
+import {
+  LEADERBOARD as LEADERBOARD_DE,
+  NOT_FOUND as NOT_FOUND_DE,
+  WIKI_HUB as WIKI_HUB_DE,
+} from "./de/pages.js";
+import { wikiPages as wikiPagesDe } from "./de/wiki.js";
 import { LANDING_CONTENT } from "./en/landing.js";
 import { LEADERBOARD, NOT_FOUND, WIKI_HUB } from "./en/pages.js";
 import { wikiPages } from "./en/wiki.js";
@@ -39,6 +49,15 @@ export interface LocaleContent {
  */
 function build(locale: Locale): LocaleContent {
   const b = balance(locale);
+  if (locale === "de") {
+    return {
+      landing: LANDING_DE,
+      wikiHub: WIKI_HUB_DE,
+      wiki: wikiPagesDe(b),
+      leaderboard: LEADERBOARD_DE,
+      notFound: NOT_FOUND_DE,
+    };
+  }
   return {
     landing: LANDING_CONTENT,
     wikiHub: WIKI_HUB,

@@ -204,7 +204,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Toughness (0.5%/lvl):</b> when a boosted planet holds off an attack, that share of the probes it would have lost survive.</li>
 <li><b>Conversion (0.5%/lvl):</b> super-probes cost that much less to convert when the swarm launched from near a friendly sun, so at level ${b.maxTechLevel} one costs 50 probes instead of 100. The minimum a sun attack has to field drops with it. An automation keeps the undiscounted 100 floor: it fires for as long as it is set, and losing the sun that grants the discount would leave it burning the planet's whole output on a timer.</li>
 </ul>
-<p>A tech level costs <b>100 &times; the square of the level you are buying</b>, in energy: ${b.techCostLevel1} to reach level 1, ${b.techCostLevel2} for level 2, ${b.techCostLevel3} for level 3, ${b.techCostLevel5} for level 5, and ${b.techCostMaxLevel} for level ${b.maxTechLevel}. Reaching level 100 in one tech costs about 33.8 million energy in total, so a steady stream of prestige-boosted suns is what pays for the upper half of the tree. (Do not confuse this with the separate <a href="/wiki/planets">planet</a> upgrade cost, which is paid in probes and counted from the level you are leaving.)</p>`,
+<p>A tech level costs <b>100 &times; the square of the level you are buying</b>, in energy: ${b.techCostLevel1} to reach level 1, ${b.techCostLevel2} for level 2, ${b.techCostLevel3} for level 3, ${b.techCostLevel5} for level 5, and ${b.techCostMaxLevel} for level ${b.maxTechLevel}. Reaching level ${b.maxTechLevel} in one tech costs ${b.techRunTotal} energy in total, so a steady stream of prestige-boosted suns is what pays for the upper half of the tree. (Do not confuse this with the separate <a href="/wiki/planets">planet</a> upgrade cost, which is paid in probes and counted from the level you are leaving.)</p>`,
     related: ["suns", "prestige", "black-holes", "cosmetics"],
   },
   {
@@ -334,12 +334,12 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Filters combine with AND. Every one of them:</p>
 <ul>
 <li><b>All subjects:</b> probes above or below a number; in a given galaxy; within a distance of a point.</li>
-<li><b>Planets:</b> level above, below or exactly a number; at max level (10); below max level; can afford its upgrade (100 &times; level&sup2; probes); has or has no auto-upgrade; has or has no probe automation; idle, meaning neither kind; inside or outside a friendly sun's radius (8 grid units); under attack.</li>
+<li><b>Planets:</b> level above, below or exactly a number; at max level (${b.maxPlanetLevel}); below max level; can afford its upgrade (100 &times; level&sup2; probes); has or has no auto-upgrade; has or has no probe automation; idle, meaning neither kind; inside or outside a friendly sun's radius (${b.sunRadius} grid units); under attack.</li>
 <li><b>Planets and suns:</b> the automation aims at the same tier or the tier above; its threshold is above or below a number. These three need the "has automation" filter alongside them.</li>
 <li><b>Suns:</b> has or has no super-probe automation; more than N of your planets within the sun's radius.</li>
 <li><b>Black holes:</b> yours, unclaimed, or held by someone else; ready to collapse; your sun control at or above a percentage.</li>
 </ul>
-<p>The galaxy and distance filters name a place rather than a number, so a button fills them instead of the keyboard. <b>Map selection</b> reads the single planet or sun selected on the map. The second button reads the view: <b>View centre</b> puts the distance filter's centre in the middle of the screen, and <b>Galaxy in view</b> takes the galaxy whose centre is nearest to it. Adding either filter fills it from the selection when there is one and from the view otherwise. Distance is in grid units, the same unit a sun's radius of 8 is measured in.</p>
+<p>The galaxy and distance filters name a place rather than a number, so a button fills them instead of the keyboard. <b>Map selection</b> reads the single planet or sun selected on the map. The second button reads the view: <b>View centre</b> puts the distance filter's centre in the middle of the screen, and <b>Galaxy in view</b> takes the galaxy whose centre is nearest to it. Adding either filter fills it from the selection when there is one and from the view otherwise. Distance is in grid units, the same unit a sun's radius of ${b.sunRadius} is measured in.</p>
 <p>The panel refuses combinations no body could satisfy, such as "has auto-upgrade" together with "has no auto-upgrade", or a range like "probes &gt; 900" with "probes &lt; 400".</p>
 
 <h2>Action</h2>

@@ -48,7 +48,13 @@ function withoutInterpolations(source: string): string {
  * Whole phrases, not bare numbers: exempting "1,000" would exempt every 1,000 in the wiki
  * and quietly turn this test off.
  */
-const NOT_COMPILED_BY_THE_CLIENT = ["200 to 1,000 probes"];
+const NOT_COMPILED_BY_THE_CLIENT = [
+  "200 to 1,000 probes",
+  // Same sentence in German. One entry per language on purpose: an exemption is a
+  // decision about a specific sentence, and a translator should have to make it rather
+  // than inherit it.
+  "200 bis 1'000 Sonden",
+];
 
 describe("prose does not hard-code balance figures", () => {
   it.each(contentSources())("$path types no grouped numbers by hand", ({ source }) => {

@@ -30,7 +30,14 @@ export function mountSsrRoutes(app: express.Application, leaderboard: Leaderboar
     if (prefix) {
       // `app.use(prefix, ...)` answers both /de and /de/, which would be two URLs for one
       // page. The canonical is /de/, so send /de there.
-      app.get(prefix, (_req, res) => res.redirect(301, `${prefix}/`));
+      //
+      // The path is compared exactly. Express does not run in strict-routing mode, so a
+      // route registered for "/de" also matches "/de/" - redirecting on both would send
+      // the canonical URL to itself.
+      app.get(prefix, (req, res, next) => {
+        if (req.path !== prefix) return next();
+        res.redirect(301, `${prefix}/`);
+      });
     }
     app.use(prefix, createLandingRouter(locale));
     app.use(prefix, createWikiRouter(locale));

@@ -213,25 +213,32 @@ test.describe("Wiki and code agree on the numbers", () => {
         REFERRAL_QUALIFY_TOTAL_ENERGY.toLocaleString(bcp47(locale)),
       );
 
-      const blackHoles = await page({ kind: "wiki-article", page: "black-holes" });
-      expect(blackHoles, where).toContain(`${b.collapseThreshold} megaprobes`);
+      // The figures, not the words around them. Nouns and word order are the
+      // translation's business, so asserting "1,000 megaprobes" would only ever have
+      // passed for English. What has to hold in every language is that the page quotes
+      // the number the code compiles, formatted for that language.
+      const quotes = async (id: Parameters<typeof pathFor>[1], figures: string[]) => {
+        const html = await page(id);
+        for (const figure of figures) {
+          expect(html, `${where} ${JSON.stringify(id)} is missing ${figure}`).toContain(figure);
+        }
+      };
 
-      const attacking = await page({ kind: "wiki-article", page: "attacking" });
-      expect(attacking, where).toContain(`<b>${b.crossGalaxyLossPct}%</b>`);
-
-      const cosmetics = await page({ kind: "wiki-article", page: "cosmetics" });
-      expect(cosmetics, where).toContain(
-        `${b.commandCentreCredits} credits for ${b.commandCentreDays} days`,
-      );
-      expect(cosmetics, where).toContain(`${b.referralQualifyEnergy} total energy`);
-      expect(cosmetics, where).toContain(`<b>${b.referralReward} credits</b>`);
-
-      const planets = await page({ kind: "wiki-article", page: "planets" });
-      // The prose spells the curve out term by term, so check the terms, not the formula.
-      expect(planets, where).toContain(`${b.upgradeToLevel2} to reach level 2`);
-      expect(planets, where).toContain(`${b.upgradeToLevel3} for level 3`);
-      expect(planets, where).toContain(`${b.upgradeToLevel4} for level 4`);
-      expect(planets, where).toContain(`maximum of level ${b.maxPlanetLevel}`);
+      await quotes({ kind: "wiki-article", page: "black-holes" }, [b.collapseThreshold]);
+      await quotes({ kind: "wiki-article", page: "attacking" }, [`<b>${b.crossGalaxyLossPct}%</b>`]);
+      await quotes({ kind: "wiki-article", page: "cosmetics" }, [
+        b.commandCentreCredits,
+        b.commandCentreDays,
+        b.referralQualifyEnergy,
+        b.referralReward,
+      ]);
+      // The upgrade curve is spelled out term by term, so check the terms, not the formula.
+      await quotes({ kind: "wiki-article", page: "planets" }, [
+        b.upgradeToLevel2,
+        b.upgradeToLevel3,
+        b.upgradeToLevel4,
+        b.maxPlanetLevel,
+      ]);
     }
   });
 });

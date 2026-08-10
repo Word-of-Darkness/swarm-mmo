@@ -13,17 +13,18 @@
  * src/ssr/i18n/locales.ts by a test rather than by an import, because that module reaches
  * into the content directory and the SPA has no business bundling the wiki.
  */
-export const LOCALES = ["en"] as const;
+export const LOCALES = ["en", "de"] as const;
 export type Locale = (typeof LOCALES)[number];
 
 export const DEFAULT_LOCALE: Locale = "en";
 
-/** The tag Intl formatting uses. A future "de" maps to de-CH. */
-const BCP47: Record<Locale, string> = { en: "en-US" };
+/** The tag Intl formatting uses. See the note in src/ssr/i18n/locales.ts for why German
+ *  is de-CH rather than de-DE; a test holds the two maps in step. */
+const BCP47: Record<Locale, string> = { en: "en-US", de: "de-CH" };
 export const bcp47 = (locale: Locale): string => BCP47[locale];
 
 /** Shown in a language picker, in its own language. */
-export const LOCALE_NAME: Record<Locale, string> = { en: "English" };
+export const LOCALE_NAME: Record<Locale, string> = { en: "English", de: "Deutsch" };
 
 const STORAGE_KEY = "swarm_lang";
 

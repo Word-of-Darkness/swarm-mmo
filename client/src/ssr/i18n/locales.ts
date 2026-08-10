@@ -8,24 +8,30 @@
 // JSX-free, and free of DOM and Node globals: vite.config.ts imports this to build its dev
 // proxy table, and the Playwright specs import it too.
 
-export const LOCALES = ["en"] as const;
+export const LOCALES = ["en", "de"] as const;
 export type Locale = (typeof LOCALES)[number];
 
 /** English is served at the root and always has been, so its URLs carry no prefix. */
 export const DEFAULT_LOCALE: Locale = "en";
 
 /** <html lang> and the hreflang attribute. */
-const HTML_LANG: Record<Locale, string> = { en: "en" };
+const HTML_LANG: Record<Locale, string> = { en: "en", de: "de" };
 
 /** og:locale wants a territory, unlike hreflang. */
-const OG_LOCALE: Record<Locale, string> = { en: "en_US" };
+const OG_LOCALE: Record<Locale, string> = { en: "en_US", de: "de_DE" };
 
-/** The tag Intl formatting uses. A future "de" maps to de-CH: Swiss German groups
- *  thousands with an apostrophe, which is the convention this project writes numbers in. */
-const BCP47: Record<Locale, string> = { en: "en-US" };
+/**
+ * The tag Intl formatting uses.
+ *
+ * German maps to de-CH, not de-DE: Swiss German groups thousands with an apostrophe
+ * (1'000) where German German uses a dot (1.000). This is a Swiss project and that is the
+ * convention it writes numbers in. Changing it is this one line, on both sides - the game
+ * has the same map in src/i18n/locale.ts, and a test holds the two in step.
+ */
+const BCP47: Record<Locale, string> = { en: "en-US", de: "de-CH" };
 
 /** Shown in the language switcher, in its own language. */
-export const LOCALE_NAME: Record<Locale, string> = { en: "English" };
+export const LOCALE_NAME: Record<Locale, string> = { en: "English", de: "Deutsch" };
 
 export const htmlLang = (l: Locale): string => HTML_LANG[l];
 export const ogLocale = (l: Locale): string => OG_LOCALE[l];

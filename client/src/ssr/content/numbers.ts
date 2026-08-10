@@ -24,6 +24,7 @@ import {
   QUEST_REWARD_CREDITS,
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   REFERRAL_REWARD_CREDITS,
+  SUN_RADIUS,
   SUPERPROBE_COST,
   TIERED_THRESHOLD_MAX,
   TIERED_THRESHOLD_MIN,
@@ -54,6 +55,9 @@ export function balance(locale: Locale) {
     /** Ten times the conversion cost: what a cross-galaxy attack needs to land one. */
     superProbeCostCrossGalaxy: n(SUPERPROBE_COST * 10),
     megaProbeCostCrossGalaxy: n(MEGAPROBE_COST * 10),
+
+    /** How far a sun's bonus reaches, in grid units. */
+    sunRadius: n(SUN_RADIUS),
 
     /** Automation threshold slider bounds, and the raised floor across a border. */
     thresholdMin: n(TIERED_THRESHOLD_MIN),
