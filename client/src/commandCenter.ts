@@ -153,12 +153,13 @@ export interface FilterDef {
   /** Group id: two filters in the same group form a range rather than conflicting. */
   rangePartner?: string;
   /**
-   * Operands 0 and 1 are a world point. Nothing in the game shows a player the grid
-   * coordinates of anything, so the panel fills these two from the map (the selected
-   * body, or the middle of the view) instead of rendering number inputs for them.
-   * Operand 2 onward is typed as usual.
+   * This filter's leading operands name a place in the world, not a number a player
+   * could type: the game shows nobody a grid coordinate or a galaxy id. The panel
+   * fills them off the map instead, from the selected body or from the view.
+   * `point` takes operands 0 and 1 (x, y); `galaxy` takes operand 0 (a galaxy id).
+   * Anything past those is typed as usual.
    */
-  point?: boolean;
+  fromMap?: "point" | "galaxy";
 }
 
 export interface ActionDef {
@@ -223,6 +224,7 @@ export const FILTERS: FilterDef[] = [
     subjects: ["planet", "sun", "blackhole"],
     label: "in galaxy",
     operands: [{ label: "galaxy", min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 }],
+    fromMap: "galaxy",
   },
   {
     id: "within_radius",
@@ -234,7 +236,7 @@ export const FILTERS: FilterDef[] = [
       { label: "centre y", min: -1_000_000, max: 1_000_000, default: 0 },
       { label: "distance", min: 0, max: 1_000_000, default: 100, unit: "grid units" },
     ],
-    point: true,
+    fromMap: "point",
   },
 
   // ── Planet level ──

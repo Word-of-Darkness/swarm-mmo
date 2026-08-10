@@ -61,6 +61,27 @@ export function isMeteorite(conn: DbConnection, planetId: bigint): boolean {
 }
 
 /**
+ * The galaxy whose centre lies closest to a grid position, or null when no galaxy row
+ * has loaded yet. Unlike `galaxyCenterFor` there is no radius cut-off: a point in the
+ * void between two disks still resolves to one, which is what "the galaxy you are
+ * looking at" has to mean when the camera sits outside every disk.
+ */
+export function nearestGalaxyId(conn: DbConnection, x: number, y: number): bigint | null {
+  let best: bigint | null = null;
+  let bestD2 = Infinity;
+  for (const g of conn.db.galaxy.iter()) {
+    const dx = x - g.centerX;
+    const dy = y - g.centerY;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = g.galaxyId;
+    }
+  }
+  return best;
+}
+
+/**
  * The set of identities that count as "me or my ally": the player's whole clan roster,
  * or just the player themselves when they have no clan. Always includes `myIdentity`.
  *

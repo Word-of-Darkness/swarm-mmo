@@ -19,7 +19,7 @@ import {
 } from "./PanelUI";
 import type { GameCanvasHandle } from "./GameCanvas";
 import { collectBodies } from "./commandCenterFacts";
-import { findPlayerByHex, findPlayerPrivateByHex, isMeteorite } from "./dbHelpers";
+import { findPlayerByHex, findPlayerPrivateByHex, isMeteorite, nearestGalaxyId } from "./dbHelpers";
 import { hexOf } from "./identityHex";
 import {
   SUBJECTS,
@@ -46,6 +46,23 @@ const CLOCK_INTERVAL_MS = 30_000;
 // Settle time before a `serverPreview` action asks the server to count. Long enough
 // that dragging the percentage input is one call rather than one per keystroke.
 const PREVIEW_DEBOUNCE_MS = 300;
+
+/**
+ * Per `FilterDef.fromMap` kind: how many leading operands the map fills, what the
+ * "take it from the view" button says, and how the filled values read back.
+ */
+const FROM_MAP = {
+  point: {
+    fills: 2,
+    viewLabel: "View centre",
+    readout: (v: number[]) => `centred on ${v[0]}, ${v[1]}`,
+  },
+  galaxy: {
+    fills: 1,
+    viewLabel: "Galaxy in view",
+    readout: (v: number[]) => `galaxy #${v[0]}`,
+  },
+} as const;
 
 /** The counts the footer shows, from either the local evaluator or the server. */
 interface PreviewCounts {
@@ -237,38 +254,49 @@ export default function CommandCenterPanel({
     setNotice(null);
   }
 
-  /** Where a `point` filter should sit: the single body selected on the map, or the
-   *  middle of the view. Null when the selection was asked for and the map does not
-   *  hold exactly one body, which is the only case a player can hit. */
-  function mapPoint(from: "selection" | "view"): { x: number; y: number } | null {
+  /**
+   * The leading operands of a `fromMap` filter, read off the map. A point takes the
+   * position; a galaxy takes the selected body's own galaxy, or the one nearest the
+   * middle of the view when there is no selection to ask.
+   *
+   * Null when the selection was asked for and the map does not hold exactly one body,
+   * which is the only failure a player can walk into.
+   */
+  function mapValues(kind: "point" | "galaxy", from: "selection" | "view"): number[] | null {
     const canvas = canvasRef.current;
     if (!canvas) return null;
-    if (from === "view") return canvas.getViewCenter();
-    const picked = canvas.getPickedBody();
-    return picked ? { x: picked.x, y: picked.y } : null;
+    const picked = from === "selection" ? canvas.getPickedBody() : null;
+    if (from === "selection" && !picked) return null;
+    const at = picked ?? canvas.getViewCenter();
+    if (kind === "point") return [at.x, at.y];
+    if (picked) {
+      const body = picked.isSun
+        ? conn.db.sun.sun_id.find(picked.id)
+        : conn.db.planet.planetId.find(picked.id);
+      return body ? [Number(body.galaxyId)] : null;
+    }
+    const galaxyId = nearestGalaxyId(conn, at.x, at.y);
+    return galaxyId === null ? null : [Number(galaxyId)];
   }
 
   function addFilter(id: string) {
     const def = getFilter(id);
     if (!def) return;
     const values = def.operands.map((o) => o.default);
-    if (def.point) {
-      // Land on somewhere the player is actually looking. The bare default is (0, 0),
-      // which is the middle of the first galaxy ever created and nowhere near most
-      // empires, so a freshly added filter would otherwise match nothing.
-      const point = mapPoint("selection") ?? mapPoint("view");
-      if (point) {
-        values[0] = point.x;
-        values[1] = point.y;
-      }
+    if (def.fromMap) {
+      // Land on somewhere the player is actually looking. The bare defaults are (0, 0)
+      // and galaxy 0: the middle of the first galaxy ever created, and an id no galaxy
+      // has. A freshly added filter would otherwise match nothing at all.
+      const leading = mapValues(def.fromMap, "selection") ?? mapValues(def.fromMap, "view");
+      leading?.forEach((v, i) => (values[i] = v));
     }
     setQuery((q) => ({ ...q, filters: [...q.filters, { id, values }] }));
     setAddingFilter(false);
   }
 
-  function centreFilter(id: string, from: "selection" | "view") {
-    const point = mapPoint(from);
-    if (!point) {
+  function placeFilter(id: string, kind: "point" | "galaxy", from: "selection" | "view") {
+    const leading = mapValues(kind, from);
+    if (!leading) {
       setNotice("Select exactly one planet or sun on the map first.");
       return;
     }
@@ -277,7 +305,7 @@ export default function CommandCenterPanel({
       ...q,
       filters: q.filters.map((f) =>
         f.id === id
-          ? { ...f, values: f.values.map((v, i) => (i === 0 ? point.x : i === 1 ? point.y : v)) }
+          ? { ...f, values: f.values.map((v, i) => (i < leading.length ? leading[i] : v)) }
           : f
       ),
     }));
@@ -447,10 +475,12 @@ export default function CommandCenterPanel({
                 </button>
               );
 
-              // A point filter's centre comes off the map, so its first two operands are
-              // a readout and two buttons instead of number inputs. Nothing in the game
-              // shows a player a grid coordinate to type.
-              if (def.point) {
+              // A `fromMap` filter's leading operands come off the map, so they show as a
+              // readout and two buttons instead of number inputs. Nothing in the game
+              // shows a player a grid coordinate or a galaxy id to type.
+              if (def.fromMap) {
+                const kind = def.fromMap;
+                const meta = FROM_MAP[kind];
                 return (
                   <div key={f.id} style={{ marginBottom: 8 }}>
                     <div style={{ alignItems: "center", display: "flex", gap: 6 }}>
@@ -467,22 +497,22 @@ export default function CommandCenterPanel({
                           display: "flex",
                           gap: 4,
                         }}
-                        onClick={() => centreFilter(f.id, "selection")}
+                        onClick={() => placeFilter(f.id, kind, "selection")}
                       >
                         <Crosshair size={12} /> Map selection
                       </button>
                       <button
                         style={panelButtonStyle({ tone: "neutral" })}
-                        onClick={() => centreFilter(f.id, "view")}
+                        onClick={() => placeFilter(f.id, kind, "view")}
                       >
-                        View centre
+                        {meta.viewLabel}
                       </button>
                     </div>
                     <div style={{ color: CYAN, fontSize: "0.7rem", marginTop: 4 }}>
-                      centred on {f.values[0]}, {f.values[1]}
+                      {meta.readout(f.values)}
                     </div>
                     {def.operands.map((spec, i) =>
-                      i < 2 ? null : (
+                      i < meta.fills ? null : (
                         <div
                           key={i}
                           style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 4 }}
