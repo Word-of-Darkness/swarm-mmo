@@ -85,6 +85,45 @@ test.describe("Connection Resilience", () => {
     await expect(page.locator("canvas")).toHaveCount(0);
   });
 
+  test("abandons an unusable stored token instead of looping on it forever", async ({ page }) => {
+    const fp = "test" + Array.from({ length: 28 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+    // Seed a stored token before the app boots, so the page auto-connects (resume path).
+    await page.addInitScript((value) => {
+      localStorage.setItem("spacetimedb_token", "not-a-real-token.aaa.bbb");
+      (window as unknown as { __testFingerprint?: string }).__testFingerprint = value;
+    }, fp);
+
+    // Make the SDK's token-exchange request fail with a NETWORK error rather than a clean
+    // 401. This is the mobile shape: a flaky radio / captive portal / TLS reset aborts the
+    // fetch, so the SDK reports "Failed to fetch", not "Failed to verify token". Before the
+    // fix that error fell through the token-clearing branch, so the bad token was retried
+    // forever and the client never left "connecting". After the fix the ambiguous failures
+    // are counted, the token is set aside, and a fresh identity is probed. The probe skips
+    // the token-exchange entirely (no token to exchange), so it is not intercepted here and
+    // connects.
+    await page.route("**/v1/identity/websocket-token", (route) => route.abort("failed"));
+
+    await page.goto("/");
+
+    // The client should recover to a live connection under a fresh identity. Before the fix
+    // this never becomes active — every attempt reuses the unusable token.
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(
+            () =>
+              (window as unknown as { __spacetimeDbConn?: { isActive?: boolean } }).__spacetimeDbConn
+                ?.isActive === true,
+          ),
+        { timeout: 40000 },
+      )
+      .toBe(true);
+
+    // The unusable token must have been dropped (replaced by the fresh identity's token).
+    const token = await page.evaluate(() => localStorage.getItem("spacetimedb_token"));
+    expect(token).not.toBe("not-a-real-token.aaa.bbb");
+  });
+
   test("no console errors on initial load", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
