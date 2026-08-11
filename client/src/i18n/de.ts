@@ -58,6 +58,11 @@ export const de: Catalog = {
   "logs.empty": "Noch keine Ereignisse",
   "logs.push": "Push-Benachrichtigungen",
   "logs.subscriptions": "Abonnements",
+  "logs.group.planets": "Planeten",
+  "logs.group.suns": "Sonnen",
+  "logs.group.blackHoles": "Schwarze Löcher",
+  "logs.group.clan": "Clan",
+  "logs.group.other": "Sonstiges",
 
   // ── Kommandozentrale ───────────────────────────────────────────────────────────
   "cc.subject.planet": "Planeten",

@@ -65,7 +65,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p><b>Kapasite sınırı yoktur</b>. Sonda sayısı sınırsız büyür ve hiçbir şey erimez, yani bir gezegen büyük bir stoğun üzerinde süresiz oturabilir.</p>
 <h2>Yükseltme</h2>
 <p>Bilgisine bakmak ya da yükseltmek için gezegenlerinden birine tıkla. Bir yükseltme <b>100 &times; seviye&sup2; sonda</b> tutar: 2. seviye için ${b.upgradeToLevel2}, 3. seviye için ${b.upgradeToLevel3}, 4. seviye için ${b.upgradeToLevel4} ve bu böyle gider, en fazla ${b.maxPlanetLevel}. seviyeye kadar. Yükseltmeyi otomatikleştirebilirsin de: gezegen parası yeter yetmez kendi kendini yükseltir (bkz. <a href="/tr/wiki/automation">Otomasyon</a>). Menüsünde bunların ikisi de bulunmayan tek gezegen <a href="/tr/wiki/meteorites">göktaşıdır</a>.</p>`,
-      related: ["getting-started", "attacking", "meteorites", "automation"],
+      related: ["getting-started", "attacking", "meteorites", "automation", "notifications"],
     },
     {
       page: "meteorites",
@@ -108,7 +108,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Aşman gereken garnizon <b>varış anındaki</b> garnizondur, fırlattığın andaki değil. 10. seviyedeki bir savunan, sürün havadayken dakikada 10 sonda üretmeye devam eder. <a href="/tr/wiki/energy-and-tech">Savunma</a> çıtayı daha da yükseltir: sahibinin elindeki bir güneşin yarıçapı içinde gezegenin garnizonu <b>seviye başına %1 fazla</b> sayılır, 100. seviyede iki katına kadar.</p>
 <p>Yollama kadranı bu sayıyı işaretler. Tek bir gezegenden sürüklediğinde kadran, hedefi tam olarak ele geçiren yollamada <b>alır</b> etiketli parlak bir çentik gösterir; garnizon artışı ve Savunma hesaba katılmıştır. Çentiğin üzerinde bırakırsan tam o kadar sonda gider, fazlası değil. İşaret yalnızca tek kaynak için çizilir. Birkaç sürü ayrı ayrı savaşlar olarak varır ve <a href="/tr/wiki/energy-and-tech">Dayanıklılık</a> her savaştan sonra savunana kaybının bir kısmını geri verir, bu yüzden toplu bir saldırının işaretlenecek tek bir sayısı yoktur.</p>
 <p>Bir varış, saldıranın renginde ve indiği cisme göre ölçeklenmiş bir şok dalgası olarak çizilir, böylece beklemediğin bir iniş bile haritada görünür. Bir saniyeden kısa sürer ve yalnızca bir sürünün vardığı anlamına gelir; gezegenin el değiştirip değiştirmediğini üzerindeki sayı söyler.</p>`,
-      related: ["planets", "meteorites", "suns", "strategy"],
+      related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
       page: "suns",
@@ -126,7 +126,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Bir güneşin süper sondaları <b>yalnızca savaştan</b> gelir, çünkü güneşler kendi başlarına süper sonda üretmez. Sahip olduğun bir güneşi daha fazla süper sonda yollayarak takviye et. Her saldırı garnizonu aşındırır, o yüzden çekişmeli güneşler tekrarlanan saldırılardan sonra el değiştirir.</p>
 <h2>Güneş sürüleri</h2>
 <p>Sahip olduğun bir güneşten diğerine süper sonda da aktarabilirsin. Normal sürüler gibi davranırlar: hız kaynak güneşin galaksisinde nerede olduğuna bağlıdır ve varışta savaşırlar. Bir galaksinin içinde her süper sonda varır. Başka bir galaksideki güneşe yöneltilen aktarım, her sürünün ödediği <b>%${b.crossGalaxyLossPct}</b>'lik sınır bedelini öder, yani bir tane indirmek için en az 10 süper sonda ister (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>). Fırlatmak için sahip olduğun bir güneşten başka bir güneşe sürükle.</p>`,
-      related: ["energy-and-tech", "black-holes", "prestige", "attacking"],
+      related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
     },
     {
       page: "black-holes",
@@ -141,7 +141,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Kara delik, içine düşen maddenin yaylarıyla çevrili siyah bir disktir ve çevresinde ızgara kararır. Uzaklaştırdığında bile görünür kalır, <b>mega sondalardan</b> oluşan bir garnizon tutar ve sahipsiz başlar. En uzak yakınlaştırma kademesinde geriye kalan tek şey odur: bütün galaksi, sahibinin renginde tek bir disk olarak çizilir.</p>
 <h2>Saldırı</h2>
 <p>Süper sonda yollamak için <b>güneşlerinden</b> birinden bir kara deliğe sürükle. Varışta her <b>${b.megaProbeCost} süper sonda 1 mega sondaya dönüşür</b> ve artan kaybolur, yani bir saldırı en az ${b.megaProbeCost} süper sonda ister. Mega sondalar kara deliğin garnizonuyla tıpkı bir güneş savaşındaki gibi çarpışır. Savunandan fazlasıyla bitirirsen kara delik senindir. Herhangi bir galaksideki kara deliğe, başka bir galaksiden de saldırabilirsin; kendi galaksisinin dışından sınır bedeli alt sınırı <b>${b.megaProbeCostCrossGalaxy} süper sondaya</b> çıkarır.</p>
-<p>Kara delik sendeyse, ona yapılan bir fırlatma ve sonucu <b>Kayıtlar</b>'da görünür; gezegen ve güneş saldırılarından ayrı olarak susturabileceğin kendi girdileri vardır.</p>
+<p>Kara delik sendeyse, ona yapılan bir fırlatma ve sonucu <b>Kayıtlar</b>'da görünür; gezegen ve güneş saldırılarından ayrı olarak susturabileceğin kendi grubu vardır (bkz. <a href="/tr/wiki/notifications">Kayıtlar ve bildirimler</a>).</p>
 <h2>Çökertme</h2>
 <p>Sahip olduğun bir kara deliği çökertebilmen için iki koşulun birden sağlanması gerekir:</p>
 <ul>
@@ -153,7 +153,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Çökertme enerji ödemez. Bunun yerine kalıcı bir <b>prestij</b> seviyesi verir: evrenin neresinde olursa olsun sahip olduğun her güneş kalıcı olarak <b>dakikada bir enerji daha</b> üretir. Ayrıca <b>${b.collapseReward} kredi</b> öder. İkisini de yalnızca kara deliği çökerten oyuncu kazanır. Bir seviyenin ne değdiğini ve çökertmenin sana neye mal olduğunu <a href="/tr/wiki/prestige">Prestij</a> sayfasında bulabilirsin.</p>
 <p>Çökertme, <em>senin</em> orada tuttuğun her gezegen ve güneş dâhil bütün galaksiyi siler. Hak kazanmak için galaksiyi fethetmen gerektiğinden yok olanın çoğu kendi malındır ve yeniden kurana kadar gelirin düşer.</p>
 <p>Galaksiler zamanlayıcıyla sıfırlanmaz: mevcutlar doldukça yenileri doğar ve çökertilen bir galaksi kendi yerini boşaltır.</p>`,
-      related: ["prestige", "suns", "energy-and-tech", "clans"],
+      related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
       page: "prestige",
@@ -225,7 +225,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Klan panelinden bir klan kur ya da başka bir oyuncunun davetini kabul et. Klan üyeleri <b>müttefik</b> sayılır, yani gezegenlerine yollanan sürüler saldırmak yerine takviye eder. Davetleri klan lideri yönetir ve üyeleri atabilir.</p>
 <p>Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek içindeki <b>her güneşi</b> tutmayı gerektirir ve klan arkadaşlarının tuttuğu güneşler de buna sayılır. Bir klan bir galaksiyi tek oyuncudan çok daha hızlı alabilir; çekişmeli bir galaksiyi başka türlü almak zordur.</p>
 <p>Bir çökertmenin verdiği <a href="/tr/wiki/prestige">prestij</a> seviyesi klanın tamamına değil, yalnızca kara deliği çökerten üyeye gider. Klanlar genellikle sırayla ilerler: kara deliği kim tutuyorsa seviyeyi o alır, sonraki galaksiyi bir başkası alır.</p>`,
-      related: ["black-holes", "prestige", "strategy", "energy-and-tech"],
+      related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
       page: "strategy",
@@ -298,7 +298,34 @@ export function wikiPages(b: Balance): WikiPage[] {
 <tr><td>Ekranın kenarı</td><td>Sürü sürüklerken kaydır</td></tr>
 </tbody>
 </table>`,
-      related: ["strategy", "automation", "getting-started"],
+      related: ["strategy", "automation", "getting-started", "notifications"],
+    },
+    {
+      page: "notifications",
+      slug: "notifications",
+      nav: "Kayıtlar ve bildirimler",
+      title: "Kayıtlar ve bildirimler" + SUFFIX,
+      description:
+        "Swarm MMO'nun kayıt paneli gezegenlerinde, güneşlerinde ve kara deliklerinde olanları tutar. Abonelikleri grupla, istemediğini sustur, anlık bildirimleri aç.",
+      heading: "Kayıtlar ve bildirimler",
+      lead: "Kayıt paneli sendeki gök cisimlerinde olanları tutar, ve bunların hangisinden haberdar olacağını.",
+      body: `
+<p>Üst çubuktaki zil simgesi <b>Kayıtlar</b> panelini açar. Sendeki cisimlerde olanları en yeniden başlayarak listeler ve içinde okumadığın bir şey oldukça bir nokta taşır. Sunucu son <b>${b.logsKept}</b> girdini tutar, üstündeki en eskileri siler.</p>
+<p>Bir girdiye tıklamak kamerayı konusu olan cisme çevirir. Klan girdileri ile Komuta Merkezi özetleri konum taşımaz, onlara tıklamak bir şey yapmaz.</p>
+<h2>Abonelikler</h2>
+<p>Panelin üstündeki <b>Abonelikler</b> bölümü hangi olayların tutulacağını seçer. Beş grup içerir:</p>
+<ul>
+<li><b>Gezegenler:</b> saldırı, fetih, kayıp, takviye ve seninkilerden birine yönelen bir fırlatma.</li>
+<li><b>Güneşler:</b> <a href="/tr/wiki/suns">güneşler</a> için aynı beşi.</li>
+<li><b>Kara delikler:</b> <a href="/tr/wiki/black-holes">kara delikler</a> için aynı beşi, gezegen ve güneşlerden ayrı, çünkü birini kaybetmek galaksiyi kaybettirir.</li>
+<li><b>Klan:</b> davetler, katılma ve çıkarılma (bkz. <a href="/tr/wiki/clans">Klanlar</a>).</li>
+<li><b>Diğer:</b> ödeme yapan bir <a href="/tr/wiki/meteorites">göktaşı</a>, ödeme yapan bir davet ve her <a href="/tr/wiki/command-center">Komuta Merkezi</a> turu için bir satır.</li>
+</ul>
+<p>Her grubun içindekilerin tümünü birden susturan ya da geri getiren bir anahtarı, ve girdilerinden kaçının açık olduğunu gösteren bir sayısı var. Girdileri tek tek ayarlamak için grubu aç.</p>
+<p>Susturmak sunucunun olayı hiç kaydetmemesini sağlar: panele hiç ulaşmaz ve hiç bildirim göndermez. Zaten kayıtlı girdiler tür susturulduğu sürece gizlenir, tekrar açtığında geri gelir. Arada olanlar gitmiştir.</p>
+<h2>Anlık bildirimler</h2>
+<p>Aboneliklerin altında, destekleyen tarayıcılarda bir <b>anlık bildirim</b> anahtarı var. Açıkken kaydedilen her olay o cihaza panelin gösterdiği başlık ve metinle bildirim olarak da gelir. Cihaz başınadır: telefonunda açmak masaüstünü olduğu gibi bırakır. Susturulmuş bir tür hiçbir şey göndermez, abonelik listesi aynı zamanda bildirim listesidir.</p>`,
+      related: ["controls", "attacking", "black-holes", "clans"],
     },
     {
       page: "cosmetics",

@@ -128,6 +128,13 @@ export const LOG_TYPE_BH_INCOMING = "bh_incoming";
 export const LOG_TYPE_COMMAND = "command";
 export const LOG_TYPE_METEORITE = "meteorite";
 export const LOG_TYPE_REFERRAL = "referral";
+/**
+ * How many log rows the server keeps per player before pruning the oldest. Mirror of
+ * MAX_LOGS_PER_PLAYER in server/spacetimedb/src/lib.rs, and like
+ * METEORITE_SPAWN_INTERVAL_MS below it drives no client behaviour: it exists so the wiki
+ * can quote the cap through `balance()` instead of hand-typing it in five languages.
+ */
+export const MAX_LOGS_PER_PLAYER = 50;
 
 // Meteorites: temporary planets that pay whoever holds them when they expire.
 // Mirrors of the server constants of the same names. METEORITE_LIFETIME_MS is only

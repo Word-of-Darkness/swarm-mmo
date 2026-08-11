@@ -61,7 +61,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>There is <b>no capacity limit</b>. Probe counts grow without bound and nothing decays, so a planet can sit on a large stockpile indefinitely.</p>
 <h2>Upgrading</h2>
 <p>Click one of your planets to check its info or upgrade it. An upgrade costs <b>100 &times; level&sup2; probes</b>: ${b.upgradeToLevel2} to reach level 2, ${b.upgradeToLevel3} for level 3, ${b.upgradeToLevel4} for level 4, and so on, up to a maximum of level ${b.maxPlanetLevel}. You can also automate upgrades so a planet levels itself up as soon as it can afford to (see <a href="/wiki/automation">Automation</a>). A <a href="/wiki/meteorites">meteorite</a> is the one planet whose menu offers neither.</p>`,
-    related: ["getting-started", "attacking", "meteorites", "automation"],
+    related: ["getting-started", "attacking", "meteorites", "automation", "notifications"],
   },
   {
     page: "meteorites",
@@ -107,7 +107,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>The send dial marks that number. Drag from a single planet, and the dial shows a bright tick labelled <b>takes it</b> at the exact send that captures the target, garrison growth and Defense included; release on the tick to send precisely that many probes and no more. The mark is only drawn for a single source. Several swarms arrive as separate battles, and <a href="/wiki/energy-and-tech">Toughness</a> gives the defender part of its losses back after each one, so a group attack has no single number to mark.</p>
 <p>Holding <b>C</b> through the drag sends the same amount without opening the dial, the way holding a digit sends that percentage. The cursor reads out the count while you hold it. Against a garrison you cannot out-number it reads out what you would need instead, and releasing sends nothing.</p>
 <p>An arrival is drawn as a shockwave in the attacker's colour, scaled to the body it landed on, so a landing you were not watching for is still visible on the map. It plays for under a second and means only that a swarm arrived; whether the planet changed hands is the number on it.</p>`,
-    related: ["planets", "meteorites", "suns", "strategy"],
+    related: ["planets", "meteorites", "suns", "strategy", "notifications"],
   },
   {
     page: "suns",
@@ -125,7 +125,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>A sun's super-probes come <b>only from combat</b>, since suns do not produce any on their own. Reinforce a sun you own by sending it more super-probes. Every attack wears its garrison down, so contested suns change hands after repeated attacks.</p>
 <h2>Sun swarms</h2>
 <p>You can also relay super-probes from one sun you own to another. They behave like normal swarms: speed depends on where the source sun sits in its galaxy, and they fight on arrival. Within a galaxy every super-probe arrives. Aimed at a sun in another galaxy the relay pays the same border toll every other swarm does, <b>${b.crossGalaxyLossPct}%</b>, so it needs at least 10 super-probes to land one (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). Drag from a sun you own to another sun to launch.</p>`,
-    related: ["energy-and-tech", "black-holes", "prestige", "attacking"],
+    related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
   },
   {
     page: "black-holes",
@@ -140,7 +140,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>The black hole is a black disc ringed by arcs of infalling matter, with the grid going dark around it. It stays visible even when zoomed out, holds a garrison of <b>megaprobes</b>, and starts out neutral. At the furthest zoom it is the only thing left: the whole galaxy draws as one disk in its owner's colour.</p>
 <h2>Attacking</h2>
 <p>Drag from one of your <b>suns</b> to a black hole to send super-probes. On arrival every <b>${b.megaProbeCost} super-probes becomes 1 megaprobe</b> and any leftover is lost, so an attack needs at least ${b.megaProbeCost} super-probes. The megaprobes fight the black hole's garrison just like a sun fight. Finish with more than the defender and the black hole is yours. You can attack a black hole in any galaxy, including from another one — from outside its galaxy the border toll raises the minimum to <b>${b.megaProbeCostCrossGalaxy} super-probes</b>.</p>
-<p>If you hold the black hole, a launch against it and its outcome both show up in your <b>Logs</b>, with their own entries you can mute separately from planet and sun attacks.</p>
+<p>If you hold the black hole, a launch against it and its outcome both show up in your <b>Logs</b>, in a group you can mute separately from planet and sun attacks (see <a href="/wiki/notifications">Logs &amp; Notifications</a>).</p>
 <h2>Collapsing</h2>
 <p>Two conditions must both be met before you can collapse a black hole you own:</p>
 <ul>
@@ -152,7 +152,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Collapsing pays no energy. Instead it grants a permanent <b>prestige</b> level: every sun you own, anywhere in the universe, permanently produces <b>one more energy per minute</b>. It also pays <b>${b.collapseReward} credits</b>. Only the player who collapses the black hole gets either. See <a href="/wiki/prestige">Prestige</a> for what a level is worth and what the collapse costs you.</p>
 <p>A collapse wipes the entire galaxy, including every planet and sun <em>you</em> hold there. Since you had to conquer the galaxy to qualify, most of what is destroyed is your own, and your income drops until you have rebuilt.</p>
 <p>Galaxies do not reset on a timer: new ones spawn as the existing ones fill up, and a collapsed one frees its space.</p>`,
-    related: ["prestige", "suns", "energy-and-tech", "clans"],
+    related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
   },
   {
     page: "prestige",
@@ -224,7 +224,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Start a clan from the clan panel, or accept an invite from another player. Clan members count as <b>allies</b>, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members.</p>
 <p>Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> requires holding <b>every sun</b> in it, and suns held by your clanmates count toward that. A clan can take a galaxy much faster than a solo player, and a contested galaxy is hard to take any other way.</p>
 <p>The <a href="/wiki/prestige">prestige</a> level a collapse grants goes only to the member who collapses the black hole, not to the whole clan. Clans usually take turns: whoever holds the black hole banks the level, and someone else takes the next galaxy.</p>`,
-    related: ["black-holes", "prestige", "strategy", "energy-and-tech"],
+    related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
   },
   {
     page: "strategy",
@@ -298,7 +298,34 @@ export function wikiPages(b: Balance): WikiPage[] {
 <tr><td>Edge of screen</td><td>Pan while dragging a swarm</td></tr>
 </tbody>
 </table>`,
-    related: ["strategy", "automation", "getting-started"],
+    related: ["strategy", "automation", "getting-started", "notifications"],
+  },
+  {
+    page: "notifications",
+    slug: "notifications",
+    nav: "Logs & Notifications",
+    title: "Logs & Notifications" + SUFFIX,
+    description:
+      "The Logs panel records what happened to your planets, suns and black holes in Swarm MMO. Group your subscriptions, mute what you do not want, and turn on push notifications.",
+    heading: "Logs & Notifications",
+    lead: "The Logs panel records what happened to the bodies you own, and which of it you are told about.",
+    body: `
+<p>The bell icon in the top bar opens the <b>Logs</b> panel. It lists events on the bodies you own, newest first, and carries a dot while there is something in it you have not read. The server keeps your last <b>${b.logsKept}</b> entries and prunes the oldest beyond that.</p>
+<p>Clicking an entry pans the camera to the body it is about. Clan entries and Command Center summaries carry no position, so clicking those does nothing.</p>
+<h2>Subscriptions</h2>
+<p>The <b>Subscriptions</b> section at the top of the panel chooses which events are recorded. It holds five groups:</p>
+<ul>
+<li><b>Planets:</b> attacked, conquered, lost, supported, and an incoming launch aimed at one of yours.</li>
+<li><b>Suns:</b> the same five for <a href="/wiki/suns">suns</a>.</li>
+<li><b>Black holes:</b> the same five for <a href="/wiki/black-holes">black holes</a>, kept apart from planets and suns because losing one loses you the galaxy.</li>
+<li><b>Clan:</b> invites, joining, and being removed (see <a href="/wiki/clans">Clans</a>).</li>
+<li><b>Other:</b> a <a href="/wiki/meteorites">meteorite</a> paying out, an invite paying out, and one line per <a href="/wiki/command-center">Command Center</a> run.</li>
+</ul>
+<p>Each group has a switch that mutes or restores everything in it at once, and a count of how many of its entries are on. Open a group to set its entries individually.</p>
+<p>Muting stops the server recording that event at all: it never reaches the panel and never sends a notification. Entries already stored are hidden while the type is muted and come back when you turn it on again. What happened in between is gone.</p>
+<h2>Push notifications</h2>
+<p>Below the subscriptions is a <b>Push notifications</b> switch, on browsers that support them. With it on, each recorded event also arrives as a notification on that device, with the same title and text the panel shows. It is per device: enabling it on your phone leaves your desktop as it was. A muted type sends nothing, so the subscription list is also the notification list.</p>`,
+    related: ["controls", "attacking", "black-holes", "clans"],
   },
   {
     page: "cosmetics",

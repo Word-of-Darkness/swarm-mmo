@@ -59,6 +59,11 @@ export const tr: Catalog = {
   "logs.empty": "Henüz kayıt yok",
   "logs.push": "Anlık bildirimler",
   "logs.subscriptions": "Abonelikler",
+  "logs.group.planets": "Gezegenler",
+  "logs.group.suns": "Güneşler",
+  "logs.group.blackHoles": "Kara delikler",
+  "logs.group.clan": "Klan",
+  "logs.group.other": "Diğer",
 
   // ── Komuta Merkezi ─────────────────────────────────────────────────────────────
   "cc.subject.planet": "Gezegenler",

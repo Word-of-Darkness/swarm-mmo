@@ -19,7 +19,8 @@ import {
   filterOperandKey,
   subjectLabelKey,
 } from "../commandCenter.js";
-import { ALL_LOG_TYPES } from "../logTypes.js";
+import * as constants from "../constants.js";
+import { ALL_LOG_TYPES, LOG_GROUPS } from "../logTypes.js";
 import { hasKey } from "./t.js";
 
 describe("the Command Center registry is fully labelled", () => {
@@ -82,5 +83,27 @@ describe("the log panel is fully labelled", () => {
     for (const type of ALL_LOG_TYPES) {
       expect(hasKey(`log.title.${type}`), `log type ${type} has no title`).toBe(true);
     }
+  });
+
+  it("heads every subscription group", () => {
+    // LogGroup.titleKey is typed against the catalogue, so this cannot fail without
+    // someone widening that type. Asserted anyway: the type is the guard, and a test that
+    // names the guarantee is what says the guard was on purpose.
+    for (const group of LOG_GROUPS) {
+      expect(hasKey(group.titleKey), `group ${group.titleKey} has no heading`).toBe(true);
+    }
+  });
+
+  it("puts every log type in exactly one group", () => {
+    // Read off the constants rather than off ALL_LOG_TYPES, which is derived from the
+    // groups and so agrees with them by construction. Adding a LOG_TYPE_* and forgetting
+    // to group it is the miss this catches: the type would exist server-side, write rows,
+    // and never appear in the subscription list.
+    const declared = Object.entries(constants)
+      .filter(([name]) => name.startsWith("LOG_TYPE_"))
+      .map(([, value]) => value as string);
+
+    expect([...ALL_LOG_TYPES].sort()).toEqual([...declared].sort());
+    expect(new Set(ALL_LOG_TYPES).size, "a log type is in two groups").toBe(ALL_LOG_TYPES.length);
   });
 });

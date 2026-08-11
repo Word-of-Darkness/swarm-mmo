@@ -63,6 +63,13 @@ export const en = {
   "logs.empty": "No logs yet",
   "logs.push": "Push notifications",
   "logs.subscriptions": "Subscriptions",
+  // Subscription groups. Keyed by the group's own key in logTypes.ts, which is typed
+  // against this catalogue, so a group without a heading here fails to compile.
+  "logs.group.planets": "Planets",
+  "logs.group.suns": "Suns",
+  "logs.group.blackHoles": "Black holes",
+  "logs.group.clan": "Clan",
+  "logs.group.other": "Other",
 
   // ── Command Center ─────────────────────────────────────────────────────────────
   // The filter/action registry in commandCenter.ts is a table of wire ids and rules with

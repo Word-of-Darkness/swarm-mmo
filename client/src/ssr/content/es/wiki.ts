@@ -64,7 +64,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>No hay <b>límite de capacidad</b>. El número de sondas crece sin tope y nada se pierde con el tiempo, así que un planeta puede quedarse indefinidamente sobre un montón grande.</p>
 <h2>Mejorar</h2>
 <p>Haz clic en uno de tus planetas para ver su información o mejorarlo. Una mejora cuesta <b>100 &times; nivel&sup2; sondas</b>: ${b.upgradeToLevel2} para el nivel 2, ${b.upgradeToLevel3} para el 3, ${b.upgradeToLevel4} para el 4 y así hasta un máximo de nivel ${b.maxPlanetLevel}. También puedes automatizar las mejoras para que un planeta suba de nivel en cuanto pueda pagarlo (véase <a href="/es/wiki/automation">Automatización</a>). Un <a href="/es/wiki/meteorites">meteorito</a> es el único planeta cuyo menú no ofrece ninguna de las dos.</p>`,
-      related: ["getting-started", "attacking", "meteorites", "automation"],
+      related: ["getting-started", "attacking", "meteorites", "automation", "notifications"],
     },
     {
       page: "meteorites",
@@ -105,7 +105,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Captura</h2>
 <p>Cuando tu enjambre llega a un planeta enemigo o sin dueño, sus sondas pelean con los defensores. Si al final te quedan más sondas, el planeta es tuyo. Las sondas enviadas a tus propios planetas, o a los de un aliado, los <b>refuerzan</b> en vez de atacarlos.</p>
 <p>Una llegada se dibuja como una onda de choque en el color del atacante, a la escala del cuerpo donde aterrizó, así que un aterrizaje que no estabas mirando sigue viéndose en el mapa. Dura menos de un segundo y solo significa que llegó un enjambre; si el planeta cambió de manos lo dice el número que tiene encima.</p>`,
-      related: ["planets", "meteorites", "suns", "strategy"],
+      related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
       page: "suns",
@@ -123,7 +123,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Las supersondas de un sol vienen <b>solo del combate</b>, porque los soles no producen ninguna por su cuenta. Refuerza un sol tuyo enviándole más supersondas. Cada ataque desgasta su guarnición, así que los soles en disputa cambian de manos tras varios ataques.</p>
 <h2>Enjambres de sol</h2>
 <p>También puedes pasar supersondas de un sol tuyo a otro. Se comportan como enjambres normales: la velocidad depende de dónde esté el sol de origen dentro de su galaxia, y pelean al llegar. Dentro de una galaxia llega hasta la última supersonda. Dirigido a un sol de otra galaxia, el reparto paga el mismo peaje de frontera que cualquier otro enjambre, el <b>${b.crossGalaxyLossPct}%</b>, así que necesita al menos 10 supersondas para aterrizar una (véase <a href="/es/wiki/attacking">Ataque y captura</a>). Arrastra de un sol tuyo a otro sol para lanzar.</p>`,
-      related: ["energy-and-tech", "black-holes", "prestige", "attacking"],
+      related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
     },
     {
       page: "black-holes",
@@ -138,7 +138,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>El agujero negro es un disco negro rodeado de arcos de materia que cae, con la rejilla oscurecida a su alrededor. Sigue viéndose aunque te alejes, tiene una guarnición de <b>megasondas</b> y empieza sin dueño. En el zoom más lejano es lo único que queda: la galaxia entera se dibuja como un disco del color de su dueño.</p>
 <h2>Atacar</h2>
 <p>Arrastra desde uno de tus <b>soles</b> hasta un agujero negro para enviar supersondas. Al llegar, cada <b>${b.megaProbeCost} supersondas se convierten en 1 megasonda</b> y el resto se pierde, así que un ataque necesita al menos ${b.megaProbeCost} supersondas. Las megasondas pelean con la guarnición del agujero negro igual que en una pelea por un sol. Acaba con más que el defensor y el agujero negro es tuyo. Puedes atacar el agujero negro de cualquier galaxia, incluso desde otra: desde fuera de su galaxia el peaje de frontera sube el mínimo a <b>${b.megaProbeCostCrossGalaxy} supersondas</b>.</p>
-<p>Si tienes el agujero negro, tanto un ataque contra él como su desenlace aparecen en tu <b>registro</b>, con entradas propias que puedes silenciar aparte de los ataques a planetas y soles.</p>
+<p>Si tienes el agujero negro, tanto un ataque contra él como su desenlace aparecen en tu <b>registro</b>, en un grupo que puedes silenciar aparte de los ataques a planetas y soles (ver <a href="/es/wiki/notifications">Registro y notificaciones</a>).</p>
 <h2>Colapsar</h2>
 <p>Hacen falta dos condiciones antes de poder colapsar un agujero negro tuyo:</p>
 <ul>
@@ -150,7 +150,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Colapsar no paga energía. En su lugar da un nivel de <b>prestigio</b> permanente: cada sol tuyo, en cualquier punto del universo, produce para siempre <b>una energía más por minuto</b>. También paga <b>${b.collapseReward} créditos</b>. Las dos cosas se las lleva solo el jugador que colapsa el agujero negro. Lo que vale un nivel y lo que te cuesta el colapso está en <a href="/es/wiki/prestige">Prestigio</a>.</p>
 <p>Un colapso borra la galaxia entera, incluidos todos los planetas y soles que tengas <em>tú</em> allí. Como hacía falta conquistar la galaxia para poder llegar, la mayor parte de lo destruido es tuyo, y tu renta baja hasta que reconstruyas.</p>
 <p>Las galaxias no se reinician por temporizador: aparecen nuevas a medida que las existentes se llenan, y una colapsada libera su sitio.</p>`,
-      related: ["prestige", "suns", "energy-and-tech", "clans"],
+      related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
       page: "prestige",
@@ -222,7 +222,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Crea un clan desde el panel de clan, o acepta la invitación de otro jugador. Los miembros del clan cuentan como <b>aliados</b>, así que los enjambres enviados a sus planetas los refuerzan en vez de atacarlos. El líder del clan lleva las invitaciones y puede expulsar a miembros.</p>
 <p>Colapsar el <a href="/es/wiki/black-holes">agujero negro</a> de una galaxia exige tener <b>todos sus soles</b>, y los soles de tus compañeros de clan cuentan para eso. Un clan toma una galaxia mucho más deprisa que alguien en solitario, y una galaxia disputada es difícil de tomar de otro modo.</p>
 <p>El nivel de <a href="/es/wiki/prestige">prestigio</a> que da un colapso va solo al miembro que colapsa el agujero negro, no al clan entero. Los clanes suelen turnarse: quien tiene el agujero negro se apunta el nivel, y otra persona toma la galaxia siguiente.</p>`,
-      related: ["black-holes", "prestige", "strategy", "energy-and-tech"],
+      related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
       page: "strategy",
@@ -294,7 +294,34 @@ export function wikiPages(b: Balance): WikiPage[] {
 <tr><td>Borde de la pantalla</td><td>Mover la cámara mientras arrastras un enjambre</td></tr>
 </tbody>
 </table>`,
-      related: ["strategy", "automation", "getting-started"],
+      related: ["strategy", "automation", "getting-started", "notifications"],
+    },
+    {
+      page: "notifications",
+      slug: "notifications",
+      nav: "Registro y notificaciones",
+      title: "Registro y notificaciones" + SUFFIX,
+      description:
+        "El registro de Swarm MMO anota lo que ha pasado en tus planetas, soles y agujeros negros. Agrupa las suscripciones, silencia lo que no quieras y activa las notificaciones push.",
+      heading: "Registro y notificaciones",
+      lead: "El registro anota lo que ha pasado en los cuerpos que tienes, y de qué se te avisa.",
+      body: `
+<p>El icono de la campana en la barra superior abre el <b>registro</b>. Lista los sucesos en los cuerpos que tienes, del más reciente al más antiguo, y lleva un punto mientras haya algo sin leer. El servidor guarda tus últimas <b>${b.logsKept}</b> entradas y borra las más viejas a partir de ahí.</p>
+<p>Al pulsar una entrada la cámara se mueve al cuerpo del que habla. Las entradas de clan y los resúmenes del Centro de Mando no llevan posición, así que pulsarlas no hace nada.</p>
+<h2>Suscripciones</h2>
+<p>La sección <b>Suscripciones</b>, arriba en el panel, elige qué sucesos se anotan. Tiene cinco grupos:</p>
+<ul>
+<li><b>Planetas:</b> atacado, conquistado, perdido, reforzado y un ataque en camino hacia uno de los tuyos.</li>
+<li><b>Soles:</b> los mismos cinco para los <a href="/es/wiki/suns">soles</a>.</li>
+<li><b>Agujeros negros:</b> los mismos cinco para los <a href="/es/wiki/black-holes">agujeros negros</a>, aparte de planetas y soles porque perder uno te cuesta la galaxia.</li>
+<li><b>Clan:</b> invitaciones, entrar y ser expulsado (ver <a href="/es/wiki/clans">Clanes</a>).</li>
+<li><b>Otros:</b> un <a href="/es/wiki/meteorites">meteorito</a> que paga, una invitación que paga y una línea por cada tirada del <a href="/es/wiki/command-center">Centro de Mando</a>.</li>
+</ul>
+<p>Cada grupo tiene un interruptor que silencia o devuelve todo lo suyo de una vez, y una cuenta de cuántas de sus entradas están activas. Abre un grupo para ajustar sus entradas una por una.</p>
+<p>Silenciar impide que el servidor anote el suceso: no llega al panel y no manda notificación. Las entradas ya guardadas quedan ocultas mientras el tipo está silenciado y vuelven cuando lo reactivas. Lo que pasó entretanto no está.</p>
+<h2>Notificaciones push</h2>
+<p>Debajo de las suscripciones hay un interruptor de <b>notificaciones push</b>, en los navegadores que las admiten. Con él activo, cada suceso anotado llega además como notificación en ese dispositivo, con el mismo título y texto que muestra el panel. Es por dispositivo: activarlo en el móvil deja el ordenador como estaba. Un tipo silenciado no manda nada, así que la lista de suscripciones es también la de notificaciones.</p>`,
+      related: ["controls", "attacking", "black-holes", "clans"],
     },
     {
       page: "cosmetics",

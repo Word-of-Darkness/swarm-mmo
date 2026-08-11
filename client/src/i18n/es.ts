@@ -57,6 +57,11 @@ export const es: Catalog = {
   "logs.empty": "Todavía no hay eventos",
   "logs.push": "Notificaciones push",
   "logs.subscriptions": "Suscripciones",
+  "logs.group.planets": "Planetas",
+  "logs.group.suns": "Soles",
+  "logs.group.blackHoles": "Agujeros negros",
+  "logs.group.clan": "Clan",
+  "logs.group.other": "Otros",
 
   // ── Centro de mando ────────────────────────────────────────────────────────────
   "cc.subject.planet": "Planetas",

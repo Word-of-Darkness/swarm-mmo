@@ -21,7 +21,7 @@ import { isPushSupported, isPushEnabled, subscribeToPush, unsubscribeFromPush } 
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
 import { logTitle, renderLogDetail } from "./logDetail";
-import { ALL_LOG_TYPES } from "./logTypes";
+import { LOG_GROUPS, groupId, type LogGroup } from "./logTypes";
 import { useFmt, useT } from "./i18n";
 import type { Fmt, TFunc } from "./i18n";
 
@@ -170,11 +170,67 @@ function PushToggle() {
   );
 }
 
+/** The disclosure triangle both the section header and the group headers turn. */
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={TEXT_MUTED} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }}>
+      <polyline points="9 18 15 12 9 6" />
+    </svg>
+  );
+}
+
 function SubscriptionsSection({ disabled, onChange }: { disabled: Set<string>; onChange: (next: Set<string>) => void }) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
 
-  const toggle = (type: string) => {
+  return (
+    <div style={{ borderBottom: `1px solid ${PANEL_BORDER}`, marginBottom: 8 }}>
+      <div
+        data-testid="logs-subscriptions"
+        onClick={() => setExpanded((e) => !e)}
+        style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: TEXT_MUTED, cursor: "pointer", padding: "8px 0" }}
+      >
+        <Chevron open={expanded} />
+        {t("logs.subscriptions")}
+      </div>
+      {expanded && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingBottom: 8 }}>
+          {LOG_GROUPS.map((group) => (
+            <SubscriptionGroup key={group.titleKey} group={group} disabled={disabled} onChange={onChange} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One family of log types, collapsed by default.
+ *
+ * The header switch reads on when any member is on, so it can only ever mean "there is
+ * something here to silence" or "there is nothing here at all". Pressing it therefore
+ * silences the whole group, and pressing it again restores every member rather than the
+ * subset that happened to be on before - the group switch has nowhere to remember that,
+ * and the count next to it is what tells the player a group is partly muted.
+ */
+function SubscriptionGroup({ group, disabled, onChange }: { group: LogGroup; disabled: Set<string>; onChange: (next: Set<string>) => void }) {
+  const t = useT();
+  const f = useFmt();
+  const [expanded, setExpanded] = useState(false);
+
+  const enabledCount = group.types.filter((type) => !disabled.has(type)).length;
+  const anyEnabled = enabledCount > 0;
+
+  const toggleGroup = () => {
+    const next = new Set(disabled);
+    for (const type of group.types) {
+      if (anyEnabled) next.add(type);
+      else next.delete(type);
+    }
+    onChange(next);
+  };
+
+  const toggleType = (type: string) => {
     const next = new Set(disabled);
     if (next.has(type)) next.delete(type);
     else next.add(type);
@@ -182,35 +238,51 @@ function SubscriptionsSection({ disabled, onChange }: { disabled: Set<string>; o
   };
 
   return (
-    <div style={{ borderBottom: `1px solid ${PANEL_BORDER}`, marginBottom: 8 }}>
+    <div>
       <div
+        data-testid={`log-group-${groupId(group)}`}
+        // The switch shows its state as a background colour and a knob offset, which a
+        // test can only read back by asserting on styling. This is the same state as a
+        // string, for log-subscriptions.spec.ts.
+        data-on={anyEnabled}
         onClick={() => setExpanded((e) => !e)}
-        style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: TEXT_MUTED, cursor: "pointer", padding: "8px 0" }}
+        style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.76rem", color: anyEnabled ? TEXT_COLOR : TEXT_FAINT, cursor: "pointer", padding: "5px 0" }}
       >
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={TEXT_MUTED} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }}>
-          <polyline points="9 18 15 12 9 6" />
-        </svg>
-        {t("logs.subscriptions")}
+        <Chevron open={expanded} />
+        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t(group.titleKey)}</span>
+        {/* Digits, so no catalogue entry: the header switch reads on when any member is
+            on, which cannot distinguish a fully subscribed group from a mostly muted one.
+            This is what says which. */}
+        <span style={{ color: TEXT_GHOST, fontSize: "0.68rem", flexShrink: 0 }}>
+          {`${f.n(enabledCount)}/${f.n(group.types.length)}`}
+        </span>
+        {/* The switch sits inside the header's click target, so it has to keep its own
+            press from also collapsing the group it belongs to. */}
+        <span
+          data-testid={`log-group-switch-${groupId(group)}`}
+          onClick={(e) => { e.stopPropagation(); toggleGroup(); }}
+          style={{ display: "flex", alignItems: "center", flexShrink: 0 }}
+        >
+          <Switch on={anyEnabled} width={30} />
+        </span>
       </div>
-      {expanded && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingBottom: 8 }}>
-          {ALL_LOG_TYPES.map((type) => {
-            const enabled = !disabled.has(type);
-            const color = logColorMap[type] || TEXT_MUTED;
-            return (
-              <div
-                key={type}
-                onClick={() => toggle(type)}
-                style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.74rem", color: enabled ? TEXT_COLOR : TEXT_FAINT, cursor: "pointer", padding: "4px 0" }}
-              >
-                <span style={{ flexShrink: 0, display: "flex", alignItems: "center", opacity: enabled ? 1 : 0.4 }}><LogIcon type={type} color={color} /></span>
-                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{logTitle(type, t)}</span>
-                <Switch on={enabled} width={30} />
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {expanded && group.types.map((type) => {
+        const enabled = !disabled.has(type);
+        const color = logColorMap[type] || TEXT_MUTED;
+        return (
+          <div
+            key={type}
+            data-testid={`log-sub-${type}`}
+            data-on={enabled}
+            onClick={() => toggleType(type)}
+            style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.74rem", color: enabled ? TEXT_COLOR : TEXT_FAINT, cursor: "pointer", padding: "4px 0 4px 20px" }}
+          >
+            <span style={{ flexShrink: 0, display: "flex", alignItems: "center", opacity: enabled ? 1 : 0.4 }}><LogIcon type={type} color={color} /></span>
+            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{logTitle(type, t)}</span>
+            <Switch on={enabled} width={30} />
+          </div>
+        );
+      })}
     </div>
   );
 }

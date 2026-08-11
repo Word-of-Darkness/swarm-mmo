@@ -63,7 +63,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p><b>没有容量限制</b>。探针数可以无限增长，而且什么都不会衰减，所以一颗行星可以长期守着一大堆存货。</p>
 <h2>升级</h2>
 <p>点击你的行星查看信息或升级。一次升级需要 <b>100 &times; 等级&sup2; 个探针</b>：升到 2 级要 ${b.upgradeToLevel2} 个，3 级要 ${b.upgradeToLevel3} 个，4 级要 ${b.upgradeToLevel4} 个，依此类推，最高到 ${b.maxPlanetLevel} 级。你也可以把升级自动化，让行星一攒够就自己升（见<a href="/zh/wiki/automation">自动化</a>）。菜单里这两项都没有的行星只有<a href="/zh/wiki/meteorites">陨石</a>。</p>`,
-      related: ["getting-started", "attacking", "meteorites", "automation"],
+      related: ["getting-started", "attacking", "meteorites", "automation", "notifications"],
     },
     {
       page: "meteorites",
@@ -106,7 +106,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>你要压过的是<b>抵达那一刻</b>的驻军，而不是你起飞时看到的数字。10 级的防守方在你蜂群飞行的整段时间里每分钟仍产 10 个探针。<a href="/zh/wiki/energy-and-tech">防御</a>还会把门槛抬得更高：在所有者持有的恒星半径内，行星驻军<b>每级多算 1%</b>，100 级时翻倍。</p>
 <p>派遣转盘会标出这个数。从单颗行星拖动时，转盘会在刚好能拿下目标的派遣量处显示一个亮刻度，标注<b>可占领</b>，其中已经算进驻军增长和防御。在刻度上松手，派出的就正好是那么多探针，不多一个。这个标记只在单一来源时绘制。多股蜂群会作为各自独立的战斗先后抵达，而<a href="/zh/wiki/energy-and-tech">韧性</a>在每场之后把一部分损失还给防守方，所以群攻没有单一的数字可标。</p>
 <p>抵达时会以攻击方的颜色画出一圈冲击波，大小按落点天体缩放，所以你没盯着的落点在地图上也看得见。它持续不到一秒，只表示有蜂群抵达；行星有没有易主，看它上面的数字。</p>`,
-      related: ["planets", "meteorites", "suns", "strategy"],
+      related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
       page: "suns",
@@ -124,7 +124,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>恒星上的超级探针<b>只来自战斗</b>，因为恒星本身不产出。想加固自己的恒星，就往上面再派超级探针。每次攻击都会消耗驻军，所以争夺激烈的恒星在反复攻打后会易主。</p>
 <h2>恒星蜂群</h2>
 <p>你也可以把超级探针从自己的一颗恒星转运到另一颗。它们的行为和普通蜂群一样：速度取决于来源恒星在星系中的位置，抵达时开打。在同一星系内每个超级探针都能抵达。若指向另一个星系的恒星，这种转运照付其他蜂群一样的 <b>${b.crossGalaxyLossPct}%</b> 过境费，因此至少要 10 个超级探针才能落地 1 个（见<a href="/zh/wiki/attacking">攻击与占领</a>）。从你的一颗恒星拖到另一颗恒星即可发出。</p>`,
-      related: ["energy-and-tech", "black-holes", "prestige", "attacking"],
+      related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
     },
     {
       page: "black-holes",
@@ -139,7 +139,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>黑洞是一个黑色圆盘，外围环绕着下落物质的弧线，周围的网格随之变暗。缩小时它依然可见，持有一支由<b>巨型探针</b>组成的驻军，初始为无主。在最远的一档缩放下只剩下它：整个星系画成所有者颜色的一个圆盘。</p>
 <h2>攻击</h2>
 <p>从你的一颗<b>恒星</b>拖到黑洞上派出超级探针。抵达时每 <b>${b.megaProbeCost} 个超级探针折算成 1 个巨型探针</b>，余数作废，所以一次攻击至少需要 ${b.megaProbeCost} 个超级探针。巨型探针与黑洞驻军交战，规则和恒星战一样。打完剩得比防守方多，黑洞就归你。你可以攻打任何星系的黑洞，也可以从别的星系打过去；从星系外打，过境费把下限抬到 <b>${b.megaProbeCostCrossGalaxy} 个超级探针</b>。</p>
-<p>如果黑洞在你手里，针对它的一次派遣及其结果都会进入你的<b>日志</b>，条目独立，可以和行星、恒星的攻击分开静音。</p>
+<p>如果黑洞在你手里，针对它的一次派遣及其结果都会进入你的<b>日志</b>，自成一组，可以和行星、恒星的攻击分开静音（见<a href="/zh/wiki/notifications">日志与通知</a>）。</p>
 <h2>坍缩</h2>
 <p>要坍缩你持有的黑洞，两个条件必须同时成立：</p>
 <ul>
@@ -151,7 +151,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>坍缩不给能量，而是授予一级永久<b>威望</b>：宇宙中你名下的每颗恒星都永久<b>每分钟多产 1 点能量</b>。它还给 <b>${b.collapseReward} 点数</b>。两样都只有实际执行坍缩的那名玩家能拿到。一级值多少、坍缩要付出什么，见<a href="/zh/wiki/prestige">威望</a>。</p>
 <p>坍缩会抹掉整个星系，包括<em>你自己</em>在那里的每颗行星和恒星。既然你必须先征服这个星系才有资格，被毁掉的大半就是你自己的东西，你的收入会一直低到重建为止。</p>
 <p>星系不按计时重置：现有星系住满后会生成新的，被坍缩的星系则腾出自己的位置。</p>`,
-      related: ["prestige", "suns", "energy-and-tech", "clans"],
+      related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
       page: "prestige",
@@ -223,7 +223,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>在战团面板里建一个战团，或者接受别人的邀请。战团成员算作<b>盟友</b>，所以派往他们行星的蜂群是增援而不是攻击。邀请由团长处理，团长也可以踢人。</p>
 <p>坍缩一个星系的<a href="/zh/wiki/black-holes">黑洞</a>要求持有里面的<b>每一颗恒星</b>，而团友持有的恒星同样算数。战团拿下一个星系比单人快得多；争夺激烈的星系，用别的方式几乎拿不下来。</p>
 <p>坍缩授予的<a href="/zh/wiki/prestige">威望</a>等级只归执行坍缩的那名成员，不归整个战团。战团通常轮着来：这次谁持有黑洞谁攒到等级，下一个星系换人。</p>`,
-      related: ["black-holes", "prestige", "strategy", "energy-and-tech"],
+      related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
       page: "strategy",
@@ -296,7 +296,34 @@ export function wikiPages(b: Balance): WikiPage[] {
 <tr><td>屏幕边缘</td><td>拖动蜂群时平移</td></tr>
 </tbody>
 </table>`,
-      related: ["strategy", "automation", "getting-started"],
+      related: ["strategy", "automation", "getting-started", "notifications"],
+    },
+    {
+      page: "notifications",
+      slug: "notifications",
+      nav: "日志与通知",
+      title: "日志与通知" + SUFFIX,
+      description:
+        "Swarm MMO 的日志面板记录你的行星、恒星和黑洞发生了什么。把订阅分组，静音不想看的，打开推送通知。",
+      heading: "日志与通知",
+      lead: "日志面板记录你名下天体发生的事，以及其中哪些会通知你。",
+      body: `
+<p>顶栏的铃铛图标打开<b>日志</b>面板。它按时间从新到旧列出你名下天体上发生的事，只要还有没读过的就带一个圆点。服务器保留你最近的 <b>${b.logsKept}</b> 条，超出的从最旧的开始清除。</p>
+<p>点击一条会把镜头移到它说的那个天体。战团条目和指挥中心的汇总不带坐标，点了没有反应。</p>
+<h2>订阅设置</h2>
+<p>面板顶部的<b>订阅设置</b>决定哪些事会被记录，分成五组：</p>
+<ul>
+<li><b>行星：</b>被攻击、被占领、失守、被增援，以及有派遣正冲着你的行星来。</li>
+<li><b>恒星：</b><a href="/zh/wiki/suns">恒星</a>的同样五条。</li>
+<li><b>黑洞：</b><a href="/zh/wiki/black-holes">黑洞</a>的同样五条，和行星、恒星分开，因为丢一个黑洞就是丢一个星系。</li>
+<li><b>战团：</b>邀请、加入和被移出（见<a href="/zh/wiki/clans">战团</a>）。</li>
+<li><b>其他：</b>到期结算的<a href="/zh/wiki/meteorites">陨石</a>、结算的邀请奖励，以及每跑一轮<a href="/zh/wiki/command-center">指挥中心</a>落下的一行。</li>
+</ul>
+<p>每组有一个开关，一次静音或恢复整组，旁边的数字是这组里还开着几条。展开一组可以逐条设置。</p>
+<p>静音是让服务器根本不记这件事：它不会进面板，也不会发通知。已经存下的条目在静音期间隐藏，重新打开就回来。这期间发生的事没有了。</p>
+<h2>推送通知</h2>
+<p>订阅设置下面是<b>推送通知</b>开关，在支持推送的浏览器上出现。打开后，每条被记录的事还会作为通知发到这台设备上，标题和正文和面板里一样。它按设备生效：在手机上打开不影响你的电脑。被静音的类型什么都不发，所以订阅列表就是通知列表。</p>`,
+      related: ["controls", "attacking", "black-holes", "clans"],
     },
     {
       page: "cosmetics",

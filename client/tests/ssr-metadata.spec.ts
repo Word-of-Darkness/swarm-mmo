@@ -18,6 +18,7 @@ import {
   REFERRAL_REWARD_CREDITS,
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   MAX_LEVEL,
+  MAX_LOGS_PER_PLAYER,
   upgradeCost,
 } from "../src/constants";
 
@@ -276,6 +277,7 @@ test.describe("Wiki and code agree on the numbers", () => {
       expect(b.collapseReward).toBe(String(COLLAPSE_REWARD_CREDITS));
       expect(b.meteoriteSpawnMinutes).toBe(String(METEORITE_SPAWN_INTERVAL_MS / 60_000));
       expect(b.maxPlanetLevel).toBe(String(MAX_LEVEL));
+      expect(b.logsKept).toBe(String(MAX_LOGS_PER_PLAYER));
       expect(b.upgradeToLevel2).toBe(upgradeCost(1).toLocaleString(bcp47(locale)));
       expect(b.referralQualifyEnergy).toBe(
         REFERRAL_QUALIFY_TOTAL_ENERGY.toLocaleString(bcp47(locale)),
@@ -297,6 +299,7 @@ test.describe("Wiki and code agree on the numbers", () => {
         b.collapseReward,
       ]);
       await quotes({ kind: "wiki-article", page: "meteorites" }, [b.meteoriteSpawnMinutes]);
+      await quotes({ kind: "wiki-article", page: "notifications" }, [b.logsKept]);
       // Which side of the figure the percent sign goes on is the translation's business:
       // English writes 90%, Turkish writes %90. The bold figure is what has to be there.
       expect(

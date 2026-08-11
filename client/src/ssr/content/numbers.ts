@@ -19,6 +19,7 @@ import {
   COMMAND_CENTER_PERIOD_DAYS,
   CROSS_GALAXY_LOSS_PCT,
   MAX_LEVEL,
+  MAX_LOGS_PER_PLAYER,
   MAX_UPGRADE_LEVEL,
   MEGAPROBE_COST,
   METEORITE_REWARD_CREDITS,
@@ -108,6 +109,9 @@ export function balance(locale: Locale) {
     meteoriteReward: n(METEORITE_REWARD_CREDITS),
     /** Minutes between meteorite landings in one galaxy. */
     meteoriteSpawnMinutes: n(METEORITE_SPAWN_INTERVAL_MS / 60_000),
+
+    /** Log rows kept per player before the oldest are pruned. */
+    logsKept: n(MAX_LOGS_PER_PLAYER),
   };
 }
 

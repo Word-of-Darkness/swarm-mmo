@@ -57,6 +57,11 @@ export const zh: Catalog = {
   "logs.empty": "暂无日志",
   "logs.push": "推送通知",
   "logs.subscriptions": "订阅设置",
+  "logs.group.planets": "行星",
+  "logs.group.suns": "恒星",
+  "logs.group.blackHoles": "黑洞",
+  "logs.group.clan": "战团",
+  "logs.group.other": "其他",
 
   // ── 指挥中心 ───────────────────────────────────────────────────────────────────
   "cc.subject.planet": "行星",

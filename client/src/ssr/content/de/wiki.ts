@@ -64,7 +64,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Es gibt <b>keine Kapazitätsgrenze</b>. Sondenzahlen wachsen unbegrenzt und nichts verfällt, ein Planet kann also beliebig lange auf einem grossen Vorrat sitzen.</p>
 <h2>Aufwerten</h2>
 <p>Klick einen deiner Planeten an, um seine Infos zu sehen oder ihn aufzuwerten. Ein Upgrade kostet <b>100 &times; Stufe&sup2; Sonden</b>: ${b.upgradeToLevel2} für Stufe 2, ${b.upgradeToLevel3} für Stufe 3, ${b.upgradeToLevel4} für Stufe 4 und so weiter, bis höchstens Stufe ${b.maxPlanetLevel}. Du kannst Upgrades auch automatisieren, sodass sich ein Planet selbst aufwertet, sobald er es sich leisten kann (siehe <a href="/de/wiki/automation">Automatisierung</a>). Ein <a href="/de/wiki/meteorites">Meteorit</a> ist der einzige Planet, dessen Menü beides nicht anbietet.</p>`,
-      related: ["getting-started", "attacking", "meteorites", "automation"],
+      related: ["getting-started", "attacking", "meteorites", "automation", "notifications"],
     },
     {
       page: "meteorites",
@@ -108,7 +108,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Das Senderad markiert diese Zahl. Ziehst du von einem einzelnen Planeten, zeigt das Rad eine helle Marke mit der Aufschrift <b>nimmt es ein</b> bei genau der Menge, die das Ziel erobert, Garnisonswachstum und Verteidigung eingerechnet; lass auf der Marke los, und genau so viele Sonden fliegen, keine mehr. Die Marke gilt nur für eine einzelne Quelle. Mehrere Schwärme kommen als getrennte Gefechte an, und <a href="/de/wiki/energy-and-tech">Zähigkeit</a> gibt dem Verteidiger nach jedem einen Teil seiner Verluste zurück, ein Gruppenangriff hat also keine einzelne Zahl zum Markieren.</p>
 <p>Hältst du beim Ziehen <b>C</b>, fliegt dieselbe Menge, ohne dass sich das Rad öffnet, genauso wie eine gehaltene Ziffer diesen Prozentsatz schickt. Solange du die Taste hältst, zeigt der Cursor die Zahl an. Gegen eine Garnison, die du nicht überbieten kannst, zeigt er stattdessen, was du bräuchtest, und beim Loslassen fliegt nichts.</p>
 <p>Eine Ankunft wird als Druckwelle in der Farbe des Angreifers gezeichnet, skaliert auf den getroffenen Körper, sodass auch eine Landung sichtbar ist, auf die du nicht geachtet hast. Sie dauert weniger als eine Sekunde und heisst nur, dass ein Schwarm angekommen ist; ob der Planet den Besitzer gewechselt hat, sagt die Zahl auf ihm.</p>`,
-      related: ["planets", "meteorites", "suns", "strategy"],
+      related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
       page: "suns",
@@ -126,7 +126,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Die Supersonden einer Sonne kommen <b>nur aus dem Kampf</b>, denn Sonnen produzieren selbst keine. Verstärke eine Sonne in deinem Besitz, indem du ihr weitere Supersonden schickst. Jeder Angriff zehrt an ihrer Garnison, umkämpfte Sonnen wechseln also nach wiederholten Angriffen den Besitzer.</p>
 <h2>Sonnenschwärme</h2>
 <p>Du kannst Supersonden auch von einer Sonne in deinem Besitz zu einer anderen weiterleiten. Sie verhalten sich wie normale Schwärme: die Geschwindigkeit hängt davon ab, wo die Quellsonne in ihrer Galaxie liegt, und sie kämpfen bei der Ankunft. Innerhalb einer Galaxie kommt jede Supersonde an. Auf eine Sonne in einer anderen Galaxie gerichtet zahlt die Weiterleitung denselben Grenzzoll wie jeder andere Schwarm, <b>${b.crossGalaxyLossPct}%</b>, sie braucht also mindestens 10 Supersonden, um eine zu landen (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>). Zieh von einer Sonne in deinem Besitz auf eine andere Sonne, um zu starten.</p>`,
-      related: ["energy-and-tech", "black-holes", "prestige", "attacking"],
+      related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
     },
     {
       page: "black-holes",
@@ -141,7 +141,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Das Schwarze Loch ist eine schwarze Scheibe, umringt von Bögen einfallender Materie, mit einem verdunkelten Raster darum. Es bleibt auch herausgezoomt sichtbar, hält eine Garnison aus <b>Megasonden</b> und startet herrenlos. Auf der weitesten Zoomstufe ist es das Einzige, was bleibt: die ganze Galaxie wird als eine Scheibe in der Farbe ihres Besitzers gezeichnet.</p>
 <h2>Angreifen</h2>
 <p>Zieh von einer deiner <b>Sonnen</b> auf ein Schwarzes Loch, um Supersonden zu schicken. Bei der Ankunft werden je <b>${b.megaProbeCost} Supersonden zu 1 Megasonde</b>, und der Rest geht verloren, ein Angriff braucht also mindestens ${b.megaProbeCost} Supersonden. Die Megasonden kämpfen gegen die Garnison des Schwarzen Lochs wie bei einem Sonnenkampf. Bleib am Ende über dem Verteidiger, und das Schwarze Loch gehört dir. Du kannst ein Schwarzes Loch in jeder Galaxie angreifen, auch aus einer anderen heraus; von ausserhalb seiner Galaxie hebt der Grenzzoll das Minimum auf <b>${b.megaProbeCostCrossGalaxy} Supersonden</b>.</p>
-<p>Hältst du das Schwarze Loch, tauchen ein Start dagegen und sein Ausgang beide in deinen <b>Ereignissen</b> auf, mit eigenen Einträgen, die du getrennt von Planeten- und Sonnenangriffen stummschalten kannst.</p>
+<p>Hältst du das Schwarze Loch, tauchen ein Start dagegen und sein Ausgang beide in deinen <b>Ereignissen</b> auf, in einer Gruppe, die du getrennt von Planeten- und Sonnenangriffen stummschalten kannst (siehe <a href="/de/wiki/notifications">Ereignisse &amp; Benachrichtigungen</a>).</p>
 <h2>Kollabieren lassen</h2>
 <p>Zwei Bedingungen müssen erfüllt sein, bevor du ein Schwarzes Loch in deinem Besitz kollabieren lassen kannst:</p>
 <ul>
@@ -153,7 +153,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Ein Kollaps zahlt keine Energie. Stattdessen bringt er eine dauerhafte <b>Prestige</b>-Stufe: jede Sonne in deinem Besitz, überall im Universum, produziert dauerhaft <b>eine Energie mehr pro Minute</b>. Dazu zahlt er <b>${b.collapseReward} Credits</b>. Beides bekommt nur der Spieler, der das Schwarze Loch kollabieren lässt. Was eine Stufe wert ist und was der Kollaps dich kostet, steht unter <a href="/de/wiki/prestige">Prestige</a>.</p>
 <p>Ein Kollaps löscht die ganze Galaxie, samt jedem Planeten und jeder Sonne, die <em>du</em> dort hältst. Da du die Galaxie erobern musstest, um überhaupt so weit zu kommen, ist das meiste davon dein eigenes, und dein Einkommen sinkt, bis du wieder aufgebaut hast.</p>
 <p>Galaxien setzen sich nicht nach einem Timer zurück: neue entstehen, sobald die bestehenden sich füllen, und eine kollabierte gibt ihren Platz frei.</p>`,
-      related: ["prestige", "suns", "energy-and-tech", "clans"],
+      related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
       page: "prestige",
@@ -225,7 +225,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Gründe einen Clan im Clan-Panel, oder nimm die Einladung eines anderen Spielers an. Clanmitglieder gelten als <b>Verbündete</b>, Schwärme auf ihre Planeten verstärken diese also, statt sie anzugreifen. Der Clan-Anführer verwaltet die Einladungen und kann Mitglieder entfernen.</p>
 <p>Das <a href="/de/wiki/black-holes">Schwarze Loch</a> einer Galaxie kollabieren zu lassen verlangt, <b>jede Sonne</b> darin zu halten, und Sonnen deiner Clankameraden zählen dafür mit. Ein Clan nimmt eine Galaxie viel schneller als ein Einzelspieler, und eine umkämpfte Galaxie ist anders kaum zu nehmen.</p>
 <p>Die <a href="/de/wiki/prestige">Prestige</a>-Stufe aus einem Kollaps geht nur an das Mitglied, das das Schwarze Loch kollabieren lässt, nicht an den ganzen Clan. Clans wechseln sich meist ab: wer das Schwarze Loch hält, verbucht die Stufe, und jemand anderes nimmt die nächste Galaxie.</p>`,
-      related: ["black-holes", "prestige", "strategy", "energy-and-tech"],
+      related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
       page: "strategy",
@@ -299,7 +299,34 @@ export function wikiPages(b: Balance): WikiPage[] {
 <tr><td>Bildschirmrand</td><td>Schwenken, während ein Schwarm gezogen wird</td></tr>
 </tbody>
 </table>`,
-      related: ["strategy", "automation", "getting-started"],
+      related: ["strategy", "automation", "getting-started", "notifications"],
+    },
+    {
+      page: "notifications",
+      slug: "notifications",
+      nav: "Ereignisse & Benachrichtigungen",
+      title: "Ereignisse & Benachrichtigungen" + SUFFIX,
+      description:
+        "Die Ereignisliste von Swarm MMO hält fest, was mit deinen Planeten, Sonnen und Schwarzen Löchern passiert ist. Abonnements gruppieren, Unerwünschtes stummschalten, Push-Benachrichtigungen einschalten.",
+      heading: "Ereignisse & Benachrichtigungen",
+      lead: "Die Ereignisliste hält fest, was mit deinen Körpern passiert ist, und wovon du erfährst.",
+      body: `
+<p>Das Glockensymbol in der oberen Leiste öffnet die <b>Ereignisse</b>. Sie listen Vorfälle an den Körpern in deinem Besitz, das Neueste zuerst, und tragen einen Punkt, solange darin etwas Ungelesenes steht. Der Server behält deine letzten <b>${b.logsKept}</b> Einträge und löscht die ältesten darüber hinaus.</p>
+<p>Ein Klick auf einen Eintrag schwenkt die Kamera zu dem Körper, um den es geht. Clan-Einträge und Zusammenfassungen der Kommandozentrale tragen keine Position, ein Klick darauf tut also nichts.</p>
+<h2>Abonnements</h2>
+<p>Der Abschnitt <b>Abonnements</b> oben in der Liste wählt, welche Vorfälle festgehalten werden. Er enthält fünf Gruppen:</p>
+<ul>
+<li><b>Planeten:</b> angegriffen, erobert, verloren, unterstützt und ein Start, der auf einen deiner Planeten zielt.</li>
+<li><b>Sonnen:</b> dieselben fünf für <a href="/de/wiki/suns">Sonnen</a>.</li>
+<li><b>Schwarze Löcher:</b> dieselben fünf für <a href="/de/wiki/black-holes">Schwarze Löcher</a>, getrennt von Planeten und Sonnen, weil dich der Verlust eines Schwarzen Lochs die Galaxie kostet.</li>
+<li><b>Clan:</b> Einladungen, Beitritt und Ausschluss (siehe <a href="/de/wiki/clans">Clans</a>).</li>
+<li><b>Sonstiges:</b> ein <a href="/de/wiki/meteorites">Meteorit</a>, der auszahlt, eine Einladung, die auszahlt, und eine Zeile pro Durchlauf der <a href="/de/wiki/command-center">Kommandozentrale</a>.</li>
+</ul>
+<p>Jede Gruppe hat einen Schalter, der alles darin auf einmal stummschaltet oder zurückholt, und eine Zahl, wie viele ihrer Einträge an sind. Öffne eine Gruppe, um ihre Einträge einzeln zu setzen.</p>
+<p>Stummschalten hält den Server davon ab, den Vorfall überhaupt festzuhalten: er erreicht die Liste nie und schickt nie eine Benachrichtigung. Bereits gespeicherte Einträge sind versteckt, solange die Art stummgeschaltet ist, und kommen zurück, wenn du sie wieder einschaltest. Was dazwischen passiert ist, ist weg.</p>
+<h2>Push-Benachrichtigungen</h2>
+<p>Unter den Abonnements sitzt ein Schalter für <b>Push-Benachrichtigungen</b>, in Browsern, die sie unterstützen. Ist er an, kommt jeder festgehaltene Vorfall auch als Benachrichtigung auf diesem Gerät an, mit demselben Titel und Text, den die Liste zeigt. Das gilt pro Gerät: auf dem Handy einschalten lässt den Desktop, wie er war. Eine stummgeschaltete Art schickt nichts, die Abonnementliste ist also auch die Benachrichtigungsliste.</p>`,
+      related: ["controls", "attacking", "black-holes", "clans"],
     },
     {
       page: "cosmetics",
