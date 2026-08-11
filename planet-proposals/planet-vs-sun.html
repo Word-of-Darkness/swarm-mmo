@@ -126,7 +126,7 @@
   same pair at zoom 0.35 to check the ticks under downscaling.
 </p>
 <div class="card wide">
-  <canvas id="ratios" height="760"></canvas>
+  <canvas id="ratios" height="944"></canvas>
 </div>
 <table id="numbers"></table>
 
@@ -346,6 +346,9 @@ function drawPlanet(ctx, o) {
   // individual tick is resolved.
   const outer = o.r - 1.5;
   const litLen = Math.max(4, o.r * 0.24);
+  // Neutral rings sit close to the neutral fill, so the gauge takes the brighter colour
+  // the neutral garrison already uses rather than disappearing into the body.
+  const tickColor = o.owned ? o.ring : NEUTRAL_TEXT;
   ctx.lineWidth = Math.max(1.8, o.r * 0.085);
   ctx.lineCap = "round";
   for (let i = 0; i < MAX_LEVEL; i++) {
@@ -356,7 +359,7 @@ function drawPlanet(ctx, o) {
     ctx.beginPath();
     ctx.moveTo(o.x + ca * inner, o.y + sa * inner);
     ctx.lineTo(o.x + ca * outer, o.y + sa * outer);
-    ctx.strokeStyle = lit ? o.ring : rgba(o.ring, 0.10);
+    ctx.strokeStyle = lit ? tickColor : rgba(tickColor, 0.16);
     ctx.stroke();
   }
   ctx.lineCap = "butt";
@@ -499,16 +502,18 @@ function drawBlackHole(ctx, x, y, owner, n, t) {
 const canvases = [];
 function register(id, draw) {
   const canvas = document.getElementById(id);
-  const entry = { canvas, ctx: canvas.getContext("2d"), draw, w: 0, h: 0 };
+  // The authored height is read once and kept on the entry. Reading it back off the
+  // element would read the backing store, which resize() has already multiplied by the
+  // device ratio, and every resize after the first would double the canvas.
+  const entry = { canvas, ctx: canvas.getContext("2d"), draw, w: 0, h: +canvas.getAttribute("height") };
   canvases.push(entry);
   return entry;
 }
 function resize(entry) {
   const dpr = window.devicePixelRatio || 1;
   const w = entry.canvas.clientWidth || 1060;
-  const h = +entry.canvas.getAttribute("height");
+  const h = entry.h;
   entry.w = w;
-  entry.h = h;
   entry.canvas.width = Math.round(w * dpr);
   entry.canvas.height = Math.round(h * dpr);
   entry.canvas.style.height = h + "px";
@@ -542,7 +547,9 @@ function drawStrip(entry, t) {
 
 // --- candidate ratios -----------------------------------------------------
 const RATIOS = [0.55, 0.65, 0.75, 0.8, 0.85, 0.95];
-const RATIO_ROW_H = 122;
+// Tall enough that consecutive suns do not touch: SUN_OUTER_PX is 63.6, so a row needs
+// more than 128 px of its own.
+const RATIO_ROW_H = 152;
 
 function drawRatios(entry, t) {
   const { ctx, w, h } = entry;

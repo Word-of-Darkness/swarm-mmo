@@ -20,7 +20,7 @@
     color: var(--text);
     font: 15px/1.55 'Helvetica Neue', Helvetica, Arial, sans-serif;
   }
-  main { max-width: 860px; margin: 0 auto; }
+  main { max-width: 1200px; margin: 0 auto; }
   h1 { font-size: 24px; font-weight: 600; margin: 0 0 8px; color: #e8e8f2; }
   h2 {
     font-size: 17px; font-weight: 600; color: #e8e8f2;
@@ -38,7 +38,10 @@
   }
   .card p { margin: 8px 0 0; font-size: 13.5px; color: var(--dim); }
   .cost { font-size: 12.5px; color: #6a6a92; margin-top: 6px; }
-  canvas { display: block; width: 100%; height: auto; border-radius: 4px; background: var(--bg); }
+  /* Bodies are drawn at world scale, so a canvas gets a floor rather than shrinking the
+     scene: below it the card scrolls sideways instead of overlapping the planets. */
+  .wide { overflow-x: auto; }
+  canvas { display: block; width: 100%; min-width: 1060px; height: auto; border-radius: 4px; background: var(--bg); }
   .controls {
     display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
     margin: 16px 0 24px; font-size: 13.5px;
@@ -89,10 +92,10 @@
   and the 120&nbsp;px grid.
 </p>
 <p class="lede">
-  <b class="rec">Recommendation:</b> radius&nbsp;26 with variant&nbsp;B. At the zoom the map is
-  actually read at, tick marks and lobe counts blur into the rim while a brightness ramp survives.
-  Variant&nbsp;A is the one to pick instead if reading the exact level off the body matters more
-  than reading it at a glance.
+  <b class="rec">Picked:</b> variant&nbsp;A, rim ticks, at a radius sized against the sun rather than
+  the 26&nbsp;px used on this page. That comparison is in
+  <a href="planet-vs-sun.html" style="color:#00e5ff">planet-vs-sun.html</a>, where the ticks are
+  drawn at 80% of the sun body and the slots come out 24&nbsp;px apart instead of 16.
 </p>
 
 <div class="controls sticky">
@@ -105,14 +108,14 @@
 </div>
 
 <h2>The same scene, now and proposed</h2>
-<div class="card">
+<div class="card wide">
   <canvas id="sceneNow" height="300"></canvas>
   <p>
     Now. Levels 1, 2, 4, 6, 8, 10 with the garrisons they happen to hold. The two low-level planets
     on the left are the problem: the number is larger than the body it sits in.
   </p>
 </div>
-<div class="card">
+<div class="card wide">
   <canvas id="sceneNew" height="300"></canvas>
   <p>The same planets at one radius, with the variant picked above.</p>
 </div>
@@ -130,7 +133,7 @@
   <code>ZOOMED_OUT_GRID_THRESHOLD</code> (0.12), where planets are still circles rather than
   grid-cell squares. This is where a level channel either holds up or stops carrying anything.
 </p>
-<div class="card">
+<div class="card wide">
   <canvas id="zoom" height="430"></canvas>
 </div>
 
@@ -475,14 +478,18 @@ function drawScene(entry, v, t) {
 // --- ladders --------------------------------------------------------------
 // Ten levels across, three ownership states down.
 const ROW_H = 92;
-const GUTTER = 62;
+const GUTTER = 74;
 
 function drawLadder(entry, v, t) {
   const { ctx, w, h } = entry;
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, w, h);
-  const step = (w - GUTTER - 26) / (MAX_LEVEL - 1);
-  const x0 = GUTTER + 6;
+  // Both ends need a body's worth of clearance, or the level-10 column runs off the right
+  // edge and the level-1 column lands on the gutter label. The Now row is the widest,
+  // since its radius is still the level.
+  const maxR = v.radiusFor ? v.radiusFor(MAX_LEVEL) : R;
+  const x0 = GUTTER + 10 + maxR;
+  const step = (w - x0 - maxR - 10) / (MAX_LEVEL - 1);
   for (let l = 1; l <= MAX_LEVEL; l++) caption(ctx, x0 + (l - 1) * step, 14, String(l), "#6a6a92");
   for (let r = 0; r < OWNERS.length; r++) {
     const owner = OWNERS[r];
@@ -501,7 +508,9 @@ function drawLadder(entry, v, t) {
 
 // --- zoom grid ------------------------------------------------------------
 const ZOOMS = [1, 0.6, 0.35];
-const ZOOM_LEVELS = [1, 4, 7, 10];
+// Three levels rather than four: at zoom 1 a Now planet is up to 80 px wide and the
+// column it shares with three other variants is not.
+const ZOOM_LEVELS = [1, 5, 10];
 
 function drawZoom(entry, t) {
   const { ctx, w, h } = entry;
@@ -557,7 +566,7 @@ pick.value = "core";
 const laddersEl = document.getElementById("ladders");
 for (const v of VARIANTS) {
   const card = document.createElement("div");
-  card.className = "card";
+  card.className = "card wide";
   const h3 = document.createElement("h3");
   h3.textContent = v.heading;
   const canvas = document.createElement("canvas");

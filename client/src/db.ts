@@ -3,6 +3,21 @@ import { GALAXY_DISK_ZOOM, GALAXY_VIEW_ZOOM } from "./constants";
 import { CHUNK_SIZE, CLUSTER_CHUNK_SIZE, boundsCoverViewport, computeChunkBounds } from "./gameLogic";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
 
+// Whether the `window.__*` test hooks in this module are installed and honoured.
+//
+// Those hooks are a scripting API, not diagnostics. `__spacetimeDbConn` is an
+// authenticated reducer handle for the logged-in account, and `__testFingerprint`
+// overrides the value the one-guest-per-device cap keys on (`sanitize_fingerprint` in
+// the module), so shipping either to players means a bot is a line pasted into DevTools
+// and the guest cap is bypassable from the same place.
+//
+// Vite replaces `import.meta.env.DEV` with a literal, so a production build folds every
+// branch below away and no player's page carries them. Playwright serves the app from
+// the vite dev server (see playwright.config.ts), where DEV is true, so the e2e suite
+// keeps its hooks without opting in. VITE_E2E is the escape hatch for a future test run
+// against a production build; nothing needs it today.
+const TEST_HOOKS = import.meta.env.DEV || import.meta.env.VITE_E2E === "1";
+
 // Browser fingerprint used to cap guest accounts at one per device (see the
 // `play_as_guest` reducer). Derived from device characteristics, so it survives
 // clearing storage / incognito — the main way duplicate guests are spawned.
@@ -14,7 +29,7 @@ export function getFingerprint(): Promise<string> {
   // E2E tests inject a unique fingerprint per browser context so distinct test
   // players aren't rejected by the one-guest-per-fingerprint cap (every context
   // on one machine otherwise computes the same visitorId).
-  if (typeof window !== "undefined") {
+  if (TEST_HOOKS && typeof window !== "undefined") {
     const override = (window as unknown as { __testFingerprint?: string }).__testFingerprint;
     if (override) return Promise.resolve(override);
   }
@@ -152,9 +167,12 @@ export function getConnectedIdentity(): string {
 
 // Mirror the resolved identities (and the live connection) onto window so e2e
 // tests can assert which account a device is acting as and inspect/seed table
-// state. No-op effect in normal app usage.
+// state. Nothing outside the test suite reads these.
+//
+// `__spacetimeDbConn` is the reason TEST_HOOKS exists: it is a reducer handle
+// authenticated as the player, so in a production build this function does nothing.
 function exposeIdentitiesForTests() {
-  if (typeof window === "undefined") return;
+  if (!TEST_HOOKS || typeof window === "undefined") return;
   const w = window as unknown as {
     __testIdentity?: string;
     __testRawIdentity?: string;
@@ -773,7 +791,7 @@ export function updateChunkSubscriptions(
 }
 
 // Expose disconnect for test cleanup (prevents WebSocket connection accumulation)
-if (typeof window !== "undefined") {
+if (TEST_HOOKS && typeof window !== "undefined") {
   (window as unknown as { __cleanupSpacetimeDb?: () => void }).__cleanupSpacetimeDb = () => {
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
