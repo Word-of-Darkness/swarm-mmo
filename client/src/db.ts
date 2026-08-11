@@ -69,6 +69,22 @@ const MAX_RECONNECT_DELAY = 30000;
 const CONNECT_TIMEOUT = 15000;
 let tokenRetryCount = 0;
 const MAX_TOKEN_RETRIES = 3;
+// Consecutive connect failures while a token is stored, whose cause is ambiguous (a
+// network error on the token-exchange request, a captive portal, a stalled handshake) —
+// anything that is NOT a clean "Failed to verify token" rejection. A stored token that is
+// actually invalid but whose rejection never arrives as that clean error would otherwise
+// be retried forever, leaving the client stuck on "connecting". This is the common shape
+// on mobile, where the token-exchange fetch fails with a network error far more often than
+// it returns a clean 401. After this many such failures we set the token aside and probe a
+// fresh identity (see `noteAmbiguousFailure`).
+let failedConnectsWithToken = 0;
+const MAX_FAILED_CONNECTS_WITH_TOKEN = 4;
+// While non-null, a possibly-bad token we have deliberately set aside to test whether a
+// fresh (tokenless) identity can connect. If the probe succeeds the token was the problem
+// and we drop it for good; if the probe ALSO fails the server is unreachable, not the
+// token, so we put it back — a sustained outage must never discard a returning player's
+// account.
+let stashedToken: string | null = null;
 // Incremented for every connection we build (and whenever we deliberately tear one
 // down). A socket's close/error events arrive asynchronously — after we may have
 // already replaced it — so every callback checks its generation against this and
@@ -153,6 +169,9 @@ export function connect() {
     connectTimeoutTimer = null;
     console.warn("Connection timed out, retrying...");
     if (onConnectFailedCb) onConnectFailedCb();
+    // A handshake that never completes counts as an ambiguous failure: a bad token whose
+    // exchange hangs looks exactly like this, so it must count toward giving up on it.
+    noteAmbiguousFailure();
     scheduleReconnect();
   }, CONNECT_TIMEOUT);
 
@@ -189,6 +208,10 @@ export function connect() {
       localStorage.setItem(TOKEN_KEY, newToken);
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
+      // A fresh-identity probe succeeded, so the token we set aside was indeed the problem:
+      // drop it for good. `newToken` above is already the new identity's token.
+      stashedToken = null;
+      failedConnectsWithToken = 0;
       // Every subscription belonged to the old connection and is already gone, so forget
       // them rather than unsubscribing: the viewport re-subscribes on its next update,
       // and the pinned/galaxy/Command Center slots re-arm on their next render.
@@ -300,26 +323,61 @@ export function connect() {
       }
       console.error("Connection error:", err);
       if (onConnectFailedCb) onConnectFailedCb();
-      // If token is invalid (e.g. from a different SpacetimeDB instance), clear it and retry
-      // But retry a few times first in case the server is just restarting
+      // A clean server rejection of the token (e.g. from a different SpacetimeDB instance).
+      // Retry a few times first in case the server is just restarting, then drop it.
       if (err.toString().includes("Failed to verify token")) {
         tokenRetryCount++;
         if (tokenRetryCount >= MAX_TOKEN_RETRIES) {
-          localStorage.removeItem(TOKEN_KEY);
-          tokenRetryCount = 0;
-          if (onTokenInvalidCb) {
-            onTokenInvalidCb();
-          }
-          // Reconnect with cleared token so user gets a fresh identity
-          scheduleReconnect();
-        } else {
-          scheduleReconnect();
+          abandonToken(); // reconnect with cleared token so the user gets a fresh identity
         }
       } else {
-        scheduleReconnect();
+        // Any other failure (network error on the token-exchange, captive portal, decode
+        // error) is ambiguous. It must not wedge the client forever on an unusable token,
+        // so count it toward setting the token aside and probing a fresh identity.
+        noteAmbiguousFailure();
       }
+      scheduleReconnect();
     })
     .build();
+}
+
+// Drop the stored token and tell the app to fall back to a fresh identity. Used for a
+// clean server rejection (after MAX_TOKEN_RETRIES) and when a fresh-identity probe has
+// confirmed the token, not the network, was the problem.
+function abandonToken() {
+  localStorage.removeItem(TOKEN_KEY);
+  tokenRetryCount = 0;
+  failedConnectsWithToken = 0;
+  if (onTokenInvalidCb) onTokenInvalidCb();
+}
+
+// Account for a connect failure whose cause is ambiguous (network error, captive portal,
+// stalled handshake), and break out of an unusable-token loop without ever discarding a
+// good token during an outage.
+//
+//  - If we are mid-probe (token set aside, connecting with a fresh identity) and that
+//    failed too, the server is unreachable rather than the token being bad: restore the
+//    token and keep retrying with it.
+//  - Otherwise count the failure. Guarded by `navigator.onLine`, because an offline device
+//    fails for reasons unrelated to the token and the `online` handler retries on its own.
+//    Once the failures pile up, set the token aside and let the next connect probe a fresh
+//    identity; `onConnect` commits the drop if that probe succeeds.
+function noteAmbiguousFailure() {
+  if (stashedToken !== null) {
+    localStorage.setItem(TOKEN_KEY, stashedToken);
+    stashedToken = null;
+    failedConnectsWithToken = 0;
+    return;
+  }
+  const online = typeof navigator === "undefined" || navigator.onLine;
+  if (!localStorage.getItem(TOKEN_KEY) || !online) return;
+  failedConnectsWithToken++;
+  if (failedConnectsWithToken >= MAX_FAILED_CONNECTS_WITH_TOKEN) {
+    stashedToken = localStorage.getItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    failedConnectsWithToken = 0;
+    console.warn("Stored token cannot connect; probing a fresh identity.");
+  }
 }
 
 function scheduleReconnect() {
@@ -361,6 +419,10 @@ export function reconnectToResolveIdentity() {
 
 export function reconnectWithToken(token: string) {
   localStorage.setItem(TOKEN_KEY, token);
+  // A deliberate token set (login / identity resolve): give it a fresh failure budget and
+  // clear any in-progress probe so it is neither restored nor abandoned by a stale count.
+  failedConnectsWithToken = 0;
+  stashedToken = null;
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
@@ -377,6 +439,9 @@ export function reconnectWithToken(token: string) {
 function reconnectNow() {
   if (conn) return;
   reconnectDelay = 1000;
+  // Regained connectivity is a fresh start for the token: failures accrued before the
+  // network came back should not count toward giving up on it.
+  failedConnectsWithToken = 0;
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
