@@ -56,6 +56,7 @@ const NOT_COMPILED_BY_THE_CLIENT = [
   "200 bis 1.000 Sonden",
   "200 a 1.000 sondas",
   "200 ila 1.000 sonda",
+  "200 到 1,000 个探针",
 ];
 
 describe("prose does not hard-code balance figures", () => {

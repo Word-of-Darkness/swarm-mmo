@@ -40,6 +40,17 @@ describe("choosing a published locale", () => {
     expect(negotiateLocale("en-GB")).toBe("en");
   });
 
+  it("sends every Chinese variant to the Simplified pages", () => {
+    // The one case where the primary subtag hides a real difference: zh-TW and zh-HK read
+    // Traditional, and the site only publishes Simplified. Serving it is still the better
+    // of the two options on offer, since the alternative is English. Publishing zh-Hant
+    // would mean a second catalogue and a second set of pages, and would make this a
+    // script match rather than a language match.
+    expect(negotiateLocale("zh-CN,zh;q=0.9")).toBe("zh");
+    expect(negotiateLocale("zh-Hans")).toBe("zh");
+    expect(negotiateLocale("zh-TW,zh;q=0.9")).toBe("zh");
+  });
+
   it("takes the best published language, not the first listed", () => {
     // French is not published, so it is skipped rather than falling straight to default.
     expect(negotiateLocale("fr-FR,fr;q=0.9,de;q=0.8,en;q=0.7")).toBe("de");

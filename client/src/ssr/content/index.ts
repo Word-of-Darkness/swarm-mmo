@@ -38,6 +38,14 @@ import {
   WIKI_HUB as WIKI_HUB_TR,
 } from "./tr/pages.js";
 import { wikiPages as wikiPagesTr } from "./tr/wiki.js";
+import { genreHub as genreHubZh, genrePages as genrePagesZh } from "./zh/genre.js";
+import { LANDING_CONTENT as LANDING_ZH } from "./zh/landing.js";
+import {
+  LEADERBOARD as LEADERBOARD_ZH,
+  NOT_FOUND as NOT_FOUND_ZH,
+  WIKI_HUB as WIKI_HUB_ZH,
+} from "./zh/pages.js";
+import { wikiPages as wikiPagesZh } from "./zh/wiki.js";
 import { genreHub, genrePages } from "./en/genre.js";
 import { LANDING_CONTENT } from "./en/landing.js";
 import { LEADERBOARD, NOT_FOUND, WIKI_HUB } from "./en/pages.js";
@@ -102,6 +110,17 @@ function build(locale: Locale): LocaleContent {
       genre: genrePagesTr(b),
       leaderboard: LEADERBOARD_TR,
       notFound: NOT_FOUND_TR,
+    };
+  }
+  if (locale === "zh") {
+    return {
+      landing: LANDING_ZH,
+      wikiHub: WIKI_HUB_ZH,
+      wiki: wikiPagesZh(b),
+      genreHub: genreHubZh(b),
+      genre: genrePagesZh(b),
+      leaderboard: LEADERBOARD_ZH,
+      notFound: NOT_FOUND_ZH,
     };
   }
   return {
