@@ -1,0 +1,567 @@
+// Kataloğun Türkçe sürümü.
+//
+// `Catalog` olarak yazıldığı için derleyici eksik ya da fazla her anahtarı bildirir.
+// Şema en.ts'teki İngilizce sürümdür; burada yalnızca dil vardır.
+//
+// Sayılar tr-TR ile biçimlendirilir, yani binler noktayla ayrılır (1.000); locale.ts
+// içindeki BCP47'ye bakınız.
+//
+// en.ts'te olduğu gibi: React yok, window yok. client/server.ts bu dosyayı push
+// bildirimlerini oluşturmak için Node içinde yükler.
+import { MAX_LEVEL } from "../constants.js";
+import type { Fmt } from "./format.js";
+import type { Catalog } from "./types.js";
+
+export const tr: Catalog = {
+  // ── İsimler ────────────────────────────────────────────────────────────────────
+  // Türkçede sayıdan sonra isim tekil kalır ("38 gezegen"), ama tek başına çoğul
+  // gerekir. Katalog her iki biçimi de taşır; sayıyla birlikte kullanan cümleler tekili
+  // seçer.
+  "noun.planet": (f: Fmt, n: number) => f.plural(n, "gezegen", "gezegen"),
+  "noun.sun": (f: Fmt, n: number) => f.plural(n, "güneş", "güneş"),
+  "noun.blackhole": (f: Fmt, n: number) => f.plural(n, "kara delik", "kara delik"),
+  "noun.probe": (f: Fmt, n: number) => f.plural(n, "sonda", "sonda"),
+  "noun.superProbe": (f: Fmt, n: number) => f.plural(n, "süper sonda", "süper sonda"),
+  "noun.megaprobe": (f: Fmt, n: number) => f.plural(n, "mega sonda", "mega sonda"),
+  "noun.credit": (f: Fmt, n: number) => f.plural(n, "kredi", "kredi"),
+  "noun.member": (f: Fmt, n: number) => f.plural(n, "üye", "üye"),
+
+  // ── Düğme kenarındaki etiketler ────────────────────────────────────────────────
+  // En fazla dokuz karakter ve tek kelime: etiket yuvarlak düğmenin alt kenarını izler,
+  // ne satır atlar ne de kırpılır. i18n.test.ts bunu her dil için denetler. "Komuta
+  // Merkezi" değil "Komuta" olmasının nedeni budur.
+  "rim.help": "Yardım",
+  "rim.focus": "Odak",
+  "rim.ranks": "Sıralama",
+  "rim.clan": "Klan",
+  "rim.tech": "Teknoloji",
+  "rim.command": "Komuta",
+  "rim.skins": "Kaplama",
+  "rim.logs": "Kayıtlar",
+  "rim.chat": "Sohbet",
+  "rim.account": "Hesap",
+
+  // ── Aynı düğmelerin ipuçları ───────────────────────────────────────────────────
+  "topbar.help": "Nasıl oynanır",
+  "topbar.focus": "Kendi gezegenlerine odaklan",
+  "topbar.ranks": "Sıralama",
+  "topbar.clan": "Klan",
+  "topbar.tech": "Teknoloji yükseltmeleri",
+  "topbar.command": "Komuta Merkezi",
+  "topbar.skins": "Özelleştir",
+  "topbar.logs": "Kayıtlar",
+  "topbar.chat": "Sohbet",
+  "topbar.account": "Kullanıcı menüsü",
+
+  // ── Panel başlıkları ───────────────────────────────────────────────────────────
+  "panel.logs": "Kayıtlar",
+  "panel.chat": "Sohbet",
+  "logs.empty": "Henüz kayıt yok",
+  "logs.push": "Anlık bildirimler",
+  "logs.subscriptions": "Abonelikler",
+
+  // ── Komuta Merkezi ─────────────────────────────────────────────────────────────
+  "cc.subject.planet": "Gezegenler",
+  "cc.subject.sun": "Güneşler",
+  "cc.subject.blackhole": "Kara delikler",
+
+  "cc.filter.probes_gt.planet": "sonda >",
+  "cc.filter.probes_gt.sun": "süper sonda >",
+  "cc.filter.probes_gt.blackhole": "mega sonda >",
+  "cc.filter.probes_gt.operand0": "şundan fazla",
+  "cc.filter.probes_lt.planet": "sonda <",
+  "cc.filter.probes_lt.sun": "süper sonda <",
+  "cc.filter.probes_lt.blackhole": "mega sonda <",
+  "cc.filter.probes_lt.operand0": "şundan az",
+  "cc.filter.in_galaxy": "şu galakside",
+  "cc.filter.in_galaxy.operand0": "galaksi",
+  "cc.filter.within_radius": "bir noktaya şu uzaklıkta",
+  "cc.filter.within_radius.operand0": "merkez x",
+  "cc.filter.within_radius.operand1": "merkez y",
+  "cc.filter.within_radius.operand2": "uzaklık",
+  "cc.filter.within_radius.unit2": "ızgara birimi",
+  "cc.filter.level_gt": "seviye >",
+  "cc.filter.level_gt.operand0": "şunun üstünde",
+  "cc.filter.level_lt": "seviye <",
+  "cc.filter.level_lt.operand0": "şunun altında",
+  "cc.filter.level_eq": "seviye =",
+  "cc.filter.level_eq.operand0": "tam olarak",
+  "cc.filter.max_level": (_f: Fmt) => `en yüksek seviyede (${MAX_LEVEL})`,
+  "cc.filter.not_max_level": "en yüksek seviyenin altında",
+  "cc.filter.can_upgrade": "yükseltmesini karşılayabiliyor",
+  "cc.filter.has_upgrade_auto": "otomatik yükseltmesi var",
+  "cc.filter.no_upgrade_auto": "otomatik yükseltmesi yok",
+  "cc.filter.has_attack_auto.planet": "sonda otomatiği var",
+  "cc.filter.has_attack_auto.sun": "süper sonda otomatiği var",
+  "cc.filter.no_attack_auto.planet": "sonda otomatiği yok",
+  "cc.filter.no_attack_auto.sun": "süper sonda otomatiği yok",
+  "cc.filter.auto_targets_same_tier.planet": "otomatik bir gezegeni hedefliyor",
+  "cc.filter.auto_targets_same_tier.sun": "otomatik bir güneşi hedefliyor",
+  "cc.filter.auto_targets_upper_tier.planet": "otomatik bir güneşi hedefliyor",
+  "cc.filter.auto_targets_upper_tier.sun": "otomatik kara deliği hedefliyor",
+  "cc.filter.auto_threshold_gt": "otomatik eşiği >",
+  "cc.filter.auto_threshold_gt.operand0": "şunun üstünde",
+  "cc.filter.auto_threshold_lt": "otomatik eşiği <",
+  "cc.filter.auto_threshold_lt.operand0": "şunun altında",
+  "cc.filter.no_automation": "boşta (hiç otomatik yok)",
+  "cc.filter.near_friendly_sun": "dost bir güneşin yarıçapı içinde",
+  "cc.filter.not_near_friendly_sun": "dost bir güneşin yarıçapı dışında",
+  "cc.filter.under_attack": "saldırı altında",
+  "cc.filter.planets_in_radius_gt": "yarıçaptaki gezegenlerin >",
+  "cc.filter.planets_in_radius_gt.operand0": "şundan fazla",
+  "cc.filter.owner_mine": "senin",
+  "cc.filter.owner_neutral": "sahipsiz",
+  "cc.filter.owner_hostile": "başkasının elinde",
+  "cc.filter.collapse_ready": "çökertmeye hazır",
+  "cc.filter.sun_control_gte": "güneş hâkimiyetin ≥",
+  "cc.filter.sun_control_gte.operand0": "en az",
+  "cc.filter.sun_control_gte.unit0": "%",
+
+  "cc.action.set_upgrade_auto": "Otomatik yükseltmeyi aç",
+  "cc.action.clear_upgrade_auto": "Otomatik yükseltmeyi kaldır",
+  "cc.action.upgrade_once": "Bir seviye yükselt",
+  "cc.action.upgrade_max": "Gücü yettiğince yükselt",
+  "cc.action.clear_attack_auto": "Sonda otomatiğini kaldır",
+  "cc.action.relay_nearest_sun": "En yakın dost güneşe otomatik kur",
+  "cc.action.relay_nearest_sun.operand": "eşik",
+  "cc.action.relay_picked_target": "Seçilen hedefe otomatik kur",
+  "cc.action.relay_picked_target.operand": "eşik",
+  "cc.action.send_nearest_sun": "En yakın dost güneşe sonda gönder",
+  "cc.action.send_nearest_sun.operand": "oran",
+  "cc.action.send_nearest_sun.unit": "%",
+  "cc.action.send_picked_target": "Seçilen hedefe sonda gönder",
+  "cc.action.send_picked_target.operand": "oran",
+  "cc.action.send_picked_target.unit": "%",
+  "cc.action.send_nearest_neutral_planet": "En yakın sahipsiz gezegene sonda gönder",
+  "cc.action.send_nearest_neutral_planet.operand": "oran",
+  "cc.action.send_nearest_neutral_planet.unit": "%",
+  "cc.action.send_nearest_neutral_sun": "En yakın sahipsiz güneşe sonda gönder",
+  "cc.action.send_nearest_neutral_sun.operand": "oran",
+  "cc.action.send_nearest_neutral_sun.unit": "%",
+  "cc.action.relay_black_hole": "Galaksinin kara deliğine otomatik kur",
+  "cc.action.relay_black_hole.operand": "eşik",
+  "cc.action.relay_picked_sun": "Seçilen güneşe otomatik kur",
+  "cc.action.clear_relay": "Süper sonda otomatiğini kaldır",
+  "cc.action.send_black_hole": "Galaksinin kara deliğine süper sonda gönder",
+  "cc.action.send_black_hole.operand": "oran",
+  "cc.action.send_black_hole.unit": "%",
+  "cc.action.send_picked_sun": "Seçilen güneşe süper sonda gönder",
+  "cc.action.send_picked_sun.operand": "oran",
+  "cc.action.send_picked_sun.unit": "%",
+  "cc.action.send_nearest_neutral_sun_from_sun": "En yakın sahipsiz güneşe süper sonda gönder",
+  "cc.action.send_nearest_neutral_sun_from_sun.operand": "oran",
+  "cc.action.send_nearest_neutral_sun_from_sun.unit": "%",
+  "cc.action.select_on_map": "Haritada seç",
+
+  "cc.error.tooManyFilters": (f: Fmt, max: string) => `En fazla ${f.n(+max)} filtre.`,
+  "cc.error.unknownFilter": "Bilinmeyen filtre.",
+  "cc.error.filterWrongSubject": "Bir filtre bu seçime uymuyor.",
+  "cc.error.filterMissingValue": "Bir filtrenin değeri eksik.",
+  "cc.error.filterNeedsNumber": (_f: Fmt, label: string) => `${label} bir sayı gerektiriyor.`,
+  "cc.error.operandRange": (f: Fmt, label: string, min: string, max: string) =>
+    `${label} ${f.n(+min)} ile ${f.n(+max)} arasında olmalı.`,
+  "cc.error.duplicateFilter": "Bu filtre zaten listede.",
+  "cc.error.contradictoryFilters": "Bu iki filtre birbiriyle çelişiyor.",
+  "cc.error.requiresFilter": (_f: Fmt, label: string) => `Önce "${label}" ekle.`,
+  "cc.error.emptyRange": "Hiçbir cisim bu aralığa giremez.",
+  "cc.error.unknownAction": "Bilinmeyen eylem.",
+  "cc.error.actionDisabled": "Bu eylem kapalı.",
+  "cc.error.actionWrongSubject": "Bu eylem bu seçime uymuyor.",
+  "cc.error.pickSun": "Haritadan bir güneş seç.",
+  "cc.error.pickTarget": "Haritadan bir hedef seç.",
+  "cc.error.meteoriteTarget": "Bir göktaşı otomatik hedefi olamaz.",
+
+  "cc.section.filter": "Filtre",
+  "cc.section.action": "Eylem",
+  "cc.selectOnMap": "Seç",
+  "cc.viewCentre": "Ekran merkezi",
+  "cc.readout.point": (f: Fmt, x: string, y: string) =>
+    `${f.n(+x)}, ${f.n(+y)} merkezli`,
+  "cc.readout.galaxy": (f: Fmt, id: string) => `galaksi #${f.n(+id)}`,
+  "cc.galaxyInView": "Ekrandaki galaksi",
+  "cc.checkingWithServer": "Sunucuya soruluyor…",
+  "cc.pickOneBody": "Önce haritadan tam olarak bir gezegen ya da güneş seç.",
+  "cc.verifyToRent": "Komuta Merkezi'ni kiralamak için e-postanı doğrula.",
+  "cc.chooseFilter": "Filtre seç",
+  "cc.removeFilter": (_f: Fmt, label: string) => `${label} filtresini kaldır`,
+  "cc.noFilters": (_f: Fmt, subject: string) => `Filtre yok: bütün ${subject}.`,
+  "cc.selectedOnMap": (f: Fmt, n: string, subject: string) =>
+    `${f.n(+n)} ${subject} haritada seçildi.`,
+  "cc.running": (f: Fmt, action: string, n: string, subject: string) =>
+    `"${action}" ${f.n(+n)} ${subject} üzerinde çalışıyor.`,
+  "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
+    `${action}: eşleşen ${f.n(+matched)} ${subject} arasından ${f.n(+changed)} tanesi değişecek.`,
+
+  // ── Paneller ───────────────────────────────────────────────────────────────────
+  "panel.leaderboard": "Sıralama",
+  "panel.player": "Oyuncu",
+  "panel.tech": "Teknoloji yükseltmeleri",
+  "ranks.tabPlayers": "Oyuncular",
+  "ranks.tabClans": "Klanlar",
+  "ranks.player": "Oyuncu",
+  "ranks.clan": "Klan",
+  "ranks.energy": "Enerji",
+  "ranks.members": "Üye",
+  "ranks.noPlayers": "Henüz oyuncu yok",
+  "ranks.noClans": "Henüz klan yok",
+  "player.guest": "Misafir",
+
+  "chat.joinClanToUse": "Klan sohbetini kullanmak için bir klana katıl",
+  "chat.empty": "Henüz mesaj yok",
+  "chat.placeholderClan": "Klanına mesaj…",
+  "chat.placeholderGlobal": "Bir mesaj yaz…",
+  "chat.tabGlobal": "Genel",
+  "chat.tabClan": "Klan",
+  "chat.send": "Gönder",
+
+  "quest.heading": "Görevler",
+  "quest.show": "Görevleri göster",
+  "quest.hide": "Görevleri gizle",
+  "quest.conquerPlanet.title": "Bir gezegen ele geçir",
+  "quest.conquerPlanet.body":
+    "Kendi gezegeninden hedef gezegene sürükle ve bırak. Bir halka çıkar: kaç sonda göndereceğini seçmek için halkayı çevir, sonra bırak. (Kısayol: sürüklerken 0 tuşunu basılı tutarsan hepsi gider.)",
+  "quest.upgradePlanet.title": "Bir gezegeni yükselt",
+  "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
+    `Bir gezegeni ${f.n(cost)} sondaya çıkar, üstüne tıkla ve menüsünden Yükselt'i seç. İlk seviye ${f.n(cost)} sonda tutar.`,
+  "quest.conquerSun.title": "Bir güneş ele geçir",
+  "quest.conquerSun.body": (f: Fmt, cost: number) =>
+    `Gezegenlerinden birinden bir güneşe sürükle, tıpkı bir gezegene saldırır gibi. Varışta her ${f.n(cost)} sonda 1 süper sondaya dönüşür, artan kaybolur; o yüzden en az ${f.n(cost)} gönder. Güneşin savunucularını yen, güneş senin olur.`,
+
+  "tech.velocity": "Hız",
+  "tech.construction": "İnşa",
+  "tech.defense": "Savunma",
+  "tech.toughness": "Dayanıklılık",
+  "tech.conversion": "Dönüşüm",
+  "tech.velocity.desc": (_f: Fmt, x: string) => `${x}× sürü hızı`,
+  "tech.construction.desc": (_f: Fmt, x: string) => `${x}× üretim hızı`,
+  "tech.defense.desc": (_f: Fmt, x: string) => `güneşlerin yakınında ${x}× savunma`,
+  "tech.toughness.desc": (_f: Fmt, pct: string) => `kayıpların %${pct} kadarı geri gelir`,
+  "tech.conversion.desc": (_f: Fmt, pct: string) => `süper sondalar %${pct} daha ucuz`,
+  "tech.resetAll": "Bütün yükseltmeleri sıfırla",
+  "tech.max": "MAX",
+  "tech.energyBlurb":
+    "Enerji güneşlerden gelir. Yükseltmeler yalnızca senin ya da bir klan dostunun güneşinin yarıçapı içinde işe yarar.",
+
+  "common.confirm": "Onayla",
+  "common.cancel": "Vazgeç",
+  "common.close": "Kapat",
+  "install.label": "Install",
+  "install.title": "Uygulamayı yükle",
+  "install.cta": "SWARM'ı yükle",
+  "install.iosHelp":
+    "Tarayıcı çubuğundaki Paylaş düğmesine, ardından Ana Ekrana Ekle'ye dokun.",
+
+  // ── Klan ───────────────────────────────────────────────────────────────────────
+  "panel.clan": "Klan",
+  "clan.notInAClan": "Hiçbir klanda değilsin.",
+  "clan.namePlaceholder": "Klan adı",
+  "clan.usernamePlaceholder": "Kullanıcı adı",
+  "clan.unknownClan": "Bilinmeyen klan",
+  "clan.unknownPlayer": "Bilinmiyor",
+  "clan.roleOwner": "Sahip",
+  "clan.roleLeader": "Lider",
+  "clan.promote": "Yükselt",
+  "clan.demote": "Düşür",
+  "clan.promoteToLeader": "Liderliğe yükselt",
+  "clan.demoteToMember": "Üyeliğe düşür",
+  "clan.error.emptyName": "Ad boş olamaz",
+  "clan.error.playerNotFound": "Oyuncu bulunamadı",
+  "clan.create": "Klan kur",
+  "clan.disband": "Klanı dağıt",
+  "clan.leave": "Klandan ayrıl",
+  "clan.kick": "At",
+  "clan.invite": "Davet et",
+  "clan.join": "Katıl",
+  "clan.decline": "Reddet",
+  "clan.pendingInvites": "BEKLEYEN DAVETLER",
+  "clan.invitePlayer": "OYUNCU DAVET ET",
+  "clan.badgeOwner": "SAHİP",
+  "clan.badgeLeader": "LİDER",
+
+  "player.focusOnMap": "Haritada göster",
+  "player.clanMember": "Klan üyesi",
+  "player.kickFromClan": "Klandan at",
+  "player.inviteToClan": "Klana davet et",
+  "player.cancelInvite": "Daveti geri çek",
+  "player.theirClan": "klanı",
+
+  // ── Hesap ──────────────────────────────────────────────────────────────────────
+  "panel.account": "Hesap",
+  "user.guest": "Misafir",
+  "user.usernamePlaceholder": "kullanıcı adı",
+  "user.editUsername": "Kullanıcı adını değiştir",
+  "user.verified": "Doğrulandı",
+  "user.linkEmail": "E-posta bağla",
+  "user.changeEmail": "E-postayı değiştir",
+  "user.error.usernameLength": "Kullanıcı adı 1-24 karakter olmalı",
+  "user.guestWarning":
+    "Misafir hesapları kalıcı değildir. Bir süre sonra erişimini kaybedebilirsin. Hesabını korumak için bir e-posta bağla.",
+  "user.mailOnNewGalaxy": "Yeni bir galaksi doğduğunda e-posta al",
+  "user.logOut": "Çıkış yap",
+  "user.restart": "Baştan başla",
+  "user.confirmRestart": "Onayla",
+  // Çevrildi, kimse yabancı bir kelime yazmak zorunda kalmasın.
+  "user.restartWord": "baştan",
+  "user.restartWarning": (_f: Fmt, word: string) =>
+    `Bu seni oyundan çıkarır ve yeni bir gezegende baştan başlatır. Onaylamak için "${word}" yaz.`,
+
+  // ── E-posta doğrulama ──────────────────────────────────────────────────────────
+  "verify.sending": "Gönderiliyor…",
+  "verify.sendCode": "Kod gönder",
+  "verify.checkEmail": "E-postanda 6 haneli bir kod var",
+  "verify.codePlaceholder": "000000",
+  "verify.verifying": "Doğrulanıyor…",
+  "verify.verify": "Doğrula",
+  "verify.error.sendFailed": "E-posta gönderilemedi",
+  "verify.error.failed": "Doğrulama başarısız",
+  "verify.error.badEmail": "Geçerli bir e-posta yaz",
+  "verify.error.badCode": "6 haneli kodu yaz",
+  "verify.enterEmail": "Giriş yapmak için e-postanı yaz",
+  "verify.reEnterEmail": "E-postayı yeniden yaz",
+  "verify.emailPlaceholder": "eposta@ornek.com",
+  "verify.newEmailPlaceholder": "yeni-eposta@ornek.com",
+  "api.verify.invalidEmail": "Geçersiz e-posta",
+  "api.verify.authRequired": "Oturum anahtarı gerekli",
+  "api.verify.sendFailed": "Doğrulama e-postası gönderilemedi",
+  "api.verify.invalidCode": "Geçersiz kod",
+  "api.verify.noPending": "Bekleyen bir doğrulama yok. Yeni bir kod iste.",
+  "api.verify.expired": "Kodun süresi doldu. Yeni bir kod iste.",
+  "api.verify.tooManyAttempts": "Çok fazla deneme. Yeni bir kod iste.",
+  "api.verify.unavailable": "Hizmet şu an yok. Biraz sonra dene.",
+  "api.verify.failed": "Doğrulama başarısız",
+
+  // ── İşlem e-postaları ──────────────────────────────────────────────────────────
+  "email.newGalaxy.subject": "SWARM - Yeni bir galaksi doğdu!",
+  "email.newGalaxy.lead": "Az önce <strong>yeni bir galaksi</strong> doğdu.",
+  "email.newGalaxy.body": "Dolmadan önce payını kap.",
+  "email.newGalaxy.cta": "Geri dön ve toprağını al!",
+  "email.unsubscribe": "Bildirim aboneliğinden çık",
+
+  // ── Kaplamalar ve mağaza ───────────────────────────────────────────────────────
+  "panel.cosmetics": "Özelleştir",
+  "skins.features": "Özellikler",
+  "skins.commandCenter": "Komuta Merkezi",
+  "skins.rent": "Kirala",
+  "skins.renew": "Uzat",
+  "skins.rentCommandCenter": "Komuta Merkezi'ni kirala",
+  "skins.renewCommandCenter": "Komuta Merkezi'ni uzat",
+  "skins.colour": "Renk",
+  "skins.colourHue": "Renk tonu",
+  "skins.applyColour": "Rengi uygula",
+  "skins.skins": "Kaplamalar",
+  "skins.equip": "Kuşan",
+  "skins.equipped": "Kuşanıldı",
+  "skins.copy": "Kopyala",
+  "skins.copied": "Kopyalandı",
+  "skins.noInvites": "Henüz davet yok.",
+  "skins.generatingLink": "Bağlantın hazırlanıyor…",
+  "skins.verifyToSpend":
+    "Kredi harcamak ve daha fazlasını almak için e-postanı doğrula. Göktaşlarından ve görevlerden kazandığın krediler sende kalır.",
+  "skins.inviteFriends": "ARKADAŞLARINI DAVET ET",
+  "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
+    `Bağlantından gelen biri toplam ${f.n(energy)} enerjiye ulaşınca ${f.n(reward)} kredi.`,
+  "skins.buyFor": (f: Fmt, price: number) => `Satın al — ${f.n(price)}`,
+  "skins.buyNamed": (_f: Fmt, name: string) => `${name} satın al`,
+  "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
+    `${f.n(price)} kredi harca — bakiye ${f.n(before)} → ${f.n(after)}.`,
+
+  // ── Halka menüler ──────────────────────────────────────────────────────────────
+  "radial.close": "Kapat",
+  "radial.cancel": "Vazgeç",
+  "radial.upgrade": "Yükselt",
+  "radial.auto": "Oto",
+  "radial.select": "Seç",
+  "radial.selected": "Seçildi",
+  "radial.collapse": "Çökert",
+  "radial.blackHole": "Kara delik",
+  "radial.intergalactic": "GALAKSİLER ARASI",
+  "radial.someIntergalactic": "BAZI KAYNAKLAR GALAKSİLER ARASI",
+  "radial.meteoriteNoAuto":
+    "Bir göktaşı bir saat içinde kaybolur, otomatiğe bağlanamaz",
+
+  // ── Giriş ekranı ───────────────────────────────────────────────────────────────
+  "landing.play": "OYNA",
+  "landing.connecting": "BAĞLANIYOR…",
+  "landing.generating": "OLUŞTURULUYOR…",
+  "landing.retry": "TEKRAR DENE",
+  "landing.tagline": "Ücretsiz uzay strateji MMO'su — galaksiyi tarayıcında fethet",
+  "landing.connectFailed": "Bağlantı kurulamadı. Sunucu kapalı olabilir.",
+  "landing.generatingWorld": "Dünyan oluşturuluyor…",
+  "landing.login": "Giriş",
+  "landing.skipAsGuest": "Atla — misafir olarak oyna",
+  "landing.guestFailed": "Misafir oturumu başlatılamadı.",
+  "landing.worldGenerating": "Dünya hâlâ oluşturuluyor. Birazdan tekrar dene.",
+  "landing.navHome": "Ana sayfa",
+  "landing.navHowToPlay": "Nasıl oynanır",
+  "landing.navStrategy": "Strateji",
+  "landing.navLeaderboard": "Sıralama",
+
+  // ── Harita: modlar ve sürükleme göstergesi ─────────────────────────────────────
+  "rim.mapDefault": "Normal",
+  "rim.mapStrategic": "Stratejik",
+  "rim.mapLogistics": "Lojistik",
+  "rim.noAuto": "OtoKapat",
+  "rim.clear": "Temizle",
+  "rim.box": "Kutu",
+
+  "drag.auto": "OTO",
+  "drag.meteoriteTooSoon": "göktaşları otomatiğe bağlanamayacak kadar çabuk kaybolur",
+  "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
+    `${f.n(threshold)} ${unit} olunca ateşler`,
+  "drag.firesWhenFull": "garnizon dolar dolmaz ateşler",
+  "drag.releaseOnTarget": "bir hedefin üstünde bırak",
+  "drag.percentOfUnits": (f: Fmt, pct: number, count: number, unit: string) =>
+    `%${f.n(pct)} · ${f.n(count)} ${unit}`,
+  "drag.unitsAvailable": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} hazır`,
+  "drag.arrivesAs": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} olarak varır`,
+  "drag.upTo": (f: Fmt, count: number, unit: string) => `en çok ${f.n(count)} ${unit}`,
+  "drag.intergalactic": (f: Fmt, pct: number) =>
+    `GALAKSİLER ARASI - yolda %${f.n(pct)} kaybolur`,
+  "drag.legend": "o oranı göndermek için 0-9, otomatik için BOŞLUK",
+  "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
+    `${f.n(total)} ${noun} içinden ${f.n(eligible)}${time ? ` · ${time}` : ""}`,
+
+  // ── Harita: bildirimler ────────────────────────────────────────────────────────
+  "toast.autoRelayAt": (f: Fmt, threshold: number) =>
+    `Otomatik aktarma ${f.n(threshold)} süper sondaya ayarlandı.`,
+  "toast.autoRelayWhenFull":
+    "Otomatik aktarma açıldı. Garnizon dolar dolmaz ateşler.",
+  "toast.autoAttackAt": (f: Fmt, threshold: number) =>
+    `Otomatik saldırı ${f.n(threshold)} sondaya ayarlandı.`,
+  "toast.autoAttackCleared": (f: Fmt, count: number, noun: string) =>
+    `${f.n(count)} ${noun} üzerindeki otomatik saldırı kaldırıldı.`,
+  "toast.autoAttackSetAt": (f: Fmt, count: number, noun: string, threshold: number, unit: string) =>
+    `${f.n(count)} ${noun} üzerinde otomatik saldırı ${f.n(threshold)} ${unit} olarak ayarlandı.`,
+  "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
+    `${f.n(count)} ${noun} üzerinde otomatik aktarma açıldı.`,
+  "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
+    `${f.n(count)} ${noun} üzerinde otomatik yükseltme açıldı.`,
+  "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
+    `${f.n(count)} ${noun} üzerindeki otomatik yükseltme kaldırıldı.`,
+
+  "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
+    `%${f.n(pct)}, buradan bir mega sondanın tuttuğu ${f.n(floor)} süper sondanın altında.`,
+  "flash.belowSuperProbeFloor": (f: Fmt, pct: number, floor: number) =>
+    `%${f.n(pct)}, buradan bir süper sondanın tuttuğu ${f.n(floor)} sondanın altında.`,
+  "flash.belowBorderSuperProbes": (f: Fmt, pct: number, floor: number) =>
+    `%${f.n(pct)}, sınırdan sağ çıkan ${f.n(floor)} süper sondanın altında.`,
+  "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
+    `%${f.n(pct)}, sınırdan sağ çıkan ${f.n(floor)} sondanın altında.`,
+  "flash.sunSwarmsTargets": "Güneş sürüleri yalnızca güneşlere ve kara deliklere ulaşır.",
+  "flash.meteoriteNoAuto":
+    "Göktaşları bir saat içinde kaybolur, otomatiğe bağlanamaz.",
+  "flash.planetsCannotReachBlackHole":
+    "Gezegenler kara deliğe ulaşamaz. Bir güneşten gönder.",
+
+  // ── Harita: seçim çubuğu ───────────────────────────────────────────────────────
+  "select.clearSelection": "Seçimi temizle",
+  "select.upgrade": "Seçili gezegenleri yükselt (yalnızca gücü yetenleri)",
+  "select.enableAutoUpgrade": "Seçili gezegenlerde otomatik yükseltmeyi aç",
+  "select.disableAutoUpgrade": "Seçili gezegenlerde otomatik yükseltmeyi kapat",
+  "select.removeAutoAttacks": "Seçili gezegenlerden otomatik saldırıları kaldır",
+  "canvas.boxSelectHelp":
+    "Kutu seçimi: kendi gezegenlerini seçmek için boşlukta sürükle (B). Seçime eklemek için Shift'i basılı tut.",
+  "canvas.tapTargetToSend": "göndermek için bir hedefe dokun",
+  "canvas.collapseBlackHole": "Kara deliği çökert",
+  "canvas.collapseWarning":
+    "Bu bütün galaksiyi yok eder — içindeki her gezegen ve güneş, seninkiler dahil.",
+
+  // ── Komuta Merkezi, gerisi ─────────────────────────────────────────────────────
+  "cc.renew": "Uzat",
+  "cc.apply": "Uygula",
+  "cc.addFilter": "Filtre ekle",
+  "cc.chooseFilterPlaceholder": "Filtre seç…",
+  "cc.mapSelection": "Harita seçimi",
+  "cc.useMapSelection": "Harita seçimini kullan",
+  "cc.daysLeft": (f: Fmt, days: number) => `${f.n(days)} gün kaldı`,
+  "cc.haveCredits": (f: Fmt, credits: number) =>
+    `${f.n(credits)} kredin var. Daha fazlası Kaplamalar'da.`,
+  "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
+    `${f.n(total)} ${noun} içinden ${f.n(matched)} eşleşti · ${f.n(changing)} tanesi değişecek`,
+  "cc.skippedBelowFloor": (f: Fmt, skipped: number) =>
+    `${f.n(skipped)} atlandı, yük dönüşüm eşiğinin altında`,
+  "cc.countedFirst": (f: Fmt, limit: number, noun: string) =>
+    `Yalnızca ilk ${f.n(limit)} ${noun} sayıldı; gerçek toplamlar daha yüksek.`,
+
+  // ── Göreli zaman ───────────────────────────────────────────────────────────────
+  "time.justNow": "az önce",
+  "time.minutesAgo": (f: Fmt, n: number) => `${f.n(n)} dk önce`,
+  "time.hoursAgo": (f: Fmt, n: number) => `${f.n(n)} sa önce`,
+  "time.daysAgo": (f: Fmt, n: number) => `${f.n(n)} gün önce`,
+
+  // ── Olaylar: başlıklar ─────────────────────────────────────────────────────────
+  "log.title.attacked": "Gezegene saldırıldı",
+  "log.title.conquered": "Gezegen alındı",
+  "log.title.lost": "Gezegen kaybedildi",
+  "log.title.supported": "Gezegen takviye edildi",
+  "log.title.incoming": "Saldırı yolda",
+  "log.title.sun_attacked": "Güneşe saldırıldı",
+  "log.title.sun_conquered": "Güneş alındı",
+  "log.title.sun_lost": "Güneş kaybedildi",
+  "log.title.sun_supported": "Güneş takviye edildi",
+  "log.title.sun_incoming": "Güneşe saldırı yolda",
+  "log.title.bh_attacked": "Kara deliğe saldırıldı",
+  "log.title.bh_conquered": "Kara delik alındı",
+  "log.title.bh_lost": "Kara delik kaybedildi",
+  "log.title.bh_supported": "Kara delik takviye edildi",
+  "log.title.bh_incoming": "Kara deliğe saldırı yolda",
+  "log.title.clan_invite": "Klan daveti",
+  "log.title.clan_joined": "Yeni klan üyesi",
+  "log.title.clan_kicked": "Klandan atıldı",
+  "log.title.meteorite": "Göktaşı alındı",
+  "log.title.referral": "Davet ödüllendirildi",
+  "log.title.command": "Komuta Merkezi",
+  "log.title.default": "Olay",
+
+  // ── Olaylar: metinler ──────────────────────────────────────────────────────────
+  "log.incoming": (f: Fmt, name: string, probes: string) =>
+    `${name} ${f.n(+probes)} sonda gönderdi`,
+  "log.sunIncoming": (f: Fmt, name: string, probes: string) =>
+    `${name} güneşine ${f.n(+probes)} sonda gönderdi`,
+  "log.bhIncoming": (f: Fmt, name: string, probes: string) =>
+    `${name} kara deliğe ${f.n(+probes)} süper sonda gönderdi`,
+
+  "log.sentProbes": (f: Fmt, name: string, n: string) => `${name} ${f.n(+n)} sonda yolladı`,
+  "log.sentSuperProbes": (f: Fmt, name: string, n: string) =>
+    `${name} ${f.n(+n)} süper sonda yolladı`,
+  "log.sentMegaprobes": (f: Fmt, name: string, n: string) =>
+    `${name} ${f.n(+n)} mega sonda yolladı`,
+
+  "log.takenFrom": (_f: Fmt, name: string) => `${name} elinden alındı`,
+  "log.lostTo": (_f: Fmt, name: string) => `${name} karşısında kaybedildi`,
+  "log.capturedNeutralPlanet": "Sahipsiz gezegen alındı",
+  "log.capturedNeutralSun": "Sahipsiz güneş süper sondalarla alındı",
+  "log.capturedNeutralBlackHole": "Sahipsiz kara delik alındı",
+  "log.sunConqueredFrom": (_f: Fmt, name: string) =>
+    `${name} elinden süper sondalarla alındı`,
+  "log.sunLostTo": (_f: Fmt, name: string) =>
+    `${name} süper sonda saldırısında kaybedildi`,
+
+  "log.meteorite": (f: Fmt, credits: string) => `+${f.n(+credits)} kredi`,
+  "log.referral": (f: Fmt, name: string, energy: string, credits: string) =>
+    `${name} ${f.n(+energy)} enerjiye ulaştı. +${f.n(+credits)} kredi`,
+
+  "log.clanInvite": (_f: Fmt, clan: string, sender: string) => `${clan} — ${sender}`,
+  "log.clanJoined": (_f: Fmt, joiner: string, clan: string) => `${joiner} — ${clan}`,
+  "log.clanKicked": (_f: Fmt, clan: string, leader: string) => `${clan} — ${leader}`,
+
+  "log.command": (f: Fmt, subject: string, changed: string, matched: string) =>
+    `eşleşen ${f.n(+matched)} ${subjectNoun(f, subject, +matched)} içinden ${f.n(+changed)} tanesi değişti`,
+  "log.commandSkipped": (
+    f: Fmt,
+    subject: string,
+    changed: string,
+    matched: string,
+    skipped: string,
+  ) =>
+    `eşleşen ${f.n(+matched)} ${subjectNoun(f, subject, +matched)} içinden ${f.n(+changed)} tanesi değişti, ${f.n(+skipped)} tanesi dönüşüm eşiğinin altında kaldığı için atlandı`,
+};
+
+/** Komuta Merkezi özetinin saydığı isim. */
+function subjectNoun(f: Fmt, subject: string, count: number): string {
+  if (subject === "sun") return tr["noun.sun"](f, count);
+  if (subject === "blackhole") return tr["noun.blackhole"](f, count);
+  return tr["noun.planet"](f, count);
+}
