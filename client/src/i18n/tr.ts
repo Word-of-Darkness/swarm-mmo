@@ -437,9 +437,11 @@ export const tr: Catalog = {
   "drag.arrivesAs": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} olarak varır`,
   "drag.upTo": (f: Fmt, count: number, unit: string) => `en çok ${f.n(count)} ${unit}`,
+  "drag.takesWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · ele geçirir`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `GALAKSİLER ARASI - yolda %${f.n(pct)} kaybolur`,
-  "drag.legend": "o oranı göndermek için 0-9, otomatik için BOŞLUK",
+  "drag.legend": "o oranı göndermek için 0-9, ele geçirmek için C, otomatik için BOŞLUK",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(total)} ${noun} içinden ${f.n(eligible)}${time ? ` · ${time}` : ""}`,
 
@@ -469,6 +471,8 @@ export const tr: Catalog = {
     `%${f.n(pct)}, sınırdan sağ çıkan ${f.n(floor)} süper sondanın altında.`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `%${f.n(pct)}, sınırdan sağ çıkan ${f.n(floor)} sondanın altında.`,
+  "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
+    `ele geçirmek için ${f.n(count)} ${unit} gerekir`,
   "flash.sunSwarmsTargets": "Güneş sürüleri yalnızca güneşlere ve kara deliklere ulaşır.",
   "flash.meteoriteNoAuto":
     "Göktaşları bir saat içinde kaybolur, otomatiğe bağlanamaz.",

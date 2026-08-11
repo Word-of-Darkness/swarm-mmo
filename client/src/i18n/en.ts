@@ -402,8 +402,11 @@ export const en = {
     `${f.n(count)} ${unit} available`,
   "drag.arrivesAs": (f: Fmt, count: number, unit: string) => `arrives as ${f.n(count)} ${unit}`,
   "drag.upTo": (f: Fmt, count: number, unit: string) => `up to ${f.n(count)} ${unit}`,
+  /** Held C: the exact payload that takes the target, which is what will be sent. */
+  "drag.takesWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · takes it`,
   "drag.intergalactic": (f: Fmt, pct: number) => `INTERGALACTIC - ${f.n(pct)}% lost in transit`,
-  "drag.legend": "hold 0-9 to send that %, SPACE to automate",
+  "drag.legend": "hold 0-9 to send that %, C to take it, SPACE to automate",
   /** Multi-source preview: how many sources are in range, and the travel time spread. */
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} of ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
@@ -433,6 +436,10 @@ export const en = {
     `${f.n(pct)}% is under the ${f.n(floor)} super-probes that survive the border.`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% is under the ${f.n(floor)} probes that survive the border.`,
+  /** Held C against a garrison this source cannot out-number. Also used as the drag
+   *  readout's line, so the release refuses with the wording the preview already showed. */
+  "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
+    `needs ${f.n(count)} ${unit} to take it`,
   "flash.sunSwarmsTargets": "Sun swarms only reach suns and black holes.",
   "flash.meteoriteNoAuto": "Meteorites expire within the hour and cannot be automated.",
   "flash.planetsCannotReachBlackHole": "Planets cannot reach a black hole. Send from a sun.",

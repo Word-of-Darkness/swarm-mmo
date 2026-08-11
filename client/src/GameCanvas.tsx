@@ -292,6 +292,24 @@ function arrivingUnit(t: TFunc, targetKind: BodyKind, count: number): string {
   return targetKind === "sun" ? t("noun.superProbe", count) : t("noun.megaprobe", count);
 }
 
+/**
+ * What a capture send against a target would cost, or why there is none. Produced by
+ * `captureQuote` and consumed by both routes to the same launch: the dial's capture detent
+ * and the held-C drag modifier.
+ */
+type CaptureQuote =
+  /** `probes` is what the source pays, `arriving` what has to land to take the body. */
+  | { kind: "send"; probes: number; arriving: number }
+  /** Capturable, but out of this source's reach. `arriving` is what it would take. */
+  | { kind: "tooExpensive"; arriving: number }
+  /** Nothing to capture: reinforcing an own or allied body, a black hole, or a group. */
+  | { kind: "none" };
+
+/** The sendable part of a quote, for callers that can only act on one they can afford. */
+function captureSent(q: CaptureQuote): { probes: number; arriving: number } | undefined {
+  return q.kind === "send" ? { probes: q.probes, arriving: q.arriving } : undefined;
+}
+
 interface Camera {
   x: number;
   y: number;
@@ -801,8 +819,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     [conn, getDerived],
   );
 
-  // The send that exactly takes the target, for the dial's capture detent. Null when there
-  // is nothing to take.
+  // What the send that exactly takes the target would cost, for the dial's capture detent
+  // and for the held-C drag modifier.
+  //
+  // Three outcomes rather than a nullable one, because the modifier has to tell the two
+  // failures apart: a target that cannot be captured at all is not the player's mistake and
+  // the dial should just open, while a requirement they cannot afford is worth quoting.
   //
   // Single source only, and that is a correctness limit rather than a simplification.
   // Several swarms land as separate battles, and Toughness hands the defender part of its
@@ -810,37 +832,36 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // can clear the garrison on paper and still lose the planet: 1000 probes with Toughness
   // 100 hold against two swarms of 600, recovering to 700 in between. One landing has no
   // such gap between the arithmetic and the outcome.
-  const captureSendFor = useCallback(
+  const captureQuote = useCallback(
     (
       descriptor: AttackDescriptor,
       targetId: bigint,
       sources: Array<{ max: number; travelMs: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>,
-    ): { probes: number; arriving: number } | null => {
+    ): CaptureQuote => {
       // A black hole accumulates megaprobes and never changes hands, so there is nothing
       // to mark.
-      if (descriptor.targetKind === "blackhole") return null;
-      if (sources.length !== 1) return null;
+      if (descriptor.targetKind === "blackhole") return { kind: "none" };
+      if (sources.length !== 1) return { kind: "none" };
       const [s] = sources;
-      if (s.outOfRange) return null;
 
       const derived = getDerived();
       let garrison: number;
       let defenceLevel: number;
       if (descriptor.targetKind === "sun") {
         const sun = conn.db.sun.sun_id.find(targetId);
-        if (!sun) return null;
+        if (!sun) return { kind: "none" };
         // Reinforcement, not capture.
         const ownerHex = hexOfOrNull(sun.ownerId);
-        if (ownerHex && derived.myGroup.has(ownerHex)) return null;
+        if (ownerHex && derived.myGroup.has(ownerHex)) return { kind: "none" };
         // A sun garrison is fed only by combat, so it does not grow while the swarm flies,
         // and sun combat reads no tech level.
         garrison = sun.probeCount;
         defenceLevel = 0;
       } else {
         const planet = conn.db.planet.planetId.find(targetId);
-        if (!planet) return null;
+        if (!planet) return { kind: "none" };
         const ownerHex = hexOfOrNull(planet.ownerId);
-        if (ownerHex && derived.myGroup.has(ownerHex)) return null;
+        if (ownerHex && derived.myGroup.has(ownerHex)) return { kind: "none" };
         // The server brings the garrison up to date with production before resolving, so
         // the number to beat is the one at ARRIVAL. Projecting only to now would leave the
         // mark short on any journey longer than a production interval.
@@ -851,11 +872,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         defenceLevel = defenderDefenceLevel(derived, planet);
       }
 
+      // The requirement stands whether or not this source can meet it, so it is computed
+      // before affordability and reported either way.
       const arriving = arrivingToCapture(garrison, defenceLevel);
-      const probes = payloadToDeliver(arriving, s.unitCost, s.crossGalaxy, s.max);
-      // Cannot afford it, or the payload lands under the launch floor the server gates on.
-      if (probes == null || probes < s.floor) return null;
-      return { probes, arriving };
+      const probes = s.outOfRange ? null : payloadToDeliver(arriving, s.unitCost, s.crossGalaxy, s.max);
+      // Out of reach, or the payload lands under the launch floor the server gates on.
+      if (probes == null || probes < s.floor) return { kind: "tooExpensive", arriving };
+      return { kind: "send", probes, arriving };
     },
     [conn, getDerived],
   );
@@ -895,10 +918,60 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         timeLabel: travelTimeRangeLabel(full),
         screenX: tsx,
         screenY: tsy,
-        capture: captureSendFor(descriptor, targetId, sources) ?? undefined,
+        // The dial only draws a mark it can actually commit, so only a `send` reaches it.
+        capture: captureSent(captureQuote(descriptor, targetId, sources)),
       });
     },
-    [worldToScreen, resolveTarget, collectAttackSources, captureSendFor],
+    [worldToScreen, resolveTarget, collectAttackSources, captureQuote],
+  );
+
+  /**
+   * The capture quote for one dragged source at a target, resolved exactly the way the dial
+   * resolves it — so the drag readout, the flash and the launch all quote one number.
+   */
+  const dragCaptureQuote = useCallback(
+    (sourceId: bigint, descriptor: AttackDescriptor, targetId: bigint): CaptureQuote => {
+      const target = resolveTarget(descriptor.targetKind, targetId);
+      if (!target) return { kind: "none" };
+      const sources = collectAttackSources([sourceId], descriptor, { id: targetId, ...target });
+      if (sources.length === 0) return { kind: "none" };
+      return captureQuote(descriptor, targetId, sources);
+    },
+    [resolveTarget, collectAttackSources, captureQuote],
+  );
+
+  /**
+   * A drop made with the capture key held: launch exactly the send that takes the target, or
+   * say what it would have taken. Returns true when the drop is fully handled and false to
+   * fall through to the ordinary path, which is what a target with nothing to capture wants
+   * — reinforcing an ally should still open the dial.
+   *
+   * Shared by all four pairings so the modifier cannot drift between them, and it goes
+   * through `descriptor.launch` rather than naming a reducer, unlike the percentage
+   * quick-sends beside it.
+   */
+  const tryCaptureSend = useCallback(
+    (
+      sourceId: bigint,
+      descriptor: AttackDescriptor,
+      targetId: bigint,
+      wx: number,
+      wy: number,
+    ): boolean => {
+      const q = dragCaptureQuote(sourceId, descriptor, targetId);
+      if (q.kind === "send") {
+        descriptor.launch(conn, { sourceId, targetId, count: q.probes });
+        return true;
+      }
+      if (q.kind === "tooExpensive") {
+        // Quote the requirement rather than launching something that cannot take it. The
+        // percentage quick-sends flash and stop the same way when they round below a floor.
+        showFlash(t("flash.cannotTake", q.arriving, arrivingUnit(t, descriptor.targetKind, q.arriving)), wx, wy);
+        return true;
+      }
+      return false;
+    },
+    [conn, dragCaptureQuote, showFlash, t],
   );
 
   // Keep the capture mark honest while the dial sits open. The requirement is the
@@ -913,7 +986,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const id = setInterval(() => {
       setAttackSlider((prev) => {
         if (!prev) return prev;
-        const next = captureSendFor(prev.descriptor, prev.targetId, prev.sources) ?? undefined;
+        const next = captureSent(captureQuote(prev.descriptor, prev.targetId, prev.sources));
         // Same mark: return the previous object so nothing re-renders.
         if (next?.probes === prev.capture?.probes) return prev;
         return { ...prev, capture: next };
@@ -922,7 +995,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     return () => clearInterval(id);
     // Keyed on whether the dial is open, not on its contents: the interval reads the
     // latest state through the updater, so it never needs rebuilding as `capture` changes.
-  }, [attackSliderOpen, captureSendFor]);
+  }, [attackSliderOpen, captureQuote]);
 
   // Push the current selection sizes into state so the header re-renders. Safe to
   // read the refs here — this only runs from event handlers, never during render.
@@ -2865,6 +2938,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // modifiers are invisible otherwise, and a swarm sent by accident is not free.
         const dragKeys = keysRef.current;
         const autoMode = dragKeys.has(" ");
+        const captureMode = dragKeys.has("c") || dragKeys.has("C");
         let dragQuickPercent: number | null = null;
         for (let d = 0; d <= 9; d++) {
           if (dragKeys.has(String(d))) {
@@ -2872,9 +2946,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             break;
           }
         }
-        const sendCount = dragQuickPercent !== null
-          ? computeSendCount(sourceProbes, dragQuickPercent, 1)
-          : sourceProbes;
+        // `sendCount` is set below, once the drop target is known: with C held it becomes the
+        // capture payload, which depends on the target.
 
         // What is under the cursor, and what releasing there would do.
         const dropTarget = bodyUnder(activeDrag.currentScreenX, activeDrag.currentScreenY, dragSourceKind === "planet");
@@ -2891,6 +2964,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dropTargetInfo = dropTarget && !onSourceBody ? bodyInfoOf(dropTarget.kind, dropTarget.id) : null;
         const crossGalaxy = dropDescriptor != null && dropTargetInfo != null && srcGalaxyId != null
           && dropTargetInfo.galaxyId !== srcGalaxyId;
+        // Behind the modifier on purpose: resolving a quote walks the launch spec for the
+        // source, and this runs on every frame of the drag.
+        const dragSourceId = activeDrag.sourceSunId ?? activeDrag.sourcePlanetId;
+        const dragCapture =
+          captureMode && !autoMode && dropDescriptor && dropTarget && dragSourceId != null
+            ? dragCaptureQuote(dragSourceId, dropDescriptor, dropTarget.id)
+            : null;
+        // What releasing here would actually send. The capture payload when C is held and
+        // there is one, else the held percentage, else everything. Setting it here rather
+        // than per-line keeps the travel time and the arrival preview below in step with it.
+        const sendCount =
+          dragCapture?.kind === "send"
+            ? dragCapture.probes
+            : dragQuickPercent !== null
+              ? computeSendCount(sourceProbes, dragQuickPercent, 1)
+              : sourceProbes;
         const lineColor = verdict.reason ? PINK : autoMode ? CYAN : myColor;
 
         ctx.save();
@@ -2949,13 +3038,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           } else {
             readout.push({ text: t("drag.releaseOnTarget") });
           }
-        } else {
-          // A held digit sends that percentage on release; without one the release opens
-          // the dial, so the count is a ceiling rather than a promise.
+        } else if (dragCapture?.kind === "tooExpensive") {
+          // Held C at a garrison out of reach. Quote the requirement; releasing will refuse
+          // and flash this same line, so the readout is not promising a launch.
           readout.push({
-            text: dragQuickPercent !== null
-              ? t("drag.percentOfUnits", dragQuickPercent, sendCount, sourceUnit)
-              : t("drag.unitsAvailable", sendCount, sourceUnit),
+            text: t(
+              "flash.cannotTake",
+              dragCapture.arriving,
+              arrivingUnit(t, dropTarget!.kind, dragCapture.arriving),
+            ),
+            color: PINK,
+          });
+        } else {
+          // Held C sends exactly what takes the target; a held digit sends that percentage.
+          // Without either the release opens the dial, so the count is a ceiling rather
+          // than a promise.
+          readout.push({
+            text:
+              dragCapture?.kind === "send"
+                ? t("drag.takesWith", sendCount, sourceUnit)
+                : dragQuickPercent !== null
+                  ? t("drag.percentOfUnits", dragQuickPercent, sendCount, sourceUnit)
+                  : t("drag.unitsAvailable", sendCount, sourceUnit),
             color: myColor,
           });
           if (sendCount > 0) {
@@ -2972,8 +3076,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             readout.push({
               // Two entries, not a verb spliced in front of a count: "arrives as" and
               // "up to" govern the rest of the phrase differently in other languages.
+              // "arrives as" once the count is settled — which a held C settles as firmly as
+              // a held digit — and "up to" while the release would still open the dial.
               text:
-                dragQuickPercent !== null
+                dragQuickPercent !== null || dragCapture?.kind === "send"
                   ? t("drag.arrivesAs", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving))
                   : t("drag.upTo", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving)),
               color: arriving === 0 ? PINK : undefined,
@@ -2986,7 +3092,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // The modifiers are documented nowhere the player will look, so they ride along
         // with the readout for the first few launches of a session and then stop. Touch
         // has no keyboard, and a player already holding a modifier has found them.
-        if (!isMobile && launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && dragQuickPercent === null) {
+        if (!isMobile && launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && !captureMode && dragQuickPercent === null) {
           readout.push({ text: t("drag.legend") });
         }
         overlayBlocks.push({ sx: activeDrag.currentScreenX + 16, sy: activeDrag.currentScreenY + 16, lines: readout });
@@ -3361,6 +3467,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
         const keys = keysRef.current;
+        // Modifier precedence: SPACE (automate) wins, then C (send exactly enough to take
+        // the target), then a digit (send that percentage). Each returns before the next is
+        // read, so holding two never combines them.
+        const captureMode = keys.has("c") || keys.has("C");
         launchesSeenRef.current++;
 
         // Dropped on a black hole → sun attacks it (super-probes convert
@@ -3384,6 +3494,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             forceUpdate((n) => n + 1);
             return;
           }
+          // A black hole never changes hands, so the quote is always `none` here and this
+          // falls straight through. Kept for symmetry with the other three pairings rather
+          // than special-cased.
+          if (captureMode && tryCaptureSend(drag.sourceSunId, ATTACK.sunBlackHole, targetBhGalaxyId, wx, wy)) return;
           const source = conn.db.sun.sun_id.find(drag.sourceSunId);
           const maxProbes = source?.probeCount ?? 0;
           let quickPercent: number | null = null;
@@ -3429,6 +3543,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           forceUpdate((n) => n + 1);
           return;
         }
+
+        if (captureMode && tryCaptureSend(drag.sourceSunId, ATTACK.sunSun, targetSunId, wx, wy)) return;
 
         const source = conn.db.sun.sun_id.find(drag.sourceSunId);
         if (!source) return;
@@ -3509,6 +3625,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Check for quick % send via held number key
         const keys = keysRef.current;
+        // See the sun branch for the precedence: SPACE, then C, then a digit.
+        const captureMode = keys.has("c") || keys.has("C");
         let quickPercent: number | null = null;
         for (let d = 0; d <= 9; d++) {
           if (keys.has(String(d))) {
@@ -3541,6 +3659,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             forceUpdate((n) => n + 1);
             return;
           }
+
+          if (captureMode && tryCaptureSend(drag.sourcePlanetId, ATTACK.planetPlanet, targetId, wx, wy)) return;
 
           const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (!source) return;
@@ -3600,6 +3720,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             forceUpdate((n) => n + 1);
             return;
           }
+          if (captureMode && tryCaptureSend(drag.sourcePlanetId, ATTACK.planetSun, targetSunId, wx, wy)) return;
+
           const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (!source) return;
           const [srcInterval, srcRate] = effectiveStats(getDerived(), source);
@@ -3811,7 +3933,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (attackSlider) {
       const { descriptor, targetId, capture } = attackSlider;
       if (snapId === CAPTURE_SNAP && capture) {
-        // Single source by construction (see `captureSendFor`), so there is one launch.
+        // Single source by construction (see `captureQuote`), so there is one launch.
         const [s] = attackSlider.sources;
         descriptor.launch(conn, { sourceId: s.id, targetId, count: capture.probes });
         setAttackSlider(null);

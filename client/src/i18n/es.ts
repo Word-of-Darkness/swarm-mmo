@@ -434,9 +434,11 @@ export const es: Catalog = {
     `${f.n(count)} ${unit} disponibles`,
   "drag.arrivesAs": (f: Fmt, count: number, unit: string) => `llegan como ${f.n(count)} ${unit}`,
   "drag.upTo": (f: Fmt, count: number, unit: string) => `hasta ${f.n(count)} ${unit}`,
+  "drag.takesWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · lo conquista`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `INTERGALÁCTICO - se pierde el ${f.n(pct)}% por el camino`,
-  "drag.legend": "mantén 0-9 para enviar ese %, ESPACIO para automatizar",
+  "drag.legend": "mantén 0-9 para enviar ese %, C para conquistarlo, ESPACIO para automatizar",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} de ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
 
@@ -466,6 +468,8 @@ export const es: Catalog = {
     `${f.n(pct)}% no llega a las ${f.n(floor)} supersondas que sobreviven a la frontera.`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% no llega a las ${f.n(floor)} sondas que sobreviven a la frontera.`,
+  "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
+    `hacen falta ${f.n(count)} ${unit} para conquistarlo`,
   "flash.sunSwarmsTargets": "Los enjambres de sol solo alcanzan soles y agujeros negros.",
   "flash.meteoriteNoAuto":
     "Los meteoritos caducan en menos de una hora y no se pueden automatizar.",

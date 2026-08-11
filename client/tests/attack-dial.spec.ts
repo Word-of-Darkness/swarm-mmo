@@ -140,13 +140,30 @@ async function setUpDuel(page: Page) {
   return { homeId, targetId: neighbour.id, source, target };
 }
 
-/** Drag from the source body to the target body, which opens the send dial on release. */
-async function openDial(page: Page, source: { x: number; y: number }, target: { x: number; y: number }) {
+/**
+ * Drag from the source body to the target body. On release this opens the send dial, unless
+ * `hold` names a modifier — a held key launches straight away instead, which is the whole
+ * point of the shortcuts.
+ */
+async function dragToTarget(
+  page: Page,
+  source: { x: number; y: number },
+  target: { x: number; y: number },
+  hold?: string,
+) {
+  if (hold) await page.keyboard.down(hold);
   await page.mouse.move(source.x, source.y);
   await page.mouse.down();
+  // Several steps, not one jump: the drop needs `movedDist >= CLICK_THRESHOLD` or it counts
+  // as a click and opens the source's own menu.
   await page.mouse.move(target.x, target.y, { steps: 8 });
   await page.mouse.up();
+  if (hold) await page.keyboard.up(hold);
 }
+
+/** Drag with no modifier, so the release opens the dial. */
+const openDial = (page: Page, source: { x: number; y: number }, target: { x: number; y: number }) =>
+  dragToTarget(page, source, target);
 
 /** Swarm rows currently flying at `targetId`. */
 async function swarmsAt(targetId: string) {
@@ -208,4 +225,52 @@ test.describe("Attack dial", () => {
     await expect(page.locator("[data-testid='dial-snap']").first()).toBeVisible();
     await expect(page.locator("[data-testid='dial-snap-capture']")).toHaveCount(0);
   });
+
+  // The C modifier: the same send as the mark, reached without the dial. It joins the digit
+  // and SPACE modifiers, so what matters is that it launches the exact count and that the
+  // dial never appears — a shortcut that still opens the dial has saved nobody anything.
+  test("holding C launches the exact capture send without opening the dial", async ({ page }) => {
+    const { targetId, source, target } = await setUpDuel(page);
+
+    await dragToTarget(page, source, target, "c");
+
+    const swarms = await waitFor(() => swarmsAt(targetId), (rows) => rows.length > 0, 10000);
+    expect(swarms.length, "the C modifier launched nothing").toBe(1);
+    expect(
+      Number(col(swarms[0], "probe_count", 1)),
+      "the modifier did not send the exact capture requirement"
+    ).toBe(CAPTURE_PROBES);
+    // The dial is what the modifier exists to skip.
+    await expect(page.locator("[data-testid='dial-snap']")).toHaveCount(0);
+    await expect(page.locator("[data-testid='dial-snap-capture']")).toHaveCount(0);
+  });
+
+  test("holding C launches nothing against a garrison out of reach", async ({ page }) => {
+    const { homeId, targetId, source, target } = await setUpDuel(page);
+
+    expect(await execSql(`UPDATE planet SET probe_count = 10 WHERE planet_id = ${homeId}`)).toBe(true);
+    expect(await execSql(`UPDATE planet SET probe_count = 5000 WHERE planet_id = ${targetId}`)).toBe(true);
+    await waitFor(
+      () => cachedPlanet(page, targetId),
+      (p) => p?.probes === 5000,
+      10000
+    );
+
+    await dragToTarget(page, source, target, "c");
+
+    // Nothing launched, and no dial either: the drop is refused outright, the way a held
+    // digit is refused when its percentage rounds below the launch floor. The flash that
+    // says what it would have taken is drawn onto the canvas, so it is not assertable from
+    // the DOM (map-controls.spec.ts records the same limit for the other canvas readouts).
+    await page.waitForTimeout(1500);
+    expect(await swarmsAt(targetId), "an unaffordable capture launched a swarm anyway").toEqual([]);
+    await expect(page.locator("[data-testid='dial-snap']")).toHaveCount(0);
+  });
+
+  // Not covered here: holding C at an own or allied body, where the quote is `none` and the
+  // drop falls through to the dial as if no modifier were held. Reaching that state needs a
+  // second owned planet, and ownership cannot be written from the SQL endpoint — an
+  // `Option<Identity>` column is why the `owner_key` mirror exists at all. Capturing one
+  // first would put a swarm's real travel time inside the test's 60 s budget. The branch is
+  // a single `return false` in `tryCaptureSend`.
 });

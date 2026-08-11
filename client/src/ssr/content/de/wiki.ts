@@ -106,6 +106,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Erreicht dein Schwarm einen feindlichen oder herrenlosen Planeten, kämpfen seine Sonden gegen die Verteidiger. Bleiben dir am Ende mehr Sonden, gehört der Planet dir. Gleichstand geht an den Verteidiger, für eine Einnahme braucht es also die Garnison plus eins. Sonden auf eigene Planeten oder die eines Verbündeten <b>verstärken</b> diese stattdessen.</p>
 <p>Zu schlagen ist die Garnison bei der <b>Ankunft</b>, nicht die, die beim Start auf dem Planeten steht. Ein Verteidiger auf Stufe 10 macht die ganze Flugzeit über 10 Sonden pro Minute. <a href="/de/wiki/energy-and-tech">Verteidigung</a> hebt die Schwelle weiter: im Radius einer Sonne, die ihr Besitzer hält, zählt die Garnison eines Planeten <b>1% mehr pro Stufe</b>, auf Stufe 100 also doppelt.</p>
 <p>Das Senderad markiert diese Zahl. Ziehst du von einem einzelnen Planeten, zeigt das Rad eine helle Marke mit der Aufschrift <b>nimmt es ein</b> bei genau der Menge, die das Ziel erobert, Garnisonswachstum und Verteidigung eingerechnet; lass auf der Marke los, und genau so viele Sonden fliegen, keine mehr. Die Marke gilt nur für eine einzelne Quelle. Mehrere Schwärme kommen als getrennte Gefechte an, und <a href="/de/wiki/energy-and-tech">Zähigkeit</a> gibt dem Verteidiger nach jedem einen Teil seiner Verluste zurück, ein Gruppenangriff hat also keine einzelne Zahl zum Markieren.</p>
+<p>Hältst du beim Ziehen <b>C</b>, fliegt dieselbe Menge, ohne dass sich das Rad öffnet, genauso wie eine gehaltene Ziffer diesen Prozentsatz schickt. Solange du die Taste hältst, zeigt der Cursor die Zahl an. Gegen eine Garnison, die du nicht überbieten kannst, zeigt er stattdessen, was du bräuchtest, und beim Loslassen fliegt nichts.</p>
 <p>Eine Ankunft wird als Druckwelle in der Farbe des Angreifers gezeichnet, skaliert auf den getroffenen Körper, sodass auch eine Landung sichtbar ist, auf die du nicht geachtet hast. Sie dauert weniger als eine Sekunde und heisst nur, dass ein Schwarm angekommen ist; ob der Planet den Besitzer gewechselt hat, sagt die Zahl auf ihm.</p>`,
       related: ["planets", "meteorites", "suns", "strategy"],
     },
@@ -278,6 +279,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <tr><td>Planet &rarr; Sonne ziehen</td><td>Sonne angreifen (${b.superProbeCost} Sonden = 1 Supersonde)</td></tr>
 <tr><td>1-9 halten + ziehen</td><td>Schnellsenden 10%-90%</td></tr>
 <tr><td>0 halten + ziehen</td><td>Schnellsenden 100%</td></tr>
+<tr><td>C halten + ziehen</td><td>Genau so viel schicken, wie <a href="/de/wiki/attacking">das Ziel einnimmt</a>, ohne das Rad zu öffnen</td></tr>
 <tr><td>LEERTASTE halten + ziehen</td><td>Angriffsautomatik setzen</td></tr>
 <tr><td>Eigenen Planeten anklicken</td><td>Planetenmenü (Aufwerten / Auto / Wählen)</td></tr>
 <tr><td>Wählen im Menü</td><td>Planet oder Sonne zur Auswahl hinzufügen</td></tr>

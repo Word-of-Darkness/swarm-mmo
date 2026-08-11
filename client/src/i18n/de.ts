@@ -374,9 +374,11 @@ export const de: Catalog = {
   "drag.arrivesAs": (f: Fmt, count: number, unit: string) =>
     `kommt als ${f.n(count)} ${unit} an`,
   "drag.upTo": (f: Fmt, count: number, unit: string) => `bis zu ${f.n(count)} ${unit}`,
+  "drag.takesWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · nimmt es ein`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `INTERGALAKTISCH - ${f.n(pct)}% gehen unterwegs verloren`,
-  "drag.legend": "0-9 halten schickt diesen %-Anteil, LEERTASTE automatisiert",
+  "drag.legend": "0-9 halten schickt diesen %-Anteil, C nimmt es ein, LEERTASTE automatisiert",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} von ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
 
@@ -406,6 +408,8 @@ export const de: Catalog = {
     `${f.n(pct)}% liegt unter den ${f.n(floor)} Supersonden, die die Grenze überstehen.`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% liegt unter den ${f.n(floor)} Sonden, die die Grenze überstehen.`,
+  "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
+    `braucht ${f.n(count)} ${unit} zum Einnehmen`,
   "flash.sunSwarmsTargets": "Sonnenschwärme erreichen nur Sonnen und Schwarze Löcher.",
   "flash.meteoriteNoAuto":
     "Meteoriten verfallen innerhalb einer Stunde und lassen sich nicht automatisieren.",

@@ -105,6 +105,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>When your swarm reaches an enemy or neutral planet, its probes fight the defenders. Have more probes left at the end and the planet is yours. A tie goes to the defender, so taking a planet needs the garrison plus one. Probes sent to your own planets, or an ally's, <b>reinforce</b> them instead.</p>
 <p>The garrison you have to beat is the one at <b>arrival</b>, not the one on the planet when you launch. A defender at level 10 makes 10 probes a minute the whole time your swarm is in the air. <a href="/wiki/energy-and-tech">Defense</a> raises the bar further: inside the radius of a sun its owner holds, a planet's garrison counts for <b>1% more per level</b>, up to double at level 100.</p>
 <p>The send dial marks that number. Drag from a single planet, and the dial shows a bright tick labelled <b>takes it</b> at the exact send that captures the target, garrison growth and Defense included; release on the tick to send precisely that many probes and no more. The mark is only drawn for a single source. Several swarms arrive as separate battles, and <a href="/wiki/energy-and-tech">Toughness</a> gives the defender part of its losses back after each one, so a group attack has no single number to mark.</p>
+<p>Holding <b>C</b> through the drag sends the same amount without opening the dial, the way holding a digit sends that percentage. The cursor reads out the count while you hold it. Against a garrison you cannot out-number it reads out what you would need instead, and releasing sends nothing.</p>
 <p>An arrival is drawn as a shockwave in the attacker's colour, scaled to the body it landed on, so a landing you were not watching for is still visible on the map. It plays for under a second and means only that a swarm arrived; whether the planet changed hands is the number on it.</p>`,
     related: ["planets", "meteorites", "suns", "strategy"],
   },
@@ -277,6 +278,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <tr><td>Drag planet &rarr; sun</td><td>Attack sun (100 probes = 1 super-probe)</td></tr>
 <tr><td>Hold 1-9 + drag</td><td>Quick-send 10%-90%</td></tr>
 <tr><td>Hold 0 + drag</td><td>Quick-send 100%</td></tr>
+<tr><td>Hold C + drag</td><td>Send exactly enough to <a href="/wiki/attacking">take the target</a>, without opening the dial</td></tr>
 <tr><td>Hold SPACE + drag</td><td>Set attack automation</td></tr>
 <tr><td>Click own planet</td><td>Planet menu (upgrade / auto / select)</td></tr>
 <tr><td>Select in menu</td><td>Add planet or sun to selection</td></tr>

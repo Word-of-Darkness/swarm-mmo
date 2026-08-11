@@ -431,8 +431,10 @@ export const zh: Catalog = {
     `可用 ${f.n(count)} ${unit}`,
   "drag.arrivesAs": (f: Fmt, count: number, unit: string) => `抵达时为 ${f.n(count)} ${unit}`,
   "drag.upTo": (f: Fmt, count: number, unit: string) => `最多 ${f.n(count)} ${unit}`,
+  "drag.takesWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · 可攻占`,
   "drag.intergalactic": (f: Fmt, pct: number) => `跨星系 - 途中损失 ${f.n(pct)}%`,
-  "drag.legend": "按住 0-9 发送对应比例，空格设为自动",
+  "drag.legend": "按住 0-9 发送对应比例，C 恰好攻占，空格设为自动",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(total)} 个${noun}中的 ${f.n(eligible)} 个${time ? ` · ${time}` : ""}`,
 
@@ -461,6 +463,8 @@ export const zh: Catalog = {
     `${f.n(pct)}% 不足以让 ${f.n(floor)} 个超级探针撑过星系边界。`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% 不足以让 ${f.n(floor)} 个探针撑过星系边界。`,
+  "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
+    `需要 ${f.n(count)} ${unit} 才能攻占`,
   "flash.sunSwarmsTargets": "恒星蜂群只能抵达恒星和黑洞。",
   "flash.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化。",
   "flash.planetsCannotReachBlackHole": "行星够不到黑洞，请从恒星发送。",
