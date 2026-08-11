@@ -309,7 +309,9 @@ export const en = {
   // ── Email verification ─────────────────────────────────────────────────────────
   "verify.sending": "Sending…",
   "verify.sendCode": "Send Code",
-  "verify.checkEmail": "Check your email for a 6-digit code",
+  /** Names the address, so a mistyped one is visible rather than a code that never comes. */
+  "verify.codeSentTo": (_f: Fmt, email: string) =>
+    `Code sent to ${email}. Enter the 6-digit code.`,
   "verify.codePlaceholder": "000000",
   "verify.verifying": "Verifying…",
   "verify.verify": "Verify",
@@ -377,9 +379,13 @@ export const en = {
 
   // ── Entry screen ───────────────────────────────────────────────────────────────
   "landing.play": "PLAY",
-  "landing.connecting": "CONNECTING...",
-  "landing.generating": "GENERATING…",
   "landing.retry": "RETRY",
+  // The connect steps, named under the spinner on the entry splash. One line each, read
+  // for about a second before the next one replaces it.
+  "landing.statusConnecting": "Connecting to the server…",
+  "landing.statusAccount": "Checking your account…",
+  "landing.statusGalaxy": "Loading the galaxy…",
+  "landing.statusEntering": "Entering the galaxy…",
 
   // ── Canvas: map modes and drag readout ─────────────────────────────────────────
   // Rim labels on the map-mode buttons, so the same nine-character budget applies.
@@ -497,7 +503,7 @@ export const en = {
   "landing.connectFailed": "Connection failed. Server may be down.",
   "landing.generatingWorld": "Generating your world…",
   "landing.login": "Login",
-  "landing.skipAsGuest": "Skip — play as guest",
+  "landing.skipAsGuest": "Play as guest instead",
   "landing.guestFailed": "Could not start a guest session.",
   "landing.worldGenerating": "The world is still being generated. Please try again in a moment.",
   "landing.navHome": "Home",
@@ -507,7 +513,12 @@ export const en = {
 
   // Verification form.
   "verify.enterEmail": "Enter your email to log in",
-  "verify.reEnterEmail": "Re-enter Email",
+  // Heading and one line on the login page. The same form registers a new account, logs
+  // an existing one in on another device, and changes the address on file, so it says
+  // both things it can be rather than making the reader pick a button first.
+  "verify.title": "Log in or sign up",
+  "verify.recoverHint": "The same email logs you back in on any device.",
+  "verify.reEnterEmail": "Use a different email",
   "verify.emailPlaceholder": "email@example.com",
   "verify.newEmailPlaceholder": "new-email@example.com",
 

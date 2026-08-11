@@ -19,7 +19,9 @@ import { hexOf } from "./identityHex";
 export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void; onRestart: () => void }) {
   const t = useT();
   const [step, setStep] = useState<"idle" | "verify">("idle");
-  const [error, setError] = useState("");
+  // The username edit's own error. The email form keeps its errors to itself; this used to
+  // be one slot shared with it, which is why it was passed in and cleared from there.
+  const [nameError, setNameError] = useState("");
   const [sending, setSending] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState("");
@@ -44,25 +46,22 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   const [prevPlayerEmail, setPrevPlayerEmail] = useState(playerEmail);
   if (playerEmail !== prevPlayerEmail) {
     setPrevPlayerEmail(playerEmail);
-    if (playerEmail && step === "verify") {
-      setStep("idle");
-      setError("");
-    }
+    if (playerEmail && step === "verify") setStep("idle");
   }
 
   const handleSaveName = () => {
     const trimmed = nameInput.trim();
     if (!trimmed || trimmed.length > 24) {
-      setError(t("user.error.usernameLength"));
+      setNameError(t("user.error.usernameLength"));
       return;
     }
     setSending(true);
-    setError("");
+    setNameError("");
     conn.reducers.setUsername({ username: trimmed });
     setTimeout(() => {
       setSending(false);
       setEditingName(false);
-      setError("");
+      setNameError("");
     }, 500);
   };
 
@@ -99,7 +98,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
             onChange={(e) => setNameInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") handleSaveName();
-              if (e.key === "Escape") { setEditingName(false); setError(""); }
+              if (e.key === "Escape") { setEditingName(false); setNameError(""); }
             }}
             style={inputStyle}
             autoFocus
@@ -117,7 +116,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
           <div style={{ color: TEXT_STRONG, fontSize: "0.9rem", fontWeight: 600 }}>{displayName}</div>
           {playerEmail && (
             <button
-              onClick={() => { setNameInput(username); setEditingName(true); setError(""); }}
+              onClick={() => { setNameInput(username); setEditingName(true); setNameError(""); }}
               style={{
                 background: "none",
                 border: "none",
@@ -175,13 +174,11 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
           variant="panel"
           emailPlaceholder={playerEmail ? t("verify.newEmailPlaceholder") : t("verify.emailPlaceholder")}
           onVerified={() => setStep("idle")}
-          onCancel={playerEmail ? () => { setStep("idle"); setError(""); } : undefined}
-          error={error}
-          onErrorClear={() => setError("")}
+          onCancel={playerEmail ? () => setStep("idle") : undefined}
         />
       )}
 
-      {step === "idle" && error && <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>{error}</div>}
+      {nameError && <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>{nameError}</div>}
 
       {playerEmail && (
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: TEXT_MUTED, cursor: "pointer", marginTop: 8 }}>

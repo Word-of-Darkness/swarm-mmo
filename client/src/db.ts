@@ -56,6 +56,20 @@ let subscriptionReady = false;
 let onConnectedCb: ((c: DbConnection, reconnect: boolean) => void) | null = null;
 let onConnectFailedCb: (() => void) | null = null;
 let onTokenInvalidCb: (() => void) | null = null;
+
+/**
+ * How far along the current connect is. Purely observational — the entry screen names the
+ * step it is waiting on instead of saying "connecting" for all of it. Nothing here gates
+ * or times anything.
+ *
+ *  - `connecting`   socket handshake
+ *  - `identity`     handshake done, resolving which account this device acts as (phase 1)
+ *  - `loading`      subscribing the world and the player's own rows (phase 2)
+ *  - `ready`        usable; `onConnected` has fired
+ */
+export type ConnectPhase = "connecting" | "identity" | "loading" | "ready";
+let connectPhase: ConnectPhase = "connecting";
+let onConnectPhaseCb: ((p: ConnectPhase) => void) | null = null;
 const INVALID_BOUNDS = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
 let currentBounds = INVALID_BOUNDS;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -110,6 +124,18 @@ export function onTokenInvalid(cb: () => void) {
   onTokenInvalidCb = cb;
 }
 
+/** Replays the current phase on registration, as `onConnected` does: a connect may already
+ *  be underway by the time the screen that shows it mounts. */
+export function onConnectPhase(cb: (p: ConnectPhase) => void) {
+  onConnectPhaseCb = cb;
+  cb(connectPhase);
+}
+
+function setConnectPhase(p: ConnectPhase) {
+  connectPhase = p;
+  if (onConnectPhaseCb) onConnectPhaseCb(p);
+}
+
 // The raw identity assigned to this device/connection by SpacetimeDB.
 let rawIdentity: string = "";
 // The canonical "primary" identity this device acts as. For unlinked devices
@@ -149,6 +175,7 @@ export function connect() {
     connectTimeoutTimer = null;
   }
   subscriptionReady = false;
+  setConnectPhase("connecting");
   const generation = ++connectGeneration;
   const isStale = () => generation !== connectGeneration;
   // Retire the socket we are replacing. The generation bump above already silences
@@ -206,6 +233,7 @@ export function connect() {
       primaryIdentity = rawIdentity; // default until identity_link resolves below
       exposeIdentitiesForTests();
       localStorage.setItem(TOKEN_KEY, newToken);
+      setConnectPhase("identity");
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
       // A fresh-identity probe succeeded, so the token we set aside was indeed the problem:
@@ -234,6 +262,7 @@ export function connect() {
           }
           primaryIdentity = primaryHex;
           exposeIdentitiesForTests();
+          setConnectPhase("loading");
           // Phase 2: subscribe to global + owner-scoped data using the
           // resolved primary identity.
           _conn.subscriptionBuilder()
@@ -245,6 +274,7 @@ export function connect() {
                 connectTimeoutTimer = null;
               }
               subscriptionReady = true;
+              setConnectPhase("ready");
               if (onConnectedCb) onConnectedCb(_conn, wasReconnect);
             })
             .onError(() => failInitialSubscription("Initial data"))

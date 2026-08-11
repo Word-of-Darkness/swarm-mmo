@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { getLocale, tDefault } from "./i18n";
-import { connect, onConnected, onConnectFailed, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity, needsIdentityResolve } from "./db";
+import { connect, onConnected, onConnectFailed, onConnectPhase, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity, needsIdentityResolve, type ConnectPhase } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import { LandingScreen, LoginScreen } from "./LandingScreen";
@@ -73,6 +73,8 @@ export default function App() {
   const [conn, setConn] = useState<DbConnection | null>(null);
   const [myIdentity, setMyIdentity] = useState<string>("");
   const [connectFailed, setConnectFailed] = useState(false);
+  // Which step of the connect is in progress, for the splash to name. Observational only.
+  const [connectPhase, setConnectPhase] = useState<ConnectPhase>("connecting");
   const [guestError, setGuestError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const retryTimerRef = useRef<number | null>(null);
@@ -144,6 +146,7 @@ export default function App() {
   }, [screen]);
 
   useEffect(() => {
+    onConnectPhase(setConnectPhase);
     onTokenInvalid(() => {
       setConn(null);
       setMyIdentity("");
@@ -292,7 +295,7 @@ export default function App() {
   }, []);
 
   if (screen === "landing") {
-    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} guestError={guestError} generating={generating} entering={entering} />;
+    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} guestError={guestError} generating={generating} entering={entering} phase={connectPhase} />;
   }
 
   if (screen === "login") {

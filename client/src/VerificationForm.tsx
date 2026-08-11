@@ -1,5 +1,8 @@
 import React, { useState } from "react";
 import { useT, hasKey, type Key, type TFunc } from "./i18n";
+import { EntryLink, EntryStatus, entryButtonStyle, entryInputStyle } from "./EntryUI";
+import { panelButtonStyle, panelInputStyle, TEXT_FAINT, TONE_DANGER } from "./PanelUI";
+import { reconnectWithToken } from "./db";
 
 /**
  * An API failure as a sentence. The endpoint may answer with a catalogue key, with
@@ -10,9 +13,6 @@ function apiErrorText(reported: string | null | undefined, fallback: Key, t: TFu
   if (reported && hasKey(reported)) return t(reported);
   return reported || t(fallback);
 }
-import { FONT_FAMILY, CYAN } from "./constants";
-import { panelButtonStyle, panelInputStyle, TEXT_FAINT, TEXT_MUTED, TONE_DANGER } from "./PanelUI";
-import { reconnectWithToken } from "./db";
 
 interface Props {
   /** Called when verification succeeds */
@@ -23,10 +23,6 @@ interface Props {
   emailPlaceholder?: string;
   /** Style variant: "panel" for compact side-panel usage, "page" for full-screen */
   variant?: "panel" | "page";
-  /** External error to display */
-  error?: string;
-  /** Clear external error */
-  onErrorClear?: () => void;
 }
 
 /**
@@ -46,13 +42,20 @@ async function sendVerificationEmail(email: string, token: string): Promise<void
   if (!res.ok) throw new Error(data.code || data.error || "verify.error.sendFailed");
 }
 
+/**
+ * The one email flow: an address, a 6-digit code, done. It registers a guest, logs a
+ * second device into an existing account, and changes an address already on file; the
+ * server decides which of those it is from the address, so this form does not ask.
+ *
+ * Two skins rather than two components. The page skin is the login screen's own larger
+ * type (see EntryUI); the panel skin draws from the shared panel language (PanelUI) so it
+ * looks like the section of the User panel it sits in.
+ */
 export default function VerificationForm({
   onVerified,
   onCancel,
   emailPlaceholder,
   variant = "panel",
-  error: externalError,
-  onErrorClear,
 }: Props) {
   const t = useT();
   const [step, setStepRaw] = useState<"email" | "code">(() => {
@@ -68,16 +71,14 @@ export default function VerificationForm({
     sessionStorage.setItem("verification_step", s);
   };
 
-  const displayError = externalError || error;
-
   const handleRequestLink = async () => {
+    if (sending) return;
     if (!email.includes("@")) {
       setError(t("verify.error.badEmail"));
       return;
     }
     setSending(true);
     setError("");
-    onErrorClear?.();
     try {
       await sendVerificationEmail(email, localStorage.getItem("spacetimedb_token") || "");
       sessionStorage.setItem("verification_email", email);
@@ -90,13 +91,13 @@ export default function VerificationForm({
   };
 
   const handleVerify = async () => {
+    if (sending) return;
     if (code.length !== 6) {
       setError(t("verify.error.badCode"));
       return;
     }
     setSending(true);
     setError("");
-    onErrorClear?.();
     try {
       const res = await fetch("/api/verify-code", {
         method: "POST",
@@ -125,104 +126,101 @@ export default function VerificationForm({
 
   const isPage = variant === "page";
 
-  const inputStyle: React.CSSProperties = isPage
-    ? {
-        fontSize: "1.2rem",
-        fontFamily: FONT_FAMILY,
-        padding: "12px 16px",
-        background: "transparent",
-        color: "#fff",
-        border: "1px solid #334",
-        borderRadius: 6,
-        outline: "none",
-        width: "min(260px, 80vw)",
-        textAlign: "center",
-      }
-    : { ...panelInputStyle, fontSize: "0.8rem", padding: "8px 10px" };
-
-  // The page variant belongs to the landing screen and keeps its own larger type; only
-  // the panel variant draws from the shared panel language.
-  const btnStyle: React.CSSProperties = isPage
-    ? {
-        fontSize: "1rem",
-        fontFamily: FONT_FAMILY,
-        fontWeight: "bold",
-        padding: "10px 32px",
-        background: "transparent",
-        color: CYAN,
-        border: `1px solid ${CYAN}`,
-        borderRadius: 6,
-        cursor: "pointer",
-        letterSpacing: "0.1em",
-      }
-    : panelButtonStyle({ size: "lg", block: true });
-
-  const secondaryBtnStyle: React.CSSProperties = isPage
-    ? { ...btnStyle, color: TEXT_FAINT, borderColor: "#334" }
-    : panelButtonStyle({ tone: "neutral", size: "lg", block: true });
-
-  const hintStyle: React.CSSProperties = {
-    color: isPage ? TEXT_MUTED : TEXT_FAINT,
-    fontSize: isPage ? "0.9rem" : "0.75rem",
-    marginBottom: isPage ? 8 : 0,
+  const skin = {
+    input: isPage ? entryInputStyle : { ...panelInputStyle, fontSize: "0.8rem", padding: "8px 10px" },
+    button: isPage ? entryButtonStyle({ size: "md" }) : panelButtonStyle({ size: "lg", block: true }),
+    hintSize: isPage ? "0.9rem" : "0.75rem",
   };
+
+  /** The way out of a step, and never the thing to press: a link on the page, the panel's
+   *  quiet secondary button inside a panel. */
+  const quiet = (label: string, onClick: () => void) =>
+    isPage ? (
+      <EntryLink key={label} onClick={onClick} style={{ fontSize: "0.8rem" }}>{label}</EntryLink>
+    ) : (
+      <button
+        key={label}
+        type="button"
+        onClick={onClick}
+        style={panelButtonStyle({ tone: "neutral", size: "lg", block: true })}
+      >{label}</button>
+    );
+
+  // A real form per step, so Enter submits, a phone keyboard shows Go, and a password
+  // manager sees a login. It replaced an onKeyDown check on each input.
+  const formStyle: React.CSSProperties = {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: isPage ? "center" : "stretch",
+    gap: isPage ? 14 : 6,
+    width: isPage ? "auto" : "100%",
+  };
+
+  const hint = (text: string) => (
+    isPage
+      ? <EntryStatus style={{ fontSize: skin.hintSize }}>{text}</EntryStatus>
+      : <div style={{ color: TEXT_FAINT, fontSize: skin.hintSize }}>{text}</div>
+  );
 
   return (
     <>
       {step === "email" ? (
-        <>
-          <div style={hintStyle}>{t("verify.enterEmail")}</div>
+        <form
+          style={formStyle}
+          onSubmit={(e) => { e.preventDefault(); void handleRequestLink(); }}
+        >
+          {/* The login page says what this is in its own heading, so the hint would be a
+              second copy of it. In a panel there is no heading. */}
+          {!isPage && hint(t("verify.enterEmail"))}
           <input
             type="email"
+            inputMode="email"
+            autoComplete="email"
             placeholder={emailPlaceholder ?? t("verify.emailPlaceholder")}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleRequestLink()}
-            style={inputStyle}
+            style={skin.input}
             autoFocus
           />
-          <button onClick={handleRequestLink} disabled={sending} style={btnStyle}>
+          <button type="submit" disabled={sending} style={skin.button}>
             {sending ? t("verify.sending") : t("verify.sendCode")}
           </button>
-          {onCancel && (
-            <button
-              onClick={onCancel}
-              style={secondaryBtnStyle}
-            >{t("common.cancel")}</button>
-          )}
-        </>
+          {onCancel && quiet(t("common.cancel"), onCancel)}
+        </form>
       ) : (
-        <>
-          <div style={hintStyle}>{t("verify.checkEmail")}</div>
+        <form
+          style={formStyle}
+          onSubmit={(e) => { e.preventDefault(); void handleVerify(); }}
+        >
+          {/* Names the address. The generic "check your email" left somebody who mistyped
+              it waiting for a code that went somewhere else. */}
+          {hint(t("verify.codeSentTo", email))}
           <input
             type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
             placeholder={t("verify.codePlaceholder")}
             maxLength={6}
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-            onKeyDown={(e) => e.key === "Enter" && handleVerify()}
-            style={inputStyle}
+            style={skin.input}
             autoFocus
           />
-          <button onClick={handleVerify} disabled={sending} style={btnStyle}>
+          <button type="submit" disabled={sending} style={skin.button}>
             {sending ? t("verify.verifying") : t("verify.verify")}
           </button>
-          <button
-            onClick={() => { setStep("email"); setCode(""); setError(""); }}
-            style={secondaryBtnStyle}
-          >{t("verify.reEnterEmail")}</button>
-          {onCancel && (
-            <button
-              onClick={onCancel}
-              style={secondaryBtnStyle}
-            >{t("common.cancel")}</button>
-          )}
-        </>
+          {quiet(t("verify.reEnterEmail"), () => {
+            setStep("email");
+            setCode("");
+            setError("");
+          })}
+          {onCancel && quiet(t("common.cancel"), onCancel)}
+        </form>
       )}
-      {displayError && (
-        <div style={{ color: TONE_DANGER, fontSize: isPage ? "0.85rem" : "0.75rem" }}>
-          {displayError}
-        </div>
+      {error && (
+        isPage
+          ? <EntryStatus tone="danger">{error}</EntryStatus>
+          : <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>{error}</div>
       )}
     </>
   );

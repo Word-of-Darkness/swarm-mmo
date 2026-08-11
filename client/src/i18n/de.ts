@@ -290,7 +290,8 @@ export const de: Catalog = {
   // ── E-Mail-Bestätigung ─────────────────────────────────────────────────────────
   "verify.sending": "Wird gesendet …",
   "verify.sendCode": "Code senden",
-  "verify.checkEmail": "Prüfe deine E-Mails auf einen 6-stelligen Code",
+  "verify.codeSentTo": (_f: Fmt, email: string) =>
+    `Code an ${email} gesendet. Gib den 6-stelligen Code ein.`,
   "verify.codePlaceholder": "000000",
   "verify.verifying": "Wird geprüft …",
   "verify.verify": "Bestätigen",
@@ -352,9 +353,11 @@ export const de: Catalog = {
 
   // ── Startbildschirm ────────────────────────────────────────────────────────────
   "landing.play": "SPIELEN",
-  "landing.connecting": "VERBINDET …",
-  "landing.generating": "WIRD ERZEUGT …",
   "landing.retry": "ERNEUT",
+  "landing.statusConnecting": "Verbindung zum Server …",
+  "landing.statusAccount": "Konto wird geprüft …",
+  "landing.statusGalaxy": "Galaxie wird geladen …",
+  "landing.statusEntering": "Eintritt in die Galaxie …",
 
   // ── Karte: Modi und Zuganzeige ─────────────────────────────────────────────────
   "rim.mapDefault": "Standard",
@@ -464,7 +467,7 @@ export const de: Catalog = {
   "landing.connectFailed": "Verbindung fehlgeschlagen. Der Server ist vielleicht nicht erreichbar.",
   "landing.generatingWorld": "Deine Welt wird erzeugt …",
   "landing.login": "Anmelden",
-  "landing.skipAsGuest": "Überspringen — als Gast spielen",
+  "landing.skipAsGuest": "Stattdessen als Gast spielen",
   "landing.guestFailed": "Gastsitzung konnte nicht gestartet werden.",
   "landing.worldGenerating": "Die Welt wird noch erzeugt. Versuch es gleich noch einmal.",
   "landing.navHome": "Start",
@@ -474,7 +477,9 @@ export const de: Catalog = {
 
   // Bestätigungsformular.
   "verify.enterEmail": "Gib deine E-Mail-Adresse ein, um dich anzumelden",
-  "verify.reEnterEmail": "E-Mail erneut eingeben",
+  "verify.title": "Anmelden oder registrieren",
+  "verify.recoverHint": "Mit derselben E-Mail kommst du auf jedem Gerät zurück in dein Konto.",
+  "verify.reEnterEmail": "Andere E-Mail verwenden",
   "verify.emailPlaceholder": "email@beispiel.ch",
   "verify.newEmailPlaceholder": "neue-email@beispiel.ch",
 
