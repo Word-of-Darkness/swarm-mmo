@@ -14,7 +14,7 @@ const DESCRIPTION =
 
 const FACTS = [
   { label: "Preis", value: "Kostenlos" },
-  { label: "Installation", value: "Keine, läuft im Tab" },
+  { label: "Installation", value: "Keine, spiele im Browser" },
   { label: "Konto", value: "Optional" },
   { label: "Welt", value: "Dauerhaft" },
 ];
