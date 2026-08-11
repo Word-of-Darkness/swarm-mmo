@@ -6,10 +6,18 @@ import {
   MAX_FILTERS,
   THRESHOLD_MIN,
   THRESHOLD_MAX,
+  CPU_MAX,
+  CPU_REGEN_INTERVAL_MS,
+  CPU_REGEN_PER_MIN,
   queryLaunchKind,
   queryRelayKind,
+  actionCpuCost,
   actionOutcome,
   actionsFor,
+  commandCpuCost,
+  computeCpu,
+  computeCpuFraction,
+  cpuWaitMs,
   allFiltersMatch,
   emptyQuery,
   encode,
@@ -595,16 +603,22 @@ describe("unclaimed-target actions", () => {
     }
   });
 
-  it("is turned off, so the panel never lists it and Apply refuses it", () => {
+  it("is listed and accepted now that CPU prices it", () => {
     for (const id of UNCLAIMED) {
       const def = getAction(id)!;
-      expect(def.disabled, id).toBe(true);
-      expect(actionsFor(def.subjects[0]).map((a) => a.id), id).not.toContain(id);
+      expect(actionsFor(def.subjects[0]).map((a) => a.id), id).toContain(id);
       expect(validate(query({ subject: def.subjects[0], action: id, actionValue: 50 })), id)
-        .not.toBeNull();
+        .toBeNull();
     }
-    // The rest of the registry is untouched.
-    expect(getAction("send_nearest_sun")!.disabled).toBeUndefined();
+  });
+
+  it("costs more CPU than any other action", () => {
+    const others = ACTIONS.filter((a) => !UNCLAIMED.includes(a.id)).map((a) =>
+      actionCpuCost(a.id)
+    );
+    for (const id of UNCLAIMED) {
+      expect(actionCpuCost(id), id).toBeGreaterThan(Math.max(...others));
+    }
   });
 
   it("costs no local spatial work", () => {
@@ -705,5 +719,51 @@ describe("nearestSun", () => {
     const high = at(9n, -10, 0);
     expect(nearestSun([low, high], 0, 0)).toBe(4n);
     expect(nearestSun([high, low], 0, 0)).toBe(4n);
+  });
+});
+
+describe("CPU", () => {
+  const T0 = 1_700_000_000_000;
+
+  it("gains one point per regen interval", () => {
+    expect(computeCpu(0, T0, T0 + 10 * CPU_REGEN_INTERVAL_MS)).toBe(10);
+  });
+
+  it("does not round the partial interval away", () => {
+    // The stored value only moves a whole point at a time, so a half interval is still
+    // the value before it. Mirror of the Rust `cpu_regen_preserves_the_partial_interval`.
+    const half = CPU_REGEN_INTERVAL_MS / 2;
+    expect(computeCpu(100, T0, T0 + half)).toBe(100);
+    expect(computeCpu(100, T0, T0 + 2 * half)).toBe(101);
+    expect(computeCpuFraction(100, T0, T0 + half)).toBeCloseTo(0.5);
+  });
+
+  it("clamps at a full pool, and an unstamped tick reads as full", () => {
+    expect(computeCpu(CPU_MAX - 1, 0, T0)).toBe(CPU_MAX);
+    // A player who has never run a command: the server's column default is (0, 0).
+    expect(computeCpu(0, 0, T0)).toBe(CPU_MAX);
+    // Nothing to creep toward once it is full, so the bar holds still.
+    expect(computeCpuFraction(0, 0, T0)).toBe(0);
+  });
+
+  it("never goes backwards on a tick in the future", () => {
+    expect(computeCpu(50, T0 + 5_000, T0)).toBe(50);
+  });
+
+  it("fills in an hour, and 100 unclaimed planets is exactly a full pool", () => {
+    expect(CPU_MAX / CPU_REGEN_PER_MIN).toBe(60);
+    expect(commandCpuCost("send_nearest_neutral_planet", 100)).toBe(CPU_MAX);
+  });
+
+  it("charges nothing for the client-only action", () => {
+    // `select_on_map` never reaches the server, so it must never be priced.
+    expect(actionCpuCost("select_on_map")).toBe(0);
+  });
+
+  it("says how long an unaffordable command has to wait", () => {
+    expect(cpuWaitMs(500, 500)).toBe(0);
+    expect(cpuWaitMs(500, 600)).toBe(100 * CPU_REGEN_INTERVAL_MS);
+    // Past a full pool no wait helps; the player has to narrow the filter.
+    expect(cpuWaitMs(0, CPU_MAX + 1)).toBe(Infinity);
   });
 });

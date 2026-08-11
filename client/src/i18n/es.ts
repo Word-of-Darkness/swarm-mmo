@@ -163,7 +163,6 @@ export const es: Catalog = {
   "cc.error.requiresFilter": (_f: Fmt, label: string) => `Añade antes "${label}".`,
   "cc.error.emptyRange": "Ningún cuerpo puede caer en ese rango.",
   "cc.error.unknownAction": "Acción desconocida.",
-  "cc.error.actionDisabled": "Esa acción está desactivada.",
   "cc.error.actionWrongSubject": "Esa acción no se aplica a esta selección.",
   "cc.error.pickSun": "Elige un sol en el mapa.",
   "cc.error.pickTarget": "Elige un objetivo en el mapa.",
@@ -188,6 +187,27 @@ export const es: Catalog = {
     `Ejecutando "${action}" en ${f.n(+n)} ${subject}.`,
   "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
     `${action}: cambiarán ${f.n(+changed)} de tus ${f.n(+matched)} ${subject} coincidentes.`,
+
+  // CPU: la reserva que gasta un comando, y por qué Aplicar está desactivado.
+  "cc.cpu.label": "CPU",
+  "cc.cpu.pool": (f: Fmt, cpu: number, max: number) => `${f.n(cpu)} / ${f.n(max)}`,
+  "cc.cpu.rate": (f: Fmt, perMin: number) => `+${f.n(perMin)}/min`,
+  "cc.cpu.cost": (f: Fmt, each: number, n: number, noun: string, total: number) =>
+    `${f.n(each)} CPU cada uno · ${f.n(n)} ${noun} · ${f.n(total)} CPU`,
+  "cc.cpu.short": (f: Fmt, needed: number, have: number) =>
+    `CPU insuficiente: hacen falta ${f.n(needed)}, tienes ${f.n(have)}.`,
+  "cc.cpu.ready": (f: Fmt, minutes: number) =>
+    `Listo en ${f.n(minutes)} ${f.plural(minutes, "minuto", "minutos")}.`,
+  "cc.cpu.narrow": "Una reserva completa no alcanza; acota el filtro.",
+  "cc.rentToApply": "Alquila el Centro de mando para aplicar un comando.",
+
+  // La lista de coincidencias y lo que se lee junto al objetivo elegido en el mapa.
+  "cc.matches": "Coincidencias",
+  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
+    `Coincidencias (${f.n(shown)} de ${f.n(total)})`,
+  "cc.noTarget": "sin objetivo",
+  "cc.targetPlanet": (f: Fmt, id: number) => `planeta n.º ${f.n(id)}`,
+  "cc.targetSun": (f: Fmt, id: number) => `sol n.º ${f.n(id)}`,
 
   // ── Paneles ────────────────────────────────────────────────────────────────────
   "panel.leaderboard": "Clasificación",

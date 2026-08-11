@@ -330,6 +330,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       "A query builder for an empire too large to click through. Pick a subject, stack filters, pick one action, apply it to every match.",
     body: `
 <p>The Command Center costs <b>${b.commandCentreCredits} credits for ${b.commandCentreDays} days</b> and needs a verified account. Open it from the sliders icon in the top bar. Renewing before it runs out adds 30 days to what is left rather than restarting the period. Automation you set up through it keeps running after the subscription lapses; only the panel locks.</p>
+<p>The panel opens without the rent. Subjects, filters, actions and the match counts all work, so you can build a query and read what it would do before paying for anything. Apply is the part the rent turns on.</p>
 
 <h2>Select</h2>
 <p>One subject at a time: <b>planets</b>, <b>suns</b>, or <b>black holes</b>. Planets and suns cover the ones you own. Black holes cover every black hole in the world, including neutral and hostile ones, so the panel doubles as a way to find them. Switching subject drops any filter or action that does not apply to the new one.</p>
@@ -349,13 +350,25 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Action</h2>
 <p>One action per run.</p>
 <ul>
-<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; automate to the nearest friendly sun at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a target picked on the map; send a percentage of probes to the nearest friendly sun; send a percentage at a picked target.</li>
-<li><b>Suns:</b> automate to the galaxy black hole at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a picked sun; remove super-probe automation; send a percentage of the garrison to the galaxy black hole; send a percentage at a picked sun.</li>
+<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; automate to the nearest friendly sun at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a target picked on the map; send a percentage of probes to the nearest friendly sun; send a percentage at a picked target; send a percentage at the nearest unclaimed planet; send a percentage at the nearest unclaimed sun.</li>
+<li><b>Suns:</b> automate to the galaxy black hole at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a picked sun; remove super-probe automation; send a percentage of the garrison to the galaxy black hole; send a percentage at a picked sun; send a percentage at the nearest unclaimed sun.</li>
 <li><b>Every subject:</b> select the matches on the map, which hands them to the ordinary selection toolbar.</li>
 </ul>
 <p>Black holes have no bulk action. Collapsing a galaxy stays a single deliberate click on that galaxy.</p>
-<p>The two "picked target" actions take whatever single planet or sun is selected on the map. The per-body actions resolve a target for each body separately: every planet finds its own nearest friendly sun, and every sun feeds its own galaxy's black hole.</p>
-<p>There is no action that expands into unclaimed space on its own. Taking a planet or a sun nobody owns means picking the target on the map.</p>
+<p>The two "picked target" actions take whatever single planet or sun is selected on the map. The per-body actions resolve a target for each body separately: every planet finds its own nearest friendly sun or its own nearest unclaimed neighbour, and every sun feeds its own galaxy's black hole.</p>
+<p>The three unclaimed-target actions are the ones that expand. Each body looks for the nearest planet or sun nobody owns, in its own galaxy, and fires at that. They cost the most CPU of anything in the panel.</p>
+
+<h2>CPU</h2>
+<p>Applying a command spends CPU. The pool holds <b>${b.cpuMax}</b> and refills at <b>${b.cpuRegenPerMin} per minute</b>, so an empty pool is full again in ${b.cpuFullMinutes} minutes. The bar above Apply shows what is left and what the command in front of you would cost.</p>
+<p>The price is per body the action actually changes, and each action has its own rate:</p>
+<ul>
+<li><b>${b.cpuCostFlag} CPU:</b> setting or unsetting auto-upgrade, removing an automation, upgrading one level.</li>
+<li><b>${b.cpuCostRelay} CPU:</b> upgrading as far as affordable, and setting any automation.</li>
+<li><b>${b.cpuCostSend} CPU:</b> sending probes or super-probes at a friendly sun, a picked target or a black hole.</li>
+<li><b>${b.cpuCostNeutralPlanet} CPU:</b> sending at the nearest unclaimed planet. A full pool takes ${b.cpuNeutralPlanetsPerPool} of them.</li>
+<li><b>${b.cpuCostNeutralSun} CPU:</b> sending at the nearest unclaimed sun, from a planet or from a sun.</li>
+</ul>
+<p>Bodies the action leaves alone cost nothing, so running "set auto-upgrade" over an empire a second time is free. Apply is refused when the whole command does not fit the pool: it runs all of it or none of it, and the panel says how much is short and how long the wait is. A command bigger than a full pool has to be narrowed with a filter instead.</p>
 
 <h2>Counts before you apply</h2>
 <p>The footer reads <b>matched</b>, <b>will change</b>, and <b>skipped</b>. Matched is how many bodies pass the filters. Will change excludes the ones the action would do nothing to, such as setting auto-upgrade on a planet that already has it, or any upgrade action on a meteorite. Skipped counts sends whose payload would land under the conversion floor: probes convert 100:1 into super-probes at a sun and super-probes convert 100:1 into megaprobes at a black hole, so anything under one full unit arrives as nothing. A target you picked in another galaxy raises every one of those floors tenfold, and bodies that fall short of the higher figure are skipped as well. The floor is worked out per planet, so one launching from inside a friendly sun's radius gets the same <a href="/wiki/energy-and-tech">Conversion</a> discount it would get from a manual launch. Apply is disabled when nothing would change.</p>

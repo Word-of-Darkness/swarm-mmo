@@ -196,6 +196,70 @@ export function SectionLabel({
   );
 }
 
+/**
+ * A horizontal fill bar for a resource with a known ceiling. `value` and `max` are in the
+ * resource's own units; `pending` shades the slice a queued spend would take, drawn over
+ * the fill so a player can see the cost against the pool rather than reading two numbers
+ * and subtracting.
+ *
+ * Renders as a `progressbar` with the aria value fields set, so a test and a screen reader
+ * both read the pool without parsing the label beside it.
+ */
+export function MeterBar({
+  value,
+  max,
+  pending = 0,
+  tone = TONE_INFO,
+  pendingTone = TONE_DANGER,
+  label,
+}: {
+  value: number;
+  max: number;
+  pending?: number;
+  tone?: string;
+  pendingTone?: string;
+  label?: string;
+}) {
+  const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
+  // The pending slice is clamped to what the pool actually holds: an unaffordable command
+  // would otherwise draw past the end of the track and read as if it fit.
+  const pendingPct = max > 0 ? Math.max(0, Math.min(pct, (pending / max) * 100)) : 0;
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuenow={Math.round(value)}
+      aria-valuemin={0}
+      aria-valuemax={Math.round(max)}
+      style={{
+        background: PANEL_INPUT_BG,
+        borderWidth: 1,
+        borderStyle: "solid",
+        borderColor: PANEL_INPUT_BORDER,
+        borderRadius: 3,
+        height: 8,
+        overflow: "hidden",
+        position: "relative",
+        width: "100%",
+      }}
+    >
+      <div style={{ background: tone, height: "100%", width: `${pct}%` }} />
+      {pendingPct > 0 && (
+        <div
+          style={{
+            background: pendingTone,
+            height: "100%",
+            position: "absolute",
+            right: `${100 - pct}%`,
+            top: 0,
+            width: `${pendingPct}%`,
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 /** Stands in for a list that has nothing in it yet. */
 export function PanelEmpty({ children }: { children: React.ReactNode }) {
   return (

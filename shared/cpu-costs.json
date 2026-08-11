@@ -1,0 +1,24 @@
+{
+  "cpuMax": 3000,
+  "cpuRegenPerMin": 50,
+  "cpuRegenIntervalMs": 1200,
+  "actions": [
+    {"id":"set_upgrade_auto","action":0,"cpu":1},
+    {"id":"clear_upgrade_auto","action":1,"cpu":1},
+    {"id":"upgrade_once","action":2,"cpu":1},
+    {"id":"upgrade_max","action":3,"cpu":2},
+    {"id":"clear_attack_auto","action":4,"cpu":1},
+    {"id":"relay_nearest_sun","action":5,"cpu":2},
+    {"id":"relay_picked_target","action":6,"cpu":2},
+    {"id":"send_nearest_sun","action":7,"cpu":5},
+    {"id":"send_picked_target","action":8,"cpu":5},
+    {"id":"send_nearest_neutral_planet","action":9,"cpu":30},
+    {"id":"send_nearest_neutral_sun","action":10,"cpu":40},
+    {"id":"relay_black_hole","action":20,"cpu":2},
+    {"id":"relay_picked_sun","action":21,"cpu":2},
+    {"id":"clear_relay","action":22,"cpu":1},
+    {"id":"send_black_hole","action":23,"cpu":5},
+    {"id":"send_picked_sun","action":24,"cpu":5},
+    {"id":"send_nearest_neutral_sun_from_sun","action":25,"cpu":40}
+  ]
+}

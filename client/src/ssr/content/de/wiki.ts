@@ -331,6 +331,7 @@ export function wikiPages(b: Balance): WikiPage[] {
         "Ein Abfragewerkzeug für ein Reich, das zu gross zum Durchklicken ist. Auswahl treffen, Filter stapeln, eine Aktion wählen, auf jeden Treffer anwenden.",
       body: `
 <p>Die Kommandozentrale kostet <b>${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage</b> und braucht ein bestätigtes Konto. Öffne sie über das Schieberegler-Symbol in der oberen Leiste. Eine Verlängerung vor Ablauf legt ${b.commandCentreDays} Tage auf die Restlaufzeit, statt sie neu zu starten. Automatiken, die du damit eingerichtet hast, laufen nach Ablauf weiter; nur das Panel schliesst sich.</p>
+<p>Das Panel öffnet sich auch ohne Miete. Arten, Filter, Aktionen und die Trefferzahlen funktionieren alle, du kannst also eine Abfrage bauen und lesen, was sie täte, bevor du etwas bezahlst. Anwenden ist der Teil, den die Miete freischaltet.</p>
 
 <h2>Auswahl</h2>
 <p>Eine Art auf einmal: <b>Planeten</b>, <b>Sonnen</b> oder <b>Schwarze Löcher</b>. Planeten und Sonnen umfassen die eigenen. Schwarze Löcher umfassen alle der Welt, auch herrenlose und feindliche, das Panel dient also nebenbei dazu, sie zu finden. Ein Wechsel der Art verwirft jeden Filter und jede Aktion, die auf die neue nicht passt.</p>
@@ -350,13 +351,25 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Aktion</h2>
 <p>Eine Aktion pro Durchlauf.</p>
 <ul>
-<li><b>Planeten:</b> Auto-Upgrade setzen oder entfernen; eine Stufe aufwerten; so weit aufwerten wie bezahlbar; Sonden-Automatik entfernen; Automatik zur nächsten befreundeten Sonne mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf ein auf der Karte gewähltes Ziel; einen Prozentsatz der Sonden zur nächsten befreundeten Sonne schicken; einen Prozentsatz auf ein gewähltes Ziel schicken.</li>
-<li><b>Sonnen:</b> Automatik zum Schwarzen Loch der Galaxie mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf eine gewählte Sonne; Supersonden-Automatik entfernen; einen Prozentsatz der Garnison zum Schwarzen Loch der Galaxie schicken; einen Prozentsatz auf eine gewählte Sonne schicken.</li>
+<li><b>Planeten:</b> Auto-Upgrade setzen oder entfernen; eine Stufe aufwerten; so weit aufwerten wie bezahlbar; Sonden-Automatik entfernen; Automatik zur nächsten befreundeten Sonne mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf ein auf der Karte gewähltes Ziel; einen Prozentsatz der Sonden zur nächsten befreundeten Sonne schicken; einen Prozentsatz auf ein gewähltes Ziel schicken; einen Prozentsatz auf den nächsten herrenlosen Planeten schicken; einen Prozentsatz auf die nächste herrenlose Sonne schicken.</li>
+<li><b>Sonnen:</b> Automatik zum Schwarzen Loch der Galaxie mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf eine gewählte Sonne; Supersonden-Automatik entfernen; einen Prozentsatz der Garnison zum Schwarzen Loch der Galaxie schicken; einen Prozentsatz auf eine gewählte Sonne schicken; einen Prozentsatz auf die nächste herrenlose Sonne schicken.</li>
 <li><b>Alle Arten:</b> die Treffer auf der Karte auswählen, was sie an die gewöhnliche Auswahlleiste übergibt.</li>
 </ul>
 <p>Für Schwarze Löcher gibt es keine Sammelaktion. Eine Galaxie kollabieren zu lassen bleibt ein einzelner bewusster Klick auf diese Galaxie.</p>
-<p>Die beiden Aktionen auf ein "gewähltes Ziel" nehmen den einen Planeten oder die eine Sonne, die auf der Karte gewählt ist. Die Aktionen pro Körper lösen für jeden Körper ein eigenes Ziel auf: jeder Planet findet seine eigene nächste befreundete Sonne, und jede Sonne speist das Schwarze Loch ihrer eigenen Galaxie.</p>
-<p>Es gibt keine Aktion, die von selbst in herrenlosen Raum expandiert. Einen Planeten oder eine Sonne zu nehmen, die niemandem gehören, heisst, das Ziel auf der Karte zu wählen.</p>
+<p>Die beiden Aktionen auf ein "gewähltes Ziel" nehmen den einen Planeten oder die eine Sonne, die auf der Karte gewählt ist. Die Aktionen pro Körper lösen für jeden Körper ein eigenes Ziel auf: jeder Planet findet seine eigene nächste befreundete Sonne oder seinen eigenen nächsten herrenlosen Nachbarn, und jede Sonne speist das Schwarze Loch ihrer eigenen Galaxie.</p>
+<p>Die drei Aktionen auf herrenlose Ziele sind die, mit denen man expandiert. Jeder Körper sucht den nächsten Planeten oder die nächste Sonne ohne Besitzer in seiner eigenen Galaxie und feuert darauf. Sie kosten mehr CPU als alles andere im Panel.</p>
+
+<h2>CPU</h2>
+<p>Einen Befehl anzuwenden kostet CPU. Der Vorrat fasst <b>${b.cpuMax}</b> und füllt sich mit <b>${b.cpuRegenPerMin} pro Minute</b>, ein leerer Vorrat ist also nach ${b.cpuFullMinutes} Minuten wieder voll. Der Balken über Anwenden zeigt, was übrig ist und was der Befehl vor dir kosten würde.</p>
+<p>Bezahlt wird pro Körper, den die Aktion tatsächlich ändert, und jede Aktion hat ihren eigenen Satz:</p>
+<ul>
+<li><b>${b.cpuCostFlag} CPU:</b> Auto-Upgrade setzen oder entfernen, eine Automatik entfernen, eine Stufe aufwerten.</li>
+<li><b>${b.cpuCostRelay} CPU:</b> so weit aufwerten wie bezahlbar, und jede Automatik setzen.</li>
+<li><b>${b.cpuCostSend} CPU:</b> Sonden oder Supersonden auf eine befreundete Sonne, ein gewähltes Ziel oder ein Schwarzes Loch schicken.</li>
+<li><b>${b.cpuCostNeutralPlanet} CPU:</b> auf den nächsten herrenlosen Planeten schicken. Ein voller Vorrat nimmt ${b.cpuNeutralPlanetsPerPool} davon.</li>
+<li><b>${b.cpuCostNeutralSun} CPU:</b> auf die nächste herrenlose Sonne schicken, von einem Planeten oder von einer Sonne aus.</li>
+</ul>
+<p>Körper, die die Aktion in Ruhe lässt, kosten nichts, ein zweiter Durchlauf von "Auto-Upgrade setzen" über dasselbe Reich ist also gratis. Anwenden wird verweigert, wenn der ganze Befehl nicht in den Vorrat passt: er läuft ganz oder gar nicht, und das Panel nennt den Fehlbetrag und die Wartezeit. Ein Befehl, der grösser ist als ein voller Vorrat, muss stattdessen per Filter eingeschränkt werden.</p>
 
 <h2>Zahlen vor dem Anwenden</h2>
 <p>Die Fusszeile nennt <b>passend</b>, <b>ändert sich</b> und <b>übersprungen</b>. Passend ist, wie viele Körper die Filter bestehen. Ändert sich lässt die weg, bei denen die Aktion nichts täte, etwa Auto-Upgrade auf einem Planeten, der es schon hat, oder jede Upgrade-Aktion auf einem Meteoriten. Übersprungen zählt Sendungen, deren Ladung unter der Umwandlungsgrenze landen würde: Sonden werden an einer Sonne im Verhältnis ${b.superProbeCost}:1 zu Supersonden und Supersonden an einem Schwarzen Loch im Verhältnis ${b.megaProbeCost}:1 zu Megasonden, alles unter einer vollen Einheit kommt also als nichts an. Ein Ziel in einer anderen Galaxie hebt jede dieser Grenzen um das Zehnfache, und Körper unter der höheren Zahl werden ebenfalls übersprungen. Die Grenze wird pro Planet gerechnet, einer aus dem Radius einer befreundeten Sonne bekommt also denselben <a href="/de/wiki/energy-and-tech">Umwandlungs</a>-Rabatt wie bei einem Start von Hand. Anwenden ist abgeschaltet, wenn sich nichts ändern würde.</p>

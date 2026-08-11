@@ -182,7 +182,6 @@ export const en = {
   "cc.error.requiresFilter": (_f: Fmt, label: string) => `Add "${label}" first.`,
   "cc.error.emptyRange": "No body can match that range.",
   "cc.error.unknownAction": "Unknown action.",
-  "cc.error.actionDisabled": "That action is turned off.",
   "cc.error.actionWrongSubject": "That action does not apply to this subject.",
   "cc.error.pickSun": "Pick a sun on the map.",
   "cc.error.pickTarget": "Pick a target on the map.",
@@ -208,6 +207,27 @@ export const en = {
     `Running "${action}" on ${f.n(+n)} ${subject}.`,
   "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
     `${action} — ${f.n(+changed)} of your ${f.n(+matched)} matched ${subject} will change.`,
+
+  // CPU: the pool a command spends, and why Apply is off when it is.
+  "cc.cpu.label": "CPU",
+  "cc.cpu.pool": (f: Fmt, cpu: number, max: number) => `${f.n(cpu)} / ${f.n(max)}`,
+  "cc.cpu.rate": (f: Fmt, perMin: number) => `+${f.n(perMin)}/min`,
+  "cc.cpu.cost": (f: Fmt, each: number, n: number, noun: string, total: number) =>
+    `${f.n(each)} CPU each · ${f.n(n)} ${noun} · ${f.n(total)} CPU`,
+  "cc.cpu.short": (f: Fmt, needed: number, have: number) =>
+    `Not enough CPU: ${f.n(needed)} needed, ${f.n(have)} available.`,
+  "cc.cpu.ready": (f: Fmt, minutes: number) =>
+    `Ready in ${f.n(minutes)} ${f.plural(minutes, "minute", "minutes")}.`,
+  "cc.cpu.narrow": "A full pool cannot cover this many; narrow the filter.",
+  "cc.rentToApply": "Rent the Command Center to apply a command.",
+
+  // The match list, and the readout beside the map-picked target.
+  "cc.matches": "Matches",
+  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
+    `Matches (showing ${f.n(shown)} of ${f.n(total)})`,
+  "cc.noTarget": "no target",
+  "cc.targetPlanet": (f: Fmt, id: number) => `planet #${f.n(id)}`,
+  "cc.targetSun": (f: Fmt, id: number) => `sun #${f.n(id)}`,
 
   // ── Panels: leaderboard, player, chat, quests, tech ────────────────────────────
   "panel.leaderboard": "Leaderboard",

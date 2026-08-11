@@ -165,7 +165,6 @@ export const tr: Catalog = {
   "cc.error.requiresFilter": (_f: Fmt, label: string) => `Önce "${label}" ekle.`,
   "cc.error.emptyRange": "Hiçbir cisim bu aralığa giremez.",
   "cc.error.unknownAction": "Bilinmeyen eylem.",
-  "cc.error.actionDisabled": "Bu eylem kapalı.",
   "cc.error.actionWrongSubject": "Bu eylem bu seçime uymuyor.",
   "cc.error.pickSun": "Haritadan bir güneş seç.",
   "cc.error.pickTarget": "Haritadan bir hedef seç.",
@@ -191,6 +190,26 @@ export const tr: Catalog = {
     `"${action}" ${f.n(+n)} ${subject} üzerinde çalışıyor.`,
   "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
     `${action}: eşleşen ${f.n(+matched)} ${subject} arasından ${f.n(+changed)} tanesi değişecek.`,
+
+  // CPU: bir komutun harcadığı havuz ve Uygula'nın neden kapalı olduğu.
+  "cc.cpu.label": "CPU",
+  "cc.cpu.pool": (f: Fmt, cpu: number, max: number) => `${f.n(cpu)} / ${f.n(max)}`,
+  "cc.cpu.rate": (f: Fmt, perMin: number) => `+${f.n(perMin)}/dk`,
+  "cc.cpu.cost": (f: Fmt, each: number, n: number, noun: string, total: number) =>
+    `her biri ${f.n(each)} CPU · ${f.n(n)} ${noun} · ${f.n(total)} CPU`,
+  "cc.cpu.short": (f: Fmt, needed: number, have: number) =>
+    `CPU yetersiz: ${f.n(needed)} gerekli, ${f.n(have)} mevcut.`,
+  "cc.cpu.ready": (f: Fmt, minutes: number) => `${f.n(minutes)} dakika içinde hazır.`,
+  "cc.cpu.narrow": "Dolu bir havuz bile yetmez; filtreyi daralt.",
+  "cc.rentToApply": "Komut uygulamak için Komuta Merkezi'ni kirala.",
+
+  // Eşleşme listesi ve haritada seçilen hedefin yanındaki okuma.
+  "cc.matches": "Eşleşmeler",
+  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
+    `Eşleşmeler (${f.n(total)} içinden ${f.n(shown)} gösteriliyor)`,
+  "cc.noTarget": "hedef yok",
+  "cc.targetPlanet": (f: Fmt, id: number) => `gezegen #${f.n(id)}`,
+  "cc.targetSun": (f: Fmt, id: number) => `güneş #${f.n(id)}`,
 
   // ── Paneller ───────────────────────────────────────────────────────────────────
   "panel.leaderboard": "Sıralama",

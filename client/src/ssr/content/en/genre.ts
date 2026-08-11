@@ -258,7 +258,7 @@ export function genrePages(b: Balance): GenrePage[] {
         },
         {
           question: "How much can be automated?",
-          answer: `Planet upgrades, and sending probes at a threshold between ${b.thresholdMin} and ${b.thresholdMax} to the nearest friendly sun or a chosen target. Suns can feed their black hole the same way. Taking something nobody owns is the one thing that always needs a target picked by hand.`,
+          answer: `Planet upgrades, and sending probes at a threshold between ${b.thresholdMin} and ${b.thresholdMax} to the nearest friendly sun or a chosen target. Suns can feed their black hole the same way. Taking something nobody owns needs a target picked by hand, or the <a href="/wiki/command-center">Command Center</a>, which can point a whole empire at its nearest unclaimed neighbours in one action.`,
         },
         {
           question: "Do I lose progress when I stop playing?",

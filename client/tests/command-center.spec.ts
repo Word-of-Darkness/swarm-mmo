@@ -62,31 +62,48 @@ async function enterWithSubscription(page: Page): Promise<string> {
 }
 
 test.describe("Command Center", () => {
-  test("is locked for a guest and names the price", async ({ page }) => {
+  test("shows a guest the whole builder, with Apply locked", async ({ page }) => {
     await enterGame(page, { freshIdentity: true });
     await openPanel(page);
 
+    // The rent pitch is there, but so is everything it is selling: what the panel does
+    // has to be discoverable before paying for it.
     await expect(panel(page)).toContainText("Verify your email");
-    // The query builder must not be reachable without a subscription.
-    await expect(panel(page).getByRole("button", { name: "Apply" })).toHaveCount(0);
-    await expect(panel(page).getByRole("button", { name: "Planets" })).toHaveCount(0);
+    await expect(panel(page).getByRole("button", { name: "Planets" })).toBeVisible();
+    await expect(panel(page).getByLabel("Action")).toBeVisible();
+    await expect(panel(page).getByTestId("cc-cpu")).toBeVisible();
+
+    // Acting is what the rent buys.
+    await expect(panel(page).getByRole("button", { name: "Apply" })).toBeDisabled();
+    await expect(panel(page).getByRole("button", { name: "Select on map" })).toBeDisabled();
+    await expect(panel(page).getByTestId("cc-lock-reason")).toContainText("Verify your email");
   });
 
-  test("offers the rental once verified, and unlocks after buying", async ({ page }) => {
+  test("counts a locked player's real empire, and says the rent is what unlocks Apply", async ({
+    page,
+  }) => {
     await enterGame(page, { freshIdentity: true });
-    await makePayingPlayer(page);
+    const id = await makePayingPlayer(page); // verified and funded, but not rented
     await openPanel(page);
 
-    // Verified but not yet subscribed: the offer, not the builder.
+    // The counts are the player's own, not zeroes: a locked panel reporting nothing
+    // matched would be worse than not showing the panel at all.
+    const owned = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`);
+    expect(owned.length).toBeGreaterThan(0);
+    const planets = owned.length === 1 ? "planet" : "planets";
+    await expect(panel(page)).toContainText(`${owned.length} ${planets} matched`, { timeout: 15000 });
+
+    await expect(panel(page).getByRole("button", { name: "Apply" })).toBeDisabled();
+    await expect(panel(page).getByTestId("cc-lock-reason")).toContainText("Rent the Command Center");
+
     const rent = panel(page).getByRole("button", { name: /Rent for 100 credits/ });
     await expect(rent).toBeVisible({ timeout: 10000 });
-
     await rent.click();
     await page.getByRole("button", { name: "Confirm" }).click();
 
-    // Now the builder is there, and the panel says how long is left.
-    await expect(panel(page).getByRole("button", { name: "Planets" })).toBeVisible({ timeout: 10000 });
-    await expect(panel(page)).toContainText("30 days left");
+    await expect(panel(page)).toContainText("30 days left", { timeout: 10000 });
+    await expect(panel(page).getByRole("button", { name: "Apply" })).toBeEnabled();
+    await expect(panel(page).getByTestId("cc-lock-reason")).toHaveCount(0);
   });
 
   test("switching subject drops filters that do not apply to the new one", async ({ page }) => {
@@ -193,32 +210,88 @@ test.describe("Command Center", () => {
       .toContain(1);
   });
 
-  test("offers no unclaimed-target action, and rejects one built by hand", async ({ page }) => {
+  test("offers the unclaimed-target actions, priced as the dearest in the panel", async ({
+    page,
+  }) => {
     await enterWithSubscription(page);
 
-    // The three unclaimed-target actions are turned off. The panel does not list
-    // them at all, for either subject.
     const actionSelect = panel(page).getByLabel("Action");
     const planetOptions = await actionSelect.locator("option").evaluateAll((os) =>
       os.map((o) => (o as HTMLOptionElement).value)
     );
-    expect(planetOptions).not.toContain("send_nearest_neutral_planet");
-    expect(planetOptions).not.toContain("send_nearest_neutral_sun");
+    expect(planetOptions).toContain("send_nearest_neutral_planet");
+    expect(planetOptions).toContain("send_nearest_neutral_sun");
+
+    // Expansion is the expensive thing: 30 CPU a planet against 1 for a flag.
+    await actionSelect.selectOption("send_nearest_neutral_planet");
+    await expect(panel(page).getByTestId("cc-cpu-cost")).toContainText("30 CPU each", {
+      timeout: 15000,
+    });
 
     await panel(page).getByRole("button", { name: "Suns", exact: true }).click();
     const sunOptions = await actionSelect.locator("option").evaluateAll((os) =>
       os.map((o) => (o as HTMLOptionElement).value)
     );
-    expect(sunOptions).not.toContain("send_nearest_neutral_sun_from_sun");
+    expect(sunOptions).toContain("send_nearest_neutral_sun_from_sun");
 
     // A_SEND_NEAREST_NEUTRAL_PLANET is 9, A_SEND_NEAREST_NEUTRAL_SUN 10, and
-    // A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN 25 on the sun subject.
+    // A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN 25 on the sun subject. All three reach the
+    // reducer now; what used to refuse them by op refuses nothing.
     for (const [subject, action] of [[0, 9], [0, 10], [1, 25]]) {
       const err = await callAsPlayer(page, "run_command", [
         { subject, filters: [], action, action_value: 50, target_id: 0, target_is_sun: false },
       ]);
-      expect(err, `action ${action}`).toContain("turned off");
+      expect(err, `action ${action}`).toBe("");
     }
+  });
+
+  test("spends CPU on Apply, and refuses a command the pool cannot cover", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+
+    // A fresh player starts full: the stored pair is (0, 0), which reads as all of time
+    // elapsed and clamps to CPU_MAX.
+    await expect(panel(page).getByTestId("cc-cpu-pool")).toContainText("3,000 / 3,000");
+
+    const owned = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`);
+    expect(owned.length).toBeGreaterThan(0);
+    // Default action is "Set auto-upgrade": 1 CPU a planet.
+    await expect(panel(page).getByTestId("cc-cpu-cost")).toContainText("1 CPU each");
+
+    await panel(page).getByRole("button", { name: "Apply" }).click();
+
+    // Charged per planet actually changed, so the pool drops by exactly the empire size.
+    await expect
+      .poll(
+        async () => {
+          const rows = await querySql(`SELECT cpu FROM player_private WHERE identity = x'${id}'`);
+          return rows.length > 0 ? Number(rows[0].cpu ?? rows[0][0]) : -1;
+        },
+        { timeout: 15000 }
+      )
+      .toBe(3000 - owned.length);
+  });
+
+  test("names the shortfall and the wait when the pool is empty", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+
+    // Drain the pool and stamp it now, so no regen has accrued yet.
+    const nowMs = Date.now();
+    expect(
+      await execSql(
+        `UPDATE player_private SET cpu = 0, cpu_tick_ms = ${nowMs} WHERE identity = x'${id}'`
+      )
+    ).toBe(true);
+
+    await expect(panel(page).getByTestId("cc-cpu-short")).toBeVisible({ timeout: 15000 });
+    await expect(panel(page).getByTestId("cc-cpu-short")).toContainText("Not enough CPU");
+    await expect(panel(page).getByRole("button", { name: "Apply" })).toBeDisabled();
+
+    // And the reducer refuses it too, so the greyed-out button is a courtesy rather
+    // than the enforcement.
+    const err = await callAsPlayer(page, "run_command", [
+      { subject: 0, filters: [], action: 0, action_value: 0, target_id: 0, target_is_sun: false },
+    ]);
+    expect(err).toContain("Not enough CPU");
   });
 
   test("hands the matched planets to the map selection", async ({ page }) => {
@@ -283,6 +356,12 @@ test.describe("Command Center", () => {
     expect(html).toContain("100 &times; level&sup2;");
     expect(html).toContain("100:1");
     expect(html).toContain("canonical");
+
+    // CPU: the pool, the refill time, and the price of the dearest action.
+    expect(html).toContain("3,000");
+    expect(html).toContain("50 per minute");
+    expect(html).toContain("60 minutes");
+    expect(html).toContain("30 CPU");
 
     // The hub and the sitemap must both list it.
     const hub = await request.get(`${EXPRESS}/wiki`);

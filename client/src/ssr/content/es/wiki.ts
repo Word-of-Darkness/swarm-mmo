@@ -328,6 +328,7 @@ export function wikiPages(b: Balance): WikiPage[] {
         "Un constructor de consultas para un imperio demasiado grande para ir haciendo clic. Eliges un tipo, apilas filtros, eliges una acción y la aplicas a todo lo que coincida.",
       body: `
 <p>El Centro de mando cuesta <b>${b.commandCentreCredits} créditos por ${b.commandCentreDays} días</b> y exige una cuenta verificada. Se abre desde el icono de los deslizadores de la barra superior. Renovarlo antes de que se acabe suma ${b.commandCentreDays} días a lo que quede en vez de reiniciar el periodo. Las automatizaciones que hayas montado con él siguen funcionando cuando caduca la suscripción; lo único que se cierra es el panel.</p>
+<p>El panel se abre sin alquilarlo. Los tipos, los filtros, las acciones y los recuentos funcionan todos, así que puedes montar una consulta y leer lo que haría antes de pagar nada. Aplicar es la parte que activa el alquiler.</p>
 
 <h2>Selección</h2>
 <p>Un tipo cada vez: <b>planetas</b>, <b>soles</b> o <b>agujeros negros</b>. Planetas y soles cubren los tuyos. Los agujeros negros cubren todos los del mundo, incluidos los sin dueño y los hostiles, así que el panel sirve además para encontrarlos. Cambiar de tipo descarta cualquier filtro o acción que no valga para el nuevo.</p>
@@ -347,13 +348,25 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Acción</h2>
 <p>Una acción por pasada.</p>
 <ul>
-<li><b>Planetas:</b> activar o quitar la automejora; subir un nivel; subir hasta donde alcance; quitar la automatización de sondas; automatizar hacia el sol aliado más cercano con un umbral de ${b.thresholdMin} a ${b.thresholdMax}; automatizar hacia un objetivo elegido en el mapa; enviar un porcentaje de sondas al sol aliado más cercano; enviar un porcentaje a un objetivo elegido.</li>
-<li><b>Soles:</b> automatizar hacia el agujero negro de la galaxia con un umbral de ${b.thresholdMin} a ${b.thresholdMax}; automatizar hacia un sol elegido; quitar la automatización de supersondas; enviar un porcentaje de la guarnición al agujero negro de la galaxia; enviar un porcentaje a un sol elegido.</li>
+<li><b>Planetas:</b> activar o quitar la automejora; subir un nivel; subir hasta donde alcance; quitar la automatización de sondas; automatizar hacia el sol aliado más cercano con un umbral de ${b.thresholdMin} a ${b.thresholdMax}; automatizar hacia un objetivo elegido en el mapa; enviar un porcentaje de sondas al sol aliado más cercano; enviar un porcentaje a un objetivo elegido; enviar un porcentaje al planeta sin dueño más cercano; enviar un porcentaje al sol sin dueño más cercano.</li>
+<li><b>Soles:</b> automatizar hacia el agujero negro de la galaxia con un umbral de ${b.thresholdMin} a ${b.thresholdMax}; automatizar hacia un sol elegido; quitar la automatización de supersondas; enviar un porcentaje de la guarnición al agujero negro de la galaxia; enviar un porcentaje a un sol elegido; enviar un porcentaje al sol sin dueño más cercano.</li>
 <li><b>Todos los tipos:</b> seleccionar en el mapa lo que coincida, lo que se lo pasa a la barra de selección de siempre.</li>
 </ul>
 <p>Los agujeros negros no tienen acción en bloque. Colapsar una galaxia sigue siendo un único clic deliberado sobre esa galaxia.</p>
-<p>Las dos acciones sobre "objetivo elegido" toman el único planeta o sol que esté seleccionado en el mapa. Las acciones por cuerpo resuelven un objetivo distinto para cada uno: cada planeta busca su propio sol aliado más cercano, y cada sol alimenta el agujero negro de su propia galaxia.</p>
-<p>No hay ninguna acción que se expanda sola hacia espacio sin dueño. Tomar un planeta o un sol que no es de nadie pasa por elegir el objetivo en el mapa.</p>
+<p>Las dos acciones sobre "objetivo elegido" toman el único planeta o sol que esté seleccionado en el mapa. Las acciones por cuerpo resuelven un objetivo distinto para cada uno: cada planeta busca su propio sol aliado más cercano o su propio vecino sin dueño más cercano, y cada sol alimenta el agujero negro de su propia galaxia.</p>
+<p>Las tres acciones sobre objetivos sin dueño son las que expanden. Cada cuerpo busca el planeta o el sol sin dueño más cercano de su propia galaxia y dispara contra él. Cuestan más CPU que cualquier otra cosa del panel.</p>
+
+<h2>CPU</h2>
+<p>Aplicar un comando gasta CPU. La reserva llega a <b>${b.cpuMax}</b> y se rellena a <b>${b.cpuRegenPerMin} por minuto</b>, así que una reserva vacía vuelve a estar llena en ${b.cpuFullMinutes} minutos. La barra encima de Aplicar muestra lo que queda y lo que costaría el comando que tienes delante.</p>
+<p>El precio es por cuerpo que la acción cambia de verdad, y cada acción tiene su propia tarifa:</p>
+<ul>
+<li><b>${b.cpuCostFlag} CPU:</b> poner o quitar la automejora, quitar una automatización, subir un nivel.</li>
+<li><b>${b.cpuCostRelay} CPU:</b> subir hasta donde alcance, y montar cualquier automatización.</li>
+<li><b>${b.cpuCostSend} CPU:</b> enviar sondas o supersondas a un sol aliado, a un objetivo elegido o a un agujero negro.</li>
+<li><b>${b.cpuCostNeutralPlanet} CPU:</b> enviar al planeta sin dueño más cercano. Una reserva llena da para ${b.cpuNeutralPlanetsPerPool}.</li>
+<li><b>${b.cpuCostNeutralSun} CPU:</b> enviar al sol sin dueño más cercano, desde un planeta o desde un sol.</li>
+</ul>
+<p>Los cuerpos que la acción deja en paz no cuestan nada, así que pasar "poner la automejora" por un imperio una segunda vez sale gratis. Aplicar se rechaza cuando el comando entero no cabe en la reserva: se ejecuta todo o nada, y el panel dice cuánto falta y cuánto hay que esperar. Un comando más grande que una reserva llena hay que acotarlo con un filtro.</p>
 
 <h2>Cifras antes de aplicar</h2>
 <p>El pie dice <b>coinciden</b>, <b>cambiarán</b> y <b>omitidos</b>. Coinciden es cuántos cuerpos pasan los filtros. Cambiarán deja fuera aquellos a los que la acción no les haría nada, como poner la automejora en un planeta que ya la tiene, o cualquier acción de mejora sobre un meteorito. Omitidos cuenta los envíos cuya carga quedaría por debajo del mínimo de conversión: las sondas se convierten ${b.superProbeCost}:1 en supersondas en un sol y las supersondas ${b.megaProbeCost}:1 en megasondas en un agujero negro, así que todo lo que no llegue a una unidad entera llega como nada. Un objetivo elegido en otra galaxia multiplica por diez todos esos mínimos, y los cuerpos que no alcancen la cifra mayor también se omiten. El mínimo se calcula por planeta, así que uno que salga desde dentro del radio de un sol aliado se lleva el mismo descuento de <a href="/es/wiki/energy-and-tech">Conversión</a> que tendría en un envío a mano. Aplicar se desactiva cuando no cambiaría nada.</p>

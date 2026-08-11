@@ -250,6 +250,26 @@ const COMMAND_CENTER_COST_CREDITS: u64 = 100;
 const COMMAND_CENTER_PERIOD_DAYS: u64 = 30;
 const SUBSCRIPTION_PERIOD_MS_PER_DAY: u64 = 24 * 60 * 60 * 1000;
 
+// ── Command Center CPU ────────────────────────────────────────────────────────
+//
+// A command applies one action to every body that matches it, so the panel's reach
+// grows with the empire while a click stays a click. CPU is what a batch spends: a
+// per-player pool, charged per body the action actually changes, priced per action so
+// taking unclaimed ground costs more than setting a flag. The pool refills on its own,
+// which is what turns "how often can I sweep" into a real question.
+//
+// Mirrored client-side in client/src/commandCenter.ts, and pinned against drift by
+// shared/cpu-costs.json.
+
+/// A full pool.
+const CPU_MAX: u32 = 3000;
+/// Points regained per minute. `CPU_MAX / CPU_REGEN_PER_MIN` = 60 minutes from empty
+/// to full.
+const CPU_REGEN_PER_MIN: u32 = 50;
+/// Milliseconds per regained point. The pool advances in whole points, so this is the
+/// unit `apply_cpu_regen` consumes and the remainder it preserves.
+const CPU_REGEN_INTERVAL_MS: u64 = 60_000 / CPU_REGEN_PER_MIN as u64;
+
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = "attacked";
 const LOG_TYPE_CONQUERED: &str = "conquered";
@@ -367,6 +387,22 @@ pub struct PlayerPrivate {
     /// never need `--clear-database`.
     #[default(None::<String>)]
     pub locale: Option<String>,
+
+    /// Command Center CPU as of `cpu_tick_ms`. Materialized lazily on spend rather than
+    /// by a scheduled loop, the same way a planet's probes are: a per-player regen job
+    /// would rewrite every private row every minute to move a number nobody is looking
+    /// at. `cpu_available` is what turns the stored pair into the value now.
+    #[default(0u32)]
+    pub cpu: u32,
+    /// Millis since the epoch that `cpu` is stamped at. Zero reads as an elapsed of all
+    /// of time, which clamps to a full pool — so the column default hands every existing
+    /// player a full bar and a new one starts full too, with no migration.
+    ///
+    /// The literal is suffixed because SpacetimeDB encodes the default from the literal's
+    /// inferred type: a bare `0` is serialized as four bytes and the schema extractor then
+    /// rejects the column with "data too short for u64".
+    #[default(0u64)]
+    pub cpu_tick_ms: u64,
 }
 
 #[table(accessor = player_email, private)]
@@ -1840,6 +1876,39 @@ fn compute_production_with_interval(
     (count, consumed_ms)
 }
 
+/// Command Center CPU regained by `now_ms`, and the tick that value is stamped at.
+///
+/// The same shape as `compute_production_with_interval` and for the same reason: the pool
+/// advances in whole points and the tick advances by exactly the points consumed, so a
+/// spend every few seconds does not round the remainder away and starve the regen. Once
+/// the pool is full the remainder is meaningless, so the tick snaps to `now_ms` rather
+/// than trailing however long the player was away.
+///
+/// Pure: no DB, no Timestamp. `cpu_tick_ms == 0` means "never stamped", which elapses to
+/// all of time and clamps to `CPU_MAX` — the column default and `empty_player_private`
+/// both lean on that to hand out a full pool without a migration.
+fn apply_cpu_regen(cpu: u32, cpu_tick_ms: u64, now_ms: u64) -> (u32, u64) {
+    if cpu >= CPU_MAX {
+        return (CPU_MAX, now_ms);
+    }
+    let elapsed_ms = now_ms.saturating_sub(cpu_tick_ms);
+    let gained = (elapsed_ms / CPU_REGEN_INTERVAL_MS).min(CPU_MAX as u64) as u32;
+    if gained == 0 {
+        return (cpu, cpu_tick_ms);
+    }
+    let pool = cpu.saturating_add(gained);
+    if pool >= CPU_MAX {
+        return (CPU_MAX, now_ms);
+    }
+    (pool, cpu_tick_ms + gained as u64 * CPU_REGEN_INTERVAL_MS)
+}
+
+/// CPU spendable now. The read-only half of `apply_cpu_regen`, for the gate and for
+/// anything that must not write.
+fn cpu_available(cpu: u32, cpu_tick_ms: u64, now_ms: u64) -> u32 {
+    apply_cpu_regen(cpu, cpu_tick_ms, now_ms).0
+}
+
 /// Linear proximity-to-core factor in [0, 1] used to scale gameplay quantities toward
 /// the galaxy center (cx, cy). It stays 0 throughout the outer spawn ring (radius >=
 /// GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS) so the ring sees uniform rim conditions,
@@ -2637,6 +2706,10 @@ fn empty_player_private(id: Identity) -> PlayerPrivate {
         energy: 0,
         credits: 0,
         locale: None,
+        // Zero here means "full", as it does for the column default: `cpu_available`
+        // measures elapsed against `cpu_tick_ms` and clamps at `CPU_MAX`.
+        cpu: 0,
+        cpu_tick_ms: 0,
     }
 }
 
@@ -3868,6 +3941,9 @@ fn play_as_guest_inner(
         energy: 0,
         credits: 0,
         locale: None,
+        // Zero reads as a full pool; see `PlayerPrivate.cpu_tick_ms`.
+        cpu: 0,
+        cpu_tick_ms: 0,
     });
     establish_home(ctx, &home_pos, sender, galaxy_id);
     recount_planets(ctx, sender);
@@ -6727,15 +6803,30 @@ fn filter_requires(op: u8) -> Option<u8> {
     }
 }
 
-/// Actions the server currently refuses, whatever the panel offers. The evaluation,
-/// preview and execution paths for these are all still in place, so re-enabling one
-/// is removing it from this list and clearing `disabled` on its client registry entry.
-fn action_disabled(action: u8) -> bool {
-    matches!(
-        action,
-        A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_NEUTRAL_SUN
-            | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN
-    )
+/// CPU one body costs for this action. The total a command spends is this times the
+/// number of bodies it actually changes, so the price scales with reach.
+///
+/// The tiers: a flag or a cleared automation is bookkeeping and costs 1. A relay writes
+/// a standing order, so 2. A send launches probes now, so 5. Resolving an unclaimed
+/// target is expansion, the strongest thing the panel does, and costs 30 for a planet
+/// and 40 for a sun — 100 planets sending at unclaimed planets is exactly a full pool.
+///
+/// Must mirror `ACTION_CPU_COST` in client/src/commandCenter.ts; shared/cpu-costs.json
+/// fails the build if the two drift.
+fn action_cpu_cost(action: u8) -> u32 {
+    match action {
+        A_SET_UPGRADE_AUTO | A_CLEAR_UPGRADE_AUTO | A_CLEAR_ATTACK_AUTO | A_CLEAR_RELAY
+        | A_UPGRADE_ONCE => 1,
+        A_UPGRADE_MAX | A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET | A_RELAY_BLACK_HOLE
+        | A_RELAY_PICKED_SUN => 2,
+        A_SEND_NEAREST_SUN | A_SEND_PICKED_TARGET | A_SEND_BLACK_HOLE | A_SEND_PICKED_SUN => 5,
+        A_SEND_NEAREST_NEUTRAL_PLANET => 30,
+        A_SEND_NEAREST_NEUTRAL_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => 40,
+        // An unknown op never reaches here: `action_allows_subject` rejects it first.
+        // Priced at a full pool rather than free so a new action added without a price
+        // is unusable instead of unlimited.
+        _ => CPU_MAX,
+    }
 }
 
 fn action_allows_subject(action: u8, subject: u8) -> bool {
@@ -7039,9 +7130,6 @@ fn request_valid(req: &CommandRequest) -> Result<(), String> {
         }
     }
 
-    if action_disabled(req.action) {
-        return Err("That action is turned off".to_string());
-    }
     if !action_allows_subject(req.action, req.subject) {
         return Err("Action does not apply to this subject".to_string());
     }
@@ -7738,9 +7826,28 @@ fn run_command_slice(
     let mut last = cursor;
     let mut exhausted = true;
 
+    // CPU is charged per body that actually changes, not per body matched: an action that
+    // finds a flag already set, or a send under the conversion floor, costs nothing. That
+    // is what makes a repeat sweep free and keeps a player from paying for a body some
+    // race refused. Accumulated across the slice and written once at the end — one
+    // `update_private` per slice, not per body.
+    //
+    // `run_command` already priced the whole command and refused it if it did not fit, so
+    // `budget` running out here means the pool moved underneath the batch: a continuation
+    // overlapping a second command, or an empire past `COMMAND_PREVIEW_SCAN_LIMIT` whose
+    // price was a lower bound. The command stops where it is rather than overdrawing.
+    let unit_cost = action_cpu_cost(req.action);
+    let mut budget = player_cpu(ctx, sender);
+    let mut spent = 0u32;
+    let mut out_of_cpu = false;
+
     for id in ids {
         if examined >= COMMAND_SCAN_LIMIT || tally.changed >= COMMAND_BATCH_SIZE {
             exhausted = false;
+            break;
+        }
+        if unit_cost > budget {
+            out_of_cpu = true;
             break;
         }
         examined += 1;
@@ -7763,6 +7870,8 @@ fn run_command_slice(
                     // abort the batch.
                     if apply_planet_action(ctx, sender, req, planet, probes, new_tick, &facts, &picked).is_ok() {
                         tally.changed += 1;
+                        budget -= unit_cost;
+                        spent += unit_cost;
                     } else {
                         refused += 1;
                     }
@@ -7782,6 +7891,8 @@ fn run_command_slice(
                 OUTCOME_CHANGE => {
                     if apply_sun_action(ctx, sender, req, &sun, &facts, &picked).is_ok() {
                         tally.changed += 1;
+                        budget -= unit_cost;
+                        spent += unit_cost;
                     } else {
                         refused += 1;
                     }
@@ -7804,6 +7915,8 @@ fn run_command_slice(
     // ownership, so the cached count cannot have moved.
     evaluate_quests(ctx, sender);
 
+    spend_cpu(ctx, sender, spent);
+
     if refused > 0 {
         log::warn!(
             "run_command_slice: action {} previewed {} changes but {} were refused by the \
@@ -7812,7 +7925,10 @@ fn run_command_slice(
         );
     }
 
-    (tally, if exhausted { None } else { Some(last) })
+    // Out of CPU ends the command: reporting `None` for the cursor is what stops
+    // `finish_or_continue` from queueing the rest, and the summary in the game log then
+    // shows fewer changed than matched, which is how the player sees it stopped short.
+    (tally, if exhausted || out_of_cpu { None } else { Some(last) })
 }
 
 /// Summary of a finished command, written to the game log so the player sees what a batch
@@ -7869,12 +7985,55 @@ fn finish_or_continue(
     }
 }
 
+/// CPU the caller can spend right now, without materializing it.
+fn player_cpu(ctx: &ReducerContext, sender: Identity) -> u32 {
+    match effective_private(ctx, sender) {
+        Some(pp) => cpu_available(pp.cpu, pp.cpu_tick_ms, timestamp_ms(ctx.timestamp)),
+        None => 0,
+    }
+}
+
+/// Take `cost` CPU off the caller. Regen is materialized in the same write, so the pool
+/// and its tick never disagree. Saturating rather than checked: the callers have already
+/// decided the spend is affordable, and a batch must not abort mid-slice over arithmetic.
+fn spend_cpu(ctx: &ReducerContext, sender: Identity, cost: u32) {
+    if cost == 0 {
+        return;
+    }
+    let now_ms = timestamp_ms(ctx.timestamp);
+    update_private(ctx, sender, |pp| {
+        let (pool, tick) = apply_cpu_regen(pp.cpu, pp.cpu_tick_ms, now_ms);
+        pp.cpu = pool.saturating_sub(cost);
+        pp.cpu_tick_ms = tick;
+    });
+}
+
 /// Apply one Command Center query to every body of the caller's that matches it.
 #[reducer]
 pub fn run_command(ctx: &ReducerContext, req: CommandRequest) -> Result<(), String> {
     let sender = acting_identity(ctx);
     require_feature(ctx, sender, FEATURE_COMMAND_CENTER)?;
     request_valid(&req)?;
+
+    // Price the whole command before running any of it. A batch that ran until the pool
+    // dried up would leave an empire half-swept, and for a send that means probes already
+    // in flight from an arbitrary prefix of it — so a command the player cannot pay for
+    // runs none of it and says so.
+    //
+    // `count_command` truncates over `COMMAND_PREVIEW_SCAN_LIMIT` bodies, which makes the
+    // price a lower bound for empires past that size. Gating on the lower bound is
+    // deliberate: the alternative is refusing the largest empires outright. The running
+    // check in `run_command_slice` stops the tail if it outruns the pool.
+    let unit_cost = action_cpu_cost(req.action);
+    let available = player_cpu(ctx, sender);
+    // One change past what the pool covers is enough to refuse; counting further would
+    // only produce a bigger number for the same answer.
+    let cap = available / unit_cost.max(1) + 1;
+    let (projected, _truncated) = count_command(ctx, sender, &req, Some(cap));
+    let cost = unit_cost.saturating_mul(projected.changed);
+    if cost > available {
+        return Err(format!("Not enough CPU: {} needed, {} available", cost, available));
+    }
 
     let (tally, next_cursor) = run_command_slice(ctx, sender, &req, 0);
     finish_or_continue(ctx, sender, &req, tally, next_cursor);
@@ -7898,6 +8057,70 @@ pub struct CommandPreview {
 /// total, but still bounded: this runs inside one transaction.
 const COMMAND_PREVIEW_SCAN_LIMIT: usize = 20_000;
 
+/// What a Command Center query would do, without doing it, and whether the walk was cut
+/// short at `COMMAND_PREVIEW_SCAN_LIMIT` (in which case the counts are a lower bound).
+///
+/// Two callers: the panel's preview, and the CPU gate in `run_command`, which needs the
+/// price of the whole command before it applies any of it. It walks the same bodies
+/// through the same `planet_facts` / `sun_facts`, `all_filters_match` and `action_outcome`
+/// that `run_command_slice` uses, so both answers are the server's own rather than a
+/// second implementation of it. Writes nothing.
+///
+/// `stop_after_changed` cuts the walk short once that many changes are counted. The gate
+/// only needs to know whether the price clears the pool, not what it would have been, and
+/// this is what keeps a player hammering Apply on an unaffordable command from paying for
+/// a `COMMAND_PREVIEW_SCAN_LIMIT` walk every time. The preview passes `None`.
+fn count_command(
+    ctx: &ReducerContext,
+    sender: Identity,
+    req: &CommandRequest,
+    stop_after_changed: Option<u32>,
+) -> (CommandTally, bool) {
+    // A picked-target action whose target has vanished would change nothing.
+    let picked = resolve_picked_target(ctx, req);
+    if action_target_requirement(req.action) != 0 && picked.is_none() {
+        return (CommandTally::default(), false);
+    }
+    let slice = SliceContext::build(ctx, sender, req, picked.as_ref().map(|p| p.galaxy_id));
+
+    let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender);
+    let mut tally = CommandTally::default();
+    let mut examined = 0usize;
+    let mut truncated = false;
+
+    for id in command_subject_ids(ctx, sender, req.subject, 0) {
+        if examined >= COMMAND_PREVIEW_SCAN_LIMIT {
+            truncated = true;
+            break;
+        }
+        if stop_after_changed.is_some_and(|cap| tally.changed >= cap) {
+            truncated = true;
+            break;
+        }
+        examined += 1;
+
+        let facts = if req.subject == SUBJECT_PLANET {
+            let Some(planet) = ctx.db.planet().planet_id().find(id) else { continue };
+            if planet.owner_id != Some(sender) { continue; }
+            planet_facts(ctx, &planet, sender, &slice, &mut cache).0
+        } else {
+            let Some(sun) = ctx.db.sun().sun_id().find(id) else { continue };
+            if sun.owner_id != Some(sender) { continue; }
+            sun_facts(ctx, &sun, sender, &slice, &mut cache)
+        };
+
+        if !all_filters_match(&req.filters, &facts) { continue; }
+        tally.matched += 1;
+        match action_outcome(req, &facts) {
+            OUTCOME_CHANGE => tally.changed += 1,
+            OUTCOME_UNDER_FLOOR => tally.skipped += 1,
+            _ => {}
+        }
+    }
+
+    (tally, truncated)
+}
+
 /// Count what a Command Center query would do, so the panel can show exact numbers
 /// for actions it cannot evaluate itself. A planet's nearest unclaimed neighbour is
 /// the case that forces this: the client only subscribes to its own bodies, so it has
@@ -7907,9 +8130,11 @@ const COMMAND_PREVIEW_SCAN_LIMIT: usize = 20_000;
 /// value to the caller. It reads and writes nothing, but `with_tx` is how a procedure
 /// gets database access at all.
 ///
-/// It walks the same bodies through the same `planet_facts` / `sun_facts`,
-/// `all_filters_match` and `action_outcome` that `run_command_slice` uses, so the
-/// preview is the server's own answer rather than a second implementation of it.
+/// Deliberately NOT behind `require_feature`: the panel is explorable without renting it,
+/// so a player can build a query, read real counts and see what a command would cost
+/// before paying for the ability to press Apply. `run_command` is where the rent is
+/// enforced. The walk is bounded and covers only the caller's own bodies, so what this
+/// opens up is a read-only count of things the caller already owns.
 #[spacetimedb::procedure]
 fn preview_command(ctx: &mut spacetimedb::ProcedureContext, req: CommandRequest) -> CommandPreview {
     let sender = ctx.sender();
@@ -7919,51 +8144,11 @@ fn preview_command(ctx: &mut spacetimedb::ProcedureContext, req: CommandRequest)
         // `acting_identity` reads it off a ReducerContext; inside a procedure the
         // sender has to be carried in and resolved the same way.
         let sender = primary_identity(ctx, sender);
-        if let Err(e) = require_feature(ctx, sender, FEATURE_COMMAND_CENTER) {
-            panic!("{}", e);
-        }
         if let Err(e) = request_valid(&req) {
             panic!("{}", e);
         }
 
-        // A picked-target action whose target has vanished would change nothing.
-        let picked = resolve_picked_target(ctx, &req);
-        if action_target_requirement(req.action) != 0 && picked.is_none() {
-            return CommandPreview { matched: 0, changed: 0, skipped: 0, truncated: false };
-        }
-        let slice = SliceContext::build(ctx, sender, &req, picked.as_ref().map(|p| p.galaxy_id));
-
-        let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender);
-        let mut tally = CommandTally::default();
-        let mut examined = 0usize;
-        let mut truncated = false;
-
-        for id in command_subject_ids(ctx, sender, req.subject, 0) {
-            if examined >= COMMAND_PREVIEW_SCAN_LIMIT {
-                truncated = true;
-                break;
-            }
-            examined += 1;
-
-            let facts = if req.subject == SUBJECT_PLANET {
-                let Some(planet) = ctx.db.planet().planet_id().find(id) else { continue };
-                if planet.owner_id != Some(sender) { continue; }
-                planet_facts(ctx, &planet, sender, &slice, &mut cache).0
-            } else {
-                let Some(sun) = ctx.db.sun().sun_id().find(id) else { continue };
-                if sun.owner_id != Some(sender) { continue; }
-                sun_facts(ctx, &sun, sender, &slice, &mut cache)
-            };
-
-            if !all_filters_match(&req.filters, &facts) { continue; }
-            tally.matched += 1;
-            match action_outcome(&req, &facts) {
-                OUTCOME_CHANGE => tally.changed += 1,
-                OUTCOME_UNDER_FLOOR => tally.skipped += 1,
-                _ => {}
-            }
-        }
-
+        let (tally, truncated) = count_command(ctx, sender, &req, None);
         CommandPreview {
             matched: tally.matched,
             changed: tally.changed,
@@ -8699,6 +8884,12 @@ mod tests {
             ("send-picked-planet-cross", A_SEND_PICKED_TARGET, 1, false, 0, true, false),
             ("send-black-hole", A_SEND_BLACK_HOLE, 100, false, 0, false, true),
             ("send-picked-sun-from-sun", A_SEND_PICKED_SUN, 100, false, 0, false, true),
+            // Unclaimed targets. The planet-to-planet one has no conversion at all, so its
+            // floor is one probe; the two sun ones convert and can fall under the floor.
+            ("send-neutral-planet", A_SEND_NEAREST_NEUTRAL_PLANET, 50, false, 0, false, false),
+            ("send-neutral-sun-under-floor", A_SEND_NEAREST_NEUTRAL_SUN, 10, false, 0, false, true),
+            ("send-neutral-sun-exactly-one", A_SEND_NEAREST_NEUTRAL_SUN, 20, false, 0, false, true),
+            ("send-neutral-sun-from-sun", A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, 100, false, 0, false, true),
         ] {
             let mut req = planet_req(action, value, vec![]);
             req.target_is_sun = target_is_sun;
@@ -8738,11 +8929,124 @@ mod tests {
             A_CLEAR_ATTACK_AUTO, A_RELAY_NEAREST_SUN, A_RELAY_PICKED_TARGET,
             A_SEND_NEAREST_SUN, A_SEND_PICKED_TARGET, A_RELAY_BLACK_HOLE,
             A_RELAY_PICKED_SUN, A_SEND_BLACK_HOLE, A_SEND_PICKED_SUN, A_CLEAR_RELAY,
+            A_SEND_NEAREST_NEUTRAL_PLANET, A_SEND_NEAREST_NEUTRAL_SUN,
+            A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
         ] {
             assert!(covered.contains(&action), "action {action} has no parity case");
         }
 
         check_fixture("command-outcomes.json", format!("[\n{}\n]\n", rows.join(",\n")));
+    }
+
+    /// Every action id the panel can send, in wire order. The CPU fixture walks this so a
+    /// new action cannot ship without a price on both sides.
+    const PRICED_ACTIONS: [(&str, u8); 17] = [
+        ("set_upgrade_auto", A_SET_UPGRADE_AUTO),
+        ("clear_upgrade_auto", A_CLEAR_UPGRADE_AUTO),
+        ("upgrade_once", A_UPGRADE_ONCE),
+        ("upgrade_max", A_UPGRADE_MAX),
+        ("clear_attack_auto", A_CLEAR_ATTACK_AUTO),
+        ("relay_nearest_sun", A_RELAY_NEAREST_SUN),
+        ("relay_picked_target", A_RELAY_PICKED_TARGET),
+        ("send_nearest_sun", A_SEND_NEAREST_SUN),
+        ("send_picked_target", A_SEND_PICKED_TARGET),
+        ("send_nearest_neutral_planet", A_SEND_NEAREST_NEUTRAL_PLANET),
+        ("send_nearest_neutral_sun", A_SEND_NEAREST_NEUTRAL_SUN),
+        ("relay_black_hole", A_RELAY_BLACK_HOLE),
+        ("relay_picked_sun", A_RELAY_PICKED_SUN),
+        ("clear_relay", A_CLEAR_RELAY),
+        ("send_black_hole", A_SEND_BLACK_HOLE),
+        ("send_picked_sun", A_SEND_PICKED_SUN),
+        ("send_nearest_neutral_sun_from_sun", A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN),
+    ];
+
+    #[test]
+    fn cpu_cost_fixture_is_current() {
+        let rows: Vec<String> = PRICED_ACTIONS
+            .iter()
+            .map(|(id, action)| {
+                format!(
+                    "    {{\"id\":\"{}\",\"action\":{},\"cpu\":{}}}",
+                    id, action, action_cpu_cost(*action)
+                )
+            })
+            .collect();
+        check_fixture(
+            "cpu-costs.json",
+            format!(
+                "{{\n  \"cpuMax\": {},\n  \"cpuRegenPerMin\": {},\n  \
+                 \"cpuRegenIntervalMs\": {},\n  \"actions\": [\n{}\n  ]\n}}\n",
+                CPU_MAX, CPU_REGEN_PER_MIN, CPU_REGEN_INTERVAL_MS, rows.join(",\n"),
+            ),
+        );
+    }
+
+    // ─── Command Center: CPU ──────────────────────────────────────────────
+
+    #[test]
+    fn cpu_regen_fills_at_one_point_per_interval() {
+        // Ten intervals from empty is ten points, and the tick advances by exactly those.
+        let (pool, tick) = apply_cpu_regen(0, 1_000, 1_000 + 10 * CPU_REGEN_INTERVAL_MS);
+        assert_eq!(pool, 10);
+        assert_eq!(tick, 1_000 + 10 * CPU_REGEN_INTERVAL_MS);
+    }
+
+    #[test]
+    fn cpu_regen_preserves_the_partial_interval() {
+        // Half an interval is not a point yet, and must not be rounded away: a player
+        // spending every few seconds would otherwise never regenerate at all.
+        let half = CPU_REGEN_INTERVAL_MS / 2;
+        let (pool, tick) = apply_cpu_regen(100, 1_000, 1_000 + half);
+        assert_eq!(pool, 100);
+        assert_eq!(tick, 1_000, "the tick must not move on a partial interval");
+
+        // Two of those halves do make a point, because the remainder carried.
+        let (pool, _) = apply_cpu_regen(100, 1_000, 1_000 + 2 * half);
+        assert_eq!(pool, 101);
+    }
+
+    #[test]
+    fn cpu_regen_clamps_at_max_and_zero_tick_reads_as_full() {
+        assert_eq!(cpu_available(CPU_MAX - 1, 0, u64::MAX / 2), CPU_MAX);
+        assert_eq!(cpu_available(CPU_MAX, 5_000, 5_000), CPU_MAX);
+        // A never-stamped row: the column default and `empty_player_private` both rely on
+        // this handing out a full pool with no migration.
+        assert_eq!(cpu_available(0, 0, 1_700_000_000_000), CPU_MAX);
+        // Once full, the tick snaps to now rather than trailing however long they were away.
+        let (_, tick) = apply_cpu_regen(0, 0, 1_700_000_000_000);
+        assert_eq!(tick, 1_700_000_000_000);
+    }
+
+    #[test]
+    fn cpu_regen_never_goes_backwards() {
+        // A tick in the future (a clock the caller did not choose) must not underflow.
+        assert_eq!(cpu_available(50, 10_000, 5_000), 50);
+        assert_eq!(cpu_available(0, 0, 0), 0);
+    }
+
+    #[test]
+    fn a_full_pool_is_an_hour_and_a_hundred_unclaimed_planets() {
+        // The two balance claims the wiki states, pinned here so a constant change has to
+        // come past them.
+        assert_eq!(CPU_MAX / CPU_REGEN_PER_MIN, 60);
+        assert_eq!(100 * action_cpu_cost(A_SEND_NEAREST_NEUTRAL_PLANET), CPU_MAX);
+    }
+
+    #[test]
+    fn cpu_costs_rise_with_what_an_action_does() {
+        let flag = action_cpu_cost(A_SET_UPGRADE_AUTO);
+        let relay = action_cpu_cost(A_RELAY_NEAREST_SUN);
+        let send = action_cpu_cost(A_SEND_NEAREST_SUN);
+        let expand = action_cpu_cost(A_SEND_NEAREST_NEUTRAL_PLANET);
+        assert!(flag < relay && relay < send && send < expand);
+        // Taking an unclaimed sun is dearer than taking an unclaimed planet, from either tier.
+        assert!(action_cpu_cost(A_SEND_NEAREST_NEUTRAL_SUN) > expand);
+        assert_eq!(
+            action_cpu_cost(A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN),
+            action_cpu_cost(A_SEND_NEAREST_NEUTRAL_SUN),
+        );
+        // An action with no price is unusable, not free.
+        assert_eq!(action_cpu_cost(200), CPU_MAX);
     }
 
     // ─── Command Center: filters ──────────────────────────────────────────
@@ -9520,19 +9824,22 @@ mod tests {
     }
 
     #[test]
-    fn unclaimed_sends_are_turned_off() {
-        // The panel no longer offers them, and a hand-built request is refused before
-        // a row is read. Everything else about them still works, so re-enabling is a
-        // one-line change in `action_disabled`.
+    fn unclaimed_sends_are_accepted_and_cost_the_most() {
+        // They were turned off until CPU gave them a price. The two planet-subject ones
+        // validate as ordinary sends now; the sun one belongs to the sun subject and is
+        // checked by `unclaimed_sends_belong_to_one_subject_each`.
+        for action in [A_SEND_NEAREST_NEUTRAL_PLANET, A_SEND_NEAREST_NEUTRAL_SUN] {
+            assert!(request_valid(&planet_req(action, 50, vec![])).is_ok(), "action {}", action);
+        }
+        // Expansion is the dearest thing the panel does, by a wide margin.
+        let send = action_cpu_cost(A_SEND_NEAREST_SUN);
         for action in [
             A_SEND_NEAREST_NEUTRAL_PLANET,
             A_SEND_NEAREST_NEUTRAL_SUN,
             A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
         ] {
-            assert!(action_disabled(action), "action {}", action);
-            assert!(request_valid(&planet_req(action, 50, vec![])).is_err(), "action {}", action);
+            assert!(action_cpu_cost(action) > send * 4, "action {}", action);
         }
-        assert!(!action_disabled(A_SEND_NEAREST_SUN));
     }
 
     #[test]

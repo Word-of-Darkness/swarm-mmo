@@ -163,7 +163,6 @@ export const zh: Catalog = {
   "cc.error.requiresFilter": (_f: Fmt, label: string) => `请先添加“${label}”。`,
   "cc.error.emptyRange": "没有任何天体落在这个区间内。",
   "cc.error.unknownAction": "未知的操作。",
-  "cc.error.actionDisabled": "该操作已关闭。",
   "cc.error.actionWrongSubject": "该操作不适用于当前对象。",
   "cc.error.pickSun": "请在地图上选一颗恒星。",
   "cc.error.pickTarget": "请在地图上选一个目标。",
@@ -188,6 +187,26 @@ export const zh: Catalog = {
     `正在对 ${f.n(+n)} 个${subject}执行“${action}”。`,
   "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
     `${action}：匹配的 ${f.n(+matched)} 个${subject}中，有 ${f.n(+changed)} 个会发生变化。`,
+
+  // CPU：一条指令消耗的资源池，以及“应用”为何不可用。
+  "cc.cpu.label": "CPU",
+  "cc.cpu.pool": (f: Fmt, cpu: number, max: number) => `${f.n(cpu)} / ${f.n(max)}`,
+  "cc.cpu.rate": (f: Fmt, perMin: number) => `+${f.n(perMin)}/分钟`,
+  "cc.cpu.cost": (f: Fmt, each: number, n: number, noun: string, total: number) =>
+    `每个 ${f.n(each)} CPU · ${f.n(n)} 个${noun} · 共 ${f.n(total)} CPU`,
+  "cc.cpu.short": (f: Fmt, needed: number, have: number) =>
+    `CPU 不足：需要 ${f.n(needed)}，可用 ${f.n(have)}。`,
+  "cc.cpu.ready": (f: Fmt, minutes: number) => `${f.n(minutes)} 分钟后可用。`,
+  "cc.cpu.narrow": "满池也不够，请缩小筛选范围。",
+  "cc.rentToApply": "租用指挥中心后才能应用指令。",
+
+  // 匹配列表，以及地图上所选目标旁的读数。
+  "cc.matches": "匹配",
+  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
+    `匹配（共 ${f.n(total)} 个，显示 ${f.n(shown)} 个）`,
+  "cc.noTarget": "无目标",
+  "cc.targetPlanet": (f: Fmt, id: number) => `行星 #${f.n(id)}`,
+  "cc.targetSun": (f: Fmt, id: number) => `恒星 #${f.n(id)}`,
 
   // ── 面板 ───────────────────────────────────────────────────────────────────────
   "panel.leaderboard": "排行榜",

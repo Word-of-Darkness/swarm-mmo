@@ -260,7 +260,7 @@ export function genrePages(b: Balance): GenrePage[] {
         },
         {
           question: "Wie viel lässt sich automatisieren?",
-          answer: `Planet-Upgrades, und Sonden ab einer Schwelle zwischen ${b.thresholdMin} und ${b.thresholdMax} an die nächste befreundete Sonne oder ein gewähltes Ziel. Sonnen können ihr Schwarzes Loch genauso speisen. Etwas einzunehmen, das niemandem gehört, ist das Einzige, das immer ein von Hand gewähltes Ziel braucht.`,
+          answer: `Planet-Upgrades, und Sonden ab einer Schwelle zwischen ${b.thresholdMin} und ${b.thresholdMax} an die nächste befreundete Sonne oder ein gewähltes Ziel. Sonnen können ihr Schwarzes Loch genauso speisen. Etwas einzunehmen, das niemandem gehört, braucht ein von Hand gewähltes Ziel oder die <a href="/de/wiki/command-center">Kommandozentrale</a>, die ein ganzes Reich in einer Aktion auf seine nächsten herrenlosen Nachbarn richten kann.`,
         },
         {
           question: "Verliere ich Fortschritt, wenn ich aufhöre zu spielen?",
