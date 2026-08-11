@@ -43,7 +43,7 @@ describe("choosing a published locale", () => {
   it("takes the best published language, not the first listed", () => {
     // French is not published, so it is skipped rather than falling straight to default.
     expect(negotiateLocale("fr-FR,fr;q=0.9,de;q=0.8,en;q=0.7")).toBe("de");
-    expect(negotiateLocale("ja,ko;q=0.9,zh;q=0.8")).toBe("zh");
+    expect(negotiateLocale("ja,ko;q=0.9,es;q=0.8")).toBe("es");
   });
 
   it("gives no answer when nothing is published, or nothing was asked", () => {

@@ -16,6 +16,14 @@
 // language the player actually gets.
 import { genreHub as genreHubDe, genrePages as genrePagesDe } from "./de/genre.js";
 import { LANDING_CONTENT as LANDING_DE } from "./de/landing.js";
+import { genreHub as genreHubEs, genrePages as genrePagesEs } from "./es/genre.js";
+import { LANDING_CONTENT as LANDING_ES } from "./es/landing.js";
+import {
+  LEADERBOARD as LEADERBOARD_ES,
+  NOT_FOUND as NOT_FOUND_ES,
+  WIKI_HUB as WIKI_HUB_ES,
+} from "./es/pages.js";
+import { wikiPages as wikiPagesEs } from "./es/wiki.js";
 import {
   LEADERBOARD as LEADERBOARD_DE,
   NOT_FOUND as NOT_FOUND_DE,
@@ -64,6 +72,17 @@ function build(locale: Locale): LocaleContent {
       genre: genrePagesDe(b),
       leaderboard: LEADERBOARD_DE,
       notFound: NOT_FOUND_DE,
+    };
+  }
+  if (locale === "es") {
+    return {
+      landing: LANDING_ES,
+      wikiHub: WIKI_HUB_ES,
+      wiki: wikiPagesEs(b),
+      genreHub: genreHubEs(b),
+      genre: genrePagesEs(b),
+      leaderboard: LEADERBOARD_ES,
+      notFound: NOT_FOUND_ES,
     };
   }
   return {
