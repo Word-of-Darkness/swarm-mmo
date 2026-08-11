@@ -172,14 +172,14 @@ export default function ChatPanel({
               }}
             >
               <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 2 }}>
-                <span style={{ color, fontSize: "0.75rem", fontWeight: 600 }}>
+                <span data-user-content style={{ color, fontSize: "0.75rem", fontWeight: 600 }}>
                   {msg.senderName}
                 </span>
                 <span style={{ color: TEXT_GHOST, fontSize: "0.65rem", flexShrink: 0 }}>
                   {timeAgo}
                 </span>
               </div>
-              <div style={{ color: TEXT_COLOR, fontSize: "0.78rem", wordBreak: "break-word", whiteSpace: "pre-wrap" }}>
+              <div data-user-content style={{ color: TEXT_COLOR, fontSize: "0.78rem", wordBreak: "break-word", whiteSpace: "pre-wrap" }}>
                 {msg.content}
               </div>
             </PanelBox>

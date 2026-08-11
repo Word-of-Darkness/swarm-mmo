@@ -182,7 +182,6 @@ export const en = {
   "cc.error.requiresFilter": (_f: Fmt, label: string) => `Add "${label}" first.`,
   "cc.error.emptyRange": "No body can match that range.",
   "cc.error.unknownAction": "Unknown action.",
-  "cc.error.actionDisabled": "That action is turned off.",
   "cc.error.actionWrongSubject": "That action does not apply to this subject.",
   "cc.error.pickSun": "Pick a sun on the map.",
   "cc.error.pickTarget": "Pick a target on the map.",
@@ -208,6 +207,27 @@ export const en = {
     `Running "${action}" on ${f.n(+n)} ${subject}.`,
   "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
     `${action} — ${f.n(+changed)} of your ${f.n(+matched)} matched ${subject} will change.`,
+
+  // CPU: the pool a command spends, and why Apply is off when it is.
+  "cc.cpu.label": "CPU",
+  "cc.cpu.pool": (f: Fmt, cpu: number, max: number) => `${f.n(cpu)} / ${f.n(max)}`,
+  "cc.cpu.rate": (f: Fmt, perMin: number) => `+${f.n(perMin)}/min`,
+  "cc.cpu.cost": (f: Fmt, each: number, n: number, noun: string, total: number) =>
+    `${f.n(each)} CPU each · ${f.n(n)} ${noun} · ${f.n(total)} CPU`,
+  "cc.cpu.short": (f: Fmt, needed: number, have: number) =>
+    `Not enough CPU: ${f.n(needed)} needed, ${f.n(have)} available.`,
+  "cc.cpu.ready": (f: Fmt, minutes: number) =>
+    `Ready in ${f.n(minutes)} ${f.plural(minutes, "minute", "minutes")}.`,
+  "cc.cpu.narrow": "A full pool cannot cover this many; narrow the filter.",
+  "cc.rentToApply": "Rent the Command Center to apply a command.",
+
+  // The match list, and the readout beside the map-picked target.
+  "cc.matches": "Matches",
+  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
+    `Matches (showing ${f.n(shown)} of ${f.n(total)})`,
+  "cc.noTarget": "no target",
+  "cc.targetPlanet": (f: Fmt, id: number) => `planet #${f.n(id)}`,
+  "cc.targetSun": (f: Fmt, id: number) => `sun #${f.n(id)}`,
 
   // ── Panels: leaderboard, player, chat, quests, tech ────────────────────────────
   "panel.leaderboard": "Leaderboard",
@@ -289,7 +309,9 @@ export const en = {
   // ── Email verification ─────────────────────────────────────────────────────────
   "verify.sending": "Sending…",
   "verify.sendCode": "Send Code",
-  "verify.checkEmail": "Check your email for a 6-digit code",
+  /** Names the address, so a mistyped one is visible rather than a code that never comes. */
+  "verify.codeSentTo": (_f: Fmt, email: string) =>
+    `Code sent to ${email}. Enter the 6-digit code.`,
   "verify.codePlaceholder": "000000",
   "verify.verifying": "Verifying…",
   "verify.verify": "Verify",
@@ -350,12 +372,20 @@ export const en = {
   "radial.intergalactic": "INTERGALACTIC",
   "radial.someIntergalactic": "SOME SOURCES INTERGALACTIC",
   "radial.meteoriteNoAuto": "A meteorite expires within the hour and cannot be automated",
+  // Marks the detent on the send dial that sends exactly enough to capture the target, and
+  // names it again in the readout while the dial sits on it. Keep it short: it is drawn
+  // just outside the ring.
+  "radial.takesIt": "takes it",
 
   // ── Entry screen ───────────────────────────────────────────────────────────────
   "landing.play": "PLAY",
-  "landing.connecting": "CONNECTING...",
-  "landing.generating": "GENERATING…",
   "landing.retry": "RETRY",
+  // The connect steps, named under the spinner on the entry splash. One line each, read
+  // for about a second before the next one replaces it.
+  "landing.statusConnecting": "Connecting to the server…",
+  "landing.statusAccount": "Checking your account…",
+  "landing.statusGalaxy": "Loading the galaxy…",
+  "landing.statusEntering": "Entering the galaxy…",
 
   // ── Canvas: map modes and drag readout ─────────────────────────────────────────
   // Rim labels on the map-mode buttons, so the same nine-character budget applies.
@@ -378,8 +408,11 @@ export const en = {
     `${f.n(count)} ${unit} available`,
   "drag.arrivesAs": (f: Fmt, count: number, unit: string) => `arrives as ${f.n(count)} ${unit}`,
   "drag.upTo": (f: Fmt, count: number, unit: string) => `up to ${f.n(count)} ${unit}`,
+  /** Held C: the exact payload that takes the target, which is what will be sent. */
+  "drag.takesWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · takes it`,
   "drag.intergalactic": (f: Fmt, pct: number) => `INTERGALACTIC - ${f.n(pct)}% lost in transit`,
-  "drag.legend": "hold 0-9 to send that %, SPACE to automate",
+  "drag.legend": "hold 0-9 to send that %, C to take it, SPACE to automate",
   /** Multi-source preview: how many sources are in range, and the travel time spread. */
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} of ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
@@ -396,6 +429,8 @@ export const en = {
     `Auto-attack set on ${f.n(count)} ${noun} at ${f.n(threshold)} ${unit}.`,
   "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
     `Auto-relay set on ${f.n(count)} ${noun}.`,
+  "toast.rateLimited": (f: Fmt, seconds: number) =>
+    `Too many actions at once. Actions resume in ${f.n(seconds)}s.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `Auto-upgrade set on ${f.n(count)} ${noun}.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
@@ -409,6 +444,10 @@ export const en = {
     `${f.n(pct)}% is under the ${f.n(floor)} super-probes that survive the border.`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% is under the ${f.n(floor)} probes that survive the border.`,
+  /** Held C against a garrison this source cannot out-number. Also used as the drag
+   *  readout's line, so the release refuses with the wording the preview already showed. */
+  "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
+    `needs ${f.n(count)} ${unit} to take it`,
   "flash.sunSwarmsTargets": "Sun swarms only reach suns and black holes.",
   "flash.meteoriteNoAuto": "Meteorites expire within the hour and cannot be automated.",
   "flash.planetsCannotReachBlackHole": "Planets cannot reach a black hole. Send from a sun.",
@@ -466,7 +505,7 @@ export const en = {
   "landing.connectFailed": "Connection failed. Server may be down.",
   "landing.generatingWorld": "Generating your world…",
   "landing.login": "Login",
-  "landing.skipAsGuest": "Skip — play as guest",
+  "landing.skipAsGuest": "Play as guest instead",
   "landing.guestFailed": "Could not start a guest session.",
   "landing.worldGenerating": "The world is still being generated. Please try again in a moment.",
   "landing.navHome": "Home",
@@ -476,7 +515,12 @@ export const en = {
 
   // Verification form.
   "verify.enterEmail": "Enter your email to log in",
-  "verify.reEnterEmail": "Re-enter Email",
+  // Heading and one line on the login page. The same form registers a new account, logs
+  // an existing one in on another device, and changes the address on file, so it says
+  // both things it can be rather than making the reader pick a button first.
+  "verify.title": "Log in or sign up",
+  "verify.recoverHint": "The same email logs you back in on any device.",
+  "verify.reEnterEmail": "Use a different email",
   "verify.emailPlaceholder": "email@example.com",
   "verify.newEmailPlaceholder": "new-email@example.com",
 

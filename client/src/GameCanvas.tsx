@@ -8,7 +8,8 @@ import type { Sun } from "./generated/types";
 import { Identity } from "spacetimedb";
 import { hexOf, hexOfOrNull, identityIs, hexKey } from "./identityHex";
 import { updateChunkSubscriptions, updatePinnedSubscriptions, updateGalaxySunSubscription } from "./db";
-import { AttackRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
+import { AttackRadialMenu, CAPTURE_SNAP, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
+import { arrivingToCapture, payloadToDeliver } from "./combat";
 import {
   GRID_UNIT,
   BG_COLOR,
@@ -21,7 +22,8 @@ import {
   TEXT_COLOR,
   FONT_FAMILY,
   MAX_LEVEL,
-  radiusForLevel,
+  PLANET_RADIUS,
+  SUN_BODY_RADIUS_PX,
   productionPerTick,
   constructionInterval,
   upgradeCost,
@@ -34,6 +36,7 @@ import {
   GALAXY_DISK_ZOOM,
   GALAXY_RADIUS,
   sunEnergyPerTick,
+  COLLAPSE_REWARD_CREDITS,
   METEORITE_COLOR,
   METEORITE_LIFETIME_MS,
   CROSS_GALAXY_LOSS_PCT,
@@ -56,6 +59,7 @@ import {
 import {
   buildPlayerData,
   buildBodyData,
+  defenderDefenceLevel,
   effectiveStats,
   launchInputs,
   nearFriendlySun,
@@ -67,15 +71,17 @@ import {
 import { getAnimation } from "./animations";
 import ConfirmDialog from "./ConfirmDialog";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
-import { ATTACK, type AttackDescriptor, type SourceKind } from "./attackControls";
+import { ATTACK, type AttackDescriptor, type BulkLaunchSource, type SourceKind } from "./attackControls";
 import {
   arrivingUnits,
   baseUnitCost,
+  chunkBodies,
   payloadFloor,
   relayThresholdRange,
   unitCost as unitCostFor,
 } from "./launchSpec";
 import { attackDescriptorFor, dropVerdict, groupTargetAllowed, type BodyKind } from "./targeting";
+import { useActionLockout } from "./useActionLockout";
 import { isMeteorite } from "./dbHelpers";
 import {
   IMPACT_SPARKS,
@@ -88,22 +94,20 @@ import {
   pruneImpacts,
   type Impact,
 } from "./impacts";
+import { PLANET_GAUGE } from "./planetGauge";
 
 // Build the travel-time label for an attack menu: the spread across non-empty
 // sources. Speed depends on each source's distance from the galaxy center (not on
-// send count), so the spread reflects differing source distances. `velMult` is the
-// per-source Velocity bonus (1 for sun swarms). Returns a single value when all
-// sources match, else "min–max".
+// send count), so the spread reflects differing source distances. Returns a single value
+// when all sources match, else "min–max".
 // Sources that cannot field one arriving unit are excluded — they contribute nothing on
 // send, so quoting their travel time would widen the range with journeys nobody makes.
-// `outOfRange` is decided per source in `collectAttackSources`, which is the only place
-// that knows each one's cross-galaxy floor.
+// `outOfRange` and `travelMs` are both decided per source in `collectAttackSources`, which
+// is the only place that knows each one's cross-galaxy floor and its Velocity bonus.
 function travelTimeRangeLabel(
-  sources: Array<{ outOfRange: boolean; distGU: number; velMult: number; sourceX: number; sourceY: number; cx?: number; cy?: number }>,
+  sources: Array<{ outOfRange: boolean; travelMs: number }>,
 ): string {
-  const times = sources
-    .filter((s) => !s.outOfRange)
-    .map((s) => computeTravelTimeMs(s.distGU, s.sourceX, s.sourceY, s.cx ?? 0, s.cy ?? 0) / s.velMult);
+  const times = sources.filter((s) => !s.outOfRange).map((s) => s.travelMs);
   if (times.length === 0) return "";
   const lo = Math.min(...times);
   const hi = Math.max(...times);
@@ -112,13 +116,12 @@ function travelTimeRangeLabel(
   return loStr === hiStr ? loStr : `${loStr}–${hiStr}`;
 }
 
-const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
-
 // A sun is a disc filled in the owner colour with two halo rings outside it, where a
-// planet is a dark disc with a bright outline. The fill carries the type: at 48 px
-// against a level-10 planet's 40 px, radius alone left the two nearly identical, and it
-// stays readable when the whole scene scales down. The probe count is knocked out in
-// BG_COLOR because it now sits on a bright body.
+// planet is a dark disc with a bright outline. The fill carries the type: at 48 px against
+// a planet's 38 px, radius alone would leave the two nearly identical, and the fill stays
+// readable when the whole scene scales down. The probe count is knocked out in BG_COLOR
+// because it sits on a bright body. Everything below is measured off SUN_BODY_RADIUS_PX,
+// which is why that one is pinned in constants.ts rather than derived from a planet.
 const SUN_HALO_INNER_R = SUN_BODY_RADIUS_PX * 1.09;
 const SUN_HALO_INNER_W = 3;
 const SUN_HALO_OUTER_R = SUN_BODY_RADIUS_PX * 1.22;
@@ -143,36 +146,37 @@ const BH_OUTER_PX = SUN_BODY_RADIUS_PX * 1.8 + 1.25;
 // particles are a pixel or two across by then, and a large empire renders thousands of
 // them. Purely a render concern, so it stays here.
 const COSMETIC_LOD_ZOOM = 0.4;
+// Below this one a planet's level gauge stops drawing. Its ten ticks are 9 px long and
+// 23 px apart around the rim, so at a third of scale each is a 3-px dash 8 px from its
+// neighbour: the slots stop being countable and the pass would only add a dashed ring.
+// Nothing readable is lost, the level digit is 3 px tall by then. Kept separate from
+// COSMETIC_LOD_ZOOM because the two answer different questions — that one is a fill-count
+// budget for decoration and may be tuned for frame time, this one falls out of the tick
+// geometry and is about whether a number can still be read.
+const PLANET_GAUGE_LOD_ZOOM = 0.33;
 // In the galaxy-cluster view, suns/black holes are floored to this many *screen* pixels
 // (dividing by zoom) so each galaxy still reads as a cluster of dots when zoomed far out.
 const GALAXY_ENTITY_MIN_PX = 3;
 
-// Precomputed canvas fonts. A planet's radius is a pure function of its level and
-// a sun's radius is constant, so these label fonts never change — building the
-// template string (and forcing the canvas to reparse the font) for every entity
-// on every frame was pure overhead. Indexed by level for planets.
-// Shared label scaling so planets and suns look identical at a given body radius.
-// The primary number (probe / super-probe count) uses ONE size formula for both entity
-// types — the only difference between a planet and a sun label is the body radius fed
-// in. The size has a floor so it stays legible on the smallest planets, even when zoomed
-// out (the scene scales uniformly). A planet carries a second, smaller number under it:
-// its level. Both are precomputed per level, along with the offset the level line hangs at.
+// Precomputed canvas fonts. Every planet is drawn at PLANET_RADIUS and every sun at
+// SUN_BODY_RADIUS_PX, so these are constants — building the template string (and forcing
+// the canvas to reparse the font) for every entity on every frame was pure overhead.
+// Shared label scaling so planets and suns look identical at a given body radius. The
+// primary number (probe / super-probe count) uses ONE size formula for both entity types:
+// the only difference between a planet and a sun label is the body radius fed in. The size
+// has a floor so it stays legible on a small body; at a planet's 38 px it no longer binds,
+// and the count comes out at 20.9 px. A planet carries a second, smaller number under it:
+// its level.
 const PROBE_PX = (r: number) => Math.max(12, r * 0.55);
 const PROBE_FONT = (r: number) => `${PROBE_PX(r)}px ${FONT_FAMILY}`;
 const LEVEL_PX = (r: number) => Math.max(8, r * 0.26);
-const PLANET_PROBE_FONT_BY_LEVEL: string[] = [];
-const PLANET_LEVEL_FONT_BY_LEVEL: string[] = [];
+const PLANET_PROBE_FONT = PROBE_FONT(PLANET_RADIUS);
+const PLANET_LEVEL_FONT = `${LEVEL_PX(PLANET_RADIUS)}px ${FONT_FAMILY}`;
 // Offset from the body centre to the middle baseline of the level line. The probe count
 // stays centred on the body, so the level hangs under it: half the probe line clears the
 // digits above (a digit covers about 0.7 em, so half an em is past its foot), then a
 // third of the level line puts that glyph's own middle below the gap.
-const PLANET_LEVEL_DY_BY_LEVEL: number[] = [];
-for (let lvl = 0; lvl <= MAX_LEVEL; lvl++) {
-  const r = radiusForLevel(lvl);
-  PLANET_PROBE_FONT_BY_LEVEL[lvl] = PROBE_FONT(r);
-  PLANET_LEVEL_FONT_BY_LEVEL[lvl] = `${LEVEL_PX(r)}px ${FONT_FAMILY}`;
-  PLANET_LEVEL_DY_BY_LEVEL[lvl] = PROBE_PX(r) / 2 + LEVEL_PX(r) / 3;
-}
+const PLANET_LEVEL_DY = PROBE_PX(PLANET_RADIUS) / 2 + LEVEL_PX(PLANET_RADIUS) / 3;
 const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
 
 // The level number is the same colour as the probe count, dimmed so the garrison stays
@@ -291,6 +295,24 @@ function mapModes(t: TFunc): Array<{ mode: MapMode; icon: React.ReactNode; label
 function arrivingUnit(t: TFunc, targetKind: BodyKind, count: number): string {
   if (targetKind === "planet") return t("noun.probe", count);
   return targetKind === "sun" ? t("noun.superProbe", count) : t("noun.megaprobe", count);
+}
+
+/**
+ * What a capture send against a target would cost, or why there is none. Produced by
+ * `captureQuote` and consumed by both routes to the same launch: the dial's capture detent
+ * and the held-C drag modifier.
+ */
+type CaptureQuote =
+  /** `probes` is what the source pays, `arriving` what has to land to take the body. */
+  | { kind: "send"; probes: number; arriving: number }
+  /** Capturable, but out of this source's reach. `arriving` is what it would take. */
+  | { kind: "tooExpensive"; arriving: number }
+  /** Nothing to capture: reinforcing an own or allied body, a black hole, or a group. */
+  | { kind: "none" };
+
+/** The sendable part of a quote, for callers that can only act on one they can afford. */
+function captureSent(q: CaptureQuote): { probes: number; arriving: number } | undefined {
+  return q.kind === "send" ? { probes: q.probes, arriving: q.arriving } : undefined;
 }
 
 interface Camera {
@@ -466,6 +488,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
   }, []);
 
+  // Seconds left on the server's burst-rate lockout. Shown as a standing notice rather
+  // than a toast: while it holds, every world-changing action is refused, and a refused
+  // call writes nothing and so triggers no further row change to hang a toast off. A
+  // player who kept clicking would otherwise watch the map do nothing in silence.
+  const lockoutSeconds = useActionLockout(conn, myIdentity);
+
   // Say why an action did nothing, at the point on the map where it was attempted.
   const showFlash = useCallback((text: string, worldX: number, worldY: number) => {
     flashRef.current = { text, worldX, worldY, until: Date.now() + FLASH_MS };
@@ -514,12 +542,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // cross-galaxy toll — the server rejects anything under it.
     // `unitCost` is what one ARRIVING unit costs this source: the descriptor's flat
     // floor, except planet→sun, where the Conversion tech discounts it per source.
-    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>;
+    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; travelMs: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>;
     targetId: bigint;
     aggMax: number;
     timeLabel: string;
     screenX: number;
     screenY: number;
+    // The send that exactly takes the target, for the dial's capture detent. Recomputed
+    // while the menu is open, because the requirement grows with the defender's garrison.
+    capture?: { probes: number; arriving: number };
   } | null>(null);
 
   const [planetPopup, setPlanetPopup] = useState<{
@@ -616,8 +647,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const ddx = px - wx;
           const ddy = py - wy;
           const dist = Math.sqrt(ddx * ddx + ddy * ddy);
-          const r = radiusForLevel(entry.level);
-          if (dist <= r && (!closest || dist < closest.dist)) {
+          if (dist <= PLANET_RADIUS && (!closest || dist < closest.dist)) {
             closest = { id: entry.id, dist };
           }
         }
@@ -732,7 +762,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // attack itself); planet→sun / sun→black-hole use disjoint id spaces.
       const selfTargetable = descriptor.sourceKind === descriptor.targetKind;
 
-      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }> = [];
+      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; travelMs: number; sourceX: number; sourceY: number; cx: number; cy: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }> = [];
       for (const id of sourceIds) {
         if (selfTargetable && id === target.id) continue;
         let max: number;
@@ -781,9 +811,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // both in, and it is the same call the server's launch reducers gate on.
         const crossGalaxy = sourceGalaxyId !== target.galaxyId;
         const floor = payloadFloor(descriptor.key, near, conversion, crossGalaxy);
+        const { cx, cy } = galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY);
         full.push({
-          id, max, distGU, velMult, sourceX, sourceY,
-          ...galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY),
+          id, max, distGU, velMult, sourceX, sourceY, cx, cy,
+          // Carried rather than re-derived downstream: the travel-time label and the
+          // capture requirement both need it, and the requirement needs it because the
+          // defender keeps producing while the swarm is in the air.
+          travelMs: computeTravelTimeMs(distGU, sourceX, sourceY, cx, cy) / velMult,
           unitCost: unitCostFor(descriptor.key, near, conversion),
           floor,
           outOfRange: max < floor,
@@ -791,6 +825,70 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         });
       }
       return full;
+    },
+    [conn, getDerived],
+  );
+
+  // What the send that exactly takes the target would cost, for the dial's capture detent
+  // and for the held-C drag modifier.
+  //
+  // Three outcomes rather than a nullable one, because the modifier has to tell the two
+  // failures apart: a target that cannot be captured at all is not the player's mistake and
+  // the dial should just open, while a requirement they cannot afford is worth quoting.
+  //
+  // Single source only, and that is a correctness limit rather than a simplification.
+  // Several swarms land as separate battles, and Toughness hands the defender part of its
+  // losses back on every hold (server `resolve_planet_combat`), so a summed arriving count
+  // can clear the garrison on paper and still lose the planet: 1000 probes with Toughness
+  // 100 hold against two swarms of 600, recovering to 700 in between. One landing has no
+  // such gap between the arithmetic and the outcome.
+  const captureQuote = useCallback(
+    (
+      descriptor: AttackDescriptor,
+      targetId: bigint,
+      sources: Array<{ max: number; travelMs: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>,
+    ): CaptureQuote => {
+      // A black hole accumulates megaprobes and never changes hands, so there is nothing
+      // to mark.
+      if (descriptor.targetKind === "blackhole") return { kind: "none" };
+      if (sources.length !== 1) return { kind: "none" };
+      const [s] = sources;
+
+      const derived = getDerived();
+      let garrison: number;
+      let defenceLevel: number;
+      if (descriptor.targetKind === "sun") {
+        const sun = conn.db.sun.sun_id.find(targetId);
+        if (!sun) return { kind: "none" };
+        // Reinforcement, not capture.
+        const ownerHex = hexOfOrNull(sun.ownerId);
+        if (ownerHex && derived.myGroup.has(ownerHex)) return { kind: "none" };
+        // A sun garrison is fed only by combat, so it does not grow while the swarm flies,
+        // and sun combat reads no tech level.
+        garrison = sun.probeCount;
+        defenceLevel = 0;
+      } else {
+        const planet = conn.db.planet.planetId.find(targetId);
+        if (!planet) return { kind: "none" };
+        const ownerHex = hexOfOrNull(planet.ownerId);
+        if (ownerHex && derived.myGroup.has(ownerHex)) return { kind: "none" };
+        // The server brings the garrison up to date with production before resolving, so
+        // the number to beat is the one at ARRIVAL. Projecting only to now would leave the
+        // mark short on any journey longer than a production interval.
+        const [interval, rate] = effectiveStats(derived, planet);
+        const elapsed =
+          Math.max(0, Date.now() - Number(planet.lastUpdateTick.toMillis())) + s.travelMs;
+        garrison = computeProbes(planet.probeCount, planet.level, planet.ownerId != null, elapsed, interval, rate);
+        defenceLevel = defenderDefenceLevel(derived, planet);
+      }
+
+      // The requirement stands whether or not this source can meet it, so it is computed
+      // before affordability and reported either way.
+      const arriving = arrivingToCapture(garrison, defenceLevel);
+      const probes = s.outOfRange ? null : payloadToDeliver(arriving, s.unitCost, s.crossGalaxy, s.max);
+      // Out of reach, or the payload lands under the launch floor the server gates on.
+      if (probes == null || probes < s.floor) return { kind: "tooExpensive", arriving };
+      return { kind: "send", probes, arriving };
     },
     [conn, getDerived],
   );
@@ -821,18 +919,93 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Preview and send only count sources that can actually field one conversion unit.
       const aggMax = full.reduce((s, x) => s + (x.outOfRange ? 0 : x.max), 0);
       const [tsx, tsy] = worldToScreen(tx * GRID_UNIT, ty * GRID_UNIT);
+      const sources = full.map(({ id, max, distGU, velMult, travelMs, unitCost, floor, outOfRange, crossGalaxy }) => ({ id, max, distGU, velMult, travelMs, unitCost, floor, outOfRange, crossGalaxy }));
       setAttackSlider({
         descriptor,
-        sources: full.map(({ id, max, distGU, velMult, unitCost, floor, outOfRange, crossGalaxy }) => ({ id, max, distGU, velMult, unitCost, floor, outOfRange, crossGalaxy })),
+        sources,
         targetId,
         aggMax,
         timeLabel: travelTimeRangeLabel(full),
         screenX: tsx,
         screenY: tsy,
+        // The dial only draws a mark it can actually commit, so only a `send` reaches it.
+        capture: captureSent(captureQuote(descriptor, targetId, sources)),
       });
     },
-    [worldToScreen, resolveTarget, collectAttackSources],
+    [worldToScreen, resolveTarget, collectAttackSources, captureQuote],
   );
+
+  /**
+   * The capture quote for one dragged source at a target, resolved exactly the way the dial
+   * resolves it — so the drag readout, the flash and the launch all quote one number.
+   */
+  const dragCaptureQuote = useCallback(
+    (sourceId: bigint, descriptor: AttackDescriptor, targetId: bigint): CaptureQuote => {
+      const target = resolveTarget(descriptor.targetKind, targetId);
+      if (!target) return { kind: "none" };
+      const sources = collectAttackSources([sourceId], descriptor, { id: targetId, ...target });
+      if (sources.length === 0) return { kind: "none" };
+      return captureQuote(descriptor, targetId, sources);
+    },
+    [resolveTarget, collectAttackSources, captureQuote],
+  );
+
+  /**
+   * A drop made with the capture key held: launch exactly the send that takes the target, or
+   * say what it would have taken. Returns true when the drop is fully handled and false to
+   * fall through to the ordinary path, which is what a target with nothing to capture wants
+   * — reinforcing an ally should still open the dial.
+   *
+   * Shared by all four pairings so the modifier cannot drift between them, and it goes
+   * through `descriptor.launch` rather than naming a reducer, unlike the percentage
+   * quick-sends beside it.
+   */
+  const tryCaptureSend = useCallback(
+    (
+      sourceId: bigint,
+      descriptor: AttackDescriptor,
+      targetId: bigint,
+      wx: number,
+      wy: number,
+    ): boolean => {
+      const q = dragCaptureQuote(sourceId, descriptor, targetId);
+      if (q.kind === "send") {
+        descriptor.launch(conn, { sourceId, targetId, count: q.probes });
+        return true;
+      }
+      if (q.kind === "tooExpensive") {
+        // Quote the requirement rather than launching something that cannot take it. The
+        // percentage quick-sends flash and stop the same way when they round below a floor.
+        showFlash(t("flash.cannotTake", q.arriving, arrivingUnit(t, descriptor.targetKind, q.arriving)), wx, wy);
+        return true;
+      }
+      return false;
+    },
+    [conn, dragCaptureQuote, showFlash, t],
+  );
+
+  // Keep the capture mark honest while the dial sits open. The requirement is the
+  // defender's garrison at arrival, which grows as they produce, so a mark frozen at open
+  // time falls short by `rate` probes for every interval the player deliberates — and this
+  // detent's whole promise is that releasing on it takes the target. A second is far finer
+  // than production moves; `RadialSlider` freezes the detents it is dragging anyway, so a
+  // refresh mid-drag never moves the handle out from under the pointer.
+  const attackSliderOpen = attackSlider !== null;
+  useEffect(() => {
+    if (!attackSliderOpen) return;
+    const id = setInterval(() => {
+      setAttackSlider((prev) => {
+        if (!prev) return prev;
+        const next = captureSent(captureQuote(prev.descriptor, prev.targetId, prev.sources));
+        // Same mark: return the previous object so nothing re-renders.
+        if (next?.probes === prev.capture?.probes) return prev;
+        return { ...prev, capture: next };
+      });
+    }, 1000);
+    return () => clearInterval(id);
+    // Keyed on whether the dial is open, not on its contents: the interval reads the
+    // latest state through the updater, so it never needs rebuilding as `capture` changes.
+  }, [attackSliderOpen, captureQuote]);
 
   // Push the current selection sizes into state so the header re-renders. Safe to
   // read the refs here — this only runs from event handlers, never during render.
@@ -974,16 +1147,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     ) => {
       activeSwarmPathsRef.current.delete(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
       // The row going away IS the landing, so this is where the shockwave starts. A sun
-      // target keeps the sun's radius; a planet takes its own, read from the position
-      // index rather than the table so this stays a map lookup.
+      // target keeps the sun's radius; every planet is drawn at one radius, so a planet
+      // target needs no lookup at all.
       if (!isArrivalDelete(ctx.event?.tag ?? "", Number(s.arrivalTime.toMillis()), Date.now())) return;
-      // Level 1 if the target is not in the index: a planet deleted in the same tick that
-      // resolved the swarm still gets a flash, at the smallest size rather than none.
-      const level = planetGridRef.current.get(`${s.targetX},${s.targetY}`)?.level ?? 1;
       spawnImpact(impactsRef.current, {
         x: s.targetX * GRID_UNIT,
         y: s.targetY * GRID_UNIT,
-        r: s.targetSunId !== 0n ? SUN_BODY_RADIUS_PX : radiusForLevel(level),
+        r: s.targetSunId !== 0n ? SUN_BODY_RADIUS_PX : PLANET_RADIUS,
         ownerHex: hexOf(s.ownerId),
         start: Date.now(),
       });
@@ -1414,6 +1584,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // scaled down far enough that those arcs land on a pixel or two each, so a few
       // hundred owned bodies cost thousands of fills for detail nobody can resolve.
       const showCosmetics = cam.zoom >= COSMETIC_LOD_ZOOM;
+      // The level gauge goes the same way one step further in: see PLANET_GAUGE_LOD_ZOOM.
+      const showGauge = cam.zoom >= PLANET_GAUGE_LOD_ZOOM;
       // Galaxy-cluster view: planets are neither streamed (see updateChunkSubscriptions)
       // nor drawn — only suns and black holes. Implies isZoomedOut (threshold is lower).
       const isGalaxyView = cam.zoom < GALAXY_VIEW_ZOOM;
@@ -1759,11 +1931,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.restore();
       }
 
+      // --- Level gauge batching ---
+      //
+      // Ten ticks per planet is ten strokes per planet drawn inline. Every tick in the
+      // frame shares one width and one cap and differs only in its colour and in whether
+      // it is lit, so they collect into two paths per colour and cost two strokes per
+      // colour for the whole frame — the same trick the square passes below use. Keyed by
+      // the colour string itself: the palette holds a handful of them and there is nothing
+      // to build per planet. Null below PLANET_GAUGE_LOD_ZOOM, where the slots stop being
+      // countable.
+      const gaugeBatches: Map<string, { lit: Path2D; unlit: Path2D }> | null =
+        showGauge ? new Map() : null;
+
       // Draw planets
+      const r = PLANET_RADIUS;
       for (const planet of conn.db.planet.iter()) {
         const px = planet.positionX * GRID_UNIT;
         const py = planet.positionY * GRID_UNIT;
-        const r = radiusForLevel(planet.level);
 
         // Viewport culling: skip planets entirely off-screen
         if (px + r < left || px - r > right || py + r < top || py - r > bottom) continue;
@@ -1789,6 +1973,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           fillColor = NEUTRAL_COLOR;
         }
 
+        // The gauge and the two labels share one colour: the owner's, or the brighter
+        // neutral text on an unowned planet, whose ring sits too close to its own fill for
+        // ticks to read against it.
+        const labelColor = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
+
         // Planet body
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
@@ -1799,6 +1988,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.strokeStyle = ringColor;
         ctx.lineWidth = 1.5;
         ctx.stroke();
+
+        // Level gauge: ten slots just inside the rim, `level` of them lit. The geometry is
+        // precomputed in planetGauge.ts, so all that happens here is adding the centre.
+        if (gaugeBatches) {
+          let batch = gaugeBatches.get(labelColor);
+          if (!batch) {
+            batch = { lit: new Path2D(), unlit: new Path2D() };
+            gaugeBatches.set(labelColor, batch);
+          }
+          for (let i = 0; i < MAX_LEVEL; i++) {
+            const isLit = i < planet.level;
+            const tick = isLit ? PLANET_GAUGE.lit[i] : PLANET_GAUGE.unlit[i];
+            const path = isLit ? batch.lit : batch.unlit;
+            path.moveTo(px + tick.x0, py + tick.y0);
+            path.lineTo(px + tick.x1, py + tick.y1);
+          }
+        }
 
         // Compute client-side lazy production (ownerHex resolved once above). A
         // meteorite produces nothing, so it gets rate 0 and no clock arc.
@@ -1829,14 +2035,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Probe count text (use owner color, brighter for neutrals), with the planet's
         // level as a smaller number under it.
-        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
+        ctx.fillStyle = labelColor;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.font = PLANET_PROBE_FONT_BY_LEVEL[planet.level];
+        ctx.font = PLANET_PROBE_FONT;
         ctx.fillText(String(displayProbes), px, py);
-        ctx.font = PLANET_LEVEL_FONT_BY_LEVEL[planet.level];
+        ctx.font = PLANET_LEVEL_FONT;
         ctx.globalAlpha = PLANET_LEVEL_ALPHA;
-        ctx.fillText(String(planet.level), px, py + PLANET_LEVEL_DY_BY_LEVEL[planet.level]);
+        ctx.fillText(String(planet.level), px, py + PLANET_LEVEL_DY);
         ctx.globalAlpha = 1;
 
         // Pulsating ring when upgrade is affordable
@@ -1932,6 +2138,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.restore();
         }
 
+      }
+
+      // Flush the level gauges: one strokeStyle write and two strokes per colour on
+      // screen. Lit and unlit differ in length (baked into the two paths) and in alpha
+      // (set here), so a colour needs exactly two passes.
+      //
+      // This lands over the labels and over a planet's cosmetic skin, which is deliberate.
+      // The ten slots sit at -90 + 36i degrees, so none of them falls on the horizontal
+      // axis: a wide garrison number spreads sideways through the one direction the gauge
+      // leaves empty. Bodies are at least a grid cell apart, so a deferred flush cannot
+      // paint over a neighbour either.
+      if (gaugeBatches) {
+        ctx.lineWidth = PLANET_GAUGE.lineWidth;
+        ctx.lineCap = "round";
+        for (const [color, batch] of gaugeBatches) {
+          ctx.strokeStyle = color;
+          ctx.stroke(batch.lit);
+          ctx.globalAlpha = PLANET_GAUGE.unlitAlpha;
+          ctx.stroke(batch.unlit);
+          ctx.globalAlpha = 1;
+        }
+        ctx.lineCap = "butt";
       }
 
       // Shared swarm rendering helper
@@ -2557,10 +2785,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Allocated only when something actually needs pruning; the common case is
         // a frame where every selected id is still live.
         let stalePlanets: bigint[] | null = null;
+        // One radius for every planet, so the ring is the same size on all of them.
+        const ringR = PLANET_RADIUS + 7;
         for (const selPlanetId of selectedPlanetIdsRef.current) {
           const sp = derived.planetById.get(selPlanetId);
           if (sp) {
-            const ringR = radiusForLevel(sp.level) + 7;
             const cx = sp.x * GRID_UNIT;
             const cy = sp.y * GRID_UNIT;
             if (cx + ringR < left || cx - ringR > right ||
@@ -2628,7 +2857,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const bodyInfoOf = (kind: BodyKind, id: bigint): { x: number; y: number; galaxyId: bigint; radius: number } | null => {
         if (kind === "planet") {
           const p = derived.planetById.get(id);
-          return p ? { x: p.x, y: p.y, galaxyId: p.galaxyId, radius: radiusForLevel(p.level) } : null;
+          return p ? { x: p.x, y: p.y, galaxyId: p.galaxyId, radius: PLANET_RADIUS } : null;
         }
         if (kind === "sun") {
           const s = derived.sunById.get(id);
@@ -2723,7 +2952,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               { text: agg.lines[0], color: myColor },
               { text: agg.lines[1] },
               ...(agg.crossGalaxy
-                ? [{ text: `INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% lost in transit`, color: PINK }]
+                ? [{ text: t("drag.intergalactic", CROSS_GALAXY_LOSS_PCT), color: PINK }]
                 : []),
             ],
           });
@@ -2775,6 +3004,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // modifiers are invisible otherwise, and a swarm sent by accident is not free.
         const dragKeys = keysRef.current;
         const autoMode = dragKeys.has(" ");
+        const captureMode = dragKeys.has("c") || dragKeys.has("C");
         let dragQuickPercent: number | null = null;
         for (let d = 0; d <= 9; d++) {
           if (dragKeys.has(String(d))) {
@@ -2782,9 +3012,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             break;
           }
         }
-        const sendCount = dragQuickPercent !== null
-          ? computeSendCount(sourceProbes, dragQuickPercent, 1)
-          : sourceProbes;
+        // `sendCount` is set below, once the drop target is known: with C held it becomes the
+        // capture payload, which depends on the target.
 
         // What is under the cursor, and what releasing there would do.
         const dropTarget = bodyUnder(activeDrag.currentScreenX, activeDrag.currentScreenY, dragSourceKind === "planet");
@@ -2801,6 +3030,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dropTargetInfo = dropTarget && !onSourceBody ? bodyInfoOf(dropTarget.kind, dropTarget.id) : null;
         const crossGalaxy = dropDescriptor != null && dropTargetInfo != null && srcGalaxyId != null
           && dropTargetInfo.galaxyId !== srcGalaxyId;
+        // Behind the modifier on purpose: resolving a quote walks the launch spec for the
+        // source, and this runs on every frame of the drag.
+        const dragSourceId = activeDrag.sourceSunId ?? activeDrag.sourcePlanetId;
+        const dragCapture =
+          captureMode && !autoMode && dropDescriptor && dropTarget && dragSourceId != null
+            ? dragCaptureQuote(dragSourceId, dropDescriptor, dropTarget.id)
+            : null;
+        // What releasing here would actually send. The capture payload when C is held and
+        // there is one, else the held percentage, else everything. Setting it here rather
+        // than per-line keeps the travel time and the arrival preview below in step with it.
+        const sendCount =
+          dragCapture?.kind === "send"
+            ? dragCapture.probes
+            : dragQuickPercent !== null
+              ? computeSendCount(sourceProbes, dragQuickPercent, 1)
+              : sourceProbes;
         const lineColor = verdict.reason ? PINK : autoMode ? CYAN : myColor;
 
         ctx.save();
@@ -2859,13 +3104,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           } else {
             readout.push({ text: t("drag.releaseOnTarget") });
           }
-        } else {
-          // A held digit sends that percentage on release; without one the release opens
-          // the dial, so the count is a ceiling rather than a promise.
+        } else if (dragCapture?.kind === "tooExpensive") {
+          // Held C at a garrison out of reach. Quote the requirement; releasing will refuse
+          // and flash this same line, so the readout is not promising a launch.
           readout.push({
-            text: dragQuickPercent !== null
-              ? t("drag.percentOfUnits", dragQuickPercent, sendCount, sourceUnit)
-              : t("drag.unitsAvailable", sendCount, sourceUnit),
+            text: t(
+              "flash.cannotTake",
+              dragCapture.arriving,
+              arrivingUnit(t, dropTarget!.kind, dragCapture.arriving),
+            ),
+            color: PINK,
+          });
+        } else {
+          // Held C sends exactly what takes the target; a held digit sends that percentage.
+          // Without either the release opens the dial, so the count is a ceiling rather
+          // than a promise.
+          readout.push({
+            text:
+              dragCapture?.kind === "send"
+                ? t("drag.takesWith", sendCount, sourceUnit)
+                : dragQuickPercent !== null
+                  ? t("drag.percentOfUnits", dragQuickPercent, sendCount, sourceUnit)
+                  : t("drag.unitsAvailable", sendCount, sourceUnit),
             color: myColor,
           });
           if (sendCount > 0) {
@@ -2882,8 +3142,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             readout.push({
               // Two entries, not a verb spliced in front of a count: "arrives as" and
               // "up to" govern the rest of the phrase differently in other languages.
+              // "arrives as" once the count is settled — which a held C settles as firmly as
+              // a held digit — and "up to" while the release would still open the dial.
               text:
-                dragQuickPercent !== null
+                dragQuickPercent !== null || dragCapture?.kind === "send"
                   ? t("drag.arrivesAs", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving))
                   : t("drag.upTo", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving)),
               color: arriving === 0 ? PINK : undefined,
@@ -2896,7 +3158,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // The modifiers are documented nowhere the player will look, so they ride along
         // with the readout for the first few launches of a session and then stop. Touch
         // has no keyboard, and a player already holding a modifier has found them.
-        if (!isMobile && launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && dragQuickPercent === null) {
+        if (!isMobile && launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && !captureMode && dragQuickPercent === null) {
           readout.push({ text: t("drag.legend") });
         }
         overlayBlocks.push({ sx: activeDrag.currentScreenX + 16, sy: activeDrag.currentScreenY + 16, lines: readout });
@@ -3271,6 +3533,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
         const keys = keysRef.current;
+        // Modifier precedence: SPACE (automate) wins, then C (send exactly enough to take
+        // the target), then a digit (send that percentage). Each returns before the next is
+        // read, so holding two never combines them.
+        const captureMode = keys.has("c") || keys.has("C");
         launchesSeenRef.current++;
 
         // Dropped on a black hole → sun attacks it (super-probes convert
@@ -3294,6 +3560,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             forceUpdate((n) => n + 1);
             return;
           }
+          // A black hole never changes hands, so the quote is always `none` here and this
+          // falls straight through. Kept for symmetry with the other three pairings rather
+          // than special-cased.
+          if (captureMode && tryCaptureSend(drag.sourceSunId, ATTACK.sunBlackHole, targetBhGalaxyId, wx, wy)) return;
           const source = conn.db.sun.sun_id.find(drag.sourceSunId);
           const maxProbes = source?.probeCount ?? 0;
           let quickPercent: number | null = null;
@@ -3339,6 +3609,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           forceUpdate((n) => n + 1);
           return;
         }
+
+        if (captureMode && tryCaptureSend(drag.sourceSunId, ATTACK.sunSun, targetSunId, wx, wy)) return;
 
         const source = conn.db.sun.sun_id.find(drag.sourceSunId);
         if (!source) return;
@@ -3419,6 +3691,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Check for quick % send via held number key
         const keys = keysRef.current;
+        // See the sun branch for the precedence: SPACE, then C, then a digit.
+        const captureMode = keys.has("c") || keys.has("C");
         let quickPercent: number | null = null;
         for (let d = 0; d <= 9; d++) {
           if (keys.has(String(d))) {
@@ -3447,10 +3721,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const [lo, hi] = relayThresholdRange(ATTACK.planetPlanet.key, false);
             const threshold = Math.min(hi, Math.max(lo, QUICK_AUTOMATION_THRESHOLD));
             conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, threshold });
-            showToast(`Auto-attack set at ${threshold.toLocaleString()} probes.`);
+            showToast(t("toast.autoAttackAt", threshold));
             forceUpdate((n) => n + 1);
             return;
           }
+
+          if (captureMode && tryCaptureSend(drag.sourcePlanetId, ATTACK.planetPlanet, targetId, wx, wy)) return;
 
           const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (!source) return;
@@ -3506,10 +3782,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               )[0],
             );
             conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId, threshold });
-            showToast(`Auto-attack set at ${threshold.toLocaleString()} probes.`);
+            showToast(t("toast.autoAttackAt", threshold));
             forceUpdate((n) => n + 1);
             return;
           }
+          if (captureMode && tryCaptureSend(drag.sourcePlanetId, ATTACK.planetSun, targetSunId, wx, wy)) return;
+
           const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (!source) return;
           const [srcInterval, srcRate] = effectiveStats(getDerived(), source);
@@ -3713,9 +3991,27 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Apply the chosen percentage to each source individually and launch via the
   // descriptor. Sources below the conversion floor (`outOfRange`) are skipped, as is any
   // per-source count that would round below the floor — those would arrive as zero.
-  const handleAttackSend = (percent: number) => {
+  //
+  // `snapId` names the dial detent the player released on. The capture detent carries an
+  // exact payload rather than a percentage: 1% of a mid-game stockpile is hundreds of
+  // probes, so rounding the requirement up to a whole percent would overpay every time.
+  const handleAttackSend = (percent: number, snapId?: string) => {
     if (attackSlider) {
-      const { descriptor, targetId } = attackSlider;
+      const { descriptor, targetId, capture } = attackSlider;
+      if (snapId === CAPTURE_SNAP && capture) {
+        // Single source by construction (see `captureQuote`), so there is one launch.
+        const [s] = attackSlider.sources;
+        descriptor.launch(conn, { sourceId: s.id, targetId, count: capture.probes });
+        setAttackSlider(null);
+        selectedPlanetIdsRef.current.clear();
+        selectedSunIdsRef.current.clear();
+        syncSelCounts();
+        return;
+      }
+      // One bulk call for the whole selection rather than one launch per source: a
+      // box-select is uncapped, and firing N reducers for one gesture is exactly the
+      // traffic shape the server's burst-rate gate is looking for.
+      const sources: BulkLaunchSource[] = [];
       for (const s of attackSlider.sources) {
         if (s.outOfRange) continue;
         const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
@@ -3723,7 +4019,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // the server checks — a count under it would be rejected there anyway, and
         // sending it would only cost the probes.
         if (count < s.floor || count > s.max) continue;
-        descriptor.launch(conn, { sourceId: s.id, targetId, count });
+        sources.push({ sourceId: s.id, count });
+      }
+      if (sources.length > 0) {
+        descriptor.launchBulk(conn, { targetId, sources });
       }
     }
     setAttackSlider(null);
@@ -3750,8 +4049,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   };
 
   // Upgrade each given planet (the menu passes only the affordable, non-max ones).
+  // Meteorites are dropped rather than sent: the reducer refuses them, and a box-select
+  // over a patch of the map can easily include one.
   const handleUpgrade = (planetIds: bigint[]) => {
-    for (const planetId of planetIds) conn.reducers.upgradePlanet({ planetId });
+    const ids = planetIds.filter((id) => !isMeteorite(conn, id));
+    for (const chunk of chunkBodies(ids)) {
+      conn.reducers.upgradePlanetsBulk({ planetIds: chunk });
+    }
     setPlanetPopup(null);
   };
 
@@ -3765,12 +4069,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (!attackSlider) return;
     const { descriptor, targetId, sources } = attackSlider;
     const allAuto = sources.every((s) => descriptor.matchAutomation(conn, s.id, targetId) !== undefined);
-    for (const s of sources) {
-      if (allAuto) {
-        descriptor.clearAutomation(conn, s.id);
-      } else {
-        descriptor.setAutomation(conn, { sourceId: s.id, targetId, threshold });
-      }
+    const sourceIds = sources.map((s) => s.id);
+    if (allAuto) {
+      descriptor.clearAutomationBulk(conn, sourceIds);
+    } else {
+      descriptor.setAutomationBulk(conn, { targetId, sourceIds, threshold });
     }
     const noun =
       descriptor.sourceKind === "planet"
@@ -3802,16 +4105,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   };
 
   // All-or-nothing toggle: if every given planet already has upgrade automation,
-  // clear it for all; otherwise set it for all.
-  const handleAutoUpgrade = (planetIds: bigint[]) => {
+  // clear it for all; otherwise set it for all. Meteorites are dropped first, for the
+  // reason `handleUpgrade` drops them, and dropping them BEFORE the all-or-nothing test
+  // matters: a meteorite can never carry the automation, so leaving one in the list would
+  // read as "not all automated" and turn a clear into a set for the whole selection.
+  const handleAutoUpgrade = (ids: bigint[]) => {
+    const planetIds = ids.filter((id) => !isMeteorite(conn, id));
     if (planetIds.length === 0) return;
     const allAuto = planetIds.every((id) => !!conn.db.upgrade_automation.planetId.find(id));
-    for (const planetId of planetIds) {
-      if (allAuto) {
-        conn.reducers.clearUpgradeAutomation({ planetId });
-      } else {
-        conn.reducers.setUpgradeAutomation({ planetId });
-      }
+    for (const chunk of chunkBodies(planetIds)) {
+      conn.reducers.setUpgradeAutomationBulk({ planetIds: chunk, enable: !allAuto });
     }
     // One entry per outcome rather than a verb spliced into a sentence: "set" and
     // "cleared" do not sit in the same place in every language.
@@ -3828,13 +4131,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Clear any attack automation on the given planets (no-op for planets without it).
   const handleRemoveAutoAttacks = (planetIds: bigint[]) => {
     if (planetIds.length === 0) return;
-    let cleared = 0;
-    for (const planetId of planetIds) {
-      if (conn.db.attack_automation.sourcePlanetId.find(planetId)) {
-        conn.reducers.clearAttackAutomation({ sourcePlanetId: planetId });
-        cleared++;
-      }
+    // Only the planets that actually carry an automation, so the toast counts what
+    // changed rather than what was selected.
+    const withAuto = planetIds.filter((id) => !!conn.db.attack_automation.sourcePlanetId.find(id));
+    if (withAuto.length > 0) {
+      // Any planet-source descriptor clears the same table; the target half of the
+      // pairing is not read by a clear.
+      ATTACK.planetPlanet.clearAutomationBulk(conn, withAuto);
     }
+    const cleared = withAuto.length;
     showToast(t("toast.autoAttackCleared", cleared, t("noun.planet", cleared)));
     forceUpdate((n) => n + 1);
   };
@@ -3847,8 +4152,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // is safe: this block only renders when selCounts (state) says planets are selected,
   // and our own actions call forceUpdate so the toggle states stay fresh.
   const selectedPlanetIds = selectedPlanetCount > 0 ? Array.from(selectedPlanetIdsRef.current) : [];
+  // Meteorites are excluded from the same set `handleAutoUpgrade` acts on, so the button's
+  // lit state and what clicking it does are answered from the same list.
+  const upgradableSelected = selectedPlanetIds.filter((id) => !isMeteorite(conn, id));
   const allSelectedAutoUpgrade =
-    selectedPlanetIds.length > 0 && selectedPlanetIds.every((id) => upgradeAutoRef.current.has(id));
+    upgradableSelected.length > 0 && upgradableSelected.every((id) => upgradeAutoRef.current.has(id));
   const anySelectedAutoAttack = selectedPlanetIds.some((id) => attackAutoRef.current.has(id));
   const clearSelection = () => {
     selectedPlanetIdsRef.current.clear();
@@ -3871,6 +4179,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           cursor: boxSelect ? "crosshair" : isDragging ? "grabbing" : "default",
         }}
       />
+      {lockoutSeconds > 0 && (
+        <OverlayChip style={{
+          position: "absolute",
+          // Above the toast slot, so a lockout and a confirmation line never overlap.
+          bottom: 64,
+          left: "50%",
+          transform: "translateX(-50%)",
+          padding: "6px 12px",
+          maxWidth: "calc(100vw - 160px)",
+          pointerEvents: "none",
+          zIndex: 21,
+          color: PINK,
+        }}>
+          {t("toast.rateLimited", lockoutSeconds)}
+        </OverlayChip>
+      )}
       {toast && (
         <OverlayChip style={{
           position: "absolute",
@@ -4017,6 +4341,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 : "none"
           }
           arrivingAt={attackArrivingAt}
+          capture={attackSlider.capture}
           currentThreshold={(() => {
             for (const s of attackSlider.sources) {
               const m = attackSlider.descriptor.matchAutomation(conn, s.id, attackSlider.targetId);
@@ -4089,7 +4414,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             detail={
               `This destroys the entire galaxy — every planet and sun in it, including your own. ` +
               `You gain a prestige level: each sun you own will earn ${after} energy per minute ` +
-              `instead of ${before}, permanently and everywhere. This cannot be undone.`
+              `instead of ${before}, permanently and everywhere. It also pays ` +
+              `${COLLAPSE_REWARD_CREDITS} credits. This cannot be undone.`
             }
             confirmLabel="Collapse"
             onConfirm={() => {

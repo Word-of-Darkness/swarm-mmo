@@ -1,7 +1,18 @@
 import { useState, type CSSProperties, type MouseEvent } from "react";
-import { useT } from "./i18n";
-import { FONT_FAMILY, CYAN } from "./constants";
+import { useT, type Key } from "./i18n";
+import { CYAN } from "./constants";
+import { EntryLink, EntryScreen, EntrySpinner, EntryStatus, entryButtonStyle } from "./EntryUI";
+import type { ConnectPhase } from "./db";
 import VerificationForm from "./VerificationForm";
+
+/** What each connect step is called on the splash. */
+const PHASE_STATUS: Record<ConnectPhase, Key> = {
+  connecting: "landing.statusConnecting",
+  identity: "landing.statusAccount",
+  loading: "landing.statusGalaxy",
+  // Subscribed and usable, so what is left is the guest spawn this screen is waiting on.
+  ready: "landing.statusEntering",
+};
 
 /**
  * The screen behind the game. "/" is a server-rendered landing page that links here,
@@ -9,7 +20,7 @@ import VerificationForm from "./VerificationForm";
  * is the surface for a failed connection, a world still being generated, and a manual
  * retry.
  */
-export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestError, generating, entering }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void; guestError?: string | null; generating?: boolean; entering?: boolean }) {
+export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestError, generating, entering, phase }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void; guestError?: string | null; generating?: boolean; entering?: boolean; phase?: ConnectPhase }) {
   const t = useT();
   const [clicked, setClicked] = useState(false);
 
@@ -38,21 +49,41 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
     if (onRetry) onRetry();
   };
 
+  // Everything from the first press to the game (or to a failure) is this: a spinner and
+  // the step it is on. The wordmark and the prose belong to the page that got the visitor
+  // here; repeating them at somebody who has already pressed Play says nothing.
+  if (loading || hasError) {
+    const status = connectFailed
+      ? t("landing.connectFailed")
+      : guestError
+        ? guestError
+        : generating
+          // Not a failure: spawnAsGuest retries this on its own until the new galaxy is up.
+          ? t("landing.generatingWorld")
+          : t(PHASE_STATUS[phase ?? "connecting"]);
+    return (
+      <EntryScreen>
+        {hasError ? (
+          <button
+            onClick={() => (connectFailed ? handleRetry() : handlePlay())}
+            style={entryButtonStyle()}
+            data-testid="retry"
+          >{t("landing.retry")}</button>
+        ) : (
+          <EntrySpinner />
+        )}
+        <EntryStatus tone={hasError ? "danger" : "muted"} data-testid="connect-status">
+          {status}
+        </EntryStatus>
+        {/* A guest session the server refused (one per device, or a world still filling)
+            leaves the email form as the way in, so it has to stay reachable from here. */}
+        <EntryLink onClick={onLogin}>{t("landing.login")}</EntryLink>
+      </EntryScreen>
+    );
+  }
+
   return (
-    <div
-      style={{
-        position: "relative",
-        width: "100vw",
-        height: "100dvh",
-        background: "#08080f",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        fontFamily: FONT_FAMILY,
-        overflow: "hidden",
-      }}
-    >
+    <EntryScreen style={{ gap: 0 }}>
       <h1
         style={{
           fontSize: "clamp(2.5rem, 8vw, 6rem)",
@@ -79,91 +110,24 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
           userSelect: "none",
         }}
       >{t("landing.tagline")}</p>
-      {connectFailed ? (
-        <>
-          <p style={{ color: "#f44", fontSize: "0.95rem", marginBottom: 16 }}>{t("landing.connectFailed")}</p>
-          <button
-            onClick={handleRetry}
-            style={{
-              fontSize: "1.5rem",
-              fontFamily: FONT_FAMILY,
-              fontWeight: "bold",
-              padding: "16px 48px",
-              background: loading ? CYAN : "transparent",
-              color: loading ? "#000" : CYAN,
-              border: `2px solid ${CYAN}`,
-              borderRadius: 8,
-              cursor: loading ? "default" : "pointer",
-              letterSpacing: "0.15em",
-              transition: "background 0.2s, color 0.2s",
-              WebkitTapHighlightColor: "transparent",
-            }}
-          >
-            {loading ? t("landing.connecting") : t("landing.retry")}
-          </button>
-        </>
-      ) : (
-        <>
-        {generating ? (
-          <p style={{ color: CYAN, fontSize: "0.95rem", marginBottom: 16, maxWidth: 360, textAlign: "center" }}>{t("landing.generatingWorld")}</p>
-        ) : guestError && (
-          <p style={{ color: "#f44", fontSize: "0.95rem", marginBottom: 16, maxWidth: 360, textAlign: "center" }}>
-            {guestError}
-          </p>
-        )}
-        <button
-          onClick={handlePlay}
-          style={{
-            fontSize: "1.5rem",
-            fontFamily: FONT_FAMILY,
-            fontWeight: "bold",
-            padding: "16px 48px",
-            background: loading ? CYAN : "transparent",
-            color: loading ? "#000" : CYAN,
-            border: `2px solid ${CYAN}`,
-            borderRadius: 8,
-            cursor: loading ? "default" : "pointer",
-            letterSpacing: "0.15em",
-            transition: "background 0.2s, color 0.2s",
-            WebkitTapHighlightColor: "transparent",
-          }}
-          onMouseOver={(e) => {
-            if (!loading) {
-              e.currentTarget.style.background = CYAN;
-              e.currentTarget.style.color = "#000";
-            }
-          }}
-          onMouseOut={(e) => {
-            if (!loading) {
-              e.currentTarget.style.background = "transparent";
-              e.currentTarget.style.color = CYAN;
-            }
-          }}
-          data-testid="play"
-        >
-          {generating ? t("landing.generating") : loading ? t("landing.connecting") : t("landing.play")}
-        </button>
-        </>
-      )}
-      <a
-        href="#"
-        onClick={(e) => {
-          e.preventDefault();
-          onLogin();
+      <button
+        onClick={handlePlay}
+        style={entryButtonStyle()}
+        onMouseOver={(e) => {
+          e.currentTarget.style.background = CYAN;
+          e.currentTarget.style.color = "#000";
         }}
-        style={{
-          marginTop: 20,
-          color: "#667",
-          fontSize: "0.85rem",
-          cursor: "pointer",
-          textDecoration: "none",
-          transition: "color 0.2s",
+        onMouseOut={(e) => {
+          e.currentTarget.style.background = "transparent";
+          e.currentTarget.style.color = CYAN;
         }}
-        onMouseOver={(e) => (e.currentTarget.style.color = CYAN)}
-        onMouseOut={(e) => (e.currentTarget.style.color = "#667")}
-      >{t("landing.login")}</a>
+        data-testid="play"
+      >
+        {t("landing.play")}
+      </button>
+      <EntryLink onClick={onLogin} style={{ marginTop: 20 }}>{t("landing.login")}</EntryLink>
       <LandingFooter />
-    </div>
+    </EntryScreen>
   );
 }
 
@@ -216,34 +180,24 @@ function LandingFooter() {
   );
 }
 
+/**
+ * Logging in, signing up and getting an account back on another device are one flow: an
+ * address, a code, done. The heading says both things it can be, because a player who
+ * types an address the server already knows is recovering rather than registering, and
+ * they should not have to pick the right button for that first.
+ */
 export function LoginScreen({ onDone }: { onDone: () => void }) {
   const t = useT();
   return (
-    <div
-      style={{
-        width: "100vw",
-        height: "100vh",
-        background: "#08080f",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        fontFamily: FONT_FAMILY,
-        gap: 16,
-      }}
-    >
-      <VerificationForm
-        variant="page"
-        onVerified={() => onDone()}
-      />
-      <a
-        href="#"
-        onClick={(e) => {
-          e.preventDefault();
-          onDone();
-        }}
-        style={{ color: "#445", fontSize: "0.8rem", marginTop: 12, textDecoration: "none" }}
-      >{t("landing.skipAsGuest")}</a>
-    </div>
+    <EntryScreen>
+      <h1 style={{ color: CYAN, fontSize: "1.4rem", letterSpacing: "0.08em", fontWeight: 700 }}>
+        {t("verify.title")}
+      </h1>
+      <EntryStatus style={{ marginBottom: 6 }}>{t("verify.recoverHint")}</EntryStatus>
+      <VerificationForm variant="page" onVerified={() => onDone()} />
+      <EntryLink onClick={() => onDone()} style={{ marginTop: 12, fontSize: "0.8rem" }}>
+        {t("landing.skipAsGuest")}
+      </EntryLink>
+    </EntryScreen>
   );
 }

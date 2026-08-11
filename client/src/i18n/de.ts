@@ -165,7 +165,6 @@ export const de: Catalog = {
   "cc.error.requiresFilter": (_f: Fmt, label: string) => `Zuerst "${label}" hinzufügen.`,
   "cc.error.emptyRange": "Kein Körper kann diesen Bereich treffen.",
   "cc.error.unknownAction": "Unbekannte Aktion.",
-  "cc.error.actionDisabled": "Diese Aktion ist abgeschaltet.",
   "cc.error.actionWrongSubject": "Diese Aktion passt nicht zu dieser Auswahl.",
   "cc.error.pickSun": "Eine Sonne auf der Karte wählen.",
   "cc.error.pickTarget": "Ein Ziel auf der Karte wählen.",
@@ -191,6 +190,27 @@ export const de: Catalog = {
     `"${action}" läuft auf ${f.n(+n)} ${subject}.`,
   "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
     `${action}: ${f.n(+changed)} von ${f.n(+matched)} passenden ${subject} ändern sich.`,
+
+  // CPU: der Vorrat, den ein Befehl verbraucht, und warum Anwenden aus ist.
+  "cc.cpu.label": "CPU",
+  "cc.cpu.pool": (f: Fmt, cpu: number, max: number) => `${f.n(cpu)} / ${f.n(max)}`,
+  "cc.cpu.rate": (f: Fmt, perMin: number) => `+${f.n(perMin)}/Min`,
+  "cc.cpu.cost": (f: Fmt, each: number, n: number, noun: string, total: number) =>
+    `${f.n(each)} CPU je · ${f.n(n)} ${noun} · ${f.n(total)} CPU`,
+  "cc.cpu.short": (f: Fmt, needed: number, have: number) =>
+    `Zu wenig CPU: ${f.n(needed)} nötig, ${f.n(have)} verfügbar.`,
+  "cc.cpu.ready": (f: Fmt, minutes: number) =>
+    `Bereit in ${f.n(minutes)} ${f.plural(minutes, "Minute", "Minuten")}.`,
+  "cc.cpu.narrow": "Ein voller Vorrat reicht dafür nicht; Filter einschränken.",
+  "cc.rentToApply": "Kommandozentrale mieten, um einen Befehl anzuwenden.",
+
+  // Die Trefferliste und die Anzeige neben dem auf der Karte gewählten Ziel.
+  "cc.matches": "Treffer",
+  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
+    `Treffer (${f.n(shown)} von ${f.n(total)} gezeigt)`,
+  "cc.noTarget": "kein Ziel",
+  "cc.targetPlanet": (f: Fmt, id: number) => `Planet #${f.n(id)}`,
+  "cc.targetSun": (f: Fmt, id: number) => `Sonne #${f.n(id)}`,
 
   // ── Panels: Rangliste, Spieler, Chat, Quests, Technik ──────────────────────────
   "panel.leaderboard": "Rangliste",
@@ -270,7 +290,8 @@ export const de: Catalog = {
   // ── E-Mail-Bestätigung ─────────────────────────────────────────────────────────
   "verify.sending": "Wird gesendet …",
   "verify.sendCode": "Code senden",
-  "verify.checkEmail": "Prüfe deine E-Mails auf einen 6-stelligen Code",
+  "verify.codeSentTo": (_f: Fmt, email: string) =>
+    `Code an ${email} gesendet. Gib den 6-stelligen Code ein.`,
   "verify.codePlaceholder": "000000",
   "verify.verifying": "Wird geprüft …",
   "verify.verify": "Bestätigen",
@@ -328,12 +349,15 @@ export const de: Catalog = {
   "radial.someIntergalactic": "TEILS INTERGALAKTISCH",
   "radial.meteoriteNoAuto":
     "Ein Meteorit verfällt innerhalb einer Stunde und lässt sich nicht automatisieren",
+  "radial.takesIt": "nimmt es ein",
 
   // ── Startbildschirm ────────────────────────────────────────────────────────────
   "landing.play": "SPIELEN",
-  "landing.connecting": "VERBINDET …",
-  "landing.generating": "WIRD ERZEUGT …",
   "landing.retry": "ERNEUT",
+  "landing.statusConnecting": "Verbindung zum Server …",
+  "landing.statusAccount": "Konto wird geprüft …",
+  "landing.statusGalaxy": "Galaxie wird geladen …",
+  "landing.statusEntering": "Eintritt in die Galaxie …",
 
   // ── Karte: Modi und Zuganzeige ─────────────────────────────────────────────────
   "rim.mapDefault": "Standard",
@@ -353,9 +377,11 @@ export const de: Catalog = {
   "drag.arrivesAs": (f: Fmt, count: number, unit: string) =>
     `kommt als ${f.n(count)} ${unit} an`,
   "drag.upTo": (f: Fmt, count: number, unit: string) => `bis zu ${f.n(count)} ${unit}`,
+  "drag.takesWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · nimmt es ein`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `INTERGALAKTISCH - ${f.n(pct)}% gehen unterwegs verloren`,
-  "drag.legend": "0-9 halten schickt diesen %-Anteil, LEERTASTE automatisiert",
+  "drag.legend": "0-9 halten schickt diesen %-Anteil, C nimmt es ein, LEERTASTE automatisiert",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} von ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
 
@@ -372,6 +398,8 @@ export const de: Catalog = {
     `Auto-Angriff auf ${f.n(count)} ${noun} bei ${f.n(threshold)} ${unit} gesetzt.`,
   "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
     `Auto-Weiterleitung auf ${f.n(count)} ${noun} gesetzt.`,
+  "toast.rateLimited": (f: Fmt, seconds: number) =>
+    `Zu viele Aktionen auf einmal. Aktionen wieder möglich in ${f.n(seconds)}s.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `Auto-Upgrade auf ${f.n(count)} ${noun} gesetzt.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
@@ -385,6 +413,8 @@ export const de: Catalog = {
     `${f.n(pct)}% liegt unter den ${f.n(floor)} Supersonden, die die Grenze überstehen.`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% liegt unter den ${f.n(floor)} Sonden, die die Grenze überstehen.`,
+  "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
+    `braucht ${f.n(count)} ${unit} zum Einnehmen`,
   "flash.sunSwarmsTargets": "Sonnenschwärme erreichen nur Sonnen und Schwarze Löcher.",
   "flash.meteoriteNoAuto":
     "Meteoriten verfallen innerhalb einer Stunde und lassen sich nicht automatisieren.",
@@ -439,7 +469,7 @@ export const de: Catalog = {
   "landing.connectFailed": "Verbindung fehlgeschlagen. Der Server ist vielleicht nicht erreichbar.",
   "landing.generatingWorld": "Deine Welt wird erzeugt …",
   "landing.login": "Anmelden",
-  "landing.skipAsGuest": "Überspringen — als Gast spielen",
+  "landing.skipAsGuest": "Stattdessen als Gast spielen",
   "landing.guestFailed": "Gastsitzung konnte nicht gestartet werden.",
   "landing.worldGenerating": "Die Welt wird noch erzeugt. Versuch es gleich noch einmal.",
   "landing.navHome": "Start",
@@ -449,7 +479,9 @@ export const de: Catalog = {
 
   // Bestätigungsformular.
   "verify.enterEmail": "Gib deine E-Mail-Adresse ein, um dich anzumelden",
-  "verify.reEnterEmail": "E-Mail erneut eingeben",
+  "verify.title": "Anmelden oder registrieren",
+  "verify.recoverHint": "Mit derselben E-Mail kommst du auf jedem Gerät zurück in dein Konto.",
+  "verify.reEnterEmail": "Andere E-Mail verwenden",
   "verify.emailPlaceholder": "email@beispiel.ch",
   "verify.newEmailPlaceholder": "neue-email@beispiel.ch",
 

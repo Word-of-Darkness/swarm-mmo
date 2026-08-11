@@ -2,6 +2,7 @@ import { test, expect } from "./helpers/base-test";
 import { readFileSync } from "fs";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
+import { GENRE_PATHS } from "../src/ssr/genre";
 import { WIKI_PATHS } from "../src/ssr/wiki";
 import { CANONICAL_ORIGIN, PLAY_PATH } from "../src/ssr/site";
 import { LANDING_FAQ } from "../src/ssr/landing";
@@ -10,8 +11,10 @@ import { LOCALES, bcp47 } from "../src/ssr/i18n/locales";
 import { balance } from "../src/ssr/content/numbers";
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
+  COLLAPSE_REWARD_CREDITS,
   CROSS_GALAXY_LOSS_PCT,
   COMMAND_CENTER_COST_CREDITS,
+  METEORITE_SPAWN_INTERVAL_MS,
   REFERRAL_REWARD_CREDITS,
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   MAX_LEVEL,
@@ -41,14 +44,15 @@ const __dirname_ = dirname(fileURLToPath(import.meta.url));
 const INDEX_HTML = resolve(__dirname_, "../index.html");
 
 test.describe("Wiki pages", () => {
-  test("every wiki page renders with its own canonical and one heading", async ({ request }) => {
-    // Driven off the exported list rather than a hand-copied one, so a page added to
-    // SUBPAGES is covered the moment it exists, and a page that renders a blank body or
-    // inherits the hub's canonical fails here instead of in a search console months later.
+  test("every article renders with its own canonical and one heading", async ({ request }) => {
+    // Driven off the exported lists rather than hand-copied ones, so a page added to a
+    // content module is covered the moment it exists, and a page that renders a blank body
+    // or inherits the hub's canonical fails here instead of in a search console months later.
     expect(WIKI_PATHS.length, "the wiki lost its pages").toBeGreaterThan(10);
+    expect(GENRE_PATHS.length, "the genre pages went missing").toBeGreaterThan(1);
 
     const titles = new Set<string>();
-    for (const path of WIKI_PATHS) {
+    for (const path of [...WIKI_PATHS, ...GENRE_PATHS]) {
       const res = await request.get(`${EXPRESS}${path}`);
       expect(res.status(), `${path} did not render`).toBe(200);
       const html = await res.text();
@@ -62,6 +66,27 @@ test.describe("Wiki pages", () => {
       expect(title, `${path} has no title`).not.toBe("");
       expect(titles.has(title), `${path} reuses the title "${title}"`).toBe(false);
       titles.add(title);
+    }
+  });
+
+  test("no two pages in a locale share a meta description", async ({ request }) => {
+    // Not style policing. The genre pages target neighbouring queries, and the failure mode
+    // for a set like that is a batch of near-duplicates Google reads as doorway pages. A
+    // shared description is the first and cheapest symptom of having written one page twice.
+    for (const locale of LOCALES) {
+      const seen = new Map<string, string>();
+      for (const { id } of sitemapPages().filter((p) => p.locale === locale)) {
+        const path = pathFor(locale, id);
+        const html = await (await request.get(`${EXPRESS}${path}`)).text();
+        const description = html.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? "";
+
+        expect(description, `${path} has no meta description`).not.toBe("");
+        expect(
+          seen.get(description),
+          `${path} and ${seen.get(description)} share a description`,
+        ).toBeUndefined();
+        seen.set(description, path);
+      }
     }
   });
 
@@ -130,6 +155,47 @@ test.describe("Crawler and install files", () => {
     expect(text).toContain("Disallow: /v1/");
     expect(text).toContain("Disallow: /api/");
     expect(text).toContain(`Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml`);
+  });
+
+  /**
+   * Only the live site is indexable. Staging runs the same image from the same commit and
+   * renders the same pages with the same canonical tags, so an indexed copy of it is a
+   * second Swarm MMO competing with the real one for its own queries.
+   *
+   * Driven by the Host header, which is the only thing that distinguishes the two deploys
+   * at request time, and asserted against Express because that is where the rule lives.
+   */
+  test("a non-production host is kept out of the index and the live hosts are not", async ({
+    request,
+  }) => {
+    const STAGING = "swarm-mmo-staging.up.railway.app";
+
+    // The header, not the markup: it is the one signal that also covers the SPA shell,
+    // the sitemap and the hashed bundles under dist/. Where a page's own robots meta says
+    // "index" and this says "noindex", a crawler takes the more restrictive of the two.
+    for (const path of ["/", "/wiki", PLAY_PATH]) {
+      const res = await request.get(`${EXPRESS}${path}`, { headers: { host: STAGING } });
+      expect(res.headers()["x-robots-tag"], `${path} is indexable on staging`).toContain(
+        "noindex",
+      );
+    }
+
+    // A crawler that finds the staging URL is told to walk none of it.
+    const staging = await request.get(`${EXPRESS}/robots.txt`, { headers: { host: STAGING } });
+    expect(staging.status()).toBe(200);
+    expect(await staging.text()).toBe("User-agent: *\nDisallow: /\n");
+
+    // The other half, and the half that costs traffic if it breaks: www and the apex keep
+    // serving the real robots.txt, and their pages carry no noindex header at all.
+    for (const host of ["www.swarm-mmo.com", "swarm-mmo.com"]) {
+      const live = await request.get(`${EXPRESS}/`, { headers: { host } });
+      expect(live.headers()["x-robots-tag"], `${host} lost its pages from the index`).toBeUndefined();
+
+      // Express answers this from dist/, which the harness does not build, so the status
+      // is not the assertion. That it is never the blanket disallow is.
+      const txt = await request.get(`${EXPRESS}/robots.txt`, { headers: { host } });
+      expect(await txt.text(), `${host} disallows its own pages`).not.toContain("Disallow: /\n");
+    }
   });
 
   test("the PWA manifest parses and every icon it names resolves", async ({ request }) => {
@@ -207,6 +273,8 @@ test.describe("Wiki and code agree on the numbers", () => {
       expect(b.crossGalaxyLossPct).toBe(String(CROSS_GALAXY_LOSS_PCT));
       expect(b.commandCentreCredits).toBe(String(COMMAND_CENTER_COST_CREDITS));
       expect(b.referralReward).toBe(String(REFERRAL_REWARD_CREDITS));
+      expect(b.collapseReward).toBe(String(COLLAPSE_REWARD_CREDITS));
+      expect(b.meteoriteSpawnMinutes).toBe(String(METEORITE_SPAWN_INTERVAL_MS / 60_000));
       expect(b.maxPlanetLevel).toBe(String(MAX_LEVEL));
       expect(b.upgradeToLevel2).toBe(upgradeCost(1).toLocaleString(bcp47(locale)));
       expect(b.referralQualifyEnergy).toBe(
@@ -224,13 +292,23 @@ test.describe("Wiki and code agree on the numbers", () => {
         }
       };
 
-      await quotes({ kind: "wiki-article", page: "black-holes" }, [b.collapseThreshold]);
-      await quotes({ kind: "wiki-article", page: "attacking" }, [`<b>${b.crossGalaxyLossPct}%</b>`]);
+      await quotes({ kind: "wiki-article", page: "black-holes" }, [
+        b.collapseThreshold,
+        b.collapseReward,
+      ]);
+      await quotes({ kind: "wiki-article", page: "meteorites" }, [b.meteoriteSpawnMinutes]);
+      // Which side of the figure the percent sign goes on is the translation's business:
+      // English writes 90%, Turkish writes %90. The bold figure is what has to be there.
+      expect(
+        await page({ kind: "wiki-article", page: "attacking" }),
+        `${where} "attacking" is missing ${b.crossGalaxyLossPct} as a percentage`,
+      ).toMatch(new RegExp(`<b>%?${b.crossGalaxyLossPct}%?</b>`));
       await quotes({ kind: "wiki-article", page: "cosmetics" }, [
         b.commandCentreCredits,
         b.commandCentreDays,
         b.referralQualifyEnergy,
         b.referralReward,
+        b.collapseReward,
       ]);
       // The upgrade curve is spelled out term by term, so check the terms, not the formula.
       await quotes({ kind: "wiki-article", page: "planets" }, [
@@ -238,6 +316,30 @@ test.describe("Wiki and code agree on the numbers", () => {
         b.upgradeToLevel3,
         b.upgradeToLevel4,
         b.maxPlanetLevel,
+      ]);
+
+      // The genre pages quote the same constants at a reader who has never seen the game,
+      // and they are the pages most likely to be edited for search rather than for accuracy.
+      await quotes({ kind: "genre-hub" }, [
+        b.collapseThreshold,
+        b.commandCentreCredits,
+        b.meteoriteReward,
+        b.questReward,
+      ]);
+      await quotes({ kind: "genre-article", page: "like-ogame" }, [
+        b.techRunTotal,
+        b.maxTechLevel,
+        b.upgradeToLevel2,
+      ]);
+      await quotes({ kind: "genre-article", page: "like-galcon" }, [
+        b.superProbeCost,
+        b.megaProbeCost,
+        b.collapseThreshold,
+      ]);
+      await quotes({ kind: "genre-article", page: "idle" }, [
+        b.thresholdMin,
+        b.thresholdMax,
+        b.collapseThreshold,
       ]);
     }
   });

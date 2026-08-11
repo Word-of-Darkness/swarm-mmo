@@ -38,8 +38,9 @@ export function renderLeaderboard(
       <>
         <h1>{c.heading}</h1>
         <p class="lead">{c.lead}</p>
+        <p>{c.introHtml}</p>
         <p>
-          {c.introHtml} <PlayLink variant="cta" />
+          <PlayLink variant="cta" />
         </p>
         {updating && <p class="muted">{t.updating}</p>}
         <h2>{c.playersHeading}</h2>

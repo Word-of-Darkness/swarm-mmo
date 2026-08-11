@@ -83,6 +83,16 @@ test.describe("Connection Resilience", () => {
     await expect(page.getByText("Connection failed. Server may be down.")).toBeVisible({ timeout: 30000 });
     // The player must never have been dropped into the game on a stalled subscription.
     await expect(page.locator("canvas")).toHaveCount(0);
+
+    // The splash swaps the spinner for a retry: a screen that is still spinning says the
+    // client is working on it, which is the opposite of what happened.
+    await expect(page.getByTestId("retry")).toBeVisible();
+    await expect(page.locator(".connect-spinner")).toHaveCount(0);
+
+    // Retrying puts it back to waiting. The socket is still gagged, so this is the
+    // spinner returning, not the game starting.
+    await page.getByTestId("retry").click();
+    await expect(page.locator(".connect-spinner")).toBeVisible({ timeout: 10000 });
   });
 
   test("abandons an unusable stored token instead of looping on it forever", async ({ page }) => {

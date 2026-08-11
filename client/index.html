@@ -9,15 +9,10 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
 
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-7LT5628ZMH"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-
-      gtag('config', 'G-7LT5628ZMH');
-    </script>
+    <!-- The Google tag is not written here: the analytics plugin in vite.config.ts appends
+         it to this head, from the same snippet the server-rendered pages use
+         (src/ssr/analytics.ts). It loads gtag.js only on swarm-mmo.com, so dev servers and
+         e2e runs stay out of the property. Do not paste the tag back in by hand. -->
 
     <!-- The app shell, served at /play. The indexable page is "/", rendered by
          src/ssr/landing.ts: it carries the description, the structured data and the
@@ -73,6 +68,20 @@
       }
       .nav-scroll { scrollbar-width: none; -ms-overflow-style: none; }
       .nav-scroll::-webkit-scrollbar { display: none; }
+      /* The connecting spinner (see EntryUI.tsx). A class rather than an inline style
+         because keyframes cannot be expressed in a style object. */
+      .connect-spinner {
+        width: 38px;
+        height: 38px;
+        border: 3px solid rgba(0, 229, 255, 0.2);
+        border-top-color: #00e5ff;
+        border-radius: 50%;
+        animation: connect-spin 0.9s linear infinite;
+      }
+      @keyframes connect-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .connect-spinner { animation-duration: 3s; }
+      }
     </style>
   </head>
   <body>

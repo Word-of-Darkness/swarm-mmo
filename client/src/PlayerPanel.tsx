@@ -117,7 +117,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
             flexShrink: 0,
           }}
         />
-        <div style={{ color: TEXT_STRONG, fontSize: "0.95rem", fontWeight: 600 }}>{username}</div>
+        <div data-user-content style={{ color: TEXT_STRONG, fontSize: "0.95rem", fontWeight: 600 }}>{username}</div>
       </div>
 
       {viewedClan && (
@@ -128,7 +128,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
             <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
             <path d="M16 3.13a4 4 0 0 1 0 7.75" />
           </svg>
-          {viewedClan.name}
+          <span data-user-content>{viewedClan.name}</span>
         </div>
       )}
 

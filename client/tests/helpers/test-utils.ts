@@ -156,21 +156,25 @@ function waitForPortFree(port: number, timeout = 15000): Promise<void> {
 }
 
 /**
- * Replace the Express test server with one holding `ownerToken`. Mirrors the
- * spawn in global-setup; the old process is killed first so the port frees up.
+ * Replace the Express test server with one holding `ownerToken`. Runs the same bundle
+ * global-setup runs, for the same reason it gives: it is what the runtime image runs, and
+ * nothing else exercises it. It used to respawn `server.ts` through tsx instead, which
+ * quietly ran a DIFFERENT server — tsx with no `--tsconfig` compiles JSX to the classic
+ * `React.createElement` runtime, and the SSR components import no React, so every wiki,
+ * landing and genre route answered 500 from the first `resetModuleState` onward. The
+ * spec that reset was fine; every SSR assertion after it in the run was not.
  *
- * Clearing the port is load-bearing, not politeness, and the recorded pid is not enough
- * to do it: `tsx` is a wrapper that runs `server.ts` in a child node process, and that
- * child is what binds 8081. Killing the wrapper leaves it listening. The new server then
- * dies on EADDRINUSE while `waitForPort` below is satisfied by the OLD one — which still
- * holds a token issued by the SpacetimeDB instance `resetModuleState` just killed. That
- * token no longer verifies, so its connection registers some other identity as the
- * service identity, and every service-gated reducer called with the owner token fails
- * "Not authorized" for the rest of the run. Hence the port sweep, the same one
- * global-setup uses to clear leftovers from a previous run.
+ * The old process is killed first so the port frees up. Clearing the port is load-bearing,
+ * not politeness: if the old server is still listening, the new one dies on EADDRINUSE
+ * while `waitForPort` below is satisfied by the OLD one — which still holds a token issued
+ * by the SpacetimeDB instance `resetModuleState` just killed. That token no longer
+ * verifies, so its connection registers some other identity as the service identity, and
+ * every service-gated reducer called with the owner token fails "Not authorized" for the
+ * rest of the run. Hence the port sweep, the same one global-setup uses to clear leftovers
+ * from a previous run.
  */
 async function restartExpress(pids: { express?: number; [k: string]: unknown }, ownerToken: string) {
-  killIfStillOurs(pids.express as number | undefined, /server\.ts|tsx/);
+  killIfStillOurs(pids.express as number | undefined, /dist-server\/server\.js/);
   try {
     // `-sTCP:LISTEN` is load-bearing: without it `lsof -ti` also lists every process holding
     // an ESTABLISHED socket on this port, which includes the Playwright worker itself —
@@ -183,8 +187,7 @@ async function restartExpress(pids: { express?: number; [k: string]: unknown }, 
   await waitForPortFree(TEST_EXPRESS_PORT);
 
   const clientDir = resolve(__dirname, "../..");
-  const tsxBin = resolve(clientDir, "node_modules/.bin/tsx");
-  const expressProcess = spawn(tsxBin, ["server.ts"], {
+  const expressProcess = spawn("node", ["dist-server/server.js"], {
     cwd: clientDir,
     stdio: logFileStdio(),
     detached: true,
@@ -336,10 +339,18 @@ export function getServiceToken(): string {
  * store_pending_code reducer over the SpacetimeDB HTTP API. This bypasses the
  * Resend email dependency so the verification flow can be tested end-to-end.
  * Returns true on success.
+ *
+ * `expiresInMs` is relative to now, and may be negative: that is how the expired-code
+ * branch of /api/verify-code is reached without waiting ten minutes.
  */
-export async function seedPendingCode(identityHex: string, email: string, code: string): Promise<boolean> {
+export async function seedPendingCode(
+  identityHex: string,
+  email: string,
+  code: string,
+  expiresInMs = 10 * 60 * 1000,
+): Promise<boolean> {
   const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/call/store_pending_code`;
-  const expiresAtUs = (Date.now() + 10 * 60 * 1000) * 1000; // now + 10 minutes
+  const expiresAtUs = (Date.now() + expiresInMs) * 1000;
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -455,6 +466,23 @@ export async function querySql(sql: string): Promise<any[]> {
 }
 
 /**
+ * Run a statement that writes, as the service identity, and report whether it was accepted.
+ *
+ * `querySql` above is unauthenticated and so can only read. Setting up a board state by hand
+ * (a garrison, a level) is far cheaper than playing the game into it, which is what the specs
+ * that need this are really testing around.
+ */
+export async function execSql(sql: string): Promise<boolean> {
+  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/sql`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain", Authorization: `Bearer ${getServiceToken()}` },
+    body: sql,
+  });
+  return res.ok;
+}
+
+/**
  * Makes a direct API call to the Express test server.
  */
 export async function apiCall(path: string, body: object): Promise<Response> {
@@ -463,6 +491,62 @@ export async function apiCall(path: string, body: object): Promise<Response> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+/**
+ * The identities a device is acting as: `raw` is the one SpacetimeDB assigned this
+ * browser, `primary` the account it acts as (they differ once an identity_link aliases
+ * the device, which is what both email login and guest-token recovery create).
+ */
+export async function readIdentities(page: Page): Promise<{ primary: string; raw: string }> {
+  return page.evaluate(() => {
+    const w = window as unknown as { __testIdentity?: string; __testRawIdentity?: string };
+    return { primary: w.__testIdentity || "", raw: w.__testRawIdentity || "" };
+  });
+}
+
+/**
+ * Answers /api/send-verification-email with a success, without sending anything.
+ *
+ * Two reasons, both hard requirements for driving the email flow through the UI: Resend is
+ * not configured in e2e, so the real endpoint fails; and its rate limit is five per fifteen
+ * minutes per IP, shared by the whole suite, so tests that really called it would starve
+ * each other. The code the server will accept is seeded separately with `seedPendingCode`.
+ */
+export async function mockSendCode(page: Page) {
+  await page.route("**/api/send-verification-email", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ success: true }),
+    }),
+  );
+}
+
+/**
+ * Drives the verification form the way a player does — type the address, press Send Code,
+ * type the code, press Verify — with the code seeded for this device's raw identity first.
+ *
+ * The form must already be open (User panel > Link Email, or the login screen). Call
+ * `mockSendCode` before this. `verifyEmailForDevice` in auth-session.spec.ts is the same
+ * flow driven through the API instead; this one exercises the UI on top of it.
+ */
+export async function verifyEmailViaUi(
+  page: Page,
+  email: string,
+  { code = "123456", expiresInMs = 10 * 60 * 1000 } = {},
+) {
+  const { raw } = await readIdentities(page);
+  if (!raw) throw new Error("no raw identity on the page; is the client connected?");
+  const seeded = await seedPendingCode(raw, email, code, expiresInMs);
+  if (!seeded) throw new Error("could not seed a pending code (service reducer unavailable)");
+
+  await page.getByPlaceholder("email@example.com").fill(email);
+  await page.getByRole("button", { name: /Send Code/i }).click();
+  const codeInput = page.getByPlaceholder("000000");
+  await codeInput.waitFor({ state: "visible", timeout: 10000 });
+  await codeInput.fill(code);
+  await page.getByRole("button", { name: /^Verify$/i }).click();
 }
 
 /**

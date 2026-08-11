@@ -15,7 +15,7 @@ export const WIKI_HUB: WikiHubContent = {
   introHtml:
     "<p>Swarm MMO is a persistent, browser-based space strategy game. You own planets that produce probes, launch swarms to capture enemy and neutral worlds, hold suns for energy, and work toward conquering a whole galaxy so you can collapse its black hole for permanent prestige. The universe keeps running while you are offline.</p>",
   guidesHeading: "Guides",
-  outroHtml: `Questions or want to team up? <a href="${DISCORD_URL}" rel="noopener">Join the Discord</a>.`,
+  outroHtml: `Coming from another game? See how it compares under <a href="/space-strategy-games">space strategy games</a>. Questions or want to team up? <a href="${DISCORD_URL}" rel="noopener">Join the Discord</a>.`,
 };
 
 export const LEADERBOARD: LeaderboardContent = {

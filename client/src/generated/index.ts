@@ -38,6 +38,7 @@ import AcceptClanInviteReducer from "./accept_clan_invite_reducer";
 import BuyCommandCenterReducer from "./buy_command_center_reducer";
 import BuySkinReducer from "./buy_skin_reducer";
 import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
+import ClearRelayBulkReducer from "./clear_relay_bulk_reducer";
 import ClearSunAttackAutomationReducer from "./clear_sun_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
 import CollapseBlackHoleReducer from "./collapse_black_hole_reducer";
@@ -53,6 +54,7 @@ import LaunchSunSwarmReducer from "./launch_sun_swarm_reducer";
 import LaunchSunSwarmAtBlackHoleReducer from "./launch_sun_swarm_at_black_hole_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
 import LaunchSwarmAtSunReducer from "./launch_swarm_at_sun_reducer";
+import LaunchSwarmBulkReducer from "./launch_swarm_bulk_reducer";
 import LeaveClanReducer from "./leave_clan_reducer";
 import MarkChatSeenReducer from "./mark_chat_seen_reducer";
 import MarkClanChatSeenReducer from "./mark_clan_chat_seen_reducer";
@@ -77,14 +79,17 @@ import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
 import SetLocaleReducer from "./set_locale_reducer";
 import SetLogPreferencesReducer from "./set_log_preferences_reducer";
 import SetPlanetSunAttackAutomationReducer from "./set_planet_sun_attack_automation_reducer";
+import SetRelayBulkReducer from "./set_relay_bulk_reducer";
 import SetSunAttackAutomationReducer from "./set_sun_attack_automation_reducer";
 import SetSunBlackHoleAttackAutomationReducer from "./set_sun_black_hole_attack_automation_reducer";
 import SetUpgradeAutomationReducer from "./set_upgrade_automation_reducer";
+import SetUpgradeAutomationBulkReducer from "./set_upgrade_automation_bulk_reducer";
 import SetUsernameReducer from "./set_username_reducer";
 import SpawnMeteoriteReducer from "./spawn_meteorite_reducer";
 import StorePendingCodeReducer from "./store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "./unregister_push_subscription_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
+import UpgradePlanetsBulkReducer from "./upgrade_planets_bulk_reducer";
 import UpgradePlayerTechReducer from "./upgrade_player_tech_reducer";
 import VerifyEmailReducer from "./verify_email_reducer";
 import WithdrawClanInviteReducer from "./withdraw_clan_invite_reducer";
@@ -108,6 +113,7 @@ import LogPreferenceRow from "./log_preference_table";
 import MeteoriteRow from "./meteorite_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
+import PlayerActionMeterRow from "./player_action_meter_table";
 import PlayerPrivateRow from "./player_private_table";
 import PlayerQuestRow from "./player_quest_table";
 import PlayerUnlockRow from "./player_unlock_table";
@@ -347,6 +353,17 @@ const tablesSchema = __schema({
       { name: 'player_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
   }, PlayerRow),
+  player_action_meter: __table({
+    name: 'player_action_meter',
+    indexes: [
+      { accessor: 'identity', name: 'player_action_meter_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'player_action_meter_identity_key', constraint: 'unique', columns: ['identity'] },
+    ],
+  }, PlayerActionMeterRow),
   player_private: __table({
     name: 'player_private',
     indexes: [
@@ -541,6 +558,7 @@ const reducersSchema = __reducers(
   __reducerSchema("buy_command_center", BuyCommandCenterReducer),
   __reducerSchema("buy_skin", BuySkinReducer),
   __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
+  __reducerSchema("clear_relay_bulk", ClearRelayBulkReducer),
   __reducerSchema("clear_sun_attack_automation", ClearSunAttackAutomationReducer),
   __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
   __reducerSchema("collapse_black_hole", CollapseBlackHoleReducer),
@@ -556,6 +574,7 @@ const reducersSchema = __reducers(
   __reducerSchema("launch_sun_swarm_at_black_hole", LaunchSunSwarmAtBlackHoleReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
   __reducerSchema("launch_swarm_at_sun", LaunchSwarmAtSunReducer),
+  __reducerSchema("launch_swarm_bulk", LaunchSwarmBulkReducer),
   __reducerSchema("leave_clan", LeaveClanReducer),
   __reducerSchema("mark_chat_seen", MarkChatSeenReducer),
   __reducerSchema("mark_clan_chat_seen", MarkClanChatSeenReducer),
@@ -580,14 +599,17 @@ const reducersSchema = __reducers(
   __reducerSchema("set_locale", SetLocaleReducer),
   __reducerSchema("set_log_preferences", SetLogPreferencesReducer),
   __reducerSchema("set_planet_sun_attack_automation", SetPlanetSunAttackAutomationReducer),
+  __reducerSchema("set_relay_bulk", SetRelayBulkReducer),
   __reducerSchema("set_sun_attack_automation", SetSunAttackAutomationReducer),
   __reducerSchema("set_sun_black_hole_attack_automation", SetSunBlackHoleAttackAutomationReducer),
   __reducerSchema("set_upgrade_automation", SetUpgradeAutomationReducer),
+  __reducerSchema("set_upgrade_automation_bulk", SetUpgradeAutomationBulkReducer),
   __reducerSchema("set_username", SetUsernameReducer),
   __reducerSchema("spawn_meteorite", SpawnMeteoriteReducer),
   __reducerSchema("store_pending_code", StorePendingCodeReducer),
   __reducerSchema("unregister_push_subscription", UnregisterPushSubscriptionReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),
+  __reducerSchema("upgrade_planets_bulk", UpgradePlanetsBulkReducer),
   __reducerSchema("upgrade_player_tech", UpgradePlayerTechReducer),
   __reducerSchema("verify_email", VerifyEmailReducer),
   __reducerSchema("withdraw_clan_invite", WithdrawClanInviteReducer),

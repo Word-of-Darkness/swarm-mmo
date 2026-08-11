@@ -14,19 +14,47 @@
 // index.html is not on this list: it hardcodes lang="en", but initLocale() overwrites
 // document.documentElement.lang before the first render, so the shell reports the
 // language the player actually gets.
+import { genreHub as genreHubDe, genrePages as genrePagesDe } from "./de/genre.js";
 import { LANDING_CONTENT as LANDING_DE } from "./de/landing.js";
+import { genreHub as genreHubEs, genrePages as genrePagesEs } from "./es/genre.js";
+import { LANDING_CONTENT as LANDING_ES } from "./es/landing.js";
+import {
+  LEADERBOARD as LEADERBOARD_ES,
+  NOT_FOUND as NOT_FOUND_ES,
+  WIKI_HUB as WIKI_HUB_ES,
+} from "./es/pages.js";
+import { wikiPages as wikiPagesEs } from "./es/wiki.js";
 import {
   LEADERBOARD as LEADERBOARD_DE,
   NOT_FOUND as NOT_FOUND_DE,
   WIKI_HUB as WIKI_HUB_DE,
 } from "./de/pages.js";
 import { wikiPages as wikiPagesDe } from "./de/wiki.js";
+import { genreHub as genreHubTr, genrePages as genrePagesTr } from "./tr/genre.js";
+import { LANDING_CONTENT as LANDING_TR } from "./tr/landing.js";
+import {
+  LEADERBOARD as LEADERBOARD_TR,
+  NOT_FOUND as NOT_FOUND_TR,
+  WIKI_HUB as WIKI_HUB_TR,
+} from "./tr/pages.js";
+import { wikiPages as wikiPagesTr } from "./tr/wiki.js";
+import { genreHub as genreHubZh, genrePages as genrePagesZh } from "./zh/genre.js";
+import { LANDING_CONTENT as LANDING_ZH } from "./zh/landing.js";
+import {
+  LEADERBOARD as LEADERBOARD_ZH,
+  NOT_FOUND as NOT_FOUND_ZH,
+  WIKI_HUB as WIKI_HUB_ZH,
+} from "./zh/pages.js";
+import { wikiPages as wikiPagesZh } from "./zh/wiki.js";
+import { genreHub, genrePages } from "./en/genre.js";
 import { LANDING_CONTENT } from "./en/landing.js";
 import { LEADERBOARD, NOT_FOUND, WIKI_HUB } from "./en/pages.js";
 import { wikiPages } from "./en/wiki.js";
 import { balance } from "./numbers.js";
 import { LOCALES, type Locale } from "../i18n/locales.js";
 import type {
+  GenreHubContent,
+  GenrePage,
   LandingContent,
   LeaderboardContent,
   NotFoundContent,
@@ -38,6 +66,8 @@ export interface LocaleContent {
   landing: LandingContent;
   wikiHub: WikiHubContent;
   wiki: WikiPage[];
+  genreHub: GenreHubContent;
+  genre: GenrePage[];
   leaderboard: LeaderboardContent;
   notFound: NotFoundContent;
 }
@@ -54,14 +84,51 @@ function build(locale: Locale): LocaleContent {
       landing: LANDING_DE,
       wikiHub: WIKI_HUB_DE,
       wiki: wikiPagesDe(b),
+      genreHub: genreHubDe(b),
+      genre: genrePagesDe(b),
       leaderboard: LEADERBOARD_DE,
       notFound: NOT_FOUND_DE,
+    };
+  }
+  if (locale === "es") {
+    return {
+      landing: LANDING_ES,
+      wikiHub: WIKI_HUB_ES,
+      wiki: wikiPagesEs(b),
+      genreHub: genreHubEs(b),
+      genre: genrePagesEs(b),
+      leaderboard: LEADERBOARD_ES,
+      notFound: NOT_FOUND_ES,
+    };
+  }
+  if (locale === "tr") {
+    return {
+      landing: LANDING_TR,
+      wikiHub: WIKI_HUB_TR,
+      wiki: wikiPagesTr(b),
+      genreHub: genreHubTr(b),
+      genre: genrePagesTr(b),
+      leaderboard: LEADERBOARD_TR,
+      notFound: NOT_FOUND_TR,
+    };
+  }
+  if (locale === "zh") {
+    return {
+      landing: LANDING_ZH,
+      wikiHub: WIKI_HUB_ZH,
+      wiki: wikiPagesZh(b),
+      genreHub: genreHubZh(b),
+      genre: genrePagesZh(b),
+      leaderboard: LEADERBOARD_ZH,
+      notFound: NOT_FOUND_ZH,
     };
   }
   return {
     landing: LANDING_CONTENT,
     wikiHub: WIKI_HUB,
     wiki: wikiPages(b),
+    genreHub: genreHub(b),
+    genre: genrePages(b),
     leaderboard: LEADERBOARD,
     notFound: NOT_FOUND,
   };

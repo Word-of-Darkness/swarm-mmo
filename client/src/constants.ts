@@ -13,6 +13,7 @@ export const GALAXY_SPAWN_MIN_RADIUS_FRAC = Math.SQRT1_2;
 //
 //   MAX_ZOOM ............ 5       closest
 //   COSMETIC_LOD_ZOOM ... 0.4     below it, per-body cosmetic skins stop drawing
+//   PLANET_GAUGE_LOD .... 0.33    below it, the planet level gauge stops drawing
 //   ZOOMED_OUT_GRID ..... 0.12    below it, the minimap: bodies become squares
 //   GALAXY_VIEW_ZOOM .... 0.03    below it, the galaxy-cluster view: no planets
 //   GALAXY_DISK_ZOOM .... 0.002   below it, the galaxy-disk view: one disk per galaxy
@@ -130,9 +131,12 @@ export const LOG_TYPE_REFERRAL = "referral";
 
 // Meteorites: temporary planets that pay whoever holds them when they expire.
 // Mirrors of the server constants of the same names. METEORITE_LIFETIME_MS is only
-// used to scale the countdown ring — the server's `expires_at` is the real deadline.
+// used to scale the countdown ring — the server's `expires_at` is the real deadline —
+// and METEORITE_SPAWN_INTERVAL_MS only so the wiki can quote the cadence through
+// `balance()`. Neither drives any client behaviour.
 export const METEORITE_REWARD_CREDITS = 1;
 export const METEORITE_LIFETIME_MS = 60 * 60 * 1000;
+export const METEORITE_SPAWN_INTERVAL_MS = 20 * 60 * 1000;
 export const METEORITE_COLOR = "#ffb648";
 
 // Tutorial quests. Completion lives in the server's `player_quest` table; the kinds below
@@ -265,6 +269,10 @@ export const BLACK_HOLE_COLLAPSE_THRESHOLD = 1000;
 // the two agree exactly.
 export const COLLAPSE_SUN_CONTROL_PCT = 100;
 
+// Credits paid for a collapse, on top of the prestige level
+// (mirror of server COLLAPSE_REWARD_CREDITS).
+export const COLLAPSE_REWARD_CREDITS = 100;
+
 /** Friendly suns needed to collapse a galaxy holding `totalSuns` suns, rounded up.
  *  Mirror of server `collapse_required_friendly_suns`. */
 export function requiredFriendlySuns(totalSuns: number): number {
@@ -327,14 +335,29 @@ export function techCumulativeCost(level: number): number {
   return UPGRADE_COST_PER_LEVEL * ((l * (l + 1) * (2 * l + 1)) / 6);
 }
 
-const MIN_PLANET_RADIUS = 12;
-const MAX_PLANET_RADIUS = 40;
+/** Drawn radius of every planet, in world px.
+ *
+ *  Planets used to grow with their level, 12 px at level 1 up to 40 px at level 10. At the
+ *  bottom of that range the body could not hold what was drawn inside it: the probe font
+ *  is `max(12, r · 0.55)`, so a four-digit garrison came out wider than the 24 px body it
+ *  sat in. The level moved to the ten-slot gauge inside the rim (see planetGauge.ts), which
+ *  leaves one size to serve every planet. 38 against a sun's 48 keeps the two apart on
+ *  radius, and the widest thing a planet draws, the meteorite ring at `r + 8`, still clears
+ *  half a grid cell so neighbouring bodies never touch.
+ *
+ *  Copied by hand into the three ported renderers (client/public/scene.js,
+ *  client/scripts/og-scene.mjs, itch/index.html) and baked into public/og-image.png, so
+ *  moving it means moving those and regenerating the art. */
+export const PLANET_RADIUS = 38;
 
-export function radiusForLevel(level: number): number {
-  if (level <= 1 || MAX_LEVEL <= 1) return MIN_PLANET_RADIUS;
-  const progress = (Math.min(level, MAX_LEVEL) - 1) / (MAX_LEVEL - 1);
-  return MIN_PLANET_RADIUS + progress * (MAX_PLANET_RADIUS - MIN_PLANET_RADIUS);
-}
+/** Drawn radius of a sun's body, in world px. Pinned, not derived.
+ *
+ *  It used to be `min(GRID_UNIT · 0.95, radiusForLevel(MAX_LEVEL) + 8)`, meaning "the
+ *  biggest planet plus 8". With one planet size that derivation would quietly move the sun
+ *  to 46 and shrink every halo, arc, hit radius and ring measured off it. The pair was
+ *  tuned together at 48 against a planet's 38, so both are literals now. 48 also stays
+ *  inside a grid cell, which is what the old `min()` guarded. */
+export const SUN_BODY_RADIUS_PX = 48;
 
 // Probes produced per minute (base speed) for a planet of this level: level L
 // makes L probes/min. There is no capacity — counts grow without bound. Mirror of

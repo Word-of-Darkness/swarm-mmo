@@ -107,6 +107,35 @@ export function CardGrid({ cards }: { cards: Card[] }) {
 }
 
 /**
+ * The rule-off list of links at the foot of an article.
+ *
+ * Takes hrefs rather than page ids: the wiki links to wiki pages, a genre article links to
+ * both its siblings and into the wiki, and a caller that has already resolved its paths
+ * through pathFor() can express either.
+ */
+export function ReadNext({
+  label,
+  links,
+}: {
+  label: string;
+  links: Array<{ href: string; label: string }>;
+}) {
+  return (
+    <div class="siblings">
+      <b>{label}</b>{" "}
+      {links.map((l, i) => (
+        <>
+          {i > 0 ? " · " : ""}
+          <a href={l.href} key={l.href}>
+            {l.label}
+          </a>
+        </>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Collapsible FAQ rows. Pair with faqPageJsonLd() over the same array.
  *
  * Answers carry <a> tags, so they are injected raw. The questions are ordinary children

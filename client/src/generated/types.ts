@@ -34,6 +34,12 @@ export const BlackHole = __t.object("BlackHole", {
 });
 export type BlackHole = __Infer<typeof BlackHole>;
 
+export const BulkLaunch = __t.object("BulkLaunch", {
+  sourceId: __t.u64(),
+  probeCount: __t.u32(),
+});
+export type BulkLaunch = __Infer<typeof BulkLaunch>;
+
 export const ChatMessage = __t.object("ChatMessage", {
   messageId: __t.u64(),
   senderIdentity: __t.identity(),
@@ -255,6 +261,16 @@ export const Player = __t.object("Player", {
 });
 export type Player = __Infer<typeof Player>;
 
+export const PlayerActionMeter = __t.object("PlayerActionMeter", {
+  identity: __t.identity(),
+  tokens: __t.u32(),
+  tickMs: __t.u64(),
+  violations: __t.u32(),
+  lockedUntilMs: __t.u64(),
+  lastTripMs: __t.u64(),
+});
+export type PlayerActionMeter = __Infer<typeof PlayerActionMeter>;
+
 export const PlayerEmail = __t.object("PlayerEmail", {
   identity: __t.identity(),
   email: __t.string(),
@@ -273,6 +289,8 @@ export const PlayerPrivate = __t.object("PlayerPrivate", {
   energy: __t.u64(),
   credits: __t.u64(),
   locale: __t.option(__t.string()),
+  cpu: __t.u32(),
+  cpuTickMs: __t.u64(),
 });
 export type PlayerPrivate = __Infer<typeof PlayerPrivate>;
 

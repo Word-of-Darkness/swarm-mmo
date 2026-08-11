@@ -22,14 +22,18 @@ import { enterGame } from "./helpers/test-utils";
 /**
  * Text that is correctly not translated.
  *
- * Usernames, clan names and chat are written by players. The wordmark is a brand. Numbers,
- * punctuation and short fragments carry no words to translate.
+ * The wordmark is a brand. Numbers, punctuation and short fragments carry no words to
+ * translate.
+ *
+ * Player-written text - usernames, clan names, chat - is not on this list. It is marked in
+ * the DOM with `data-user-content` and skipped by the walker below, because a pattern
+ * cannot tell "OwnerClan" from a string somebody forgot to extract. A player is free to
+ * name a clan "Settings".
  */
 const NOT_TRANSLATABLE = [
   /^SWARM/,
   /^[\d\s.,:%·+#—-]*$/,
   /^[A-Z0-9]{4,8}$/, // referral codes
-  /^Guest-[a-z0-9]+$/, // generated guest names, like any other username
 ];
 
 /** Every run of visible text on the page that has no pseudo-locale marker. */
@@ -40,6 +44,8 @@ async function untranslated(page: import("@playwright/test").Page): Promise<stri
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement;
       if (!el || el.closest("script,style")) continue;
+      // Written by a player, so there is nothing to translate and no marker to expect.
+      if (el.closest("[data-user-content]")) continue;
       // Only what a player can actually see.
       if (!el.offsetParent && el.tagName !== "BODY") continue;
       const text = (node.textContent ?? "").trim();

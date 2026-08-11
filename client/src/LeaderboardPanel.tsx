@@ -175,9 +175,14 @@ function PlayersTable({
                 }}
               >
                 {p.clanName && (
-                  <span style={{ color: TEXT_FAINT, fontSize: "0.65rem", marginRight: 4 }}>[{p.clanName}]</span>
+                  <span
+                    data-user-content
+                    style={{ color: TEXT_FAINT, fontSize: "0.65rem", marginRight: 4 }}
+                  >
+                    [{p.clanName}]
+                  </span>
                 )}
-                {p.username}
+                <span data-user-content>{p.username}</span>
               </td>
               <td style={{ color: TEXT_MUTED, textAlign: "right", padding: "5px 8px" }}>
                 {p.energy.toLocaleString()}
@@ -215,7 +220,7 @@ function ClansTable({
           return (
             <tr key={c.id}>
               <td style={{ color: TEXT_GHOST, textAlign: "right", padding: "5px 4px" }}>{rank}</td>
-              <td style={{ color: CYAN, padding: "5px 8px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 120 }}>
+              <td data-user-content style={{ color: CYAN, padding: "5px 8px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 120 }}>
                 {c.name}
               </td>
               <td style={{ color: TEXT_MUTED, textAlign: "right", padding: "5px 8px" }}>

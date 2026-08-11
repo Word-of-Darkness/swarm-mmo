@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import { de } from "./de.js";
+import { es } from "./es.js";
+import { tr } from "./tr.js";
+import { zh } from "./zh.js";
 import { en } from "./en.js";
 import { makeFmt } from "./format.js";
 import { DEFAULT_LOCALE, LOCALES, LOCALE_NAME, bcp47, isLocale } from "./locale.js";
-import { LENGTH_LIMITS, RIM_MAX_CHARS } from "./limits.js";
+import { LENGTH_LIMITS, RIM_MAX_CHARS, displayWidth } from "./limits.js";
 import { hasKey, makeT } from "./t.js";
 import type { Fmt } from "./format.js";
 import { PSEUDO_LOCALE, pseudo } from "./pseudo.js";
 import type { Catalog } from "./types.js";
 
 /** Every locale's catalogue, reached the way the resolver reaches it. */
-const CATALOGS: Record<string, Catalog> = { en, de };
+const CATALOGS: Record<string, Catalog> = { en, de, es, tr, zh };
 
 const words = {
   justNow: en["time.justNow"],
@@ -58,11 +61,19 @@ describe("formatting", () => {
     expect(f.n(12400)).not.toBe("12400");
   });
 
-  it.each(LOCALES)("%s picks plural forms through Intl", (locale) => {
+  it.each(LOCALES)("%s picks plural forms through Intl, not through English's rules", (locale) => {
     const f = makeFmt(locale, words);
-    expect(f.pluralCat(1)).toBe("one");
-    expect(f.pluralCat(2)).toBe("other");
-    expect(f.pluralCat(0)).toBe("other");
+    // Asserted against Intl rather than against "one"/"other" literals: Chinese has no
+    // singular category at all, so select(1) is "other" there. Hard-coding English's two
+    // categories is exactly the assumption this catalogue exists to remove.
+    const cldr = new Intl.PluralRules(bcp47(locale));
+    for (const n of [0, 1, 2, 11, 100]) {
+      expect(f.pluralCat(n), `${locale} disagrees with Intl at ${n}`).toBe(cldr.select(n));
+    }
+    // f.plural picks the singular only where the language has one.
+    const singular = cldr.select(1) === "one";
+    expect(f.plural(1, "A", "B")).toBe(singular ? "A" : "B");
+    expect(f.plural(2, "A", "B")).toBe("B");
   });
 
   it("buckets relative time at the boundaries", () => {
@@ -110,7 +121,10 @@ describe("catalogue completeness", () => {
         const value = catalog[key];
         expect(typeof value, `${key} should be a plain string`).toBe("string");
         const label = value as string;
-        expect(label.length, `${key} is ${label.length} chars, budget is ${max}`).toBeLessThanOrEqual(max);
+        // Width, not length: a CJK glyph is about two Latin characters wide, so nine of
+        // them would run off an arc sized for nine letters.
+        const width = displayWidth(label);
+        expect(width, `${key} is ${width} wide, budget is ${max}`).toBeLessThanOrEqual(max);
         // The arc does not wrap, so a two-word label overflows even within the budget.
         expect(label, `${key} must be one word`).not.toMatch(/\s/);
       }
@@ -197,7 +211,7 @@ describe("the pseudo-locale", () => {
     const noHeadroom = Object.keys(en)
       .filter((k) => k.startsWith("rim."))
       // The brackets are a marker, not part of the word.
-      .filter((k) => (pseudo[k as keyof Catalog] as string).slice(1, -1).length > RIM_MAX_CHARS)
+      .filter((k) => displayWidth((pseudo[k as keyof Catalog] as string).slice(1, -1)) > RIM_MAX_CHARS)
       .sort();
 
     expect(noHeadroom).toEqual([

@@ -1,0 +1,263 @@
+import { test, expect, type Page } from "./helpers/base-test";
+import { enterGame, execSql, querySql } from "./helpers/test-utils";
+
+// One grid cell in world pixels. `focusPlayer` pins the camera at zoom 1, so a cell is also
+// 120 screen pixels — that is what makes a neighbour's position computable from the canvas
+// centre. Mirrors GRID_UNIT in src/constants.ts, as body-rendering.spec.ts does.
+const GRID_UNIT = 120;
+
+// How far out to look for a neutral planet to attack. The galaxy is dense enough that a
+// neighbour turns up within a cell or two, and anything this close is both on screen and
+// inside the viewport subscription once the camera centres on home.
+const NEIGHBOUR_SEARCH_CELLS = 3;
+
+// The numbers the whole spec turns on. A neutral garrison of 99 needs 100 arriving probes:
+// the server captures on a strict `>`, and inside one galaxy a probe arrives for a probe.
+const TARGET_GARRISON = 99;
+const CAPTURE_PROBES = TARGET_GARRISON + 1;
+const SOURCE_PROBES = 500;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- SQL rows are dynamically shaped
+function col(row: any, name: string, index: number) {
+  return Array.isArray(row) ? row[index] : row[name];
+}
+
+/** True when a nullable column came back as SQL NULL / SATS `None` (`[1, []]`). */
+function isNone(v: unknown): boolean {
+  if (v === null || v === undefined) return true;
+  return Array.isArray(v) && v[0] === 1;
+}
+
+async function waitFor<T>(fn: () => Promise<T>, check: (v: T) => boolean, timeoutMs = 20000): Promise<T> {
+  const start = Date.now();
+  let last = await fn();
+  while (!check(last) && Date.now() - start < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 400));
+    last = await fn();
+  }
+  return last;
+}
+
+async function identityOf(page: Page): Promise<string> {
+  const hex = await page.evaluate(
+    () => (window as unknown as { __testIdentity?: string }).__testIdentity || ""
+  );
+  expect(hex, "page never resolved an identity").toBeTruthy();
+  return hex;
+}
+
+/** What the browser's own cache holds for a planet, or null when it has not arrived. */
+async function cachedPlanet(page: Page, planetId: string) {
+  return page.evaluate((id) => {
+    /* eslint-disable @typescript-eslint/no-explicit-any -- generated row types */
+    const conn = (window as unknown as { __spacetimeDbConn?: any }).__spacetimeDbConn;
+    if (!conn) return null;
+    const p = [...conn.db.planet.iter()].find((r: any) => String(r.planetId) === id);
+    return p ? { x: p.positionX, y: p.positionY, probes: p.probeCount } : null;
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+  }, planetId);
+}
+
+/**
+ * A fresh player, their home planet, and a neutral planet a couple of cells away, both with
+ * garrisons this spec chose. Returns the two ids and the screen positions they render at.
+ *
+ * Nothing is moved. Repositioning a body by raw SQL takes it out of the viewport
+ * subscription it was delivered under, and the browser then never sees it again; only the
+ * garrisons are written, which update in place.
+ */
+async function setUpDuel(page: Page) {
+  // Fresh identity, so the player holds exactly one planet. `focusPlayer` centres on the
+  // first owned planet it finds, and with a reused account that is whichever of several the
+  // cache happens to yield first.
+  await enterGame(page, { freshIdentity: true });
+  const hex = await identityOf(page);
+
+  const home = await waitFor(
+    () => querySql(`SELECT planet_id, position_x, position_y FROM planet WHERE owner_key = x'${hex}'`),
+    (r) => r.length > 0
+  );
+  expect(home.length, "a fresh player should hold exactly their home planet").toBe(1);
+  const homeId = String(col(home[0], "planet_id", 0));
+  const hx = Number(col(home[0], "position_x", 1));
+  const hy = Number(col(home[0], "position_y", 2));
+
+  // The nearest neutral neighbour, in cells. Ownership cannot be filtered in SQL
+  // (`Option<Identity>`), so the rows come back and the filtering happens here.
+  const near = await querySql(
+    `SELECT planet_id, position_x, position_y, owner_id FROM planet ` +
+      `WHERE position_x >= ${hx - NEIGHBOUR_SEARCH_CELLS} AND position_x <= ${hx + NEIGHBOUR_SEARCH_CELLS} ` +
+      `AND position_y >= ${hy - NEIGHBOUR_SEARCH_CELLS} AND position_y <= ${hy + NEIGHBOUR_SEARCH_CELLS}`
+  );
+  const candidates = near
+    .filter((r) => String(col(r, "planet_id", 0)) !== homeId && isNone(col(r, "owner_id", 3)))
+    .map((r) => ({
+      id: String(col(r, "planet_id", 0)),
+      dx: Number(col(r, "position_x", 1)) - hx,
+      dy: Number(col(r, "position_y", 2)) - hy,
+    }))
+    .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+  expect(candidates.length, "no neutral planet within reach of the home planet").toBeGreaterThan(0);
+  const neighbour = candidates[0];
+
+  // Garrisons only. 500 at home is comfortably more than the 100 the target will need, and
+  // the level-1 production of 1/min cannot move either number enough to matter.
+  expect(await execSql(`UPDATE planet SET probe_count = ${SOURCE_PROBES} WHERE planet_id = ${homeId}`)).toBe(true);
+  expect(await execSql(`UPDATE planet SET probe_count = ${TARGET_GARRISON} WHERE planet_id = ${neighbour.id}`)).toBe(true);
+
+  await page.locator("[title='Focus player']").click();
+  // Both bodies have to be in the browser's cache with the garrisons just written, or the
+  // drag lands on a stale preview.
+  const cached = await waitFor(
+    async () => ({
+      source: await cachedPlanet(page, homeId),
+      target: await cachedPlanet(page, neighbour.id),
+    }),
+    (v) => v.source?.probes === SOURCE_PROBES && v.target?.probes === TARGET_GARRISON,
+    15000
+  );
+  expect(cached.source?.probes, "the browser never saw the source garrison").toBe(SOURCE_PROBES);
+  expect(cached.target?.probes, "the browser never saw the target garrison").toBe(TARGET_GARRISON);
+
+  const box = (await page.locator("canvas").boundingBox())!;
+  const source = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  // `focusPlayer` centres on the owned planet at zoom 1, so a cell offset is that many
+  // GRID_UNITs of screen.
+  const target = { x: source.x + neighbour.dx * GRID_UNIT, y: source.y + neighbour.dy * GRID_UNIT };
+  return { homeId, targetId: neighbour.id, source, target };
+}
+
+/**
+ * Drag from the source body to the target body. On release this opens the send dial, unless
+ * `hold` names a modifier — a held key launches straight away instead, which is the whole
+ * point of the shortcuts.
+ */
+async function dragToTarget(
+  page: Page,
+  source: { x: number; y: number },
+  target: { x: number; y: number },
+  hold?: string,
+) {
+  if (hold) await page.keyboard.down(hold);
+  await page.mouse.move(source.x, source.y);
+  await page.mouse.down();
+  // Several steps, not one jump: the drop needs `movedDist >= CLICK_THRESHOLD` or it counts
+  // as a click and opens the source's own menu.
+  await page.mouse.move(target.x, target.y, { steps: 8 });
+  await page.mouse.up();
+  if (hold) await page.keyboard.up(hold);
+}
+
+/** Drag with no modifier, so the release opens the dial. */
+const openDial = (page: Page, source: { x: number; y: number }, target: { x: number; y: number }) =>
+  dragToTarget(page, source, target);
+
+/** Swarm rows currently flying at `targetId`. */
+async function swarmsAt(targetId: string) {
+  return querySql(`SELECT swarm_id, probe_count FROM swarm WHERE target_planet_id = ${targetId}`);
+}
+
+// The dial's detents, and the one that matters: a mark at the send that exactly takes the
+// target. The maths behind it is unit-tested (src/combat.test.ts pins the requirement and
+// the payload inverse; src/RadialSlider.test.ts pins the lock-on). What only an end-to-end
+// run can show is that the mark is drawn where the requirement actually is, and that
+// releasing on it launches that exact count rather than the percentage under the handle.
+test.describe("Attack dial", () => {
+  test("marks the send that takes the target, and launches exactly that many", async ({ page }) => {
+    const { targetId, source, target } = await setUpDuel(page);
+
+    await openDial(page, source, target);
+
+    const mark = page.locator("[data-testid='dial-snap-capture']");
+    await expect(mark, "no capture mark on a neutral target the source can afford").toBeVisible();
+    // Drawn, and labelled, so it is findable before anyone drags across it.
+    await expect(page.getByText("takes it").first()).toBeVisible();
+
+    // Press the tick. It sits on the ring, inside the dial's grab band, and the pointer
+    // lands a few pixels off it on purpose: the readout proving the exact count means the
+    // handle locked on rather than reporting wherever the pointer was.
+    const tick = (await mark.boundingBox())!;
+    await page.mouse.move(tick.x + tick.width / 2 + 3, tick.y + tick.height / 2);
+    await page.mouse.down();
+
+    // The readout switches from a percentage to the count that will be sent.
+    await expect(page.getByText(String(CAPTURE_PROBES), { exact: false }).first()).toBeVisible();
+
+    await page.mouse.up();
+
+    const swarms = await waitFor(() => swarmsAt(targetId), (rows) => rows.length > 0, 10000);
+    expect(swarms.length, "releasing on the capture mark launched nothing").toBe(1);
+    expect(
+      Number(col(swarms[0], "probe_count", 1)),
+      "the mark sent a rounded percentage instead of the exact requirement"
+    ).toBe(CAPTURE_PROBES);
+  });
+
+  test("draws no capture mark when the source cannot afford one", async ({ page }) => {
+    const { homeId, targetId, source, target } = await setUpDuel(page);
+
+    // Put the garrison out of reach. Ten probes cannot take 5000 however the dial is turned,
+    // so there is no send to mark and the dial must not invent one.
+    expect(await execSql(`UPDATE planet SET probe_count = 10 WHERE planet_id = ${homeId}`)).toBe(true);
+    expect(await execSql(`UPDATE planet SET probe_count = 5000 WHERE planet_id = ${targetId}`)).toBe(true);
+    await waitFor(
+      () => cachedPlanet(page, targetId),
+      (p) => p?.probes === 5000,
+      10000
+    );
+
+    await openDial(page, source, target);
+
+    // The dial still opens, with its round-percentage detents.
+    await expect(page.locator("[data-testid='dial-snap']").first()).toBeVisible();
+    await expect(page.locator("[data-testid='dial-snap-capture']")).toHaveCount(0);
+  });
+
+  // The C modifier: the same send as the mark, reached without the dial. It joins the digit
+  // and SPACE modifiers, so what matters is that it launches the exact count and that the
+  // dial never appears — a shortcut that still opens the dial has saved nobody anything.
+  test("holding C launches the exact capture send without opening the dial", async ({ page }) => {
+    const { targetId, source, target } = await setUpDuel(page);
+
+    await dragToTarget(page, source, target, "c");
+
+    const swarms = await waitFor(() => swarmsAt(targetId), (rows) => rows.length > 0, 10000);
+    expect(swarms.length, "the C modifier launched nothing").toBe(1);
+    expect(
+      Number(col(swarms[0], "probe_count", 1)),
+      "the modifier did not send the exact capture requirement"
+    ).toBe(CAPTURE_PROBES);
+    // The dial is what the modifier exists to skip.
+    await expect(page.locator("[data-testid='dial-snap']")).toHaveCount(0);
+    await expect(page.locator("[data-testid='dial-snap-capture']")).toHaveCount(0);
+  });
+
+  test("holding C launches nothing against a garrison out of reach", async ({ page }) => {
+    const { homeId, targetId, source, target } = await setUpDuel(page);
+
+    expect(await execSql(`UPDATE planet SET probe_count = 10 WHERE planet_id = ${homeId}`)).toBe(true);
+    expect(await execSql(`UPDATE planet SET probe_count = 5000 WHERE planet_id = ${targetId}`)).toBe(true);
+    await waitFor(
+      () => cachedPlanet(page, targetId),
+      (p) => p?.probes === 5000,
+      10000
+    );
+
+    await dragToTarget(page, source, target, "c");
+
+    // Nothing launched, and no dial either: the drop is refused outright, the way a held
+    // digit is refused when its percentage rounds below the launch floor. The flash that
+    // says what it would have taken is drawn onto the canvas, so it is not assertable from
+    // the DOM (map-controls.spec.ts records the same limit for the other canvas readouts).
+    await page.waitForTimeout(1500);
+    expect(await swarmsAt(targetId), "an unaffordable capture launched a swarm anyway").toEqual([]);
+    await expect(page.locator("[data-testid='dial-snap']")).toHaveCount(0);
+  });
+
+  // Not covered here: holding C at an own or allied body, where the quote is `none` and the
+  // drop falls through to the dial as if no modifier were held. Reaching that state needs a
+  // second owned planet, and ownership cannot be written from the SQL endpoint — an
+  // `Option<Identity>` column is why the `owner_key` mirror exists at all. Capturing one
+  // first would put a swarm's real travel time inside the test's 60 s budget. The branch is
+  // a single `return false` in `tryCaptureSend`.
+});

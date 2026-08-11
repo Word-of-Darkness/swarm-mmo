@@ -1,15 +1,16 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, querySql, getIdentityFromPage } from "./helpers/test-utils";
-import { radiusForLevel } from "../src/constants";
+import { enterGame, execSql, querySql, getIdentityFromPage } from "./helpers/test-utils";
+import { MAX_LEVEL, PLANET_RADIUS, SUN_BODY_RADIUS_PX } from "../src/constants";
+import { PLANET_GAUGE, litOnlyRadius } from "../src/planetGauge";
 
 // Suns and black holes are drawn so they cannot be mistaken for a planet: a sun is a
 // disc filled in its owner's colour, a black hole is a black disc with arcs of
 // infalling matter around it. A planet writes two numbers on itself, its garrison and
-// its level under it. All of it is canvas-only, so the checks read pixels back out of
-// the canvas rather than looking for DOM.
+// its level under it, and marks the same level again on ten tick slots around its rim.
+// All of it is canvas-only, so the checks read pixels back out of the canvas rather than
+// looking for DOM.
 
 const GRID_UNIT = 120;
-const SUN_BODY_RADIUS_PX = 48; // SUN_BODY_RADIUS_PX in GameCanvas
 const BH_ARC_R = 1.25; // innermost arc, BH_ARCS[0].radius
 
 type Pt = { x: number; y: number };
@@ -272,7 +273,6 @@ test.describe("Body rendering", () => {
       `SELECT level FROM planet WHERE position_x = ${home!.x / GRID_UNIT} AND position_y = ${home!.y / GRID_UNIT}`,
     );
     expect(planets.length).toBe(1);
-    const level = cell(planets[0], 0, "level");
 
     // The camera starts on the home planet, so it is already at the canvas centre. Zoom
     // in on it (1.1^12) so the two label lines are tens of pixels apart, then park the
@@ -285,14 +285,17 @@ test.describe("Body rendering", () => {
     await page.mouse.move(Math.round(box.x + 10), Math.round(box.y + 10));
     await page.waitForTimeout(800);
 
-    // The label geometry from GameCanvas, in screen px at this zoom.
-    const r = radiusForLevel(level) * zoom;
-    const probePx = Math.max(12, radiusForLevel(level) * 0.55) * zoom;
-    const levelPx = Math.max(8, radiusForLevel(level) * 0.26) * zoom;
+    // The label geometry from GameCanvas, in screen px at this zoom. It no longer depends
+    // on the level: every planet is drawn at PLANET_RADIUS.
+    const probePx = Math.max(12, PLANET_RADIUS * 0.55) * zoom;
+    const levelPx = Math.max(8, PLANET_RADIUS * 0.26) * zoom;
     const levelDy = probePx / 2 + levelPx / 3;
 
-    // Rows are read out to just inside the ring, which is ink of its own.
-    const rows = await inkRows(page, centre, levelPx, r - 3);
+    // Rows are read out to just inside the level gauge, the way they used to stop short of
+    // the ring: the ticks are ink of their own, and their inner ends are the first thing
+    // inward of the rim that paints. A window inside them sees the two label lines only.
+    const labelWindow = (litOnlyRadius(PLANET_GAUGE) - PLANET_GAUGE.lineWidth) * zoom;
+    const rows = await inkRows(page, centre, levelPx, labelWindow);
     expect(rows.length).toBeGreaterThan(0);
 
     // The garrison stays centred on the body, and the level hangs under it.
@@ -308,5 +311,65 @@ test.describe("Body rendering", () => {
       levelDy - (between[between.length - 1] ?? 0),
     );
     expect(blank).toBeGreaterThan(1.5);
+  });
+
+  test("a planet marks its level on ten tick slots around its rim", async ({ page }) => {
+    test.setTimeout(90000);
+    await enterGame(page);
+    await page.waitForTimeout(3000);
+
+    // Set the level directly rather than paying for six upgrades: what is under test is the
+    // drawing, and the renderer reads planet.level off the subscription either way. A small
+    // garrison keeps the count to one digit, so no label ink can reach out to the rim.
+    const home = await homeOf(page);
+    expect(home).not.toBeNull();
+    const rows = await querySql(
+      `SELECT planet_id FROM planet WHERE position_x = ${home!.x / GRID_UNIT} AND position_y = ${home!.y / GRID_UNIT}`,
+    );
+    expect(rows.length).toBe(1);
+    const planetId = String(cell(rows[0], 0, "planet_id"));
+    const LEVEL = 7;
+    expect(
+      await execSql(`UPDATE planet SET level = ${LEVEL}, probe_count = 3 WHERE planet_id = ${planetId}`),
+    ).toBe(true);
+
+    // The camera starts on the home planet, so it is already centred. Zoom in so a 9 px
+    // tick is tens of pixels long, and park the cursor in a corner so no hover ring paints.
+    const box = (await page.locator("canvas").boundingBox())!;
+    const centre = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+    const notches = 12;
+    const zoom = Math.pow(1.1, notches);
+    await zoomBy(page, centre, notches, false);
+    await page.mouse.move(Math.round(box.x + 10), Math.round(box.y + 10));
+    await page.waitForTimeout(800);
+
+    // Two radii per slot, both derived from the gauge itself: one only a lit tick reaches,
+    // one every tick reaches. Directions come from the precomputed rim ends, so the test
+    // does no trigonometry of its own and cannot disagree with the renderer about which
+    // slot is which.
+    const rimR = Math.hypot(PLANET_GAUGE.lit[0].x1, PLANET_GAUGE.lit[0].y1);
+    const litOnly = litOnlyRadius(PLANET_GAUGE);
+    const anyTick = (rimR + Math.hypot(PLANET_GAUGE.unlit[0].x0, PLANET_GAUGE.unlit[0].y0)) / 2;
+    const at = (i: number, radius: number) => ({
+      x: centre.x + (PLANET_GAUGE.lit[i].x1 / rimR) * radius * zoom,
+      y: centre.y + (PLANET_GAUGE.lit[i].y1 / rimR) * radius * zoom,
+    });
+    const slots = [...Array(MAX_LEVEL).keys()];
+
+    const inner = await samplePixels(page, slots.map((i) => at(i, litOnly)));
+    const atRim = await samplePixels(page, slots.map((i) => at(i, anyTick)));
+
+    // Inside the unlit ticks' reach, ink means the slot is lit. A planet's own fill is
+    // #0a1a2a, so an empty slot cannot pass 60, and a lit tick is the owner colour at full
+    // alpha. Comparing the whole array proves three things at once: the count matches the
+    // level, the fill starts at the top, and it runs clockwise.
+    expect(inner.map(([r, g, b]) => Math.max(r, g, b) > 120)).toEqual(slots.map((i) => i < LEVEL));
+
+    // All ten slots are drawn out at the rim, and the unlit ones are visibly dimmer there.
+    for (const i of slots) {
+      const brightest = Math.max(...atRim[i]);
+      expect(brightest, `slot ${i} is not drawn`).toBeGreaterThan(50);
+      if (i >= LEVEL) expect(brightest, `slot ${i} is not dim`).toBeLessThan(150);
+    }
   });
 });

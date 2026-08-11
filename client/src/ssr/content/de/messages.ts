@@ -26,6 +26,12 @@ export const messages: Messages = {
     readNext: "Weiterlesen:",
     allTopics: "Alle Themen",
   },
+  genre: {
+    hub: "Weltraum-Strategiespiele",
+    readNext: "Weiterlesen:",
+    allPages: "Alle Vergleiche",
+    readMore: "Mehr im Wiki:",
+  },
   leaderboard: {
     rank: "#",
     player: "Spieler",

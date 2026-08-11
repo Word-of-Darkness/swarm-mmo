@@ -29,6 +29,30 @@ const NOT_TRANSLATABLE = new Set([
 /** Reads like code rather than prose. */
 const CODEY = /[=(){};|&]|=>|\breturn\b|\bconst\b|\.\w+\(/;
 
+/**
+ * A literal's fixed text, with its `${…}` holes blanked out.
+ *
+ * Every interpolated string contains `${`, which `CODEY` rejects, so a template literal has
+ * to have its holes removed before it can be judged as prose. That is also the shape the
+ * misses take in practice: the two that reached a reader were both
+ * `` `Auto-attack set at ${n} probes.` ``.
+ */
+function fixedText(literal: string): string {
+  return literal
+    .replace(/\$\{[^}]*\}/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Whether a literal's fixed text is prose a reader would see. */
+function isProse(text: string): boolean {
+  if (text.length < 3) return false;
+  if (!/[A-Za-z]{3}/.test(text)) return false;
+  if (CODEY.test(text)) return false;
+  return !NOT_TRANSLATABLE.has(text);
+}
+
 function componentFiles(): string[] {
   return readdirSync(SRC)
     .filter((f) => f.endsWith(".tsx"))
@@ -65,6 +89,22 @@ function hardcoded(source: string): Finding[] {
   for (const m of src.matchAll(/\b(title|placeholder|aria-label|alt|label)="([^"]{3,})"/g)) {
     if (NOT_TRANSLATABLE.has(m[2])) continue;
     found.push({ line: lineOf(m.index), text: `${m[1]}="${m[2]}"` });
+  }
+
+  // Text that never passes through JSX: the toast and flash sinks, and the `text` of a
+  // canvas overlay line. The scans above cannot see any of it — a string handed to a draw
+  // call has no angle brackets around it — which is how a raw INTERGALACTIC warning and two
+  // raw "Auto-attack set at N probes." toasts sat in GameCanvas next to translated
+  // neighbours that said the same thing.
+  for (const m of src.matchAll(/\b(showToast|showFlash)\(\s*(["`])([^"`]{3,}?)\2/g)) {
+    const text = fixedText(m[3]);
+    if (!isProse(text)) continue;
+    found.push({ line: lineOf(m.index), text: `${m[1]}(${text})` });
+  }
+  for (const m of src.matchAll(/\btext:\s*(["`])([^"`]{3,}?)\1/g)) {
+    const text = fixedText(m[2]);
+    if (!isProse(text)) continue;
+    found.push({ line: lineOf(m.index), text: `text: ${text}` });
   }
 
   return found;
@@ -105,6 +145,31 @@ describe("the scan would catch a regression", () => {
 
   it("passes text that goes through the catalogue", () => {
     const sample = `<div title={t("common.close")}>{t("clan.create")}</div>`;
+    expect(hardcoded(sample)).toEqual([]);
+  });
+
+  it("flags the canvas sinks, interpolation and all", () => {
+    // The two real misses, in the shape they had. Both interpolate, so both would slip past
+    // a check that judged the literal without blanking its holes first.
+    const sample = [
+      "showToast(`Auto-attack set at ${threshold.toLocaleString()} probes.`);",
+      "showFlash(\"Sun swarms only reach suns.\", wx, wy);",
+      "lines.push({ text: `INTERGALACTIC - ${PCT}% lost in transit`, color: PINK });",
+    ].join("\n");
+    const found = hardcoded(sample).map((f) => f.text);
+    expect(found).toContain("showToast(Auto-attack set at probes.)");
+    expect(found).toContain("showFlash(Sun swarms only reach suns.)");
+    expect(found).toContain("text: INTERGALACTIC - % lost in transit");
+  });
+
+  it("passes the same sinks once they resolve through the catalogue", () => {
+    const sample = [
+      'showToast(t("toast.autoAttackAt", threshold));',
+      'showFlash(t("flash.sunSwarmsTargets"), wx, wy);',
+      'lines.push({ text: t("drag.intergalactic", PCT), color: PINK });',
+      // A count with no words in it is not prose, so a bare interpolation stays quiet.
+      "lines.push({ text: `${count}` });",
+    ].join("\n");
     expect(hardcoded(sample)).toEqual([]);
   });
 });

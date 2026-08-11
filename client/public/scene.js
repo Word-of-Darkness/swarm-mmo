@@ -30,10 +30,11 @@
   var FONT_FAMILY = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 
   var MAX_LEVEL = 10;
-  var MIN_PLANET_RADIUS = 12;
-  var MAX_PLANET_RADIUS = 40;
+  // Mirrors PLANET_RADIUS and SUN_BODY_RADIUS_PX in client/src/constants.ts. Both are
+  // pinned there rather than derived, so both are literals here.
+  var PLANET_RADIUS = 38;
   var SUN_RADIUS_GU = 8;
-  var SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, MAX_PLANET_RADIUS + 8);
+  var SUN_BODY_RADIUS_PX = 48;
 
   // A sun is a disc filled in the owner colour with two breathing halo rings, where a
   // planet is a dark disc with a bright outline. A black hole is an event horizon over a
@@ -54,10 +55,37 @@
   var SUPER_SPEED = 95;
   var IMPACT_TIME = 0.9;
 
-  function radiusForLevel(level) {
-    if (level <= 1) return MIN_PLANET_RADIUS;
-    var progress = (Math.min(level, MAX_LEVEL) - 1) / (MAX_LEVEL - 1);
-    return MIN_PLANET_RADIUS + progress * (MAX_PLANET_RADIUS - MIN_PLANET_RADIUS);
+  // The level gauge inside a planet's rim, mirroring client/src/planetGauge.ts: MAX_LEVEL
+  // slots, lit clockwise from the top, the rest half as long at GAUGE_UNLIT_ALPHA. Every
+  // planet is one size, so the directions are the same on all of them and computed once.
+  var GAUGE_OUTER = PLANET_RADIUS - 1.5;
+  var GAUGE_LEN = Math.max(4, PLANET_RADIUS * 0.24);
+  var GAUGE_WIDTH = Math.max(1.8, PLANET_RADIUS * 0.085);
+  var GAUGE_UNLIT_ALPHA = 0.16;
+  var GAUGE_DIRS = [];
+  for (var gi = 0; gi < MAX_LEVEL; gi++) {
+    var ga = -Math.PI / 2 + (gi / MAX_LEVEL) * Math.PI * 2;
+    GAUGE_DIRS.push({ c: Math.cos(ga), s: Math.sin(ga) });
+  }
+
+  // Ten short strokes per planet. A landing scene draws a dozen bodies, so this stays the
+  // plain loop the game batches into two paths per colour.
+  function drawGauge(ctx, cx, cy, level, color) {
+    ctx.save();
+    ctx.lineWidth = GAUGE_WIDTH;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = color;
+    for (var i = 0; i < MAX_LEVEL; i++) {
+      var lit = i < level;
+      var inner = GAUGE_OUTER - (lit ? GAUGE_LEN : GAUGE_LEN / 2);
+      var d = GAUGE_DIRS[i];
+      ctx.globalAlpha = lit ? 1 : GAUGE_UNLIT_ALPHA;
+      ctx.beginPath();
+      ctx.moveTo(cx + d.c * inner, cy + d.s * inner);
+      ctx.lineTo(cx + d.c * GAUGE_OUTER, cy + d.s * GAUGE_OUTER);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function hueToColor(hue) {
@@ -573,7 +601,7 @@
 
     function resolve(s) {
       var to = s.target;
-      var r = to.isSun || to.isBlackHole ? SUN_BODY_RADIUS_PX : radiusForLevel(to.level);
+      var r = to.isSun || to.isBlackHole ? SUN_BODY_RADIUS_PX : PLANET_RADIUS;
       spawnImpact(to.x, to.y, r, w.ownerColor(s.owner));
       var arriving = s.convert > 1 ? Math.floor(s.probes / s.convert) : s.probes;
       if (arriving <= 0) return;
@@ -638,7 +666,7 @@
         weakest.owner = pick(rivals);
         weakest.probes = Math.max(40, Math.floor(weakest.probes * 0.5));
       }
-      spawnImpact(weakest.x, weakest.y, radiusForLevel(weakest.level), colorOf(weakest));
+      spawnImpact(weakest.x, weakest.y, PLANET_RADIUS, colorOf(weakest));
     }
 
     // A collapse deletes the galaxy. Here it plays as one wide shockwave and a
@@ -671,7 +699,7 @@
         if (!met.meteorite || met.life == null) continue;
         met.life -= dt / 26; // one on-screen hour compressed to 26 seconds
         if (met.life <= 0) {
-          spawnImpact(met.x, met.y, radiusForLevel(met.level), met.owner == null ? METEOR_COLOR : w.ownerColor(met.owner));
+          spawnImpact(met.x, met.y, PLANET_RADIUS, met.owner == null ? METEOR_COLOR : w.ownerColor(met.owner));
           met.life = 1;
           met.owner = null;
           met.probes = 4;
@@ -835,6 +863,12 @@
     ctx.strokeStyle = ring;
     ctx.lineWidth = 1.5;
     ctx.stroke();
+
+    // Level gauge, in the same colour as the two numbers below. Skipped on a meteorite,
+    // which carries no level here.
+    if (!body.meteorite) {
+      drawGauge(ctx, px, py, body.level, body.owner == null ? NEUTRAL_TEXT : ring);
+    }
 
     // Production arc for planets, countdown ring for meteorites.
     if (body.meteorite && body.life != null) {
@@ -1008,7 +1042,7 @@
       var near = Math.min(1, Math.max(0, (sw.t - 0.3) / 0.3));
       if (near <= 0) continue;
       var t = sw.target;
-      var hr = t.isSun || t.isBlackHole ? SUN_BODY_RADIUS_PX : radiusForLevel(t.level);
+      var hr = t.isSun || t.isBlackHole ? SUN_BODY_RADIUS_PX : PLANET_RADIUS;
       var hx = t.x * GRID_UNIT;
       var hy = t.y * GRID_UNIT;
       var pulse = near * (0.55 + 0.45 * Math.sin(now * 0.006));
@@ -1026,7 +1060,7 @@
     for (var b = 0; b < w.impacts.length; b++) drawImpactBehind(ctx, w.impacts[b]);
 
     if (w.blackHole) drawBlackHole(ctx, w, w.blackHole, SUN_BODY_RADIUS_PX, now);
-    for (var p = 0; p < w.planets.length; p++) drawPlanet(ctx, w, w.planets[p], radiusForLevel(w.planets[p].level), now);
+    for (var p = 0; p < w.planets.length; p++) drawPlanet(ctx, w, w.planets[p], PLANET_RADIUS, now);
     for (var s = 0; s < w.swarms.length; s++) if (!w.swarms[s].isSuper) drawSwarm(ctx, w, w.swarms[s], now);
     for (var u = 0; u < w.suns.length; u++) drawSun(ctx, w, w.suns[u], SUN_BODY_RADIUS_PX, now);
     for (var v = 0; v < w.swarms.length; v++) if (w.swarms[v].isSuper) drawSwarm(ctx, w, w.swarms[v], now);

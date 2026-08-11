@@ -3,6 +3,21 @@ import { GALAXY_DISK_ZOOM, GALAXY_VIEW_ZOOM } from "./constants";
 import { CHUNK_SIZE, CLUSTER_CHUNK_SIZE, boundsCoverViewport, computeChunkBounds } from "./gameLogic";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
 
+// Whether the `window.__*` test hooks in this module are installed and honoured.
+//
+// Those hooks are a scripting API, not diagnostics. `__spacetimeDbConn` is an
+// authenticated reducer handle for the logged-in account, and `__testFingerprint`
+// overrides the value the one-guest-per-device cap keys on (`sanitize_fingerprint` in
+// the module), so shipping either to players means a bot is a line pasted into DevTools
+// and the guest cap is bypassable from the same place.
+//
+// Vite replaces `import.meta.env.DEV` with a literal, so a production build folds every
+// branch below away and no player's page carries them. Playwright serves the app from
+// the vite dev server (see playwright.config.ts), where DEV is true, so the e2e suite
+// keeps its hooks without opting in. VITE_E2E is the escape hatch for a future test run
+// against a production build; nothing needs it today.
+const TEST_HOOKS = import.meta.env.DEV || import.meta.env.VITE_E2E === "1";
+
 // Browser fingerprint used to cap guest accounts at one per device (see the
 // `play_as_guest` reducer). Derived from device characteristics, so it survives
 // clearing storage / incognito — the main way duplicate guests are spawned.
@@ -14,7 +29,7 @@ export function getFingerprint(): Promise<string> {
   // E2E tests inject a unique fingerprint per browser context so distinct test
   // players aren't rejected by the one-guest-per-fingerprint cap (every context
   // on one machine otherwise computes the same visitorId).
-  if (typeof window !== "undefined") {
+  if (TEST_HOOKS && typeof window !== "undefined") {
     const override = (window as unknown as { __testFingerprint?: string }).__testFingerprint;
     if (override) return Promise.resolve(override);
   }
@@ -56,6 +71,20 @@ let subscriptionReady = false;
 let onConnectedCb: ((c: DbConnection, reconnect: boolean) => void) | null = null;
 let onConnectFailedCb: (() => void) | null = null;
 let onTokenInvalidCb: (() => void) | null = null;
+
+/**
+ * How far along the current connect is. Purely observational — the entry screen names the
+ * step it is waiting on instead of saying "connecting" for all of it. Nothing here gates
+ * or times anything.
+ *
+ *  - `connecting`   socket handshake
+ *  - `identity`     handshake done, resolving which account this device acts as (phase 1)
+ *  - `loading`      subscribing the world and the player's own rows (phase 2)
+ *  - `ready`        usable; `onConnected` has fired
+ */
+export type ConnectPhase = "connecting" | "identity" | "loading" | "ready";
+let connectPhase: ConnectPhase = "connecting";
+let onConnectPhaseCb: ((p: ConnectPhase) => void) | null = null;
 const INVALID_BOUNDS = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
 let currentBounds = INVALID_BOUNDS;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -110,6 +139,18 @@ export function onTokenInvalid(cb: () => void) {
   onTokenInvalidCb = cb;
 }
 
+/** Replays the current phase on registration, as `onConnected` does: a connect may already
+ *  be underway by the time the screen that shows it mounts. */
+export function onConnectPhase(cb: (p: ConnectPhase) => void) {
+  onConnectPhaseCb = cb;
+  cb(connectPhase);
+}
+
+function setConnectPhase(p: ConnectPhase) {
+  connectPhase = p;
+  if (onConnectPhaseCb) onConnectPhaseCb(p);
+}
+
 // The raw identity assigned to this device/connection by SpacetimeDB.
 let rawIdentity: string = "";
 // The canonical "primary" identity this device acts as. For unlinked devices
@@ -126,9 +167,12 @@ export function getConnectedIdentity(): string {
 
 // Mirror the resolved identities (and the live connection) onto window so e2e
 // tests can assert which account a device is acting as and inspect/seed table
-// state. No-op effect in normal app usage.
+// state. Nothing outside the test suite reads these.
+//
+// `__spacetimeDbConn` is the reason TEST_HOOKS exists: it is a reducer handle
+// authenticated as the player, so in a production build this function does nothing.
 function exposeIdentitiesForTests() {
-  if (typeof window === "undefined") return;
+  if (!TEST_HOOKS || typeof window === "undefined") return;
   const w = window as unknown as {
     __testIdentity?: string;
     __testRawIdentity?: string;
@@ -149,6 +193,7 @@ export function connect() {
     connectTimeoutTimer = null;
   }
   subscriptionReady = false;
+  setConnectPhase("connecting");
   const generation = ++connectGeneration;
   const isStale = () => generation !== connectGeneration;
   // Retire the socket we are replacing. The generation bump above already silences
@@ -206,6 +251,7 @@ export function connect() {
       primaryIdentity = rawIdentity; // default until identity_link resolves below
       exposeIdentitiesForTests();
       localStorage.setItem(TOKEN_KEY, newToken);
+      setConnectPhase("identity");
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
       // A fresh-identity probe succeeded, so the token we set aside was indeed the problem:
@@ -234,6 +280,7 @@ export function connect() {
           }
           primaryIdentity = primaryHex;
           exposeIdentitiesForTests();
+          setConnectPhase("loading");
           // Phase 2: subscribe to global + owner-scoped data using the
           // resolved primary identity.
           _conn.subscriptionBuilder()
@@ -245,6 +292,7 @@ export function connect() {
                 connectTimeoutTimer = null;
               }
               subscriptionReady = true;
+              setConnectPhase("ready");
               if (onConnectedCb) onConnectedCb(_conn, wasReconnect);
             })
             .onError(() => failInitialSubscription("Initial data"))
@@ -253,6 +301,9 @@ export function connect() {
               // Owner-only companion row (energy, credits, unread markers, ...).
               // Scoped to self so its churn never fans out to other clients.
               `SELECT * FROM player_private WHERE identity = x'${primaryHex}'`,
+              // The burst-rate meter, so the UI can say why an action stopped landing.
+              // Owner-scoped for the same reason: nobody else's rate is any of our business.
+              `SELECT * FROM player_action_meter WHERE identity = x'${primaryHex}'`,
               `SELECT * FROM attack_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM upgrade_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM sun_attack_automation WHERE owner_id = x'${primaryHex}'`,
@@ -743,7 +794,7 @@ export function updateChunkSubscriptions(
 }
 
 // Expose disconnect for test cleanup (prevents WebSocket connection accumulation)
-if (typeof window !== "undefined") {
+if (TEST_HOOKS && typeof window !== "undefined") {
   (window as unknown as { __cleanupSpacetimeDb?: () => void }).__cleanupSpacetimeDb = () => {
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);

@@ -25,8 +25,11 @@ import { hexOf, hexOfOrNull } from "./identityHex";
 export interface PlayerData {
   /** player identity hex -> clan id */
   playerClanMap: Map<string, number>;
-  /** player identity hex -> { velocity, construction, conversion } upgrade levels */
-  playerUpgrades: Map<string, { velocity: number; construction: number; conversion: number }>;
+  /** player identity hex -> { velocity, construction, conversion, defense } upgrade levels.
+   *  `defense` is read for the DEFENDER of an attack, not for the acting player: the
+   *  attack dial has to know how far a target's garrison counts for before it can say
+   *  what takes it. */
+  playerUpgrades: Map<string, { velocity: number; construction: number; conversion: number; defense: number }>;
   /** clan id -> set of member identity hexes */
   clanMemberSets: Map<number, Set<string>>;
   /** my identity + clanmates (for sun control indicator) */
@@ -62,13 +65,17 @@ export interface BodyData {
 export type DerivedData = PlayerData & BodyData;
 
 export function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerData {
-  // Per-player upgrade levels: owner hex -> { velocity, construction, conversion }
-  const playerUpgrades = new Map<string, { velocity: number; construction: number; conversion: number }>();
+  // Per-player upgrade levels: owner hex -> { velocity, construction, conversion, defense }
+  // Types are the server's upgrade_type column: 0 velocity, 1 construction, 2 defense,
+  // 3 toughness, 4 conversion. Toughness is not read anywhere on the client — it only
+  // changes what a garrison has left after holding, which no preview reports.
+  const playerUpgrades = new Map<string, { velocity: number; construction: number; conversion: number; defense: number }>();
   for (const u of conn.db.player_upgrade.iter()) {
     const hex = hexOf(u.playerId);
-    const entry = playerUpgrades.get(hex) || { velocity: 0, construction: 0, conversion: 0 };
+    const entry = playerUpgrades.get(hex) || { velocity: 0, construction: 0, conversion: 0, defense: 0 };
     if (u.upgradeType === 0) entry.velocity = u.level;
     else if (u.upgradeType === 1) entry.construction = u.level;
+    else if (u.upgradeType === 2) entry.defense = u.level;
     else if (u.upgradeType === 4) entry.conversion = u.level;
     playerUpgrades.set(hex, entry);
   }
@@ -213,6 +220,24 @@ export function launchInputs(
     nearFriendlySun: true,
     conversionLevel: derived.playerUpgrades.get(ownerHex)?.conversion ?? 0,
   };
+}
+
+/**
+ * The DEFENDER's Defense level for a planet under attack, mirroring the server's
+ * `planet_near_friendly_sun` gate at arrival: the bonus counts only for an owned planet
+ * inside the radius of a sun its own owner or one of their allies holds. 0 for a neutral
+ * planet and for one out in the open, which is the same as no bonus.
+ *
+ * The counterpart of `launchInputs` for the far end of an attack. Suns have no equivalent:
+ * the server's sun combat never reads a tech level.
+ */
+export function defenderDefenceLevel(
+  derived: DerivedData,
+  planet: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
+): number {
+  const ownerHex = hexOfOrNull(planet.ownerId);
+  if (!ownerHex || !nearFriendlySun(derived, ownerHex, planet.positionX, planet.positionY)) return 0;
+  return derived.playerUpgrades.get(ownerHex)?.defense ?? 0;
 }
 
 /**

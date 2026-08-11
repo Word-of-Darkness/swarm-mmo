@@ -1,0 +1,228 @@
+import { test, expect, type Page } from "./helpers/base-test";
+import { enterGame, callAsPlayer, querySql, execSql } from "./helpers/test-utils";
+import { col, identityOf } from "./helpers/db";
+import { BULK_MAX_BODIES } from "../src/launchSpec";
+
+/**
+ * The server's burst-rate gate, and the bulk reducers that keep an ordinary gesture from
+ * looking like a script.
+ *
+ * What this file reaches: that a burst of world-changing calls trips the gate, that the
+ * lockout is recorded and escalates, that it expires, and — the property the whole design
+ * turns on — that ONE reducer call costs ONE token no matter how many bodies it goes on to
+ * touch. That last one is what keeps the Command Center working: `run_command` pays a
+ * single token for the Apply, and the bodies its slices change cost nothing, because the
+ * gate lives in the `#[reducer]` entry points and never in the shared `*_as` helpers.
+ *
+ * What it cannot reach: the scheduled half. `process_command_continuation` and the
+ * automation loops never call `allow_action` at all — they run as the module's own identity
+ * (`is_scheduler`) and there is no code path from them to the gate — so there is nothing
+ * here to observe. Driving a batch big enough to need a continuation would mean seeding
+ * two hundred owned planets through the SQL endpoint, which cannot write the `Option`
+ * `owner_id` column. The ladder arithmetic and the decay window are covered far more
+ * thoroughly by the Rust unit tests (`rate_decision`, `action_lockout_ms`); what those
+ * cannot show is that the reducers consult them at all, which is what this file is for.
+ *
+ * Every test enters on a fresh identity. The meter is deliberately never cleared by
+ * respawn or restart, so a shared identity would carry one test's lockout into the next.
+ */
+
+/** Mirrors `ACTION_BUDGET_MAX`; the burst below has to clear it with room to spare. */
+const ACTION_BUDGET_MAX = 60;
+
+interface Meter {
+  tokens: number;
+  violations: number;
+  lockedUntilMs: number;
+}
+
+/** The caller's burst meter, or null before they have made a gated call. */
+async function meterOf(id: string): Promise<Meter | null> {
+  const rows = await querySql(
+    `SELECT tokens, violations, locked_until_ms FROM player_action_meter WHERE identity = x'${id}'`,
+  );
+  if (rows.length === 0) return null;
+  return {
+    tokens: Number(col(rows[0], "tokens", 0)),
+    violations: Number(col(rows[0], "violations", 1)),
+    lockedUntilMs: Number(col(rows[0], "locked_until_ms", 2)),
+  };
+}
+
+/** A planet id no world will hold, so a call naming it touches nothing. */
+const NO_SUCH_PLANET = 999_999_999;
+
+/**
+ * Spend `count` tokens as fast as the socket allows.
+ *
+ * It has to be a call that COMMITS. A gated reducer that charges a token and then rejects
+ * the call on its own merits rolls the charge back with the rest of its transaction, so
+ * `set_upgrade_automation` on a bogus id — the obvious choice — costs nothing at all and
+ * this burst would never trip anything. `upgrade_planets_bulk` over an id the caller does
+ * not own is the one shape that both commits and changes nothing: the body is skipped,
+ * the reducer returns `Ok`, and the token stays spent.
+ *
+ * Fired in parallel on purpose — sequential awaits would let the bucket refill underneath
+ * the burst.
+ */
+async function burn(page: Page, count: number): Promise<void> {
+  await Promise.all(
+    Array.from({ length: count }, () =>
+      callAsPlayer(page, "upgrade_planets_bulk", [[NO_SUCH_PLANET]]),
+    ),
+  );
+}
+
+/** A planet the player owns, with its current level. */
+async function homePlanet(id: string): Promise<{ planetId: number; level: number }> {
+  const rows = await querySql(
+    `SELECT planet_id, level FROM planet WHERE owner_key = x'${id}'`,
+  );
+  expect(rows.length, "the player owns no planet").toBeGreaterThan(0);
+  return {
+    planetId: Number(col(rows[0], "planet_id", 0)),
+    level: Number(col(rows[0], "level", 1)),
+  };
+}
+
+test.describe("burst-rate gate", () => {
+  test("a burst of actions trips the gate and records the lockout", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const id = await identityOf(page);
+
+    // One committed gated call creates the row, and it must not be anywhere near a trip.
+    await burn(page, 1);
+    const first = await meterOf(id);
+    expect(first, "a gated call should have created the meter row").not.toBeNull();
+    expect(first!.violations).toBe(0);
+    expect(first!.lockedUntilMs).toBe(0);
+
+    await burn(page, ACTION_BUDGET_MAX * 2);
+
+    const tripped = await meterOf(id);
+    expect(tripped!.violations).toBeGreaterThanOrEqual(1);
+    expect(tripped!.lockedUntilMs).toBeGreaterThan(Date.now());
+    expect(tripped!.tokens).toBe(0);
+  });
+
+  test("a locked-out action commits and changes nothing", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const id = await identityOf(page);
+    const home = await homePlanet(id);
+
+    // Affordable before the lockout, so a level that does not move is the gate refusing
+    // and not the planet being too poor to upgrade.
+    expect(await execSql(`UPDATE planet SET probe_count = 5000 WHERE planet_id = ${home.planetId}`))
+      .toBe(true);
+
+    await burn(page, ACTION_BUDGET_MAX * 2);
+    expect((await meterOf(id))!.lockedUntilMs).toBeGreaterThan(Date.now());
+
+    // Empty string: the reducer ran and committed. It has to — returning `Err` would roll
+    // back the lockout it had just written, and an escalating lockout that rolls back can
+    // never escalate. So a refusal looks exactly like a reducer that did nothing.
+    expect(await callAsPlayer(page, "upgrade_planet", [home.planetId])).toBe("");
+
+    const after = await querySql(`SELECT level FROM planet WHERE planet_id = ${home.planetId}`);
+    expect(Number(col(after[0], "level", 0))).toBe(home.level);
+  });
+
+  test("tripping again escalates past the first step, then the lockout expires", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const id = await identityOf(page);
+
+    await burn(page, ACTION_BUDGET_MAX * 2);
+    const firstTrip = await meterOf(id);
+    expect(firstTrip!.violations).toBe(1);
+    const firstLength = firstTrip!.lockedUntilMs - Date.now();
+
+    // Wait out the first lockout. The bucket refills while it runs, which is why the
+    // second burst has to be another full budget's worth rather than a single call.
+    await expect
+      .poll(async () => (await meterOf(id))!.lockedUntilMs < Date.now(), { timeout: 20000 })
+      .toBe(true);
+
+    await burn(page, ACTION_BUDGET_MAX * 2);
+    const secondTrip = await meterOf(id);
+    expect(secondTrip!.violations).toBe(2);
+    // A repeat offender waits longer. The exact ladder is a Rust unit test's business;
+    // what matters here is that the reducers carry the escalation across calls at all.
+    expect(secondTrip!.lockedUntilMs - Date.now()).toBeGreaterThan(firstLength);
+  });
+
+  test("preference and read-marker reducers are not gated", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const id = await identityOf(page);
+
+    // Well past the budget, and none of it may register: these change no world state, so
+    // gating them would only make the budget harder to size.
+    await Promise.all([
+      ...Array.from({ length: 40 }, () => callAsPlayer(page, "mark_logs_seen", [])),
+      ...Array.from({ length: 40 }, () => callAsPlayer(page, "set_locale", ["en"])),
+    ]);
+
+    const meter = await meterOf(id);
+    // Either no row at all, or one that has never been touched.
+    expect(meter?.violations ?? 0).toBe(0);
+    expect(meter?.lockedUntilMs ?? 0).toBe(0);
+  });
+});
+
+test.describe("bulk actions", () => {
+  test("one bulk call costs one token however many bodies it names", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const id = await identityOf(page);
+
+    // Establish the row and read the balance immediately before the bulk call, so the
+    // delta below is not measuring regen.
+    await burn(page, 1);
+    const before = (await meterOf(id))!.tokens;
+
+    // A full batch of ids. They are not this player's planets, so every body is skipped —
+    // which is the point: the cost must follow the number of CALLS, not the number of
+    // bodies. This is the same mechanism that lets a Command Center Apply sweep an entire
+    // empire for a single token.
+    const ids = Array.from({ length: BULK_MAX_BODIES }, (_, i) => i + 1);
+    expect(await callAsPlayer(page, "upgrade_planets_bulk", [ids])).toBe("");
+
+    const after = (await meterOf(id))!.tokens;
+    expect(before - after).toBe(1);
+    expect((await meterOf(id))!.lockedUntilMs).toBe(0);
+  });
+
+  test("a bulk call over the cap is refused, and an empty one too", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+
+    const tooMany = Array.from({ length: BULK_MAX_BODIES + 1 }, (_, i) => i + 1);
+    expect(await callAsPlayer(page, "upgrade_planets_bulk", [tooMany])).toContain(
+      `Too many bodies in one call (max ${BULK_MAX_BODIES})`,
+    );
+    expect(await callAsPlayer(page, "upgrade_planets_bulk", [[]])).toContain("No bodies selected");
+  });
+
+  test("a bulk upgrade applies to every planet the caller owns", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const id = await identityOf(page);
+    const home = await homePlanet(id);
+
+    expect(await execSql(`UPDATE planet SET probe_count = 5000 WHERE planet_id = ${home.planetId}`))
+      .toBe(true);
+
+    // Mixed in with ids the caller does not own: a box-select routinely includes bodies
+    // the reducer will refuse, and one refusal must not roll back the rest of the gesture.
+    const unowned = Array.from({ length: 20 }, (_, i) => i + 1).filter((n) => n !== home.planetId);
+    expect(await callAsPlayer(page, "upgrade_planets_bulk", [[...unowned, home.planetId]]))
+      .toBe("");
+
+    const after = await querySql(`SELECT level FROM planet WHERE planet_id = ${home.planetId}`);
+    expect(Number(col(after[0], "level", 0))).toBeGreaterThan(home.level);
+  });
+
+  test("an unknown bulk pairing is refused", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    // The four wire discriminants mirror `LaunchKind`; a fifth is a client/server drift.
+    expect(await callAsPlayer(page, "clear_relay_bulk", [4, [1]])).toContain(
+      "Unknown launch pairing",
+    );
+  });
+});

@@ -89,9 +89,10 @@ test.describe("Collapse prestige", () => {
     // The two requirements.
     expect(html).toContain("1,000 megaprobes");
     expect(html).toContain("Every sun in the galaxy");
-    // The reward, and the fact that it is not energy.
+    // The reward: a prestige level, credits, and the fact that neither is energy.
     expect(html).toContain("prestige");
     expect(html).toContain("Collapsing pays no energy");
+    expect(html).toContain("100 credits");
     // The old flat prize must be gone everywhere it used to be stated.
     expect(html).not.toContain("10,000 megaprobes");
     expect(html).not.toContain("10,000 energy");

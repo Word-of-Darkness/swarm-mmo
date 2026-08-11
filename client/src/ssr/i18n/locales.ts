@@ -8,17 +8,30 @@
 // JSX-free, and free of DOM and Node globals: vite.config.ts imports this to build its dev
 // proxy table, and the Playwright specs import it too.
 
-export const LOCALES = ["en", "de"] as const;
+export const LOCALES = ["en", "de", "es", "tr", "zh"] as const;
 export type Locale = (typeof LOCALES)[number];
 
 /** English is served at the root and always has been, so its URLs carry no prefix. */
 export const DEFAULT_LOCALE: Locale = "en";
 
 /** <html lang> and the hreflang attribute. */
-const HTML_LANG: Record<Locale, string> = { en: "en", de: "de" };
+const HTML_LANG: Record<Locale, string> = {
+  en: "en",
+  de: "de",
+  es: "es",
+  tr: "tr",
+  // Written script, not a country: the site ships Simplified only.
+  zh: "zh-Hans",
+};
 
 /** og:locale wants a territory, unlike hreflang. */
-const OG_LOCALE: Record<Locale, string> = { en: "en_US", de: "de_DE" };
+const OG_LOCALE: Record<Locale, string> = {
+  en: "en_US",
+  de: "de_DE",
+  es: "es_ES",
+  tr: "tr_TR",
+  zh: "zh_CN",
+};
 
 /**
  * The tag Intl formatting uses.
@@ -31,10 +44,24 @@ const OG_LOCALE: Record<Locale, string> = { en: "en_US", de: "de_DE" };
  * src/i18n/locale.ts and a test holds the two in step - plus any figure a translation
  * spelled out by hand, which numbers.test.ts lists.
  */
-const BCP47: Record<Locale, string> = { en: "en-US", de: "de-DE" };
+const BCP47: Record<Locale, string> = {
+  en: "en-US",
+  de: "de-DE",
+  // Neutral Spanish: no regional grouping quirks, and 1.000 like most of the
+  // Spanish-speaking world writes it.
+  es: "es",
+  tr: "tr-TR",
+  zh: "zh-Hans",
+};
 
 /** Shown in the language switcher, in its own language. */
-export const LOCALE_NAME: Record<Locale, string> = { en: "English", de: "Deutsch" };
+export const LOCALE_NAME: Record<Locale, string> = {
+  en: "English",
+  de: "Deutsch",
+  es: "Español",
+  tr: "Türkçe",
+  zh: "简体中文",
+};
 
 export const htmlLang = (l: Locale): string => HTML_LANG[l];
 export const ogLocale = (l: Locale): string => OG_LOCALE[l];

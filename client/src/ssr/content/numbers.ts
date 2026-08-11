@@ -13,6 +13,7 @@
 // JSX-free: the content modules import this, and the Playwright specs import those.
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
+  COLLAPSE_REWARD_CREDITS,
   COLLAPSE_SUN_CONTROL_PCT,
   COMMAND_CENTER_COST_CREDITS,
   COMMAND_CENTER_PERIOD_DAYS,
@@ -21,6 +22,7 @@ import {
   MAX_UPGRADE_LEVEL,
   MEGAPROBE_COST,
   METEORITE_REWARD_CREDITS,
+  METEORITE_SPAWN_INTERVAL_MS,
   QUEST_REWARD_CREDITS,
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   REFERRAL_REWARD_CREDITS,
@@ -30,6 +32,7 @@ import {
   TIERED_THRESHOLD_MIN,
   upgradeCost,
 } from "../../constants.js";
+import { ACTION_CPU_COST, CPU_MAX, CPU_REGEN_PER_MIN } from "../../commandCenter.js";
 import { bcp47, type Locale } from "../i18n/locales.js";
 
 export function balance(locale: Locale) {
@@ -39,6 +42,8 @@ export function balance(locale: Locale) {
     collapseThreshold: n(BLACK_HOLE_COLLAPSE_THRESHOLD),
     /** Share of a galaxy's suns needed before its black hole can be taken. */
     collapseSunControlPct: n(COLLAPSE_SUN_CONTROL_PCT),
+    /** Credits a collapse pays, on top of the prestige level. */
+    collapseReward: n(COLLAPSE_REWARD_CREDITS),
     /** Percentage of a swarm lost crossing a galaxy border. */
     crossGalaxyLossPct: n(CROSS_GALAXY_LOSS_PCT),
 
@@ -84,10 +89,25 @@ export function balance(locale: Locale) {
     /** Credits: what things cost and what the free sources pay. */
     commandCentreCredits: n(COMMAND_CENTER_COST_CREDITS),
     commandCentreDays: n(COMMAND_CENTER_PERIOD_DAYS),
+
+    /** Command Center CPU: the pool, how fast it refills, and what actions cost. */
+    cpuMax: n(CPU_MAX),
+    cpuRegenPerMin: n(CPU_REGEN_PER_MIN),
+    /** Minutes from an empty pool to a full one. */
+    cpuFullMinutes: n(CPU_MAX / CPU_REGEN_PER_MIN),
+    cpuCostFlag: n(ACTION_CPU_COST.set_upgrade_auto),
+    cpuCostRelay: n(ACTION_CPU_COST.relay_nearest_sun),
+    cpuCostSend: n(ACTION_CPU_COST.send_nearest_sun),
+    cpuCostNeutralPlanet: n(ACTION_CPU_COST.send_nearest_neutral_planet),
+    cpuCostNeutralSun: n(ACTION_CPU_COST.send_nearest_neutral_sun),
+    /** Unclaimed planets one full pool takes. */
+    cpuNeutralPlanetsPerPool: n(CPU_MAX / ACTION_CPU_COST.send_nearest_neutral_planet),
     referralReward: n(REFERRAL_REWARD_CREDITS),
     referralQualifyEnergy: n(REFERRAL_QUALIFY_TOTAL_ENERGY),
     questReward: n(QUEST_REWARD_CREDITS),
     meteoriteReward: n(METEORITE_REWARD_CREDITS),
+    /** Minutes between meteorite landings in one galaxy. */
+    meteoriteSpawnMinutes: n(METEORITE_SPAWN_INTERVAL_MS / 60_000),
   };
 }
 

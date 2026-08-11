@@ -6,6 +6,11 @@ test.describe("Login Flow", () => {
     await page.goto("/");
     await page.getByText("Login").click();
 
+    // One screen for logging in, signing up and getting an account back, so it says so
+    // rather than making the reader pick the right button first.
+    await expect(page.getByRole("heading", { name: "Log in or sign up" })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("The same email logs you back in on any device.")).toBeVisible();
+
     // Should show email verification form
     await expect(page.getByPlaceholder("email@example.com")).toBeVisible({ timeout: 5000 });
 
