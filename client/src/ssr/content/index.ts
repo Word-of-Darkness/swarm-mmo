@@ -14,6 +14,7 @@
 // index.html is not on this list: it hardcodes lang="en", but initLocale() overwrites
 // document.documentElement.lang before the first render, so the shell reports the
 // language the player actually gets.
+import { genreHub as genreHubDe, genrePages as genrePagesDe } from "./de/genre.js";
 import { LANDING_CONTENT as LANDING_DE } from "./de/landing.js";
 import {
   LEADERBOARD as LEADERBOARD_DE,
@@ -21,12 +22,15 @@ import {
   WIKI_HUB as WIKI_HUB_DE,
 } from "./de/pages.js";
 import { wikiPages as wikiPagesDe } from "./de/wiki.js";
+import { genreHub, genrePages } from "./en/genre.js";
 import { LANDING_CONTENT } from "./en/landing.js";
 import { LEADERBOARD, NOT_FOUND, WIKI_HUB } from "./en/pages.js";
 import { wikiPages } from "./en/wiki.js";
 import { balance } from "./numbers.js";
 import { LOCALES, type Locale } from "../i18n/locales.js";
 import type {
+  GenreHubContent,
+  GenrePage,
   LandingContent,
   LeaderboardContent,
   NotFoundContent,
@@ -38,6 +42,8 @@ export interface LocaleContent {
   landing: LandingContent;
   wikiHub: WikiHubContent;
   wiki: WikiPage[];
+  genreHub: GenreHubContent;
+  genre: GenrePage[];
   leaderboard: LeaderboardContent;
   notFound: NotFoundContent;
 }
@@ -54,6 +60,8 @@ function build(locale: Locale): LocaleContent {
       landing: LANDING_DE,
       wikiHub: WIKI_HUB_DE,
       wiki: wikiPagesDe(b),
+      genreHub: genreHubDe(b),
+      genre: genrePagesDe(b),
       leaderboard: LEADERBOARD_DE,
       notFound: NOT_FOUND_DE,
     };
@@ -62,6 +70,8 @@ function build(locale: Locale): LocaleContent {
     landing: LANDING_CONTENT,
     wikiHub: WIKI_HUB,
     wiki: wikiPages(b),
+    genreHub: genreHub(b),
+    genre: genrePages(b),
     leaderboard: LEADERBOARD,
     notFound: NOT_FOUND,
   };

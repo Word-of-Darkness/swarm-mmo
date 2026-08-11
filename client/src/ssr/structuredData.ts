@@ -6,7 +6,30 @@
 // Playwright specs can import these without pulling in Preact.
 import { CANONICAL_ORIGIN, OG_IMAGE } from "./site.js";
 import { htmlLang, type Locale } from "./i18n/locales.js";
+import { urlFor, type PageId } from "./routes.js";
 import type { QuestionAnswer } from "./types.js";
+
+/**
+ * The trail from the site root down to a page.
+ *
+ * Crumbs are page ids, not URLs, so each one resolves through urlFor() in the locale being
+ * rendered: the German breadcrumb names German URLs without the caller assembling them.
+ */
+export function breadcrumbJsonLd(
+  locale: Locale,
+  trail: Array<{ name: string; id: PageId }>,
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: trail.map((crumb, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: crumb.name,
+      item: urlFor(locale, crumb.id),
+    })),
+  };
+}
 
 /** The game itself. Carried by the landing page, which is its canonical URL. */
 export function videoGameJsonLd(locale: Locale): Record<string, unknown> {

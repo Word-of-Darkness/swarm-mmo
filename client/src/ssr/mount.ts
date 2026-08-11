@@ -6,18 +6,30 @@
 // 404, which is what stops /de/wiki quietly serving English while German is unfinished.
 import express from "express";
 
+import { createGenreRouter } from "./genre.js";
 import { createLandingRouter } from "./landing.js";
 import { createLeaderboardRouter, type LeaderboardConfig } from "./leaderboard.js";
 import { createWikiRouter } from "./wiki.js";
-import { DEFAULT_LOCALE, LOCALES, localePath, mountPrefix } from "./i18n/locales.js";
+import { DEFAULT_LOCALE, LOCALES, mountPrefix } from "./i18n/locales.js";
 import { redirectLocaleFor } from "./i18n/negotiate.js";
+import { pathFor, sitemapPages, type PageId } from "./routes.js";
 
-/** The default-locale paths that have a translated equivalent to redirect to. */
-const TRANSLATED_PREFIXES = ["/", "/wiki", "/leaderboard"];
-
-function hasTranslation(path: string): boolean {
-  return TRANSLATED_PREFIXES.some((p) => path === p || (p !== "/" && path.startsWith(`${p}/`)));
-}
+/**
+ * Every default-locale path that has a translated equivalent, and which page it is.
+ *
+ * The page id is the point. Translating a URL segment means a locale's path is not the
+ * default path with a prefix bolted on: /space-strategy-games/like-ogame is
+ * /de/weltraum-strategiespiele/wie-ogame, not /de/space-strategy-games/like-ogame. Carrying
+ * the id and re-resolving it through pathFor() makes it impossible to redirect a reader to
+ * a URL that does not exist, which a prefix rewrite cannot promise.
+ *
+ * Exact paths, so nothing is matched by accident either.
+ */
+const TRANSLATED: Map<string, PageId> = new Map(
+  sitemapPages()
+    .filter(({ locale }) => locale === DEFAULT_LOCALE)
+    .map(({ locale, id }) => [pathFor(locale, id), id]),
+);
 
 /**
  * Send a reader who has not chosen a language to the one their browser asks for.
@@ -38,7 +50,8 @@ function preferBrowserLanguage(
   next: express.NextFunction,
 ): void {
   if (req.method !== "GET" && req.method !== "HEAD") return next();
-  if (!hasTranslation(req.path)) return next();
+  const id = TRANSLATED.get(req.path);
+  if (!id) return next();
 
   // Named whether or not this request redirects: the response for a given URL depends on
   // these headers either way, and a cache that does not know that will serve the wrong one.
@@ -51,9 +64,8 @@ function preferBrowserLanguage(
   const wanted = redirectLocaleFor(req.headers.cookie, req.headers["accept-language"]);
   if (!wanted) return next();
 
-  const target = localePath(wanted, req.path);
   const query = req.originalUrl.slice(req.path.length);
-  res.redirect(302, `${target}${query}`);
+  res.redirect(302, `${pathFor(wanted, id)}${query}`);
 }
 
 /**
@@ -88,6 +100,7 @@ export function mountSsrRoutes(app: express.Application, leaderboard: Leaderboar
     }
     app.use(prefix, createLandingRouter(locale));
     app.use(prefix, createWikiRouter(locale));
+    app.use(prefix, createGenreRouter(locale));
     app.use(prefix, createLeaderboardRouter(locale, leaderboard));
   }
 }

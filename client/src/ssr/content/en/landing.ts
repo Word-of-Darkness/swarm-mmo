@@ -92,7 +92,8 @@ export const LANDING_CONTENT: LandingContent = {
 <p>You spawn on a home planet surrounded by neutral ones, in a galaxy that also holds suns and a black hole at its core. Suns pay energy, energy pays for tech, and the black hole is the only win condition. Collapsing one destroys the whole galaxy, your own holdings included, and pays a permanent bonus in return.</p>`,
   questionsHeading: "Questions",
   guidesHeading: "Guides",
-  guidesLeadHtml: "The wiki documents every mechanic with the numbers the code uses.",
+  guidesLeadHtml:
+    'The wiki documents every mechanic with the numbers the code uses. If you got here from another game, the <a href="/space-strategy-games">genre pages</a> compare them side by side.',
   closerHeading: "Somebody is taking planets right now",
   closerHtml:
     'Free, in your browser, no sign-up. Or see who is ahead on the <a href="/leaderboard">leaderboard</a>.',

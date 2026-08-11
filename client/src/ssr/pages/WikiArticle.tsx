@@ -6,6 +6,7 @@
 // outside the wrapper so `h1+p.lead` still matches, and .siblings' top margin collapses
 // through a wrapper that has no border or padding.
 import { renderDocument } from "../components/Document.js";
+import { ReadNext } from "../components/blocks.js";
 import { Raw } from "../components/Raw.js";
 import { useSite } from "../components/site-context.js";
 import { pathFor } from "../routes.js";
@@ -15,16 +16,16 @@ import type { WikiPage } from "../types.js";
 function Siblings({ pages }: { pages: WikiPage[] }) {
   const { locale, t } = useSite();
   return (
-    <div class="siblings">
-      <b>{t.wiki.readNext}</b>{" "}
-      {pages.map((p) => (
-        <>
-          <a href={pathFor(locale, { kind: "wiki-article", page: p.page })}>{p.nav}</a>
-          {" · "}
-        </>
-      ))}
-      <a href={pathFor(locale, { kind: "wiki-hub" })}>{t.wiki.allTopics}</a>
-    </div>
+    <ReadNext
+      label={t.wiki.readNext}
+      links={[
+        ...pages.map((p) => ({
+          href: pathFor(locale, { kind: "wiki-article", page: p.page }),
+          label: p.nav,
+        })),
+        { href: pathFor(locale, { kind: "wiki-hub" }), label: t.wiki.allTopics },
+      ]}
+    />
   );
 }
 

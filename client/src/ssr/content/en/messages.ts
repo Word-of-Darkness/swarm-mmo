@@ -30,6 +30,15 @@ export const messages = {
     readNext: "Read next:",
     allTopics: "All topics",
   },
+  genre: {
+    /** Footer link to the genre hub. */
+    hub: "Space strategy games",
+    readNext: "Read next:",
+    /** Back to the genre hub, in a sibling link list. */
+    allPages: "All comparisons",
+    /** Above the list of wiki pages a genre article points at. */
+    readMore: "More in the wiki:",
+  },
   leaderboard: {
     rank: "#",
     player: "Player",

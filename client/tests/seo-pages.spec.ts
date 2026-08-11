@@ -62,6 +62,102 @@ test.describe("SEO pages", () => {
     expect(res.status()).toBe(404);
   });
 
+  test("genre hub renders, and links its articles and the wiki", async ({ request }) => {
+    const res = await request.get(`${EXPRESS}/space-strategy-games`);
+    expect(res.status()).toBe(200);
+    const html = await res.text();
+
+    expect(html.match(/<h1>/g)?.length, "the genre hub should have exactly one h1").toBe(1);
+    expect(html).toContain(
+      'rel="canonical" href="https://www.swarm-mmo.com/space-strategy-games"',
+    );
+    // The hub is the category page as well as the index, so it carries prose of its own.
+    expect(html).toContain("Two kinds of game");
+    for (const slug of ["like-ogame", "like-galcon", "idle"]) {
+      expect(html, `the hub does not link ${slug}`).toContain(
+        `href="/space-strategy-games/${slug}"`,
+      );
+    }
+    expect(html).toContain('href="/wiki/planets"');
+  });
+
+  test("a genre article carries its own canonical, breadcrumb and FAQ", async ({ request }) => {
+    const res = await request.get(`${EXPRESS}/space-strategy-games/like-ogame`);
+    expect(res.status()).toBe(200);
+    const html = await res.text();
+
+    expect(html).toContain("<h1>Games like OGame</h1>");
+    expect(html).toContain(
+      'rel="canonical" href="https://www.swarm-mmo.com/space-strategy-games/like-ogame"',
+    );
+    // Honesty is the thing that keeps a comparison page out of doorway territory, and it is
+    // the first thing an edit for search would quietly delete.
+    expect(html).toContain("What Swarm MMO does not have");
+
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map(
+      (m) => JSON.parse(m[1].replace(/<\\\//g, "</")),
+    );
+    const types = blocks.map((b) => b["@type"]);
+    expect(types).toContain("BreadcrumbList");
+    expect(types).toContain("FAQPage");
+
+    const crumbs = blocks.find((b) => b["@type"] === "BreadcrumbList");
+    expect(crumbs.itemListElement.map((c: { item: string }) => c.item)).toEqual([
+      "https://www.swarm-mmo.com/space-strategy-games",
+      "https://www.swarm-mmo.com/space-strategy-games/like-ogame",
+    ]);
+
+    // Each genre page carries its own questions. Sharing the landing page's would put the
+    // same rich result on several URLs, which is the duplicate this whole set has to avoid.
+    const faq = blocks.find((b) => b["@type"] === "FAQPage");
+    expect(faq.mainEntity.length).toBeGreaterThan(0);
+    for (const entry of faq.mainEntity) {
+      expect(entry.acceptedAnswer.text, `"${entry.name}" leaks markup`).not.toContain("<");
+      expect(html, `"${entry.name}" is not on the page itself`).toContain(entry.name);
+    }
+  });
+
+  test("the German genre pages live at translated URLs", async ({ request }) => {
+    // The segment and the slug are both translated, which no other page kind does. A
+    // prefix-only rewrite would serve /de/space-strategy-games and 404 here.
+    const res = await request.get(`${EXPRESS}/de/weltraum-strategiespiele/wie-ogame`);
+    expect(res.status()).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<html lang="de">');
+    expect(html).toContain("<h1>Spiele wie OGame</h1>");
+    expect(html).toContain(
+      'rel="canonical" href="https://www.swarm-mmo.com/de/weltraum-strategiespiele/wie-ogame"',
+    );
+
+    // The English segment must not answer under the German prefix, or the same content would
+    // be reachable at two URLs.
+    const wrong = await request.get(`${EXPRESS}/de/space-strategy-games`, { maxRedirects: 0 });
+    expect(wrong.status()).toBe(404);
+  });
+
+  test("unknown genre slug returns 404", async ({ request }) => {
+    const res = await request.get(`${EXPRESS}/space-strategy-games/does-not-exist`, {
+      maxRedirects: 0,
+    });
+    expect(res.status()).toBe(404);
+  });
+
+  test("the genre pages are offered in the reader's language", async ({ request }) => {
+    // The negotiation middleware works off a table of default-locale paths. A page missing
+    // from it fails silently: the page still renders, it just stops being offered in German.
+    const res = await request.get(`${EXPRESS}/space-strategy-games`, {
+      headers: { "accept-language": "de-DE,de;q=0.9" },
+      maxRedirects: 0,
+    });
+    expect(res.status()).toBe(302);
+    expect(res.headers()["location"]).toBe("/de/weltraum-strategiespiele");
+    expect(res.headers()["vary"]).toContain("Accept-Language");
+
+    // A crawler sends no Accept-Language, so the English page stays directly crawlable.
+    const bare = await request.get(`${EXPRESS}/space-strategy-games`, { maxRedirects: 0 });
+    expect(bare.status()).toBe(200);
+  });
+
   test("leaderboard renders tables", async ({ request }) => {
     const res = await request.get(`${EXPRESS}/leaderboard`);
     expect(res.status()).toBe(200);
