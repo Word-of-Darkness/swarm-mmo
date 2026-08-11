@@ -16,6 +16,7 @@ export {
   isLocale,
   registerRenderableLocales,
   setLocale,
+  sitePath,
   subscribeLocale,
   type Locale,
 } from "./locale.js";

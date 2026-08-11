@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useT } from "./i18n";
+import { sitePath, useLocale, useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
@@ -18,6 +18,7 @@ import { hexOf } from "./identityHex";
 
 export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void; onRestart: () => void }) {
   const t = useT();
+  const locale = useLocale();
   const [step, setStep] = useState<"idle" | "verify">("idle");
   // The username edit's own error. The email form keeps its errors to itself; this used to
   // be one slot shared with it, which is why it was passed in and cleared from there.
@@ -199,7 +200,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
           localStorage.removeItem("spacetimedb_token");
           // Navigate to the landing page rather than reloading: a reload at /play would
           // re-run the entry flow and spawn a fresh guest account on the way out.
-          window.location.assign("/");
+          window.location.assign(sitePath(locale, "/"));
         }}
         style={textButtonStyle}
         {...textButtonHover}

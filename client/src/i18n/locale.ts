@@ -62,6 +62,23 @@ export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
 }
 
+/**
+ * A path on the website, as served in `locale`: what the game must link to so the wiki, the
+ * landing page and the leaderboard open in the language the player is playing in.
+ *
+ * Mirrors localePath() in src/ssr/i18n/locales.ts, which is what the Express side actually
+ * routes on, and parity.test.ts holds the two in step. The duplication is the same trade
+ * LOCALES makes above: that module reaches into the wiki content, and the SPA does not
+ * bundle the wiki.
+ *
+ * Anything that is not a published locale falls back to the default one. The pseudo-locale
+ * is the case that matters: it has no pages, so /xx/wiki would be a 404.
+ */
+export function sitePath(locale: Locale | string, path: string): string {
+  if (!isLocale(locale) || locale === DEFAULT_LOCALE) return path;
+  return path === "/" ? `/${locale}/` : `/${locale}${path}`;
+}
+
 let current: Locale = DEFAULT_LOCALE;
 const listeners = new Set<() => void>();
 

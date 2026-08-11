@@ -1,5 +1,5 @@
 import { HelpCircle, Crosshair, Trophy, Users, Bell, MessageSquare, CircleUser, Palette, FlaskConical, SlidersHorizontal } from "lucide-react";
-import { useT } from "./i18n";
+import { sitePath, useLocale, useT } from "./i18n";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import InstallButton from "./InstallButton";
@@ -109,6 +109,7 @@ export default function TopBar({
   setActivePopup: (p: ActivePopup) => void;
 }) {
   const t = useT();
+  const locale = useLocale();
   const toggle = (p: ActivePopup) => setActivePopup(activePopup === p ? null : p);
 
   return (
@@ -131,7 +132,7 @@ export default function TopBar({
       }}
     >
       <InstallButton />
-      <IconButton style={{ flexShrink: 0 }} icon={<HelpCircle size={18} />} label={t("rim.help")} data-testid="btn-help" onClick={() => window.open("/wiki", "_blank", "noopener")} title={t("topbar.help")} />
+      <IconButton style={{ flexShrink: 0 }} icon={<HelpCircle size={18} />} label={t("rim.help")} data-testid="btn-help" onClick={() => window.open(sitePath(locale, "/wiki"), "_blank", "noopener")} title={t("topbar.help")} />
       <IconButton style={{ flexShrink: 0 }} icon={<Crosshair size={18} />} label={t("rim.focus")} data-testid="btn-focus" onClick={onFocusPlayer} title={t("topbar.focus")} />
       <IconButton style={{ flexShrink: 0 }} icon={<Trophy size={18} />} label={t("rim.ranks")} data-testid="btn-ranks" active={activePopup === "leaderboard"} onClick={() => toggle("leaderboard")} title={t("topbar.ranks")} />
       <IconButton style={{ flexShrink: 0 }} icon={<Users size={18} />} label={t("rim.clan")} data-testid="btn-clan" active={activePopup === "clan"} onClick={() => toggle("clan")} title={t("topbar.clan")} />

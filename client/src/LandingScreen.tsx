@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type MouseEvent } from "react";
-import { useT, type Key } from "./i18n";
+import { sitePath, useLocale, useT, type Key } from "./i18n";
 import { CYAN } from "./constants";
 import { EntryLink, EntryScreen, EntrySpinner, EntryStatus, entryButtonStyle } from "./EntryUI";
 import type { ConnectPhase } from "./db";
@@ -138,6 +138,7 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
  */
 function LandingFooter() {
   const t = useT();
+  const locale = useLocale();
   const link: CSSProperties = {
     color: "#7a7a96",
     textDecoration: "none",
@@ -162,10 +163,10 @@ function LandingFooter() {
       }}
     >
       <nav style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
-        <a href="/" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navHome")}</a>
-        <a href="/wiki" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navHowToPlay")}</a>
-        <a href="/wiki/strategy" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navStrategy")}</a>
-        <a href="/leaderboard" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navLeaderboard")}</a>
+        <a href={sitePath(locale, "/")} style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navHome")}</a>
+        <a href={sitePath(locale, "/wiki")} style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navHowToPlay")}</a>
+        <a href={sitePath(locale, "/wiki/strategy")} style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navStrategy")}</a>
+        <a href={sitePath(locale, "/leaderboard")} style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navLeaderboard")}</a>
         <a
           href="https://discord.gg/82mEuFVGdN"
           rel="noopener"
