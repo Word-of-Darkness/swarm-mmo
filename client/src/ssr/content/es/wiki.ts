@@ -58,8 +58,8 @@ export function wikiPages(b: Balance): WikiPage[] {
         "Cómo funcionan los planetas en Swarm MMO: sondas por minuto, niveles de planeta, coste de las mejoras y por qué no hay límite de capacidad.",
       heading: "Planetas",
       body: `
-<p>Cada planeta que tienes produce sondas cada minuto, y los niveles altos producen más: un planeta de <b>nivel 1</b> produce 1 por minuto y uno de <b>nivel 10</b>, diez. Los planetas de nivel alto también se dibujan más grandes. El único cuerpo que nunca produce es un <a href="/es/wiki/meteorites">meteorito</a>, que por lo mismo no se puede mejorar.</p>
-<p>Un planeta lleva dos números en el color de su dueño: las sondas que tiene encima y, debajo y más pequeño, su nivel. Los dos desaparecen en cuanto te alejas lo suficiente como para que los planetas se conviertan en cuadrados.</p>
+<p>Cada planeta que tienes produce sondas cada minuto, y los niveles altos producen más: un planeta de <b>nivel 1</b> produce 1 por minuto y uno de <b>nivel 10</b>, diez. El único cuerpo que nunca produce es un <a href="/es/wiki/meteorites">meteorito</a>, que por lo mismo no se puede mejorar.</p>
+<p>Un planeta lleva dos números en el color de su dueño: las sondas que tiene encima y, debajo y más pequeño, su nivel. Todos los planetas se dibujan del mismo tamaño, así que el nivel también queda marcado en el borde: ${b.maxPlanetLevel} muescas justo dentro del contorno, que se llenan en el sentido de las agujas del reloj desde arriba, una encendida en el color del dueño por nivel y el resto cortas y apagadas. Al alejarte desaparece primero el borde marcado y luego los dos números, cuando los planetas se convierten en cuadrados.</p>
 <h2>Sin capacidad</h2>
 <p>No hay <b>límite de capacidad</b>. El número de sondas crece sin tope y nada se pierde con el tiempo, así que un planeta puede quedarse indefinidamente sobre un montón grande.</p>
 <h2>Mejorar</h2>

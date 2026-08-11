@@ -58,8 +58,8 @@ export function wikiPages(b: Balance): WikiPage[] {
         "Wie Planeten in Swarm MMO funktionieren: Sondenproduktion pro Minute, Planetenstufen, Upgrade-Kosten, und warum es keine Kapazitätsgrenze gibt.",
       heading: "Planeten",
       body: `
-<p>Jeder Planet in deinem Besitz produziert jede Minute Sonden, höhere Stufen mehr: ein Planet auf <b>Stufe 1</b> produziert 1 pro Minute, einer auf <b>Stufe 10</b> zehn. Planeten höherer Stufe werden auch grösser gezeichnet. Der einzige Körper, der nie produziert, ist ein <a href="/de/wiki/meteorites">Meteorit</a>, der sich aus demselben Grund nicht aufwerten lässt.</p>
-<p>Ein Planet trägt zwei Zahlen in der Farbe seines Besitzers: die Sonden, die auf ihm stehen, und darunter kleiner seine Stufe. Beide verschwinden, sobald du weit genug hinauszoomst, dass Planeten zu Quadraten werden.</p>
+<p>Jeder Planet in deinem Besitz produziert jede Minute Sonden, höhere Stufen mehr: ein Planet auf <b>Stufe 1</b> produziert 1 pro Minute, einer auf <b>Stufe 10</b> zehn. Der einzige Körper, der nie produziert, ist ein <a href="/de/wiki/meteorites">Meteorit</a>, der sich aus demselben Grund nicht aufwerten lässt.</p>
+<p>Ein Planet trägt zwei Zahlen in der Farbe seines Besitzers: die Sonden, die auf ihm stehen, und darunter kleiner seine Stufe. Alle Planeten werden gleich gross gezeichnet, die Stufe steht deshalb auch am Rand: ${b.maxPlanetLevel} Kerben knapp innerhalb der Umrandung, von oben im Uhrzeigersinn gefüllt, je Stufe eine in der Farbe des Besitzers, die übrigen kurz und blass. Beim Hinauszoomen verschwindet zuerst die Anzeige am Rand, dann beide Zahlen, sobald Planeten zu Quadraten werden.</p>
 <h2>Keine Kapazität</h2>
 <p>Es gibt <b>keine Kapazitätsgrenze</b>. Sondenzahlen wachsen unbegrenzt und nichts verfällt, ein Planet kann also beliebig lange auf einem grossen Vorrat sitzen.</p>
 <h2>Aufwerten</h2>

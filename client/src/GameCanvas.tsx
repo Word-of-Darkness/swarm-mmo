@@ -22,7 +22,8 @@ import {
   TEXT_COLOR,
   FONT_FAMILY,
   MAX_LEVEL,
-  radiusForLevel,
+  PLANET_RADIUS,
+  SUN_BODY_RADIUS_PX,
   productionPerTick,
   constructionInterval,
   upgradeCost,
@@ -91,6 +92,7 @@ import {
   pruneImpacts,
   type Impact,
 } from "./impacts";
+import { PLANET_GAUGE } from "./planetGauge";
 
 // Build the travel-time label for an attack menu: the spread across non-empty
 // sources. Speed depends on each source's distance from the galaxy center (not on
@@ -112,13 +114,12 @@ function travelTimeRangeLabel(
   return loStr === hiStr ? loStr : `${loStr}–${hiStr}`;
 }
 
-const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, radiusForLevel(MAX_LEVEL) + 8);
-
 // A sun is a disc filled in the owner colour with two halo rings outside it, where a
-// planet is a dark disc with a bright outline. The fill carries the type: at 48 px
-// against a level-10 planet's 40 px, radius alone left the two nearly identical, and it
-// stays readable when the whole scene scales down. The probe count is knocked out in
-// BG_COLOR because it now sits on a bright body.
+// planet is a dark disc with a bright outline. The fill carries the type: at 48 px against
+// a planet's 38 px, radius alone would leave the two nearly identical, and the fill stays
+// readable when the whole scene scales down. The probe count is knocked out in BG_COLOR
+// because it sits on a bright body. Everything below is measured off SUN_BODY_RADIUS_PX,
+// which is why that one is pinned in constants.ts rather than derived from a planet.
 const SUN_HALO_INNER_R = SUN_BODY_RADIUS_PX * 1.09;
 const SUN_HALO_INNER_W = 3;
 const SUN_HALO_OUTER_R = SUN_BODY_RADIUS_PX * 1.22;
@@ -143,36 +144,37 @@ const BH_OUTER_PX = SUN_BODY_RADIUS_PX * 1.8 + 1.25;
 // particles are a pixel or two across by then, and a large empire renders thousands of
 // them. Purely a render concern, so it stays here.
 const COSMETIC_LOD_ZOOM = 0.4;
+// Below this one a planet's level gauge stops drawing. Its ten ticks are 9 px long and
+// 23 px apart around the rim, so at a third of scale each is a 3-px dash 8 px from its
+// neighbour: the slots stop being countable and the pass would only add a dashed ring.
+// Nothing readable is lost, the level digit is 3 px tall by then. Kept separate from
+// COSMETIC_LOD_ZOOM because the two answer different questions — that one is a fill-count
+// budget for decoration and may be tuned for frame time, this one falls out of the tick
+// geometry and is about whether a number can still be read.
+const PLANET_GAUGE_LOD_ZOOM = 0.33;
 // In the galaxy-cluster view, suns/black holes are floored to this many *screen* pixels
 // (dividing by zoom) so each galaxy still reads as a cluster of dots when zoomed far out.
 const GALAXY_ENTITY_MIN_PX = 3;
 
-// Precomputed canvas fonts. A planet's radius is a pure function of its level and
-// a sun's radius is constant, so these label fonts never change — building the
-// template string (and forcing the canvas to reparse the font) for every entity
-// on every frame was pure overhead. Indexed by level for planets.
-// Shared label scaling so planets and suns look identical at a given body radius.
-// The primary number (probe / super-probe count) uses ONE size formula for both entity
-// types — the only difference between a planet and a sun label is the body radius fed
-// in. The size has a floor so it stays legible on the smallest planets, even when zoomed
-// out (the scene scales uniformly). A planet carries a second, smaller number under it:
-// its level. Both are precomputed per level, along with the offset the level line hangs at.
+// Precomputed canvas fonts. Every planet is drawn at PLANET_RADIUS and every sun at
+// SUN_BODY_RADIUS_PX, so these are constants — building the template string (and forcing
+// the canvas to reparse the font) for every entity on every frame was pure overhead.
+// Shared label scaling so planets and suns look identical at a given body radius. The
+// primary number (probe / super-probe count) uses ONE size formula for both entity types:
+// the only difference between a planet and a sun label is the body radius fed in. The size
+// has a floor so it stays legible on a small body; at a planet's 38 px it no longer binds,
+// and the count comes out at 20.9 px. A planet carries a second, smaller number under it:
+// its level.
 const PROBE_PX = (r: number) => Math.max(12, r * 0.55);
 const PROBE_FONT = (r: number) => `${PROBE_PX(r)}px ${FONT_FAMILY}`;
 const LEVEL_PX = (r: number) => Math.max(8, r * 0.26);
-const PLANET_PROBE_FONT_BY_LEVEL: string[] = [];
-const PLANET_LEVEL_FONT_BY_LEVEL: string[] = [];
+const PLANET_PROBE_FONT = PROBE_FONT(PLANET_RADIUS);
+const PLANET_LEVEL_FONT = `${LEVEL_PX(PLANET_RADIUS)}px ${FONT_FAMILY}`;
 // Offset from the body centre to the middle baseline of the level line. The probe count
 // stays centred on the body, so the level hangs under it: half the probe line clears the
 // digits above (a digit covers about 0.7 em, so half an em is past its foot), then a
 // third of the level line puts that glyph's own middle below the gap.
-const PLANET_LEVEL_DY_BY_LEVEL: number[] = [];
-for (let lvl = 0; lvl <= MAX_LEVEL; lvl++) {
-  const r = radiusForLevel(lvl);
-  PLANET_PROBE_FONT_BY_LEVEL[lvl] = PROBE_FONT(r);
-  PLANET_LEVEL_FONT_BY_LEVEL[lvl] = `${LEVEL_PX(r)}px ${FONT_FAMILY}`;
-  PLANET_LEVEL_DY_BY_LEVEL[lvl] = PROBE_PX(r) / 2 + LEVEL_PX(r) / 3;
-}
+const PLANET_LEVEL_DY = PROBE_PX(PLANET_RADIUS) / 2 + LEVEL_PX(PLANET_RADIUS) / 3;
 const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
 
 // The level number is the same colour as the probe count, dimmed so the garrison stays
@@ -637,8 +639,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const ddx = px - wx;
           const ddy = py - wy;
           const dist = Math.sqrt(ddx * ddx + ddy * ddy);
-          const r = radiusForLevel(entry.level);
-          if (dist <= r && (!closest || dist < closest.dist)) {
+          if (dist <= PLANET_RADIUS && (!closest || dist < closest.dist)) {
             closest = { id: entry.id, dist };
           }
         }
@@ -1138,16 +1139,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     ) => {
       activeSwarmPathsRef.current.delete(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
       // The row going away IS the landing, so this is where the shockwave starts. A sun
-      // target keeps the sun's radius; a planet takes its own, read from the position
-      // index rather than the table so this stays a map lookup.
+      // target keeps the sun's radius; every planet is drawn at one radius, so a planet
+      // target needs no lookup at all.
       if (!isArrivalDelete(ctx.event?.tag ?? "", Number(s.arrivalTime.toMillis()), Date.now())) return;
-      // Level 1 if the target is not in the index: a planet deleted in the same tick that
-      // resolved the swarm still gets a flash, at the smallest size rather than none.
-      const level = planetGridRef.current.get(`${s.targetX},${s.targetY}`)?.level ?? 1;
       spawnImpact(impactsRef.current, {
         x: s.targetX * GRID_UNIT,
         y: s.targetY * GRID_UNIT,
-        r: s.targetSunId !== 0n ? SUN_BODY_RADIUS_PX : radiusForLevel(level),
+        r: s.targetSunId !== 0n ? SUN_BODY_RADIUS_PX : PLANET_RADIUS,
         ownerHex: hexOf(s.ownerId),
         start: Date.now(),
       });
@@ -1578,6 +1576,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // scaled down far enough that those arcs land on a pixel or two each, so a few
       // hundred owned bodies cost thousands of fills for detail nobody can resolve.
       const showCosmetics = cam.zoom >= COSMETIC_LOD_ZOOM;
+      // The level gauge goes the same way one step further in: see PLANET_GAUGE_LOD_ZOOM.
+      const showGauge = cam.zoom >= PLANET_GAUGE_LOD_ZOOM;
       // Galaxy-cluster view: planets are neither streamed (see updateChunkSubscriptions)
       // nor drawn — only suns and black holes. Implies isZoomedOut (threshold is lower).
       const isGalaxyView = cam.zoom < GALAXY_VIEW_ZOOM;
@@ -1923,11 +1923,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.restore();
       }
 
+      // --- Level gauge batching ---
+      //
+      // Ten ticks per planet is ten strokes per planet drawn inline. Every tick in the
+      // frame shares one width and one cap and differs only in its colour and in whether
+      // it is lit, so they collect into two paths per colour and cost two strokes per
+      // colour for the whole frame — the same trick the square passes below use. Keyed by
+      // the colour string itself: the palette holds a handful of them and there is nothing
+      // to build per planet. Null below PLANET_GAUGE_LOD_ZOOM, where the slots stop being
+      // countable.
+      const gaugeBatches: Map<string, { lit: Path2D; unlit: Path2D }> | null =
+        showGauge ? new Map() : null;
+
       // Draw planets
+      const r = PLANET_RADIUS;
       for (const planet of conn.db.planet.iter()) {
         const px = planet.positionX * GRID_UNIT;
         const py = planet.positionY * GRID_UNIT;
-        const r = radiusForLevel(planet.level);
 
         // Viewport culling: skip planets entirely off-screen
         if (px + r < left || px - r > right || py + r < top || py - r > bottom) continue;
@@ -1953,6 +1965,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           fillColor = NEUTRAL_COLOR;
         }
 
+        // The gauge and the two labels share one colour: the owner's, or the brighter
+        // neutral text on an unowned planet, whose ring sits too close to its own fill for
+        // ticks to read against it.
+        const labelColor = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
+
         // Planet body
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
@@ -1963,6 +1980,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.strokeStyle = ringColor;
         ctx.lineWidth = 1.5;
         ctx.stroke();
+
+        // Level gauge: ten slots just inside the rim, `level` of them lit. The geometry is
+        // precomputed in planetGauge.ts, so all that happens here is adding the centre.
+        if (gaugeBatches) {
+          let batch = gaugeBatches.get(labelColor);
+          if (!batch) {
+            batch = { lit: new Path2D(), unlit: new Path2D() };
+            gaugeBatches.set(labelColor, batch);
+          }
+          for (let i = 0; i < MAX_LEVEL; i++) {
+            const isLit = i < planet.level;
+            const tick = isLit ? PLANET_GAUGE.lit[i] : PLANET_GAUGE.unlit[i];
+            const path = isLit ? batch.lit : batch.unlit;
+            path.moveTo(px + tick.x0, py + tick.y0);
+            path.lineTo(px + tick.x1, py + tick.y1);
+          }
+        }
 
         // Compute client-side lazy production (ownerHex resolved once above). A
         // meteorite produces nothing, so it gets rate 0 and no clock arc.
@@ -1993,14 +2027,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Probe count text (use owner color, brighter for neutrals), with the planet's
         // level as a smaller number under it.
-        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
+        ctx.fillStyle = labelColor;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.font = PLANET_PROBE_FONT_BY_LEVEL[planet.level];
+        ctx.font = PLANET_PROBE_FONT;
         ctx.fillText(String(displayProbes), px, py);
-        ctx.font = PLANET_LEVEL_FONT_BY_LEVEL[planet.level];
+        ctx.font = PLANET_LEVEL_FONT;
         ctx.globalAlpha = PLANET_LEVEL_ALPHA;
-        ctx.fillText(String(planet.level), px, py + PLANET_LEVEL_DY_BY_LEVEL[planet.level]);
+        ctx.fillText(String(planet.level), px, py + PLANET_LEVEL_DY);
         ctx.globalAlpha = 1;
 
         // Pulsating ring when upgrade is affordable
@@ -2096,6 +2130,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.restore();
         }
 
+      }
+
+      // Flush the level gauges: one strokeStyle write and two strokes per colour on
+      // screen. Lit and unlit differ in length (baked into the two paths) and in alpha
+      // (set here), so a colour needs exactly two passes.
+      //
+      // This lands over the labels and over a planet's cosmetic skin, which is deliberate.
+      // The ten slots sit at -90 + 36i degrees, so none of them falls on the horizontal
+      // axis: a wide garrison number spreads sideways through the one direction the gauge
+      // leaves empty. Bodies are at least a grid cell apart, so a deferred flush cannot
+      // paint over a neighbour either.
+      if (gaugeBatches) {
+        ctx.lineWidth = PLANET_GAUGE.lineWidth;
+        ctx.lineCap = "round";
+        for (const [color, batch] of gaugeBatches) {
+          ctx.strokeStyle = color;
+          ctx.stroke(batch.lit);
+          ctx.globalAlpha = PLANET_GAUGE.unlitAlpha;
+          ctx.stroke(batch.unlit);
+          ctx.globalAlpha = 1;
+        }
+        ctx.lineCap = "butt";
       }
 
       // Shared swarm rendering helper
@@ -2721,10 +2777,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Allocated only when something actually needs pruning; the common case is
         // a frame where every selected id is still live.
         let stalePlanets: bigint[] | null = null;
+        // One radius for every planet, so the ring is the same size on all of them.
+        const ringR = PLANET_RADIUS + 7;
         for (const selPlanetId of selectedPlanetIdsRef.current) {
           const sp = derived.planetById.get(selPlanetId);
           if (sp) {
-            const ringR = radiusForLevel(sp.level) + 7;
             const cx = sp.x * GRID_UNIT;
             const cy = sp.y * GRID_UNIT;
             if (cx + ringR < left || cx - ringR > right ||
@@ -2792,7 +2849,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const bodyInfoOf = (kind: BodyKind, id: bigint): { x: number; y: number; galaxyId: bigint; radius: number } | null => {
         if (kind === "planet") {
           const p = derived.planetById.get(id);
-          return p ? { x: p.x, y: p.y, galaxyId: p.galaxyId, radius: radiusForLevel(p.level) } : null;
+          return p ? { x: p.x, y: p.y, galaxyId: p.galaxyId, radius: PLANET_RADIUS } : null;
         }
         if (kind === "sun") {
           const s = derived.sunById.get(id);

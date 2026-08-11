@@ -22,7 +22,8 @@ import {
 import {
   productionPerTick,
   upgradeCost,
-  radiusForLevel,
+  PLANET_RADIUS,
+  SUN_BODY_RADIUS_PX,
   GALAXY_RADIUS,
   GALAXY_SPAWN_MIN_RADIUS_FRAC,
   BLACK_HOLE_COLLAPSE_THRESHOLD,
@@ -279,14 +280,21 @@ describe("upgradeCost (constants)", () => {
   });
 });
 
-describe("radiusForLevel (constants)", () => {
-  it("level 1 returns minimum radius", () => {
-    expect(radiusForLevel(1)).toBe(12);
+// Both radii are literals, so these are change detectors on purpose. Each number is copied
+// by hand into client/public/scene.js, client/scripts/og-scene.mjs and itch/index.html, and
+// baked into public/og-image.png; the planet radius is also quoted in the wiki. A commit
+// that moves one of them has to come past this test and take those with it.
+describe("body radii (constants)", () => {
+  it("draws every planet at one radius", () => {
+    expect(PLANET_RADIUS).toBe(38);
   });
 
-  it("higher levels return larger radius", () => {
-    expect(radiusForLevel(5)).toBeGreaterThan(radiusForLevel(1));
-    expect(radiusForLevel(10)).toBeGreaterThan(radiusForLevel(5));
+  // A sun is a filled disc and a planet a dark one, but size is the first difference the
+  // eye gets. This ratio is what keeps a sun from reading as a big planet, and it is what
+  // broke when the sun's radius was derived from the biggest planet's.
+  it("keeps a sun clearly larger than a planet", () => {
+    expect(SUN_BODY_RADIUS_PX).toBe(48);
+    expect(SUN_BODY_RADIUS_PX / PLANET_RADIUS).toBeCloseTo(1.26, 2);
   });
 });
 

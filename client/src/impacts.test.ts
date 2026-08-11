@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
-import { CYAN, hueToColor, withAlpha } from "./constants";
+import { CYAN, PLANET_RADIUS, SUN_BODY_RADIUS_PX, hueToColor, withAlpha } from "./constants";
 import {
   ARRIVAL_SLACK_MS,
   IMPACT_MS,
@@ -103,9 +103,11 @@ describe("the shape stays inside sane bounds", () => {
   });
 
   it("scales with the body it landed on", () => {
-    // A level-1 planet and a sun get the same shape at different sizes, which is what
-    // keeps a sun landing from looking like a planet landing.
-    expect(impactShape(48, 0.5).ringR / impactShape(12, 0.5).ringR).toBeCloseTo(4);
+    // A planet and a sun get the same shape at different sizes, which is what keeps a sun
+    // landing from looking like a planet landing. Both radii are the drawn ones.
+    expect(
+      impactShape(SUN_BODY_RADIUS_PX, 0.5).ringR / impactShape(PLANET_RADIUS, 0.5).ringR,
+    ).toBeCloseTo(SUN_BODY_RADIUS_PX / PLANET_RADIUS);
   });
 });
 

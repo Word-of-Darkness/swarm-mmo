@@ -20,16 +20,11 @@ export const NEUTRAL_TEXT = "#7878b8";
 export const FONT_FAMILY = "'Helvetica Neue', Helvetica, Arial, sans-serif";
 
 const MAX_LEVEL = 10;
-const MIN_PLANET_RADIUS = 12;
-const MAX_PLANET_RADIUS = 40;
+// Mirrors PLANET_RADIUS and SUN_BODY_RADIUS_PX in client/src/constants.ts. Both are pinned
+// there rather than derived, so both are literals here.
+const PLANET_RADIUS = 38;
 const SUN_RADIUS_GU = 8; // sun influence radius, grid units
-const SUN_BODY_RADIUS_PX = Math.min(GRID_UNIT * 0.95, MAX_PLANET_RADIUS + 8);
-
-export function radiusForLevel(level) {
-  if (level <= 1) return MIN_PLANET_RADIUS;
-  const progress = (Math.min(level, MAX_LEVEL) - 1) / (MAX_LEVEL - 1);
-  return MIN_PLANET_RADIUS + progress * (MAX_PLANET_RADIUS - MIN_PLANET_RADIUS);
-}
+const SUN_BODY_RADIUS_PX = 48;
 
 export function hueToColor(hue) {
   return `hsl(${hue}, 80%, 60%)`;
@@ -37,6 +32,36 @@ export function hueToColor(hue) {
 
 const PROBE_PX = (r) => Math.max(12, r * 0.55);
 const PROBE_FONT = (r) => `${PROBE_PX(r)}px ${FONT_FAMILY}`;
+
+// The level gauge inside a planet's rim, mirroring client/src/planetGauge.ts: MAX_LEVEL
+// slots, lit clockwise from the top, the rest half as long and nearly transparent. This
+// card writes no level digit, so the gauge is the only place a planet's level shows.
+const GAUGE_OUTER = PLANET_RADIUS - 1.5;
+const GAUGE_LEN = Math.max(4, PLANET_RADIUS * 0.24);
+const GAUGE_WIDTH = Math.max(1.8, PLANET_RADIUS * 0.085);
+const GAUGE_UNLIT_ALPHA = 0.16;
+const GAUGE_DIRS = Array.from({ length: MAX_LEVEL }, (_, i) => {
+  const a = -Math.PI / 2 + (i / MAX_LEVEL) * Math.PI * 2;
+  return { c: Math.cos(a), s: Math.sin(a) };
+});
+
+function drawGauge(ctx, cx, cy, level, color) {
+  ctx.save();
+  ctx.lineWidth = GAUGE_WIDTH;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = color;
+  for (let i = 0; i < MAX_LEVEL; i++) {
+    const lit = i < level;
+    const inner = GAUGE_OUTER - (lit ? GAUGE_LEN : GAUGE_LEN / 2);
+    const d = GAUGE_DIRS[i];
+    ctx.globalAlpha = lit ? 1 : GAUGE_UNLIT_ALPHA;
+    ctx.beginPath();
+    ctx.moveTo(cx + d.c * inner, cy + d.s * inner);
+    ctx.lineTo(cx + d.c * GAUGE_OUTER, cy + d.s * GAUGE_OUTER);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
 // ---------------------------------------------------------------------------
 // Cosmetic skins — ported verbatim from client/src/animations.ts
@@ -301,7 +326,7 @@ export function renderScene(ctx, W, H, scene) {
   for (const p of scene.planets ?? []) {
     const px = p.x * GRID_UNIT;
     const py = p.y * GRID_UNIT;
-    const r = radiusForLevel(p.level);
+    const r = PLANET_RADIUS;
     const ring = colorOf(p.owner);
 
     ctx.beginPath();
@@ -311,6 +336,9 @@ export function renderScene(ctx, W, H, scene) {
     ctx.strokeStyle = ring;
     ctx.lineWidth = 1.5;
     ctx.stroke();
+
+    // level gauge, in the same colour as the garrison count
+    drawGauge(ctx, px, py, p.level, p.owner == null ? NEUTRAL_TEXT : ring);
 
     // production clock arc (owned planets only)
     if (p.owner != null) {

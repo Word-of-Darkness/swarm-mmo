@@ -466,6 +466,23 @@ export async function querySql(sql: string): Promise<any[]> {
 }
 
 /**
+ * Run a statement that writes, as the service identity, and report whether it was accepted.
+ *
+ * `querySql` above is unauthenticated and so can only read. Setting up a board state by hand
+ * (a garrison, a level) is far cheaper than playing the game into it, which is what the specs
+ * that need this are really testing around.
+ */
+export async function execSql(sql: string): Promise<boolean> {
+  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/sql`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain", Authorization: `Bearer ${getServiceToken()}` },
+    body: sql,
+  });
+  return res.ok;
+}
+
+/**
  * Makes a direct API call to the Express test server.
  */
 export async function apiCall(path: string, body: object): Promise<Response> {

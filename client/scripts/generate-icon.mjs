@@ -57,7 +57,7 @@ function variantA(ctx) {
     camera: { x: P.x * GRID_UNIT, y: P.y * GRID_UNIT, zoom: 2.6 },
     now: 8420,
     players: PLAYERS,
-    halos: [{ ...P, r: 40, color: hueToColor(190) }],
+    halos: [{ ...P, r: 38, color: hueToColor(190) }],
     planets: [{ ...P, level: 10, owner: "me", probes: 168, arc: 0.68 }],
   });
   drawVignette(ctx, SIZE, SIZE, 0.65);

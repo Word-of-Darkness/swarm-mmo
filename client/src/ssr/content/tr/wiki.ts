@@ -59,8 +59,8 @@ export function wikiPages(b: Balance): WikiPage[] {
         "Swarm MMO'da gezegenler nasıl işler: dakikadaki sonda üretimi, gezegen seviyeleri, yükseltme maliyetleri ve neden bir kapasite sınırı olmadığı.",
       heading: "Gezegenler",
       body: `
-<p>Sahip olduğun her gezegen dakikada sonda üretir ve seviye yükseldikçe üretim artar: <b>1. seviye</b> bir gezegen dakikada 1, <b>10. seviye</b> bir gezegen 10 sonda üretir. Seviyesi yüksek gezegenler haritada daha büyük çizilir. Hiç üretmeyen tek cisim <a href="/tr/wiki/meteorites">göktaşıdır</a>, ki aynı nedenle yükseltilemez de.</p>
-<p>Bir gezegen sahibinin renginde iki sayı taşır: üzerindeki sonda sayısı ve altında daha küçük punto ile seviyesi. Gezegenlerin kareye dönüştüğü uzaklığa kadar uzaklaştığında ikisi de çizilmez.</p>
+<p>Sahip olduğun her gezegen dakikada sonda üretir ve seviye yükseldikçe üretim artar: <b>1. seviye</b> bir gezegen dakikada 1, <b>10. seviye</b> bir gezegen 10 sonda üretir. Hiç üretmeyen tek cisim <a href="/tr/wiki/meteorites">göktaşıdır</a>, ki aynı nedenle yükseltilemez de.</p>
+<p>Bir gezegen sahibinin renginde iki sayı taşır: üzerindeki sonda sayısı ve altında daha küçük punto ile seviyesi. Bütün gezegenler aynı boyutta çizilir, seviye bu yüzden kenarda da işaretlidir: konturun hemen içinde ${b.maxPlanetLevel} çentik, yukarıdan başlayıp saat yönünde dolar, her seviye için biri sahibinin renginde yanar, kalanlar kısa ve soluktur. Uzaklaştıkça önce kenardaki gösterge, sonra gezegenler kareye dönüşünce iki sayı da çizilmez.</p>
 <h2>Kapasite yok</h2>
 <p><b>Kapasite sınırı yoktur</b>. Sonda sayısı sınırsız büyür ve hiçbir şey erimez, yani bir gezegen büyük bir stoğun üzerinde süresiz oturabilir.</p>
 <h2>Yükseltme</h2>

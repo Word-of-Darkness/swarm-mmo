@@ -55,8 +55,8 @@ export function wikiPages(b: Balance): WikiPage[] {
       "How planets work in Swarm MMO: probe production per minute, planet levels, upgrade costs, and why there is no capacity cap.",
     heading: "Planets",
     body: `
-<p>Each planet you own produces probes every minute, and higher levels produce more: a <b>level-1</b> planet produces 1 per minute, a <b>level-10</b> planet 10. Higher-level planets are also drawn larger. The one body that never produces is a <a href="/wiki/meteorites">meteorite</a>, which for the same reason cannot be upgraded.</p>
-<p>A planet carries two numbers in its owner's colour: the probes sitting on it, and its level in smaller type underneath. Both are dropped when you zoom out far enough that planets become squares.</p>
+<p>Each planet you own produces probes every minute, and higher levels produce more: a <b>level-1</b> planet produces 1 per minute, a <b>level-10</b> planet 10. The one body that never produces is a <a href="/wiki/meteorites">meteorite</a>, which for the same reason cannot be upgraded.</p>
+<p>A planet carries two numbers in its owner's colour: the probes sitting on it, and its level in smaller type underneath. Planets are all drawn at the same size, so the level is marked around the rim as well: ${b.maxPlanetLevel} tick slots just inside the outline, filling clockwise from the top, one lit in the owner's colour per level and the rest short and dim. Zooming out drops the gauge first, then both numbers once planets are drawn as squares.</p>
 <h2>No capacity</h2>
 <p>There is <b>no capacity limit</b>. Probe counts grow without bound and nothing decays, so a planet can sit on a large stockpile indefinitely.</p>
 <h2>Upgrading</h2>

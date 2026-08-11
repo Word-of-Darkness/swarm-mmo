@@ -1,8 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, getServiceToken, querySql } from "./helpers/test-utils";
-
-const TEST_SPACETIMEDB_PORT = 3001;
-const TEST_DB_NAME = "swarm-mmo-test";
+import { enterGame, execSql, querySql } from "./helpers/test-utils";
 
 // One grid cell in world pixels. `focusPlayer` pins the camera at zoom 1, so a cell is also
 // 120 screen pixels — that is what makes a neighbour's position computable from the canvas
@@ -29,16 +26,6 @@ function col(row: any, name: string, index: number) {
 function isNone(v: unknown): boolean {
   if (v === null || v === undefined) return true;
   return Array.isArray(v) && v[0] === 1;
-}
-
-async function execSql(sql: string): Promise<boolean> {
-  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/sql`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain", Authorization: `Bearer ${getServiceToken()}` },
-    body: sql,
-  });
-  return res.ok;
 }
 
 async function waitFor<T>(fn: () => Promise<T>, check: (v: T) => boolean, timeoutMs = 20000): Promise<T> {
