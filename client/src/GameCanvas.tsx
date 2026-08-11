@@ -2886,7 +2886,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               { text: agg.lines[0], color: myColor },
               { text: agg.lines[1] },
               ...(agg.crossGalaxy
-                ? [{ text: `INTERGALACTIC - ${CROSS_GALAXY_LOSS_PCT}% lost in transit`, color: PINK }]
+                ? [{ text: t("drag.intergalactic", CROSS_GALAXY_LOSS_PCT), color: PINK }]
                 : []),
             ],
           });
@@ -3655,7 +3655,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const [lo, hi] = relayThresholdRange(ATTACK.planetPlanet.key, false);
             const threshold = Math.min(hi, Math.max(lo, QUICK_AUTOMATION_THRESHOLD));
             conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, threshold });
-            showToast(`Auto-attack set at ${threshold.toLocaleString()} probes.`);
+            showToast(t("toast.autoAttackAt", threshold));
             forceUpdate((n) => n + 1);
             return;
           }
@@ -3716,7 +3716,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               )[0],
             );
             conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId, threshold });
-            showToast(`Auto-attack set at ${threshold.toLocaleString()} probes.`);
+            showToast(t("toast.autoAttackAt", threshold));
             forceUpdate((n) => n + 1);
             return;
           }
