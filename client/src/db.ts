@@ -62,7 +62,11 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
 const MAX_RECONNECT_DELAY = 30000;
-const CONNECT_TIMEOUT = 10000; // 10s timeout for initial connection
+// Budget for the ENTIRE initial connect, not just the socket handshake: the UI only
+// leaves "connecting..." once the first two subscriptions have applied (see the phase-2
+// onApplied below), so the watchdog has to stay armed until then. A socket that connects
+// but whose subscriptions never apply is exactly the "stuck at connecting" hang.
+const CONNECT_TIMEOUT = 15000;
 let tokenRetryCount = 0;
 const MAX_TOKEN_RETRIES = 3;
 // Incremented for every connection we build (and whenever we deliberately tear one
@@ -140,7 +144,10 @@ export function connect() {
     conn = null;
   }
 
-  // Timeout: if connection doesn't establish within CONNECT_TIMEOUT, notify and retry
+  // Watchdog for the whole "get to ready" path: the socket handshake AND the two initial
+  // subscriptions applying. Cleared only once phase 2 has applied (or an initial
+  // subscription errors); if neither happens in time we treat it as a failed connect and
+  // retry, rather than sitting on "connecting..." forever with no error and no timer left.
   connectTimeoutTimer = setTimeout(() => {
     if (isStale()) return;
     connectTimeoutTimer = null;
@@ -148,6 +155,22 @@ export function connect() {
     if (onConnectFailedCb) onConnectFailedCb();
     scheduleReconnect();
   }, CONNECT_TIMEOUT);
+
+  // An initial (phase 1 / phase 2) subscription failed to apply. The socket may still be
+  // open, but without these rows the client can never leave "connecting", so surface it as
+  // a connect failure and rebuild the connection from scratch. Without this the SDK
+  // swallows the error and the UI hangs indefinitely.
+  const failInitialSubscription = (label: string) => {
+    if (isStale()) return;
+    if (connectTimeoutTimer) {
+      clearTimeout(connectTimeoutTimer);
+      connectTimeoutTimer = null;
+    }
+    console.error(`${label} subscription failed to apply, retrying connection...`);
+    subscriptionReady = false;
+    if (onConnectFailedCb) onConnectFailedCb();
+    scheduleReconnect();
+  };
 
   const token = localStorage.getItem(TOKEN_KEY) || undefined;
 
@@ -157,10 +180,9 @@ export function connect() {
     .withToken(token)
     .onConnect((_conn, identity, newToken) => {
       if (isStale()) return;
-      if (connectTimeoutTimer) {
-        clearTimeout(connectTimeoutTimer);
-        connectTimeoutTimer = null;
-      }
+      // Deliberately do NOT clear the watchdog here: the socket is up, but the client is
+      // not usable until the subscriptions below apply. The timer is cleared in phase 2's
+      // onApplied (success) or in failInitialSubscription (error).
       rawIdentity = identity.toHexString();
       primaryIdentity = rawIdentity; // default until identity_link resolves below
       exposeIdentitiesForTests();
@@ -194,9 +216,15 @@ export function connect() {
           _conn.subscriptionBuilder()
             .onApplied(() => {
               if (isStale()) return;
+              // The client is finally usable: stop the watchdog now, not at handshake.
+              if (connectTimeoutTimer) {
+                clearTimeout(connectTimeoutTimer);
+                connectTimeoutTimer = null;
+              }
               subscriptionReady = true;
               if (onConnectedCb) onConnectedCb(_conn, wasReconnect);
             })
+            .onError(() => failInitialSubscription("Initial data"))
             .subscribe([
               "SELECT * FROM player WHERE eliminated = false",
               // Owner-only companion row (energy, credits, unread markers, ...).
@@ -249,6 +277,7 @@ export function connect() {
               `SELECT clan_chat_message.* FROM clan_chat_message JOIN clan_member ON clan_chat_message.clan_id = clan_member.clan_id WHERE clan_member.player_id = x'${primaryHex}'`,
             ]);
         })
+        .onError(() => failInitialSubscription("Identity-link"))
         .subscribe([
           `SELECT * FROM identity_link WHERE identity = x'${selfHex}'`,
         ]);
