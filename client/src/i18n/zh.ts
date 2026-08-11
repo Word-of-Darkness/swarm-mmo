@@ -373,6 +373,7 @@ export const zh: Catalog = {
   "radial.intergalactic": "跨星系",
   "radial.someIntergalactic": "部分来源为跨星系",
   "radial.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化",
+  "radial.takesIt": "可攻占",
 
   // ── 进入界面 ───────────────────────────────────────────────────────────────────
   "landing.play": "开始游戏",

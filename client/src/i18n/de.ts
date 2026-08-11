@@ -328,6 +328,7 @@ export const de: Catalog = {
   "radial.someIntergalactic": "TEILS INTERGALAKTISCH",
   "radial.meteoriteNoAuto":
     "Ein Meteorit verfällt innerhalb einer Stunde und lässt sich nicht automatisieren",
+  "radial.takesIt": "nimmt es ein",
 
   // ── Startbildschirm ────────────────────────────────────────────────────────────
   "landing.play": "SPIELEN",

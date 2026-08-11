@@ -101,7 +101,9 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Speed depends on where you launch</h2>
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, while swarms from deep in the core move at as little as <b>&frac14;&times;</b>, scaling with distance from the galaxy center. A slow swarm gives the defender more time to react.</p>
 <h2>Capture</h2>
-<p>When your swarm reaches an enemy or neutral planet, its probes fight the defenders. Have more probes left at the end and the planet is yours. Probes sent to your own planets, or an ally's, <b>reinforce</b> them instead.</p>
+<p>When your swarm reaches an enemy or neutral planet, its probes fight the defenders. Have more probes left at the end and the planet is yours. A tie goes to the defender, so taking a planet needs the garrison plus one. Probes sent to your own planets, or an ally's, <b>reinforce</b> them instead.</p>
+<p>The garrison you have to beat is the one at <b>arrival</b>, not the one on the planet when you launch. A defender at level 10 makes 10 probes a minute the whole time your swarm is in the air. <a href="/wiki/energy-and-tech">Defense</a> raises the bar further: inside the radius of a sun its owner holds, a planet's garrison counts for <b>1% more per level</b>, up to double at level 100.</p>
+<p>The send dial marks that number. Drag from a single planet, and the dial shows a bright tick labelled <b>takes it</b> at the exact send that captures the target, garrison growth and Defense included; release on the tick to send precisely that many probes and no more. The mark is only drawn for a single source. Several swarms arrive as separate battles, and <a href="/wiki/energy-and-tech">Toughness</a> gives the defender part of its losses back after each one, so a group attack has no single number to mark.</p>
 <p>An arrival is drawn as a shockwave in the attacker's colour, scaled to the body it landed on, so a landing you were not watching for is still visible on the map. It plays for under a second and means only that a swarm arrived; whether the planet changed hands is the number on it.</p>`,
     related: ["planets", "meteorites", "suns", "strategy"],
   },
@@ -200,8 +202,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <ul>
 <li><b>Velocity (+1%/lvl):</b> swarms launched from boosted planets travel faster.</li>
 <li><b>Construction (+0.5%/lvl):</b> boosted planets produce probes faster.</li>
-<li><b>Defense (+1%/lvl):</b> when a boosted planet is attacked, its garrison counts for more.</li>
-<li><b>Toughness (0.5%/lvl):</b> when a boosted planet holds off an attack, that share of the probes it would have lost survive.</li>
+<li><b>Defense (+1%/lvl):</b> when a boosted planet is attacked, its garrison counts for more. An attacker's <a href="/wiki/attacking">send dial</a> reads your level and marks the higher requirement, so this buys you probes rather than surprise.</li>
+<li><b>Toughness (0.5%/lvl):</b> when a boosted planet holds off an attack, that share of the probes it would have lost survive. Against a wave of separate swarms this compounds: each one that fails to break through leaves the garrison part of what it took.</li>
 <li><b>Conversion (0.5%/lvl):</b> super-probes cost that much less to convert when the swarm launched from near a friendly sun, so at level ${b.maxTechLevel} one costs 50 probes instead of 100. The minimum a sun attack has to field drops with it. An automation keeps the undiscounted 100 floor: it fires for as long as it is set, and losing the sun that grants the discount would leave it burning the planet's whole output on a timer.</li>
 </ul>
 <p>A tech level costs <b>100 &times; the square of the level you are buying</b>, in energy: ${b.techCostLevel1} to reach level 1, ${b.techCostLevel2} for level 2, ${b.techCostLevel3} for level 3, ${b.techCostLevel5} for level 5, and ${b.techCostMaxLevel} for level ${b.maxTechLevel}. Reaching level ${b.maxTechLevel} in one tech costs ${b.techRunTotal} energy in total, so a steady stream of prestige-boosted suns is what pays for the upper half of the tree. (Do not confuse this with the separate <a href="/wiki/planets">planet</a> upgrade cost, which is paid in probes and counted from the level you are leaving.)</p>`,
@@ -234,7 +236,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>You can command several of your planets at once.</p>
 <p><b>Building a selection:</b> click one of your planets and pick the <b>Select</b> action to add it, then repeat on more planets to keep adding. You can also draw a box: switch on <b>Box</b> in the bottom-right corner (or press <b>B</b>) and drag across empty space, which works on a touchscreen too. A box replaces the selection; hold Shift to add to it. <b>Ctrl-drag</b> (or Cmd-drag) draws the same box without switching the mode on, and always adds.</p>
 <p>The top-center readout shows how many are selected, and <b>Clear</b> below it empties the selection; clicking empty space or pressing <b>Escape</b> does the same. While a selection is live, hovering a body draws a line to it from every selected source, with what would arrive and how long it would take.</p>
-<p><b>Acting on the selection:</b> click an enemy or neutral planet, or a sun, to attack it from <b>all</b> selected planets at once. The percentage you pick is sent from each one, and holding SPACE instead sets <b>attack automation</b> for the whole group. The readout's other buttons act on every selected planet: <b>Upgrade</b> raises the level of each one that can afford it, <b>Auto</b> toggles upgrade automation, and <b>NoAuto</b> clears their attack automations. Suns work the same way with their own selection, and planets and suns cannot be selected at the same time.</p>
+<p><b>Acting on the selection:</b> click an enemy or neutral planet, or a sun, to attack it from <b>all</b> selected planets at once. The percentage you pick is sent from each one, and holding SPACE instead sets <b>attack automation</b> for the whole group. The readout's other buttons act on every selected planet: <b>Upgrade</b> raises the level of each one that can afford it, <b>Auto</b> toggles upgrade automation, and <b>NoAuto</b> clears their attack automations. Suns work the same way with their own selection, and planets and suns cannot be selected at the same time. The dial's <a href="/wiki/attacking">capture mark</a> is not drawn for a group: the swarms arrive one at a time and each is its own battle, so there is no single send that takes the target.</p>
 <h2>Zoom levels</h2>
 <p>Zooming out drops detail in three steps. First, planets and suns become squares and the map buttons appear. Further out, planets stop being drawn at all and only suns, black holes and meteorites remain, each held at a few pixels so a galaxy reads as a cluster of dots. Furthest out, a galaxy is a single filled disk in the colour of whoever holds its black hole, grey if the black hole is still neutral, and nothing else is drawn. A galaxy that has been collapsed leaves an empty patch of grid.</p>
 <h2>Maps</h2>
@@ -270,6 +272,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <thead><tr><th>Input</th><th>Action</th></tr></thead>
 <tbody>
 <tr><td>Drag planet</td><td>Launch swarm</td></tr>
+<tr><td>Send dial</td><td>Locks on at 25%, 50%, 75%, 100%, and from one planet at the send that <a href="/wiki/attacking">takes the target</a></td></tr>
 <tr><td>Drag planet &rarr; sun</td><td>Attack sun (100 probes = 1 super-probe)</td></tr>
 <tr><td>Hold 1-9 + drag</td><td>Quick-send 10%-90%</td></tr>
 <tr><td>Hold 0 + drag</td><td>Quick-send 100%</td></tr>

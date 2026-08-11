@@ -378,6 +378,7 @@ export const tr: Catalog = {
   "radial.someIntergalactic": "BAZI KAYNAKLAR GALAKSİLER ARASI",
   "radial.meteoriteNoAuto":
     "Bir göktaşı bir saat içinde kaybolur, otomatiğe bağlanamaz",
+  "radial.takesIt": "ele geçirir",
 
   // ── Giriş ekranı ───────────────────────────────────────────────────────────────
   "landing.play": "OYNA",

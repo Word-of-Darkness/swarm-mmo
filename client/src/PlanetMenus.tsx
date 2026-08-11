@@ -4,9 +4,9 @@ import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles } from "lucide-re
 import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
-import RadialSlider from "./RadialSlider";
+import RadialSlider, { valueToT, type RadialSnap } from "./RadialSlider";
 import IconButton from "./IconButton";
-import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, sunControlMet, CROSS_GALAXY_LOSS_PCT, PINK } from "./constants";
+import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, sunControlMet, CROSS_GALAXY_LOSS_PCT, PINK, CYAN } from "./constants";
 import { computeProbes, countGalaxySunControl } from "./gameLogic";
 import { getAllianceHexes } from "./dbHelpers";
 import { hexOfOrNull } from "./identityHex";
@@ -29,6 +29,10 @@ function derivedFor(conn: DbConnection) {
   return { ...players, ...buildBodyData(conn, players) };
 }
 
+/** Identifies the capture detent on the send dial. `onCommit` receiving this means the
+ *  player released on the mark, so the exact payload is sent instead of the percentage. */
+export const CAPTURE_SNAP = "capture";
+
 export function AttackRadialMenu({
   max,
   timeLabel,
@@ -48,12 +52,13 @@ export function AttackRadialMenu({
   automationDisabled = false,
   crossGalaxy = "none",
   arrivingAt,
+  capture,
 }: {
   max: number;
   timeLabel?: string;
   x: number;
   y: number;
-  onSend: (percent: number) => void;
+  onSend: (percent: number, snapId?: string) => void;
   onCancel: () => void;
   /** Threshold is honored only when `thresholdAuto` is set (planet automation). */
   onAutomate: (threshold: number) => void;
@@ -84,6 +89,12 @@ export function AttackRadialMenu({
    *  already accounting for the cross-galaxy loss and the `minPayload` conversion. Falls
    *  back to the aggregate estimate when omitted. */
   arrivingAt?: (percent: number) => number;
+  /** The send that exactly takes the target, when there is one. `probes` is what the
+   *  single source pays and `arriving` what lands; the dial commits `probes` verbatim
+   *  rather than the percentage under the handle, because the percent scale is integer and
+   *  the exact send almost never falls on one. Absent for a target that cannot be taken,
+   *  for a selection with more than one source, and when the source cannot afford it. */
+  capture?: { probes: number; arriving: number };
 }) {
   const t = useT();
   // When `thresholdAuto`, the Auto toggle flips the dial into threshold-picking
@@ -94,7 +105,27 @@ export function AttackRadialMenu({
   const thresholdMode = thresholdAuto && auto;
   const mode = thresholdMode ? "threshold" : "percent";
 
-  const centerLabel = (v: number) => {
+  // Detents. Percent mode only: the threshold dial is logarithmic and a lock-on there
+  // would mean something else entirely.
+  //
+  // The capture detent sits at the exact fraction of the stockpile it costs, not at a
+  // rounded percentage, and carries `CAPTURE_SNAP` so `onCommit` can send that exact count.
+  // The quarters are deduped against it — two ticks at the same angle read as one thick
+  // tick rather than as an emphasised one.
+  const captureT = capture && max > 0 ? Math.min(1, capture.probes / max) : undefined;
+  const snaps: RadialSnap[] | undefined = thresholdMode
+    ? undefined
+    : [
+        ...[25, 50, 75, 100]
+          .map((v) => valueToT(v, "percent", thresholdMin, thresholdMax))
+          .filter((tv) => captureT == null || Math.abs(tv - captureT) > 0.02)
+          .map((tv) => ({ t: tv })),
+        ...(captureT != null
+          ? [{ t: captureT, id: CAPTURE_SNAP, label: t("radial.takesIt"), emphasis: true }]
+          : []),
+      ];
+
+  const centerLabel = (v: number, snapId?: string) => {
     if (thresholdMode) {
       return (
         <>
@@ -111,6 +142,18 @@ export function AttackRadialMenu({
           {"\u2014"}
           <br />
           <span style={{ fontSize: 11, opacity: 0.8 }}>{`need \u2265${minPayload}`}</span>
+        </>
+      );
+    }
+    // Sitting on the capture detent, the handle's percentage is not what gets sent — the
+    // exact count is. Report that count and name the detent, otherwise the readout
+    // contradicts the launch. The word is also the only feedback visible under a thumb.
+    if (snapId === CAPTURE_SNAP && capture) {
+      return (
+        <>
+          {capture.probes.toLocaleString()}
+          <br />
+          <span style={{ fontSize: 11, fontWeight: 700, color: CYAN }}>{t("radial.takesIt")}</span>
         </>
       );
     }
@@ -152,12 +195,19 @@ export function AttackRadialMenu({
     setAuto((a) => !a);
   };
 
-  const onCommit = (v: number) => {
+  const onCommit = (v: number, snapId?: string) => {
     if (thresholdMode) {
       onAutomate(v);
       return;
     }
     if (sendDisabled) return;
+    // Released on the capture mark: hand the id along so the sender pays the exact count
+    // rather than the percentage the handle happens to round to. The no-op guard below
+    // does not apply — this payload lands by construction.
+    if (snapId === CAPTURE_SNAP && capture) {
+      onSend(v, snapId);
+      return;
+    }
     // A percentage that lands nothing is refused rather than sent. The raw probes are
     // still debited server-side for a launch that converts to zero on arrival, so
     // releasing here would cost the player the swarm and change nothing on the map.
@@ -193,6 +243,7 @@ export function AttackRadialMenu({
       thresholdMin={thresholdMin}
       thresholdMax={thresholdMax}
       centerLabel={centerLabel}
+      snaps={snaps}
       onCommit={onCommit}
       onCancel={onCancel}
       bottomControls={

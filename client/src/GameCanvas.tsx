@@ -8,7 +8,8 @@ import type { Sun } from "./generated/types";
 import { Identity } from "spacetimedb";
 import { hexOf, hexOfOrNull, identityIs, hexKey } from "./identityHex";
 import { updateChunkSubscriptions, updatePinnedSubscriptions, updateGalaxySunSubscription } from "./db";
-import { AttackRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
+import { AttackRadialMenu, CAPTURE_SNAP, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
+import { arrivingToCapture, payloadToDeliver } from "./combat";
 import {
   GRID_UNIT,
   BG_COLOR,
@@ -56,6 +57,7 @@ import {
 import {
   buildPlayerData,
   buildBodyData,
+  defenderDefenceLevel,
   effectiveStats,
   launchInputs,
   nearFriendlySun,
@@ -91,19 +93,16 @@ import {
 
 // Build the travel-time label for an attack menu: the spread across non-empty
 // sources. Speed depends on each source's distance from the galaxy center (not on
-// send count), so the spread reflects differing source distances. `velMult` is the
-// per-source Velocity bonus (1 for sun swarms). Returns a single value when all
-// sources match, else "min–max".
+// send count), so the spread reflects differing source distances. Returns a single value
+// when all sources match, else "min–max".
 // Sources that cannot field one arriving unit are excluded — they contribute nothing on
 // send, so quoting their travel time would widen the range with journeys nobody makes.
-// `outOfRange` is decided per source in `collectAttackSources`, which is the only place
-// that knows each one's cross-galaxy floor.
+// `outOfRange` and `travelMs` are both decided per source in `collectAttackSources`, which
+// is the only place that knows each one's cross-galaxy floor and its Velocity bonus.
 function travelTimeRangeLabel(
-  sources: Array<{ outOfRange: boolean; distGU: number; velMult: number; sourceX: number; sourceY: number; cx?: number; cy?: number }>,
+  sources: Array<{ outOfRange: boolean; travelMs: number }>,
 ): string {
-  const times = sources
-    .filter((s) => !s.outOfRange)
-    .map((s) => computeTravelTimeMs(s.distGU, s.sourceX, s.sourceY, s.cx ?? 0, s.cy ?? 0) / s.velMult);
+  const times = sources.filter((s) => !s.outOfRange).map((s) => s.travelMs);
   if (times.length === 0) return "";
   const lo = Math.min(...times);
   const hi = Math.max(...times);
@@ -514,12 +513,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // cross-galaxy toll — the server rejects anything under it.
     // `unitCost` is what one ARRIVING unit costs this source: the descriptor's flat
     // floor, except planet→sun, where the Conversion tech discounts it per source.
-    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>;
+    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; travelMs: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>;
     targetId: bigint;
     aggMax: number;
     timeLabel: string;
     screenX: number;
     screenY: number;
+    // The send that exactly takes the target, for the dial's capture detent. Recomputed
+    // while the menu is open, because the requirement grows with the defender's garrison.
+    capture?: { probes: number; arriving: number };
   } | null>(null);
 
   const [planetPopup, setPlanetPopup] = useState<{
@@ -732,7 +734,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // attack itself); planet→sun / sun→black-hole use disjoint id spaces.
       const selfTargetable = descriptor.sourceKind === descriptor.targetKind;
 
-      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; sourceX: number; sourceY: number; cx: number; cy: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }> = [];
+      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; travelMs: number; sourceX: number; sourceY: number; cx: number; cy: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }> = [];
       for (const id of sourceIds) {
         if (selfTargetable && id === target.id) continue;
         let max: number;
@@ -781,9 +783,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // both in, and it is the same call the server's launch reducers gate on.
         const crossGalaxy = sourceGalaxyId !== target.galaxyId;
         const floor = payloadFloor(descriptor.key, near, conversion, crossGalaxy);
+        const { cx, cy } = galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY);
         full.push({
-          id, max, distGU, velMult, sourceX, sourceY,
-          ...galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY),
+          id, max, distGU, velMult, sourceX, sourceY, cx, cy,
+          // Carried rather than re-derived downstream: the travel-time label and the
+          // capture requirement both need it, and the requirement needs it because the
+          // defender keeps producing while the swarm is in the air.
+          travelMs: computeTravelTimeMs(distGU, sourceX, sourceY, cx, cy) / velMult,
           unitCost: unitCostFor(descriptor.key, near, conversion),
           floor,
           outOfRange: max < floor,
@@ -791,6 +797,65 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         });
       }
       return full;
+    },
+    [conn, getDerived],
+  );
+
+  // The send that exactly takes the target, for the dial's capture detent. Null when there
+  // is nothing to take.
+  //
+  // Single source only, and that is a correctness limit rather than a simplification.
+  // Several swarms land as separate battles, and Toughness hands the defender part of its
+  // losses back on every hold (server `resolve_planet_combat`), so a summed arriving count
+  // can clear the garrison on paper and still lose the planet: 1000 probes with Toughness
+  // 100 hold against two swarms of 600, recovering to 700 in between. One landing has no
+  // such gap between the arithmetic and the outcome.
+  const captureSendFor = useCallback(
+    (
+      descriptor: AttackDescriptor,
+      targetId: bigint,
+      sources: Array<{ max: number; travelMs: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>,
+    ): { probes: number; arriving: number } | null => {
+      // A black hole accumulates megaprobes and never changes hands, so there is nothing
+      // to mark.
+      if (descriptor.targetKind === "blackhole") return null;
+      if (sources.length !== 1) return null;
+      const [s] = sources;
+      if (s.outOfRange) return null;
+
+      const derived = getDerived();
+      let garrison: number;
+      let defenceLevel: number;
+      if (descriptor.targetKind === "sun") {
+        const sun = conn.db.sun.sun_id.find(targetId);
+        if (!sun) return null;
+        // Reinforcement, not capture.
+        const ownerHex = hexOfOrNull(sun.ownerId);
+        if (ownerHex && derived.myGroup.has(ownerHex)) return null;
+        // A sun garrison is fed only by combat, so it does not grow while the swarm flies,
+        // and sun combat reads no tech level.
+        garrison = sun.probeCount;
+        defenceLevel = 0;
+      } else {
+        const planet = conn.db.planet.planetId.find(targetId);
+        if (!planet) return null;
+        const ownerHex = hexOfOrNull(planet.ownerId);
+        if (ownerHex && derived.myGroup.has(ownerHex)) return null;
+        // The server brings the garrison up to date with production before resolving, so
+        // the number to beat is the one at ARRIVAL. Projecting only to now would leave the
+        // mark short on any journey longer than a production interval.
+        const [interval, rate] = effectiveStats(derived, planet);
+        const elapsed =
+          Math.max(0, Date.now() - Number(planet.lastUpdateTick.toMillis())) + s.travelMs;
+        garrison = computeProbes(planet.probeCount, planet.level, planet.ownerId != null, elapsed, interval, rate);
+        defenceLevel = defenderDefenceLevel(derived, planet);
+      }
+
+      const arriving = arrivingToCapture(garrison, defenceLevel);
+      const probes = payloadToDeliver(arriving, s.unitCost, s.crossGalaxy, s.max);
+      // Cannot afford it, or the payload lands under the launch floor the server gates on.
+      if (probes == null || probes < s.floor) return null;
+      return { probes, arriving };
     },
     [conn, getDerived],
   );
@@ -821,18 +886,43 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Preview and send only count sources that can actually field one conversion unit.
       const aggMax = full.reduce((s, x) => s + (x.outOfRange ? 0 : x.max), 0);
       const [tsx, tsy] = worldToScreen(tx * GRID_UNIT, ty * GRID_UNIT);
+      const sources = full.map(({ id, max, distGU, velMult, travelMs, unitCost, floor, outOfRange, crossGalaxy }) => ({ id, max, distGU, velMult, travelMs, unitCost, floor, outOfRange, crossGalaxy }));
       setAttackSlider({
         descriptor,
-        sources: full.map(({ id, max, distGU, velMult, unitCost, floor, outOfRange, crossGalaxy }) => ({ id, max, distGU, velMult, unitCost, floor, outOfRange, crossGalaxy })),
+        sources,
         targetId,
         aggMax,
         timeLabel: travelTimeRangeLabel(full),
         screenX: tsx,
         screenY: tsy,
+        capture: captureSendFor(descriptor, targetId, sources) ?? undefined,
       });
     },
-    [worldToScreen, resolveTarget, collectAttackSources],
+    [worldToScreen, resolveTarget, collectAttackSources, captureSendFor],
   );
+
+  // Keep the capture mark honest while the dial sits open. The requirement is the
+  // defender's garrison at arrival, which grows as they produce, so a mark frozen at open
+  // time falls short by `rate` probes for every interval the player deliberates — and this
+  // detent's whole promise is that releasing on it takes the target. A second is far finer
+  // than production moves; `RadialSlider` freezes the detents it is dragging anyway, so a
+  // refresh mid-drag never moves the handle out from under the pointer.
+  const attackSliderOpen = attackSlider !== null;
+  useEffect(() => {
+    if (!attackSliderOpen) return;
+    const id = setInterval(() => {
+      setAttackSlider((prev) => {
+        if (!prev) return prev;
+        const next = captureSendFor(prev.descriptor, prev.targetId, prev.sources) ?? undefined;
+        // Same mark: return the previous object so nothing re-renders.
+        if (next?.probes === prev.capture?.probes) return prev;
+        return { ...prev, capture: next };
+      });
+    }, 1000);
+    return () => clearInterval(id);
+    // Keyed on whether the dial is open, not on its contents: the interval reads the
+    // latest state through the updater, so it never needs rebuilding as `capture` changes.
+  }, [attackSliderOpen, captureSendFor]);
 
   // Push the current selection sizes into state so the header re-renders. Safe to
   // read the refs here — this only runs from event handlers, never during render.
@@ -3713,9 +3803,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Apply the chosen percentage to each source individually and launch via the
   // descriptor. Sources below the conversion floor (`outOfRange`) are skipped, as is any
   // per-source count that would round below the floor — those would arrive as zero.
-  const handleAttackSend = (percent: number) => {
+  //
+  // `snapId` names the dial detent the player released on. The capture detent carries an
+  // exact payload rather than a percentage: 1% of a mid-game stockpile is hundreds of
+  // probes, so rounding the requirement up to a whole percent would overpay every time.
+  const handleAttackSend = (percent: number, snapId?: string) => {
     if (attackSlider) {
-      const { descriptor, targetId } = attackSlider;
+      const { descriptor, targetId, capture } = attackSlider;
+      if (snapId === CAPTURE_SNAP && capture) {
+        // Single source by construction (see `captureSendFor`), so there is one launch.
+        const [s] = attackSlider.sources;
+        descriptor.launch(conn, { sourceId: s.id, targetId, count: capture.probes });
+        setAttackSlider(null);
+        selectedPlanetIdsRef.current.clear();
+        selectedSunIdsRef.current.clear();
+        syncSelCounts();
+        return;
+      }
       for (const s of attackSlider.sources) {
         if (s.outOfRange) continue;
         const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
@@ -4017,6 +4121,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 : "none"
           }
           arrivingAt={attackArrivingAt}
+          capture={attackSlider.capture}
           currentThreshold={(() => {
             for (const s of attackSlider.sources) {
               const m = attackSlider.descriptor.matchAutomation(conn, s.id, attackSlider.targetId);

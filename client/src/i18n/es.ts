@@ -375,6 +375,7 @@ export const es: Catalog = {
   "radial.someIntergalactic": "ALGUNOS ORÍGENES INTERGALÁCTICOS",
   "radial.meteoriteNoAuto":
     "Un meteorito caduca en menos de una hora y no se puede automatizar",
+  "radial.takesIt": "lo conquista",
 
   // ── Pantalla de entrada ────────────────────────────────────────────────────────
   "landing.play": "JUGAR",

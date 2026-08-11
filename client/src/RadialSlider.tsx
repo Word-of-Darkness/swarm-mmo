@@ -1,3 +1,7 @@
+/* eslint-disable react-refresh/only-export-components --
+   `snapT` is this component's own lock-on rule, split out only so it can be tested without
+   a DOM, and `valueToT` is the scale callers need to place a detent at a value. Both belong
+   next to the dial they describe; a separate module would hide them. */
 import React, { useRef, useState } from "react";
 import RadialCaption, { CAPTION_LINE_H } from "./RadialCaption";
 import { TEXT_COLOR, FONT_FAMILY, CYAN } from "./constants";
@@ -12,8 +16,60 @@ const HIT_BAND = 36;
 // `topLabel` is a headline plus one line of consequence. Fixed, so the caption knows
 // its height without measuring.
 const WARNING_LINES = 2;
+// How close the pointer has to come before a detent takes it, in degrees of arc. About
+// 10 px at the default radius: wide enough to fall into, narrow enough that the rest of
+// the arc still runs free.
+const SNAP_DEG = 6;
+// Tick half-length in px, either side of the track.
+const TICK_LEN = 5;
+const TICK_LEN_EMPHASIS = 9;
 
 export type RadialSliderMode = "percent" | "threshold";
+
+/**
+ * A position the dial locks onto. Given as an arc fraction rather than a value, because a
+ * detent's whole point is that it can carry a position the pointer could never land on:
+ * the attack dial's percent scale is integer, so the send that exactly captures a planet
+ * usually sits between two reachable percentages.
+ *
+ * `id` comes back through `onCommit` and `centerLabel`, so a caller that put a detent
+ * somewhere unreachable can act on the value it actually meant instead of the rounded one
+ * the dial displays.
+ */
+export interface RadialSnap {
+  /** Arc fraction in [0, 1]. Use the exported `valueToT` to convert from a value. */
+  t: number;
+  /** Identifies this detent to `onCommit` / `centerLabel`. */
+  id?: string;
+  /** Short word drawn outside the ring, so the detent is findable without dragging over it. */
+  label?: string;
+  /** Drawn longer and in the accent colour. */
+  emphasis?: boolean;
+}
+
+/**
+ * Nearest detent within `tol` of `raw`, else `raw` untouched. An emphasised detent wins a
+ * tie, which only comes up when two sit within `2·tol` of each other.
+ *
+ * Pure and exported for the unit test: this is the whole feel of the control.
+ */
+export function snapT(
+  raw: number,
+  snaps: readonly RadialSnap[],
+  tol: number,
+): { t: number; id?: string } {
+  let best: RadialSnap | undefined;
+  let bestD = Infinity;
+  for (const s of snaps) {
+    const d = Math.abs(s.t - raw);
+    if (d > tol) continue;
+    if (d < bestD || (d === bestD && s.emphasis && !best?.emphasis)) {
+      best = s;
+      bestD = d;
+    }
+  }
+  return best ? { t: best.t, id: best.id } : { t: raw };
+}
 
 function polar(cx: number, cy: number, r: number, deg: number) {
   const a = (deg * Math.PI) / 180;
@@ -35,7 +91,8 @@ function tToValue(t: number, mode: RadialSliderMode, tMin: number, tMax: number)
   return Math.max(1, Math.round(t * 100));
 }
 
-function valueToT(value: number, mode: RadialSliderMode, tMin: number, tMax: number): number {
+/** Exported so callers can place a `RadialSnap` at a value without knowing the scale. */
+export function valueToT(value: number, mode: RadialSliderMode, tMin: number, tMax: number): number {
   if (mode === "threshold") {
     const clamped = Math.min(tMax, Math.max(tMin, value));
     return Math.log(clamped / tMin) / Math.log(tMax / tMin);
@@ -56,40 +113,63 @@ export default function RadialSlider({
   bottomControls,
   thresholdMin = 10,
   thresholdMax = 1000,
+  snaps,
 }: {
   x: number;
   y: number;
   mode: RadialSliderMode;
   initialValue?: number;
-  centerLabel?: (value: number) => React.ReactNode;
+  centerLabel?: (value: number, snapId?: string) => React.ReactNode;
   /** Two lines of caption shown clear of the dial, on the same overlay surface as the
    *  radial menu's item details. Used for warnings that must be read before committing
    *  (e.g. the intergalactic probe loss). Never intercepts pointer events. */
   topLabel?: React.ReactNode;
-  onCommit: (value: number) => void;
+  onCommit: (value: number, snapId?: string) => void;
   onCancel: () => void;
   radius?: number;
   bottomControls?: React.ReactNode;
   /** Lower/upper bound of the logarithmic `threshold` dial (ignored in percent mode). */
   thresholdMin?: number;
   thresholdMax?: number;
+  /** Positions the dial locks onto. See `RadialSnap`. */
+  snaps?: readonly RadialSnap[];
 }) {
   const [t, setT] = useState(() =>
     initialValue != null ? valueToT(initialValue, mode, thresholdMin, thresholdMax) : 1
   );
+  const [snapId, setSnapId] = useState<string | undefined>(undefined);
   const draggingRef = useRef(false);
   const backdropPressRef = useRef(false);
   const overlayRef = useRef<HTMLDivElement>(null);
+  // The detents are live data — the attack dial's capture mark moves as the defender
+  // produces — so a drag holds the set it started with. Otherwise the value shown on the
+  // last pointermove and the value committed on pointerup could come from different
+  // detents, and with a detent that carries an exact payload that means launching
+  // something the player never saw.
+  const dragSnapsRef = useRef<readonly RadialSnap[]>(snaps ?? []);
 
   const value = tToValue(t, mode, thresholdMin, thresholdMax);
 
-  // Pointer angle → clamped arc fraction. Points inside the bottom gap snap to
-  // whichever end (0 or 1) they're nearest.
-  const tFromPointer = (clientX: number, clientY: number) => {
+  // Pointer angle → clamped arc fraction, then onto a detent if one is near. Points inside
+  // the bottom gap go to whichever end (0 or 1) they're nearest.
+  const tFromPointer = (clientX: number, clientY: number): { t: number; id?: string } => {
     const deg = (Math.atan2(clientY - y, clientX - x) * 180) / Math.PI;
     const rel = (((deg - START_DEG) % 360) + 360) % 360;
-    if (rel > SWEEP_DEG) return rel < (SWEEP_DEG + 360) / 2 ? 1 : 0;
-    return Math.min(1, Math.max(0, rel / SWEEP_DEG));
+    let raw: number;
+    if (rel > SWEEP_DEG) {
+      // Inside the bottom gap: go to whichever end of the arc is nearer.
+      raw = rel < (SWEEP_DEG + 360) / 2 ? 1 : 0;
+    } else {
+      raw = Math.min(1, Math.max(0, rel / SWEEP_DEG));
+    }
+    return snapT(raw, dragSnapsRef.current, SNAP_DEG / SWEEP_DEG);
+  };
+
+  const apply = (clientX: number, clientY: number) => {
+    const next = tFromPointer(clientX, clientY);
+    setT(next.t);
+    setSnapId(next.id);
+    return next;
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -98,8 +178,9 @@ export default function RadialSlider({
     const dist = Math.sqrt(dx * dx + dy * dy);
     if (Math.abs(dist - radius) <= HIT_BAND) {
       draggingRef.current = true;
+      dragSnapsRef.current = snaps ?? [];
       overlayRef.current?.setPointerCapture(e.pointerId);
-      setT(tFromPointer(e.clientX, e.clientY));
+      apply(e.clientX, e.clientY);
       e.stopPropagation();
     } else {
       backdropPressRef.current = true;
@@ -108,14 +189,15 @@ export default function RadialSlider({
 
   const onPointerMove = (e: React.PointerEvent) => {
     if (!draggingRef.current) return;
-    setT(tFromPointer(e.clientX, e.clientY));
+    apply(e.clientX, e.clientY);
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
     if (draggingRef.current) {
       draggingRef.current = false;
       overlayRef.current?.releasePointerCapture?.(e.pointerId);
-      onCommit(tToValue(tFromPointer(e.clientX, e.clientY), mode, thresholdMin, thresholdMax));
+      const final = tFromPointer(e.clientX, e.clientY);
+      onCommit(tToValue(final.t, mode, thresholdMin, thresholdMax), final.id);
     } else if (backdropPressRef.current) {
       backdropPressRef.current = false;
       onCancel();
@@ -141,6 +223,50 @@ export default function RadialSlider({
         {t > 0 ? (
           <path d={describeArc(x, y, radius, START_DEG, fillEnd)} fill="none" stroke={CYAN} strokeWidth={6} strokeLinecap="round" />
         ) : null}
+        {/* Detent ticks, over the fill so they stay visible on the filled side of the arc
+            and under the handle so the one being sat on reads as covered. An emphasised
+            detent also gets a word outside the ring: the tick alone is only discoverable
+            by dragging across it, and on a touchscreen a finger covers it. */}
+        {snaps?.map((s, i) => {
+          const deg = START_DEG + s.t * SWEEP_DEG;
+          const len = s.emphasis ? TICK_LEN_EMPHASIS : TICK_LEN;
+          const inner = polar(x, y, radius - len, deg);
+          const outer = polar(x, y, radius + len, deg);
+          const text = polar(x, y, radius + TICK_LEN_EMPHASIS + 12, deg);
+          const cos = Math.cos((deg * Math.PI) / 180);
+          return (
+            <g key={s.id ?? `snap-${i}`}>
+              {/* testid on the line, not the group: its bounding box is the tick itself,
+                  which sits on the ring, so a test can press it without recomputing the
+                  dial's polar geometry. A group box would include the label and land off
+                  the ring. */}
+              <line
+                data-testid={s.id ? `dial-snap-${s.id}` : "dial-snap"}
+                x1={inner.x}
+                y1={inner.y}
+                x2={outer.x}
+                y2={outer.y}
+                stroke={s.emphasis ? CYAN : "rgba(255,255,255,0.45)"}
+                strokeWidth={s.emphasis ? 3 : 2}
+              />
+              {s.label ? (
+                <text
+                  x={text.x}
+                  y={text.y}
+                  fill={s.emphasis ? CYAN : TEXT_COLOR}
+                  fontFamily={FONT_FAMILY}
+                  fontSize={11}
+                  fontWeight={700}
+                  textAnchor={Math.abs(cos) < 0.3 ? "middle" : cos > 0 ? "start" : "end"}
+                  dominantBaseline="middle"
+                  style={{ textShadow: "0 0 4px rgba(0,0,0,0.8)" }}
+                >
+                  {s.label}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
         <circle cx={handle.x} cy={handle.y} r={10} fill="#fff" stroke={CYAN} strokeWidth={3} />
       </svg>
 
@@ -177,7 +303,7 @@ export default function RadialSlider({
           whiteSpace: "nowrap",
         }}
       >
-        {centerLabel ? centerLabel(value) : value}
+        {centerLabel ? centerLabel(value, snapId) : value}
       </div>
 
       {/* Controls in the bottom gap. stopPropagation so pressing them never starts a drag. */}

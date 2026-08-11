@@ -350,6 +350,10 @@ export const en = {
   "radial.intergalactic": "INTERGALACTIC",
   "radial.someIntergalactic": "SOME SOURCES INTERGALACTIC",
   "radial.meteoriteNoAuto": "A meteorite expires within the hour and cannot be automated",
+  // Marks the detent on the send dial that sends exactly enough to capture the target, and
+  // names it again in the readout while the dial sits on it. Keep it short: it is drawn
+  // just outside the ring.
+  "radial.takesIt": "takes it",
 
   // ── Entry screen ───────────────────────────────────────────────────────────────
   "landing.play": "PLAY",
