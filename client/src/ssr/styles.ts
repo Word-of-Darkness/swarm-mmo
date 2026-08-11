@@ -22,8 +22,16 @@ export const SITE_STYLE = `
   header.site{position:sticky;top:0;z-index:10;display:flex;gap:20px;align-items:center;padding:14px 20px;background:rgba(8,8,15,.9);backdrop-filter:blur(6px);border-bottom:1px solid #1a1a30;font-size:.9rem}
   header.site .brand{font-weight:700;letter-spacing:.08em;color:#fff}
   header.site nav{display:flex;gap:18px;margin-left:auto}
-  header.site nav.lang{margin-left:18px;padding-left:18px;border-left:1px solid #1a1a30;gap:10px}
-  header.site nav.lang .cur{color:#667}
+  header.site .lang{margin-left:18px;padding-left:18px;border-left:1px solid #1a1a30;display:flex;align-items:center;gap:10px}
+  header.site .lang select{background:transparent;color:#00e5ff;border:1px solid #1a1a30;border-radius:4px;padding:4px 6px;font:inherit;font-size:.85rem;cursor:pointer}
+  header.site .lang select:hover,header.site .lang select:focus-visible{border-color:#00e5ff}
+  /* The picker sits on a dark surface, so its own popup has to be told the same, or the
+     options render as black text on black in a dark-scheme browser. */
+  header.site .lang option{background:#08080f;color:#c0c0d0}
+  header.site .lang noscript{display:flex;gap:10px}
+  /* Visible to a screen reader, not on screen: the select has a visible label only in the
+     sense that its current value names the language. */
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   main{max-width:760px;margin:0 auto;padding:32px 20px 64px}
   h1{color:#fff;font-size:1.9rem;font-weight:600;letter-spacing:.02em;margin-bottom:8px}
   h2{color:#00e5ff;font-size:1.15rem;font-weight:600;margin:32px 0 10px}
@@ -48,7 +56,7 @@ export const SITE_STYLE = `
   .siblings{margin-top:32px;padding-top:16px;border-top:1px solid #1a1a30;font-size:.9rem}
   footer.site{max-width:760px;margin:0 auto;padding:24px 20px 48px;border-top:1px solid #1a1a30;color:#556;font-size:.85rem}
   footer.site a{color:#778}
-  @media(max-width:600px){header.site{gap:12px;padding:12px 14px}header.site nav{gap:12px}header.site nav.lang{margin-left:12px;padding-left:12px}main{padding:24px 16px 48px}}
+  @media(max-width:600px){header.site{gap:12px;padding:12px 14px}header.site nav{gap:12px}header.site .lang{margin-left:12px;padding-left:12px}main{padding:24px 16px 48px}}
 `;
 
 /** The shared blocks: play buttons, fact strip, scene tiles, FAQ rows. */

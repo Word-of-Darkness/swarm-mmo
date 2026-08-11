@@ -1,7 +1,7 @@
 import { test, expect } from "./helpers/base-test";
 import { CANONICAL_ORIGIN } from "../src/ssr/site";
 import { alternatesFor, pathFor, sitemapPages, playHref, urlFor } from "../src/ssr/routes";
-import { DEFAULT_LOCALE, LOCALES, htmlLang, ogLocale } from "../src/ssr/i18n/locales";
+import { DEFAULT_LOCALE, LOCALES, htmlLang, localePath, ogLocale } from "../src/ssr/i18n/locales";
 import { CONTENT } from "../src/ssr/content/index";
 
 /**
@@ -106,20 +106,97 @@ test.describe("locale routing", () => {
     }
   });
 
-  test("the language switcher lists every published locale and marks the current one", async ({
+  test("the language switcher lists every locale, preselects the current one, and points at the same page", async ({
     request,
   }) => {
     for (const { locale, id } of ALL.slice(0, 4)) {
-      const html = await (await request.get(`${EXPRESS}${pathFor(locale, id)}`)).text();
-      const nav = html.match(/<nav class="lang"[^>]*>(.*?)<\/nav>/s)?.[1] ?? "";
-      expect(nav, "the switcher is missing").not.toBe("");
+      const path = pathFor(locale, id);
+      const html = await (await request.get(`${EXPRESS}${path}`)).text();
+      const picker = html.match(/<select id="lang-select"[^>]*>(.*?)<\/select>/s)?.[1] ?? "";
+      expect(picker, `${path} has no language picker`).not.toBe("");
 
-      // One entry per locale, and the current one is inert rather than a link to itself.
-      const entries = [...nav.matchAll(/<(a|span)\b/g)].length;
-      expect(entries, "the switcher does not list every locale").toBe(LOCALES.length);
-      expect(nav, "the current locale should not link to itself").toContain(
-        `<span class="cur" lang="${htmlLang(locale)}">`,
+      const options = [...picker.matchAll(/<option value="([^"]+)"[^>]*data-href="([^"]+)"([^>]*)>/g)];
+      expect(options.length, `${path} does not list every locale`).toBe(LOCALES.length);
+
+      for (const [, value, href, rest] of options) {
+        // Each option carries its destination, so the markup works without the script.
+        expect(href, `${path}: the ${value} option points at the wrong page`).toBe(
+          pathFor(value as (typeof LOCALES)[number], id),
+        );
+        expect(rest.includes("selected"), `${path}: wrong option preselected`).toBe(
+          value === locale,
+        );
+      }
+
+      // Without the script the reader still gets a link to every other language.
+      const fallback = html.match(/<noscript>(.*?)<\/noscript>/s)?.[1] ?? "";
+      expect([...fallback.matchAll(/<a\b/g)].length, `${path} has no no-script fallback`).toBe(
+        LOCALES.length - 1,
       );
+    }
+  });
+
+  test("a browser's language decides which version an undecided reader gets", async ({
+    request,
+  }) => {
+    // Only default-locale paths: a prefixed URL is already an explicit statement.
+    for (const path of ["/", "/wiki", "/wiki/planets", "/leaderboard"]) {
+      const res = await request.get(`${EXPRESS}${path}`, {
+        headers: { "Accept-Language": "de-DE,de;q=0.9,en;q=0.8" },
+        maxRedirects: 0,
+      });
+      expect(res.status(), `${path} should offer German to a German browser`).toBe(302);
+      expect(res.headers()["location"]).toBe(localePath("de", path));
+      // Both inputs, so no shared cache hands one reader's language to another.
+      expect(res.headers()["vary"] ?? "").toContain("Accept-Language");
+      expect(res.headers()["vary"] ?? "").toContain("Cookie");
+    }
+  });
+
+  test("an explicit choice outranks the browser, in both directions", async ({ request }) => {
+    // The switcher writes this cookie. Without it being honoured the switcher cannot work:
+    // picking English with a German browser would be undone by the next request.
+    const english = await request.get(`${EXPRESS}/wiki`, {
+      headers: { "Accept-Language": "de-DE,de;q=0.9", Cookie: "swarm_lang=en" },
+      maxRedirects: 0,
+    });
+    expect(english.status(), "a chosen English should not be redirected away").toBe(200);
+
+    // And a reader who chose German is not sent back by an English browser, because a
+    // German URL is never redirected at all.
+    const german = await request.get(`${EXPRESS}/de/wiki`, {
+      headers: { "Accept-Language": "en-US,en;q=0.9" },
+      maxRedirects: 0,
+    });
+    expect(german.status(), "a German URL is an explicit request").toBe(200);
+  });
+
+  test("a redirected reader keeps their referral code", async ({ request }) => {
+    // Invite links are shared as "/?ref=CODE". A language redirect that dropped the query
+    // would cost the referrer their payout, silently and only for readers whose browser
+    // asked for another language.
+    const res = await request.get(`${EXPRESS}/?ref=K7QMX2`, {
+      headers: { "Accept-Language": "de-DE,de;q=0.9" },
+      maxRedirects: 0,
+    });
+    expect(res.status()).toBe(302);
+    expect(res.headers()["location"]).toBe("/de/?ref=K7QMX2");
+
+    // And it still reaches the play link on the page it lands on.
+    const html = await (await request.get(`${EXPRESS}/de/?ref=K7QMX2`)).text();
+    // "&amp;" because this is an attribute value: the separator between two query
+    // parameters is escaped in HTML, and the browser unescapes it back to "&".
+    expect(html, "the German landing page dropped the referral code").toContain(
+      'class="play" href="/play?ref=K7QMX2&amp;lang=de"',
+    );
+  });
+
+  test("a crawler is never redirected by language", async ({ request }) => {
+    // Googlebot sends no Accept-Language. Redirecting it would put half the site behind a
+    // header it does not send; the German pages are reached through hreflang instead.
+    for (const path of ["/", "/wiki", "/wiki/planets", "/leaderboard"]) {
+      const res = await request.get(`${EXPRESS}${path}`, { maxRedirects: 0 });
+      expect(res.status(), `${path} redirected a request with no Accept-Language`).toBe(200);
     }
   });
 

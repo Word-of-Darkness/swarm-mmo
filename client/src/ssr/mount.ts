@@ -9,7 +9,52 @@ import express from "express";
 import { createLandingRouter } from "./landing.js";
 import { createLeaderboardRouter, type LeaderboardConfig } from "./leaderboard.js";
 import { createWikiRouter } from "./wiki.js";
-import { DEFAULT_LOCALE, LOCALES, mountPrefix } from "./i18n/locales.js";
+import { DEFAULT_LOCALE, LOCALES, localePath, mountPrefix } from "./i18n/locales.js";
+import { redirectLocaleFor } from "./i18n/negotiate.js";
+
+/** The default-locale paths that have a translated equivalent to redirect to. */
+const TRANSLATED_PREFIXES = ["/", "/wiki", "/leaderboard"];
+
+function hasTranslation(path: string): boolean {
+  return TRANSLATED_PREFIXES.some((p) => path === p || (p !== "/" && path.startsWith(`${p}/`)));
+}
+
+/**
+ * Send a reader who has not chosen a language to the one their browser asks for.
+ *
+ * Only default-locale pages are considered: a prefixed URL is already an explicit
+ * statement, and so is a stored choice, which is why the switcher writes a cookie.
+ *
+ * Deliberately conservative about search:
+ *   - 302, not 301. Which language a reader gets is a property of the reader, not of the
+ *     URL, and a cached permanent redirect would be wrong for the next person.
+ *   - `Vary` names both inputs, so no shared cache serves one reader's language to another.
+ *   - A request with no Accept-Language is left alone. Googlebot sends none, so the English
+ *     pages stay directly crawlable and the German ones are found through hreflang.
+ */
+function preferBrowserLanguage(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+): void {
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+  if (!hasTranslation(req.path)) return next();
+
+  // Named whether or not this request redirects: the response for a given URL depends on
+  // these headers either way, and a cache that does not know that will serve the wrong one.
+  //
+  // res.vary() appends. setHeader would replace whatever else had already claimed Vary,
+  // Accept-Encoding being the usual one.
+  res.vary("Accept-Language");
+  res.vary("Cookie");
+
+  const wanted = redirectLocaleFor(req.headers.cookie, req.headers["accept-language"]);
+  if (!wanted) return next();
+
+  const target = localePath(wanted, req.path);
+  const query = req.originalUrl.slice(req.path.length);
+  res.redirect(302, `${target}${query}`);
+}
 
 /**
  * Registration order matters and is the caller's responsibility for one route only: the
@@ -24,6 +69,8 @@ export function mountSsrRoutes(app: express.Application, leaderboard: Leaderboar
     const rest = req.path.slice(`/${DEFAULT_LOCALE}`.length);
     res.redirect(301, rest || "/");
   });
+
+  app.use(preferBrowserLanguage);
 
   for (const locale of LOCALES) {
     const prefix = mountPrefix(locale);

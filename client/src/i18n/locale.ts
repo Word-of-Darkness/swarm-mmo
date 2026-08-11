@@ -26,7 +26,25 @@ export const bcp47 = (locale: Locale): string => BCP47[locale];
 /** Shown in a language picker, in its own language. */
 export const LOCALE_NAME: Record<Locale, string> = { en: "English", de: "Deutsch" };
 
+/** Where the choice is kept for this browser. */
 const STORAGE_KEY = "swarm_lang";
+
+/**
+ * The website writes the same name as a cookie when a reader picks a language from its
+ * switcher. Reading it here is what carries that choice into the game: the site links to
+ * /play without a ?lang= for the default locale, so without the cookie a reader who chose
+ * English with a German browser would land back in German.
+ */
+function localeFromCookie(): Locale | null {
+  if (typeof document === "undefined") return null;
+  for (const part of document.cookie.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name !== STORAGE_KEY) continue;
+    const value = decodeURIComponent(rest.join("=").trim());
+    if (renderable(value)) return value as Locale;
+  }
+  return null;
+}
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
@@ -47,12 +65,13 @@ export function registerRenderableLocales(check: (tag: string) => boolean): void
 }
 
 /**
- * Where the language comes from, in order: an explicit ?lang= on the URL, then whatever
- * was stored last, then the browser's preference, then English.
+ * Where the language comes from, in order: an explicit ?lang= on the URL, then the cookie
+ * the site's language switcher writes, then whatever was stored last, then the browser's
+ * own preference, then English.
  *
  * The URL wins and is written through to storage, so following a link from the German
  * site sets the language for later direct visits too. Anything that is not a published
- * locale is ignored rather than trusted: ?lang= is attacker-controlled.
+ * locale is ignored rather than trusted: all three of these are attacker-controlled.
  */
 function detect(): Locale {
   if (typeof window === "undefined") return DEFAULT_LOCALE;
@@ -66,6 +85,9 @@ function detect(): Locale {
     }
     return fromUrl as Locale;
   }
+
+  const chosen = localeFromCookie();
+  if (chosen) return chosen;
 
   try {
     const stored = localStorage.getItem(STORAGE_KEY);

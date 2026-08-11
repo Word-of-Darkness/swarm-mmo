@@ -16,6 +16,7 @@ import { OG_IMAGE, OG_IMAGE_ALT } from "../site.js";
 import { MESSAGES } from "../i18n/messages.js";
 import { LOCALES, LOCALE_NAME, htmlLang, ogLocale, type Locale } from "../i18n/locales.js";
 import { alternatesFor, pathFor, playHref, urlFor, type PageId } from "../routes.js";
+import { LOCALE_COOKIE } from "../i18n/negotiate.js";
 import { SiteProvider, useSite } from "./site-context.js";
 
 /** Google Analytics (GA4). Kept identical to the tag in index.html so the
@@ -66,25 +67,53 @@ function SiteHeader({ id }: { id: PageId }) {
 }
 
 /**
- * Rendered even when only one locale is published, where it is a single inert label. That
- * keeps the wiring visible, and lets a test assert the switcher lists exactly LOCALES.
+ * Navigates on change and records the choice.
+ *
+ * The cookie is what makes an explicit choice stick: without it the Accept-Language
+ * redirect in mount.ts would send a reader with a German browser straight back to German
+ * the moment they picked English. It is also how the choice reaches the game, which reads
+ * the same cookie.
+ *
+ * Each option carries the destination URL, so the whole thing works from the markup: the
+ * <noscript> list below is the same set of links, and the script only saves a click.
  */
+const SWITCH_SCRIPT = `
+document.addEventListener('change', function (e) {
+  var el = e.target;
+  if (!el || el.id !== 'lang-select') return;
+  var opt = el.options[el.selectedIndex];
+  // A year, so a returning reader is not re-negotiated. Lax: this is a navigation
+  // preference, and it never needs to survive a cross-site POST.
+  document.cookie = '${LOCALE_COOKIE}=' + encodeURIComponent(el.value) +
+    ';path=/;max-age=31536000;samesite=lax';
+  window.location.href = opt.getAttribute('data-href');
+});`;
+
 function LanguageSwitcher({ id }: { id: PageId }) {
   const { locale, t } = useSite();
   return (
-    <nav class="lang" aria-label={t.nav.language}>
-      {LOCALES.map((l) =>
-        l === locale ? (
-          <span class="cur" lang={htmlLang(l)} key={l}>
+    <div class="lang">
+      <label class="sr-only" for="lang-select">
+        {t.nav.language}
+      </label>
+      {/* Labelled by the element above, not by aria-label: an aria-label would silently
+          win over it, leaving the <label> as dead markup. */}
+      <select id="lang-select">
+        {LOCALES.map((l) => (
+          <option value={l} data-href={pathFor(l, id)} selected={l === locale} lang={htmlLang(l)} key={l}>
             {LOCALE_NAME[l]}
-          </span>
-        ) : (
+          </option>
+        ))}
+      </select>
+      <noscript>
+        {/* The same destinations, for a reader whose browser will not run the script. */}
+        {LOCALES.filter((l) => l !== locale).map((l) => (
           <a href={pathFor(l, id)} lang={htmlLang(l)} hreflang={htmlLang(l)} key={l}>
             {LOCALE_NAME[l]}
           </a>
-        ),
-      )}
-    </nav>
+        ))}
+      </noscript>
+    </div>
   );
 }
 
@@ -156,6 +185,7 @@ function Document({
           {head}
           <script async src="https://www.googletagmanager.com/gtag/js?id=G-7LT5628ZMH"></script>
           <script dangerouslySetInnerHTML={{ __html: ANALYTICS_INLINE }} />
+          <script dangerouslySetInnerHTML={{ __html: SWITCH_SCRIPT }} />
         </head>
         <body>
           <SiteHeader id={id} />
