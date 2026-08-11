@@ -86,6 +86,94 @@ export const MAX_FILTERS = 8;
  * Mirror of `COMMAND_PREVIEW_SCAN_LIMIT`; the panel only uses it to word the notice.
  */
 export const PREVIEW_SCAN_LIMIT = 20_000;
+
+// ── CPU ───────────────────────────────────────────────────────────────────────
+//
+// A command spends CPU per body it changes, priced per action, from a pool that refills
+// on its own. Mirror of the server's CPU_* constants and `action_cpu_cost`, pinned by
+// shared/cpu-costs.json — the panel prices a command locally so it can grey out Apply
+// and name the shortfall, and `run_command` charges the authoritative amount.
+
+/** A full pool. */
+export const CPU_MAX = 3000;
+/** Points regained per minute. `CPU_MAX / CPU_REGEN_PER_MIN` = 60 minutes to fill. */
+export const CPU_REGEN_PER_MIN = 50;
+/** Milliseconds per regained point; the unit the pool advances in. */
+export const CPU_REGEN_INTERVAL_MS = 60_000 / CPU_REGEN_PER_MIN;
+
+/**
+ * CPU one body costs, by action id. A flag is bookkeeping, a relay writes a standing
+ * order, a send launches now, and resolving an unclaimed target is expansion: 100
+ * planets sending at unclaimed planets is exactly a full pool.
+ *
+ * Keyed by registry id rather than wire op so the parity test can name what drifted.
+ * `select_on_map` is absent on purpose: it never reaches the server.
+ */
+export const ACTION_CPU_COST: Record<string, number> = {
+  set_upgrade_auto: 1,
+  clear_upgrade_auto: 1,
+  upgrade_once: 1,
+  clear_attack_auto: 1,
+  clear_relay: 1,
+  upgrade_max: 2,
+  relay_nearest_sun: 2,
+  relay_picked_target: 2,
+  relay_black_hole: 2,
+  relay_picked_sun: 2,
+  send_nearest_sun: 5,
+  send_picked_target: 5,
+  send_black_hole: 5,
+  send_picked_sun: 5,
+  send_nearest_neutral_planet: 30,
+  send_nearest_neutral_sun: 40,
+  send_nearest_neutral_sun_from_sun: 40,
+};
+
+/** CPU one body costs for this action. Zero for anything the server never runs. */
+export function actionCpuCost(actionId: string): number {
+  return ACTION_CPU_COST[actionId] ?? 0;
+}
+
+/** What a command over `changed` bodies would cost. */
+export function commandCpuCost(actionId: string, changed: number): number {
+  return actionCpuCost(actionId) * changed;
+}
+
+/**
+ * Whole CPU points available at `nowMs`, from the pair the server stores. Mirror of
+ * `apply_cpu_regen`: the pool advances in whole points, so the panel and the reducer agree
+ * on the number rather than the panel rounding a fraction the server does not have.
+ *
+ * `cpuTickMs === 0` means never stamped, which elapses to all of time and clamps to
+ * `CPU_MAX`. That is how a player who has never run a command reads as full.
+ */
+export function computeCpu(cpu: number, cpuTickMs: number, nowMs: number): number {
+  if (cpu >= CPU_MAX) return CPU_MAX;
+  const gained = Math.floor(Math.max(0, nowMs - cpuTickMs) / CPU_REGEN_INTERVAL_MS);
+  return Math.min(CPU_MAX, cpu + gained);
+}
+
+/**
+ * Progress toward the next point, in [0, 1). Mirrors `computeProductionFraction`: the
+ * stored value only moves a whole point at a time, so this is what lets the bar creep
+ * rather than step once every 1.2 seconds. Zero once the pool is full.
+ */
+export function computeCpuFraction(cpu: number, cpuTickMs: number, nowMs: number): number {
+  if (computeCpu(cpu, cpuTickMs, nowMs) >= CPU_MAX) return 0;
+  const elapsed = Math.max(0, nowMs - cpuTickMs);
+  return (elapsed % CPU_REGEN_INTERVAL_MS) / CPU_REGEN_INTERVAL_MS;
+}
+
+/**
+ * Milliseconds until the pool holds `target` points, or 0 when it already does. What the
+ * panel turns into "ready in 8 min" beside an unaffordable command. `Infinity` when the
+ * target is past a full pool, which no amount of waiting reaches.
+ */
+export function cpuWaitMs(available: number, target: number): number {
+  if (available >= target) return 0;
+  if (target > CPU_MAX) return Infinity;
+  return (target - available) * CPU_REGEN_INTERVAL_MS;
+}
 /** Re-exported so the Command Center's own modules keep importing it from here, while
  *  the value itself lives with the rest of the server mirrors. */
 export { SUN_RADIUS } from "./constants";
@@ -103,6 +191,9 @@ export interface BodyFacts {
   y: number;
   /** Probes needed for the next level; 0 at max level. */
   upgradeCost: number;
+  /** Whether this planet is a meteorite, which bars every upgrade action on it.
+   *  Always false for suns and black holes, which have no level to buy. */
+  meteorite: boolean;
   hasUpgradeAuto: boolean;
   hasAttackAuto: boolean;
   autoTargetId: bigint;
@@ -182,13 +273,6 @@ export interface ActionDef {
    * has no unclaimed ones to measure against.
    */
   serverPreview?: boolean;
-  /**
-   * Turned off for now: `actionsFor` hides it from the panel and `validate` rejects
-   * it, and the server rejects the op in `action_disabled` as well. The evaluation,
-   * preview and execution paths are all still here, so re-enabling is this flag plus
-   * the server's list.
-   */
-  disabled?: boolean;
 }
 
 const probes = (): OperandSpec => ({ min: 0, max: 1_000_000_000, default: 1000 });
@@ -477,7 +561,6 @@ export const ACTIONS: ActionDef[] = [
     operand: percent,
     confirm: true,
     serverPreview: true,
-    disabled: true,
   },
   {
     id: "send_nearest_neutral_sun",
@@ -486,7 +569,6 @@ export const ACTIONS: ActionDef[] = [
     operand: percent,
     confirm: true,
     serverPreview: true,
-    disabled: true,
   },
 
   // ── Suns ──
@@ -533,7 +615,6 @@ export const ACTIONS: ActionDef[] = [
     operand: percent,
     confirm: true,
     serverPreview: true,
-    disabled: true,
   },
 
   // ── Every subject ──
@@ -590,7 +671,7 @@ export function filtersFor(subject: Subject): FilterDef[] {
 }
 
 export function actionsFor(subject: Subject): ActionDef[] {
-  return ACTIONS.filter((a) => a.subjects.includes(subject) && !a.disabled);
+  return ACTIONS.filter((a) => a.subjects.includes(subject));
 }
 
 export interface ActiveFilter {
@@ -655,7 +736,7 @@ export function filterMatches(active: ActiveFilter, b: BodyFacts): boolean {
     case F_LEVEL_EQ: return b.level === v0;
     case F_MAX_LEVEL: return b.level >= MAX_LEVEL;
     case F_NOT_MAX_LEVEL: return b.level < MAX_LEVEL;
-    case F_CAN_UPGRADE: return b.level < MAX_LEVEL && b.probes >= b.upgradeCost;
+    case F_CAN_UPGRADE: return !b.meteorite && b.level < MAX_LEVEL && b.probes >= b.upgradeCost;
     case F_HAS_UPGRADE_AUTO: return b.hasUpgradeAuto;
     case F_NO_UPGRADE_AUTO: return !b.hasUpgradeAuto;
     case F_NEAR_FRIENDLY_SUN: return b.nearFriendlySun;
@@ -731,11 +812,12 @@ export function actionOutcome(q: Query, b: BodyFacts): Outcome {
   if (!def) return "noop";
   const change = (cond: boolean): Outcome => (cond ? "change" : "noop");
   switch (def.op) {
-    // Automation on a maxed planet is dropped as stale server-side.
-    case A_SET_UPGRADE_AUTO: return change(!b.hasUpgradeAuto && b.level < MAX_LEVEL);
+    // Automation on a maxed planet is dropped as stale server-side, and a meteorite
+    // refuses every upgrade action.
+    case A_SET_UPGRADE_AUTO: return change(!b.meteorite && !b.hasUpgradeAuto && b.level < MAX_LEVEL);
     case A_CLEAR_UPGRADE_AUTO: return change(b.hasUpgradeAuto);
     case A_UPGRADE_ONCE:
-    case A_UPGRADE_MAX: return change(b.level < MAX_LEVEL && b.probes >= b.upgradeCost);
+    case A_UPGRADE_MAX: return change(!b.meteorite && b.level < MAX_LEVEL && b.probes >= b.upgradeCost);
     case A_CLEAR_ATTACK_AUTO:
     case A_CLEAR_RELAY: return change(b.hasAttackAuto);
     // "Select on map" applies to every match by definition.
@@ -864,7 +946,6 @@ export function validate(q: Query): CommandProblem | null {
 
   const action = getAction(q.action);
   if (!action) return problem("cc.error.unknownAction");
-  if (action.disabled) return problem("cc.error.actionDisabled");
   if (!action.subjects.includes(q.subject)) return problem("cc.error.actionWrongSubject");
   if (action.operand) {
     if (q.actionValue < action.operand.min || q.actionValue > action.operand.max) {

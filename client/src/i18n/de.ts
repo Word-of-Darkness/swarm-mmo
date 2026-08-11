@@ -165,7 +165,6 @@ export const de: Catalog = {
   "cc.error.requiresFilter": (_f: Fmt, label: string) => `Zuerst "${label}" hinzufügen.`,
   "cc.error.emptyRange": "Kein Körper kann diesen Bereich treffen.",
   "cc.error.unknownAction": "Unbekannte Aktion.",
-  "cc.error.actionDisabled": "Diese Aktion ist abgeschaltet.",
   "cc.error.actionWrongSubject": "Diese Aktion passt nicht zu dieser Auswahl.",
   "cc.error.pickSun": "Eine Sonne auf der Karte wählen.",
   "cc.error.pickTarget": "Ein Ziel auf der Karte wählen.",
@@ -191,6 +190,27 @@ export const de: Catalog = {
     `"${action}" läuft auf ${f.n(+n)} ${subject}.`,
   "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
     `${action}: ${f.n(+changed)} von ${f.n(+matched)} passenden ${subject} ändern sich.`,
+
+  // CPU: der Vorrat, den ein Befehl verbraucht, und warum Anwenden aus ist.
+  "cc.cpu.label": "CPU",
+  "cc.cpu.pool": (f: Fmt, cpu: number, max: number) => `${f.n(cpu)} / ${f.n(max)}`,
+  "cc.cpu.rate": (f: Fmt, perMin: number) => `+${f.n(perMin)}/Min`,
+  "cc.cpu.cost": (f: Fmt, each: number, n: number, noun: string, total: number) =>
+    `${f.n(each)} CPU je · ${f.n(n)} ${noun} · ${f.n(total)} CPU`,
+  "cc.cpu.short": (f: Fmt, needed: number, have: number) =>
+    `Zu wenig CPU: ${f.n(needed)} nötig, ${f.n(have)} verfügbar.`,
+  "cc.cpu.ready": (f: Fmt, minutes: number) =>
+    `Bereit in ${f.n(minutes)} ${f.plural(minutes, "Minute", "Minuten")}.`,
+  "cc.cpu.narrow": "Ein voller Vorrat reicht dafür nicht; Filter einschränken.",
+  "cc.rentToApply": "Kommandozentrale mieten, um einen Befehl anzuwenden.",
+
+  // Die Trefferliste und die Anzeige neben dem auf der Karte gewählten Ziel.
+  "cc.matches": "Treffer",
+  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
+    `Treffer (${f.n(shown)} von ${f.n(total)} gezeigt)`,
+  "cc.noTarget": "kein Ziel",
+  "cc.targetPlanet": (f: Fmt, id: number) => `Planet #${f.n(id)}`,
+  "cc.targetSun": (f: Fmt, id: number) => `Sonne #${f.n(id)}`,
 
   // ── Panels: Rangliste, Spieler, Chat, Quests, Technik ──────────────────────────
   "panel.leaderboard": "Rangliste",
@@ -328,6 +348,7 @@ export const de: Catalog = {
   "radial.someIntergalactic": "TEILS INTERGALAKTISCH",
   "radial.meteoriteNoAuto":
     "Ein Meteorit verfällt innerhalb einer Stunde und lässt sich nicht automatisieren",
+  "radial.takesIt": "nimmt es ein",
 
   // ── Startbildschirm ────────────────────────────────────────────────────────────
   "landing.play": "SPIELEN",

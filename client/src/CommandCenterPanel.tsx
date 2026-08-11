@@ -7,6 +7,7 @@ import { useDbChange } from "./useDbChange";
 import { setCommandCenterSubscription } from "./db";
 import { CYAN, PINK, TEXT_COLOR, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER } from "./constants";
 import {
+  MeterBar,
   PanelBox,
   SectionLabel,
   panelButtonStyle,
@@ -15,6 +16,8 @@ import {
   TEXT_FAINT,
   TEXT_GHOST,
   TEXT_DIM,
+  TONE_DANGER,
+  TONE_INFO,
   TONE_WARN,
 } from "./PanelUI";
 import type { GameCanvasHandle } from "./GameCanvas";
@@ -22,8 +25,14 @@ import { collectBodies } from "./commandCenterFacts";
 import { findPlayerByHex, findPlayerPrivateByHex, isMeteorite, nearestGalaxyId } from "./dbHelpers";
 import { hexOf } from "./identityHex";
 import {
+  CPU_MAX,
+  CPU_REGEN_PER_MIN,
   SUBJECTS,
+  actionCpuCost,
   actionsFor,
+  commandCpuCost,
+  computeCpu,
+  cpuWaitMs,
   emptyQuery,
   encode,
   factNeeds,
@@ -53,6 +62,10 @@ const MAX_RESULT_ROWS = 100;
 // How often the panel re-reads the wall clock: often enough that probe counts and
 // "days left" stay honest, rarely enough to be free.
 const CLOCK_INTERVAL_MS = 30_000;
+// The CPU bar needs its own, faster clock. The pool gains a point every 1.2 s and the
+// number it is charged against decides whether Apply is on, so the 30 s clock would leave
+// the bar looking stuck and Apply greyed out for half a minute after the pool caught up.
+const CPU_CLOCK_INTERVAL_MS = 1_000;
 // Settle time before a `serverPreview` action asks the server to count. Long enough
 // that dragging the percentage input is one call rather than one per keystroke.
 const PREVIEW_DEBOUNCE_MS = 300;
@@ -123,6 +136,15 @@ export default function CommandCenterPanel({
     return () => clearInterval(t);
   }, [open]);
 
+  // The CPU pool is stored as a value and the tick it was stamped at, so like probes it is
+  // extrapolated rather than ticked. It moves every 1.2 s, hence its own clock.
+  const [cpuNow, setCpuNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => setCpuNow(Date.now()), CPU_CLOCK_INTERVAL_MS);
+    return () => clearInterval(t);
+  }, [open]);
+
   const player = findPlayerByHex(conn, myIdentity);
   const priv = findPlayerPrivateByHex(conn, myIdentity);
   let subscription;
@@ -137,12 +159,19 @@ export default function CommandCenterPanel({
   const active = verified && msLeft > 0;
   const daysLeft = msLeft > 0 ? Math.max(1, Math.round(msLeft / 86_400_000)) : 0;
 
-  // Hold the owner-scoped subscription only while the panel is open and usable.
+  // The pool a command spends. Read off the owner-only row and extrapolated the same way
+  // the server materializes it, so the number beside Apply is the number `run_command`
+  // will charge against.
+  const cpu = computeCpu(priv?.cpu ?? 0, Number(priv?.cpuTickMs ?? 0n), cpuNow);
+
+  // Hold the owner-scoped subscription while the panel is open, rented or not. The panel
+  // is explorable without the rent, and a locked player reading "0 matched" for their whole
+  // empire would be worse than not showing them the panel at all.
   const needsAllSuns = query.subject === "blackhole";
   useEffect(() => {
-    setCommandCenterSubscription(open && active, needsAllSuns);
+    setCommandCenterSubscription(open, needsAllSuns);
     return () => setCommandCenterSubscription(false);
-  }, [open, active, needsAllSuns]);
+  }, [open, needsAllSuns]);
 
   const needs = useMemo(() => factNeeds(query), [query]);
   // The galaxy the map-picked target sits in, so each body can price the border toll
@@ -161,10 +190,8 @@ export default function CommandCenterPanel({
     // ever tell the memo that the rows moved. `version` is what does: useDbChange
     // bumps it whenever a watched table changes.
     void version;
-    return open && active
-      ? collectBodies(conn, myIdentity, query, needs, now, pickedGalaxyId)
-      : [];
-  }, [conn, myIdentity, query, needs, open, active, now, version, pickedGalaxyId]);
+    return open ? collectBodies(conn, myIdentity, query, needs, now, pickedGalaxyId) : [];
+  }, [conn, myIdentity, query, needs, open, now, version, pickedGalaxyId]);
 
   // A meteorite expires within the hour, so `set_attack_automation` refuses it and a
   // relay pointed at one would walk the empire and change nothing. Caught here so the
@@ -213,7 +240,7 @@ export default function CommandCenterPanel({
   const [preview, setPreview] = useState<{ key: string; counts: PreviewCounts | null } | null>(null);
 
   useEffect(() => {
-    if (!open || !active || !wantsServerCount) return;
+    if (!open || !wantsServerCount) return;
     let live = true;
     const timer = setTimeout(() => {
       conn.procedures
@@ -240,7 +267,7 @@ export default function CommandCenterPanel({
       live = false;
       clearTimeout(timer);
     };
-  }, [conn, query, queryKey, open, active, wantsServerCount]);
+  }, [conn, query, queryKey, open, wantsServerCount]);
 
   const answered = preview?.key === queryKey ? preview : null;
   const serverTally = answered?.counts ?? null;
@@ -357,7 +384,7 @@ export default function CommandCenterPanel({
   }
 
   function apply() {
-    if (error || tally.changed === 0) return;
+    if (!applyEnabled) return;
     if (action?.clientOnly) {
       selectMatchesOnMap();
       return;
@@ -389,9 +416,28 @@ export default function CommandCenterPanel({
     run();
   }
 
+  // ── Cost ──
+  //
+  // Priced from the same tally the footer shows, so the number under the bar and the
+  // number the button is gated on cannot disagree. `run_command` prices it again from its
+  // own count and refuses the whole command if it does not fit, which is what this greys
+  // out Apply to spare the player.
+  const unitCost = action ? actionCpuCost(action.id) : 0;
+  const cost = action ? commandCpuCost(action.id, tally.changed) : 0;
+  const affordable = cost <= cpu;
+  const waitMs = cpuWaitMs(cpu, cost);
+  // Past a full pool, waiting never helps: the command has to be narrowed instead.
+  const unaffordableForever = cost > CPU_MAX;
+
   // While the server is still counting, its answer is what decides, so Apply waits
   // for it rather than acting on a number about to be replaced.
-  const applyEnabled = !error && tally.changed > 0 && !counting;
+  const applyEnabled = active && !error && tally.changed > 0 && !counting && affordable;
+  // Why Apply is off, when the reason is not already on screen as a tally or an error.
+  const lockReason = active
+    ? null
+    : !verified
+      ? t("cc.verifyToRent")
+      : t("cc.rentToApply");
 
   return (
     <SidePanel title={t("skins.commandCenter")} open={open} onClose={onClose}>
@@ -431,340 +477,402 @@ export default function CommandCenterPanel({
       )}
 
       {active && (
-        <>
-          <div style={{ color: TEXT_FAINT, fontSize: "0.7rem" }}>
-            {t("cc.daysLeft", daysLeft)}
+        <div style={{ color: TEXT_FAINT, fontSize: "0.7rem" }}>
+          {t("cc.daysLeft", daysLeft)}
+          <button
+            style={{
+              ...panelButtonStyle({
+                enabled: credits >= COMMAND_CENTER_COST_CREDITS,
+                tone: "neutral",
+                size: "sm",
+              }),
+              marginLeft: 8,
+            }}
+            disabled={credits < COMMAND_CENTER_COST_CREDITS}
+            onClick={() =>
+              setPending({
+                detail: `${COMMAND_CENTER_COST_CREDITS} credits adds ${COMMAND_CENTER_PERIOD_DAYS} days to the ${daysLeft} you have left.`,
+                run: () => conn.reducers.buyCommandCenter({}),
+              })
+            }
+          >{t("cc.renew")}</button>
+        </div>
+      )}
+
+      {/* Everything below is shown whether or not the panel is rented: a player who has
+          not paid can still switch subjects, build a filter, read real counts and see what
+          a command would cost. Only Apply and Select are locked, so what the rent buys is
+          discoverable rather than hidden behind a pitch. */}
+      {/* ── SELECT ── */}
+      <PanelBox>
+        <SectionLabel>{t("cc.selectOnMap")}</SectionLabel>
+        <div style={{ display: "flex", gap: 6 }}>
+          {SUBJECTS.map((s) => (
             <button
-              style={{
-                ...panelButtonStyle({
-                  enabled: credits >= COMMAND_CENTER_COST_CREDITS,
-                  tone: "neutral",
-                  size: "sm",
-                }),
-                marginLeft: 8,
-              }}
-              disabled={credits < COMMAND_CENTER_COST_CREDITS}
-              onClick={() =>
-                setPending({
-                  detail: `${COMMAND_CENTER_COST_CREDITS} credits adds ${COMMAND_CENTER_PERIOD_DAYS} days to the ${daysLeft} you have left.`,
-                  run: () => conn.reducers.buyCommandCenter({}),
-                })
-              }
-            >{t("cc.renew")}</button>
+              key={s.id}
+              style={panelTabStyle(query.subject === s.id)}
+              onClick={() => setSubject(s.id)}
+            >
+              {t(subjectLabelKey(s.id) as Key)}
+            </button>
+          ))}
+        </div>
+      </PanelBox>
+
+      {/* ── FILTER ── */}
+      <PanelBox>
+        <SectionLabel>{t("cc.section.filter")}</SectionLabel>
+        {query.filters.length === 0 && (
+          <div style={{ color: TEXT_GHOST, fontSize: "0.72rem", marginBottom: 6 }}>
+            {t("cc.noFilters", subjectNoun(2))}
           </div>
+        )}
+        {query.filters.map((f) => {
+          const def = getFilter(f.id)!;
+          const removeButton = (
+            <button
+              aria-label={t("cc.removeFilter", filterLabel(def, query.subject, t))}
+              onClick={() => removeFilter(f.id)}
+              style={{ background: "none", border: "none", color: TEXT_FAINT, cursor: "pointer", padding: 2 }}
+            >
+              <X size={13} />
+            </button>
+          );
 
-          {/* ── SELECT ── */}
-          <PanelBox>
-            <SectionLabel>{t("cc.selectOnMap")}</SectionLabel>
-            <div style={{ display: "flex", gap: 6 }}>
-              {SUBJECTS.map((s) => (
-                <button
-                  key={s.id}
-                  style={panelTabStyle(query.subject === s.id)}
-                  onClick={() => setSubject(s.id)}
-                >
-                  {t(subjectLabelKey(s.id) as Key)}
-                </button>
-              ))}
-            </div>
-          </PanelBox>
-
-          {/* ── FILTER ── */}
-          <PanelBox>
-            <SectionLabel>{t("cc.section.filter")}</SectionLabel>
-            {query.filters.length === 0 && (
-              <div style={{ color: TEXT_GHOST, fontSize: "0.72rem", marginBottom: 6 }}>
-                {t("cc.noFilters", subjectNoun(2))}
-              </div>
-            )}
-            {query.filters.map((f) => {
-              const def = getFilter(f.id)!;
-              const removeButton = (
-                <button
-                  aria-label={t("cc.removeFilter", filterLabel(def, query.subject, t))}
-                  onClick={() => removeFilter(f.id)}
-                  style={{ background: "none", border: "none", color: TEXT_FAINT, cursor: "pointer", padding: 2 }}
-                >
-                  <X size={13} />
-                </button>
-              );
-
-              // A `fromMap` filter's leading operands come off the map, so they show as a
-              // readout and two buttons instead of number inputs. Nothing in the game
-              // shows a player a grid coordinate or a galaxy id to type.
-              if (def.fromMap) {
-                const kind = def.fromMap;
-                const meta = FROM_MAP[kind];
-                return (
-                  <div key={f.id} style={{ marginBottom: 8 }}>
-                    <div style={{ alignItems: "center", display: "flex", gap: 6 }}>
-                      <span style={{ color: TEXT_COLOR, flex: 1, fontSize: "0.72rem" }}>
-                        {filterLabel(def, query.subject, t)}
-                      </span>
-                      {removeButton}
-                    </div>
-                    <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
-                      <button
-                        style={{
-                          ...panelButtonStyle({ tone: "neutral" }),
-                          alignItems: "center",
-                          display: "flex",
-                          gap: 4,
-                        }}
-                        onClick={() => placeFilter(f.id, kind, "selection")}
-                      >
-                        <Crosshair size={12} />{t("cc.mapSelection")}</button>
-                      <button
-                        style={panelButtonStyle({ tone: "neutral" })}
-                        onClick={() => placeFilter(f.id, kind, "view")}
-                      >
-                        {t(meta.viewLabelKey)}
-                      </button>
-                    </div>
-                    <div style={{ color: CYAN, fontSize: "0.7rem", marginTop: 4 }}>
-                      {(t as (k: Key, ...a: string[]) => string)(
-                        meta.readoutKey,
-                        ...f.values.map(String),
-                      )}
-                    </div>
-                    {def.operands.map((spec, i) =>
-                      i < meta.fills ? null : (
-                        <div
-                          key={i}
-                          style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 4 }}
-                        >
-                          <span style={{ color: TEXT_DIM, flex: 1, fontSize: "0.72rem" }}>
-                            {t(filterOperandKey(f.id, i) as Key)}
-                          </span>
-                          <input
-                            type="number"
-                            aria-label={`${f.id} ${t(filterOperandKey(f.id, i) as Key)}`}
-                            min={spec.min}
-                            max={spec.max}
-                            value={f.values[i]}
-                            onChange={(e) => setFilterValue(f.id, i, Number(e.target.value))}
-                            style={{ ...panelInputStyle, width: 74 }}
-                          />
-                          {hasKey(filterUnitKey(f.id, i)) && (
-                            <span style={{ color: TEXT_FAINT, fontSize: "0.72rem" }}>
-                              {t(filterUnitKey(f.id, i) as Key)}
-                            </span>
-                          )}
-                        </div>
-                      )
-                    )}
-                  </div>
-                );
-              }
-
-              return (
-                <div
-                  key={f.id}
-                  style={{ alignItems: "center", display: "flex", gap: 6, marginBottom: 6 }}
-                >
+          // A `fromMap` filter's leading operands come off the map, so they show as a
+          // readout and two buttons instead of number inputs. Nothing in the game
+          // shows a player a grid coordinate or a galaxy id to type.
+          if (def.fromMap) {
+            const kind = def.fromMap;
+            const meta = FROM_MAP[kind];
+            return (
+              <div key={f.id} style={{ marginBottom: 8 }}>
+                <div style={{ alignItems: "center", display: "flex", gap: 6 }}>
                   <span style={{ color: TEXT_COLOR, flex: 1, fontSize: "0.72rem" }}>
                     {filterLabel(def, query.subject, t)}
                   </span>
-                  {def.operands.map((spec, i) => (
-                    <input
-                      key={i}
-                      type="number"
-                      aria-label={`${f.id} ${t(filterOperandKey(f.id, i) as Key)}`}
-                      min={spec.min}
-                      max={spec.max}
-                      value={f.values[i]}
-                      onChange={(e) => setFilterValue(f.id, i, Number(e.target.value))}
-                      style={{ ...panelInputStyle, width: 74 }}
-                    />
-                  ))}
                   {removeButton}
                 </div>
-              );
-            })}
-
-            {addingFilter ? (
-              <select
-                autoFocus
-                aria-label={t("cc.chooseFilter")}
-                defaultValue=""
-                onChange={(e) => addFilter(e.target.value)}
-                onBlur={() => setAddingFilter(false)}
-                style={panelInputStyle}
-              >
-                <option value="" disabled>{t("cc.chooseFilterPlaceholder")}</option>
-                {availableFilters.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {filterLabel(f, query.subject, t)}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <button
-                style={{
-                  ...panelButtonStyle({ enabled: availableFilters.length > 0, tone: "neutral" }),
-                  alignItems: "center",
-                  display: "flex",
-                  gap: 4,
-                }}
-                disabled={availableFilters.length === 0}
-                onClick={() => setAddingFilter(true)}
-              >
-                <Plus size={12} />{t("cc.addFilter")}</button>
-            )}
-          </PanelBox>
-
-          {/* ── ACTION ── */}
-          <PanelBox>
-            <SectionLabel>{t("cc.section.action")}</SectionLabel>
-            <select
-              aria-label={t("cc.section.action")}
-              value={query.action}
-              onChange={(e) => {
-                const next = getAction(e.target.value);
-                setQuery((q) => ({
-                  ...q,
-                  action: e.target.value,
-                  actionValue: next?.operand?.default ?? 0,
-                }));
-                setNotice(null);
-              }}
-              style={panelInputStyle}
-            >
-              {actionsFor(query.subject).map((a) => (
-                <option key={a.id} value={a.id}>
-                  {t(actionLabelKey(a.id) as Key)}
-                </option>
-              ))}
-            </select>
-
-            {action?.operand && (
-              <div style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 8 }}>
-                <span style={{ color: TEXT_DIM, fontSize: "0.72rem", flex: 1 }}>
-                  {t(actionOperandKey(action.id) as Key)}
-                </span>
-                <input
-                  type="number"
-                  aria-label={t(actionOperandKey(action.id) as Key)}
-                  min={action.operand.min}
-                  max={action.operand.max}
-                  value={query.actionValue}
-                  onChange={(e) => setQuery((q) => ({ ...q, actionValue: Number(e.target.value) }))}
-                  style={{ ...panelInputStyle, width: 88 }}
-                />
-                {hasKey(actionUnitKey(action.id)) && (
-                  <span style={{ color: TEXT_FAINT, fontSize: "0.72rem" }}>
-                    {t(actionUnitKey(action.id) as Key)}</span>
-                )}
-              </div>
-            )}
-
-            {action?.target && (
-              <div style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 8 }}>
-                <button
-                  style={{
-                    ...panelButtonStyle({ tone: "neutral" }),
-                    alignItems: "center",
-                    display: "flex",
-                    gap: 4,
-                  }}
-                  onClick={pickTargetFromMap}
-                >
-                  <Crosshair size={12} />{t("cc.useMapSelection")}</button>
-                <span style={{ color: query.targetId === 0n ? TEXT_FAINT : CYAN, fontSize: "0.7rem" }}>
-                  {query.targetId === 0n
-                    ? "no target"
-                    : `${query.targetIsSun ? "sun" : "planet"} #${query.targetId}`}
-                </span>
-              </div>
-            )}
-          </PanelBox>
-
-          {/* ── PREVIEW ── */}
-          <PanelBox>
-            {error ? (
-              <div style={{ color: PINK, fontSize: "0.72rem" }}>
-                {commandProblemText(error, t)}
-              </div>
-            ) : (
-              <div style={{ color: TEXT_COLOR, fontSize: "0.75rem" }}>
-                {t("cc.tally", tally.matched, bodies.length, subjectNoun(bodies.length), tally.changed)}
-                {tally.skipped > 0 && (
-                  <>
-                    {" "}
-                    ·{" "}
-                    <span style={{ color: TONE_WARN }}>
-                      {t("cc.skippedBelowFloor", tally.skipped)}
-                    </span>
-                  </>
-                )}
-                {counting && (
-                  <div style={{ color: TEXT_FAINT, marginTop: 4 }}>{t("cc.checkingWithServer")}</div>
-                )}
-                {/* Matched minus changed minus skipped has no single explanation: a
-                    body already carrying the automation, one aimed at itself and one
-                    with no target all land in it. The counts above say how many will
-                    change; guessing a reason for the rest is how this line used to
-                    claim an empty galaxy for a batch that was simply already applied. */}
-                {serverTally?.truncated && (
-                  <div style={{ color: TEXT_FAINT, marginTop: 4 }}>
-                    {t("cc.countedFirst", PREVIEW_SCAN_LIMIT, subjectNoun(PREVIEW_SCAN_LIMIT))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-              <button
-                style={panelButtonStyle({ enabled: matches.length > 0, tone: "neutral" })}
-                disabled={matches.length === 0}
-                onClick={selectMatchesOnMap}
-              >{t("cc.action.select_on_map")}</button>
-              <button
-                style={panelButtonStyle({ enabled: applyEnabled, filled: true })}
-                disabled={!applyEnabled}
-                onClick={apply}
-              >{t("cc.apply")}</button>
-            </div>
-
-            {notice && (
-              <div style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 8 }}>{notice}</div>
-            )}
-          </PanelBox>
-
-          {/* ── RESULTS ── */}
-          {matches.length > 0 && (
-            <PanelBox>
-              <SectionLabel>
-                Matches
-                {matches.length > MAX_RESULT_ROWS && ` (showing ${MAX_RESULT_ROWS} of ${matches.length})`}
-              </SectionLabel>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                {matches.slice(0, MAX_RESULT_ROWS).map((m) => (
+                <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
                   <button
-                    key={m.id.toString()}
-                    onClick={() => canvasRef.current?.focusPlanet(m.x, m.y)}
                     style={{
-                      background: "none",
-                      border: "none",
-                      color: TEXT_COLOR,
-                      cursor: "pointer",
+                      ...panelButtonStyle({ tone: "neutral" }),
+                      alignItems: "center",
                       display: "flex",
-                      fontSize: "0.7rem",
-                      gap: 8,
-                      justifyContent: "space-between",
-                      padding: "2px 0",
-                      textAlign: "left",
+                      gap: 4,
                     }}
+                    onClick={() => placeFilter(f.id, kind, "selection")}
                   >
-                    <span style={{ color: TEXT_FAINT }}>#{m.id.toString()}</span>
-                    {query.subject === "planet" && <span>L{m.level}</span>}
-                    <span>{m.probes.toLocaleString()}</span>
+                    <Crosshair size={12} />{t("cc.mapSelection")}</button>
+                  <button
+                    style={panelButtonStyle({ tone: "neutral" })}
+                    onClick={() => placeFilter(f.id, kind, "view")}
+                  >
+                    {t(meta.viewLabelKey)}
                   </button>
-                ))}
+                </div>
+                <div style={{ color: CYAN, fontSize: "0.7rem", marginTop: 4 }}>
+                  {(t as (k: Key, ...a: string[]) => string)(
+                    meta.readoutKey,
+                    ...f.values.map(String),
+                  )}
+                </div>
+                {def.operands.map((spec, i) =>
+                  i < meta.fills ? null : (
+                    <div
+                      key={i}
+                      style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 4 }}
+                    >
+                      <span style={{ color: TEXT_DIM, flex: 1, fontSize: "0.72rem" }}>
+                        {t(filterOperandKey(f.id, i) as Key)}
+                      </span>
+                      <input
+                        type="number"
+                        aria-label={`${f.id} ${t(filterOperandKey(f.id, i) as Key)}`}
+                        min={spec.min}
+                        max={spec.max}
+                        value={f.values[i]}
+                        onChange={(e) => setFilterValue(f.id, i, Number(e.target.value))}
+                        style={{ ...panelInputStyle, width: 74 }}
+                      />
+                      {hasKey(filterUnitKey(f.id, i)) && (
+                        <span style={{ color: TEXT_FAINT, fontSize: "0.72rem" }}>
+                          {t(filterUnitKey(f.id, i) as Key)}
+                        </span>
+                      )}
+                    </div>
+                  )
+                )}
               </div>
-            </PanelBox>
+            );
+          }
+
+          return (
+            <div
+              key={f.id}
+              style={{ alignItems: "center", display: "flex", gap: 6, marginBottom: 6 }}
+            >
+              <span style={{ color: TEXT_COLOR, flex: 1, fontSize: "0.72rem" }}>
+                {filterLabel(def, query.subject, t)}
+              </span>
+              {def.operands.map((spec, i) => (
+                <input
+                  key={i}
+                  type="number"
+                  aria-label={`${f.id} ${t(filterOperandKey(f.id, i) as Key)}`}
+                  min={spec.min}
+                  max={spec.max}
+                  value={f.values[i]}
+                  onChange={(e) => setFilterValue(f.id, i, Number(e.target.value))}
+                  style={{ ...panelInputStyle, width: 74 }}
+                />
+              ))}
+              {removeButton}
+            </div>
+          );
+        })}
+
+        {addingFilter ? (
+          <select
+            autoFocus
+            aria-label={t("cc.chooseFilter")}
+            defaultValue=""
+            onChange={(e) => addFilter(e.target.value)}
+            onBlur={() => setAddingFilter(false)}
+            style={panelInputStyle}
+          >
+            <option value="" disabled>{t("cc.chooseFilterPlaceholder")}</option>
+            {availableFilters.map((f) => (
+              <option key={f.id} value={f.id}>
+                {filterLabel(f, query.subject, t)}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <button
+            style={{
+              ...panelButtonStyle({ enabled: availableFilters.length > 0, tone: "neutral" }),
+              alignItems: "center",
+              display: "flex",
+              gap: 4,
+            }}
+            disabled={availableFilters.length === 0}
+            onClick={() => setAddingFilter(true)}
+          >
+            <Plus size={12} />{t("cc.addFilter")}</button>
+        )}
+      </PanelBox>
+
+      {/* ── ACTION ── */}
+      <PanelBox>
+        <SectionLabel>{t("cc.section.action")}</SectionLabel>
+        <select
+          aria-label={t("cc.section.action")}
+          value={query.action}
+          onChange={(e) => {
+            const next = getAction(e.target.value);
+            setQuery((q) => ({
+              ...q,
+              action: e.target.value,
+              actionValue: next?.operand?.default ?? 0,
+            }));
+            setNotice(null);
+          }}
+          style={panelInputStyle}
+        >
+          {actionsFor(query.subject).map((a) => (
+            <option key={a.id} value={a.id}>
+              {t(actionLabelKey(a.id) as Key)}
+            </option>
+          ))}
+        </select>
+
+        {action?.operand && (
+          <div style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 8 }}>
+            <span style={{ color: TEXT_DIM, fontSize: "0.72rem", flex: 1 }}>
+              {t(actionOperandKey(action.id) as Key)}
+            </span>
+            <input
+              type="number"
+              aria-label={t(actionOperandKey(action.id) as Key)}
+              min={action.operand.min}
+              max={action.operand.max}
+              value={query.actionValue}
+              onChange={(e) => setQuery((q) => ({ ...q, actionValue: Number(e.target.value) }))}
+              style={{ ...panelInputStyle, width: 88 }}
+            />
+            {hasKey(actionUnitKey(action.id)) && (
+              <span style={{ color: TEXT_FAINT, fontSize: "0.72rem" }}>
+                {t(actionUnitKey(action.id) as Key)}</span>
+            )}
+          </div>
+        )}
+
+        {action?.target && (
+          <div style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 8 }}>
+            <button
+              style={{
+                ...panelButtonStyle({ tone: "neutral" }),
+                alignItems: "center",
+                display: "flex",
+                gap: 4,
+              }}
+              onClick={pickTargetFromMap}
+            >
+              <Crosshair size={12} />{t("cc.useMapSelection")}</button>
+            <span style={{ color: query.targetId === 0n ? TEXT_FAINT : CYAN, fontSize: "0.7rem" }}>
+              {query.targetId === 0n
+                ? t("cc.noTarget")
+                : t(
+                    query.targetIsSun ? "cc.targetSun" : "cc.targetPlanet",
+                    Number(query.targetId),
+                  )}
+            </span>
+          </div>
+        )}
+      </PanelBox>
+
+      {/* ── PREVIEW ── */}
+      <PanelBox>
+        {error ? (
+          <div style={{ color: PINK, fontSize: "0.72rem" }}>
+            {commandProblemText(error, t)}
+          </div>
+        ) : (
+          <div style={{ color: TEXT_COLOR, fontSize: "0.75rem" }}>
+            {t("cc.tally", tally.matched, bodies.length, subjectNoun(bodies.length), tally.changed)}
+            {tally.skipped > 0 && (
+              <>
+                {" "}
+                ·{" "}
+                <span style={{ color: TONE_WARN }}>
+                  {t("cc.skippedBelowFloor", tally.skipped)}
+                </span>
+              </>
+            )}
+            {counting && (
+              <div style={{ color: TEXT_FAINT, marginTop: 4 }}>{t("cc.checkingWithServer")}</div>
+            )}
+            {/* Matched minus changed minus skipped has no single explanation: a
+                body already carrying the automation, one aimed at itself and one
+                with no target all land in it. The counts above say how many will
+                change; guessing a reason for the rest is how this line used to
+                claim an empty galaxy for a batch that was simply already applied. */}
+            {serverTally?.truncated && (
+              <div style={{ color: TEXT_FAINT, marginTop: 4 }}>
+                {t("cc.countedFirst", PREVIEW_SCAN_LIMIT, subjectNoun(PREVIEW_SCAN_LIMIT))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── CPU ── */}
+        <div style={{ marginTop: 10 }} data-testid="cc-cpu">
+          <MeterBar
+            value={cpu}
+            max={CPU_MAX}
+            pending={affordable ? cost : 0}
+            tone={affordable ? TONE_INFO : TONE_WARN}
+            label={t("cc.cpu.label")}
+          />
+          <div
+            style={{
+              color: TEXT_FAINT,
+              display: "flex",
+              fontSize: "0.7rem",
+              gap: 6,
+              marginTop: 4,
+            }}
+          >
+            <span style={{ color: TEXT_DIM }}>{t("cc.cpu.label")}</span>
+            <span data-testid="cc-cpu-pool">{t("cc.cpu.pool", cpu, CPU_MAX)}</span>
+            {cpu < CPU_MAX && (
+              <span style={{ color: TEXT_GHOST }}>{t("cc.cpu.rate", CPU_REGEN_PER_MIN)}</span>
+            )}
+          </div>
+          {/* The price only means something once there is something to price. A
+              client-only action never reaches the server and so has no cost line. */}
+          {unitCost > 0 && tally.changed > 0 && (
+            <div
+              style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 2 }}
+              data-testid="cc-cpu-cost"
+            >
+              {t("cc.cpu.cost", unitCost, tally.changed, subjectNoun(tally.changed), cost)}
+            </div>
           )}
-        </>
+          {!affordable && (
+            <div
+              style={{ color: TONE_DANGER, fontSize: "0.7rem", marginTop: 2 }}
+              data-testid="cc-cpu-short"
+            >
+              {t("cc.cpu.short", cost, cpu)}{" "}
+              {unaffordableForever
+                ? t("cc.cpu.narrow")
+                : t("cc.cpu.ready", Math.max(1, Math.ceil(waitMs / 60_000)))}
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+          <button
+            style={panelButtonStyle({ enabled: active && matches.length > 0, tone: "neutral" })}
+            disabled={!active || matches.length === 0}
+            onClick={selectMatchesOnMap}
+          >{t("cc.action.select_on_map")}</button>
+          <button
+            style={panelButtonStyle({ enabled: applyEnabled, filled: true })}
+            disabled={!applyEnabled}
+            onClick={apply}
+          >{t("cc.apply")}</button>
+        </div>
+
+        {lockReason && (
+          <div
+            style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 8 }}
+            data-testid="cc-lock-reason"
+          >
+            {lockReason}
+          </div>
+        )}
+
+        {notice && (
+          <div style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 8 }}>{notice}</div>
+        )}
+      </PanelBox>
+
+      {/* ── RESULTS ── */}
+      {matches.length > 0 && (
+        <PanelBox>
+          <SectionLabel>
+            {matches.length > MAX_RESULT_ROWS
+              ? t("cc.matchesShowing", MAX_RESULT_ROWS, matches.length)
+              : t("cc.matches")}
+          </SectionLabel>
+          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            {matches.slice(0, MAX_RESULT_ROWS).map((m) => (
+              <button
+                key={m.id.toString()}
+                onClick={() => canvasRef.current?.focusPlanet(m.x, m.y)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: TEXT_COLOR,
+                  cursor: "pointer",
+                  display: "flex",
+                  fontSize: "0.7rem",
+                  gap: 8,
+                  justifyContent: "space-between",
+                  padding: "2px 0",
+                  textAlign: "left",
+                }}
+              >
+                <span style={{ color: TEXT_FAINT }}>#{m.id.toString()}</span>
+                {query.subject === "planet" && <span>L{m.level}</span>}
+                <span>{m.probes.toLocaleString()}</span>
+              </button>
+            ))}
+          </div>
+        </PanelBox>
       )}
 
       {pending && (

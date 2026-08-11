@@ -52,7 +52,9 @@ export function getMyClan(conn: DbConnection, myIdentity: string) {
 /**
  * Whether this planet is a meteorite. Mirrors the server's `meteorite_planet_ids` check
  * in `set_attack_automation`: a meteorite is a legitimate target for a launched swarm but
- * never for an attack automation, because it is gone within the hour.
+ * never for an attack automation, because it is gone within the hour. The same body
+ * refuses `upgrade_planet` and `set_upgrade_automation`, which is what greys out the
+ * radial menu's Upgrade and Auto.
  */
 export function isMeteorite(conn: DbConnection, planetId: bigint): boolean {
   // `find` returns the row or `null`, never `undefined` — comparing against `undefined`

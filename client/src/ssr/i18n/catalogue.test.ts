@@ -51,6 +51,36 @@ describe("every published locale is actually published", () => {
     expect(new Set(slugs).size, "duplicate slug").toBe(slugs.length);
     for (const slug of slugs) expect(slug).toMatch(/^[a-z0-9-]+$/);
   });
+
+  it.each(LOCALES)("%s describes the same genre pages as English", (locale) => {
+    // Same reason as the wiki above: hreflang alternates pair on the page id, so a locale
+    // missing one advertises an alternate URL that resolves to a 404.
+    const expected = CONTENT[DEFAULT_LOCALE].genre.map((p) => p.page).sort();
+    const actual = CONTENT[locale].genre.map((p) => p.page).sort();
+    expect(actual).toEqual(expected);
+  });
+
+  it.each(LOCALES)("%s has a genre segment and slugs that can be put in a URL", (locale) => {
+    // The genre pages translate their first URL segment as well as their slugs, so the
+    // segment needs the same check the slugs get. A segment with a slash or a space in it
+    // would build routes that never match.
+    expect(CONTENT[locale].genreHub.segment).toMatch(/^[a-z0-9-]+$/);
+
+    const slugs = CONTENT[locale].genre.map((p) => p.slug);
+    expect(new Set(slugs).size, "duplicate slug").toBe(slugs.length);
+    for (const slug of slugs) expect(slug).toMatch(/^[a-z0-9-]+$/);
+  });
+
+  it.each(LOCALES)("%s points its genre pages at wiki pages that exist", (locale) => {
+    // wikiLinks name page ids, and a typo would render as nothing rather than as a broken
+    // link, so it would never be noticed.
+    const pages = new Set(CONTENT[locale].wiki.map((p) => p.page));
+    for (const article of CONTENT[locale].genre) {
+      for (const id of article.wikiLinks) {
+        expect(pages, `${article.page} links to the wiki page "${id}", which does not exist`).toContain(id);
+      }
+    }
+  });
 });
 
 describe("the inline stylesheet survives rendering", () => {

@@ -19,6 +19,8 @@ export type PageId =
   | { kind: "landing" }
   | { kind: "wiki-hub" }
   | { kind: "wiki-article"; page: string }
+  | { kind: "genre-hub" }
+  | { kind: "genre-article"; page: string }
   | { kind: "leaderboard" }
   | { kind: "not-found" };
 
@@ -35,6 +37,15 @@ export function pathFor(locale: Locale, id: PageId): string {
       // not a routing case: falling back to the id keeps the URL shape sane, and the
       // catalogue test asserts every locale carries the same set of page ids.
       return localePath(locale, `/wiki/${slug ?? id.page}`);
+    }
+    case "genre-hub":
+      // Unlike /wiki, the first segment is translated: these pages exist to match a search
+      // query, and the query is in the reader's language.
+      return localePath(locale, `/${CONTENT[locale].genreHub.segment}`);
+    case "genre-article": {
+      const { genreHub, genre } = CONTENT[locale];
+      const slug = genre.find((p) => p.page === id.page)?.slug;
+      return localePath(locale, `/${genreHub.segment}/${slug ?? id.page}`);
     }
     case "leaderboard":
       return localePath(locale, "/leaderboard");
@@ -70,6 +81,8 @@ export function sitemapPages(): Array<{ locale: Locale; id: PageId }> {
     { kind: "leaderboard" },
     { kind: "wiki-hub" },
     ...CONTENT[DEFAULT_LOCALE].wiki.map((p): PageId => ({ kind: "wiki-article", page: p.page })),
+    { kind: "genre-hub" },
+    ...CONTENT[DEFAULT_LOCALE].genre.map((p): PageId => ({ kind: "genre-article", page: p.page })),
   ];
   return LOCALES.flatMap((locale) => ids.map((id) => ({ locale, id })));
 }

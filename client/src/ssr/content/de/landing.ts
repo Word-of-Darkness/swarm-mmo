@@ -14,7 +14,7 @@ const DESCRIPTION =
 
 const FACTS = [
   { label: "Preis", value: "Kostenlos" },
-  { label: "Installation", value: "Keine, läuft im Tab" },
+  { label: "Installation", value: "Keine, spiele im Browser" },
   { label: "Konto", value: "Optional" },
   { label: "Welt", value: "Dauerhaft" },
 ];
@@ -88,7 +88,8 @@ export const LANDING_CONTENT: LandingContent = {
 <p>Du startest auf einem Heimatplaneten, umgeben von herrenlosen Planeten, in einer Galaxie, die auch Sonnen und ein Schwarzes Loch im Kern hat. Sonnen zahlen Energie, Energie zahlt Technologie, und das Schwarze Loch ist die einzige Siegbedingung. Eines kollabieren zu lassen zerstört die ganze Galaxie, deinen eigenen Besitz eingeschlossen, und zahlt dafür einen dauerhaften Bonus.</p>`,
   questionsHeading: "Fragen",
   guidesHeading: "Anleitungen",
-  guidesLeadHtml: "Das Wiki dokumentiert jede Mechanik mit den Zahlen, die der Code verwendet.",
+  guidesLeadHtml:
+    'Das Wiki dokumentiert jede Mechanik mit den Zahlen, die der Code verwendet. Wer von einem anderen Spiel kommt, findet auf den <a href="/de/weltraum-strategiespiele">Genre-Seiten</a> den direkten Vergleich.',
   closerHeading: "Gerade jetzt nimmt jemand Planeten ein",
   closerHtml:
     'Kostenlos, im Browser, ohne Anmeldung. Oder schau auf der <a href="/de/leaderboard">Rangliste</a>, wer vorne liegt.',

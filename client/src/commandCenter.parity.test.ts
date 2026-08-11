@@ -18,6 +18,7 @@ interface OutcomeRow {
   probes: number;
   level: number;
   upgradeCost: number;
+  meteorite: boolean;
   hasUpgradeAuto: boolean;
   hasAttackAuto: boolean;
   autoTargetId: number;
@@ -62,6 +63,7 @@ function factsOf(r: OutcomeRow): BodyFacts {
     x: 0,
     y: 0,
     upgradeCost: r.upgradeCost,
+    meteorite: r.meteorite,
     hasUpgradeAuto: r.hasUpgradeAuto,
     hasAttackAuto: r.hasAttackAuto,
     autoTargetId: BigInt(r.autoTargetId),
@@ -90,7 +92,7 @@ describe("actionOutcome parity with the Rust action_outcome", () => {
   it("covers every server-side action the panel can send", () => {
     const seen = new Set(rows.map((r) => r.action));
     // `select_on_map` is client-only and has no server counterpart to agree with.
-    for (const def of ACTIONS.filter((a) => !a.clientOnly && !a.disabled)) {
+    for (const def of ACTIONS.filter((a) => !a.clientOnly)) {
       expect(seen.has(def.op), `no parity case for ${def.id}`).toBe(true);
     }
   });

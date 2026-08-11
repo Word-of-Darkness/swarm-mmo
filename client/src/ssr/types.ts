@@ -97,6 +97,58 @@ export interface NotFoundContent {
   outroHtml: string;
 }
 
+/**
+ * The genre pages: the category hub and the comparisons under it.
+ *
+ * They exist to answer a search ("games like ogame", "idle space game") rather than to
+ * document a mechanic, which is why they carry their own FAQ and why, unlike the wiki,
+ * their slugs are translated. A reader reaches a wiki page from inside the site and its URL
+ * does no work; a reader reaches one of these from a search box.
+ */
+export interface GenreHubContent {
+  /**
+   * First path segment, per locale: "space-strategy-games", "weltraum-strategiespiele". The
+   * hub lives at /<segment> and its articles at /<segment>/<slug>.
+   */
+  segment: string;
+  title: string;
+  description: string;
+  heading: string;
+  lead: string;
+  /** Trusted HTML. */
+  introHtml: string;
+  comparisonsHeading: string;
+  questionsHeading: string;
+  guidesHeading: string;
+  /** One line above the wiki cards. Trusted HTML. */
+  guidesLeadHtml: string;
+  faq: QuestionAnswer[];
+}
+
+export interface GenrePage {
+  /** Stable identity, never translated. hreflang alternates pair on this. */
+  page: string;
+  /** URL slug after the hub segment, translated per locale. */
+  slug: string;
+  /** Short nav/label used in card grids and sibling link lists. */
+  nav: string;
+  /** <title> text. */
+  title: string;
+  /** Meta description. */
+  description: string;
+  /** <h1> heading. */
+  heading: string;
+  /** Lead paragraph under the heading. */
+  lead: string;
+  /** Trusted body HTML. */
+  body: string;
+  questionsHeading: string;
+  /** Its own questions, so no two genre pages carry the same rich result. */
+  faq: QuestionAnswer[];
+  /** Wiki page ids to link into, under a "read more" list. */
+  wikiLinks: string[];
+}
+
 export interface WikiPage {
   /**
    * Stable identity, never translated. hreflang alternates pair on this, and `related`

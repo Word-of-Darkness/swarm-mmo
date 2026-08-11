@@ -156,21 +156,25 @@ function waitForPortFree(port: number, timeout = 15000): Promise<void> {
 }
 
 /**
- * Replace the Express test server with one holding `ownerToken`. Mirrors the
- * spawn in global-setup; the old process is killed first so the port frees up.
+ * Replace the Express test server with one holding `ownerToken`. Runs the same bundle
+ * global-setup runs, for the same reason it gives: it is what the runtime image runs, and
+ * nothing else exercises it. It used to respawn `server.ts` through tsx instead, which
+ * quietly ran a DIFFERENT server — tsx with no `--tsconfig` compiles JSX to the classic
+ * `React.createElement` runtime, and the SSR components import no React, so every wiki,
+ * landing and genre route answered 500 from the first `resetModuleState` onward. The
+ * spec that reset was fine; every SSR assertion after it in the run was not.
  *
- * Clearing the port is load-bearing, not politeness, and the recorded pid is not enough
- * to do it: `tsx` is a wrapper that runs `server.ts` in a child node process, and that
- * child is what binds 8081. Killing the wrapper leaves it listening. The new server then
- * dies on EADDRINUSE while `waitForPort` below is satisfied by the OLD one — which still
- * holds a token issued by the SpacetimeDB instance `resetModuleState` just killed. That
- * token no longer verifies, so its connection registers some other identity as the
- * service identity, and every service-gated reducer called with the owner token fails
- * "Not authorized" for the rest of the run. Hence the port sweep, the same one
- * global-setup uses to clear leftovers from a previous run.
+ * The old process is killed first so the port frees up. Clearing the port is load-bearing,
+ * not politeness: if the old server is still listening, the new one dies on EADDRINUSE
+ * while `waitForPort` below is satisfied by the OLD one — which still holds a token issued
+ * by the SpacetimeDB instance `resetModuleState` just killed. That token no longer
+ * verifies, so its connection registers some other identity as the service identity, and
+ * every service-gated reducer called with the owner token fails "Not authorized" for the
+ * rest of the run. Hence the port sweep, the same one global-setup uses to clear leftovers
+ * from a previous run.
  */
 async function restartExpress(pids: { express?: number; [k: string]: unknown }, ownerToken: string) {
-  killIfStillOurs(pids.express as number | undefined, /server\.ts|tsx/);
+  killIfStillOurs(pids.express as number | undefined, /dist-server\/server\.js/);
   try {
     // `-sTCP:LISTEN` is load-bearing: without it `lsof -ti` also lists every process holding
     // an ESTABLISHED socket on this port, which includes the Playwright worker itself —
@@ -183,8 +187,7 @@ async function restartExpress(pids: { express?: number; [k: string]: unknown }, 
   await waitForPortFree(TEST_EXPRESS_PORT);
 
   const clientDir = resolve(__dirname, "../..");
-  const tsxBin = resolve(clientDir, "node_modules/.bin/tsx");
-  const expressProcess = spawn(tsxBin, ["server.ts"], {
+  const expressProcess = spawn("node", ["dist-server/server.js"], {
     cwd: clientDir,
     stdio: logFileStdio(),
     detached: true,

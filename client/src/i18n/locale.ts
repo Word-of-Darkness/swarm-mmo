@@ -13,18 +13,26 @@
  * src/ssr/i18n/locales.ts by a test rather than by an import, because that module reaches
  * into the content directory and the SPA has no business bundling the wiki.
  */
-export const LOCALES = ["en", "de"] as const;
+export const LOCALES = ["en", "de", "es"] as const;
 export type Locale = (typeof LOCALES)[number];
 
 export const DEFAULT_LOCALE: Locale = "en";
 
 /** The tag Intl formatting uses. See the note in src/ssr/i18n/locales.ts on the choice of
  *  German territory; a test holds the two maps in step. */
-const BCP47: Record<Locale, string> = { en: "en-US", de: "de-DE" };
+const BCP47: Record<Locale, string> = {
+  en: "en-US",
+  de: "de-DE",
+  es: "es",
+};
 export const bcp47 = (locale: Locale): string => BCP47[locale];
 
 /** Shown in a language picker, in its own language. */
-export const LOCALE_NAME: Record<Locale, string> = { en: "English", de: "Deutsch" };
+export const LOCALE_NAME: Record<Locale, string> = {
+  en: "English",
+  de: "Deutsch",
+  es: "Español",
+};
 
 /** Where the choice is kept for this browser. */
 const STORAGE_KEY = "swarm_lang";

@@ -1,0 +1,572 @@
+// 简体中文目录。
+//
+// 类型为 `Catalog`，缺少或多出的键都会在编译时报错。en.ts 中的英文版本是模式；这里只有语言。
+//
+// 中文没有单复数变化，所以名词条目直接返回一个词，不接收 Fmt 或数量。目录类型允许条目声明
+// 比调用时更少的参数，i18n.test.ts 里有一条测试专门记录了这一点。
+//
+// 数字按 zh-Hans 格式化，千位用逗号分隔（1,000）；见 locale.ts 中的 BCP47。
+//
+// 与 en.ts 一样：不引入 React，不访问 window。client/server.ts 会在 Node 中加载本文件来
+// 生成推送通知。
+import { MAX_LEVEL } from "../constants.js";
+import type { Fmt } from "./format.js";
+import type { Catalog } from "./types.js";
+
+export const zh: Catalog = {
+  // ── 名词 ───────────────────────────────────────────────────────────────────────
+  // 中文名词不随数量变化，因此这些条目忽略数量。
+  "noun.planet": () => "行星",
+  "noun.sun": () => "恒星",
+  "noun.blackhole": () => "黑洞",
+  "noun.probe": () => "探针",
+  "noun.superProbe": () => "超级探针",
+  "noun.megaprobe": () => "巨型探针",
+  "noun.credit": () => "点数",
+  "noun.member": () => "成员",
+
+  // ── 圆钮边缘的标签 ─────────────────────────────────────────────────────────────
+  // 有宽度上限：标签沿圆钮下缘弯曲排列，既不换行也不裁切。一个汉字约占两个拉丁字符宽，
+  // 所以这里都用两个字。i18n.test.ts 按显示宽度检查每种语言。
+  "rim.help": "帮助",
+  "rim.focus": "定位",
+  "rim.ranks": "排行",
+  "rim.clan": "战团",
+  "rim.tech": "科技",
+  "rim.command": "指挥",
+  "rim.skins": "外观",
+  "rim.logs": "日志",
+  "rim.chat": "聊天",
+  "rim.account": "账户",
+
+  // ── 同一批按钮的提示 ───────────────────────────────────────────────────────────
+  "topbar.help": "玩法说明",
+  "topbar.focus": "定位到自己的行星",
+  "topbar.ranks": "排行榜",
+  "topbar.clan": "战团",
+  "topbar.tech": "科技升级",
+  "topbar.command": "指挥中心",
+  "topbar.skins": "个性化",
+  "topbar.logs": "日志",
+  "topbar.chat": "聊天",
+  "topbar.account": "用户菜单",
+
+  // ── 面板标题 ───────────────────────────────────────────────────────────────────
+  "panel.logs": "日志",
+  "panel.chat": "聊天",
+  "logs.empty": "暂无日志",
+  "logs.push": "推送通知",
+  "logs.subscriptions": "订阅设置",
+
+  // ── 指挥中心 ───────────────────────────────────────────────────────────────────
+  "cc.subject.planet": "行星",
+  "cc.subject.sun": "恒星",
+  "cc.subject.blackhole": "黑洞",
+
+  "cc.filter.probes_gt.planet": "探针 >",
+  "cc.filter.probes_gt.sun": "超级探针 >",
+  "cc.filter.probes_gt.blackhole": "巨型探针 >",
+  "cc.filter.probes_gt.operand0": "多于",
+  "cc.filter.probes_lt.planet": "探针 <",
+  "cc.filter.probes_lt.sun": "超级探针 <",
+  "cc.filter.probes_lt.blackhole": "巨型探针 <",
+  "cc.filter.probes_lt.operand0": "少于",
+  "cc.filter.in_galaxy": "位于星系",
+  "cc.filter.in_galaxy.operand0": "星系",
+  "cc.filter.within_radius": "距某点一定距离内",
+  "cc.filter.within_radius.operand0": "中心 x",
+  "cc.filter.within_radius.operand1": "中心 y",
+  "cc.filter.within_radius.operand2": "距离",
+  "cc.filter.within_radius.unit2": "格",
+  "cc.filter.level_gt": "等级 >",
+  "cc.filter.level_gt.operand0": "高于",
+  "cc.filter.level_lt": "等级 <",
+  "cc.filter.level_lt.operand0": "低于",
+  "cc.filter.level_eq": "等级 =",
+  "cc.filter.level_eq.operand0": "正好",
+  "cc.filter.max_level": (_f: Fmt) => `已达最高等级（${MAX_LEVEL}）`,
+  "cc.filter.not_max_level": "未达最高等级",
+  "cc.filter.can_upgrade": "升级费用足够",
+  "cc.filter.has_upgrade_auto": "已设自动升级",
+  "cc.filter.no_upgrade_auto": "未设自动升级",
+  "cc.filter.has_attack_auto.planet": "已设探针自动化",
+  "cc.filter.has_attack_auto.sun": "已设超级探针自动化",
+  "cc.filter.no_attack_auto.planet": "未设探针自动化",
+  "cc.filter.no_attack_auto.sun": "未设超级探针自动化",
+  "cc.filter.auto_targets_same_tier.planet": "自动化指向行星",
+  "cc.filter.auto_targets_same_tier.sun": "自动化指向恒星",
+  "cc.filter.auto_targets_upper_tier.planet": "自动化指向恒星",
+  "cc.filter.auto_targets_upper_tier.sun": "自动化指向黑洞",
+  "cc.filter.auto_threshold_gt": "自动化阈值 >",
+  "cc.filter.auto_threshold_gt.operand0": "高于",
+  "cc.filter.auto_threshold_lt": "自动化阈值 <",
+  "cc.filter.auto_threshold_lt.operand0": "低于",
+  "cc.filter.no_automation": "闲置（完全没有自动化）",
+  "cc.filter.near_friendly_sun": "在友方恒星半径内",
+  "cc.filter.not_near_friendly_sun": "在友方恒星半径外",
+  "cc.filter.under_attack": "正遭受攻击",
+  "cc.filter.planets_in_radius_gt": "半径内你的行星 >",
+  "cc.filter.planets_in_radius_gt.operand0": "多于",
+  "cc.filter.owner_mine": "你的",
+  "cc.filter.owner_neutral": "无主",
+  "cc.filter.owner_hostile": "被他人占据",
+  "cc.filter.collapse_ready": "可以坍缩",
+  "cc.filter.sun_control_gte": "你的恒星控制率 ≥",
+  "cc.filter.sun_control_gte.operand0": "至少",
+  "cc.filter.sun_control_gte.unit0": "%",
+
+  "cc.action.set_upgrade_auto": "开启自动升级",
+  "cc.action.clear_upgrade_auto": "关闭自动升级",
+  "cc.action.upgrade_once": "升一级",
+  "cc.action.upgrade_max": "在负担范围内尽量升级",
+  "cc.action.clear_attack_auto": "清除探针自动化",
+  "cc.action.relay_nearest_sun": "自动发往最近的友方恒星",
+  "cc.action.relay_nearest_sun.operand": "阈值",
+  "cc.action.relay_picked_target": "自动发往选定目标",
+  "cc.action.relay_picked_target.operand": "阈值",
+  "cc.action.send_nearest_sun": "向最近的友方恒星发送探针",
+  "cc.action.send_nearest_sun.operand": "比例",
+  "cc.action.send_nearest_sun.unit": "%",
+  "cc.action.send_picked_target": "向选定目标发送探针",
+  "cc.action.send_picked_target.operand": "比例",
+  "cc.action.send_picked_target.unit": "%",
+  "cc.action.send_nearest_neutral_planet": "向最近的无主行星发送探针",
+  "cc.action.send_nearest_neutral_planet.operand": "比例",
+  "cc.action.send_nearest_neutral_planet.unit": "%",
+  "cc.action.send_nearest_neutral_sun": "向最近的无主恒星发送探针",
+  "cc.action.send_nearest_neutral_sun.operand": "比例",
+  "cc.action.send_nearest_neutral_sun.unit": "%",
+  "cc.action.relay_black_hole": "自动发往本星系黑洞",
+  "cc.action.relay_black_hole.operand": "阈值",
+  "cc.action.relay_picked_sun": "自动发往选定恒星",
+  "cc.action.clear_relay": "清除超级探针自动化",
+  "cc.action.send_black_hole": "向本星系黑洞发送超级探针",
+  "cc.action.send_black_hole.operand": "比例",
+  "cc.action.send_black_hole.unit": "%",
+  "cc.action.send_picked_sun": "向选定恒星发送超级探针",
+  "cc.action.send_picked_sun.operand": "比例",
+  "cc.action.send_picked_sun.unit": "%",
+  "cc.action.send_nearest_neutral_sun_from_sun": "向最近的无主恒星发送超级探针",
+  "cc.action.send_nearest_neutral_sun_from_sun.operand": "比例",
+  "cc.action.send_nearest_neutral_sun_from_sun.unit": "%",
+  "cc.action.select_on_map": "在地图上选中",
+
+  "cc.error.tooManyFilters": (f: Fmt, max: string) => `最多 ${f.n(+max)} 个筛选条件。`,
+  "cc.error.unknownFilter": "未知的筛选条件。",
+  "cc.error.filterWrongSubject": "有筛选条件不适用于当前对象。",
+  "cc.error.filterMissingValue": "有筛选条件缺少数值。",
+  "cc.error.filterNeedsNumber": (_f: Fmt, label: string) => `${label} 需要填一个数字。`,
+  "cc.error.operandRange": (f: Fmt, label: string, min: string, max: string) =>
+    `${label} 必须在 ${f.n(+min)} 到 ${f.n(+max)} 之间。`,
+  "cc.error.duplicateFilter": "这个筛选条件已经在列表里了。",
+  "cc.error.contradictoryFilters": "这两个筛选条件互相矛盾。",
+  "cc.error.requiresFilter": (_f: Fmt, label: string) => `请先添加“${label}”。`,
+  "cc.error.emptyRange": "没有任何天体落在这个区间内。",
+  "cc.error.unknownAction": "未知的操作。",
+  "cc.error.actionWrongSubject": "该操作不适用于当前对象。",
+  "cc.error.pickSun": "请在地图上选一颗恒星。",
+  "cc.error.pickTarget": "请在地图上选一个目标。",
+  "cc.error.meteoriteTarget": "陨石不能作为自动化目标。",
+
+  "cc.section.filter": "筛选",
+  "cc.section.action": "操作",
+  "cc.selectOnMap": "选中",
+  "cc.viewCentre": "视野中心",
+  "cc.readout.point": (f: Fmt, x: string, y: string) => `以 ${f.n(+x)}, ${f.n(+y)} 为中心`,
+  "cc.readout.galaxy": (f: Fmt, id: string) => `星系 #${f.n(+id)}`,
+  "cc.galaxyInView": "视野内的星系",
+  "cc.checkingWithServer": "正在向服务器查询…",
+  "cc.pickOneBody": "请先在地图上恰好选中一颗行星或恒星。",
+  "cc.verifyToRent": "验证邮箱后即可租用指挥中心。",
+  "cc.chooseFilter": "选择筛选条件",
+  "cc.removeFilter": (_f: Fmt, label: string) => `移除${label}`,
+  "cc.noFilters": (_f: Fmt, subject: string) => `没有筛选条件：你全部的${subject}。`,
+  "cc.selectedOnMap": (f: Fmt, n: string, subject: string) =>
+    `已在地图上选中 ${f.n(+n)} 个${subject}。`,
+  "cc.running": (f: Fmt, action: string, n: string, subject: string) =>
+    `正在对 ${f.n(+n)} 个${subject}执行“${action}”。`,
+  "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
+    `${action}：匹配的 ${f.n(+matched)} 个${subject}中，有 ${f.n(+changed)} 个会发生变化。`,
+
+  // CPU：一条指令消耗的资源池，以及“应用”为何不可用。
+  "cc.cpu.label": "CPU",
+  "cc.cpu.pool": (f: Fmt, cpu: number, max: number) => `${f.n(cpu)} / ${f.n(max)}`,
+  "cc.cpu.rate": (f: Fmt, perMin: number) => `+${f.n(perMin)}/分钟`,
+  "cc.cpu.cost": (f: Fmt, each: number, n: number, noun: string, total: number) =>
+    `每个 ${f.n(each)} CPU · ${f.n(n)} 个${noun} · 共 ${f.n(total)} CPU`,
+  "cc.cpu.short": (f: Fmt, needed: number, have: number) =>
+    `CPU 不足：需要 ${f.n(needed)}，可用 ${f.n(have)}。`,
+  "cc.cpu.ready": (f: Fmt, minutes: number) => `${f.n(minutes)} 分钟后可用。`,
+  "cc.cpu.narrow": "满池也不够，请缩小筛选范围。",
+  "cc.rentToApply": "租用指挥中心后才能应用指令。",
+
+  // 匹配列表，以及地图上所选目标旁的读数。
+  "cc.matches": "匹配",
+  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
+    `匹配（共 ${f.n(total)} 个，显示 ${f.n(shown)} 个）`,
+  "cc.noTarget": "无目标",
+  "cc.targetPlanet": (f: Fmt, id: number) => `行星 #${f.n(id)}`,
+  "cc.targetSun": (f: Fmt, id: number) => `恒星 #${f.n(id)}`,
+
+  // ── 面板 ───────────────────────────────────────────────────────────────────────
+  "panel.leaderboard": "排行榜",
+  "panel.player": "玩家",
+  "panel.tech": "科技升级",
+  "ranks.tabPlayers": "玩家",
+  "ranks.tabClans": "战团",
+  "ranks.player": "玩家",
+  "ranks.clan": "战团",
+  "ranks.energy": "能量",
+  "ranks.members": "成员",
+  "ranks.noPlayers": "暂无玩家",
+  "ranks.noClans": "暂无战团",
+  "player.guest": "访客",
+
+  "chat.joinClanToUse": "加入战团后才能使用战团聊天",
+  "chat.empty": "暂无消息",
+  "chat.placeholderClan": "发给战团…",
+  "chat.placeholderGlobal": "输入消息…",
+  "chat.tabGlobal": "全服",
+  "chat.tabClan": "战团",
+  "chat.send": "发送",
+
+  "quest.heading": "任务",
+  "quest.show": "展开任务",
+  "quest.hide": "收起任务",
+  "quest.conquerPlanet.title": "占领一颗行星",
+  "quest.conquerPlanet.body":
+    "从你的行星拖到目标行星上松手。会出现一个圆环：拖动它选择派出多少探针，松手即可出发。（快捷方式：拖动时按住 0 表示全部派出。）",
+  "quest.upgradePlanet.title": "升级一颗行星",
+  "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
+    `把一颗行星攒到 ${f.n(cost)} 个探针，点击它并在菜单中选择升级。第一级需要 ${f.n(cost)} 个探针。`,
+  "quest.conquerSun.title": "占领一颗恒星",
+  "quest.conquerSun.body": (f: Fmt, cost: number) =>
+    `像攻击行星那样，从你的一颗行星拖到恒星上。抵达时每 ${f.n(cost)} 个探针合成 1 个超级探针，余数作废，所以至少要派 ${f.n(cost)} 个。打赢守军，恒星就是你的了。`,
+
+  "tech.velocity": "航速",
+  "tech.construction": "建造",
+  "tech.defense": "防御",
+  "tech.toughness": "韧性",
+  "tech.conversion": "转化",
+  "tech.velocity.desc": (_f: Fmt, x: string) => `蜂群速度 ${x}×`,
+  "tech.construction.desc": (_f: Fmt, x: string) => `产量 ${x}×`,
+  "tech.defense.desc": (_f: Fmt, x: string) => `恒星附近防御 ${x}×`,
+  "tech.toughness.desc": (_f: Fmt, pct: string) => `挽回 ${pct}% 的损失`,
+  "tech.conversion.desc": (_f: Fmt, pct: string) => `超级探针便宜 ${pct}%`,
+  "tech.resetAll": "重置全部升级",
+  "tech.max": "MAX",
+  "tech.energyBlurb":
+    "能量来自恒星。升级只在你或战团盟友的恒星半径内生效。",
+
+  "common.confirm": "确认",
+  "common.cancel": "取消",
+  "common.close": "关闭",
+  "install.label": "Install",
+  "install.title": "安装应用",
+  "install.cta": "安装 SWARM",
+  "install.iosHelp": "点按浏览器工具栏中的分享按钮，然后选择添加到主屏幕。",
+
+  // ── 战团 ───────────────────────────────────────────────────────────────────────
+  "panel.clan": "战团",
+  "clan.notInAClan": "你还没有加入任何战团。",
+  "clan.namePlaceholder": "战团名称",
+  "clan.usernamePlaceholder": "用户名",
+  "clan.unknownClan": "未知战团",
+  "clan.unknownPlayer": "未知",
+  "clan.roleOwner": "团长",
+  "clan.roleLeader": "首领",
+  "clan.promote": "提升",
+  "clan.demote": "降级",
+  "clan.promoteToLeader": "提升为首领",
+  "clan.demoteToMember": "降为普通成员",
+  "clan.error.emptyName": "名称不能为空",
+  "clan.error.playerNotFound": "找不到该玩家",
+  "clan.create": "创建战团",
+  "clan.disband": "解散战团",
+  "clan.leave": "退出战团",
+  "clan.kick": "移出",
+  "clan.invite": "邀请",
+  "clan.join": "加入",
+  "clan.decline": "拒绝",
+  "clan.pendingInvites": "待处理的邀请",
+  "clan.invitePlayer": "邀请玩家",
+  "clan.badgeOwner": "团长",
+  "clan.badgeLeader": "首领",
+
+  "player.focusOnMap": "在地图上查看",
+  "player.clanMember": "战团成员",
+  "player.kickFromClan": "移出战团",
+  "player.inviteToClan": "邀请加入战团",
+  "player.cancelInvite": "撤回邀请",
+  "player.theirClan": "所在战团",
+
+  // ── 账户 ───────────────────────────────────────────────────────────────────────
+  "panel.account": "账户",
+  "user.guest": "访客",
+  "user.usernamePlaceholder": "用户名",
+  "user.editUsername": "修改用户名",
+  "user.verified": "已验证",
+  "user.linkEmail": "绑定邮箱",
+  "user.changeEmail": "更换邮箱",
+  "user.error.usernameLength": "用户名需为 1-24 个字符",
+  "user.guestWarning":
+    "访客账户不是永久的，过一段时间可能会失去访问权限。绑定邮箱即可保住账户。",
+  "user.mailOnNewGalaxy": "有新星系诞生时给我发邮件",
+  "user.logOut": "退出登录",
+  "user.restart": "重新开始",
+  "user.confirmRestart": "确认重新开始",
+  // 已翻译，玩家不必去敲一个外语单词。
+  "user.restartWord": "重新开始",
+  "user.restartWarning": (_f: Fmt, word: string) =>
+    `这会让你出局并在一颗新行星上重新开始。输入“${word}”以确认。`,
+
+  // ── 邮箱验证 ───────────────────────────────────────────────────────────────────
+  "verify.sending": "正在发送…",
+  "verify.sendCode": "发送验证码",
+  "verify.checkEmail": "请查收邮件中的 6 位验证码",
+  "verify.codePlaceholder": "000000",
+  "verify.verifying": "正在验证…",
+  "verify.verify": "验证",
+  "verify.error.sendFailed": "邮件发送失败",
+  "verify.error.failed": "验证失败",
+  "verify.error.badEmail": "请输入有效的邮箱地址",
+  "verify.error.badCode": "请输入 6 位验证码",
+  "verify.enterEmail": "输入邮箱以登录",
+  "verify.reEnterEmail": "重新输入邮箱",
+  "verify.emailPlaceholder": "email@example.com",
+  "verify.newEmailPlaceholder": "new-email@example.com",
+  "api.verify.invalidEmail": "邮箱地址无效",
+  "api.verify.authRequired": "需要登录令牌",
+  "api.verify.sendFailed": "验证邮件发送失败",
+  "api.verify.invalidCode": "验证码无效",
+  "api.verify.noPending": "没有待处理的验证。请重新获取验证码。",
+  "api.verify.expired": "验证码已过期。请重新获取。",
+  "api.verify.tooManyAttempts": "尝试次数过多。请重新获取验证码。",
+  "api.verify.unavailable": "服务暂不可用，请稍后再试。",
+  "api.verify.failed": "验证失败",
+
+  // ── 事务邮件 ───────────────────────────────────────────────────────────────────
+  "email.newGalaxy.subject": "SWARM - 新星系已经诞生！",
+  "email.newGalaxy.lead": "刚刚诞生了一个<strong>新星系</strong>。",
+  "email.newGalaxy.body": "趁它还没被占满，先划下一块地盘。",
+  "email.newGalaxy.cta": "回到游戏，占领属于你的疆域！",
+  "email.unsubscribe": "退订通知邮件",
+
+  // ── 外观与商店 ─────────────────────────────────────────────────────────────────
+  "panel.cosmetics": "个性化",
+  "skins.features": "功能",
+  "skins.commandCenter": "指挥中心",
+  "skins.rent": "租用",
+  "skins.renew": "续期",
+  "skins.rentCommandCenter": "租用指挥中心",
+  "skins.renewCommandCenter": "为指挥中心续期",
+  "skins.colour": "颜色",
+  "skins.colourHue": "色相",
+  "skins.applyColour": "应用颜色",
+  "skins.skins": "外观",
+  "skins.equip": "装备",
+  "skins.equipped": "已装备",
+  "skins.copy": "复制",
+  "skins.copied": "已复制",
+  "skins.noInvites": "暂无邀请记录。",
+  "skins.generatingLink": "正在生成你的链接…",
+  "skins.verifyToSpend":
+    "验证邮箱后才能消费点数和继续购买。从陨石和任务中赢得的点数会一直保留。",
+  "skins.inviteFriends": "邀请好友",
+  "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
+    `通过你的链接进来的人累计达到 ${f.n(energy)} 能量时，你可获得 ${f.n(reward)} 点数。`,
+  "skins.buyFor": (f: Fmt, price: number) => `购买 — ${f.n(price)}`,
+  "skins.buyNamed": (_f: Fmt, name: string) => `购买${name}`,
+  "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
+    `花费 ${f.n(price)} 点数 — 余额 ${f.n(before)} → ${f.n(after)}。`,
+
+  // ── 环形菜单 ───────────────────────────────────────────────────────────────────
+  "radial.close": "关闭",
+  "radial.cancel": "取消",
+  "radial.upgrade": "升级",
+  "radial.auto": "自动",
+  "radial.select": "选中",
+  "radial.selected": "已选",
+  "radial.collapse": "坍缩",
+  "radial.blackHole": "黑洞",
+  "radial.intergalactic": "跨星系",
+  "radial.someIntergalactic": "部分来源为跨星系",
+  "radial.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化",
+  "radial.takesIt": "可攻占",
+
+  // ── 进入界面 ───────────────────────────────────────────────────────────────────
+  "landing.play": "开始游戏",
+  "landing.connecting": "连接中…",
+  "landing.generating": "生成中…",
+  "landing.retry": "重试",
+  "landing.tagline": "免费太空策略 MMO —— 在浏览器里征服星系",
+  "landing.connectFailed": "连接失败，服务器可能已下线。",
+  "landing.generatingWorld": "正在生成你的世界…",
+  "landing.login": "登录",
+  "landing.skipAsGuest": "跳过 —— 以访客身份游玩",
+  "landing.guestFailed": "无法开始访客会话。",
+  "landing.worldGenerating": "世界还在生成中，请稍后再试。",
+  "landing.navHome": "首页",
+  "landing.navHowToPlay": "玩法说明",
+  "landing.navStrategy": "策略",
+  "landing.navLeaderboard": "排行榜",
+
+  // ── 地图：模式与拖拽读数 ───────────────────────────────────────────────────────
+  "rim.mapDefault": "默认",
+  "rim.mapStrategic": "战略",
+  "rim.mapLogistics": "补给",
+  "rim.noAuto": "清自动",
+  "rim.clear": "清空",
+  "rim.box": "框选",
+
+  "drag.auto": "自动",
+  "drag.meteoriteTooSoon": "陨石存在时间太短，无法设置自动化",
+  "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
+    `达到 ${f.n(threshold)} ${unit}时发射`,
+  "drag.firesWhenFull": "驻军一满就发射",
+  "drag.releaseOnTarget": "在目标上松手",
+  "drag.percentOfUnits": (f: Fmt, pct: number, count: number, unit: string) =>
+    `${f.n(pct)}% · ${f.n(count)} ${unit}`,
+  "drag.unitsAvailable": (f: Fmt, count: number, unit: string) =>
+    `可用 ${f.n(count)} ${unit}`,
+  "drag.arrivesAs": (f: Fmt, count: number, unit: string) => `抵达时为 ${f.n(count)} ${unit}`,
+  "drag.upTo": (f: Fmt, count: number, unit: string) => `最多 ${f.n(count)} ${unit}`,
+  "drag.intergalactic": (f: Fmt, pct: number) => `跨星系 - 途中损失 ${f.n(pct)}%`,
+  "drag.legend": "按住 0-9 发送对应比例，空格设为自动",
+  "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
+    `${f.n(total)} 个${noun}中的 ${f.n(eligible)} 个${time ? ` · ${time}` : ""}`,
+
+  // ── 地图：提示 ─────────────────────────────────────────────────────────────────
+  "toast.autoRelayAt": (f: Fmt, threshold: number) =>
+    `自动转运已设为 ${f.n(threshold)} 个超级探针。`,
+  "toast.autoRelayWhenFull": "已设置自动转运，驻军一满就发射。",
+  "toast.autoAttackAt": (f: Fmt, threshold: number) =>
+    `自动攻击已设为 ${f.n(threshold)} 个探针。`,
+  "toast.autoAttackCleared": (f: Fmt, count: number, noun: string) =>
+    `已清除 ${f.n(count)} 个${noun}上的自动攻击。`,
+  "toast.autoAttackSetAt": (f: Fmt, count: number, noun: string, threshold: number, unit: string) =>
+    `已在 ${f.n(count)} 个${noun}上设置自动攻击，阈值 ${f.n(threshold)} ${unit}。`,
+  "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
+    `已在 ${f.n(count)} 个${noun}上设置自动转运。`,
+  "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
+    `已在 ${f.n(count)} 个${noun}上开启自动升级。`,
+  "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
+    `已清除 ${f.n(count)} 个${noun}上的自动升级。`,
+
+  "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% 不足从这里合成 1 个巨型探针所需的 ${f.n(floor)} 个超级探针。`,
+  "flash.belowSuperProbeFloor": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% 不足从这里合成 1 个超级探针所需的 ${f.n(floor)} 个探针。`,
+  "flash.belowBorderSuperProbes": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% 不足以让 ${f.n(floor)} 个超级探针撑过星系边界。`,
+  "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% 不足以让 ${f.n(floor)} 个探针撑过星系边界。`,
+  "flash.sunSwarmsTargets": "恒星蜂群只能抵达恒星和黑洞。",
+  "flash.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化。",
+  "flash.planetsCannotReachBlackHole": "行星够不到黑洞，请从恒星发送。",
+
+  // ── 地图：选择工具栏 ───────────────────────────────────────────────────────────
+  "select.clearSelection": "清空选择",
+  "select.upgrade": "升级所选行星（仅限费用足够的）",
+  "select.enableAutoUpgrade": "对所选行星开启自动升级",
+  "select.disableAutoUpgrade": "对所选行星关闭自动升级",
+  "select.removeAutoAttacks": "清除所选行星的自动攻击",
+  "canvas.boxSelectHelp": "框选：在空白处拖动以选中自己的行星（B）。按住 Shift 可追加到选择。",
+  "canvas.tapTargetToSend": "点一个目标即可发送",
+  "canvas.collapseBlackHole": "使黑洞坍缩",
+  "canvas.collapseWarning": "这会摧毁整个星系 —— 其中每一颗行星和恒星，包括你自己的。",
+
+  // ── 指挥中心，其余部分 ─────────────────────────────────────────────────────────
+  "cc.renew": "续期",
+  "cc.apply": "执行",
+  "cc.addFilter": "添加筛选条件",
+  "cc.chooseFilterPlaceholder": "选择筛选条件…",
+  "cc.mapSelection": "地图选择",
+  "cc.useMapSelection": "使用地图选择",
+  "cc.daysLeft": (f: Fmt, days: number) => `剩余 ${f.n(days)} 天`,
+  "cc.haveCredits": (f: Fmt, credits: number) => `你有 ${f.n(credits)} 点数，可在外观中获取更多。`,
+  "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
+    `${f.n(total)} 个${noun}中匹配 ${f.n(matched)} 个 · ${f.n(changing)} 个会变化`,
+  "cc.skippedBelowFloor": (f: Fmt, skipped: number) =>
+    `跳过 ${f.n(skipped)} 个，载荷低于转化下限`,
+  "cc.countedFirst": (f: Fmt, limit: number, noun: string) =>
+    `只统计了前 ${f.n(limit)} 个${noun}，实际总数更高。`,
+
+  // ── 相对时间 ───────────────────────────────────────────────────────────────────
+  "time.justNow": "刚刚",
+  "time.minutesAgo": (f: Fmt, n: number) => `${f.n(n)} 分钟前`,
+  "time.hoursAgo": (f: Fmt, n: number) => `${f.n(n)} 小时前`,
+  "time.daysAgo": (f: Fmt, n: number) => `${f.n(n)} 天前`,
+
+  // ── 事件：标题 ─────────────────────────────────────────────────────────────────
+  "log.title.attacked": "行星遭到攻击",
+  "log.title.conquered": "占领行星",
+  "log.title.lost": "失去行星",
+  "log.title.supported": "行星获得增援",
+  "log.title.incoming": "有攻击来袭",
+  "log.title.sun_attacked": "恒星遭到攻击",
+  "log.title.sun_conquered": "占领恒星",
+  "log.title.sun_lost": "失去恒星",
+  "log.title.sun_supported": "恒星获得增援",
+  "log.title.sun_incoming": "有攻击扑向恒星",
+  "log.title.bh_attacked": "黑洞遭到攻击",
+  "log.title.bh_conquered": "占领黑洞",
+  "log.title.bh_lost": "失去黑洞",
+  "log.title.bh_supported": "黑洞获得增援",
+  "log.title.bh_incoming": "有攻击扑向黑洞",
+  "log.title.clan_invite": "战团邀请",
+  "log.title.clan_joined": "新战团成员",
+  "log.title.clan_kicked": "被移出战团",
+  "log.title.meteorite": "领取陨石奖励",
+  "log.title.referral": "邀请奖励到账",
+  "log.title.command": "指挥中心",
+  "log.title.default": "事件",
+
+  // ── 事件：正文 ─────────────────────────────────────────────────────────────────
+  "log.incoming": (f: Fmt, name: string, probes: string) =>
+    `${name} 发射了 ${f.n(+probes)} 个探针`,
+  "log.sunIncoming": (f: Fmt, name: string, probes: string) =>
+    `${name} 向你的恒星发射了 ${f.n(+probes)} 个探针`,
+  "log.bhIncoming": (f: Fmt, name: string, probes: string) =>
+    `${name} 向黑洞发射了 ${f.n(+probes)} 个超级探针`,
+
+  "log.sentProbes": (f: Fmt, name: string, n: string) => `${name} 派出了 ${f.n(+n)} 个探针`,
+  "log.sentSuperProbes": (f: Fmt, name: string, n: string) =>
+    `${name} 派出了 ${f.n(+n)} 个超级探针`,
+  "log.sentMegaprobes": (f: Fmt, name: string, n: string) =>
+    `${name} 派出了 ${f.n(+n)} 个巨型探针`,
+
+  "log.takenFrom": (_f: Fmt, name: string) => `从 ${name} 手中夺得`,
+  "log.lostTo": (_f: Fmt, name: string) => `被 ${name} 夺走`,
+  "log.capturedNeutralPlanet": "占领了一颗无主行星",
+  "log.capturedNeutralSun": "用超级探针占领了一颗无主恒星",
+  "log.capturedNeutralBlackHole": "占领了一个无主黑洞",
+  "log.sunConqueredFrom": (_f: Fmt, name: string) => `用超级探针从 ${name} 手中夺得`,
+  "log.sunLostTo": (_f: Fmt, name: string) => `在 ${name} 的超级探针攻势下失守`,
+
+  "log.meteorite": (f: Fmt, credits: string) => `+${f.n(+credits)} 点数`,
+  "log.referral": (f: Fmt, name: string, energy: string, credits: string) =>
+    `${name} 已累计达到 ${f.n(+energy)} 能量。+${f.n(+credits)} 点数`,
+
+  "log.clanInvite": (_f: Fmt, clan: string, sender: string) => `${clan} — ${sender}`,
+  "log.clanJoined": (_f: Fmt, joiner: string, clan: string) => `${joiner} — ${clan}`,
+  "log.clanKicked": (_f: Fmt, clan: string, leader: string) => `${clan} — ${leader}`,
+
+  "log.command": (f: Fmt, subject: string, changed: string, matched: string) =>
+    `匹配的 ${f.n(+matched)} 个${subjectNoun(subject)}中，有 ${f.n(+changed)} 个发生了变化`,
+  "log.commandSkipped": (
+    f: Fmt,
+    subject: string,
+    changed: string,
+    matched: string,
+    skipped: string,
+  ) =>
+    `匹配的 ${f.n(+matched)} 个${subjectNoun(subject)}中，有 ${f.n(+changed)} 个发生了变化，${f.n(+skipped)} 个因载荷低于转化下限被跳过`,
+};
+
+/** 指挥中心摘要所统计的名词。中文不随数量变化，所以不需要数量。 */
+function subjectNoun(subject: string): string {
+  if (subject === "sun") return "恒星";
+  if (subject === "blackhole") return "黑洞";
+  return "行星";
+}

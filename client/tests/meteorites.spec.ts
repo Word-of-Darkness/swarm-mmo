@@ -102,6 +102,51 @@ async function spawnMeteoriteIn(galaxyId: string, lifetimeMs = 0): Promise<strin
 const PARK_X = 1_000_000;
 const PARK_Y = 1_000_000;
 
+/**
+ * Spawn a meteorite in `galaxyId` and take it with a swarm from `homeId`, returning its
+ * planet id and the garrison the capture left on it.
+ *
+ * Ownership cannot be faked: SQL cannot write an `Option<Identity>`, so the body is won in
+ * combat. Both bodies are parked one tile apart first (see PARK_X) so the swarm arrives in
+ * seconds instead of crossing the disk the meteorite landed in, and the garrison is
+ * dropped to 1 for the same reason: a meteorite that lands near a core holds up to 1,000
+ * probes. Ten probes are sent, few enough that the capture leaves less than the 100 an
+ * upgrade would cost.
+ */
+async function captureMeteorite(
+  page: Page,
+  homeId: string,
+  galaxyId: string,
+  hex: string
+): Promise<{ meteoriteId: string; probes: number }> {
+  const meteoriteId = await spawnMeteoriteIn(galaxyId);
+  expect(await execSql(
+    `UPDATE planet SET position_x = ${PARK_X}, position_y = ${PARK_Y}, probe_count = 500 ` +
+    `WHERE planet_id = ${homeId}`
+  )).toBe(true);
+  expect(await execSql(
+    `UPDATE planet SET position_x = ${PARK_X + 1}, position_y = ${PARK_Y}, probe_count = 1 ` +
+    `WHERE planet_id = ${meteoriteId}`
+  )).toBe(true);
+  expect(await execSql(
+    `UPDATE meteorite SET position_x = ${PARK_X + 1}, position_y = ${PARK_Y} WHERE planet_id = ${meteoriteId}`
+  )).toBe(true);
+
+  expect(await callAsPlayer(page, "launch_swarm", [Number(homeId), Number(meteoriteId), 10])).toBe("");
+
+  const captured = await waitFor(
+    () => querySql(
+      `SELECT probe_count FROM planet WHERE planet_id = ${meteoriteId} AND owner_key = x'${hex}'`
+    ),
+    (rows) => rows.length > 0,
+    60000
+  );
+  expect(captured.length, "the swarm never took the meteorite").toBe(1);
+  const probes = Number(col(captured[0], "probe_count", 0));
+  expect(probes).toBeGreaterThan(0);
+  return { meteoriteId, probes };
+}
+
 /** The id of a galaxy that has finished generating, or "" while none has. */
 async function readyGalaxyId(): Promise<string> {
   const rows = await querySql("SELECT galaxy_id, ready FROM galaxy");
@@ -132,9 +177,10 @@ async function waitFor<T>(fn: () => Promise<T>, check: (v: T) => boolean, timeou
 //
 // What IS reachable, and is asserted below: a spawned meteorite is a genuine neutral
 // planet on an unoccupied cell, an expired one takes its planet with it, a meteorite
-// never inflates anyone's planet total, and one that is captured produces nothing.
-// Capture means fighting for a body that landed at a random point in a 256-radius disk,
-// so that last test moves it next to the attacker first (see PARK_X).
+// never inflates anyone's planet total, and one that is captured produces nothing and
+// cannot be upgraded. Capture means fighting for a body that landed at a random point in
+// a 256-radius disk, so those last two tests move it next to the attacker first
+// (`captureMeteorite`, PARK_X).
 test.describe("Meteorites", () => {
   test("a spawned meteorite is a real neutral planet on a free cell", async ({ page }) => {
     await enterGame(page);
@@ -275,53 +321,65 @@ test.describe("Meteorites", () => {
     await enterGame(page, { freshIdentity: true });
     const hex = await identityOf(page);
     const { planetId: homeId, galaxyId } = await homePlanet(page);
-    const meteoriteId = await spawnMeteoriteIn(galaxyId);
+    const { meteoriteId, probes: captureCount } = await captureMeteorite(page, homeId, galaxyId, hex);
 
-    // Park the two bodies one tile apart so the swarm arrives in seconds instead of
-    // crossing the disk the meteorite landed in. The garrison drops to 1 for the same
-    // reason: a meteorite that lands near a core holds up to 1,000 probes.
-    expect(await execSql(
-      `UPDATE planet SET position_x = ${PARK_X}, position_y = ${PARK_Y}, probe_count = 500 ` +
-      `WHERE planet_id = ${homeId}`
-    )).toBe(true);
-    expect(await execSql(
-      `UPDATE planet SET position_x = ${PARK_X + 1}, position_y = ${PARK_Y}, probe_count = 1 ` +
-      `WHERE planet_id = ${meteoriteId}`
-    )).toBe(true);
-    expect(await execSql(
-      `UPDATE meteorite SET position_x = ${PARK_X + 1}, position_y = ${PARK_Y} WHERE planet_id = ${meteoriteId}`
-    )).toBe(true);
-
-    // Ten probes: enough to take the cell, few enough that the upgrade automation
-    // below cannot afford the 100-probe upgrade and fire instead of waiting.
-    expect(await callAsPlayer(page, "launch_swarm", [Number(homeId), Number(meteoriteId), 10])).toBe("");
-
-    const captured = await waitFor(
-      () => querySql(
-        `SELECT probe_count FROM planet WHERE planet_id = ${meteoriteId} AND owner_key = x'${hex}'`
-      ),
-      (rows) => rows.length > 0,
-      60000
-    );
-    expect(captured.length, "the swarm never took the meteorite").toBe(1);
-    const captureCount = Number(col(captured[0], "probe_count", 0));
-    expect(captureCount).toBeGreaterThan(0);
-
-    // Upgrade automation is the materializing trigger used below, and turning it on
-    // here also exercises the scheduler path for a body that produces nothing: it has
-    // no threshold it can ever reach by waiting, so it must not schedule itself.
-    // (`planet_automation_schedule` is a scheduled table and the SQL endpoint does not
-    // serve it, so what the schedule holds is not assertable from here.)
-    expect(await callAsPlayer(page, "set_upgrade_automation", [Number(meteoriteId)])).toBe("");
+    // An attack automation on the meteorite is the materializing trigger used below, and
+    // setting it also exercises the scheduler path for a body that produces nothing: it
+    // has no threshold it can ever reach by waiting, so it must not schedule itself. The
+    // threshold is the ceiling and the garrison is ten probes, so it never fires, and
+    // upgrade automation cannot stand in for it here — the server refuses that on a
+    // meteorite. (`planet_automation_schedule` is a scheduled table and the SQL endpoint
+    // does not serve it, so what the schedule holds is not assertable from here.)
+    const relay = () =>
+      callAsPlayer(page, "set_attack_automation", [Number(meteoriteId), Number(homeId), 1000]);
+    expect(await relay()).toBe("");
 
     // Production is lazy, so the count only lands in the row when a reducer touches the
     // planet: the second call materializes whatever the minute produced, which is nothing.
     await new Promise((r) => setTimeout(r, 65000));
-    expect(await callAsPlayer(page, "set_upgrade_automation", [Number(meteoriteId)])).toBe("");
+    expect(await relay()).toBe("");
     const after = await querySql(`SELECT probe_count, level FROM planet WHERE planet_id = ${meteoriteId}`);
     expect(after.length).toBe(1);
     expect(Number(col(after[0], "probe_count", 0))).toBe(captureCount);
     expect(Number(col(after[0], "level", 1))).toBe(1);
+  });
+
+  test("an owned meteorite cannot be upgraded, by hand or by automation", async ({ page }) => {
+    test.setTimeout(120000);
+    await enterGame(page, { freshIdentity: true });
+    const hex = await identityOf(page);
+    const { planetId: homeId, galaxyId } = await homePlanet(page);
+    const { meteoriteId } = await captureMeteorite(page, homeId, galaxyId, hex);
+
+    // Enough probes on hand to pay for level 2, so what is being refused is the meteorite
+    // rule and not the cost. The upgrade path is the only reason to write this count.
+    expect(await execSql(
+      `UPDATE planet SET probe_count = 1000 WHERE planet_id = ${meteoriteId}`
+    )).toBe(true);
+
+    expect(await callAsPlayer(page, "upgrade_planet", [Number(meteoriteId)])).toContain("meteorite");
+    expect(await callAsPlayer(page, "set_upgrade_automation", [Number(meteoriteId)])).toContain(
+      "meteorite"
+    );
+
+    const autos = await querySql(
+      `SELECT planet_id FROM upgrade_automation WHERE planet_id = ${meteoriteId}`
+    );
+    expect(autos.length).toBe(0);
+    const after = await querySql(
+      `SELECT level, probe_count FROM planet WHERE planet_id = ${meteoriteId} AND owner_key = x'${hex}'`
+    );
+    expect(after.length).toBe(1);
+    expect(Number(col(after[0], "level", 0))).toBe(1);
+    // The refusal must cost nothing either: a failed reducer is a rolled-back transaction.
+    expect(Number(col(after[0], "probe_count", 1))).toBe(1000);
+
+    // The home planet is an ordinary planet with the same probes on it, so the same two
+    // calls succeed there. Without this the assertions above would also pass if upgrading
+    // were broken outright.
+    expect(await execSql(`UPDATE planet SET probe_count = 1000 WHERE planet_id = ${homeId}`)).toBe(true);
+    expect(await callAsPlayer(page, "upgrade_planet", [Number(homeId)])).toBe("");
+    expect(await callAsPlayer(page, "set_upgrade_automation", [Number(homeId)])).toBe("");
   });
 
   test("meteorites do not count toward a player's planet total", async ({ page }) => {

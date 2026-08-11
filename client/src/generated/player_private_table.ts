@@ -21,4 +21,6 @@ export default __t.row({
   energy: __t.u64(),
   credits: __t.u64(),
   locale: __t.option(__t.string()),
+  cpu: __t.u32(),
+  cpuTickMs: __t.u64().name("cpu_tick_ms"),
 });

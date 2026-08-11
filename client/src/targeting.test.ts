@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { dropVerdict, groupTargetAllowed, attackDescriptorFor } from "./targeting";
+import {
+  dropVerdict,
+  groupTargetAllowed,
+  attackDescriptorFor,
+  planetMenuControls,
+} from "./targeting";
 import { ATTACK } from "./attackControls";
+import { MAX_LEVEL, upgradeCost } from "./constants";
 
 describe("dropVerdict", () => {
   it("accepts a planet swarm at a planet or a sun", () => {
@@ -79,5 +85,37 @@ describe("attackDescriptorFor", () => {
   it("returns null for the two pairs that have no attack", () => {
     expect(attackDescriptorFor("planet", "blackhole")).toBeNull();
     expect(attackDescriptorFor("sun", "planet")).toBeNull();
+  });
+});
+
+// Which controls a click on your own planet offers. The radial menu only reads the live
+// planet and hands the numbers here, so the rules are asserted without a canvas.
+describe("planetMenuControls", () => {
+  it("offers a live Upgrade to a planet that can afford its next level", () => {
+    expect(planetMenuControls({ meteorite: false, level: 3, probes: upgradeCost(3) })).toEqual({
+      showUpgrade: true,
+      canUpgrade: true,
+    });
+  });
+
+  it("still draws Upgrade, dead, when the probes are short", () => {
+    expect(planetMenuControls({ meteorite: false, level: 3, probes: upgradeCost(3) - 1 })).toEqual({
+      showUpgrade: true,
+      canUpgrade: false,
+    });
+  });
+
+  it("still draws Upgrade, dead, at max level", () => {
+    expect(
+      planetMenuControls({ meteorite: false, level: MAX_LEVEL, probes: Number.MAX_SAFE_INTEGER })
+    ).toEqual({ showUpgrade: true, canUpgrade: false });
+  });
+
+  it("draws neither control on a meteorite, however many probes sit on it", () => {
+    // The server refuses both reducers on a meteorite, so a greyed-out pair would only be
+    // two buttons that never do anything.
+    expect(
+      planetMenuControls({ meteorite: true, level: 1, probes: Number.MAX_SAFE_INTEGER })
+    ).toEqual({ showUpgrade: false, canUpgrade: false });
   });
 });

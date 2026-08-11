@@ -2,6 +2,7 @@ import { test, expect } from "./helpers/base-test";
 import { readFileSync } from "fs";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
+import { GENRE_PATHS } from "../src/ssr/genre";
 import { WIKI_PATHS } from "../src/ssr/wiki";
 import { CANONICAL_ORIGIN, PLAY_PATH } from "../src/ssr/site";
 import { LANDING_FAQ } from "../src/ssr/landing";
@@ -41,14 +42,15 @@ const __dirname_ = dirname(fileURLToPath(import.meta.url));
 const INDEX_HTML = resolve(__dirname_, "../index.html");
 
 test.describe("Wiki pages", () => {
-  test("every wiki page renders with its own canonical and one heading", async ({ request }) => {
-    // Driven off the exported list rather than a hand-copied one, so a page added to
-    // SUBPAGES is covered the moment it exists, and a page that renders a blank body or
-    // inherits the hub's canonical fails here instead of in a search console months later.
+  test("every article renders with its own canonical and one heading", async ({ request }) => {
+    // Driven off the exported lists rather than hand-copied ones, so a page added to a
+    // content module is covered the moment it exists, and a page that renders a blank body
+    // or inherits the hub's canonical fails here instead of in a search console months later.
     expect(WIKI_PATHS.length, "the wiki lost its pages").toBeGreaterThan(10);
+    expect(GENRE_PATHS.length, "the genre pages went missing").toBeGreaterThan(1);
 
     const titles = new Set<string>();
-    for (const path of WIKI_PATHS) {
+    for (const path of [...WIKI_PATHS, ...GENRE_PATHS]) {
       const res = await request.get(`${EXPRESS}${path}`);
       expect(res.status(), `${path} did not render`).toBe(200);
       const html = await res.text();
@@ -62,6 +64,27 @@ test.describe("Wiki pages", () => {
       expect(title, `${path} has no title`).not.toBe("");
       expect(titles.has(title), `${path} reuses the title "${title}"`).toBe(false);
       titles.add(title);
+    }
+  });
+
+  test("no two pages in a locale share a meta description", async ({ request }) => {
+    // Not style policing. The genre pages target neighbouring queries, and the failure mode
+    // for a set like that is a batch of near-duplicates Google reads as doorway pages. A
+    // shared description is the first and cheapest symptom of having written one page twice.
+    for (const locale of LOCALES) {
+      const seen = new Map<string, string>();
+      for (const { id } of sitemapPages().filter((p) => p.locale === locale)) {
+        const path = pathFor(locale, id);
+        const html = await (await request.get(`${EXPRESS}${path}`)).text();
+        const description = html.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? "";
+
+        expect(description, `${path} has no meta description`).not.toBe("");
+        expect(
+          seen.get(description),
+          `${path} and ${seen.get(description)} share a description`,
+        ).toBeUndefined();
+        seen.set(description, path);
+      }
     }
   });
 
@@ -238,6 +261,30 @@ test.describe("Wiki and code agree on the numbers", () => {
         b.upgradeToLevel3,
         b.upgradeToLevel4,
         b.maxPlanetLevel,
+      ]);
+
+      // The genre pages quote the same constants at a reader who has never seen the game,
+      // and they are the pages most likely to be edited for search rather than for accuracy.
+      await quotes({ kind: "genre-hub" }, [
+        b.collapseThreshold,
+        b.commandCentreCredits,
+        b.meteoriteReward,
+        b.questReward,
+      ]);
+      await quotes({ kind: "genre-article", page: "like-ogame" }, [
+        b.techRunTotal,
+        b.maxTechLevel,
+        b.upgradeToLevel2,
+      ]);
+      await quotes({ kind: "genre-article", page: "like-galcon" }, [
+        b.superProbeCost,
+        b.megaProbeCost,
+        b.collapseThreshold,
+      ]);
+      await quotes({ kind: "genre-article", page: "idle" }, [
+        b.thresholdMin,
+        b.thresholdMax,
+        b.collapseThreshold,
       ]);
     }
   });

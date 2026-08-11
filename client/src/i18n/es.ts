@@ -1,0 +1,585 @@
+// La versión española del catálogo.
+//
+// Tipado como `Catalog`, así que el compilador señala cualquier clave que falte o sobre.
+// La versión inglesa de en.ts es el esquema; aquí solo está el idioma.
+//
+// Español neutro: sin vocabulario regional y con "ustedes" donde haga falta, para que
+// sirva igual en España y en América Latina desde un solo idioma. Los números se formatean
+// con "es", que agrupa los miles con un punto (1.000); véase BCP47 en locale.ts.
+//
+// Como en en.ts: sin React y sin window. client/server.ts carga este fichero en Node para
+// componer las notificaciones push.
+import { MAX_LEVEL } from "../constants.js";
+import type { Fmt } from "./format.js";
+import type { Catalog } from "./types.js";
+
+export const es: Catalog = {
+  // ── Sustantivos ────────────────────────────────────────────────────────────────
+  "noun.planet": (f: Fmt, n: number) => f.plural(n, "planeta", "planetas"),
+  "noun.sun": (f: Fmt, n: number) => f.plural(n, "sol", "soles"),
+  "noun.blackhole": (f: Fmt, n: number) => f.plural(n, "agujero negro", "agujeros negros"),
+  "noun.probe": (f: Fmt, n: number) => f.plural(n, "sonda", "sondas"),
+  "noun.superProbe": (f: Fmt, n: number) => f.plural(n, "supersonda", "supersondas"),
+  "noun.megaprobe": (f: Fmt, n: number) => f.plural(n, "megasonda", "megasondas"),
+  "noun.credit": (f: Fmt, n: number) => f.plural(n, "crédito", "créditos"),
+  "noun.member": (f: Fmt, n: number) => f.plural(n, "miembro", "miembros"),
+
+  // ── Etiquetas del borde de los botones ─────────────────────────────────────────
+  // Nueve caracteres como máximo y una sola palabra: la etiqueta sigue el borde inferior
+  // de un botón redondo y ni se parte ni se recorta. i18n.test.ts lo comprueba en todos
+  // los idiomas. Por eso "Mando" y no "Centro de mando".
+  "rim.help": "Ayuda",
+  "rim.focus": "Enfocar",
+  "rim.ranks": "Ranking",
+  "rim.clan": "Clan",
+  "rim.tech": "Ciencia",
+  "rim.command": "Mando",
+  "rim.skins": "Skins",
+  "rim.logs": "Registro",
+  "rim.chat": "Chat",
+  "rim.account": "Cuenta",
+
+  // ── Descripciones de esos mismos botones ───────────────────────────────────────
+  "topbar.help": "Cómo se juega",
+  "topbar.focus": "Centrar en tus planetas",
+  "topbar.ranks": "Clasificación",
+  "topbar.clan": "Clan",
+  "topbar.tech": "Mejoras tecnológicas",
+  "topbar.command": "Centro de mando",
+  "topbar.skins": "Personalizar",
+  "topbar.logs": "Registro",
+  "topbar.chat": "Chat",
+  "topbar.account": "Menú de usuario",
+
+  // ── Títulos de paneles ─────────────────────────────────────────────────────────
+  "panel.logs": "Registro",
+  "panel.chat": "Chat",
+  "logs.empty": "Todavía no hay eventos",
+  "logs.push": "Notificaciones push",
+  "logs.subscriptions": "Suscripciones",
+
+  // ── Centro de mando ────────────────────────────────────────────────────────────
+  "cc.subject.planet": "Planetas",
+  "cc.subject.sun": "Soles",
+  "cc.subject.blackhole": "Agujeros negros",
+
+  "cc.filter.probes_gt.planet": "sondas >",
+  "cc.filter.probes_gt.sun": "supersondas >",
+  "cc.filter.probes_gt.blackhole": "megasondas >",
+  "cc.filter.probes_gt.operand0": "más de",
+  "cc.filter.probes_lt.planet": "sondas <",
+  "cc.filter.probes_lt.sun": "supersondas <",
+  "cc.filter.probes_lt.blackhole": "megasondas <",
+  "cc.filter.probes_lt.operand0": "menos de",
+  "cc.filter.in_galaxy": "en la galaxia",
+  "cc.filter.in_galaxy.operand0": "galaxia",
+  "cc.filter.within_radius": "a cierta distancia de un punto",
+  "cc.filter.within_radius.operand0": "centro x",
+  "cc.filter.within_radius.operand1": "centro y",
+  "cc.filter.within_radius.operand2": "distancia",
+  "cc.filter.within_radius.unit2": "unidades de rejilla",
+  "cc.filter.level_gt": "nivel >",
+  "cc.filter.level_gt.operand0": "por encima de",
+  "cc.filter.level_lt": "nivel <",
+  "cc.filter.level_lt.operand0": "por debajo de",
+  "cc.filter.level_eq": "nivel =",
+  "cc.filter.level_eq.operand0": "exactamente",
+  "cc.filter.max_level": (_f: Fmt) => `en el nivel máximo (${MAX_LEVEL})`,
+  "cc.filter.not_max_level": "por debajo del nivel máximo",
+  "cc.filter.can_upgrade": "puede pagar su mejora",
+  "cc.filter.has_upgrade_auto": "tiene automejora",
+  "cc.filter.no_upgrade_auto": "no tiene automejora",
+  "cc.filter.has_attack_auto.planet": "tiene automatización de sondas",
+  "cc.filter.has_attack_auto.sun": "tiene automatización de supersondas",
+  "cc.filter.no_attack_auto.planet": "no tiene automatización de sondas",
+  "cc.filter.no_attack_auto.sun": "no tiene automatización de supersondas",
+  "cc.filter.auto_targets_same_tier.planet": "la automatización apunta a un planeta",
+  "cc.filter.auto_targets_same_tier.sun": "la automatización apunta a un sol",
+  "cc.filter.auto_targets_upper_tier.planet": "la automatización apunta a un sol",
+  "cc.filter.auto_targets_upper_tier.sun": "la automatización apunta al agujero negro",
+  "cc.filter.auto_threshold_gt": "umbral de automatización >",
+  "cc.filter.auto_threshold_gt.operand0": "por encima de",
+  "cc.filter.auto_threshold_lt": "umbral de automatización <",
+  "cc.filter.auto_threshold_lt.operand0": "por debajo de",
+  "cc.filter.no_automation": "inactivo (sin ninguna automatización)",
+  "cc.filter.near_friendly_sun": "dentro del radio de un sol aliado",
+  "cc.filter.not_near_friendly_sun": "fuera del radio de un sol aliado",
+  "cc.filter.under_attack": "bajo ataque",
+  "cc.filter.planets_in_radius_gt": "tus planetas en el radio >",
+  "cc.filter.planets_in_radius_gt.operand0": "más de",
+  "cc.filter.owner_mine": "tuyos",
+  "cc.filter.owner_neutral": "sin dueño",
+  "cc.filter.owner_hostile": "en manos ajenas",
+  "cc.filter.collapse_ready": "listo para colapsar",
+  "cc.filter.sun_control_gte": "tu control de soles ≥",
+  "cc.filter.sun_control_gte.operand0": "al menos",
+  "cc.filter.sun_control_gte.unit0": "%",
+
+  "cc.action.set_upgrade_auto": "Activar automejora",
+  "cc.action.clear_upgrade_auto": "Quitar automejora",
+  "cc.action.upgrade_once": "Subir un nivel",
+  "cc.action.upgrade_max": "Subir hasta donde alcance",
+  "cc.action.clear_attack_auto": "Quitar automatización de sondas",
+  "cc.action.relay_nearest_sun": "Automatizar hacia el sol aliado más cercano",
+  "cc.action.relay_nearest_sun.operand": "umbral",
+  "cc.action.relay_picked_target": "Automatizar hacia el objetivo elegido",
+  "cc.action.relay_picked_target.operand": "umbral",
+  "cc.action.send_nearest_sun": "Enviar sondas al sol aliado más cercano",
+  "cc.action.send_nearest_sun.operand": "porcentaje",
+  "cc.action.send_nearest_sun.unit": "%",
+  "cc.action.send_picked_target": "Enviar sondas al objetivo elegido",
+  "cc.action.send_picked_target.operand": "porcentaje",
+  "cc.action.send_picked_target.unit": "%",
+  "cc.action.send_nearest_neutral_planet": "Enviar sondas al planeta sin dueño más cercano",
+  "cc.action.send_nearest_neutral_planet.operand": "porcentaje",
+  "cc.action.send_nearest_neutral_planet.unit": "%",
+  "cc.action.send_nearest_neutral_sun": "Enviar sondas al sol sin dueño más cercano",
+  "cc.action.send_nearest_neutral_sun.operand": "porcentaje",
+  "cc.action.send_nearest_neutral_sun.unit": "%",
+  "cc.action.relay_black_hole": "Automatizar hacia el agujero negro de la galaxia",
+  "cc.action.relay_black_hole.operand": "umbral",
+  "cc.action.relay_picked_sun": "Automatizar hacia el sol elegido",
+  "cc.action.clear_relay": "Quitar automatización de supersondas",
+  "cc.action.send_black_hole": "Enviar supersondas al agujero negro de la galaxia",
+  "cc.action.send_black_hole.operand": "porcentaje",
+  "cc.action.send_black_hole.unit": "%",
+  "cc.action.send_picked_sun": "Enviar supersondas al sol elegido",
+  "cc.action.send_picked_sun.operand": "porcentaje",
+  "cc.action.send_picked_sun.unit": "%",
+  "cc.action.send_nearest_neutral_sun_from_sun": "Enviar supersondas al sol sin dueño más cercano",
+  "cc.action.send_nearest_neutral_sun_from_sun.operand": "porcentaje",
+  "cc.action.send_nearest_neutral_sun_from_sun.unit": "%",
+  "cc.action.select_on_map": "Seleccionar en el mapa",
+
+  "cc.error.tooManyFilters": (f: Fmt, max: string) => `Como máximo ${f.n(+max)} filtros.`,
+  "cc.error.unknownFilter": "Filtro desconocido.",
+  "cc.error.filterWrongSubject": "Un filtro no se aplica a esta selección.",
+  "cc.error.filterMissingValue": "A un filtro le falta un valor.",
+  "cc.error.filterNeedsNumber": (_f: Fmt, label: string) => `${label} necesita un número.`,
+  "cc.error.operandRange": (f: Fmt, label: string, min: string, max: string) =>
+    `${label} debe estar entre ${f.n(+min)} y ${f.n(+max)}.`,
+  "cc.error.duplicateFilter": "Ese filtro ya está en la lista.",
+  "cc.error.contradictoryFilters": "Esos dos filtros se contradicen.",
+  "cc.error.requiresFilter": (_f: Fmt, label: string) => `Añade antes "${label}".`,
+  "cc.error.emptyRange": "Ningún cuerpo puede caer en ese rango.",
+  "cc.error.unknownAction": "Acción desconocida.",
+  "cc.error.actionWrongSubject": "Esa acción no se aplica a esta selección.",
+  "cc.error.pickSun": "Elige un sol en el mapa.",
+  "cc.error.pickTarget": "Elige un objetivo en el mapa.",
+  "cc.error.meteoriteTarget": "Un meteorito no puede ser objetivo de una automatización.",
+
+  "cc.section.filter": "Filtro",
+  "cc.section.action": "Acción",
+  "cc.selectOnMap": "Seleccionar",
+  "cc.viewCentre": "Centro de la vista",
+  "cc.readout.point": (f: Fmt, x: string, y: string) => `centrado en ${f.n(+x)}, ${f.n(+y)}`,
+  "cc.readout.galaxy": (f: Fmt, id: string) => `galaxia n.º ${f.n(+id)}`,
+  "cc.galaxyInView": "Galaxia a la vista",
+  "cc.checkingWithServer": "Consultando al servidor…",
+  "cc.pickOneBody": "Elige antes exactamente un planeta o un sol en el mapa.",
+  "cc.verifyToRent": "Verifica tu correo para alquilar el Centro de mando.",
+  "cc.chooseFilter": "Elegir un filtro",
+  "cc.removeFilter": (_f: Fmt, label: string) => `Quitar ${label}`,
+  "cc.noFilters": (_f: Fmt, subject: string) => `Sin filtros: todos tus ${subject}.`,
+  "cc.selectedOnMap": (f: Fmt, n: string, subject: string) =>
+    `${f.n(+n)} ${subject} seleccionados en el mapa.`,
+  "cc.running": (f: Fmt, action: string, n: string, subject: string) =>
+    `Ejecutando "${action}" en ${f.n(+n)} ${subject}.`,
+  "cc.confirmDetail": (f: Fmt, action: string, changed: string, matched: string, subject: string) =>
+    `${action}: cambiarán ${f.n(+changed)} de tus ${f.n(+matched)} ${subject} coincidentes.`,
+
+  // CPU: la reserva que gasta un comando, y por qué Aplicar está desactivado.
+  "cc.cpu.label": "CPU",
+  "cc.cpu.pool": (f: Fmt, cpu: number, max: number) => `${f.n(cpu)} / ${f.n(max)}`,
+  "cc.cpu.rate": (f: Fmt, perMin: number) => `+${f.n(perMin)}/min`,
+  "cc.cpu.cost": (f: Fmt, each: number, n: number, noun: string, total: number) =>
+    `${f.n(each)} CPU cada uno · ${f.n(n)} ${noun} · ${f.n(total)} CPU`,
+  "cc.cpu.short": (f: Fmt, needed: number, have: number) =>
+    `CPU insuficiente: hacen falta ${f.n(needed)}, tienes ${f.n(have)}.`,
+  "cc.cpu.ready": (f: Fmt, minutes: number) =>
+    `Listo en ${f.n(minutes)} ${f.plural(minutes, "minuto", "minutos")}.`,
+  "cc.cpu.narrow": "Una reserva completa no alcanza; acota el filtro.",
+  "cc.rentToApply": "Alquila el Centro de mando para aplicar un comando.",
+
+  // La lista de coincidencias y lo que se lee junto al objetivo elegido en el mapa.
+  "cc.matches": "Coincidencias",
+  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
+    `Coincidencias (${f.n(shown)} de ${f.n(total)})`,
+  "cc.noTarget": "sin objetivo",
+  "cc.targetPlanet": (f: Fmt, id: number) => `planeta n.º ${f.n(id)}`,
+  "cc.targetSun": (f: Fmt, id: number) => `sol n.º ${f.n(id)}`,
+
+  // ── Paneles ────────────────────────────────────────────────────────────────────
+  "panel.leaderboard": "Clasificación",
+  "panel.player": "Jugador",
+  "panel.tech": "Mejoras tecnológicas",
+  "ranks.tabPlayers": "Jugadores",
+  "ranks.tabClans": "Clanes",
+  "ranks.player": "Jugador",
+  "ranks.clan": "Clan",
+  "ranks.energy": "Energía",
+  "ranks.members": "Miembros",
+  "ranks.noPlayers": "Todavía no hay jugadores",
+  "ranks.noClans": "Todavía no hay clanes",
+  "player.guest": "Invitado",
+
+  "chat.joinClanToUse": "Únete a un clan para usar el chat del clan",
+  "chat.empty": "Todavía no hay mensajes",
+  "chat.placeholderClan": "Mensaje para tu clan…",
+  "chat.placeholderGlobal": "Escribe un mensaje…",
+  "chat.tabGlobal": "Global",
+  "chat.tabClan": "Clan",
+  "chat.send": "Enviar",
+
+  "quest.heading": "Misiones",
+  "quest.show": "Mostrar misiones",
+  "quest.hide": "Ocultar misiones",
+  "quest.conquerPlanet.title": "Conquista un planeta",
+  "quest.conquerPlanet.body":
+    "Arrastra desde tu planeta hasta un planeta objetivo y suelta. Aparece un anillo: arrástralo para elegir cuántas sondas enviar y suelta para lanzarlas. (Atajo: mantén pulsado 0 mientras arrastras para enviarlo todo.)",
+  "quest.upgradePlanet.title": "Mejora un planeta",
+  "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
+    `Lleva un planeta hasta ${f.n(cost)} sondas, haz clic en él y elige Mejorar en su menú. El primer nivel cuesta ${f.n(cost)} sondas.`,
+  "quest.conquerSun.title": "Conquista un sol",
+  "quest.conquerSun.body": (f: Fmt, cost: number) =>
+    `Arrastra desde uno de tus planetas hasta un sol, igual que al atacar un planeta. Al llegar, cada ${f.n(cost)} sondas se convierten en 1 supersonda y el resto se pierde, así que envía al menos ${f.n(cost)}. Vence a los defensores del sol y será tuyo.`,
+
+  "tech.velocity": "Velocidad",
+  "tech.construction": "Construcción",
+  "tech.defense": "Defensa",
+  "tech.toughness": "Resistencia",
+  "tech.conversion": "Conversión",
+  "tech.velocity.desc": (_f: Fmt, x: string) => `${x}× de velocidad de enjambre`,
+  "tech.construction.desc": (_f: Fmt, x: string) => `${x}× de producción`,
+  "tech.defense.desc": (_f: Fmt, x: string) => `${x}× de defensa cerca de los soles`,
+  "tech.toughness.desc": (_f: Fmt, pct: string) => `recuperas el ${pct}% de las pérdidas`,
+  "tech.conversion.desc": (_f: Fmt, pct: string) => `supersondas un ${pct}% más baratas`,
+  "tech.resetAll": "Reiniciar todas las mejoras",
+  "tech.max": "MAX",
+  "tech.energyBlurb":
+    "La energía sale de los soles. Las mejoras solo se aplican dentro del radio de un sol tuyo o de un aliado del clan.",
+
+  "common.confirm": "Confirmar",
+  "common.cancel": "Cancelar",
+  "common.close": "Cerrar",
+  "install.label": "Install",
+  "install.title": "Instalar la aplicación",
+  "install.cta": "Instalar SWARM",
+  "install.iosHelp":
+    "Pulsa el botón Compartir en la barra del navegador y luego Añadir a pantalla de inicio.",
+
+  // ── Clan ───────────────────────────────────────────────────────────────────────
+  "panel.clan": "Clan",
+  "clan.notInAClan": "No estás en ningún clan.",
+  "clan.namePlaceholder": "Nombre del clan",
+  "clan.usernamePlaceholder": "Nombre de usuario",
+  "clan.unknownClan": "Clan desconocido",
+  "clan.unknownPlayer": "Desconocido",
+  "clan.roleOwner": "Propietario",
+  "clan.roleLeader": "Líder",
+  "clan.promote": "Ascender",
+  "clan.demote": "Degradar",
+  "clan.promoteToLeader": "Ascender a líder",
+  "clan.demoteToMember": "Degradar a miembro",
+  "clan.error.emptyName": "El nombre no puede estar vacío",
+  "clan.error.playerNotFound": "Jugador no encontrado",
+  "clan.create": "Crear clan",
+  "clan.disband": "Disolver clan",
+  "clan.leave": "Salir del clan",
+  "clan.kick": "Expulsar",
+  "clan.invite": "Invitar",
+  "clan.join": "Unirse",
+  "clan.decline": "Rechazar",
+  "clan.pendingInvites": "INVITACIONES PENDIENTES",
+  "clan.invitePlayer": "INVITAR A UN JUGADOR",
+  "clan.badgeOwner": "PROPIETARIO",
+  "clan.badgeLeader": "LÍDER",
+
+  "player.focusOnMap": "Ver en el mapa",
+  "player.clanMember": "Miembro del clan",
+  "player.kickFromClan": "Expulsar del clan",
+  "player.inviteToClan": "Invitar al clan",
+  "player.cancelInvite": "Cancelar la invitación",
+  "player.theirClan": "su clan",
+
+  // ── Cuenta ─────────────────────────────────────────────────────────────────────
+  "panel.account": "Cuenta",
+  "user.guest": "Invitado",
+  "user.usernamePlaceholder": "nombre de usuario",
+  "user.editUsername": "Cambiar el nombre de usuario",
+  "user.verified": "Verificada",
+  "user.linkEmail": "Vincular correo",
+  "user.changeEmail": "Cambiar el correo",
+  "user.error.usernameLength": "El nombre debe tener entre 1 y 24 caracteres",
+  "user.guestWarning":
+    "Las cuentas de invitado no son permanentes. Puedes perder el acceso al cabo de un tiempo. Vincula un correo para conservar tu cuenta.",
+  "user.mailOnNewGalaxy": "Recibir un correo cuando aparezca una galaxia nueva",
+  "user.logOut": "Cerrar sesión",
+  "user.restart": "Empezar de nuevo",
+  "user.confirmRestart": "Confirmar",
+  // Traducida, para que nadie tenga que teclear una palabra en otro idioma.
+  "user.restartWord": "reiniciar",
+  "user.restartWarning": (_f: Fmt, word: string) =>
+    `Esto te elimina y te devuelve a un planeta nuevo. Escribe "${word}" para confirmar.`,
+
+  // ── Verificación por correo ────────────────────────────────────────────────────
+  "verify.sending": "Enviando…",
+  "verify.sendCode": "Enviar código",
+  "verify.checkEmail": "Busca en tu correo un código de 6 cifras",
+  "verify.codePlaceholder": "000000",
+  "verify.verifying": "Comprobando…",
+  "verify.verify": "Verificar",
+  "verify.error.sendFailed": "No se ha podido enviar el correo",
+  "verify.error.failed": "La verificación ha fallado",
+  "verify.error.badEmail": "Escribe un correo válido",
+  "verify.error.badCode": "Escribe el código de 6 cifras",
+  "verify.enterEmail": "Escribe tu correo para entrar",
+  "verify.reEnterEmail": "Volver a escribir el correo",
+  "verify.emailPlaceholder": "correo@ejemplo.com",
+  "verify.newEmailPlaceholder": "nuevo-correo@ejemplo.com",
+  "api.verify.invalidEmail": "Correo no válido",
+  "api.verify.authRequired": "Hace falta un token de sesión",
+  "api.verify.sendFailed": "No se ha podido enviar el correo de verificación",
+  "api.verify.invalidCode": "Código no válido",
+  "api.verify.noPending": "No hay ninguna verificación pendiente. Pide un código nuevo.",
+  "api.verify.expired": "El código ha caducado. Pide uno nuevo.",
+  "api.verify.tooManyAttempts": "Demasiados intentos. Pide un código nuevo.",
+  "api.verify.unavailable": "Servicio no disponible. Inténtalo más tarde.",
+  "api.verify.failed": "La verificación ha fallado",
+
+  // ── Correo transaccional ───────────────────────────────────────────────────────
+  "email.newGalaxy.subject": "SWARM - ¡Ha aparecido una galaxia nueva!",
+  "email.newGalaxy.lead": "Acaba de aparecer una <strong>galaxia nueva</strong>.",
+  "email.newGalaxy.body": "Reclama tu parte antes de que se llene.",
+  "email.newGalaxy.cta": "¡Vuelve y reclama tu territorio!",
+  "email.unsubscribe": "Darse de baja de las notificaciones",
+
+  // ── Skins y tienda ─────────────────────────────────────────────────────────────
+  "panel.cosmetics": "Personalizar",
+  "skins.features": "Funciones",
+  "skins.commandCenter": "Centro de mando",
+  "skins.rent": "Alquilar",
+  "skins.renew": "Renovar",
+  "skins.rentCommandCenter": "Alquilar el Centro de mando",
+  "skins.renewCommandCenter": "Renovar el Centro de mando",
+  "skins.colour": "Color",
+  "skins.colourHue": "Tono",
+  "skins.applyColour": "Aplicar el color",
+  "skins.skins": "Skins",
+  "skins.equip": "Equipar",
+  "skins.equipped": "Equipada",
+  "skins.copy": "Copiar",
+  "skins.copied": "Copiado",
+  "skins.noInvites": "Todavía no hay invitaciones.",
+  "skins.generatingLink": "Generando tu enlace…",
+  "skins.verifyToSpend":
+    "Verifica tu correo para gastar créditos y comprar más. Los créditos que ganas con meteoritos y misiones se conservan.",
+  "skins.inviteFriends": "INVITA A TUS AMIGOS",
+  "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
+    `${f.n(reward)} créditos cuando alguien que siga tu enlace alcance ${f.n(energy)} de energía total.`,
+  "skins.buyFor": (f: Fmt, price: number) => `Comprar — ${f.n(price)}`,
+  "skins.buyNamed": (_f: Fmt, name: string) => `Comprar ${name}`,
+  "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
+    `Gastar ${f.n(price)} créditos — saldo ${f.n(before)} → ${f.n(after)}.`,
+
+  // ── Menús radiales ─────────────────────────────────────────────────────────────
+  "radial.close": "Cerrar",
+  "radial.cancel": "Cancelar",
+  "radial.upgrade": "Mejorar",
+  "radial.auto": "Auto",
+  "radial.select": "Elegir",
+  "radial.selected": "Elegido",
+  "radial.collapse": "Colapsar",
+  "radial.blackHole": "Agujero negro",
+  "radial.intergalactic": "INTERGALÁCTICO",
+  "radial.someIntergalactic": "ALGUNOS ORÍGENES INTERGALÁCTICOS",
+  "radial.meteoriteNoAuto":
+    "Un meteorito caduca en menos de una hora y no se puede automatizar",
+  "radial.takesIt": "lo conquista",
+
+  // ── Pantalla de entrada ────────────────────────────────────────────────────────
+  "landing.play": "JUGAR",
+  "landing.connecting": "CONECTANDO…",
+  "landing.generating": "GENERANDO…",
+  "landing.retry": "REINTENTAR",
+  "landing.tagline": "MMO de estrategia espacial gratuito — conquista la galaxia en tu navegador",
+  "landing.connectFailed": "No se ha podido conectar. Puede que el servidor esté caído.",
+  "landing.generatingWorld": "Generando tu mundo…",
+  "landing.login": "Entrar",
+  "landing.skipAsGuest": "Saltar — jugar como invitado",
+  "landing.guestFailed": "No se ha podido empezar una sesión de invitado.",
+  "landing.worldGenerating": "El mundo todavía se está generando. Inténtalo dentro de un momento.",
+  "landing.navHome": "Inicio",
+  "landing.navHowToPlay": "Cómo se juega",
+  "landing.navStrategy": "Estrategia",
+  "landing.navLeaderboard": "Clasificación",
+
+  // ── Mapa: modos y lectura del arrastre ─────────────────────────────────────────
+  "rim.mapDefault": "Normal",
+  "rim.mapStrategic": "Táctico",
+  "rim.mapLogistics": "Logístico",
+  "rim.noAuto": "SinAuto",
+  "rim.clear": "Limpiar",
+  "rim.box": "Marco",
+
+  "drag.auto": "AUTO",
+  "drag.meteoriteTooSoon": "los meteoritos caducan demasiado pronto para automatizarlos",
+  "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
+    `dispara a ${f.n(threshold)} ${unit}`,
+  "drag.firesWhenFull": "dispara en cuanto la guarnición se llena",
+  "drag.releaseOnTarget": "suelta sobre un objetivo",
+  "drag.percentOfUnits": (f: Fmt, pct: number, count: number, unit: string) =>
+    `${f.n(pct)}% · ${f.n(count)} ${unit}`,
+  "drag.unitsAvailable": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} disponibles`,
+  "drag.arrivesAs": (f: Fmt, count: number, unit: string) => `llegan como ${f.n(count)} ${unit}`,
+  "drag.upTo": (f: Fmt, count: number, unit: string) => `hasta ${f.n(count)} ${unit}`,
+  "drag.intergalactic": (f: Fmt, pct: number) =>
+    `INTERGALÁCTICO - se pierde el ${f.n(pct)}% por el camino`,
+  "drag.legend": "mantén 0-9 para enviar ese %, ESPACIO para automatizar",
+  "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
+    `${f.n(eligible)} de ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
+
+  // ── Mapa: avisos ───────────────────────────────────────────────────────────────
+  "toast.autoRelayAt": (f: Fmt, threshold: number) =>
+    `Reenvío automático fijado en ${f.n(threshold)} supersondas.`,
+  "toast.autoRelayWhenFull":
+    "Reenvío automático activado. Dispara en cuanto la guarnición se llena.",
+  "toast.autoAttackAt": (f: Fmt, threshold: number) =>
+    `Ataque automático fijado en ${f.n(threshold)} sondas.`,
+  "toast.autoAttackCleared": (f: Fmt, count: number, noun: string) =>
+    `Ataque automático quitado en ${f.n(count)} ${noun}.`,
+  "toast.autoAttackSetAt": (f: Fmt, count: number, noun: string, threshold: number, unit: string) =>
+    `Ataque automático activado en ${f.n(count)} ${noun} a ${f.n(threshold)} ${unit}.`,
+  "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
+    `Reenvío automático activado en ${f.n(count)} ${noun}.`,
+  "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
+    `Automejora activada en ${f.n(count)} ${noun}.`,
+  "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
+    `Automejora quitada en ${f.n(count)} ${noun}.`,
+
+  "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% no llega a las ${f.n(floor)} supersondas que cuesta una megasonda desde aquí.`,
+  "flash.belowSuperProbeFloor": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% no llega a las ${f.n(floor)} sondas que cuesta una supersonda desde aquí.`,
+  "flash.belowBorderSuperProbes": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% no llega a las ${f.n(floor)} supersondas que sobreviven a la frontera.`,
+  "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
+    `${f.n(pct)}% no llega a las ${f.n(floor)} sondas que sobreviven a la frontera.`,
+  "flash.sunSwarmsTargets": "Los enjambres de sol solo alcanzan soles y agujeros negros.",
+  "flash.meteoriteNoAuto":
+    "Los meteoritos caducan en menos de una hora y no se pueden automatizar.",
+  "flash.planetsCannotReachBlackHole":
+    "Los planetas no alcanzan un agujero negro. Envía desde un sol.",
+
+  // ── Mapa: barra de selección ───────────────────────────────────────────────────
+  "select.clearSelection": "Vaciar la selección",
+  "select.upgrade": "Subir de nivel los planetas elegidos (solo los que puedan pagarlo)",
+  "select.enableAutoUpgrade": "Activar la automejora en los planetas elegidos",
+  "select.disableAutoUpgrade": "Desactivar la automejora en los planetas elegidos",
+  "select.removeAutoAttacks": "Quitar los ataques automáticos de los planetas elegidos",
+  "canvas.boxSelectHelp":
+    "Selección por marco: arrastra sobre el vacío para elegir tus planetas (B). Mantén Mayús para añadir a la selección.",
+  "canvas.tapTargetToSend": "toca un objetivo para enviar",
+  "canvas.collapseBlackHole": "Colapsar el agujero negro",
+  "canvas.collapseWarning":
+    "Esto destruye la galaxia entera — todos sus planetas y soles, incluidos los tuyos.",
+
+  // ── Centro de mando, el resto ──────────────────────────────────────────────────
+  "cc.renew": "Renovar",
+  "cc.apply": "Aplicar",
+  "cc.addFilter": "Añadir filtro",
+  "cc.chooseFilterPlaceholder": "Elegir un filtro…",
+  "cc.mapSelection": "Selección del mapa",
+  "cc.useMapSelection": "Usar la selección del mapa",
+  "cc.daysLeft": (f: Fmt, days: number) =>
+    `${f.n(days)} ${f.plural(days, "día", "días")} restantes`,
+  "cc.haveCredits": (f: Fmt, credits: number) =>
+    `Tienes ${f.n(credits)} créditos. Consigue más en Skins.`,
+  "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
+    `${f.n(matched)} de ${f.n(total)} ${noun} ${f.plural(matched, "coincide", "coinciden")} · ${f.n(changing)} ${f.plural(changing, "cambiará", "cambiarán")}`,
+  "cc.skippedBelowFloor": (f: Fmt, skipped: number) =>
+    `${f.n(skipped)} omitidos, la carga no llega al mínimo de conversión`,
+  "cc.countedFirst": (f: Fmt, limit: number, noun: string) =>
+    `Solo se han contado los primeros ${f.n(limit)} ${noun}; los totales reales son mayores.`,
+
+  // ── Tiempo relativo ────────────────────────────────────────────────────────────
+  "time.justNow": "ahora mismo",
+  "time.minutesAgo": (f: Fmt, n: number) => `hace ${f.n(n)} min`,
+  "time.hoursAgo": (f: Fmt, n: number) => `hace ${f.n(n)} h`,
+  "time.daysAgo": (f: Fmt, n: number) => `hace ${f.n(n)} d`,
+
+  // ── Eventos: títulos ───────────────────────────────────────────────────────────
+  "log.title.attacked": "Planeta atacado",
+  "log.title.conquered": "Planeta conquistado",
+  "log.title.lost": "Planeta perdido",
+  "log.title.supported": "Planeta reforzado",
+  "log.title.incoming": "Ataque en camino",
+  "log.title.sun_attacked": "Sol atacado",
+  "log.title.sun_conquered": "Sol conquistado",
+  "log.title.sun_lost": "Sol perdido",
+  "log.title.sun_supported": "Sol reforzado",
+  "log.title.sun_incoming": "Ataque a un sol en camino",
+  "log.title.bh_attacked": "Agujero negro atacado",
+  "log.title.bh_conquered": "Agujero negro conquistado",
+  "log.title.bh_lost": "Agujero negro perdido",
+  "log.title.bh_supported": "Agujero negro reforzado",
+  "log.title.bh_incoming": "Ataque a un agujero negro en camino",
+  "log.title.clan_invite": "Invitación de clan",
+  "log.title.clan_joined": "Nuevo miembro del clan",
+  "log.title.clan_kicked": "Expulsado del clan",
+  "log.title.meteorite": "Meteorito cobrado",
+  "log.title.referral": "Invitación recompensada",
+  "log.title.command": "Centro de mando",
+  "log.title.default": "Evento",
+
+  // ── Eventos: textos ────────────────────────────────────────────────────────────
+  "log.incoming": (f: Fmt, name: string, probes: string) =>
+    `${name} ha lanzado ${f.n(+probes)} ${f.plural(+probes, "sonda", "sondas")}`,
+  "log.sunIncoming": (f: Fmt, name: string, probes: string) =>
+    `${name} ha lanzado ${f.n(+probes)} ${f.plural(+probes, "sonda", "sondas")} contra tu sol`,
+  "log.bhIncoming": (f: Fmt, name: string, probes: string) =>
+    `${name} ha lanzado ${f.n(+probes)} ${f.plural(+probes, "supersonda", "supersondas")} contra el agujero negro`,
+
+  "log.sentProbes": (f: Fmt, name: string, n: string) =>
+    `${name} ha enviado ${f.n(+n)} ${f.plural(+n, "sonda", "sondas")}`,
+  "log.sentSuperProbes": (f: Fmt, name: string, n: string) =>
+    `${name} ha enviado ${f.n(+n)} ${f.plural(+n, "supersonda", "supersondas")}`,
+  "log.sentMegaprobes": (f: Fmt, name: string, n: string) =>
+    `${name} ha enviado ${f.n(+n)} ${f.plural(+n, "megasonda", "megasondas")}`,
+
+  "log.takenFrom": (_f: Fmt, name: string) => `Arrebatado a ${name}`,
+  "log.lostTo": (_f: Fmt, name: string) => `Perdido ante ${name}`,
+  "log.capturedNeutralPlanet": "Planeta sin dueño ocupado",
+  "log.capturedNeutralSun": "Sol sin dueño ocupado con supersondas",
+  "log.capturedNeutralBlackHole": "Agujero negro sin dueño ocupado",
+  "log.sunConqueredFrom": (_f: Fmt, name: string) => `Conquistado con supersondas a ${name}`,
+  "log.sunLostTo": (_f: Fmt, name: string) => `Perdido ante un ataque de supersondas de ${name}`,
+
+  "log.meteorite": (f: Fmt, credits: string) =>
+    `+${f.n(+credits)} ${f.plural(+credits, "crédito", "créditos")}`,
+  "log.referral": (f: Fmt, name: string, energy: string, credits: string) =>
+    `${name} ha alcanzado ${f.n(+energy)} de energía. +${f.n(+credits)} ${f.plural(+credits, "crédito", "créditos")}`,
+
+  "log.clanInvite": (_f: Fmt, clan: string, sender: string) => `${clan} — ${sender}`,
+  "log.clanJoined": (_f: Fmt, joiner: string, clan: string) => `${joiner} — ${clan}`,
+  "log.clanKicked": (_f: Fmt, clan: string, leader: string) => `${clan} — ${leader}`,
+
+  "log.command": (f: Fmt, subject: string, changed: string, matched: string) =>
+    `${f.n(+changed)} ${subjectNoun(f, subject, +changed)} ${f.plural(+changed, "cambiado", "cambiados")} de ${f.n(+matched)} coincidentes`,
+  "log.commandSkipped": (
+    f: Fmt,
+    subject: string,
+    changed: string,
+    matched: string,
+    skipped: string,
+  ) =>
+    `${f.n(+changed)} ${subjectNoun(f, subject, +changed)} ${f.plural(+changed, "cambiado", "cambiados")} de ${f.n(+matched)} coincidentes, ${f.n(+skipped)} omitidos por no llegar al mínimo de conversión`,
+};
+
+/** El sustantivo que cuenta el resumen del Centro de mando. */
+function subjectNoun(f: Fmt, subject: string, count: number): string {
+  if (subject === "sun") return es["noun.sun"](f, count);
+  if (subject === "blackhole") return es["noun.blackhole"](f, count);
+  return es["noun.planet"](f, count);
+}

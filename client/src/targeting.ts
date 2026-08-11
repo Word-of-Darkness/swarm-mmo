@@ -3,6 +3,7 @@
 // both paths read the rules from here. A preview that disagrees with the release is
 // worse than no preview at all.
 import { ATTACK, type AttackDescriptor, type SourceKind } from "./attackControls";
+import { MAX_LEVEL, upgradeCost } from "./constants";
 
 export type BodyKind = "planet" | "sun" | "blackhole";
 
@@ -73,4 +74,24 @@ export function attackDescriptorFor(
   if (targetKind === "sun") return ATTACK.sunSun;
   if (targetKind === "blackhole") return ATTACK.sunBlackHole;
   return null;
+}
+
+/**
+ * Which upgrade controls a click on your own planet offers, and whether Upgrade is live.
+ *
+ * A meteorite gets neither control. The server refuses both `upgrade_planet` and
+ * `set_upgrade_automation` on one, so the ring closes up around Close and Select instead of
+ * carrying two dead buttons and a line explaining them. Every other planet gets both, with
+ * Upgrade dead at max level or while the probes are short.
+ */
+export function planetMenuControls(opts: {
+  meteorite: boolean;
+  level: number;
+  probes: number;
+}): { showUpgrade: boolean; canUpgrade: boolean } {
+  const isMax = opts.level >= MAX_LEVEL;
+  return {
+    showUpgrade: !opts.meteorite,
+    canUpgrade: !opts.meteorite && !isMax && opts.probes >= upgradeCost(opts.level),
+  };
 }

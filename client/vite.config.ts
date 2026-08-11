@@ -1,6 +1,7 @@
-import { defineConfig } from 'vitest/config'
+import { defineConfig, type Plugin } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { DEFAULT_LOCALE, LOCALES } from './src/ssr/i18n/locales'
+import { ANALYTICS_INLINE } from './src/ssr/analytics'
 
 const expressPort = process.env.VITE_TEST_EXPRESS_PORT || '8080';
 const spacetimePort = process.env.VITE_SPACETIMEDB_URL
@@ -20,9 +21,19 @@ const localeProxies = Object.fromEntries(
   ]),
 );
 
+// The Google tag, injected into index.html rather than written there, so the SPA shell and
+// the server-rendered pages share one snippet (src/ssr/analytics.ts) and cannot drift on
+// the measurement ID or on which hosts report.
+const analytics = (): Plugin => ({
+  name: 'swarm-analytics',
+  transformIndexHtml: () => [
+    { tag: 'script', children: ANALYTICS_INLINE, injectTo: 'head' as const },
+  ],
+});
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), analytics()],
   test: {
     include: ['src/**/*.test.ts'],
   },
