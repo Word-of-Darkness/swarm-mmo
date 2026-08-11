@@ -8,7 +8,8 @@ import RadialSlider, { valueToT, type RadialSnap } from "./RadialSlider";
 import IconButton from "./IconButton";
 import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, sunControlMet, CROSS_GALAXY_LOSS_PCT, PINK, CYAN } from "./constants";
 import { computeProbes, countGalaxySunControl } from "./gameLogic";
-import { getAllianceHexes } from "./dbHelpers";
+import { getAllianceHexes, isMeteorite } from "./dbHelpers";
+import { planetMenuControls } from "./targeting";
 import { hexOfOrNull } from "./identityHex";
 import { buildBodyData, buildPlayerData, effectiveStats } from "./derivedData";
 import { useDbChange } from "./useDbChange";
@@ -303,30 +304,39 @@ export function PlanetRadialMenu({
   const elapsedMs = Math.max(0, now - Number(planet.lastUpdateTick.toMillis()));
   const [effInterval, effRate] = effectiveStats(derivedFor(conn), planet);
   const probes = computeProbes(planet.probeCount, planet.level, true, elapsedMs, effInterval, effRate);
-  const canUpgrade = !isMax && probes >= cost;
+  // Select stays on the ring for a meteorite: it can still be reinforced and launched from.
+  const { showUpgrade, canUpgrade } = planetMenuControls({
+    meteorite: isMeteorite(conn, planetId),
+    level: planet.level,
+    probes,
+  });
 
   const isAutoUpgrade = !!conn.db.upgrade_automation.planetId.find(planetId);
   const isSelected = selectedPlanetIds.includes(planetId);
 
   const items: RadialMenuItem[] = [
     { icon: <X size={18} />, label: t("radial.close"), action: onClose },
-    {
-      icon: <ChevronsUp size={18} />,
-      label: isMax ? "MAX" : t("radial.upgrade"),
-      // The rim label fits one short word, so the probe cost goes in the caption
-      // below the ring, same as the black hole's collapse gates.
-      detail: isMax
-        ? undefined
-        : [`${Math.floor(probes).toLocaleString()} / ${cost.toLocaleString()} probes`],
-      action: canUpgrade ? () => onUpgrade([planetId]) : undefined,
-      disabled: !canUpgrade,
-    },
-    {
-      icon: <Repeat size={18} />,
-      label: t("radial.auto"),
-      action: () => onAutoUpgrade([planetId]),
-      active: isAutoUpgrade,
-    },
+    ...(showUpgrade
+      ? [
+          {
+            icon: <ChevronsUp size={18} />,
+            label: isMax ? "MAX" : t("radial.upgrade"),
+            // The rim label fits one short word, so the probe cost goes in the caption
+            // below the ring, same as the black hole's collapse gates.
+            detail: isMax
+              ? undefined
+              : [`${Math.floor(probes).toLocaleString()} / ${cost.toLocaleString()} probes`],
+            action: canUpgrade ? () => onUpgrade([planetId]) : undefined,
+            disabled: !canUpgrade,
+          },
+          {
+            icon: <Repeat size={18} />,
+            label: t("radial.auto"),
+            action: () => onAutoUpgrade([planetId]),
+            active: isAutoUpgrade,
+          },
+        ]
+      : []),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
       label: isSelected ? t("radial.selected") : t("radial.select"),

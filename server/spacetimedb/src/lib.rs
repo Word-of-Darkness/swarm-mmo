@@ -644,10 +644,11 @@ pub struct BlackHole {
 
 /// A temporary planet worth METEORITE_REWARD_CREDITS to whoever owns it at `expires_at`.
 ///
-/// The body itself is an ordinary `planet` row — capturable, producing, launchable,
-/// upgradable — so every existing mechanic applies to it unchanged. This row only adds
-/// the deadline. `planet_id` is the primary key, the same one-row-per-planet shape as
-/// `upgrade_automation`.
+/// The body itself is an ordinary `planet` row — capturable, launchable, reinforceable —
+/// so most existing mechanics apply to it unchanged. This row adds the deadline, and the
+/// two rules that follow from it: a meteorite produces nothing (`effective_interval_and_rate`)
+/// and cannot be upgraded (`do_upgrade_planet`). `planet_id` is the primary key, the same
+/// one-row-per-planet shape as `upgrade_automation`.
 ///
 /// Position is duplicated from the planet on purpose. Clients subscribe to planets one
 /// viewport chunk at a time and drop them entirely below galaxy zoom, whereas this table
@@ -3974,13 +3975,20 @@ pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
 /// Shared logic for upgrading a planet. Used by both manual `upgrade_planet`
 /// and the automated upgrade in `try_run_planet_automation`.
 /// Assumes caller has already validated ownership and computed current_probes/new_tick.
-/// Returns Err if the upgrade is impossible (max level or insufficient probes).
+/// Returns Err if the upgrade is impossible (a meteorite, max level, or insufficient probes).
 fn do_upgrade_planet(
     ctx: &ReducerContext,
     planet: Planet,
     current_probes: u32,
     new_tick: Timestamp,
 ) -> Result<(), String> {
+    // A meteorite produces nothing and takes its body with it inside the hour, so a level
+    // bought on one buys nothing at all: the probes are spent, the production they would
+    // pay for stays at zero, and the planet is gone before the garrison could be spent
+    // elsewhere. Reinforcing one is still fine — that is how it is held to the payout.
+    if ctx.db.meteorite().planet_id().find(planet.planet_id).is_some() {
+        return Err("A meteorite cannot be upgraded".to_string());
+    }
     if planet.level >= MAX_LEVEL {
         return Err("Planet is already at max level".to_string());
     }
@@ -6059,6 +6067,11 @@ fn set_upgrade_automation_as(
     if planet.owner_id != Some(sender) {
         return Err("You don't own this planet".to_string());
     }
+    // Nothing for the automation to do: `do_upgrade_planet` refuses a meteorite, and it
+    // produces nothing, so the row would sit there until the body expired under it.
+    if ctx.db.meteorite().planet_id().find(planet_id).is_some() {
+        return Err("A meteorite cannot be upgraded".to_string());
+    }
     if ctx.db.upgrade_automation().planet_id().find(planet_id).is_none() {
         ctx.db.upgrade_automation().insert(UpgradeAutomation {
             planet_id,
@@ -6138,9 +6151,13 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 
     // ── 4. Clean stale automations ──
     if let Some(auto) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
+        // A meteorite is checked here as well as in the setter, so the inline upgrade in
+        // step 5 cannot act on a row that predates the setter's refusal.
         if auto.owner_id != owner_id {
             ctx.db.upgrade_automation().planet_id().delete(planet_id);
         } else if planet.level >= MAX_LEVEL {
+            ctx.db.upgrade_automation().planet_id().delete(planet_id);
+        } else if ctx.db.meteorite().planet_id().find(planet_id).is_some() {
             ctx.db.upgrade_automation().planet_id().delete(planet_id);
         }
     }
@@ -6600,6 +6617,9 @@ pub struct BodyFacts {
     pub y: i32,
     /// Probes needed for the next level; 0 at max level.
     pub upgrade_cost: u32,
+    /// Whether this planet is a meteorite, which bars every upgrade action on it.
+    /// Always false for suns and black holes, which have no level to buy.
+    pub meteorite: bool,
     pub has_upgrade_auto: bool,
     pub has_attack_auto: bool,
     pub auto_target_id: u64,
@@ -6817,7 +6837,7 @@ fn filter_matches(f: &CommandFilter, b: &BodyFacts) -> bool {
         F_LEVEL_EQ => (b.level as i64) == v0,
         F_MAX_LEVEL => b.level >= MAX_LEVEL,
         F_NOT_MAX_LEVEL => b.level < MAX_LEVEL,
-        F_CAN_UPGRADE => b.level < MAX_LEVEL && b.probes >= b.upgrade_cost,
+        F_CAN_UPGRADE => !b.meteorite && b.level < MAX_LEVEL && b.probes >= b.upgrade_cost,
         F_HAS_UPGRADE_AUTO => b.has_upgrade_auto,
         F_NO_UPGRADE_AUTO => !b.has_upgrade_auto,
         F_NEAR_FRIENDLY_SUN => b.near_friendly_sun,
@@ -6901,11 +6921,13 @@ fn action_outcome(req: &CommandRequest, b: &BodyFacts) -> u8 {
     let noop = |cond: bool| if cond { OUTCOME_CHANGE } else { OUTCOME_NOOP };
     match req.action {
         // Automation on a maxed planet is dropped by `reschedule_planet_automation`
-        // as stale, so setting it there changes nothing.
-        A_SET_UPGRADE_AUTO => noop(!b.has_upgrade_auto && b.level < MAX_LEVEL),
+        // as stale, so setting it there changes nothing. A meteorite refuses every
+        // upgrade action, so a batch that sweeps one reports it as a no-op rather than
+        // failing the slice on it.
+        A_SET_UPGRADE_AUTO => noop(!b.meteorite && !b.has_upgrade_auto && b.level < MAX_LEVEL),
         A_CLEAR_UPGRADE_AUTO => noop(b.has_upgrade_auto),
         A_UPGRADE_ONCE | A_UPGRADE_MAX => {
-            noop(b.level < MAX_LEVEL && b.probes >= b.upgrade_cost)
+            noop(!b.meteorite && b.level < MAX_LEVEL && b.probes >= b.upgrade_cost)
         }
         A_CLEAR_ATTACK_AUTO | A_CLEAR_RELAY => noop(b.has_attack_auto),
         _ => match (request_launch_kind(req), request_relay_kind(req)) {
@@ -7584,6 +7606,10 @@ fn planet_facts(
         x: planet.position_x,
         y: planet.position_y,
         upgrade_cost: if planet.level >= MAX_LEVEL { 0 } else { upgrade_cost(planet.level) },
+        // Unconditional, unlike the `FactNeeds` fields: this is one indexed lookup on a
+        // table that holds at most METEORITE_MAX_PER_GALAXY rows per galaxy, and every
+        // upgrade action reads it.
+        meteorite: ctx.db.meteorite().planet_id().find(id).is_some(),
         has_upgrade_auto: ctx.db.upgrade_automation().planet_id().find(id).is_some(),
         has_attack_auto: auto.is_some(),
         auto_target_id: auto.as_ref().map_or(0, |a| {
@@ -7630,6 +7656,7 @@ fn sun_facts(
         x: sun.position_x,
         y: sun.position_y,
         upgrade_cost: 0,
+        meteorite: false,
         has_upgrade_auto: false,
         has_attack_auto: auto.is_some(),
         auto_target_id: auto.as_ref().map_or(0, |a| a.target_sun_id),
@@ -8609,11 +8636,11 @@ mod tests {
         format!(
             "  {{\"name\":\"{}\",\"action\":{},\"actionValue\":{},\"targetId\":{},\
              \"targetIsSun\":{},\"id\":{},\"probes\":{},\"level\":{},\"upgradeCost\":{},\
-             \"hasUpgradeAuto\":{},\"hasAttackAuto\":{},\"autoTargetId\":{},\
+             \"meteorite\":{},\"hasUpgradeAuto\":{},\"hasAttackAuto\":{},\"autoTargetId\":{},\
              \"autoTargetsUpperTier\":{},\"autoThreshold\":{},\"nearestTarget\":{},\
              \"payloadFloor\":{},\"thresholdFloor\":{},\"expect\":\"{}\"}}",
             name, req.action, req.action_value, req.target_id, req.target_is_sun,
-            b.id, b.probes, b.level, b.upgrade_cost,
+            b.id, b.probes, b.level, b.upgrade_cost, b.meteorite,
             b.has_upgrade_auto, b.has_attack_auto, b.auto_target_id,
             b.auto_targets_upper_tier, b.auto_threshold, b.nearest_target,
             b.payload_floor, b.threshold_floor, outcome,
@@ -8637,9 +8664,12 @@ mod tests {
             ("set-auto-upgrade-maxed", A_SET_UPGRADE_AUTO, 2),
             ("clear-auto-upgrade-absent", A_CLEAR_UPGRADE_AUTO, 0),
             ("clear-auto-upgrade-present", A_CLEAR_UPGRADE_AUTO, 1),
+            ("set-auto-upgrade-meteorite", A_SET_UPGRADE_AUTO, 5),
             ("upgrade-once-affordable", A_UPGRADE_ONCE, 0),
             ("upgrade-once-too-poor", A_UPGRADE_ONCE, 3),
+            ("upgrade-once-meteorite", A_UPGRADE_ONCE, 5),
             ("upgrade-max-maxed", A_UPGRADE_MAX, 2),
+            ("upgrade-max-meteorite", A_UPGRADE_MAX, 5),
             ("clear-attack-auto-absent", A_CLEAR_ATTACK_AUTO, 0),
             ("clear-attack-auto-present", A_CLEAR_ATTACK_AUTO, 4),
             ("clear-relay-absent", A_CLEAR_RELAY, 0),
@@ -8652,6 +8682,9 @@ mod tests {
                 2 => b.level = MAX_LEVEL,
                 3 => b.probes = 0,
                 4 => b.has_attack_auto = true,
+                // A meteorite that could otherwise afford the level, so what the case
+                // pins is the meteorite rule and not the probe count.
+                5 => { b.meteorite = true; b.probes = b.upgrade_cost; }
                 _ => {}
             }
             push(name, req, b, &mut rows, &mut covered);
@@ -8744,6 +8777,7 @@ mod tests {
             x: 10,
             y: 20,
             upgrade_cost: upgrade_cost(3),
+            meteorite: false,
             has_upgrade_auto: false,
             has_attack_auto: false,
             auto_target_id: 0,
@@ -8798,6 +8832,19 @@ mod tests {
         assert!(!filter_matches(&flag(F_CAN_UPGRADE), &b));
         b.probes = 900;
         assert!(filter_matches(&flag(F_CAN_UPGRADE), &b));
+    }
+
+    #[test]
+    fn a_meteorite_can_never_upgrade() {
+        let mut b = planet_facts();
+        b.level = 3;
+        b.upgrade_cost = upgrade_cost(3);
+        b.probes = u32::MAX;
+        b.meteorite = true;
+        assert!(!filter_matches(&flag(F_CAN_UPGRADE), &b));
+        // The level filters still read the level it has: a meteorite is a level-1 planet
+        // that cannot buy a second, not a planet without a level.
+        assert!(filter_matches(&flag(F_NOT_MAX_LEVEL), &b));
     }
 
     #[test]

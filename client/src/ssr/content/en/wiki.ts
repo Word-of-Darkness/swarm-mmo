@@ -55,12 +55,12 @@ export function wikiPages(b: Balance): WikiPage[] {
       "How planets work in Swarm MMO: probe production per minute, planet levels, upgrade costs, and why there is no capacity cap.",
     heading: "Planets",
     body: `
-<p>Each planet you own produces probes every minute, and higher levels produce more: a <b>level-1</b> planet produces 1 per minute, a <b>level-10</b> planet 10. Higher-level planets are also drawn larger. The one body that never produces is a <a href="/wiki/meteorites">meteorite</a>.</p>
+<p>Each planet you own produces probes every minute, and higher levels produce more: a <b>level-1</b> planet produces 1 per minute, a <b>level-10</b> planet 10. Higher-level planets are also drawn larger. The one body that never produces is a <a href="/wiki/meteorites">meteorite</a>, which for the same reason cannot be upgraded.</p>
 <p>A planet carries two numbers in its owner's colour: the probes sitting on it, and its level in smaller type underneath. Both are dropped when you zoom out far enough that planets become squares.</p>
 <h2>No capacity</h2>
 <p>There is <b>no capacity limit</b>. Probe counts grow without bound and nothing decays, so a planet can sit on a large stockpile indefinitely.</p>
 <h2>Upgrading</h2>
-<p>Click one of your planets to check its info or upgrade it. An upgrade costs <b>100 &times; level&sup2; probes</b>: ${b.upgradeToLevel2} to reach level 2, ${b.upgradeToLevel3} for level 3, ${b.upgradeToLevel4} for level 4, and so on, up to a maximum of level ${b.maxPlanetLevel}. You can also automate upgrades so a planet levels itself up as soon as it can afford to (see <a href="/wiki/automation">Automation</a>).</p>`,
+<p>Click one of your planets to check its info or upgrade it. An upgrade costs <b>100 &times; level&sup2; probes</b>: ${b.upgradeToLevel2} to reach level 2, ${b.upgradeToLevel3} for level 3, ${b.upgradeToLevel4} for level 4, and so on, up to a maximum of level ${b.maxPlanetLevel}. You can also automate upgrades so a planet levels itself up as soon as it can afford to (see <a href="/wiki/automation">Automation</a>). A <a href="/wiki/meteorites">meteorite</a> is the one planet whose menu offers neither.</p>`,
     related: ["getting-started", "attacking", "meteorites", "automation"],
   },
   {
@@ -77,8 +77,9 @@ export function wikiPages(b: Balance): WikiPage[] {
     body: `
 <p>A meteorite lands on an empty tile in every galaxy every <b>15 minutes</b> and lasts <b>1 hour</b>. It is marked in amber on the map, with a ring that empties as its hour runs down and the time remaining written underneath. The marker survives every zoom level except the furthest, which draws nothing but a disk per galaxy.</p>
 <h2>Taking one</h2>
-<p>A meteorite is an ordinary <b>level-1</b> planet in most other respects. It starts neutral, can be reinforced, upgraded and attacked, and changes hands the same way any other planet does (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). It produces <b>no probes</b> at any level: its garrison changes only when swarms arrive or leave, and whatever sits on it when the hour is up disappears with it.</p>
-<p>An <a href="/wiki/automation">attack automation</a> cannot target a meteorite. It is gone within the hour, so an automation pointed at one would spend most of its life aiming at a planet that no longer exists. The radial menu greys out its Auto control for a meteorite, and the <a href="/wiki/command-center">Command Center</a> refuses an automation pointed at one. Take a meteorite by hand.</p>
+<p>A meteorite is an ordinary <b>level-1</b> planet in most other respects. It starts neutral, can be reinforced and attacked, and changes hands the same way any other planet does (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). It produces <b>no probes</b>: its garrison changes only when swarms arrive or leave, and whatever sits on it when the hour is up disappears with it.</p>
+<p>A meteorite <b>cannot be upgraded</b>, and stays at level 1 for its hour. It produces nothing at any level, so the probes an upgrade costs would buy nothing and then vanish with the body. The radial menu drops its Upgrade and Auto buttons for a meteorite, leaving Close and Select, and the <a href="/wiki/command-center">Command Center</a>'s upgrade actions count one as a no-op.</p>
+<p>An <a href="/wiki/automation">attack automation</a> cannot target a meteorite either. It is gone within the hour, so an automation pointed at one would spend most of its life aiming at a planet that no longer exists. The radial menu greys out its Auto control for a meteorite, and the Command Center refuses an automation pointed at one. Take a meteorite by hand.</p>
 <p>Its garrison depends on where it lands. Meteorites in the outer half of a galaxy hold <b>1 to 5 probes</b> and can be taken with a single small swarm. Closer to the core the garrison climbs, up to <b>200 to 1,000 probes</b> at the centre. Meteorites land anywhere in the disk, so most of them are the cheap kind.</p>
 <h2>The payout</h2>
 <p>When the hour is up, whoever owns the meteorite is paid <b>1 credit</b> and the planet disappears. A meteorite nobody took, or one that was lost back to neutral, pays nothing. Any swarms still in flight toward it are lost with it, and it never counts toward your planet total on the leaderboard.</p>
@@ -256,8 +257,8 @@ export function wikiPages(b: Balance): WikiPage[] {
     body: `
 <p><b>Attack automation:</b> one of your planets keeps sending its whole stockpile to a target whenever it builds up to a threshold you choose. The range is <b>${b.thresholdMin} to ${b.thresholdMax} probes</b> for both planet and sun targets, since probes sent at a sun convert to super-probes on arrival. A relay that crosses a galaxy border pays the toll on every firing, so there the floor rises to <b>${b.thresholdMinCrossGalaxy}</b>. Set it up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold and release. A <a href="/wiki/meteorites">meteorite</a> cannot be an automation target: it expires within the hour, so the Auto control is greyed out for one.</p>
 <p><b>Sun attack automation:</b> the same for suns. A source sun forwards its super-probes to another sun as soon as it has any, which is useful for relaying reinforcements toward the front. Aimed at a sun in another galaxy it waits for <b>10</b>, the smallest payload that survives the border. Pointed at a black hole instead, it fires once it reaches a threshold you pick (${b.thresholdMin} to ${b.thresholdMax} super-probes, or ${b.thresholdMinCrossGalaxy} to ${b.thresholdMax} when the black hole is in another galaxy), which then convert to megaprobes on arrival.</p>
-<p><b>Upgrade automation:</b> a planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away.</p>`,
-    related: ["planets", "strategy", "controls"],
+<p><b>Upgrade automation:</b> a planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away. It cannot be set on a <a href="/wiki/meteorites">meteorite</a>, which can never be upgraded at all.</p>`,
+    related: ["planets", "strategy", "controls", "meteorites"],
   },
   {
     page: "controls",
@@ -337,7 +338,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Filters combine with AND. Every one of them:</p>
 <ul>
 <li><b>All subjects:</b> probes above or below a number; in a given galaxy; within a distance of a point.</li>
-<li><b>Planets:</b> level above, below or exactly a number; at max level (${b.maxPlanetLevel}); below max level; can afford its upgrade (100 &times; level&sup2; probes); has or has no auto-upgrade; has or has no probe automation; idle, meaning neither kind; inside or outside a friendly sun's radius (${b.sunRadius} grid units); under attack.</li>
+<li><b>Planets:</b> level above, below or exactly a number; at max level (${b.maxPlanetLevel}); below max level; can afford its upgrade (100 &times; level&sup2; probes, and never a <a href="/wiki/meteorites">meteorite</a>); has or has no auto-upgrade; has or has no probe automation; idle, meaning neither kind; inside or outside a friendly sun's radius (${b.sunRadius} grid units); under attack.</li>
 <li><b>Planets and suns:</b> the automation aims at the same tier or the tier above; its threshold is above or below a number. These three need the "has automation" filter alongside them.</li>
 <li><b>Suns:</b> has or has no super-probe automation; more than N of your planets within the sun's radius.</li>
 <li><b>Black holes:</b> yours, unclaimed, or held by someone else; ready to collapse; your sun control at or above a percentage.</li>
@@ -357,7 +358,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>There is no action that expands into unclaimed space on its own. Taking a planet or a sun nobody owns means picking the target on the map.</p>
 
 <h2>Counts before you apply</h2>
-<p>The footer reads <b>matched</b>, <b>will change</b>, and <b>skipped</b>. Matched is how many bodies pass the filters. Will change excludes the ones the action would do nothing to, such as setting auto-upgrade on a planet that already has it. Skipped counts sends whose payload would land under the conversion floor: probes convert 100:1 into super-probes at a sun and super-probes convert 100:1 into megaprobes at a black hole, so anything under one full unit arrives as nothing. A target you picked in another galaxy raises every one of those floors tenfold, and bodies that fall short of the higher figure are skipped as well. The floor is worked out per planet, so one launching from inside a friendly sun's radius gets the same <a href="/wiki/energy-and-tech">Conversion</a> discount it would get from a manual launch. Apply is disabled when nothing would change.</p>
+<p>The footer reads <b>matched</b>, <b>will change</b>, and <b>skipped</b>. Matched is how many bodies pass the filters. Will change excludes the ones the action would do nothing to, such as setting auto-upgrade on a planet that already has it, or any upgrade action on a meteorite. Skipped counts sends whose payload would land under the conversion floor: probes convert 100:1 into super-probes at a sun and super-probes convert 100:1 into megaprobes at a black hole, so anything under one full unit arrives as nothing. A target you picked in another galaxy raises every one of those floors tenfold, and bodies that fall short of the higher figure are skipped as well. The floor is worked out per planet, so one launching from inside a friendly sun's radius gets the same <a href="/wiki/energy-and-tech">Conversion</a> discount it would get from a manual launch. Apply is disabled when nothing would change.</p>
 
 <h2>Large empires</h2>
 <p>A command runs in slices of up to 200 changes, continuing automatically until it reaches the end of your bodies. Filters are re-checked on each slice against live probe counts, so a planet that spends its probes partway through is treated as it is at that moment. One line lands in your log when the run finishes.</p>`,

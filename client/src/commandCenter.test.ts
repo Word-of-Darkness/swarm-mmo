@@ -55,6 +55,7 @@ function facts(over: Partial<BodyFacts> = {}): BodyFacts {
     x: 10,
     y: 20,
     upgradeCost: upgradeCost(3),
+    meteorite: false,
     hasUpgradeAuto: false,
     hasAttackAuto: false,
     autoTargetId: 0n,
@@ -184,6 +185,19 @@ describe("filter evaluation", () => {
     const b = facts({ level: 3, upgradeCost: upgradeCost(3), probes: 899 });
     expect(filterMatches(flag("can_upgrade"), b)).toBe(false);
     expect(filterMatches(flag("can_upgrade"), { ...b, probes: 900 })).toBe(true);
+  });
+
+  it("never lets a meteorite count as upgradeable", () => {
+    const b = facts({
+      level: 3,
+      upgradeCost: upgradeCost(3),
+      probes: Number.MAX_SAFE_INTEGER,
+      meteorite: true,
+    });
+    expect(filterMatches(flag("can_upgrade"), b)).toBe(false);
+    // The level filters still read the level it has: a meteorite is a level-1 planet that
+    // cannot buy a second, not a planet without a level.
+    expect(filterMatches(flag("not_max_level"), b)).toBe(true);
   });
 
   it("never lets a maxed planet count as upgradeable", () => {

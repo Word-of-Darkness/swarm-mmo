@@ -3854,8 +3854,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   };
 
   // Upgrade each given planet (the menu passes only the affordable, non-max ones).
+  // Meteorites are dropped rather than sent: the reducer refuses them, and a box-select
+  // over a patch of the map can easily include one.
   const handleUpgrade = (planetIds: bigint[]) => {
-    for (const planetId of planetIds) conn.reducers.upgradePlanet({ planetId });
+    for (const planetId of planetIds) {
+      if (isMeteorite(conn, planetId)) continue;
+      conn.reducers.upgradePlanet({ planetId });
+    }
     setPlanetPopup(null);
   };
 
@@ -3906,8 +3911,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   };
 
   // All-or-nothing toggle: if every given planet already has upgrade automation,
-  // clear it for all; otherwise set it for all.
-  const handleAutoUpgrade = (planetIds: bigint[]) => {
+  // clear it for all; otherwise set it for all. Meteorites are dropped first, for the
+  // reason `handleUpgrade` drops them, and dropping them BEFORE the all-or-nothing test
+  // matters: a meteorite can never carry the automation, so leaving one in the list would
+  // read as "not all automated" and turn a clear into a set for the whole selection.
+  const handleAutoUpgrade = (ids: bigint[]) => {
+    const planetIds = ids.filter((id) => !isMeteorite(conn, id));
     if (planetIds.length === 0) return;
     const allAuto = planetIds.every((id) => !!conn.db.upgrade_automation.planetId.find(id));
     for (const planetId of planetIds) {
@@ -3951,8 +3960,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // is safe: this block only renders when selCounts (state) says planets are selected,
   // and our own actions call forceUpdate so the toggle states stay fresh.
   const selectedPlanetIds = selectedPlanetCount > 0 ? Array.from(selectedPlanetIdsRef.current) : [];
+  // Meteorites are excluded from the same set `handleAutoUpgrade` acts on, so the button's
+  // lit state and what clicking it does are answered from the same list.
+  const upgradableSelected = selectedPlanetIds.filter((id) => !isMeteorite(conn, id));
   const allSelectedAutoUpgrade =
-    selectedPlanetIds.length > 0 && selectedPlanetIds.every((id) => upgradeAutoRef.current.has(id));
+    upgradableSelected.length > 0 && upgradableSelected.every((id) => upgradeAutoRef.current.has(id));
   const anySelectedAutoAttack = selectedPlanetIds.some((id) => attackAutoRef.current.has(id));
   const clearSelection = () => {
     selectedPlanetIdsRef.current.clear();

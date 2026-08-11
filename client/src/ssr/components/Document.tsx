@@ -12,22 +12,13 @@ import { render } from "preact-render-to-string";
 import type { ComponentChildren } from "preact";
 
 import { COMPONENT_STYLE, SITE_STYLE } from "../styles.js";
+import { ANALYTICS_INLINE } from "../analytics.js";
 import { OG_IMAGE, OG_IMAGE_ALT } from "../site.js";
 import { MESSAGES } from "../i18n/messages.js";
 import { LOCALES, LOCALE_NAME, htmlLang, ogLocale, type Locale } from "../i18n/locales.js";
 import { alternatesFor, pathFor, playHref, urlFor, type PageId } from "../routes.js";
 import { LOCALE_COOKIE } from "../i18n/negotiate.js";
 import { SiteProvider, useSite } from "./site-context.js";
-
-/** Google Analytics (GA4). Kept identical to the tag in index.html so the
- *  server-rendered pages report into the same property. */
-const ANALYTICS_INLINE = `
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-
-  gtag('config', 'G-7LT5628ZMH');
-`;
 
 export interface DocumentProps {
   locale: Locale;
@@ -186,7 +177,7 @@ function Document({
               `content:" \2212"` into `content:&quot; \2212&quot;` and silently drop it. */}
           <style dangerouslySetInnerHTML={{ __html: SITE_STYLE + COMPONENT_STYLE + style }} />
           {head}
-          <script async src="https://www.googletagmanager.com/gtag/js?id=G-7LT5628ZMH"></script>
+          {/* Loads gtag.js itself, and only on the production hostnames. See analytics.ts. */}
           <script dangerouslySetInnerHTML={{ __html: ANALYTICS_INLINE }} />
           <script dangerouslySetInnerHTML={{ __html: SWITCH_SCRIPT }} />
         </head>

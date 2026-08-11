@@ -103,6 +103,9 @@ export interface BodyFacts {
   y: number;
   /** Probes needed for the next level; 0 at max level. */
   upgradeCost: number;
+  /** Whether this planet is a meteorite, which bars every upgrade action on it.
+   *  Always false for suns and black holes, which have no level to buy. */
+  meteorite: boolean;
   hasUpgradeAuto: boolean;
   hasAttackAuto: boolean;
   autoTargetId: bigint;
@@ -655,7 +658,7 @@ export function filterMatches(active: ActiveFilter, b: BodyFacts): boolean {
     case F_LEVEL_EQ: return b.level === v0;
     case F_MAX_LEVEL: return b.level >= MAX_LEVEL;
     case F_NOT_MAX_LEVEL: return b.level < MAX_LEVEL;
-    case F_CAN_UPGRADE: return b.level < MAX_LEVEL && b.probes >= b.upgradeCost;
+    case F_CAN_UPGRADE: return !b.meteorite && b.level < MAX_LEVEL && b.probes >= b.upgradeCost;
     case F_HAS_UPGRADE_AUTO: return b.hasUpgradeAuto;
     case F_NO_UPGRADE_AUTO: return !b.hasUpgradeAuto;
     case F_NEAR_FRIENDLY_SUN: return b.nearFriendlySun;
@@ -731,11 +734,12 @@ export function actionOutcome(q: Query, b: BodyFacts): Outcome {
   if (!def) return "noop";
   const change = (cond: boolean): Outcome => (cond ? "change" : "noop");
   switch (def.op) {
-    // Automation on a maxed planet is dropped as stale server-side.
-    case A_SET_UPGRADE_AUTO: return change(!b.hasUpgradeAuto && b.level < MAX_LEVEL);
+    // Automation on a maxed planet is dropped as stale server-side, and a meteorite
+    // refuses every upgrade action.
+    case A_SET_UPGRADE_AUTO: return change(!b.meteorite && !b.hasUpgradeAuto && b.level < MAX_LEVEL);
     case A_CLEAR_UPGRADE_AUTO: return change(b.hasUpgradeAuto);
     case A_UPGRADE_ONCE:
-    case A_UPGRADE_MAX: return change(b.level < MAX_LEVEL && b.probes >= b.upgradeCost);
+    case A_UPGRADE_MAX: return change(!b.meteorite && b.level < MAX_LEVEL && b.probes >= b.upgradeCost);
     case A_CLEAR_ATTACK_AUTO:
     case A_CLEAR_RELAY: return change(b.hasAttackAuto);
     // "Select on map" applies to every match by definition.
