@@ -30,6 +30,14 @@ import {
   WIKI_HUB as WIKI_HUB_DE,
 } from "./de/pages.js";
 import { wikiPages as wikiPagesDe } from "./de/wiki.js";
+import { genreHub as genreHubTr, genrePages as genrePagesTr } from "./tr/genre.js";
+import { LANDING_CONTENT as LANDING_TR } from "./tr/landing.js";
+import {
+  LEADERBOARD as LEADERBOARD_TR,
+  NOT_FOUND as NOT_FOUND_TR,
+  WIKI_HUB as WIKI_HUB_TR,
+} from "./tr/pages.js";
+import { wikiPages as wikiPagesTr } from "./tr/wiki.js";
 import { genreHub, genrePages } from "./en/genre.js";
 import { LANDING_CONTENT } from "./en/landing.js";
 import { LEADERBOARD, NOT_FOUND, WIKI_HUB } from "./en/pages.js";
@@ -83,6 +91,17 @@ function build(locale: Locale): LocaleContent {
       genre: genrePagesEs(b),
       leaderboard: LEADERBOARD_ES,
       notFound: NOT_FOUND_ES,
+    };
+  }
+  if (locale === "tr") {
+    return {
+      landing: LANDING_TR,
+      wikiHub: WIKI_HUB_TR,
+      wiki: wikiPagesTr(b),
+      genreHub: genreHubTr(b),
+      genre: genrePagesTr(b),
+      leaderboard: LEADERBOARD_TR,
+      notFound: NOT_FOUND_TR,
     };
   }
   return {

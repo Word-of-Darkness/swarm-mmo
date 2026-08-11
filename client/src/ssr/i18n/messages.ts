@@ -1,6 +1,7 @@
 // The chrome-string catalogues, keyed by locale.
 import { messages as de } from "../content/de/messages.js";
 import { messages as es } from "../content/es/messages.js";
+import { messages as tr } from "../content/tr/messages.js";
 import { messages as en } from "../content/en/messages.js";
 import type { Locale } from "./locales.js";
 
@@ -19,4 +20,4 @@ export type Messages = typeof en;
  * catalogue, and typing that catalogue as `Messages` reports every key it is missing and
  * every key it invented.
  */
-export const MESSAGES: Record<Locale, Messages> = { en, de, es };
+export const MESSAGES: Record<Locale, Messages> = { en, de, es, tr };

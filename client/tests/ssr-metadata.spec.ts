@@ -155,6 +155,47 @@ test.describe("Crawler and install files", () => {
     expect(text).toContain(`Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml`);
   });
 
+  /**
+   * Only the live site is indexable. Staging runs the same image from the same commit and
+   * renders the same pages with the same canonical tags, so an indexed copy of it is a
+   * second Swarm MMO competing with the real one for its own queries.
+   *
+   * Driven by the Host header, which is the only thing that distinguishes the two deploys
+   * at request time, and asserted against Express because that is where the rule lives.
+   */
+  test("a non-production host is kept out of the index and the live hosts are not", async ({
+    request,
+  }) => {
+    const STAGING = "swarm-mmo-staging.up.railway.app";
+
+    // The header, not the markup: it is the one signal that also covers the SPA shell,
+    // the sitemap and the hashed bundles under dist/. Where a page's own robots meta says
+    // "index" and this says "noindex", a crawler takes the more restrictive of the two.
+    for (const path of ["/", "/wiki", PLAY_PATH]) {
+      const res = await request.get(`${EXPRESS}${path}`, { headers: { host: STAGING } });
+      expect(res.headers()["x-robots-tag"], `${path} is indexable on staging`).toContain(
+        "noindex",
+      );
+    }
+
+    // A crawler that finds the staging URL is told to walk none of it.
+    const staging = await request.get(`${EXPRESS}/robots.txt`, { headers: { host: STAGING } });
+    expect(staging.status()).toBe(200);
+    expect(await staging.text()).toBe("User-agent: *\nDisallow: /\n");
+
+    // The other half, and the half that costs traffic if it breaks: www and the apex keep
+    // serving the real robots.txt, and their pages carry no noindex header at all.
+    for (const host of ["www.swarm-mmo.com", "swarm-mmo.com"]) {
+      const live = await request.get(`${EXPRESS}/`, { headers: { host } });
+      expect(live.headers()["x-robots-tag"], `${host} lost its pages from the index`).toBeUndefined();
+
+      // Express answers this from dist/, which the harness does not build, so the status
+      // is not the assertion. That it is never the blanket disallow is.
+      const txt = await request.get(`${EXPRESS}/robots.txt`, { headers: { host } });
+      expect(await txt.text(), `${host} disallows its own pages`).not.toContain("Disallow: /\n");
+    }
+  });
+
   test("the PWA manifest parses and every icon it names resolves", async ({ request }) => {
     const res = await request.get("/manifest.json");
     expect(res.status()).toBe(200);
@@ -248,7 +289,12 @@ test.describe("Wiki and code agree on the numbers", () => {
       };
 
       await quotes({ kind: "wiki-article", page: "black-holes" }, [b.collapseThreshold]);
-      await quotes({ kind: "wiki-article", page: "attacking" }, [`<b>${b.crossGalaxyLossPct}%</b>`]);
+      // Which side of the figure the percent sign goes on is the translation's business:
+      // English writes 90%, Turkish writes %90. The bold figure is what has to be there.
+      expect(
+        await page({ kind: "wiki-article", page: "attacking" }),
+        `${where} "attacking" is missing ${b.crossGalaxyLossPct} as a percentage`,
+      ).toMatch(new RegExp(`<b>%?${b.crossGalaxyLossPct}%?</b>`));
       await quotes({ kind: "wiki-article", page: "cosmetics" }, [
         b.commandCentreCredits,
         b.commandCentreDays,

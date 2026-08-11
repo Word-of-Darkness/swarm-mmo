@@ -55,6 +55,7 @@ const NOT_COMPILED_BY_THE_CLIENT = [
   // than inherit it.
   "200 bis 1.000 Sonden",
   "200 a 1.000 sondas",
+  "200 ila 1.000 sonda",
 ];
 
 describe("prose does not hard-code balance figures", () => {

@@ -4,6 +4,7 @@
 // notifications from the same catalogue the panel renders them from.
 import { de } from "./de.js";
 import { es } from "./es.js";
+import { tr } from "./tr.js";
 import { en } from "./en.js";
 import { makeFmt, type AgoWords, type Fmt } from "./format.js";
 import { DEFAULT_LOCALE, type Locale } from "./locale.js";
@@ -18,7 +19,7 @@ import type { Catalog, Key } from "./types.js";
 const IS_DEV = (import.meta as { env?: { DEV?: boolean } }).env?.DEV === true;
 
 /** Every published locale's catalogue. A new locale is added here and to LOCALES. */
-const CATALOGS: Record<Locale, Catalog> = { en, de, es };
+const CATALOGS: Record<Locale, Catalog> = { en, de, es, tr };
 
 /**
  * Catalogues reachable at runtime but not published: today just the pseudo-locale, which
