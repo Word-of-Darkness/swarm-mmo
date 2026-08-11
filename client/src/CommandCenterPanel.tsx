@@ -447,10 +447,7 @@ export default function CommandCenterPanel({
             <>{t("cc.verifyToRent")}</>
           ) : (
             <>
-              The Command Center selects planets, suns and black holes by condition and
-              applies one action to all of them. {COMMAND_CENTER_COST_CREDITS} credits for{" "}
-              {COMMAND_CENTER_PERIOD_DAYS} days. Automation you set up with it keeps
-              running after the subscription ends.
+              {t("cc.rentBlurb", COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)}
               <div style={{ marginTop: 10 }}>
                 <button
                   style={panelButtonStyle({
@@ -460,12 +457,16 @@ export default function CommandCenterPanel({
                   disabled={credits < COMMAND_CENTER_COST_CREDITS}
                   onClick={() =>
                     setPending({
-                      detail: `${COMMAND_CENTER_COST_CREDITS} credits for ${COMMAND_CENTER_PERIOD_DAYS} days of Command Center access.`,
+                      detail: t(
+                        "cc.rentDetail",
+                        COMMAND_CENTER_COST_CREDITS,
+                        COMMAND_CENTER_PERIOD_DAYS,
+                      ),
                       run: () => conn.reducers.buyCommandCenter({}),
                     })
                   }
                 >
-                  Rent for {COMMAND_CENTER_COST_CREDITS} credits
+                  {t("cc.rentFor", COMMAND_CENTER_COST_CREDITS)}
                 </button>
                 {credits < COMMAND_CENTER_COST_CREDITS && (
                   <div style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 6 }}>{t("cc.haveCredits", credits)}</div>
@@ -491,7 +492,12 @@ export default function CommandCenterPanel({
             disabled={credits < COMMAND_CENTER_COST_CREDITS}
             onClick={() =>
               setPending({
-                detail: `${COMMAND_CENTER_COST_CREDITS} credits adds ${COMMAND_CENTER_PERIOD_DAYS} days to the ${daysLeft} you have left.`,
+                detail: t(
+                  "cc.renewDetail",
+                  COMMAND_CENTER_COST_CREDITS,
+                  COMMAND_CENTER_PERIOD_DAYS,
+                  daysLeft,
+                ),
                 run: () => conn.reducers.buyCommandCenter({}),
               })
             }

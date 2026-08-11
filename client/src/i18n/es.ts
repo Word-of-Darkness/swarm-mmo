@@ -507,6 +507,18 @@ export const es: Catalog = {
     `${f.n(days)} ${f.plural(days, "día", "días")} restantes`,
   "cc.haveCredits": (f: Fmt, credits: number) =>
     `Tienes ${f.n(credits)} créditos. Consigue más en Skins.`,
+  "cc.rentBlurb": (f: Fmt, credits: number, days: number) =>
+    `El Centro de mando selecciona planetas, soles y agujeros negros por condición y aplica ` +
+    `una acción a todos ellos. ${f.n(credits)} créditos por ${f.n(days)} ` +
+    `${f.plural(days, "día", "días")}. La automatización que configures con él sigue ` +
+    `funcionando cuando termina la suscripción.`,
+  "cc.rentFor": (f: Fmt, credits: number) => `Alquilar por ${f.n(credits)} créditos`,
+  "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
+    `${f.n(credits)} créditos por ${f.n(days)} ${f.plural(days, "día", "días")} de acceso al ` +
+    `Centro de mando.`,
+  "cc.renewDetail": (f: Fmt, credits: number, days: number, daysLeft: number) =>
+    `${f.n(credits)} créditos añaden ${f.n(days)} ${f.plural(days, "día", "días")} a los ` +
+    `${f.n(daysLeft)} que te quedan.`,
   "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
     `${f.n(matched)} de ${f.n(total)} ${noun} ${f.plural(matched, "coincide", "coinciden")} · ${f.n(changing)} ${f.plural(changing, "cambiará", "cambiarán")}`,
   "cc.skippedBelowFloor": (f: Fmt, skipped: number) =>

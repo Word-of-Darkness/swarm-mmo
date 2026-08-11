@@ -509,6 +509,15 @@ export const tr: Catalog = {
   "cc.daysLeft": (f: Fmt, days: number) => `${f.n(days)} gün kaldı`,
   "cc.haveCredits": (f: Fmt, credits: number) =>
     `${f.n(credits)} kredin var. Daha fazlası Kaplamalar'da.`,
+  "cc.rentBlurb": (f: Fmt, credits: number, days: number) =>
+    `Komuta Merkezi gezegenleri, güneşleri ve kara delikleri koşula göre seçer ve hepsine tek ` +
+    `bir eylem uygular. ${f.n(days)} gün için ${f.n(credits)} kredi. Onunla kurduğun ` +
+    `otomasyon, abonelik bittikten sonra da çalışmaya devam eder.`,
+  "cc.rentFor": (f: Fmt, credits: number) => `${f.n(credits)} krediyle kirala`,
+  "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
+    `${f.n(days)} günlük Komuta Merkezi erişimi için ${f.n(credits)} kredi.`,
+  "cc.renewDetail": (f: Fmt, credits: number, days: number, daysLeft: number) =>
+    `${f.n(credits)} kredi, kalan ${f.n(daysLeft)} güne ${f.n(days)} gün ekler.`,
   "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
     `${f.n(total)} ${noun} içinden ${f.n(matched)} eşleşti · ${f.n(changing)} tanesi değişecek`,
   "cc.skippedBelowFloor": (f: Fmt, skipped: number) =>

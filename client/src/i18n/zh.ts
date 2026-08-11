@@ -496,6 +496,14 @@ export const zh: Catalog = {
   "cc.useMapSelection": "使用地图选择",
   "cc.daysLeft": (f: Fmt, days: number) => `剩余 ${f.n(days)} 天`,
   "cc.haveCredits": (f: Fmt, credits: number) => `你有 ${f.n(credits)} 点数，可在外观中获取更多。`,
+  "cc.rentBlurb": (f: Fmt, credits: number, days: number) =>
+    `指挥中心按条件筛选行星、恒星和黑洞，并对全部目标执行同一个操作。${f.n(credits)} 点数换 ` +
+    `${f.n(days)} 天。用它设置的自动化在订阅到期后仍会继续运行。`,
+  "cc.rentFor": (f: Fmt, credits: number) => `用 ${f.n(credits)} 点数租用`,
+  "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
+    `${f.n(credits)} 点数换 ${f.n(days)} 天的指挥中心使用权。`,
+  "cc.renewDetail": (f: Fmt, credits: number, days: number, daysLeft: number) =>
+    `${f.n(credits)} 点数会在剩余的 ${f.n(daysLeft)} 天上再加 ${f.n(days)} 天。`,
   "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
     `${f.n(total)} 个${noun}中匹配 ${f.n(matched)} 个 · ${f.n(changing)} 个会变化`,
   "cc.skippedBelowFloor": (f: Fmt, skipped: number) =>

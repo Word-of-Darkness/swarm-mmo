@@ -556,6 +556,18 @@ export const en = {
     `${f.n(days)} ${f.plural(days, "day", "days")} left`,
   "cc.haveCredits": (f: Fmt, credits: number) =>
     `You have ${f.n(credits)} credits. Buy more under Skins.`,
+  "cc.rentBlurb": (f: Fmt, credits: number, days: number) =>
+    `The Command Center selects planets, suns and black holes by condition and applies one ` +
+    `action to all of them. ${f.n(credits)} credits for ${f.n(days)} ` +
+    `${f.plural(days, "day", "days")}. Automation you set up with it keeps running after the ` +
+    `subscription ends.`,
+  "cc.rentFor": (f: Fmt, credits: number) => `Rent for ${f.n(credits)} credits`,
+  "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
+    `${f.n(credits)} credits for ${f.n(days)} ${f.plural(days, "day", "days")} of Command ` +
+    `Center access.`,
+  "cc.renewDetail": (f: Fmt, credits: number, days: number, daysLeft: number) =>
+    `${f.n(credits)} credits adds ${f.n(days)} ${f.plural(days, "day", "days")} to the ` +
+    `${f.n(daysLeft)} you have left.`,
   /** The footer count. One entry: the noun sits between two numbers, and where the verb
    *  goes is the translation's business. */
   "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
