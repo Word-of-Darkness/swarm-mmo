@@ -9,10 +9,14 @@ import { enterGame } from "./helpers/test-utils";
  * accented, padded and bracketed, so anything still in plain Latin letters never went
  * through the catalogue.
  *
- * A smoke test, not a proof. It only sees the surfaces it opens, it cannot see canvas
- * text at all, and it needs an allowlist for content that is legitimately not translated.
- * What it is good at is the thing nothing else does: telling you a panel has a hardcoded
- * label, now rather than after a translation ships.
+ * A smoke test, not a proof, and the weaker of the two guards. It only sees the surfaces
+ * it opens: a panel behind a subscription, a confirmation that needs two clicks, a warning
+ * that only shows for a guest. Sixty-eight strings survived it once for exactly that
+ * reason.
+ *
+ * src/i18n/noHardcodedText.test.ts is the one that catches those, by reading the source
+ * rather than the screen. This stays because it sees what that cannot: a string composed
+ * at runtime, and one that reaches the DOM from somewhere other than a JSX literal.
  */
 
 /**

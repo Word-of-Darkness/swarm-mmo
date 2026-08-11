@@ -1,4 +1,5 @@
 import React from "react";
+import { useT } from "./i18n";
 import { FONT_FAMILY, CYAN } from "./constants";
 import { PANEL_BORDER, TEXT_FAINT } from "./PanelUI";
 
@@ -13,6 +14,7 @@ export default function SidePanel({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const t = useT();
   return (
     <div
       className="side-panel"
@@ -56,7 +58,7 @@ export default function SidePanel({
             lineHeight: 1,
             padding: "4px 8px",
           }}
-          title="Close"
+          title={t("common.close")}
         >
           ✕
         </button>

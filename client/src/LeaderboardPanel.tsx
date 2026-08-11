@@ -204,7 +204,7 @@ function ClansTable({
       <thead>
         <tr style={{ color: TEXT_GHOST, fontSize: "0.7rem", textAlign: "right" }}>
           <th style={{ textAlign: "right", padding: "2px 4px", fontWeight: 400, width: 24 }}>#</th>
-          <th style={{ textAlign: "left", padding: "2px 8px", fontWeight: 400 }}>Clan</th>
+          <th style={{ textAlign: "left", padding: "2px 8px", fontWeight: 400 }}>{t("ranks.clan")}</th>
           <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>{t("ranks.members")}</th>
           <th style={{ textAlign: "right", padding: "2px 8px", fontWeight: 400 }}>{t("ranks.energy")}</th>
         </tr>

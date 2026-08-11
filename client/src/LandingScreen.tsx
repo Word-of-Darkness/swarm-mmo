@@ -78,14 +78,10 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
           marginBottom: 34,
           userSelect: "none",
         }}
-      >
-        Free online space strategy MMO — conquer the galaxy in your browser
-      </p>
+      >{t("landing.tagline")}</p>
       {connectFailed ? (
         <>
-          <p style={{ color: "#f44", fontSize: "0.95rem", marginBottom: 16 }}>
-            Connection failed. Server may be down.
-          </p>
+          <p style={{ color: "#f44", fontSize: "0.95rem", marginBottom: 16 }}>{t("landing.connectFailed")}</p>
           <button
             onClick={handleRetry}
             style={{
@@ -109,9 +105,7 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
       ) : (
         <>
         {generating ? (
-          <p style={{ color: CYAN, fontSize: "0.95rem", marginBottom: 16, maxWidth: 360, textAlign: "center" }}>
-            Generating your world…
-          </p>
+          <p style={{ color: CYAN, fontSize: "0.95rem", marginBottom: 16, maxWidth: 360, textAlign: "center" }}>{t("landing.generatingWorld")}</p>
         ) : guestError && (
           <p style={{ color: "#f44", fontSize: "0.95rem", marginBottom: 16, maxWidth: 360, textAlign: "center" }}>
             {guestError}
@@ -167,9 +161,7 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
         }}
         onMouseOver={(e) => (e.currentTarget.style.color = CYAN)}
         onMouseOut={(e) => (e.currentTarget.style.color = "#667")}
-      >
-        Login
-      </a>
+      >{t("landing.login")}</a>
       <LandingFooter />
     </div>
   );
@@ -181,6 +173,7 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
  * the server-rendered landing page carries it now, so this is links only.
  */
 function LandingFooter() {
+  const t = useT();
   const link: CSSProperties = {
     color: "#7a7a96",
     textDecoration: "none",
@@ -205,18 +198,10 @@ function LandingFooter() {
       }}
     >
       <nav style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
-        <a href="/" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>
-          Home
-        </a>
-        <a href="/wiki" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>
-          How to Play
-        </a>
-        <a href="/wiki/strategy" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>
-          Strategy
-        </a>
-        <a href="/leaderboard" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>
-          Leaderboard
-        </a>
+        <a href="/" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navHome")}</a>
+        <a href="/wiki" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navHowToPlay")}</a>
+        <a href="/wiki/strategy" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navStrategy")}</a>
+        <a href="/leaderboard" style={link} onMouseOver={hover(true)} onMouseOut={hover(false)}>{t("landing.navLeaderboard")}</a>
         <a
           href="https://discord.gg/82mEuFVGdN"
           rel="noopener"
@@ -232,6 +217,7 @@ function LandingFooter() {
 }
 
 export function LoginScreen({ onDone }: { onDone: () => void }) {
+  const t = useT();
   return (
     <div
       style={{
@@ -257,9 +243,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }) {
           onDone();
         }}
         style={{ color: "#445", fontSize: "0.8rem", marginTop: 12, textDecoration: "none" }}
-      >
-        Skip — play as guest
-      </a>
+      >{t("landing.skipAsGuest")}</a>
     </div>
   );
 }

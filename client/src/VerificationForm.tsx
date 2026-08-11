@@ -49,7 +49,7 @@ async function sendVerificationEmail(email: string, token: string): Promise<void
 export default function VerificationForm({
   onVerified,
   onCancel,
-  emailPlaceholder = "email@example.com",
+  emailPlaceholder,
   variant = "panel",
   error: externalError,
   onErrorClear,
@@ -171,10 +171,10 @@ export default function VerificationForm({
     <>
       {step === "email" ? (
         <>
-          <div style={hintStyle}>Enter your email to log in</div>
+          <div style={hintStyle}>{t("verify.enterEmail")}</div>
           <input
             type="email"
-            placeholder={emailPlaceholder}
+            placeholder={emailPlaceholder ?? t("verify.emailPlaceholder")}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleRequestLink()}
@@ -188,9 +188,7 @@ export default function VerificationForm({
             <button
               onClick={onCancel}
               style={secondaryBtnStyle}
-            >
-              Cancel
-            </button>
+            >{t("common.cancel")}</button>
           )}
         </>
       ) : (
@@ -212,16 +210,12 @@ export default function VerificationForm({
           <button
             onClick={() => { setStep("email"); setCode(""); setError(""); }}
             style={secondaryBtnStyle}
-          >
-            Re-enter Email
-          </button>
+          >{t("verify.reEnterEmail")}</button>
           {onCancel && (
             <button
               onClick={onCancel}
               style={secondaryBtnStyle}
-            >
-              Cancel
-            </button>
+            >{t("common.cancel")}</button>
           )}
         </>
       )}

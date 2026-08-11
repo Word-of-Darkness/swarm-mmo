@@ -3908,7 +3908,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 ? `${selectedPlanetCount} ${selectedPlanetCount === 1 ? "planet" : "planets"} selected`
                 : `${selectedSunCount} ${selectedSunCount === 1 ? "sun" : "suns"} selected`}
             </div>
-            <div style={{ color: TEXT_COLOR }}>tap a target to send</div>
+            <div style={{ color: TEXT_COLOR }}>{t("canvas.tapTargetToSend")}</div>
           </OverlayChip>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {selectedPlanetCount > 0 && (
@@ -3968,9 +3968,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ))}
         <IconButton
           icon={<SquareDashedMousePointer size={18} />}
-          label="Box"
+          label={t("rim.box")}
           active={boxSelect}
-          title="Box select: drag empty space to pick your planets (B). Hold Shift to add to the selection."
+          title={t("canvas.boxSelectHelp")}
           onClick={() => setBoxSelect((v) => !v)}
         />
       </div>
@@ -4085,7 +4085,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return (
           <ConfirmDialog
             open
-            title="Collapse black hole"
+            title={t("canvas.collapseBlackHole")}
             detail={
               `This destroys the entire galaxy — every planet and sun in it, including your own. ` +
               `You gain a prestige level: each sun you own will earn ${after} energy per minute ` +

@@ -199,6 +199,7 @@ export const de: Catalog = {
   "ranks.tabPlayers": "Spieler",
   "ranks.tabClans": "Clans",
   "ranks.player": "Spieler",
+  "ranks.clan": "Clan",
   "ranks.energy": "Energie",
   "ranks.members": "Mitglieder",
   "ranks.noPlayers": "Noch keine Spieler",
@@ -398,6 +399,111 @@ export const de: Catalog = {
   "select.enableAutoUpgrade": "Auto-Upgrade für gewählte Planeten einschalten",
   "select.disableAutoUpgrade": "Auto-Upgrade für gewählte Planeten ausschalten",
   "select.removeAutoAttacks": "Auto-Angriffe von gewählten Planeten entfernen",
+
+  // ── Zweiter Durchgang ──────────────────────────────────────────────────────────
+  // Clan-Panel.
+  "clan.create": "Clan gründen",
+  "clan.disband": "Clan auflösen",
+  "clan.leave": "Clan verlassen",
+  "clan.kick": "Entfernen",
+  "clan.invite": "Einladen",
+  "clan.join": "Beitreten",
+  "clan.decline": "Ablehnen",
+  "clan.pendingInvites": "OFFENE EINLADUNGEN",
+  "clan.invitePlayer": "SPIELER EINLADEN",
+  "clan.badgeOwner": "EIGENTÜMER",
+  "clan.badgeLeader": "ANFÜHRER",
+
+  // Spielerkarte.
+  "player.focusOnMap": "Auf der Karte zeigen",
+  "player.clanMember": "Clanmitglied",
+  "player.kickFromClan": "Aus dem Clan entfernen",
+  "player.inviteToClan": "In den Clan einladen",
+  "player.cancelInvite": "Einladung zurückziehen",
+  "player.theirClan": "seinem Clan",
+
+  // Kontopanel.
+  "user.guestWarning":
+    "Gastkonten sind nicht dauerhaft. Nach einer Weile kann der Zugang verloren gehen. Verknüpfe eine E-Mail, um dein Konto zu behalten.",
+  "user.mailOnNewGalaxy": "E-Mail erhalten, wenn eine neue Galaxie entsteht",
+  "user.logOut": "Abmelden",
+  "user.restart": "Neustart",
+  "user.confirmRestart": "Neustart bestätigen",
+  // Übersetzt, damit niemand ein fremdsprachiges Wort abtippen muss.
+  "user.restartWord": "neustart",
+  "user.restartWarning": (_f: Fmt, word: string) =>
+    `Damit scheidest du aus und beginnst auf einem frischen Planeten neu. Tippe "${word}" zum Bestätigen.`,
+
+  // Startbildschirm.
+  "landing.tagline": "Kostenloses Weltraumstrategie-MMO — erobere die Galaxie im Browser",
+  "landing.connectFailed": "Verbindung fehlgeschlagen. Der Server ist vielleicht nicht erreichbar.",
+  "landing.generatingWorld": "Deine Welt wird erzeugt …",
+  "landing.login": "Anmelden",
+  "landing.skipAsGuest": "Überspringen — als Gast spielen",
+  "landing.guestFailed": "Gastsitzung konnte nicht gestartet werden.",
+  "landing.worldGenerating": "Die Welt wird noch erzeugt. Versuch es gleich noch einmal.",
+  "landing.navHome": "Start",
+  "landing.navHowToPlay": "Spielanleitung",
+  "landing.navStrategy": "Strategie",
+  "landing.navLeaderboard": "Rangliste",
+
+  // Bestätigungsformular.
+  "verify.enterEmail": "Gib deine E-Mail-Adresse ein, um dich anzumelden",
+  "verify.reEnterEmail": "E-Mail erneut eingeben",
+  "verify.emailPlaceholder": "email@beispiel.ch",
+  "verify.newEmailPlaceholder": "neue-email@beispiel.ch",
+
+  // Chat.
+  "chat.tabGlobal": "Global",
+  "chat.tabClan": "Clan",
+  "chat.send": "Senden",
+
+  // Skins und Laden.
+  "skins.verifyToSpend":
+    "Bestätige deine E-Mail, um Credits auszugeben und weitere zu kaufen. Credits aus Meteoriten und Quests bleiben dir erhalten.",
+  "skins.inviteFriends": "FREUNDE EINLADEN",
+  "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
+    `${f.n(reward)} Credits, wenn jemand über deinen Link ${f.n(energy)} Energie insgesamt erreicht.`,
+  "skins.buyFor": (f: Fmt, price: number) => `Kaufen — ${f.n(price)}`,
+  "skins.buyNamed": (_f: Fmt, name: string) => `${name} kaufen`,
+  "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
+    `${f.n(price)} Credits ausgeben — Guthaben ${f.n(before)} → ${f.n(after)}.`,
+
+  // Technik-Panel.
+  "tech.max": "MAX",
+  "tech.energyBlurb":
+    "Energie kommt aus Sonnen. Upgrades wirken nur im Radius einer Sonne, die dir oder einem Clan-Verbündeten gehört.",
+
+  // Kommandozentrale, der Rest.
+  "cc.renew": "Verlängern",
+  "cc.apply": "Anwenden",
+  "cc.addFilter": "Filter hinzufügen",
+  "cc.chooseFilterPlaceholder": "Filter wählen …",
+  "cc.mapSelection": "Kartenauswahl",
+  "cc.useMapSelection": "Kartenauswahl übernehmen",
+  "cc.daysLeft": (f: Fmt, days: number) =>
+    `noch ${f.n(days)} ${f.plural(days, "Tag", "Tage")}`,
+  "cc.haveCredits": (f: Fmt, credits: number) =>
+    `Du hast ${f.n(credits)} Credits. Mehr gibt es unter Skins.`,
+  "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
+    `${f.n(matched)} von ${f.n(total)} ${noun} passend · ${f.n(changing)} ${f.plural(changing, "ändert", "ändern")} sich`,
+  "cc.skippedBelowFloor": (f: Fmt, skipped: number) =>
+    `${f.n(skipped)} übersprungen, Ladung unter der Umwandlungsgrenze`,
+  "cc.countedFirst": (f: Fmt, limit: number, noun: string) =>
+    `Nur die ersten ${f.n(limit)} ${noun} gezählt; die echten Zahlen sind höher.`,
+
+  // Karte und geteilte Bedienelemente.
+  "rim.box": "Rahmen",
+  "canvas.boxSelectHelp":
+    "Rahmenauswahl: über leeren Raum ziehen, um eigene Planeten zu wählen (B). Shift halten fügt zur Auswahl hinzu.",
+  "canvas.tapTargetToSend": "Ziel antippen zum Senden",
+  "canvas.collapseBlackHole": "Schwarzes Loch kollabieren lassen",
+  "canvas.collapseWarning":
+    "Das zerstört die ganze Galaxie — jeden Planeten und jede Sonne darin, deine eigenen eingeschlossen.",
+  "common.cancel": "Abbrechen",
+  "common.close": "Schliessen",
+  "install.iosHelp":
+    "Tippe auf Teilen in der Browserleiste und dann auf Zum Home-Bildschirm.",
 
   // ── Relative Zeit ──────────────────────────────────────────────────────────────
   "time.justNow": "gerade eben",

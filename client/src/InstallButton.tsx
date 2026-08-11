@@ -46,7 +46,7 @@ export default function InstallButton() {
           <div style={{ flex: 1 }}>
             <div style={{ color: "#fff", fontSize: "0.85rem", fontWeight: 600 }}>{t("install.cta")}</div>
             <div style={{ color: "#99a", fontSize: "0.75rem", marginTop: 2, lineHeight: 1.4 }}>
-              Tap the Share button in the browser toolbar, then Add to Home Screen.
+              {t("install.iosHelp")}
             </div>
           </div>
           <button

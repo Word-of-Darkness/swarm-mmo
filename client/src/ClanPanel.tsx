@@ -138,7 +138,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
       {/* Pending invites */}
       {pendingInvites.length > 0 && (
         <div style={{ marginBottom: 12 }}>
-          <SectionLabel>PENDING INVITES</SectionLabel>
+          <SectionLabel>{t("clan.pendingInvites")}</SectionLabel>
           {pendingInvites.map((inv) => {
             const clan = [...conn.db.clan.iter()].find(
               (c) => Number(c.clanId) === Number(inv.clanId)
@@ -153,13 +153,13 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                     onClick={() => handleAcceptInvite(inv.inviteId)}
                     style={{ ...panelButtonStyle({ tone: "success" }), flex: 1 }}
                   >
-                    Join
+                    {t("clan.join")}
                   </button>
                   <button
                     onClick={() => handleRejectInvite(inv.inviteId)}
                     style={{ ...panelButtonStyle({ tone: "danger" }), flex: 1 }}
                   >
-                    Decline
+                    {t("clan.decline")}
                   </button>
                 </div>
               </PanelBox>
@@ -183,7 +183,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
           />
           {error && <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>{error}</div>}
           <button onClick={handleCreate} style={panelButtonStyle({ size: "lg", block: true })}>
-            Create Clan
+            {t("clan.create")}
           </button>
         </div>
       )}
@@ -194,9 +194,9 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <div style={{ color: CYAN, fontSize: "1rem", fontWeight: 700 }}>{myClan.name}</div>
             {isOwner ? (
-              <span style={{ color: TONE_GOLD, fontSize: "0.7rem", fontWeight: 600 }}>OWNER</span>
+              <span style={{ color: TONE_GOLD, fontSize: "0.7rem", fontWeight: 600 }}>{t("clan.badgeOwner")}</span>
             ) : myRole === 1 ? (
-              <span style={{ color: TONE_INFO, fontSize: "0.7rem", fontWeight: 600 }}>LEADER</span>
+              <span style={{ color: TONE_INFO, fontSize: "0.7rem", fontWeight: 600 }}>{t("clan.badgeLeader")}</span>
             ) : null}
           </div>
 
@@ -242,9 +242,9 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                       {m.username}
                     </div>
                     {isMemberOwner ? (
-                      <span style={{ color: TONE_GOLD, fontSize: "0.65rem", fontWeight: 600 }} title={t("clan.roleOwner")}>OWNER</span>
+                      <span style={{ color: TONE_GOLD, fontSize: "0.65rem", fontWeight: 600 }} title={t("clan.roleOwner")}>{t("clan.badgeOwner")}</span>
                     ) : isMemberLeader ? (
-                      <span style={{ color: TONE_INFO, fontSize: "0.65rem", fontWeight: 600 }} title={t("clan.roleLeader")}>LEADER</span>
+                      <span style={{ color: TONE_INFO, fontSize: "0.65rem", fontWeight: 600 }} title={t("clan.roleLeader")}>{t("clan.badgeLeader")}</span>
                     ) : null}
                     {isOwner && !isMe && !isMemberOwner && (
                       <button
@@ -265,7 +265,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                         onClick={() => conn.reducers.kickFromClan({ targetHex: m.playerIdHex })}
                         style={panelButtonStyle({ tone: "danger", size: "sm" })}
                       >
-                        Kick
+                        {t("clan.kick")}
                       </button>
                     )}
                   </div>
@@ -276,7 +276,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
           {/* Outgoing invites + invite by username (owner & leaders only) */}
           {isManager && (
             <>
-              <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>INVITE PLAYER</SectionLabel>
+              <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>{t("clan.invitePlayer")}</SectionLabel>
               <div style={{ display: "flex", gap: 6 }}>
                 <input
                   type="text"
@@ -287,14 +287,12 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                   maxLength={30}
                   style={{ ...panelInputStyle, fontSize: "0.8rem", padding: "6px 10px", flex: 1 }}
                 />
-                <button onClick={handleInviteByUsername} style={panelButtonStyle()}>
-                  Invite
-                </button>
+                <button onClick={handleInviteByUsername} style={panelButtonStyle()}>{t("clan.invite")}</button>
               </div>
               {error && <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>{error}</div>}
               {outgoingInvites.length > 0 && (
                 <div>
-                  <SectionLabel style={{ marginTop: 4, marginBottom: 4 }}>PENDING INVITES</SectionLabel>
+                  <SectionLabel style={{ marginTop: 4, marginBottom: 4 }}>{t("clan.pendingInvites")}</SectionLabel>
                   {outgoingInvites.map((inv) => {
                     const target = [...conn.db.player.iter()].find(
                       (p) => hexOf(p.identity) === hexOf(inv.toPlayer)
@@ -318,9 +316,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                         <button
                           onClick={() => handleWithdrawInvite(inv.inviteId)}
                           style={panelButtonStyle({ tone: "danger", size: "sm" })}
-                        >
-                          Cancel
-                        </button>
+                        >{t("common.cancel")}</button>
                       </div>
                     );
                   })}
@@ -334,16 +330,12 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
             <button
               onClick={handleDisband}
               style={panelButtonStyle({ tone: "danger", size: "lg", block: true })}
-            >
-              Disband Clan
-            </button>
+            >{t("clan.disband")}</button>
           ) : (
             <button
               onClick={handleLeave}
               style={panelButtonStyle({ tone: "danger", size: "lg", block: true })}
-            >
-              Leave Clan
-            </button>
+            >{t("clan.leave")}</button>
           )}
         </div>
       )}

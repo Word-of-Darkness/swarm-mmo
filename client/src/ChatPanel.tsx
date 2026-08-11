@@ -137,16 +137,12 @@ export default function ChatPanel({
     <SidePanel title={t("panel.chat")} open={open} onClose={onClose}>
       {/* Tab toggle */}
       <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
-        <button style={panelTabStyle(tab === "global")} onClick={() => setTab("global")}>
-          Global
-        </button>
+        <button style={panelTabStyle(tab === "global")} onClick={() => setTab("global")}>{t("chat.tabGlobal")}</button>
         <button
           style={{ ...panelTabStyle(tab === "clan"), opacity: myClanId === null ? 0.4 : 1 }}
           onClick={() => { if (myClanId !== null) setTab("clan"); }}
           title={myClanId === null ? t("chat.joinClanToUse") : undefined}
-        >
-          Clan
-        </button>
+        >{t("chat.tabClan")}</button>
       </div>
 
       <div
@@ -224,7 +220,7 @@ export default function ChatPanel({
             flexShrink: 0,
           }}
         >
-          Send
+          {t("chat.send")}
         </button>
       </div>
     </SidePanel>

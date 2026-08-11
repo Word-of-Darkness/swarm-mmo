@@ -159,13 +159,13 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
             color: "#cc8800",
             lineHeight: 1.4,
           }}>
-            Guest accounts are not permanent. You may lose access after a while. Link an email to keep your account.
+            {t("user.guestWarning")}
           </PanelBox>
           <button
             onClick={() => setStep("verify")}
             style={panelButtonStyle({ size: "lg", block: true })}
           >
-            Link Email
+            {t("user.linkEmail")}
           </button>
         </>
       )}
@@ -173,7 +173,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
       {step === "verify" && (
         <VerificationForm
           variant="panel"
-          emailPlaceholder={playerEmail ? "new-email@example.com" : "email@example.com"}
+          emailPlaceholder={playerEmail ? t("verify.newEmailPlaceholder") : t("verify.emailPlaceholder")}
           onVerified={() => setStep("idle")}
           onCancel={playerEmail ? () => { setStep("idle"); setError(""); } : undefined}
           error={error}
@@ -193,7 +193,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
             }}
             style={{ accentColor: CYAN }}
           />
-          Receive mail when a new round starts
+          {t("user.mailOnNewGalaxy")}
         </label>
       )}
 
@@ -207,7 +207,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
         style={textButtonStyle}
         {...textButtonHover}
       >
-        Log out
+        {t("user.logOut")}
       </button>
 
       {!restartConfirm ? (
@@ -216,12 +216,12 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
           style={textButtonStyle}
           {...textButtonHover}
         >
-          Restart
+          {t("user.restart")}
         </button>
       ) : (
         <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>
-            This will eliminate you and restart on a fresh planet. Type "restart" to confirm.
+            {t("user.restartWarning", t("user.restartWord"))}
           </div>
           <input
             type="text"
@@ -253,23 +253,23 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
                   onRestart();
                 }
               }}
-              disabled={restartInput !== "restart"}
+              disabled={restartInput !== t("user.restartWord")}
               style={{
                 ...panelButtonStyle({
                   tone: "danger",
-                  enabled: restartInput === "restart",
+                  enabled: restartInput === t("user.restartWord"),
                   size: "lg",
                 }),
                 flex: 1,
               }}
             >
-              Confirm Restart
+              {t("user.confirmRestart")}
             </button>
             <button
               onClick={() => { setRestartConfirm(false); setRestartInput(""); }}
               style={{ ...panelButtonStyle({ tone: "neutral", size: "lg" }), flex: 1 }}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </div>

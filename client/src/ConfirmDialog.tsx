@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useT } from "./i18n";
 import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
 import { FONT_FAMILY, CYAN } from "./constants";
@@ -32,6 +33,7 @@ export default function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -111,8 +113,7 @@ export default function ConfirmDialog({
               gap: 6,
             }}
           >
-            <X size={15} /> Cancel
-          </button>
+            <X size={15} />{t("common.cancel")}</button>
           {/* The one solid button in the app. This is the last step before a credit
               spend, so it reads louder than a panel action. */}
           <button

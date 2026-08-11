@@ -151,9 +151,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
           onClose();
         }}
         style={panelButtonStyle({ size: "lg", block: true })}
-      >
-        Focus on Map
-      </button>
+      >{t("player.focusOnMap")}</button>
 
       {!isMe && (
         <>
@@ -161,25 +159,19 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
           {inSameClan && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ color: TONE_SUCCESS, fontSize: "0.8rem", fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={TONE_SUCCESS} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-3-3.87" /><path d="M7 21v-2a4 4 0 0 1 3-3.87" /><circle cx="12" cy="7" r="4" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
-                Clan Member
-              </div>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={TONE_SUCCESS} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-3-3.87" /><path d="M7 21v-2a4 4 0 0 1 3-3.87" /><circle cx="12" cy="7" r="4" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>{t("player.clanMember")}</div>
               {isOwner && (
                 <button
                   onClick={handleKick}
                   style={panelButtonStyle({ tone: "danger", size: "lg", block: true })}
-                >
-                  Kick from Clan
-                </button>
+                >{t("player.kickFromClan")}</button>
               )}
             </div>
           )}
 
           {/* Not in same clan + I can manage the clan + they're not in any clan: invite */}
           {!inSameClan && isManager && !viewedClan && !pendingInvite && (
-            <button onClick={handleInvite} style={panelButtonStyle({ size: "lg", block: true })}>
-              Invite to Clan
-            </button>
+            <button onClick={handleInvite} style={panelButtonStyle({ size: "lg", block: true })}>{t("player.inviteToClan")}</button>
           )}
 
           {/* Pending invite from my clan — only a manager can withdraw it */}
@@ -187,9 +179,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
             <button
               onClick={handleWithdrawInvite}
               style={panelButtonStyle({ tone: "danger", size: "lg", block: true })}
-            >
-              Cancel Clan Invite
-            </button>
+            >{t("player.cancelInvite")}</button>
           )}
 
           {/* Incoming invite from their clan */}
@@ -202,15 +192,11 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
                 <button
                   onClick={handleAcceptInvite}
                   style={{ ...panelButtonStyle({ tone: "success", size: "lg" }), flex: 1 }}
-                >
-                  Join
-                </button>
+                >{t("clan.join")}</button>
                 <button
                   onClick={handleRejectInvite}
                   style={{ ...panelButtonStyle({ tone: "danger", size: "lg" }), flex: 1 }}
-                >
-                  Decline
-                </button>
+                >{t("clan.decline")}</button>
               </div>
             </div>
           )}

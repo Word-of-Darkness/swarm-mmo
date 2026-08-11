@@ -422,9 +422,7 @@ export default function CommandCenterPanel({
                   Rent for {COMMAND_CENTER_COST_CREDITS} credits
                 </button>
                 {credits < COMMAND_CENTER_COST_CREDITS && (
-                  <div style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 6 }}>
-                    You have {credits} credits. Buy more under Skins.
-                  </div>
+                  <div style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 6 }}>{t("cc.haveCredits", credits)}</div>
                 )}
               </div>
             </>
@@ -435,7 +433,7 @@ export default function CommandCenterPanel({
       {active && (
         <>
           <div style={{ color: TEXT_FAINT, fontSize: "0.7rem" }}>
-            {daysLeft} {daysLeft === 1 ? "day" : "days"} left
+            {t("cc.daysLeft", daysLeft)}
             <button
               style={{
                 ...panelButtonStyle({
@@ -452,9 +450,7 @@ export default function CommandCenterPanel({
                   run: () => conn.reducers.buyCommandCenter({}),
                 })
               }
-            >
-              Renew
-            </button>
+            >{t("cc.renew")}</button>
           </div>
 
           {/* ── SELECT ── */}
@@ -517,8 +513,7 @@ export default function CommandCenterPanel({
                         }}
                         onClick={() => placeFilter(f.id, kind, "selection")}
                       >
-                        <Crosshair size={12} /> Map selection
-                      </button>
+                        <Crosshair size={12} />{t("cc.mapSelection")}</button>
                       <button
                         style={panelButtonStyle({ tone: "neutral" })}
                         onClick={() => placeFilter(f.id, kind, "view")}
@@ -596,9 +591,7 @@ export default function CommandCenterPanel({
                 onBlur={() => setAddingFilter(false)}
                 style={panelInputStyle}
               >
-                <option value="" disabled>
-                  Choose a filter…
-                </option>
+                <option value="" disabled>{t("cc.chooseFilterPlaceholder")}</option>
                 {availableFilters.map((f) => (
                   <option key={f.id} value={f.id}>
                     {filterLabel(f, query.subject, t)}
@@ -616,8 +609,7 @@ export default function CommandCenterPanel({
                 disabled={availableFilters.length === 0}
                 onClick={() => setAddingFilter(true)}
               >
-                <Plus size={12} /> Add filter
-              </button>
+                <Plus size={12} />{t("cc.addFilter")}</button>
             )}
           </PanelBox>
 
@@ -677,8 +669,7 @@ export default function CommandCenterPanel({
                   }}
                   onClick={pickTargetFromMap}
                 >
-                  <Crosshair size={12} /> Use map selection
-                </button>
+                  <Crosshair size={12} />{t("cc.useMapSelection")}</button>
                 <span style={{ color: query.targetId === 0n ? TEXT_FAINT : CYAN, fontSize: "0.7rem" }}>
                   {query.targetId === 0n
                     ? "no target"
@@ -696,14 +687,13 @@ export default function CommandCenterPanel({
               </div>
             ) : (
               <div style={{ color: TEXT_COLOR, fontSize: "0.75rem" }}>
-                <b style={{ color: CYAN }}>{tally.matched}</b> of {bodies.length}{" "}
-                {subjectNoun(bodies.length)} matched · <b>{tally.changed}</b> will change
+                {t("cc.tally", tally.matched, bodies.length, subjectNoun(bodies.length), tally.changed)}
                 {tally.skipped > 0 && (
                   <>
                     {" "}
                     ·{" "}
                     <span style={{ color: TONE_WARN }}>
-                      {tally.skipped} skipped, payload below the conversion floor
+                      {t("cc.skippedBelowFloor", tally.skipped)}
                     </span>
                   </>
                 )}
@@ -717,8 +707,7 @@ export default function CommandCenterPanel({
                     claim an empty galaxy for a batch that was simply already applied. */}
                 {serverTally?.truncated && (
                   <div style={{ color: TEXT_FAINT, marginTop: 4 }}>
-                    Counted the first {PREVIEW_SCAN_LIMIT.toLocaleString()} {subjectNoun(PREVIEW_SCAN_LIMIT)}; the
-                    real totals are higher.
+                    {t("cc.countedFirst", PREVIEW_SCAN_LIMIT, subjectNoun(PREVIEW_SCAN_LIMIT))}
                   </div>
                 )}
               </div>
@@ -729,16 +718,12 @@ export default function CommandCenterPanel({
                 style={panelButtonStyle({ enabled: matches.length > 0, tone: "neutral" })}
                 disabled={matches.length === 0}
                 onClick={selectMatchesOnMap}
-              >
-                Select on map
-              </button>
+              >{t("cc.action.select_on_map")}</button>
               <button
                 style={panelButtonStyle({ enabled: applyEnabled, filled: true })}
                 disabled={!applyEnabled}
                 onClick={apply}
-              >
-                Apply
-              </button>
+              >{t("cc.apply")}</button>
             </div>
 
             {notice && (

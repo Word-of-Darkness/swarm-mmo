@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { getLocale } from "./i18n";
+import { getLocale, tDefault } from "./i18n";
 import { connect, onConnected, onConnectFailed, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity, needsIdentityResolve } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
@@ -195,7 +195,7 @@ export default function App() {
         setGenerating(false);
         setScreen("game");
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Could not start a guest session.";
+        const msg = err instanceof Error ? err.message : tDefault("landing.guestFailed");
         // The world is full and the server is provisioning a fresh galaxy — not a real
         // failure. Show a "generating" state and retry until the new galaxy is ready.
         if (msg.includes(GENERATING_MSG) && attempt < GUEST_MAX_RETRIES) {
@@ -210,7 +210,7 @@ export default function App() {
         setGenerating(false);
         setGuestError(
           msg.includes(GENERATING_MSG)
-            ? "The world is still being generated. Please try again in a moment."
+            ? tDefault("landing.worldGenerating")
             : msg,
         );
         connectingRef.current = false;

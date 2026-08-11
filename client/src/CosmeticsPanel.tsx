@@ -224,11 +224,7 @@ export default function CosmeticsPanel({
         CREDITS — {credits.toLocaleString()}
       </SectionLabel>
       {!verified && (
-        <PanelBox style={{ color: TEXT_MUTED, fontSize: "0.75rem", padding: "8px 10px" }}>
-          Verify your email to spend credits and buy more. Credits you win from
-          meteorites and quests are kept, and your progress stays on this account
-          when you sign up.
-        </PanelBox>
+        <PanelBox style={{ color: TEXT_MUTED, fontSize: "0.75rem", padding: "8px 10px" }}>{t("skins.verifyToSpend")}</PanelBox>
       )}
       <div style={{ display: "flex", gap: 8, opacity: verified ? 1 : 0.4, pointerEvents: verified ? "auto" : "none" }}>
         {CREDIT_PACKS.map((p) => (
@@ -254,11 +250,8 @@ export default function CosmeticsPanel({
       {/* Invite friends. Sits directly above the packs on purpose: it is the earn path
           for the same currency. Not gated on `verified` — anybody may share a link and
           anybody may be paid for it (mirrors the server's `ensure_referral_code`). */}
-      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>INVITE FRIENDS</SectionLabel>
-      <div style={{ color: TEXT_DIM, fontSize: "0.7rem" }}>
-        {REFERRAL_REWARD_CREDITS} credits when somebody who follows your link reaches{" "}
-        {REFERRAL_QUALIFY_TOTAL_ENERGY.toLocaleString()} total energy.
-      </div>
+      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>{t("skins.inviteFriends")}</SectionLabel>
+      <div style={{ color: TEXT_DIM, fontSize: "0.7rem" }}>{t("skins.referralLine", REFERRAL_REWARD_CREDITS, REFERRAL_QUALIFY_TOTAL_ENERGY)}</div>
       <div style={{ display: "flex", gap: 6 }}>
         <input
           readOnly
@@ -416,8 +409,8 @@ export default function CosmeticsPanel({
                   onClick={(e) => {
                     e.stopPropagation();
                     setPendingSpend({
-                      title: `Buy ${a.label}`,
-                      detail: `Spend ${price} credits — balance ${credits} → ${credits - price}.`,
+                      title: t("skins.buyNamed", a.label),
+                      detail: t("skins.spendDetail", price, credits, credits - price),
                       run: () => conn.reducers.buySkin({ itemId: a.id }),
                     });
                   }}
@@ -432,9 +425,7 @@ export default function CosmeticsPanel({
                     padding: "4px 10px",
                     whiteSpace: "nowrap",
                   }}
-                >
-                  Buy — {price}
-                </button>
+                >{t("skins.buyFor", price)}</button>
               )}
             </PanelBox>
           );

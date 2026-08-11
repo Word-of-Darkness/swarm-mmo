@@ -216,6 +216,7 @@ export const en = {
   "ranks.tabPlayers": "Players",
   "ranks.tabClans": "Clans",
   "ranks.player": "Player",
+  "ranks.clan": "Clan",
   "ranks.energy": "Energy",
   "ranks.members": "Members",
   "ranks.noPlayers": "No players yet",
@@ -420,6 +421,117 @@ export const en = {
   "select.enableAutoUpgrade": "Enable auto-upgrade on selected planets",
   "select.disableAutoUpgrade": "Disable auto-upgrade on selected planets",
   "select.removeAutoAttacks": "Remove auto attacks from selected planets",
+
+  // ── Second extraction pass ─────────────────────────────────────────────────────
+  // Everything below was missed the first time round, and every one of them is a whole
+  // sentence or a button that a runtime leak test only sees if it happens to open that
+  // panel in that state. noHardcodedText.test.ts scans the source instead, so the next
+  // one fails a build rather than reaching a reader.
+
+  // Clan panel.
+  "clan.create": "Create Clan",
+  "clan.disband": "Disband Clan",
+  "clan.leave": "Leave Clan",
+  "clan.kick": "Kick",
+  "clan.invite": "Invite",
+  "clan.join": "Join",
+  "clan.decline": "Decline",
+  "clan.pendingInvites": "PENDING INVITES",
+  "clan.invitePlayer": "INVITE PLAYER",
+  "clan.badgeOwner": "OWNER",
+  "clan.badgeLeader": "LEADER",
+
+  // Player card.
+  "player.focusOnMap": "Focus on Map",
+  "player.clanMember": "Clan Member",
+  "player.kickFromClan": "Kick from Clan",
+  "player.inviteToClan": "Invite to Clan",
+  "player.cancelInvite": "Cancel Clan Invite",
+  "player.theirClan": "their clan",
+
+  // Account panel.
+  "user.guestWarning":
+    "Guest accounts are not permanent. You may lose access after a while. Link an email to keep your account.",
+  "user.mailOnNewGalaxy": "Receive mail when a new galaxy spawns",
+  "user.logOut": "Log out",
+  "user.restart": "Restart",
+  "user.confirmRestart": "Confirm Restart",
+  /** The word a player types to confirm. Translated, so nobody types a foreign word. */
+  "user.restartWord": "restart",
+  "user.restartWarning": (_f: Fmt, word: string) =>
+    `This will eliminate you and restart on a fresh planet. Type "${word}" to confirm.`,
+
+  // Entry screen.
+  "landing.tagline": "Free online space strategy MMO — conquer the galaxy in your browser",
+  "landing.connectFailed": "Connection failed. Server may be down.",
+  "landing.generatingWorld": "Generating your world…",
+  "landing.login": "Login",
+  "landing.skipAsGuest": "Skip — play as guest",
+  "landing.guestFailed": "Could not start a guest session.",
+  "landing.worldGenerating": "The world is still being generated. Please try again in a moment.",
+  "landing.navHome": "Home",
+  "landing.navHowToPlay": "How to Play",
+  "landing.navStrategy": "Strategy",
+  "landing.navLeaderboard": "Leaderboard",
+
+  // Verification form.
+  "verify.enterEmail": "Enter your email to log in",
+  "verify.reEnterEmail": "Re-enter Email",
+  "verify.emailPlaceholder": "email@example.com",
+  "verify.newEmailPlaceholder": "new-email@example.com",
+
+  // Chat.
+  "chat.tabGlobal": "Global",
+  "chat.tabClan": "Clan",
+  "chat.send": "Send",
+
+  // Cosmetics and the store.
+  "skins.verifyToSpend":
+    "Verify your email to spend credits and buy more. Credits you win from meteorites and quests are kept.",
+  "skins.inviteFriends": "INVITE FRIENDS",
+  "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
+    `${f.n(reward)} credits when somebody who follows your link reaches ${f.n(energy)} total energy.`,
+  "skins.buyFor": (f: Fmt, price: number) => `Buy — ${f.n(price)}`,
+  "skins.buyNamed": (_f: Fmt, name: string) => `Buy ${name}`,
+  "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
+    `Spend ${f.n(price)} credits — balance ${f.n(before)} → ${f.n(after)}.`,
+
+  // Tech panel.
+  "tech.max": "MAX",
+  "tech.energyBlurb":
+    "Earn energy from suns. Upgrades only apply within the radius of a sun owned by you or a clan ally.",
+
+  // Command Center, the rest of it.
+  "cc.renew": "Renew",
+  "cc.apply": "Apply",
+  "cc.addFilter": "Add filter",
+  "cc.chooseFilterPlaceholder": "Choose a filter…",
+  "cc.mapSelection": "Map selection",
+  "cc.useMapSelection": "Use map selection",
+  "cc.daysLeft": (f: Fmt, days: number) =>
+    `${f.n(days)} ${f.plural(days, "day", "days")} left`,
+  "cc.haveCredits": (f: Fmt, credits: number) =>
+    `You have ${f.n(credits)} credits. Buy more under Skins.`,
+  /** The footer count. One entry: the noun sits between two numbers, and where the verb
+   *  goes is the translation's business. */
+  "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
+    `${f.n(matched)} of ${f.n(total)} ${noun} matched · ${f.n(changing)} will change`,
+  "cc.skippedBelowFloor": (f: Fmt, skipped: number) =>
+    `${f.n(skipped)} skipped, payload below the conversion floor`,
+  "cc.countedFirst": (f: Fmt, limit: number, noun: string) =>
+    `Counted the first ${f.n(limit)} ${noun}; the real totals are higher.`,
+
+  // Canvas and shared chrome.
+  "rim.box": "Box",
+  "canvas.boxSelectHelp":
+    "Box select: drag empty space to pick your planets (B). Hold Shift to add to the selection.",
+  "canvas.tapTargetToSend": "tap a target to send",
+  "canvas.collapseBlackHole": "Collapse black hole",
+  "canvas.collapseWarning":
+    "This destroys the entire galaxy — every planet and sun in it, including your own.",
+  "common.cancel": "Cancel",
+  "common.close": "Close",
+  "install.iosHelp": "Tap the Share button in the browser toolbar, then Add to Home Screen.",
 
   // ── Relative time ──────────────────────────────────────────────────────────────
   // The thresholds live in makeFmt and are the same everywhere; only the wording is here.

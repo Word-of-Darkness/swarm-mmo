@@ -125,16 +125,13 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                       </button>
                     )}
                     {atMax && (
-                      <span style={{ color: TONE_GOLD, fontSize: "0.65rem" }}>MAX</span>
+                      <span style={{ color: TONE_GOLD, fontSize: "0.65rem" }}>{t("tech.max")}</span>
                     )}
                   </PanelBox>
                 );
               })}
             </div>
-            <div style={{ color: TEXT_GHOST, fontSize: "0.65rem", marginTop: 8 }}>
-              Earn energy from suns. Upgrades only apply within the radius of a
-              sun owned by you or a clan ally.
-            </div>
+            <div style={{ color: TEXT_GHOST, fontSize: "0.65rem", marginTop: 8 }}>{t("tech.energyBlurb")}</div>
             {(() => {
               const anyLevel = upgradeDefs.some((u) => u.level > 0);
               if (!anyLevel) return null;
