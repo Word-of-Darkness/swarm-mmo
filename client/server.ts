@@ -11,7 +11,7 @@ import { render404 } from "./src/ssr/pages/NotFound.js";
 import { logTitle, renderLogDetail } from "./src/logDetail.js";
 import { makeT } from "./src/i18n/t.js";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "./src/i18n/locale.js";
-import { PLAY_PATH } from "./src/ssr/site.js";
+import { PLAY_PATH, isIndexableHost } from "./src/ssr/site.js";
 import httpProxy from "http-proxy";
 import { createServer } from "http";
 import type { Socket } from "net";
@@ -976,6 +976,20 @@ app.use(helmet({
   },
 }));
 
+// Keep every non-production host out of the index. The staging deploy serves the same
+// pages, with the same canonical tags and the same wiki text, so a crawler that reaches
+// https://swarm-mmo-staging.up.railway.app/ would find a full duplicate of the live site.
+//
+// Set as a header rather than in the page markup because it covers what the markup cannot:
+// the SPA shell, the sitemap, and static files under dist/. The live hosts are left alone
+// and stay indexable. See isIndexableHost() for which those are.
+app.use((req, res, next) => {
+  if (!isIndexableHost(req.headers.host)) {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  }
+  next();
+});
+
 // Rate limiting: verification emails (most abuse-prone)
 const emailLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -1394,6 +1408,15 @@ app.post("/api/push/unsubscribe", apiLimiter, async (req, res) => {
 // Registered before express.static so the dynamic /sitemap.xml wins over any stale
 // static file, and before the SPA/404 fallback so these paths resolve to real HTML.
 
+// robots.txt for the hosts that are not the live site: a blanket disallow, so a crawler
+// that discovers the staging URL never walks it and never sees the pages behind it. The
+// production text is public/robots.txt, which express.static answers once this calls next();
+// keeping it a file means the allow-list and the sitemap line have one home.
+app.get("/robots.txt", (req, res, next) => {
+  if (isIndexableHost(req.headers.host)) return next();
+  res.type("text/plain").send("User-agent: *\nDisallow: /\n");
+});
+
 // Dynamic sitemap: every indexable page, in every published locale, on the canonical
 // www host. Each entry carries the full set of hreflang alternates, which is what tells
 // a crawler that the locale variants are one page rather than duplicates of each other.
@@ -1418,8 +1441,12 @@ app.get("/sitemap.xml", (_req, res) => {
 // The game. Serves the SPA shell from any /play URL, kept out of the index because
 // "/" is the indexable page and the two would otherwise be duplicates of each other.
 // Registered before the locale routers so no locale prefix can shadow it.
-app.get(PLAY_PATH, (_req, res) => {
-  res.setHeader("X-Robots-Tag", "noindex, follow");
+app.get(PLAY_PATH, (req, res) => {
+  // "follow" only where the links are worth following. On a non-production host the
+  // middleware above has already said nofollow, and overwriting it would relax it.
+  if (isIndexableHost(req.headers.host)) {
+    res.setHeader("X-Robots-Tag", "noindex, follow");
+  }
   // The shell names hashed asset bundles, so a cached copy of it survives a deploy
   // and asks for files that are no longer there.
   res.setHeader("Cache-Control", "no-cache");
