@@ -463,6 +463,8 @@ export const tr: Catalog = {
     `${f.n(count)} ${noun} üzerinde otomatik saldırı ${f.n(threshold)} ${unit} olarak ayarlandı.`,
   "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
     `${f.n(count)} ${noun} üzerinde otomatik aktarma açıldı.`,
+  "toast.rateLimited": (f: Fmt, seconds: number) =>
+    `Aynı anda çok fazla eylem. Eylemler ${f.n(seconds)}s içinde devam edecek.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `${f.n(count)} ${noun} üzerinde otomatik yükseltme açıldı.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>

@@ -275,6 +275,47 @@ const CPU_REGEN_PER_MIN: u32 = 50;
 /// unit `apply_cpu_regen` consumes and the remainder it preserves.
 const CPU_REGEN_INTERVAL_MS: u64 = 60_000 / CPU_REGEN_PER_MIN as u64;
 
+// ── Burst-rate meter (anti-bot) ────────────────────────────────────────────────
+//
+// A per-account budget of reducer CALLS, spent one token per world-changing call and
+// refilled on a timer. It exists because nothing else caps how fast a client may call a
+// reducer: the Express layer's `express-rate-limit` never sees the WebSocket path, and a
+// script holding a valid token could call `launch_swarm` as fast as the socket allowed.
+//
+// This is NOT the Command Center's CPU pool and shares no state or code with it. CPU is a
+// priced gameplay mechanic — players rent it, the wiki quotes its numbers, and
+// `action_cpu_cost` is a balance table. This is an abuse guard whose numbers get tuned
+// against live traffic. `apply_action_regen` below is deliberately a near-duplicate of
+// `apply_cpu_regen`'s arithmetic rather than a shared generic helper: folding them together
+// would mean every future tightening of the anti-bot budget silently re-prices a rented
+// feature, and vice versa. Leave the duplication alone.
+//
+// A batch is one call. `run_command` pays a single token for the Apply no matter how many
+// bodies it touches, and its continuations pay nothing at all (see `allow_action`).
+//
+// What it counts is actions that LANDED. A reducer that charges a token and then rejects the
+// call rolls the charge back with the rest of its transaction, so a refused action is free —
+// see the rollback note on `allow_action` for why that is the intended reading and not a
+// hole to plug.
+
+/// Calls a player may fire back to back before the gate bites. Sized so no single human
+/// gesture can reach it: the bulk reducers mean the largest gesture in the game is one call.
+const ACTION_BUDGET_MAX: u32 = 60;
+/// Milliseconds per regained token — 3.3 calls/s sustained, a full bucket in 18 s from
+/// empty. The bucket advances in whole tokens, so this is the unit `apply_action_regen`
+/// consumes and the remainder it preserves.
+const ACTION_REGEN_INTERVAL_MS: u64 = 300;
+/// How long actions are refused after the 1st, 2nd, 3rd and 4th-or-later trip.
+const ACTION_LOCKOUT_MS: [u64; 4] = [5_000, 30_000, 120_000, 600_000];
+/// A player whose last trip is older than this starts the ladder again at the first step,
+/// so one bad afternoon does not follow an honest account around forever.
+const ACTION_VIOLATION_DECAY_MS: u64 = 3_600_000;
+
+/// Bodies one bulk reducer call may act on. Matches `COMMAND_BATCH_SIZE`, the per-
+/// transaction write budget the Command Center already proved out; the client chunks a
+/// larger selection into several calls.
+const BULK_MAX_BODIES: usize = 200;
+
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = "attacked";
 const LOG_TYPE_CONQUERED: &str = "conquered";
@@ -408,6 +449,46 @@ pub struct PlayerPrivate {
     /// rejects the column with "data too short for u64".
     #[default(0u64)]
     pub cpu_tick_ms: u64,
+}
+
+/// Burst-rate meter, one row per account, keyed on the PRIMARY identity so a player on
+/// three linked devices shares one budget instead of getting three.
+///
+/// Deliberately its own table rather than four more columns on `PlayerPrivate` beside
+/// `cpu`. Two reasons: this is abuse bookkeeping and not a balance number, and every
+/// world-changing call writes it, so keeping it off the private row stops a per-action
+/// write from re-broadcasting energy and credits to the owning client.
+///
+/// `public` for the same reason every owner-scoped table here is: SpacetimeDB clients
+/// cannot subscribe to a truly private table at all, and the client needs
+/// `locked_until_ms` to tell the player why their clicks stopped landing. Scoped by the
+/// client's own `WHERE identity = <self>`, like `player_private` and `game_log`.
+///
+/// A missing row means a full bucket. Because this table is new rather than four columns
+/// grafted onto an existing one, nothing has to be backfilled and no column needs a
+/// `#[default(...)]`: `action_meter` constructs a fresh row at `ACTION_BUDGET_MAX`
+/// explicitly, instead of leaning on the "zero tick reads as full" trick `cpu` is stuck
+/// with.
+///
+/// NOT cleared by elimination, respawn, `restart_player` or `reset_world`, and that is
+/// deliberate — a botter must not be able to wipe their own violation history by pressing
+/// Restart. Do not add it to `release_player_assets`.
+#[table(accessor = player_action_meter, public)]
+pub struct PlayerActionMeter {
+    #[primary_key]
+    pub identity: Identity,
+    /// Tokens left as of `tick_ms`. Materialized lazily on spend, like `cpu`.
+    pub tokens: u32,
+    /// Millis since the epoch that `tokens` is stamped at.
+    pub tick_ms: u64,
+    /// Trips of the gate, escalating the lockout through `ACTION_LOCKOUT_MS`. Decays back
+    /// to zero after `ACTION_VIOLATION_DECAY_MS` of good behaviour.
+    pub violations: u32,
+    /// Millis since the epoch until which every gated reducer refuses this account. Zero
+    /// means not locked out.
+    pub locked_until_ms: u64,
+    /// Millis since the epoch of the most recent trip, for the decay above.
+    pub last_trip_ms: u64,
 }
 
 #[table(accessor = player_email, private)]
@@ -1914,6 +1995,73 @@ fn cpu_available(cpu: u32, cpu_tick_ms: u64, now_ms: u64) -> u32 {
     apply_cpu_regen(cpu, cpu_tick_ms, now_ms).0
 }
 
+/// Burst-rate tokens regained by `now_ms`, and the tick that value is stamped at.
+///
+/// The same arithmetic as `apply_cpu_regen` immediately above, kept as a separate function
+/// on purpose: see the "Burst-rate meter" comment by `ACTION_BUDGET_MAX` for why these two
+/// must not be folded into one generic helper. Pure: no DB, no Timestamp.
+///
+/// Unlike the CPU pool, `tick_ms == 0` is not a "hand out a full bucket" sentinel — a fresh
+/// row is constructed full by `action_meter`, so this only ever sees a real stamp.
+fn apply_action_regen(tokens: u32, tick_ms: u64, now_ms: u64) -> (u32, u64) {
+    if tokens >= ACTION_BUDGET_MAX {
+        return (ACTION_BUDGET_MAX, now_ms);
+    }
+    let elapsed_ms = now_ms.saturating_sub(tick_ms);
+    let gained = (elapsed_ms / ACTION_REGEN_INTERVAL_MS).min(ACTION_BUDGET_MAX as u64) as u32;
+    if gained == 0 {
+        return (tokens, tick_ms);
+    }
+    let pool = tokens.saturating_add(gained);
+    if pool >= ACTION_BUDGET_MAX {
+        return (ACTION_BUDGET_MAX, now_ms);
+    }
+    (pool, tick_ms + gained as u64 * ACTION_REGEN_INTERVAL_MS)
+}
+
+/// How long a lockout lasts for a player who has now tripped the gate `violations` times.
+/// Saturates at the last step rather than growing without bound: a permanent lockout is a
+/// ban, and a ban should be a decision someone makes, not something a loop arrives at.
+fn action_lockout_ms(violations: u32) -> u64 {
+    let step = (violations.max(1) - 1) as usize;
+    ACTION_LOCKOUT_MS[step.min(ACTION_LOCKOUT_MS.len() - 1)]
+}
+
+/// What the gate should do about one call, and what to persist if anything.
+#[derive(Debug, PartialEq)]
+enum RateDecision {
+    /// Within budget. Store these two on the meter and run the reducer.
+    Allow { tokens: u32, tick_ms: u64 },
+    /// Inside an existing lockout. Refuse and write NOTHING — a script hammering through a
+    /// ten-minute lockout would otherwise rewrite the row on every call.
+    Locked,
+    /// The bucket just ran dry. Refuse, and persist these.
+    Trip { violations: u32, locked_until_ms: u64 },
+}
+
+/// The whole gate, as one pure function over the meter's columns plus the clock, so
+/// `mod tests` can drive every branch without a `ReducerContext`.
+fn rate_decision(meter: &PlayerActionMeter, now_ms: u64) -> RateDecision {
+    if now_ms < meter.locked_until_ms {
+        return RateDecision::Locked;
+    }
+    let (tokens, tick_ms) = apply_action_regen(meter.tokens, meter.tick_ms, now_ms);
+    if tokens > 0 {
+        // Spending the last token is still an Allow. The trip happens on the call that
+        // finds the bucket already empty, so a player who uses exactly their budget and
+        // stops is never penalised.
+        return RateDecision::Allow { tokens: tokens - 1, tick_ms };
+    }
+    // The ladder resets after a quiet spell. Measured from the last trip, not from the
+    // lockout's end, so the decay window is the same length whatever step it was on.
+    let decayed = now_ms.saturating_sub(meter.last_trip_ms) >= ACTION_VIOLATION_DECAY_MS;
+    let violations = if decayed { 1 } else { meter.violations.saturating_add(1) };
+    RateDecision::Trip {
+        violations,
+        locked_until_ms: now_ms.saturating_add(action_lockout_ms(violations)),
+    }
+}
+
 /// Linear proximity-to-core factor in [0, 1] used to scale gameplay quantities toward
 /// the galaxy center (cx, cy). It stays 0 throughout the outer spawn ring (radius >=
 /// GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS) so the ring sees uniform rim conditions,
@@ -2776,6 +2924,85 @@ fn touch_active(ctx: &ReducerContext, player_id: Identity) {
                 p.last_active = ctx.timestamp;
                 p.has_interacted = true;
             });
+        }
+    }
+}
+
+/// The caller's burst meter, or a fresh full-bucket row if they have never had one.
+/// Not inserted here: an account that never trips the gate never needs a row at all, and
+/// `put_action_meter` is what persists one on the first spend.
+fn action_meter(ctx: &ReducerContext, id: Identity) -> PlayerActionMeter {
+    ctx.db.player_action_meter().identity().find(id).unwrap_or(PlayerActionMeter {
+        identity: id,
+        tokens: ACTION_BUDGET_MAX,
+        tick_ms: timestamp_ms(ctx.timestamp),
+        violations: 0,
+        locked_until_ms: 0,
+        last_trip_ms: 0,
+    })
+}
+
+/// Insert-or-update, so callers never branch on whether the row already existed.
+fn put_action_meter(ctx: &ReducerContext, row: PlayerActionMeter) {
+    if ctx.db.player_action_meter().identity().find(row.identity).is_some() {
+        ctx.db.player_action_meter().identity().update(row);
+    } else {
+        ctx.db.player_action_meter().insert(row);
+    }
+}
+
+/// Charge one token against the caller's burst budget. `false` means the caller is being
+/// throttled and the reducer must stop — by returning `Ok(())`, **not** an `Err`.
+///
+/// That is the load-bearing detail of this whole mechanism. A reducer that returns `Err`
+/// rolls its entire transaction back, and the escalation this function just wrote would roll
+/// back with it: `violations` would never climb, `locked_until_ms` would never persist, and
+/// the gate would re-decide from scratch on every call — an escalating lockout that can
+/// never escalate. So both branches here commit, and a refused call looks to the caller like
+/// a reducer that ran and did nothing.
+///
+/// The player is not left guessing: the client subscribes to its own meter row and shows a
+/// countdown from `locked_until_ms`. That is also why the table is `public`.
+///
+/// The same rollback rule cuts the other way on the spend, and it is worth being plain
+/// about because it decides what this gate actually measures. When a reducer charges a
+/// token and THEN rejects the call on its own merits — "Not enough probes", "You don't own
+/// this planet" — its `Err` rolls the token back with everything else. So the budget counts
+/// actions that LANDED, not calls that were made, and a script hammering calls the game
+/// refuses anyway pays nothing here. That is the intended trade: what the gate is protecting
+/// is the rate at which one account can change the world, and a rejected call changes
+/// nothing. Raw request volume is the host's problem, not this module's, and a reducer
+/// cannot write anything that survives its own rollback.
+///
+/// Call this from the `#[reducer]` entry point and NEVER from a shared `*_as` helper. The
+/// helpers are how `run_command` and the automation schedulers reach the world, and a gate
+/// down there would cap every Command Center batch at `ACTION_BUDGET_MAX` bodies.
+fn allow_action(ctx: &ReducerContext, actor: Identity) -> bool {
+    let meter = action_meter(ctx, actor);
+    let now_ms = timestamp_ms(ctx.timestamp);
+    match rate_decision(&meter, now_ms) {
+        RateDecision::Allow { tokens, tick_ms } => {
+            put_action_meter(ctx, PlayerActionMeter { tokens, tick_ms, ..meter });
+            true
+        }
+        RateDecision::Locked => false,
+        RateDecision::Trip { violations, locked_until_ms } => {
+            // The only forensic record of a trip, and what the numbers get tuned against.
+            log::warn!(
+                "burst-rate gate tripped by {} (violation {}, locked out for {} ms)",
+                actor.to_hex().to_string(),
+                violations,
+                action_lockout_ms(violations),
+            );
+            put_action_meter(ctx, PlayerActionMeter {
+                tokens: 0,
+                tick_ms: now_ms,
+                violations,
+                locked_until_ms,
+                last_trip_ms: now_ms,
+                ..meter
+            });
+            false
         }
     }
 }
@@ -3975,6 +4202,9 @@ fn play_as_guest_inner(
 #[reducer]
 pub fn restart_player(ctx: &ReducerContext) {
     let sender = acting_identity(ctx);
+    // Returns `()`, so a bare `return` is the whole refusal. The meter row itself is
+    // untouched by a restart on purpose (see `PlayerActionMeter`).
+    if !allow_action(ctx, sender) { return; }
     let Some(player) = ctx.db.player().identity().find(sender) else {
         return;
     };
@@ -4061,6 +4291,10 @@ pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
 /// and the automated upgrade in `try_run_planet_automation`.
 /// Assumes caller has already validated ownership and computed current_probes/new_tick.
 /// Returns Err if the upgrade is impossible (a meteorite, max level, or insufficient probes).
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn do_upgrade_planet(
     ctx: &ReducerContext,
     planet: Planet,
@@ -4094,6 +4328,10 @@ fn do_upgrade_planet(
 /// and the automated attack in `try_run_planet_automation`.
 /// Assumes caller has already validated ownership and computed current_probes/new_tick.
 /// Returns Err if the launch is impossible (e.g. an empty swarm).
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn do_launch_swarm(
     ctx: &ReducerContext,
     owner_id: Identity,
@@ -4217,9 +4455,15 @@ pub fn launch_swarm(
     target_planet_id: u64,
     probe_count: u32,
 ) -> Result<(), String> {
-    launch_swarm_as(ctx, acting_identity(ctx), source_planet_id, target_planet_id, probe_count)
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    launch_swarm_as(ctx, sender, source_planet_id, target_planet_id, probe_count)
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn launch_swarm_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -4261,9 +4505,15 @@ pub fn launch_swarm_at_sun(
     target_sun_id: u64,
     probe_count: u32,
 ) -> Result<(), String> {
-    launch_swarm_at_sun_as(ctx, acting_identity(ctx), source_planet_id, target_sun_id, probe_count)
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    launch_swarm_at_sun_as(ctx, sender, source_planet_id, target_sun_id, probe_count)
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn launch_swarm_at_sun_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -4698,6 +4948,7 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
 #[reducer]
 pub fn collapse_black_hole(ctx: &ReducerContext, galaxy_id: u64) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     let bh = ctx.db.black_hole().galaxy_id().find(galaxy_id)
         .ok_or("Black hole not found")?;
     let (friendly_suns, total_suns) = count_galaxy_sun_control(ctx, galaxy_id, sender);
@@ -4854,9 +5105,15 @@ pub fn launch_sun_swarm(
     target_sun_id: u64,
     probe_count: u32,
 ) -> Result<(), String> {
-    launch_sun_swarm_as(ctx, acting_identity(ctx), source_sun_id, target_sun_id, probe_count)
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    launch_sun_swarm_as(ctx, sender, source_sun_id, target_sun_id, probe_count)
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn launch_sun_swarm_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -4966,11 +5223,17 @@ pub fn launch_sun_swarm_at_black_hole(
     target_galaxy_id: u64,
     probe_count: u32,
 ) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     launch_sun_swarm_at_black_hole_as(
-        ctx, acting_identity(ctx), source_sun_id, target_galaxy_id, probe_count,
+        ctx, sender, source_sun_id, target_galaxy_id, probe_count,
     )
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn launch_sun_swarm_at_black_hole_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -5068,11 +5331,17 @@ pub fn set_sun_black_hole_attack_automation(
     target_galaxy_id: u64,
     threshold: u32,
 ) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     set_sun_black_hole_attack_automation_as(
-        ctx, acting_identity(ctx), source_sun_id, target_galaxy_id, threshold,
+        ctx, sender, source_sun_id, target_galaxy_id, threshold,
     )
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn set_sun_black_hole_attack_automation_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -5236,9 +5505,15 @@ pub fn set_sun_attack_automation(
     source_sun_id: u64,
     target_sun_id: u64,
 ) -> Result<(), String> {
-    set_sun_attack_automation_as(ctx, acting_identity(ctx), source_sun_id, target_sun_id)
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    set_sun_attack_automation_as(ctx, sender, source_sun_id, target_sun_id)
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn set_sun_attack_automation_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -5288,9 +5563,15 @@ pub fn clear_sun_attack_automation(
     ctx: &ReducerContext,
     source_sun_id: u64,
 ) -> Result<(), String> {
-    clear_sun_attack_automation_as(ctx, acting_identity(ctx), source_sun_id)
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    clear_sun_attack_automation_as(ctx, sender, source_sun_id)
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn clear_sun_attack_automation_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -5541,6 +5822,7 @@ pub fn set_log_preferences(ctx: &ReducerContext, disabled_types: String) -> Resu
 #[reducer]
 pub fn send_chat_message(ctx: &ReducerContext, content: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     if player.eliminated {
@@ -5599,6 +5881,7 @@ pub fn mark_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn send_clan_chat_message(ctx: &ReducerContext, content: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     if player.eliminated {
@@ -5666,6 +5949,24 @@ pub fn mark_clan_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    upgrade_planet_as(ctx, sender, planet_id)
+}
+
+/// One manual upgrade, ownership check included. Split out of the reducer so
+/// `upgrade_planets_bulk` applies exactly this and not a second copy of it.
+///
+/// Distinct from `do_upgrade_planet`, which takes an already-resolved planet and
+/// already-materialized probes because the Command Center has both in hand.
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
+fn upgrade_planet_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    planet_id: u64,
+) -> Result<(), String> {
     let _upgrader = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let planet = ctx.db.planet().planet_id().find(planet_id)
@@ -6011,9 +6312,15 @@ pub fn set_attack_automation(
     target_planet_id: u64,
     threshold: u32,
 ) -> Result<(), String> {
-    set_attack_automation_as(ctx, acting_identity(ctx), source_planet_id, target_planet_id, threshold)
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    set_attack_automation_as(ctx, sender, source_planet_id, target_planet_id, threshold)
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn set_attack_automation_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -6070,11 +6377,17 @@ pub fn set_planet_sun_attack_automation(
     target_sun_id: u64,
     threshold: u32,
 ) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     set_planet_sun_attack_automation_as(
-        ctx, acting_identity(ctx), source_planet_id, target_sun_id, threshold,
+        ctx, sender, source_planet_id, target_sun_id, threshold,
     )
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn set_planet_sun_attack_automation_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -6119,9 +6432,15 @@ pub fn clear_attack_automation(
     ctx: &ReducerContext,
     source_planet_id: u64,
 ) -> Result<(), String> {
-    clear_attack_automation_as(ctx, acting_identity(ctx), source_planet_id)
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    clear_attack_automation_as(ctx, sender, source_planet_id)
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn clear_attack_automation_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -6143,9 +6462,15 @@ pub fn set_upgrade_automation(
     ctx: &ReducerContext,
     planet_id: u64,
 ) -> Result<(), String> {
-    set_upgrade_automation_as(ctx, acting_identity(ctx), planet_id)
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    set_upgrade_automation_as(ctx, sender, planet_id)
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn set_upgrade_automation_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -6179,9 +6504,15 @@ pub fn clear_upgrade_automation(
     ctx: &ReducerContext,
     planet_id: u64,
 ) -> Result<(), String> {
-    clear_upgrade_automation_as(ctx, acting_identity(ctx), planet_id)
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    clear_upgrade_automation_as(ctx, sender, planet_id)
 }
 
+// Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
+// continuations and the bulk reducers all reach the world through here, so a gate at this
+// level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
+// `#[reducer]` entry points only.
 fn clear_upgrade_automation_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -6448,6 +6779,7 @@ pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String
 #[reducer]
 pub fn set_color(ctx: &ReducerContext, hue: u16) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     if hue >= 360 {
         return Err("Hue must be 0–359".to_string());
     }
@@ -6494,6 +6826,7 @@ pub fn set_animation(ctx: &ReducerContext, animation: u8) -> Result<(), String> 
 #[reducer]
 pub fn buy_skin(ctx: &ReducerContext, item_id: u32) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     if item_id == 0 || item_id >= ANIMATION_COUNT as u32 {
         return Err("Unknown skin".to_string());
     }
@@ -6535,6 +6868,7 @@ fn extended_expiry_ms(now_ms: u64, current_expiry_ms: u64, period_days: u64) -> 
 #[reducer]
 pub fn buy_command_center(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     // Rented features are premium content — only verified accounts may hold one.
     require_verified_player(ctx, sender)?;
 
@@ -8023,10 +8357,245 @@ fn spend_cpu(ctx: &ReducerContext, sender: Identity, cost: u32) {
     });
 }
 
+// ── Bulk actions ──────────────────────────────────────────────────────────────
+//
+// The map's multi-select applies one action to a whole box-selection. It used to do that
+// by firing one reducer per body, which made an ordinary gesture indistinguishable from a
+// script: a selection is uncapped, and the Command Center's "select the matches on the map"
+// action can hand it thousands of bodies. These reducers take the selection in one call
+// instead, so `allow_action` charges a gesture one token rather than one per planet.
+//
+// Every one of them loops over the same `*_as` helper the single-body reducer calls, so
+// there is no second copy of any rule: ownership, thresholds, payload floors and the
+// cross-galaxy toll are all checked exactly where they always were.
+//
+// A body that fails is SKIPPED and the loop continues. That is what N separate calls
+// already did — one rejection never stopped the others — and it matters in practice
+// because a box-select over a patch of map easily includes a meteorite or a planet that
+// has drifted below its floor. Swallowing the error is safe because every `*_as` helper
+// validates before it writes, so a rejected body leaves nothing half-applied. Propagating
+// instead would roll back the whole gesture over one bad planet.
+
+/// The four (source, target) pairings a bulk action can address, on the wire. Mirrors
+/// `LaunchKind` and the client's four `AttackDescriptor.key` values; `bulk_launch_kind`
+/// is the only place the mapping lives.
+const BULK_KIND_PLANET_PLANET: u8 = 0;
+const BULK_KIND_PLANET_SUN: u8 = 1;
+const BULK_KIND_SUN_SUN: u8 = 2;
+const BULK_KIND_SUN_BLACK_HOLE: u8 = 3;
+
+/// Resolve a wire pairing to the `LaunchKind` the rest of the module speaks.
+fn bulk_launch_kind(kind: u8) -> Result<LaunchKind, String> {
+    match kind {
+        BULK_KIND_PLANET_PLANET => Ok(LaunchKind::PlanetPlanet),
+        BULK_KIND_PLANET_SUN => Ok(LaunchKind::PlanetSun),
+        BULK_KIND_SUN_SUN => Ok(LaunchKind::SunSun),
+        BULK_KIND_SUN_BLACK_HOLE => Ok(LaunchKind::SunBlackHole),
+        _ => Err("Unknown launch pairing".to_string()),
+    }
+}
+
+/// One body of a bulk launch. Carries its own `probe_count` because the client already
+/// computes a different payload per source (a percentage of that source's own stockpile,
+/// filtered against that source's own floor), and re-deriving it here would be a second
+/// implementation of `computeSendCount` to keep in step. It grants no authority a client
+/// does not already have by making N single calls.
+#[derive(SpacetimeType, Clone, Debug)]
+pub struct BulkLaunch {
+    pub source_id: u64,
+    pub probe_count: u32,
+}
+
+/// Refuse a selection too large to apply in one transaction. `BULK_MAX_BODIES` is
+/// `COMMAND_BATCH_SIZE`, the per-transaction write budget the Command Center already runs
+/// at; the client chunks anything bigger into several calls.
+fn bulk_len_valid(len: usize) -> Result<(), String> {
+    if len == 0 {
+        return Err("No bodies selected".to_string());
+    }
+    if len > BULK_MAX_BODIES {
+        return Err(format!("Too many bodies in one call (max {})", BULK_MAX_BODIES));
+    }
+    Ok(())
+}
+
+/// Log what a bulk call skipped. One line per gesture, not per body: a 200-planet
+/// selection where every planet is under its floor would otherwise be 200 log lines.
+fn log_bulk_skips(reducer: &str, attempted: usize, skipped: usize, last_error: Option<String>) {
+    if skipped == 0 {
+        return;
+    }
+    log::info!(
+        "{}: applied {} of {} bodies; last skip: {}",
+        reducer,
+        attempted - skipped,
+        attempted,
+        last_error.unwrap_or_default(),
+    );
+}
+
+/// Launch from many sources at one target in a single call.
+#[reducer]
+pub fn launch_swarm_bulk(
+    ctx: &ReducerContext,
+    kind: u8,
+    target_id: u64,
+    launches: Vec<BulkLaunch>,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    let kind = bulk_launch_kind(kind)?;
+    bulk_len_valid(launches.len())?;
+
+    let attempted = launches.len();
+    let mut skipped = 0usize;
+    let mut last_error = None;
+    for l in launches {
+        let result = match kind {
+            LaunchKind::PlanetPlanet =>
+                launch_swarm_as(ctx, sender, l.source_id, target_id, l.probe_count),
+            LaunchKind::PlanetSun =>
+                launch_swarm_at_sun_as(ctx, sender, l.source_id, target_id, l.probe_count),
+            LaunchKind::SunSun =>
+                launch_sun_swarm_as(ctx, sender, l.source_id, target_id, l.probe_count),
+            LaunchKind::SunBlackHole =>
+                launch_sun_swarm_at_black_hole_as(ctx, sender, l.source_id, target_id, l.probe_count),
+        };
+        if let Err(e) = result {
+            skipped += 1;
+            last_error = Some(e);
+        }
+    }
+    log_bulk_skips("launch_swarm_bulk", attempted, skipped, last_error);
+    Ok(())
+}
+
+/// Point many sources' attack automation at one target in a single call.
+///
+/// `threshold` is ignored for sun→sun, which fires as soon as its garrison is non-empty —
+/// the same asymmetry `set_sun_attack_automation` already has.
+#[reducer]
+pub fn set_relay_bulk(
+    ctx: &ReducerContext,
+    kind: u8,
+    target_id: u64,
+    source_ids: Vec<u64>,
+    threshold: u32,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    let kind = bulk_launch_kind(kind)?;
+    bulk_len_valid(source_ids.len())?;
+
+    let attempted = source_ids.len();
+    let mut skipped = 0usize;
+    let mut last_error = None;
+    for source_id in source_ids {
+        let result = match kind {
+            LaunchKind::PlanetPlanet =>
+                set_attack_automation_as(ctx, sender, source_id, target_id, threshold),
+            LaunchKind::PlanetSun =>
+                set_planet_sun_attack_automation_as(ctx, sender, source_id, target_id, threshold),
+            LaunchKind::SunSun =>
+                set_sun_attack_automation_as(ctx, sender, source_id, target_id),
+            LaunchKind::SunBlackHole =>
+                set_sun_black_hole_attack_automation_as(ctx, sender, source_id, target_id, threshold),
+        };
+        if let Err(e) = result {
+            skipped += 1;
+            last_error = Some(e);
+        }
+    }
+    log_bulk_skips("set_relay_bulk", attempted, skipped, last_error);
+    Ok(())
+}
+
+/// Clear the attack automation on many sources in a single call. Only the source half of
+/// `kind` is read: clearing does not care what the automation used to point at.
+#[reducer]
+pub fn clear_relay_bulk(
+    ctx: &ReducerContext,
+    kind: u8,
+    source_ids: Vec<u64>,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    let kind = bulk_launch_kind(kind)?;
+    bulk_len_valid(source_ids.len())?;
+
+    let attempted = source_ids.len();
+    let mut skipped = 0usize;
+    let mut last_error = None;
+    for source_id in source_ids {
+        let result = match kind {
+            LaunchKind::PlanetPlanet | LaunchKind::PlanetSun =>
+                clear_attack_automation_as(ctx, sender, source_id),
+            LaunchKind::SunSun | LaunchKind::SunBlackHole =>
+                clear_sun_attack_automation_as(ctx, sender, source_id),
+        };
+        if let Err(e) = result {
+            skipped += 1;
+            last_error = Some(e);
+        }
+    }
+    log_bulk_skips("clear_relay_bulk", attempted, skipped, last_error);
+    Ok(())
+}
+
+/// Upgrade many planets once each, in a single call.
+#[reducer]
+pub fn upgrade_planets_bulk(ctx: &ReducerContext, planet_ids: Vec<u64>) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    bulk_len_valid(planet_ids.len())?;
+
+    let attempted = planet_ids.len();
+    let mut skipped = 0usize;
+    let mut last_error = None;
+    for planet_id in planet_ids {
+        if let Err(e) = upgrade_planet_as(ctx, sender, planet_id) {
+            skipped += 1;
+            last_error = Some(e);
+        }
+    }
+    log_bulk_skips("upgrade_planets_bulk", attempted, skipped, last_error);
+    Ok(())
+}
+
+/// Set or clear upgrade automation on many planets in a single call.
+#[reducer]
+pub fn set_upgrade_automation_bulk(
+    ctx: &ReducerContext,
+    planet_ids: Vec<u64>,
+    enable: bool,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    bulk_len_valid(planet_ids.len())?;
+
+    let attempted = planet_ids.len();
+    let mut skipped = 0usize;
+    let mut last_error = None;
+    for planet_id in planet_ids {
+        let result = if enable {
+            set_upgrade_automation_as(ctx, sender, planet_id)
+        } else {
+            clear_upgrade_automation_as(ctx, sender, planet_id)
+        };
+        if let Err(e) = result {
+            skipped += 1;
+            last_error = Some(e);
+        }
+    }
+    log_bulk_skips("set_upgrade_automation_bulk", attempted, skipped, last_error);
+    Ok(())
+}
+
 /// Apply one Command Center query to every body of the caller's that matches it.
 #[reducer]
 pub fn run_command(ctx: &ReducerContext, req: CommandRequest) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     require_feature(ctx, sender, FEATURE_COMMAND_CENTER)?;
     request_valid(&req)?;
 
@@ -8219,6 +8788,7 @@ pub fn set_email_unsubscribed(ctx: &ReducerContext, identity_hex: String, unsubs
 #[reducer]
 pub fn create_clan(ctx: &ReducerContext, name: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
 
@@ -8283,6 +8853,7 @@ fn is_clan_manager(ctx: &ReducerContext, clan_id: u64, sender: Identity) -> bool
 #[reducer]
 pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     let target = parse_identity(&target_hex)?;
 
     if sender == target {
@@ -8342,6 +8913,7 @@ pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
 #[reducer]
 pub fn accept_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     let invite = ctx.db.clan_invite().invite_id().find(invite_id)
         .ok_or("Clan invite not found")?;
     if invite.to_player != sender {
@@ -8405,6 +8977,7 @@ pub fn accept_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), St
 #[reducer]
 pub fn reject_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     let invite = ctx.db.clan_invite().invite_id().find(invite_id)
         .ok_or("Clan invite not found")?;
     if invite.to_player != sender {
@@ -8418,6 +8991,7 @@ pub fn reject_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), St
 #[reducer]
 pub fn withdraw_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     let invite = ctx.db.clan_invite().invite_id().find(invite_id)
         .ok_or("Clan invite not found")?;
 
@@ -8436,6 +9010,7 @@ pub fn withdraw_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), 
 #[reducer]
 pub fn leave_clan(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     let membership = ctx.db.clan_member().player_id().filter(sender).next()
         .ok_or("You are not in a clan")?;
     let clan = ctx.db.clan().clan_id().find(membership.clan_id)
@@ -8457,6 +9032,7 @@ pub fn leave_clan(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn kick_from_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     let target = parse_identity(&target_hex)?;
 
     // Sender must be in a clan and be the leader
@@ -8499,6 +9075,7 @@ pub fn kick_from_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
 #[reducer]
 pub fn set_clan_member_role(ctx: &ReducerContext, target_hex: String, role: u8) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     if role != CLAN_ROLE_MEMBER && role != CLAN_ROLE_LEADER {
         return Err("Invalid role".to_string());
     }
@@ -8537,6 +9114,7 @@ pub fn set_clan_member_role(ctx: &ReducerContext, target_hex: String, role: u8) 
 #[reducer]
 pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     let membership = ctx.db.clan_member().player_id().filter(sender).next()
         .ok_or("You are not in a clan")?;
     let clan = ctx.db.clan().clan_id().find(membership.clan_id)
@@ -8586,6 +9164,7 @@ pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     if upgrade_type > 4 {
         return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion)".to_string());
     }
@@ -8650,6 +9229,7 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
 #[reducer]
 pub fn reset_player_tech(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
     // Re-spec is a credit-priced premium action → verified accounts only.
     require_verified_player(ctx, sender)?;
     let pp = effective_private(ctx, sender).ok_or("Player not found")?;
@@ -9037,6 +9617,148 @@ mod tests {
         // A tick in the future (a clock the caller did not choose) must not underflow.
         assert_eq!(cpu_available(50, 10_000, 5_000), 50);
         assert_eq!(cpu_available(0, 0, 0), 0);
+    }
+
+    // ── Burst-rate meter ──────────────────────────────────────────────────────
+    //
+    // These cover the anti-bot gate, which is a SEPARATE mechanism from the CPU pool
+    // above. If a change here needed the `cpu_regen_*` tests edited too, the two got
+    // folded together and they must not be.
+
+    /// A meter row at a chosen state, so each test states only what it cares about.
+    fn meter_at(tokens: u32, tick_ms: u64, violations: u32, locked_until_ms: u64, last_trip_ms: u64)
+        -> PlayerActionMeter
+    {
+        PlayerActionMeter {
+            identity: Identity::ZERO,
+            tokens,
+            tick_ms,
+            violations,
+            locked_until_ms,
+            last_trip_ms,
+        }
+    }
+
+    #[test]
+    fn action_regen_fills_one_token_per_interval() {
+        assert_eq!(apply_action_regen(0, 0, ACTION_REGEN_INTERVAL_MS).0, 1);
+        assert_eq!(apply_action_regen(0, 0, ACTION_REGEN_INTERVAL_MS * 5).0, 5);
+        // Short of a whole interval regains nothing and does not move the tick, so the
+        // remainder is not rounded away by a caller that checks every few milliseconds.
+        assert_eq!(apply_action_regen(3, 0, ACTION_REGEN_INTERVAL_MS - 1), (3, 0));
+    }
+
+    #[test]
+    fn action_regen_preserves_the_partial_interval() {
+        let (tokens, tick) = apply_action_regen(0, 0, ACTION_REGEN_INTERVAL_MS * 2 + 100);
+        assert_eq!(tokens, 2);
+        // The tick advances by the two consumed intervals only; the extra 100 ms carries.
+        assert_eq!(tick, ACTION_REGEN_INTERVAL_MS * 2);
+    }
+
+    #[test]
+    fn action_regen_clamps_at_the_budget() {
+        assert_eq!(apply_action_regen(0, 0, u64::MAX).0, ACTION_BUDGET_MAX);
+        assert_eq!(apply_action_regen(ACTION_BUDGET_MAX, 0, 1), (ACTION_BUDGET_MAX, 1));
+    }
+
+    #[test]
+    fn action_regen_never_goes_backwards() {
+        // A tick in the future (a clock nobody here chose) must not underflow.
+        assert_eq!(apply_action_regen(5, 10_000, 5_000), (5, 10_000));
+    }
+
+    #[test]
+    fn the_gate_allows_exactly_the_budget_then_trips() {
+        // Walk a fresh bucket down with no time passing: every call up to the budget is
+        // allowed, and the one that finds it empty trips.
+        let mut meter = meter_at(ACTION_BUDGET_MAX, 0, 0, 0, 0);
+        for i in 0..ACTION_BUDGET_MAX {
+            match rate_decision(&meter, 0) {
+                RateDecision::Allow { tokens, tick_ms } => {
+                    assert_eq!(tokens, ACTION_BUDGET_MAX - i - 1);
+                    meter = PlayerActionMeter { tokens, tick_ms, ..meter };
+                }
+                other => panic!("call {} should have been allowed, got {:?}", i, other),
+            }
+        }
+        // Spending the last token was still an Allow: a player who uses exactly their
+        // budget and stops is never penalised.
+        assert_eq!(
+            rate_decision(&meter, 0),
+            RateDecision::Trip { violations: 1, locked_until_ms: ACTION_LOCKOUT_MS[0] },
+        );
+    }
+
+    #[test]
+    fn a_call_inside_a_lockout_is_locked_and_writes_nothing() {
+        let meter = meter_at(0, 0, 1, 5_000, 0);
+        assert_eq!(rate_decision(&meter, 4_999), RateDecision::Locked);
+        // The moment the lockout expires the bucket has refilled, so the next call runs
+        // rather than tripping again immediately.
+        assert!(matches!(rate_decision(&meter, 5_000), RateDecision::Allow { .. }));
+    }
+
+    #[test]
+    fn the_lockout_ladder_escalates_and_saturates() {
+        assert_eq!(action_lockout_ms(1), 5_000);
+        assert_eq!(action_lockout_ms(2), 30_000);
+        assert_eq!(action_lockout_ms(3), 120_000);
+        assert_eq!(action_lockout_ms(4), 600_000);
+        // Saturates rather than growing without bound: a permanent lockout is a ban, and a
+        // ban should be a decision someone makes.
+        assert_eq!(action_lockout_ms(99), 600_000);
+        // `violations` is never 0 at a trip, but the floor must not panic on the index.
+        assert_eq!(action_lockout_ms(0), 5_000);
+    }
+
+    #[test]
+    fn tripping_again_straight_away_escalates() {
+        // Empty bucket, one prior trip a second ago, lockout already expired.
+        let now = 10_000;
+        let meter = meter_at(0, now, 1, 6_000, 5_000);
+        assert_eq!(
+            rate_decision(&meter, now),
+            RateDecision::Trip { violations: 2, locked_until_ms: now + ACTION_LOCKOUT_MS[1] },
+        );
+    }
+
+    #[test]
+    fn violations_decay_after_a_quiet_spell() {
+        // Same shape as above but the last trip is older than the decay window, so the
+        // ladder restarts at step one instead of following the account around.
+        let now = ACTION_VIOLATION_DECAY_MS + 10_000;
+        let meter = meter_at(0, now, 3, 0, now - ACTION_VIOLATION_DECAY_MS);
+        assert_eq!(
+            rate_decision(&meter, now),
+            RateDecision::Trip { violations: 1, locked_until_ms: now + ACTION_LOCKOUT_MS[0] },
+        );
+    }
+
+    #[test]
+    fn a_bulk_call_is_capped_at_the_command_center_batch_size() {
+        // The cap is the Command Center's per-transaction write budget, not a number of
+        // its own: both put a bounded write loop in one transaction.
+        assert_eq!(BULK_MAX_BODIES as u32, COMMAND_BATCH_SIZE);
+        assert!(bulk_len_valid(BULK_MAX_BODIES).is_ok());
+        assert!(bulk_len_valid(BULK_MAX_BODIES + 1).is_err());
+        assert!(bulk_len_valid(0).is_err());
+    }
+
+    #[test]
+    fn every_bulk_pairing_maps_to_a_launch_kind() {
+        // The wire discriminant and `LaunchKind` must stay in step, and the client sends
+        // these four numbers. A fifth vocabulary for the same four things is the bug this
+        // catches.
+        for (wire, kind) in [
+            (BULK_KIND_PLANET_PLANET, LaunchKind::PlanetPlanet),
+            (BULK_KIND_PLANET_SUN, LaunchKind::PlanetSun),
+            (BULK_KIND_SUN_SUN, LaunchKind::SunSun),
+            (BULK_KIND_SUN_BLACK_HOLE, LaunchKind::SunBlackHole),
+        ] {
+            assert_eq!(bulk_launch_kind(wire), Ok(kind));
+        }
+        assert!(bulk_launch_kind(4).is_err());
     }
 
     #[test]

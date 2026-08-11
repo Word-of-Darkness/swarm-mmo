@@ -455,6 +455,8 @@ export const zh: Catalog = {
     `已在 ${f.n(count)} 个${noun}上设置自动攻击，阈值 ${f.n(threshold)} ${unit}。`,
   "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
     `已在 ${f.n(count)} 个${noun}上设置自动转运。`,
+  "toast.rateLimited": (f: Fmt, seconds: number) =>
+    `同时操作过多。${f.n(seconds)} 秒后恢复操作。`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `已在 ${f.n(count)} 个${noun}上开启自动升级。`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>

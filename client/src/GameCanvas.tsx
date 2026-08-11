@@ -71,15 +71,17 @@ import {
 import { getAnimation } from "./animations";
 import ConfirmDialog from "./ConfirmDialog";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
-import { ATTACK, type AttackDescriptor, type SourceKind } from "./attackControls";
+import { ATTACK, type AttackDescriptor, type BulkLaunchSource, type SourceKind } from "./attackControls";
 import {
   arrivingUnits,
   baseUnitCost,
+  chunkBodies,
   payloadFloor,
   relayThresholdRange,
   unitCost as unitCostFor,
 } from "./launchSpec";
 import { attackDescriptorFor, dropVerdict, groupTargetAllowed, type BodyKind } from "./targeting";
+import { useActionLockout } from "./useActionLockout";
 import { isMeteorite } from "./dbHelpers";
 import {
   IMPACT_SPARKS,
@@ -485,6 +487,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   useEffect(() => () => {
     if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
   }, []);
+
+  // Seconds left on the server's burst-rate lockout. Shown as a standing notice rather
+  // than a toast: while it holds, every world-changing action is refused, and a refused
+  // call writes nothing and so triggers no further row change to hang a toast off. A
+  // player who kept clicking would otherwise watch the map do nothing in silence.
+  const lockoutSeconds = useActionLockout(conn, myIdentity);
 
   // Say why an action did nothing, at the point on the map where it was attempted.
   const showFlash = useCallback((text: string, worldX: number, worldY: number) => {
@@ -4000,6 +4008,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         syncSelCounts();
         return;
       }
+      // One bulk call for the whole selection rather than one launch per source: a
+      // box-select is uncapped, and firing N reducers for one gesture is exactly the
+      // traffic shape the server's burst-rate gate is looking for.
+      const sources: BulkLaunchSource[] = [];
       for (const s of attackSlider.sources) {
         if (s.outOfRange) continue;
         const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
@@ -4007,7 +4019,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // the server checks — a count under it would be rejected there anyway, and
         // sending it would only cost the probes.
         if (count < s.floor || count > s.max) continue;
-        descriptor.launch(conn, { sourceId: s.id, targetId, count });
+        sources.push({ sourceId: s.id, count });
+      }
+      if (sources.length > 0) {
+        descriptor.launchBulk(conn, { targetId, sources });
       }
     }
     setAttackSlider(null);
@@ -4037,9 +4052,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Meteorites are dropped rather than sent: the reducer refuses them, and a box-select
   // over a patch of the map can easily include one.
   const handleUpgrade = (planetIds: bigint[]) => {
-    for (const planetId of planetIds) {
-      if (isMeteorite(conn, planetId)) continue;
-      conn.reducers.upgradePlanet({ planetId });
+    const ids = planetIds.filter((id) => !isMeteorite(conn, id));
+    for (const chunk of chunkBodies(ids)) {
+      conn.reducers.upgradePlanetsBulk({ planetIds: chunk });
     }
     setPlanetPopup(null);
   };
@@ -4054,12 +4069,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (!attackSlider) return;
     const { descriptor, targetId, sources } = attackSlider;
     const allAuto = sources.every((s) => descriptor.matchAutomation(conn, s.id, targetId) !== undefined);
-    for (const s of sources) {
-      if (allAuto) {
-        descriptor.clearAutomation(conn, s.id);
-      } else {
-        descriptor.setAutomation(conn, { sourceId: s.id, targetId, threshold });
-      }
+    const sourceIds = sources.map((s) => s.id);
+    if (allAuto) {
+      descriptor.clearAutomationBulk(conn, sourceIds);
+    } else {
+      descriptor.setAutomationBulk(conn, { targetId, sourceIds, threshold });
     }
     const noun =
       descriptor.sourceKind === "planet"
@@ -4099,12 +4113,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const planetIds = ids.filter((id) => !isMeteorite(conn, id));
     if (planetIds.length === 0) return;
     const allAuto = planetIds.every((id) => !!conn.db.upgrade_automation.planetId.find(id));
-    for (const planetId of planetIds) {
-      if (allAuto) {
-        conn.reducers.clearUpgradeAutomation({ planetId });
-      } else {
-        conn.reducers.setUpgradeAutomation({ planetId });
-      }
+    for (const chunk of chunkBodies(planetIds)) {
+      conn.reducers.setUpgradeAutomationBulk({ planetIds: chunk, enable: !allAuto });
     }
     // One entry per outcome rather than a verb spliced into a sentence: "set" and
     // "cleared" do not sit in the same place in every language.
@@ -4121,13 +4131,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Clear any attack automation on the given planets (no-op for planets without it).
   const handleRemoveAutoAttacks = (planetIds: bigint[]) => {
     if (planetIds.length === 0) return;
-    let cleared = 0;
-    for (const planetId of planetIds) {
-      if (conn.db.attack_automation.sourcePlanetId.find(planetId)) {
-        conn.reducers.clearAttackAutomation({ sourcePlanetId: planetId });
-        cleared++;
-      }
+    // Only the planets that actually carry an automation, so the toast counts what
+    // changed rather than what was selected.
+    const withAuto = planetIds.filter((id) => !!conn.db.attack_automation.sourcePlanetId.find(id));
+    if (withAuto.length > 0) {
+      // Any planet-source descriptor clears the same table; the target half of the
+      // pairing is not read by a clear.
+      ATTACK.planetPlanet.clearAutomationBulk(conn, withAuto);
     }
+    const cleared = withAuto.length;
     showToast(t("toast.autoAttackCleared", cleared, t("noun.planet", cleared)));
     forceUpdate((n) => n + 1);
   };
@@ -4167,6 +4179,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           cursor: boxSelect ? "crosshair" : isDragging ? "grabbing" : "default",
         }}
       />
+      {lockoutSeconds > 0 && (
+        <OverlayChip style={{
+          position: "absolute",
+          // Above the toast slot, so a lockout and a confirmation line never overlap.
+          bottom: 64,
+          left: "50%",
+          transform: "translateX(-50%)",
+          padding: "6px 12px",
+          maxWidth: "calc(100vw - 160px)",
+          pointerEvents: "none",
+          zIndex: 21,
+          color: PINK,
+        }}>
+          {t("toast.rateLimited", lockoutSeconds)}
+        </OverlayChip>
+      )}
       {toast && (
         <OverlayChip style={{
           position: "absolute",

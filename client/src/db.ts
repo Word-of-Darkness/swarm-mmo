@@ -301,6 +301,9 @@ export function connect() {
               // Owner-only companion row (energy, credits, unread markers, ...).
               // Scoped to self so its churn never fans out to other clients.
               `SELECT * FROM player_private WHERE identity = x'${primaryHex}'`,
+              // The burst-rate meter, so the UI can say why an action stopped landing.
+              // Owner-scoped for the same reason: nobody else's rate is any of our business.
+              `SELECT * FROM player_action_meter WHERE identity = x'${primaryHex}'`,
               `SELECT * FROM attack_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM upgrade_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM sun_attack_automation WHERE owner_id = x'${primaryHex}'`,

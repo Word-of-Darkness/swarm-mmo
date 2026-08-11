@@ -460,6 +460,8 @@ export const es: Catalog = {
     `Ataque automático activado en ${f.n(count)} ${noun} a ${f.n(threshold)} ${unit}.`,
   "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
     `Reenvío automático activado en ${f.n(count)} ${noun}.`,
+  "toast.rateLimited": (f: Fmt, seconds: number) =>
+    `Demasiadas acciones a la vez. Las acciones se reanudan en ${f.n(seconds)}s.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `Automejora activada en ${f.n(count)} ${noun}.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>

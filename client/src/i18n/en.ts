@@ -429,6 +429,8 @@ export const en = {
     `Auto-attack set on ${f.n(count)} ${noun} at ${f.n(threshold)} ${unit}.`,
   "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
     `Auto-relay set on ${f.n(count)} ${noun}.`,
+  "toast.rateLimited": (f: Fmt, seconds: number) =>
+    `Too many actions at once. Actions resume in ${f.n(seconds)}s.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `Auto-upgrade set on ${f.n(count)} ${noun}.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>

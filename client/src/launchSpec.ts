@@ -44,6 +44,40 @@ export const LAUNCH_KINDS: LaunchKind[] = [
   "sun->blackhole",
 ];
 
+/**
+ * Bodies one bulk reducer call may carry. Mirror of `BULK_MAX_BODIES` in lib.rs, which is
+ * itself `COMMAND_BATCH_SIZE` — the per-transaction write budget the server runs a Command
+ * Center slice at. A larger selection is split into several calls by `chunkBodies`.
+ */
+export const BULK_MAX_BODIES = 200;
+
+/**
+ * The pairing as the bulk reducers take it on the wire. Mirror of the `BULK_KIND_*`
+ * constants in lib.rs, which map back onto `LaunchKind` there. Kept here beside
+ * `LaunchKind` so the two representations of the same four things cannot drift apart.
+ */
+export function bulkKind(kind: LaunchKind): number {
+  switch (kind) {
+    case "planet->planet": return 0;
+    case "planet->sun": return 1;
+    case "sun->sun": return 2;
+    case "sun->blackhole": return 3;
+  }
+}
+
+/**
+ * Split a selection into calls of at most `BULK_MAX_BODIES`. Every bulk call site goes
+ * through this, so no caller has to remember the cap and the server never has to refuse
+ * one of ours.
+ */
+export function chunkBodies<T>(bodies: T[]): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < bodies.length; i += BULK_MAX_BODIES) {
+    chunks.push(bodies.slice(i, i + BULK_MAX_BODIES));
+  }
+  return chunks;
+}
+
 /** Units one ARRIVING unit costs before any discount. Same-tier pairings convert
  *  nothing, so one unit costs one; the two tier-up pairings convert 100:1. */
 export function baseUnitCost(kind: LaunchKind): number {

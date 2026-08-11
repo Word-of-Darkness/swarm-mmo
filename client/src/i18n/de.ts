@@ -398,6 +398,8 @@ export const de: Catalog = {
     `Auto-Angriff auf ${f.n(count)} ${noun} bei ${f.n(threshold)} ${unit} gesetzt.`,
   "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
     `Auto-Weiterleitung auf ${f.n(count)} ${noun} gesetzt.`,
+  "toast.rateLimited": (f: Fmt, seconds: number) =>
+    `Zu viele Aktionen auf einmal. Aktionen wieder möglich in ${f.n(seconds)}s.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `Auto-Upgrade auf ${f.n(count)} ${noun} gesetzt.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
