@@ -35,6 +35,7 @@ import {
   GALAXY_DISK_ZOOM,
   GALAXY_RADIUS,
   sunEnergyPerTick,
+  COLLAPSE_REWARD_CREDITS,
   METEORITE_COLOR,
   METEORITE_LIFETIME_MS,
   CROSS_GALAXY_LOSS_PCT,
@@ -4328,7 +4329,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             detail={
               `This destroys the entire galaxy — every planet and sun in it, including your own. ` +
               `You gain a prestige level: each sun you own will earn ${after} energy per minute ` +
-              `instead of ${before}, permanently and everywhere. This cannot be undone.`
+              `instead of ${before}, permanently and everywhere. It also pays ` +
+              `${COLLAPSE_REWARD_CREDITS} credits. This cannot be undone.`
             }
             confirmLabel="Collapse"
             onConfirm={() => {

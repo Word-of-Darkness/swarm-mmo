@@ -143,21 +143,26 @@ const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
 
 // ── Meteorites ────────────────────────────────────────────────────────────────
 // A meteorite is a temporary planet that pays whoever holds it when it expires. It is
-// one of three in-world credit sources, alongside the tutorial quests
-// (QUEST_REWARD_CREDITS) and referrals (REFERRAL_REWARD_CREDITS). Placement is uniform
-// over the whole disk and the garrison comes from `initial_neutral_probe_count`, so a rim
-// meteorite costs 1-5 probes and a core one up to 1000.
-const METEORITE_SPAWN_INTERVAL_MS: u64 = 15 * 60 * 1000;
+// one of four in-world credit sources, alongside the tutorial quests
+// (QUEST_REWARD_CREDITS), referrals (REFERRAL_REWARD_CREDITS) and galaxy collapses
+// (COLLAPSE_REWARD_CREDITS). Placement is uniform over the whole disk and the garrison
+// comes from `initial_neutral_probe_count`, so a rim meteorite costs 1-5 probes and a
+// core one up to 1000.
+const METEORITE_SPAWN_INTERVAL_MS: u64 = 20 * 60 * 1000;
 const METEORITE_LIFETIME_MS: u64 = 60 * 60 * 1000;
 const METEORITE_REWARD_CREDITS: u64 = 1;
-/// Steady state is LIFETIME/INTERVAL = 4 per galaxy; the cap is only a drift guard.
+/// Steady state is LIFETIME/INTERVAL = 3 per galaxy; the cap is only a drift guard.
 const METEORITE_MAX_PER_GALAXY: usize = 6;
 /// Placement is rejection-sampled against occupied cells. A galaxy is mostly empty
 /// space, so this many tries effectively never runs out.
 const METEORITE_PLACEMENT_ATTEMPTS: u32 = 32;
-// Collapsing a galaxy no longer pays a one-shot energy prize. The reward is prestige:
-// `Player.collapse_count`, which permanently raises the collapser's per-sun income
-// (see `sun_energy_per_tick` / `grant_collapse_prestige`).
+
+/// Credits paid to the player who collapses a galaxy. Collapsing still pays no energy;
+/// the income reward is prestige (`Player.collapse_count`, which permanently raises the
+/// collapser's per-sun income, see `sun_energy_per_tick` / `grant_collapse_prestige`).
+/// This is the credit half of the same prize, and the largest in-world credit source.
+/// Mirrored client-side as COLLAPSE_REWARD_CREDITS in client/src/constants.ts.
+const COLLAPSE_REWARD_CREDITS: u64 = 100;
 
 // Sun constants
 const SUN_RADIUS: i32 = 8;
@@ -2354,9 +2359,7 @@ fn complete_quest(ctx: &ReducerContext, player_id: Identity, kind: u8) {
         quest_kind: kind,
         completed_at: ctx.timestamp,
     });
-    update_private(ctx, player_id, |pp| {
-        pp.credits = pp.credits.saturating_add(QUEST_REWARD_CREDITS)
-    });
+    add_credits(ctx, player_id, QUEST_REWARD_CREDITS);
 }
 
 /// Whether quest `kind` is satisfied by a player's holdings.
@@ -2743,6 +2746,16 @@ fn update_private<F: FnOnce(&mut PlayerPrivate)>(ctx: &ReducerContext, id: Ident
     }
 }
 
+/// Add credits to a player's balance. Every payout in the game goes through here, so
+/// `saturating_add` is stated once rather than at each site.
+///
+/// `id` must be an ACCOUNT identity. A player logged in on a second device acts under an
+/// alias whose own private row is discarded on log-in, so a caller holding a device
+/// identity resolves it with `primary_identity` first.
+fn add_credits(ctx: &ReducerContext, id: Identity, amount: u64) {
+    update_private(ctx, id, |pp| pp.credits = pp.credits.saturating_add(amount));
+}
+
 /// Update last_active timestamp for a player (marks them as active).
 fn touch_active(ctx: &ReducerContext, player_id: Identity) {
     if let Some(pp) = effective_private(ctx, player_id) {
@@ -3085,7 +3098,7 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
     if identity != into {
         let carried = effective_private(ctx, identity).map_or(0, |pp| pp.credits);
         if carried > 0 {
-            update_private(ctx, into, |pp| pp.credits = pp.credits.saturating_add(carried));
+            add_credits(ctx, into, carried);
             log::info!(
                 "discard_guest_account: carried {} credits from {} to {}",
                 carried, identity.to_hex().to_string(), into.to_hex().to_string()
@@ -3605,9 +3618,7 @@ pub fn process_meteorite_expiry(ctx: &ReducerContext, job: MeteoriteExpirySchedu
             // Credit the ACCOUNT, not the device: a player logged in on a second device
             // holds planets under an alias identity whose own private row is discarded.
             let account = primary_identity(ctx, owner);
-            update_private(ctx, account, |pp| {
-                pp.credits = pp.credits.saturating_add(METEORITE_REWARD_CREDITS)
-            });
+            add_credits(ctx, account, METEORITE_REWARD_CREDITS);
             insert_log(
                 ctx, account, LOG_TYPE_METEORITE,
                 meteorite.planet_id, meteorite.position_x, meteorite.position_y,
@@ -3738,9 +3749,7 @@ fn settle_referral(ctx: &ReducerContext, row: Referral) {
     // Mark first: a row that pays twice is worse than one that pays late, and both writes
     // land in the same transaction anyway.
     ctx.db.referral().invitee().update(Referral { paid: true, ..row });
-    update_private(ctx, referrer, |pp| {
-        pp.credits = pp.credits.saturating_add(REFERRAL_REWARD_CREDITS)
-    });
+    add_credits(ctx, referrer, REFERRAL_REWARD_CREDITS);
 
     // The forensic record. `game_log` prunes to MAX_LOGS_PER_PLAYER, so it is not an
     // audit trail; this line is.
@@ -4532,8 +4541,9 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
 
 /// Record a galaxy collapse as prestige: +1 `collapse_count`, which permanently raises
 /// this player's per-sun energy income to `1 + collapse_count` per production tick (see
-/// `sun_energy_per_tick`). This is the entire reward for a win — no energy is granted,
-/// so nothing lands in `total_energy` or `player_private.energy` here.
+/// `sun_energy_per_tick`). This is the whole *income* half of the reward — no energy is
+/// granted, so nothing lands in `total_energy` or `player_private.energy` here. The other
+/// half is COLLAPSE_REWARD_CREDITS, paid alongside this in `collapse_galaxy`.
 ///
 /// Deliberately NOT clan-wide, unlike the flat energy prize it replaces. Allied suns
 /// count toward the collapse requirement (`count_galaxy_sun_control`), so a clan can
@@ -4558,10 +4568,15 @@ fn grant_collapse_prestige(ctx: &ReducerContext, player_id: Identity) {
 /// galaxy"). In-flight swarms targeting/leaving the galaxy self-clean on arrival (their
 /// target body is gone), so they need no special sweep.
 fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
-    // Reward the collapser with prestige. Must happen before the deletions below: it
-    // reads the collapser's `player` row, which survives, but keeping it first also
-    // means any future reward that inspects the doomed galaxy still sees it intact.
+    // Reward the collapser: a prestige level and a flat credit prize. Must happen before
+    // the deletions below: both read rows that survive the collapse, but keeping them
+    // first also means any future reward that inspects the doomed galaxy sees it intact.
+    // `collapser` comes from `acting_identity`, so it is already an account identity and
+    // needs no `primary_identity` resolution. Deliberately not gated on a verified email,
+    // matching `process_meteorite_expiry`: a guest can win, and gating the prize would
+    // drop it silently. They can hold the credits, and every spend reducer still checks.
     grant_collapse_prestige(ctx, collapser);
+    add_credits(ctx, collapser, COLLAPSE_REWARD_CREDITS);
 
     let mut affected: HashSet<Identity> = HashSet::new();
 
@@ -5711,8 +5726,8 @@ pub fn grant_credits(
     let target_identity = primary_identity(ctx, device_identity);
     // A PURCHASE only ever lands on a verified account: a guest has no way to prove the
     // identity is theirs on the next device, so paying into one would strand the money.
-    // (Meteorite payouts are the one credit source that does reach guests — see
-    // `process_meteorite_expiry` — because they are earned in-world, not paid for.)
+    // (The in-world payouts do reach guests — see `process_meteorite_expiry` and
+    // `collapse_galaxy` — because they are earned in-world, not paid for.)
     require_verified_player(ctx, target_identity)?;
     // Record the session in the same (transactional) reducer as the grant, so the
     // two can never diverge — if the grant rolls back, so does the record.
@@ -5722,7 +5737,7 @@ pub fn grant_credits(
             timestamp: ctx.timestamp,
         });
     }
-    update_private(ctx, target_identity, |pp| pp.credits = pp.credits.saturating_add(amount));
+    add_credits(ctx, target_identity, amount);
     Ok(())
 }
 
@@ -10238,6 +10253,13 @@ mod tests {
         // other does not, the collapse button lies about what the server will accept.
         assert_eq!(BLACK_HOLE_COLLAPSE_THRESHOLD, 1000);
         assert_eq!(COLLAPSE_SUN_CONTROL_PCT, 100);
+    }
+
+    #[test]
+    fn collapse_pays_100_credits() {
+        // Same tripwire as above: the wiki and the collapse confirmation both quote this
+        // figure from client/src/constants.ts, which mirrors it by hand.
+        assert_eq!(COLLAPSE_REWARD_CREDITS, 100);
     }
 
     #[test]

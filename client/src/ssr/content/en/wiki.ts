@@ -71,11 +71,11 @@ export function wikiPages(b: Balance): WikiPage[] {
     // that used to be here was escaped again and showed up as literal "&amp;" in the tab.
     title: "Meteorites & Free Credits" + SUFFIX,
     description:
-      "Meteorites are temporary planets in Swarm MMO. Hold one for the hour it lasts and it pays 1 credit, one of three ways to earn credits without buying them.",
+      "Meteorites are temporary planets in Swarm MMO. Hold one for the hour it lasts and it pays 1 credit, one of four ways to earn credits without buying them.",
     heading: "Meteorites",
     lead: "Temporary planets that pay a credit to whoever holds them at the end.",
     body: `
-<p>A meteorite lands on an empty tile in every galaxy every <b>15 minutes</b> and lasts <b>1 hour</b>. It is marked in amber on the map, with a ring that empties as its hour runs down and the time remaining written underneath. The marker survives every zoom level except the furthest, which draws nothing but a disk per galaxy.</p>
+<p>A meteorite lands on an empty tile in every galaxy every <b>${b.meteoriteSpawnMinutes} minutes</b> and lasts <b>1 hour</b>. It is marked in amber on the map, with a ring that empties as its hour runs down and the time remaining written underneath. The marker survives every zoom level except the furthest, which draws nothing but a disk per galaxy.</p>
 <h2>Taking one</h2>
 <p>A meteorite is an ordinary <b>level-1</b> planet in most other respects. It starts neutral, can be reinforced and attacked, and changes hands the same way any other planet does (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). It produces <b>no probes</b>: its garrison changes only when swarms arrive or leave, and whatever sits on it when the hour is up disappears with it.</p>
 <p>A meteorite <b>cannot be upgraded</b>, and stays at level 1 for its hour. It produces nothing at any level, so the probes an upgrade costs would buy nothing and then vanish with the body. The radial menu drops its Upgrade and Auto buttons for a meteorite, leaving Close and Select, and the <a href="/wiki/command-center">Command Center</a>'s upgrade actions count one as a no-op.</p>
@@ -83,7 +83,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Its garrison depends on where it lands. Meteorites in the outer half of a galaxy hold <b>1 to 5 probes</b> and can be taken with a single small swarm. Closer to the core the garrison climbs, up to <b>200 to 1,000 probes</b> at the centre. Meteorites land anywhere in the disk, so most of them are the cheap kind.</p>
 <h2>The payout</h2>
 <p>When the hour is up, whoever owns the meteorite is paid <b>1 credit</b> and the planet disappears. A meteorite nobody took, or one that was lost back to neutral, pays nothing. Any swarms still in flight toward it are lost with it, and it never counts toward your planet total on the leaderboard.</p>
-<p>Meteorites are the repeatable way to get credits without buying them, and they work on a guest account. The other two free sources are one-off: the three <a href="/wiki/getting-started">quests</a> pay ${b.questReward} credits each, and an invited player who reaches ${b.referralQualifyEnergy} total energy pays 100 (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>). Spending credits still needs a verified email, and credits you earn as a guest follow you into the account you sign into.</p>`,
+<p>Meteorites are the steady way to get credits without buying them, and they work on a guest account. The other three free sources are rarer: the three <a href="/wiki/getting-started">quests</a> pay ${b.questReward} credits each once, an invited player who reaches ${b.referralQualifyEnergy} total energy pays ${b.referralReward}, and collapsing a <a href="/wiki/black-holes">black hole</a> pays ${b.collapseReward} (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>). Spending credits still needs a verified email, and credits you earn as a guest follow you into the account you sign into.</p>`,
     related: ["planets", "attacking", "cosmetics"],
   },
   {
@@ -149,7 +149,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 </ul>
 <p>Once both hold, click the black hole and choose <b>Collapse</b>.</p>
 <h2>Prestige</h2>
-<p>Collapsing pays no energy. Instead it grants a permanent <b>prestige</b> level: every sun you own, anywhere in the universe, permanently produces <b>one more energy per minute</b>. Only the player who collapses the black hole gains the level. See <a href="/wiki/prestige">Prestige</a> for what a level is worth and what the collapse costs you.</p>
+<p>Collapsing pays no energy. Instead it grants a permanent <b>prestige</b> level: every sun you own, anywhere in the universe, permanently produces <b>one more energy per minute</b>. It also pays <b>${b.collapseReward} credits</b>. Only the player who collapses the black hole gets either. See <a href="/wiki/prestige">Prestige</a> for what a level is worth and what the collapse costs you.</p>
 <p>A collapse wipes the entire galaxy, including every planet and sun <em>you</em> hold there. Since you had to conquer the galaxy to qualify, most of what is destroyed is your own, and your income drops until you have rebuilt.</p>
 <p>Galaxies do not reset on a timer: new ones spawn as the existing ones fill up, and a collapsed one frees its space.</p>`,
     related: ["prestige", "suns", "energy-and-tech", "clans"],
@@ -160,11 +160,12 @@ export function wikiPages(b: Balance): WikiPage[] {
     nav: "Prestige",
     title: "Prestige" + SUFFIX,
     description:
-      "Prestige is permanent progression in Swarm MMO. Every galaxy you collapse adds 1 energy per minute to every sun you own, anywhere in the universe.",
+      `Prestige is permanent progression in Swarm MMO. Every galaxy you collapse adds 1 energy per minute to every sun you own, anywhere in the universe, and pays ${b.collapseReward} credits.`,
     heading: "Prestige",
-    lead: "Prestige is what a galaxy collapse pays. It raises the energy every sun you own produces, permanently and everywhere.",
+    lead: "Prestige is the lasting half of what a galaxy collapse pays. It raises the energy every sun you own produces, permanently and everywhere.",
     body: `
 <p>You gain one prestige level each time you collapse a <a href="/wiki/black-holes">black hole</a>. A sun then produces <b>1 + your prestige level</b> energy per minute for you: 1 before your first collapse, 2 after it, 3 after the second. There is no cap on the number of levels, and the bonus applies to every sun you hold, not only to suns in the galaxy you collapsed.</p>
+<p>The same collapse also pays <b>${b.collapseReward} credits</b>. Credits buy cosmetics and the Command Center, never probes or production, and they survive the collapse along with everything else on your account. See <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>.</p>
 <h2>Earning a level</h2>
 <p>A collapse requires you to own the black hole with <b>${b.collapseThreshold} megaprobes</b> garrisoned there, and every sun in the galaxy to be held by you or a clan ally. <a href="/wiki/black-holes">Black Holes</a> has the full path; <a href="/wiki/suns">Suns</a> covers the super-probes you need to get there.</p>
 <h2>What a level is worth</h2>
@@ -307,7 +308,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       "Credits are Swarm MMO's optional premium currency for skins and recolors. Buy them, win them from meteorites and quests, or earn them by inviting players.",
     heading: "Credits & Cosmetics",
     body: `
-<p><b>Credits</b> are bought in the Customize panel (the palette icon), earned by holding a <a href="/wiki/meteorites">meteorite</a> for its hour, earned once each from the three <a href="/wiki/getting-started">quests</a> at 10 credits apiece, or earned by inviting other players (see below). Credits buy cosmetics and tools for managing an empire you already have. They never grant probes, production, or combat strength. Spend them on:</p>
+<p><b>Credits</b> are bought in the Customize panel (the palette icon), earned by holding a <a href="/wiki/meteorites">meteorite</a> for its hour, earned once each from the three <a href="/wiki/getting-started">quests</a> at ${b.questReward} credits apiece, earned by inviting other players (see below), or earned by collapsing a <a href="/wiki/black-holes">black hole</a>, which pays ${b.collapseReward}. Credits buy cosmetics and tools for managing an empire you already have. They never grant probes, production, or combat strength. Spend them on:</p>
 <ul>
 <li><b>Skins:</b> animated looks for your planets, suns, and swarms that everyone can see. Preview them live before buying, then equip.</li>
 <li><b>Color:</b> recolor your empire (50 credits per change).</li>

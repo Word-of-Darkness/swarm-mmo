@@ -13,6 +13,7 @@
 // JSX-free: the content modules import this, and the Playwright specs import those.
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
+  COLLAPSE_REWARD_CREDITS,
   COLLAPSE_SUN_CONTROL_PCT,
   COMMAND_CENTER_COST_CREDITS,
   COMMAND_CENTER_PERIOD_DAYS,
@@ -21,6 +22,7 @@ import {
   MAX_UPGRADE_LEVEL,
   MEGAPROBE_COST,
   METEORITE_REWARD_CREDITS,
+  METEORITE_SPAWN_INTERVAL_MS,
   QUEST_REWARD_CREDITS,
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   REFERRAL_REWARD_CREDITS,
@@ -40,6 +42,8 @@ export function balance(locale: Locale) {
     collapseThreshold: n(BLACK_HOLE_COLLAPSE_THRESHOLD),
     /** Share of a galaxy's suns needed before its black hole can be taken. */
     collapseSunControlPct: n(COLLAPSE_SUN_CONTROL_PCT),
+    /** Credits a collapse pays, on top of the prestige level. */
+    collapseReward: n(COLLAPSE_REWARD_CREDITS),
     /** Percentage of a swarm lost crossing a galaxy border. */
     crossGalaxyLossPct: n(CROSS_GALAXY_LOSS_PCT),
 
@@ -102,6 +106,8 @@ export function balance(locale: Locale) {
     referralQualifyEnergy: n(REFERRAL_QUALIFY_TOTAL_ENERGY),
     questReward: n(QUEST_REWARD_CREDITS),
     meteoriteReward: n(METEORITE_REWARD_CREDITS),
+    /** Minutes between meteorite landings in one galaxy. */
+    meteoriteSpawnMinutes: n(METEORITE_SPAWN_INTERVAL_MS / 60_000),
   };
 }
 

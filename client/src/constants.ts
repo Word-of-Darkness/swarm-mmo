@@ -130,9 +130,12 @@ export const LOG_TYPE_REFERRAL = "referral";
 
 // Meteorites: temporary planets that pay whoever holds them when they expire.
 // Mirrors of the server constants of the same names. METEORITE_LIFETIME_MS is only
-// used to scale the countdown ring — the server's `expires_at` is the real deadline.
+// used to scale the countdown ring — the server's `expires_at` is the real deadline —
+// and METEORITE_SPAWN_INTERVAL_MS only so the wiki can quote the cadence through
+// `balance()`. Neither drives any client behaviour.
 export const METEORITE_REWARD_CREDITS = 1;
 export const METEORITE_LIFETIME_MS = 60 * 60 * 1000;
+export const METEORITE_SPAWN_INTERVAL_MS = 20 * 60 * 1000;
 export const METEORITE_COLOR = "#ffb648";
 
 // Tutorial quests. Completion lives in the server's `player_quest` table; the kinds below
@@ -264,6 +267,10 @@ export const BLACK_HOLE_COLLAPSE_THRESHOLD = 1000;
 // Unowned/neutral suns never count as held. Integer percent, matching the server, so
 // the two agree exactly.
 export const COLLAPSE_SUN_CONTROL_PCT = 100;
+
+// Credits paid for a collapse, on top of the prestige level
+// (mirror of server COLLAPSE_REWARD_CREDITS).
+export const COLLAPSE_REWARD_CREDITS = 100;
 
 /** Friendly suns needed to collapse a galaxy holding `totalSuns` suns, rounded up.
  *  Mirror of server `collapse_required_friendly_suns`. */

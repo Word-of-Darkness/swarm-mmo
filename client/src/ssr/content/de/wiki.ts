@@ -72,11 +72,11 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Meteoriten",
       title: "Meteoriten & Gratis-Credits" + SUFFIX,
       description:
-        "Meteoriten sind zeitlich begrenzte Planeten in Swarm MMO. Halte einen die Stunde lang, die er besteht, und er zahlt 1 Credit, eine von drei Arten, Credits ohne Kauf zu verdienen.",
+        "Meteoriten sind zeitlich begrenzte Planeten in Swarm MMO. Halte einen die Stunde lang, die er besteht, und er zahlt 1 Credit, eine von vier Arten, Credits ohne Kauf zu verdienen.",
       heading: "Meteoriten",
       lead: "Zeitlich begrenzte Planeten, die dem einen Credit zahlen, der sie am Ende hält.",
       body: `
-<p>In jeder Galaxie landet alle <b>15 Minuten</b> ein Meteorit auf einem leeren Feld und bleibt <b>1 Stunde</b>. Er ist auf der Karte bernsteinfarben markiert, mit einem Ring, der sich leert, während seine Stunde abläuft, und der Restzeit darunter. Die Markierung überlebt jede Zoomstufe ausser der weitesten, die nichts als eine Scheibe pro Galaxie zeichnet.</p>
+<p>In jeder Galaxie landet alle <b>${b.meteoriteSpawnMinutes} Minuten</b> ein Meteorit auf einem leeren Feld und bleibt <b>1 Stunde</b>. Er ist auf der Karte bernsteinfarben markiert, mit einem Ring, der sich leert, während seine Stunde abläuft, und der Restzeit darunter. Die Markierung überlebt jede Zoomstufe ausser der weitesten, die nichts als eine Scheibe pro Galaxie zeichnet.</p>
 <h2>Einen einnehmen</h2>
 <p>Ein Meteorit ist sonst weitgehend ein gewöhnlicher Planet auf <b>Stufe 1</b>. Er startet herrenlos, lässt sich verstärken und angreifen und wechselt den Besitzer wie jeder andere Planet (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>). Er produziert keine <b>Sonden</b>: seine Garnison ändert sich nur, wenn Schwärme ankommen oder abfliegen, und was am Ende der Stunde auf ihm steht, verschwindet mit ihm.</p>
 <p>Ein Meteorit <b>lässt sich nicht aufwerten</b> und bleibt seine Stunde lang auf Stufe 1. Er produziert auf keiner Stufe etwas, die Sonden eines Upgrades würden also nichts einbringen und dann mit dem Körper verschwinden. Das Radialmenü zeichnet für einen Meteoriten weder Aufwerten noch Auto, es bleiben Schliessen und Wählen, und die Upgrade-Aktionen der <a href="/de/wiki/command-center">Kommandozentrale</a> zählen einen als wirkungslos.</p>
@@ -84,7 +84,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Seine Garnison hängt davon ab, wo er landet. Meteoriten in der äusseren Hälfte einer Galaxie halten <b>1 bis 5 Sonden</b> und lassen sich mit einem einzigen kleinen Schwarm nehmen. Näher am Kern steigt die Garnison, bis auf <b>200 bis 1.000 Sonden</b> im Zentrum. Meteoriten landen überall in der Scheibe, die meisten sind also von der billigen Sorte.</p>
 <h2>Die Auszahlung</h2>
 <p>Ist die Stunde um, wird der Besitzer des Meteoriten mit <b>${b.meteoriteReward} Credit</b> bezahlt, und der Planet verschwindet. Ein Meteorit, den niemand genommen hat, oder einer, der wieder herrenlos wurde, zahlt nichts. Schwärme, die noch zu ihm unterwegs sind, gehen mit ihm verloren, und er zählt nie zu deiner Planetenzahl auf der Rangliste.</p>
-<p>Meteoriten sind der wiederholbare Weg zu Credits ohne Kauf, und sie funktionieren auf einem Gastkonto. Die anderen beiden Gratisquellen sind einmalig: die drei <a href="/de/wiki/getting-started">Quests</a> zahlen je ${b.questReward} Credits, und ein eingeladener Spieler, der ${b.referralQualifyEnergy} Energie insgesamt erreicht, zahlt ${b.referralReward} (siehe <a href="/de/wiki/cosmetics">Credits &amp; Skins</a>). Zum Ausgeben braucht es weiterhin eine bestätigte E-Mail, und als Gast verdiente Credits wandern mit in das Konto, in das du dich einloggst.</p>`,
+<p>Meteoriten sind der stetige Weg zu Credits ohne Kauf, und sie funktionieren auf einem Gastkonto. Die anderen drei Gratisquellen sind seltener: die drei <a href="/de/wiki/getting-started">Quests</a> zahlen je einmalig ${b.questReward} Credits, ein eingeladener Spieler, der ${b.referralQualifyEnergy} Energie insgesamt erreicht, zahlt ${b.referralReward}, und ein kollabiertes <a href="/de/wiki/black-holes">Schwarzes Loch</a> zahlt ${b.collapseReward} (siehe <a href="/de/wiki/cosmetics">Credits &amp; Skins</a>). Zum Ausgeben braucht es weiterhin eine bestätigte E-Mail, und als Gast verdiente Credits wandern mit in das Konto, in das du dich einloggst.</p>`,
       related: ["planets", "attacking", "cosmetics"],
     },
     {
@@ -150,7 +150,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 </ul>
 <p>Sobald beides gilt, klick das Schwarze Loch an und wähle <b>Kollabieren</b>.</p>
 <h2>Prestige</h2>
-<p>Ein Kollaps zahlt keine Energie. Stattdessen bringt er eine dauerhafte <b>Prestige</b>-Stufe: jede Sonne in deinem Besitz, überall im Universum, produziert dauerhaft <b>eine Energie mehr pro Minute</b>. Nur der Spieler, der das Schwarze Loch kollabieren lässt, bekommt die Stufe. Was eine Stufe wert ist und was der Kollaps dich kostet, steht unter <a href="/de/wiki/prestige">Prestige</a>.</p>
+<p>Ein Kollaps zahlt keine Energie. Stattdessen bringt er eine dauerhafte <b>Prestige</b>-Stufe: jede Sonne in deinem Besitz, überall im Universum, produziert dauerhaft <b>eine Energie mehr pro Minute</b>. Dazu zahlt er <b>${b.collapseReward} Credits</b>. Beides bekommt nur der Spieler, der das Schwarze Loch kollabieren lässt. Was eine Stufe wert ist und was der Kollaps dich kostet, steht unter <a href="/de/wiki/prestige">Prestige</a>.</p>
 <p>Ein Kollaps löscht die ganze Galaxie, samt jedem Planeten und jeder Sonne, die <em>du</em> dort hältst. Da du die Galaxie erobern musstest, um überhaupt so weit zu kommen, ist das meiste davon dein eigenes, und dein Einkommen sinkt, bis du wieder aufgebaut hast.</p>
 <p>Galaxien setzen sich nicht nach einem Timer zurück: neue entstehen, sobald die bestehenden sich füllen, und eine kollabierte gibt ihren Platz frei.</p>`,
       related: ["prestige", "suns", "energy-and-tech", "clans"],
@@ -161,11 +161,12 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Prestige",
       title: "Prestige" + SUFFIX,
       description:
-        "Prestige ist der dauerhafte Fortschritt in Swarm MMO. Jede Galaxie, die du kollabieren lässt, bringt jeder Sonne in deinem Besitz 1 Energie pro Minute mehr, überall im Universum.",
+        `Prestige ist der dauerhafte Fortschritt in Swarm MMO. Jede Galaxie, die du kollabieren lässt, bringt jeder Sonne in deinem Besitz 1 Energie pro Minute mehr, überall im Universum, und zahlt ${b.collapseReward} Credits.`,
       heading: "Prestige",
-      lead: "Prestige ist, was ein Galaxienkollaps zahlt. Es erhöht die Energie, die jede Sonne in deinem Besitz produziert, dauerhaft und überall.",
+      lead: "Prestige ist die dauerhafte Hälfte dessen, was ein Galaxienkollaps zahlt. Es erhöht die Energie, die jede Sonne in deinem Besitz produziert, dauerhaft und überall.",
       body: `
 <p>Du bekommst eine Prestige-Stufe, jedes Mal wenn du ein <a href="/de/wiki/black-holes">Schwarzes Loch</a> kollabieren lässt. Eine Sonne produziert dann <b>1 + deine Prestige-Stufe</b> Energie pro Minute für dich: 1 vor deinem ersten Kollaps, 2 danach, 3 nach dem zweiten. Die Zahl der Stufen ist nicht gedeckelt, und der Bonus gilt für jede Sonne, die du hältst, nicht nur für Sonnen in der kollabierten Galaxie.</p>
+<p>Derselbe Kollaps zahlt ausserdem <b>${b.collapseReward} Credits</b>. Credits kaufen Kosmetik und die Kommandozentrale, nie Sonden oder Produktion, und sie überstehen den Kollaps wie alles andere auf deinem Konto. Siehe <a href="/de/wiki/cosmetics">Credits &amp; Skins</a>.</p>
 <h2>Eine Stufe verdienen</h2>
 <p>Ein Kollaps verlangt, dass dir das Schwarze Loch mit <b>${b.collapseThreshold} Megasonden</b> Garnison gehört und jede Sonne der Galaxie dir oder einem Clan-Verbündeten. Den ganzen Weg beschreibt <a href="/de/wiki/black-holes">Schwarze Löcher</a>; die nötigen Supersonden behandelt <a href="/de/wiki/suns">Sonnen</a>.</p>
 <h2>Was eine Stufe wert ist</h2>
@@ -305,10 +306,10 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Credits & Skins",
       title: "Credits & Skins" + SUFFIX,
       description:
-        "Credits sind die optionale Premiumwährung von Swarm MMO für Skins und Farben. Kauf sie, gewinn sie aus Meteoriten und Quests, oder verdien sie mit Einladungen.",
+        "Credits sind die optionale Premiumwährung von Swarm MMO für Skins und Farben. Kauf sie, gewinn sie aus Meteoriten, Quests und Kollapsen, oder verdien sie mit Einladungen.",
       heading: "Credits & Skins",
       body: `
-<p><b>Credits</b> kaufst du im Anpassen-Panel (das Palettensymbol), verdienst sie, indem du einen <a href="/de/wiki/meteorites">Meteoriten</a> seine Stunde lang hältst, einmalig aus den drei <a href="/de/wiki/getting-started">Quests</a> zu je ${b.questReward} Credits, oder indem du andere Spieler einlädst (siehe unten). Credits kaufen Kosmetik und Werkzeuge, um ein Reich zu verwalten, das du schon hast. Sie bringen nie Sonden, Produktion oder Kampfkraft. Gib sie aus für:</p>
+<p><b>Credits</b> kaufst du im Anpassen-Panel (das Palettensymbol), verdienst sie, indem du einen <a href="/de/wiki/meteorites">Meteoriten</a> seine Stunde lang hältst, einmalig aus den drei <a href="/de/wiki/getting-started">Quests</a> zu je ${b.questReward} Credits, indem du andere Spieler einlädst (siehe unten), oder indem du ein <a href="/de/wiki/black-holes">Schwarzes Loch</a> kollabieren lässt, was ${b.collapseReward} zahlt. Credits kaufen Kosmetik und Werkzeuge, um ein Reich zu verwalten, das du schon hast. Sie bringen nie Sonden, Produktion oder Kampfkraft. Gib sie aus für:</p>
 <ul>
 <li><b>Skins:</b> animierte Looks für deine Planeten, Sonnen und Schwärme, die alle sehen. Vor dem Kauf live ansehen, dann anlegen.</li>
 <li><b>Farbe:</b> färb dein Reich um (50 Credits pro Änderung).</li>

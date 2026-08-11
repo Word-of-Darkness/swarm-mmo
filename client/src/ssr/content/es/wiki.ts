@@ -72,11 +72,11 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Meteoritos",
       title: "Meteoritos y créditos gratis" + SUFFIX,
       description:
-        "Los meteoritos son planetas temporales en Swarm MMO. Mantén uno durante la hora que dura y paga 1 crédito, una de las tres formas de ganar créditos sin comprarlos.",
+        "Los meteoritos son planetas temporales en Swarm MMO. Mantén uno durante la hora que dura y paga 1 crédito, una de las cuatro formas de ganar créditos sin comprarlos.",
       heading: "Meteoritos",
       lead: "Planetas temporales que pagan un crédito a quien los tenga al final.",
       body: `
-<p>En cada galaxia cae un meteorito sobre una casilla vacía cada <b>15 minutos</b> y dura <b>1 hora</b>. Va marcado en ámbar en el mapa, con un anillo que se vacía mientras corre su hora y el tiempo restante escrito debajo. La marca sobrevive a todos los niveles de zoom menos al más lejano, que no dibuja más que un disco por galaxia.</p>
+<p>En cada galaxia cae un meteorito sobre una casilla vacía cada <b>${b.meteoriteSpawnMinutes} minutos</b> y dura <b>1 hora</b>. Va marcado en ámbar en el mapa, con un anillo que se vacía mientras corre su hora y el tiempo restante escrito debajo. La marca sobrevive a todos los niveles de zoom menos al más lejano, que no dibuja más que un disco por galaxia.</p>
 <h2>Tomar uno</h2>
 <p>Por lo demás, un meteorito es un planeta corriente de <b>nivel 1</b>. Empieza sin dueño, se puede reforzar y atacar, y cambia de manos igual que cualquier otro planeta (véase <a href="/es/wiki/attacking">Ataque y captura</a>). No produce <b>ninguna sonda</b>: su guarnición solo cambia cuando llegan o salen enjambres, y lo que haya encima al acabar la hora desaparece con él.</p>
 <p>Un meteorito <b>no se puede mejorar</b> y se queda en el nivel 1 durante su hora. No produce nada en ningún nivel, así que las sondas de una mejora no comprarían nada y luego desaparecerían con el cuerpo. El menú radial no dibuja Mejorar ni Auto para un meteorito, solo quedan Cerrar y Elegir, y las acciones de mejora del <a href="/es/wiki/command-center">Centro de mando</a> cuentan uno como sin efecto.</p>
@@ -84,7 +84,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Su guarnición depende de dónde caiga. Los meteoritos de la mitad exterior de una galaxia tienen <b>de 1 a 5 sondas</b> y se toman con un solo enjambre pequeño. Cerca del centro la guarnición sube, hasta <b>200 a 1.000 sondas</b> en el núcleo. Los meteoritos caen en cualquier punto del disco, así que la mayoría son de los baratos.</p>
 <h2>El pago</h2>
 <p>Cuando acaba la hora, quien tenga el meteorito cobra <b>${b.meteoriteReward} crédito</b> y el planeta desaparece. Un meteorito que nadie tomó, o que se volvió a quedar sin dueño, no paga nada. Los enjambres que sigan de camino hacia él se pierden con él, y nunca cuenta para tu total de planetas en la clasificación.</p>
-<p>Los meteoritos son la forma repetible de conseguir créditos sin comprarlos, y funcionan con una cuenta de invitado. Las otras dos fuentes gratuitas son de una sola vez: las tres <a href="/es/wiki/getting-started">misiones</a> pagan ${b.questReward} créditos cada una, y un jugador invitado que alcance ${b.referralQualifyEnergy} de energía total paga ${b.referralReward} (véase <a href="/es/wiki/cosmetics">Créditos y skins</a>). Gastar créditos sigue exigiendo un correo verificado, y los que ganas como invitado te acompañan a la cuenta con la que entres.</p>`,
+<p>Los meteoritos son la forma constante de conseguir créditos sin comprarlos, y funcionan con una cuenta de invitado. Las otras tres fuentes gratuitas son más raras: las tres <a href="/es/wiki/getting-started">misiones</a> pagan ${b.questReward} créditos cada una una sola vez, un jugador invitado que alcance ${b.referralQualifyEnergy} de energía total paga ${b.referralReward}, y colapsar un <a href="/es/wiki/black-holes">agujero negro</a> paga ${b.collapseReward} (véase <a href="/es/wiki/cosmetics">Créditos y skins</a>). Gastar créditos sigue exigiendo un correo verificado, y los que ganas como invitado te acompañan a la cuenta con la que entres.</p>`,
       related: ["planets", "attacking", "cosmetics"],
     },
     {
@@ -147,7 +147,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 </ul>
 <p>Cuando se cumplen las dos, haz clic en el agujero negro y elige <b>Colapsar</b>.</p>
 <h2>Prestigio</h2>
-<p>Colapsar no paga energía. En su lugar da un nivel de <b>prestigio</b> permanente: cada sol tuyo, en cualquier punto del universo, produce para siempre <b>una energía más por minuto</b>. Solo consigue el nivel el jugador que colapsa el agujero negro. Lo que vale un nivel y lo que te cuesta el colapso está en <a href="/es/wiki/prestige">Prestigio</a>.</p>
+<p>Colapsar no paga energía. En su lugar da un nivel de <b>prestigio</b> permanente: cada sol tuyo, en cualquier punto del universo, produce para siempre <b>una energía más por minuto</b>. También paga <b>${b.collapseReward} créditos</b>. Las dos cosas se las lleva solo el jugador que colapsa el agujero negro. Lo que vale un nivel y lo que te cuesta el colapso está en <a href="/es/wiki/prestige">Prestigio</a>.</p>
 <p>Un colapso borra la galaxia entera, incluidos todos los planetas y soles que tengas <em>tú</em> allí. Como hacía falta conquistar la galaxia para poder llegar, la mayor parte de lo destruido es tuyo, y tu renta baja hasta que reconstruyas.</p>
 <p>Las galaxias no se reinician por temporizador: aparecen nuevas a medida que las existentes se llenan, y una colapsada libera su sitio.</p>`,
       related: ["prestige", "suns", "energy-and-tech", "clans"],
@@ -158,11 +158,12 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Prestigio",
       title: "Prestigio" + SUFFIX,
       description:
-        "El prestigio es el progreso permanente de Swarm MMO. Cada galaxia que colapsas suma 1 energía por minuto a cada sol que tengas, en cualquier punto del universo.",
+        `El prestigio es el progreso permanente de Swarm MMO. Cada galaxia que colapsas suma 1 energía por minuto a cada sol que tengas, en cualquier punto del universo, y paga ${b.collapseReward} créditos.`,
       heading: "Prestigio",
-      lead: "El prestigio es lo que paga un colapso de galaxia. Sube la energía que produce cada sol tuyo, de forma permanente y en todas partes.",
+      lead: "El prestigio es la mitad duradera de lo que paga un colapso de galaxia. Sube la energía que produce cada sol tuyo, de forma permanente y en todas partes.",
       body: `
 <p>Ganas un nivel de prestigio cada vez que colapsas un <a href="/es/wiki/black-holes">agujero negro</a>. Un sol pasa entonces a producirte <b>1 + tu nivel de prestigio</b> de energía por minuto: 1 antes del primer colapso, 2 después, 3 tras el segundo. No hay tope de niveles, y el bono se aplica a todos los soles que tengas, no solo a los de la galaxia que colapsaste.</p>
+<p>Ese mismo colapso paga además <b>${b.collapseReward} créditos</b>. Los créditos compran cosmética y el Centro de mando, nunca sondas ni producción, y sobreviven al colapso como todo lo demás de tu cuenta. Véase <a href="/es/wiki/cosmetics">Créditos y skins</a>.</p>
 <h2>Conseguir un nivel</h2>
 <p>Un colapso exige que el agujero negro sea tuyo con <b>${b.collapseThreshold} megasondas</b> de guarnición, y que todos los soles de la galaxia sean tuyos o de un aliado de clan. El camino completo está en <a href="/es/wiki/black-holes">Agujeros negros</a>; las supersondas que hacen falta, en <a href="/es/wiki/suns">Soles</a>.</p>
 <h2>Lo que vale un nivel</h2>
@@ -300,10 +301,10 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Créditos y skins",
       title: "Créditos y skins" + SUFFIX,
       description:
-        "Los créditos son la moneda premium opcional de Swarm MMO para skins y colores. Cómpralos, gánalos con meteoritos y misiones, o consíguelos invitando a otros jugadores.",
+        "Los créditos son la moneda premium opcional de Swarm MMO para skins y colores. Cómpralos, gánalos con meteoritos, misiones y colapsos, o consíguelos invitando a otros jugadores.",
       heading: "Créditos y skins",
       body: `
-<p>Los <b>créditos</b> se compran en el panel Personalizar (el icono de la paleta), se ganan manteniendo un <a href="/es/wiki/meteorites">meteorito</a> durante su hora, se ganan una vez con cada una de las tres <a href="/es/wiki/getting-started">misiones</a> a ${b.questReward} créditos cada una, o se ganan invitando a otros jugadores (más abajo). Los créditos compran cosmética y herramientas para llevar un imperio que ya tienes. Nunca dan sondas, producción ni fuerza de combate. Gástalos en:</p>
+<p>Los <b>créditos</b> se compran en el panel Personalizar (el icono de la paleta), se ganan manteniendo un <a href="/es/wiki/meteorites">meteorito</a> durante su hora, se ganan una vez con cada una de las tres <a href="/es/wiki/getting-started">misiones</a> a ${b.questReward} créditos cada una, se ganan invitando a otros jugadores (más abajo), o se ganan colapsando un <a href="/es/wiki/black-holes">agujero negro</a>, que paga ${b.collapseReward}. Los créditos compran cosmética y herramientas para llevar un imperio que ya tienes. Nunca dan sondas, producción ni fuerza de combate. Gástalos en:</p>
 <ul>
 <li><b>Skins:</b> aspectos animados para tus planetas, soles y enjambres que ve todo el mundo. Míralos en vivo antes de comprar y luego equípalos.</li>
 <li><b>Color:</b> recolorea tu imperio (50 créditos por cambio).</li>

@@ -11,8 +11,10 @@ import { LOCALES, bcp47 } from "../src/ssr/i18n/locales";
 import { balance } from "../src/ssr/content/numbers";
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
+  COLLAPSE_REWARD_CREDITS,
   CROSS_GALAXY_LOSS_PCT,
   COMMAND_CENTER_COST_CREDITS,
+  METEORITE_SPAWN_INTERVAL_MS,
   REFERRAL_REWARD_CREDITS,
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   MAX_LEVEL,
@@ -271,6 +273,8 @@ test.describe("Wiki and code agree on the numbers", () => {
       expect(b.crossGalaxyLossPct).toBe(String(CROSS_GALAXY_LOSS_PCT));
       expect(b.commandCentreCredits).toBe(String(COMMAND_CENTER_COST_CREDITS));
       expect(b.referralReward).toBe(String(REFERRAL_REWARD_CREDITS));
+      expect(b.collapseReward).toBe(String(COLLAPSE_REWARD_CREDITS));
+      expect(b.meteoriteSpawnMinutes).toBe(String(METEORITE_SPAWN_INTERVAL_MS / 60_000));
       expect(b.maxPlanetLevel).toBe(String(MAX_LEVEL));
       expect(b.upgradeToLevel2).toBe(upgradeCost(1).toLocaleString(bcp47(locale)));
       expect(b.referralQualifyEnergy).toBe(
@@ -288,7 +292,11 @@ test.describe("Wiki and code agree on the numbers", () => {
         }
       };
 
-      await quotes({ kind: "wiki-article", page: "black-holes" }, [b.collapseThreshold]);
+      await quotes({ kind: "wiki-article", page: "black-holes" }, [
+        b.collapseThreshold,
+        b.collapseReward,
+      ]);
+      await quotes({ kind: "wiki-article", page: "meteorites" }, [b.meteoriteSpawnMinutes]);
       // Which side of the figure the percent sign goes on is the translation's business:
       // English writes 90%, Turkish writes %90. The bold figure is what has to be there.
       expect(
@@ -300,6 +308,7 @@ test.describe("Wiki and code agree on the numbers", () => {
         b.commandCentreDays,
         b.referralQualifyEnergy,
         b.referralReward,
+        b.collapseReward,
       ]);
       // The upgrade curve is spelled out term by term, so check the terms, not the formula.
       await quotes({ kind: "wiki-article", page: "planets" }, [

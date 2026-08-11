@@ -73,11 +73,11 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Göktaşları",
       title: "Göktaşları & Bedava Kredi" + SUFFIX,
       description:
-        "Göktaşları Swarm MMO'daki geçici gezegenlerdir. Bir saatlik ömrü boyunca elinde tutarsan 1 kredi öder; kredi kazanmanın satın almadan işleyen üç yolundan biri.",
+        "Göktaşları Swarm MMO'daki geçici gezegenlerdir. Bir saatlik ömrü boyunca elinde tutarsan 1 kredi öder; kredi kazanmanın satın almadan işleyen dört yolundan biri.",
       heading: "Göktaşları",
       lead: "Süresi dolduğunda kimin elindeyse ona bir kredi ödeyen geçici gezegenler.",
       body: `
-<p>Her galakside <b>15 dakikada</b> bir boş bir kareye göktaşı düşer ve <b>1 saat</b> kalır. Haritada kehribar renginde işaretlenir; saati işledikçe boşalan bir halkası ve altında kalan süre yazar. İşaret, galaksi başına tek bir disk çizen en uzak yakınlaştırma kademesi dışında her kademede görünür.</p>
+<p>Her galakside <b>${b.meteoriteSpawnMinutes} dakikada</b> bir boş bir kareye göktaşı düşer ve <b>1 saat</b> kalır. Haritada kehribar renginde işaretlenir; saati işledikçe boşalan bir halkası ve altında kalan süre yazar. İşaret, galaksi başına tek bir disk çizen en uzak yakınlaştırma kademesi dışında her kademede görünür.</p>
 <h2>Bir göktaşını almak</h2>
 <p>Göktaşı, kalan çoğu bakımdan sıradan bir <b>1. seviye</b> gezegendir. Sahipsiz başlar, takviye edilebilir, saldırıya uğrayabilir ve herhangi bir gezegen gibi el değiştirir (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>). <b>Hiç sonda üretmez</b>: garnizonu yalnızca sürüler geldikçe ya da ayrıldıkça değişir ve saat dolduğunda üzerinde ne varsa onunla birlikte kaybolur.</p>
 <p>Bir göktaşı <b>yükseltilemez</b> ve bir saati boyunca 1. seviyede kalır. Hiçbir seviyede üretim yapmadığı için yükseltmenin tuttuğu sondalar hiçbir şey satın almaz, sonra da cisimle birlikte yok olur. Radyal menü göktaşında Yükselt ve Oto düğmelerini göstermez, geriye Kapat ve Seç kalır; <a href="/tr/wiki/command-center">Komuta Merkezi</a>'nin yükseltme eylemleri de göktaşını işlem yapılmayan bir cisim sayar.</p>
@@ -85,7 +85,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Garnizonu nereye düştüğüne bağlıdır. Galaksinin dış yarısındaki göktaşları <b>1 ila 5 sonda</b> tutar ve tek bir küçük sürüyle alınabilir. Çekirdeğe yaklaştıkça garnizon büyür, merkezde <b>200 ila 1.000 sonda</b> olur. Göktaşları diskin herhangi bir yerine düştüğü için çoğu ucuz olanlardandır.</p>
 <h2>Ödeme</h2>
 <p>Saat dolduğunda göktaşı kimin elindeyse ona <b>1 kredi</b> ödenir ve gezegen kaybolur. Kimsenin almadığı ya da tekrar sahipsize düşen bir göktaşı hiçbir şey ödemez. O sırada ona doğru yolda olan sürüler de onunla birlikte kaybolur ve göktaşı sıralamadaki gezegen sayına hiç sayılmaz.</p>
-<p>Göktaşları, kredi almadan kredi kazanmanın tekrarlanabilir yoludur ve misafir hesapta da çalışır. Diğer iki ücretsiz kaynak tek seferliktir: üç <a href="/tr/wiki/getting-started">görev</a> her biri ${b.questReward} kredi öder, davet ettiğin ve ${b.referralQualifyEnergy} toplam enerjiye ulaşan bir oyuncu da ${b.referralReward} kredi getirir (bkz. <a href="/tr/wiki/cosmetics">Krediler &amp; Kozmetikler</a>). Kredi harcamak yine doğrulanmış bir e-posta ister ve misafirken kazandığın krediler giriş yaptığın hesaba taşınır.</p>`,
+<p>Göktaşları, kredi almadan kredi kazanmanın istikrarlı yoludur ve misafir hesapta da çalışır. Diğer üç ücretsiz kaynak daha seyrektir: üç <a href="/tr/wiki/getting-started">görev</a> her biri bir kez ${b.questReward} kredi öder, davet ettiğin ve ${b.referralQualifyEnergy} toplam enerjiye ulaşan bir oyuncu ${b.referralReward} kredi getirir, bir <a href="/tr/wiki/black-holes">kara deliği</a> çökertmek de ${b.collapseReward} kredi öder (bkz. <a href="/tr/wiki/cosmetics">Krediler &amp; Kozmetikler</a>). Kredi harcamak yine doğrulanmış bir e-posta ister ve misafirken kazandığın krediler giriş yaptığın hesaba taşınır.</p>`,
       related: ["planets", "attacking", "cosmetics"],
     },
     {
@@ -150,7 +150,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 </ul>
 <p>İkisi de sağlandığında kara deliğe tıkla ve <b>Çökert</b>'i seç.</p>
 <h2>Prestij</h2>
-<p>Çökertme enerji ödemez. Bunun yerine kalıcı bir <b>prestij</b> seviyesi verir: evrenin neresinde olursa olsun sahip olduğun her güneş kalıcı olarak <b>dakikada bir enerji daha</b> üretir. Seviyeyi yalnızca kara deliği çökerten oyuncu kazanır. Bir seviyenin ne değdiğini ve çökertmenin sana neye mal olduğunu <a href="/tr/wiki/prestige">Prestij</a> sayfasında bulabilirsin.</p>
+<p>Çökertme enerji ödemez. Bunun yerine kalıcı bir <b>prestij</b> seviyesi verir: evrenin neresinde olursa olsun sahip olduğun her güneş kalıcı olarak <b>dakikada bir enerji daha</b> üretir. Ayrıca <b>${b.collapseReward} kredi</b> öder. İkisini de yalnızca kara deliği çökerten oyuncu kazanır. Bir seviyenin ne değdiğini ve çökertmenin sana neye mal olduğunu <a href="/tr/wiki/prestige">Prestij</a> sayfasında bulabilirsin.</p>
 <p>Çökertme, <em>senin</em> orada tuttuğun her gezegen ve güneş dâhil bütün galaksiyi siler. Hak kazanmak için galaksiyi fethetmen gerektiğinden yok olanın çoğu kendi malındır ve yeniden kurana kadar gelirin düşer.</p>
 <p>Galaksiler zamanlayıcıyla sıfırlanmaz: mevcutlar doldukça yenileri doğar ve çökertilen bir galaksi kendi yerini boşaltır.</p>`,
       related: ["prestige", "suns", "energy-and-tech", "clans"],
@@ -161,11 +161,12 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Prestij",
       title: "Prestij" + SUFFIX,
       description:
-        "Prestij, Swarm MMO'daki kalıcı ilerlemedir. Çökerttiğin her galaksi, evrenin neresinde olursa olsun sahip olduğun her güneşe dakikada 1 enerji ekler.",
+        `Prestij, Swarm MMO'daki kalıcı ilerlemedir. Çökerttiğin her galaksi, evrenin neresinde olursa olsun sahip olduğun her güneşe dakikada 1 enerji ekler ve ${b.collapseReward} kredi öder.`,
       heading: "Prestij",
-      lead: "Prestij, bir galaksi çökertmesinin ödediği şeydir. Sahip olduğun her güneşin ürettiği enerjiyi kalıcı olarak ve her yerde yükseltir.",
+      lead: "Prestij, bir galaksi çökertmesinin ödediğinin kalıcı yarısıdır. Sahip olduğun her güneşin ürettiği enerjiyi kalıcı olarak ve her yerde yükseltir.",
       body: `
 <p>Bir <a href="/tr/wiki/black-holes">kara deliği</a> her çökerttiğinde bir prestij seviyesi kazanırsın. Bir güneş bundan sonra senin için dakikada <b>1 + prestij seviyen</b> enerji üretir: ilk çökertmeden önce 1, sonra 2, ikincisinden sonra 3. Seviye sayısında bir üst sınır yoktur ve bonus yalnızca çökerttiğin galaksideki güneşlere değil, elindeki her güneşe uygulanır.</p>
+<p>Aynı çökertme ayrıca <b>${b.collapseReward} kredi</b> öder. Krediler kozmetikleri ve Komuta Merkezi'ni alır, asla sonda ya da üretim almaz; hesabındaki her şey gibi onlar da çökertmeden sağ çıkar. Bkz. <a href="/tr/wiki/cosmetics">Krediler &amp; Kozmetikler</a>.</p>
 <h2>Bir seviye kazanmak</h2>
 <p>Çökertme, kara deliğin sende ve orada <b>${b.collapseThreshold} mega sonda</b> garnizonda olmasını, galaksideki her güneşin de sende ya da bir klan müttefikinde olmasını ister. Yolun tamamı <a href="/tr/wiki/black-holes">Kara Delikler</a>'de; oraya varmak için gereken süper sondalar <a href="/tr/wiki/suns">Güneşler</a>'de anlatılır.</p>
 <h2>Bir seviye ne değer</h2>
@@ -304,10 +305,10 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Krediler & Kozmetikler",
       title: "Krediler & Kozmetikler" + SUFFIX,
       description:
-        "Krediler Swarm MMO'nun kaplamalar ve renkler için isteğe bağlı parasıdır. Satın al, göktaşlarından ve görevlerden kazan ya da oyuncu davet ederek elde et.",
+        "Krediler Swarm MMO'nun kaplamalar ve renkler için isteğe bağlı parasıdır. Satın al, göktaşlarından, görevlerden ve çökertmelerden kazan ya da oyuncu davet ederek elde et.",
       heading: "Krediler & Kozmetikler",
       body: `
-<p><b>Krediler</b> Kişiselleştir panelinden (palet simgesi) satın alınır, bir <a href="/tr/wiki/meteorites">göktaşını</a> bir saati boyunca tutarak kazanılır, üç <a href="/tr/wiki/getting-started">görevin</a> her birinden bir kez 10 kredi olarak kazanılır ya da başka oyuncular davet ederek elde edilir (aşağıya bak). Krediler kozmetikleri ve halihazırda sahip olduğun bir imparatorluğu yönetme araçlarını alır. Asla sonda, üretim ya da savaş gücü vermez. Harcayabileceğin yerler:</p>
+<p><b>Krediler</b> Kişiselleştir panelinden (palet simgesi) satın alınır, bir <a href="/tr/wiki/meteorites">göktaşını</a> bir saati boyunca tutarak kazanılır, üç <a href="/tr/wiki/getting-started">görevin</a> her birinden bir kez ${b.questReward} kredi olarak kazanılır, başka oyuncular davet ederek elde edilir (aşağıya bak) ya da bir <a href="/tr/wiki/black-holes">kara delik</a> çökertilerek kazanılır; çökertme ${b.collapseReward} öder. Krediler kozmetikleri ve halihazırda sahip olduğun bir imparatorluğu yönetme araçlarını alır. Asla sonda, üretim ya da savaş gücü vermez. Harcayabileceğin yerler:</p>
 <ul>
 <li><b>Kaplamalar:</b> gezegenlerin, güneşlerin ve sürülerin için herkesin görebildiği hareketli kaplamalar. Satın almadan önce canlı önizle, sonra kuşan.</li>
 <li><b>Renk:</b> imparatorluğunu yeniden renklendir (değişiklik başına 50 kredi).</li>
