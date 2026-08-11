@@ -192,7 +192,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
       {myClan && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div style={{ color: CYAN, fontSize: "1rem", fontWeight: 700 }}>{myClan.name}</div>
+            <div data-user-content style={{ color: CYAN, fontSize: "1rem", fontWeight: 700 }}>{myClan.name}</div>
             {isOwner ? (
               <span style={{ color: TONE_GOLD, fontSize: "0.7rem", fontWeight: 600 }}>{t("clan.badgeOwner")}</span>
             ) : myRole === 1 ? (
@@ -231,6 +231,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                       }}
                     />
                     <div
+                      data-user-content
                       onClick={() => onViewPlayer(m.playerIdHex)}
                       style={{
                         color: isMe ? CYAN : TEXT_STRONG,
