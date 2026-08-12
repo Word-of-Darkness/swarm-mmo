@@ -1,4 +1,5 @@
 import express from "express";
+import compression from "compression";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -879,6 +880,18 @@ function getIdentityFromToken(token: string): Promise<string> {
 
 const app = express();
 app.set("trust proxy", 1); // Trust first proxy (Railway, etc.)
+
+// Compress every response worth compressing. This process serves the SPA bundle, the
+// server-rendered pages and the static assets itself: Railway puts no compressing proxy
+// in front of it, and Vite emits no pre-compressed files. Without this the main bundle
+// goes out at 672 KB where gzip makes it 192 KB, on every first load.
+//
+// The SpacetimeDB proxy routes are excluded. `proxy.web` writes the upstream response
+// straight into `res`, and the only thing served there is a websocket token small enough
+// that a round of deflate would cost more than it saves.
+app.use(compression({
+  filter: (req, res) => !req.path.startsWith("/v1/") && compression.filter(req, res),
+}));
 
 // Stripe webhook needs raw body — must be registered BEFORE express.json()
 app.post("/api/stripe-webhook", express.raw({ type: "application/json" }), async (req, res) => {
