@@ -36,7 +36,53 @@ pub fn migration_update(ctx: &ReducerContext) {
     migrate_backfill_owner_key(ctx);
     migrate_clear_email_tokens(ctx);
     migrate_sun_relay_thresholds(ctx);
+    migrate_player_score_split(ctx);
     ensure_world_loops(ctx);
+}
+
+/// Lifetime energy moved off the public `player` row onto `PlayerScore`. Copy every
+/// existing value across.
+///
+/// Nothing is deleted. `Player.total_energy` keeps whatever it held — dropping a column
+/// is a data-destroying schema change, and the publish scripts never pass
+/// `--delete-data`. The column is simply no longer written, and `total_energy_of` still
+/// reads it for any player this has not reached.
+///
+/// Marker-guarded rather than self-draining, and the guard is load-bearing rather than an
+/// optimisation: the source column is retired in place, not cleared, so a second run would
+/// find the same frozen numbers and overwrite everything players earned in between.
+///
+/// Order against a live world does not matter. A sun payout landing before this runs seeds
+/// the row through `add_total_energy`, which carries the retired column across itself, so
+/// the player is already correct and the skip below is right to leave them alone. A payout
+/// landing after finds a backfilled row and adds to it. Either way nobody's history is
+/// reset, which is why the skip tests for the row rather than for a zero value.
+fn migrate_player_score_split(ctx: &ReducerContext) {
+    if migration_done(ctx, MIGRATION_PLAYER_SCORE_SPLIT) {
+        return;
+    }
+
+    // Snapshot before mutating: never write a table while iterating it.
+    let players: Vec<Player> = ctx.db.player().iter().collect();
+    let mut copied = 0usize;
+    let mut carried = 0u64;
+    for p in players {
+        if ctx.db.player_score().identity().find(p.identity).is_some() {
+            continue;
+        }
+        ctx.db.player_score().insert(PlayerScore {
+            identity: p.identity,
+            total_energy: p.total_energy,
+        });
+        copied += 1;
+        carried = carried.saturating_add(p.total_energy);
+    }
+
+    mark_migration_done(ctx, MIGRATION_PLAYER_SCORE_SPLIT);
+    log::info!(
+        "{}: carried {} lifetime energy across {} players",
+        MIGRATION_PLAYER_SCORE_SPLIT, carried, copied
+    );
 }
 
 /// Correct the `threshold` column on sun→sun relay rows.

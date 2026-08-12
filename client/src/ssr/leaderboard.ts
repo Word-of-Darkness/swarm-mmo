@@ -102,11 +102,21 @@ export function createLeaderboardRouter(
   }
 
   async function buildHtml(): Promise<string> {
-    const [playerRows, clanRows, memberRows] = await Promise.all([
+    const [playerRows, scoreRows, clanRows, memberRows] = await Promise.all([
       query("SELECT identity, username, total_energy, eliminated FROM player WHERE eliminated = false"),
+      query("SELECT identity, total_energy FROM player_score"),
       query("SELECT clan_id, name FROM clan"),
       query("SELECT clan_id, player_id FROM clan_member"),
     ]);
+
+    // Lifetime energy lives on `player_score`; `player.total_energy` is the retired
+    // column it was split out of, and is the fallback for anyone the backfill has not
+    // reached. Same rule as the module's `total_energy_of` and the in-game panel.
+    const scoreByPlayer = new Map<string, number>();
+    for (const r of scoreRows) {
+      const identity = toHex(r.identity);
+      if (identity) scoreByPlayer.set(identity, toNum(r.total_energy));
+    }
 
     const players: RankPlayerInput[] = playerRows
       .map((r) => {
@@ -115,7 +125,7 @@ export function createLeaderboardRouter(
           ? {
               identity,
               username: typeof r.username === "string" ? r.username : "",
-              totalEnergy: toNum(r.total_energy),
+              totalEnergy: scoreByPlayer.get(identity) ?? toNum(r.total_energy),
               eliminated: toBool(r.eliminated),
             }
           : null;

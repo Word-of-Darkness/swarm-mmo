@@ -1186,29 +1186,54 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     }
   }, [conn, myIdentity]);
 
-  // Keep player info map and myPlayer ref in sync with DB
+  // Keep player info map and myPlayer ref in sync with DB, one row at a time.
+  //
+  // Every client subscribes to the whole `player` table, so this fires for row events
+  // from the entire world, not just the ones on screen. Rebuilding the map from scratch
+  // per event made the work quadratic in player count: N events cost O(N) each, and a
+  // `hueToColor` string per row per event. The planet, swarm and sun-swarm indices below
+  // are all incremental for the same reason; this one was the exception.
   useEffect(() => {
-    const rebuild = () => {
-      const map = new Map<string, { color: string; username: string; animation: number }>();
-      let foundMyPlayer: object | null = null;
-      for (const p of conn.db.player.iter()) {
-        const hex = hexOf(p.identity);
-        map.set(hex, { color: hueToColor(p.color), username: p.username, animation: p.animation });
-        if (hex === myIdentity) {
-          foundMyPlayer = {};
-        }
-      }
-      playerColorsRef.current = map;
-      myPlayerRef.current = foundMyPlayer;
+    type PlayerRow = { identity: Identity; color: number; username: string; animation: number };
+    const infoOf = (p: PlayerRow) => ({
+      color: hueToColor(p.color),
+      username: p.username,
+      animation: p.animation,
+    });
+
+    // One full pass to seed. The subscription has usually applied by now; anything that
+    // has not arrived yet comes through as an insert.
+    const map = new Map<string, { color: string; username: string; animation: number }>();
+    let foundMyPlayer: object | null = null;
+    for (const p of conn.db.player.iter()) {
+      const hex = hexOf(p.identity);
+      map.set(hex, infoOf(p));
+      if (hex === myIdentity) foundMyPlayer = {};
+    }
+    playerColorsRef.current = map;
+    myPlayerRef.current = foundMyPlayer;
+
+    // The map is mutated in place rather than replaced. It is read through a ref by the
+    // render loop, never by React, so identity does not matter and the copy would be pure
+    // cost.
+    const onUpsert = (_ctx: unknown, p: PlayerRow) => {
+      const hex = hexOf(p.identity);
+      playerColorsRef.current.set(hex, infoOf(p));
+      if (hex === myIdentity) myPlayerRef.current ??= {};
     };
-    rebuild();
-    conn.db.player.onInsert(rebuild);
-    conn.db.player.onUpdate(rebuild);
-    conn.db.player.onDelete(rebuild);
+    const onUpdate = (_ctx: unknown, _old: PlayerRow, p: PlayerRow) => onUpsert(_ctx, p);
+    const onDelete = (_ctx: unknown, p: PlayerRow) => {
+      const hex = hexOf(p.identity);
+      playerColorsRef.current.delete(hex);
+      if (hex === myIdentity) myPlayerRef.current = null;
+    };
+    conn.db.player.onInsert(onUpsert);
+    conn.db.player.onUpdate(onUpdate);
+    conn.db.player.onDelete(onDelete);
     return () => {
-      conn.db.player.removeOnInsert(rebuild);
-      conn.db.player.removeOnUpdate(rebuild);
-      conn.db.player.removeOnDelete(rebuild);
+      conn.db.player.removeOnInsert(onUpsert);
+      conn.db.player.removeOnUpdate(onUpdate);
+      conn.db.player.removeOnDelete(onDelete);
     };
   }, [conn, myIdentity]);
 

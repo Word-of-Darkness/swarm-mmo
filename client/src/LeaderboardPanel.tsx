@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
@@ -14,6 +14,7 @@ import {
   TEXT_STRONG,
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
+import { setLeaderboardSubscription } from "./db";
 import { rankPlayers, rankClans } from "./leaderboard";
 import { hexOf } from "./identityHex";
 
@@ -37,15 +38,35 @@ export default function LeaderboardPanel({
   const t = useT();
   const [page, setPage] = useState(0);
   const [tab, setTab] = useState<Tab>("players");
-  const dbVersion = useDbChange([conn.db.player, conn.db.clan, conn.db.clan_member]);
+  const dbVersion = useDbChange([
+    conn.db.player,
+    conn.db.player_score,
+    conn.db.clan,
+    conn.db.clan_member,
+  ]);
+
+  // Lifetime energy is only streamed while this panel is open, because it is rewritten
+  // every 60 s for every sun owner in the world. See `setLeaderboardSubscription`.
+  useEffect(() => {
+    setLeaderboardSubscription(open);
+    return () => setLeaderboardSubscription(false);
+  }, [open]);
 
   const { players, clans } = useMemo(() => {
     // Map DB rows into the plain shapes shared with the server-rendered
     // /leaderboard page, then rank via the pure functions in ./leaderboard.
+    const scoreByPlayer = new Map<string, number>();
+    for (const s of conn.db.player_score.iter()) {
+      scoreByPlayer.set(hexOf(s.identity), Number(s.totalEnergy));
+    }
     const playerInputs = [...conn.db.player.iter()].map((p) => ({
       identity: hexOf(p.identity),
       username: p.username,
-      totalEnergy: Number(p.totalEnergy),
+      // Falls back to the retired `player.total_energy` for anyone without a score row
+      // yet, mirroring the server's `total_energy_of`. That covers the window between
+      // publishing the split and `migration_update` backfilling, and the frames after
+      // open before the subscription above has applied.
+      totalEnergy: scoreByPlayer.get(hexOf(p.identity)) ?? Number(p.totalEnergy),
       eliminated: p.eliminated,
     }));
     const clanInputs = [...conn.db.clan.iter()].map((c) => ({

@@ -303,6 +303,12 @@ export const PlayerQuest = __t.object("PlayerQuest", {
 });
 export type PlayerQuest = __Infer<typeof PlayerQuest>;
 
+export const PlayerScore = __t.object("PlayerScore", {
+  identity: __t.identity(),
+  totalEnergy: __t.u64(),
+});
+export type PlayerScore = __Infer<typeof PlayerScore>;
+
 export const PlayerUnlock = __t.object("PlayerUnlock", {
   unlockId: __t.u64(),
   playerId: __t.identity(),

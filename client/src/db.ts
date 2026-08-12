@@ -612,8 +612,8 @@ class SubscriptionSlot {
   }
 }
 
-// The four slots. Each is independent so it survives the others' churn — in particular
-// the per-pan chunk re-subscription, which the other three must outlive.
+// The five slots. Each is independent so it survives the others' churn — in particular
+// the per-pan chunk re-subscription, which the other four must outlive.
 //
 // Viewport chunks. Losing it also invalidates the coverage hysteresis: `currentBounds`
 // would otherwise keep reporting that the viewport is covered by rows that stopped
@@ -629,12 +629,16 @@ const galaxySunSubscription = new SubscriptionSlot("Galaxy sun");
 // The player's whole empire plus anything inbound at it, while the Command Center panel
 // is open (see `setCommandCenterSubscription`).
 const commandCenterSubscription = new SubscriptionSlot("Command Center");
+// Every player's lifetime energy, while the leaderboard panel is open (see
+// `setLeaderboardSubscription`).
+const leaderboardSubscription = new SubscriptionSlot("Leaderboard");
 
 const allSubscriptionSlots = [
   chunkSubscription,
   pinnedSubscription,
   galaxySunSubscription,
   commandCenterSubscription,
+  leaderboardSubscription,
 ];
 
 /**
@@ -712,6 +716,27 @@ export function setCommandCenterSubscription(enabled: boolean, allSuns = false) 
     `SELECT swarm.* FROM swarm JOIN planet ON swarm.target_planet_id = planet.planet_id WHERE planet.owner_key = x'${hex}'`,
     `SELECT sun_swarm.* FROM sun_swarm JOIN sun ON sun_swarm.target_sun_id = sun.sun_id WHERE sun.owner_key = x'${hex}'`,
   ]);
+}
+
+/**
+ * Subscribe to every player's lifetime energy, for as long as the leaderboard panel is
+ * open.
+ *
+ * `player_score` is the one table a client subscribes to in full without a viewport or
+ * owner scope, because ranking is inherently a question about everybody. It is also the
+ * table the sun payout writes every 60 s per sun owner, which is exactly why the rows
+ * were moved off `player`: holding them all the time would put that churn back on every
+ * client, and nothing outside this panel reads the number.
+ *
+ * Unsubscribing does not evict what the panel already read, so a stale rank can linger in
+ * the cache after close. That is harmless — the panel is gone, and the next open
+ * re-subscribes and re-reads.
+ */
+export function setLeaderboardSubscription(enabled: boolean) {
+  leaderboardSubscription.swap(
+    enabled ? "scores" : "",
+    enabled ? ["SELECT * FROM player_score"] : [],
+  );
 }
 
 /**

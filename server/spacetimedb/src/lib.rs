@@ -384,9 +384,16 @@ pub struct Player {
     /// non-zero styles are owned via `PlayerUnlock`. Indexes the client `ANIMATIONS` registry.
     pub animation: u8,
 
-    /// Lifetime energy collected — a monotonic counter that only ever increases
-    /// (sun income). Unlike `energy` (a spendable balance), this is
-    /// never decremented, so it ranks players by total energy earned. Leaderboard-only.
+    /// Retired. Lifetime energy now lives on `PlayerScore`, because writing it here
+    /// rewrote a row every client is subscribed to, once a minute per sun owner. This
+    /// column keeps whatever it last held: dropping a column is a data-destroying schema
+    /// change and the publish scripts deliberately never pass `--delete-data`, the same
+    /// reason `SunProductionSchedule.sun_id` is still here.
+    ///
+    /// Still READ, in one place: `total_energy_of` falls back to it when a player has no
+    /// `player_score` row yet, which is every pre-split player until `migration_update`
+    /// runs or their next sun payout. Nothing writes it any more, so it can only go stale
+    /// downwards, and the fallback is only consulted when there is nothing newer.
     pub total_energy: u64,
 
     /// Galaxies this player has collapsed (prestige). Permanently raises their per-sun
@@ -462,6 +469,32 @@ pub struct PlayerPrivate {
     /// rejects the column with "data too short for u64".
     #[default(0u64)]
     pub cpu_tick_ms: u64,
+}
+
+/// Lifetime energy earned, split out of `player` for the same reason `PlayerPrivate` was:
+/// to keep a column that changes on a timer off a row the whole world is subscribed to.
+///
+/// `player` is public and every client holds `SELECT * FROM player WHERE eliminated =
+/// false`, so writing `total_energy` there fanned one full player row — two strings and
+/// ten scalars — out to every connected client every SUN_PRODUCTION_INTERVAL_MS, once per
+/// sun owner. That is owners x clients messages a minute for a number nothing but the
+/// leaderboard reads, and on the receiving side it drove a rebuild of the client's whole
+/// player map on every event.
+///
+/// Unlike the other owner-scoped tables here, a client subscribes to ALL of this one, but
+/// only while the leaderboard panel is open (`setLeaderboardSubscription`). Ranking needs
+/// everyone's number; nothing else on screen needs any of them.
+///
+/// Monotonic, like the column it replaces: never decremented, survives respawn,
+/// elimination and `reset_world`, and a tech re-spec must never inflate it.
+///
+/// A missing row reads as zero — see `total_energy_of`, which falls back to the retired
+/// column so a player who has earned nothing since the split still ranks correctly.
+#[table(accessor = player_score, public)]
+pub struct PlayerScore {
+    #[primary_key]
+    pub identity: Identity,
+    pub total_energy: u64,
 }
 
 /// Burst-rate meter, one row per account, keyed on the PRIMARY identity so a player on
@@ -2731,6 +2764,7 @@ fn get_player_upgrade_level(ctx: &ReducerContext, player_id: Identity, upgrade_t
 /// legacy linear price.
 const MIGRATION_TECH_QUADRATIC: &str = "2026-08-tech-quadratic-reset";
 const MIGRATION_OWNER_KEY_BACKFILL: &str = "2026-08-owner-key-backfill";
+const MIGRATION_PLAYER_SCORE_SPLIT: &str = "2026-08-player-score-split";
 
 /// Has a named one-time migration already been applied?
 fn migration_done(ctx: &ReducerContext, name: &str) -> bool {
@@ -3020,6 +3054,42 @@ fn update_private<F: FnOnce(&mut PlayerPrivate)>(ctx: &ReducerContext, id: Ident
     }
 }
 
+/// A player's lifetime energy, the number the leaderboard ranks on.
+///
+/// Falls back to the retired `Player.total_energy` when there is no `player_score` row.
+/// That covers every player from the moment the split is published until either
+/// `migration_update` backfills them or their next sun payout seeds the row, and the two
+/// can land in either order — `publish` and the `migration_update` call in
+/// `scripts/publish-*.sh` are separate transactions with a live gap between them.
+fn total_energy_of(ctx: &ReducerContext, player_id: Identity) -> u64 {
+    if let Some(score) = ctx.db.player_score().identity().find(player_id) {
+        return score.total_energy;
+    }
+    ctx.db.player().identity().find(player_id).map_or(0, |p| p.total_energy)
+}
+
+/// Credit lifetime energy, creating the row on a player's first income since the split.
+///
+/// The insert carries the retired column across rather than starting from `gain`. Without
+/// that, a sun payout landing in the gap before `migration_update` would write a row
+/// holding one tick's worth, and the backfill — which skips players that already have a
+/// row, because by then it cannot tell a seeded row from an earned one — would leave it
+/// there. A player's whole history would read as one minute of income.
+fn add_total_energy(ctx: &ReducerContext, player_id: Identity, gain: u64) {
+    if let Some(score) = ctx.db.player_score().identity().find(player_id) {
+        ctx.db.player_score().identity().update(PlayerScore {
+            total_energy: score.total_energy.saturating_add(gain),
+            ..score
+        });
+        return;
+    }
+    let legacy = ctx.db.player().identity().find(player_id).map_or(0, |p| p.total_energy);
+    ctx.db.player_score().insert(PlayerScore {
+        identity: player_id,
+        total_energy: legacy.saturating_add(gain),
+    });
+}
+
 /// Add credits to a player's balance. Every payout in the game goes through here, so
 /// `saturating_add` is stated once rather than at each site.
 ///
@@ -3287,9 +3357,10 @@ fn referral_code_from_indices(indices: &[usize]) -> String {
 
 /// Whether a recorded referral is ready to pay out. Lifetime energy is the only bar.
 ///
-/// `Player.total_energy` is monotonic and survives respawn, so once this is true it stays
-/// true; `paid` is what makes the payout exactly-once. Splitting the test out of
-/// `settle_referral` is what lets `mod tests` cover the rule itself.
+/// Lifetime energy (`total_energy_of`, on `PlayerScore`) is monotonic and survives
+/// respawn, so once this is true it stays true; `paid` is what makes the payout
+/// exactly-once. Splitting the test out of `settle_referral` is what lets `mod tests`
+/// cover the rule itself.
 ///
 /// Deliberately does NOT test either side's verification. Unlike a Stripe grant, a
 /// referral reward is paid to guests too — see `settle_referral` for why.
@@ -4186,11 +4257,13 @@ fn settle_referral(ctx: &ReducerContext, row: Referral) {
     // Both sides may have become aliases since the row was written.
     let invitee = primary_identity(ctx, row.invitee);
     let referrer = primary_identity(ctx, row.referrer);
-    let Some(invited) = ctx.db.player().identity().find(invitee) else { return; };
+    if ctx.db.player().identity().find(invitee).is_none() {
+        return;
+    }
     if ctx.db.player().identity().find(referrer).is_none() {
         return;
     }
-    if !referral_payable(row.paid, invited.total_energy) {
+    if !referral_payable(row.paid, total_energy_of(ctx, invitee)) {
         return;
     }
 
@@ -5319,12 +5392,12 @@ pub fn process_sun_production(ctx: &ReducerContext, _job: SunProductionSchedule)
     for (owner_id, suns) in owners {
         let Some(player) = ctx.db.player().identity().find(owner_id) else { continue };
         let gain = sun_energy_for_owner(suns, player.collapse_count);
-        // total_energy stays public — the in-game leaderboard reads it off the `player`
-        // subscription. The spendable balance lives on the owner-only companion.
-        ctx.db.player().identity().update(Player {
-            total_energy: player.total_energy + gain,
-            ..player
-        });
+        // Neither write touches the `player` row. The lifetime counter goes to
+        // `player_score`, which a client holds only while its leaderboard panel is open,
+        // and the spendable balance to the owner-only companion. This loop used to update
+        // `player` here, which broadcast a full row to every connected client, once a
+        // minute, per sun owner.
+        add_total_energy(ctx, owner_id, gain);
         update_private(ctx, owner_id, |pp| pp.energy += gain);
     }
 }
