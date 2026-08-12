@@ -4495,7 +4495,6 @@ fn do_launch_swarm(
     if probe_count < 1 {
         return Err("Cannot launch an empty swarm".to_string());
     }
-    let remaining = current_probes - probe_count;
 
     // Leaving the source's galaxy destroys the target galaxy's toll at the border. The
     // planet is still debited the full `probe_count`; only `launched` ever reaches the
@@ -4506,6 +4505,23 @@ fn do_launch_swarm(
         ctx.db.planet().planet_id().find(target_planet_id).map(|p| p.galaxy_id)
     };
     let toll = target_galaxy_id.map_or(0, |g| border_toll(ctx, source.galaxy_id, g));
+    // Trim to what arrives whole, before the debit is worked out. Here rather than in the
+    // callers so an automated firing is trimmed exactly like a manual one — the relay used
+    // to drain its garrison in full and lose the part above the last whole conversion on
+    // every firing, unattended. The cost comes from `superprobe_conversion_cost`, the
+    // function the arrival converts with, so the payload is priced against the conversion
+    // it will actually meet. Inside a galaxy at the same tier nothing moves: one probe
+    // arrives as one probe.
+    //
+    // `None` is a payload nothing survives, which the floor below refuses by name.
+    let unit_cost = if target_sun_id != 0 {
+        superprobe_conversion_cost(ctx, source_x, source_y, owner_id)
+    } else {
+        1
+    };
+    let probe_count = loss_free_payload(probe_count, unit_cost, toll).unwrap_or(probe_count);
+    let remaining = current_probes - probe_count;
+
     // The single chokepoint for every planet launch, manual or automated: a payload the
     // border destroys in full must not leave, or the source pays for a swarm nobody ever
     // sees. The tier-up reducers gate higher (`min_payload_for(SUPERPROBE_COST, ..)`);
@@ -4634,12 +4650,6 @@ fn launch_swarm_as(
     }
     let target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
-    // Trim to what arrives whole. Inside a galaxy nothing moves — one probe arrives as one
-    // probe — but the border toll floors, so a payload above the last surviving probe would
-    // be debited and destroyed. `None` means nothing arrives at all, which `do_launch_swarm`
-    // refuses below with the message that names the floor.
-    let probe_count = loss_free_payload(probe_count, 1, border_toll(ctx, source.galaxy_id, target.galaxy_id))
-        .unwrap_or(probe_count);
     do_launch_swarm(ctx, sender, source, target_planet_id, 0, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     // Probes left this planet — reschedule automation to the correct later time
     reschedule_planet_automation(ctx, source_planet_id);
@@ -4703,13 +4713,8 @@ fn launch_swarm_at_sun_as(
     if probe_count > current_probes {
         return Err("Not enough probes".to_string());
     }
-    // Trim to what converts. The swarm arrives as `probe_count / cost` super-probes and the
-    // remainder is destroyed on arrival, so the planet keeps it instead of paying for
-    // nothing. Never `None` above the floor, which is the smallest loss-free payload there
-    // is, so the fallback only guards the arithmetic and never changes a launch.
-    let probe_count = loss_free_payload(
-        probe_count, unit_cost(LaunchKind::PlanetSun, near, conversion), toll,
-    ).unwrap_or(probe_count);
+    // The trim to whole super-probes is `do_launch_swarm`'s, so it applies to the relay's
+    // firings as well as to this one.
     do_launch_swarm(ctx, sender, source, 0, target_sun_id, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     reschedule_planet_automation(ctx, source_planet_id);
     touch_active(ctx, sender);
@@ -5848,12 +5853,21 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
         let (gcx, gcy) = galaxy_center(ctx, sun.galaxy_id);
         let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
             compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y, gcx, gcy));
-        // The garrison is always drained in full; the border toll then takes its share of
-        // whatever flies when the relay points at another galaxy. The threshold above is
-        // floored so what survives still makes at least one unit.
-        let launched = apply_cross_galaxy_loss(sun.probe_count, toll);
+        // Trimmed to what converts, exactly as a manual launch is — a planet relay goes
+        // through `do_launch_swarm`, which owns the same rule for the tier below. What sits
+        // above the last whole conversion stays on the sun and counts toward the next
+        // firing instead of being debited and destroyed on arrival. The border toll then
+        // takes its share of whatever does fly.
+        //
+        // The remainder is always under the threshold, so this cannot re-fire on itself:
+        // the gap between two loss-free payloads is the payload floor, and `threshold` is
+        // at or above it. `None` needs a garrison nothing survives, which the threshold
+        // above already rules out.
+        let payload = loss_free_payload(sun.probe_count, unit_cost(kind, false, 0), toll)
+            .unwrap_or(sun.probe_count);
+        let launched = apply_cross_galaxy_loss(payload, toll);
         put_sun(ctx, Sun {
-            probe_count: 0,
+            probe_count: sun.probe_count - payload,
             last_update_tick: ctx.timestamp,
             ..sun
         });

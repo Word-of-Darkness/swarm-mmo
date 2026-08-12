@@ -8,13 +8,7 @@ import type { Sun } from "./generated/types";
 import { Identity } from "spacetimedb";
 import { hexOf, hexOfOrNull, identityIs, hexKey } from "./identityHex";
 import { updateChunkSubscriptions, updatePinnedSubscriptions, updateGalaxySunSubscription } from "./db";
-import {
-  AttackRadialMenu,
-  CAPTURE_SNAP,
-  MAX_CONVERSION_SNAP,
-  PlanetRadialMenu,
-  SunRadialMenu,
-} from "./PlanetMenus";
+import { AttackRadialMenu, CAPTURE_SNAP, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
 import { arrivingToCapture } from "./combat";
 import {
   GRID_UNIT,
@@ -336,7 +330,7 @@ function captureSent(q: CaptureQuote): { probes: number; arriving: number } | un
 }
 
 /** One source, as far as a payload is concerned. The subset of the attack-slider source
- *  that `lossFreeSend` needs, so the drag path can hand it a freshly collected source and
+ *  that `trimmedSend` needs, so the drag path can hand it a freshly collected source and
  *  the dial the one it is holding. */
 type PayloadSource = {
   max: number;
@@ -347,32 +341,17 @@ type PayloadSource = {
 };
 
 /**
- * The largest payload one source can send without paying for probes that never become a
- * unit: the whole stockpile trimmed to a conversion boundary. Feeds both routes to the same
- * launch, the dial's loss-free detent and the held-X drag modifier.
+ * What a send percentage actually costs one source: the raw percentage of the stockpile,
+ * trimmed to what converts. The probes above the last whole unit would be debited and
+ * destroyed on arrival, so they stay at the source, and the server trims the same way.
  *
- * `undefined` unless there is exactly one source — a probe count means nothing across
- * several stockpiles, which is also why the capture mark is single-source — and unless that
- * source can field one arriving unit.
+ * THE definition of a percentage send client-side — the dial's launch, its readout and the
+ * held-digit drag readout all go through here, so none of them can quote a count another
+ * one does not send.
  */
-function lossFreeSend(sources: PayloadSource[]): { probes: number; arriving: number } | undefined {
-  if (sources.length !== 1) return undefined;
-  const [s] = sources;
-  if (s.outOfRange) return undefined;
-  const probes = lossFreePayload(s.max, s.unitCost, s.lossPct);
-  if (probes == null || probes < s.floor) return undefined;
-  return {
-    probes,
-    arriving: Math.floor(applyCrossGalaxyLoss(probes, s.lossPct) / Math.max(1, s.unitCost)),
-  };
-}
-
-/** The dial's loss-free mark: `lossFreeSend`, minus the case where the whole stockpile
- *  already converts whole. There the mark would sit on 100% and name a number the 100%
- *  detent sends anyway. */
-function lossFreeMark(sources: PayloadSource[]): { probes: number; arriving: number } | undefined {
-  const q = lossFreeSend(sources);
-  return q && q.probes < sources[0].max ? q : undefined;
+function trimmedSend(s: PayloadSource, percent: number): number {
+  const raw = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
+  return lossFreePayload(raw, s.unitCost, s.lossPct) ?? raw;
 }
 
 interface Camera {
@@ -612,10 +591,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // The send that exactly takes the target, for the dial's capture detent. Recomputed
     // while the menu is open, because the requirement grows with the defender's garrison.
     capture?: { probes: number; arriving: number };
-    // The largest send that wastes nothing, for the dial's loss-free detent. Fixed while
-    // the menu is open: it is a function of `sources`, which the menu holds frozen, so the
-    // mark stays where the player saw it.
-    maxConversion?: { probes: number; arriving: number };
   } | null>(null);
 
   const [planetPopup, setPlanetPopup] = useState<{
@@ -998,7 +973,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         screenY: tsy,
         // The dial only draws a mark it can actually commit, so only a `send` reaches it.
         capture: captureSent(captureQuote(descriptor, targetId, sources)),
-        maxConversion: lossFreeMark(sources),
       });
     },
     [worldToScreen, resolveTarget, collectAttackSources, captureQuote],
@@ -1054,32 +1028,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   );
 
   /**
-   * The largest loss-free send for one dragged source at a target, resolved through the
-   * same `collectAttackSources` the dial uses — so the mark, the drag readout and the
-   * launch all quote one number.
+   * What a held-digit drop would actually debit from one dragged source, resolved through
+   * the same `collectAttackSources` the dial uses. The drag readout quotes this rather than
+   * the raw percentage: the launch below trims to what converts, and a readout of the
+   * untrimmed figure names probes the player is not going to spend.
+   *
+   * `undefined` when the source is gone or cannot field one arriving unit, where the drop
+   * falls through to the dial and the readout has nothing to promise anyway.
    */
-  const dragLossFreeQuote = useCallback(
-    (sourceId: bigint, descriptor: AttackDescriptor, targetId: bigint) => {
+  const dragPercentSend = useCallback(
+    (
+      sourceId: bigint,
+      descriptor: AttackDescriptor,
+      targetId: bigint,
+      percent: number,
+    ): number | undefined => {
       const target = resolveTarget(descriptor.targetKind, targetId);
       if (!target) return undefined;
-      return lossFreeSend(collectAttackSources([sourceId], descriptor, { id: targetId, ...target }));
+      const [s] = collectAttackSources([sourceId], descriptor, { id: targetId, ...target });
+      if (!s || s.outOfRange) return undefined;
+      return trimmedSend(s, percent);
     },
     [resolveTarget, collectAttackSources],
-  );
-
-  /**
-   * A drop made with the loss-free key held: launch the largest payload that converts whole.
-   * Returns false when this source cannot field one arriving unit, which falls through to
-   * the dial — that is where the floor is named.
-   */
-  const tryMaxConversionSend = useCallback(
-    (sourceId: bigint, descriptor: AttackDescriptor, targetId: bigint): boolean => {
-      const q = dragLossFreeQuote(sourceId, descriptor, targetId);
-      if (!q) return false;
-      descriptor.launch(conn, { sourceId, targetId, count: q.probes });
-      return true;
-    },
-    [conn, dragLossFreeQuote],
   );
 
   // Keep the capture mark honest while the dial sits open. The requirement is the
@@ -3104,7 +3074,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dragKeys = keysRef.current;
         const autoMode = dragKeys.has(" ");
         const captureMode = dragKeys.has("c") || dragKeys.has("C");
-        const maxConversionMode = dragKeys.has("x") || dragKeys.has("X");
         let dragQuickPercent: number | null = null;
         for (let d = 0; d <= 9; d++) {
           if (dragKeys.has(String(d))) {
@@ -3138,23 +3107,27 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           captureMode && !autoMode && dropDescriptor && dropTarget && dragSourceId != null
             ? dragCaptureQuote(dragSourceId, dropDescriptor, dropTarget.id)
             : null;
-        const dragLossFree =
-          maxConversionMode && !captureMode && !autoMode && dropDescriptor && dropTarget
+        // Behind the modifier for the same reason as the capture quote above.
+        const dragPercentCount =
+          dragQuickPercent !== null && !captureMode && !autoMode && dropDescriptor && dropTarget
             && dragSourceId != null
-            ? dragLossFreeQuote(dragSourceId, dropDescriptor, dropTarget.id)
+            ? dragPercentSend(dragSourceId, dropDescriptor, dropTarget.id, dragQuickPercent)
             : undefined;
         // What releasing here would actually send. The capture payload when C is held and
-        // there is one, the loss-free payload when X is, else the held percentage, else
-        // everything. Setting it here rather than per-line keeps the travel time and the
-        // arrival preview below in step with it.
+        // there is one, else the held percentage trimmed to what converts, else everything.
+        // Setting it here rather than per-line keeps the travel time and the arrival preview
+        // below in step with it.
+        //
+        // The trimmed count, not the raw percentage: the drop handlers trim before they
+        // launch, so quoting `sourceProbes * pct` here would name probes the release does
+        // not spend. The raw figure is the fallback for a source the quote could not
+        // resolve, where the release opens the dial rather than launching.
         const sendCount =
           dragCapture?.kind === "send"
             ? dragCapture.probes
-            : dragLossFree
-              ? dragLossFree.probes
-              : dragQuickPercent !== null
-                ? computeSendCount(sourceProbes, dragQuickPercent, 1)
-                : sourceProbes;
+            : dragQuickPercent !== null
+              ? dragPercentCount ?? computeSendCount(sourceProbes, dragQuickPercent, 1)
+              : sourceProbes;
         const lineColor = verdict.reason ? PINK : autoMode ? CYAN : myColor;
 
         ctx.save();
@@ -3225,18 +3198,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             color: PINK,
           });
         } else {
-          // Held C sends exactly what takes the target, held X everything that converts
-          // whole, a held digit that percentage. Without any of them the release opens the
-          // dial, so the count is a ceiling rather than a promise.
+          // Held C sends exactly what takes the target; a held digit sends that percentage.
+          // Without either the release opens the dial, so the count is a ceiling rather
+          // than a promise.
           readout.push({
             text:
               dragCapture?.kind === "send"
                 ? t("drag.takesWith", sendCount, sourceUnit)
-                : dragLossFree
-                  ? t("drag.noWasteWith", sendCount, sourceUnit)
-                  : dragQuickPercent !== null
-                    ? t("drag.percentOfUnits", dragQuickPercent, sendCount, sourceUnit)
-                    : t("drag.unitsAvailable", sendCount, sourceUnit),
+                : dragQuickPercent !== null
+                  ? t("drag.percentOfUnits", dragQuickPercent, sendCount, sourceUnit)
+                  : t("drag.unitsAvailable", sendCount, sourceUnit),
             color: myColor,
           });
           if (sendCount > 0) {
@@ -3256,7 +3227,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               // "arrives as" once the count is settled — which a held C settles as firmly as
               // a held digit — and "up to" while the release would still open the dial.
               text:
-                dragQuickPercent !== null || dragCapture?.kind === "send" || dragLossFree
+                dragQuickPercent !== null || dragCapture?.kind === "send"
                   ? t("drag.arrivesAs", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving))
                   : t("drag.upTo", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving)),
               color: arriving === 0 ? PINK : undefined,
@@ -3267,8 +3238,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // The modifiers are documented nowhere the player will look, so they ride along
         // with the readout for the first few launches of a session and then stop. Touch
         // has no keyboard, and a player already holding a modifier has found them.
-        if (!isMobile && launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && !captureMode
-          && !maxConversionMode && dragQuickPercent === null) {
+        if (!isMobile && launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && !captureMode && dragQuickPercent === null) {
           readout.push({ text: t("drag.legend") });
         }
         overlayBlocks.push({ sx: activeDrag.currentScreenX + 16, sy: activeDrag.currentScreenY + 16, lines: readout });
@@ -3644,11 +3614,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
         const keys = keysRef.current;
         // Modifier precedence: SPACE (automate) wins, then C (send exactly enough to take
-        // the target), then X (send everything that converts whole), then a digit (send
-        // that percentage). Each returns before the next is read, so holding two never
-        // combines them.
+        // the target), then a digit (send that percentage). Each returns before the next is
+        // read, so holding two never combines them.
         const captureMode = keys.has("c") || keys.has("C");
-        const maxConversionMode = keys.has("x") || keys.has("X");
         launchesSeenRef.current++;
 
         // Dropped on a black hole → sun attacks it (super-probes convert
@@ -3681,7 +3649,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // falls straight through. Kept for symmetry with the other three pairings rather
           // than special-cased.
           if (captureMode && tryCaptureSend(drag.sourceSunId, ATTACK.sunBlackHole, targetBhGalaxyId, wx, wy)) return;
-          if (maxConversionMode && tryMaxConversionSend(drag.sourceSunId, ATTACK.sunBlackHole, targetBhGalaxyId)) return;
           const source = conn.db.sun.sun_id.find(drag.sourceSunId);
           const maxProbes = source?.probeCount ?? 0;
           let quickPercent: number | null = null;
@@ -3733,7 +3700,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
 
         if (captureMode && tryCaptureSend(drag.sourceSunId, ATTACK.sunSun, targetSunId, wx, wy)) return;
-        if (maxConversionMode && tryMaxConversionSend(drag.sourceSunId, ATTACK.sunSun, targetSunId)) return;
 
         const source = conn.db.sun.sun_id.find(drag.sourceSunId);
         if (!source) return;
@@ -3815,9 +3781,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Check for quick % send via held number key
         const keys = keysRef.current;
-        // See the sun branch for the precedence: SPACE, then C, then X, then a digit.
+        // See the sun branch for the precedence: SPACE, then C, then a digit.
         const captureMode = keys.has("c") || keys.has("C");
-        const maxConversionMode = keys.has("x") || keys.has("X");
         let quickPercent: number | null = null;
         for (let d = 0; d <= 9; d++) {
           if (keys.has(String(d))) {
@@ -3862,7 +3827,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
 
           if (captureMode && tryCaptureSend(drag.sourcePlanetId, ATTACK.planetPlanet, targetId, wx, wy)) return;
-          if (maxConversionMode && tryMaxConversionSend(drag.sourcePlanetId, ATTACK.planetPlanet, targetId)) return;
 
           const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (!source) return;
@@ -3932,7 +3896,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             return;
           }
           if (captureMode && tryCaptureSend(drag.sourcePlanetId, ATTACK.planetSun, targetSunId, wx, wy)) return;
-          if (maxConversionMode && tryMaxConversionSend(drag.sourcePlanetId, ATTACK.planetSun, targetSunId)) return;
 
           const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (!source) return;
@@ -4147,18 +4110,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // descriptor. Sources below the conversion floor (`outOfRange`) are skipped, as is any
   // per-source count that would round below the floor — those would arrive as zero.
   //
-  // `snapId` names the dial detent the player released on. The capture and loss-free
-  // detents carry an exact payload rather than a percentage: 1% of a mid-game stockpile is
-  // hundreds of probes, so rounding either count up to a whole percent would overpay.
+  // `snapId` names the dial detent the player released on. The capture detent carries an
+  // exact payload rather than a percentage: 1% of a mid-game stockpile is hundreds of
+  // probes, so rounding the requirement up to a whole percent would overpay every time.
   const handleAttackSend = (percent: number, snapId?: string) => {
     if (attackSlider) {
-      const { descriptor, targetId, capture, maxConversion } = attackSlider;
-      const exact =
-        snapId === CAPTURE_SNAP ? capture : snapId === MAX_CONVERSION_SNAP ? maxConversion : undefined;
-      if (exact) {
-        // Single source by construction (both marks are single-source), so one launch.
+      const { descriptor, targetId, capture } = attackSlider;
+      if (snapId === CAPTURE_SNAP && capture) {
+        // Single source by construction (see `captureQuote`), so there is one launch.
         const [s] = attackSlider.sources;
-        descriptor.launch(conn, { sourceId: s.id, targetId, count: exact.probes });
+        descriptor.launch(conn, { sourceId: s.id, targetId, count: capture.probes });
         setAttackSlider(null);
         selectedPlanetIdsRef.current.clear();
         selectedSunIdsRef.current.clear();
@@ -4171,11 +4132,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const sources: BulkLaunchSource[] = [];
       for (const s of attackSlider.sources) {
         if (s.outOfRange) continue;
-        const raw = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
         // Trimmed to what converts: the probes above the last whole unit would be debited
         // and destroyed on arrival, so they stay at the source. The server trims the same
         // way, so this only decides what the player is told they sent.
-        const count = lossFreePayload(raw, s.unitCost, s.lossPct) ?? raw;
+        const count = trimmedSend(s, percent);
         // `s.floor` already includes the cross-galaxy toll, so this is the same number
         // the server checks — a count under it would be rejected there anyway, and
         // sending it would only cost the probes.
@@ -4202,9 +4162,24 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     let total = 0;
     for (const s of sources) {
       if (s.outOfRange) continue;
-      const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
+      const count = trimmedSend(s, percent);
       if (count < s.floor || count > s.max) continue;
       total += Math.floor(applyCrossGalaxyLoss(count, s.lossPct) / s.unitCost);
+    }
+    return total;
+  };
+
+  // What the dial's readout says the send costs: the same trimmed counts `handleAttackSend`
+  // launches, summed. Below the raw percentage exactly when the conversion or the border
+  // would have destroyed part of it, which is the only time the dial draws it.
+  const attackSentAt = (percent: number): number => {
+    if (!attackSlider) return 0;
+    let total = 0;
+    for (const s of attackSlider.sources) {
+      if (s.outOfRange) continue;
+      const count = trimmedSend(s, percent);
+      if (count < s.floor || count > s.max) continue;
+      total += count;
     }
     return total;
   };
@@ -4509,8 +4484,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 : "none"
           }
           arrivingAt={attackArrivingAt}
+          sentAt={attackSentAt}
           capture={attackSlider.capture}
-          maxConversion={attackSlider.maxConversion}
           currentThreshold={(() => {
             for (const s of attackSlider.sources) {
               const m = attackSlider.descriptor.matchAutomation(conn, s.id, attackSlider.targetId);

@@ -34,11 +34,6 @@ function derivedFor(conn: DbConnection) {
  *  player released on the mark, so the exact payload is sent instead of the percentage. */
 export const CAPTURE_SNAP = "capture";
 
-/** Identifies the loss-free detent: the largest payload this source can send without
- *  paying for probes the conversion or the border would destroy. Committed as an exact
- *  count for the same reason `CAPTURE_SNAP` is. */
-export const MAX_CONVERSION_SNAP = "maxConversion";
-
 export function AttackRadialMenu({
   max,
   timeLabel,
@@ -59,8 +54,8 @@ export function AttackRadialMenu({
   crossGalaxy = "none",
   crossLossPct = 0,
   arrivingAt,
+  sentAt,
   capture,
-  maxConversion,
 }: {
   max: number;
   timeLabel?: string;
@@ -102,18 +97,17 @@ export function AttackRadialMenu({
    *  already accounting for the cross-galaxy loss and the `minPayload` conversion. Falls
    *  back to the aggregate estimate when omitted. */
   arrivingAt?: (percent: number) => number;
+  /** What a send percentage actually debits, summed over eligible sources: the raw
+   *  percentage trimmed to what converts. Below the raw figure whenever the conversion or
+   *  the border would have destroyed part of the payload, which is the one number the dial
+   *  cannot show as a percentage. Falls back to the raw percentage when omitted. */
+  sentAt?: (percent: number) => number;
   /** The send that exactly takes the target, when there is one. `probes` is what the
    *  single source pays and `arriving` what lands; the dial commits `probes` verbatim
    *  rather than the percentage under the handle, because the percent scale is integer and
    *  the exact send almost never falls on one. Absent for a target that cannot be taken,
    *  for a selection with more than one source, and when the source cannot afford it. */
   capture?: { probes: number; arriving: number };
-  /** The largest send that wastes nothing: `probes` is what the single source pays and
-   *  `arriving` what lands, and the two are on a conversion boundary, so no probe is
-   *  debited for a unit that never forms. Committed verbatim like `capture`. Absent for a
-   *  selection with more than one source, and when the whole stockpile already converts
-   *  whole — the mark would sit at 100% and state nothing. */
-  maxConversion?: { probes: number; arriving: number };
 }) {
   const t = useT();
   // When `thresholdAuto`, the Auto toggle flips the dial into threshold-picking
@@ -129,28 +123,24 @@ export function AttackRadialMenu({
   //
   // The capture detent sits at the exact fraction of the stockpile it costs, not at a
   // rounded percentage, and carries `CAPTURE_SNAP` so `onCommit` can send that exact count.
-  // The loss-free detent works the same way and sits at or below it. The quarters are
-  // deduped against both — two ticks at the same angle read as one thick tick rather than
-  // as an emphasised one — and so are the two named marks against each other, which they
-  // collide on whenever the capture payload is also the largest one that converts whole.
+  // The quarters are deduped against it — two ticks at the same angle read as one thick
+  // tick rather than as an emphasised one.
+  //
+  // There is deliberately no second detent for the largest loss-free send. Every
+  // percentage is trimmed to what converts before it leaves, 100% included, so a mark
+  // there would commit the launch the 100% detent already makes. What the player cannot
+  // read off a percentage is the count, and that is what `sentAt` puts in the readout.
   const captureT = capture && max > 0 ? Math.min(1, capture.probes / max) : undefined;
-  const maxConvT = maxConversion && max > 0 ? Math.min(1, maxConversion.probes / max) : undefined;
-  const named: RadialSnap[] = [
-    ...(captureT != null
-      ? [{ t: captureT, id: CAPTURE_SNAP, label: t("radial.takesIt"), emphasis: true }]
-      : []),
-    ...(maxConvT != null && (captureT == null || Math.abs(maxConvT - captureT) > 0.02)
-      ? [{ t: maxConvT, id: MAX_CONVERSION_SNAP, label: t("radial.noWaste"), emphasis: true }]
-      : []),
-  ];
   const snaps: RadialSnap[] | undefined = thresholdMode
     ? undefined
     : [
         ...[25, 50, 75, 100]
           .map((v) => valueToT(v, "percent", thresholdMin, thresholdMax))
-          .filter((tv) => named.every((s) => Math.abs(tv - s.t) > 0.02))
+          .filter((tv) => captureT == null || Math.abs(tv - captureT) > 0.02)
           .map((tv) => ({ t: tv })),
-        ...named,
+        ...(captureT != null
+          ? [{ t: captureT, id: CAPTURE_SNAP, label: t("radial.takesIt"), emphasis: true }]
+          : []),
       ];
 
   const centerLabel = (v: number, snapId?: string) => {
@@ -185,17 +175,6 @@ export function AttackRadialMenu({
         </>
       );
     }
-    // Same for the loss-free detent: an exact count, and the only place the dial names the
-    // number the player would otherwise have to work out from the conversion and the toll.
-    if (snapId === MAX_CONVERSION_SNAP && maxConversion) {
-      return (
-        <>
-          {maxConversion.probes.toLocaleString()}
-          <br />
-          <span style={{ fontSize: 11, fontWeight: 700, color: CYAN }}>{t("radial.noWaste")}</span>
-        </>
-      );
-    }
     // For tiered targets the payload converts `minPayload`:1 on arrival, and an
     // intergalactic launch loses the target galaxy's toll at the border — so preview what
     // actually lands, not the raw probes paid. `arrivingAt` does the exact per-source math
@@ -203,6 +182,11 @@ export function AttackRadialMenu({
     // fallback covers callers that don't supply it.
     const count = v >= 100 ? max : Math.floor((max * v) / 100);
     const arriving = arrivingAt ? arrivingAt(v) : Math.floor(count / minPayload);
+    // What the sources are actually debited. It only earns a place in the readout when the
+    // trim bites: anywhere else it is the percentage restated, and this is drawn inside the
+    // ring where there is room for one line. `sent < count` is exactly the case where the
+    // percentage under the handle is not what gets paid.
+    const sent = sentAt ? sentAt(v) : count;
     return (
       <>
         {v}%
@@ -211,7 +195,11 @@ export function AttackRadialMenu({
             `onCommit`). Say so in the readout rather than letting a release look like a
             launch that quietly did nothing. */}
         <span style={{ fontSize: 11, opacity: 0.8, color: arriving === 0 ? PINK : undefined }}>
-          {arriving === 0 ? "nothing arrives" : `~${arriving}`}
+          {arriving === 0
+            ? "nothing arrives"
+            : sent < count
+              ? `${sent.toLocaleString()} \u00b7 ~${arriving}`
+              : `~${arriving}`}
           {timeLabel && arriving > 0 ? ` \u00b7 ${timeLabel}` : ""}
         </span>
       </>
@@ -244,12 +232,6 @@ export function AttackRadialMenu({
     // rather than the percentage the handle happens to round to. The no-op guard below
     // does not apply — this payload lands by construction.
     if (snapId === CAPTURE_SNAP && capture) {
-      onSend(v, snapId);
-      return;
-    }
-    // Same for the loss-free mark, for the same reason: the count is what makes it
-    // loss-free, and the percentage under the handle rounds off the boundary.
-    if (snapId === MAX_CONVERSION_SNAP && maxConversion) {
       onSend(v, snapId);
       return;
     }

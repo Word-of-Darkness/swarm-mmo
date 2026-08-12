@@ -94,4 +94,43 @@ test.describe("Conversion trim", () => {
     const left = await querySql(`SELECT probe_count FROM planet WHERE planet_id = ${homeId}`);
     expect(Number(col(left[0], "probe_count", 0)), "a refused launch debited the source").toBe(99);
   });
+
+  // A relay fires unattended, so it is where an untrimmed garrison would have leaked the
+  // most: it used to drain the planet in full and lose the part above the last whole
+  // super-probe on every firing. Setting the automation while the stockpile is already over
+  // the threshold fires it inside the same transaction (`reschedule_planet_automation`
+  // materializes and then launches), so there is nothing to wait for.
+  test("a relay at a sun is trimmed like a manual send", async ({ page }) => {
+    const { homeId, sunId } = await homeAndSun(page);
+    // Scoped to this player's swarms, not the sun's: every test in this file spawns into
+    // the same world and the home galaxy has one sun, so another test's launch is very
+    // likely still in flight at the same target.
+    const mine = await identityOf(page);
+
+    expect(await execSql(`UPDATE planet SET probe_count = ${SOURCE_PROBES} WHERE planet_id = ${homeId}`)).toBe(true);
+    expect(
+      await callAsPlayer(page, "set_planet_sun_attack_automation", [homeId, sunId, SUPERPROBE_COST])
+    ).toBe("");
+
+    const swarms = await waitFor(
+      () => querySql(
+        `SELECT swarm_id, probe_count FROM swarm WHERE target_sun_id = ${sunId} AND owner_id = x'${mine}'`
+      ),
+      (rows) => rows.length > 0
+    );
+    expect(swarms.length, "the relay never fired").toBe(1);
+    expect(
+      Number(col(swarms[0], "probe_count", 1)),
+      "the relay sent probes the conversion would have destroyed"
+    ).toBe(TRIMMED);
+
+    // Same bracket as the manual send above: the remainder stays and counts toward the
+    // next firing rather than being burned on a timer.
+    const left = await querySql(`SELECT probe_count FROM planet WHERE planet_id = ${homeId}`);
+    const kept = Number(col(left[0], "probe_count", 0));
+    expect(kept, "the relay drained the remainder too").toBeGreaterThanOrEqual(
+      SOURCE_PROBES - TRIMMED
+    );
+    expect(kept, "the relay held back more than one whole conversion").toBeLessThan(SUPERPROBE_COST);
+  });
 });

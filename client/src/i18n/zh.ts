@@ -404,7 +404,6 @@ export const zh: Catalog = {
   "radial.unreachableDetail": "那个星系无人定居",
   "radial.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化",
   "radial.takesIt": "可攻占",
-  "radial.noWaste": "无浪费",
 
   // ── 进入界面 ───────────────────────────────────────────────────────────────────
   "landing.play": "开始游戏",
@@ -447,11 +446,9 @@ export const zh: Catalog = {
   "drag.upTo": (f: Fmt, count: number, unit: string) => `最多 ${f.n(count)} ${unit}`,
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · 可攻占`,
-  "drag.noWasteWith": (f: Fmt, count: number, unit: string) =>
-    `${f.n(count)} ${unit} · 无浪费`,
   "drag.intergalactic": (f: Fmt, pct: number) => `跨星系 - 途中损失 ${f.n(pct)}%`,
   "drag.unreachable": "无法抵达 - 那个星系无人定居",
-  "drag.legend": "按住 0-9 发送对应比例，C 恰好攻占，X 发送可完整转化的全部，空格设为自动",
+  "drag.legend": "按住 0-9 发送对应比例，C 恰好攻占，空格设为自动",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(total)} 个${noun}中的 ${f.n(eligible)} 个${time ? ` · ${time}` : ""}`,
 

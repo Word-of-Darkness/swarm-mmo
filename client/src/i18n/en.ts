@@ -387,9 +387,6 @@ export const en = {
   // names it again in the readout while the dial sits on it. Keep it short: it is drawn
   // just outside the ring.
   "radial.takesIt": "takes it",
-  // Marks the detent at the largest send that wastes nothing: everything above it would be
-  // debited and destroyed by the conversion or the border. Same length budget as above.
-  "radial.noWaste": "no waste",
 
   // ── Entry screen ───────────────────────────────────────────────────────────────
   "landing.play": "PLAY",
@@ -425,12 +422,9 @@ export const en = {
   /** Held C: the exact payload that takes the target, which is what will be sent. */
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · takes it`,
-  /** Held X: the largest payload that converts whole, which is what will be sent. */
-  "drag.noWasteWith": (f: Fmt, count: number, unit: string) =>
-    `${f.n(count)} ${unit} · no waste`,
   "drag.intergalactic": (f: Fmt, pct: number) => `INTERGALACTIC - ${f.n(pct)}% lost in transit`,
   "drag.unreachable": "UNREACHABLE - nobody has settled that galaxy",
-  "drag.legend": "hold 0-9 to send that %, C to take it, X to send all that converts, SPACE to automate",
+  "drag.legend": "hold 0-9 to send that %, C to take it, SPACE to automate",
   /** Multi-source preview: how many sources are in range, and the travel time spread. */
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} of ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,

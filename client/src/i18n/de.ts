@@ -358,7 +358,6 @@ export const de: Catalog = {
   "radial.meteoriteNoAuto":
     "Ein Meteorit verfällt innerhalb einer Stunde und lässt sich nicht automatisieren",
   "radial.takesIt": "nimmt es ein",
-  "radial.noWaste": "ohne Verlust",
 
   // ── Startbildschirm ────────────────────────────────────────────────────────────
   "landing.play": "SPIELEN",
@@ -388,13 +387,10 @@ export const de: Catalog = {
   "drag.upTo": (f: Fmt, count: number, unit: string) => `bis zu ${f.n(count)} ${unit}`,
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · nimmt es ein`,
-  "drag.noWasteWith": (f: Fmt, count: number, unit: string) =>
-    `${f.n(count)} ${unit} · ohne Verlust`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `INTERGALAKTISCH - ${f.n(pct)}% gehen unterwegs verloren`,
   "drag.unreachable": "UNERREICHBAR - diese Galaxie ist unbesiedelt",
-  "drag.legend":
-    "0-9 halten schickt diesen %-Anteil, C nimmt es ein, X schickt alles Umwandelbare, LEERTASTE automatisiert",
+  "drag.legend": "0-9 halten schickt diesen %-Anteil, C nimmt es ein, LEERTASTE automatisiert",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} von ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
 
