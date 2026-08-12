@@ -756,17 +756,56 @@ let serviceConn: DbConnection | null = null;
 // same new galaxy (e.g. when the subscription snapshot re-fires on reconnect).
 const galaxyEmailsSent = new Set<string>();
 
+const SERVICE_RECONNECT_DELAY_MS = 5000;
+let serviceReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+// Incremented for every connection we build, so a superseded socket's late events cannot
+// touch the live one. A close arriving after the replacement was built would otherwise
+// null out `serviceConn` and queue a second connection alongside the one already running.
+let serviceGeneration = 0;
+
+/**
+ * Retry the service connection once, however many failure events describe the same
+ * failure.
+ *
+ * A WebSocket that fails fires `error` and then `close`, and the SDK wires those straight
+ * through to `onConnectError` and `onDisconnect` (see `openWebSocket`, which returns
+ * before the socket is open, so both handlers are armed for a handshake that never
+ * completes). Scheduling from each handler on its own doubled the number of live connect
+ * attempts every RECONNECT_DELAY_MS for as long as SpacetimeDB was unreachable, each
+ * attempt carrying its own WebSocket, row cache and `game_log` callback. Two that then
+ * succeeded left one connection unreferenced but still subscribed, which is both a leak
+ * and a duplicate push notification for every log row.
+ *
+ * `src/db.ts` registers the same pair of handlers and is safe because its
+ * `scheduleReconnect` is idempotent. This is that guard.
+ */
+function scheduleServiceReconnect(): void {
+  if (serviceReconnectTimer) return;
+  serviceReconnectTimer = setTimeout(() => {
+    serviceReconnectTimer = null;
+    connectServiceAccount();
+  }, SERVICE_RECONNECT_DELAY_MS);
+}
+
 function connectServiceAccount(): void {
   if (!SERVICE_TOKEN) {
     console.warn("SERVICE_TOKEN not configured — credit grants disabled");
     return;
   }
   console.log(`Service account connecting to ${SPACETIMEDB_WS_URI} (module "${MODULE_NAME}")`);
+  const generation = ++serviceGeneration;
+  const isStale = () => generation !== serviceGeneration;
   DbConnection.builder()
     .withUri(SPACETIMEDB_WS_URI)
     .withDatabaseName(MODULE_NAME)
     .withToken(SERVICE_TOKEN)
     .onConnect((conn) => {
+      // A connection we already gave up on, arriving after its replacement was built.
+      // Subscribing it would put a second `game_log` stream on the same logs.
+      if (isStale()) {
+        conn.disconnect();
+        return;
+      }
       serviceConn = conn;
       conn.reducers.registerService({}).catch((err: unknown) => {
         console.error("registerService reducer failed (module may be outdated):", err);
@@ -806,18 +845,19 @@ function connectServiceAccount(): void {
       setupLogNotifications(conn);
     })
     .onConnectError((_conn, err) => {
+      if (isStale()) return;
       logConnectionFailure("Service account connection failed", err, SERVICE_TOKEN);
-      // Retry after 5 seconds
-      setTimeout(connectServiceAccount, 5000);
+      scheduleServiceReconnect();
     })
     .onDisconnect((_conn, err) => {
+      if (isStale()) return;
       serviceConn = null;
       console.warn(
         err
           ? `Service account disconnected (${describeConnectError(err)}), reconnecting...`
           : "Service account disconnected, reconnecting...",
       );
-      setTimeout(connectServiceAccount, 5000);
+      scheduleServiceReconnect();
     })
     .build();
 }
