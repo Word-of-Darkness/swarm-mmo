@@ -11,6 +11,7 @@ import { alternatesFor, sitemapPages, urlFor } from "./src/ssr/routes.js";
 import { render404 } from "./src/ssr/pages/NotFound.js";
 import { logTitle, renderLogDetail } from "./src/logDetail.js";
 import { makeT } from "./src/i18n/t.js";
+import { registerAllCatalogs } from "./src/i18n/catalogsEager.js";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "./src/i18n/locale.js";
 import { PLAY_PATH, isIndexableHost } from "./src/ssr/site.js";
 import httpProxy from "http-proxy";
@@ -24,6 +25,10 @@ import webpush from "web-push";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(__dirname, "..", ".env") });
+
+// The browser pulls one catalogue; this process needs all of them, for any recipient's
+// language, at any time. Before anything can call `makeT`. See catalogsEager.ts.
+registerAllCatalogs();
 
 const PORT = parseInt(process.env.PORT || "8080", 10);
 const SPACETIMEDB_URL = process.env.VITE_SPACETIMEDB_URL || "ws://localhost:3000";

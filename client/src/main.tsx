@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import { initLocale, isRenderableLocale, registerRenderableLocales } from "./i18n";
+import { getLocale, initLocale, isRenderableLocale, loadCatalog, registerRenderableLocales } from "./i18n";
 
 // Before the first render: resolves ?lang= / stored preference / browser preference, and
 // sets <html lang>. The website links into the game with ?lang= for a non-English page, so
@@ -9,8 +9,19 @@ import { initLocale, isRenderableLocale, registerRenderableLocales } from "./i18
 registerRenderableLocales(isRenderableLocale);
 initLocale();
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+// Then fetch that language's catalogue, which is its own chunk so the other four are not
+// downloaded to be ignored. Rendering before it lands would paint the whole UI in English
+// and swap it a moment later, so the first render waits — one same-origin request for a
+// file the module preload scanner has already started on.
+//
+// A failure here is not worth blocking the game for: `makeT` falls back to English key by
+// key, so a player gets a readable UI in the wrong language rather than a blank page.
+loadCatalog(getLocale())
+  .catch(() => {})
+  .then(() => {
+    ReactDOM.createRoot(document.getElementById("root")!).render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>
+    );
+  });

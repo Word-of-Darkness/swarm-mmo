@@ -1,20 +1,27 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, lazy, Suspense } from "react";
 import { getLocale, tDefault } from "./i18n";
 import { connect, onConnected, onConnectFailed, onConnectPhase, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity, needsIdentityResolve, type ConnectPhase } from "./db";
 import { DbConnection } from "./generated";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import { LandingScreen, LoginScreen } from "./LandingScreen";
 import TopBar from "./TopBar";
-import LeaderboardPanel from "./LeaderboardPanel";
-import LogsPanel from "./LogsPanel";
-import UserPanel from "./UserPanel";
-import CosmeticsPanel from "./CosmeticsPanel";
-import TechPanel from "./TechPanel";
-import CommandCenterPanel from "./CommandCenterPanel";
-import PlayerPanel from "./PlayerPanel";
 import QuestPanel from "./QuestPanel";
-import ChatPanel from "./ChatPanel";
-import ClanPanel from "./ClanPanel";
+
+// The side panels, one chunk each. At most one is mounted at a time and none is on the
+// path to the first frame, so bundling them with the game put the whole set — the Command
+// Center's query builder, the cosmetics gallery, the clan admin screens — in front of
+// every player before they could see a planet.
+//
+// `QuestPanel` is not here: it renders unconditionally alongside the canvas.
+const LeaderboardPanel = lazy(() => import("./LeaderboardPanel"));
+const LogsPanel = lazy(() => import("./LogsPanel"));
+const UserPanel = lazy(() => import("./UserPanel"));
+const CosmeticsPanel = lazy(() => import("./CosmeticsPanel"));
+const TechPanel = lazy(() => import("./TechPanel"));
+const CommandCenterPanel = lazy(() => import("./CommandCenterPanel"));
+const PlayerPanel = lazy(() => import("./PlayerPanel"));
+const ChatPanel = lazy(() => import("./ChatPanel"));
+const ClanPanel = lazy(() => import("./ClanPanel"));
 import { initPushIfEnabled } from "./pushNotifications";
 import { isValidReferralCode, PLAY_PATH, REFERRAL_CODE_KEY } from "./constants";
 import { hexOf } from "./identityHex";
@@ -403,15 +410,19 @@ export default function App() {
         activePopup={activePopup}
         setActivePopup={setActivePopup}
       />
-      {activePopup === "leaderboard" && <LeaderboardPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusIdentity={openPlayerPanel} />}
-      {activePopup === "logs" && <LogsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} />}
-      {activePopup === "chat" && <ChatPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
-      {activePopup === "clan" && <ClanPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onViewPlayer={openPlayerPanel} />}
-      {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onRestart={() => { setActivePopup(null); setScreen("landing"); }} />}
-      {activePopup === "cosmetics" && <CosmeticsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
-      {activePopup === "tech" && <TechPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
-      {activePopup === "command" && <CommandCenterPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
-      {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
+      {/* No fallback: a panel chunk is a few kB from the same origin, and flashing a
+          spinner into the slot for one frame reads worse than the panel simply appearing. */}
+      <Suspense fallback={null}>
+        {activePopup === "leaderboard" && <LeaderboardPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusIdentity={openPlayerPanel} />}
+        {activePopup === "logs" && <LogsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} />}
+        {activePopup === "chat" && <ChatPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
+        {activePopup === "clan" && <ClanPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onViewPlayer={openPlayerPanel} />}
+        {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onRestart={() => { setActivePopup(null); setScreen("landing"); }} />}
+        {activePopup === "cosmetics" && <CosmeticsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
+        {activePopup === "tech" && <TechPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
+        {activePopup === "command" && <CommandCenterPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
+        {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
+      </Suspense>
       <QuestPanel conn={conn} myIdentity={myIdentity} />
     </div>
   );
