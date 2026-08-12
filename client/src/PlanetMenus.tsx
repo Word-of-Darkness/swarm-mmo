@@ -34,6 +34,11 @@ function derivedFor(conn: DbConnection) {
  *  player released on the mark, so the exact payload is sent instead of the percentage. */
 export const CAPTURE_SNAP = "capture";
 
+/** Identifies the loss-free detent: the largest payload this source can send without
+ *  paying for probes the conversion or the border would destroy. Committed as an exact
+ *  count for the same reason `CAPTURE_SNAP` is. */
+export const MAX_CONVERSION_SNAP = "maxConversion";
+
 export function AttackRadialMenu({
   max,
   timeLabel,
@@ -55,6 +60,7 @@ export function AttackRadialMenu({
   crossLossPct = 0,
   arrivingAt,
   capture,
+  maxConversion,
 }: {
   max: number;
   timeLabel?: string;
@@ -102,6 +108,12 @@ export function AttackRadialMenu({
    *  the exact send almost never falls on one. Absent for a target that cannot be taken,
    *  for a selection with more than one source, and when the source cannot afford it. */
   capture?: { probes: number; arriving: number };
+  /** The largest send that wastes nothing: `probes` is what the single source pays and
+   *  `arriving` what lands, and the two are on a conversion boundary, so no probe is
+   *  debited for a unit that never forms. Committed verbatim like `capture`. Absent for a
+   *  selection with more than one source, and when the whole stockpile already converts
+   *  whole — the mark would sit at 100% and state nothing. */
+  maxConversion?: { probes: number; arriving: number };
 }) {
   const t = useT();
   // When `thresholdAuto`, the Auto toggle flips the dial into threshold-picking
@@ -117,19 +129,28 @@ export function AttackRadialMenu({
   //
   // The capture detent sits at the exact fraction of the stockpile it costs, not at a
   // rounded percentage, and carries `CAPTURE_SNAP` so `onCommit` can send that exact count.
-  // The quarters are deduped against it — two ticks at the same angle read as one thick
-  // tick rather than as an emphasised one.
+  // The loss-free detent works the same way and sits at or below it. The quarters are
+  // deduped against both — two ticks at the same angle read as one thick tick rather than
+  // as an emphasised one — and so are the two named marks against each other, which they
+  // collide on whenever the capture payload is also the largest one that converts whole.
   const captureT = capture && max > 0 ? Math.min(1, capture.probes / max) : undefined;
+  const maxConvT = maxConversion && max > 0 ? Math.min(1, maxConversion.probes / max) : undefined;
+  const named: RadialSnap[] = [
+    ...(captureT != null
+      ? [{ t: captureT, id: CAPTURE_SNAP, label: t("radial.takesIt"), emphasis: true }]
+      : []),
+    ...(maxConvT != null && (captureT == null || Math.abs(maxConvT - captureT) > 0.02)
+      ? [{ t: maxConvT, id: MAX_CONVERSION_SNAP, label: t("radial.noWaste"), emphasis: true }]
+      : []),
+  ];
   const snaps: RadialSnap[] | undefined = thresholdMode
     ? undefined
     : [
         ...[25, 50, 75, 100]
           .map((v) => valueToT(v, "percent", thresholdMin, thresholdMax))
-          .filter((tv) => captureT == null || Math.abs(tv - captureT) > 0.02)
+          .filter((tv) => named.every((s) => Math.abs(tv - s.t) > 0.02))
           .map((tv) => ({ t: tv })),
-        ...(captureT != null
-          ? [{ t: captureT, id: CAPTURE_SNAP, label: t("radial.takesIt"), emphasis: true }]
-          : []),
+        ...named,
       ];
 
   const centerLabel = (v: number, snapId?: string) => {
@@ -161,6 +182,17 @@ export function AttackRadialMenu({
           {capture.probes.toLocaleString()}
           <br />
           <span style={{ fontSize: 11, fontWeight: 700, color: CYAN }}>{t("radial.takesIt")}</span>
+        </>
+      );
+    }
+    // Same for the loss-free detent: an exact count, and the only place the dial names the
+    // number the player would otherwise have to work out from the conversion and the toll.
+    if (snapId === MAX_CONVERSION_SNAP && maxConversion) {
+      return (
+        <>
+          {maxConversion.probes.toLocaleString()}
+          <br />
+          <span style={{ fontSize: 11, fontWeight: 700, color: CYAN }}>{t("radial.noWaste")}</span>
         </>
       );
     }
@@ -212,6 +244,12 @@ export function AttackRadialMenu({
     // rather than the percentage the handle happens to round to. The no-op guard below
     // does not apply — this payload lands by construction.
     if (snapId === CAPTURE_SNAP && capture) {
+      onSend(v, snapId);
+      return;
+    }
+    // Same for the loss-free mark, for the same reason: the count is what makes it
+    // loss-free, and the percentage under the handle rounds off the boundary.
+    if (snapId === MAX_CONVERSION_SNAP && maxConversion) {
       onSend(v, snapId);
       return;
     }

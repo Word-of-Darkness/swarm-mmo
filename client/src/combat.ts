@@ -15,9 +15,6 @@
 //
 // Toughness is absent here for the same reason: a single landing either wins or holds, and
 // Toughness only changes the garrison left over after a hold.
-import { UNREACHABLE_LOSS_PCT } from "./constants";
-import { applyCrossGalaxyLoss } from "./gameLogic";
-
 /**
  * How much the Defense tech multiplies a garrison by for the win/loss decision. Applies
  * only to an owned planet inside the radius of a sun its own owner or their ally holds;
@@ -43,35 +40,6 @@ export function arrivingToCapture(garrison: number, defenseLevel: number): numbe
   return effectiveDefence(garrison, defenseLevel) + 1;
 }
 
-/**
- * The payload one source must pay for `required` units to arrive: the inverse of
- * `arrivingUnits` in launchSpec.ts, which takes the border toll first and then converts.
- *
- * Both steps floor, so the closed form can land a unit short at the rounding boundary. The
- * candidate is therefore corrected by walking up until it really does deliver, which keeps
- * this honest without duplicating the toll arithmetic. `unitCost` is the source's own
- * discounted cost, as `collectAttackSources` already resolved it.
- *
- * Returns null when no payload up to `max` gets there.
- */
-export function payloadToDeliver(
-  required: number,
-  unitCost: number,
-  lossPct: number,
-  max: number,
-): number | null {
-  if (required <= 0) return null;
-  if (lossPct >= UNREACHABLE_LOSS_PCT) return null;
-  const cost = Math.max(1, unitCost);
-  const arriving = (probes: number) => Math.floor(applyCrossGalaxyLoss(probes, lossPct) / cost);
-  // Closed-form start, then correct: the toll is an integer division, so `required · cost`
-  // scaled by the surviving fraction can sit one probe below the boundary.
-  const survivingPct = 100 - Math.max(0, lossPct);
-  let probes = Math.max(1, Math.ceil((required * cost * 100) / survivingPct));
-  while (probes <= max && arriving(probes) < required) probes++;
-  if (probes > max) return null;
-  // The closed form can also overshoot, for the same reason. Walk back to the smallest
-  // payload that still delivers, so the detent sends nothing it does not have to.
-  while (probes > 1 && arriving(probes - 1) >= required) probes--;
-  return probes;
-}
+// The payload the capture detent pays is `payloadToDeliver` in launchSpec.ts: it is the
+// inverse of `arrivingUnits` and has a server twin to stay pinned against, which is where
+// the mirrored launch rules live.

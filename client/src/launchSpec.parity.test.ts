@@ -10,7 +10,9 @@ import { describe, it, expect } from "vitest";
 import {
   LAUNCH_KINDS,
   arrivingUnits,
+  lossFreePayload,
   payloadFloor,
+  payloadToDeliver,
   relayStoredThreshold,
   relayTargetsUpperTier,
   relayThresholdRange,
@@ -34,6 +36,10 @@ interface SpecRow {
   targetsUpperTier: boolean;
   sameTier: boolean;
   arrivingFrom1000: number;
+  /** What three arriving units cost, from an unbounded stockpile. `null` at loss 100. */
+  deliver3: number | null;
+  /** 1234 probes trimmed to what converts. `null` when nothing would arrive. */
+  lossFreeFrom1234: number | null;
 }
 
 const rows: SpecRow[] = JSON.parse(
@@ -61,6 +67,11 @@ describe("launchSpec parity with the Rust launch_spec", () => {
       expect(sameTier(r.kind), `sameTier ${where}`).toBe(r.sameTier);
       expect(arrivingUnits(r.kind, r.near, r.conversion, r.loss, 1000), `arriving ${where}`)
         .toBe(r.arrivingFrom1000);
+      // The generator's `max` is u32::MAX, which JavaScript holds exactly.
+      expect(payloadToDeliver(3, r.unitCost, r.loss, 4_294_967_295), `deliver3 ${where}`)
+        .toBe(r.deliver3);
+      expect(lossFreePayload(1234, r.unitCost, r.loss), `lossFree ${where}`)
+        .toBe(r.lossFreeFrom1234);
     }
   });
 

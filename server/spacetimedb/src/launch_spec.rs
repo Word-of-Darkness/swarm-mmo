@@ -198,3 +198,67 @@ pub(crate) fn arriving_units(
     let cost = unit_cost(kind, near_friendly_sun, conversion_level).max(1);
     apply_cross_galaxy_loss(probes, loss_pct) / cost
 }
+
+/// The payload one source must pay for `required` units to arrive: the inverse of
+/// `arriving_units`, which takes the border toll first and then converts.
+///
+/// Both steps floor, so the closed form can land a unit short at the rounding boundary.
+/// The candidate is therefore corrected by walking, which keeps this honest without
+/// restating the toll arithmetic. `unit_cost` is the source's own discounted cost.
+///
+/// `None` when no payload up to `max` gets there, and at a 100% toll, where nothing does.
+///
+/// Mirrored client-side as `payloadToDeliver` in client/src/launchSpec.ts.
+pub(crate) fn payload_to_deliver(
+    required: u32,
+    unit_cost: u32,
+    loss_pct: u32,
+    max: u32,
+) -> Option<u32> {
+    if required == 0 || loss_pct >= 100 {
+        return None;
+    }
+    let cost = unit_cost.max(1);
+    let arriving = |probes: u32| apply_cross_galaxy_loss(probes, loss_pct) / cost;
+    // Closed-form start, then correct: the toll is an integer division, so `required ·
+    // cost` scaled by the surviving fraction can sit one probe below the boundary.
+    let surviving = (100 - loss_pct) as u64;
+    let start = (required as u64 * cost as u64 * 100).div_ceil(surviving).max(1);
+    if start > max as u64 {
+        return None;
+    }
+    let mut probes = start as u32;
+    while arriving(probes) < required {
+        if probes >= max {
+            return None;
+        }
+        probes += 1;
+    }
+    // The closed form can also overshoot, for the same reason. Walk back to the smallest
+    // payload that still delivers, so nothing is paid that does not have to be.
+    while probes > 1 && arriving(probes - 1) >= required {
+        probes -= 1;
+    }
+    Some(probes)
+}
+
+/// `probes` trimmed to what actually converts: the smallest payload that still delivers
+/// everything `probes` would have delivered. The difference is the part that would have
+/// been destroyed on arrival, and it stays at the source instead.
+///
+/// At a 0% toll this is `probes / unit_cost * unit_cost`, the whole multiples of the
+/// conversion. Across a border the toll is taken first and is a percentage, so the
+/// loss-free payloads are not evenly spaced and the inverse above is what finds them.
+///
+/// `None` when nothing arrives at all, which is the case every launch path already
+/// refuses at `payload_floor`.
+///
+/// Mirrored client-side as `lossFreePayload` in client/src/launchSpec.ts.
+pub(crate) fn loss_free_payload(probes: u32, unit_cost: u32, loss_pct: u32) -> Option<u32> {
+    let cost = unit_cost.max(1);
+    let arriving = apply_cross_galaxy_loss(probes, loss_pct) / cost;
+    if arriving == 0 {
+        return None;
+    }
+    payload_to_deliver(arriving, cost, loss_pct, probes)
+}

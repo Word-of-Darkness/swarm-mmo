@@ -254,6 +254,24 @@ test.describe("Attack dial", () => {
     await expect(page.locator("[data-testid='dial-snap']")).toHaveCount(0);
   });
 
+  // The X modifier: the largest send that wastes nothing, reached without the dial. Against
+  // a planet in the same galaxy nothing converts and no toll applies, so the loss-free send
+  // is the whole stockpile — which is what makes the count assertable here. The trimming
+  // itself is covered where it bites, in conversion-trim.spec.ts.
+  test("holding X launches the loss-free send without opening the dial", async ({ page }) => {
+    const { targetId, source, target } = await setUpDuel(page);
+
+    await dragToTarget(page, source, target, "x");
+
+    const swarms = await waitFor(() => swarmsAt(targetId), (rows) => rows.length > 0, 10000);
+    expect(swarms.length, "the X modifier launched nothing").toBe(1);
+    expect(
+      Number(col(swarms[0], "probe_count", 1)),
+      "the modifier did not send everything that converts"
+    ).toBe(SOURCE_PROBES);
+    await expect(page.locator("[data-testid='dial-snap']")).toHaveCount(0);
+  });
+
   // Not covered here: holding C at an own or allied body, where the quote is `none` and the
   // drop falls through to the dial as if no modifier were held. Reaching that state needs a
   // second owned planet, and ownership cannot be written from the SQL endpoint — an

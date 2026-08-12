@@ -655,7 +655,7 @@ mod launch_spec;
 mod migrations;
 
 use launch_spec::{
-    arriving_units, payload_floor, relay_stored_threshold,
+    arriving_units, loss_free_payload, payload_floor, payload_to_deliver, relay_stored_threshold,
     relay_targets_upper_tier, relay_threshold_range, same_tier, unit_cost, LaunchKind,
 };
 
@@ -4634,6 +4634,12 @@ fn launch_swarm_as(
     }
     let target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
+    // Trim to what arrives whole. Inside a galaxy nothing moves — one probe arrives as one
+    // probe — but the border toll floors, so a payload above the last surviving probe would
+    // be debited and destroyed. `None` means nothing arrives at all, which `do_launch_swarm`
+    // refuses below with the message that names the floor.
+    let probe_count = loss_free_payload(probe_count, 1, border_toll(ctx, source.galaxy_id, target.galaxy_id))
+        .unwrap_or(probe_count);
     do_launch_swarm(ctx, sender, source, target_planet_id, 0, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     // Probes left this planet — reschedule automation to the correct later time
     reschedule_planet_automation(ctx, source_planet_id);
@@ -4683,12 +4689,10 @@ fn launch_swarm_at_sun_as(
     // Priced at the source's own conversion cost, so a player who has bought Conversion
     // can actually launch the smaller swarm the tech says they can afford. Arrival prices
     // it the same way (`process_swarm_sun_arrival`).
-    let Some(floor) = payload_floor(
-        LaunchKind::PlanetSun,
-        pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender),
-        get_player_upgrade_level(ctx, sender, 4), // 4 = Conversion
-        border_toll(ctx, source.galaxy_id, target.galaxy_id),
-    ) else {
+    let near = pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender);
+    let conversion = get_player_upgrade_level(ctx, sender, 4); // 4 = Conversion
+    let toll = border_toll(ctx, source.galaxy_id, target.galaxy_id);
+    let Some(floor) = payload_floor(LaunchKind::PlanetSun, near, conversion, toll) else {
         return Err(UNREACHABLE_GALAXY_ERR.to_string());
     };
     if probe_count < floor {
@@ -4699,6 +4703,13 @@ fn launch_swarm_at_sun_as(
     if probe_count > current_probes {
         return Err("Not enough probes".to_string());
     }
+    // Trim to what converts. The swarm arrives as `probe_count / cost` super-probes and the
+    // remainder is destroyed on arrival, so the planet keeps it instead of paying for
+    // nothing. Never `None` above the floor, which is the smallest loss-free payload there
+    // is, so the fallback only guards the arithmetic and never changes a launch.
+    let probe_count = loss_free_payload(
+        probe_count, unit_cost(LaunchKind::PlanetSun, near, conversion), toll,
+    ).unwrap_or(probe_count);
     do_launch_swarm(ctx, sender, source, 0, target_sun_id, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     reschedule_planet_automation(ctx, source_planet_id);
     touch_active(ctx, sender);
@@ -5303,6 +5314,10 @@ fn launch_sun_swarm_as(
     if probe_count < floor {
         return Err(format!("Need at least {} super-probes to reach that sun", floor));
     }
+    // Trim to what survives the border whole. A relay converts nothing, so inside a galaxy
+    // this is the payload itself; across one the toll floors and the odd super-probe above
+    // the last surviving one would leave for nothing.
+    let probe_count = loss_free_payload(probe_count, 1, toll).unwrap_or(probe_count);
 
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
 
@@ -5413,6 +5428,9 @@ fn launch_sun_swarm_at_black_hole_as(
     if probe_count > source.probe_count {
         return Err("Not enough super-probes".to_string());
     }
+    // Trim to what converts: the swarm arrives as `probe_count / MEGAPROBE_COST` megaprobes
+    // and the remainder is destroyed, so the sun keeps it. Never `None` above the floor.
+    let probe_count = loss_free_payload(probe_count, MEGAPROBE_COST, toll).unwrap_or(probe_count);
 
     let materialized_tick = source.last_update_tick;
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
@@ -9628,13 +9646,14 @@ mod tests {
                 for near in [false, true] {
                     for conversion in [0u32, 1, 50, MAX_UPGRADE_LEVEL] {
                         let range = relay_threshold_range(kind, loss);
+                        let cost = unit_cost(kind, near, conversion);
                         rows.push(format!(
                             "  {{\"kind\":\"{}\",\"loss\":{},\"near\":{},\"conversion\":{},\
                              \"unitCost\":{},\"payloadFloor\":{},\"thresholdLo\":{},\"thresholdHi\":{},\
                              \"storedThreshold\":{},\"targetsUpperTier\":{},\"sameTier\":{},\
-                             \"arrivingFrom1000\":{}}}",
+                             \"arrivingFrom1000\":{},\"deliver3\":{},\"lossFreeFrom1234\":{}}}",
                             kind.name(), loss, near, conversion,
-                            unit_cost(kind, near, conversion),
+                            cost,
                             json_opt(payload_floor(kind, near, conversion, loss)),
                             json_opt(range.map(|(lo, _)| lo)),
                             json_opt(range.map(|(_, hi)| hi)),
@@ -9642,6 +9661,8 @@ mod tests {
                             relay_targets_upper_tier(kind),
                             same_tier(kind),
                             arriving_units(kind, near, conversion, loss, 1_000),
+                            json_opt(payload_to_deliver(3, cost, loss, u32::MAX)),
+                            json_opt(loss_free_payload(1_234, cost, loss)),
                         ));
                     }
                 }
@@ -10439,6 +10460,105 @@ mod tests {
         assert_eq!(payload_for(50, 999), 499);
         assert_eq!(payload_for(1, 99), 0);
         assert_eq!(payload_for(100, 12_345), 12_345);
+    }
+
+    /// The toll/cost grid the trim tests sweep. Costs are the ones a launch can actually
+    /// carry: a same-tier unit, an undiscounted conversion, and a discounted one.
+    const TRIM_TOLLS: [u32; 5] = [0, 25, CROSS_GALAXY_LOSS_ANCHOR_PCT, 97, 99];
+    const TRIM_COSTS: [u32; 4] = [1, 7, 75, SUPERPROBE_COST];
+
+    #[test]
+    fn a_trim_costs_nothing_that_would_have_arrived() {
+        for toll in TRIM_TOLLS {
+            for cost in TRIM_COSTS {
+                for probes in [1u32, 99, 100, 101, 1_234, 40_000] {
+                    let arriving = apply_cross_galaxy_loss(probes, toll) / cost;
+                    match loss_free_payload(probes, cost, toll) {
+                        Some(trimmed) => {
+                            assert!(trimmed <= probes, "trim grew the payload at {probes}");
+                            assert_eq!(
+                                apply_cross_galaxy_loss(trimmed, toll) / cost,
+                                arriving,
+                                "trimming {probes} at toll {toll} cost {cost} changed what arrives",
+                            );
+                            // Nothing smaller delivers it, which is what makes it the trim.
+                            assert!(
+                                trimmed == 1
+                                    || apply_cross_galaxy_loss(trimmed - 1, toll) / cost < arriving,
+                                "{trimmed} is not the smallest payload delivering {arriving}",
+                            );
+                        }
+                        // The only reason to refuse is that nothing was going to arrive.
+                        None => assert_eq!(arriving, 0),
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn trimming_a_trimmed_payload_changes_nothing() {
+        for toll in TRIM_TOLLS {
+            for cost in TRIM_COSTS {
+                for probes in [250u32, 1_000, 1_234, 9_999] {
+                    let Some(once) = loss_free_payload(probes, cost, toll) else { continue };
+                    assert_eq!(loss_free_payload(once, cost, toll), Some(once));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn inside_a_galaxy_a_trim_is_the_whole_conversions() {
+        // The case the rule is named for: no toll, so the loss-free payloads are the
+        // multiples of the conversion cost and the trim is a floor division.
+        for cost in TRIM_COSTS {
+            for probes in [1u32, 99, 100, 199, 1_234] {
+                assert_eq!(
+                    loss_free_payload(probes, cost, 0),
+                    (probes >= cost).then(|| probes / cost * cost),
+                );
+            }
+        }
+        assert_eq!(loss_free_payload(1_999, SUPERPROBE_COST, 0), Some(1_900));
+        assert_eq!(loss_free_payload(543, SUPERPROBE_COST, 0), Some(500));
+    }
+
+    #[test]
+    fn a_payload_that_arrives_as_nothing_has_no_trim() {
+        // Under the floor, and at a border nothing crosses at all.
+        assert_eq!(loss_free_payload(99, SUPERPROBE_COST, 0), None);
+        assert_eq!(loss_free_payload(999, SUPERPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT), None);
+        assert_eq!(loss_free_payload(u32::MAX, SUPERPROBE_COST, 100), None);
+        assert_eq!(payload_to_deliver(0, SUPERPROBE_COST, 0, u32::MAX), None);
+        assert_eq!(payload_to_deliver(1, SUPERPROBE_COST, 100, u32::MAX), None);
+        // `max` is the source's stockpile: a requirement it cannot pay is not a payload.
+        assert_eq!(payload_to_deliver(2, SUPERPROBE_COST, 0, 150), None);
+    }
+
+    #[test]
+    fn a_delivery_payload_is_the_smallest_one_that_delivers() {
+        for toll in TRIM_TOLLS {
+            for cost in TRIM_COSTS {
+                for required in [1u32, 2, 3, 19, 137] {
+                    let Some(probes) = payload_to_deliver(required, cost, toll, u32::MAX) else {
+                        panic!("no payload delivers {required} at toll {toll} cost {cost}");
+                    };
+                    assert!(apply_cross_galaxy_loss(probes, toll) / cost >= required);
+                    assert!(apply_cross_galaxy_loss(probes - 1, toll) / cost < required);
+                    // And it is loss-free, which is what lets the capture mark stay on the
+                    // dial unchanged next to the trim mark.
+                    assert_eq!(loss_free_payload(probes, cost, toll), Some(probes));
+                }
+            }
+        }
+        // The floor is the smallest loss-free payload there is.
+        for toll in TRIM_TOLLS {
+            assert_eq!(
+                payload_to_deliver(1, SUPERPROBE_COST, toll, u32::MAX),
+                min_payload_for(SUPERPROBE_COST, toll),
+            );
+        }
     }
 
     #[test]

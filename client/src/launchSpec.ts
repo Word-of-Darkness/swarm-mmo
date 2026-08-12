@@ -23,6 +23,7 @@ import {
   SUN_ATTACK_AUTO_THRESHOLD,
   SUPERPROBE_COST,
   TIERED_THRESHOLD_MAX,
+  UNREACHABLE_LOSS_PCT,
   minPayloadFor,
   superProbeCostAtConversion,
   tieredThresholdFloor,
@@ -198,4 +199,60 @@ export function arrivingUnits(
 ): number {
   const cost = Math.max(1, unitCost(kind, nearFriendlySun, conversionLevel));
   return Math.floor(applyCrossGalaxyLoss(probes, lossPct) / cost);
+}
+
+/**
+ * The payload one source must pay for `required` units to arrive: the inverse of
+ * `arrivingUnits`, which takes the border toll first and then converts.
+ *
+ * Both steps floor, so the closed form can land a unit short at the rounding boundary. The
+ * candidate is therefore corrected by walking, which keeps this honest without duplicating
+ * the toll arithmetic. `unitCost` is the source's own discounted cost, as
+ * `collectAttackSources` already resolved it.
+ *
+ * Returns null when no payload up to `max` gets there, and at a 100% toll, where none does.
+ */
+export function payloadToDeliver(
+  required: number,
+  unitCost: number,
+  lossPct: number,
+  max: number,
+): number | null {
+  if (required <= 0) return null;
+  if (lossPct >= UNREACHABLE_LOSS_PCT) return null;
+  const cost = Math.max(1, unitCost);
+  const arriving = (probes: number) => Math.floor(applyCrossGalaxyLoss(probes, lossPct) / cost);
+  // Closed-form start, then correct: the toll is an integer division, so `required · cost`
+  // scaled by the surviving fraction can sit one probe below the boundary.
+  const survivingPct = 100 - Math.max(0, lossPct);
+  let probes = Math.max(1, Math.ceil((required * cost * 100) / survivingPct));
+  while (probes <= max && arriving(probes) < required) probes++;
+  if (probes > max) return null;
+  // The closed form can also overshoot, for the same reason. Walk back to the smallest
+  // payload that still delivers, so nothing is paid that does not have to be.
+  while (probes > 1 && arriving(probes - 1) >= required) probes--;
+  return probes;
+}
+
+/**
+ * `probes` trimmed to what actually converts: the smallest payload that still delivers
+ * everything `probes` would have delivered. The difference is the part that would have been
+ * destroyed on arrival, and it stays at the source instead.
+ *
+ * At a 0% toll this is `Math.floor(probes / unitCost) * unitCost`, the whole multiples of
+ * the conversion. Across a border the toll is taken first and is a percentage, so the
+ * loss-free payloads are not evenly spaced and the inverse above is what finds them.
+ *
+ * Returns null when nothing arrives at all, which every launch path already refuses at
+ * `payloadFloor`.
+ */
+export function lossFreePayload(
+  probes: number,
+  unitCost: number,
+  lossPct: number,
+): number | null {
+  const cost = Math.max(1, unitCost);
+  const arriving = Math.floor(applyCrossGalaxyLoss(probes, lossPct) / cost);
+  if (arriving <= 0) return null;
+  return payloadToDeliver(arriving, cost, lossPct, probes);
 }

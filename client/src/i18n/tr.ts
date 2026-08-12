@@ -409,6 +409,7 @@ export const tr: Catalog = {
   "radial.meteoriteNoAuto":
     "Bir göktaşı bir saat içinde kaybolur, otomatiğe bağlanamaz",
   "radial.takesIt": "ele geçirir",
+  "radial.noWaste": "kayıpsız",
 
   // ── Giriş ekranı ───────────────────────────────────────────────────────────────
   "landing.play": "OYNA",
@@ -452,10 +453,13 @@ export const tr: Catalog = {
   "drag.upTo": (f: Fmt, count: number, unit: string) => `en çok ${f.n(count)} ${unit}`,
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · ele geçirir`,
+  "drag.noWasteWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · kayıpsız`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `GALAKSİLER ARASI - yolda %${f.n(pct)} kaybolur`,
   "drag.unreachable": "ULAŞILAMAZ - o galaksiye kimse yerleşmemiş",
-  "drag.legend": "o oranı göndermek için 0-9, ele geçirmek için C, otomatik için BOŞLUK",
+  "drag.legend":
+    "o oranı göndermek için 0-9, ele geçirmek için C, dönüşenin tamamı için X, otomatik için BOŞLUK",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(total)} ${noun} içinden ${f.n(eligible)}${time ? ` · ${time}` : ""}`,
 
