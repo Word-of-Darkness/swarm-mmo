@@ -70,6 +70,12 @@ const SQL_TIMEOUT_MS = 5000;
 // (ETIMEDOUT from the connect stage) because ephemeral ports, file descriptors or the
 // DB's accept backlog run out. Queue past this many instead.
 const SQL_MAX_CONCURRENCY = 8;
+// How many queries may wait for a slot before one is refused outright. A stalled database
+// drains the queue at SQL_MAX_CONCURRENCY per SQL_TIMEOUT_MS, roughly two a second, and
+// every waiter pins the request that is waiting on it: an unbounded queue turns a slow
+// database into a growing pile of Express responses nobody is going to receive. Refusing
+// costs nothing the caller does not already handle — each one logs and falls back.
+const SQL_MAX_QUEUED = 64;
 
 const SQL_URL = `${SPACETIMEDB_INTERNAL_URL}/v1/database/${MODULE_NAME}/sql`;
 
@@ -80,6 +86,11 @@ function acquireSqlSlot(): Promise<void> {
   if (sqlActive < SQL_MAX_CONCURRENCY) {
     sqlActive++;
     return Promise.resolve();
+  }
+  if (sqlQueue.length >= SQL_MAX_QUEUED) {
+    // Rejected before the slot is taken, so `sqlQuery` never reaches the `finally` that
+    // would release one it does not hold.
+    return Promise.reject(new Error(`SQL queue full (${SQL_MAX_QUEUED} waiting)`));
   }
   return new Promise((resolve) => {
     sqlQueue.push(() => {
