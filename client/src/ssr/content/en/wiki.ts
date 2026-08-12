@@ -246,7 +246,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
     body: `
 <h2>Multi-select</h2>
 <p>You can command several of your planets at once.</p>
-<p><b>Building a selection:</b> click one of your planets and pick the <b>Select</b> action to add it, then repeat on more planets to keep adding. You can also draw a box: switch on <b>Box</b> in the bottom-right corner (or press <b>B</b>) and drag across empty space, which works on a touchscreen too. A box replaces the selection; hold Shift to add to it. <b>Ctrl-drag</b> (or Cmd-drag) draws the same box without switching the mode on, and always adds.</p>
+<p><b>Building a selection:</b> click one of your planets and pick the <b>Select</b> action to add it, then repeat on more planets to keep adding. You can also draw a box: switch on <b>Box</b> in the bottom-right corner (or press <b>B</b>) and drag across empty space, which works on a touchscreen too. A box replaces the selection; hold Shift to add to it. The Box button has a third state for that, since Shift cannot be held on a touchscreen: tapping it cycles off, replace, add, and in <b>add</b> every box you draw adds to what is already selected. <b>Ctrl-drag</b> (or Cmd-drag) draws the same box without switching the mode on, and always adds.</p>
 <p>The top-center readout shows how many are selected, and <b>Clear</b> below it empties the selection; clicking empty space or pressing <b>Escape</b> does the same. While a selection is live, hovering a body draws a line to it from every selected source, with what would arrive and how long it would take.</p>
 <p><b>Acting on the selection:</b> click an enemy or neutral planet, or a sun, to attack it from <b>all</b> selected planets at once. The percentage you pick is sent from each one, and holding SPACE instead sets <b>attack automation</b> for the whole group. The readout's other buttons act on every selected planet: <b>Upgrade</b> raises the level of each one that can afford it, <b>Auto</b> toggles upgrade automation, and <b>NoAuto</b> clears their attack automations. Suns work the same way with their own selection, and planets and suns cannot be selected at the same time. The dial's <a href="/wiki/attacking">capture mark</a> is not drawn for a group: the swarms arrive one at a time and each is its own battle, so there is no single send that takes the target.</p>
 <h2>Zoom levels</h2>
@@ -278,9 +278,10 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
     nav: "Controls",
     title: "Controls & Keyboard Shortcuts" + SUFFIX,
     description:
-      "Full list of Swarm MMO controls: mouse gestures, quick-send keys, box-select, automation shortcuts, and camera panning and zoom.",
+      "Full list of Swarm MMO controls: mouse gestures, quick-send keys, box-select, automation shortcuts, touch gestures, and camera panning and zoom.",
     heading: "Controls & Shortcuts",
     body: `
+<h2>Mouse and keyboard</h2>
 <table>
 <thead><tr><th>Input</th><th>Action</th></tr></thead>
 <tbody>
@@ -293,7 +294,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <tr><td>Hold SPACE + drag</td><td>Set attack automation</td></tr>
 <tr><td>Click own planet</td><td>Planet menu (upgrade / auto / select)</td></tr>
 <tr><td>Select in menu</td><td>Add planet or sun to selection</td></tr>
-<tr><td>Box button, or B</td><td>Box-select mode: drag empty space to select</td></tr>
+<tr><td>Box button, or B</td><td>Box-select mode: drag empty space to select. B toggles it on and off; the button cycles off, replace, add</td></tr>
 <tr><td>Shift + box drag</td><td>Add the box to the selection instead of replacing it</td></tr>
 <tr><td>Ctrl / Cmd + drag</td><td>Box-select your planets without switching the mode on</td></tr>
 <tr><td>Drag sun</td><td>Launch sun swarm</td></tr>
@@ -305,6 +306,25 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <tr><td>Scroll / + / -</td><td>Zoom in / out</td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>
 <tr><td>Edge of screen</td><td>Pan while dragging a swarm</td></tr>
+</tbody>
+</table>
+
+<h2>Touch</h2>
+<p>Every action is reachable with a finger. The modifier keys are not, so what a key does on a
+desktop the send dial does on a phone: drag from your planet to the target and release without
+a modifier, and the dial opens with the percentage arc, a <b>takes it</b> mark at the exact send
+that captures the target, and an <b>Auto</b> button that turns the drag into an automation.</p>
+<table>
+<thead><tr><th>Gesture</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td>Tap a body</td><td>Its menu, or the target of a group send when you have a selection</td></tr>
+<tr><td>Drag from your planet</td><td>Launch swarm; release on the target to open the dial</td></tr>
+<tr><td>Drag empty space</td><td>Pan camera</td></tr>
+<tr><td>Pinch</td><td>Zoom, anchored between your fingers</td></tr>
+<tr><td>Dial <b>takes it</b> mark</td><td>Send exactly enough to take the target (what holding C does)</td></tr>
+<tr><td>Dial <b>Auto</b> button</td><td>Set attack automation, then drag the dial for the threshold (what holding SPACE does)</td></tr>
+<tr><td>Box button</td><td>Tap to cycle off, replace, add. <b>Add</b> is Shift's job on a keyboard: each box adds to the selection instead of replacing it</td></tr>
+<tr><td>More button</td><td>Help, ranks, clan, tech and skins, which move off the top bar on a narrow screen</td></tr>
 </tbody>
 </table>`,
     related: ["strategy", "automation", "getting-started", "notifications"],

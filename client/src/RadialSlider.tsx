@@ -4,6 +4,7 @@
    next to the dial they describe; a separate module would hide them. */
 import React, { useRef, useState } from "react";
 import RadialCaption, { CAPTION_LINE_H } from "./RadialCaption";
+import { clampRingCenter } from "./radialPlacement";
 import { TEXT_COLOR, FONT_FAMILY, CYAN } from "./constants";
 
 // The arc is an open ring with a gap at the bottom (for the Cancel/Auto controls).
@@ -101,8 +102,8 @@ export function valueToT(value: number, mode: RadialSliderMode, tMin: number, tM
 }
 
 export default function RadialSlider({
-  x,
-  y,
+  x: rawX,
+  y: rawY,
   mode,
   initialValue,
   centerLabel,
@@ -134,6 +135,20 @@ export default function RadialSlider({
   /** Positions the dial locks onto. See `RadialSnap`. */
   snaps?: readonly RadialSnap[];
 }) {
+  // Opened at the body's screen position, which near a viewport edge puts part of the arc
+  // — and with it part of the grab band — where no finger can reach. Clamped once here so
+  // the drawn ring, the readout, the bottom controls and `tFromPointer`'s angle math all
+  // share one centre; clamping only the drawing would commit a value the player never saw
+  // under the handle. `HIT_BAND` is the widest thing hanging off the ring, wider than both
+  // the detent labels and the bottom control row, so it sets the edge.
+  const { x, y } = clampRingCenter(
+    rawX,
+    rawY,
+    radius + HIT_BAND,
+    typeof window === "undefined" ? Infinity : window.innerWidth,
+    typeof window === "undefined" ? Infinity : window.innerHeight,
+  );
+
   const [t, setT] = useState(() =>
     initialValue != null ? valueToT(initialValue, mode, thresholdMin, thresholdMax) : 1
   );

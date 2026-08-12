@@ -247,7 +247,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <h2>Mehrfachauswahl</h2>
 <p>Du kannst mehrere deiner Planeten auf einmal befehligen.</p>
-<p><b>Eine Auswahl aufbauen:</b> klick einen deiner Planeten an und wähle die Aktion <b>Wählen</b>, um ihn aufzunehmen, dann dasselbe auf weiteren Planeten. Du kannst auch einen Rahmen ziehen: schalte unten rechts <b>Rahmen</b> ein (oder drück <b>B</b>) und zieh über leeren Raum, was auch auf dem Touchscreen funktioniert. Ein Rahmen ersetzt die Auswahl; mit gehaltener Shift-Taste kommt er dazu. <b>Strg-Ziehen</b> (oder Cmd-Ziehen) zeichnet denselben Rahmen, ohne den Modus einzuschalten, und fügt immer hinzu.</p>
+<p><b>Eine Auswahl aufbauen:</b> klick einen deiner Planeten an und wähle die Aktion <b>Wählen</b>, um ihn aufzunehmen, dann dasselbe auf weiteren Planeten. Du kannst auch einen Rahmen ziehen: schalte unten rechts <b>Rahmen</b> ein (oder drück <b>B</b>) und zieh über leeren Raum, was auch auf dem Touchscreen funktioniert. Ein Rahmen ersetzt die Auswahl; mit gehaltener Shift-Taste kommt er dazu. Der Rahmen-Knopf hat dafür einen dritten Zustand, denn Shift lässt sich auf einem Touchscreen nicht halten: Antippen schaltet weiter durch aus, ersetzen, hinzufügen, und bei <b>hinzufügen</b> erweitert jeder Rahmen das bereits Gewählte. <b>Strg-Ziehen</b> (oder Cmd-Ziehen) zeichnet denselben Rahmen, ohne den Modus einzuschalten, und fügt immer hinzu.</p>
 <p>Die Anzeige oben in der Mitte zeigt, wie viele gewählt sind, und <b>Leeren</b> darunter hebt die Auswahl auf; ein Klick auf leeren Raum oder <b>Escape</b> tut dasselbe. Solange eine Auswahl aktiv ist, zieht ein Körper unter dem Zeiger eine Linie von jeder gewählten Quelle, mit dem, was ankäme, und der Dauer.</p>
 <p><b>Auf der Auswahl handeln:</b> klick einen feindlichen oder herrenlosen Planeten oder eine Sonne an, um sie von <b>allen</b> gewählten Planeten aus gleichzeitig anzugreifen. Der gewählte Prozentsatz wird von jedem einzelnen geschickt, und mit gehaltener LEERTASTE setzt du stattdessen die <b>Angriffsautomatik</b> für die ganze Gruppe. Die anderen Knöpfe der Anzeige wirken auf jeden gewählten Planeten: <b>Aufwerten</b> erhöht die Stufe jedes Planeten, der es sich leisten kann, <b>Auto</b> schaltet die Upgrade-Automatik um, und <b>AutoAus</b> entfernt ihre Angriffsautomatiken. Sonnen funktionieren mit ihrer eigenen Auswahl genauso, und Planeten und Sonnen lassen sich nicht gleichzeitig wählen. Die <a href="/de/wiki/attacking">Eroberungsmarke</a> des Rads wird für eine Gruppe nicht gezeichnet: die Schwärme kommen einzeln an und jeder ist sein eigenes Gefecht, es gibt also keine einzelne Menge, die das Ziel einnimmt.</p>
 <h2>Zoomstufen</h2>
@@ -279,7 +279,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       nav: "Steuerung",
       title: "Steuerung & Tastenkürzel" + SUFFIX,
       description:
-        "Die vollständige Steuerung von Swarm MMO: Mausgesten, Schnellsende-Tasten, Rahmenauswahl, Automatik-Kürzel sowie Kameraschwenk und Zoom.",
+        "Die vollständige Steuerung von Swarm MMO: Mausgesten, Schnellsende-Tasten, Rahmenauswahl, Automatik-Kürzel, Touch-Gesten sowie Kameraschwenk und Zoom.",
       heading: "Steuerung & Kürzel",
       body: `
 <table>
@@ -294,7 +294,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <tr><td>LEERTASTE halten + ziehen</td><td>Angriffsautomatik setzen</td></tr>
 <tr><td>Eigenen Planeten anklicken</td><td>Planetenmenü (Aufwerten / Auto / Wählen)</td></tr>
 <tr><td>Wählen im Menü</td><td>Planet oder Sonne zur Auswahl hinzufügen</td></tr>
-<tr><td>Rahmen-Knopf, oder B</td><td>Rahmenauswahl: über leeren Raum ziehen</td></tr>
+<tr><td>Rahmen-Knopf, oder B</td><td>Rahmenauswahl: über leeren Raum ziehen. B schaltet den Modus ein und aus; der Knopf schaltet weiter: aus, ersetzen, hinzufügen</td></tr>
 <tr><td>Shift + Rahmen ziehen</td><td>Rahmen zur Auswahl hinzufügen statt sie zu ersetzen</td></tr>
 <tr><td>Strg / Cmd + ziehen</td><td>Rahmenauswahl, ohne den Modus einzuschalten</td></tr>
 <tr><td>Sonne ziehen</td><td>Sonnenschwarm starten</td></tr>
@@ -306,6 +306,26 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <tr><td>Scrollen / + / -</td><td>Hinein- / Hinauszoomen</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
 <tr><td>Bildschirmrand</td><td>Schwenken, während ein Schwarm gezogen wird</td></tr>
+</tbody>
+</table>
+
+<h2>Touch</h2>
+<p>Jede Aktion ist mit dem Finger erreichbar. Die Modifikatortasten nicht, also übernimmt auf
+dem Handy das Senderad, was am Desktop eine Taste tut: von deinem Planeten auf das Ziel ziehen
+und ohne Modifikator loslassen, dann öffnet sich das Rad mit dem Prozentbogen, einer Marke
+<b>Nimmt es ein</b> genau bei der Sendung, die das Ziel erobert, und einem Knopf <b>Auto</b>,
+der aus dem Zug eine Automatik macht.</p>
+<table>
+<thead><tr><th>Geste</th><th>Aktion</th></tr></thead>
+<tbody>
+<tr><td>Körper antippen</td><td>Dessen Menü, oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
+<tr><td>Von eigenem Planeten ziehen</td><td>Schwarm starten; auf dem Ziel loslassen öffnet das Rad</td></tr>
+<tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
+<tr><td>Zwei Finger spreizen</td><td>Zoomen, verankert zwischen den Fingern</td></tr>
+<tr><td>Marke <b>Nimmt es ein</b></td><td>Genau so viel senden, wie das Ziel erobert (was C halten tut)</td></tr>
+<tr><td>Knopf <b>Auto</b></td><td>Angriffsautomatik setzen, dann am Rad die Schwelle ziehen (was LEERTASTE halten tut)</td></tr>
+<tr><td>Rahmen-Knopf</td><td>Antippen schaltet weiter: aus, ersetzen, hinzufügen. <b>Hinzufügen</b> ist am Keyboard Shifts Aufgabe: jeder Rahmen erweitert die Auswahl statt sie zu ersetzen</td></tr>
+<tr><td>Mehr-Knopf</td><td>Hilfe, Ränge, Clan, Technik und Skins, die auf schmalen Bildschirmen aus der Leiste wandern</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

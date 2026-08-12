@@ -244,7 +244,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <h2>Selección múltiple</h2>
 <p>Puedes dar órdenes a varios de tus planetas a la vez.</p>
-<p><b>Formar una selección:</b> haz clic en uno de tus planetas y elige la acción <b>Seleccionar</b> para añadirlo, y repite en más planetas para seguir sumando. También puedes dibujar un marco: activa <b>Marco</b> en la esquina inferior derecha (o pulsa <b>B</b>) y arrastra sobre el vacío, lo que también funciona con pantalla táctil. Un marco sustituye la selección; con Mayús pulsada se suma a ella. <b>Ctrl y arrastrar</b> (o Cmd y arrastrar) dibuja el mismo marco sin activar el modo, y siempre suma.</p>
+<p><b>Formar una selección:</b> haz clic en uno de tus planetas y elige la acción <b>Seleccionar</b> para añadirlo, y repite en más planetas para seguir sumando. También puedes dibujar un marco: activa <b>Marco</b> en la esquina inferior derecha (o pulsa <b>B</b>) y arrastra sobre el vacío, lo que también funciona con pantalla táctil. Un marco sustituye la selección; con Mayús pulsada se suma a ella. El botón Marco tiene un tercer estado para eso, ya que Mayús no se puede mantener en una pantalla táctil: tocarlo recorre apagado, sustituir, sumar, y en <b>sumar</b> cada marco se añade a lo ya seleccionado. <b>Ctrl y arrastrar</b> (o Cmd y arrastrar) dibuja el mismo marco sin activar el modo, y siempre suma.</p>
 <p>El indicador de arriba en el centro dice cuántos hay seleccionados, y <b>Limpiar</b> debajo vacía la selección; hacer clic en el vacío o pulsar <b>Escape</b> hace lo mismo. Mientras hay una selección activa, poner el cursor sobre un cuerpo dibuja una línea hacia él desde cada origen seleccionado, con lo que llegaría y cuánto tardaría.</p>
 <p><b>Actuar sobre la selección:</b> haz clic en un planeta enemigo o sin dueño, o en un sol, para atacarlo desde <b>todos</b> los planetas seleccionados a la vez. El porcentaje que elijas se envía desde cada uno, y mantener ESPACIO en su lugar fija la <b>automatización de ataque</b> para todo el grupo. Los demás botones del indicador actúan sobre cada planeta seleccionado: <b>Mejorar</b> sube el nivel de todos los que puedan pagarlo, <b>Auto</b> alterna la automejora y <b>SinAuto</b> borra sus automatizaciones de ataque. Los soles funcionan igual con su propia selección, y planetas y soles no se pueden seleccionar a la vez.</p>
 <h2>Niveles de zoom</h2>
@@ -276,7 +276,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       nav: "Controles",
       title: "Controles y atajos de teclado" + SUFFIX,
       description:
-        "Lista completa de controles de Swarm MMO: gestos de ratón, teclas de envío rápido, selección por marco, atajos de automatización y movimiento de cámara y zoom.",
+        "Lista completa de controles de Swarm MMO: gestos de ratón, teclas de envío rápido, selección por marco, atajos de automatización, gestos táctiles y movimiento de cámara y zoom.",
       heading: "Controles y atajos",
       body: `
 <table>
@@ -289,7 +289,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <tr><td>Mantener ESPACIO + arrastrar</td><td>Fijar automatización de ataque</td></tr>
 <tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / seleccionar)</td></tr>
 <tr><td>Seleccionar en el menú</td><td>Añadir planeta o sol a la selección</td></tr>
-<tr><td>Botón Marco, o B</td><td>Modo marco: arrastra sobre el vacío para seleccionar</td></tr>
+<tr><td>Botón Marco, o B</td><td>Modo marco: arrastra sobre el vacío para seleccionar. B lo enciende y lo apaga; el botón recorre apagado, sustituir, sumar</td></tr>
 <tr><td>Mayús + arrastrar marco</td><td>Sumar el marco a la selección en vez de sustituirla</td></tr>
 <tr><td>Ctrl / Cmd + arrastrar</td><td>Marco sin activar el modo</td></tr>
 <tr><td>Arrastrar sol</td><td>Lanzar enjambre de sol</td></tr>
@@ -301,6 +301,26 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <tr><td>Rueda / + / -</td><td>Acercar / alejar</td></tr>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
 <tr><td>Borde de la pantalla</td><td>Mover la cámara mientras arrastras un enjambre</td></tr>
+</tbody>
+</table>
+
+<h2>Táctil</h2>
+<p>Todas las acciones se alcanzan con el dedo. Las teclas modificadoras no, así que en el móvil
+el dial de envío hace lo que en un ordenador hace una tecla: arrastra de tu planeta al objetivo
+y suelta sin modificador, y el dial abre con el arco de porcentaje, una marca
+<b>lo conquista</b> justo en el envío que toma el objetivo, y un botón <b>Auto</b> que convierte
+el arrastre en una automatización.</p>
+<table>
+<thead><tr><th>Gesto</th><th>Acción</th></tr></thead>
+<tbody>
+<tr><td>Tocar un cuerpo</td><td>Su menú, o el objetivo de un envío en grupo si tienes una selección</td></tr>
+<tr><td>Arrastrar desde tu planeta</td><td>Lanzar enjambre; suelta en el objetivo para abrir el dial</td></tr>
+<tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
+<tr><td>Pinza con dos dedos</td><td>Zoom, anclado entre los dedos</td></tr>
+<tr><td>Marca <b>lo conquista</b></td><td>Enviar justo lo necesario para tomar el objetivo (lo que hace mantener C)</td></tr>
+<tr><td>Botón <b>Auto</b></td><td>Fijar automatización de ataque y arrastrar el dial para el umbral (lo que hace mantener ESPACIO)</td></tr>
+<tr><td>Botón Marco</td><td>Tócalo para recorrer apagado, sustituir, sumar. <b>Sumar</b> es el trabajo de Mayús en un teclado: cada marco se suma a la selección en vez de sustituirla</td></tr>
+<tr><td>Botón Más</td><td>Ayuda, clasificación, clan, tecnología y aspectos, que salen de la barra en una pantalla estrecha</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

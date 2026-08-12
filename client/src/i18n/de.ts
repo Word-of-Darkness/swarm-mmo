@@ -38,6 +38,7 @@ export const de: Catalog = {
   "rim.logs": "Verlauf",
   "rim.chat": "Chat",
   "rim.account": "Konto",
+  "rim.more": "Mehr",
 
   // ── Tooltips auf denselben Knöpfen ─────────────────────────────────────────────
   // Nicht längenbeschränkt, dürfen also mehr sagen als der Rand.
@@ -51,6 +52,7 @@ export const de: Catalog = {
   "topbar.logs": "Ereignisse",
   "topbar.chat": "Chat",
   "topbar.account": "Benutzermenü",
+  "topbar.more": "Hilfe, Ränge, Clan, Technik und Skins",
 
   // ── Paneltitel ─────────────────────────────────────────────────────────────────
   "panel.logs": "Ereignisse",
@@ -391,6 +393,7 @@ export const de: Catalog = {
     `INTERGALAKTISCH - ${f.n(pct)}% gehen unterwegs verloren`,
   "drag.unreachable": "UNERREICHBAR - diese Galaxie ist unbesiedelt",
   "drag.legend": "0-9 halten schickt diesen %-Anteil, C nimmt es ein, LEERTASTE automatisiert",
+  "drag.legendTouch": "loslassen, um die Menge zu wählen; das Rad hat eine Einnahme-Marke und Auto",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} von ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
 
@@ -549,8 +552,11 @@ export const de: Catalog = {
 
   // Karte und geteilte Bedienelemente.
   "rim.box": "Rahmen",
+  "rim.boxAdd": "Rahmen+",
   "canvas.boxSelectHelp":
     "Rahmenauswahl: über leeren Raum ziehen, um eigene Planeten zu wählen (B). Shift halten fügt zur Auswahl hinzu.",
+  "canvas.boxSelectAddHelp":
+    "Rahmenauswahl, hinzufügend: jeder Rahmen erweitert die Auswahl, statt sie zu ersetzen.",
   "canvas.tapTargetToSend": "Ziel antippen zum Senden",
   "canvas.collapseBlackHole": "Schwarzes Loch kollabieren lassen",
   "canvas.collapseWarning":

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { captionAbove, CAPTION_LINE_H } from "./RadialCaption";
+import { captionAbove, clampCaptionLeft, CAPTION_LINE_H, CAPTION_MARGIN } from "./RadialCaption";
 
 // A two-line caption, the size the attack dial's intergalactic warning uses.
 const H = 2 * CAPTION_LINE_H + 8;
@@ -35,5 +35,34 @@ describe("captionAbove", () => {
   it("takes the preferred side when there is no viewport (SSR)", () => {
     expect(captionAbove(400, RING, H, "above", Infinity)).toBe(true);
     expect(captionAbove(400, RING, H, "below", Infinity)).toBe(false);
+  });
+});
+
+describe("clampCaptionLeft", () => {
+  const PHONE = 390;
+  // "INTERGALACTIC - 94% lost in transit" at 11px, roughly.
+  const WIDE = 230;
+
+  it("leaves a caption that already fits centred on the ring", () => {
+    expect(clampCaptionLeft(195, WIDE, PHONE)).toBe(195);
+  });
+
+  it("pulls a caption in from either side", () => {
+    expect(clampCaptionLeft(40, WIDE, PHONE)).toBe(CAPTION_MARGIN + WIDE / 2);
+    expect(clampCaptionLeft(360, WIDE, PHONE)).toBe(PHONE - CAPTION_MARGIN - WIDE / 2);
+  });
+
+  it("centres a caption too wide to fit either way", () => {
+    expect(clampCaptionLeft(40, 400, PHONE)).toBe(PHONE / 2);
+  });
+
+  it("does nothing before the width has been measured", () => {
+    // First render, offsetWidth not read yet: the caption sits where the ring says and
+    // the layout effect moves it before paint.
+    expect(clampCaptionLeft(40, 0, PHONE)).toBe(40);
+  });
+
+  it("does nothing when there is no viewport (SSR)", () => {
+    expect(clampCaptionLeft(40, WIDE, Infinity)).toBe(40);
   });
 });

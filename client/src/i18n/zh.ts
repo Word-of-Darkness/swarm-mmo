@@ -38,6 +38,7 @@ export const zh: Catalog = {
   "rim.logs": "日志",
   "rim.chat": "聊天",
   "rim.account": "账户",
+  "rim.more": "更多",
 
   // ── 同一批按钮的提示 ───────────────────────────────────────────────────────────
   "topbar.help": "玩法说明",
@@ -50,6 +51,7 @@ export const zh: Catalog = {
   "topbar.logs": "日志",
   "topbar.chat": "聊天",
   "topbar.account": "用户菜单",
+  "topbar.more": "帮助、排名、军团、科技与皮肤",
 
   // ── 面板标题 ───────────────────────────────────────────────────────────────────
   "panel.logs": "日志",
@@ -431,6 +433,7 @@ export const zh: Catalog = {
   "rim.noAuto": "清自动",
   "rim.clear": "清空",
   "rim.box": "框选",
+  "rim.boxAdd": "追加框选",
 
   "drag.auto": "自动",
   "drag.meteoriteTooSoon": "陨石存在时间太短，无法设置自动化",
@@ -449,6 +452,7 @@ export const zh: Catalog = {
   "drag.intergalactic": (f: Fmt, pct: number) => `跨星系 - 途中损失 ${f.n(pct)}%`,
   "drag.unreachable": "无法抵达 - 那个星系无人定居",
   "drag.legend": "按住 0-9 发送对应比例，C 恰好攻占，空格设为自动",
+  "drag.legendTouch": "松手即可选择数量；转盘上有攻占标记和自动按钮",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(total)} 个${noun}中的 ${f.n(eligible)} 个${time ? ` · ${time}` : ""}`,
 
@@ -493,6 +497,7 @@ export const zh: Catalog = {
   "select.disableAutoUpgrade": "对所选行星关闭自动升级",
   "select.removeAutoAttacks": "清除所选行星的自动攻击",
   "canvas.boxSelectHelp": "框选：在空白处拖动以选中自己的行星（B）。按住 Shift 可追加到选择。",
+  "canvas.boxSelectAddHelp": "框选（追加）：每个框都会加入当前选择，而不是替换它。",
   "canvas.tapTargetToSend": "点一个目标即可发送",
   "canvas.collapseBlackHole": "使黑洞坍缩",
   "canvas.collapseWarning": "这会摧毁整个星系 —— 其中每一颗行星和恒星，包括你自己的。",

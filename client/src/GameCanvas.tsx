@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState, memo, forwardRef, useImperativeHandle } from "react";
+import React, { useEffect, useRef, useCallback, useState, memo, forwardRef, useImperativeHandle } from "react";
 import { useT, type TFunc } from "./i18n";
 import { Ban, ChevronsUp, Globe, Repeat, Route, SquareDashedMousePointer, Swords, X } from "lucide-react";
 import { DbConnection } from "./generated";
@@ -9,6 +9,7 @@ import { Identity } from "spacetimedb";
 import { hexOf, hexOfOrNull, identityIs, hexKey } from "./identityHex";
 import { updateChunkSubscriptions, updatePinnedSubscriptions, updateGalaxySunSubscription } from "./db";
 import { AttackRadialMenu, CAPTURE_SNAP, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
+import { isTouchDevice, useViewport } from "./useViewport";
 import { arrivingToCapture } from "./combat";
 import {
   GRID_UNIT,
@@ -212,6 +213,31 @@ const QUICK_AUTOMATION_THRESHOLD = 1000;
 // The modifier hint rides along with the drag readout for this many launches per
 // session, then stops. Long enough to be read, short enough not to become furniture.
 const DRAG_LEGEND_LAUNCHES = 6;
+// Screen-space grace a touch gets on every body hit test, converted to world units at the
+// zoom of the moment (see `hitSlopRef`). Roughly the difference between the point a finger
+// reports and the point its owner meant.
+const TOUCH_HIT_SLOP_PX = 12;
+
+/**
+ * Horizontal placement for the toast and the rate-limit notice.
+ *
+ * On a wide screen they are centred and capped, which keeps them clear of the map controls
+ * in the bottom-right corner. That cap cannot be widened on a phone: centred, anything wide
+ * enough to be worth reading runs under the controls column. So a phone anchors them to
+ * both margins instead, ending short of the column, which is wider than the centred version
+ * could ever be. `bottom` is the caller's, since the two notices stack.
+ */
+function bottomNoticeSlot(phone: boolean): React.CSSProperties {
+  if (!phone) {
+    return { left: "50%", transform: "translateX(-50%)", maxWidth: "calc(100vw - 160px)" };
+  }
+  return {
+    left: "calc(16px + env(safe-area-inset-left))",
+    // 52px control button + its 16px margin + a 16px gap.
+    right: "calc(84px + env(safe-area-inset-right))",
+    textAlign: "center",
+  };
+}
 
 /**
  * Start an arrival shockwave, and count it.
@@ -379,7 +405,18 @@ interface DragState {
    *  differently: box mode replaces the selection and clears it on a click, the
    *  modifier keeps its long-standing additive behaviour. */
   fromBoxMode?: boolean;
+  /** Box-select mode was on `add` when this marquee started, so it adds rather than
+   *  replaces. Captured at the start, not read at the end: the mode is a ref, and a box
+   *  must commit the way it was drawn. */
+  boxAdds?: boolean;
 }
+
+/**
+ * Box-select mode. `add` is what Shift does to a `replace` box, as a mode rather than a
+ * held key: Shift cannot be held on a touchscreen, so without it a phone can only ever
+ * replace a selection with a box, never build one up.
+ */
+type BoxMode = "off" | "replace" | "add";
 
 /** A body picked on the map, used as the target of a Command Center action. */
 export interface PickedBody {
@@ -421,6 +458,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // stays subscribed if the camera pans/zooms out mid-drag (see refreshPins).
   const dragPinRef = useRef<{ planetId?: bigint; sunId?: bigint }>({});
   const keysRef = useRef<Set<string>>(new Set());
+  // Extra world-space radius every body hit test allows, on top of the body's own radius.
+  // Zero for a mouse, which lands where it is pointed. A fingertip covers the target it is
+  // aiming at, and the radii are world-space (PLANET_RADIUS 38, SUN_BODY_RADIUS_PX 48), so
+  // they shrink with the zoom until a planet is smaller than the finger picking it. Held
+  // here rather than passed down so the hit-test callbacks keep their signatures, and with
+  // them their identities — they are effect dependencies, and rebinding every listener on
+  // a change of input device would be a strange way to widen a circle.
+  const hitSlopRef = useRef(0);
   // Last known pointer position in screen coords, tracked with or without a drag so the
   // hover preview can hit-test the body under the cursor. Null when the pointer has left
   // the canvas, and cleared on touch end — a finger has no hover.
@@ -511,6 +556,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   }, [conn, myIdentity]);
 
   const [, forceUpdate] = useState(0); // trigger re-render when automation subscriptions change (for menu highlight)
+  // Layout only. Gesture behaviour keys off touch capability instead (`isTouchDevice`
+  // inside the render effect), because the two are not the same device question.
+  const { phone } = useViewport();
   // Confirmation line for actions whose only other feedback is a faint change on the
   // map (automation set or cleared, a group toggle). Cleared on a timer.
   const [toast, setToast] = useState<string | null>(null);
@@ -554,9 +602,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // panning. State drives the button and the cursor; the input handlers read the ref, so
   // toggling the mode never rebinds every listener. Deliberately not persisted — a mode
   // that takes away one-finger panning must not come back after a reload.
-  const [boxSelect, setBoxSelect] = useState(false);
-  const boxSelectRef = useRef(boxSelect);
-  useEffect(() => { boxSelectRef.current = boxSelect; }, [boxSelect]);
+  const [boxMode, setBoxMode] = useState<BoxMode>("off");
+  const boxModeRef = useRef(boxMode);
+  useEffect(() => { boxModeRef.current = boxMode; }, [boxMode]);
   const [isZoomedOutState, setIsZoomedOutState] = useState(false);
   const isZoomedOutRef = useRef(false);
   // Attack/reinforce menu state. `sources` is the list of selected source planets
@@ -671,6 +719,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Find planet under cursor using spatial grid index
   const findPlanetAt = useCallback(
     (wx: number, wy: number) => {
+      const slop = hitSlopRef.current;
       // Convert world coords to grid coords and check nearby cells
       const gx = wx / GRID_UNIT;
       const gy = wy / GRID_UNIT;
@@ -687,7 +736,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const ddx = px - wx;
           const ddy = py - wy;
           const dist = Math.sqrt(ddx * ddx + ddy * ddy);
-          if (dist <= PLANET_RADIUS && (!closest || dist < closest.dist)) {
+          if (dist <= PLANET_RADIUS + slop && (!closest || dist < closest.dist)) {
             closest = { id: entry.id, dist };
           }
         }
@@ -713,7 +762,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const findBlackHoleAt = useCallback(
     (wx: number, wy: number): bigint | null => {
       let closest: { id: bigint; dist: number } | null = null;
-      const r = SUN_BODY_RADIUS_PX * 1.4;
+      const r = SUN_BODY_RADIUS_PX * 1.4 + hitSlopRef.current;
       for (const bh of conn.db.black_hole.iter()) {
         const bx = bh.positionX * GRID_UNIT;
         const by = bh.positionY * GRID_UNIT;
@@ -739,7 +788,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dx = sx - wx;
         const dy = sy - wy;
         const dist = Math.sqrt(dx * dx + dy * dy);
-        const r = SUN_BODY_RADIUS_PX;
+        const r = SUN_BODY_RADIUS_PX + hitSlopRef.current;
         if (dist <= r && (!closest || dist < closest.dist)) {
           closest = { id: sun.sunId, dist };
         }
@@ -1482,8 +1531,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const myIdentityKey = hexKey(myIdentity);
 
     // Cap DPR on mobile to reduce fill-rate cost (3x DPR phones create huge backing buffers)
-    const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-    const maxDpr = isMobile ? 2 : Infinity;
+    const touch = isTouchDevice();
+    const maxDpr = touch ? 2 : Infinity;
     const getClampedDpr = () => Math.min(window.devicePixelRatio || 1, maxDpr);
     // The render loop needs the DPR every frame to derive logical dimensions, but
     // `window.devicePixelRatio` is a layout-adjacent read. It only changes when the
@@ -1539,7 +1588,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const EDGE_PAN_SPEED = 8;
     let lastChunkUpdate = 0;
     // Throttle to ~30 FPS on mobile to save battery/CPU
-    const MIN_FRAME_MS = isMobile ? 33 : 0;
+    const MIN_FRAME_MS = touch ? 33 : 0;
     let lastFrameTime = 0;
 
     const render = () => {
@@ -3236,10 +3285,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
         readout.push(...borderTollLine(t, dropLossPct));
         // The modifiers are documented nowhere the player will look, so they ride along
-        // with the readout for the first few launches of a session and then stop. Touch
-        // has no keyboard, and a player already holding a modifier has found them.
-        if (!isMobile && launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && !captureMode && dragQuickPercent === null) {
-          readout.push({ text: t("drag.legend") });
+        // with the readout for the first few launches of a session and then stop. A player
+        // already holding a modifier has found them.
+        //
+        // Touch has no keyboard, so it gets its own line rather than none: the dial the
+        // release opens carries the same three actions, but its capture detent and its Auto
+        // control are otherwise only found by dragging across them.
+        if (launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && !captureMode && dragQuickPercent === null) {
+          readout.push({ text: t(touch ? "drag.legendTouch" : "drag.legend") });
         }
         overlayBlocks.push({ sx: activeDrag.currentScreenX + 16, sy: activeDrag.currentScreenY + 16, lines: readout });
       }
@@ -3280,7 +3333,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   useEffect(() => {
     const canvas = canvasRef.current!;
 
-    const CLICK_THRESHOLD = 8; // pixels — if drag distance is less, treat as click
+    const MOUSE_CLICK_SLOP = 8; // pixels — if drag distance is less, treat as click
+    // A fingertip rolls further than a mouse does while pressing, so 8px turned taps that
+    // were meant to open a planet's menu into one-pixel drag-launches. Set per gesture,
+    // not per device: a touchscreen laptop has both.
+    const TOUCH_CLICK_SLOP = 14;
+    let clickThreshold = MOUSE_CLICK_SLOP;
 
     const handleMouseDown = (e: MouseEvent) => {
       // Dismiss any open radial menu on a new click (not just the planet one).
@@ -3390,10 +3448,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // {clientX, clientY}, and a strict check would take box select away from touch —
       // the one place it was unreachable to begin with. Keeping the other buttons on the
       // pan path also leaves a way to pan without leaving the mode.
-      const startsMarquee = boxSelectRef.current && planetId === null && (e.button ?? 0) === 0;
+      const startsMarquee = boxModeRef.current !== "off" && planetId === null && (e.button ?? 0) === 0;
       dragRef.current = {
         type: startsMarquee ? "selectRect" : "pan",
         fromBoxMode: startsMarquee || undefined,
+        boxAdds: (startsMarquee && boxModeRef.current === "add") || undefined,
         startScreenX: e.clientX,
         startScreenY: e.clientY,
         sourcePlanetId: startsMarquee ? undefined : planetId ?? undefined,
@@ -3411,7 +3470,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // here (a launch drag drops the selection on release), and it must not un-latch
       // when the pointer wanders back over the source.
       if (drag.movedAt === undefined &&
-          Math.hypot(e.clientX - drag.startScreenX, e.clientY - drag.startScreenY) >= CLICK_THRESHOLD) {
+          Math.hypot(e.clientX - drag.startScreenX, e.clientY - drag.startScreenY) >= clickThreshold) {
         drag.movedAt = Date.now();
       }
 
@@ -3453,14 +3512,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // mode off. Gated on `fromBoxMode` so the Ctrl/Cmd path below is untouched —
         // clearing there would break Ctrl+click, and reading the modifier at mouseup
         // cannot fix it, since the player may let go of the key before the button.
-        if (movedDist < CLICK_THRESHOLD && drag.fromBoxMode) {
+        // Not in `add` mode: there a box only ever adds, so a tap on nothing that wiped
+        // the selection would undo the work the mode exists to make possible.
+        if (movedDist < clickThreshold && drag.fromBoxMode && !drag.boxAdds) {
           selectedPlanetIdsRef.current.clear();
           selectedSunIdsRef.current.clear();
           syncSelCounts();
           return;
         }
         // Ctrl/Cmd + click (no drag) on an owned entity toggles its selection.
-        if (movedDist < CLICK_THRESHOLD) {
+        if (movedDist < clickThreshold) {
           const [cx, cy] = screenToWorld(e.clientX, e.clientY);
           const isZoomedOut = cameraRef.current.zoom < ZOOMED_OUT_GRID_THRESHOLD;
           if (!isZoomedOut) {
@@ -3486,10 +3547,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const [bx, by] = screenToWorld(e.clientX, e.clientY);
         const minX = Math.min(ax, bx), maxX = Math.max(ax, bx);
         const minY = Math.min(ay, by), maxY = Math.max(ay, by);
-        // A box drawn in box-select mode replaces the selection; Shift adds to it, and
-        // the Ctrl/Cmd marquee stays additive as it has always been. So an empty box
-        // clears, which is what a box drawn around nothing should do.
-        if (drag.fromBoxMode && !e.shiftKey) {
+        // A box drawn in box-select mode replaces the selection; Shift, the mode's own
+        // `add` state and the Ctrl/Cmd marquee all add to it instead. So an empty
+        // replacing box clears, which is what a box drawn around nothing should do.
+        if (drag.fromBoxMode && !drag.boxAdds && !e.shiftKey) {
           selectedPlanetIdsRef.current.clear();
           selectedSunIdsRef.current.clear();
         }
@@ -3514,7 +3575,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientX - drag.startScreenX,
           e.clientY - drag.startScreenY
         );
-        if (movedDist < CLICK_THRESHOLD) {
+        if (movedDist < clickThreshold) {
           // If suns are selected, this click is the group sun→black-hole attack target
           // (mirrors group sun→sun / planet→sun); otherwise open the collapse menu.
           if (selectedSunIdsRef.current.size > 0) {
@@ -3538,7 +3599,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientX - drag.startScreenX,
           e.clientY - drag.startScreenY
         );
-        if (movedDist < CLICK_THRESHOLD) {
+        if (movedDist < clickThreshold) {
           selectedPlanetIdsRef.current.clear();
           selectedSunIdsRef.current.clear();
           setPlanetPopup(null);
@@ -3554,7 +3615,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientX - drag.startScreenX,
           e.clientY - drag.startScreenY
         );
-        if (movedDist < CLICK_THRESHOLD) {
+        if (movedDist < clickThreshold) {
           // If suns are selected, this click is the sun→sun attack target for all.
           if (selectedSunIdsRef.current.size > 0) {
             openAttackMenu([...selectedSunIdsRef.current], ATTACK.sunSun, drag.sourceSunId);
@@ -3579,7 +3640,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientX - drag.startScreenX,
           e.clientY - drag.startScreenY
         );
-        if (movedDist < CLICK_THRESHOLD) {
+        if (movedDist < clickThreshold) {
           // If planets are selected, this click is the attack target for all.
           if (selectedPlanetIdsRef.current.size > 0) {
             openAttackMenu([...selectedPlanetIdsRef.current], ATTACK.planetPlanet, drag.sourcePlanetId);
@@ -3600,7 +3661,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientX - drag.startScreenX,
           e.clientY - drag.startScreenY
         );
-        if (movedDist < CLICK_THRESHOLD) {
+        if (movedDist < clickThreshold) {
           // Always open this sun's radial menu (Select happens via its button).
           const sun = conn.db.sun.sun_id.find(drag.sourceSunId);
           if (sun) {
@@ -3745,7 +3806,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientY - drag.startScreenY
         );
 
-        if (movedDist < CLICK_THRESHOLD) {
+        if (movedDist < clickThreshold) {
           // With a multi-selection active, a click designates this planet as the
           // send target (reinforce, since it's your own) — same as clicking any
           // other planet. Otherwise open its management radial menu (the Select
@@ -3972,14 +4033,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           selectedSunIdsRef.current.clear();
           syncSelCounts();
         } else {
-          setBoxSelect(false);
+          setBoxMode("off");
         }
         return;
       }
       // `e.repeat` guard: a held key fires keydown over and over, which would flip the
       // mode dozens of times a second.
+      //
+      // B stays an on/off toggle and never lands on `add`: a keyboard already has Shift
+      // for an additive box, so cycling three states here would only make the quick way
+      // in and out of the mode take two presses. The button cycles all three.
       if ((e.key === "b" || e.key === "B") && !e.repeat) {
-        setBoxSelect((v) => !v);
+        setBoxMode((m) => (m === "off" ? "replace" : "off"));
         return;
       }
       if (e.key === "=" || e.key === "+") {
@@ -4004,7 +4069,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // (Ctrl+click otherwise opens it, especially on macOS) and throughout box-select
     // mode, where a right-click on the map is nearly always a mis-aimed box.
     const handleContextMenu = (e: MouseEvent) => {
-      if (e.ctrlKey || e.metaKey || boxSelectRef.current || dragRef.current?.type === "selectRect") {
+      if (e.ctrlKey || e.metaKey || boxModeRef.current !== "off" || dragRef.current?.type === "selectRect") {
         e.preventDefault();
       }
     };
@@ -4013,8 +4078,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // would stay pinned to the body the cursor left the canvas over.
     const handleMouseLeave = () => { hoverRef.current = null; };
 
-    canvas.addEventListener("mousedown", handleMouseDown);
-    canvas.addEventListener("mousemove", handleMouseMove);
+    // A real mouse event. `handleMouseDown`/`handleMouseMove` are also the touch path's
+    // entry points, so the per-gesture input settings are reset out here rather than
+    // inside them: a touchscreen laptop switches between the two mid-session, and a mouse
+    // wants neither the wider click slop nor the fingertip hit slop.
+    const resetToMouseInput = () => {
+      clickThreshold = MOUSE_CLICK_SLOP;
+      hitSlopRef.current = 0;
+    };
+    const handleRealMouseDown = (e: MouseEvent) => { resetToMouseInput(); handleMouseDown(e); };
+    const handleRealMouseMove = (e: MouseEvent) => { resetToMouseInput(); handleMouseMove(e); };
+
+    canvas.addEventListener("mousedown", handleRealMouseDown);
+    canvas.addEventListener("mousemove", handleRealMouseMove);
     // Mouseup on the window, not the canvas: a release over the top bar, over a side
     // panel or outside the window otherwise never ends the drag, leaving a marquee that
     // follows the cursor until the next click. Dragging to the edge and letting go is
@@ -4028,71 +4104,122 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     window.addEventListener("keyup", handleKeyUp);
     window.addEventListener("blur", handleWindowBlur);
 
-    // Touch support
+    // Touch support. One finger drives the mouse handlers through a synthesised
+    // {clientX, clientY}; two fingers pinch-zoom and pan and never reach them.
     let lastTouchDist = 0;
     let lastTouchCenter = { x: 0, y: 0 };
+    // A gesture is under way that started on the canvas. `touchend`/`touchcancel` are
+    // bound to the window (see the registration below), so without this a tap on a button
+    // in the top bar would come through here and get its default prevented.
+    let touchActive = false;
+    // A second finger has touched down during this gesture. Single-finger handling stays
+    // off until every finger lifts: the drag origin recorded before the pinch no longer
+    // means anything, and resuming from it snaps the camera by however far the pinch moved.
+    let pinched = false;
+
+    const endTouchGesture = () => {
+      touchActive = false;
+      pinched = false;
+      lastTouchDist = 0;
+      // A finger has no hover: drop the position the touch fed through handleMouseMove,
+      // or the preview would stay on screen after the finger is lifted.
+      hoverRef.current = null;
+    };
+
+    const readPinch = (e: TouchEvent) => {
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      return {
+        dist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY),
+        center: { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 },
+      };
+    };
 
     const handleTouchStart = (e: TouchEvent) => {
       e.preventDefault();
-      if (e.touches.length === 1) {
+      touchActive = true;
+      if (e.touches.length === 1 && !pinched) {
+        clickThreshold = TOUCH_CLICK_SLOP;
+        hitSlopRef.current = TOUCH_HIT_SLOP_PX / cameraRef.current.zoom;
         const t = e.touches[0];
         handleMouseDown({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
       } else if (e.touches.length === 2) {
+        // Whatever the first finger started is abandoned: two fingers mean a pinch, and a
+        // half-drawn launch or marquee must not commit when they lift.
         dragRef.current = null;
-        const t1 = e.touches[0];
-        const t2 = e.touches[1];
-        lastTouchDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-        lastTouchCenter = {
-          x: (t1.clientX + t2.clientX) / 2,
-          y: (t1.clientY + t2.clientY) / 2,
-        };
+        setIsDragging(false);
+        pinched = true;
+        const { dist, center } = readPinch(e);
+        lastTouchDist = dist;
+        lastTouchCenter = center;
       }
     };
 
     const handleTouchMove = (e: TouchEvent) => {
       e.preventDefault();
-      if (e.touches.length === 1) {
+      if (e.touches.length === 1 && !pinched) {
+        hitSlopRef.current = TOUCH_HIT_SLOP_PX / cameraRef.current.zoom;
         const t = e.touches[0];
         handleMouseMove({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
       } else if (e.touches.length === 2) {
-        const t1 = e.touches[0];
-        const t2 = e.touches[1];
-        const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-        const center = {
-          x: (t1.clientX + t2.clientX) / 2,
-          y: (t1.clientY + t2.clientY) / 2,
-        };
+        const cam = cameraRef.current;
+        const { dist, center } = readPinch(e);
+        // Anchor the zoom on the point between the fingers, the way handleWheel anchors on
+        // the cursor: scaling about the camera centre instead slid the map out from under
+        // the pinch. The centroid's own movement is applied first, so a pinch that also
+        // drags pans by exactly that much.
+        cam.x -= (center.x - lastTouchCenter.x) / cam.zoom;
+        cam.y -= (center.y - lastTouchCenter.y) / cam.zoom;
         if (lastTouchDist > 0) {
-          const scale = dist / lastTouchDist;
-          cameraRef.current.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cameraRef.current.zoom * scale));
+          const [wx, wy] = screenToWorld(center.x, center.y);
+          cam.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cam.zoom * (dist / lastTouchDist)));
+          cam.x = wx - (center.x - window.innerWidth / 2) / cam.zoom;
+          cam.y = wy - (center.y - window.innerHeight / 2) / cam.zoom;
         }
-        const dx = center.x - lastTouchCenter.x;
-        const dy = center.y - lastTouchCenter.y;
-        cameraRef.current.x -= dx / cameraRef.current.zoom;
-        cameraRef.current.y -= dy / cameraRef.current.zoom;
         lastTouchDist = dist;
         lastTouchCenter = center;
       }
     };
 
     const handleTouchEnd = (e: TouchEvent) => {
+      if (!touchActive) return;
       e.preventDefault();
-      if (e.changedTouches.length === 1 && e.touches.length === 0) {
+      if (e.changedTouches.length === 1 && e.touches.length === 0 && !pinched) {
         const t = e.changedTouches[0];
         handleMouseUp({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
       }
-      // A finger has no hover: drop the position the touch fed through handleMouseMove,
-      // or the preview would stay on screen after the finger is lifted.
-      hoverRef.current = null;
+      if (e.touches.length === 0) {
+        endTouchGesture();
+      } else if (e.touches.length === 1) {
+        // Down to one finger after a pinch. Re-seed nothing and stay in `pinched`: the
+        // remaining finger keeps panning through the two-finger branch's bookkeeping only
+        // once a second one returns, so until it lifts the map simply holds still.
+        lastTouchDist = 0;
+      }
+    };
+
+    // A system gesture took the touch away (notification shade, an incoming call, an edge
+    // swipe). Without this the half-finished drag stays in `dragRef` and the next press
+    // commits it from wherever the finger landed.
+    const handleTouchCancel = () => {
+      if (!touchActive) return;
+      dragRef.current = null;
+      dragPinRef.current = {};
+      setIsDragging(false);
+      endTouchGesture();
     };
 
     canvas.addEventListener("touchstart", handleTouchStart, { passive: false });
     canvas.addEventListener("touchmove", handleTouchMove, { passive: false });
-    canvas.addEventListener("touchend", handleTouchEnd);
+    // On the window for the same reason as `mouseup`: a finger lifted over the top bar or
+    // a side panel otherwise never ends the gesture. `touchActive` keeps this off every
+    // touch that did not start on the map.
+    window.addEventListener("touchend", handleTouchEnd, { passive: false });
+    window.addEventListener("touchcancel", handleTouchCancel);
 
     return () => {
-      canvas.removeEventListener("mousedown", handleMouseDown);
-      canvas.removeEventListener("mousemove", handleMouseMove);
+      canvas.removeEventListener("mousedown", handleRealMouseDown);
+      canvas.removeEventListener("mousemove", handleRealMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
       canvas.removeEventListener("mouseleave", handleMouseLeave);
       canvas.removeEventListener("contextmenu", handleContextMenu);
@@ -4102,7 +4229,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       window.removeEventListener("blur", handleWindowBlur);
       canvas.removeEventListener("touchstart", handleTouchStart);
       canvas.removeEventListener("touchmove", handleTouchMove);
-      canvas.removeEventListener("touchend", handleTouchEnd);
+      window.removeEventListener("touchend", handleTouchEnd);
+      window.removeEventListener("touchcancel", handleTouchCancel);
     };
   }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openAttackMenu, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle, getDerived, showToast, showFlash]);
 
@@ -4312,18 +4440,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           height: "100%",
           // Box-select mode wins over the drag cursor: while it is on, a drag draws a
           // rectangle, and "grabbing" would say the map is being panned.
-          cursor: boxSelect ? "crosshair" : isDragging ? "grabbing" : "default",
+          cursor: boxMode !== "off" ? "crosshair" : isDragging ? "grabbing" : "default",
         }}
       />
       {lockoutSeconds > 0 && (
         <OverlayChip style={{
           position: "absolute",
           // Above the toast slot, so a lockout and a confirmation line never overlap.
-          bottom: 64,
-          left: "50%",
-          transform: "translateX(-50%)",
+          bottom: phone ? "calc(120px + env(safe-area-inset-bottom))" : 64,
+          ...bottomNoticeSlot(phone),
           padding: "6px 12px",
-          maxWidth: "calc(100vw - 160px)",
           pointerEvents: "none",
           zIndex: 21,
           color: PINK,
@@ -4334,12 +4460,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       {toast && (
         <OverlayChip style={{
           position: "absolute",
-          bottom: 24,
-          left: "50%",
-          transform: "translateX(-50%)",
+          bottom: phone ? "calc(80px + env(safe-area-inset-bottom))" : 24,
+          ...bottomNoticeSlot(phone),
           padding: "6px 12px",
-          // Clear of the map controls in the bottom-right corner on a narrow screen.
-          maxWidth: "calc(100vw - 160px)",
           pointerEvents: "none",
           zIndex: 20,
         }}>
@@ -4408,8 +4531,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           they come and go with it; box select is a tool for any zoom and stays. */}
       <div style={{
         position: "absolute",
-        bottom: 16,
-        right: 16,
+        bottom: "calc(16px + env(safe-area-inset-bottom))",
+        right: "calc(16px + env(safe-area-inset-right))",
         display: "flex",
         flexDirection: "column",
         alignItems: "flex-end",
@@ -4426,12 +4549,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             onClick={() => setMapMode(mode)}
           />
         ))}
+        {/* Cycles off → replace → add. The third state is Shift's job on a keyboard, and
+            the only route to an additive box on a touchscreen. */}
         <IconButton
           icon={<SquareDashedMousePointer size={18} />}
-          label={t("rim.box")}
-          active={boxSelect}
-          title={t("canvas.boxSelectHelp")}
-          onClick={() => setBoxSelect((v) => !v)}
+          label={boxMode === "add" ? t("rim.boxAdd") : t("rim.box")}
+          data-testid="btn-box"
+          active={boxMode !== "off"}
+          title={boxMode === "add" ? t("canvas.boxSelectAddHelp") : t("canvas.boxSelectHelp")}
+          onClick={() => setBoxMode((m) => (m === "off" ? "replace" : m === "replace" ? "add" : "off"))}
         />
       </div>
       {attackSlider && (

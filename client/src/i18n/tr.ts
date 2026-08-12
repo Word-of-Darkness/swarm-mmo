@@ -40,6 +40,7 @@ export const tr: Catalog = {
   "rim.logs": "Kayıtlar",
   "rim.chat": "Sohbet",
   "rim.account": "Hesap",
+  "rim.more": "Daha",
 
   // ── Aynı düğmelerin ipuçları ───────────────────────────────────────────────────
   "topbar.help": "Nasıl oynanır",
@@ -52,6 +53,7 @@ export const tr: Catalog = {
   "topbar.logs": "Kayıtlar",
   "topbar.chat": "Sohbet",
   "topbar.account": "Kullanıcı menüsü",
+  "topbar.more": "Yardım, sıralama, klan, teknoloji ve görünümler",
 
   // ── Panel başlıkları ───────────────────────────────────────────────────────────
   "panel.logs": "Kayıtlar",
@@ -436,6 +438,7 @@ export const tr: Catalog = {
   "rim.noAuto": "OtoKapat",
   "rim.clear": "Temizle",
   "rim.box": "Kutu",
+  "rim.boxAdd": "Kutu+",
 
   "drag.auto": "OTO",
   "drag.meteoriteTooSoon": "göktaşları otomatiğe bağlanamayacak kadar çabuk kaybolur",
@@ -456,6 +459,7 @@ export const tr: Catalog = {
     `GALAKSİLER ARASI - yolda %${f.n(pct)} kaybolur`,
   "drag.unreachable": "ULAŞILAMAZ - o galaksiye kimse yerleşmemiş",
   "drag.legend": "o oranı göndermek için 0-9, ele geçirmek için C, otomatik için BOŞLUK",
+  "drag.legendTouch": "kaç tane gideceğini seçmek için bırak; kadranda ele geçirme işareti ve Oto var",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(total)} ${noun} içinden ${f.n(eligible)}${time ? ` · ${time}` : ""}`,
 
@@ -505,6 +509,8 @@ export const tr: Catalog = {
   "select.removeAutoAttacks": "Seçili gezegenlerden otomatik saldırıları kaldır",
   "canvas.boxSelectHelp":
     "Kutu seçimi: kendi gezegenlerini seçmek için boşlukta sürükle (B). Seçime eklemek için Shift'i basılı tut.",
+  "canvas.boxSelectAddHelp":
+    "Kutu seçimi, ekleyerek: her kutu seçimi değiştirmek yerine ona ekler.",
   "canvas.tapTargetToSend": "göndermek için bir hedefe dokun",
   "canvas.collapseBlackHole": "Kara deliği çökert",
   "canvas.collapseWarning":

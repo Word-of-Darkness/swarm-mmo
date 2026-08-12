@@ -38,6 +38,7 @@ export const es: Catalog = {
   "rim.logs": "Registro",
   "rim.chat": "Chat",
   "rim.account": "Cuenta",
+  "rim.more": "Más",
 
   // ── Descripciones de esos mismos botones ───────────────────────────────────────
   "topbar.help": "Cómo se juega",
@@ -50,6 +51,7 @@ export const es: Catalog = {
   "topbar.logs": "Registro",
   "topbar.chat": "Chat",
   "topbar.account": "Menú de usuario",
+  "topbar.more": "Ayuda, clasificación, clan, tecnología y aspectos",
 
   // ── Títulos de paneles ─────────────────────────────────────────────────────────
   "panel.logs": "Registro",
@@ -434,6 +436,7 @@ export const es: Catalog = {
   "rim.noAuto": "SinAuto",
   "rim.clear": "Limpiar",
   "rim.box": "Marco",
+  "rim.boxAdd": "Marco+",
 
   "drag.auto": "AUTO",
   "drag.meteoriteTooSoon": "los meteoritos caducan demasiado pronto para automatizarlos",
@@ -453,6 +456,7 @@ export const es: Catalog = {
     `INTERGALÁCTICO - se pierde el ${f.n(pct)}% por el camino`,
   "drag.unreachable": "INALCANZABLE - nadie ha colonizado esa galaxia",
   "drag.legend": "mantén 0-9 para enviar ese %, C para conquistarlo, ESPACIO para automatizar",
+  "drag.legendTouch": "suelta para elegir cuántas; el dial tiene una marca de conquista y Auto",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} de ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
 
@@ -502,6 +506,8 @@ export const es: Catalog = {
   "select.removeAutoAttacks": "Quitar los ataques automáticos de los planetas elegidos",
   "canvas.boxSelectHelp":
     "Selección por marco: arrastra sobre el vacío para elegir tus planetas (B). Mantén Mayús para añadir a la selección.",
+  "canvas.boxSelectAddHelp":
+    "Selección por marco, añadiendo: cada marco se suma a la selección en vez de reemplazarla.",
   "canvas.tapTargetToSend": "toca un objetivo para enviar",
   "canvas.collapseBlackHole": "Colapsar el agujero negro",
   "canvas.collapseWarning":

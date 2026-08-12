@@ -1,6 +1,7 @@
 import React from "react";
 import IconButton from "./IconButton";
 import RadialCaption, { CAPTION_BLOCK_GAP, CAPTION_LINE_H } from "./RadialCaption";
+import { clampRingCenter } from "./radialPlacement";
 import { TEXT_COLOR, FONT_FAMILY } from "./constants";
 
 const BTN_SIZE = 52;
@@ -19,12 +20,15 @@ export interface RadialMenuItem {
   action?: () => void;
   disabled?: boolean;
   active?: boolean;
+  /** `data-testid` for the button. Needed where a menu entry is the only route to an
+   *  action on some screen size, as the top bar's More menu is on a phone. */
+  testId?: string;
 }
 
 export default function RadialMenu({
   items,
-  x,
-  y,
+  x: rawX,
+  y: rawY,
   radius = 72,
   onClose,
   centerLabel,
@@ -48,8 +52,20 @@ export default function RadialMenu({
 
   const ringEdge = radius + BTN_SIZE / 2 + 8;
 
+  // The menu is a fixed overlay, so its coordinates are viewport-relative and the raw
+  // ones can put buttons past an edge. Clamp before laying anything out, so the centre
+  // label, the caption and the buttons all agree on where the ring is.
+  const { x, y } = clampRingCenter(
+    rawX,
+    rawY,
+    ringEdge,
+    typeof window === "undefined" ? Infinity : window.innerWidth,
+    typeof window === "undefined" ? Infinity : window.innerHeight,
+  );
+
   return (
     <div
+      data-testid="radial-menu"
       style={{ position: "fixed", inset: 0, zIndex: 100 }}
       onClick={onClose}
     >
@@ -104,6 +120,7 @@ export default function RadialMenu({
             label={item.label}
             active={item.active}
             disabled={item.disabled}
+            data-testid={item.testId}
             size={BTN_SIZE}
             onClick={(e) => { e.stopPropagation(); if (item.action) item.action(); }}
             style={{

@@ -247,7 +247,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <h2>Çoklu seçim</h2>
 <p>Gezegenlerinden birkaçını aynı anda yönetebilirsin.</p>
-<p><b>Seçim kurmak:</b> gezegenlerinden birine tıkla ve eklemek için <b>Seç</b> eylemini kullan, sonra eklemeye devam etmek için başka gezegenlerde tekrarla. Bir kutu da çizebilirsin: sağ alt köşedeki <b>Kutu</b>'yu aç (ya da <b>B</b>'ye bas) ve boş alanda sürükle; bu dokunmatik ekranda da çalışır. Kutu seçimi değiştirir; eklemek için Shift'i basılı tut. <b>Ctrl ile sürüklemek</b> (ya da Cmd ile) aynı kutuyu modu açmadan çizer ve her zaman ekler.</p>
+<p><b>Seçim kurmak:</b> gezegenlerinden birine tıkla ve eklemek için <b>Seç</b> eylemini kullan, sonra eklemeye devam etmek için başka gezegenlerde tekrarla. Bir kutu da çizebilirsin: sağ alt köşedeki <b>Kutu</b>'yu aç (ya da <b>B</b>'ye bas) ve boş alanda sürükle; bu dokunmatik ekranda da çalışır. Kutu seçimi değiştirir; eklemek için Shift'i basılı tut. Kutu düğmesinin bunun için üçüncü bir durumu var, çünkü dokunmatik ekranda Shift basılı tutulamaz: dokunmak kapalı, değiştir, ekle arasında döner ve <b>ekle</b> durumunda çizdiğin her kutu hâlihazırdaki seçime eklenir. <b>Ctrl ile sürüklemek</b> (ya da Cmd ile) aynı kutuyu modu açmadan çizer ve her zaman ekler.</p>
 <p>Üst ortadaki gösterge kaç tanesinin seçili olduğunu gösterir; altındaki <b>Temizle</b> seçimi boşaltır, boş alana tıklamak ya da <b>Escape</b>'e basmak da aynısını yapar. Seçim aktifken bir cismin üzerine gelmek, seçili her kaynaktan ona bir çizgi çizer ve neyin varacağını, ne kadar süreceğini yazar.</p>
 <p><b>Seçim üzerinde işlem yapmak:</b> <b>bütün</b> seçili gezegenlerden aynı anda saldırmak için bir düşman ya da sahipsiz gezegene, ya da bir güneşe tıkla. Seçtiğin yüzde her birinden yollanır; onun yerine BOŞLUK tuşunu basılı tutmak bütün grup için <b>saldırı otomasyonu</b> kurar. Göstergenin diğer düğmeleri seçili her gezegen için işler: <b>Yükselt</b> parası yeten her birinin seviyesini artırır, <b>Oto</b> yükseltme otomasyonunu açıp kapatır, <b>OtoYok</b> saldırı otomasyonlarını temizler. Güneşler kendi seçimleriyle aynı şekilde çalışır; gezegenler ve güneşler aynı anda seçilemez. Kadranın <a href="/tr/wiki/attacking">ele geçirme işareti</a> grup için çizilmez: sürüler teker teker varır ve her biri kendi savaşıdır, dolayısıyla hedefi alan tek bir yollama yoktur.</p>
 <h2>Yakınlaştırma kademeleri</h2>
@@ -279,7 +279,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       nav: "Kontroller",
       title: "Kontroller & Klavye Kısayolları" + SUFFIX,
       description:
-        "Swarm MMO kontrollerinin tam listesi: fare hareketleri, hızlı yollama tuşları, kutu seçimi, otomasyon kısayolları, kamera kaydırma ve yakınlaştırma.",
+        "Swarm MMO kontrollerinin tam listesi: fare hareketleri, hızlı yollama tuşları, kutu seçimi, otomasyon kısayolları, dokunma hareketleri, kamera kaydırma ve yakınlaştırma.",
       heading: "Kontroller & Kısayollar",
       body: `
 <table>
@@ -293,7 +293,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <tr><td>BOŞLUK basılı + sürükle</td><td>Saldırı otomasyonu kur</td></tr>
 <tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / seç)</td></tr>
 <tr><td>Menüden Seç</td><td>Gezegeni ya da güneşi seçime ekle</td></tr>
-<tr><td>Kutu düğmesi ya da B</td><td>Kutu seçim modu: seçmek için boş alanda sürükle</td></tr>
+<tr><td>Kutu düğmesi ya da B</td><td>Kutu seçim modu: seçmek için boş alanda sürükle. B modu açıp kapatır; düğme kapalı, değiştir, ekle arasında döner</td></tr>
 <tr><td>Shift + kutu sürükle</td><td>Kutuyu seçimin yerine koymak yerine ona ekle</td></tr>
 <tr><td>Ctrl / Cmd + sürükle</td><td>Modu açmadan gezegenlerini kutuyla seç</td></tr>
 <tr><td>Güneşi sürükle</td><td>Güneş sürüsü fırlat</td></tr>
@@ -305,6 +305,25 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <tr><td>Kaydırma / + / -</td><td>Yakınlaştır / uzaklaştır</td></tr>
 <tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
 <tr><td>Ekranın kenarı</td><td>Sürü sürüklerken kaydır</td></tr>
+</tbody>
+</table>
+
+<h2>Dokunma</h2>
+<p>Her eylem parmakla yapılabilir. Değiştirici tuşlar yapılamaz, bu yüzden masaüstünde bir tuşun
+yaptığını telefonda yollama kadranı yapar: gezegeninden hedefe sürükle ve değiştirici olmadan
+bırak; kadran yüzde yayıyla, hedefi tam ele geçiren yollamada bir <b>ele geçirir</b> işaretiyle
+ve sürüklemeyi otomasyona çeviren bir <b>Oto</b> düğmesiyle açılır.</p>
+<table>
+<thead><tr><th>Hareket</th><th>Eylem</th></tr></thead>
+<tbody>
+<tr><td>Bir gövdeye dokun</td><td>Menüsü, ya da seçimin varsa grup yollamasının hedefi</td></tr>
+<tr><td>Kendi gezegeninden sürükle</td><td>Sürü fırlat; hedefte bırakmak kadranı açar</td></tr>
+<tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
+<tr><td>İki parmakla sıkıştır</td><td>Yakınlaştırma, parmakların arasına sabitli</td></tr>
+<tr><td><b>Ele geçirir</b> işareti</td><td>Hedefi almaya tam yetecek kadar yolla (C basılı tutmanın yaptığı)</td></tr>
+<tr><td><b>Oto</b> düğmesi</td><td>Saldırı otomasyonu kur, sonra eşik için kadranı sürükle (BOŞLUK basılı tutmanın yaptığı)</td></tr>
+<tr><td>Kutu düğmesi</td><td>Dokunarak kapalı, değiştir, ekle arasında dön. <b>Ekle</b> klavyede Shift'in işidir: her kutu seçimi değiştirmek yerine ona ekler</td></tr>
+<tr><td>Daha düğmesi</td><td>Dar ekranda çubuktan çıkan yardım, sıralama, klan, teknoloji ve görünümler</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

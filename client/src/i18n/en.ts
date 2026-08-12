@@ -43,6 +43,7 @@ export const en = {
   "rim.logs": "Logs",
   "rim.chat": "Chat",
   "rim.account": "Account",
+  "rim.more": "More",
 
   // ── Tooltips on the same buttons ───────────────────────────────────────────────
   // Not length-constrained, so they can say more than the rim label does.
@@ -56,6 +57,8 @@ export const en = {
   "topbar.logs": "Logs",
   "topbar.chat": "Chat",
   "topbar.account": "User menu",
+  /** Only rendered on a phone, where the row cannot hold every button. */
+  "topbar.more": "Help, ranks, clan, tech and skins",
 
   // ── Panel titles ───────────────────────────────────────────────────────────────
   "panel.logs": "Logs",
@@ -425,6 +428,10 @@ export const en = {
   "drag.intergalactic": (f: Fmt, pct: number) => `INTERGALACTIC - ${f.n(pct)}% lost in transit`,
   "drag.unreachable": "UNREACHABLE - nobody has settled that galaxy",
   "drag.legend": "hold 0-9 to send that %, C to take it, SPACE to automate",
+  /** The same job as `drag.legend` on a touchscreen, where no key can be held: it names
+   *  what the dial offers instead, since the capture detent and the Auto control are
+   *  otherwise only found by dragging across them. */
+  "drag.legendTouch": "release to pick how many; the dial has a takes-it mark and Auto",
   /** Multi-source preview: how many sources are in range, and the travel time spread. */
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} of ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
@@ -592,8 +599,13 @@ export const en = {
 
   // Canvas and shared chrome.
   "rim.box": "Box",
+  "rim.boxAdd": "Box+",
   "canvas.boxSelectHelp":
     "Box select: drag empty space to pick your planets (B). Hold Shift to add to the selection.",
+  /** The Box button's second on state. Shift is a key, so on a touchscreen this button is
+   *  the only way to add a box to a selection instead of replacing it. */
+  "canvas.boxSelectAddHelp":
+    "Box select, adding: each box adds to the selection instead of replacing it.",
   "canvas.tapTargetToSend": "tap a target to send",
   "canvas.collapseBlackHole": "Collapse black hole",
   "canvas.collapseWarning":

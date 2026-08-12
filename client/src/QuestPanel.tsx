@@ -17,6 +17,7 @@ import {
   upgradeCost,
 } from "./constants";
 import { useDbChange } from "./useDbChange";
+import { useViewport } from "./useViewport";
 import { hexOf } from "./identityHex";
 
 const COLLAPSED_KEY = "questsCollapsed";
@@ -47,7 +48,14 @@ const QUESTS: Quest[] = [
 export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; myIdentity: string }) {
   const t = useT();
   useDbChange([conn.db.player_quest]);
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === "1");
+  const { phone } = useViewport();
+  // Expanded, the checklist takes most of the lower half of a phone screen and sits on top
+  // of the map. So a phone starts it collapsed — but only as the default: once the player
+  // has opened or closed it, the stored choice is what holds.
+  const [collapsed, setCollapsed] = useState(() => {
+    const stored = localStorage.getItem(COLLAPSED_KEY);
+    return stored === null ? phone : stored === "1";
+  });
 
   // Completion is server state (`player_quest`), not something derived from the planet
   // cache: that cache only holds the current viewport, so a derived check flips back to
@@ -70,14 +78,17 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
 
   return (
     <OverlayChip
+      testId="quest-panel"
       style={{
         position: "absolute",
-        bottom: 16,
-        left: 16,
+        bottom: "calc(16px + env(safe-area-inset-bottom))",
+        left: "calc(16px + env(safe-area-inset-left))",
         zIndex: 1000,
         padding: "8px 10px",
         textAlign: "left",
-        maxWidth: 280,
+        // 280 leaves 27px between this and the map controls on a 390px screen. The second
+        // term keeps clear of them (52px button + two 16px margins + a gap) at any width.
+        maxWidth: "min(280px, calc(100vw - 108px))",
       }}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>

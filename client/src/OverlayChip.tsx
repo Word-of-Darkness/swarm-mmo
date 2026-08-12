@@ -10,12 +10,16 @@ import { FONT_FAMILY, SURFACE_BG, SURFACE_BORDER, SURFACE_RADIUS, SURFACE_TEXT }
 export default function OverlayChip({
   children,
   style,
+  testId,
 }: {
   children: React.ReactNode;
   style?: React.CSSProperties;
+  /** `data-testid`, for a chip a test has to find by something other than its prose. */
+  testId?: string;
 }) {
   return (
     <div
+      data-testid={testId}
       style={{
         background: SURFACE_BG,
         border: `1px solid ${SURFACE_BORDER}`,

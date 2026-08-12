@@ -310,8 +310,10 @@ export default function App() {
   if (!conn) return null;
 
 
+  // dvh, not vh, matching what index.html sets on html/body/#root: on mobile browsers vh
+  // is the taller layout viewport, which put the bottom row of chrome under the URL bar.
   return (
-    <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden" }}>
+    <div style={{ position: "relative", width: "100vw", height: "100dvh", overflow: "hidden" }}>
       <GameCanvas ref={gameRef} conn={conn} myIdentity={myIdentity} onPlayerSelect={openPlayerPanel} />
       <TopBar
         conn={conn}
