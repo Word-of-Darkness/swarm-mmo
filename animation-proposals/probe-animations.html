@@ -91,7 +91,11 @@
   Everything draws at game scale: one canvas pixel is one world pixel at zoom&nbsp;1, over the same
   120&nbsp;px grid, with the same dim path, bright travelled segment, head dot and probe count the
   renderer already draws. The planet on the left is a level-10 body at
-  <code>PLANET_RADIUS&nbsp;=&nbsp;38</code>. Nothing here is implemented in the game.
+  <code>PLANET_RADIUS&nbsp;=&nbsp;38</code>.
+</p>
+<p class="lede">
+  <b class="rec">Adopted:</b> Gyro Halo, at 400 credits rather than the 550 proposed here, as
+  animation id&nbsp;4 in <code>animations.ts</code>. The other five are not implemented.
 </p>
 
 <div class="controls">
@@ -672,6 +676,20 @@ const PROPOSALS = [
       "to three comets orbit at 14 to 32 px with their tails along the orbit.",
   },
   {
+    label: "Gyro Halo",
+    price: 400,
+    reads: "banked geometry",
+    cost: "28 short strokes in transit, 40 to 66 on a body",
+    drawBody: gyroHaloBody,
+    drawTransit: gyroHaloTransit,
+    note:
+      "Shipped as animation id 4. Two rings of tick marks around the head, one lying in the " +
+      "travel axis and one standing across it, counter-rotating. Each tick dims and thins on the " +
+      "half of the ring travelling away, which is enough to read as depth on a flat top-down " +
+      "canvas. The only proposal that looks manufactured rather than alive. A body gets two rings, " +
+      "and a third above 120 probes.",
+  },
+  {
     label: "Ion Wake",
     price: 450,
     reads: "shed rings",
@@ -697,19 +715,6 @@ const PROPOSALS = [
       "amplitude and pinched shut at both ends. The sway is a function of distance along the path, " +
       "so the wave appears to travel back down the ribbon while the swarm advances. On a body it " +
       "closes into a three-lobed loop that turns one way over a wider loop turning the other.",
-  },
-  {
-    label: "Gyro Halo",
-    price: 550,
-    reads: "banked geometry",
-    cost: "28 short strokes in transit, 40 to 66 on a body",
-    drawBody: gyroHaloBody,
-    drawTransit: gyroHaloTransit,
-    note:
-      "Two rings of tick marks around the head, one lying in the travel axis and one standing " +
-      "across it, counter-rotating. Each tick dims and thins on the half of the ring travelling " +
-      "away, which is enough to read as depth on a flat top-down canvas. The only proposal that " +
-      "looks manufactured rather than alive. A body gets two rings, and a third above 120 probes.",
   },
   {
     label: "Escort Wing",

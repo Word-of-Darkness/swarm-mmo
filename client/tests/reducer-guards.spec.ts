@@ -28,7 +28,7 @@ import { upgradeCost, techStepCost, MAX_LEVEL } from "../src/constants";
 /** The numbers a reducer quotes back have to come from somewhere; assert against these. */
 const CHAT_MAX_LENGTH = 200;
 const ATTACK_AUTOMATION_THRESHOLD_MIN = 100;
-const ANIMATION_COUNT = 4;
+const ANIMATION_COUNT = 5;
 
 interface PlanetRow {
   id: number;

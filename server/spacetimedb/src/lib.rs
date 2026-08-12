@@ -242,16 +242,17 @@ fn skin_price_credits(animation_id: u8) -> u64 {
         1 => 150, // Firefly
         2 => 200, // V-Formation
         3 => 100, // Electric Scatter
+        4 => 400, // Gyro Halo
         // Unknown ids fall back to the highest price, so a newly added skin can
         // never sell cheap if this table is not updated alongside it.
-        _ => 200,
+        _ => 400,
     }
 }
 
 /// Number of available entity animation styles (must match the client
 /// `ANIMATIONS` registry length). Index 0 is "None"; non-zero styles are
 /// purchased with credits. Bump this when adding a new style.
-const ANIMATION_COUNT: u8 = 4;
+const ANIMATION_COUNT: u8 = 5;
 
 // ── Feature subscriptions ─────────────────────────────────────────────────────
 // Unlike skins (owned forever, tracked in `player_unlock`), a feature is rented

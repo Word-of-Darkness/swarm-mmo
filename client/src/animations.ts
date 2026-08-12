@@ -265,6 +265,102 @@ function electricScatterTransit(
   ctx.globalAlpha = 1;
 }
 
+// --- Gyro Halo: counter-rotating rings of tick marks, banked to the travel axis ---
+
+/**
+ * A ring of tick marks around (cx, cy), squashed to `squash` and turned by `tilt`, so a
+ * flat top-down canvas reads as a ring standing at an angle. Ticks on the half of the
+ * ring travelling away are thinner and dimmer, which is the only depth cue: there is no
+ * z-order here, just alpha and line width.
+ */
+function drawGyroRing(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  tilt: number,
+  squash: number,
+  spin: number,
+  ticks: number,
+  tickLen: number,
+  color: string,
+  alphaMax: number,
+): void {
+  const ct = Math.cos(tilt);
+  const st = Math.sin(tilt);
+  ctx.strokeStyle = color;
+  for (let i = 0; i < ticks; i++) {
+    const p = (i / ticks) * Math.PI * 2 + spin;
+    const lx = Math.cos(p) * r;
+    const ly = Math.sin(p) * r * squash;
+    const x = cx + lx * ct - ly * st;
+    const y = cy + lx * st + ly * ct;
+    const depth = 0.5 + 0.5 * Math.sin(p);
+    // The tick lies along the local tangent, squashed and turned with the ring.
+    const tp = p + Math.PI / 2;
+    const tlx = Math.cos(tp) * tickLen;
+    const tly = Math.sin(tp) * tickLen * squash;
+    const dx = tlx * ct - tly * st;
+    const dy = tlx * st + tly * ct;
+    ctx.globalAlpha = alphaMax * (0.3 + depth * 0.7);
+    ctx.lineWidth = 1 + depth * 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x - dx / 2, y - dy / 2);
+    ctx.lineTo(x + dx / 2, y + dy / 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function gyroHaloBody(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  bodyR: number,
+  count: number,
+  color: string,
+  now: number,
+): void {
+  // Plateau the outer radii at the 500-probe size (see fireflyBody).
+  const reach = Math.min(count / 500, 1) * 12;
+  drawGyroRing(ctx, cx, cy, bodyR + 8, 0.35, 0.42, now * 0.0011, 18, 5, color, 0.75);
+  drawGyroRing(ctx, cx, cy, bodyR + 16 + reach, 1.5, 0.3, -now * 0.0008, 22, 6, color, 0.6);
+  // A third ring only once the body holds enough probes to be worth the extra 26 strokes.
+  if (count >= 120) {
+    drawGyroRing(ctx, cx, cy, bodyR + 25 + reach, 2.5, 0.5, now * 0.0005, 26, 4, color, 0.45);
+  }
+}
+
+function gyroHaloTransit(
+  ctx: CanvasRenderingContext2D,
+  headX: number,
+  headY: number,
+  count: number,
+  color: string,
+  now: number,
+  isSuper: boolean,
+  angle: number,
+): void {
+  const r = (isSuper ? 22 : 17) + Math.min(count / 500, 1) * 4;
+  const ticks = isSuper ? 18 : 14;
+  // The first ring lies in the travel axis, the second stands across it and turns the
+  // other way, so the pair reads as a gyroscope carried along rather than as one halo.
+  drawGyroRing(ctx, headX, headY, r, angle, 0.34, now * 0.0022, ticks, isSuper ? 7 : 6, color, 0.95);
+  drawGyroRing(
+    ctx,
+    headX,
+    headY,
+    r * 0.7,
+    angle + 1.2,
+    0.28,
+    -now * 0.0016,
+    ticks,
+    isSuper ? 5.5 : 4.5,
+    color,
+    0.7,
+  );
+}
+
 export const ANIMATIONS: Animation[] = [
   { id: 0, label: "None" },
   { id: 1, label: "Firefly", price: 150, drawBody: fireflyBody, drawTransit: fireflyTransit },
@@ -281,6 +377,13 @@ export const ANIMATIONS: Animation[] = [
     price: 100,
     drawBody: electricScatterBody,
     drawTransit: electricScatterTransit,
+  },
+  {
+    id: 4,
+    label: "Gyro Halo",
+    price: 400,
+    drawBody: gyroHaloBody,
+    drawTransit: gyroHaloTransit,
   },
 ];
 
