@@ -785,7 +785,24 @@ function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Pr
 let serviceConn: DbConnection | null = null;
 // Galaxy ids we've already emailed players about, so we never double-send for the
 // same new galaxy (e.g. when the subscription snapshot re-fires on reconnect).
+//
+// Bounded, because this is a dedupe window rather than a record: it held one id for every
+// galaxy the world has ever contained, for the life of the container, and a world grows
+// galaxies for as long as it runs. A galaxy flips ready once, seconds after it is
+// generated, so only recent ids can still be racing a duplicate delivery.
+const GALAXY_EMAIL_MEMORY = 256;
 const galaxyEmailsSent = new Set<string>();
+
+/** Record a galaxy as emailed, dropping the oldest ids once the window is full. */
+function rememberGalaxyEmail(galaxyId: string): void {
+  galaxyEmailsSent.add(galaxyId);
+  // A Set iterates in insertion order, so the first key is the oldest one held.
+  while (galaxyEmailsSent.size > GALAXY_EMAIL_MEMORY) {
+    const oldest = galaxyEmailsSent.values().next();
+    if (oldest.done) break;
+    galaxyEmailsSent.delete(oldest.value);
+  }
+}
 
 const SERVICE_RECONNECT_DELAY_MS = 5000;
 let serviceReconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -860,13 +877,13 @@ function connectServiceAccount(): void {
       // on (re)connect, or the bootstrap galaxy) is recorded as already-sent WITHOUT
       // emailing, so a service restart never re-blasts players.
       conn.db.galaxy.onInsert((_ctx, galaxy) => {
-        if (galaxy.ready) galaxyEmailsSent.add(galaxy.galaxyId.toString());
+        if (galaxy.ready) rememberGalaxyEmail(galaxy.galaxyId.toString());
       });
       conn.db.galaxy.onUpdate((_ctx, oldGalaxy, newGalaxy) => {
         if (oldGalaxy.ready || !newGalaxy.ready) return;
         const key = newGalaxy.galaxyId.toString();
         if (galaxyEmailsSent.has(key)) return;
-        galaxyEmailsSent.add(key);
+        rememberGalaxyEmail(key);
         sendNewGalaxyEmails(conn);
       });
 
