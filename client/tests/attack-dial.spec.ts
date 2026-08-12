@@ -100,12 +100,34 @@ async function setUpDuel(page: Page) {
   expect(candidates.length, "no neutral planet within reach of the home planet").toBeGreaterThan(0);
   const neighbour = candidates[0];
 
+  // Centre the camera and let both bodies arrive BEFORE the garrisons are written, so the
+  // only camera move in the fixture cannot race the write.
+  //
+  // The order used to be the other way round, and it was the flake: moving the camera
+  // swaps the viewport subscription, and a swap deliberately holds the old and the new one
+  // at once (see SubscriptionSlot in src/db.ts), so a body inside both arrives twice and
+  // the old subscription's unsubscribe is applied on top of the copy the new one
+  // delivered. The SDK's `delete` writes its own copy of the row back into the cache when
+  // it is not the last reference, and it emits no callback for it, so the pre-write
+  // garrison could reappear and simply stay there. The wait below then spent its whole
+  // budget watching a number the database had moved past several seconds earlier.
+  await page.locator("[title='Focus player']").click();
+  const present = await waitFor(
+    async () => ({
+      source: await cachedPlanet(page, homeId),
+      target: await cachedPlanet(page, neighbour.id),
+    }),
+    (v) => v.source !== null && v.target !== null,
+    15000
+  );
+  expect(present.source, "the browser never cached the source planet").not.toBeNull();
+  expect(present.target, "the browser never cached the target planet").not.toBeNull();
+
   // Garrisons only. 500 at home is comfortably more than the 100 the target will need, and
   // the level-1 production of 1/min cannot move either number enough to matter.
   expect(await execSql(`UPDATE planet SET probe_count = ${SOURCE_PROBES} WHERE planet_id = ${homeId}`)).toBe(true);
   expect(await execSql(`UPDATE planet SET probe_count = ${TARGET_GARRISON} WHERE planet_id = ${neighbour.id}`)).toBe(true);
 
-  await page.locator("[title='Focus player']").click();
   // Both bodies have to be in the browser's cache with the garrisons just written, or the
   // drag lands on a stale preview.
   const cached = await waitFor(
