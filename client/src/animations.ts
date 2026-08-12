@@ -51,6 +51,57 @@ export interface Animation {
   ) => void;
 }
 
+// --- Batching -------------------------------------------------------------------------
+//
+// Every style below scatters dozens of particles per body, each at its own opacity. Drawn
+// one at a time that is a `globalAlpha` write, a `beginPath` and a `fill` per particle:
+// 60 for a firefly body, 50 for an electric one, 66 strokes for a gyro halo, plus another
+// batch per swarm head. This was the one draw pass on the map that did not batch, which is
+// why GameCanvas gates the whole layer behind COSMETIC_LOD_ZOOM.
+//
+// Quantising opacity and collecting each level into a `Path2D` turns that into at most
+// ALPHA_STEPS draw calls per body, whatever the particle count. Same trade and the same
+// step count as the map's own square and halo batches; a sixteenth of an alpha step is not
+// distinguishable on a dot this size.
+const ALPHA_STEPS = 16;
+
+/** The path collecting shapes at this opacity, created on first use. */
+function bucket(buckets: Map<number, Path2D>, alpha: number): Path2D {
+  const q = Math.max(1, Math.min(ALPHA_STEPS, Math.round(alpha * ALPHA_STEPS)));
+  let path = buckets.get(q);
+  if (!path) {
+    path = new Path2D();
+    buckets.set(q, path);
+  }
+  return path;
+}
+
+/**
+ * Add a circle to a path.
+ *
+ * `arc` continues the current subpath, so circles appended back to back would be strung
+ * together by a straight line. Moving to the start of each one first is what keeps them
+ * separate — the reason the existing batches in GameCanvas could use bare `rect`.
+ */
+function addDot(path: Path2D, x: number, y: number, r: number): void {
+  path.moveTo(x + r, y);
+  path.arc(x, y, r, 0, Math.PI * 2);
+}
+
+/** Fill each opacity bucket in one call, then hand back a clean context. */
+function fillBuckets(
+  ctx: CanvasRenderingContext2D,
+  buckets: Map<number, Path2D>,
+  color: string,
+): void {
+  ctx.fillStyle = color;
+  for (const [q, path] of buckets) {
+    ctx.globalAlpha = q / ALPHA_STEPS;
+    ctx.fill(path);
+  }
+  ctx.globalAlpha = 1;
+}
+
 // --- Firefly: blinking, wandering dots ---
 
 function fireflyBody(
@@ -67,7 +118,7 @@ function fireflyBody(
   // Grow the halo with swarm size but plateau at the 500-probe size so large
   // counts don't enlarge the animation without bound.
   const range = bodyR + 10 + Math.min(count / 500, 1) * 25;
-  ctx.fillStyle = color;
+  const buckets = new Map<number, Path2D>();
   for (let i = 0; i < numF; i++) {
     const seed = i * 97.531;
     const baseAngle = seed % 6.28;
@@ -77,12 +128,9 @@ function fireflyBody(
     const x = cx + Math.cos(baseAngle + t * 0.0008) * baseDist + wanderX;
     const y = cy + Math.sin(baseAngle + t * 0.0008) * baseDist + wanderY;
     const blink = Math.max(0, Math.sin(t * 0.005 + seed * 2));
-    ctx.beginPath();
-    ctx.arc(x, y, 1.5 + blink * 1.5, 0, Math.PI * 2);
-    ctx.globalAlpha = 0.2 + blink * 0.8;
-    ctx.fill();
+    addDot(bucket(buckets, 0.2 + blink * 0.8), x, y, 1.5 + blink * 1.5);
   }
-  ctx.globalAlpha = 1;
+  fillBuckets(ctx, buckets, color);
 }
 
 function fireflyTransit(
@@ -97,7 +145,7 @@ function fireflyTransit(
   const t = now;
   const numF = Math.min(25, 3 + Math.floor(count / 12));
   const range = isSuper ? 14 : 8;
-  ctx.fillStyle = color;
+  const buckets = new Map<number, Path2D>();
   for (let i = 0; i < numF; i++) {
     const seed = i * 97.531;
     const baseAngle = seed % 6.28;
@@ -107,12 +155,9 @@ function fireflyTransit(
     const x = headX + Math.cos(baseAngle + t * 0.002) * baseDist + wanderX;
     const y = headY + Math.sin(baseAngle + t * 0.002) * baseDist + wanderY;
     const blink = Math.max(0, Math.sin(t * 0.006 + seed * 2));
-    ctx.beginPath();
-    ctx.arc(x, y, (isSuper ? 2.5 : 1.5) + blink * 1.5, 0, Math.PI * 2);
-    ctx.globalAlpha = 0.2 + blink * 0.8;
-    ctx.fill();
+    addDot(bucket(buckets, 0.2 + blink * 0.8), x, y, (isSuper ? 2.5 : 1.5) + blink * 1.5);
   }
-  ctx.globalAlpha = 1;
+  fillBuckets(ctx, buckets, color);
 }
 
 // --- V-Formation Dots: flocks of dots flying in a chevron (like migrating birds) ---
@@ -123,7 +168,7 @@ function fireflyTransit(
  * to its arm and fades toward the tail.
  */
 function drawChevron(
-  ctx: CanvasRenderingContext2D,
+  buckets: Map<number, Path2D>,
   lx: number,
   ly: number,
   travel: number,
@@ -138,10 +183,7 @@ function drawChevron(
   const back = travel + Math.PI;
   const spread = 0.5; // ~29° between each arm and the tail axis
   // Lead dot.
-  ctx.globalAlpha = leadAlpha;
-  ctx.beginPath();
-  ctx.arc(lx, ly, dotR + 0.4, 0, Math.PI * 2);
-  ctx.fill();
+  addDot(bucket(buckets, leadAlpha), lx, ly, dotR + 0.4);
   for (let arm = 0; arm < 2; arm++) {
     const dir = back + (arm === 0 ? spread : -spread);
     const perpX = Math.cos(dir + Math.PI / 2);
@@ -151,10 +193,7 @@ function drawChevron(
       const flap = Math.sin(now * 0.008 + i * 0.7 + seed) * flapAmp;
       const x = lx + Math.cos(dir) * d + perpX * flap;
       const y = ly + Math.sin(dir) * d + perpY * flap;
-      ctx.globalAlpha = Math.max(0.25, leadAlpha - i / (perArm + 1));
-      ctx.beginPath();
-      ctx.arc(x, y, dotR, 0, Math.PI * 2);
-      ctx.fill();
+      addDot(bucket(buckets, Math.max(0.25, leadAlpha - i / (perArm + 1))), x, y, dotR);
     }
   }
 }
@@ -172,7 +211,9 @@ function vFormationBody(
   const perArm = Math.min(5, 1 + Math.floor(count / 30));
   // Plateau the orbit radius at the 500-probe size (see fireflyBody).
   const orbit = bodyR + 12 + Math.min(count / 500, 1) * 20;
-  ctx.fillStyle = color;
+  // One batch across every flock, not one per flock: they share a colour, so the whole
+  // body costs at most ALPHA_STEPS fills however many chevrons are orbiting it.
+  const buckets = new Map<number, Path2D>();
   for (let f = 0; f < numFlocks; f++) {
     const seed = f * 2.399;
     const orbA = now * 0.0006 + (f / numFlocks) * Math.PI * 2;
@@ -180,9 +221,9 @@ function vFormationBody(
     const ly = cy + Math.sin(orbA) * orbit;
     // Flock travels along the orbit tangent (counter-clockwise).
     const travel = orbA + Math.PI / 2;
-    drawChevron(ctx, lx, ly, travel, perArm, 4, 1.6, 1, now, seed, 0.9);
+    drawChevron(buckets, lx, ly, travel, perArm, 4, 1.6, 1, now, seed, 0.9);
   }
-  ctx.globalAlpha = 1;
+  fillBuckets(ctx, buckets, color);
 }
 
 function vFormationTransit(
@@ -199,9 +240,9 @@ function vFormationTransit(
   const spacing = isSuper ? 5 : 3.5;
   const dotR = isSuper ? 2.2 : 1.4;
   const flapAmp = isSuper ? 1.2 : 0.8;
-  ctx.fillStyle = color;
-  drawChevron(ctx, headX, headY, angle, perArm, spacing, dotR, flapAmp, now, 0, 1);
-  ctx.globalAlpha = 1;
+  const buckets = new Map<number, Path2D>();
+  drawChevron(buckets, headX, headY, angle, perArm, spacing, dotR, flapAmp, now, 0, 1);
+  fillBuckets(ctx, buckets, color);
 }
 
 // --- Electric Scatter: dots jitter erratically with electric flashes (ported from preview-v4) ---
@@ -218,7 +259,7 @@ function electricScatterBody(
   const numDots = Math.min(50, 3 + Math.floor(count / 8));
   // Plateau the scatter radius at the 500-probe size (see fireflyBody).
   const range = bodyR + 8 + Math.min(count / 500, 1) * 28;
-  ctx.fillStyle = color;
+  const buckets = new Map<number, Path2D>();
   for (let i = 0; i < numDots; i++) {
     const seed = i * 41.17;
     const baseAngle = ((seed * 2.618) % (Math.PI * 2)) + now * 0.0005;
@@ -228,12 +269,9 @@ function electricScatterBody(
     const x = cx + Math.cos(baseAngle) * baseDist + jitterX;
     const y = cy + Math.sin(baseAngle) * baseDist + jitterY;
     const flash = Math.abs(Math.sin(now * 0.006 + seed * 3));
-    ctx.beginPath();
-    ctx.arc(x, y, 1.3 + flash * 1.5, 0, Math.PI * 2);
-    ctx.globalAlpha = 0.2 + flash * 0.7;
-    ctx.fill();
+    addDot(bucket(buckets, 0.2 + flash * 0.7), x, y, 1.3 + flash * 1.5);
   }
-  ctx.globalAlpha = 1;
+  fillBuckets(ctx, buckets, color);
 }
 
 function electricScatterTransit(
@@ -247,7 +285,7 @@ function electricScatterTransit(
 ): void {
   const numDots = Math.min(25, 3 + Math.floor(count / 12));
   const range = isSuper ? 14 : 8;
-  ctx.fillStyle = color;
+  const buckets = new Map<number, Path2D>();
   for (let i = 0; i < numDots; i++) {
     const seed = i * 41.17;
     const baseAngle = seed % 6.28;
@@ -257,15 +295,20 @@ function electricScatterTransit(
     const x = headX + Math.cos(baseAngle) * baseDist + jitterX;
     const y = headY + Math.sin(baseAngle) * baseDist + jitterY;
     const flash = Math.abs(Math.sin(now * 0.008 + seed * 3));
-    ctx.beginPath();
-    ctx.arc(x, y, (isSuper ? 2.5 : 1.5) + flash, 0, Math.PI * 2);
-    ctx.globalAlpha = 0.3 + flash * 0.6;
-    ctx.fill();
+    addDot(bucket(buckets, 0.3 + flash * 0.6), x, y, (isSuper ? 2.5 : 1.5) + flash);
   }
-  ctx.globalAlpha = 1;
+  fillBuckets(ctx, buckets, color);
 }
 
 // --- Gyro Halo: counter-rotating rings of tick marks, banked to the travel axis ---
+
+/**
+ * Depth levels a ring's ticks are grouped into. Depth sets both the tick's opacity and its
+ * width, so this is the gyro's equivalent of ALPHA_STEPS and is kept at the same count: a
+ * ring carries at most 26 ticks, so grouping never costs more strokes than drawing them
+ * one by one, and a coarser split visibly stepped the near-to-far gradient.
+ */
+const DEPTH_STEPS = 16;
 
 /**
  * A ring of tick marks around (cx, cy), squashed to `squash` and turned by `tilt`, so a
@@ -288,7 +331,11 @@ function drawGyroRing(
 ): void {
   const ct = Math.cos(tilt);
   const st = Math.sin(tilt);
-  ctx.strokeStyle = color;
+  // Both the opacity and the line width come from `depth`, so bucketing on depth alone
+  // settles the two together. A tick is a stroke, not a fill, and stroking one path per
+  // width is the only way to batch them at all: `lineWidth` is context state, so a single
+  // path cannot carry two of them.
+  const byDepth = new Map<number, Path2D>();
   for (let i = 0; i < ticks; i++) {
     const p = (i / ticks) * Math.PI * 2 + spin;
     const lx = Math.cos(p) * r;
@@ -302,12 +349,21 @@ function drawGyroRing(
     const tly = Math.sin(tp) * tickLen * squash;
     const dx = tlx * ct - tly * st;
     const dy = tlx * st + tly * ct;
+    const q = Math.max(1, Math.min(DEPTH_STEPS, Math.round(depth * DEPTH_STEPS)));
+    let path = byDepth.get(q);
+    if (!path) {
+      path = new Path2D();
+      byDepth.set(q, path);
+    }
+    path.moveTo(x - dx / 2, y - dy / 2);
+    path.lineTo(x + dx / 2, y + dy / 2);
+  }
+  ctx.strokeStyle = color;
+  for (const [q, path] of byDepth) {
+    const depth = q / DEPTH_STEPS;
     ctx.globalAlpha = alphaMax * (0.3 + depth * 0.7);
     ctx.lineWidth = 1 + depth * 1.2;
-    ctx.beginPath();
-    ctx.moveTo(x - dx / 2, y - dy / 2);
-    ctx.lineTo(x + dx / 2, y + dy / 2);
-    ctx.stroke();
+    ctx.stroke(path);
   }
   ctx.globalAlpha = 1;
 }
