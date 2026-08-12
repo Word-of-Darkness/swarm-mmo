@@ -110,6 +110,13 @@ const PLAYER_SPAWN_SPACING: i32 = 24; // grid units
 // from their home — newcomers kept landing inside that territory, with no room
 // to compete, and quit. This carves out an enemy-free bubble for every spawn.
 const SPAWN_ENEMY_CLEAR_RADIUS: i32 = 20;
+/// How far from a galaxy's centre `homes_near_galaxy` reads player homes. A spawn candidate
+/// lies within GALAXY_RADIUS of the centre and a home rejects one only within
+/// PLAYER_SPAWN_SPACING, so nothing beyond the sum can affect the search.
+/// `a_home_outside_the_search_window_never_rejects_a_candidate` holds this against the
+/// rejection grid itself, so shrinking it fails a test rather than silently spawning
+/// players on top of each other.
+const SPAWN_HOME_SEARCH_REACH: i32 = GALAXY_RADIUS + PLAYER_SPAWN_SPACING;
 const NOISE_FREQUENCY: f64 = 0.1;   // controls cluster size,  lower = larger clusters, higher = smaller tighter clusters
 const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest cluster cores to create gaps
 
@@ -1492,11 +1499,18 @@ fn galaxy_spawns_sun(x: i32, y: i32, world_seed: u64, density: f64) -> bool {
 
 /// True if any existing galaxy center is within `dist` of (cx, cy). Mirrors
 /// `sun_exists_within` — used to keep new galaxy disks from overlapping.
-fn galaxy_exists_within(ctx: &ReducerContext, cx: i32, cy: i32, dist: i32) -> bool {
+/// Whether any centre in `centers` sits within `dist` of (cx, cy).
+///
+/// Takes the centres rather than the context because `pick_galaxy_center` tests up to
+/// 2'048 candidate points against them, and reading the `galaxy` table per candidate made
+/// placing the nth galaxy cost O(n) reads two thousand times over — a bill that grew with
+/// every galaxy the world had ever created. Pure, so the separation rule the layout rests
+/// on is testable without a database.
+fn center_within(centers: &[(i32, i32)], cx: i32, cy: i32, dist: i32) -> bool {
     let d2 = (dist as i64) * (dist as i64);
-    ctx.db.galaxy().iter().any(|g| {
-        let dx = (g.center_x - cx) as i64;
-        let dy = (g.center_y - cy) as i64;
+    centers.iter().any(|&(gx, gy)| {
+        let dx = (gx - cx) as i64;
+        let dy = (gy - cy) as i64;
         dx * dx + dy * dy < d2
     })
 }
@@ -1507,7 +1521,10 @@ fn galaxy_exists_within(ctx: &ReducerContext, cx: i32, cy: i32, dist: i32) -> bo
 /// that grows with the galaxy count (≈ MIN_SEP·(1+√n)) so the cluster expands outward at
 /// roughly constant density. A collapsed galaxy's space is naturally reused.
 fn pick_galaxy_center(ctx: &ReducerContext) -> (i32, i32) {
-    let n = ctx.db.galaxy().iter().count();
+    // Read once for the whole search. This runs inside `create_galaxy`'s transaction and
+    // nothing else inserts a galaxy while it does, so the snapshot cannot go stale.
+    let centers: Vec<(i32, i32)> = ctx.db.galaxy().iter().map(|g| (g.center_x, g.center_y)).collect();
+    let n = centers.len();
     if n == 0 {
         return (0, 0);
     }
@@ -1519,7 +1536,7 @@ fn pick_galaxy_center(ctx: &ReducerContext) -> (i32, i32) {
             let rr = ctx.rng().r#gen::<f64>().sqrt() * max_r;
             let cx = (rr * ang.cos()).round() as i32;
             let cy = (rr * ang.sin()).round() as i32;
-            if !galaxy_exists_within(ctx, cx, cy, GALAXY_MIN_SEPARATION) {
+            if !center_within(&centers, cx, cy, GALAXY_MIN_SEPARATION) {
                 return (cx, cy);
             }
         }
@@ -1530,7 +1547,7 @@ fn pick_galaxy_center(ctx: &ReducerContext) -> (i32, i32) {
     let mut k = 1;
     loop {
         let cx = k * GALAXY_MIN_SEPARATION;
-        if !galaxy_exists_within(ctx, cx, 0, GALAXY_MIN_SEPARATION) {
+        if !center_within(&centers, cx, 0, GALAXY_MIN_SEPARATION) {
             return (cx, 0);
         }
         k += 1;
@@ -1687,8 +1704,8 @@ fn galaxy_has_spawn_room(ctx: &ReducerContext, galaxy_id: u64) -> bool {
     has_spawn_room(&bodies, &homes, gcx, gcy)
 }
 
-/// The rows both spawn searches work from: this galaxy's planets, plus every LIVE player's
-/// home.
+/// The rows both spawn searches work from: this galaxy's planets, plus the LIVE player
+/// homes near enough to reject a candidate among them (`homes_near_galaxy`).
 ///
 /// Reads only `galaxy_id`'s planets through the index rather than scanning the whole world.
 /// That is equivalent because every rejection radius is tiny next to the gap between galaxies:
@@ -1699,7 +1716,7 @@ fn galaxy_has_spawn_room(ctx: &ReducerContext, galaxy_id: u64) -> bool {
 /// never have rejected a candidate here, and `a_planet_in_another_galaxy_never_rejects_a_candidate`
 /// pins that.
 fn spawn_search_inputs(ctx: &ReducerContext, galaxy_id: u64) -> (Vec<SpawnBody>, Vec<(i32, i32)>) {
-    let homes = blocking_homes(ctx.db.player().iter().map(|p| (p.eliminated, p.home_x, p.home_y)));
+    let homes = blocking_homes(homes_near_galaxy(ctx, galaxy_id).into_iter());
     // A meteorite is a valid target but never a home — it vanishes within the hour.
     let meteorites = meteorite_planet_ids(ctx);
     let bodies: Vec<SpawnBody> = ctx.db.planet().galaxy_id().filter(galaxy_id)
@@ -1714,8 +1731,38 @@ fn spawn_search_inputs(ctx: &ReducerContext, galaxy_id: u64) -> (Vec<SpawnBody>,
     (bodies, homes)
 }
 
+/// Player rows whose home is near enough to `galaxy_id` to reject a spawn candidate in it,
+/// as `(eliminated, home_x, home_y)`.
+///
+/// Read through the `home_x` index rather than scanning `player`, for the same reason the
+/// planets above are read through `galaxy_id` — and with more at stake. `player` rows are
+/// never deleted, so that scan grew with every account the game had ever issued, decayed
+/// guests included, and it runs on the 30 s maintenance tick once per galaxy tried, plus
+/// on every join and every respawn.
+///
+/// The window is the galaxy's disk grown by `PLAYER_SPAWN_SPACING`, which is a superset of
+/// what can matter: a candidate lies within `GALAXY_RADIUS` of the centre and a home
+/// rejects one only within `PLAYER_SPAWN_SPACING` of it. It is a bounding box rather than
+/// a circle, so it keeps a few homes too far away to reject anything; the distance test
+/// downstream is unchanged and simply never rejects on them.
+///
+/// A galaxy id with no row yields nothing, which is equivalent rather than merely safe:
+/// the planet read below is scoped to the same id, so there are no candidates for a home
+/// to reject either way.
+fn homes_near_galaxy(ctx: &ReducerContext, galaxy_id: u64) -> Vec<(bool, i32, i32)> {
+    let Some(galaxy) = ctx.db.galaxy().galaxy_id().find(galaxy_id) else {
+        return Vec::new();
+    };
+    let reach = SPAWN_HOME_SEARCH_REACH;
+    ctx.db.player().home_x()
+        .filter((galaxy.center_x - reach)..=(galaxy.center_x + reach))
+        .filter(|p| (p.home_y - galaxy.center_y).abs() <= reach)
+        .map(|p| (p.eliminated, p.home_x, p.home_y))
+        .collect()
+}
+
 /// The homes a spawn candidate must keep `PLAYER_SPAWN_SPACING` clear of, out of
-/// `(eliminated, home_x, home_y)` for every player row.
+/// `(eliminated, home_x, home_y)` for the player rows `homes_near_galaxy` selected.
 ///
 /// Eliminated players are dropped. Their home is not a place anybody lives: `process_guest_decay`
 /// and `restart_player` release every planet they held and never touch `home_x`/`home_y`, and if
@@ -11875,6 +11922,49 @@ mod tests {
             min_gap > PLAYER_SPAWN_SPACING,
             "galaxies are {min_gap} GU apart but home spacing reaches {PLAYER_SPAWN_SPACING}"
         );
+    }
+
+    #[test]
+    fn a_home_outside_the_search_window_never_rejects_a_candidate() {
+        // Licenses reading `player` through the `home_x` index over the galaxy's bounding
+        // box instead of scanning a table that never loses a row. A candidate lies within
+        // GALAXY_RADIUS of the centre and a home rejects one only inside
+        // PLAYER_SPAWN_SPACING, so a home the window drops is out of reach of every
+        // candidate in the galaxy.
+        //
+        // Checked against the real rejection grid, not against the arithmetic: the window
+        // has to agree with whatever `SpawnRejection` actually does.
+        let reach = SPAWN_HOME_SEARCH_REACH;
+        // The furthest out a candidate can sit, which is the worst case for the window.
+        let candidate = ring_body(GALAXY_RADIUS, 0);
+        let inside = candidate_set(&clear_ring_candidates(&[candidate], &[], 0, 0));
+        assert_eq!(inside, vec![(candidate.x, 0)], "the candidate is clear with no homes");
+
+        // Every direction, at the first coordinate the window excludes.
+        for step in 0..64 {
+            let a = step as f64 * std::f64::consts::TAU / 64.0;
+            let hx = ((reach + 1) as f64 * a.cos()).round() as i32;
+            let hy = ((reach + 1) as f64 * a.sin()).round() as i32;
+            assert_eq!(
+                candidate_set(&clear_ring_candidates(&[candidate], &[(hx, hy)], 0, 0)),
+                inside,
+                "a home at ({hx}, {hy}) is outside the window but changed the answer"
+            );
+        }
+    }
+
+    #[test]
+    fn center_within_measures_the_separation_it_is_asked_for() {
+        // The rejection rule new galaxy placement rests on, now that the centres are read
+        // once instead of per candidate point.
+        let centers = [(0, 0), (10_000, 0)];
+        assert!(center_within(&centers, 5, 5, 100), "a centre 7 GU away is within 100");
+        assert!(!center_within(&centers, 5_000, 0, 100), "the midpoint is clear of both");
+        // Exactly `dist` away is clear: the test is strict, so touching disks are allowed
+        // and `GALAXY_MIN_SEPARATION` is the closest two centres may legitimately sit.
+        assert!(!center_within(&[(0, 0)], GALAXY_MIN_SEPARATION, 0, GALAXY_MIN_SEPARATION));
+        assert!(center_within(&[(0, 0)], GALAXY_MIN_SEPARATION - 1, 0, GALAXY_MIN_SEPARATION));
+        assert!(!center_within(&[], 0, 0, GALAXY_MIN_SEPARATION), "nothing rejects in an empty world");
     }
 
     #[test]
