@@ -716,33 +716,64 @@ function logConnectionFailure(context: string, err: unknown, token: string): voi
     .catch(() => { /* diagnosis is best-effort */ });
 }
 
+/** How long a temporary connection has to become usable before we give up on it. */
+const TEMP_CONNECTION_TIMEOUT_MS = 10000;
+/** Grace period for a reducer call to reach the socket before it is closed under it. */
+const REDUCER_DISPATCH_GRACE_MS = 500;
+
 /** Helper: create a temporary SpacetimeDB connection, run a callback, then disconnect. */
 function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error("SpacetimeDB connection timeout"));
-    }, 10000);
+    // The handle every give-up path below closes. `build()` returns before the socket
+    // opens, so a connect that stalls rather than erroring fires no handler at all: the
+    // deadline used to reject the caller's promise and walk away, leaving the socket and
+    // its DbConnection — cache, deserializers and all — alive for the life of the
+    // process. Every auth, checkout and push request opens one of these, so a slow
+    // database turned ordinary traffic into permanent growth.
+    let built: DbConnection | null = null;
+    // Which of the deadline and the handlers got there first. Both may run: the deadline
+    // does not cancel a connect that is still in flight, it only stops waiting for it.
+    let settled = false;
 
-    DbConnection.builder()
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { built?.disconnect(); } catch { /* never opened */ }
+      reject(new Error("SpacetimeDB connection timeout"));
+    }, TEMP_CONNECTION_TIMEOUT_MS);
+
+    built = DbConnection.builder()
       .withUri(SPACETIMEDB_WS_URI)
       .withDatabaseName(MODULE_NAME)
       .withToken(token)
       .onConnect((conn) => {
         clearTimeout(timeout);
+        // Landed after the deadline. The caller already has its rejection and the socket
+        // is on its way out, so run nothing against it.
+        if (settled) {
+          conn.disconnect();
+          return;
+        }
+        settled = true;
         try {
           const result = fn(conn);
           // Give reducer calls time to dispatch before disconnecting
           setTimeout(() => {
             conn.disconnect();
             resolve(result);
-          }, 500);
+          }, REDUCER_DISPATCH_GRACE_MS);
         } catch (err) {
           conn.disconnect();
           reject(err);
         }
       })
-      .onConnectError((_conn, err) => {
+      .onConnectError((conn, err) => {
         clearTimeout(timeout);
+        // `error` does not close the socket; the SDK leaves that to the close event, which
+        // never arrives when the failure was in the token exchange rather than the socket.
+        try { conn.disconnect(); } catch { /* nothing to close */ }
+        if (settled) return;
+        settled = true;
         logConnectionFailure("Temporary SpacetimeDB connection failed", err, token);
         reject(new Error(describeConnectError(err)));
       })
