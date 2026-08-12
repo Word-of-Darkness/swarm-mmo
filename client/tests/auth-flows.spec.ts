@@ -364,6 +364,16 @@ test.describe("Stored tokens", () => {
     // Not the same branch as resilience.spec.ts, which forces a network error on the
     // token exchange. Here the exchange succeeds in reaching the server and the server
     // says no, which is what a token from a different SpacetimeDB instance looks like.
+    //
+    // Off the default budget on purpose. The client does not drop a rejected token on the
+    // first refusal — it retries MAX_TOKEN_RETRIES times with an exponential backoff, in
+    // case the server is merely restarting — so the recovery is several connects and their
+    // backoff, and a connect that stalls rather than refusing costs CONNECT_TIMEOUT before
+    // it counts at all. That is ~8s against a responsive server and much more against a
+    // loaded one, and the poll below and the PLAY after it ask for 65s between them, which
+    // never fitted the 60s default: the test could time out while its own poll still had
+    // time on the clock.
+    test.setTimeout(150_000);
     await withFingerprint(page);
     await page.addInitScript(() => {
       localStorage.setItem("spacetimedb_token", "not-a-real-token.aaa.bbb");
@@ -375,7 +385,7 @@ test.describe("Stored tokens", () => {
         () => page.evaluate(() =>
           (window as unknown as { __spacetimeDbConn?: { isActive?: boolean } })
             .__spacetimeDbConn?.isActive === true),
-        { timeout: 40000 },
+        { timeout: 90000 },
       )
       .toBe(true);
     expect(await getToken(page)).not.toBe("not-a-real-token.aaa.bbb");
