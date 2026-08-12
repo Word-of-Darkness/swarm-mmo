@@ -532,6 +532,9 @@ pub struct PendingVerification {
 /// that device. Enforces "one guest account per fingerprint": `play_as_guest`
 /// refuses to create a second guest for a fingerprint that already owns a live
 /// player. Private — clients never read other devices' fingerprints.
+///
+/// A match is never proof of ownership, so it grants nothing: the device is refused and
+/// asked for an email rather than being linked to the account it matched (see `guest_entry`).
 #[table(accessor = guest_fingerprint, private)]
 pub struct GuestFingerprint {
     #[primary_key]
@@ -3236,8 +3239,10 @@ const MAX_FINGERPRINT_LEN: usize = 64;
 /// Validate and normalize a client-supplied fingerprint.
 ///
 /// Returns `None` when the fingerprint is missing or malformed (e.g. a privacy
-/// browser blocked fingerprinting). A `None` fingerprint bypasses the
-/// one-guest-per-device cap rather than locking the user out entirely.
+/// browser blocked fingerprinting). A `None` fingerprint used to bypass the
+/// one-guest-per-device cap, which made a browser that blocks fingerprinting the
+/// cheapest way to farm guests; it now refuses the guest instead and the player is
+/// asked for an email (see `guest_entry`).
 fn sanitize_fingerprint(fingerprint: &str) -> Option<String> {
     let fp = fingerprint.trim();
     if fp.is_empty() || fp.len() > MAX_FINGERPRINT_LEN {
@@ -3292,11 +3297,82 @@ fn referral_payable(paid: bool, invitee_total_energy: u64) -> bool {
     !paid && invitee_total_energy >= REFERRAL_QUALIFY_TOTAL_ENERGY
 }
 
+/// What `play_as_guest` should do for the calling identity. Pure so the whole policy can be
+/// covered by `mod tests`, which cannot build a `ReducerContext`.
+///
+/// `fp_owned_by_other` means the device fingerprint is already recorded against a *different*
+/// identity whose player row still exists. That used to alias this device onto that account
+/// (see `RequireAccount` below for why it no longer does).
+#[derive(Debug, PartialEq, Eq)]
+enum GuestEntry {
+    /// The caller already has a live player: nothing to create.
+    Resume,
+    /// The caller has a player row but was eliminated.
+    Respawn,
+    /// Create a fresh account for the caller.
+    Create,
+    /// No account for the caller and no usable fingerprint, so the one-guest-per-device cap
+    /// cannot be applied. Refused rather than waved through: a browser that blocks
+    /// fingerprinting would otherwise be one guest per storage clear, which is the cheapest
+    /// way to farm accounts there is.
+    RequireAccount,
+    /// No account for the caller, and the fingerprint belongs to somebody else's live
+    /// account. A `visitorId` is a fuzzy hash of device characteristics, so two devices of
+    /// the same model and build collide routinely; handing over the account on a match would
+    /// mean handing a stranger the empire, the credits and the email settings. Verifying an
+    /// email is the only proof of ownership, so that is what is asked for.
+    DeviceTaken,
+}
+
+fn guest_entry(
+    has_player: bool,
+    eliminated: bool,
+    has_email: bool,
+    fp_present: bool,
+    fp_owned_by_other: bool,
+) -> GuestEntry {
+    if has_player {
+        return if eliminated { GuestEntry::Respawn } else { GuestEntry::Resume };
+    }
+    // A verified address is proof of an identity, so the device cap does not apply: the cost
+    // of another account is another mailbox. This is also what makes the two refusals below
+    // recoverable — the player registers and comes back through here.
+    if has_email {
+        return GuestEntry::Create;
+    }
+    if !fp_present {
+        return GuestEntry::RequireAccount;
+    }
+    if fp_owned_by_other {
+        return GuestEntry::DeviceTaken;
+    }
+    GuestEntry::Create
+}
+
+/// Refusals from `play_as_guest`, in English rather than as catalogue keys: the app is an
+/// installable PWA, so a bundle that predates this can only show what the server sent, and a
+/// raw key would be gibberish on screen. The current client matches the marker substrings and
+/// shows its own translated copy instead (`GUEST_BLOCKED` in client/src/App.tsx, kept in step
+/// by `both_refusals_carry_their_marker`).
+const GUEST_NEEDS_ACCOUNT_MARKER: &str = "cannot start a guest session";
+const GUEST_DEVICE_TAKEN_MARKER: &str = "already has a guest account";
+const GUEST_NEEDS_ACCOUNT_ERR: &str =
+    "Account required: this device cannot start a guest session.";
+const GUEST_DEVICE_TAKEN_ERR: &str =
+    "Account required: this device already has a guest account.";
+
 /// Upsert the fingerprint -> guest-identity mapping used by the per-device cap.
+///
+/// A mapping that points at a different identity whose player row still exists is left
+/// alone. Overwriting it would let a colliding device take the first owner's slot, and the
+/// slot is the whole cap: the first account on a device keeps it until that account is gone
+/// (see `discard_guest_account`, which clears the row).
 fn record_guest_fingerprint(ctx: &ReducerContext, fingerprint: &str, identity: Identity) {
     match ctx.db.guest_fingerprint().fingerprint().find(&fingerprint.to_string()) {
         Some(row) => {
-            if row.identity != identity {
+            if row.identity != identity
+                && ctx.db.player().identity().find(row.identity).is_none()
+            {
                 ctx.db.guest_fingerprint().fingerprint().update(GuestFingerprint {
                     identity,
                     ..row
@@ -4239,51 +4315,45 @@ fn play_as_guest_inner(
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
     let fp = sanitize_fingerprint(&fingerprint);
+    let player = ctx.db.player().identity().find(sender);
+    // Doubles as the verified flag on the row created below, for the login-before-play case.
+    let already_verified = ctx.db.player_email().identity().find(sender).is_some();
+    // Whether the device fingerprint is spoken for by another account that still exists.
+    let fp_owned_by_other = fp.as_ref().is_some_and(|fp| {
+        ctx.db.guest_fingerprint().fingerprint().find(&fp.to_string())
+            .is_some_and(|row| {
+                row.identity != sender
+                    && ctx.db.player().identity().find(primary_identity(ctx, row.identity)).is_some()
+            })
+    });
 
-    // If player already exists and is not eliminated, nothing to do
-    if let Some(p) = ctx.db.player().identity().find(sender) {
-        // Keep this device's mapping fresh so the cap also protects accounts
-        // that were created before fingerprinting existed.
-        if let Some(ref fp) = fp {
-            record_guest_fingerprint(ctx, fp, sender);
-        }
-        if !p.eliminated {
+    match guest_entry(
+        player.is_some(),
+        player.as_ref().is_some_and(|p| p.eliminated),
+        already_verified,
+        fp.is_some(),
+        fp_owned_by_other,
+    ) {
+        GuestEntry::Resume => {
+            // Keep this device's mapping fresh so the cap also protects accounts
+            // that were created before fingerprinting existed.
+            if let Some(ref fp) = fp {
+                record_guest_fingerprint(ctx, fp, sender);
+            }
             return Ok(());
         }
-        return respawn_player(ctx, p);
-    }
-
-    // Brand-new device with no player yet, but this fingerprint already owns a
-    // still-existing guest under a *different* identity — the previous token was
-    // lost (cleared storage, incognito, or a fresh browser gave this device a new
-    // SpacetimeDB identity). Rather than locking the player out, alias this device
-    // to that account (the same identity_link mechanism as multi-device email
-    // login) so they resume their existing guest. The client reconnects afterwards
-    // to re-resolve its primary identity from the new link.
-    if let Some(ref fp) = fp {
-        if let Some(existing) = ctx.db.guest_fingerprint().fingerprint().find(&fp.to_string()) {
-            if existing.identity != sender {
-                let primary = primary_identity(ctx, existing.identity);
-                if let Some(p) = ctx.db.player().identity().find(primary) {
-                    let device = ctx.sender();
-                    ctx.db.identity_link().identity().delete(device);
-                    if device != primary {
-                        ctx.db.identity_link().insert(IdentityLink {
-                            identity: device,
-                            primary_identity: primary,
-                        });
-                    }
-                    // Keep the fingerprint mapping pointed at the account's primary.
-                    record_guest_fingerprint(ctx, fp, primary);
-                    // If the existing guest had been eliminated, respawn it so the
-                    // player lands back in a live world instead of a dead account.
-                    if p.eliminated {
-                        return respawn_player(ctx, p);
-                    }
-                    return Ok(());
-                }
+        GuestEntry::Respawn => {
+            if let Some(ref fp) = fp {
+                record_guest_fingerprint(ctx, fp, sender);
             }
+            // Unreachable: `Respawn` is only returned when the row exists. An `Err` rather
+            // than an unwrap, because a panic takes the whole WASM instance down.
+            let Some(p) = player else { return Err("Player not found".to_string()) };
+            return respawn_player(ctx, p);
         }
+        GuestEntry::RequireAccount => return Err(GUEST_NEEDS_ACCOUNT_ERR.to_string()),
+        GuestEntry::DeviceTaken => return Err(GUEST_DEVICE_TAKEN_ERR.to_string()),
+        GuestEntry::Create => {}
     }
 
     // Brand-new device with no player yet: pick a galaxy with a free spawn-ring spot and the
@@ -4293,8 +4363,6 @@ fn play_as_guest_inner(
     let color = generate_color(ctx);
     let username = generate_guest_username(ctx);
     let username_lower = username.to_lowercase();
-    // If email was verified before player creation (login-before-play), mark verified
-    let already_verified = ctx.db.player_email().identity().find(sender).is_some();
     ctx.db.player().insert(Player {
         identity: sender,
         username,
@@ -4334,10 +4402,9 @@ fn play_as_guest_inner(
         record_guest_fingerprint(ctx, fp, sender);
     }
 
-    // Attribution happens only here, in the brand-new-account branch. Both branches above
-    // return early — one for a player that already exists, one for a device whose
-    // fingerprint already owns a guest under another identity — so a resumed or aliased
-    // player can never be attributed, or re-attributed, to a referrer.
+    // Attribution happens only here, in the brand-new-account branch. Every other outcome of
+    // `guest_entry` has returned by now, so a resumed or respawned player can never be
+    // attributed, or re-attributed, to a referrer.
     record_referral(ctx, sender, &referral_code);
 
     Ok(())
@@ -6319,8 +6386,8 @@ pub fn verify_email(
     if let Some(owner) = existing_owner {
         // Resolve this device to the guest account it currently belongs to. The
         // player row and verified flag live under the *primary* identity; this
-        // device may be a mere alias (e.g. a fingerprint-resumed guest), so acting
-        // on the raw device identity would miss the real account.
+        // device may be a mere alias (a second device already logged into this
+        // account), so acting on the raw device identity would miss the real account.
         let account = primary_identity(ctx, target);
         // The true primary behind the owning row, in case that row is itself an alias.
         // Resolved before the guard below, because the guard needs to know whether the
@@ -6403,11 +6470,15 @@ pub fn verify_email(
         // fresh registration and an email change to another unowned address.
         //
         // Account state (the player row, verified flag, email) lives under the
-        // *primary* identity. When this device is only an alias — e.g. a guest
-        // resumed via fingerprint by `play_as_guest`, which puts the player under
-        // the primary and links the device to it — writing to the raw device
+        // *primary* identity. When this device is only an alias — a second device
+        // logged into this account by the LOG IN branch above, which puts the player
+        // under the primary and links the device to it — writing to the raw device
         // identity would leave the actual player row unverified and strand the
         // user on the guest screen. Resolve to the account identity first.
+        //
+        // This resolution is why `play_as_guest` must never link a device on a
+        // fingerprint match: a device aliased onto somebody else's account would
+        // register its own address straight onto that account, verified.
         let account = primary_identity(ctx, target);
         // A device alias must never own its own email row; the account's email
         // belongs under the primary. Drop any row mistakenly stored under the
@@ -12045,6 +12116,75 @@ mod tests {
             assert_eq!(code.len(), REFERRAL_CODE_LEN);
             assert_eq!(sanitize_referral_code(&code), Some(code.clone()), "{code} failed to round trip");
         }
+    }
+
+    // ─── guest entry tests ────────────────────────────────────────────────
+
+    #[test]
+    fn sanitize_fingerprint_rejects_what_it_cannot_key_on() {
+        assert_eq!(sanitize_fingerprint("abc123"), Some("abc123".to_string()));
+        assert_eq!(sanitize_fingerprint("  abc123 "), Some("abc123".to_string()));
+        assert_eq!(sanitize_fingerprint(""), None);
+        assert_eq!(sanitize_fingerprint("   "), None);
+        assert_eq!(sanitize_fingerprint("abc-123"), None);
+        assert_eq!(sanitize_fingerprint("abcü"), None);
+        assert_eq!(sanitize_fingerprint(&"a".repeat(MAX_FINGERPRINT_LEN)).is_some(), true);
+        assert_eq!(sanitize_fingerprint(&"a".repeat(MAX_FINGERPRINT_LEN + 1)), None);
+    }
+
+    #[test]
+    fn an_existing_player_enters_whatever_the_fingerprint_says() {
+        // The first branch, and the reason a fingerprint that stops computing (a browser
+        // update, a changed screen) never locks out somebody who is already playing.
+        for (fp_present, fp_owned_by_other) in [(true, false), (true, true), (false, false)] {
+            assert_eq!(
+                guest_entry(true, false, false, fp_present, fp_owned_by_other),
+                GuestEntry::Resume,
+            );
+            assert_eq!(
+                guest_entry(true, true, false, fp_present, fp_owned_by_other),
+                GuestEntry::Respawn,
+            );
+        }
+    }
+
+    #[test]
+    fn a_fresh_device_with_its_own_fingerprint_gets_a_guest() {
+        assert_eq!(guest_entry(false, false, false, true, false), GuestEntry::Create);
+    }
+
+    #[test]
+    fn no_fingerprint_means_no_guest() {
+        // The cap cannot be applied, and waving it through made a privacy browser one guest
+        // per storage clear.
+        assert_eq!(guest_entry(false, false, false, false, false), GuestEntry::RequireAccount);
+    }
+
+    #[test]
+    fn a_fingerprint_owned_by_somebody_else_is_refused_not_resumed() {
+        // This used to alias the device onto the account the fingerprint pointed at. A
+        // visitorId is a fuzzy hash, so that handed a colliding stranger the empire — and
+        // through verify_email's SIGN UP branch, the account's email as well.
+        assert_eq!(guest_entry(false, false, false, true, true), GuestEntry::DeviceTaken);
+    }
+
+    #[test]
+    fn both_refusals_carry_their_marker() {
+        // The client tells the two apart by these substrings and shows a translated line for
+        // each. Rewording a message without its marker degrades silently to the raw English.
+        assert!(GUEST_NEEDS_ACCOUNT_ERR.contains(GUEST_NEEDS_ACCOUNT_MARKER));
+        assert!(GUEST_DEVICE_TAKEN_ERR.contains(GUEST_DEVICE_TAKEN_MARKER));
+        assert!(!GUEST_NEEDS_ACCOUNT_ERR.contains(GUEST_DEVICE_TAKEN_MARKER));
+        assert!(!GUEST_DEVICE_TAKEN_ERR.contains(GUEST_NEEDS_ACCOUNT_MARKER));
+    }
+
+    #[test]
+    fn a_verified_address_outranks_the_device_cap() {
+        // What makes both refusals recoverable: the player registers, comes back through
+        // here and gets their own account. It must hold for the collision case too, or a
+        // device that collides with somebody would have no way in at all.
+        assert_eq!(guest_entry(false, false, true, false, false), GuestEntry::Create);
+        assert_eq!(guest_entry(false, false, true, true, true), GuestEntry::Create);
     }
 
     // ─── compute_production tests ─────────────────────────────────────────

@@ -55,6 +55,9 @@ test.describe("User Account Management", () => {
     const logoutBtn = page.getByRole("button", { name: /Log out/i });
     if (await logoutBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
       await logoutBtn.click();
+      // A guest is asked first: the token is the only way back to the account, so dropping
+      // it ends the account (see auth-flows.spec.ts for that side of it).
+      await page.getByRole("button", { name: /^Confirm$/i }).click();
       await expect(page.getByRole("button", { name: "PLAY" })).toBeVisible({ timeout: 10000 });
 
       // Token should be cleared

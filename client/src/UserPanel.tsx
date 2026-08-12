@@ -28,6 +28,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   const [nameInput, setNameInput] = useState("");
   const [restartConfirm, setRestartConfirm] = useState(false);
   const [restartInput, setRestartInput] = useState("");
+  const [logOutConfirm, setLogOutConfirm] = useState(false);
 
   useDbChange([conn.db.player, conn.db.player_private]);
 
@@ -49,6 +50,13 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
     setPrevPlayerEmail(playerEmail);
     if (playerEmail && step === "verify") setStep("idle");
   }
+
+  const logOut = () => {
+    localStorage.removeItem("spacetimedb_token");
+    // Navigate to the landing page rather than reloading: a reload at /play would
+    // re-run the entry flow and spawn a fresh guest account on the way out.
+    window.location.assign(sitePath(locale, "/"));
+  };
 
   const handleSaveName = () => {
     const trimmed = nameInput.trim();
@@ -195,18 +203,34 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
         </label>
       )}
 
-      <button
-        onClick={() => {
-          localStorage.removeItem("spacetimedb_token");
-          // Navigate to the landing page rather than reloading: a reload at /play would
-          // re-run the entry flow and spawn a fresh guest account on the way out.
-          window.location.assign(sitePath(locale, "/"));
-        }}
-        style={textButtonStyle}
-        {...textButtonHover}
-      >
-        {t("user.logOut")}
-      </button>
+      {/* Logging out of a guest is one-way. The token is the only thing that reaches the
+          account: the device fingerprint caps guest creation and grants no access, so
+          nothing brings it back, and the device cannot make a second guest either. A
+          verified account logs straight back in with its address, so it is not asked. */}
+      {!playerEmail && logOutConfirm ? (
+        <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>{t("user.logOutGuestWarning")}</div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button onClick={logOut} style={panelButtonStyle({ tone: "danger" })}>
+              {t("common.confirm")}
+            </button>
+            <button
+              onClick={() => setLogOutConfirm(false)}
+              style={panelButtonStyle({ tone: "neutral" })}
+            >
+              {t("common.cancel")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          onClick={() => (playerEmail ? logOut() : setLogOutConfirm(true))}
+          style={textButtonStyle}
+          {...textButtonHover}
+        >
+          {t("user.logOut")}
+        </button>
+      )}
 
       {!restartConfirm ? (
         <button

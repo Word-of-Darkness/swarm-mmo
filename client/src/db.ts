@@ -22,26 +22,41 @@ const TEST_HOOKS = import.meta.env.DEV || import.meta.env.VITE_E2E === "1";
 // `play_as_guest` reducer). Derived from device characteristics, so it survives
 // clearing storage / incognito — the main way duplicate guests are spawned.
 // Cached in-memory per session; recomputing always yields the same visitorId.
-// Returns "" if fingerprinting fails (privacy browsers), which the server
-// treats as "no cap" rather than locking the user out.
+//
+// Returns "" when fingerprinting fails or stalls. That means "no guest", not "no cap":
+// without a fingerprint the server cannot apply the cap, so it refuses the guest and the
+// player is asked for an email instead (see `guest_entry` in the module, and the
+// blocked-entry path in App.tsx).
+//
+// The timeout is load-bearing rather than tidy: `load()` has no deadline of its own, and
+// `spawnAsGuest` awaits this before it calls anything, so a load that never settles used to
+// leave the entry screen spinning with no error and no way out.
+const FINGERPRINT_TIMEOUT_MS = 5000;
 let fingerprintPromise: Promise<string> | null = null;
 export function getFingerprint(): Promise<string> {
   // E2E tests inject a unique fingerprint per browser context so distinct test
   // players aren't rejected by the one-guest-per-fingerprint cap (every context
-  // on one machine otherwise computes the same visitorId).
+  // on one machine otherwise computes the same visitorId). An empty string is honoured
+  // as an override, which is how a spec stands in for a browser that blocks the check.
   if (TEST_HOOKS && typeof window !== "undefined") {
     const override = (window as unknown as { __testFingerprint?: string }).__testFingerprint;
-    if (override) return Promise.resolve(override);
+    if (typeof override === "string") return Promise.resolve(override);
   }
   if (!fingerprintPromise) {
     fingerprintPromise = (async () => {
-      try {
-        const agent = await FingerprintJS.load();
-        const result = await agent.get();
-        return result.visitorId;
-      } catch {
-        return "";
-      }
+      const compute = (async () => {
+        try {
+          const agent = await FingerprintJS.load();
+          const result = await agent.get();
+          return result.visitorId;
+        } catch {
+          return "";
+        }
+      })();
+      const timeout = new Promise<string>((resolve) =>
+        setTimeout(() => resolve(""), FINGERPRINT_TIMEOUT_MS),
+      );
+      return Promise.race([compute, timeout]);
     })();
   }
   return fingerprintPromise;

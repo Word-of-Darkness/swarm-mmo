@@ -31,6 +31,33 @@ const GUEST_RETRY_MS = 2000;
 const GUEST_MAX_RETRIES = 40;
 
 /**
+ * Why guest entry was refused, and which line the login screen shows for it.
+ *
+ * Both cases mean the same thing to the player — this device does not get a guest, an email
+ * does — but they are refused for different reasons and saying which one is the difference
+ * between a message that explains itself and one that reads as a bug.
+ */
+type Blocked = "noFingerprint" | "deviceTaken";
+const BLOCKED_KEY = "guest_blocked";
+// Marker substrings of the reducer's two refusals, mirroring how GENERATING_MSG is matched.
+// The server sends English (a cached PWA bundle can only show what it is given); a client
+// that recognises the marker replaces it with translated copy. Kept in step by
+// `both_refusals_carry_their_marker` in the module.
+const GUEST_BLOCKED: [string, Blocked][] = [
+  ["cannot start a guest session", "noFingerprint"],
+  ["already has a guest account", "deviceTaken"],
+];
+
+function blockedFromError(msg: string): Blocked | null {
+  return GUEST_BLOCKED.find(([marker]) => msg.includes(marker))?.[1] ?? null;
+}
+
+function savedBlocked(): Blocked | null {
+  const saved = sessionStorage.getItem(BLOCKED_KEY);
+  return saved === "noFingerprint" || saved === "deviceTaken" ? saved : null;
+}
+
+/**
  * How this page load should enter the game.
  *
  * "/" is the server-rendered landing page and it links to PLAY_PATH, so a load here
@@ -76,6 +103,10 @@ export default function App() {
   // Which step of the connect is in progress, for the splash to name. Observational only.
   const [connectPhase, setConnectPhase] = useState<ConnectPhase>("connecting");
   const [guestError, setGuestError] = useState<string | null>(null);
+  // Set when the server (or the missing fingerprint below) refuses guest entry, and kept in
+  // sessionStorage so a reload of the login screen still says why the form is being asked
+  // for. Without that a refresh looks like the app just decided to demand an email.
+  const [blocked, setBlocked] = useState<Blocked | null>(savedBlocked);
   const [generating, setGenerating] = useState(false);
   const retryTimerRef = useRef<number | null>(null);
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
@@ -135,6 +166,31 @@ export default function App() {
     );
   };
 
+  // Whether this identity owns an account at all, eliminated or not. `player` is subscribed
+  // as `eliminated = false`, so somebody who was knocked out is missing from it entirely;
+  // the owner-scoped `player_private` row carries no such filter. Used by the fingerprint
+  // gate below, which must never stand between a returning player and their respawn.
+  const hasAccount = (c: DbConnection, identity: string): boolean => {
+    return [...c.db.player_private.iter()].some((p) => hexOf(p.identity) === identity);
+  };
+
+  // Park the player on the login screen, saying why guest entry was refused. Always the
+  // login screen, whatever the caller's error preference: the landing screen offers a PLAY
+  // button, and pressing it again cannot work.
+  const blockGuestEntry = (reason: Blocked) => {
+    sessionStorage.setItem(BLOCKED_KEY, reason);
+    setBlocked(reason);
+    setGuestError(null);
+    setGenerating(false);
+    connectingRef.current = false;
+    setScreen("login");
+  };
+
+  const clearGuestBlock = () => {
+    sessionStorage.removeItem(BLOCKED_KEY);
+    setBlocked(null);
+  };
+
 
   // Auto-focus player when entering the game screen (spawn / respawn)
   useEffect(() => {
@@ -151,6 +207,9 @@ export default function App() {
       setConn(null);
       setMyIdentity("");
       connectingRef.current = false;
+      // The session this verdict was reached in is gone; the next entry attempt decides
+      // again, rather than carrying a stale notice onto a screen that isn't showing it.
+      clearGuestBlock();
       setScreen("landing");
     });
     // A URL that says how to enter is handled by the effect further down, next to the
@@ -169,33 +228,45 @@ export default function App() {
   }, []);
 
   // Spawn (or resume) the guest on connection `c`. Auto-retries the transient
-  // "world is being generated" case with a friendly UI. `bounceToLandingOnError`
-  // controls where a terminal failure lands (login flow returns to landing).
-  const spawnAsGuest = (c: DbConnection, bounceToLandingOnError: boolean, attempt = 0) => {
+  // "world is being generated" case with a friendly UI. `fromLogin` says the call came from
+  // the login screen, which decides where a terminal failure lands (back to landing) and
+  // exempts it from the fingerprint gate below.
+  const spawnAsGuest = (c: DbConnection, fromLogin: boolean, attempt = 0) => {
     void (async () => {
       const id = getConnectedIdentity();
       if (hasPlayer(c, id)) {
         setGenerating(false);
+        clearGuestBlock();
         setScreen("game");
         return;
       }
       try {
         const fingerprint = await getFingerprint();
+        // Without a fingerprint the server cannot apply the one-guest-per-device cap, so it
+        // refuses (`guest_entry` in the module). Answering here saves the round trip and
+        // still works against a server that predates the rule. Two exemptions, both of which
+        // only the server can judge, so they go through it: a player who has just verified an
+        // email, and one who already has an account and may be here for a respawn.
+        if (!fingerprint && !fromLogin && !hasAccount(c, id)) {
+          blockGuestEntry("noFingerprint");
+          return;
+        }
         const referralCode = localStorage.getItem(REFERRAL_CODE_KEY) ?? "";
         await c.reducers.playAsGuestReferred({ fingerprint, referralCode });
         // One-shot, and cleared only once the call has landed so the retry path below
         // keeps it. The server honours it for a brand-new account only, so leaving it
         // would attach this invite to whatever account is created next in this browser.
         localStorage.removeItem(REFERRAL_CODE_KEY);
-        // If the server aliased this device to an existing guest on this device
-        // (previous token lost), reconnect to resolve our primary identity first;
-        // the reconnect re-runs this flow with the correct identity before we
-        // enter the game, so GameCanvas mounts once with the right identity.
+        // If a link arrived for this device after we connected (the email login re-points
+        // every alias of the account it discards), reconnect to resolve our primary identity
+        // first; the reconnect re-runs this flow with the correct identity before we enter
+        // the game, so GameCanvas mounts once with the right identity.
         if (needsIdentityResolve()) {
           reconnectToResolveIdentity();
           return;
         }
         setGenerating(false);
+        clearGuestBlock();
         setScreen("game");
       } catch (err) {
         const msg = err instanceof Error ? err.message : tDefault("landing.guestFailed");
@@ -205,9 +276,16 @@ export default function App() {
           setGuestError(null);
           setGenerating(true);
           retryTimerRef.current = window.setTimeout(
-            () => spawnAsGuest(c, bounceToLandingOnError, attempt + 1),
+            () => spawnAsGuest(c, fromLogin, attempt + 1),
             GUEST_RETRY_MS,
           );
+          return;
+        }
+        // Refused because this device gets no guest. Not an error to retry: it needs an
+        // email, so the login screen is where the flow continues.
+        const reason = blockedFromError(msg);
+        if (reason) {
+          blockGuestEntry(reason);
           return;
         }
         setGenerating(false);
@@ -220,7 +298,7 @@ export default function App() {
         // Terminal failure: the user is parked on the landing screen with an error,
         // so this flow is over even when we don't navigate.
         awaitingEntryRef.current = false;
-        if (bounceToLandingOnError) setScreen("landing");
+        if (fromLogin) setScreen("landing");
       }
     })();
   };
@@ -285,7 +363,10 @@ export default function App() {
     const intent = entryIntent();
     if (intent === "none") return;
     const timer = window.setTimeout(() => {
-      if (intent === "login") handleLogin();
+      // A reload while guest entry is blocked still needs the connection (the email form
+      // sends its token with every request), but not another spawn attempt: it would be
+      // refused again and the reader would watch the same screen redraw itself.
+      if (intent === "login" || blocked) handleLogin();
       else handlePlay();
     }, 0);
     return () => clearTimeout(timer);
@@ -299,7 +380,7 @@ export default function App() {
   }
 
   if (screen === "login") {
-    return <LoginScreen onDone={() => {
+    return <LoginScreen blocked={blocked} onDone={() => {
       // Reset connecting state so doConnect re-evaluates after potential token swap
       connectingRef.current = false;
       setGuestError(null);

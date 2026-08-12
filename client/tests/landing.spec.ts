@@ -6,6 +6,17 @@ import { test, expect } from "./helpers/base-test";
  * landing page and the SPA lives at /play).
  */
 test.describe("Landing Screen", () => {
+  // Every browser context on one machine computes the same FingerprintJS visitorId, and a
+  // device that already has a guest is refused a second one (`guest_entry` in the module), so
+  // the tests below that actually enter the game need a fingerprint of their own — as
+  // `enterGame` and the auth specs do for the same reason.
+  test.beforeEach(async ({ page }) => {
+    const fp = "test" + Array.from({ length: 28 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+    await page.addInitScript((value) => {
+      (window as unknown as { __testFingerprint?: string }).__testFingerprint = value;
+    }, fp);
+  });
+
   test("displays the SWARM title and play button", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("h1")).toContainText("SWARM");

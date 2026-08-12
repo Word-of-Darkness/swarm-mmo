@@ -14,10 +14,11 @@ import { col } from "./helpers/db";
 /**
  * Getting in, and staying the same player once you are.
  *
- * Four things carry an account and only some of them had a test: the stored token, the
- * device fingerprint (`play_as_guest` aliases a device whose token was lost back onto its
- * existing guest), the verified email (the same aliasing, across devices), and the
- * pending-code row that stands between an address and an account.
+ * Three things carry an account and only some of them had a test: the stored token, the
+ * verified email (which aliases a second device onto the account), and the pending-code row
+ * that stands between an address and an account. The device fingerprint is deliberately not
+ * one of them — it caps guest creation and grants nothing, so a device whose token is gone
+ * is asked for an email rather than being aliased onto the guest it matches.
  *
  * Nothing here depends on Resend. `/api/send-verification-email` is answered locally by
  * `mockSendCode`, and the code the server will accept is seeded through the service-only
@@ -95,24 +96,31 @@ test.describe("Guest play", () => {
     expect(await usernameOf(primary)).toBe(username);
   });
 
-  test("a lost token resumes the same account through the device fingerprint", async ({ page }) => {
+  test("a lost token is asked for an email, not handed the account the fingerprint owns", async ({ page }) => {
     // The common shape on mobile and in privacy modes: storage is cleared, so the device
-    // gets a brand-new SpacetimeDB identity and looks like a first-time visitor. The
-    // fingerprint branch of play_as_guest_inner aliases it back onto the guest it already
-    // owns, and the client reconnects to resolve that link before entering the game.
+    // gets a brand-new SpacetimeDB identity and looks like a first-time visitor. This used
+    // to alias it back onto the guest its fingerprint owns. A visitorId is a fuzzy hash of
+    // device characteristics, so that same match happens between two phones of one model,
+    // and the second one was handed the first one's empire.
     const { primary } = await freshGuest(page);
     const username = await usernameOf(primary);
     const before = await readIdentities(page);
 
     await page.evaluate(() => localStorage.clear());
     await page.goto("/");
-    await play(page);
+    await page.getByTestId("play").click();
 
-    await expect.poll(async () => (await readIdentities(page)).primary, { timeout: 20000 })
-      .toBe(primary);
+    await expect(page.getByTestId("guest-blocked")).toBeVisible({ timeout: 25000 });
+    await expect(page.getByPlaceholder("email@example.com")).toBeVisible();
+    await expect(page.locator("canvas")).toHaveCount(0);
+
     const after = await readIdentities(page);
     expect(after.raw, "the device should have a new raw identity").not.toBe(before.raw);
-    expect(after.raw, "and act as the account, not as itself").not.toBe(after.primary);
+    expect(after.raw, "and must still act as itself").toBe(after.primary);
+    expect(
+      await querySql(`SELECT identity FROM identity_link WHERE identity = x'${after.raw}'`),
+      "the device was linked to the account it collided with",
+    ).toHaveLength(0);
     // The account itself is untouched: same row, same name, no second guest.
     expect(await usernameOf(primary)).toBe(username);
     expect((await playerRows(after.raw)).length, "a second account was created").toBe(0);
@@ -343,19 +351,35 @@ test.describe("Recovery", () => {
     }
   });
 
-  test("logging out and pressing play again lands on the same account", async ({ page }) => {
+  test("logging out of a guest says it is one-way, and is", async ({ page }) => {
+    // The token is the only thing that reaches a guest account, so dropping it ends the
+    // account: the fingerprint caps guest creation and grants no access, which is why this
+    // asks first. Pressing play afterwards therefore lands on the email form, not back in
+    // the empire, and the device cannot start a second guest either.
     const { primary } = await freshGuest(page);
     const username = await usernameOf(primary);
 
     await page.locator("[title='User menu']").click();
     await page.getByRole("button", { name: /Log out/i }).click();
+    await expect(page.getByText(/abandons this guest account/i)).toBeVisible();
+    await page.getByRole("button", { name: /^Confirm$/i }).click();
     await expect(page.getByTestId("play")).toBeVisible({ timeout: 15000 });
     expect(await getToken(page), "the token survived a log out").toBeFalsy();
 
-    await play(page);
-    await expect.poll(async () => (await readIdentities(page)).primary, { timeout: 20000 })
-      .toBe(primary);
+    await page.getByTestId("play").click();
+    await expect(page.getByTestId("guest-blocked")).toBeVisible({ timeout: 25000 });
+    // The account it walked away from is untouched, not merged into anything.
     expect(await usernameOf(primary)).toBe(username);
+  });
+
+  test("cancelling the log-out confirmation keeps the session", async ({ page }) => {
+    await freshGuest(page);
+    await page.locator("[title='User menu']").click();
+    await page.getByRole("button", { name: /Log out/i }).click();
+    await page.getByRole("button", { name: /^Cancel$/i }).click();
+
+    expect(await getToken(page), "the token was dropped by a cancelled log out").toBeTruthy();
+    await expect(page.locator("canvas")).toBeVisible();
   });
 });
 

@@ -322,6 +322,8 @@ export const es: Catalog = {
     "Las cuentas de invitado no son permanentes. Puedes perder el acceso al cabo de un tiempo. Vincula un correo para conservar tu cuenta.",
   "user.mailOnNewGalaxy": "Recibir un correo cuando aparezca una galaxia nueva",
   "user.logOut": "Cerrar sesión",
+  "user.logOutGuestWarning":
+    "Al cerrar la sesión abandonas esta cuenta de invitado. Sin un correo no hay forma de volver a ella, y para jugar otra vez en este dispositivo hace falta una cuenta.",
   "user.restart": "Empezar de nuevo",
   "user.confirmRestart": "Confirmar",
   // Traducida, para que nadie tenga que teclear una palabra en otro idioma.
@@ -423,6 +425,8 @@ export const es: Catalog = {
   "landing.login": "Entrar",
   "landing.skipAsGuest": "Jugar como invitado",
   "landing.guestFailed": "No se ha podido empezar una sesión de invitado.",
+  "landing.guestNeedsAccount": "Este navegador bloquea la comprobación del dispositivo que necesita el modo invitado. Crea una cuenta con tu correo para jugar.",
+  "landing.guestDeviceTaken": "Este dispositivo ya tiene una cuenta de invitado. Crea una cuenta con tu correo para jugar.",
   "landing.worldGenerating": "El mundo todavía se está generando. Inténtalo dentro de un momento.",
   "landing.navHome": "Inicio",
   "landing.navHowToPlay": "Cómo se juega",

@@ -324,6 +324,8 @@ export const tr: Catalog = {
     "Misafir hesapları kalıcı değildir. Bir süre sonra erişimini kaybedebilirsin. Hesabını korumak için bir e-posta bağla.",
   "user.mailOnNewGalaxy": "Yeni bir galaksi doğduğunda e-posta al",
   "user.logOut": "Çıkış yap",
+  "user.logOutGuestWarning":
+    "Çıkış yapmak bu misafir hesabını bırakmak demek. E-posta olmadan geri dönüş yok ve bu cihazda yeniden oynamak için bir hesap gerekir.",
   "user.restart": "Baştan başla",
   "user.confirmRestart": "Onayla",
   // Çevrildi, kimse yabancı bir kelime yazmak zorunda kalmasın.
@@ -425,6 +427,8 @@ export const tr: Catalog = {
   "landing.login": "Giriş",
   "landing.skipAsGuest": "Misafir olarak oyna",
   "landing.guestFailed": "Misafir oturumu başlatılamadı.",
+  "landing.guestNeedsAccount": "Bu tarayıcı, misafir oyun için gereken cihaz kontrolünü engelliyor. Oynamak için e-postanla bir hesap oluştur.",
+  "landing.guestDeviceTaken": "Bu cihazda zaten bir misafir hesabı var. Oynamak için e-postanla bir hesap oluştur.",
   "landing.worldGenerating": "Dünya hâlâ oluşturuluyor. Birazdan tekrar dene.",
   "landing.navHome": "Ana sayfa",
   "landing.navHowToPlay": "Nasıl oynanır",

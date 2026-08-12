@@ -471,6 +471,8 @@ export const de: Catalog = {
     "Gastkonten sind nicht dauerhaft. Nach einer Weile kann der Zugang verloren gehen. Verknüpfe eine E-Mail, um dein Konto zu behalten.",
   "user.mailOnNewGalaxy": "E-Mail erhalten, wenn eine neue Galaxie entsteht",
   "user.logOut": "Abmelden",
+  "user.logOutGuestWarning":
+    "Beim Abmelden gibst du dieses Gastkonto auf. Ohne E-Mail-Adresse gibt es keinen Weg zurück, und um auf diesem Gerät wieder zu spielen, brauchst du ein Konto.",
   "user.restart": "Neustart",
   "user.confirmRestart": "Neustart bestätigen",
   // Übersetzt, damit niemand ein fremdsprachiges Wort abtippen muss.
@@ -485,6 +487,8 @@ export const de: Catalog = {
   "landing.login": "Anmelden",
   "landing.skipAsGuest": "Stattdessen als Gast spielen",
   "landing.guestFailed": "Gastsitzung konnte nicht gestartet werden.",
+  "landing.guestNeedsAccount": "Dieser Browser blockiert die Geräteprüfung, die das Spielen als Gast benötigt. Erstelle ein Konto mit deiner E-Mail-Adresse, um zu spielen.",
+  "landing.guestDeviceTaken": "Auf diesem Gerät gibt es schon ein Gastkonto. Erstelle ein Konto mit deiner E-Mail-Adresse, um zu spielen.",
   "landing.worldGenerating": "Die Welt wird noch erzeugt. Versuch es gleich noch einmal.",
   "landing.navHome": "Start",
   "landing.navHowToPlay": "Spielanleitung",

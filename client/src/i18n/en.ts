@@ -513,6 +513,8 @@ export const en = {
     "Guest accounts are not permanent. You may lose access after a while. Link an email to keep your account.",
   "user.mailOnNewGalaxy": "Receive mail when a new galaxy spawns",
   "user.logOut": "Log out",
+  "user.logOutGuestWarning":
+    "Logging out abandons this guest account. There is no way back into it without an email, and playing on this device again needs an account.",
   "user.restart": "Restart",
   "user.confirmRestart": "Confirm Restart",
   /** The word a player types to confirm. Translated, so nobody types a foreign word. */
@@ -527,6 +529,8 @@ export const en = {
   "landing.login": "Login",
   "landing.skipAsGuest": "Play as guest instead",
   "landing.guestFailed": "Could not start a guest session.",
+  "landing.guestNeedsAccount": "This browser blocks the device check that guest play needs. Create an account with your email to play.",
+  "landing.guestDeviceTaken": "This device already has a guest account. Create an account with your email to play.",
   "landing.worldGenerating": "The world is still being generated. Please try again in a moment.",
   "landing.navHome": "Home",
   "landing.navHowToPlay": "How to Play",

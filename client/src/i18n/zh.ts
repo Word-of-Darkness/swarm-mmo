@@ -320,6 +320,8 @@ export const zh: Catalog = {
     "访客账户不是永久的，过一段时间可能会失去访问权限。绑定邮箱即可保住账户。",
   "user.mailOnNewGalaxy": "有新星系诞生时给我发邮件",
   "user.logOut": "退出登录",
+  "user.logOutGuestWarning":
+    "退出登录会放弃这个访客账号。没有邮箱就无法再回到它，并且在本设备上再次游玩需要一个账号。",
   "user.restart": "重新开始",
   "user.confirmRestart": "确认重新开始",
   // 已翻译，玩家不必去敲一个外语单词。
@@ -420,6 +422,8 @@ export const zh: Catalog = {
   "landing.login": "登录",
   "landing.skipAsGuest": "以访客身份游玩",
   "landing.guestFailed": "无法开始访客会话。",
+  "landing.guestNeedsAccount": "此浏览器阻止了访客游玩所需的设备校验。请用邮箱创建账号后游玩。",
+  "landing.guestDeviceTaken": "此设备上已有一个访客账号。请用邮箱创建账号后游玩。",
   "landing.worldGenerating": "世界还在生成中，请稍后再试。",
   "landing.navHome": "首页",
   "landing.navHowToPlay": "玩法说明",

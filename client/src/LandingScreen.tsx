@@ -186,19 +186,31 @@ function LandingFooter() {
  * address, a code, done. The heading says both things it can be, because a player who
  * types an address the server already knows is recovering rather than registering, and
  * they should not have to pick the right button for that first.
+ *
+ * `blocked` means the player did not choose this screen: guest entry was refused and an
+ * address is now the only way in, so the reason is stated and the way back out to guest
+ * play is dropped rather than left there to fail again.
  */
-export function LoginScreen({ onDone }: { onDone: () => void }) {
+export function LoginScreen({ onDone, blocked }: { onDone: () => void; blocked?: "noFingerprint" | "deviceTaken" | null }) {
   const t = useT();
   return (
     <EntryScreen>
       <h1 style={{ color: CYAN, fontSize: "1.4rem", letterSpacing: "0.08em", fontWeight: 700 }}>
         {t("verify.title")}
       </h1>
-      <EntryStatus style={{ marginBottom: 6 }}>{t("verify.recoverHint")}</EntryStatus>
+      {blocked ? (
+        <EntryStatus tone="danger" style={{ marginBottom: 6 }} data-testid="guest-blocked">
+          {t(blocked === "deviceTaken" ? "landing.guestDeviceTaken" : "landing.guestNeedsAccount")}
+        </EntryStatus>
+      ) : (
+        <EntryStatus style={{ marginBottom: 6 }}>{t("verify.recoverHint")}</EntryStatus>
+      )}
       <VerificationForm variant="page" onVerified={() => onDone()} />
-      <EntryLink onClick={() => onDone()} style={{ marginTop: 12, fontSize: "0.8rem" }}>
-        {t("landing.skipAsGuest")}
-      </EntryLink>
+      {!blocked && (
+        <EntryLink onClick={() => onDone()} style={{ marginTop: 12, fontSize: "0.8rem" }}>
+          {t("landing.skipAsGuest")}
+        </EntryLink>
+      )}
     </EntryScreen>
   );
 }
