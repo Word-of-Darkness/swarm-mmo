@@ -106,7 +106,7 @@ export function genrePages(b: Balance): GenrePage[] {
 
 <h2>Lo que de verdad es distinto</h2>
 <p>La profundidad de OGame está en la preparación. Decides qué construir, en qué orden, contra qué vecino, y un asalto es el pago de un plan trazado días antes. Swarm MMO no tiene nada de esa maquinaria. Todos los planetas producen lo mismo, todas las órdenes son la misma orden, y las decisiones son de dónde y cuándo, no de qué.</p>
-<p>La otra diferencia es el reloj. Un enjambre aterriza en segundos, así que una frontera puede moverse mientras miras. El reloj lento está en otra parte: la tecnología se compra con energía de los soles que tienes, llega al nivel ${b.maxTechLevel} y una subida completa cuesta ${b.techRunTotal} de energía, que es un objetivo medido en días. Cruzar una frontera de galaxia cuesta el ${b.crossGalaxyLossPct} por ciento de un enjambre, así que el mapa tiene distancia real aunque nada viaje durante horas.</p>
+<p>La otra diferencia es el reloj. Un enjambre aterriza en segundos, así que una frontera puede moverse mientras miras. El reloj lento está en otra parte: la tecnología se compra con energía de los soles que tienes, llega al nivel ${b.maxTechLevel} y una subida completa cuesta ${b.techRunTotal} de energía, que es un objetivo medido en días. Cruzar una frontera de galaxia cuesta una parte del enjambre que depende de lo colonizado que esté el otro lado, hasta el enjambre entero contra una galaxia que nadie ha tomado, así que el mapa tiene distancia real aunque nada viaje durante horas.</p>
 
 <h2>Lo que Swarm MMO no tiene</h2>
 <ul>
@@ -236,7 +236,7 @@ export function genrePages(b: Balance): GenrePage[] {
 
 <h2>La capa de prestigio</h2>
 <p>Un colapso es el reinicio. Ten todos los soles de una galaxia, toma el agujero negro de su centro, acumula ${b.collapseThreshold} megasondas encima y colápsalo. La galaxia queda destruida, tus planetas de allí incluidos, y a partir de entonces cada sol que tengas produce para siempre más energía. El prestigio, la energía, los niveles de tecnología, los créditos y las skins van con la cuenta y sobreviven a cada colapso.</p>
-<p>La cadena de conversión es lo que hace de un colapso un proyecto y no una compra: las sondas se vuelven supersondas en un sol a razón de ${b.superProbeCost} a 1, las supersondas se vuelven megasondas en un agujero negro a ${b.megaProbeCost} a 1, y todo lo que no llegue a una unidad entera llega como nada. Cruzar una frontera de galaxia multiplica por diez los dos mínimos y cuesta el ${b.crossGalaxyLossPct} por ciento del enjambre.</p>
+<p>La cadena de conversión es lo que hace de un colapso un proyecto y no una compra: las sondas se vuelven supersondas en un sol a razón de ${b.superProbeCost} a 1, las supersondas se vuelven megasondas en un agujero negro a ${b.megaProbeCost} a 1, y todo lo que no llegue a una unidad entera llega como nada. Cruzar una frontera de galaxia cuesta una parte del enjambre que fija cuánto de la galaxia objetivo está tomado, y sube los dos mínimos con ella: el ${b.crossGalaxyAnchorLossPct} por ciento contra una galaxia tomada a medias, y todo contra una que nadie ha tomado.</p>
 
 <h2>Dónde deja de ser un juego idle</h2>
 <ul>

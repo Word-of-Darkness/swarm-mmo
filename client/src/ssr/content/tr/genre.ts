@@ -106,7 +106,7 @@ export function genrePages(b: Balance): GenrePage[] {
 
 <h2>Gerçekten farklı olan ne</h2>
 <p>OGame'in derinliği hazırlıkta durur. Ne inşa edeceğine, hangi sırayla, hangi komşuya karşı sen karar verirsin ve bir baskın, günler önce kurulmuş bir planın karşılığıdır. Swarm MMO'da bu düzeneğin hiçbiri yok. Her gezegen aynı şeyi üretir, her emir aynı emirdir ve kararlar ne değil, nerede ve ne zaman üzerinedir.</p>
-<p>Diğer fark saattir. Bir sürü saniyeler içinde iner, yani bir sınır sen bakarken kayabilir. Yavaş saat başka yerde: teknoloji, tuttuğun güneşlerden gelen enerjiyle alınır, ${b.maxTechLevel}. seviyeye kadar çıkar ve tam bir tur ${b.techRunTotal} enerji tutar; bu, günle ölçülen bir hedeftir. Bir galaksi sınırını geçmek sürünün yüzde ${b.crossGalaxyLossPct}'ine mal olur, dolayısıyla hiçbir şey saatlerce yol almasa da haritada gerçek bir mesafe vardır.</p>
+<p>Diğer fark saattir. Bir sürü saniyeler içinde iner, yani bir sınır sen bakarken kayabilir. Yavaş saat başka yerde: teknoloji, tuttuğun güneşlerden gelen enerjiyle alınır, ${b.maxTechLevel}. seviyeye kadar çıkar ve tam bir tur ${b.techRunTotal} enerji tutar; bu, günle ölçülen bir hedeftir. Bir galaksi sınırını geçmek, karşı tarafın ne kadar yerleşik olduğuna bağlı bir paya mal olur; kimsenin almadığı bir galaksiye karşı sürünün tamamına. Dolayısıyla hiçbir şey saatlerce yol almasa da haritada gerçek bir mesafe vardır.</p>
 
 <h2>Swarm MMO'da olmayanlar</h2>
 <ul>
@@ -236,7 +236,7 @@ export function genrePages(b: Balance): GenrePage[] {
 
 <h2>Prestij katmanı</h2>
 <p>Sıfırlama çökertmedir. Bir galaksideki her güneşi tut, çekirdeğindeki kara deliği ele geçir, üzerinde ${b.collapseThreshold} mega sonda biriktir ve çökert. Galaksi, içindeki gezegenlerin dâhil yok olur ve sonrasında sahip olduğun her güneş kalıcı olarak daha çok enerji üretir. Prestij, enerji, teknoloji seviyeleri, krediler ve kaplamalar hesapta durur ve her çökertmeden sağ çıkar.</p>
-<p>Bir çökertmeyi satın alma değil proje yapan şey dönüşüm zinciridir: sondalar bir güneşte ${b.superProbeCost}'e 1 oranıyla süper sondaya, süper sondalar bir kara delikte ${b.megaProbeCost}'e 1 oranıyla mega sondaya dönüşür ve tam bir birimin altındaki her şey hiç olarak varır. Bir galaksi sınırını geçmek iki tabanı da on katına çıkarır ve sürünün yüzde ${b.crossGalaxyLossPct}'ine mal olur.</p>
+<p>Bir çökertmeyi satın alma değil proje yapan şey dönüşüm zinciridir: sondalar bir güneşte ${b.superProbeCost}'e 1 oranıyla süper sondaya, süper sondalar bir kara delikte ${b.megaProbeCost}'e 1 oranıyla mega sondaya dönüşür ve tam bir birimin altındaki her şey hiç olarak varır. Bir galaksi sınırını geçmek, hedef galaksinin ne kadarının alındığına göre belirlenen bir paya mal olur ve iki tabanı da onunla birlikte yükseltir: yarısı alınmış bir galaksiye karşı yüzde ${b.crossGalaxyAnchorLossPct}, kimsenin almadığı bir galaksiye karşı her şey.</p>
 
 <h2>Idle oyun olmaktan çıktığı yer</h2>
 <ul>

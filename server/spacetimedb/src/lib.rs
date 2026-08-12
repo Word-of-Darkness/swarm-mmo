@@ -50,9 +50,21 @@ const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
 /// enemy or forgotten neutral sun always blocks it, lowering this to ~90 is the
 /// one-constant fix. Mirrored as `COLLAPSE_SUN_CONTROL_PCT` in client/src/constants.ts.
 const COLLAPSE_SUN_CONTROL_PCT: u32 = 100;
-/// Percentage of a swarm destroyed when it crosses a galaxy boundary. Applies to every
-/// tier (probes, super-probes, megaprobes); see `apply_cross_galaxy_loss`.
-const CROSS_GALAXY_LOSS_PCT: u32 = 90;
+/// The two anchors of the border toll curve: a galaxy whose planets are
+/// `CROSS_GALAXY_LOSS_ANCHOR_POP` claimed destroys `CROSS_GALAXY_LOSS_ANCHOR_PCT` of a
+/// swarm crossing into it. An empty galaxy destroys all of it, a fully claimed one none.
+/// See `cross_galaxy_loss_pct` for the curve these two points fix, and `Galaxy.cross_loss_pct`
+/// for where the resolved number is kept. Applies to every tier (probes, super-probes,
+/// megaprobes).
+const CROSS_GALAXY_LOSS_ANCHOR_PCT: u32 = 90;
+const CROSS_GALAXY_LOSS_ANCHOR_POP: f64 = 0.5;
+/// Claimed-percentages the wiki's border-toll table has a row for. Lives beside the
+/// anchors rather than in the test module so that retuning the curve and re-reading what
+/// the prose promises are the same edit; `border_toll_fixture_is_current` turns these into
+/// shared/border-toll.json, which the TypeScript prose is pinned against. Nothing in the
+/// running module reads it, hence the gate.
+#[cfg(test)]
+const BORDER_TOLL_WIKI_ROWS: [u32; 7] = [0, 10, 25, 50, 75, 90, 100];
 /// Empty gap (grid units) between two galaxy disks — three galaxy diameters of void.
 /// Sized so `GALAXY_MIN_SEPARATION` lands at 4 diameters; see there.
 const GALAXY_MARGIN: i32 = 1536;
@@ -60,7 +72,7 @@ const GALAXY_MARGIN: i32 = 1536;
 /// it guarantees the disks never overlap (mirrors `SUN_MIN_SEPARATION`). At 2048 GU this
 /// is twice the old spacing: the void between galaxies is the main brake on intergalactic
 /// aggression, since travel time is linear in distance (~8.5 h at best rim speed) and a
-/// crossing swarm also pays CROSS_GALAXY_LOSS_PCT at launch.
+/// crossing swarm also pays the target galaxy's border toll at launch.
 const GALAXY_MIN_SEPARATION: i32 = 2 * GALAXY_RADIUS + GALAXY_MARGIN;
 /// A joining player triggers a brand-new galaxy when no existing galaxy has a smaller
 /// fraction of its planets owned than this.
@@ -749,6 +761,24 @@ pub struct Galaxy {
     pub seed: u64,
     /// Up-front generation finished — players may spawn here.
     pub ready: bool,
+    /// Percentage of a swarm destroyed at this galaxy's border, derived from how much of
+    /// the galaxy is claimed (see `cross_galaxy_loss_pct`). 100 means unreachable: no
+    /// launch from outside is accepted at all.
+    ///
+    /// The resolved percentage is stored rather than its ingredients, and that is what
+    /// makes the client able to show it: the toll comes out of a float `powf` over a walk
+    /// of every planet in the galaxy, which the client can do neither cheaply nor
+    /// bit-identically. Every other balance number here is mirrored in
+    /// client/src/constants.ts; this one deliberately is not — the client reads this
+    /// column, which it already subscribes to in full (`SELECT * FROM galaxy`).
+    ///
+    /// Written only by `process_galaxy_maintenance`, so it is at most
+    /// GALAXY_MAINTENANCE_INTERVAL_MS stale. The default is the pre-curve flat toll, which
+    /// keeps existing rows behaving as they did for the one tick after a deploy; a galaxy
+    /// created after this shipped starts at 100, since a galaxy still being generated has
+    /// no owners.
+    #[default(90u32)]
+    pub cross_loss_pct: u32,
 }
 
 /// The contested garrison at a galaxy's center. Fed by super-probe swarms that convert
@@ -1481,6 +1511,9 @@ fn create_galaxy(ctx: &ReducerContext) -> u64 {
         center_y: cy,
         seed,
         ready: false,
+        // Nothing here is claimed yet, and an unclaimed galaxy takes no swarms from
+        // outside. `process_galaxy_maintenance` relaxes this as players settle it.
+        cross_loss_pct: 100,
     });
     ctx.db.black_hole().insert(BlackHole {
         galaxy_id: galaxy.galaxy_id,
@@ -2110,49 +2143,92 @@ fn compute_travel_time_ms(dist_gu: f64, source_x: i32, source_y: i32, cx: i32, c
         / swarm_speed_multiplier(source_x, source_y, cx, cy)) as u64
 }
 
-/// Pure math: the size a swarm actually flies with. Crossing a galaxy boundary destroys
-/// CROSS_GALAXY_LOSS_PCT% of the launched probes, floored. The source pays the full
-/// `probe_count` either way — the loss is the crossing, not a refund. Applied at LAUNCH,
-/// so a swarm row always carries the count that will arrive and `probe_count` stays
-/// constant in flight.
+/// Pure math: the border toll of a galaxy whose planets are `owned_fraction` claimed.
 ///
-/// Fewer than `min_payload_for(1, true)` units crossing therefore arrive as NOTHING. There
-/// used to be a `.max(1)` here to avoid that, and it made the toll optional: a payload of 1
-/// arrived intact, so anyone sending one unit at a time paid 0% instead of 90%. Reached
+/// The curve is `100 · (1 - p^k)` with `k` fixed by the two anchors, so an empty galaxy
+/// destroys everything, one at CROSS_GALAXY_LOSS_ANCHOR_POP destroys
+/// CROSS_GALAXY_LOSS_ANCHOR_PCT, and a fully claimed one destroys nothing. A galaxy nobody
+/// has settled is therefore off limits to outsiders, and the more of it is claimed the
+/// cheaper it is to reach — the toll measures how much there is to invade, so a fresh
+/// galaxy (which is where joining players land) cannot be farmed from a neighbouring
+/// empire, and a crowded one is the one worth attacking.
+///
+/// TRUNCATES rather than rounds. The curve sits above 99.5 for everything under ~20%
+/// claimed, and galaxies stop taking spawns at GALAXY_OCCUPANCY_FULL, so rounding to
+/// nearest would report 100 — unreachable — for very nearly every galaxy in the world.
+/// Truncating reserves 100 for a galaxy that is literally unowned: one claimed planet out
+/// of thousands already brings it to 99.
+///
+/// The result is stored on `Galaxy.cross_loss_pct` and read from there by everything else,
+/// including the client; nothing recomputes this curve.
+fn cross_galaxy_loss_pct(owned_fraction: f64) -> u32 {
+    // NaN is checked before the clamp because `clamp` passes it through, and `powf` then
+    // carries it to the `as u32` cast — which saturates NaN to 0, i.e. silently opens the
+    // border wide. Nothing produces a NaN fraction today; the cast is what makes it worth
+    // one line to be sure.
+    if owned_fraction.is_nan() {
+        return 100;
+    }
+    let p = owned_fraction.clamp(0.0, 1.0);
+    // ln(1 - anchor_pct/100) / ln(anchor_pop): the exponent that puts the curve through
+    // the anchor. Derived rather than written out so the two anchors stay the only knobs.
+    let survive_at_anchor = 1.0 - CROSS_GALAXY_LOSS_ANCHOR_PCT as f64 / 100.0;
+    let k = survive_at_anchor.ln() / CROSS_GALAXY_LOSS_ANCHOR_POP.ln();
+    (100.0 * (1.0 - p.powf(k))) as u32
+}
+
+/// Pure math: the size a swarm actually flies with. Crossing into another galaxy destroys
+/// `loss_pct`% of the launched probes, floored; `loss_pct` is 0 for a launch that stays
+/// inside one galaxy. The source pays the full `probe_count` either way — the loss is the
+/// crossing, not a refund. Applied at LAUNCH, so a swarm row always carries the count that
+/// will arrive and `probe_count` stays constant in flight.
+///
+/// Fewer than `min_payload_for(1, loss_pct)` units crossing therefore arrive as NOTHING.
+/// There used to be a `.max(1)` here to avoid that, and it made the toll optional: a
+/// payload of 1 arrived intact, so anyone sending one unit at a time paid nothing. Reached
 /// without scripting through a sun→sun relay, which fires at SUN_ATTACK_AUTO_THRESHOLD.
 /// The launch paths gate on `min_payload_for` instead, so a swarm that would vanish is
 /// refused rather than silently swallowed.
-fn apply_cross_galaxy_loss(probe_count: u32, cross_galaxy: bool) -> u32 {
-    if !cross_galaxy {
+fn apply_cross_galaxy_loss(probe_count: u32, loss_pct: u32) -> u32 {
+    if loss_pct == 0 {
         return probe_count;
     }
-    // u64 intermediate: probe_count * 10 would overflow u32 past ~430M.
-    ((probe_count as u64 * (100 - CROSS_GALAXY_LOSS_PCT) as u64) / 100) as u32
+    if loss_pct >= 100 {
+        return 0;
+    }
+    // u64 intermediate: probe_count * 100 would overflow u32 past ~43M.
+    ((probe_count as u64 * (100 - loss_pct) as u64) / 100) as u32
 }
 
 /// Pure math: the smallest payload a source must field for at least ONE unit to survive
 /// the border AND convert, given a tier-up conversion costing `unit_cost` per unit.
 ///
-/// Within a galaxy that is just `unit_cost`. Across one the border takes
-/// CROSS_GALAXY_LOSS_PCT at launch and the conversion floors, so the two compound:
-/// `unit_cost` super-probes' worth of probes crossing a border arrives as a tenth of
-/// `unit_cost`, which converts to zero and is lost outright. The launch reducers and the
-/// automation thresholds both gate on this so that failure mode is unreachable.
+/// Within a galaxy that is just `unit_cost`. Across a border the toll is taken at launch
+/// and the conversion floors on arrival, so the two compound: `unit_cost` super-probes'
+/// worth of probes crossing a 90% border arrives as a tenth of `unit_cost`, which converts
+/// to zero and is lost outright. The launch reducers and the automation thresholds both
+/// gate on this so that failure mode is unreachable.
+///
+/// `None` when `loss_pct` is 100: nothing survives that border at any payload, so there is
+/// no floor to state and every caller refuses the launch outright.
 ///
 /// Rounds UP: a floor one probe short of a full conversion is the bug this exists to
-/// prevent. At the shipped constants (unit_cost 100, loss 90%) this is 1000.
+/// prevent. At unit_cost 100 and the anchor toll of 90% this is 1000.
 ///
 /// Mirrored client-side as `minPayloadFor` in client/src/constants.ts.
-fn min_payload_for(unit_cost: u32, cross_galaxy: bool) -> u32 {
-    if !cross_galaxy {
-        return unit_cost;
+fn min_payload_for(unit_cost: u32, loss_pct: u32) -> Option<u32> {
+    if loss_pct == 0 {
+        return Some(unit_cost);
     }
-    let survive_pct = (100 - CROSS_GALAXY_LOSS_PCT) as u64;
-    ((unit_cost as u64 * 100).div_ceil(survive_pct)) as u32
+    if loss_pct >= 100 {
+        return None;
+    }
+    let survive_pct = (100 - loss_pct) as u64;
+    Some(((unit_cost as u64 * 100).div_ceil(survive_pct)) as u32)
 }
 
 /// The lowest legal threshold for a tier-up attack automation, given the conversion's
-/// `unit_cost` and whether the relay crosses a galaxy border.
+/// `unit_cost` and the toll at the target galaxy's border.
 ///
 /// An automation drains its source in full on every firing, so a threshold below the
 /// payload floor does not merely under-perform — it converts to zero on arrival and burns
@@ -2160,9 +2236,11 @@ fn min_payload_for(unit_cost: u32, cross_galaxy: bool) -> u32 {
 /// unreachable, at set time and again at firing time (legacy rows written before the gate
 /// existed simply accumulate to the floor instead of wasting).
 ///
+/// `None` for an unreachable target; see `min_payload_for`.
+///
 /// Mirrored client-side as `tieredThresholdFloor` in client/src/constants.ts.
-fn tiered_threshold_floor(unit_cost: u32, cross_galaxy: bool) -> u32 {
-    min_payload_for(unit_cost, cross_galaxy).max(TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN)
+fn tiered_threshold_floor(unit_cost: u32, loss_pct: u32) -> Option<u32> {
+    Some(min_payload_for(unit_cost, loss_pct)?.max(TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN))
 }
 
 /// The threshold a planet attack automation actually fires at: its stored `threshold`,
@@ -2171,17 +2249,32 @@ fn tiered_threshold_floor(unit_cost: u32, cross_galaxy: bool) -> u32 {
 ///
 /// Read by both the firing check and the scheduler so the two always agree on the number
 /// they are waiting for.
+///
+/// `None` when the target sits in a galaxy the relay cannot reach: no payload arrives as
+/// anything there, so the relay holds its probes instead of launching them into a border
+/// that eats them and getting itself deleted for the failure.
 fn effective_planet_attack_threshold(
     ctx: &ReducerContext,
     auto: &AttackAutomation,
     source_galaxy_id: u64,
-) -> u32 {
+) -> Option<u32> {
+    let target_galaxy_id = if auto.target_sun_id != 0 {
+        ctx.db.sun().sun_id().find(auto.target_sun_id).map(|s| s.galaxy_id)
+    } else {
+        ctx.db.planet().planet_id().find(auto.target_planet_id).map(|p| p.galaxy_id)
+    };
+    // A target that has vanished is not an unreachable border. Leave the threshold as
+    // written so the firing path reaches its own "target gone" branch and deletes the row,
+    // rather than silently parking an automation that can never resolve.
+    let Some(target_galaxy_id) = target_galaxy_id else { return Some(auto.threshold) };
+    let toll = border_toll(ctx, source_galaxy_id, target_galaxy_id);
     if auto.target_sun_id == 0 {
-        return auto.threshold;
+        // Planet→planet converts nothing, so the stored threshold stands as written; the
+        // range is consulted only for whether the border can be crossed at all.
+        relay_threshold_range(LaunchKind::PlanetPlanet, toll)?;
+        return Some(auto.threshold);
     }
-    let cross = ctx.db.sun().sun_id().find(auto.target_sun_id)
-        .map_or(false, |s| s.galaxy_id != source_galaxy_id);
-    auto.threshold.max(relay_threshold_range(LaunchKind::PlanetSun, cross).0)
+    Some(auto.threshold.max(relay_threshold_range(LaunchKind::PlanetSun, toll)?.0))
 }
 
 /// The `threshold` a sun→sun relay from `source` at a sun in `target_galaxy_id` should hold,
@@ -2197,10 +2290,39 @@ fn effective_planet_attack_threshold(
 /// `migrate_sun_relay_thresholds`, which corrects the rows written before it meant anything.
 /// The firing path in `reschedule_sun_automation` reaches the same number through
 /// `relay_stored_threshold` off the target it has already resolved.
-fn sun_relay_stored_threshold(source: &Sun, target_galaxy_id: u64) -> u32 {
-    let cross = target_galaxy_id != source.galaxy_id;
-    let floor = relay_threshold_range(LaunchKind::SunSun, cross).0;
-    relay_stored_threshold(LaunchKind::SunSun, 0, floor)
+///
+/// `None` when the target galaxy is unreachable: no garrison crosses that border, so there
+/// is no number the relay could be said to be waiting for.
+fn sun_relay_stored_threshold(
+    ctx: &ReducerContext,
+    source: &Sun,
+    target_galaxy_id: u64,
+) -> Option<u32> {
+    let toll = border_toll(ctx, source.galaxy_id, target_galaxy_id);
+    let floor = relay_threshold_range(LaunchKind::SunSun, toll)?.0;
+    Some(relay_stored_threshold(LaunchKind::SunSun, 0, floor))
+}
+
+/// What every launch path says when `border_toll` comes back at 100. One string rather
+/// than six so the client can key off it, and so the six paths cannot describe the same
+/// rule six ways.
+const UNREACHABLE_GALAXY_ERR: &str =
+    "Nobody has settled that galaxy, so its border destroys everything you send. \
+     Claim planets there by spawning, not by invading.";
+
+/// The border toll a launch from `source_galaxy_id` into `target_galaxy_id` pays: 0 within
+/// one galaxy, otherwise the target galaxy's `cross_loss_pct`. THE way the launch paths
+/// price a crossing — none of them read the column directly.
+///
+/// Fails CLOSED at 100 (unreachable) when the target galaxy row is missing, which is what
+/// a galaxy being collapsed looks like from here. Refusing a launch into a galaxy that is
+/// being deleted beats charging nothing to send a swarm at rows that will not exist when
+/// it lands.
+fn border_toll(ctx: &ReducerContext, source_galaxy_id: u64, target_galaxy_id: u64) -> u32 {
+    if source_galaxy_id == target_galaxy_id {
+        return 0;
+    }
+    ctx.db.galaxy().galaxy_id().find(target_galaxy_id).map_or(100, |g| g.cross_loss_pct)
 }
 
 /// The center of the galaxy a body belongs to. Falls back to (0,0) if the galaxy row
@@ -3653,18 +3775,40 @@ fn resolve_spawn(ctx: &ReducerContext) -> Result<(u64, Vec2), String> {
     Err("The world is being generated — try again in a moment".to_string())
 }
 
+/// Bring every ready galaxy's `cross_loss_pct` up to date with how much of it is claimed.
+///
+/// Only writes rows whose toll actually moved. `galaxy` is public and every connected
+/// client subscribes to all of it, so an unconditional update would fan every galaxy row
+/// out to the whole world every GALAXY_MAINTENANCE_INTERVAL_MS for a number that changes
+/// a few times an hour — the same reason `write_planet_count` compares before writing.
+fn refresh_border_tolls(ctx: &ReducerContext, fracs: &[(u64, f64)]) {
+    for (galaxy_id, frac) in fracs {
+        let pct = cross_galaxy_loss_pct(*frac);
+        let Some(galaxy) = ctx.db.galaxy().galaxy_id().find(*galaxy_id) else { continue };
+        if galaxy.cross_loss_pct == pct {
+            continue;
+        }
+        ctx.db.galaxy().galaxy_id().update(Galaxy { cross_loss_pct: pct, ..galaxy });
+    }
+}
+
 /// Ensure there is always a galaxy players can spawn into. Galaxy creation lives here — in
 /// a reducer that COMMITS — rather than in `resolve_spawn`, whose Err return would roll back
 /// the creation. Runs on the schedule set up by `schedule_galaxy_maintenance`.
 #[reducer]
 pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceSchedule) {
     if !is_scheduler(ctx, "process_galaxy_maintenance") { return; }
+    // One walk of the planet table, feeding the border tolls below, the emptiest-fraction
+    // check and the spawnable ordering. This runs every GALAXY_MAINTENANCE_INTERVAL_MS
+    // whether or not anyone is online, so it is worth not doing twice.
+    //
+    // Taken OUTSIDE the one-galaxy-at-a-time guard below: the tolls are read by every
+    // launch, and freezing them for as long as a new galaxy takes to generate would price
+    // crossings off stale occupancy.
+    let fracs = ready_galaxy_fractions(ctx);
+    refresh_border_tolls(ctx, &fracs);
     // Only ever generate one galaxy at a time; wait for the in-flight one to finish.
     if !ctx.db.galaxy().iter().any(|g| !g.ready) {
-        // One walk of the planet table, feeding both the emptiest-fraction check and the
-        // spawnable ordering below. This runs every GALAXY_MAINTENANCE_INTERVAL_MS whether or
-        // not anyone is online, so it is worth not doing twice.
-        let fracs = ready_galaxy_fractions(ctx);
         let readiest = readiest_fraction(&fracs.iter().map(|(_, f)| *f).collect::<Vec<f64>>());
         // Past the prep threshold we already know a galaxy is needed, and the ring check is by
         // far the most expensive part of this tick — so only ask when the answer can matter.
@@ -4352,26 +4496,27 @@ fn do_launch_swarm(
     }
     let remaining = current_probes - probe_count;
 
-    // Leaving the source's galaxy destroys CROSS_GALAXY_LOSS_PCT of the swarm at the
-    // border. The planet is still debited the full `probe_count`; only `launched` ever
-    // reaches the target.
+    // Leaving the source's galaxy destroys the target galaxy's toll at the border. The
+    // planet is still debited the full `probe_count`; only `launched` ever reaches the
+    // target.
     let target_galaxy_id = if target_sun_id != 0 {
         ctx.db.sun().sun_id().find(target_sun_id).map(|s| s.galaxy_id)
     } else {
         ctx.db.planet().planet_id().find(target_planet_id).map(|p| p.galaxy_id)
     };
-    let cross_galaxy = target_galaxy_id.map_or(false, |g| g != source.galaxy_id);
-    let launched = apply_cross_galaxy_loss(probe_count, cross_galaxy);
+    let toll = target_galaxy_id.map_or(0, |g| border_toll(ctx, source.galaxy_id, g));
     // The single chokepoint for every planet launch, manual or automated: a payload the
     // border destroys in full must not leave, or the source pays for a swarm nobody ever
     // sees. The tier-up reducers gate higher (`min_payload_for(SUPERPROBE_COST, ..)`);
-    // this is the same-tier floor of `min_payload_for(1, cross_galaxy)`, expressed as the
-    // outcome rather than the input so it cannot drift from the loss function.
+    // this is the same-tier floor of `min_payload_for(1, toll)`.
+    let Some(floor) = min_payload_for(1, toll) else {
+        return Err(UNREACHABLE_GALAXY_ERR.to_string());
+    };
+    let launched = apply_cross_galaxy_loss(probe_count, toll);
     if launched < 1 {
         return Err(format!(
-            "Crossing a galaxy border destroys {}% of a swarm. Send at least {} probes.",
-            CROSS_GALAXY_LOSS_PCT,
-            min_payload_for(1, cross_galaxy),
+            "Crossing into that galaxy destroys {}% of a swarm. Send at least {} probes.",
+            toll, floor,
         ));
     }
     // Preserve partial production/decay progress: `new_tick` has only advanced by
@@ -4532,17 +4677,19 @@ fn launch_swarm_at_sun_as(
         .ok_or("Target sun not found")?;
     // A sun attack must field at least one super-probe; anything less converts to zero on
     // arrival and is lost outright. Across a galaxy border the toll is taken FIRST, so the
-    // floor is ten times higher there — `min_payload_for` folds both in.
+    // floor rises with it — `min_payload_for` folds both in.
     //
     // Priced at the source's own conversion cost, so a player who has bought Conversion
     // can actually launch the smaller swarm the tech says they can afford. Arrival prices
     // it the same way (`process_swarm_sun_arrival`).
-    let floor = payload_floor(
+    let Some(floor) = payload_floor(
         LaunchKind::PlanetSun,
         pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender),
         get_player_upgrade_level(ctx, sender, 4), // 4 = Conversion
-        target.galaxy_id != source.galaxy_id,
-    );
+        border_toll(ctx, source.galaxy_id, target.galaxy_id),
+    ) else {
+        return Err(UNREACHABLE_GALAXY_ERR.to_string());
+    };
     if probe_count < floor {
         return Err(format!("Need at least {} probes to attack that sun", floor));
     }
@@ -5146,9 +5293,12 @@ fn launch_sun_swarm_as(
         .ok_or("Target sun not found")?;
 
     // A relay stays in tier, so one super-probe is a whole unit — but the border still
-    // takes CROSS_GALAXY_LOSS_PCT of it, and anything under the compounded floor arrives
-    // as nothing. Refuse it rather than debit the source for a swarm that vanishes.
-    let floor = payload_floor(LaunchKind::SunSun, false, 0, target.galaxy_id != source.galaxy_id);
+    // takes the target galaxy's toll off it, and anything under the compounded floor
+    // arrives as nothing. Refuse it rather than debit the source for a swarm that vanishes.
+    let toll = border_toll(ctx, source.galaxy_id, target.galaxy_id);
+    let Some(floor) = payload_floor(LaunchKind::SunSun, false, 0, toll) else {
+        return Err(UNREACHABLE_GALAXY_ERR.to_string());
+    };
     if probe_count < floor {
         return Err(format!("Need at least {} super-probes to reach that sun", floor));
     }
@@ -5156,9 +5306,8 @@ fn launch_sun_swarm_as(
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
 
     let remaining = source.probe_count - probe_count;
-    // Border toll: only 100 - CROSS_GALAXY_LOSS_PCT percent of the super-probes survive
-    // leaving the source's galaxy.
-    let launched = apply_cross_galaxy_loss(probe_count, target.galaxy_id != source.galaxy_id);
+    // Border toll: only the surviving share of the super-probes leaves the source's galaxy.
+    let launched = apply_cross_galaxy_loss(probe_count, toll);
     let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
     let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy));
 
@@ -5252,10 +5401,11 @@ fn launch_sun_swarm_at_black_hole_as(
         .ok_or("Black hole not found")?;
     // Must field at least one megaprobe; less converts to zero on arrival and is lost
     // outright. The border toll applies before the conversion, so crossing raises the
-    // floor tenfold (see `min_payload_for`).
-    let floor = payload_floor(
-        LaunchKind::SunBlackHole, false, 0, target_galaxy_id != source.galaxy_id,
-    );
+    // floor in proportion to it (see `min_payload_for`).
+    let toll = border_toll(ctx, source.galaxy_id, target_galaxy_id);
+    let Some(floor) = payload_floor(LaunchKind::SunBlackHole, false, 0, toll) else {
+        return Err(UNREACHABLE_GALAXY_ERR.to_string());
+    };
     if probe_count < floor {
         return Err(format!("Need at least {} super-probes to attack that black hole", floor));
     }
@@ -5266,9 +5416,9 @@ fn launch_sun_swarm_at_black_hole_as(
     let materialized_tick = source.last_update_tick;
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
     let remaining = source.probe_count - probe_count;
-    // Border toll: attacking another galaxy's black hole costs CROSS_GALAXY_LOSS_PCT of
-    // the super-probes.
-    let launched = apply_cross_galaxy_loss(probe_count, target_galaxy_id != source.galaxy_id);
+    // Border toll: attacking another galaxy's black hole costs that galaxy's toll off the
+    // super-probes.
+    let launched = apply_cross_galaxy_loss(probe_count, toll);
     let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
     let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
         compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy));
@@ -5359,11 +5509,14 @@ fn set_sun_black_hole_attack_automation_as(
     let _target = ctx.db.black_hole().galaxy_id().find(target_galaxy_id)
         .ok_or("Black hole not found")?;
     // Super-probes convert 100:1 into megaprobes on arrival, so the threshold uses the
-    // higher "tiered" range (>= one full conversion), raised tenfold when the relay
-    // crosses a galaxy border and pays the toll on every firing.
-    let (floor, ceiling) = relay_threshold_range(
-        LaunchKind::SunBlackHole, target_galaxy_id != source.galaxy_id,
-    );
+    // higher "tiered" range (>= one full conversion), raised in proportion to the border
+    // toll when the relay crosses into another galaxy and pays it on every firing.
+    let Some((floor, ceiling)) = relay_threshold_range(
+        LaunchKind::SunBlackHole,
+        border_toll(ctx, source.galaxy_id, target_galaxy_id),
+    ) else {
+        return Err(UNREACHABLE_GALAXY_ERR.to_string());
+    };
     if !(floor..=ceiling).contains(&threshold) {
         return Err(format!("Threshold must be between {} and {}", floor, ceiling));
     }
@@ -5536,7 +5689,9 @@ fn set_sun_attack_automation_as(
     // number it actually fires at: one super-probe within a galaxy, or the smallest payload
     // the border leaves something of across one. `sun_relay_stored_threshold` is the one
     // definition, shared with the firing path in `reschedule_sun_automation`.
-    let threshold = sun_relay_stored_threshold(&source, target.galaxy_id);
+    let Some(threshold) = sun_relay_stored_threshold(ctx, &source, target.galaxy_id) else {
+        return Err(UNREACHABLE_GALAXY_ERR.to_string());
+    };
     if ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id).is_some() {
         ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
             source_sun_id,
@@ -5643,35 +5798,41 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     // its player-configured `threshold` (>= MEGAPROBE_COST, so it always converts to at
     // least one megaprobe); a sun→sun relay fires at SUN_ATTACK_AUTO_THRESHOLD.
     // A black-hole relay converts 100:1 on arrival, so it must clear the conversion floor
-    // (raised tenfold across a border) however low its stored threshold was written.
-    // A sun→sun relay converts nothing and fires as soon as it has a garrison — except
-    // across a border, where the toll alone would destroy a garrison that small. Firing at
-    // SUN_ATTACK_AUTO_THRESHOLD there used to deliver one super-probe per firing whatever
-    // the toll said, because the loss was floored at 1; now it would deliver zero, so the
-    // relay waits for a payload the border leaves something of.
+    // (raised by the border toll across a border) however low its stored threshold was
+    // written. A sun→sun relay converts nothing and fires as soon as it has a garrison —
+    // except across a border, where the toll alone would destroy a garrison that small.
+    // Firing at SUN_ATTACK_AUTO_THRESHOLD there used to deliver one super-probe per firing
+    // whatever the toll said, because the loss was floored at 1; now it would deliver zero,
+    // so the relay waits for a payload the border leaves something of.
+    //
+    // The floor is re-derived from the CURRENT toll on every firing rather than trusted
+    // from the row, because the toll moves as the target galaxy fills up or empties out.
+    // A relay whose target has emptied out to unreachable holds its garrison instead of
+    // burning it against a border nothing crosses; it resumes on its own if the galaxy is
+    // settled again.
     //
     // Both branches go through `relay_stored_threshold`, the function the setters write
     // with, so what a row says it waits for is what it waits for. Its sun→sun arm ignores
     // the column, which is what keeps a row written before that was true — they stored
     // TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN — firing at 1 instead of suddenly holding out
     // for 100 super-probes.
-    let cross = target_galaxy_id != sun.galaxy_id;
+    let toll = border_toll(ctx, sun.galaxy_id, target_galaxy_id);
     let kind = if auto.target_black_hole {
         LaunchKind::SunBlackHole
     } else {
         LaunchKind::SunSun
     };
-    let floor = relay_threshold_range(kind, cross).0;
+    let Some((floor, _)) = relay_threshold_range(kind, toll) else { return };
     let threshold = relay_stored_threshold(kind, auto.threshold.max(floor), floor);
     if sun.probe_count >= threshold {
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, tx, ty);
         let (gcx, gcy) = galaxy_center(ctx, sun.galaxy_id);
         let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
             compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y, gcx, gcy));
-        // The garrison is always drained in full; the border toll then takes
-        // CROSS_GALAXY_LOSS_PCT of whatever flies when the relay points at another galaxy.
-        // The threshold above is floored so what survives still makes at least one unit.
-        let launched = apply_cross_galaxy_loss(sun.probe_count, cross);
+        // The garrison is always drained in full; the border toll then takes its share of
+        // whatever flies when the relay points at another galaxy. The threshold above is
+        // floored so what survives still makes at least one unit.
+        let launched = apply_cross_galaxy_loss(sun.probe_count, toll);
         put_sun(ctx, Sun {
             probe_count: 0,
             last_update_tick: ctx.timestamp,
@@ -6328,11 +6489,6 @@ fn set_attack_automation_as(
     target_planet_id: u64,
     threshold: u32,
 ) -> Result<(), String> {
-    // A planet→planet relay converts nothing, so it keeps the non-tiered range.
-    let (floor, ceiling) = relay_threshold_range(LaunchKind::PlanetPlanet, false);
-    if !(floor..=ceiling).contains(&threshold) {
-        return Err(format!("Threshold must be between {} and {}", floor, ceiling));
-    }
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     let source = ctx.db.planet().planet_id().find(source_planet_id)
@@ -6340,10 +6496,23 @@ fn set_attack_automation_as(
     if source.owner_id != Some(sender) {
         return Err("You don't own the source planet".to_string());
     }
-    let _target = ctx.db.planet().planet_id().find(target_planet_id)
+    let target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
     if source_planet_id == target_planet_id {
         return Err("Cannot target the same planet".to_string());
+    }
+    // A planet→planet relay converts nothing, so it keeps the non-tiered range whatever the
+    // border costs. The range is still asked for the target's toll, because an unreachable
+    // target has no workable threshold at all. Checked after the target is resolved, which
+    // is what makes the toll knowable here.
+    let Some((floor, ceiling)) = relay_threshold_range(
+        LaunchKind::PlanetPlanet,
+        border_toll(ctx, source.galaxy_id, target.galaxy_id),
+    ) else {
+        return Err(UNREACHABLE_GALAXY_ERR.to_string());
+    };
+    if !(floor..=ceiling).contains(&threshold) {
+        return Err(format!("Threshold must be between {} and {}", floor, ceiling));
     }
     // A meteorite lives at most METEORITE_LIFETIME_MS and then takes its body with it,
     // so an automation aimed at one would fire a few times and spend the rest of its
@@ -6406,11 +6575,14 @@ fn set_planet_sun_attack_automation_as(
         .ok_or("Target sun not found")?;
     // Planet→sun probes convert 100:1 into super-probes on arrival, so the threshold uses
     // the higher "tiered" range (>= one full conversion). A relay across a galaxy border
-    // pays the toll on EVERY firing, so its floor is ten times higher — otherwise the
+    // pays the toll on EVERY firing, so its floor rises with that toll — otherwise the
     // planet's whole output would arrive as zero, forever.
-    let (floor, ceiling) = relay_threshold_range(
-        LaunchKind::PlanetSun, target.galaxy_id != source.galaxy_id,
-    );
+    let Some((floor, ceiling)) = relay_threshold_range(
+        LaunchKind::PlanetSun,
+        border_toll(ctx, source.galaxy_id, target.galaxy_id),
+    ) else {
+        return Err(UNREACHABLE_GALAXY_ERR.to_string());
+    };
     if !(floor..=ceiling).contains(&threshold) {
         return Err(format!("Threshold must be between {} and {}", floor, ceiling));
     }
@@ -6636,7 +6808,11 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let last_tick = planet.last_update_tick;
 
     if let Some(attack_auto) = ctx.db.attack_automation().source_planet_id().find(planet_id) {
-        if current_probes >= effective_planet_attack_threshold(ctx, &attack_auto, planet.galaxy_id) {
+        // `None` is an unreachable target galaxy: hold, do not fire. Firing would fail the
+        // launch and take the automation row down with it for something the player did not
+        // do and that can reverse itself as the target galaxy is settled.
+        let threshold = effective_planet_attack_threshold(ctx, &attack_auto, planet.galaxy_id);
+        if threshold.is_some_and(|t| current_probes >= t) {
             if attack_auto.target_sun_id != 0 {
                 // Auto-attack a sun: launch all probes (they convert 100:1 to
                 // super-probes on arrival).
@@ -6701,8 +6877,10 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
     if has_upgrade && planet.level < MAX_LEVEL {
         threshold = Some(upgrade_cost(planet.level));
     }
-    if let Some(ref auto) = attack_auto {
-        let attack_threshold = effective_planet_attack_threshold(ctx, auto, planet.galaxy_id);
+    if let Some(attack_threshold) = attack_auto
+        .as_ref()
+        .and_then(|auto| effective_planet_attack_threshold(ctx, auto, planet.galaxy_id))
+    {
         threshold = Some(threshold.map_or(attack_threshold, |t| t.min(attack_threshold)));
     }
     let Some(threshold) = threshold else { return };
@@ -7068,16 +7246,25 @@ pub struct BodyFacts {
     /// Smallest payload this body's send action is accepted at, already folding in the
     /// Conversion discount and the border toll. Produced by `payload_floor` — the same
     /// call `launch_*_as` gates on — so the preview cannot disagree with the launcher.
-    /// 0 when the request sends nothing.
+    /// 0 when the request sends nothing, `FLOOR_UNREACHABLE` when the target galaxy takes
+    /// no launch at all.
     ///
     /// The floor arrives here pre-computed rather than as ingredients on purpose: with no
-    /// unit cost and no cross-galaxy flag reachable from `BodyFacts`, `action_outcome`
+    /// unit cost and no border toll reachable from `BodyFacts`, `action_outcome`
     /// physically cannot re-derive a floor, which is how the two drifted apart before.
     pub payload_floor: u32,
     /// Lowest threshold this body's relay action is accepted at, from
-    /// `relay_threshold_range`. 0 when the request sets no automation.
+    /// `relay_threshold_range`. 0 when the request sets no automation,
+    /// `FLOOR_UNREACHABLE` when the target galaxy takes no relay at all.
     pub threshold_floor: u32,
 }
+
+/// The `payload_floor` / `threshold_floor` of a body whose target galaxy is unreachable.
+///
+/// Tested for by name in `send_outcome` and `relay_outcome` rather than left to the
+/// ordinary `payload < floor` comparison: a body sitting on `u32::MAX` probes would
+/// compare equal and slip through as a change the reducer then refuses.
+const FLOOR_UNREACHABLE: u32 = u32::MAX;
 
 /// Number of operands `op` takes, or `None` if `op` is not a filter.
 fn filter_arity(op: u8) -> Option<usize> {
@@ -7224,9 +7411,11 @@ fn action_value_range(action: u8) -> Option<(u32, u32)> {
         let mut hi = 0;
         for target_is_sun in [false, true] {
             if let Some(kind) = request_relay_kind(&CommandRequest { target_is_sun, ..probe.clone() }) {
-                let (f, c) = relay_threshold_range(kind, false);
-                lo = lo.min(f);
-                hi = hi.max(c);
+                // In-galaxy, so never `None`: a toll of 0 is always crossable.
+                if let Some((f, c)) = relay_threshold_range(kind, 0) {
+                    lo = lo.min(f);
+                    hi = hi.max(c);
+                }
             }
         }
         return Some((lo, hi));
@@ -7392,7 +7581,9 @@ fn send_outcome(req: &CommandRequest, b: &BodyFacts, kind: LaunchKind) -> u8 {
     if same_tier(kind) && target == b.id {
         return OUTCOME_NOOP;
     }
-    if payload_for(req.action_value, b.probes) < b.payload_floor.max(1) {
+    if b.payload_floor == FLOOR_UNREACHABLE
+        || payload_for(req.action_value, b.probes) < b.payload_floor.max(1)
+    {
         OUTCOME_UNDER_FLOOR
     } else {
         OUTCOME_CHANGE
@@ -7413,7 +7604,7 @@ fn relay_outcome(req: &CommandRequest, b: &BodyFacts, kind: LaunchKind) -> u8 {
     // `threshold_floor` is this body's `relay_threshold_range(kind, ..).0`, which is what a
     // sun→sun relay stores — so the two arguments below are the two the setter will use.
     let stored = relay_stored_threshold(kind, req.action_value, b.threshold_floor);
-    if stored < b.threshold_floor {
+    if b.threshold_floor == FLOOR_UNREACHABLE || stored < b.threshold_floor {
         return OUTCOME_UNDER_FLOOR;
     }
     if b.has_attack_auto
@@ -7948,6 +8139,11 @@ struct SliceContext {
     /// Galaxy of the map-picked target, for the border toll. `None` when the action needs
     /// no picked target, or when that target has vanished.
     picked_galaxy: Option<u64>,
+    /// The picked target galaxy's border toll, resolved once per slice. Read only for
+    /// bodies OUTSIDE `picked_galaxy`; a body already in it pays nothing. The per-body
+    /// targeting actions never cross a border (see `nearest_target`), so this is the only
+    /// toll a slice can charge.
+    picked_galaxy_toll: u32,
 }
 
 impl SliceContext {
@@ -7963,17 +8159,25 @@ impl SliceContext {
             launch: request_launch_kind(req),
             relay: request_relay_kind(req),
             picked_galaxy,
+            // 0 stands in when there is no picked target; `floors` never reads it then.
+            picked_galaxy_toll: picked_galaxy
+                .and_then(|g| ctx.db.galaxy().galaxy_id().find(g))
+                .map_or(0, |g| g.cross_loss_pct),
         }
     }
 
     /// The two floors for a body in `galaxy_id` with this friendly-sun proximity.
     fn floors(&self, galaxy_id: u64, near_friendly_sun: bool) -> (u32, u32) {
+        let toll = match self.picked_galaxy {
+            Some(g) if g != galaxy_id => self.picked_galaxy_toll,
+            _ => 0,
+        };
         body_floors(
             self.launch,
             self.relay,
             near_friendly_sun,
             self.conversion_level,
-            self.picked_galaxy.map_or(false, |g| g != galaxy_id),
+            toll,
         )
     }
 }
@@ -7981,6 +8185,11 @@ impl SliceContext {
 /// `(payload_floor, threshold_floor)` for a body, from the request's pairings and the
 /// body's own circumstances. Both come from `launch_spec`, so they are exactly the
 /// numbers the launch reducer and the automation setter gate on.
+///
+/// An unreachable target galaxy comes back as `FLOOR_UNREACHABLE` rather than a fourth
+/// state, because 0 is already taken here for "the request does not do this". The outcome
+/// functions test for it by name, so the preview reports those bodies as skipped, which is
+/// what the reducer will do with them.
 ///
 /// Pure and free-standing so `mod tests` — which cannot build a `ReducerContext` — can
 /// produce the same numbers a real slice would, instead of asserting against hand-written
@@ -7990,11 +8199,16 @@ fn body_floors(
     relay: Option<LaunchKind>,
     near_friendly_sun: bool,
     conversion_level: u32,
-    cross_galaxy: bool,
+    loss_pct: u32,
 ) -> (u32, u32) {
     (
-        launch.map_or(0, |k| payload_floor(k, near_friendly_sun, conversion_level, cross_galaxy)),
-        relay.map_or(0, |k| relay_threshold_range(k, cross_galaxy).0),
+        launch.map_or(0, |k| {
+            payload_floor(k, near_friendly_sun, conversion_level, loss_pct)
+                .unwrap_or(FLOOR_UNREACHABLE)
+        }),
+        relay.map_or(0, |k| {
+            relay_threshold_range(k, loss_pct).map_or(FLOOR_UNREACHABLE, |(lo, _)| lo)
+        }),
     )
 }
 
@@ -9377,27 +9591,56 @@ mod tests {
         );
     }
 
+    /// A `u32` field the spec can decline to have, rendered as JSON `null`.
+    fn json_opt(v: Option<u32>) -> String {
+        v.map_or("null".to_string(), |n| n.to_string())
+    }
+
+    /// The owned% → loss% rows the wiki quotes, so its table cannot drift from the curve.
+    ///
+    /// The client deliberately does not mirror `cross_galaxy_loss_pct` — it reads each
+    /// galaxy's resolved toll off the row — which leaves the prose as the one place a
+    /// number about the curve is written out by hand. This fixture is what pins it; the
+    /// TypeScript side asserts against it in `borderToll.parity.test.ts`.
+    #[test]
+    fn border_toll_fixture_is_current() {
+        let rows: Vec<String> = BORDER_TOLL_WIKI_ROWS
+            .iter()
+            .map(|owned| {
+                format!(
+                    "  {{\"ownedPct\":{},\"lossPct\":{}}}",
+                    owned,
+                    cross_galaxy_loss_pct(*owned as f64 / 100.0),
+                )
+            })
+            .collect();
+        check_fixture("border-toll.json", format!("[\n{}\n]\n", rows.join(",\n")));
+    }
+
     #[test]
     fn launch_spec_fixture_is_current() {
         let mut rows: Vec<String> = Vec::new();
         for kind in LaunchKind::ALL {
-            for cross in [false, true] {
+            // The toll axis: no border, a slack one, the anchor, the last crossable one,
+            // and the unreachable case where the floors stop existing.
+            for loss in [0u32, 50, CROSS_GALAXY_LOSS_ANCHOR_PCT, 99, 100] {
                 for near in [false, true] {
                     for conversion in [0u32, 1, 50, MAX_UPGRADE_LEVEL] {
-                        let (lo, hi) = relay_threshold_range(kind, cross);
+                        let range = relay_threshold_range(kind, loss);
                         rows.push(format!(
-                            "  {{\"kind\":\"{}\",\"cross\":{},\"near\":{},\"conversion\":{},\
+                            "  {{\"kind\":\"{}\",\"loss\":{},\"near\":{},\"conversion\":{},\
                              \"unitCost\":{},\"payloadFloor\":{},\"thresholdLo\":{},\"thresholdHi\":{},\
                              \"storedThreshold\":{},\"targetsUpperTier\":{},\"sameTier\":{},\
                              \"arrivingFrom1000\":{}}}",
-                            kind.name(), cross, near, conversion,
+                            kind.name(), loss, near, conversion,
                             unit_cost(kind, near, conversion),
-                            payload_floor(kind, near, conversion, cross),
-                            lo, hi,
-                            relay_stored_threshold(kind, 4_242, lo),
+                            json_opt(payload_floor(kind, near, conversion, loss)),
+                            json_opt(range.map(|(lo, _)| lo)),
+                            json_opt(range.map(|(_, hi)| hi)),
+                            json_opt(range.map(|(lo, _)| relay_stored_threshold(kind, 4_242, lo))),
                             relay_targets_upper_tier(kind),
                             same_tier(kind),
-                            arriving_units(kind, near, conversion, cross, 1_000),
+                            arriving_units(kind, near, conversion, loss, 1_000),
                         ));
                     }
                 }
@@ -9456,7 +9699,7 @@ mod tests {
             ("clear-relay-present", A_CLEAR_RELAY, 4),
         ] {
             let req = planet_req(action, 0, vec![]);
-            let mut b = facts_for(&req, false, 0, false);
+            let mut b = facts_for(&req, false, 0, 0);
             match mutate {
                 1 => b.has_upgrade_auto = true,
                 2 => b.level = MAX_LEVEL,
@@ -9470,43 +9713,47 @@ mod tests {
             push(name, req, b, &mut rows, &mut covered);
         }
 
-        // Sends: floors, discounts and the border toll.
-        for (name, action, value, near, conversion, cross, target_is_sun) in [
-            ("send-sun-under-floor", A_SEND_NEAREST_SUN, 10u32, false, 0u32, false, true),
-            ("send-sun-exactly-one", A_SEND_NEAREST_SUN, 20, false, 0, false, true),
-            ("send-sun-discounted", A_SEND_NEAREST_SUN, 10, true, MAX_UPGRADE_LEVEL, false, true),
-            ("send-picked-sun-cross", A_SEND_PICKED_TARGET, 100, false, 0, true, true),
-            ("send-picked-planet-cross", A_SEND_PICKED_TARGET, 1, false, 0, true, false),
-            ("send-black-hole", A_SEND_BLACK_HOLE, 100, false, 0, false, true),
-            ("send-picked-sun-from-sun", A_SEND_PICKED_SUN, 100, false, 0, false, true),
+        // Sends: floors, discounts and the border toll. `toll` is the target galaxy's
+        // `cross_loss_pct`; 0 is a same-galaxy send and 100 an unreachable target.
+        for (name, action, value, near, conversion, toll, target_is_sun) in [
+            ("send-sun-under-floor", A_SEND_NEAREST_SUN, 10u32, false, 0u32, 0u32, true),
+            ("send-sun-exactly-one", A_SEND_NEAREST_SUN, 20, false, 0, 0, true),
+            ("send-sun-discounted", A_SEND_NEAREST_SUN, 10, true, MAX_UPGRADE_LEVEL, 0, true),
+            ("send-picked-sun-cross", A_SEND_PICKED_TARGET, 100, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT, true),
+            ("send-picked-planet-cross", A_SEND_PICKED_TARGET, 1, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT, false),
+            // A galaxy nobody has settled: no payload clears the floor, at any size.
+            ("send-picked-sun-unreachable", A_SEND_PICKED_TARGET, 100, false, 0, 100, true),
+            ("send-black-hole", A_SEND_BLACK_HOLE, 100, false, 0, 0, true),
+            ("send-picked-sun-from-sun", A_SEND_PICKED_SUN, 100, false, 0, 0, true),
             // Unclaimed targets. The planet-to-planet one has no conversion at all, so its
             // floor is one probe; the two sun ones convert and can fall under the floor.
-            ("send-neutral-planet", A_SEND_NEAREST_NEUTRAL_PLANET, 50, false, 0, false, false),
-            ("send-neutral-sun-under-floor", A_SEND_NEAREST_NEUTRAL_SUN, 10, false, 0, false, true),
-            ("send-neutral-sun-exactly-one", A_SEND_NEAREST_NEUTRAL_SUN, 20, false, 0, false, true),
-            ("send-neutral-sun-from-sun", A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, 100, false, 0, false, true),
+            ("send-neutral-planet", A_SEND_NEAREST_NEUTRAL_PLANET, 50, false, 0, 0, false),
+            ("send-neutral-sun-under-floor", A_SEND_NEAREST_NEUTRAL_SUN, 10, false, 0, 0, true),
+            ("send-neutral-sun-exactly-one", A_SEND_NEAREST_NEUTRAL_SUN, 20, false, 0, 0, true),
+            ("send-neutral-sun-from-sun", A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, 100, false, 0, 0, true),
         ] {
             let mut req = planet_req(action, value, vec![]);
             req.target_is_sun = target_is_sun;
             req.target_id = if action_target_requirement(action) != 0 { 42 } else { 0 };
-            let mut b = facts_for(&req, near, conversion, cross);
+            let mut b = facts_for(&req, near, conversion, toll);
             b.nearest_target = 3;
             push(name, req, b, &mut rows, &mut covered);
         }
 
         // Relays: threshold floors and the already-identical no-op.
-        for (name, action, value, cross, identical) in [
-            ("relay-nearest-sun", A_RELAY_NEAREST_SUN, 1_000u32, false, false),
-            ("relay-nearest-sun-identical", A_RELAY_NEAREST_SUN, 1_000, false, true),
-            ("relay-picked-sun-cross-under", A_RELAY_PICKED_TARGET, 100, true, false),
-            ("relay-picked-sun-cross-ok", A_RELAY_PICKED_TARGET, 1_000, true, false),
-            ("relay-black-hole", A_RELAY_BLACK_HOLE, 500, false, false),
-            ("relay-picked-sun-from-sun", A_RELAY_PICKED_SUN, 0, false, false),
+        for (name, action, value, toll, identical) in [
+            ("relay-nearest-sun", A_RELAY_NEAREST_SUN, 1_000u32, 0u32, false),
+            ("relay-nearest-sun-identical", A_RELAY_NEAREST_SUN, 1_000, 0, true),
+            ("relay-picked-sun-cross-under", A_RELAY_PICKED_TARGET, 100, CROSS_GALAXY_LOSS_ANCHOR_PCT, false),
+            ("relay-picked-sun-cross-ok", A_RELAY_PICKED_TARGET, 1_000, CROSS_GALAXY_LOSS_ANCHOR_PCT, false),
+            ("relay-picked-sun-unreachable", A_RELAY_PICKED_TARGET, 1_000, 100, false),
+            ("relay-black-hole", A_RELAY_BLACK_HOLE, 500, 0, false),
+            ("relay-picked-sun-from-sun", A_RELAY_PICKED_SUN, 0, 0, false),
         ] {
             let mut req = planet_req(action, value, vec![]);
             req.target_is_sun = action != A_RELAY_BLACK_HOLE;
             req.target_id = if action_target_requirement(action) != 0 { 42 } else { 0 };
-            let mut b = facts_for(&req, false, 0, cross);
+            let mut b = facts_for(&req, false, 0, toll);
             b.nearest_target = 9;
             if identical {
                 b.has_attack_auto = true;
@@ -9792,7 +10039,7 @@ mod tests {
     /// relay outcome must use `facts_for` instead, so its floors are the ones a slice
     /// would actually have produced.
     fn planet_facts() -> BodyFacts {
-        facts_for(&planet_req(A_SET_UPGRADE_AUTO, 0, vec![]), false, 0, false)
+        facts_for(&planet_req(A_SET_UPGRADE_AUTO, 0, vec![]), false, 0, 0)
     }
 
     /// A body as `run_command_slice` would build it for `req`: floors through
@@ -9801,14 +10048,14 @@ mod tests {
         req: &CommandRequest,
         near_friendly_sun: bool,
         conversion_level: u32,
-        cross_galaxy: bool,
+        loss_pct: u32,
     ) -> BodyFacts {
         let (payload_floor, threshold_floor) = body_floors(
             request_launch_kind(req),
             request_relay_kind(req),
             near_friendly_sun,
             conversion_level,
-            cross_galaxy,
+            loss_pct,
         );
         BodyFacts {
             id: 7,
@@ -10149,12 +10396,12 @@ mod tests {
     fn a_send_under_the_conversion_floor_is_reported_as_skipped() {
         // 10% of 500 = 50, under SUPERPROBE_COST, so it would arrive as nothing.
         let req = planet_req(A_SEND_NEAREST_SUN, 10, vec![]);
-        let mut b = facts_for(&req, false, 0, false);
+        let mut b = facts_for(&req, false, 0, 0);
         b.nearest_target = 3;
         assert_eq!(action_outcome(&req, &b), OUTCOME_UNDER_FLOOR);
         // 20% of 500 = 100, exactly one super-probe.
         let req = planet_req(A_SEND_NEAREST_SUN, 20, vec![]);
-        let mut b = facts_for(&req, false, 0, false);
+        let mut b = facts_for(&req, false, 0, 0);
         b.nearest_target = 3;
         assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
     }
@@ -10162,14 +10409,14 @@ mod tests {
     #[test]
     fn a_send_with_no_reachable_target_is_a_noop_not_a_skip() {
         let req = planet_req(A_SEND_NEAREST_SUN, 100, vec![]);
-        let mut b = facts_for(&req, false, 0, false);
+        let mut b = facts_for(&req, false, 0, 0);
         b.nearest_target = 0;
         assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
     }
 
     #[test]
     fn a_relay_that_already_points_there_is_a_noop() {
-        let mut b = facts_for(&planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]), false, 0, false);
+        let mut b = facts_for(&planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]), false, 0, 0);
         b.nearest_target = 9;
         b.has_attack_auto = true;
         b.auto_target_id = 9;
@@ -10201,21 +10448,27 @@ mod tests {
 
     #[test]
     fn conversion_floors_match_the_tier_costs() {
-        let floor = |kind| payload_floor(kind, false, 0, false);
-        assert_eq!(floor(LaunchKind::PlanetSun), SUPERPROBE_COST);
-        assert_eq!(floor(LaunchKind::SunBlackHole), MEGAPROBE_COST);
+        let floor = |kind| payload_floor(kind, false, 0, 0);
+        assert_eq!(floor(LaunchKind::PlanetSun), Some(SUPERPROBE_COST));
+        assert_eq!(floor(LaunchKind::SunBlackHole), Some(MEGAPROBE_COST));
         // Same-tier launches have no conversion, so one probe is enough.
-        assert_eq!(floor(LaunchKind::PlanetPlanet), 1);
-        assert_eq!(floor(LaunchKind::SunSun), 1);
+        assert_eq!(floor(LaunchKind::PlanetPlanet), Some(1));
+        assert_eq!(floor(LaunchKind::SunSun), Some(1));
     }
 
     #[test]
-    fn a_picked_target_across_a_border_raises_every_floor_tenfold() {
+    fn a_picked_target_across_a_border_raises_every_floor_by_the_toll() {
         // The toll is taken before the conversion, so the two compound — the same number
-        // `launch_swarm_at_sun` and `launch_swarm` gate on.
-        assert_eq!(payload_floor(LaunchKind::PlanetSun, false, 0, true), 1_000);
-        assert_eq!(payload_floor(LaunchKind::PlanetPlanet, false, 0, true), 10);
-        assert_eq!(payload_floor(LaunchKind::SunSun, false, 0, true), 10);
+        // `launch_swarm_at_sun` and `launch_swarm` gate on. At the anchor toll of 90% that
+        // is tenfold.
+        let anchor = CROSS_GALAXY_LOSS_ANCHOR_PCT;
+        assert_eq!(payload_floor(LaunchKind::PlanetSun, false, 0, anchor), Some(1_000));
+        assert_eq!(payload_floor(LaunchKind::PlanetPlanet, false, 0, anchor), Some(10));
+        assert_eq!(payload_floor(LaunchKind::SunSun, false, 0, anchor), Some(10));
+        // A steeper toll costs proportionally more, and an unreachable one has no floor.
+        assert_eq!(payload_floor(LaunchKind::PlanetSun, false, 0, 99), Some(10_000));
+        assert_eq!(payload_floor(LaunchKind::PlanetSun, false, 0, 100), None);
+        assert_eq!(payload_floor(LaunchKind::PlanetPlanet, false, 0, 100), None);
     }
 
     #[test]
@@ -10226,20 +10479,20 @@ mod tests {
         // never attempts it. Both sides are spelled as the reducer's own expression
         // rather than as a number, so retuning a constant moves them together.
         for level in [0u32, 2, 50, MAX_UPGRADE_LEVEL] {
-            for cross in [false, true] {
+            for toll in [0u32, 50, CROSS_GALAXY_LOSS_ANCHOR_PCT, 99, 100] {
                 let launcher_floor =
-                    min_payload_for(superprobe_cost_at_conversion(level), cross);
+                    min_payload_for(superprobe_cost_at_conversion(level), toll);
                 assert_eq!(
-                    payload_floor(LaunchKind::PlanetSun, true, level, cross),
+                    payload_floor(LaunchKind::PlanetSun, true, level, toll),
                     launcher_floor,
-                    "level {level}, cross {cross}",
+                    "level {level}, toll {toll}",
                 );
             }
         }
         // Not vacuous: the discount really does move the floor.
         assert!(
-            payload_floor(LaunchKind::PlanetSun, true, MAX_UPGRADE_LEVEL, false)
-                < payload_floor(LaunchKind::PlanetSun, false, MAX_UPGRADE_LEVEL, false)
+            payload_floor(LaunchKind::PlanetSun, true, MAX_UPGRADE_LEVEL, 0)
+                < payload_floor(LaunchKind::PlanetSun, false, MAX_UPGRADE_LEVEL, 0)
         );
     }
 
@@ -10249,8 +10502,8 @@ mod tests {
         // flat MEGAPROBE_COST, so no Conversion level touches either.
         for kind in [LaunchKind::PlanetPlanet, LaunchKind::SunSun, LaunchKind::SunBlackHole] {
             assert_eq!(
-                payload_floor(kind, true, MAX_UPGRADE_LEVEL, false),
-                payload_floor(kind, false, 0, false),
+                payload_floor(kind, true, MAX_UPGRADE_LEVEL, 0),
+                payload_floor(kind, false, 0, 0),
                 "{}",
                 kind.name(),
             );
@@ -10263,11 +10516,11 @@ mod tests {
         // is exactly one super-probe and `launch_swarm_at_sun_as` accepts it; the panel
         // used to call it "skipped below the conversion floor" and never try.
         let req = planet_req(A_SEND_NEAREST_SUN, 10, vec![]);
-        let mut b = facts_for(&req, true, MAX_UPGRADE_LEVEL, false);
+        let mut b = facts_for(&req, true, MAX_UPGRADE_LEVEL, 0);
         b.nearest_target = 3;
         assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
         // The same planet with no discount arrives as nothing, and is skipped.
-        let mut plain = facts_for(&req, false, 0, false);
+        let mut plain = facts_for(&req, false, 0, 0);
         plain.nearest_target = 3;
         assert_eq!(action_outcome(&req, &plain), OUTCOME_UNDER_FLOOR);
     }
@@ -10277,10 +10530,11 @@ mod tests {
         // Deliberate asymmetry with `payload_floor`: a relay fires for as long as it is
         // set, so a floor priced at today's discount would keep firing after the sun that
         // granted it changed hands, burning the source's output on a timer.
-        for cross in [false, true] {
+        for toll in [0u32, 50, CROSS_GALAXY_LOSS_ANCHOR_PCT, 99] {
             assert_eq!(
-                relay_threshold_range(LaunchKind::PlanetSun, cross),
-                (tiered_threshold_floor(SUPERPROBE_COST, cross), TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX),
+                relay_threshold_range(LaunchKind::PlanetSun, toll),
+                tiered_threshold_floor(SUPERPROBE_COST, toll)
+                    .map(|lo| (lo, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX)),
             );
         }
     }
@@ -10291,20 +10545,31 @@ mod tests {
         // range; a sun target converts, so the tiered one. The preview reaches both
         // through the same call the setter does.
         assert_eq!(
-            relay_threshold_range(LaunchKind::PlanetPlanet, false),
-            (ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX),
+            relay_threshold_range(LaunchKind::PlanetPlanet, 0),
+            Some((ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX)),
         );
+        let anchor = CROSS_GALAXY_LOSS_ANCHOR_PCT;
         assert_eq!(
-            relay_threshold_range(LaunchKind::SunBlackHole, true),
-            (tiered_threshold_floor(MEGAPROBE_COST, true), TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX),
+            relay_threshold_range(LaunchKind::SunBlackHole, anchor),
+            tiered_threshold_floor(MEGAPROBE_COST, anchor)
+                .map(|lo| (lo, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX)),
         );
         // A sun→sun relay ignores the requested threshold and stores its own floor, which
         // is the garrison it fires at.
-        for cross in [false, true] {
-            let floor = relay_threshold_range(LaunchKind::SunSun, cross).0;
+        for toll in [0, anchor] {
+            let floor = relay_threshold_range(LaunchKind::SunSun, toll).unwrap().0;
             assert_eq!(relay_stored_threshold(LaunchKind::SunSun, 7_777, floor), floor);
         }
         assert_eq!(relay_stored_threshold(LaunchKind::PlanetSun, 7_777, 1_000), 7_777);
+    }
+
+    #[test]
+    fn no_pairing_has_a_relay_range_into_an_unreachable_galaxy() {
+        // A relay is a standing order, so the range has to be able to say "no threshold
+        // works here" rather than name one the firing path would burn the source against.
+        for kind in LaunchKind::ALL {
+            assert_eq!(relay_threshold_range(kind, 100), None, "{}", kind.name());
+        }
     }
 
     #[test]
@@ -10313,20 +10578,15 @@ mod tests {
         // relay fired at one super-probe, so the number the Command Center's threshold
         // filters read described nothing. Both ends now come from
         // `relay_threshold_range(SunSun, ..)`.
-        assert_eq!(
-            relay_threshold_range(LaunchKind::SunSun, false).0,
-            SUN_ATTACK_AUTO_THRESHOLD,
-        );
-        // Across a border the toll takes CROSS_GALAXY_LOSS_PCT before anything arrives, so
-        // one super-probe would deliver nothing and the relay waits for ten.
-        assert_eq!(
-            relay_threshold_range(LaunchKind::SunSun, true).0,
-            min_payload_for(1, true),
-        );
-        assert!(
-            relay_threshold_range(LaunchKind::SunSun, true).0
-                > relay_threshold_range(LaunchKind::SunSun, false).0
-        );
+        let floor = |toll| relay_threshold_range(LaunchKind::SunSun, toll).unwrap().0;
+        assert_eq!(floor(0), SUN_ATTACK_AUTO_THRESHOLD);
+        // Across a border the toll is taken before anything arrives, so one super-probe
+        // would deliver nothing and the relay waits for what survives.
+        let anchor = CROSS_GALAXY_LOSS_ANCHOR_PCT;
+        assert_eq!(floor(anchor), min_payload_for(1, anchor).unwrap());
+        assert!(floor(anchor) > floor(0));
+        // A steeper border makes it wait longer still.
+        assert!(floor(99) > floor(anchor));
     }
 
     #[test]
@@ -10336,8 +10596,8 @@ mod tests {
         // one super-probe instead of suddenly holding out for a hundred. This is the
         // expression `reschedule_sun_automation` evaluates.
         let legacy = TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN;
-        for cross in [false, true] {
-            let floor = relay_threshold_range(LaunchKind::SunSun, cross).0;
+        for toll in [0, CROSS_GALAXY_LOSS_ANCHOR_PCT] {
+            let floor = relay_threshold_range(LaunchKind::SunSun, toll).unwrap().0;
             assert_eq!(
                 relay_stored_threshold(LaunchKind::SunSun, legacy.max(floor), floor),
                 floor,
@@ -10345,7 +10605,9 @@ mod tests {
         }
         // A black-hole relay is the player's number, so there the column is honoured — and
         // still raised to the conversion floor if it was written below one.
-        let floor = relay_threshold_range(LaunchKind::SunBlackHole, true).0;
+        let floor = relay_threshold_range(LaunchKind::SunBlackHole, CROSS_GALAXY_LOSS_ANCHOR_PCT)
+            .unwrap()
+            .0;
         assert_eq!(
             relay_stored_threshold(LaunchKind::SunBlackHole, 5_000u32.max(floor), floor),
             5_000,
@@ -10362,9 +10624,12 @@ mod tests {
         req.target_id = 42;
         req.target_is_sun = true;
         // In-galaxy: 500 probes is five super-probes.
-        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, false)), OUTCOME_CHANGE);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_CHANGE);
         // Across a border the same 500 arrive as 50 and convert to nothing.
-        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, true)), OUTCOME_UNDER_FLOOR);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT)), OUTCOME_UNDER_FLOOR);
+        // An unreachable galaxy takes no payload at all, however large.
+        let huge = BodyFacts { probes: u32::MAX, ..facts_for(&req, false, 0, 100) };
+        assert_eq!(action_outcome(&req, &huge), OUTCOME_UNDER_FLOOR);
     }
 
     #[test]
@@ -10372,21 +10637,24 @@ mod tests {
         let mut req = planet_req(A_RELAY_PICKED_TARGET, TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN, vec![]);
         req.target_id = 42;
         req.target_is_sun = true;
-        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, false)), OUTCOME_CHANGE);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_CHANGE);
         // `set_planet_sun_attack_automation` refuses 100 across a border; the floor is 1,000.
-        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, true)), OUTCOME_UNDER_FLOOR);
-        req.action_value = tiered_threshold_floor(SUPERPROBE_COST, true);
-        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, true)), OUTCOME_CHANGE);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT)), OUTCOME_UNDER_FLOOR);
+        req.action_value =
+            tiered_threshold_floor(SUPERPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT).unwrap();
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT)), OUTCOME_CHANGE);
+        // Into an unreachable galaxy there is no threshold at all, so every relay skips.
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 100)), OUTCOME_UNDER_FLOOR);
     }
 
     #[test]
     fn a_body_never_sends_at_itself() {
         let mut req = planet_req(A_SEND_PICKED_TARGET, 100, vec![]);
         req.target_id = 7; // == the fixture's own id
-        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, false)), OUTCOME_NOOP);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_NOOP);
         // The same id as a sun is a different body entirely — different tier, different table.
         req.target_is_sun = true;
-        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, false)), OUTCOME_CHANGE);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_CHANGE);
     }
 
     #[test]
@@ -10527,7 +10795,7 @@ mod tests {
         ] {
             let req = planet_req(action, 50, vec![]);
             let facts = BodyFacts {
-                probes: 100_000, nearest_target: 0, ..facts_for(&req, false, 0, false)
+                probes: 100_000, nearest_target: 0, ..facts_for(&req, false, 0, 0)
             };
             assert_eq!(action_outcome(&req, &facts), OUTCOME_NOOP, "action {}", action);
         }
@@ -10537,7 +10805,7 @@ mod tests {
     fn unclaimed_sun_sends_need_a_full_super_probe() {
         // Planet→sun converts 100:1, so 99 probes would arrive as nothing.
         let req = planet_req(A_SEND_NEAREST_NEUTRAL_SUN, 1, vec![]);
-        let base = facts_for(&req, false, 0, false);
+        let base = facts_for(&req, false, 0, 0);
         let under = BodyFacts { probes: 9_900, nearest_target: 42, ..base.clone() };
         assert_eq!(action_outcome(&req, &under), OUTCOME_UNDER_FLOOR);
         let over = BodyFacts { probes: 10_000, nearest_target: 42, ..base };
@@ -10550,11 +10818,11 @@ mod tests {
         for action in [A_SEND_NEAREST_NEUTRAL_PLANET, A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN] {
             let req = planet_req(action, 1, vec![]);
             let one = BodyFacts {
-                probes: 100, nearest_target: 42, ..facts_for(&req, false, 0, false)
+                probes: 100, nearest_target: 42, ..facts_for(&req, false, 0, 0)
             };
             assert_eq!(action_outcome(&req, &one), OUTCOME_CHANGE, "action {}", action);
             let none = BodyFacts {
-                probes: 99, nearest_target: 42, ..facts_for(&req, false, 0, false)
+                probes: 99, nearest_target: 42, ..facts_for(&req, false, 0, 0)
             };
             assert_eq!(action_outcome(&req, &none), OUTCOME_UNDER_FLOOR, "action {}", action);
         }
@@ -10676,27 +10944,79 @@ mod tests {
         assert_eq!(payload.matches('\u{1F}').count(), 2);
     }
 
-    // ─── apply_cross_galaxy_loss tests ────────────────────────────────────
+    // ─── border toll tests ────────────────────────────────────────────────
 
     #[test]
-    fn intra_galaxy_launch_is_untouched() {
-        for n in [1u32, 2, 99, 1_000, u32::MAX] {
-            assert_eq!(apply_cross_galaxy_loss(n, false), n);
+    fn the_toll_curve_hits_its_three_anchors_exactly() {
+        assert_eq!(cross_galaxy_loss_pct(0.0), 100);
+        assert_eq!(cross_galaxy_loss_pct(CROSS_GALAXY_LOSS_ANCHOR_POP), CROSS_GALAXY_LOSS_ANCHOR_PCT);
+        assert_eq!(cross_galaxy_loss_pct(1.0), 0);
+    }
+
+    #[test]
+    fn the_toll_falls_as_a_galaxy_fills_up() {
+        let mut previous = 101;
+        for step in 0..=100 {
+            let pct = cross_galaxy_loss_pct(step as f64 / 100.0);
+            assert!(pct <= previous, "toll rose at {}% claimed", step);
+            assert!(pct <= 100, "toll above 100 at {}% claimed", step);
+            previous = pct;
         }
     }
 
     #[test]
-    fn cross_galaxy_launch_keeps_a_tenth() {
-        assert_eq!(apply_cross_galaxy_loss(1_000, true), 100);
-        assert_eq!(apply_cross_galaxy_loss(100, true), 10);
-        assert_eq!(apply_cross_galaxy_loss(20, true), 2);
+    fn only_a_galaxy_nobody_owns_anything_in_is_unreachable() {
+        // The curve is above 99.5 for everything under ~20% claimed, so this rests on the
+        // truncation in `cross_galaxy_loss_pct`: rounding to nearest would report 100 —
+        // and lock out — very nearly every galaxy in the world.
+        assert_eq!(cross_galaxy_loss_pct(0.0), 100);
+        // One claimed planet out of a galaxy's ~7'400 is already enough.
+        assert_eq!(cross_galaxy_loss_pct(1.0 / 7_400.0), 99);
+        for claimed in [0.001, 0.01, 0.1, 0.2, 0.35, 0.5, 0.9] {
+            assert!(cross_galaxy_loss_pct(claimed) < 100, "{claimed} claimed");
+        }
+    }
+
+    #[test]
+    fn a_nonsense_owned_fraction_cannot_produce_a_nonsense_toll() {
+        // Clamped rather than trusted: a fraction outside [0, 1] would put `powf` into
+        // NaN/infinity territory and the `as u32` cast would saturate silently.
+        assert_eq!(cross_galaxy_loss_pct(-1.0), 100);
+        assert_eq!(cross_galaxy_loss_pct(2.0), 0);
+        assert_eq!(cross_galaxy_loss_pct(f64::NAN), 100);
+    }
+
+    #[test]
+    fn intra_galaxy_launch_is_untouched() {
+        for n in [1u32, 2, 99, 1_000, u32::MAX] {
+            assert_eq!(apply_cross_galaxy_loss(n, 0), n);
+        }
+    }
+
+    #[test]
+    fn a_launch_keeps_what_the_toll_leaves() {
+        assert_eq!(apply_cross_galaxy_loss(1_000, 90), 100);
+        assert_eq!(apply_cross_galaxy_loss(100, 90), 10);
+        assert_eq!(apply_cross_galaxy_loss(20, 90), 2);
+        assert_eq!(apply_cross_galaxy_loss(1_000, 50), 500);
+        assert_eq!(apply_cross_galaxy_loss(1_000, 99), 10);
     }
 
     #[test]
     fn cross_galaxy_loss_floors() {
-        assert_eq!(apply_cross_galaxy_loss(999, true), 99);
-        assert_eq!(apply_cross_galaxy_loss(19, true), 1);
-        assert_eq!(apply_cross_galaxy_loss(10, true), 1);
+        assert_eq!(apply_cross_galaxy_loss(999, 90), 99);
+        assert_eq!(apply_cross_galaxy_loss(19, 90), 1);
+        assert_eq!(apply_cross_galaxy_loss(10, 90), 1);
+    }
+
+    #[test]
+    fn nothing_survives_an_unreachable_border() {
+        // No payload gets through, and there is no floor to name for one.
+        for n in [1u32, 1_000, u32::MAX] {
+            assert_eq!(apply_cross_galaxy_loss(n, 100), 0);
+        }
+        assert_eq!(min_payload_for(1, 100), None);
+        assert_eq!(min_payload_for(MEGAPROBE_COST, 100), None);
     }
 
     #[test]
@@ -10706,16 +11026,33 @@ mod tests {
         // ferried a whole empire across a border for free. The launch paths gate on
         // `min_payload_for` so nobody can actually pay for one of these.
         for n in [1u32, 3, 9] {
-            assert_eq!(apply_cross_galaxy_loss(n, true), 0);
+            assert_eq!(apply_cross_galaxy_loss(n, 90), 0);
         }
-        assert_eq!(min_payload_for(1, true), 10);
+        assert_eq!(min_payload_for(1, 90), Some(10));
+    }
+
+    #[test]
+    fn the_floor_delivers_a_unit_at_every_crossable_toll() {
+        // The whole point of `min_payload_for`: paying it must never arrive as zero. Every
+        // toll the curve can produce short of unreachable, against every unit cost that
+        // matters.
+        for toll in 0..=99u32 {
+            for cost in [1u32, SUPERPROBE_COST, MEGAPROBE_COST] {
+                let floor = min_payload_for(cost, toll).expect("crossable");
+                assert!(
+                    apply_cross_galaxy_loss(floor, toll) / cost >= 1,
+                    "toll {toll}, cost {cost}, floor {floor}",
+                );
+            }
+        }
     }
 
     #[test]
     fn cross_galaxy_loss_does_not_overflow() {
-        // probe_count * 10 exceeds u32 past ~430M, so the math runs in u64.
-        assert_eq!(apply_cross_galaxy_loss(u32::MAX, true), u32::MAX / 10);
-        assert_eq!(apply_cross_galaxy_loss(2_000_000_000, true), 200_000_000);
+        // probe_count * 100 exceeds u32 past ~43M, so the math runs in u64.
+        assert_eq!(apply_cross_galaxy_loss(u32::MAX, 90), u32::MAX / 10);
+        assert_eq!(apply_cross_galaxy_loss(2_000_000_000, 90), 200_000_000);
+        assert_eq!(apply_cross_galaxy_loss(u32::MAX, 1), (u32::MAX as u64 * 99 / 100) as u32);
     }
 
     // ─── conversion-floor tests ───────────────────────────────────────────
@@ -10742,39 +11079,46 @@ mod tests {
         // cross-galaxy floor has to keep delivering exactly one unit.
         for level in [0u32, 50, 100] {
             let cost = superprobe_cost_at_conversion(level);
-            let floor = min_payload_for(cost, true);
-            assert!(apply_cross_galaxy_loss(floor, true) / cost >= 1, "level {level}");
+            let floor = min_payload_for(cost, CROSS_GALAXY_LOSS_ANCHOR_PCT).unwrap();
+            assert!(
+                apply_cross_galaxy_loss(floor, CROSS_GALAXY_LOSS_ANCHOR_PCT) / cost >= 1,
+                "level {level}",
+            );
         }
     }
 
     #[test]
     fn within_a_galaxy_the_floor_is_one_conversion() {
-        assert_eq!(min_payload_for(SUPERPROBE_COST, false), SUPERPROBE_COST);
-        assert_eq!(min_payload_for(MEGAPROBE_COST, false), MEGAPROBE_COST);
+        assert_eq!(min_payload_for(SUPERPROBE_COST, 0), Some(SUPERPROBE_COST));
+        assert_eq!(min_payload_for(MEGAPROBE_COST, 0), Some(MEGAPROBE_COST));
     }
 
     #[test]
     fn crossing_a_border_raises_the_floor_by_the_toll() {
-        // 90% is lost at launch, so a tenth has to still make one full unit.
-        assert_eq!(min_payload_for(100, true), 1_000);
-        assert_eq!(min_payload_for(1, true), 10);
+        // At the anchor toll 90% is lost at launch, so a tenth has to still make one full
+        // unit; a slacker or steeper border moves the floor with it.
+        assert_eq!(min_payload_for(100, CROSS_GALAXY_LOSS_ANCHOR_PCT), Some(1_000));
+        assert_eq!(min_payload_for(1, CROSS_GALAXY_LOSS_ANCHOR_PCT), Some(10));
+        assert_eq!(min_payload_for(100, 50), Some(200));
+        assert_eq!(min_payload_for(100, 99), Some(10_000));
     }
 
     #[test]
     fn the_cross_galaxy_floor_actually_delivers_a_unit() {
-        // The property the constant exists for: one below the floor arrives as nothing,
-        // the floor itself arrives as exactly one unit. `unit_cost == 1` is the same-tier
-        // case (a relay, or planet→planet), and it holds too now that the loss is no
-        // longer floored at 1.
+        // The property the floor exists for: one below it arrives as nothing, the floor
+        // itself arrives as exactly one unit. `unit_cost == 1` is the same-tier case (a
+        // relay, or planet→planet), and it holds too now that the loss is no longer
+        // floored at 1.
+        let toll = CROSS_GALAXY_LOSS_ANCHOR_PCT;
         for unit_cost in [1u32, 7, 100, 250, 1_000] {
-            let floor = min_payload_for(unit_cost, true);
+            let floor = min_payload_for(unit_cost, toll).unwrap();
             assert_eq!(
-                apply_cross_galaxy_loss(floor, true) / unit_cost,
+                apply_cross_galaxy_loss(floor, toll) / unit_cost,
                 1,
                 "floor {floor} for unit_cost {unit_cost} should deliver exactly one unit",
             );
             assert_eq!(
-                apply_cross_galaxy_loss(floor - 1, true) / unit_cost,
+                apply_cross_galaxy_loss(floor - 1, toll) / unit_cost,
                 0,
                 "one below the floor for unit_cost {unit_cost} should deliver nothing",
             );
@@ -10783,36 +11127,49 @@ mod tests {
 
     #[test]
     fn the_floor_rounds_up_rather_than_landing_short() {
-        // 7 * 100 / 10 is exact; 8 * 100 / 10 is too, but 33 * 100 / 10 = 330 exactly
-        // while a cost that does not divide evenly must round up, never down.
-        assert_eq!(min_payload_for(33, true), 330);
-        // survive_pct is 10, so any cost is exact at these constants; the div_ceil still
-        // has to hold if CROSS_GALAXY_LOSS_PCT is ever retuned to a non-round value.
-        assert!(apply_cross_galaxy_loss(min_payload_for(33, true), true) >= 33);
+        // 33 * 100 / 10 = 330 exactly, but a toll that does not divide the cost evenly
+        // must round up, never down — a floor one probe short of a full conversion is the
+        // bug `div_ceil` is there to prevent.
+        assert_eq!(min_payload_for(33, CROSS_GALAXY_LOSS_ANCHOR_PCT), Some(330));
+        assert_eq!(min_payload_for(33, 93), Some(472)); // 3300 / 7 = 471.43
+        for toll in 0..=99u32 {
+            let floor = min_payload_for(33, toll).expect("crossable");
+            assert!(
+                apply_cross_galaxy_loss(floor, toll) >= 33,
+                "floor {floor} lands short at toll {toll}",
+            );
+        }
     }
 
     #[test]
     fn the_tiered_threshold_floor_never_drops_below_the_configured_minimum() {
         // Same-galaxy relays keep the historical 100 floor.
         assert_eq!(
-            tiered_threshold_floor(SUPERPROBE_COST, false),
-            TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN,
+            tiered_threshold_floor(SUPERPROBE_COST, 0),
+            Some(TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN),
         );
         // A crossing relay drains its source on every firing, so it must clear the
         // compounded floor or it burns the whole output for nothing, forever.
-        assert_eq!(tiered_threshold_floor(SUPERPROBE_COST, true), 1_000);
-        assert_eq!(tiered_threshold_floor(MEGAPROBE_COST, true), 1_000);
+        let anchor = CROSS_GALAXY_LOSS_ANCHOR_PCT;
+        assert_eq!(tiered_threshold_floor(SUPERPROBE_COST, anchor), Some(1_000));
+        assert_eq!(tiered_threshold_floor(MEGAPROBE_COST, anchor), Some(1_000));
+        assert_eq!(tiered_threshold_floor(SUPERPROBE_COST, 100), None);
     }
 
     #[test]
     fn every_legal_tiered_threshold_delivers_at_least_one_unit() {
-        for cross in [false, true] {
-            let floor = tiered_threshold_floor(SUPERPROBE_COST, cross);
-            assert!(floor <= TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX, "floor must stay settable");
+        // Every toll a relay can be set against, not just the anchor: the floor has to
+        // stay both settable (at or under the dial's ceiling) and sufficient.
+        for toll in 0..=99u32 {
+            let floor = tiered_threshold_floor(SUPERPROBE_COST, toll).expect("crossable");
+            assert!(
+                floor <= TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
+                "floor {floor} at toll {toll} is above the dial's ceiling",
+            );
             for threshold in [floor, floor + 1, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX] {
                 assert!(
-                    apply_cross_galaxy_loss(threshold, cross) / SUPERPROBE_COST >= 1,
-                    "threshold {threshold} (cross={cross}) must arrive as a super-probe",
+                    apply_cross_galaxy_loss(threshold, toll) / SUPERPROBE_COST >= 1,
+                    "threshold {threshold} (toll {toll}) must arrive as a super-probe",
                 );
             }
         }

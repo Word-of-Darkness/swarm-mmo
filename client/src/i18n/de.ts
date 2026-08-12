@@ -352,6 +352,9 @@ export const de: Catalog = {
   "radial.blackHole": "Schwarzes Loch",
   "radial.intergalactic": "INTERGALAKTISCH",
   "radial.someIntergalactic": "TEILS INTERGALAKTISCH",
+  "radial.unreachable": "UNERREICHBAR",
+  "radial.lostInTransit": (f: Fmt, pct: number) => `${f.n(pct)}% gehen unterwegs verloren`,
+  "radial.unreachableDetail": "diese Galaxie ist unbesiedelt",
   "radial.meteoriteNoAuto":
     "Ein Meteorit verfällt innerhalb einer Stunde und lässt sich nicht automatisieren",
   "radial.takesIt": "nimmt es ein",
@@ -386,6 +389,7 @@ export const de: Catalog = {
     `${f.n(count)} ${unit} · nimmt es ein`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `INTERGALAKTISCH - ${f.n(pct)}% gehen unterwegs verloren`,
+  "drag.unreachable": "UNERREICHBAR - diese Galaxie ist unbesiedelt",
   "drag.legend": "0-9 halten schickt diesen %-Anteil, C nimmt es ein, LEERTASTE automatisiert",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} von ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
@@ -418,6 +422,8 @@ export const de: Catalog = {
     `${f.n(pct)}% liegt unter den ${f.n(floor)} Supersonden, die die Grenze überstehen.`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% liegt unter den ${f.n(floor)} Sonden, die die Grenze überstehen.`,
+  "flash.unreachableGalaxy":
+    "Diese Galaxie ist unbesiedelt. Ihre Grenze vernichtet alles, was du schickst.",
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `braucht ${f.n(count)} ${unit} zum Einnehmen`,
   "flash.sunSwarmsTargets": "Sonnenschwärme erreichen nur Sonnen und Schwarze Löcher.",

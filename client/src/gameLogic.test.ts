@@ -9,6 +9,7 @@ import {
   computeProductionFraction,
   computeSendCount,
   applyCrossGalaxyLoss,
+  crossLossPctFor,
   countGalaxySunControl,
   PRODUCTION_INTERVAL_MS,
   computeChunkBounds,
@@ -32,6 +33,7 @@ import {
   sunControlMet,
   minPayloadFor,
   superProbeCostAtConversion,
+  UNREACHABLE_LOSS_PCT,
   SUPERPROBE_COST,
   sunEnergyPerTick,
   techStepCost,
@@ -216,29 +218,59 @@ describe("computeSendCount", () => {
 
 describe("applyCrossGalaxyLoss", () => {
   it("leaves an intra-galaxy launch untouched", () => {
-    expect(applyCrossGalaxyLoss(1, false)).toBe(1);
-    expect(applyCrossGalaxyLoss(1000, false)).toBe(1000);
+    expect(applyCrossGalaxyLoss(1, 0)).toBe(1);
+    expect(applyCrossGalaxyLoss(1000, 0)).toBe(1000);
   });
 
-  it("keeps a tenth of a cross-galaxy launch", () => {
-    expect(applyCrossGalaxyLoss(1000, true)).toBe(100);
-    expect(applyCrossGalaxyLoss(100, true)).toBe(10);
-    expect(applyCrossGalaxyLoss(20, true)).toBe(2);
+  it("keeps what the toll leaves", () => {
+    expect(applyCrossGalaxyLoss(1000, 90)).toBe(100);
+    expect(applyCrossGalaxyLoss(100, 90)).toBe(10);
+    expect(applyCrossGalaxyLoss(20, 90)).toBe(2);
+    expect(applyCrossGalaxyLoss(1000, 50)).toBe(500);
+    expect(applyCrossGalaxyLoss(1000, 99)).toBe(10);
   });
 
   it("floors the surviving count", () => {
-    expect(applyCrossGalaxyLoss(999, true)).toBe(99);
-    expect(applyCrossGalaxyLoss(19, true)).toBe(1);
-    expect(applyCrossGalaxyLoss(10, true)).toBe(1);
+    expect(applyCrossGalaxyLoss(999, 90)).toBe(99);
+    expect(applyCrossGalaxyLoss(19, 90)).toBe(1);
+    expect(applyCrossGalaxyLoss(10, 90)).toBe(1);
   });
 
   it("destroys a payload under the same-tier floor outright", () => {
     // The loss used to be floored at 1, which made the toll optional for anyone
-    // willing to send one unit at a time. `minPayloadFor(1, true)` is the floor every
+    // willing to send one unit at a time. `minPayloadFor(1, toll)` is the floor every
     // launch path now gates on.
-    expect(applyCrossGalaxyLoss(9, true)).toBe(0);
-    expect(applyCrossGalaxyLoss(1, true)).toBe(0);
-    expect(minPayloadFor(1, true)).toBe(10);
+    expect(applyCrossGalaxyLoss(9, 90)).toBe(0);
+    expect(applyCrossGalaxyLoss(1, 90)).toBe(0);
+    expect(minPayloadFor(1, 90)).toBe(10);
+  });
+
+  it("lets nothing through an unreachable border, and states no floor for one", () => {
+    expect(applyCrossGalaxyLoss(Number.MAX_SAFE_INTEGER, UNREACHABLE_LOSS_PCT)).toBe(0);
+    expect(minPayloadFor(1, UNREACHABLE_LOSS_PCT)).toBeNull();
+  });
+});
+
+describe("crossLossPctFor", () => {
+  const galaxies = [
+    { galaxyId: 1n, crossLossPct: 0 },
+    { galaxyId: 2n, crossLossPct: 42 },
+  ];
+
+  it("charges nothing inside one galaxy", () => {
+    // Galaxy 1's own toll is 0 here anyway, so galaxy 2 is the case that shows the
+    // source's galaxy is not what is being read.
+    expect(crossLossPctFor(galaxies, 2n, 2n)).toBe(0);
+  });
+
+  it("charges the target galaxy's toll, not the source's", () => {
+    expect(crossLossPctFor(galaxies, 1n, 2n)).toBe(42);
+    expect(crossLossPctFor(galaxies, 2n, 1n)).toBe(0);
+  });
+
+  it("fails closed for a galaxy the cache has not caught up with", () => {
+    // Previewing a launch as free when the server would refuse it is the worse guess.
+    expect(crossLossPctFor(galaxies, 1n, 99n)).toBe(UNREACHABLE_LOSS_PCT);
   });
 });
 

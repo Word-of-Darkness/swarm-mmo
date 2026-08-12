@@ -21,14 +21,16 @@ import {
 
 interface SpecRow {
   kind: LaunchKind;
-  cross: boolean;
+  /** The target galaxy's border toll: 0 in-galaxy, 100 for one no launch can reach. */
+  loss: number;
   near: boolean;
   conversion: number;
   unitCost: number;
-  payloadFloor: number;
-  thresholdLo: number;
-  thresholdHi: number;
-  storedThreshold: number;
+  /** `null` at loss 100, where no payload arrives and there is no floor to state. */
+  payloadFloor: number | null;
+  thresholdLo: number | null;
+  thresholdHi: number | null;
+  storedThreshold: number | null;
   targetsUpperTier: boolean;
   sameTier: boolean;
   arrivingFrom1000: number;
@@ -42,19 +44,22 @@ describe("launchSpec parity with the Rust launch_spec", () => {
   it("reproduces every generated row", () => {
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) {
-      const where = `${r.kind} cross=${r.cross} near=${r.near} conv=${r.conversion}`;
+      const where = `${r.kind} loss=${r.loss} near=${r.near} conv=${r.conversion}`;
       expect(unitCost(r.kind, r.near, r.conversion), `unitCost ${where}`).toBe(r.unitCost);
-      expect(payloadFloor(r.kind, r.near, r.conversion, r.cross), `payloadFloor ${where}`)
+      expect(payloadFloor(r.kind, r.near, r.conversion, r.loss), `payloadFloor ${where}`)
         .toBe(r.payloadFloor);
-      expect(relayThresholdRange(r.kind, r.cross), `range ${where}`)
-        .toEqual([r.thresholdLo, r.thresholdHi]);
+      expect(relayThresholdRange(r.kind, r.loss), `range ${where}`)
+        .toEqual(r.thresholdLo === null ? null : [r.thresholdLo, r.thresholdHi]);
       // The generator passes the row's own floor, so a sun→sun relay's stored threshold is
-      // pinned against the border-corrected figure rather than a flat constant.
-      expect(relayStoredThreshold(r.kind, 4242, r.thresholdLo), `stored ${where}`)
-        .toBe(r.storedThreshold);
+      // pinned against the border-corrected figure rather than a flat constant. An
+      // unreachable row has no floor, so there is no stored threshold to compare.
+      if (r.thresholdLo !== null) {
+        expect(relayStoredThreshold(r.kind, 4242, r.thresholdLo), `stored ${where}`)
+          .toBe(r.storedThreshold);
+      }
       expect(relayTargetsUpperTier(r.kind), `upper ${where}`).toBe(r.targetsUpperTier);
       expect(sameTier(r.kind), `sameTier ${where}`).toBe(r.sameTier);
-      expect(arrivingUnits(r.kind, r.near, r.conversion, r.cross, 1000), `arriving ${where}`)
+      expect(arrivingUnits(r.kind, r.near, r.conversion, r.loss, 1000), `arriving ${where}`)
         .toBe(r.arrivingFrom1000);
     }
   });
@@ -62,5 +67,12 @@ describe("launchSpec parity with the Rust launch_spec", () => {
   it("covers every pairing, so a new one cannot ship without a case", () => {
     const seen = new Set(rows.map((r) => r.kind));
     for (const kind of LAUNCH_KINDS) expect(seen.has(kind), `no case for ${kind}`).toBe(true);
+  });
+
+  it("covers both ends of the toll axis, so the null rows are not vacuous", () => {
+    const tolls = new Set(rows.map((r) => r.loss));
+    expect(tolls.has(0), "no in-galaxy row").toBe(true);
+    expect(tolls.has(100), "no unreachable row").toBe(true);
+    expect(rows.some((r) => r.payloadFloor === null), "no row without a floor").toBe(true);
   });
 });

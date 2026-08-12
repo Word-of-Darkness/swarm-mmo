@@ -13,11 +13,15 @@
 // JSX-free: the content modules import this, and the Playwright specs import those.
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
+  BORDER_TOLL_ROWS,
   COLLAPSE_REWARD_CREDITS,
   COLLAPSE_SUN_CONTROL_PCT,
   COMMAND_CENTER_COST_CREDITS,
   COMMAND_CENTER_PERIOD_DAYS,
-  CROSS_GALAXY_LOSS_PCT,
+  CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT,
+  CROSS_GALAXY_LOSS_ANCHOR_PCT,
+  minPayloadFor,
+  tieredThresholdFloor,
   MAX_LEVEL,
   MAX_LOGS_PER_PLAYER,
   MAX_UPGRADE_LEVEL,
@@ -45,8 +49,23 @@ export function balance(locale: Locale) {
     collapseSunControlPct: n(COLLAPSE_SUN_CONTROL_PCT),
     /** Credits a collapse pays, on top of the prestige level. */
     collapseReward: n(COLLAPSE_REWARD_CREDITS),
-    /** Percentage of a swarm lost crossing a galaxy border. */
-    crossGalaxyLossPct: n(CROSS_GALAXY_LOSS_PCT),
+    /**
+     * The border toll, as a table of claimed% → lost%.
+     *
+     * The one number in this file the client does not compile from a constant. The toll
+     * is a curve over how much of the target galaxy is claimed, evaluated server-side
+     * per galaxy (`cross_galaxy_loss_pct`) and read off `galaxy.cross_loss_pct` at
+     * runtime, so there is no client constant to derive it from. BORDER_TOLL_ROWS is
+     * therefore written out, and `borderToll.parity.test.ts` pins it against
+     * shared/border-toll.json, which the server generates from the curve itself.
+     */
+    borderToll: BORDER_TOLL_ROWS.map(({ ownedPct, lossPct }) => ({
+      owned: n(ownedPct),
+      loss: n(lossPct),
+    })),
+    /** The toll at the curve's anchor, which is the one figure the prose names inline. */
+    crossGalaxyAnchorOwnedPct: n(CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT),
+    crossGalaxyAnchorLossPct: n(CROSS_GALAXY_LOSS_ANCHOR_PCT),
 
     /** The upgrade curve, spelled out term by term the way the prose reads it. */
     upgradeToLevel2: n(upgradeCost(1)),
@@ -58,9 +77,10 @@ export function balance(locale: Locale) {
     /** Probes per super-probe, and super-probes per megaprobe. */
     superProbeCost: n(SUPERPROBE_COST),
     megaProbeCost: n(MEGAPROBE_COST),
-    /** Ten times the conversion cost: what a cross-galaxy attack needs to land one. */
-    superProbeCostCrossGalaxy: n(SUPERPROBE_COST * 10),
-    megaProbeCostCrossGalaxy: n(MEGAPROBE_COST * 10),
+    /** What a cross-galaxy attack needs to land one, at the curve's anchor toll. Every
+     *  floor scales with the toll, so this is the anchor's figure and not a fixed one. */
+    superProbeCostAtAnchor: n(minPayloadFor(SUPERPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT)!),
+    megaProbeCostAtAnchor: n(minPayloadFor(MEGAPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT)!),
 
     /** How far a sun's bonus reaches, in grid units. */
     sunRadius: n(SUN_RADIUS),
@@ -68,7 +88,7 @@ export function balance(locale: Locale) {
     /** Automation threshold slider bounds, and the raised floor across a border. */
     thresholdMin: n(TIERED_THRESHOLD_MIN),
     thresholdMax: n(TIERED_THRESHOLD_MAX),
-    thresholdMinCrossGalaxy: n(TIERED_THRESHOLD_MIN * 10),
+    thresholdMinAtAnchor: n(tieredThresholdFloor(SUPERPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT)!),
 
     /*
      * The tech curve. Same shape as the planet upgrade curve, quoted term by term because

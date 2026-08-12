@@ -1,0 +1,9 @@
+[
+  {"ownedPct":0,"lossPct":100},
+  {"ownedPct":10,"lossPct":99},
+  {"ownedPct":25,"lossPct":99},
+  {"ownedPct":50,"lossPct":90},
+  {"ownedPct":75,"lossPct":61},
+  {"ownedPct":90,"lossPct":29},
+  {"ownedPct":100,"lossPct":0}
+]

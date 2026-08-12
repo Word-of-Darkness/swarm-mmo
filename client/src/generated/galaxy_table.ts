@@ -16,4 +16,5 @@ export default __t.row({
   centerY: __t.i32().name("center_y"),
   seed: __t.u64(),
   ready: __t.bool(),
+  crossLossPct: __t.u32().name("cross_loss_pct"),
 });

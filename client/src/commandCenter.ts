@@ -211,16 +211,26 @@ export interface BodyFacts {
   nearestTarget: bigint;
   /** Smallest payload this body's send action is accepted at, already folding in the
    *  Conversion discount and the border toll. Produced by `payloadFloor` — the same call
-   *  the server's launch reducers gate on. 0 when the request sends nothing.
+   *  the server's launch reducers gate on. 0 when the request sends nothing,
+   *  FLOOR_UNREACHABLE when the target galaxy takes no launch at all.
    *
    *  Pre-computed rather than carried as ingredients on purpose: with no unit cost and no
-   *  cross-galaxy flag reachable from `BodyFacts`, `actionOutcome` cannot re-derive a
-   *  floor, which is how this mirror and the launcher drifted apart before. */
+   *  border toll reachable from `BodyFacts`, `actionOutcome` cannot re-derive a floor,
+   *  which is how this mirror and the launcher drifted apart before. */
   payloadFloor: number;
   /** Lowest threshold this body's relay action is accepted at, from
-   *  `relayThresholdRange`. 0 when the request sets no automation. */
+   *  `relayThresholdRange`. 0 when the request sets no automation, FLOOR_UNREACHABLE when
+   *  the target galaxy takes no relay at all. */
   thresholdFloor: number;
 }
+
+/** The `payloadFloor` / `thresholdFloor` of a body whose target galaxy is unreachable.
+ *  Mirror of the server's `FLOOR_UNREACHABLE`.
+ *
+ *  Tested for by name in `sendOutcome` and `relayOutcome` rather than left to the ordinary
+ *  `payload < floor` comparison: a body sitting on this many probes would compare equal
+ *  and slip through as a change the reducer then refuses. */
+export const FLOOR_UNREACHABLE = 0xffffffff;
 
 export interface OperandSpec {
   min: number;
@@ -847,7 +857,8 @@ function sendOutcome(q: Query, b: BodyFacts, kind: LaunchKind): Outcome {
   // Sending at yourself is not a thing the launch reducers allow — but only a same-tier
   // pairing can express it, since the two tiers draw ids from different tables.
   if (sameTier(kind) && target !== 0n && target === b.id) return "noop";
-  return payloadFor(q.actionValue, b.probes) < Math.max(b.payloadFloor, 1)
+  return b.payloadFloor === FLOOR_UNREACHABLE ||
+    payloadFor(q.actionValue, b.probes) < Math.max(b.payloadFloor, 1)
     ? "under-floor"
     : "change";
 }
@@ -862,7 +873,7 @@ function relayOutcome(q: Query, b: BodyFacts, kind: LaunchKind): Outcome {
   // `thresholdFloor` is this body's `relayThresholdRange(kind, ..)[0]`, which is what a
   // sun→sun relay stores — so the two arguments below are the two the setter will use.
   const stored = relayStoredThreshold(kind, q.actionValue, b.thresholdFloor);
-  if (stored < b.thresholdFloor) return "under-floor";
+  if (b.thresholdFloor === FLOOR_UNREACHABLE || stored < b.thresholdFloor) return "under-floor";
   return b.hasAttackAuto &&
     b.autoTargetId === target &&
     b.autoTargetsUpperTier === relayTargetsUpperTier(kind) &&

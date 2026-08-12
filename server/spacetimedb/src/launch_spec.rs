@@ -90,13 +90,17 @@ pub(crate) fn unit_cost(kind: LaunchKind, near_friendly_sun: bool, conversion_le
 /// The smallest payload a launch of `kind` is accepted at: enough that one unit survives
 /// the border toll and then converts. THE floor — every launch path gates on this, and
 /// `BodyFacts.payload_floor` carries the result to the preview.
+///
+/// `loss_pct` is the target galaxy's border toll, 0 for a launch that stays inside one
+/// galaxy (see `border_toll`). `None` at 100: nothing arrives from that launch at any
+/// payload, so there is no floor and the launch is refused outright.
 pub(crate) fn payload_floor(
     kind: LaunchKind,
     near_friendly_sun: bool,
     conversion_level: u32,
-    cross_galaxy: bool,
-) -> u32 {
-    min_payload_for(unit_cost(kind, near_friendly_sun, conversion_level), cross_galaxy)
+    loss_pct: u32,
+) -> Option<u32> {
+    min_payload_for(unit_cost(kind, near_friendly_sun, conversion_level), loss_pct)
 }
 
 /// The inclusive threshold range the automation setter for `kind` accepts.
@@ -108,12 +112,22 @@ pub(crate) fn payload_floor(
 /// `payload_floor`.
 ///
 /// A planet→planet relay converts nothing, so it keeps the non-tiered range.
-pub(crate) fn relay_threshold_range(kind: LaunchKind, cross_galaxy: bool) -> (u32, u32) {
-    match kind {
-        LaunchKind::PlanetPlanet => (
-            ATTACK_AUTOMATION_THRESHOLD_MIN,
-            ATTACK_AUTOMATION_THRESHOLD_MAX,
-        ),
+///
+/// `None` for a target galaxy at 100% toll. A relay is a standing order, so the range has
+/// to be able to say "there is no threshold that would work here" rather than name one:
+/// the setters refuse it, and the firing paths hold their garrison instead of burning it
+/// against a border nothing crosses.
+pub(crate) fn relay_threshold_range(kind: LaunchKind, loss_pct: u32) -> Option<(u32, u32)> {
+    Some(match kind {
+        // A planet→planet relay converts nothing, but it still has to cross the border, so
+        // an unreachable target rules it out like any other pairing.
+        LaunchKind::PlanetPlanet => {
+            payload_floor(kind, false, 0, loss_pct)?;
+            (
+                ATTACK_AUTOMATION_THRESHOLD_MIN,
+                ATTACK_AUTOMATION_THRESHOLD_MAX,
+            )
+        }
         LaunchKind::SunSun => (
             // A sun→sun relay takes no threshold from the player: it fires as soon as its
             // garrison is worth sending, which is one super-probe within a galaxy and
@@ -121,17 +135,17 @@ pub(crate) fn relay_threshold_range(kind: LaunchKind, cross_galaxy: bool) -> (u3
             // what the setter stores (see `relay_stored_threshold`), so the column reads as
             // the number the relay is actually waiting for. It used to state the tiered
             // range here and store its 100 while firing at 1.
-            SUN_ATTACK_AUTO_THRESHOLD.max(payload_floor(kind, false, 0, cross_galaxy)),
+            SUN_ATTACK_AUTO_THRESHOLD.max(payload_floor(kind, false, 0, loss_pct)?),
             // The ceiling stays the tiered one. Nothing validates a sun→sun request against
             // it — there is no request — but a degenerate single-value range would give the
             // threshold dial a zero-width log scale if the pairing ever became configurable.
             TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
         ),
         LaunchKind::PlanetSun | LaunchKind::SunBlackHole => (
-            tiered_threshold_floor(base_unit_cost(kind), cross_galaxy),
+            tiered_threshold_floor(base_unit_cost(kind), loss_pct)?,
             TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
         ),
-    }
+    })
 }
 
 /// The threshold value the setter actually WRITES, and so the number the relay fires at.
@@ -178,9 +192,9 @@ pub(crate) fn arriving_units(
     kind: LaunchKind,
     near_friendly_sun: bool,
     conversion_level: u32,
-    cross_galaxy: bool,
+    loss_pct: u32,
     probes: u32,
 ) -> u32 {
     let cost = unit_cost(kind, near_friendly_sun, conversion_level).max(1);
-    apply_cross_galaxy_loss(probes, cross_galaxy) / cost
+    apply_cross_galaxy_loss(probes, loss_pct) / cost
 }

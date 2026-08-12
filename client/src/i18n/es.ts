@@ -401,6 +401,9 @@ export const es: Catalog = {
   "radial.blackHole": "Agujero negro",
   "radial.intergalactic": "INTERGALÁCTICO",
   "radial.someIntergalactic": "ALGUNOS ORÍGENES INTERGALÁCTICOS",
+  "radial.unreachable": "INALCANZABLE",
+  "radial.lostInTransit": (f: Fmt, pct: number) => `se pierde el ${f.n(pct)}% por el camino`,
+  "radial.unreachableDetail": "nadie ha colonizado esa galaxia",
   "radial.meteoriteNoAuto":
     "Un meteorito caduca en menos de una hora y no se puede automatizar",
   "radial.takesIt": "lo conquista",
@@ -448,6 +451,7 @@ export const es: Catalog = {
     `${f.n(count)} ${unit} · lo conquista`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `INTERGALÁCTICO - se pierde el ${f.n(pct)}% por el camino`,
+  "drag.unreachable": "INALCANZABLE - nadie ha colonizado esa galaxia",
   "drag.legend": "mantén 0-9 para enviar ese %, C para conquistarlo, ESPACIO para automatizar",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} de ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
@@ -480,6 +484,8 @@ export const es: Catalog = {
     `${f.n(pct)}% no llega a las ${f.n(floor)} supersondas que sobreviven a la frontera.`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% no llega a las ${f.n(floor)} sondas que sobreviven a la frontera.`,
+  "flash.unreachableGalaxy":
+    "Nadie ha colonizado esa galaxia. Su frontera destruye todo lo que envíes.",
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `hacen falta ${f.n(count)} ${unit} para conquistarlo`,
   "flash.sunSwarmsTargets": "Los enjambres de sol solo alcanzan soles y agujeros negros.",

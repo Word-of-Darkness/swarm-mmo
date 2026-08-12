@@ -403,6 +403,9 @@ export const tr: Catalog = {
   "radial.blackHole": "Kara delik",
   "radial.intergalactic": "GALAKSİLER ARASI",
   "radial.someIntergalactic": "BAZI KAYNAKLAR GALAKSİLER ARASI",
+  "radial.unreachable": "ULAŞILAMAZ",
+  "radial.lostInTransit": (f: Fmt, pct: number) => `yolda %${f.n(pct)} kaybolur`,
+  "radial.unreachableDetail": "o galaksiye kimse yerleşmemiş",
   "radial.meteoriteNoAuto":
     "Bir göktaşı bir saat içinde kaybolur, otomatiğe bağlanamaz",
   "radial.takesIt": "ele geçirir",
@@ -451,6 +454,7 @@ export const tr: Catalog = {
     `${f.n(count)} ${unit} · ele geçirir`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `GALAKSİLER ARASI - yolda %${f.n(pct)} kaybolur`,
+  "drag.unreachable": "ULAŞILAMAZ - o galaksiye kimse yerleşmemiş",
   "drag.legend": "o oranı göndermek için 0-9, ele geçirmek için C, otomatik için BOŞLUK",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(total)} ${noun} içinden ${f.n(eligible)}${time ? ` · ${time}` : ""}`,
@@ -483,6 +487,8 @@ export const tr: Catalog = {
     `%${f.n(pct)}, sınırdan sağ çıkan ${f.n(floor)} süper sondanın altında.`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `%${f.n(pct)}, sınırdan sağ çıkan ${f.n(floor)} sondanın altında.`,
+  "flash.unreachableGalaxy":
+    "O galaksiye kimse yerleşmemiş. Sınırı gönderdiğin her şeyi yok eder.",
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `ele geçirmek için ${f.n(count)} ${unit} gerekir`,
   "flash.sunSwarmsTargets": "Güneş sürüleri yalnızca güneşlere ve kara deliklere ulaşır.",

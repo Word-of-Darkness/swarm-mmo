@@ -1,4 +1,4 @@
-import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, CROSS_GALAXY_LOSS_PCT, GRID_UNIT, PRODUCTION_INTERVAL_MS } from "./constants";
+import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, UNREACHABLE_LOSS_PCT, GRID_UNIT, PRODUCTION_INTERVAL_MS } from "./constants";
 
 /**
  * Client-side mirror of server apply_production logic.
@@ -64,16 +64,49 @@ export function computeTravelTimeMs(distGU: number, sourceX: number, sourceY: nu
 
 /**
  * Client-side mirror of server `apply_cross_galaxy_loss`: the size a swarm actually flies
- * with. Crossing a galaxy boundary destroys CROSS_GALAXY_LOSS_PCT% of the launched probes,
- * floored. The source pays the full count either way. Preview only — the server applies
- * this at launch and is authoritative.
+ * with. Crossing into another galaxy destroys `lossPct`% of the launched probes, floored;
+ * `lossPct` is 0 for a launch that stays inside one galaxy. The source pays the full count
+ * either way. Preview only — the server applies this at launch and is authoritative.
  *
- * A payload under `minPayloadFor(1, true)` arrives as nothing, which is why every launch
- * path gates on that floor before sending.
+ * A payload under `minPayloadFor(1, lossPct)` arrives as nothing, which is why every
+ * launch path gates on that floor before sending.
  */
-export function applyCrossGalaxyLoss(count: number, crossGalaxy: boolean): number {
-  if (!crossGalaxy) return count;
-  return Math.floor((count * (100 - CROSS_GALAXY_LOSS_PCT)) / 100);
+export function applyCrossGalaxyLoss(count: number, lossPct: number): number {
+  if (lossPct <= 0) return count;
+  if (lossPct >= UNREACHABLE_LOSS_PCT) return 0;
+  return Math.floor((count * (100 - lossPct)) / 100);
+}
+
+/**
+ * One galaxy's border toll, as the server last wrote it.
+ *
+ * Fails CLOSED at UNREACHABLE_LOSS_PCT for a galaxy the client has no row for. The client
+ * subscribes to the whole `galaxy` table, so that is a cache that has not arrived yet
+ * rather than a galaxy that does not exist — previewing a launch as free when the server
+ * would refuse it is the worse of the two guesses.
+ */
+export function galaxyLossPct(
+  galaxies: Iterable<{ galaxyId: bigint; crossLossPct: number }>,
+  galaxyId: bigint,
+): number {
+  for (const g of galaxies) {
+    if (g.galaxyId === galaxyId) return g.crossLossPct;
+  }
+  return UNREACHABLE_LOSS_PCT;
+}
+
+/**
+ * The border toll a launch from `sourceGalaxyId` into `targetGalaxyId` pays: 0 within one
+ * galaxy, otherwise the target galaxy's toll. Mirror of server `border_toll`, and the only
+ * place the client turns a pair of galaxy ids into a toll.
+ */
+export function crossLossPctFor(
+  galaxies: Iterable<{ galaxyId: bigint; crossLossPct: number }>,
+  sourceGalaxyId: bigint,
+  targetGalaxyId: bigint,
+): number {
+  if (sourceGalaxyId === targetGalaxyId) return 0;
+  return galaxyLossPct(galaxies, targetGalaxyId);
 }
 
 /**

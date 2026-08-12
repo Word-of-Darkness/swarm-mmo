@@ -60,10 +60,13 @@ fn migrate_sun_relay_thresholds(ctx: &ReducerContext) {
         .filter(|a| !a.target_black_hole)
         .filter_map(|a| {
             // A row whose source or target sun is gone is left alone; the firing path
-            // deletes it the next time it looks at that sun.
+            // deletes it the next time it looks at that sun. Same for one pointing into an
+            // unreachable galaxy: no payload crosses that border, so there is no number
+            // the relay could be said to be waiting for, and the row is left as written
+            // until the target galaxy is settled enough to have one.
             let source = ctx.db.sun().sun_id().find(a.source_sun_id)?;
             let target = ctx.db.sun().sun_id().find(a.target_sun_id)?;
-            let want = sun_relay_stored_threshold(&source, target.galaxy_id);
+            let want = sun_relay_stored_threshold(ctx, &source, target.galaxy_id)?;
             if a.threshold == want { None } else { Some((a, want)) }
         })
         .collect();

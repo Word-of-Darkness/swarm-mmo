@@ -399,6 +399,9 @@ export const zh: Catalog = {
   "radial.blackHole": "黑洞",
   "radial.intergalactic": "跨星系",
   "radial.someIntergalactic": "部分来源为跨星系",
+  "radial.unreachable": "无法抵达",
+  "radial.lostInTransit": (f: Fmt, pct: number) => `途中损失 ${f.n(pct)}%`,
+  "radial.unreachableDetail": "那个星系无人定居",
   "radial.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化",
   "radial.takesIt": "可攻占",
 
@@ -444,6 +447,7 @@ export const zh: Catalog = {
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · 可攻占`,
   "drag.intergalactic": (f: Fmt, pct: number) => `跨星系 - 途中损失 ${f.n(pct)}%`,
+  "drag.unreachable": "无法抵达 - 那个星系无人定居",
   "drag.legend": "按住 0-9 发送对应比例，C 恰好攻占，空格设为自动",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(total)} 个${noun}中的 ${f.n(eligible)} 个${time ? ` · ${time}` : ""}`,
@@ -475,6 +479,7 @@ export const zh: Catalog = {
     `${f.n(pct)}% 不足以让 ${f.n(floor)} 个超级探针撑过星系边界。`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% 不足以让 ${f.n(floor)} 个探针撑过星系边界。`,
+  "flash.unreachableGalaxy": "那个星系无人定居，它的边界会摧毁你送去的一切。",
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `需要 ${f.n(count)} ${unit} 才能攻占`,
   "flash.sunSwarmsTargets": "恒星蜂群只能抵达恒星和黑洞。",

@@ -106,14 +106,18 @@ export function unitCost(
 }
 
 /** The smallest payload a launch of `kind` is accepted at: enough that one unit survives
- *  the border toll and then converts. The number every launch reducer gates on. */
+ *  the border toll and then converts. The number every launch reducer gates on.
+ *
+ *  `lossPct` is the target galaxy's border toll, 0 for a launch that stays inside one
+ *  galaxy. `null` at UNREACHABLE_LOSS_PCT: nothing arrives at any payload, so there is no
+ *  floor and the launch is refused outright. */
 export function payloadFloor(
   kind: LaunchKind,
   nearFriendlySun: boolean,
   conversionLevel: number,
-  crossGalaxy: boolean,
-): number {
-  return minPayloadFor(unitCost(kind, nearFriendlySun, conversionLevel), crossGalaxy);
+  lossPct: number,
+): number | null {
+  return minPayloadFor(unitCost(kind, nearFriendlySun, conversionLevel), lossPct);
 }
 
 /**
@@ -123,22 +127,34 @@ export function payloadFloor(
  * set, so a floor priced at today's Conversion discount would keep firing after the sun
  * that granted it changed hands, burning the source's whole output on a timer.
  */
-export function relayThresholdRange(kind: LaunchKind, crossGalaxy: boolean): [number, number] {
+export function relayThresholdRange(
+  kind: LaunchKind,
+  lossPct: number,
+): [number, number] | null {
   switch (kind) {
-    // A planet→planet relay converts nothing, so it keeps the non-tiered range.
-    case "planet->planet": return [ATTACK_THRESHOLD_MIN, ATTACK_THRESHOLD_MAX];
+    // A planet→planet relay converts nothing, so it keeps the non-tiered range whatever
+    // the border costs — but it still has to cross, so an unreachable target rules it out
+    // like any other pairing.
+    case "planet->planet":
+      return payloadFloor(kind, false, 0, lossPct) === null
+        ? null
+        : [ATTACK_THRESHOLD_MIN, ATTACK_THRESHOLD_MAX];
     // A sun→sun relay takes no threshold from the player: it fires as soon as its garrison
     // is worth sending, which is one super-probe within a galaxy and whatever survives the
     // border across one. That single value is the floor AND what the setter stores, so the
     // column reads as the number the relay is waiting for. The ceiling stays the tiered one
     // — nothing validates a request against it, but a zero-width range would give the
     // threshold dial a degenerate log scale if the pairing ever became configurable.
-    case "sun->sun": return [
-      Math.max(SUN_ATTACK_AUTO_THRESHOLD, payloadFloor(kind, false, 0, crossGalaxy)),
-      TIERED_THRESHOLD_MAX,
-    ];
-    default:
-      return [tieredThresholdFloor(baseUnitCost(kind), crossGalaxy), TIERED_THRESHOLD_MAX];
+    case "sun->sun": {
+      const floor = payloadFloor(kind, false, 0, lossPct);
+      return floor === null
+        ? null
+        : [Math.max(SUN_ATTACK_AUTO_THRESHOLD, floor), TIERED_THRESHOLD_MAX];
+    }
+    default: {
+      const floor = tieredThresholdFloor(baseUnitCost(kind), lossPct);
+      return floor === null ? null : [floor, TIERED_THRESHOLD_MAX];
+    }
   }
 }
 
@@ -147,7 +163,7 @@ export function relayThresholdRange(kind: LaunchKind, crossGalaxy: boolean): [nu
  *
  * `floor` is this pairing's `relayThresholdRange(..)[0]`, passed in rather than re-derived
  * for the same reason `BodyFacts` carries a pre-computed floor: `relayOutcome` has no
- * cross-galaxy flag to derive one from, and a second derivation is a second thing to drift.
+ * border toll to derive one from, and a second derivation is a second thing to drift.
  *
  * A sun→sun relay ignores `requested` — the player never picks one — and stores its floor.
  * Every other pairing stores the request, already validated against the range.
@@ -177,9 +193,9 @@ export function arrivingUnits(
   kind: LaunchKind,
   nearFriendlySun: boolean,
   conversionLevel: number,
-  crossGalaxy: boolean,
+  lossPct: number,
   probes: number,
 ): number {
   const cost = Math.max(1, unitCost(kind, nearFriendlySun, conversionLevel));
-  return Math.floor(applyCrossGalaxyLoss(probes, crossGalaxy) / cost);
+  return Math.floor(applyCrossGalaxyLoss(probes, lossPct) / cost);
 }

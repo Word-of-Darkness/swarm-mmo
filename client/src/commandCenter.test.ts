@@ -27,6 +27,7 @@ import {
   getAction,
   getFilter,
   payloadFor,
+  FLOOR_UNREACHABLE,
   retargetQuery,
   tally,
   validate,
@@ -48,7 +49,7 @@ import {
   tieredThresholdFloor,
   upgradeCost,
 } from "./constants";
-import { payloadFloor, relayStoredThreshold, relayThresholdRange } from "./launchSpec";
+import { LAUNCH_KINDS, payloadFloor, relayStoredThreshold, relayThresholdRange } from "./launchSpec";
 import { nearestSun } from "./commandCenterFacts";
 
 /** A body with no floors, for the filter tests. Any test that exercises a send or a
@@ -87,15 +88,17 @@ function facts(over: Partial<BodyFacts> = {}): BodyFacts {
  *  server would never produce. */
 function factsFor(
   q: Query,
-  opts: { near?: boolean; conversion?: number; cross?: boolean } & Partial<BodyFacts> = {},
+  opts: { near?: boolean; conversion?: number; toll?: number } & Partial<BodyFacts> = {},
 ): BodyFacts {
-  const { near = false, conversion = 0, cross = false, ...over } = opts;
+  const { near = false, conversion = 0, toll = 0, ...over } = opts;
   const launch = queryLaunchKind(q);
   const relay = queryRelayKind(q);
   return facts({
     nearFriendlySun: near,
-    payloadFloor: launch ? payloadFloor(launch, near, conversion, cross) : 0,
-    thresholdFloor: relay ? relayThresholdRange(relay, cross)[0] : 0,
+    payloadFloor: launch
+      ? payloadFloor(launch, near, conversion, toll) ?? FLOOR_UNREACHABLE
+      : 0,
+    thresholdFloor: relay ? relayThresholdRange(relay, toll)?.[0] ?? FLOOR_UNREACHABLE : 0,
     ...over,
   });
 }
@@ -445,18 +448,21 @@ describe("action outcomes", () => {
   });
 
   it("uses the tier costs as conversion floors", () => {
-    expect(payloadFloor("planet->sun", false, 0, false)).toBe(SUPERPROBE_COST);
-    expect(payloadFloor("sun->blackhole", false, 0, false)).toBe(MEGAPROBE_COST);
-    expect(payloadFloor("planet->planet", false, 0, false)).toBe(1);
-    expect(payloadFloor("sun->sun", false, 0, false)).toBe(1);
+    expect(payloadFloor("planet->sun", false, 0, 0)).toBe(SUPERPROBE_COST);
+    expect(payloadFloor("sun->blackhole", false, 0, 0)).toBe(MEGAPROBE_COST);
+    expect(payloadFloor("planet->planet", false, 0, 0)).toBe(1);
+    expect(payloadFloor("sun->sun", false, 0, 0)).toBe(1);
   });
 
   it("compounds the border toll into every floor", () => {
-    // The toll is taken before the conversion, so a target in another galaxy needs ten
-    // times the payload — the same number the launch reducers gate on.
-    expect(payloadFloor("planet->sun", false, 0, true)).toBe(1000);
-    expect(payloadFloor("planet->planet", false, 0, true)).toBe(10);
-    expect(payloadFloor("sun->sun", false, 0, true)).toBe(10);
+    // The toll is taken before the conversion, so a target in another galaxy needs a
+    // bigger payload in proportion to it — the same number the launch reducers gate on.
+    expect(payloadFloor("planet->sun", false, 0, 90)).toBe(1000);
+    expect(payloadFloor("planet->planet", false, 0, 90)).toBe(10);
+    expect(payloadFloor("sun->sun", false, 0, 90)).toBe(10);
+    expect(payloadFloor("planet->sun", false, 0, 50)).toBe(200);
+    // An unreachable galaxy has no floor at all.
+    expect(payloadFloor("planet->sun", false, 0, 100)).toBeNull();
   });
 
   it("prices a sun send at the source's own conversion cost", () => {
@@ -464,14 +470,14 @@ describe("action outcomes", () => {
     // at the source's discounted cost, so the preview has to as well or it reports a
     // launch the launcher would have accepted as skipped and never attempts it.
     for (const level of [0, 2, 50, MAX_UPGRADE_LEVEL]) {
-      for (const cross of [false, true]) {
-        expect(payloadFloor("planet->sun", true, level, cross))
-          .toBe(minPayloadFor(superProbeCostAtConversion(level), cross));
+      for (const toll of [0, 50, 90, 99, 100]) {
+        expect(payloadFloor("planet->sun", true, level, toll))
+          .toBe(minPayloadFor(superProbeCostAtConversion(level), toll));
       }
     }
     // Not vacuous: the discount really does move the floor.
-    expect(payloadFloor("planet->sun", true, MAX_UPGRADE_LEVEL, false))
-      .toBeLessThan(payloadFloor("planet->sun", false, 0, false));
+    expect(payloadFloor("planet->sun", true, MAX_UPGRADE_LEVEL, 0)!)
+      .toBeLessThan(payloadFloor("planet->sun", false, 0, 0)!);
   });
 
   it("stores a sun-to-sun relay's threshold as the garrison it fires at", () => {
@@ -479,14 +485,14 @@ describe("action outcomes", () => {
     // TIERED_THRESHOLD_MIN while the relay fired at one super-probe — so the number the
     // "automation threshold above/below" filters read described nothing. Both ends now come
     // from `relayThresholdRange`.
-    for (const cross of [false, true]) {
-      const floor = relayThresholdRange("sun->sun", cross)[0];
-      expect(floor).toBe(payloadFloor("sun->sun", false, 0, cross));
+    for (const toll of [0, 50, 90]) {
+      const floor = relayThresholdRange("sun->sun", toll)![0];
+      expect(floor).toBe(payloadFloor("sun->sun", false, 0, toll));
       // Whatever the panel had in `actionValue` is ignored.
       expect(relayStoredThreshold("sun->sun", 7777, floor)).toBe(floor);
     }
-    expect(relayThresholdRange("sun->sun", false)[0]).toBe(SUN_ATTACK_AUTO_THRESHOLD);
-    expect(relayThresholdRange("sun->sun", true)[0]).toBe(10);
+    expect(relayThresholdRange("sun->sun", 0)![0]).toBe(SUN_ATTACK_AUTO_THRESHOLD);
+    expect(relayThresholdRange("sun->sun", 90)![0]).toBe(10);
     // Every other pairing still stores the request.
     expect(relayStoredThreshold("sun->blackhole", 7777, 100)).toBe(7777);
   });
@@ -509,8 +515,8 @@ describe("action outcomes", () => {
 
   it("only discounts the planet-to-sun conversion", () => {
     for (const kind of ["planet->planet", "sun->sun", "sun->blackhole"] as const) {
-      expect(payloadFloor(kind, true, MAX_UPGRADE_LEVEL, false))
-        .toBe(payloadFloor(kind, false, 0, false));
+      expect(payloadFloor(kind, true, MAX_UPGRADE_LEVEL, 0))
+        .toBe(payloadFloor(kind, false, 0, 0));
     }
   });
 
@@ -528,28 +534,37 @@ describe("action outcomes", () => {
     const q = query({ action: "send_picked_target", actionValue: 100, targetId: 42n, targetIsSun: true });
     // In-galaxy 500 probes is five super-probes; across a border they arrive as 50.
     expect(actionOutcome(q, factsFor(q))).toBe("change");
-    expect(actionOutcome(q, factsFor(q, { cross: true }))).toBe("under-floor");
+    expect(actionOutcome(q, factsFor(q, { toll: 90 }))).toBe("under-floor");
+    // An unreachable galaxy takes no payload at all, however large.
+    expect(actionOutcome(q, factsFor(q, { toll: 100, probes: Number.MAX_SAFE_INTEGER })))
+      .toBe("under-floor");
   });
 
   it("reports a cross-border relay under the threshold floor as skipped", () => {
     const q = query({ action: "relay_picked_target", actionValue: 100, targetId: 42n, targetIsSun: true });
     expect(actionOutcome(q, factsFor(q))).toBe("change");
-    expect(actionOutcome(q, factsFor(q, { cross: true }))).toBe("under-floor");
+    expect(actionOutcome(q, factsFor(q, { toll: 90 }))).toBe("under-floor");
     const raised = { ...q, actionValue: 1000 };
-    expect(actionOutcome(raised, factsFor(raised, { cross: true }))).toBe("change");
+    expect(actionOutcome(raised, factsFor(raised, { toll: 90 }))).toBe("change");
+    // Into an unreachable galaxy there is no threshold at all, so every relay skips.
+    expect(actionOutcome(raised, factsFor(raised, { toll: 100 }))).toBe("under-floor");
   });
 
   it("never discounts a relay floor", () => {
     // Deliberate asymmetry with the send floor: a relay fires for as long as it is set,
     // so a floor priced at today's discount would keep firing after the sun that granted
     // it changed hands.
-    for (const cross of [false, true]) {
-      expect(relayThresholdRange("planet->sun", cross)[0])
-        .toBe(tieredThresholdFloor(SUPERPROBE_COST, cross));
+    for (const toll of [0, 50, 90, 99]) {
+      expect(relayThresholdRange("planet->sun", toll)![0])
+        .toBe(tieredThresholdFloor(SUPERPROBE_COST, toll));
     }
     // A planet target converts nothing, so the non-tiered range.
-    expect(relayThresholdRange("planet->planet", false))
+    expect(relayThresholdRange("planet->planet", 0))
       .toEqual([ATTACK_THRESHOLD_MIN, ATTACK_THRESHOLD_MAX]);
+    // No pairing has a range into a galaxy nothing crosses into.
+    for (const kind of LAUNCH_KINDS) {
+      expect(relayThresholdRange(kind, 100), kind).toBeNull();
+    }
   });
 });
 

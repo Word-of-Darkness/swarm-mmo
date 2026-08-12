@@ -378,6 +378,10 @@ export const en = {
   "radial.blackHole": "Black Hole",
   "radial.intergalactic": "INTERGALACTIC",
   "radial.someIntergalactic": "SOME SOURCES INTERGALACTIC",
+  "radial.unreachable": "UNREACHABLE",
+  /** Second line of the dial's border warning: what this particular border costs. */
+  "radial.lostInTransit": (f: Fmt, pct: number) => `${f.n(pct)}% lost in transit`,
+  "radial.unreachableDetail": "nobody has settled that galaxy",
   "radial.meteoriteNoAuto": "A meteorite expires within the hour and cannot be automated",
   // Marks the detent on the send dial that sends exactly enough to capture the target, and
   // names it again in the readout while the dial sits on it. Keep it short: it is drawn
@@ -419,6 +423,7 @@ export const en = {
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · takes it`,
   "drag.intergalactic": (f: Fmt, pct: number) => `INTERGALACTIC - ${f.n(pct)}% lost in transit`,
+  "drag.unreachable": "UNREACHABLE - nobody has settled that galaxy",
   "drag.legend": "hold 0-9 to send that %, C to take it, SPACE to automate",
   /** Multi-source preview: how many sources are in range, and the travel time spread. */
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
@@ -451,6 +456,7 @@ export const en = {
     `${f.n(pct)}% is under the ${f.n(floor)} super-probes that survive the border.`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% is under the ${f.n(floor)} probes that survive the border.`,
+  "flash.unreachableGalaxy": "Nobody has settled that galaxy. Its border destroys everything you send.",
   /** Held C against a garrison this source cannot out-number. Also used as the drag
    *  readout's line, so the release refuses with the wording the preview already showed. */
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>

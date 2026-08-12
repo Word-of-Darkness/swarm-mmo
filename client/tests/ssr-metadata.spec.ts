@@ -12,7 +12,7 @@ import { balance } from "../src/ssr/content/numbers";
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   COLLAPSE_REWARD_CREDITS,
-  CROSS_GALAXY_LOSS_PCT,
+  CROSS_GALAXY_LOSS_ANCHOR_PCT,
   COMMAND_CENTER_COST_CREDITS,
   METEORITE_SPAWN_INTERVAL_MS,
   REFERRAL_REWARD_CREDITS,
@@ -271,7 +271,7 @@ test.describe("Wiki and code agree on the numbers", () => {
       expect(b.collapseThreshold, `${where} numbers are not formatted for the locale`).toBe(
         BLACK_HOLE_COLLAPSE_THRESHOLD.toLocaleString(bcp47(locale)),
       );
-      expect(b.crossGalaxyLossPct).toBe(String(CROSS_GALAXY_LOSS_PCT));
+      expect(b.crossGalaxyAnchorLossPct).toBe(String(CROSS_GALAXY_LOSS_ANCHOR_PCT));
       expect(b.commandCentreCredits).toBe(String(COMMAND_CENTER_COST_CREDITS));
       expect(b.referralReward).toBe(String(REFERRAL_REWARD_CREDITS));
       expect(b.collapseReward).toBe(String(COLLAPSE_REWARD_CREDITS));
@@ -300,12 +300,19 @@ test.describe("Wiki and code agree on the numbers", () => {
       ]);
       await quotes({ kind: "wiki-article", page: "meteorites" }, [b.meteoriteSpawnMinutes]);
       await quotes({ kind: "wiki-article", page: "notifications" }, [b.logsKept]);
-      // Which side of the figure the percent sign goes on is the translation's business:
-      // English writes 90%, Turkish writes %90. The bold figure is what has to be there.
-      expect(
-        await page({ kind: "wiki-article", page: "attacking" }),
-        `${where} "attacking" is missing ${b.crossGalaxyLossPct} as a percentage`,
-      ).toMatch(new RegExp(`<b>%?${b.crossGalaxyLossPct}%?</b>`));
+      // The border toll is a curve, so what every locale has to carry is the table of it
+      // rather than one bold figure. The rows are `<td>` cells the prose builds from
+      // `b.borderToll`, which `borderToll.parity.test.ts` pins against the server's curve.
+      const attacking = await page({ kind: "wiki-article", page: "attacking" });
+      for (const row of b.borderToll) {
+        expect(
+          attacking,
+          `${where} "attacking" is missing the ${row.owned}% claimed row`,
+        ).toContain(`<td>${row.owned}%</td><td>${row.loss}%</td>`);
+      }
+      // And the two ends stated as rules, not only as rows.
+      expect(b.borderToll.at(0)).toEqual({ owned: "0", loss: "100" });
+      expect(b.borderToll.at(-1)).toEqual({ owned: "100", loss: "0" });
       await quotes({ kind: "wiki-article", page: "cosmetics" }, [
         b.commandCentreCredits,
         b.commandCentreDays,

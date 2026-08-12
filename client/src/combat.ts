@@ -15,7 +15,7 @@
 //
 // Toughness is absent here for the same reason: a single landing either wins or holds, and
 // Toughness only changes the garrison left over after a hold.
-import { CROSS_GALAXY_LOSS_PCT } from "./constants";
+import { UNREACHABLE_LOSS_PCT } from "./constants";
 import { applyCrossGalaxyLoss } from "./gameLogic";
 
 /**
@@ -57,15 +57,16 @@ export function arrivingToCapture(garrison: number, defenseLevel: number): numbe
 export function payloadToDeliver(
   required: number,
   unitCost: number,
-  crossGalaxy: boolean,
+  lossPct: number,
   max: number,
 ): number | null {
   if (required <= 0) return null;
+  if (lossPct >= UNREACHABLE_LOSS_PCT) return null;
   const cost = Math.max(1, unitCost);
-  const arriving = (probes: number) => Math.floor(applyCrossGalaxyLoss(probes, crossGalaxy) / cost);
+  const arriving = (probes: number) => Math.floor(applyCrossGalaxyLoss(probes, lossPct) / cost);
   // Closed-form start, then correct: the toll is an integer division, so `required · cost`
   // scaled by the surviving fraction can sit one probe below the boundary.
-  const survivingPct = crossGalaxy ? 100 - CROSS_GALAXY_LOSS_PCT : 100;
+  const survivingPct = 100 - Math.max(0, lossPct);
   let probes = Math.max(1, Math.ceil((required * cost * 100) / survivingPct));
   while (probes <= max && arriving(probes) < required) probes++;
   if (probes > max) return null;

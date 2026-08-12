@@ -40,11 +40,30 @@ export const GALAXY_VIEW_ZOOM = 0.03;
 // disk replaced a cluster that was perfectly legible, and it did so while barely two
 // galaxies fitted on screen.
 export const GALAXY_DISK_ZOOM = 0.002;
-// Percentage of a swarm destroyed when it crosses a galaxy boundary (mirror of
-// server-side CROSS_GALAXY_LOSS_PCT). The source pays the full launch cost; only a tenth
-// of it survives the border. Applied server-side at launch, so an in-flight swarm's
-// probe_count is already the reduced figure.
-export const CROSS_GALAXY_LOSS_PCT = 90;
+// A border toll of 100: nothing crosses into that galaxy at any payload, and every floor
+// below stops existing. Mirror of the server's `cross_galaxy_loss_pct` upper end, which a
+// galaxy reaches when nobody owns anything in it.
+//
+// The tolls themselves are NOT mirrored here — unlike every other balance number in this
+// file. Each galaxy carries its own on `galaxy.crossLossPct`, computed server-side from
+// how much of it is claimed; `crossLossPctFor` in gameLogic.ts is how the client reads it.
+export const UNREACHABLE_LOSS_PCT = 100;
+// The two anchors of the server's border-toll curve, and the claimed% → lost% rows the
+// wiki quotes from it. Documentation only: nothing in the game reads these, because a
+// launch reads the target galaxy's resolved toll off `galaxy.crossLossPct`. They exist so
+// the prose can state the rule with numbers, and `borderToll.parity.test.ts` pins them
+// against shared/border-toll.json, which the server generates from the curve itself.
+export const CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT = 50;
+export const CROSS_GALAXY_LOSS_ANCHOR_PCT = 90;
+export const BORDER_TOLL_ROWS: ReadonlyArray<{ ownedPct: number; lossPct: number }> = [
+  { ownedPct: 0, lossPct: 100 },
+  { ownedPct: 10, lossPct: 99 },
+  { ownedPct: 25, lossPct: 99 },
+  { ownedPct: 50, lossPct: 90 },
+  { ownedPct: 75, lossPct: 61 },
+  { ownedPct: 90, lossPct: 29 },
+  { ownedPct: 100, lossPct: 0 },
+];
 export const BG_COLOR = "#08080f";
 export const GRID_COLOR = "#1a1a30";
 export const CYAN = "#00e5ff";
@@ -244,17 +263,19 @@ export const ATTACK_THRESHOLD_MAX = 10000;
  * The smallest payload a source must field for at least ONE unit to survive the border
  * AND convert, given a tier-up conversion costing `unitCost` per unit.
  *
- * Within a galaxy that is just `unitCost`. Across one the border takes
- * CROSS_GALAXY_LOSS_PCT at launch and the conversion floors on arrival, so the two
- * compound: `unitCost` probes crossing a border arrive as a tenth of `unitCost`, which
- * converts to zero and is lost outright. Rounds up, so the floor is never one probe short.
+ * Within a galaxy (`lossPct` 0) that is just `unitCost`. Across a border the toll is taken
+ * at launch and the conversion floors on arrival, so the two compound: `unitCost` probes
+ * crossing a 90% border arrive as a tenth of `unitCost`, which converts to zero and is
+ * lost outright. Rounds up, so the floor is never one probe short.
  *
- * Mirror of server `min_payload_for`. At the shipped constants this is 100 within a
- * galaxy and 1000 across one.
+ * `null` at UNREACHABLE_LOSS_PCT: nothing arrives at any payload, so there is no floor.
+ *
+ * Mirror of server `min_payload_for`.
  */
-export function minPayloadFor(unitCost: number, crossGalaxy: boolean): number {
-  if (!crossGalaxy) return unitCost;
-  return Math.ceil((unitCost * 100) / (100 - CROSS_GALAXY_LOSS_PCT));
+export function minPayloadFor(unitCost: number, lossPct: number): number | null {
+  if (lossPct <= 0) return unitCost;
+  if (lossPct >= UNREACHABLE_LOSS_PCT) return null;
+  return Math.ceil((unitCost * 100) / (100 - lossPct));
 }
 
 /**
@@ -262,8 +283,9 @@ export function minPayloadFor(unitCost: number, crossGalaxy: boolean): number {
  * source in full on every firing, so a threshold below the payload floor burns the whole
  * output on a timer and delivers nothing. Mirror of server `tiered_threshold_floor`.
  */
-export function tieredThresholdFloor(unitCost: number, crossGalaxy: boolean): number {
-  return Math.max(TIERED_THRESHOLD_MIN, minPayloadFor(unitCost, crossGalaxy));
+export function tieredThresholdFloor(unitCost: number, lossPct: number): number | null {
+  const floor = minPayloadFor(unitCost, lossPct);
+  return floor === null ? null : Math.max(TIERED_THRESHOLD_MIN, floor);
 }
 
 // Megaprobes the black hole's owner needs before they may collapse it

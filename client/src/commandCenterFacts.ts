@@ -9,10 +9,11 @@
 // from authoritative state when Apply runs.
 import { DbConnection } from "./generated";
 import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, sunControlMet } from "./constants";
-import { computeProbes, countGalaxySunControl, PRODUCTION_INTERVAL_MS, type SunControlInput } from "./gameLogic";
+import { computeProbes, countGalaxySunControl, galaxyLossPct, PRODUCTION_INTERVAL_MS, type SunControlInput } from "./gameLogic";
 import { getAllianceHexes } from "./dbHelpers";
 import { hexOf, hexOfOrNull } from "./identityHex";
 import {
+  FLOOR_UNREACHABLE,
   SUN_RADIUS,
   queryLaunchKind,
   queryRelayKind,
@@ -31,15 +32,16 @@ function bodyFloors(
   q: Query,
   nearFriendlySun: boolean,
   conversionLevel: number,
-  crossGalaxy: boolean,
+  lossPct: number,
 ): { payloadFloor: number; thresholdFloor: number } {
   const launch = queryLaunchKind(q);
   const relay = queryRelayKind(q);
+  const relayRange = relay ? relayThresholdRange(relay, lossPct) : null;
   return {
     payloadFloor: launch
-      ? payloadFloor(launch, nearFriendlySun, conversionLevel, crossGalaxy)
+      ? payloadFloor(launch, nearFriendlySun, conversionLevel, lossPct) ?? FLOOR_UNREACHABLE
       : 0,
-    thresholdFloor: relay ? relayThresholdRange(relay, crossGalaxy)[0] : 0,
+    thresholdFloor: relay ? relayRange?.[0] ?? FLOOR_UNREACHABLE : 0,
   };
 }
 
@@ -144,8 +146,28 @@ export function collectBodies(
     friendlySuns.push({ id: sun.sunId, x: sun.positionX, y: sun.positionY, galaxyId: sun.galaxyId });
   }
 
-  if (subject === "sun") return collectSuns(conn, myIdentity, allyHexes, query, needs, pickedGalaxyId);
-  return collectPlanets(conn, myIdentity, allyHexes, friendlySuns, query, needs, now, pickedGalaxyId);
+  // The picked target galaxy's border toll, resolved once for the whole slice like the
+  // server's `SliceContext` does. Only bodies outside that galaxy pay it; the per-body
+  // targeting actions never cross a border, so this is the only toll a slice can charge.
+  const picked: PickedTarget = {
+    galaxyId: pickedGalaxyId,
+    toll: pickedGalaxyId === null ? 0 : galaxyLossPct(conn.db.galaxy.iter(), pickedGalaxyId),
+  };
+
+  if (subject === "sun") return collectSuns(conn, myIdentity, allyHexes, query, needs, picked);
+  return collectPlanets(conn, myIdentity, allyHexes, friendlySuns, query, needs, now, picked);
+}
+
+/** The map-picked target galaxy and its border toll, resolved once per slice. */
+interface PickedTarget {
+  galaxyId: bigint | null;
+  toll: number;
+}
+
+/** What a body in `galaxyId` pays to reach the picked target: nothing when it is already
+ *  in that galaxy, or when the action needs no picked target at all. */
+function tollForBody(picked: PickedTarget, galaxyId: bigint): number {
+  return picked.galaxyId !== null && picked.galaxyId !== galaxyId ? picked.toll : 0;
 }
 
 function collectPlanets(
@@ -156,7 +178,7 @@ function collectPlanets(
   query: Query,
   needs: FactNeeds,
   now: number,
-  pickedGalaxyId: bigint | null
+  picked: PickedTarget
 ): BodyFacts[] {
   // Always built, never gated on `needs`: friendly-sun proximity decides the
   // production interval, so the probe count depends on it whether a filter asked
@@ -248,7 +270,7 @@ function collectPlanets(
         : 0n,
       // `nearSun` is already resolved above for the production interval, so pricing the
       // floor from it costs nothing — the same argument the server makes in `planet_facts`.
-      ...bodyFloors(query, nearSun, conversion, pickedGalaxyId !== null && pickedGalaxyId !== p.galaxyId),
+      ...bodyFloors(query, nearSun, conversion, tollForBody(picked, p.galaxyId)),
     });
   }
   return out;
@@ -260,7 +282,7 @@ function collectSuns(
   allyHexes: Set<string>,
   query: Query,
   needs: FactNeeds,
-  pickedGalaxyId: bigint | null
+  picked: PickedTarget
 ): BodyFacts[] {
   const attacked = new Set<bigint>();
   if (needs.underAttack) {
@@ -333,7 +355,7 @@ function collectSuns(
       nearestTarget: galaxiesWithBlackHole.has(s.galaxyId) ? s.galaxyId : 0n,
       // A sun launches super-probes it already holds, so nothing converts on the way out
       // and no Conversion level applies.
-      ...bodyFloors(query, false, 0, pickedGalaxyId !== null && pickedGalaxyId !== s.galaxyId),
+      ...bodyFloors(query, false, 0, tollForBody(picked, s.galaxyId)),
     });
   }
   return out;

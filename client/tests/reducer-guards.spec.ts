@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, callAsPlayer, querySql } from "./helpers/test-utils";
+import { enterGame, callAsPlayer, execSql, querySql } from "./helpers/test-utils";
 import { col, identityOf, UNOWNED_KEY } from "./helpers/db";
 import { upgradeCost, techStepCost, MAX_LEVEL } from "../src/constants";
 
@@ -60,6 +60,12 @@ async function bodies(page: Page): Promise<{ home: PlanetRow; neutral: PlanetRow
   return { home: read(mine[0]), neutral: read(free[0]) };
 }
 
+async function galaxyOf(planetId: number): Promise<number> {
+  const rows = await querySql(`SELECT galaxy_id FROM planet WHERE planet_id = ${planetId}`);
+  expect(rows.length, `planet ${planetId} vanished`).toBe(1);
+  return Number(col(rows[0], "galaxy_id", 0));
+}
+
 async function probesOn(planetId: number): Promise<number> {
   const rows = await querySql(`SELECT probe_count FROM planet WHERE planet_id = ${planetId}`);
   expect(rows.length, `planet ${planetId} vanished`).toBe(1);
@@ -104,6 +110,43 @@ test.describe("Launch guards", () => {
     expect(await callAsPlayer(page, "launch_swarm", [home.id, home.id, 1])).toContain(
       "Cannot target the same planet",
     );
+  });
+
+  test("a target in a galaxy nothing crosses into is refused, and nothing is debited", async ({ page }) => {
+    await enterGame(page);
+    const { home, neutral } = await bodies(page);
+    const before = await probesOn(home.id);
+
+    // `border_toll` fails closed at 100 for a galaxy it cannot find a row for, so parking
+    // the target in a galaxy id that has none reproduces the unreachable case without
+    // waiting for a real galaxy to generate and then be emptied. What the assertion is
+    // about is that the launch paths consult the toll at all and hand back the one string
+    // written for it; which fractions the curve maps to 100 is the Rust unit tests' job.
+    expect(await execSql(`UPDATE planet SET galaxy_id = 9999 WHERE planet_id = ${neutral.id}`))
+      .toBe(true);
+    try {
+      const refusal = "Nobody has settled that galaxy";
+      expect(await callAsPlayer(page, "launch_swarm", [home.id, neutral.id, 1]))
+        .toContain(refusal);
+      // The automation setter gates on the same toll, so a standing order cannot be
+      // parked against a border its firings would never cross.
+      expect(
+        await callAsPlayer(page, "set_attack_automation", [
+          home.id,
+          neutral.id,
+          ATTACK_AUTOMATION_THRESHOLD_MIN,
+        ]),
+      ).toContain(refusal);
+      expect(await probesOn(home.id)).toBeGreaterThanOrEqual(before);
+    } finally {
+      // Put the planet back: the specs share one world, and a body stranded in a galaxy
+      // that does not exist is invisible to every later spec that looks for a neutral.
+      expect(
+        await execSql(
+          `UPDATE planet SET galaxy_id = ${await galaxyOf(home.id)} WHERE planet_id = ${neutral.id}`,
+        ),
+      ).toBe(true);
+    }
   });
 });
 

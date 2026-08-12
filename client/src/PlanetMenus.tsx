@@ -6,7 +6,7 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider, { valueToT, type RadialSnap } from "./RadialSlider";
 import IconButton from "./IconButton";
-import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, sunControlMet, CROSS_GALAXY_LOSS_PCT, PINK, CYAN } from "./constants";
+import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
 import { computeProbes, countGalaxySunControl } from "./gameLogic";
 import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import { planetMenuControls } from "./targeting";
@@ -52,6 +52,7 @@ export function AttackRadialMenu({
   sendDisabled = false,
   automationDisabled = false,
   crossGalaxy = "none",
+  crossLossPct = 0,
   arrivingAt,
   capture,
 }: {
@@ -86,6 +87,11 @@ export function AttackRadialMenu({
   /** Whether the target lies in another galaxy than "all" / "some" / "none" of the
    *  selected sources. Anything but "none" raises the intergalactic loss warning. */
   crossGalaxy?: "none" | "some" | "all";
+  /** The target galaxy's border toll, as a percentage of the swarm destroyed at launch.
+   *  0 when nothing crosses, UNREACHABLE_LOSS_PCT when the galaxy takes no launch at all.
+   *  Every source aims at one target, so a crossing source pays this and a source already
+   *  inside the target's galaxy pays nothing — one number covers both cases. */
+  crossLossPct?: number;
   /** Exact arriving unit count for a send percentage, summed over eligible sources and
    *  already accounting for the cross-galaxy loss and the `minPayload` conversion. Falls
    *  back to the aggregate estimate when omitted. */
@@ -159,7 +165,7 @@ export function AttackRadialMenu({
       );
     }
     // For tiered targets the payload converts `minPayload`:1 on arrival, and an
-    // intergalactic launch loses CROSS_GALAXY_LOSS_PCT% at the border — so preview what
+    // intergalactic launch loses the target galaxy's toll at the border — so preview what
     // actually lands, not the raw probes paid. `arrivingAt` does the exact per-source math
     // (the only way to be right for a selection that mixes galaxies); the aggregate
     // fallback covers callers that don't supply it.
@@ -225,9 +231,17 @@ export function AttackRadialMenu({
     crossGalaxy === "none" ? null : (
       <>
         <div style={{ color: PINK, fontWeight: 700 }}>
-          {crossGalaxy === "all" ? t("radial.intergalactic") : t("radial.someIntergalactic")}
+          {crossLossPct >= UNREACHABLE_LOSS_PCT
+            ? t("radial.unreachable")
+            : crossGalaxy === "all"
+              ? t("radial.intergalactic")
+              : t("radial.someIntergalactic")}
         </div>
-        <div>{CROSS_GALAXY_LOSS_PCT}% lost in transit</div>
+        <div>
+          {crossLossPct >= UNREACHABLE_LOSS_PCT
+            ? t("radial.unreachableDetail")
+            : t("radial.lostInTransit", crossLossPct)}
+        </div>
       </>
     );
 

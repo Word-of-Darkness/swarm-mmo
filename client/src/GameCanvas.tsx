@@ -39,7 +39,7 @@ import {
   COLLAPSE_REWARD_CREDITS,
   METEORITE_COLOR,
   METEORITE_LIFETIME_MS,
-  CROSS_GALAXY_LOSS_PCT,
+  UNREACHABLE_LOSS_PCT,
   type StrategicRelation,
   SUN_RADIUS,
   withAlpha,
@@ -54,6 +54,7 @@ import {
   formatTravelTime,
   galaxyCenterFor,
   applyCrossGalaxyLoss,
+  crossLossPctFor,
   PRODUCTION_INTERVAL_MS,
 } from "./gameLogic";
 import {
@@ -298,6 +299,17 @@ function arrivingUnit(t: TFunc, targetKind: BodyKind, count: number): string {
 }
 
 /**
+ * The border-toll line a launch readout carries, or nothing when the launch stays inside
+ * one galaxy. Shared by the hover aggregate and the drag readout so the two cannot
+ * describe the same border differently.
+ */
+function borderTollLine(t: TFunc, lossPct: number): Array<{ text: string; color: string }> {
+  if (lossPct <= 0) return [];
+  if (lossPct >= UNREACHABLE_LOSS_PCT) return [{ text: t("drag.unreachable"), color: PINK }];
+  return [{ text: t("drag.intergalactic", lossPct), color: PINK }];
+}
+
+/**
  * What a capture send against a target would cost, or why there is none. Produced by
  * `captureQuote` and consumed by both routes to the same launch: the dial's capture detent
  * and the held-C drag modifier.
@@ -391,7 +403,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const flashRef = useRef<{ text: string; worldX: number; worldY: number; until: number } | null>(null);
   // Cached readout for the hover preview. The lines to the target redraw every frame;
   // summing what a few hundred sources can field does not need to (HOVER_AGG_INTERVAL_MS).
-  const hoverAggRef = useRef<{ key: string; at: number; lines: string[]; crossGalaxy: boolean } | null>(null);
+  const hoverAggRef = useRef<{ key: string; at: number; lines: string[]; crossLossPct: number } | null>(null);
   // Launches completed this session, gating the modifier hint on the drag readout.
   const launchesSeenRef = useRef(0);
   const animFrameRef = useRef<number>(0);
@@ -530,19 +542,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // carries the launch/automation reducers, conversion floor (`minPayload`), and
   // threshold-dial config, so a single open/send/auto/render path serves all four.
   // `outOfRange` per source = below one arriving conversion unit AFTER the cross-galaxy
-  // toll, i.e. `max < minPayloadFor(descriptor.minPayload, crossGalaxy)`;
+  // toll, i.e. `max < minPayloadFor(descriptor.minPayload, lossPct)`;
   // `aggMax` sums only eligible sources so the preview never counts sources that would
   // be dropped on send. `distGU` per source drives the travel-time range.
-  // `crossGalaxy` per source: the target sits in a different galaxy than that source, so
-  // the server cuts the payload at launch (CROSS_GALAXY_LOSS_PCT). Per-source because a
-  // multi-selection can mix galaxies.
+  // `lossPct` per source: the target galaxy's border toll, 0 when the target sits in that
+  // source's own galaxy and UNREACHABLE_LOSS_PCT when it takes no launch at all.
+  // Per-source because a multi-selection can mix galaxies.
   const [attackSlider, setAttackSlider] = useState<{
     descriptor: AttackDescriptor;
     // `floor` is the per-source payload that lands one unit, already including the
-    // cross-galaxy toll — the server rejects anything under it.
+    // cross-galaxy toll — the server rejects anything under it. Infinity for a source
+    // whose target galaxy is unreachable, which makes it out of range at every payload.
     // `unitCost` is what one ARRIVING unit costs this source: the descriptor's flat
     // floor, except planet→sun, where the Conversion tech discounts it per source.
-    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; travelMs: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>;
+    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; travelMs: number; unitCost: number; floor: number; outOfRange: boolean; lossPct: number }>;
     targetId: bigint;
     aggMax: number;
     timeLabel: string;
@@ -762,7 +775,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // attack itself); planet→sun / sun→black-hole use disjoint id spaces.
       const selfTargetable = descriptor.sourceKind === descriptor.targetKind;
 
-      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; travelMs: number; sourceX: number; sourceY: number; cx: number; cy: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }> = [];
+      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; travelMs: number; sourceX: number; sourceY: number; cx: number; cy: number; unitCost: number; floor: number; outOfRange: boolean; lossPct: number }> = [];
       for (const id of sourceIds) {
         if (selfTargetable && id === target.id) continue;
         let max: number;
@@ -807,10 +820,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dy = target.y - sourceY;
         const distGU = Math.sqrt(dx * dx + dy * dy);
         // The border toll is taken at launch and the conversion floors on arrival, so a
-        // crossing source needs ten times the payload to land one unit. The spec folds
-        // both in, and it is the same call the server's launch reducers gate on.
-        const crossGalaxy = sourceGalaxyId !== target.galaxyId;
-        const floor = payloadFloor(descriptor.key, near, conversion, crossGalaxy);
+        // crossing source needs a bigger payload to land one unit, in proportion to the
+        // target galaxy's toll. The spec folds both in, and it is the same call the
+        // server's launch reducers gate on. A galaxy nobody has settled takes nothing at
+        // any payload: Infinity leaves the source permanently out of range, which is the
+        // state the rest of the dial already knows how to draw.
+        const lossPct = crossLossPctFor(conn.db.galaxy.iter(), sourceGalaxyId, target.galaxyId);
+        const floor = payloadFloor(descriptor.key, near, conversion, lossPct) ?? Infinity;
         const { cx, cy } = galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY);
         full.push({
           id, max, distGU, velMult, sourceX, sourceY, cx, cy,
@@ -821,7 +837,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           unitCost: unitCostFor(descriptor.key, near, conversion),
           floor,
           outOfRange: max < floor,
-          crossGalaxy,
+          lossPct,
         });
       }
       return full;
@@ -846,7 +862,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     (
       descriptor: AttackDescriptor,
       targetId: bigint,
-      sources: Array<{ max: number; travelMs: number; unitCost: number; floor: number; outOfRange: boolean; crossGalaxy: boolean }>,
+      sources: Array<{ max: number; travelMs: number; unitCost: number; floor: number; outOfRange: boolean; lossPct: number }>,
     ): CaptureQuote => {
       // A black hole accumulates megaprobes and never changes hands, so there is nothing
       // to mark.
@@ -885,7 +901,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // The requirement stands whether or not this source can meet it, so it is computed
       // before affordability and reported either way.
       const arriving = arrivingToCapture(garrison, defenceLevel);
-      const probes = s.outOfRange ? null : payloadToDeliver(arriving, s.unitCost, s.crossGalaxy, s.max);
+      const probes = s.outOfRange ? null : payloadToDeliver(arriving, s.unitCost, s.lossPct, s.max);
       // Out of reach, or the payload lands under the launch floor the server gates on.
       if (probes == null || probes < s.floor) return { kind: "tooExpensive", arriving };
       return { kind: "send", probes, arriving };
@@ -919,7 +935,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Preview and send only count sources that can actually field one conversion unit.
       const aggMax = full.reduce((s, x) => s + (x.outOfRange ? 0 : x.max), 0);
       const [tsx, tsy] = worldToScreen(tx * GRID_UNIT, ty * GRID_UNIT);
-      const sources = full.map(({ id, max, distGU, velMult, travelMs, unitCost, floor, outOfRange, crossGalaxy }) => ({ id, max, distGU, velMult, travelMs, unitCost, floor, outOfRange, crossGalaxy }));
+      const sources = full.map(({ id, max, distGU, velMult, travelMs, unitCost, floor, outOfRange, lossPct }) => ({ id, max, distGU, velMult, travelMs, unitCost, floor, outOfRange, lossPct }));
       setAttackSlider({
         descriptor,
         sources,
@@ -2925,7 +2941,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const collected = collectAttackSources(sourceIds, descriptor, { id: body.id, ...target });
             const eligible = collected.filter((s) => !s.outOfRange);
             const arriving = eligible.reduce(
-              (n, s) => n + Math.floor(applyCrossGalaxyLoss(s.max, s.crossGalaxy) / s.unitCost),
+              (n, s) => n + Math.floor(applyCrossGalaxyLoss(s.max, s.lossPct) / s.unitCost),
               0,
             );
             const time = travelTimeRangeLabel(collected);
@@ -2941,7 +2957,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 t("drag.upTo", arriving, arrivingUnit(t, descriptor.targetKind, arriving)),
                 t("drag.sourcesInRange", eligible.length, collected.length, noun, time ?? ""),
               ],
-              crossGalaxy: collected.some((s) => s.crossGalaxy),
+              // Every source aims at the same target, so a crossing one pays the target
+              // galaxy's toll and a source already inside it pays nothing. At most two
+              // values, and only the non-zero one is worth reporting.
+              crossLossPct: Math.max(0, ...collected.map((s) => s.lossPct)),
             };
             hoverAggRef.current = agg;
           }
@@ -2951,9 +2970,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             lines: [
               { text: agg.lines[0], color: myColor },
               { text: agg.lines[1] },
-              ...(agg.crossGalaxy
-                ? [{ text: t("drag.intergalactic", CROSS_GALAXY_LOSS_PCT), color: PINK }]
-                : []),
+              ...borderTollLine(t, agg.crossLossPct),
             ],
           });
         }
@@ -3028,8 +3045,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ? attackDescriptorFor(dragSourceKind, dropTarget.kind)
           : null;
         const dropTargetInfo = dropTarget && !onSourceBody ? bodyInfoOf(dropTarget.kind, dropTarget.id) : null;
-        const crossGalaxy = dropDescriptor != null && dropTargetInfo != null && srcGalaxyId != null
-          && dropTargetInfo.galaxyId !== srcGalaxyId;
+        const dropLossPct = dropDescriptor != null && dropTargetInfo != null && srcGalaxyId != null
+          ? crossLossPctFor(conn.db.galaxy.iter(), srcGalaxyId, dropTargetInfo.galaxyId)
+          : 0;
         // Behind the modifier on purpose: resolving a quote walks the launch spec for the
         // source, and this runs on every frame of the drag.
         const dragSourceId = activeDrag.sourceSunId ?? activeDrag.sourcePlanetId;
@@ -3137,7 +3155,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Only worth spelling out where the payload changes unit on arrival.
           if (dropDescriptor && baseUnitCost(dropDescriptor.key) > 1) {
             const arriving = arrivingUnits(
-              dropDescriptor.key, dragNear, dragConversion, crossGalaxy, sendCount,
+              dropDescriptor.key, dragNear, dragConversion, dropLossPct, sendCount,
             );
             readout.push({
               // Two entries, not a verb spliced in front of a count: "arrives as" and
@@ -3152,9 +3170,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             });
           }
         }
-        if (crossGalaxy) {
-          readout.push({ text: t("drag.intergalactic", CROSS_GALAXY_LOSS_PCT), color: PINK });
-        }
+        readout.push(...borderTollLine(t, dropLossPct));
         // The modifiers are documented nowhere the player will look, so they ride along
         // with the readout for the first few launches of a session and then stop. Touch
         // has no keyboard, and a player already holding a modifier has found them.
@@ -3548,13 +3564,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             // radial menu's Auto dial to pick a custom one.
             // Raised to the crossing floor when the relay leaves its galaxy: below it the
             // sun would drain into a border that converts the payload to zero, forever.
-            const threshold = Math.max(
-              QUICK_AUTOMATION_THRESHOLD,
-              relayThresholdRange(
-                ATTACK.sunBlackHole.key,
-                conn.db.sun.sun_id.find(drag.sourceSunId)?.galaxyId !== targetBhGalaxyId,
-              )[0],
+            // No range at all means the target galaxy takes nothing, so there is no relay
+            // to set — say so rather than send one the server refuses.
+            const srcGalaxy = conn.db.sun.sun_id.find(drag.sourceSunId)?.galaxyId;
+            const range = srcGalaxy === undefined ? null : relayThresholdRange(
+              ATTACK.sunBlackHole.key,
+              crossLossPctFor(conn.db.galaxy.iter(), srcGalaxy, targetBhGalaxyId),
             );
+            if (!range) {
+              showFlash(t("flash.unreachableGalaxy"), wx, wy);
+              return;
+            }
+            const threshold = Math.max(QUICK_AUTOMATION_THRESHOLD, range[0]);
             conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, threshold });
             showToast(t("toast.autoRelayAt", threshold));
             forceUpdate((n) => n + 1);
@@ -3570,13 +3591,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           for (let d = 0; d <= 9; d++) {
             if (keys.has(String(d))) { quickPercent = d === 0 ? 100 : d * 10; break; }
           }
-          // Crossing a galaxy border costs CROSS_GALAXY_LOSS_PCT at launch, so the floor
-          // there is ten times higher — anything under it converts to zero on arrival and
-          // the super-probes are simply gone. Same number the server checks.
-          const bhFloor = payloadFloor(
+          // Crossing a galaxy border costs that galaxy's toll at launch, so the floor
+          // there is higher — anything under it converts to zero on arrival and the
+          // super-probes are simply gone. Same number the server checks. Infinity for an
+          // unreachable galaxy sends the drag to the menu, which explains it.
+          const bhFloor = (source == null ? null : payloadFloor(
             ATTACK.sunBlackHole.key, false, 0,
-            source != null && source.galaxyId !== targetBhGalaxyId,
-          );
+            crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, targetBhGalaxyId),
+          )) ?? Infinity;
           if (maxProbes >= bhFloor && quickPercent !== null) {
             const count = computeSendCount(maxProbes, quickPercent, 1);
             if (count >= bhFloor && count <= maxProbes) {
@@ -3629,11 +3651,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
 
         // A relay stays in tier, so within a galaxy one super-probe is enough; across a
-        // border the toll destroys anything under `minPayloadFor(1, true)` outright, and
+        // border the toll destroys anything under `minPayloadFor(1, toll)` outright, and
         // the server refuses it. The radial menu enforces the same floor via `outOfRange`.
         const relayFloor = payloadFloor(
-          ATTACK.sunSun.key, false, 0, target.galaxyId !== source.galaxyId,
-        );
+          ATTACK.sunSun.key, false, 0,
+          crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, target.galaxyId),
+        ) ?? Infinity;
         if (maxProbes >= relayFloor && quickPercent !== null) {
           // Quick send when number key held — skip slider
           const count = computeSendCount(maxProbes, quickPercent, 1);
@@ -3718,7 +3741,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             // Clamped into the range `set_attack_automation` enforces rather than
             // trusting the literal to sit inside it, which is only true today because
             // both constants happen to be 100/10,000.
-            const [lo, hi] = relayThresholdRange(ATTACK.planetPlanet.key, false);
+            const ppSource = conn.db.planet.planetId.find(drag.sourcePlanetId);
+            const ppTarget = conn.db.planet.planetId.find(targetId);
+            const ppRange = ppSource && ppTarget ? relayThresholdRange(
+              ATTACK.planetPlanet.key,
+              crossLossPctFor(conn.db.galaxy.iter(), ppSource.galaxyId, ppTarget.galaxyId),
+            ) : null;
+            if (!ppRange) {
+              showFlash(t("flash.unreachableGalaxy"), wx, wy);
+              return;
+            }
+            const [lo, hi] = ppRange;
             const threshold = Math.min(hi, Math.max(lo, QUICK_AUTOMATION_THRESHOLD));
             conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, threshold });
             showToast(t("toast.autoAttackAt", threshold));
@@ -3735,10 +3768,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const [srcInterval, srcRate] = effectiveStats(getDerived(), source);
           const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
           // Same tier, so one probe reaches a target in this galaxy; across a border the
-          // toll destroys anything under `minPayloadFor(1, true)` and the server refuses it.
+          // toll destroys anything under `minPayloadFor(1, toll)` and the server refuses
+          // it. Infinity for an unreachable galaxy sends the drag to the menu.
           const planetFloor = payloadFloor(
-            ATTACK.planetPlanet.key, ...planetSpecInputs(source), target.galaxyId !== source.galaxyId,
-          );
+            ATTACK.planetPlanet.key, ...planetSpecInputs(source),
+            crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, target.galaxyId),
+          ) ?? Infinity;
 
           if (maxProbes >= planetFloor && quickPercent !== null) {
             // Quick send when number key held — skip slider
@@ -3774,13 +3809,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             // Raised to the crossing floor when the relay leaves its galaxy: below it the
             // planet would drain into a border that converts the payload to zero, forever.
             const srcGalaxyId = conn.db.planet.planetId.find(drag.sourcePlanetId)?.galaxyId;
-            const threshold = Math.max(
-              QUICK_AUTOMATION_THRESHOLD,
-              relayThresholdRange(
-                ATTACK.planetSun.key,
-                conn.db.sun.sun_id.find(targetSunId)?.galaxyId !== srcGalaxyId,
-              )[0],
-            );
+            const tgtGalaxyId = conn.db.sun.sun_id.find(targetSunId)?.galaxyId;
+            const psRange = srcGalaxyId === undefined || tgtGalaxyId === undefined
+              ? null
+              : relayThresholdRange(
+                  ATTACK.planetSun.key,
+                  crossLossPctFor(conn.db.galaxy.iter(), srcGalaxyId, tgtGalaxyId),
+                );
+            if (!psRange) {
+              showFlash(t("flash.unreachableGalaxy"), wx, wy);
+              return;
+            }
+            const threshold = Math.max(QUICK_AUTOMATION_THRESHOLD, psRange[0]);
             conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId, threshold });
             showToast(t("toast.autoAttackAt", threshold));
             forceUpdate((n) => n + 1);
@@ -3792,13 +3832,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (!source) return;
           const [srcInterval, srcRate] = effectiveStats(getDerived(), source);
           const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
-          // Crossing a galaxy border costs CROSS_GALAXY_LOSS_PCT at launch, so the floor
-          // there is ten times higher — anything under it converts to zero on arrival and
-          // the probes are simply gone. Same number the server checks.
-          const sunFloor = payloadFloor(
+          // Crossing a galaxy border costs that galaxy's toll at launch, so the floor
+          // there is higher — anything under it converts to zero on arrival and the probes
+          // are simply gone. Same number the server checks. Infinity for an unreachable
+          // galaxy sends the drag to the menu, which explains it.
+          const sunGalaxyId = conn.db.sun.sun_id.find(targetSunId)?.galaxyId;
+          const sunFloor = (sunGalaxyId === undefined ? null : payloadFloor(
             ATTACK.planetSun.key, ...planetSpecInputs(source),
-            conn.db.sun.sun_id.find(targetSunId)?.galaxyId !== source.galaxyId,
-          );
+            crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, sunGalaxyId),
+          )) ?? Infinity;
           if (maxProbes >= sunFloor && quickPercent !== null) {
             const count = computeSendCount(maxProbes, quickPercent, 1);
             // A sun attack needs at least one whole ARRIVING super-probe; skip otherwise.
@@ -4043,7 +4085,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (s.outOfRange) continue;
       const count = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
       if (count < s.floor || count > s.max) continue;
-      total += Math.floor(applyCrossGalaxyLoss(count, s.crossGalaxy) / s.unitCost);
+      total += Math.floor(applyCrossGalaxyLoss(count, s.lossPct) / s.unitCost);
     }
     return total;
   };
@@ -4313,13 +4355,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // A relay pays the border toll on EVERY firing, so a threshold below the
           // crossing floor would drain the source forever and deliver nothing. Take the
           // largest floor in the selection: one threshold has to satisfy every source, and
-          // the server validates each pair separately.
+          // the server validates each pair separately. A source that cannot reach the
+          // target at all contributes no floor — `automationDisabled` below is what turns
+          // the control off in that case, so the dial keeps a usable scale either way.
           thresholdMin={Math.max(
             ...attackSlider.sources.map(
-              (s) => relayThresholdRange(attackSlider.descriptor.key, s.crossGalaxy)[0],
+              (s) => relayThresholdRange(attackSlider.descriptor.key, s.lossPct)?.[0] ?? 0,
             ),
           )}
-          thresholdMax={relayThresholdRange(attackSlider.descriptor.key, false)[1]}
+          thresholdMax={relayThresholdRange(attackSlider.descriptor.key, 0)![1]}
           thresholdUnit={attackSlider.descriptor.threshold.unit}
           // No eligible source (none can field one ARRIVING unit) → disable the % send,
           // but keep Auto reachable (automation waits for the source to grow). The hint
@@ -4328,15 +4372,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           minPayload={Math.min(...attackSlider.sources.map((s) => s.floor))}
           sendDisabled={attackSlider.aggMax === 0}
           // A meteorite is gone within the hour, so the server refuses it as an
-          // automation target. Sending at one by hand is still how you take it.
+          // automation target. Sending at one by hand is still how you take it. An
+          // unreachable target galaxy takes neither, so the relay goes with it.
           automationDisabled={
-            attackSlider.descriptor.targetKind === "planet" && isMeteorite(conn, attackSlider.targetId)
+            (attackSlider.descriptor.targetKind === "planet" && isMeteorite(conn, attackSlider.targetId))
+            || attackSlider.sources.some((s) => s.lossPct >= UNREACHABLE_LOSS_PCT)
           }
           // Warn before committing: crossing a galaxy boundary guts the swarm at launch.
+          // Every source aims at one target, so a crossing source pays that galaxy's toll
+          // and a source already inside it pays nothing — one number covers the warning.
+          crossLossPct={Math.max(0, ...attackSlider.sources.map((s) => s.lossPct))}
           crossGalaxy={
-            attackSlider.sources.every((s) => s.crossGalaxy)
+            attackSlider.sources.every((s) => s.lossPct > 0)
               ? "all"
-              : attackSlider.sources.some((s) => s.crossGalaxy)
+              : attackSlider.sources.some((s) => s.lossPct > 0)
                 ? "some"
                 : "none"
           }
