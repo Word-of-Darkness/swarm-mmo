@@ -6,9 +6,10 @@ text.
 
 ## Keeping the wiki up to date
 
-The wiki ([client/src/ssr/wiki.ts](client/src/ssr/wiki.ts)) is part of every change that a
-player can observe. Updating it is not a follow-up task, it belongs in the same change as the
-code.
+The wiki (`client/src/ssr/content/<locale>/wiki.ts`, one file per locale, English at
+[client/src/ssr/content/en/wiki.ts](client/src/ssr/content/en/wiki.ts)) is part of every change
+that a player can observe. Updating it is not a follow-up task, it belongs in the same change as
+the code. A balance or copy change lands in every locale file at once, not English only.
 
 Before finishing any change, check whether it affects one of these, and edit the wiki if it does:
 
@@ -26,12 +27,51 @@ touches none of this, say so instead of silently skipping the wiki.
 
 ## Writing player-facing text
 
-This covers the wiki ([client/src/ssr/wiki.ts](client/src/ssr/wiki.ts)), the landing and store
-pages, in-game copy, tooltips, patch notes, and the itch.io/Discord blurbs.
+This covers the wiki (`client/src/ssr/content/<locale>/wiki.ts`), the landing and store pages,
+in-game copy, tooltips, patch notes, and the itch.io/Discord blurbs.
 
 Write it like a human wrote it. The house style is plain, factual and a bit dry: state the
 mechanic, state the number, move on. A player reading the wiki wants to know what a level-10
 planet produces, not to be sold on the game.
+
+### Write for the player, not from the source
+
+The wiki explains the game a player experiences, not the implementation. Before adding a
+sentence, ask whether it's something a player would notice and care about while playing, or
+something you only know from reading the code. If it's the latter, cut it.
+
+Leave out:
+
+- **Rendering and layout mechanics.** How a gauge is drawn (tick counts, clockwise fill,
+  which zoom level drops which number first), z-order, colours used purely for legibility.
+  A player sees "my planet's level is marked on the rim"; they don't need the tick count or
+  fill direction to use it. State what information is shown, not how the canvas draws it.
+- **Internal names and code structure.** Reducer names, constant names, function names, table
+  or field names, "the server does X" where X is an implementation choice rather than a rule
+  the player can act on.
+- **Exhaustive UI-state enumeration.** Every button state, every menu that "does nothing" for
+  an edge case, every place a control is greyed out. Say the one rule that explains all the
+  cases ("meteorites can't be upgraded or automated, because they expire within the hour")
+  instead of listing each greyed-out button that follows from it.
+- **Edge cases a player will not deliberately hit.** Rounding floors, exact minimum payloads,
+  and one-unit thresholds are real, but a paragraph is not the place to prove they are
+  internally consistent. State the rule and the one number that matters (the price at the
+  worst case), not the derivation.
+- **Justifications the player didn't ask for.** "This is disabled because doing otherwise
+  would let an automation burn the planet's output" reads as an assistant explaining its own
+  design. State the rule; trust the player to accept it.
+
+Keep:
+
+- The mechanic, the cost, the number, the outcome. What a planet produces, what a sun costs to
+  take, what a collapse pays and destroys, what a control does.
+- The one sentence of reasoning that changes what a player does (why upgrading later matters
+  less, why a slow swarm favours the defender). Cut the sentence that only explains the game's
+  internals to a curious reader.
+
+When editing an existing page, if a paragraph reads like a description of the code rather than
+of the game, rewrite it down to the player-relevant fact or delete it, even if the change you're
+making is otherwise unrelated to that paragraph.
 
 Do not:
 
