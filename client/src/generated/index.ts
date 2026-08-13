@@ -62,6 +62,7 @@ import MarkLogsSeenReducer from "./mark_logs_seen_reducer";
 import MigrationUpdateReducer from "./migration_update_reducer";
 import PlayAsGuestReducer from "./play_as_guest_reducer";
 import PlayAsGuestReferredReducer from "./play_as_guest_referred_reducer";
+import RecordAttestationReducer from "./record_attestation_reducer";
 import RegisterPushSubscriptionReducer from "./register_push_subscription_reducer";
 import RegisterServiceReducer from "./register_service_reducer";
 import RejectClanInviteReducer from "./reject_clan_invite_reducer";
@@ -73,6 +74,7 @@ import SendChatMessageReducer from "./send_chat_message_reducer";
 import SendClanChatMessageReducer from "./send_clan_chat_message_reducer";
 import SetAnimationReducer from "./set_animation_reducer";
 import SetAttackAutomationReducer from "./set_attack_automation_reducer";
+import SetAttestationEnforcementReducer from "./set_attestation_enforcement_reducer";
 import SetClanMemberRoleReducer from "./set_clan_member_role_reducer";
 import SetColorReducer from "./set_color_reducer";
 import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
@@ -108,6 +110,7 @@ import ClanMemberRow from "./clan_member_table";
 import FeatureSubscriptionRow from "./feature_subscription_table";
 import GalaxyRow from "./galaxy_table";
 import GameLogRow from "./game_log_table";
+import HumanAttestationRow from "./human_attestation_table";
 import IdentityLinkRow from "./identity_link_table";
 import LogPreferenceRow from "./log_preference_table";
 import MeteoriteRow from "./meteorite_table";
@@ -274,6 +277,17 @@ const tablesSchema = __schema({
       { name: 'game_log_log_id_key', constraint: 'unique', columns: ['logId'] },
     ],
   }, GameLogRow),
+  human_attestation: __table({
+    name: 'human_attestation',
+    indexes: [
+      { accessor: 'identity', name: 'human_attestation_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'human_attestation_identity_key', constraint: 'unique', columns: ['identity'] },
+    ],
+  }, HumanAttestationRow),
   identity_link: __table({
     name: 'identity_link',
     indexes: [
@@ -594,6 +608,7 @@ const reducersSchema = __reducers(
   __reducerSchema("migration_update", MigrationUpdateReducer),
   __reducerSchema("play_as_guest", PlayAsGuestReducer),
   __reducerSchema("play_as_guest_referred", PlayAsGuestReferredReducer),
+  __reducerSchema("record_attestation", RecordAttestationReducer),
   __reducerSchema("register_push_subscription", RegisterPushSubscriptionReducer),
   __reducerSchema("register_service", RegisterServiceReducer),
   __reducerSchema("reject_clan_invite", RejectClanInviteReducer),
@@ -605,6 +620,7 @@ const reducersSchema = __reducers(
   __reducerSchema("send_clan_chat_message", SendClanChatMessageReducer),
   __reducerSchema("set_animation", SetAnimationReducer),
   __reducerSchema("set_attack_automation", SetAttackAutomationReducer),
+  __reducerSchema("set_attestation_enforcement", SetAttestationEnforcementReducer),
   __reducerSchema("set_clan_member_role", SetClanMemberRoleReducer),
   __reducerSchema("set_color", SetColorReducer),
   __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),

@@ -295,7 +295,11 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away. It cannot be set on a meteorite, which can never be upgraded.</p>
 <h2>Action bursts are throttled</h2>
 <p>The server limits how many actions one account may fire in quick succession. Playing normally never reaches the limit; scripted traffic does. Trip it and actions are refused for a few seconds, with a countdown at the bottom of the map.</p>
-<p>Selecting a group and acting on it counts as one action, not one per body, so a box-select over a hundred planets costs the same as a single click. Automations cost nothing at all.</p>`,
+<p>Selecting a group and acting on it counts as one action, not one per body, so a box-select over a hundred planets costs the same as a single click. Automations cost nothing at all.</p>
+<h2>Browser check</h2>
+<p>Creating an account and acting in the game both need a recent check that a browser is doing it. The check runs in the background and you will normally never see it.</p>
+<p>Automations and production are never checked. They run on the server, so a planet keeps upgrading itself and a relay keeps firing while you are away, however long ago your last check was.</p>
+<p>If a script blocker stops the check from finishing, your actions are refused. Allow challenges.cloudflare.com and reload.</p>`,
     related: ["planets", "strategy", "controls", "meteorites"],
   },
   {

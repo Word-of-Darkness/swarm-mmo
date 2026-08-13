@@ -20,7 +20,7 @@ const PHASE_STATUS: Record<ConnectPhase, Key> = {
  * is the surface for a failed connection, a world still being generated, and a manual
  * retry.
  */
-export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestError, generating, entering, phase }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void; guestError?: string | null; generating?: boolean; entering?: boolean; phase?: ConnectPhase }) {
+export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestError, generating, checking, entering, phase }: { onPlay: () => void; onLogin: () => void; connectFailed?: boolean; onRetry?: () => void; guestError?: string | null; generating?: boolean; checking?: boolean; entering?: boolean; phase?: ConnectPhase }) {
   const t = useT();
   const [clicked, setClicked] = useState(false);
 
@@ -60,7 +60,11 @@ export function LandingScreen({ onPlay, onLogin, connectFailed, onRetry, guestEr
         : generating
           // Not a failure: spawnAsGuest retries this on its own until the new galaxy is up.
           ? t("landing.generatingWorld")
-          : t(PHASE_STATUS[phase ?? "connecting"]);
+          : checking
+            // Only visible when Cloudflare decides this browser needs a real challenge;
+            // an invisible solve finishes faster than this can be read.
+            ? t("attest.checking")
+            : t(PHASE_STATUS[phase ?? "connecting"]);
     return (
       <EntryScreen>
         {hasError ? (

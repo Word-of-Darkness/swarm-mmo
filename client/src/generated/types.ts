@@ -25,6 +25,12 @@ export const AttackAutomation = __t.object("AttackAutomation", {
 });
 export type AttackAutomation = __Infer<typeof AttackAutomation>;
 
+export const AttestationConfig = __t.object("AttestationConfig", {
+  key: __t.string(),
+  enforce: __t.bool(),
+});
+export type AttestationConfig = __Infer<typeof AttestationConfig>;
+
 export const BlackHole = __t.object("BlackHole", {
   galaxyId: __t.u64(),
   positionX: __t.i32(),
@@ -181,6 +187,13 @@ export const GuestFingerprint = __t.object("GuestFingerprint", {
   identity: __t.identity(),
 });
 export type GuestFingerprint = __Infer<typeof GuestFingerprint>;
+
+export const HumanAttestation = __t.object("HumanAttestation", {
+  identity: __t.identity(),
+  expiresAt: __t.timestamp(),
+  verifiedAt: __t.timestamp(),
+});
+export type HumanAttestation = __Infer<typeof HumanAttestation>;
 
 export const IdentityLink = __t.object("IdentityLink", {
   identity: __t.identity(),

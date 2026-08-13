@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useCallback, lazy, Suspense } from "react"
 import { getLocale, tDefault } from "./i18n";
 import { connect, onConnected, onConnectFailed, onConnectPhase, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity, needsIdentityResolve, type ConnectPhase } from "./db";
 import { DbConnection } from "./generated";
+import { attest, isHumanCheckError, installHumanCheckHandler, HUMAN_CHECK_EVENT } from "./attestation";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import { LandingScreen, LoginScreen } from "./LandingScreen";
 import TopBar from "./TopBar";
@@ -115,6 +116,12 @@ export default function App() {
   // for. Without that a refresh looks like the app just decided to demand an email.
   const [blocked, setBlocked] = useState<Blocked | null>(savedBlocked);
   const [generating, setGenerating] = useState(false);
+  // True while the Turnstile solve for account creation is outstanding. Normally invisible:
+  // the solve starts when the connection resolves and has finished long before this.
+  const [checking, setChecking] = useState(false);
+  // Set when the browser check cannot be completed at all, so in-game actions are being
+  // refused. Sticky: it clears on reload, once whatever is blocking Cloudflare is gone.
+  const [checkBlocked, setCheckBlocked] = useState(false);
   const retryTimerRef = useRef<number | null>(null);
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
@@ -199,6 +206,15 @@ export default function App() {
   };
 
 
+  // A gated action was refused and re-solving did not fix it, so the player is clicking
+  // into a void. Almost always a script blocker holding back challenges.cloudflare.com.
+  useEffect(() => {
+    installHumanCheckHandler();
+    const onFailed = () => setCheckBlocked(true);
+    window.addEventListener(HUMAN_CHECK_EVENT, onFailed);
+    return () => window.removeEventListener(HUMAN_CHECK_EVENT, onFailed);
+  }, []);
+
   // Auto-focus player when entering the game screen (spawn / respawn)
   useEffect(() => {
     if (screen === "game") {
@@ -258,6 +274,17 @@ export default function App() {
           blockGuestEntry("noFingerprint");
           return;
         }
+        // Creating an account needs a passed browser check. `startAttestation` began one
+        // as soon as the connection resolved, so this normally awaits a solve that has
+        // already finished. A false here means the check is switched off, could not load,
+        // or failed; go ahead and call anyway and let the server decide, so a Cloudflare
+        // hiccup can never be the reason a new player cannot start.
+        setChecking(true);
+        try {
+          await attest(id);
+        } finally {
+          setChecking(false);
+        }
         const referralCode = localStorage.getItem(REFERRAL_CODE_KEY) ?? "";
         await c.reducers.playAsGuestReferred({ fingerprint, referralCode });
         // One-shot, and cleared only once the call has landed so the retry path below
@@ -299,7 +326,11 @@ export default function App() {
         setGuestError(
           msg.includes(GENERATING_MSG)
             ? tDefault("landing.worldGenerating")
-            : msg,
+            // `guestError` is rendered verbatim, so a server refusal code has to be
+            // translated here or the player reads the token itself.
+            : isHumanCheckError(msg)
+              ? tDefault("attest.required")
+              : msg,
         );
         connectingRef.current = false;
         // Terminal failure: the user is parked on the landing screen with an error,
@@ -383,7 +414,7 @@ export default function App() {
   }, []);
 
   if (screen === "landing") {
-    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} guestError={guestError} generating={generating} entering={entering} phase={connectPhase} />;
+    return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} guestError={guestError} generating={generating} checking={checking} entering={entering} phase={connectPhase} />;
   }
 
   if (screen === "login") {
@@ -423,6 +454,30 @@ export default function App() {
         {activePopup === "command" && <CommandCenterPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
         {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
       </Suspense>
+      {checkBlocked && (
+        <div
+          role="status"
+          data-testid="check-blocked"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 30,
+            maxWidth: "min(90vw, 42rem)",
+            margin: "0.5rem",
+            padding: "0.5rem 0.75rem",
+            borderRadius: 8,
+            background: "rgba(40, 8, 16, 0.92)",
+            color: "#ffb4c4",
+            font: "500 0.8rem/1.35 system-ui, sans-serif",
+            textAlign: "center",
+            pointerEvents: "none",
+          }}
+        >
+          {tDefault("attest.blocked")}
+        </div>
+      )}
       <QuestPanel conn={conn} myIdentity={myIdentity} />
     </div>
   );

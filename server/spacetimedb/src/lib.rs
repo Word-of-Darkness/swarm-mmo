@@ -320,11 +320,11 @@ const CPU_REGEN_INTERVAL_MS: u64 = 60_000 / CPU_REGEN_PER_MIN as u64;
 
 /// Calls a player may fire back to back before the gate bites. Sized so no single human
 /// gesture can reach it: the bulk reducers mean the largest gesture in the game is one call.
-const ACTION_BUDGET_MAX: u32 = 60;
+const ACTION_BUDGET_MAX: u32 = 50;
 /// Milliseconds per regained token — 3.3 calls/s sustained, a full bucket in 18 s from
 /// empty. The bucket advances in whole tokens, so this is the unit `apply_action_regen`
 /// consumes and the remainder it preserves.
-const ACTION_REGEN_INTERVAL_MS: u64 = 300;
+const ACTION_REGEN_INTERVAL_MS: u64 = 500;
 /// How long actions are refused after the 1st, 2nd, 3rd and 4th-or-later trip.
 const ACTION_LOCKOUT_MS: [u64; 4] = [5_000, 30_000, 120_000, 600_000];
 /// A player whose last trip is older than this starts the ladder again at the first step,
@@ -1081,6 +1081,48 @@ pub struct FeatureSubscription {
     pub feature_id: u32,
     /// Access lasts while this is strictly in the future. There is no expiry job.
     pub expires_at: Timestamp,
+}
+
+/// One row per ACCOUNT recording the last passed Cloudflare Turnstile check.
+///
+/// Keyed on the PRIMARY identity, never the device identity. A linked second device that
+/// attested into its own row would write somewhere nothing reads — the same bug
+/// `grant_credits` and the push-subscription cache both carry comments about.
+///
+/// Public so the owner's client can subscribe to its own row and refresh before it lapses.
+/// It holds no secret: that an account passed a browser check at some point is not usable
+/// by anyone else.
+///
+/// Expiry is lazy, compared against `ctx.timestamp` at the gate. There is no expiry job,
+/// for the same reason `FeatureSubscription` has none: a row that has run out is
+/// indistinguishable from one that was never written, so nothing has to collect it.
+#[table(accessor = human_attestation, public)]
+pub struct HumanAttestation {
+    #[primary_key]
+    pub identity: Identity,
+    /// Interactive actions are allowed while this is strictly in the future.
+    pub expires_at: Timestamp,
+    /// When the most recent check passed. Stored alongside `expires_at` so shortening the
+    /// TTL in a later publish cannot leave an old row looking fresh.
+    pub verified_at: Timestamp,
+}
+
+/// Whether the browser check is enforced, as one row keyed `"attestation"`.
+///
+/// The switch lives in the database rather than in the module binary so that turning
+/// enforcement off is a Railway variable change plus a restart, not a republish. Express
+/// pushes the current value on every service connect (see `set_attestation_enforcement`),
+/// derived from whether `TURNSTILE_SECRET_KEY` is configured.
+///
+/// A MISSING ROW MEANS NOT ENFORCING, and that default is load-bearing: a freshly published
+/// database — every local dev database and the e2e test database — has no row, so the gate
+/// is inert until something deliberately turns it on. Without that, the whole Playwright
+/// suite would have to solve a captcha to spawn.
+#[table(accessor = attestation_config)]
+pub struct AttestationConfig {
+    #[primary_key]
+    pub key: String,
+    pub enforce: bool,
 }
 
 #[table(accessor = clan_member, public)]
@@ -3627,6 +3669,81 @@ fn require_feature(ctx: &ReducerContext, id: Identity, feature_id: u32) -> Resul
     }
 }
 
+/// Refusal code for a missing or lapsed browser check.
+///
+/// Deliberately a stable machine-readable token rather than a sentence: the client matches
+/// on it to re-solve and retry, and the landing screen renders `guestError` verbatim, so a
+/// prose message here would reach players untranslated. The client maps this to
+/// `attest.required` in every locale.
+const ERR_HUMAN_CHECK: &str = "human_check_required";
+
+/// How long one passed check is good for, and the bounds `record_attestation` clamps into.
+/// Express proposes the TTL; the module owns its own invariants, so a misconfigured
+/// environment variable cannot mint a year-long pass.
+const ATTESTATION_TTL_MIN_MS: u64 = 60_000;
+const ATTESTATION_TTL_MAX_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// Whether enforcement is switched on. A missing row means off — see `AttestationConfig`.
+fn attestation_enforced(ctx: &ReducerContext) -> bool {
+    ctx.db.attestation_config().key().find(&"attestation".to_string())
+        .map(|c| c.enforce)
+        .unwrap_or(false)
+}
+
+/// Actions a person takes RIGHT NOW require a recent browser check.
+///
+/// Production, automation and every `process_*` schedule sit outside this on purpose: a
+/// lapsed check must never stop a swarm landing, a planet upgrading itself, or a payout
+/// settling while the player is away. Only the reducers a human invokes are gated, and
+/// only the ones that create or destroy value — the `clear_*` automation reducers stay
+/// open so a player can always switch things off.
+///
+/// `id` must already be the primary identity (i.e. `acting_identity(ctx)`), or a linked
+/// second device is refused for an attestation its own account holds.
+fn require_attested(ctx: &ReducerContext, id: Identity) -> Result<(), String> {
+    if !attestation_enforced(ctx) {
+        return Ok(());
+    }
+    let fresh = ctx.db.human_attestation().identity().find(id)
+        .is_some_and(|a| attestation_fresh(a.expires_at, ctx.timestamp));
+    if fresh {
+        return Ok(());
+    }
+    Err(ERR_HUMAN_CHECK.to_string())
+}
+
+/// Pure so the expiry boundary is testable without a `ReducerContext`.
+/// Strictly-in-the-future, matching how `require_feature` reads `FeatureSubscription`.
+fn attestation_fresh(expires_at: Timestamp, now: Timestamp) -> bool {
+    expires_at > now
+}
+
+/// The full gate for a human-initiated action: prove a recent browser check, then spend a
+/// token from the action budget.
+///
+/// The two halves fail differently, on purpose. A missing browser check returns `Err`, so
+/// the client sees `human_human_check_required`, re-solves and retries — a silent no-op
+/// there would look like the game ignoring the input. An exhausted budget still returns
+/// `Ok(false)` and the caller still commits, for the rollback reason `allow_action`
+/// documents at length.
+///
+/// The attestation check comes first so that a call refused for a missing check does not
+/// also burn a budget token.
+///
+/// Same call-site rule as `allow_action`: use this from the `#[reducer]` entry point and
+/// NEVER from a shared `*_as` helper, or `run_command` batches and the automation
+/// schedulers would be gated per body.
+fn allow_player_action(ctx: &ReducerContext, actor: Identity) -> Result<bool, String> {
+    require_attested(ctx, actor)?;
+    Ok(allow_action(ctx, actor))
+}
+
+/// Clamp a caller-proposed TTL into the range the module is willing to honour.
+/// Pure, so the clamp is testable directly.
+fn clamp_attestation_ttl(ttl_ms: u64) -> u64 {
+    ttl_ms.clamp(ATTESTATION_TTL_MIN_MS, ATTESTATION_TTL_MAX_MS)
+}
+
 /// Discard a device's guest account when it logs into an existing account, moving its
 /// credits to `into` (the account being logged into).
 ///
@@ -4476,6 +4593,14 @@ fn play_as_guest_inner(
         GuestEntry::Create => {}
     }
 
+    // Only a brand-new ACCOUNT needs a browser check. Every branch above has returned by
+    // now — resume, respawn and device-alias all reach a world without one — so a player
+    // coming back is never challenged, and the check costs a solve exactly once, at the
+    // moment an identity is minted. That is the point of gating here rather than at the top
+    // of the reducer: it prices automated account creation without putting a captcha in
+    // front of someone reopening the tab.
+    require_attested(ctx, sender)?;
+
     // Brand-new device with no player yet: pick a galaxy with a free spawn-ring spot and the
     // home position within it (retry-on-generating handled inside).
     let (galaxy_id, home_pos) = resolve_spawn(ctx)?;
@@ -4805,7 +4930,7 @@ pub fn launch_swarm(
     probe_count: u32,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     launch_swarm_as(ctx, sender, source_planet_id, target_planet_id, probe_count)
 }
 
@@ -4855,7 +4980,7 @@ pub fn launch_swarm_at_sun(
     probe_count: u32,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     launch_swarm_at_sun_as(ctx, sender, source_planet_id, target_sun_id, probe_count)
 }
 
@@ -5299,7 +5424,7 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
 #[reducer]
 pub fn collapse_black_hole(ctx: &ReducerContext, galaxy_id: u64) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     let bh = ctx.db.black_hole().galaxy_id().find(galaxy_id)
         .ok_or("Black hole not found")?;
     let (friendly_suns, total_suns) = count_galaxy_sun_control(ctx, galaxy_id, sender);
@@ -5457,7 +5582,7 @@ pub fn launch_sun_swarm(
     probe_count: u32,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     launch_sun_swarm_as(ctx, sender, source_sun_id, target_sun_id, probe_count)
 }
 
@@ -5589,7 +5714,7 @@ pub fn launch_sun_swarm_at_black_hole(
     probe_count: u32,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     launch_sun_swarm_at_black_hole_as(
         ctx, sender, source_sun_id, target_galaxy_id, probe_count,
     )
@@ -5708,7 +5833,7 @@ pub fn set_sun_black_hole_attack_automation(
     threshold: u32,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     set_sun_black_hole_attack_automation_as(
         ctx, sender, source_sun_id, target_galaxy_id, threshold,
     )
@@ -5885,7 +6010,7 @@ pub fn set_sun_attack_automation(
     target_sun_id: u64,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     set_sun_attack_automation_as(ctx, sender, source_sun_id, target_sun_id)
 }
 
@@ -6225,7 +6350,7 @@ pub fn set_log_preferences(ctx: &ReducerContext, disabled_types: String) -> Resu
 #[reducer]
 pub fn send_chat_message(ctx: &ReducerContext, content: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     if player.eliminated {
@@ -6284,7 +6409,7 @@ pub fn mark_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn send_clan_chat_message(ctx: &ReducerContext, content: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
     if player.eliminated {
@@ -6352,7 +6477,7 @@ pub fn mark_clan_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     upgrade_planet_as(ctx, sender, planet_id)
 }
 
@@ -6442,6 +6567,63 @@ pub fn grant_credits(
         });
     }
     add_credits(ctx, target_identity, amount);
+    Ok(())
+}
+
+/// Service-only reducer: record that an account passed a Cloudflare Turnstile check.
+///
+/// Called by `POST /api/attest` in the Express server once siteverify has accepted the
+/// token. Verification cannot happen here: reducers may not make network calls, and the
+/// Turnstile secret has no business inside the WASM module.
+///
+/// Takes the DEVICE identity and resolves it through `primary_identity`, like
+/// `grant_credits` and `register_push_subscription` — the attestation belongs to the
+/// account, not the browser that happened to solve the challenge.
+///
+/// Deliberately does NOT require a player row to exist: the first attestation happens
+/// before `play_as_guest`, which is the whole point of gating account creation.
+#[reducer]
+pub fn record_attestation(
+    ctx: &ReducerContext,
+    identity_hex: String,
+    ttl_ms: u64,
+) -> Result<(), String> {
+    require_service(ctx)?;
+
+    let target = primary_identity(ctx, parse_identity(&identity_hex)?);
+    let ttl = clamp_attestation_ttl(ttl_ms);
+    let expires_at = ctx.timestamp + std::time::Duration::from_millis(ttl);
+
+    let row = HumanAttestation {
+        identity: target,
+        expires_at,
+        verified_at: ctx.timestamp,
+    };
+    if ctx.db.human_attestation().identity().find(target).is_some() {
+        ctx.db.human_attestation().identity().update(row);
+    } else {
+        ctx.db.human_attestation().insert(row);
+    }
+    Ok(())
+}
+
+/// Service-only reducer: switch the browser check on or off.
+///
+/// Pushed by Express on every service connect from whether `TURNSTILE_SECRET_KEY` is
+/// configured, so enforcement follows deployment configuration without a republish. See
+/// `AttestationConfig` for why a missing row means "not enforcing".
+#[reducer]
+pub fn set_attestation_enforcement(ctx: &ReducerContext, enforce: bool) -> Result<(), String> {
+    require_service(ctx)?;
+
+    let key = "attestation".to_string();
+    let row = AttestationConfig { key: key.clone(), enforce };
+    if ctx.db.attestation_config().key().find(&key).is_some() {
+        ctx.db.attestation_config().key().update(row);
+    } else {
+        ctx.db.attestation_config().insert(row);
+    }
+    log::info!("attestation enforcement set to {}", enforce);
     Ok(())
 }
 
@@ -6720,7 +6902,7 @@ pub fn set_attack_automation(
     threshold: u32,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     set_attack_automation_as(ctx, sender, source_planet_id, target_planet_id, threshold)
 }
 
@@ -6793,7 +6975,7 @@ pub fn set_planet_sun_attack_automation(
     threshold: u32,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     set_planet_sun_attack_automation_as(
         ctx, sender, source_planet_id, target_sun_id, threshold,
     )
@@ -6881,7 +7063,7 @@ pub fn set_upgrade_automation(
     planet_id: u64,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     set_upgrade_automation_as(ctx, sender, planet_id)
 }
 
@@ -8904,7 +9086,7 @@ pub fn launch_swarm_bulk(
     launches: Vec<BulkLaunch>,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     let kind = bulk_launch_kind(kind)?;
     bulk_len_valid(launches.len())?;
 
@@ -8944,7 +9126,7 @@ pub fn set_relay_bulk(
     threshold: u32,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     let kind = bulk_launch_kind(kind)?;
     bulk_len_valid(source_ids.len())?;
 
@@ -9007,7 +9189,7 @@ pub fn clear_relay_bulk(
 #[reducer]
 pub fn upgrade_planets_bulk(ctx: &ReducerContext, planet_ids: Vec<u64>) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     bulk_len_valid(planet_ids.len())?;
 
     let attempted = planet_ids.len();
@@ -9031,7 +9213,7 @@ pub fn set_upgrade_automation_bulk(
     enable: bool,
 ) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     bulk_len_valid(planet_ids.len())?;
 
     let attempted = planet_ids.len();
@@ -9056,7 +9238,7 @@ pub fn set_upgrade_automation_bulk(
 #[reducer]
 pub fn run_command(ctx: &ReducerContext, req: CommandRequest) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     require_feature(ctx, sender, FEATURE_COMMAND_CENTER)?;
     request_valid(&req)?;
 
@@ -9249,7 +9431,7 @@ pub fn set_email_unsubscribed(ctx: &ReducerContext, identity_hex: String, unsubs
 #[reducer]
 pub fn create_clan(ctx: &ReducerContext, name: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
 
@@ -9314,7 +9496,7 @@ fn is_clan_manager(ctx: &ReducerContext, clan_id: u64, sender: Identity) -> bool
 #[reducer]
 pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     let target = parse_identity(&target_hex)?;
 
     if sender == target {
@@ -9374,7 +9556,7 @@ pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
 #[reducer]
 pub fn accept_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     let invite = ctx.db.clan_invite().invite_id().find(invite_id)
         .ok_or("Clan invite not found")?;
     if invite.to_player != sender {
@@ -9625,7 +9807,7 @@ pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
 #[reducer]
 pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
     if upgrade_type > 4 {
         return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion)".to_string());
     }
@@ -12302,6 +12484,28 @@ mod tests {
             assert_eq!(code.len(), REFERRAL_CODE_LEN);
             assert_eq!(sanitize_referral_code(&code), Some(code.clone()), "{code} failed to round trip");
         }
+    }
+
+    // ─── browser attestation tests ────────────────────────────────────────
+
+    #[test]
+    fn attestation_expiry_is_strictly_in_the_future() {
+        let t = |ms: i64| Timestamp::from_micros_since_unix_epoch(ms * 1000);
+        // Matches how `require_feature` reads a subscription: the instant it equals `now`
+        // it has run out, so a zero-length pass never grants anything.
+        assert!(attestation_fresh(t(1000), t(999)));
+        assert!(!attestation_fresh(t(1000), t(1000)));
+        assert!(!attestation_fresh(t(1000), t(1001)));
+    }
+
+    #[test]
+    fn attestation_ttl_is_clamped_to_what_the_module_will_honour() {
+        // Express proposes the TTL, so a misconfigured environment variable must not be
+        // able to mint a pass that outlives the abuse it is meant to price.
+        assert_eq!(clamp_attestation_ttl(0), ATTESTATION_TTL_MIN_MS);
+        assert_eq!(clamp_attestation_ttl(u64::MAX), ATTESTATION_TTL_MAX_MS);
+        assert_eq!(clamp_attestation_ttl(30 * 60 * 1000), 30 * 60 * 1000);
+        assert!(ATTESTATION_TTL_MIN_MS < ATTESTATION_TTL_MAX_MS);
     }
 
     // ─── guest entry tests ────────────────────────────────────────────────

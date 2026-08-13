@@ -2,6 +2,7 @@ import { DbConnection } from "./generated";
 import { GALAXY_DISK_ZOOM, GALAXY_VIEW_ZOOM } from "./constants";
 import { CHUNK_SIZE, CLUSTER_CHUNK_SIZE, boundsCoverViewport, computeChunkBounds } from "./gameLogic";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
+import { startAttestation, stopAttestation } from "./attestation";
 
 // Whether the `window.__*` test hooks in this module are installed and honoured.
 //
@@ -308,6 +309,10 @@ export function connect() {
               }
               subscriptionReady = true;
               setConnectPhase("ready");
+              // Start solving in the background now that we know which account this device
+              // acts as. Spawning waits on the first solve (see `spawnAsGuest`); by the time
+              // a returning player touches anything it has long since finished.
+              startAttestation(primaryIdentity || rawIdentity);
               if (onConnectedCb) onConnectedCb(_conn, wasReconnect);
             })
             .onError(() => failInitialSubscription("Initial data"))
@@ -319,6 +324,9 @@ export function connect() {
               // The burst-rate meter, so the UI can say why an action stopped landing.
               // Owner-scoped for the same reason: nobody else's rate is any of our business.
               `SELECT * FROM player_action_meter WHERE identity = x'${primaryHex}'`,
+              // Our own browser-check row, so the refresh timer can read the server's
+              // expiry rather than trusting a locally remembered one.
+              `SELECT * FROM human_attestation WHERE identity = x'${primaryHex}'`,
               `SELECT * FROM attack_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM upgrade_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM sun_attack_automation WHERE owner_id = x'${primaryHex}'`,
@@ -844,5 +852,8 @@ if (TEST_HOOKS && typeof window !== "undefined") {
       conn.disconnect();
       conn = null;
     }
+    // The widget and its refresh timer outlive the connection, so a spec that reloads
+    // without this leaves both behind and the next one renders a second widget.
+    stopAttestation();
   };
 }

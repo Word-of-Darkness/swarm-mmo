@@ -297,7 +297,11 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Bir gezegen yeterli sondası olur olmaz kendini yükseltir, böylece sen yokken de imparatorluğun büyümeye devam eder. Hiçbir zaman yükseltilemeyen bir göktaşında ayarlanamaz.</p>
 <h2>Eylem patlamaları kısıtlanır</h2>
 <p>Sunucu, bir hesabın kısa aralıkla kaç eylem gönderebileceğini sınırlar. Normal oynayış sınıra hiç ulaşmaz, betikle üretilen trafik ulaşır. Sınırı aşarsan eylemler birkaç saniye reddedilir ve haritanın altında bir geri sayım belirir.</p>
-<p>Bir grubu seçip üzerinde işlem yapmak tek bir eylem sayılır, cisim başına bir değil; yüz gezegeni kapsayan bir kutu seçimi tek tıklama kadar tutar. Otomasyonlar hiçbir şeye mal olmaz.</p>`,
+<p>Bir grubu seçip üzerinde işlem yapmak tek bir eylem sayılır, cisim başına bir değil; yüz gezegeni kapsayan bir kutu seçimi tek tıklama kadar tutar. Otomasyonlar hiçbir şeye mal olmaz.</p>
+<h2>Tarayıcı denetimi</h2>
+<p>Hesap açmak ve oyunda işlem yapmak, bunu bir tarayıcının yaptığına dair yakın zamanlı bir denetim gerektirir. Denetim arka planda çalışır ve normalde onu hiç görmezsin.</p>
+<p>Otomasyonlar ve üretim hiç denetlenmez. Bunlar sunucuda çalışır; son denetimin ne kadar eski olursa olsun, sen yokken bir gezegen kendini yükseltmeye ve bir aktarma ateşlemeye devam eder.</p>
+<p>Bir betik engelleyici denetimin tamamlanmasını engelliyorsa işlemlerin reddedilir. challenges.cloudflare.com adresine izin ver ve sayfayı yenile.</p>`,
       related: ["planets", "strategy", "controls", "meteorites"],
     },
     {

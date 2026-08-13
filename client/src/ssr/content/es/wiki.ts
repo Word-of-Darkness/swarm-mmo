@@ -296,7 +296,11 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Un planeta se mejora solo en cuanto tiene sondas de sobra, así que tu imperio sigue creciendo mientras no estás. No se puede poner en un meteorito, que nunca se puede mejorar.</p>
 <h2>Las ráfagas de acciones están limitadas</h2>
 <p>El servidor limita cuántas acciones puede lanzar una cuenta en poco tiempo. Jugando normal nunca se llega al límite; el tráfico automatizado sí. Al saltar, las acciones se rechazan unos segundos, con una cuenta atrás abajo en el mapa.</p>
-<p>Seleccionar un grupo y actuar sobre él cuenta como una acción, no una por cuerpo, así que un recuadro sobre cien planetas cuesta lo mismo que un solo clic. Las automatizaciones no cuestan nada.</p>`,
+<p>Seleccionar un grupo y actuar sobre él cuenta como una acción, no una por cuerpo, así que un recuadro sobre cien planetas cuesta lo mismo que un solo clic. Las automatizaciones no cuestan nada.</p>
+<h2>Comprobación del navegador</h2>
+<p>Crear una cuenta y actuar en el juego necesitan una comprobación reciente de que lo hace un navegador. La comprobación corre en segundo plano y normalmente no la verás nunca.</p>
+<p>Las automatizaciones y la producción no se comprueban nunca. Corren en el servidor, así que un planeta sigue mejorándose solo y un reparto sigue disparando mientras no estás, por muy antigua que sea tu última comprobación.</p>
+<p>Si un bloqueador de scripts impide que la comprobación termine, tus acciones se rechazan. Permite challenges.cloudflare.com y recarga.</p>`,
       related: ["planets", "strategy", "controls", "meteorites"],
     },
     {

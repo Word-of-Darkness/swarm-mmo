@@ -134,6 +134,38 @@ const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
 const SERVICE_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
 
+// --- Cloudflare Turnstile (browser attestation) ---
+//
+// The site key is public but is NOT a VITE_ build arg: those are baked in at Docker build
+// time via railway.toml, so rotating one would mean a rebuild. It is served at runtime by
+// GET /api/attest/config instead, the same reason /api/push/vapid-public-key exists.
+const TURNSTILE_SITE_KEY = process.env.TURNSTILE_SITE_KEY || "";
+const TURNSTILE_SECRET_KEY = process.env.TURNSTILE_SECRET_KEY || "";
+// Siteverify reports the hostname the challenge was served on, and Cloudflare's integration
+// guide is explicit that it must be checked against an allowlist — a token solved on an
+// attacker's copy of the page is otherwise as good as one solved on ours. Production hosts
+// only; the same guide says to keep localhost out of a production allowlist.
+const TURNSTILE_HOSTNAMES = new Set(
+  (process.env.TURNSTILE_HOSTNAMES || "")
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean),
+);
+// Bound the action string the same way, so a token minted for some other widget on the
+// same account cannot be replayed at this one.
+const TURNSTILE_ACTION = "play";
+// Cloudflare caps a token at 2048 characters; anything longer is not one.
+const TURNSTILE_MAX_TOKEN_LEN = 2048;
+const TURNSTILE_VERIFY_URL =
+  process.env.TURNSTILE_VERIFY_URL || "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const TURNSTILE_VERIFY_TIMEOUT_MS = 10_000;
+const ATTESTATION_TTL_MS = Math.max(1, Number(process.env.TURNSTILE_TTL_MINUTES) || 30) * 60 * 1000;
+// The whole feature keys off the secret being present. Without it we cannot verify a token,
+// so Express refuses to attest anyone and tells the module to stop enforcing — otherwise a
+// missing variable would lock every player out rather than degrade. This mirrors how push
+// and Stripe already degrade when unconfigured.
+const TURNSTILE_ENABLED = Boolean(TURNSTILE_SECRET_KEY && TURNSTILE_SITE_KEY && TURNSTILE_HOSTNAMES.size > 0);
+
 // Premium-currency packs (one-time Stripe Prices). Each pack's env var is named
 // after the number of credits it grants, so the credit amount is the pack id.
 const CREDIT_PACKS: { credits: number; priceId: string }[] = [
@@ -155,9 +187,31 @@ if (STRIPE_SECRET_KEY) {
     if (!pack.priceId) missing.push(`STRIPE_PRICE_ID_${pack.credits}` as never);
   }
 }
+// Turnstile is all-or-nothing. Half-configured is the dangerous state: a deploy that sets
+// the secret but forgets TURNSTILE_HOSTNAMES would look protected while silently telling
+// the module to stop enforcing, so partial configuration is fatal here rather than a
+// warning nobody reads. Same reasoning as STRIPE_WEBHOOK_SECRET above.
+const turnstileVars = {
+  TURNSTILE_SITE_KEY,
+  TURNSTILE_SECRET_KEY,
+  TURNSTILE_HOSTNAMES: process.env.TURNSTILE_HOSTNAMES || "",
+};
+const turnstileSet = Object.entries(turnstileVars).filter(([, v]) => v);
+if (turnstileSet.length > 0 && turnstileSet.length < 3) {
+  const absent = Object.entries(turnstileVars).filter(([, v]) => !v).map(([k]) => k);
+  missing.push(...(absent as never[]));
+}
+
 if (missing.length > 0) {
   console.error(`FATAL: Missing required environment variables: ${missing.join(", ")}`);
   process.exit(1);
+}
+
+if (!TURNSTILE_ENABLED) {
+  console.warn(
+    "TURNSTILE_SECRET_KEY not configured — browser check DISABLED. " +
+      "Anyone can create accounts and act without solving a challenge.",
+  );
 }
 
 // --- Web Push configuration ---
@@ -870,6 +924,14 @@ function connectServiceAccount(): void {
         console.error("registerService reducer failed (module may be outdated):", err);
       });
 
+      // Enforcement follows deployment configuration rather than the module binary, so
+      // turning the browser check off in an incident is a Railway variable change plus a
+      // restart instead of a republish. Pushed on every connect because the module's
+      // default is "not enforcing" and a freshly published database has no row at all.
+      conn.reducers.setAttestationEnforcement({ enforce: TURNSTILE_ENABLED }).catch((err: unknown) => {
+        console.error("setAttestationEnforcement reducer failed (module may be outdated):", err);
+      });
+
       // Galaxy rows drive the new-galaxy emails below. Kept in its own subscription so a
       // rejected log query can't take it down with it (a query set fails as a unit).
       conn.subscriptionBuilder().subscribe(["SELECT * FROM galaxy"]);
@@ -1069,6 +1131,10 @@ const spacetimeConnectSrc = SPACETIMEDB_URL.startsWith("ws")
 
 // Google Analytics (gtag.js): the loader comes from googletagmanager.com and the
 // hits go to the google-analytics.com / analytics.google.com collect endpoints.
+// Turnstile serves its loader script, its challenge iframe and its own telemetry from one
+// origin, so the same host goes into script-src, frame-src and connect-src.
+const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+
 const analyticsScriptSrc = ["https://www.googletagmanager.com"];
 const analyticsConnectSrc = [
   "https://*.google-analytics.com",
@@ -1082,12 +1148,18 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", ...analyticsScriptSrc],
+      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", ...analyticsScriptSrc, TURNSTILE_ORIGIN],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      connectSrc: ["'self'", "wss:", "ws:", ...spacetimeConnectSrc, ...analyticsConnectSrc],
+      connectSrc: ["'self'", "wss:", "ws:", ...spacetimeConnectSrc, ...analyticsConnectSrc, TURNSTILE_ORIGIN],
       imgSrc: ["'self'", "data:", ...analyticsImgSrc],
       fontSrc: ["'self'"],
       objectSrc: ["'none'"],
+      // Turnstile renders its challenge in an iframe from challenges.cloudflare.com. Without
+      // this directive frame-src falls back to default-src 'self' and the widget is blocked
+      // outright — and only in production, since the vite dev server applies no CSP at all.
+      frameSrc: ["'self'", TURNSTILE_ORIGIN],
+      // Unrelated to frameSrc above, and NOT to be relaxed for Turnstile: this governs who
+      // may frame us, not whom we frame.
       frameAncestors: ["'none'"],
     },
   },
@@ -1123,6 +1195,131 @@ const apiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many requests. Try again later." },
+});
+
+// Rate limiting: browser attestation. A tab solves once on entry and then once per TTL,
+// so a couple per hour is the honest ceiling for one player; this leaves room for retries
+// and several tabs while still bounding what one IP can push at siteverify.
+const attestLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests. Try again later." },
+});
+
+/**
+ * Public configuration for the Turnstile widget.
+ *
+ * Served at runtime rather than baked into the bundle so the site key can be rotated with a
+ * Railway variable change. A 503 here is how the client learns the feature is switched off,
+ * and it then skips the widget entirely instead of blocking on a script that will never
+ * have a key. Same shape as /api/push/vapid-public-key.
+ */
+app.get("/api/attest/config", (_req, res) => {
+  if (!TURNSTILE_ENABLED) {
+    res.status(503).json({ code: "api.attest.unavailable", error: "Browser check not configured" });
+    return;
+  }
+  res.json({ siteKey: TURNSTILE_SITE_KEY, ttlMs: ATTESTATION_TTL_MS });
+});
+
+/**
+ * Verify a Turnstile token and record the resulting attestation against an account.
+ *
+ * This is the only place the Turnstile secret is used. Verification cannot happen in the
+ * SpacetimeDB module (reducers may not make network calls) and must not happen in the
+ * browser, so Express verifies and then writes the result to the database through a
+ * service-only reducer — the same division of labour as the Stripe webhook.
+ *
+ * The body carries the caller's identity rather than its SpacetimeDB token, and the
+ * identity is deliberately NOT authenticated here. Proving possession would mean opening a
+ * whole WebSocket per call via `getIdentityFromToken`, and it buys nothing: a Turnstile
+ * token is single-use, so one solve yields exactly one attestation no matter whose identity
+ * is named, and `cdata` already binds the solve to the identity claimed at render time.
+ * Attesting an identity you do not control is a favour, not an attack.
+ */
+app.post("/api/attest", attestLimiter, async (req, res) => {
+  if (!TURNSTILE_ENABLED) {
+    res.status(503).json({ code: "api.attest.unavailable", error: "Browser check not configured" });
+    return;
+  }
+  if (!serviceConn) {
+    res.status(503).json({ code: "api.attest.unavailable", error: "Service unavailable. Try again later." });
+    return;
+  }
+
+  const { identity, token } = req.body ?? {};
+  if (typeof identity !== "string" || !/^[0-9a-f]{1,64}$/i.test(identity)) {
+    res.status(400).json({ code: "api.attest.rejected", error: "Invalid identity" });
+    return;
+  }
+  if (typeof token !== "string" || !token || token.length > TURNSTILE_MAX_TOKEN_LEN) {
+    res.status(403).json({ code: "api.attest.rejected", error: "Invalid token" });
+    return;
+  }
+
+  let result: {
+    success?: boolean;
+    action?: string;
+    hostname?: string;
+    cdata?: string;
+    "error-codes"?: string[];
+  };
+  try {
+    const verifyRes = await fetch(TURNSTILE_VERIFY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      signal: AbortSignal.timeout(TURNSTILE_VERIFY_TIMEOUT_MS),
+      body: new URLSearchParams({
+        secret: TURNSTILE_SECRET_KEY,
+        response: token,
+        remoteip: req.ip ?? "",
+        // Safe to retry: Cloudflare treats a repeat with the same key as the same attempt
+        // rather than a replay. `trust proxy` is already set, so req.ip is the real client.
+        idempotency_key: crypto.randomUUID(),
+      }),
+    });
+    if (!verifyRes.ok) throw new Error(`siteverify ${verifyRes.status}`);
+    result = await verifyRes.json();
+  } catch (err) {
+    // Cloudflare unreachable or slow. Fail this request without touching enforcement: a
+    // player retries in seconds, whereas flipping the global switch on a transient blip
+    // would hand the game to a scripter for as long as nobody noticed.
+    console.error("Turnstile siteverify unreachable:", err);
+    res.status(503).json({ code: "api.attest.unavailable", error: "Browser check unavailable" });
+    return;
+  }
+
+  // Every one of these is load-bearing. `success` alone would accept a token minted for a
+  // different widget, solved on a cloned page, or bound to somebody else's identity.
+  const ok =
+    result.success === true &&
+    result.action === TURNSTILE_ACTION &&
+    typeof result.hostname === "string" &&
+    TURNSTILE_HOSTNAMES.has(result.hostname) &&
+    result.cdata === identity.toLowerCase();
+  if (!ok) {
+    console.warn(
+      `Turnstile rejected: success=${result.success} action=${result.action} ` +
+        `hostname=${result.hostname} codes=${(result["error-codes"] ?? []).join(",")}`,
+    );
+    res.status(403).json({ code: "api.attest.rejected", error: "Browser check rejected" });
+    return;
+  }
+
+  try {
+    await serviceConn.reducers.recordAttestation({
+      identityHex: identity.toLowerCase(),
+      ttlMs: BigInt(ATTESTATION_TTL_MS),
+    });
+  } catch (err) {
+    console.error("recordAttestation reducer failed:", err);
+    res.status(503).json({ code: "api.attest.unavailable", error: "Browser check unavailable" });
+    return;
+  }
+
+  res.json({ success: true, expiresAt: Date.now() + ATTESTATION_TTL_MS });
 });
 
 // API endpoint
