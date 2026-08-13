@@ -141,6 +141,9 @@ export const zh: Catalog = {
   "cc.action.send_nearest_neutral_sun": "向最近的无主恒星发送探针",
   "cc.action.send_nearest_neutral_sun.operand": "比例",
   "cc.action.send_nearest_neutral_sun.unit": "%",
+  "cc.action.send_nearest_player_planet": "向所选玩家最近的行星发送探针",
+  "cc.action.send_nearest_player_planet.operand": "比例",
+  "cc.action.send_nearest_player_planet.unit": "%",
   "cc.action.relay_black_hole": "自动发往本星系黑洞",
   "cc.action.relay_black_hole.operand": "阈值",
   "cc.action.relay_picked_sun": "自动发往选定恒星",
@@ -155,6 +158,8 @@ export const zh: Catalog = {
   "cc.action.send_nearest_neutral_sun_from_sun.operand": "比例",
   "cc.action.send_nearest_neutral_sun_from_sun.unit": "%",
   "cc.action.select_on_map": "在地图上选中",
+  "cc.targetPlayer.label": "目标玩家",
+  "cc.targetPlayer.placeholder": "选择玩家",
 
   "cc.error.tooManyFilters": (f: Fmt, max: string) => `最多 ${f.n(+max)} 个筛选条件。`,
   "cc.error.unknownFilter": "未知的筛选条件。",
@@ -170,6 +175,7 @@ export const zh: Catalog = {
   "cc.error.unknownAction": "未知的操作。",
   "cc.error.actionWrongSubject": "该操作不适用于当前对象。",
   "cc.error.pickSun": "请在地图上选一颗恒星。",
+  "cc.error.pickPlayer": "请选择一名玩家。",
   "cc.error.pickTarget": "请在地图上选一个目标。",
   "cc.error.meteoriteTarget": "陨石不能作为自动化目标。",
 

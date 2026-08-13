@@ -240,6 +240,7 @@ test.describe("Command Center", () => {
     for (const [subject, action] of [[0, 9], [0, 10], [1, 25]]) {
       const err = await callAsPlayer(page, "run_command", [
         { subject, filters: [], action, action_value: 50, target_id: 0, target_is_sun: false },
+        "",
       ]);
       expect(err, `action ${action}`).toBe("");
     }
@@ -290,8 +291,87 @@ test.describe("Command Center", () => {
     // than the enforcement.
     const err = await callAsPlayer(page, "run_command", [
       { subject: 0, filters: [], action: 0, action_value: 0, target_id: 0, target_is_sun: false },
+      "",
     ]);
     expect(err).toContain("Not enough CPU");
+  });
+
+  test("aims the empire at a chosen player's nearest planets", async ({ page, browser }) => {
+    // A second player is the whole point: the action needs someone to attack, and the
+    // dropdown is built from the globally subscribed player table.
+    const victimContext = await browser.newContext();
+    const victimPage = await victimContext.newPage();
+    await enterGame(victimPage, { freshIdentity: true });
+    const victimId = await identityOf(victimPage);
+    expect(victimId).not.toBe("");
+    await execSql(`UPDATE player SET username = 'Victim' WHERE identity = x'${victimId}'`);
+
+    const id = await enterWithSubscription(page);
+    // Enough probes that half a garrison is a real payload, and enough CPU for the run.
+    await execSql(`UPDATE planet SET probe_count = 1000 WHERE owner_key = x'${id}'`);
+
+    await panel(page).getByLabel("Action").selectOption("send_nearest_player_planet");
+
+    // Nothing to aim at yet, so the command cannot run and there is nothing to price.
+    const apply = panel(page).getByRole("button", { name: "Apply" });
+    await expect(apply).toBeDisabled();
+
+    const playerSelect = panel(page).getByLabel("target player");
+    const options = await playerSelect.locator("option").evaluateAll((os) =>
+      os.map((o) => (o as HTMLOptionElement).value)
+    );
+    expect(options).toContain(victimId);
+    // You cannot attack yourself.
+    expect(options).not.toContain(id);
+
+    await playerSelect.selectOption(victimId);
+    await expect(apply).toBeEnabled({ timeout: 15000 });
+
+    // 60 CPU a planet: double the 30 an unclaimed planet costs.
+    await expect(panel(page).getByTestId("cc-cpu-cost")).toContainText("60 CPU each");
+
+    await apply.click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+
+    await expect
+      .poll(
+        async () => (await querySql(`SELECT swarm_id FROM swarm WHERE owner_id = x'${id}'`)).length,
+        { timeout: 20000 }
+      )
+      .toBeGreaterThan(0);
+
+    // Every swarm must be aimed at a planet that player owns. Compared in SQL rather
+    // than by reading an Identity column back, and both counts are read together so an
+    // arrival between them cannot skew the comparison.
+    const [launched, atVictim] = await Promise.all([
+      querySql(`SELECT swarm_id FROM swarm WHERE owner_id = x'${id}'`),
+      querySql(
+        `SELECT s.swarm_id FROM swarm s JOIN planet p ON s.target_planet_id = p.planet_id ` +
+          `WHERE s.owner_id = x'${id}' AND p.owner_key = x'${victimId}'`
+      ),
+    ]);
+    expect(atVictim.length).toBeGreaterThan(0);
+    expect(atVictim.length).toBe(launched.length);
+
+    await victimContext.close();
+  });
+
+  test("refuses a hand-built player attack that names nobody", async ({ page }) => {
+    await enterWithSubscription(page);
+
+    // Action 11 with an empty identity has nothing to resolve against.
+    const err = await callAsPlayer(page, "run_command", [
+      { subject: 0, filters: [], action: 11, action_value: 50, target_id: 0, target_is_sun: false },
+      "",
+    ]);
+    expect(err).toContain("Choose a player");
+
+    // And an identity on an action that never reads one is refused rather than ignored.
+    const stray = await callAsPlayer(page, "run_command", [
+      { subject: 0, filters: [], action: 0, action_value: 0, target_id: 0, target_is_sun: false },
+      "ab".repeat(32),
+    ]);
+    expect(stray).toContain("takes no player");
   });
 
   test("hands the matched planets to the map selection", async ({ page }) => {
@@ -313,6 +393,7 @@ test.describe("Command Center", () => {
 
     const err = await callAsPlayer(page, "run_command", [
       { subject: 0, filters: [], action: 0, action_value: 0, target_id: 0, target_is_sun: false },
+      "",
     ]);
     expect(err).toContain("subscription");
   });
@@ -335,12 +416,14 @@ test.describe("Command Center", () => {
         target_id: 0,
         target_is_sun: false,
       },
+      "",
     ]);
     expect(err).toContain("Contradictory filters");
 
     // A black-hole subject has no server-side action at all.
     const bhErr = await callAsPlayer(page, "run_command", [
       { subject: 2, filters: [], action: 0, action_value: 0, target_id: 0, target_is_sun: false },
+      "",
     ]);
     expect(bhErr).toContain("does not apply");
   });

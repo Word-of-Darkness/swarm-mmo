@@ -124,8 +124,11 @@ export function balance(locale: Locale) {
     cpuCostSend: n(ACTION_CPU_COST.send_nearest_sun),
     cpuCostNeutralPlanet: n(ACTION_CPU_COST.send_nearest_neutral_planet),
     cpuCostNeutralSun: n(ACTION_CPU_COST.send_nearest_neutral_sun),
+    cpuCostPlayerPlanet: n(ACTION_CPU_COST.send_nearest_player_planet),
     /** Unclaimed planets one full pool takes. */
     cpuNeutralPlanetsPerPool: n(CPU_MAX / ACTION_CPU_COST.send_nearest_neutral_planet),
+    /** A chosen player's planets one full pool takes. */
+    cpuPlayerPlanetsPerPool: n(CPU_MAX / ACTION_CPU_COST.send_nearest_player_planet),
     referralReward: n(REFERRAL_REWARD_CREDITS),
     referralQualifyEnergy: n(REFERRAL_QUALIFY_TOTAL_ENERGY),
     questReward: n(QUEST_REWARD_CREDITS),

@@ -50,6 +50,7 @@ import {
   retargetQuery,
   subjectLabelKey,
   tally as runTally,
+  targetPlayerFor,
   validate,
   type CommandProblem,
   type Query,
@@ -193,6 +194,21 @@ export default function CommandCenterPanel({
     return open ? collectBodies(conn, myIdentity, query, needs, now, pickedGalaxyId) : [];
   }, [conn, myIdentity, query, needs, open, now, version, pickedGalaxyId]);
 
+  // Everyone a player-targeting action can aim at. Every live player is already
+  // subscribed globally, so this needs no subscription of its own. Yourself excluded:
+  // a planet cannot attack itself, and the server skips the source body anyway.
+  const targetablePlayers = useMemo(() => {
+    void version;
+    const out: { hex: string; username: string }[] = [];
+    for (const p of conn.db.player.iter()) {
+      const hex = hexOf(p.identity);
+      if (hex === myIdentity) continue;
+      out.push({ hex, username: p.username });
+    }
+    // Unnamed players sort first, under one shared "Guest" label.
+    return out.sort((a, b) => a.username.localeCompare(b.username));
+  }, [conn, myIdentity, version]);
+
   // A meteorite expires within the hour, so `set_attack_automation` refuses it and a
   // relay pointed at one would walk the empire and change nothing. Caught here so the
   // panel says why instead of reporting a batch that quietly did nothing. Sending
@@ -244,7 +260,7 @@ export default function CommandCenterPanel({
     let live = true;
     const timer = setTimeout(() => {
       conn.procedures
-        .previewCommand({ req: encode(query) })
+        .previewCommand({ req: encode(query), targetPlayerHex: targetPlayerFor(query) })
         .then((p) => {
           if (!live) return;
           setPreview({
@@ -390,7 +406,7 @@ export default function CommandCenterPanel({
       return;
     }
     const run = () => {
-      conn.reducers.runCommand({ req: encode(query) });
+      conn.reducers.runCommand({ req: encode(query), targetPlayerHex: targetPlayerFor(query) });
       setNotice(
         t(
           "cc.running",
@@ -711,6 +727,25 @@ export default function CommandCenterPanel({
               <span style={{ color: TEXT_FAINT, fontSize: "0.72rem" }}>
                 {t(actionUnitKey(action.id) as Key)}</span>
             )}
+          </div>
+        )}
+
+        {action?.targetPlayer && (
+          <div style={{ alignItems: "center", display: "flex", gap: 6, marginTop: 8 }}>
+            <span style={{ color: TEXT_DIM, fontSize: "0.72rem", flex: 1 }}>
+              {t("cc.targetPlayer.label")}
+            </span>
+            <select
+              aria-label={t("cc.targetPlayer.label")}
+              value={query.targetPlayerHex}
+              onChange={(e) => setQuery((q) => ({ ...q, targetPlayerHex: e.target.value }))}
+              style={{ ...panelInputStyle, width: 160 }}
+            >
+              <option value="">{t("cc.targetPlayer.placeholder")}</option>
+              {targetablePlayers.map((p) => (
+                <option key={p.hex} value={p.hex}>{p.username || t("player.guest")}</option>
+              ))}
+            </select>
           </div>
         )}
 

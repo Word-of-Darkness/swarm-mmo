@@ -143,6 +143,9 @@ export const tr: Catalog = {
   "cc.action.send_nearest_neutral_sun": "En yakın sahipsiz güneşe sonda gönder",
   "cc.action.send_nearest_neutral_sun.operand": "oran",
   "cc.action.send_nearest_neutral_sun.unit": "%",
+  "cc.action.send_nearest_player_planet": "Seçilen oyuncunun en yakın gezegenine sonda gönder",
+  "cc.action.send_nearest_player_planet.operand": "oran",
+  "cc.action.send_nearest_player_planet.unit": "%",
   "cc.action.relay_black_hole": "Galaksinin kara deliğine otomatik kur",
   "cc.action.relay_black_hole.operand": "eşik",
   "cc.action.relay_picked_sun": "Seçilen güneşe otomatik kur",
@@ -157,6 +160,8 @@ export const tr: Catalog = {
   "cc.action.send_nearest_neutral_sun_from_sun.operand": "oran",
   "cc.action.send_nearest_neutral_sun_from_sun.unit": "%",
   "cc.action.select_on_map": "Haritada seç",
+  "cc.targetPlayer.label": "hedef oyuncu",
+  "cc.targetPlayer.placeholder": "oyuncu seç",
 
   "cc.error.tooManyFilters": (f: Fmt, max: string) => `En fazla ${f.n(+max)} filtre.`,
   "cc.error.unknownFilter": "Bilinmeyen filtre.",
@@ -172,6 +177,7 @@ export const tr: Catalog = {
   "cc.error.unknownAction": "Bilinmeyen eylem.",
   "cc.error.actionWrongSubject": "Bu eylem bu seçime uymuyor.",
   "cc.error.pickSun": "Haritadan bir güneş seç.",
+  "cc.error.pickPlayer": "Bir oyuncu seç.",
   "cc.error.pickTarget": "Haritadan bir hedef seç.",
   "cc.error.meteoriteTarget": "Bir göktaşı otomatik hedefi olamaz.",
 

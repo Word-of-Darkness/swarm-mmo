@@ -142,6 +142,9 @@ export const de: Catalog = {
   "cc.action.send_nearest_neutral_sun": "Sonden auf die nächste herrenlose Sonne schicken",
   "cc.action.send_nearest_neutral_sun.operand": "Anteil",
   "cc.action.send_nearest_neutral_sun.unit": "%",
+  "cc.action.send_nearest_player_planet": "Sonden auf den nächsten Planeten der gewählten Spielerin schicken",
+  "cc.action.send_nearest_player_planet.operand": "Anteil",
+  "cc.action.send_nearest_player_planet.unit": "%",
   "cc.action.relay_black_hole": "Automatik zum Schwarzen Loch der Galaxie",
   "cc.action.relay_black_hole.operand": "Schwelle",
   "cc.action.relay_picked_sun": "Automatik auf die gewählte Sonne",
@@ -157,6 +160,8 @@ export const de: Catalog = {
   "cc.action.send_nearest_neutral_sun_from_sun.operand": "Anteil",
   "cc.action.send_nearest_neutral_sun_from_sun.unit": "%",
   "cc.action.select_on_map": "Auf der Karte auswählen",
+  "cc.targetPlayer.label": "Zielspieler",
+  "cc.targetPlayer.placeholder": "Spieler wählen",
 
   "cc.error.tooManyFilters": (f: Fmt, max: string) => `Höchstens ${f.n(+max)} Filter.`,
   "cc.error.unknownFilter": "Unbekannter Filter.",
@@ -172,6 +177,7 @@ export const de: Catalog = {
   "cc.error.unknownAction": "Unbekannte Aktion.",
   "cc.error.actionWrongSubject": "Diese Aktion passt nicht zu dieser Auswahl.",
   "cc.error.pickSun": "Eine Sonne auf der Karte wählen.",
+  "cc.error.pickPlayer": "Eine Spielerin oder einen Spieler wählen.",
   "cc.error.pickTarget": "Ein Ziel auf der Karte wählen.",
   "cc.error.meteoriteTarget": "Ein Meteorit kann kein Automatikziel sein.",
 

@@ -450,12 +450,13 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <h2>Aktion</h2>
 <p>Eine Aktion pro Durchlauf.</p>
 <ul>
-<li><b>Planeten:</b> Auto-Upgrade setzen oder entfernen; eine Stufe aufwerten; so weit aufwerten wie bezahlbar; Sonden-Automatik entfernen; Automatik zur nächsten befreundeten Sonne mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf ein auf der Karte gewähltes Ziel; einen Prozentsatz der Sonden zur nächsten befreundeten Sonne, auf ein gewähltes Ziel, auf den nächsten herrenlosen Planeten oder auf die nächste herrenlose Sonne schicken.</li>
+<li><b>Planeten:</b> Auto-Upgrade setzen oder entfernen; eine Stufe aufwerten; so weit aufwerten wie bezahlbar; Sonden-Automatik entfernen; Automatik zur nächsten befreundeten Sonne mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf ein auf der Karte gewähltes Ziel; einen Prozentsatz der Sonden zur nächsten befreundeten Sonne, auf ein gewähltes Ziel, auf den nächsten herrenlosen Planeten, auf die nächste herrenlose Sonne oder auf den nächsten Planeten einer gewählten Spielerin schicken.</li>
 <li><b>Sonnen:</b> Automatik zum Schwarzen Loch der Galaxie mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf eine gewählte Sonne; Supersonden-Automatik entfernen; einen Prozentsatz der Garnison zum Schwarzen Loch der Galaxie, auf eine gewählte Sonne oder auf die nächste herrenlose Sonne schicken.</li>
 <li><b>Alle Arten:</b> die Treffer auf der Karte auswählen, was sie an die gewöhnliche Auswahlleiste übergibt.</li>
 </ul>
 <p>Für Schwarze Löcher gibt es keine Sammelaktion. Eine Galaxie kollabieren zu lassen bleibt ein einzelner bewusster Klick.</p>
 <p>Die Aktionen pro Körper lösen für jeden Körper ein eigenes Ziel auf: jeder Planet findet seine eigene nächste befreundete Sonne oder seinen nächsten herrenlosen Nachbarn, und jede Sonne speist das Schwarze Loch ihrer eigenen Galaxie. Die drei Aktionen auf herrenlose Ziele sind die, mit denen man expandiert, und sie kosten am meisten CPU.</p>
+<p>Der Angriff auf eine bestimmte Spielerin läuft genauso, nur gegen deren Planeten: neben dem Prozentsatz aus der Liste wählen, dann zielt jeder Planet auf den nächstgelegenen ihrer Planeten in seiner eigenen Galaxie. Ein Planet, in dessen Galaxie sie nichts hält, tut nichts. Sich selbst kann man nicht wählen.</p>
 
 <h2>CPU</h2>
 <p>Einen Befehl anzuwenden kostet CPU. Der Vorrat fasst <b>${b.cpuMax}</b> und füllt sich mit <b>${b.cpuRegenPerMin} pro Minute</b>, ein leerer Vorrat ist also nach ${b.cpuFullMinutes} Minuten wieder voll. Der Balken über Anwenden zeigt, was übrig ist und was der Befehl vor dir kosten würde.</p>
@@ -466,6 +467,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <li><b>${b.cpuCostSend} CPU:</b> Sonden oder Supersonden auf eine befreundete Sonne, ein gewähltes Ziel oder ein Schwarzes Loch schicken.</li>
 <li><b>${b.cpuCostNeutralPlanet} CPU:</b> auf den nächsten herrenlosen Planeten schicken. Ein voller Vorrat nimmt ${b.cpuNeutralPlanetsPerPool} davon.</li>
 <li><b>${b.cpuCostNeutralSun} CPU:</b> auf die nächste herrenlose Sonne schicken.</li>
+<li><b>${b.cpuCostPlayerPlanet} CPU:</b> auf den nächsten Planeten einer gewählten Spielerin schicken, das Doppelte des herrenlosen Preises. Ein voller Vorrat nimmt ${b.cpuPlayerPlanetsPerPool} davon.</li>
 </ul>
 <p>Körper, die die Aktion in Ruhe lässt, kosten nichts, ein zweiter Durchlauf von "Auto-Upgrade setzen" über dasselbe Reich ist also gratis. Anwenden läuft ganz oder gar nicht, und ein Befehl, der grösser ist als ein voller Vorrat, muss per Filter eingeschränkt werden.</p>
 

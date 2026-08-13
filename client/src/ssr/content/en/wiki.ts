@@ -448,12 +448,13 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <h2>Action</h2>
 <p>One action per run.</p>
 <ul>
-<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; automate to the nearest friendly sun at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a target picked on the map; send a percentage of probes to the nearest friendly sun, a picked target, the nearest unclaimed planet, or the nearest unclaimed sun.</li>
+<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; automate to the nearest friendly sun at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a target picked on the map; send a percentage of probes to the nearest friendly sun, a picked target, the nearest unclaimed planet, the nearest unclaimed sun, or the nearest planet of a player you choose.</li>
 <li><b>Suns:</b> automate to the galaxy black hole at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a picked sun; remove super-probe automation; send a percentage of the garrison to the galaxy black hole, a picked sun, or the nearest unclaimed sun.</li>
 <li><b>Every subject:</b> select the matches on the map, which hands them to the ordinary selection toolbar.</li>
 </ul>
 <p>Black holes have no bulk action. Collapsing a galaxy stays a single deliberate click.</p>
 <p>Per-body actions resolve a target for each body separately: every planet finds its own nearest friendly sun or unclaimed neighbour, and every sun feeds its own galaxy's black hole. The three unclaimed-target actions are the ones that expand, and they cost the most CPU.</p>
+<p>Attacking a named player works the same way, against the planets that player owns: pick them from the list beside the percentage, and every planet aims at their nearest one in its own galaxy. A planet whose galaxy holds none of theirs does nothing. You cannot pick yourself.</p>
 
 <h2>CPU</h2>
 <p>Applying a command spends CPU. The pool holds <b>${b.cpuMax}</b> and refills at <b>${b.cpuRegenPerMin} per minute</b>, so an empty pool is full again in ${b.cpuFullMinutes} minutes. The bar above Apply shows what is left and what the command in front of you would cost.</p>
@@ -464,6 +465,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <li><b>${b.cpuCostSend} CPU:</b> sending probes or super-probes at a friendly sun, a picked target or a black hole.</li>
 <li><b>${b.cpuCostNeutralPlanet} CPU:</b> sending at the nearest unclaimed planet. A full pool takes ${b.cpuNeutralPlanetsPerPool} of them.</li>
 <li><b>${b.cpuCostNeutralSun} CPU:</b> sending at the nearest unclaimed sun.</li>
+<li><b>${b.cpuCostPlayerPlanet} CPU:</b> sending at the nearest planet of a chosen player, double the unclaimed price. A full pool takes ${b.cpuPlayerPlanetsPerPool} of them.</li>
 </ul>
 <p>Bodies the action leaves alone cost nothing, so running "set auto-upgrade" over an empire a second time is free. Apply runs all of a command or none of it, and a command bigger than a full pool has to be narrowed with a filter.</p>
 

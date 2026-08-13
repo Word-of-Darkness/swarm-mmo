@@ -14,6 +14,7 @@
     {"id":"send_picked_target","action":8,"cpu":5},
     {"id":"send_nearest_neutral_planet","action":9,"cpu":30},
     {"id":"send_nearest_neutral_sun","action":10,"cpu":40},
+    {"id":"send_nearest_player_planet","action":11,"cpu":60},
     {"id":"relay_black_hole","action":20,"cpu":2},
     {"id":"relay_picked_sun","action":21,"cpu":2},
     {"id":"clear_relay","action":22,"cpu":1},

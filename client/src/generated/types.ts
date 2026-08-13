@@ -103,6 +103,7 @@ export const CommandContinuationSchedule = __t.object("CommandContinuationSchedu
   matchedSoFar: __t.u32(),
   changedSoFar: __t.u32(),
   skippedSoFar: __t.u32(),
+  targetPlayer: __t.identity(),
 });
 export type CommandContinuationSchedule = __Infer<typeof CommandContinuationSchedule>;
 

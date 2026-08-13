@@ -19,5 +19,6 @@ export const params = {
   get req() {
     return CommandRequest;
   },
+  targetPlayerHex: __t.string(),
 };
 export const returnType = CommandPreview

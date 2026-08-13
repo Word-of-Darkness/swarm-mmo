@@ -449,12 +449,13 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <h2>Eylem</h2>
 <p>Çalıştırma başına tek eylem.</p>
 <ul>
-<li><b>Gezegenler:</b> otomatik yükseltmeyi aç ya da kapat; bir seviye yükselt; parası yettiği kadar yükselt; sonda otomasyonunu kaldır; ${b.thresholdMin} ila ${b.thresholdMax} eşiğiyle en yakın dost güneşe otomatikleştir; haritada seçilmiş bir hedefe otomatikleştir; sondaların bir yüzdesini en yakın dost güneşe, seçilmiş bir hedefe, en yakın sahipsiz gezegene ya da en yakın sahipsiz güneşe yolla.</li>
+<li><b>Gezegenler:</b> otomatik yükseltmeyi aç ya da kapat; bir seviye yükselt; parası yettiği kadar yükselt; sonda otomasyonunu kaldır; ${b.thresholdMin} ila ${b.thresholdMax} eşiğiyle en yakın dost güneşe otomatikleştir; haritada seçilmiş bir hedefe otomatikleştir; sondaların bir yüzdesini en yakın dost güneşe, seçilmiş bir hedefe, en yakın sahipsiz gezegene, en yakın sahipsiz güneşe ya da seçtiğin bir oyuncunun en yakın gezegenine yolla.</li>
 <li><b>Güneşler:</b> ${b.thresholdMin} ila ${b.thresholdMax} eşiğiyle galaksinin kara deliğine otomatikleştir; seçilmiş bir güneşe otomatikleştir; süper sonda otomasyonunu kaldır; garnizonun bir yüzdesini galaksinin kara deliğine, seçilmiş bir güneşe ya da en yakın sahipsiz güneşe yolla.</li>
 <li><b>Her özne:</b> eşleşmeleri haritada seç; bu onları olağan seçim araç çubuğuna devreder.</li>
 </ul>
 <p>Kara deliklerin toplu eylemi yoktur. Bir galaksiyi çökertmek tek ve bilinçli bir tıklama olarak kalır.</p>
 <p>Cisim başına eylemler her cisim için hedefi ayrı çözer: her gezegen kendi en yakın dost güneşini ya da en yakın sahipsiz komşusunu bulur, her güneş de kendi galaksisinin kara deliğini besler. Yayılmayı sağlayan üç eylem sahipsiz hedefe yollayanlardır ve en çok CPU'yu onlar tutar.</p>
+<p>Belirli bir oyuncuya saldırmak da aynı şekilde, o oyuncunun gezegenlerine karşı işler: yüzdenin yanındaki listeden seç, her gezegen kendi galaksisindeki en yakın gezegenine nişan alsın. Galaksisinde o oyuncunun hiçbir şeyi olmayan gezegen hiçbir şey yapmaz. Kendini seçemezsin.</p>
 
 <h2>CPU</h2>
 <p>Bir komutu uygulamak CPU harcar. Havuz <b>${b.cpuMax}</b> tutar ve <b>dakikada ${b.cpuRegenPerMin}</b> dolar, yani boş bir havuz ${b.cpuFullMinutes} dakikada yine dolar. Uygula'nın üzerindeki çubuk ne kaldığını ve önündeki komutun ne tutacağını gösterir.</p>
@@ -465,6 +466,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <li><b>${b.cpuCostSend} CPU:</b> dost bir güneşe, seçilmiş bir hedefe ya da bir kara deliğe sonda veya süper sonda yollamak.</li>
 <li><b>${b.cpuCostNeutralPlanet} CPU:</b> en yakın sahipsiz gezegene yollamak. Dolu bir havuz bunlardan ${b.cpuNeutralPlanetsPerPool} tane alır.</li>
 <li><b>${b.cpuCostNeutralSun} CPU:</b> en yakın sahipsiz güneşe yollamak.</li>
+<li><b>${b.cpuCostPlayerPlanet} CPU:</b> seçilen bir oyuncunun en yakın gezegenine yollamak, sahipsizin iki katı. Dolu bir havuz bunlardan ${b.cpuPlayerPlanetsPerPool} tane alır.</li>
 </ul>
 <p>Eylemin dokunmadığı cisimler bir şey tutmaz, yani bir imparatorlukta "otomatik yükseltmeyi aç"ı ikinci kez çalıştırmak bedavadır. Uygula ya hepsini çalıştırır ya hiçbirini; dolu bir havuzdan büyük bir komutu bir filtreyle daraltmak gerekir.</p>
 

@@ -449,12 +449,13 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <h2>Acción</h2>
 <p>Una acción por pasada.</p>
 <ul>
-<li><b>Planetas:</b> activar o quitar la automejora; subir un nivel; subir hasta donde alcance; quitar la automatización de sondas; automatizar hacia el sol aliado más cercano con un umbral de ${b.thresholdMin} a ${b.thresholdMax}; automatizar hacia un objetivo elegido en el mapa; enviar un porcentaje de sondas al sol aliado más cercano, a un objetivo elegido, al planeta sin dueño más cercano o al sol sin dueño más cercano.</li>
+<li><b>Planetas:</b> activar o quitar la automejora; subir un nivel; subir hasta donde alcance; quitar la automatización de sondas; automatizar hacia el sol aliado más cercano con un umbral de ${b.thresholdMin} a ${b.thresholdMax}; automatizar hacia un objetivo elegido en el mapa; enviar un porcentaje de sondas al sol aliado más cercano, a un objetivo elegido, al planeta sin dueño más cercano, al sol sin dueño más cercano o al planeta más cercano de un jugador que elijas.</li>
 <li><b>Soles:</b> automatizar hacia el agujero negro de la galaxia con un umbral de ${b.thresholdMin} a ${b.thresholdMax}; automatizar hacia un sol elegido; quitar la automatización de supersondas; enviar un porcentaje de la guarnición al agujero negro de la galaxia, a un sol elegido o al sol sin dueño más cercano.</li>
 <li><b>Todos los tipos:</b> seleccionar en el mapa lo que coincida, lo que se lo pasa a la barra de selección de siempre.</li>
 </ul>
 <p>Los agujeros negros no tienen acción en bloque. Colapsar una galaxia sigue siendo un único clic deliberado.</p>
 <p>Las acciones por cuerpo resuelven un objetivo distinto para cada uno: cada planeta busca su propio sol aliado más cercano o su propio vecino sin dueño, y cada sol alimenta el agujero negro de su propia galaxia. Las tres acciones sobre objetivos sin dueño son las que expanden, y son las que más CPU cuestan.</p>
+<p>Atacar a un jugador concreto funciona igual, contra los planetas de ese jugador: elígelo en la lista junto al porcentaje y cada planeta apunta al más cercano de los suyos dentro de su propia galaxia. Un planeta en cuya galaxia ese jugador no tiene nada no hace nada. No puedes elegirte a ti mismo.</p>
 
 <h2>CPU</h2>
 <p>Aplicar un comando gasta CPU. La reserva llega a <b>${b.cpuMax}</b> y se rellena a <b>${b.cpuRegenPerMin} por minuto</b>, así que una reserva vacía vuelve a estar llena en ${b.cpuFullMinutes} minutos. La barra encima de Aplicar muestra lo que queda y lo que costaría el comando que tienes delante.</p>
@@ -465,6 +466,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <li><b>${b.cpuCostSend} CPU:</b> enviar sondas o supersondas a un sol aliado, a un objetivo elegido o a un agujero negro.</li>
 <li><b>${b.cpuCostNeutralPlanet} CPU:</b> enviar al planeta sin dueño más cercano. Una reserva llena da para ${b.cpuNeutralPlanetsPerPool}.</li>
 <li><b>${b.cpuCostNeutralSun} CPU:</b> enviar al sol sin dueño más cercano.</li>
+<li><b>${b.cpuCostPlayerPlanet} CPU:</b> enviar al planeta más cercano de un jugador elegido, el doble que sin dueño. Una reserva llena da para ${b.cpuPlayerPlanetsPerPool}.</li>
 </ul>
 <p>Los cuerpos que la acción deja en paz no cuestan nada, así que pasar "poner la automejora" por un imperio una segunda vez sale gratis. Aplicar ejecuta todo o nada, y un comando más grande que una reserva llena hay que acotarlo con un filtro.</p>
 

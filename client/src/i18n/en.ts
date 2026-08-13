@@ -160,6 +160,9 @@ export const en = {
   "cc.action.send_nearest_neutral_sun": "Send probes at nearest unclaimed sun",
   "cc.action.send_nearest_neutral_sun.operand": "share",
   "cc.action.send_nearest_neutral_sun.unit": "%",
+  "cc.action.send_nearest_player_planet": "Send probes at nearest planet of the chosen player",
+  "cc.action.send_nearest_player_planet.operand": "share",
+  "cc.action.send_nearest_player_planet.unit": "%",
   "cc.action.relay_black_hole": "Automate to the galaxy black hole",
   "cc.action.relay_black_hole.operand": "threshold",
   "cc.action.relay_picked_sun": "Automate at the picked sun",
@@ -174,6 +177,8 @@ export const en = {
   "cc.action.send_nearest_neutral_sun_from_sun.operand": "share",
   "cc.action.send_nearest_neutral_sun_from_sun.unit": "%",
   "cc.action.select_on_map": "Select on map",
+  "cc.targetPlayer.label": "target player",
+  "cc.targetPlayer.placeholder": "choose a player",
 
   // Command Center messages. Arguments naming a catalogue key are resolved before the
   // sentence is built, so a range complaint shows the operand's translated name.
@@ -191,6 +196,7 @@ export const en = {
   "cc.error.unknownAction": "Unknown action.",
   "cc.error.actionWrongSubject": "That action does not apply to this subject.",
   "cc.error.pickSun": "Pick a sun on the map.",
+  "cc.error.pickPlayer": "Choose a player.",
   "cc.error.pickTarget": "Pick a target on the map.",
   "cc.error.meteoriteTarget": "A meteorite cannot be an automation target.",
 

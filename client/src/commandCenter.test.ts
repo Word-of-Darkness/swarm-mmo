@@ -30,6 +30,7 @@ import {
   FLOOR_UNREACHABLE,
   retargetQuery,
   tally,
+  targetPlayerFor,
   validate,
   type ActiveFilter,
   type BodyFacts,
@@ -627,12 +628,14 @@ describe("unclaimed-target actions", () => {
     }
   });
 
-  it("costs more CPU than any other action", () => {
-    const others = ACTIONS.filter((a) => !UNCLAIMED.includes(a.id)).map((a) =>
-      actionCpuCost(a.id)
-    );
+  it("costs more CPU than any action that does not resolve its own target", () => {
+    // Attacking a chosen player is dearer still, so the bar is every action that
+    // aims at something the player already picked, not every action outright.
+    const ordinary = ACTIONS.filter(
+      (a) => !UNCLAIMED.includes(a.id) && a.id !== "send_nearest_player_planet"
+    ).map((a) => actionCpuCost(a.id));
     for (const id of UNCLAIMED) {
-      expect(actionCpuCost(id), id).toBeGreaterThan(Math.max(...others));
+      expect(actionCpuCost(id), id).toBeGreaterThan(Math.max(...ordinary));
     }
   });
 
@@ -648,6 +651,53 @@ describe("unclaimed-target actions", () => {
     expect(getAction("send_nearest_neutral_planet")!.subjects).toEqual(["planet"]);
     expect(getAction("send_nearest_neutral_sun")!.subjects).toEqual(["planet"]);
     expect(getAction("send_nearest_neutral_sun_from_sun")!.subjects).toEqual(["sun"]);
+  });
+});
+
+describe("attacking a chosen player", () => {
+  const ACTION = "send_nearest_player_planet";
+  const SOMEONE = "ab".repeat(32);
+
+  it("needs a player before it will run", () => {
+    const without = query({ action: ACTION, actionValue: 50 });
+    expect(validate(without)).not.toBeNull();
+    expect(validate({ ...without, targetPlayerHex: SOMEONE })).toBeNull();
+  });
+
+  it("drops a player left over from a previous action", () => {
+    // The panel keeps one query object, so switching action leaves the old hex behind.
+    // Reading it through `targetPlayerFor` means it cannot ride along on a request the
+    // server would reject for carrying it.
+    const other = query({ action: "set_upgrade_auto", targetPlayerHex: SOMEONE });
+    expect(targetPlayerFor(other)).toBe("");
+    expect(validate(other)).toBeNull();
+    expect(targetPlayerFor(query({ action: ACTION, actionValue: 50, targetPlayerHex: SOMEONE })))
+      .toBe(SOMEONE);
+  });
+
+  it("is a planet-subject send the server counts", () => {
+    const def = getAction(ACTION)!;
+    expect(def.subjects).toEqual(["planet"]);
+    expect(def.targetPlayer).toBe(true);
+    expect(def.serverPreview).toBe(true);
+    expect(def.confirm).toBe(true);
+    // Resolved per body, so nothing is picked on the map.
+    expect(def.target).toBeUndefined();
+  });
+
+  it("costs double an unclaimed planet", () => {
+    expect(actionCpuCost(ACTION)).toBe(2 * actionCpuCost("send_nearest_neutral_planet"));
+  });
+
+  it("still counts as a change without a locally known target", () => {
+    // Other players' planets are not subscribed either, so the same optimistic rule as
+    // the unclaimed sends applies until `previewCommand` answers.
+    const q = query({ action: ACTION, actionValue: 100, targetPlayerHex: SOMEONE });
+    expect(actionOutcome(q, factsFor(q, { probes: 5000, nearestTarget: 0n }))).toBe("change");
+  });
+
+  it("costs no local spatial work", () => {
+    expect(factNeeds(query({ action: ACTION })).nearestTarget).toBe(false);
   });
 });
 

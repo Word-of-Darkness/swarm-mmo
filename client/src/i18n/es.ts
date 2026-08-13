@@ -141,6 +141,9 @@ export const es: Catalog = {
   "cc.action.send_nearest_neutral_sun": "Enviar sondas al sol sin dueño más cercano",
   "cc.action.send_nearest_neutral_sun.operand": "porcentaje",
   "cc.action.send_nearest_neutral_sun.unit": "%",
+  "cc.action.send_nearest_player_planet": "Enviar sondas al planeta más cercano del jugador elegido",
+  "cc.action.send_nearest_player_planet.operand": "porcentaje",
+  "cc.action.send_nearest_player_planet.unit": "%",
   "cc.action.relay_black_hole": "Automatizar hacia el agujero negro de la galaxia",
   "cc.action.relay_black_hole.operand": "umbral",
   "cc.action.relay_picked_sun": "Automatizar hacia el sol elegido",
@@ -155,6 +158,8 @@ export const es: Catalog = {
   "cc.action.send_nearest_neutral_sun_from_sun.operand": "porcentaje",
   "cc.action.send_nearest_neutral_sun_from_sun.unit": "%",
   "cc.action.select_on_map": "Seleccionar en el mapa",
+  "cc.targetPlayer.label": "jugador objetivo",
+  "cc.targetPlayer.placeholder": "elige un jugador",
 
   "cc.error.tooManyFilters": (f: Fmt, max: string) => `Como máximo ${f.n(+max)} filtros.`,
   "cc.error.unknownFilter": "Filtro desconocido.",
@@ -170,6 +175,7 @@ export const es: Catalog = {
   "cc.error.unknownAction": "Acción desconocida.",
   "cc.error.actionWrongSubject": "Esa acción no se aplica a esta selección.",
   "cc.error.pickSun": "Elige un sol en el mapa.",
+  "cc.error.pickPlayer": "Elige un jugador.",
   "cc.error.pickTarget": "Elige un objetivo en el mapa.",
   "cc.error.meteoriteTarget": "Un meteorito no puede ser objetivo de una automatización.",
 

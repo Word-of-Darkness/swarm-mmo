@@ -18,4 +18,5 @@ export default {
   get req() {
     return CommandRequest;
   },
+  targetPlayerHex: __t.string(),
 };

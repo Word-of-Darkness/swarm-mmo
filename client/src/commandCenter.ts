@@ -68,6 +68,7 @@ const A_SEND_NEAREST_SUN = 7;
 const A_SEND_PICKED_TARGET = 8;
 const A_SEND_NEAREST_NEUTRAL_PLANET = 9;
 const A_SEND_NEAREST_NEUTRAL_SUN = 10;
+const A_SEND_NEAREST_PLAYER_PLANET = 11;
 const A_RELAY_BLACK_HOLE = 20;
 const A_RELAY_PICKED_SUN = 21;
 const A_CLEAR_RELAY = 22;
@@ -126,6 +127,7 @@ export const ACTION_CPU_COST: Record<string, number> = {
   send_picked_sun: 5,
   send_nearest_neutral_planet: 30,
   send_nearest_neutral_sun: 40,
+  send_nearest_player_planet: 60,
   send_nearest_neutral_sun_from_sun: 40,
 };
 
@@ -283,6 +285,11 @@ export interface ActionDef {
    * has no unclaimed ones to measure against.
    */
   serverPreview?: boolean;
+  /**
+   * Aims at a player named in the query rather than at a body, so the panel shows a
+   * player dropdown and `targetPlayerHex` must be set.
+   */
+  targetPlayer?: boolean;
 }
 
 const probes = (): OperandSpec => ({ min: 0, max: 1_000_000_000, default: 1000 });
@@ -580,6 +587,15 @@ export const ACTIONS: ActionDef[] = [
     confirm: true,
     serverPreview: true,
   },
+  {
+    id: "send_nearest_player_planet",
+    op: A_SEND_NEAREST_PLAYER_PLANET,
+    subjects: ["planet"],
+    operand: percent,
+    confirm: true,
+    serverPreview: true,
+    targetPlayer: true,
+  },
 
   // ── Suns ──
   {
@@ -697,6 +713,12 @@ export interface Query {
   /** Body picked on the map for the picked-target actions; 0n when none. */
   targetId: bigint;
   targetIsSun: boolean;
+  /**
+   * Hex identity of the player a `targetPlayer` action aims at; "" when none. Travels
+   * beside the request on the wire rather than inside it, because `CommandRequest` is a
+   * column of the server's continuation table and cannot gain fields.
+   */
+  targetPlayerHex: string;
 }
 
 export function emptyQuery(subject: Subject = "planet"): Query {
@@ -708,6 +730,7 @@ export function emptyQuery(subject: Subject = "planet"): Query {
     actionValue: action?.operand?.default ?? 0,
     targetId: 0n,
     targetIsSun: false,
+    targetPlayerHex: "",
   };
 }
 
@@ -784,7 +807,8 @@ export function queryLaunchKind(q: Query): LaunchKind | null {
   switch (getAction(q.action)?.op) {
     case A_SEND_NEAREST_SUN:
     case A_SEND_NEAREST_NEUTRAL_SUN: return "planet->sun";
-    case A_SEND_NEAREST_NEUTRAL_PLANET: return "planet->planet";
+    case A_SEND_NEAREST_NEUTRAL_PLANET:
+    case A_SEND_NEAREST_PLAYER_PLANET: return "planet->planet";
     case A_SEND_PICKED_TARGET: return q.targetIsSun ? "planet->sun" : "planet->planet";
     case A_SEND_BLACK_HOLE: return "sun->blackhole";
     case A_SEND_PICKED_SUN:
@@ -849,11 +873,8 @@ function sendOutcome(q: Query, b: BodyFacts, kind: LaunchKind): Outcome {
   // `nearestTarget` is always 0n for those three actions and that guard would report a
   // confident zero and disable Apply. This is the optimistic estimate the panel shows
   // until `previewCommand` answers, and the fallback if that call fails.
-  const unclaimed =
-    q.action === "send_nearest_neutral_planet" ||
-    q.action === "send_nearest_neutral_sun" ||
-    q.action === "send_nearest_neutral_sun_from_sun";
-  if (target === 0n && !unclaimed) return "noop";
+  const serverResolves = getAction(q.action)?.serverPreview ?? false;
+  if (target === 0n && !serverResolves) return "noop";
   // Sending at yourself is not a thing the launch reducers allow — but only a same-tier
   // pairing can express it, since the two tiers draw ids from different tables.
   if (sameTier(kind) && target !== 0n && target === b.id) return "noop";
@@ -972,6 +993,7 @@ export function validate(q: Query): CommandProblem | null {
     return problem(action.target === "sun" ? "cc.error.pickSun" : "cc.error.pickTarget");
   }
   if (action.target === "sun" && !q.targetIsSun) return problem("cc.error.pickSun");
+  if (action.targetPlayer && targetPlayerFor(q) === "") return problem("cc.error.pickPlayer");
   return null;
 }
 
@@ -985,6 +1007,15 @@ export function commandProblemText(p: CommandProblem, t: TFunc): string {
 }
 
 /** Encode for the wire. Only call on a query `validate` has accepted. */
+/**
+ * The player this query actually aims at: "" unless the action asks for one. Reading it
+ * through here rather than off `Query` means a hex left over from a previous action
+ * cannot ride along on a request that would reject it.
+ */
+export function targetPlayerFor(q: Query): string {
+  return getAction(q.action)?.targetPlayer ? q.targetPlayerHex : "";
+}
+
 export function encode(q: Query): CommandRequest {
   const subject = SUBJECTS.find((s) => s.id === q.subject);
   const action = getAction(q.action);

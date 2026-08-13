@@ -7635,6 +7635,9 @@ const A_SEND_NEAREST_SUN: u8 = 7;
 const A_SEND_PICKED_TARGET: u8 = 8;
 const A_SEND_NEAREST_NEUTRAL_PLANET: u8 = 9;
 const A_SEND_NEAREST_NEUTRAL_SUN: u8 = 10;
+/// Nearest planet owned by a player named in the request. The only action that needs
+/// an identity, which is why `run_command` takes one beside the request.
+const A_SEND_NEAREST_PLAYER_PLANET: u8 = 11;
 const A_RELAY_BLACK_HOLE: u8 = 20;
 const A_RELAY_PICKED_SUN: u8 = 21;
 const A_CLEAR_RELAY: u8 = 22;
@@ -7650,6 +7653,8 @@ const TARGET_KIND_FRIENDLY_SUN: u8 = 1;
 const TARGET_KIND_NEUTRAL_SUN: u8 = 2;
 const TARGET_KIND_NEUTRAL_PLANET: u8 = 3;
 const TARGET_KIND_BLACK_HOLE: u8 = 4;
+/// Planets owned by the request's `target_player`.
+const TARGET_KIND_PLAYER_PLANET: u8 = 5;
 
 /// Per-body outcome of an action, computed before anything is written. The panel
 /// reports these as "N will change / M skipped", which is why a no-op and a
@@ -7837,6 +7842,8 @@ fn filter_requires(op: u8) -> Option<u8> {
 /// a standing order, so 2. A send launches probes now, so 5. Resolving an unclaimed
 /// target is expansion, the strongest thing the panel does, and costs 30 for a planet
 /// and 40 for a sun — 100 planets sending at unclaimed planets is exactly a full pool.
+/// Aiming a whole empire at one player's planets is priced at double the unclaimed
+/// planet, 60, so a full pool is 50 of them.
 ///
 /// Must mirror `ACTION_CPU_COST` in client/src/commandCenter.ts; shared/cpu-costs.json
 /// fails the build if the two drift.
@@ -7849,6 +7856,7 @@ fn action_cpu_cost(action: u8) -> u32 {
         A_SEND_NEAREST_SUN | A_SEND_PICKED_TARGET | A_SEND_BLACK_HOLE | A_SEND_PICKED_SUN => 5,
         A_SEND_NEAREST_NEUTRAL_PLANET => 30,
         A_SEND_NEAREST_NEUTRAL_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => 40,
+        A_SEND_NEAREST_PLAYER_PLANET => 60,
         // An unknown op never reaches here: `action_allows_subject` rejects it first.
         // Priced at a full pool rather than free so a new action added without a price
         // is unusable instead of unlimited.
@@ -7861,7 +7869,7 @@ fn action_allows_subject(action: u8, subject: u8) -> bool {
         A_SET_UPGRADE_AUTO | A_CLEAR_UPGRADE_AUTO | A_UPGRADE_ONCE | A_UPGRADE_MAX
         | A_CLEAR_ATTACK_AUTO | A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET
         | A_SEND_NEAREST_SUN | A_SEND_PICKED_TARGET | A_SEND_NEAREST_NEUTRAL_PLANET
-        | A_SEND_NEAREST_NEUTRAL_SUN => subject == SUBJECT_PLANET,
+        | A_SEND_NEAREST_NEUTRAL_SUN | A_SEND_NEAREST_PLAYER_PLANET => subject == SUBJECT_PLANET,
         A_RELAY_BLACK_HOLE | A_RELAY_PICKED_SUN | A_CLEAR_RELAY | A_SEND_BLACK_HOLE
         | A_SEND_PICKED_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => subject == SUBJECT_SUN,
         // Black holes have no bulk action: you hold a handful, and collapsing a
@@ -7992,7 +8000,7 @@ fn all_filters_match(filters: &[CommandFilter], b: &BodyFacts) -> bool {
 fn request_launch_kind(req: &CommandRequest) -> Option<LaunchKind> {
     match req.action {
         A_SEND_NEAREST_SUN | A_SEND_NEAREST_NEUTRAL_SUN => Some(LaunchKind::PlanetSun),
-        A_SEND_NEAREST_NEUTRAL_PLANET => Some(LaunchKind::PlanetPlanet),
+        A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_PLAYER_PLANET => Some(LaunchKind::PlanetPlanet),
         A_SEND_PICKED_TARGET => Some(if req.target_is_sun {
             LaunchKind::PlanetSun
         } else {
@@ -8111,7 +8119,34 @@ fn relay_outcome(req: &CommandRequest, b: &BodyFacts, kind: LaunchKind) -> u8 {
 
 /// Reject any query the panel would refuse to build. Runs before a single row is
 /// read, matching how the threshold reducers validate first.
-fn request_valid(req: &CommandRequest) -> Result<(), String> {
+/// Resolve the `target_player` argument that rides beside a request. An empty string
+/// means "no player named", which is what every action but
+/// `A_SEND_NEAREST_PLAYER_PLANET` must send.
+fn parse_target_player(hex: &str) -> Result<Identity, String> {
+    if hex.is_empty() {
+        return Ok(Identity::ZERO);
+    }
+    parse_identity(hex)
+}
+
+/// Whether the action aims at a player named in the request rather than at a body.
+fn action_needs_target_player(action: u8) -> bool {
+    nearest_target_kind(action) == TARGET_KIND_PLAYER_PLANET
+}
+
+/// That the named player actually exists. Split out of `request_valid` because it is
+/// the one check that needs a row lookup, and `request_valid` is kept pure so the whole
+/// evaluator stays unit-testable without a `ReducerContext`.
+fn target_player_exists(ctx: &ReducerContext, req: &CommandRequest, target_player: Identity) -> Result<(), String> {
+    if action_needs_target_player(req.action)
+        && ctx.db.player().identity().find(target_player).is_none()
+    {
+        return Err("Player not found".to_string());
+    }
+    Ok(())
+}
+
+fn request_valid(req: &CommandRequest, target_player: Identity) -> Result<(), String> {
     if req.subject > SUBJECT_BLACK_HOLE {
         return Err("Unknown subject".to_string());
     }
@@ -8182,6 +8217,17 @@ fn request_valid(req: &CommandRequest) -> Result<(), String> {
             }
         }
     }
+
+    // The target player is checked both ways round: an action that needs one must name
+    // a real player, and an action that does not must name nobody, so a stray argument
+    // cannot ride along on a request that never reads it.
+    if action_needs_target_player(req.action) {
+        if target_player == Identity::ZERO {
+            return Err("Choose a player".to_string());
+        }
+    } else if target_player != Identity::ZERO {
+        return Err("That action takes no player".to_string());
+    }
     Ok(())
 }
 
@@ -8193,6 +8239,7 @@ fn nearest_target_kind(action: u8) -> u8 {
         A_RELAY_NEAREST_SUN | A_SEND_NEAREST_SUN => TARGET_KIND_FRIENDLY_SUN,
         A_SEND_NEAREST_NEUTRAL_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => TARGET_KIND_NEUTRAL_SUN,
         A_SEND_NEAREST_NEUTRAL_PLANET => TARGET_KIND_NEUTRAL_PLANET,
+        A_SEND_NEAREST_PLAYER_PLANET => TARGET_KIND_PLAYER_PLANET,
         A_RELAY_BLACK_HOLE | A_SEND_BLACK_HOLE => TARGET_KIND_BLACK_HOLE,
         _ => TARGET_KIND_NONE,
     }
@@ -8241,6 +8288,16 @@ pub struct CommandContinuationSchedule {
     pub matched_so_far: u32,
     pub changed_so_far: u32,
     pub skipped_so_far: u32,
+    /// The player `A_SEND_NEAREST_PLAYER_PLANET` aims at; `Identity::ZERO` for every
+    /// other action.
+    ///
+    /// A column of its own rather than a field on `CommandRequest`, because `request`
+    /// is a column of this table: widening that struct changes an existing column's
+    /// type, which SpacetimeDB refuses without a manual migration. A new last column
+    /// with a default is the additive shape the automigration does accept, the same
+    /// reasoning as `Planet.owner_key`.
+    #[default(Identity::ZERO)]
+    pub target_player: Identity,
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -8319,6 +8376,14 @@ impl BodyGrid {
     /// too: every ring that can hold a body at distance `d` is at most
     /// `floor(d / BODY_GRID_CELL) + 1`, which the stopping condition always passes.
     fn nearest(&self, x: i32, y: i32) -> u64 {
+        self.nearest_excluding(x, y, 0)
+    }
+
+    /// `nearest`, skipping one id. Only the player-planet target kind needs it: when the
+    /// chosen player is the caller, a planet's closest candidate is itself at distance 0,
+    /// which would resolve every body to a target `launch_swarm` then refuses. Every other
+    /// kind draws from a set the source body cannot be in.
+    fn nearest_excluding(&self, x: i32, y: i32, exclude: u64) -> u64 {
         if self.empty { return 0; }
         let (cx, cy) = Self::key(x, y);
         // A galaxy spans 2 * GALAXY_RADIUS; past that there is nothing left to find.
@@ -8329,6 +8394,7 @@ impl BodyGrid {
             for (gx, gy) in Self::ring_cells(cx, cy, ring) {
                 let Some(bucket) = self.cells.get(&(gx, gy)) else { continue };
                 for &(id, bx, by) in bucket {
+                    if id == exclude { continue; }
                     let (dx, dy) = ((bx - x) as i64, (by - y) as i64);
                     let d2 = dx * dx + dy * dy;
                     if best.map_or(true, |(bid, bd)| d2 < bd || (d2 == bd && id < bid)) {
@@ -8404,20 +8470,58 @@ fn nearest_sun_id(suns: &[(u64, i32, i32)], x: i32, y: i32) -> u64 {
 struct CandidateCache {
     kind: u8,
     owner: Identity,
+    /// The player `TARGET_KIND_PLAYER_PLANET` aims at; `Identity::ZERO` otherwise.
+    target_player: Identity,
     suns: HashMap<u64, Vec<(u64, i32, i32)>>,
     planets: HashMap<u64, BodyGrid>,
+    /// The target player's whole empire has been bucketed. Unlike the other kinds this
+    /// is not per galaxy: one pass over their planets fills every galaxy at once, so a
+    /// caller spread over three galaxies walks the target's empire once, not three times.
+    player_planets_built: bool,
 }
 
 impl CandidateCache {
-    fn new(kind: u8, owner: Identity) -> Self {
-        CandidateCache { kind, owner, suns: HashMap::new(), planets: HashMap::new() }
+    fn new(kind: u8, owner: Identity, target_player: Identity) -> Self {
+        CandidateCache {
+            kind,
+            owner,
+            target_player,
+            suns: HashMap::new(),
+            planets: HashMap::new(),
+            player_planets_built: false,
+        }
+    }
+
+    /// Bucket every planet the target player owns, by galaxy. Enumerated through the
+    /// `owner_key` index, so this walks one player's empire rather than a galaxy's tens
+    /// of thousands of planets — the opposite trade from `neutral_planet_grid`, which
+    /// has no owner to narrow by.
+    fn build_player_planets(&mut self, ctx: &ReducerContext) {
+        let mut by_galaxy: HashMap<u64, Vec<(u64, i32, i32)>> = HashMap::new();
+        for p in ctx.db.planet().owner_key().filter(self.target_player) {
+            by_galaxy.entry(p.galaxy_id).or_default().push((p.planet_id, p.position_x, p.position_y));
+        }
+        for (galaxy_id, items) in by_galaxy {
+            self.planets.insert(galaxy_id, BodyGrid::build(items.into_iter()));
+        }
+        self.player_planets_built = true;
     }
 
     /// The nearest target for a body at (x, y) in `galaxy_id`, or 0 for none.
+    /// `self_id` is the body doing the asking, which no target kind may return.
     /// Candidates never cross a galaxy border: a cross-galaxy launch loses
     /// CROSS_GALAXY_LOSS_PCT, so the nearest body in another galaxy is not the
     /// cheapest target even when it is the closest one.
-    fn nearest(&mut self, ctx: &ReducerContext, galaxy_id: u64, x: i32, y: i32) -> u64 {
+    fn nearest(&mut self, ctx: &ReducerContext, galaxy_id: u64, x: i32, y: i32, self_id: u64) -> u64 {
+        if self.kind == TARGET_KIND_PLAYER_PLANET {
+            if !self.player_planets_built {
+                self.build_player_planets(ctx);
+            }
+            // A galaxy the target player holds nothing in has no bucket at all, which is
+            // the no-op case rather than an empty-grid one.
+            return self.planets.get(&galaxy_id)
+                .map_or(0, |grid| grid.nearest_excluding(x, y, self_id));
+        }
         match self.kind {
             TARGET_KIND_FRIENDLY_SUN => {
                 let owner = self.owner;
@@ -8568,7 +8672,9 @@ fn apply_planet_action(
                 launch_swarm_as(ctx, owner, planet_id, t.planet_id, payload)
             }
         }
-        A_SEND_NEAREST_NEUTRAL_PLANET => {
+        // Both resolve a planet per body and launch the same way; only the candidate set
+        // they were resolved against differs.
+        A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_PLAYER_PLANET => {
             let payload = payload_for(req.action_value, probes);
             launch_swarm_as(ctx, owner, planet_id, facts.nearest_target, payload)
         }
@@ -8767,7 +8873,7 @@ fn planet_facts(
         sun_control_pct: 0,
         collapse_ready: false,
         nearest_target: if slice.needs.nearest_target {
-            cache.nearest(ctx, planet.galaxy_id, planet.position_x, planet.position_y)
+            cache.nearest(ctx, planet.galaxy_id, planet.position_x, planet.position_y, id)
         } else {
             0
         },
@@ -8819,7 +8925,7 @@ fn sun_facts(
         sun_control_pct: 0,
         collapse_ready: false,
         nearest_target: if slice.needs.nearest_target {
-            cache.nearest(ctx, sun.galaxy_id, sun.position_x, sun.position_y)
+            cache.nearest(ctx, sun.galaxy_id, sun.position_x, sun.position_y, id)
         } else {
             0
         },
@@ -8856,6 +8962,7 @@ fn run_command_slice(
     ctx: &ReducerContext,
     sender: Identity,
     req: &CommandRequest,
+    target_player: Identity,
     cursor: u64,
 ) -> (CommandTally, Option<u64>) {
     let picked = resolve_picked_target(ctx, req);
@@ -8868,7 +8975,7 @@ fn run_command_slice(
 
     let ids = command_subject_ids(ctx, sender, req.subject, cursor);
 
-    let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender);
+    let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender, target_player);
     let mut tally = CommandTally::default();
     // Bodies `action_outcome` said would change that the reducer then refused. Always
     // zero when the preview and the reducers agree, which is the whole point of pricing
@@ -9016,6 +9123,7 @@ fn finish_or_continue(
     ctx: &ReducerContext,
     sender: Identity,
     req: &CommandRequest,
+    target_player: Identity,
     tally: CommandTally,
     next_cursor: Option<u64>,
 ) {
@@ -9032,6 +9140,7 @@ fn finish_or_continue(
                 matched_so_far: tally.matched,
                 changed_so_far: tally.changed,
                 skipped_so_far: tally.skipped,
+                target_player,
             });
         }
         None => {
@@ -9299,11 +9408,21 @@ pub fn set_upgrade_automation_bulk(
 
 /// Apply one Command Center query to every body of the caller's that matches it.
 #[reducer]
-pub fn run_command(ctx: &ReducerContext, req: CommandRequest) -> Result<(), String> {
+pub fn run_command(
+    ctx: &ReducerContext,
+    req: CommandRequest,
+    // Beside the request rather than inside it: `CommandRequest` is a column of
+    // `command_continuation_schedule`, and widening it would need a manual migration.
+    // Empty for every action that does not name a player. Hex string, matching
+    // `invite_to_clan` and the other player-targeting reducers.
+    target_player_hex: String,
+) -> Result<(), String> {
     let sender = acting_identity(ctx);
     if !allow_player_action(ctx, sender)? { return Ok(()); }
     require_feature(ctx, sender, FEATURE_COMMAND_CENTER)?;
-    request_valid(&req)?;
+    let target_player = parse_target_player(&target_player_hex)?;
+    request_valid(&req, target_player)?;
+    target_player_exists(ctx, &req, target_player)?;
 
     // Price the whole command before running any of it. A batch that ran until the pool
     // dried up would leave an empire half-swept, and for a send that means probes already
@@ -9319,14 +9438,14 @@ pub fn run_command(ctx: &ReducerContext, req: CommandRequest) -> Result<(), Stri
     // One change past what the pool covers is enough to refuse; counting further would
     // only produce a bigger number for the same answer.
     let cap = available / unit_cost.max(1) + 1;
-    let (projected, _truncated) = count_command(ctx, sender, &req, Some(cap));
+    let (projected, _truncated) = count_command(ctx, sender, &req, target_player, Some(cap));
     let cost = unit_cost.saturating_mul(projected.changed);
     if cost > available {
         return Err(format!("Not enough CPU: {} needed, {} available", cost, available));
     }
 
-    let (tally, next_cursor) = run_command_slice(ctx, sender, &req, 0);
-    finish_or_continue(ctx, sender, &req, tally, next_cursor);
+    let (tally, next_cursor) = run_command_slice(ctx, sender, &req, target_player, 0);
+    finish_or_continue(ctx, sender, &req, target_player, tally, next_cursor);
     touch_active(ctx, sender);
     Ok(())
 }
@@ -9364,6 +9483,7 @@ fn count_command(
     ctx: &ReducerContext,
     sender: Identity,
     req: &CommandRequest,
+    target_player: Identity,
     stop_after_changed: Option<u32>,
 ) -> (CommandTally, bool) {
     // A picked-target action whose target has vanished would change nothing.
@@ -9373,7 +9493,7 @@ fn count_command(
     }
     let slice = SliceContext::build(ctx, sender, req, picked.as_ref().map(|p| p.galaxy_id));
 
-    let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender);
+    let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender, target_player);
     let mut tally = CommandTally::default();
     let mut examined = 0usize;
     let mut truncated = false;
@@ -9426,7 +9546,11 @@ fn count_command(
 /// enforced. The walk is bounded and covers only the caller's own bodies, so what this
 /// opens up is a read-only count of things the caller already owns.
 #[spacetimedb::procedure]
-fn preview_command(ctx: &mut spacetimedb::ProcedureContext, req: CommandRequest) -> CommandPreview {
+fn preview_command(
+    ctx: &mut spacetimedb::ProcedureContext,
+    req: CommandRequest,
+    target_player_hex: String,
+) -> CommandPreview {
     let sender = ctx.sender();
     ctx.with_tx(|ctx| {
         // A procedure's panic message goes back to the caller, which is the only way
@@ -9434,11 +9558,14 @@ fn preview_command(ctx: &mut spacetimedb::ProcedureContext, req: CommandRequest)
         // `acting_identity` reads it off a ReducerContext; inside a procedure the
         // sender has to be carried in and resolved the same way.
         let sender = primary_identity(ctx, sender);
-        if let Err(e) = request_valid(&req) {
-            panic!("{}", e);
-        }
+        let target_player = match parse_target_player(&target_player_hex)
+            .and_then(|p| request_valid(&req, p).and(target_player_exists(ctx, &req, p)).map(|_| p))
+        {
+            Ok(p) => p,
+            Err(e) => panic!("{}", e),
+        };
 
-        let (tally, truncated) = count_command(ctx, sender, &req, None);
+        let (tally, truncated) = count_command(ctx, sender, &req, target_player, None);
         CommandPreview {
             matched: tally.matched,
             changed: tally.changed,
@@ -9461,9 +9588,10 @@ fn process_command_continuation(ctx: &ReducerContext, job: CommandContinuationSc
         changed: job.changed_so_far,
         skipped: job.skipped_so_far,
     };
-    let (slice, next_cursor) = run_command_slice(ctx, job.owner_id, &job.request, job.cursor);
+    let (slice, next_cursor) =
+        run_command_slice(ctx, job.owner_id, &job.request, job.target_player, job.cursor);
     tally.add(slice);
-    finish_or_continue(ctx, job.owner_id, &job.request, tally, next_cursor);
+    finish_or_continue(ctx, job.owner_id, &job.request, job.target_player, tally, next_cursor);
 }
 
 #[reducer]
@@ -10226,6 +10354,10 @@ mod tests {
             ("send-neutral-sun-under-floor", A_SEND_NEAREST_NEUTRAL_SUN, 10, false, 0, 0, true),
             ("send-neutral-sun-exactly-one", A_SEND_NEAREST_NEUTRAL_SUN, 20, false, 0, 0, true),
             ("send-neutral-sun-from-sun", A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, 100, false, 0, 0, true),
+            // A chosen player's planet: same tier as an unclaimed planet, so the same
+            // one-probe floor, and the same border toll applies to a cross-galaxy target.
+            ("send-player-planet", A_SEND_NEAREST_PLAYER_PLANET, 50, false, 0, 0, false),
+            ("send-player-planet-cross", A_SEND_NEAREST_PLAYER_PLANET, 1, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT, false),
         ] {
             let mut req = planet_req(action, value, vec![]);
             req.target_is_sun = target_is_sun;
@@ -10267,7 +10399,7 @@ mod tests {
             A_SEND_NEAREST_SUN, A_SEND_PICKED_TARGET, A_RELAY_BLACK_HOLE,
             A_RELAY_PICKED_SUN, A_SEND_BLACK_HOLE, A_SEND_PICKED_SUN, A_CLEAR_RELAY,
             A_SEND_NEAREST_NEUTRAL_PLANET, A_SEND_NEAREST_NEUTRAL_SUN,
-            A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
+            A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, A_SEND_NEAREST_PLAYER_PLANET,
         ] {
             assert!(covered.contains(&action), "action {action} has no parity case");
         }
@@ -10277,7 +10409,7 @@ mod tests {
 
     /// Every action id the panel can send, in wire order. The CPU fixture walks this so a
     /// new action cannot ship without a price on both sides.
-    const PRICED_ACTIONS: [(&str, u8); 17] = [
+    const PRICED_ACTIONS: [(&str, u8); 18] = [
         ("set_upgrade_auto", A_SET_UPGRADE_AUTO),
         ("clear_upgrade_auto", A_CLEAR_UPGRADE_AUTO),
         ("upgrade_once", A_UPGRADE_ONCE),
@@ -10289,6 +10421,7 @@ mod tests {
         ("send_picked_target", A_SEND_PICKED_TARGET),
         ("send_nearest_neutral_planet", A_SEND_NEAREST_NEUTRAL_PLANET),
         ("send_nearest_neutral_sun", A_SEND_NEAREST_NEUTRAL_SUN),
+        ("send_nearest_player_planet", A_SEND_NEAREST_PLAYER_PLANET),
         ("relay_black_hole", A_RELAY_BLACK_HOLE),
         ("relay_picked_sun", A_RELAY_PICKED_SUN),
         ("clear_relay", A_CLEAR_RELAY),
@@ -10695,7 +10828,7 @@ mod tests {
     #[test]
     fn a_plain_request_is_valid() {
         let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![cmp(F_PROBES_GT, 100)]);
-        assert!(request_valid(&req).is_ok());
+        assert!(request_valid(&req, Identity::ZERO).is_ok());
     }
 
     #[test]
@@ -10709,7 +10842,7 @@ mod tests {
             target_id: 0,
             target_is_sun: false,
         };
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
     }
 
     #[test]
@@ -10722,7 +10855,7 @@ mod tests {
             target_id: 0,
             target_is_sun: false,
         };
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
     }
 
     #[test]
@@ -10745,93 +10878,93 @@ mod tests {
         ];
         for (a, b) in pairs {
             let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(a), flag(b)]);
-            assert!(request_valid(&req).is_err(), "{a} + {b} should conflict");
+            assert!(request_valid(&req, Identity::ZERO).is_err(), "{a} + {b} should conflict");
             // Order must not matter.
             let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(b), flag(a)]);
-            assert!(request_valid(&req).is_err(), "{b} + {a} should conflict");
+            assert!(request_valid(&req, Identity::ZERO).is_err(), "{b} + {a} should conflict");
         }
     }
 
     #[test]
     fn duplicate_filters_are_rejected() {
         let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 100), cmp(F_PROBES_GT, 200)]);
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
     }
 
     #[test]
     fn a_range_with_nothing_between_it_is_rejected() {
         // > 100 and < 101 leaves no integer.
         let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 100), cmp(F_PROBES_LT, 101)]);
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
         // Inverted bounds.
         let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 900), cmp(F_PROBES_LT, 400)]);
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
         // One integer between them is enough.
         let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 100), cmp(F_PROBES_LT, 102)]);
-        assert!(request_valid(&req).is_ok());
+        assert!(request_valid(&req, Identity::ZERO).is_ok());
     }
 
     #[test]
     fn automation_detail_filters_need_the_automation_filter() {
         let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(F_AUTO_TARGETS_UPPER_TIER)]);
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
         let req = planet_req(
             A_UPGRADE_ONCE,
             0,
             vec![flag(F_HAS_ATTACK_AUTO), flag(F_AUTO_TARGETS_UPPER_TIER)],
         );
-        assert!(request_valid(&req).is_ok());
+        assert!(request_valid(&req, Identity::ZERO).is_ok());
     }
 
     #[test]
     fn operand_arity_is_enforced() {
         let req = planet_req(A_UPGRADE_ONCE, 0, vec![CommandFilter { op: F_PROBES_GT, values: vec![] }]);
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
         let req = planet_req(A_UPGRADE_ONCE, 0, vec![CommandFilter { op: F_MAX_LEVEL, values: vec![1] }]);
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
         let req = planet_req(A_UPGRADE_ONCE, 0, vec![CommandFilter { op: F_WITHIN_RADIUS, values: vec![0, 0] }]);
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
     }
 
     #[test]
     fn unknown_ops_are_rejected() {
         let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(200)]);
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
         let req = planet_req(200, 0, vec![]);
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
     }
 
     #[test]
     fn thresholds_clamp_to_the_automation_range() {
         for v in [0u32, 99, 10_001, u32::MAX] {
             let req = planet_req(A_RELAY_NEAREST_SUN, v, vec![]);
-            assert!(request_valid(&req).is_err(), "threshold {v} should be rejected");
+            assert!(request_valid(&req, Identity::ZERO).is_err(), "threshold {v} should be rejected");
         }
         for v in [
             TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN,
             1_000,
             TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
         ] {
-            assert!(request_valid(&planet_req(A_RELAY_NEAREST_SUN, v, vec![])).is_ok());
+            assert!(request_valid(&planet_req(A_RELAY_NEAREST_SUN, v, vec![]), Identity::ZERO).is_ok());
         }
     }
 
     #[test]
     fn percentages_clamp_to_one_through_a_hundred() {
         for v in [0u32, 101, u32::MAX] {
-            assert!(request_valid(&planet_req(A_SEND_NEAREST_SUN, v, vec![])).is_err());
+            assert!(request_valid(&planet_req(A_SEND_NEAREST_SUN, v, vec![]), Identity::ZERO).is_err());
         }
         for v in [1u32, 50, 100] {
-            assert!(request_valid(&planet_req(A_SEND_NEAREST_SUN, v, vec![])).is_ok());
+            assert!(request_valid(&planet_req(A_SEND_NEAREST_SUN, v, vec![]), Identity::ZERO).is_ok());
         }
     }
 
     #[test]
     fn picked_target_actions_need_a_target() {
         let mut req = planet_req(A_SEND_PICKED_TARGET, 50, vec![]);
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
         req.target_id = 42;
-        assert!(request_valid(&req).is_ok());
+        assert!(request_valid(&req, Identity::ZERO).is_ok());
 
         // The sun-only variants reject a planet target.
         let mut req = CommandRequest {
@@ -10842,9 +10975,9 @@ mod tests {
             target_id: 42,
             target_is_sun: false,
         };
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
         req.target_is_sun = true;
-        assert!(request_valid(&req).is_ok());
+        assert!(request_valid(&req, Identity::ZERO).is_ok());
     }
 
     #[test]
@@ -10852,7 +10985,7 @@ mod tests {
         let filters: Vec<CommandFilter> =
             (0..=COMMAND_MAX_FILTERS).map(|i| cmp(F_IN_GALAXY, i as i64)).collect();
         let req = planet_req(A_UPGRADE_ONCE, 0, filters);
-        assert!(request_valid(&req).is_err());
+        assert!(request_valid(&req, Identity::ZERO).is_err());
     }
 
     // ─── Command Center: action outcomes ──────────────────────────────────
@@ -11428,7 +11561,7 @@ mod tests {
         // validate as ordinary sends now; the sun one belongs to the sun subject and is
         // checked by `unclaimed_sends_belong_to_one_subject_each`.
         for action in [A_SEND_NEAREST_NEUTRAL_PLANET, A_SEND_NEAREST_NEUTRAL_SUN] {
-            assert!(request_valid(&planet_req(action, 50, vec![])).is_ok(), "action {}", action);
+            assert!(request_valid(&planet_req(action, 50, vec![]), Identity::ZERO).is_ok(), "action {}", action);
         }
         // Expansion is the dearest thing the panel does, by a wide margin.
         let send = action_cpu_cost(A_SEND_NEAREST_SUN);
@@ -11439,6 +11572,93 @@ mod tests {
         ] {
             assert!(action_cpu_cost(action) > send * 4, "action {}", action);
         }
+    }
+
+    // ─── Command Center: attacking a chosen player ────────────────────────
+
+    /// A stand-in identity for the target player. Any non-zero value works; the
+    /// pure checks only care whether it is `Identity::ZERO`.
+    fn some_player() -> Identity {
+        Identity::from_byte_array([7u8; 32])
+    }
+
+    #[test]
+    fn attacking_a_player_needs_a_player_named() {
+        let req = planet_req(A_SEND_NEAREST_PLAYER_PLANET, 50, vec![]);
+        // Without one there is nothing to aim at, so the request never runs.
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+        assert!(request_valid(&req, some_player()).is_ok());
+    }
+
+    #[test]
+    fn every_other_action_refuses_a_player() {
+        // A stray identity on a request that never reads it would be silently ignored,
+        // which is how a client bug becomes a command aimed somewhere nobody asked for.
+        for action in [
+            A_SET_UPGRADE_AUTO,
+            A_SEND_NEAREST_NEUTRAL_PLANET,
+            A_SEND_NEAREST_SUN,
+        ] {
+            let req = planet_req(action, 50, vec![]);
+            assert!(request_valid(&req, some_player()).is_err(), "action {}", action);
+            assert!(request_valid(&req, Identity::ZERO).is_ok(), "action {}", action);
+        }
+    }
+
+    #[test]
+    fn attacking_a_player_is_a_planet_to_planet_launch() {
+        let req = planet_req(A_SEND_NEAREST_PLAYER_PLANET, 50, vec![]);
+        // Same tier, so the payload floor is one probe, not one super-probe.
+        assert!(matches!(request_launch_kind(&req), Some(LaunchKind::PlanetPlanet)));
+        assert!(action_allows_subject(A_SEND_NEAREST_PLAYER_PLANET, SUBJECT_PLANET));
+        assert!(!action_allows_subject(A_SEND_NEAREST_PLAYER_PLANET, SUBJECT_SUN));
+        assert_eq!(nearest_target_kind(A_SEND_NEAREST_PLAYER_PLANET), TARGET_KIND_PLAYER_PLANET);
+        // Resolved per body, so nothing is picked on the map.
+        assert_eq!(action_target_requirement(A_SEND_NEAREST_PLAYER_PLANET), 0);
+    }
+
+    #[test]
+    fn attacking_a_player_costs_double_an_unclaimed_planet() {
+        assert_eq!(
+            action_cpu_cost(A_SEND_NEAREST_PLAYER_PLANET),
+            2 * action_cpu_cost(A_SEND_NEAREST_NEUTRAL_PLANET)
+        );
+    }
+
+    #[test]
+    fn attacking_a_player_with_nothing_in_the_galaxy_is_a_no_op() {
+        // The target holds nothing here, so the body has nowhere to aim. A no-op, not
+        // an error, exactly like an unclaimed send in a fully claimed galaxy.
+        let req = planet_req(A_SEND_NEAREST_PLAYER_PLANET, 50, vec![]);
+        let b = BodyFacts { probes: 10_000, nearest_target: 0, ..facts_for(&req, false, 0, 0) };
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+        let with_target = BodyFacts { nearest_target: 42, ..b };
+        assert_eq!(action_outcome(&req, &with_target), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn a_body_never_resolves_to_itself() {
+        // Choosing yourself makes your own planets the candidate set, and the closest
+        // one to a planet is itself at distance 0. `launch_swarm` refuses that, so the
+        // batch would count every body as changed and then quietly launch nothing.
+        let items = vec![(1u64, 0, 0), (2u64, 40, 0)];
+        let grid = BodyGrid::build(items.into_iter());
+        assert_eq!(grid.nearest(0, 0), 1);
+        assert_eq!(grid.nearest_excluding(0, 0, 1), 2);
+    }
+
+    #[test]
+    fn excluding_a_body_still_finds_the_true_nearest() {
+        // The excluded body must not drag the search to a stop early: 2 is closer than
+        // 3, and skipping 1 has to keep expanding rather than settling for whatever the
+        // first non-excluded ring held.
+        let items = vec![(1u64, 0, 0), (2u64, 20, 0), (3u64, 100, 0)];
+        let grid = BodyGrid::build(items.into_iter());
+        assert_eq!(grid.nearest_excluding(0, 0, 1), 2);
+        assert_eq!(grid.nearest_excluding(0, 0, 2), 1);
+        // Excluding every candidate leaves nothing, which is the no-op case.
+        let single = BodyGrid::build(vec![(9u64, 5, 5)].into_iter());
+        assert_eq!(single.nearest_excluding(0, 0, 9), 0);
     }
 
     #[test]
