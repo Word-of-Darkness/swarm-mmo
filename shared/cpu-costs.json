@@ -1,5 +1,5 @@
 {
-  "cpuMax": 3000,
+  "cpuMax": 6000,
   "cpuRegenPerMin": 50,
   "cpuRegenIntervalMs": 1200,
   "actions": [

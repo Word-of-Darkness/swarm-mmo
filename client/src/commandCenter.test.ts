@@ -866,9 +866,9 @@ describe("CPU", () => {
     expect(computeCpu(50, T0 + 5_000, T0)).toBe(50);
   });
 
-  it("fills in an hour, and 100 unclaimed planets is exactly a full pool", () => {
-    expect(CPU_MAX / CPU_REGEN_PER_MIN).toBe(60);
-    expect(commandCpuCost("send_nearest_neutral_planet", 100)).toBe(CPU_MAX);
+  it("fills in two hours, and 200 unclaimed planets is exactly a full pool", () => {
+    expect(CPU_MAX / CPU_REGEN_PER_MIN).toBe(120);
+    expect(commandCpuCost("send_nearest_neutral_planet", 200)).toBe(CPU_MAX);
   });
 
   it("charges nothing for the client-only action", () => {

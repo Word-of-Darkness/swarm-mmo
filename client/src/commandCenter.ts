@@ -100,15 +100,15 @@ export const PREVIEW_SCAN_LIMIT = 20_000;
 // and name the shortfall, and `run_command` charges the authoritative amount.
 
 /** A full pool. */
-export const CPU_MAX = 3000;
-/** Points regained per minute. `CPU_MAX / CPU_REGEN_PER_MIN` = 60 minutes to fill. */
+export const CPU_MAX = 6000;
+/** Points regained per minute. `CPU_MAX / CPU_REGEN_PER_MIN` = 120 minutes to fill. */
 export const CPU_REGEN_PER_MIN = 50;
 /** Milliseconds per regained point; the unit the pool advances in. */
 export const CPU_REGEN_INTERVAL_MS = 60_000 / CPU_REGEN_PER_MIN;
 
 /**
  * CPU one body costs, by action id. A flag is bookkeeping, a relay writes a standing
- * order, a send launches now, and resolving an unclaimed target is expansion: 100
+ * order, a send launches now, and resolving an unclaimed target is expansion: 200
  * planets sending at unclaimed planets is exactly a full pool.
  *
  * Keyed by registry id rather than wire op so the parity test can name what drifted.

@@ -293,8 +293,8 @@ const SUBSCRIPTION_PERIOD_MS_PER_DAY: u64 = 24 * 60 * 60 * 1000;
 // shared/cpu-costs.json.
 
 /// A full pool.
-const CPU_MAX: u32 = 3000;
-/// Points regained per minute. `CPU_MAX / CPU_REGEN_PER_MIN` = 60 minutes from empty
+const CPU_MAX: u32 = 6000;
+/// Points regained per minute. `CPU_MAX / CPU_REGEN_PER_MIN` = 120 minutes from empty
 /// to full.
 const CPU_REGEN_PER_MIN: u32 = 50;
 /// Milliseconds per regained point. The pool advances in whole points, so this is the
@@ -10749,11 +10749,11 @@ mod tests {
     }
 
     #[test]
-    fn a_full_pool_is_an_hour_and_a_hundred_unclaimed_planets() {
+    fn a_full_pool_is_two_hours_and_two_hundred_unclaimed_planets() {
         // The two balance claims the wiki states, pinned here so a constant change has to
         // come past them.
-        assert_eq!(CPU_MAX / CPU_REGEN_PER_MIN, 60);
-        assert_eq!(100 * action_cpu_cost(A_SEND_NEAREST_NEUTRAL_PLANET), CPU_MAX);
+        assert_eq!(CPU_MAX / CPU_REGEN_PER_MIN, 120);
+        assert_eq!(200 * action_cpu_cost(A_SEND_NEAREST_NEUTRAL_PLANET), CPU_MAX);
     }
 
     #[test]
