@@ -47,6 +47,8 @@ let inFlight: Promise<boolean> | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let consecutiveFailures = 0;
 let currentIdentity = "";
+/** Which identity the live widget's `cData` was rendered with. See `solve`. */
+let renderedForIdentity = "";
 
 function testOverride(): string | null {
   if (!TEST_HOOKS || typeof window === "undefined") return null;
@@ -165,7 +167,15 @@ async function runAttest(): Promise<boolean> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ identity: currentIdentity, token }),
     });
-    if (!res.ok) return false;
+    if (!res.ok) {
+      // Say why. The server returns a machine-readable `reason` naming which check failed,
+      // and without printing it a rejected attestation is a silent 403 in the network tab.
+      const detail = await res.json().catch(() => null);
+      console.error(
+        `Browser check rejected (${res.status})${detail?.reason ? `: ${detail.reason}` : ""}`,
+      );
+      return false;
+    }
     const body = await res.json();
     if (body?.expiresAt) scheduleRefresh(Number(body.expiresAt), cfg.ttlMs);
     return true;
@@ -191,7 +201,23 @@ function solve(siteKey: string): Promise<string> {
           fn();
         };
 
+        // `cData` is fixed at render time, but the identity is not: db.ts reconnects to
+        // resolve a device alias onto its account's primary identity, and `startAttestation`
+        // then runs again with a different one. Reusing the widget across that change would
+        // send the server a token bound to the OLD identity while claiming the new one,
+        // which the cdata check refuses — correctly, and permanently, until the page is
+        // reloaded. So a changed identity means a new widget.
+        if (widgetId !== null && renderedForIdentity !== currentIdentity) {
+          try {
+            api.remove(widgetId);
+          } catch {
+            /* already gone */
+          }
+          widgetId = null;
+        }
+
         if (widgetId === null) {
+          renderedForIdentity = currentIdentity;
           widgetId = api.render(container(), {
             sitekey: siteKey,
             // Invisible until Cloudflare decides otherwise, and only executed when we ask.

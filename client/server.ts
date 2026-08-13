@@ -1297,18 +1297,28 @@ app.post("/api/attest", attestLimiter, async (req, res) => {
 
   // Every one of these is load-bearing. `success` alone would accept a token minted for a
   // different widget, solved on a cloned page, or bound to somebody else's identity.
-  const ok =
-    result.success === true &&
-    result.action === TURNSTILE_ACTION &&
-    typeof result.hostname === "string" &&
-    TURNSTILE_HOSTNAMES.has(result.hostname) &&
-    result.cdata === identity.toLowerCase();
-  if (!ok) {
-    console.warn(
-      `Turnstile rejected: success=${result.success} action=${result.action} ` +
-        `hostname=${result.hostname} codes=${(result["error-codes"] ?? []).join(",")}`,
-    );
-    res.status(403).json({ code: "api.attest.rejected", error: "Browser check rejected" });
+  //
+  // Evaluated one at a time rather than as a single `&&` chain so a refusal can say WHICH
+  // check failed. A bare "rejected" is close to undiagnosable in production: the four
+  // failure modes have completely different fixes (bad secret, wrong widget, a hostname
+  // missing from TURNSTILE_HOSTNAMES, a stale identity binding) and only the operator can
+  // tell them apart.
+  const reason =
+    result.success !== true
+      ? `siteverify-failed:${(result["error-codes"] ?? []).join(",") || "no-codes"}`
+      : result.action !== TURNSTILE_ACTION
+        ? `action-mismatch:got=${result.action} want=${TURNSTILE_ACTION}`
+        : typeof result.hostname !== "string" || !TURNSTILE_HOSTNAMES.has(result.hostname)
+          ? `hostname-not-allowed:got=${result.hostname} allowed=${[...TURNSTILE_HOSTNAMES].join("|")}`
+          : result.cdata !== identity.toLowerCase()
+            ? `cdata-mismatch:got=${result.cdata} want=${identity.toLowerCase()}`
+            : null;
+  if (reason) {
+    console.warn(`Turnstile rejected — ${reason}`);
+    // Returned to the caller as well as logged. None of it is sensitive (the client already
+    // knows its own identity, the hostname it is on, and the action it sent) and without it
+    // this is only debuggable by someone holding the Railway logs.
+    res.status(403).json({ code: "api.attest.rejected", error: "Browser check rejected", reason });
     return;
   }
 
