@@ -251,7 +251,7 @@ test.describe("Command Center", () => {
 
     // A fresh player starts full: the stored pair is (0, 0), which reads as all of time
     // elapsed and clamps to CPU_MAX.
-    await expect(panel(page).getByTestId("cc-cpu-pool")).toContainText("3,000 / 3,000");
+    await expect(panel(page).getByTestId("cc-cpu-pool")).toContainText("6,000 / 6,000");
 
     const owned = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`);
     expect(owned.length).toBeGreaterThan(0);
@@ -269,7 +269,7 @@ test.describe("Command Center", () => {
         },
         { timeout: 15000 }
       )
-      .toBe(3000 - owned.length);
+      .toBe(6000 - owned.length);
   });
 
   test("names the shortfall and the wait when the pool is empty", async ({ page }) => {
@@ -559,9 +559,9 @@ test.describe("Command Center", () => {
     expect(html).toContain("canonical");
 
     // CPU: the pool, the refill time, and the price of the dearest action.
-    expect(html).toContain("3,000");
+    expect(html).toContain("6,000");
     expect(html).toContain("50 per minute");
-    expect(html).toContain("60 minutes");
+    expect(html).toContain("120 minutes");
     expect(html).toContain("30 CPU");
 
     // The hub and the sitemap must both list it.
