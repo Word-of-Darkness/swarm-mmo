@@ -811,12 +811,6 @@ pub struct Galaxy {
     pub seed: u64,
     /// Up-front generation finished — players may spawn here.
     pub ready: bool,
-    /// When this galaxy was created (`create_galaxy`). Existing rows default to
-    /// `Timestamp::UNIX_EPOCH`, which reads as "created long ago" and correctly skips the
-    /// grace period on `cross_loss_pct` below for every galaxy that already existed before
-    /// that shipped.
-    #[default(Timestamp::UNIX_EPOCH)]
-    pub created_at: Timestamp,
     /// Percentage of a swarm destroyed at this galaxy's border, derived from how much of
     /// the galaxy is claimed (see `cross_galaxy_loss_pct`). 100 means unreachable: no
     /// launch from outside is accepted at all. Held at 100 for `GALAXY_GRACE_PERIOD_MS`
@@ -836,6 +830,17 @@ pub struct Galaxy {
     /// no owners.
     #[default(90u32)]
     pub cross_loss_pct: u32,
+    /// When this galaxy was created (`create_galaxy`), which is what `cross_loss_pct`'s
+    /// grace period counts from.
+    ///
+    /// Appended at the END of the table on purpose. SpacetimeDB auto-migrates a new column
+    /// added last; putting one in the middle reads as a column REORDER, which it refuses to
+    /// publish without a hand-written migration. Keep new columns here.
+    ///
+    /// Existing rows default to `Timestamp::UNIX_EPOCH`, which reads as "created long ago"
+    /// and so correctly skips the grace period for every galaxy that predates it.
+    #[default(Timestamp::UNIX_EPOCH)]
+    pub created_at: Timestamp,
 }
 
 /// The contested garrison at a galaxy's center. Fed by super-probe swarms that convert
@@ -1620,11 +1625,11 @@ fn create_galaxy(ctx: &ReducerContext) -> u64 {
         center_y: cy,
         seed,
         ready: false,
-        created_at: ctx.timestamp,
         // Nothing here is claimed yet, and an unclaimed galaxy takes no swarms from
         // outside. `process_galaxy_maintenance` relaxes this as players settle it, but
         // holds it at 100 for GALAXY_GRACE_PERIOD_MS regardless (see `refresh_border_tolls`).
         cross_loss_pct: 100,
+        created_at: ctx.timestamp,
     });
     ctx.db.black_hole().insert(BlackHole {
         galaxy_id: galaxy.galaxy_id,
