@@ -20,6 +20,7 @@ import {
   COMMAND_CENTER_PERIOD_DAYS,
   CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT,
   CROSS_GALAXY_LOSS_ANCHOR_PCT,
+  GALAXY_GRACE_PERIOD_MS,
   minPayloadFor,
   tieredThresholdFloor,
   MAX_LEVEL,
@@ -66,6 +67,8 @@ export function balance(locale: Locale) {
     /** The toll at the curve's anchor, which is the one figure the prose names inline. */
     crossGalaxyAnchorOwnedPct: n(CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT),
     crossGalaxyAnchorLossPct: n(CROSS_GALAXY_LOSS_ANCHOR_PCT),
+    /** How long a new galaxy is unreachable from outside, before the border toll above applies. */
+    gracePeriodDays: n(GALAXY_GRACE_PERIOD_MS / (24 * 60 * 60 * 1000)),
 
     /** The upgrade curve, spelled out term by term the way the prose reads it. */
     upgradeToLevel2: n(upgradeCost(1)),

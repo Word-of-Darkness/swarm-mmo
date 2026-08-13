@@ -108,3 +108,25 @@ Do:
 
 If a sentence sounds like marketing or like an assistant explaining itself, delete it and write
 the fact instead.
+
+## Agent Selection
+
+- For Wiki edits, use Sonnet
+
+## Tooling
+
+The toolchain is installed but **not on `PATH`**. `which spacetime`, `which npm` and
+`which cargo` all come back empty. That is not evidence the tool is missing, and it is not a
+reason to skip a step. Use the absolute paths:
+
+- `~/.local/bin/spacetime`
+- `~/.nvm/versions/node/v22.23.2/bin` (put on `PATH` for `npm`/`npx`)
+- `~/.cargo/bin/cargo`
+
+Never hand-edit anything under `client/src/generated`. After a table or reducer change, run the
+generator (see [AGENTS.md](AGENTS.md) for the command). Adding one column touches **two** files,
+`<table>_table.ts` and `types.ts`; editing by hand looks right, typechecks, and silently misses
+the second one.
+
+Both the Rust tests and the Playwright suite are runnable locally, so "the tool wasn't
+available" is never the reason a change shipped unverified.

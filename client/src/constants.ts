@@ -42,7 +42,8 @@ export const GALAXY_VIEW_ZOOM = 0.03;
 export const GALAXY_DISK_ZOOM = 0.002;
 // A border toll of 100: nothing crosses into that galaxy at any payload, and every floor
 // below stops existing. Mirror of the server's `cross_galaxy_loss_pct` upper end, which a
-// galaxy reaches when nobody owns anything in it.
+// galaxy reaches either when nobody owns anything in it, or while it is still within its
+// grace period (see `GALAXY_GRACE_PERIOD_MS` below) regardless of how much is claimed.
 //
 // The tolls themselves are NOT mirrored here — unlike every other balance number in this
 // file. Each galaxy carries its own on `galaxy.crossLossPct`, computed server-side from
@@ -64,6 +65,11 @@ export const BORDER_TOLL_ROWS: ReadonlyArray<{ ownedPct: number; lossPct: number
   { ownedPct: 90, lossPct: 29 },
   { ownedPct: 100, lossPct: 0 },
 ];
+// Mirror of the server's GALAXY_GRACE_PERIOD_MS: how long a galaxy is unreachable
+// (UNREACHABLE_LOSS_PCT) after `galaxy.createdAt`, before the border-toll curve above
+// applies. Used to render the countdown on the black hole, the drag ring, and the
+// zoomed-out disk view.
+export const GALAXY_GRACE_PERIOD_MS = 5 * 24 * 60 * 60 * 1000;
 export const BG_COLOR = "#08080f";
 export const GRID_COLOR = "#1a1a30";
 export const CYAN = "#00e5ff";

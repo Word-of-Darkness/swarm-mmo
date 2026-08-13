@@ -145,6 +145,13 @@ export function formatTravelTime(ms: number): string {
 }
 
 /**
+ * Format a grace-period countdown (ms remaining) as whole days, e.g. "5d", "1d".
+ */
+export function formatGraceRemaining(ms: number): string {
+  return `${Math.max(1, Math.ceil(ms / (24 * 60 * 60 * 1000)))}d`;
+}
+
+/**
  * Compute travel progress [0, 1] for a swarm based on launch/arrival timestamps.
  */
 export function computeSwarmProgress(launchMs: number, arrivalMs: number, now: number): number {

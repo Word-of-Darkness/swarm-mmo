@@ -146,6 +146,7 @@ export const Galaxy = __t.object("Galaxy", {
   centerY: __t.i32(),
   seed: __t.u64(),
   ready: __t.bool(),
+  createdAt: __t.timestamp(),
   crossLossPct: __t.u32(),
 });
 export type Galaxy = __Infer<typeof Galaxy>;

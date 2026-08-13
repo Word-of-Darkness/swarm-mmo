@@ -58,6 +58,12 @@ const COLLAPSE_SUN_CONTROL_PCT: u32 = 100;
 /// megaprobes).
 const CROSS_GALAXY_LOSS_ANCHOR_PCT: u32 = 90;
 const CROSS_GALAXY_LOSS_ANCHOR_POP: f64 = 0.5;
+/// How long a freshly created galaxy is closed to outside attack: `Galaxy.cross_loss_pct`
+/// stays at 100 (refused outright, see `border_toll`) until this much time has passed since
+/// `Galaxy.created_at`. After that, the toll reverts to the normal `cross_galaxy_loss_pct`
+/// curve. Mirrored as `GALAXY_GRACE_PERIOD_MS` in client/src/constants.ts (used to render
+/// the countdown on the black hole, the drag ring, and the zoomed-out disk view).
+const GALAXY_GRACE_PERIOD_MS: u64 = 5 * 24 * 3_600_000; // 5 days
 /// Claimed-percentages the wiki's border-toll table has a row for. Lives beside the
 /// anchors rather than in the test module so that retuning the curve and re-reading what
 /// the prose promises are the same edit; `border_toll_fixture_is_current` turns these into
@@ -805,9 +811,16 @@ pub struct Galaxy {
     pub seed: u64,
     /// Up-front generation finished — players may spawn here.
     pub ready: bool,
+    /// When this galaxy was created (`create_galaxy`). Existing rows default to
+    /// `Timestamp::UNIX_EPOCH`, which reads as "created long ago" and correctly skips the
+    /// grace period on `cross_loss_pct` below for every galaxy that already existed before
+    /// that shipped.
+    #[default(Timestamp::UNIX_EPOCH)]
+    pub created_at: Timestamp,
     /// Percentage of a swarm destroyed at this galaxy's border, derived from how much of
     /// the galaxy is claimed (see `cross_galaxy_loss_pct`). 100 means unreachable: no
-    /// launch from outside is accepted at all.
+    /// launch from outside is accepted at all. Held at 100 for `GALAXY_GRACE_PERIOD_MS`
+    /// after `created_at` regardless of claimed fraction — see `refresh_border_tolls`.
     ///
     /// The resolved percentage is stored rather than its ingredients, and that is what
     /// makes the client able to show it: the toll comes out of a float `powf` over a walk
@@ -1607,8 +1620,10 @@ fn create_galaxy(ctx: &ReducerContext) -> u64 {
         center_y: cy,
         seed,
         ready: false,
+        created_at: ctx.timestamp,
         // Nothing here is claimed yet, and an unclaimed galaxy takes no swarms from
-        // outside. `process_galaxy_maintenance` relaxes this as players settle it.
+        // outside. `process_galaxy_maintenance` relaxes this as players settle it, but
+        // holds it at 100 for GALAXY_GRACE_PERIOD_MS regardless (see `refresh_border_tolls`).
         cross_loss_pct: 100,
     });
     ctx.db.black_hole().insert(BlackHole {
@@ -2301,6 +2316,17 @@ fn cross_galaxy_loss_pct(owned_fraction: f64) -> u32 {
     let survive_at_anchor = 1.0 - CROSS_GALAXY_LOSS_ANCHOR_PCT as f64 / 100.0;
     let k = survive_at_anchor.ln() / CROSS_GALAXY_LOSS_ANCHOR_POP.ln();
     (100.0 * (1.0 - p.powf(k))) as u32
+}
+
+/// Pure math: the border toll for a galaxy of the given age, folding the grace period on top
+/// of `cross_galaxy_loss_pct`. Younger than `GALAXY_GRACE_PERIOD_MS` reads as fully
+/// unreachable regardless of `owned_fraction` — a galaxy gets that long to settle before
+/// anyone outside can invade it. Older galaxies fall straight through to the normal curve.
+fn galaxy_border_toll(age_ms: u64, owned_fraction: f64) -> u32 {
+    if age_ms < GALAXY_GRACE_PERIOD_MS {
+        return 100;
+    }
+    cross_galaxy_loss_pct(owned_fraction)
 }
 
 /// Pure math: the size a swarm actually flies with. Crossing into another galaxy destroys
@@ -4095,8 +4121,9 @@ fn resolve_spawn(ctx: &ReducerContext) -> Result<(u64, Vec2), String> {
 /// a few times an hour — the same reason `write_planet_count` compares before writing.
 fn refresh_border_tolls(ctx: &ReducerContext, fracs: &[(u64, f64)]) {
     for (galaxy_id, frac) in fracs {
-        let pct = cross_galaxy_loss_pct(*frac);
         let Some(galaxy) = ctx.db.galaxy().galaxy_id().find(*galaxy_id) else { continue };
+        let age_ms = timestamp_ms(ctx.timestamp).saturating_sub(timestamp_ms(galaxy.created_at));
+        let pct = galaxy_border_toll(age_ms, *frac);
         if galaxy.cross_loss_pct == pct {
             continue;
         }
@@ -11515,6 +11542,27 @@ mod tests {
         assert_eq!(cross_galaxy_loss_pct(-1.0), 100);
         assert_eq!(cross_galaxy_loss_pct(2.0), 0);
         assert_eq!(cross_galaxy_loss_pct(f64::NAN), 100);
+    }
+
+    #[test]
+    fn a_galaxy_in_its_grace_period_is_unreachable_regardless_of_claim() {
+        for frac in [0.0, 0.5, 1.0] {
+            assert_eq!(galaxy_border_toll(0, frac), 100);
+            assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS - 1, frac), 100);
+        }
+    }
+
+    #[test]
+    fn the_grace_period_falls_through_to_the_normal_curve() {
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS, 1.0), cross_galaxy_loss_pct(1.0));
+        assert_eq!(
+            galaxy_border_toll(GALAXY_GRACE_PERIOD_MS, 0.5),
+            cross_galaxy_loss_pct(0.5),
+        );
+        assert_eq!(
+            galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 1_000, 0.0),
+            cross_galaxy_loss_pct(0.0),
+        );
     }
 
     #[test]

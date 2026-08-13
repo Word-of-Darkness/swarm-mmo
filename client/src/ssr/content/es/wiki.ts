@@ -38,7 +38,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Tus primeros movimientos</h2>
 <ol>
 <li><b>Toma los planetas libres.</b> Arrastra desde tu planeta natal hasta uno sin dueño que tengas cerca y envía sondas. Cada planeta que tomas suma a tu producción, así que expándete pronto.</li>
-<li><b>Vigila tus fronteras.</b> Otros jugadores aparecen cerca de ti. Que los planetas cambien de color a tu alrededor significa que alguien se está expandiendo hacia ti.</li>
+<li><b>Vigila tus fronteras.</b> Otros jugadores aparecen cerca de ti. Que los planetas cambien de color a tu alrededor significa que alguien se está expandiendo hacia ti. Una galaxia nueva está cerrada a los ataques desde otras galaxias durante sus primeros ${b.gracePeriodDays} días, pero los jugadores que aparecen dentro contigo no lo están.</li>
 <li><b>Mejora.</b> Un planeta de nivel 10 produce diez veces lo que uno de nivel 1. Mejora los planetas que pienses mantener.</li>
 </ol>
 <h2>Misiones</h2>
@@ -116,7 +116,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>La velocidad depende de desde dónde lanzas</h2>
 <p>La velocidad del enjambre depende de <b>desde dónde sale</b>, no de cuántas sondas lleva. Los enjambres lanzados cerca del borde de una galaxia van hasta <b>4&times;</b> la velocidad base, y los que salen del centro a tan solo <b>&frac14;&times;</b>. Un enjambre lento le da más tiempo de reacción al defensor.</p>
 <h2>Atacar otra galaxia</h2>
-<p>Al cruzar una frontera de galaxia se destruye parte del enjambre. Cuánto depende solo de la galaxia <b>objetivo</b>: cuanto más vacía esté, más pierdes.</p>
+<p>Una galaxia recién creada es <b>inalcanzable</b> durante sus primeros ${b.gracePeriodDays} días, por mucho que se tome de ella en ese tiempo. Todo lanzamiento hacia ella desde fuera se rechaza. Su agujero negro cuenta los días restantes, y la galaxia aparece rodeada en el mapa.</p>
+<p>Después de eso, al cruzar una frontera de galaxia se destruye parte del enjambre. Cuánto depende solo de la galaxia <b>objetivo</b>: cuanto más vacía esté, más pierdes.</p>
 <table>
 <thead><tr><th>Planetas tomados en la galaxia objetivo</th><th>Enjambre perdido en la frontera</th></tr></thead>
 <tbody>
@@ -159,6 +160,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       lead: "En el centro de cada galaxia hay un agujero negro. Colapsar uno es el final de partida, y destruye la galaxia que conquistaste para llegar hasta él.",
       body: `
 <p>Un agujero negro se dibuja como un disco negro rodeado de arcos de materia que cae, y se sigue viendo por mucho que te alejes. Empieza sin dueño y tiene una guarnición de <b>megasondas</b>.</p>
+<p>Mientras su galaxia siga dentro de sus primeros ${b.gracePeriodDays} días, los días restantes aparecen bajo el recuento de la guarnición, y la galaxia aparece rodeada incluso alejándote lo bastante como para que dejen de dibujarse los cuerpos individuales. Hasta que eso se agote no se puede lanzar nada hacia ella desde fuera (ver <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
 <h2>Atacar</h2>
 <p>Solo los soles pueden atacar un agujero negro. Arrastra desde uno de tus <b>soles</b> y, al llegar, cada <b>${b.megaProbeCost} supersondas se convierten en 1 megasonda</b>, así que un ataque necesita al menos ${b.megaProbeCost} supersondas. Supera la guarnición y el agujero negro es tuyo.</p>
 <p>Puedes atacar el agujero negro de cualquier galaxia, incluso desde otra, donde el peaje de frontera sube el mínimo a <b>${b.megaProbeCostAtAnchor} supersondas</b> contra una galaxia tomada a medias.</p>

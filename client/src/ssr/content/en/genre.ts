@@ -236,7 +236,7 @@ export function genrePages(b: Balance): GenrePage[] {
 
 <h2>The prestige layer</h2>
 <p>A collapse is the reset. Hold every sun in a galaxy, capture the black hole at its core, stockpile ${b.collapseThreshold} megaprobes on it and collapse it. The galaxy is destroyed, your planets in it included, and every sun you own afterwards permanently produces more energy. Prestige, energy, technology levels, credits and skins live on the account and survive every collapse.</p>
-<p>The conversion chain is what makes a collapse a project rather than a purchase: probes become super-probes at a sun at ${b.superProbeCost} to 1, super-probes become megaprobes at a black hole at ${b.megaProbeCost} to 1, and anything under one full unit arrives as nothing. Crossing a galaxy border costs a share of the swarm set by how much of the target galaxy is claimed, and raises both floors along with it: ${b.crossGalaxyAnchorLossPct} per cent against a half-claimed galaxy, everything against one nobody has claimed.</p>
+<p>The conversion chain is what makes a collapse a project rather than a purchase: probes become super-probes at a sun at ${b.superProbeCost} to 1, super-probes become megaprobes at a black hole at ${b.megaProbeCost} to 1, and anything under one full unit arrives as nothing. Crossing a galaxy border costs a share of the swarm set by how much of the target galaxy is claimed, and raises both floors along with it: ${b.crossGalaxyAnchorLossPct} per cent against a half-claimed galaxy, everything against one nobody has claimed. A galaxy is closed outright for its first ${b.gracePeriodDays} days, which is how long the players who spawned into it have before anyone outside can reach them.</p>
 
 <h2>Where it stops being an idle game</h2>
 <ul>

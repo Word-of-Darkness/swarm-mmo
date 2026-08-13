@@ -38,7 +38,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Deine ersten Züge</h2>
 <ol>
 <li><b>Nimm die Herrenlosen.</b> Zieh von deinem Heimatplaneten auf einen herrenlosen in der Nähe und schick Sonden. Jeder Planet, den du nimmst, erhöht deine Produktion, also expandiere früh.</li>
-<li><b>Achte auf deine Grenzen.</b> Andere Spieler starten in deiner Nähe. Planeten, die um dich herum die Farbe wechseln, heissen, dass jemand in deine Richtung expandiert.</li>
+<li><b>Achte auf deine Grenzen.</b> Andere Spieler starten in deiner Nähe. Planeten, die um dich herum die Farbe wechseln, heissen, dass jemand in deine Richtung expandiert. Eine neue Galaxie ist ihre ersten ${b.gracePeriodDays} Tage lang gegen Angriffe aus anderen Galaxien geschlossen, die Spieler, die mit dir darin starten, sind es nicht.</li>
 <li><b>Werte auf.</b> Ein Planet auf Stufe 10 produziert zehnmal so viel wie einer auf Stufe 1. Werte die Planeten auf, die du halten willst.</li>
 </ol>
 <h2>Quests</h2>
@@ -116,7 +116,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Die Geschwindigkeit hängt vom Startort ab</h2>
 <p>Die Schwarmgeschwindigkeit hängt davon ab, <b>wo der Schwarm startet</b>, nicht davon, wie viele Sonden er trägt. Schwärme vom Rand einer Galaxie fliegen mit bis zu <b>4&times;</b> der Grundgeschwindigkeit, Schwärme aus dem tiefen Kern mit nur <b>&frac14;&times;</b>. Ein langsamer Schwarm gibt dem Verteidiger mehr Zeit zu reagieren.</p>
 <h2>Eine andere Galaxie angreifen</h2>
-<p>Ein Teil des Schwarms wird beim Überqueren einer Galaxiengrenze zerstört. Wie viel, hängt allein an der <b>Zielgalaxie</b>: je leerer sie ist, desto mehr verlierst du.</p>
+<p>Eine neu erstellte Galaxie ist ihre ersten ${b.gracePeriodDays} Tage lang <b>unerreichbar</b>, ganz gleich, wie viel davon in dieser Zeit eingenommen wird. Jeder Start von aussen in sie hinein wird abgelehnt. Ihr Schwarzes Loch zählt die Tage herunter, und die Galaxie ist auf der Karte umrandet.</p>
+<p>Danach wird ein Teil des Schwarms beim Überqueren einer Galaxiengrenze zerstört. Wie viel, hängt allein an der <b>Zielgalaxie</b>: je leerer sie ist, desto mehr verlierst du.</p>
 <table>
 <thead><tr><th>Eingenommene Planeten in der Zielgalaxie</th><th>An der Grenze verlorener Schwarm</th></tr></thead>
 <tbody>
@@ -159,6 +160,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       lead: "Im Zentrum jeder Galaxie sitzt ein Schwarzes Loch. Eines kollabieren zu lassen ist das Endgame, und es zerstört die Galaxie, die du dafür erobert hast.",
       body: `
 <p>Ein Schwarzes Loch wird als schwarze Scheibe mit Bögen einfallender Materie gezeichnet und bleibt sichtbar, egal wie weit du hinauszoomst. Es startet herrenlos und hält eine Garnison aus <b>Megasonden</b>.</p>
+<p>Solange seine Galaxie noch in ihren ersten ${b.gracePeriodDays} Tagen steht, stehen die verbleibenden Tage unter der Garnisonszahl, und die Galaxie ist auch dann umrandet, wenn du so weit hinauszoomst, dass einzelne Körper nicht mehr gezeichnet werden. Bis das abläuft, lässt sich von aussen nichts hineinschicken (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
 <h2>Angreifen</h2>
 <p>Nur Sonnen können ein Schwarzes Loch angreifen. Zieh von einer deiner <b>Sonnen</b>, dann werden bei der Ankunft je <b>${b.megaProbeCost} Supersonden zu 1 Megasonde</b>, ein Angriff braucht also mindestens ${b.megaProbeCost} Supersonden. Schlägst du die Garnison, gehört das Schwarze Loch dir.</p>
 <p>Du kannst ein Schwarzes Loch in jeder Galaxie angreifen, auch aus einer anderen heraus, wo der Grenzzoll das Minimum auf <b>${b.megaProbeCostAtAnchor} Supersonden</b> gegen eine halb eingenommene Galaxie hebt.</p>

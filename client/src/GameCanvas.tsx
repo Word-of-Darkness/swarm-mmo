@@ -41,6 +41,7 @@ import {
   METEORITE_COLOR,
   METEORITE_LIFETIME_MS,
   UNREACHABLE_LOSS_PCT,
+  GALAXY_GRACE_PERIOD_MS,
   type StrategicRelation,
   SUN_RADIUS,
   withAlpha,
@@ -53,6 +54,7 @@ import {
   computeSendCount,
   computeTravelTimeMs,
   formatTravelTime,
+  formatGraceRemaining,
   galaxyCenterFor,
   applyCrossGalaxyLoss,
   crossLossPctFor,
@@ -182,6 +184,11 @@ const PLANET_LEVEL_FONT = `${LEVEL_PX(PLANET_RADIUS)}px ${FONT_FAMILY}`;
 // third of the level line puts that glyph's own middle below the gap.
 const PLANET_LEVEL_DY = PROBE_PX(PLANET_RADIUS) / 2 + LEVEL_PX(PLANET_RADIUS) / 3;
 const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
+// A black hole carries the same second, smaller line while its galaxy is still in its
+// grace period: days remaining, under the megaprobe count, sized and offset the same way
+// a planet's level sits under its probe count.
+const BLACKHOLE_GRACE_FONT = `${LEVEL_PX(SUN_BODY_RADIUS_PX)}px ${FONT_FAMILY}`;
+const BLACKHOLE_GRACE_DY = PROBE_PX(SUN_BODY_RADIUS_PX) / 2 + LEVEL_PX(SUN_BODY_RADIUS_PX) / 3;
 
 // The level number is the same colour as the probe count, dimmed so the garrison stays
 // the number the eye lands on first.
@@ -1911,6 +1918,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText(String(bh.probeCount), px, py);
+
+          // Still in its grace period: days remaining, under the garrison count, the
+          // same way a planet's level sits under its probe count.
+          const galaxy = conn.db.galaxy.galaxyId.find(bh.galaxyId);
+          if (galaxy) {
+            const remainingMs = Number(galaxy.createdAt.toMillis()) + GALAXY_GRACE_PERIOD_MS - now;
+            if (remainingMs > 0) {
+              ctx.font = BLACKHOLE_GRACE_FONT;
+              ctx.globalAlpha = PLANET_LEVEL_ALPHA;
+              ctx.fillText(formatGraceRemaining(remainingMs), px, py + BLACKHOLE_GRACE_DY);
+              ctx.globalAlpha = 1;
+            }
+          }
         }
       }
 
@@ -1945,6 +1965,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.arc(cx, cy, diskR, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
+
+          // Still in its grace period: mark the rim even though nothing else draws at
+          // this zoom level to say so.
+          const remainingMs = Number(g.createdAt.toMillis()) + GALAXY_GRACE_PERIOD_MS - now;
+          if (remainingMs > 0) {
+            ctx.save();
+            ctx.globalAlpha = 0.5 + 0.35 * Math.sin(now * 0.004);
+            ctx.strokeStyle = CYAN;
+            ctx.lineWidth = 3 / cam.zoom;
+            ctx.beginPath();
+            ctx.arc(cx, cy, diskR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
         }
       }
 
@@ -3204,7 +3238,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             : dragQuickPercent !== null
               ? dragPercentCount ?? computeSendCount(sourceProbes, dragQuickPercent, 1)
               : sourceProbes;
-        const lineColor = verdict.reason ? PINK : autoMode ? CYAN : myColor;
+        const lineColor = verdict.reason || dropLossPct >= UNREACHABLE_LOSS_PCT ? PINK : autoMode ? CYAN : myColor;
 
         ctx.save();
         ctx.strokeStyle = lineColor;
@@ -3221,17 +3255,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.setLineDash([]);
 
         // Mark the body under the cursor: a ring where the drop lands, a crossed ring
-        // where it would do nothing.
+        // where it would do nothing — including a target whose border toll leaves zero
+        // probes arriving (grace period or otherwise unclaimed), same as any other
+        // impossible drop.
         if (dropTargetInfo) {
+          const dropImpossible = !verdict.ok || dropLossPct >= UNREACHABLE_LOSS_PCT;
           const dtx = dropTargetInfo.x * GRID_UNIT;
           const dty = dropTargetInfo.y * GRID_UNIT;
           const ringR = dropTargetInfo.radius + 8 / cam.zoom;
           ctx.strokeStyle = lineColor;
           ctx.lineWidth = 2 / cam.zoom;
-          ctx.globalAlpha = verdict.ok ? 0.55 + 0.35 * Math.sin(now * 0.008) : 0.8;
+          ctx.globalAlpha = dropImpossible ? 0.8 : 0.55 + 0.35 * Math.sin(now * 0.008);
           ctx.beginPath();
           ctx.arc(dtx, dty, ringR, 0, Math.PI * 2);
-          if (!verdict.ok) {
+          if (dropImpossible) {
             const d = ringR * Math.SQRT1_2;
             ctx.moveTo(dtx - d, dty - d);
             ctx.lineTo(dtx + d, dty + d);

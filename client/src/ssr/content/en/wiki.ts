@@ -35,7 +35,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Your first moves</h2>
 <ol>
 <li><b>Take the neutrals.</b> Drag from your home planet to a neutral one and send probes. Every planet you take adds to your production, so expand early.</li>
-<li><b>Watch your borders.</b> Other players spawn near you. Planets changing colour around you mean someone is expanding in your direction.</li>
+<li><b>Watch your borders.</b> Other players spawn near you. Planets changing colour around you mean someone is expanding in your direction. A new galaxy is closed to attack from other galaxies for its first ${b.gracePeriodDays} days, but the players spawning alongside you inside it are not.</li>
 <li><b>Upgrade.</b> A level-10 planet makes ten times what a level-1 planet makes. Upgrade the planets you intend to hold.</li>
 </ol>
 <h2>Quests</h2>
@@ -115,7 +115,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Speed depends on where you launch</h2>
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, swarms from deep in the core at as little as <b>&frac14;&times;</b>. A slow swarm gives the defender more time to react.</p>
 <h2>Attacking another galaxy</h2>
-<p>Part of a swarm is destroyed crossing a galaxy border. How much depends on the <b>target</b> galaxy alone: the emptier it is, the more you lose.</p>
+<p>A newly created galaxy is <b>unreachable</b> for its first ${b.gracePeriodDays} days, however much of it gets claimed in that time. Every launch into it from outside is refused. Its black hole counts the days down, and the galaxy is ringed on the map.</p>
+<p>After that, part of a swarm is destroyed crossing a galaxy border. How much depends on the <b>target</b> galaxy alone: the emptier it is, the more you lose.</p>
 <table>
 <thead><tr><th>Planets claimed in the target galaxy</th><th>Swarm lost at the border</th></tr></thead>
 <tbody>
@@ -158,6 +159,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
     lead: "At the center of every galaxy sits a black hole. Collapsing one is the endgame, and it destroys the galaxy you conquered to reach it.",
     body: `
 <p>A black hole is drawn as a black disc ringed by arcs of infalling matter, and it stays visible however far you zoom out. It starts neutral and holds a garrison of <b>megaprobes</b>.</p>
+<p>While its galaxy is still within its first ${b.gracePeriodDays} days, the days remaining show under the garrison count, and the galaxy is ringed even zoomed out far enough that individual bodies stop being drawn. Nothing from outside can be launched into it until that runs out (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
 <h2>Attacking</h2>
 <p>Only suns can attack a black hole. Drag from one of your <b>suns</b> and every <b>${b.megaProbeCost} super-probes becomes 1 megaprobe</b> on arrival, so an attack needs at least ${b.megaProbeCost} super-probes. Beat the garrison and the black hole is yours.</p>
 <p>You can attack a black hole in any galaxy, including from another one, where the border toll raises the minimum to <b>${b.megaProbeCostAtAnchor} super-probes</b> against a half-claimed galaxy.</p>
