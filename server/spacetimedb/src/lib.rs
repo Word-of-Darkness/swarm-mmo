@@ -8100,9 +8100,10 @@ impl BodyGrid {
 
 /// Unclaimed planets in `galaxy_id`, bucketed for nearest lookup.
 fn neutral_planet_grid(ctx: &ReducerContext, galaxy_id: u64) -> BodyGrid {
+    let meteorites = meteorite_planet_ids(ctx);
     BodyGrid::build(
         ctx.db.planet().galaxy_id().filter(galaxy_id)
-            .filter(|p| p.owner_id.is_none())
+            .filter(|p| p.owner_id.is_none() && !meteorites.contains(&p.planet_id))
             .map(|p| (p.planet_id, p.position_x, p.position_y)),
     )
 }
