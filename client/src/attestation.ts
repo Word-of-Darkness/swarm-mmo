@@ -76,11 +76,11 @@ async function loadConfig(): Promise<{ siteKey: string; ttlMs: number } | null> 
   configFetched = true;
   try {
     const res = await fetch("/api/attest/config");
-    // 503 is the documented "not configured" answer. Treat it as off rather than as an
-    // error to retry: without a site key there is nothing to render.
     if (!res.ok) return null;
     const body = await res.json();
-    if (!body?.siteKey) return null;
+    // `enabled: false` is the ordinary answer from a deployment with no secret configured,
+    // and from local dev. Nothing to render and nothing to retry.
+    if (!body?.enabled || !body?.siteKey) return null;
     config = { siteKey: body.siteKey, ttlMs: Number(body.ttlMs) || 30 * 60 * 1000 };
     return config;
   } catch {

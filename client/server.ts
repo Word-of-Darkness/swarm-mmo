@@ -1212,16 +1212,20 @@ const attestLimiter = rateLimit({
  * Public configuration for the Turnstile widget.
  *
  * Served at runtime rather than baked into the bundle so the site key can be rotated with a
- * Railway variable change. A 503 here is how the client learns the feature is switched off,
- * and it then skips the widget entirely instead of blocking on a script that will never
- * have a key. Same shape as /api/push/vapid-public-key.
+ * Railway variable change.
+ *
+ * Answers 200 with `enabled: false` when the check is switched off, NOT an error status.
+ * Unlike /api/push/vapid-public-key, which is only fetched when a player turns push on,
+ * this is fetched on every connect — so a 503 here would put "Failed to load resource" in
+ * the console of every page load in any deployment without a secret, including local dev.
+ * A disabled feature is a configuration state the endpoint reports successfully.
  */
 app.get("/api/attest/config", (_req, res) => {
   if (!TURNSTILE_ENABLED) {
-    res.status(503).json({ code: "api.attest.unavailable", error: "Browser check not configured" });
+    res.json({ enabled: false });
     return;
   }
-  res.json({ siteKey: TURNSTILE_SITE_KEY, ttlMs: ATTESTATION_TTL_MS });
+  res.json({ enabled: true, siteKey: TURNSTILE_SITE_KEY, ttlMs: ATTESTATION_TTL_MS });
 });
 
 /**
