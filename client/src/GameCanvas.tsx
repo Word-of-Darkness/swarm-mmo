@@ -885,11 +885,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const source = conn.db.sun.sun_id.find(id);
           if (!source) continue;
           // The sun garrison is authoritative (fed only by combat); no materialization.
-          // Sun swarms get no Velocity bonus (server matches).
           max = source.probeCount;
           sourceX = source.positionX;
           sourceY = source.positionY;
-          velMult = 1;
+          velMult = velocityMultiplier(derivedForSources!, source);
           sourceGalaxyId = source.galaxyId;
         }
         const dx = target.x - sourceX;
@@ -3112,7 +3111,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const dragSourceKind: SourceKind = activeDrag.sourceSunId != null ? "sun" : "planet";
 
         // Check if source has enough probes for at least 1 to arrive. `velMult` is
-        // the Velocity travel bonus (planets near a friendly sun; 1 for sun swarms).
+        // the Velocity travel bonus for a launch point near a friendly sun (1 otherwise).
         // `srcX`/`srcY` (grid units) drive the distance-from-center travel speed.
         let sourceProbes = 0;
         let velMult = 1;
@@ -3125,7 +3124,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (activeDrag.sourceSunId != null) {
           const sourceSun = conn.db.sun.sun_id.find(activeDrag.sourceSunId);
           sourceProbes = sourceSun ? sourceSun.probeCount : 0;
-          if (sourceSun) { srcX = sourceSun.positionX; srcY = sourceSun.positionY; srcGalaxyId = sourceSun.galaxyId; }
+          if (sourceSun) {
+            srcX = sourceSun.positionX; srcY = sourceSun.positionY; srcGalaxyId = sourceSun.galaxyId;
+            velMult = velocityMultiplier(derived, sourceSun);
+          }
         } else if (activeDrag.sourcePlanetId != null) {
           const sourcePlanet = conn.db.planet.planetId.find(activeDrag.sourcePlanetId);
           if (sourcePlanet) {

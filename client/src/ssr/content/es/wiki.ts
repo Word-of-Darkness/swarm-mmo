@@ -225,7 +225,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>Mejoras tecnológicas</h2>
 <p>Cinco mejoras, cada una hasta el <b>nivel ${b.maxTechLevel}</b>. Solo ayudan a planetas y enjambres dentro del radio de un sol tuyo o de un aliado de clan; fuera de ahí no hay bono.</p>
 <ul>
-<li><b>Velocidad (+1%/nivel):</b> los enjambres que salen de planetas reforzados van más rápido.</li>
+<li><b>Velocidad (+1%/nivel):</b> los enjambres van más rápido cuando salen cerca de un sol aliado, ya sea desde un planeta o desde el propio sol.</li>
 <li><b>Construcción (+0,5%/nivel):</b> los planetas reforzados producen sondas más deprisa.</li>
 <li><b>Defensa (+1%/nivel):</b> cuando atacan a un planeta reforzado, su guarnición cuenta más. El <a href="/es/wiki/attacking">dial de envío</a> del atacante lee tu nivel y marca el requisito mayor, así que esto te compra sondas, no sorpresa.</li>
 <li><b>Resistencia (0,5%/nivel):</b> cuando un planeta reforzado aguanta un ataque, esa parte de las sondas que habría perdido sobrevive. Contra una oleada de enjambres sueltos se acumula.</li>

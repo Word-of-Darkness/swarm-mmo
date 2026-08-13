@@ -225,7 +225,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>Technologie-Upgrades</h2>
 <p>Fünf Upgrades, jedes bis <b>Stufe ${b.maxTechLevel}</b>. Sie helfen nur Planeten und Schwärmen im Radius einer Sonne, die dir oder einem Clan-Verbündeten gehört; ausserhalb wird nichts verstärkt.</p>
 <ul>
-<li><b>Geschwindigkeit (+1%/Stufe):</b> Schwärme von verstärkten Planeten fliegen schneller.</li>
+<li><b>Geschwindigkeit (+1%/Stufe):</b> Schwärme fliegen schneller, wenn sie nahe einer befreundeten Sonne starten, egal ob von einem Planeten oder von der Sonne selbst.</li>
 <li><b>Konstruktion (+0,5%/Stufe):</b> verstärkte Planeten produzieren Sonden schneller.</li>
 <li><b>Verteidigung (+1%/Stufe):</b> wird ein verstärkter Planet angegriffen, zählt seine Garnison mehr. Das <a href="/de/wiki/attacking">Senderad</a> eines Angreifers liest deine Stufe und markiert die höhere Schwelle, das hier kauft dir also Sonden und keine Überraschung.</li>
 <li><b>Zähigkeit (0,5%/Stufe):</b> wehrt ein verstärkter Planet einen Angriff ab, überlebt dieser Anteil der Sonden, die er sonst verloren hätte. Gegen eine Welle einzelner Schwärme summiert sich das.</li>

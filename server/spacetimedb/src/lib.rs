@@ -5517,7 +5517,15 @@ fn launch_sun_swarm_as(
     // Border toll: only the surviving share of the super-probes leaves the source's galaxy.
     let launched = apply_cross_galaxy_loss(probe_count, toll);
     let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
-    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy));
+    let base_travel_ms = compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy);
+    let travel_ms = if pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender) {
+        let vel_level = get_player_upgrade_level(ctx, sender, 0); // 0 = Velocity
+        let multiplier = 1.0 + 0.01 * vel_level as f64;
+        (base_travel_ms as f64 / multiplier) as u64
+    } else {
+        base_travel_ms
+    };
+    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_ms);
 
     // Preserve partial production/decay progress: `materialized_tick` only advanced
     // by whole consumed ticks. Launching probes must not reset the production timer.
@@ -5631,8 +5639,15 @@ fn launch_sun_swarm_at_black_hole_as(
     // super-probes.
     let launched = apply_cross_galaxy_loss(probe_count, toll);
     let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
-    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
-        compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy));
+    let base_travel_ms = compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy);
+    let travel_ms = if pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender) {
+        let vel_level = get_player_upgrade_level(ctx, sender, 0); // 0 = Velocity
+        let multiplier = 1.0 + 0.01 * vel_level as f64;
+        (base_travel_ms as f64 / multiplier) as u64
+    } else {
+        base_travel_ms
+    };
+    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_ms);
 
     put_sun(ctx, Sun {
         probe_count: remaining,
@@ -6038,8 +6053,15 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     if sun.probe_count >= threshold {
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, tx, ty);
         let (gcx, gcy) = galaxy_center(ctx, sun.galaxy_id);
-        let arrival_time = ctx.timestamp + std::time::Duration::from_millis(
-            compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y, gcx, gcy));
+        let base_travel_ms = compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y, gcx, gcy);
+        let travel_ms = if pos_near_friendly_sun(ctx, sun.position_x, sun.position_y, owner_id) {
+            let vel_level = get_player_upgrade_level(ctx, owner_id, 0); // 0 = Velocity
+            let multiplier = 1.0 + 0.01 * vel_level as f64;
+            (base_travel_ms as f64 / multiplier) as u64
+        } else {
+            base_travel_ms
+        };
+        let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_ms);
         // Trimmed to what converts, exactly as a manual launch is — a planet relay goes
         // through `do_launch_swarm`, which owns the same rule for the tier below. What sits
         // above the last whole conversion stays on the sun and counts toward the next

@@ -226,7 +226,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>Teknoloji yükseltmeleri</h2>
 <p>Beş yükseltme, her biri <b>${b.maxTechLevel}. seviyeye</b> kadar. Yalnızca sende ya da bir klan müttefikinde olan bir güneşin yarıçapındaki gezegenlere ve sürülere yarar; dışarıda hiçbir şey güçlenmez.</p>
 <ul>
-<li><b>Hız (+%1/sv):</b> güçlendirilmiş gezegenlerden fırlatılan sürüler daha hızlı gider.</li>
+<li><b>Hız (+%1/sv):</b> dost bir güneşin yakınından fırlatılan sürüler, gezegenden veya güneşin kendisinden olsun, daha hızlı gider.</li>
 <li><b>İnşa (+%0,5/sv):</b> güçlendirilmiş gezegenler daha hızlı sonda üretir.</li>
 <li><b>Savunma (+%1/sv):</b> güçlendirilmiş bir gezegen saldırıya uğradığında garnizonu daha fazla sayılır. Saldıranın <a href="/tr/wiki/attacking">yollama kadranı</a> senin seviyeni okuyup yükselen eşiği işaretler, yani bu sana sürpriz değil sonda kazandırır.</li>
 <li><b>Dayanıklılık (%0,5/sv):</b> güçlendirilmiş bir gezegen bir saldırıyı püskürttüğünde kaybedeceği sondaların o kadarı sağ kalır. Ayrı ayrı gelen bir sürü dalgasına karşı bu birikir.</li>

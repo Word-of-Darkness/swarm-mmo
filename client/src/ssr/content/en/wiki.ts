@@ -224,7 +224,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>Tech upgrades</h2>
 <p>Five upgrades, each running to <b>level ${b.maxTechLevel}</b>. They only help planets and swarms inside the radius of a sun owned by you or a clan ally; outside one, nothing is boosted.</p>
 <ul>
-<li><b>Velocity (+1%/lvl):</b> swarms launched from boosted planets travel faster.</li>
+<li><b>Velocity (+1%/lvl):</b> swarms travel faster when launched from near a friendly sun, whether from a planet or the sun itself.</li>
 <li><b>Construction (+0.5%/lvl):</b> boosted planets produce probes faster.</li>
 <li><b>Defense (+1%/lvl):</b> when a boosted planet is attacked, its garrison counts for more. An attacker's <a href="/wiki/attacking">send dial</a> reads your level and marks the higher requirement, so this buys you probes rather than surprise.</li>
 <li><b>Toughness (0.5%/lvl):</b> when a boosted planet holds off an attack, that share of the probes it would have lost survive. Against a wave of separate swarms it compounds.</li>

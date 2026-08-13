@@ -254,16 +254,17 @@ export function superProbeCost(
 }
 
 /**
- * Velocity travel-time multiplier for a planet, mirroring the server: the Velocity
- * upgrade (`1 + 0.01·level`) only applies when the planet is near a friendly sun.
- * Returns 1 otherwise. Sun swarms get no velocity bonus (server matches).
+ * Velocity travel-time multiplier for a launch, mirroring the server: the Velocity
+ * upgrade (`1 + 0.01·level`) applies whenever the launch point is near a friendly
+ * sun, whether the swarm leaves from a planet or from the sun itself. Returns 1
+ * otherwise.
  */
 export function velocityMultiplier(
   derived: DerivedData,
-  planet: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
+  source: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
 ): number {
-  const ownerHex = hexOfOrNull(planet.ownerId);
-  if (!ownerHex || !nearFriendlySun(derived, ownerHex, planet.positionX, planet.positionY)) return 1;
+  const ownerHex = hexOfOrNull(source.ownerId);
+  if (!ownerHex || !nearFriendlySun(derived, ownerHex, source.positionX, source.positionY)) return 1;
   return 1 + 0.01 * (derived.playerUpgrades.get(ownerHex)?.velocity ?? 0);
 }
 
