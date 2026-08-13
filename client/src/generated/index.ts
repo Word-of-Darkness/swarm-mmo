@@ -43,6 +43,7 @@ import ClearSunAttackAutomationReducer from "./clear_sun_attack_automation_reduc
 import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
 import CollapseBlackHoleReducer from "./collapse_black_hole_reducer";
 import CreateClanReducer from "./create_clan_reducer";
+import DeleteCommandPresetReducer from "./delete_command_preset_reducer";
 import DeletePendingCodeReducer from "./delete_pending_code_reducer";
 import DisbandClanReducer from "./disband_clan_reducer";
 import EnsureReferralCodeReducer from "./ensure_referral_code_reducer";
@@ -71,6 +72,7 @@ import ResetPlayerTechReducer from "./reset_player_tech_reducer";
 import ResetWorldReducer from "./reset_world_reducer";
 import RestartPlayerReducer from "./restart_player_reducer";
 import RunCommandReducer from "./run_command_reducer";
+import SaveCommandPresetReducer from "./save_command_preset_reducer";
 import SendChatMessageReducer from "./send_chat_message_reducer";
 import SendClanChatMessageReducer from "./send_clan_chat_message_reducer";
 import SetAnimationReducer from "./set_animation_reducer";
@@ -108,6 +110,7 @@ import ClanRow from "./clan_table";
 import ClanChatMessageRow from "./clan_chat_message_table";
 import ClanInviteRow from "./clan_invite_table";
 import ClanMemberRow from "./clan_member_table";
+import CommandPresetRow from "./command_preset_table";
 import FeatureSubscriptionRow from "./feature_subscription_table";
 import GalaxyRow from "./galaxy_table";
 import GameLogRow from "./game_log_table";
@@ -239,6 +242,20 @@ const tablesSchema = __schema({
       { name: 'clan_member_member_id_key', constraint: 'unique', columns: ['memberId'] },
     ],
   }, ClanMemberRow),
+  command_preset: __table({
+    name: 'command_preset',
+    indexes: [
+      { accessor: 'owner_id', name: 'command_preset_owner_id_idx_btree', algorithm: 'btree', columns: [
+        'ownerId',
+      ] },
+      { accessor: 'preset_id', name: 'command_preset_preset_id_idx_btree', algorithm: 'btree', columns: [
+        'presetId',
+      ] },
+    ],
+    constraints: [
+      { name: 'command_preset_preset_id_key', constraint: 'unique', columns: ['presetId'] },
+    ],
+  }, CommandPresetRow),
   feature_subscription: __table({
     name: 'feature_subscription',
     indexes: [
@@ -590,6 +607,7 @@ const reducersSchema = __reducers(
   __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
   __reducerSchema("collapse_black_hole", CollapseBlackHoleReducer),
   __reducerSchema("create_clan", CreateClanReducer),
+  __reducerSchema("delete_command_preset", DeleteCommandPresetReducer),
   __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
   __reducerSchema("disband_clan", DisbandClanReducer),
   __reducerSchema("ensure_referral_code", EnsureReferralCodeReducer),
@@ -618,6 +636,7 @@ const reducersSchema = __reducers(
   __reducerSchema("reset_world", ResetWorldReducer),
   __reducerSchema("restart_player", RestartPlayerReducer),
   __reducerSchema("run_command", RunCommandReducer),
+  __reducerSchema("save_command_preset", SaveCommandPresetReducer),
   __reducerSchema("send_chat_message", SendChatMessageReducer),
   __reducerSchema("send_clan_chat_message", SendClanChatMessageReducer),
   __reducerSchema("set_animation", SetAnimationReducer),

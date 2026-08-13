@@ -211,6 +211,15 @@ export const zh: Catalog = {
   "cc.cpu.narrow": "满池也不够，请缩小筛选范围。",
   "cc.rentToApply": "租用指挥中心后才能应用指令。",
 
+  // 已保存的查询。
+  "cc.preset.section": "预设",
+  "cc.preset.name": "预设名称",
+  "cc.preset.save": "保存",
+  "cc.preset.saved": (_f: Fmt, name: string) => `已保存为「${name}」。`,
+  "cc.preset.delete": (_f: Fmt, name: string) => `删除 ${name}`,
+  "cc.preset.full": (f: Fmt, max: number) =>
+    `已保存 ${f.n(max)} 个预设。删除一个，或覆盖已有的名称。`,
+
   // 匹配列表，以及地图上所选目标旁的读数。
   "cc.matches": "匹配",
   "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>

@@ -479,6 +479,10 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 </ul>
 <p>Hiçbir şey değişmeyecekse Uygula devre dışıdır.</p>
 
+<h2>Hazır ayarlar</h2>
+<p>Kurduğun bir sorgu bir adla kaydedilip sonra yeniden yüklenebilir, en fazla ${b.commandPresets} tane. Bir hazır ayar özneyi, filtreleri, eylemi ve değerini tutar; yanında haritadan seçilen hedefi ya da listeden seçilen oyuncuyu da tutar. Var olan bir adla kaydetmek onu üzerine yazar.</p>
+<p>Yalnızca panelin uygulamana izin vereceği bir sorgu kaydedilebilir, yani hedef isteyen bir eylem için hedefin önceden seçilmiş olması gerekir. Hazır ayarı yeniden yüklediğinde hedef ortadan kalkmışsa geri kalan her şey geri gelir ve Uygula senden yeni bir hedef ister.</p>
+
 <h2>Büyük imparatorluklar</h2>
 <p>Bir komut en fazla 200 değişiklikten oluşan dilimler hâlinde çalışır ve cisimlerinin sonuna varana kadar sürer; filtreler yol boyunca canlı sonda sayılarına göre yeniden denetlenir. Çalıştırma bittiğinde kaydına tek bir satır düşer. Uygula'ya basmak, komut sonrasında kaç cisme dokunursa dokunsun, <a href="/tr/wiki/automation">otomasyon</a> sayfasında anlatılan patlama kısıtına karşı tek bir eylem sayılır.</p>`,
       related: ["automation", "planets", "suns", "cosmetics"],

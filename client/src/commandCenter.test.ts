@@ -19,6 +19,7 @@ import {
   computeCpuFraction,
   cpuWaitMs,
   allFiltersMatch,
+  decode,
   emptyQuery,
   encode,
   factNeeds,
@@ -760,6 +761,56 @@ describe("encoding", () => {
   it("truncates fractional operands rather than sending a float", () => {
     const wire = encode(query({ filters: [cmp("probes_gt", 100.9)] }));
     expect(wire.filters[0].values).toEqual([100n]);
+  });
+
+  it("round-trips a query through a saved preset", () => {
+    // What loading a preset does. A drift between the two halves would restore a
+    // different sweep from the one the player saved, silently.
+    const cases: Query[] = [
+      query({
+        subject: "planet",
+        filters: [cmp("probes_gt", 100), flag("no_upgrade_auto")],
+        action: "relay_nearest_sun",
+        actionValue: 1000,
+      }),
+      query({
+        subject: "planet",
+        filters: [{ id: "within_radius", values: [-40, 75, 300] }],
+        action: "send_picked_target",
+        actionValue: 50,
+        targetId: 12n,
+        targetIsSun: false,
+      }),
+      query({
+        subject: "sun",
+        action: "send_black_hole",
+        actionValue: 25,
+      }),
+      query({
+        subject: "blackhole",
+        filters: [cmp("sun_control_gte", 60)],
+        action: "select_on_map",
+      }),
+    ];
+    for (const q of cases) {
+      expect(decode(encode(q), targetPlayerFor(q))).toEqual(q);
+    }
+  });
+
+  it("keeps a target player only for the action that reads one", () => {
+    const aimed = query({ action: "send_nearest_player_planet", actionValue: 50 });
+    expect(decode(encode(aimed), "ab12")?.targetPlayerHex).toBe("ab12");
+    // A hex stored beside an action that takes no player is dropped rather than riding
+    // along into a request the server would reject.
+    const unaimed = query({ action: "relay_nearest_sun", actionValue: 1000 });
+    expect(decode(encode(unaimed), "ab12")?.targetPlayerHex).toBe("");
+  });
+
+  it("returns null for an op this build does not know", () => {
+    const q = encode(query({ filters: [cmp("probes_gt", 100)] }));
+    expect(decode({ ...q, filters: [{ op: 254, values: [] }] }, "")).toBeNull();
+    expect(decode({ ...q, action: 254 }, "")).toBeNull();
+    expect(decode({ ...q, subject: 254 }, "")).toBeNull();
   });
 });
 

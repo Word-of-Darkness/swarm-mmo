@@ -480,6 +480,10 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 </ul>
 <p>Anwenden ist abgeschaltet, wenn sich nichts ändern würde.</p>
 
+<h2>Vorlagen</h2>
+<p>Eine fertig gebaute Abfrage lässt sich unter einem Namen speichern und später wieder laden, bis zu ${b.commandPresets} Stück. Eine Vorlage hält das Subjekt, die Filter, die Aktion und ihren Wert fest, dazu das auf der Karte gewählte Ziel oder den aus der Liste gewählten Spieler. Ein Name, den es schon gibt, wird überschrieben.</p>
+<p>Speichern lässt sich nur eine Abfrage, die das Panel auch anwenden würde; eine Aktion mit Ziel braucht also vorher ein gewähltes Ziel. Ist das Ziel beim nächsten Laden verschwunden, kommt alles andere zurück und Anwenden fragt nach einem neuen.</p>
+
 <h2>Grosse Reiche</h2>
 <p>Ein Befehl läuft in Scheiben von bis zu 200 Änderungen und setzt fort, bis er das Ende deiner Körper erreicht, wobei er die Filter unterwegs gegen die aktuellen Sondenzahlen neu prüft. Ist der Durchlauf fertig, landet eine Zeile in deinen Ereignissen. Auf Anwenden zu drücken zählt als eine Aktion gegen die Schubbremse auf der Seite <a href="/de/wiki/automation">Automatisierung</a>, egal wie viele Körper der Befehl danach anfasst.</p>`,
       related: ["automation", "planets", "suns", "cosmetics"],

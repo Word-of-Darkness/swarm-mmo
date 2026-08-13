@@ -428,6 +428,124 @@ test.describe("Command Center", () => {
     expect(bhErr).toContain("does not apply");
   });
 
+  test("saves a query as a preset, reloads it, and deletes it", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+
+    // Build something distinctive enough that loading it back is provable: a filter the
+    // default query does not have, and an action that is not the default.
+    await panel(page).getByRole("button", { name: "Add filter" }).click();
+    await panel(page).getByLabel("Choose a filter").selectOption("level_gt");
+    await panel(page).getByLabel("level_gt above").fill("3");
+    await panel(page).getByLabel("Action").selectOption("upgrade_once");
+
+    await panel(page).getByLabel("Preset name").fill("Low planets");
+    await panel(page).getByRole("button", { name: "Save", exact: true }).click();
+
+    await expect
+      .poll(
+        async () =>
+          (await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).flat(),
+        { timeout: 15000 }
+      )
+      .toContain("Low planets");
+
+    // The preset lives on the server, so it is still there for a browser that has
+    // thrown away everything it had in memory.
+    await page.reload();
+    await page.locator("canvas").waitFor({ state: "visible", timeout: 15000 });
+    await openPanel(page);
+
+    const preset = panel(page).getByRole("button", { name: "Low planets", exact: true });
+    await expect(preset).toBeVisible({ timeout: 15000 });
+
+    // The reloaded panel starts on the default query; loading the preset restores both
+    // halves of what was saved, not just the filters.
+    await expect(panel(page).getByLabel("level_gt above")).toHaveCount(0);
+    await preset.click();
+    await expect(panel(page).getByLabel("level_gt above")).toHaveValue("3");
+    await expect(panel(page).getByLabel("Action")).toHaveValue("upgrade_once");
+
+    await panel(page).getByRole("button", { name: "Delete Low planets" }).click();
+    await expect(preset).toHaveCount(0, { timeout: 15000 });
+    await expect
+      .poll(
+        async () =>
+          (await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).length,
+        { timeout: 15000 }
+      )
+      .toBe(0);
+  });
+
+  test("overwrites a preset of the same name rather than keeping two", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+
+    const save = async (action: string) => {
+      await panel(page).getByLabel("Action").selectOption(action);
+      await panel(page).getByLabel("Preset name").fill("Sweep");
+      await panel(page).getByRole("button", { name: "Save", exact: true }).click();
+    };
+    await save("set_upgrade_auto");
+    await expect
+      .poll(
+        async () =>
+          (await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).length,
+        { timeout: 15000 }
+      )
+      .toBe(1);
+
+    // Same name, different action: one row, carrying the newer query.
+    await save("upgrade_once");
+    await expect
+      .poll(
+        async () => await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`),
+        { timeout: 15000 }
+      )
+      .toHaveLength(1);
+
+    await panel(page).getByLabel("Action").selectOption("set_upgrade_auto");
+    await panel(page).getByRole("button", { name: "Sweep", exact: true }).click();
+    await expect(panel(page).getByLabel("Action")).toHaveValue("upgrade_once");
+  });
+
+  test("refuses an eleventh preset and a preset the panel would not apply", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const id = await makePayingPlayer(page);
+    expect(await callAsPlayer(page, "buy_command_center", [])).toBe("");
+
+    const req = {
+      subject: 0,
+      filters: [],
+      action: 0, // A_SET_UPGRADE_AUTO
+      action_value: 0,
+      target_id: 0,
+      target_is_sun: false,
+    };
+    for (let i = 0; i < 10; i++) {
+      expect(await callAsPlayer(page, "save_command_preset", [`preset ${i}`, req, ""])).toBe("");
+    }
+    expect(await callAsPlayer(page, "save_command_preset", ["one too many", req, ""])).toContain(
+      "At most 10 presets"
+    );
+    // The cap counts distinct names, so overwriting one of the ten still works.
+    expect(await callAsPlayer(page, "save_command_preset", ["preset 3", req, ""])).toBe("");
+    expect(
+      (await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).length
+    ).toBe(10);
+
+    expect(await callAsPlayer(page, "save_command_preset", ["   ", req, ""])).toContain(
+      "Name cannot be empty"
+    );
+    // The same gate `run_command` uses: a picked-target action with no target saves no
+    // preset, so loading one can never hand the panel a query the server would reject.
+    expect(
+      await callAsPlayer(page, "save_command_preset", [
+        "no target",
+        { ...req, action: 8, action_value: 50 }, // A_SEND_PICKED_TARGET
+        "",
+      ])
+    ).toContain("Pick a target");
+  });
+
   test("wiki documents the price and the rules", async ({ request }) => {
     const res = await request.get(`${EXPRESS}/wiki/command-center`);
     expect(res.status()).toBe(200);

@@ -82,6 +82,10 @@ const A_CLIENT_ONLY = -1;
 export const THRESHOLD_MIN = 100;
 export const THRESHOLD_MAX = 10000;
 export const MAX_FILTERS = 8;
+// Saved queries and how long a name may be (mirrors of the server's
+// MAX_COMMAND_PRESETS / MAX_PRESET_NAME_LENGTH).
+export const MAX_PRESETS = 10;
+export const MAX_PRESET_NAME = 24;
 /**
  * Bodies the server's `preview_command` examines before it reports a lower bound.
  * Mirror of `COMMAND_PREVIEW_SCAN_LIMIT`; the panel only uses it to word the notice.
@@ -1029,6 +1033,39 @@ export function encode(q: Query): CommandRequest {
     actionValue: q.actionValue,
     targetId: q.targetId,
     targetIsSun: q.targetIsSun,
+  };
+}
+
+/**
+ * Rebuild a query from a stored request. The inverse of `encode`, and what turns a saved
+ * preset back into something the panel can edit.
+ *
+ * Null when any op is unknown to this build. A client older than the preset that was
+ * saved should leave the row out of the list rather than load half a query and let the
+ * missing half be silently dropped.
+ */
+export function decode(req: CommandRequest, targetPlayerHex: string): Query | null {
+  const subject = SUBJECTS.find((s) => s.wire === req.subject);
+  const action = ACTIONS.find((a) => a.op === req.action);
+  if (!subject || !action) return null;
+
+  const filters: ActiveFilter[] = [];
+  for (const f of req.filters) {
+    const def = FILTERS.find((d) => d.op === f.op);
+    if (!def) return null;
+    filters.push({ id: def.id, values: f.values.map(Number) });
+  }
+
+  return {
+    subject: subject.id,
+    filters,
+    action: action.id,
+    actionValue: req.actionValue,
+    targetId: req.targetId,
+    targetIsSun: req.targetIsSun,
+    // Read through the action rather than stored blindly, the same rule `targetPlayerFor`
+    // applies on the way out.
+    targetPlayerHex: action.targetPlayer ? targetPlayerHex : "",
   };
 }
 

@@ -212,6 +212,15 @@ export const es: Catalog = {
   "cc.cpu.narrow": "Una reserva completa no alcanza; acota el filtro.",
   "cc.rentToApply": "Alquila el Centro de mando para aplicar un comando.",
 
+  // Consultas guardadas.
+  "cc.preset.section": "Preajustes",
+  "cc.preset.name": "Nombre del preajuste",
+  "cc.preset.save": "Guardar",
+  "cc.preset.saved": (_f: Fmt, name: string) => `Guardado como «${name}».`,
+  "cc.preset.delete": (_f: Fmt, name: string) => `Eliminar ${name}`,
+  "cc.preset.full": (f: Fmt, max: number) =>
+    `${f.n(max)} preajustes guardados. Elimina uno, o guarda sobre un nombre que ya tengas.`,
+
   // La lista de coincidencias y lo que se lee junto al objetivo elegido en el mapa.
   "cc.matches": "Coincidencias",
   "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>

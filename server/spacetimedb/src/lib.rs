@@ -3844,6 +3844,15 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
     ctx.db.pending_verification().identity().delete(identity);
     ctx.db.log_preference().identity().delete(identity);
 
+    // Saved Command Center queries, for the same reason: they are keyed to an identity
+    // that no longer has a player behind it.
+    let stale_presets: Vec<u64> = ctx.db.command_preset().owner_id().filter(identity)
+        .map(|p| p.preset_id)
+        .collect();
+    for id in stale_presets {
+        ctx.db.command_preset().preset_id().delete(id);
+    }
+
     // Drop any guest-fingerprint mapping pointing at this account so a stale
     // entry can't block a future guest on the same device.
     let stale_fingerprints: Vec<String> = ctx.db.guest_fingerprint().iter()
@@ -7674,6 +7683,10 @@ const COMMAND_MAX_FILTERS: usize = 8;
 const COMMAND_PERCENT_MIN: u32 = 1;
 const COMMAND_PERCENT_MAX: u32 = 100;
 
+/// Saved queries one player may keep.
+const MAX_COMMAND_PRESETS: usize = 10;
+const MAX_PRESET_NAME_LENGTH: usize = 24;
+
 #[derive(SpacetimeType, Clone, Debug, PartialEq)]
 pub struct CommandFilter {
     /// One of the `F_*` constants.
@@ -8298,6 +8311,37 @@ pub struct CommandContinuationSchedule {
     /// reasoning as `Planet.owner_key`.
     #[default(Identity::ZERO)]
     pub target_player: Identity,
+}
+
+/// One Command Center query the player saved under a name, so a sweep they run every
+/// session can be rebuilt with one click instead of one filter at a time.
+///
+/// `target_player` sits beside `request` rather than inside it for the same reason it
+/// does on `CommandContinuationSchedule`: `CommandRequest` is a column here too.
+#[table(accessor = command_preset, public)]
+pub struct CommandPreset {
+    #[primary_key]
+    #[auto_inc]
+    pub preset_id: u64,
+    #[index(btree)]
+    pub owner_id: Identity,
+    pub name: String,
+    pub request: CommandRequest,
+    /// The player a player-targeting action aims at; `Identity::ZERO` for every other
+    /// action.
+    pub target_player: Identity,
+}
+
+/// Trim a preset name and strip control characters, or `None` when nothing usable is
+/// left. Control characters go for the same reason `log_detail` drops them: a name is
+/// rendered straight into the panel, and one of them would shift the row around it.
+fn sanitize_preset_name(name: &str) -> Option<String> {
+    let cleaned: String = name.chars().filter(|c| !c.is_control()).collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(trimmed.to_string())
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -9447,6 +9491,74 @@ pub fn run_command(
     let (tally, next_cursor) = run_command_slice(ctx, sender, &req, target_player, 0);
     finish_or_continue(ctx, sender, &req, target_player, tally, next_cursor);
     touch_active(ctx, sender);
+    Ok(())
+}
+
+/// Save the caller's current query under a name, overwriting a preset of the same name.
+///
+/// The request goes through the same gate `run_command` does, so a saved preset is always
+/// a query that could be applied. That includes the target checks: an action that picks a
+/// target on the map has to have one picked before it can be saved.
+#[reducer]
+pub fn save_command_preset(
+    ctx: &ReducerContext,
+    name: String,
+    req: CommandRequest,
+    target_player_hex: String,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
+    require_feature(ctx, sender, FEATURE_COMMAND_CENTER)?;
+    let target_player = parse_target_player(&target_player_hex)?;
+    request_valid(&req, target_player)?;
+    target_player_exists(ctx, &req, target_player)?;
+
+    let name = sanitize_preset_name(&name).ok_or("Name cannot be empty")?;
+    if name.chars().count() > MAX_PRESET_NAME_LENGTH {
+        return Err(format!("Name must be at most {} characters", MAX_PRESET_NAME_LENGTH));
+    }
+
+    // Same name, same preset. Overwriting is what a player editing a saved sweep expects,
+    // and it keeps the name the handle rather than making them delete before re-saving.
+    let name_lower = name.to_lowercase();
+    let existing = ctx.db.command_preset().owner_id().filter(sender)
+        .find(|p| p.name.to_lowercase() == name_lower);
+    if let Some(existing) = existing {
+        ctx.db.command_preset().preset_id().update(CommandPreset {
+            name,
+            request: req,
+            target_player,
+            ..existing
+        });
+        return Ok(());
+    }
+
+    if ctx.db.command_preset().owner_id().filter(sender).count() >= MAX_COMMAND_PRESETS {
+        return Err(format!("At most {} presets", MAX_COMMAND_PRESETS));
+    }
+    ctx.db.command_preset().insert(CommandPreset {
+        preset_id: 0,
+        owner_id: sender,
+        name,
+        request: req,
+        target_player,
+    });
+    Ok(())
+}
+
+/// Delete one of the caller's presets.
+///
+/// No `require_feature`: a player whose rent has lapsed must still be able to clear out
+/// what they saved while it ran.
+#[reducer]
+pub fn delete_command_preset(ctx: &ReducerContext, preset_id: u64) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let preset = ctx.db.command_preset().preset_id().find(preset_id)
+        .ok_or("Preset not found")?;
+    if preset.owner_id != sender {
+        return Err("Not your preset".to_string());
+    }
+    ctx.db.command_preset().preset_id().delete(preset_id);
     Ok(())
 }
 
@@ -12788,6 +12900,39 @@ mod tests {
             assert_eq!(code.len(), REFERRAL_CODE_LEN);
             assert_eq!(sanitize_referral_code(&code), Some(code.clone()), "{code} failed to round trip");
         }
+    }
+
+    // ─── command preset tests ─────────────────────────────────────────────
+
+    #[test]
+    fn sanitize_preset_name_trims_and_keeps_the_rest() {
+        assert_eq!(sanitize_preset_name("Low planets"), Some("Low planets".to_string()));
+        assert_eq!(sanitize_preset_name("  Low planets  "), Some("Low planets".to_string()));
+        assert_eq!(sanitize_preset_name("Sonnenfeger"), Some("Sonnenfeger".to_string()));
+    }
+
+    #[test]
+    fn sanitize_preset_name_rejects_what_it_cannot_render() {
+        assert_eq!(sanitize_preset_name(""), None);
+        assert_eq!(sanitize_preset_name("   "), None);
+        assert_eq!(sanitize_preset_name("\n\t"), None);
+    }
+
+    #[test]
+    fn sanitize_preset_name_strips_control_characters() {
+        // A newline inside the name would break the row it renders in, so it goes rather
+        // than the whole name being refused.
+        assert_eq!(sanitize_preset_name("Low\nplanets"), Some("Lowplanets".to_string()));
+        assert_eq!(sanitize_preset_name("Low\u{7}"), Some("Low".to_string()));
+    }
+
+    #[test]
+    fn preset_name_length_is_counted_in_characters() {
+        // The reducer's own check, mirrored here because a byte-length check would refuse
+        // a name that fits the panel in any language with multi-byte letters.
+        let name = "ü".repeat(MAX_PRESET_NAME_LENGTH);
+        assert_eq!(name.chars().count(), MAX_PRESET_NAME_LENGTH);
+        assert!(name.len() > MAX_PRESET_NAME_LENGTH);
     }
 
     // ─── browser attestation tests ────────────────────────────────────────

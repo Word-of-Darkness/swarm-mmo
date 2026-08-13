@@ -479,6 +479,10 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 </ul>
 <p>Aplicar se desactiva cuando no cambiaría nada.</p>
 
+<h2>Preajustes</h2>
+<p>Una consulta ya construida se puede guardar con un nombre y volver a cargarla más tarde, hasta ${b.commandPresets} de ellas. Un preajuste guarda el sujeto, los filtros, la acción y su valor, junto con el objetivo elegido en el mapa o el jugador elegido de la lista. Guardar con un nombre que ya tienes lo sobrescribe.</p>
+<p>Solo se puede guardar una consulta que el panel te dejaría aplicar, así que una acción que necesita objetivo necesita uno elegido antes. Si el objetivo ya no existe cuando vuelves a cargar el preajuste, lo demás regresa y Aplicar te pide uno nuevo.</p>
+
 <h2>Imperios grandes</h2>
 <p>Una orden se ejecuta en tandas de hasta 200 cambios y sigue sola hasta llegar al final de tus cuerpos, volviendo a comprobar los filtros contra el número de sondas del momento. Cuando la pasada termina, cae una línea en tu registro. Pulsar Aplicar cuenta como una acción contra el límite de ráfagas que describe la página de <a href="/es/wiki/automation">automatización</a>, por muchos cuerpos que la orden acabe tocando.</p>`,
       related: ["automation", "planets", "suns", "cosmetics"],

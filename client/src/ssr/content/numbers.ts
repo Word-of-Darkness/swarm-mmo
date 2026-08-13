@@ -38,7 +38,7 @@ import {
   TIERED_THRESHOLD_MIN,
   upgradeCost,
 } from "../../constants.js";
-import { ACTION_CPU_COST, CPU_MAX, CPU_REGEN_PER_MIN } from "../../commandCenter.js";
+import { ACTION_CPU_COST, CPU_MAX, CPU_REGEN_PER_MIN, MAX_PRESETS } from "../../commandCenter.js";
 import { bcp47, type Locale } from "../i18n/locales.js";
 
 export function balance(locale: Locale) {
@@ -113,6 +113,9 @@ export function balance(locale: Locale) {
     /** Credits: what things cost and what the free sources pay. */
     commandCentreCredits: n(COMMAND_CENTER_COST_CREDITS),
     commandCentreDays: n(COMMAND_CENTER_PERIOD_DAYS),
+
+    /** Saved Command Center queries one player may keep. */
+    commandPresets: n(MAX_PRESETS),
 
     /** Command Center CPU: the pool, how fast it refills, and what actions cost. */
     cpuMax: n(CPU_MAX),

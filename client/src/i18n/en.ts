@@ -234,6 +234,15 @@ export const en = {
   "cc.cpu.narrow": "A full pool cannot cover this many; narrow the filter.",
   "cc.rentToApply": "Rent the Command Center to apply a command.",
 
+  // Saved queries.
+  "cc.preset.section": "Presets",
+  "cc.preset.name": "Preset name",
+  "cc.preset.save": "Save",
+  "cc.preset.saved": (_f: Fmt, name: string) => `Saved as "${name}".`,
+  "cc.preset.delete": (_f: Fmt, name: string) => `Delete ${name}`,
+  "cc.preset.full": (f: Fmt, max: number) =>
+    `${f.n(max)} presets saved. Delete one, or save over a name you already have.`,
+
   // The match list, and the readout beside the map-picked target.
   "cc.matches": "Matches",
   "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>

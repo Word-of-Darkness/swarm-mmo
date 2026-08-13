@@ -215,6 +215,15 @@ export const de: Catalog = {
   "cc.cpu.narrow": "Ein voller Vorrat reicht dafür nicht; Filter einschränken.",
   "cc.rentToApply": "Kommandozentrale mieten, um einen Befehl anzuwenden.",
 
+  // Gespeicherte Abfragen.
+  "cc.preset.section": "Vorlagen",
+  "cc.preset.name": "Name der Vorlage",
+  "cc.preset.save": "Speichern",
+  "cc.preset.saved": (_f: Fmt, name: string) => `Als «${name}» gespeichert.`,
+  "cc.preset.delete": (_f: Fmt, name: string) => `${name} löschen`,
+  "cc.preset.full": (f: Fmt, max: number) =>
+    `${f.n(max)} Vorlagen gespeichert. Lösche eine, oder überschreibe einen vorhandenen Namen.`,
+
   // Die Trefferliste und die Anzeige neben dem auf der Karte gewählten Ziel.
   "cc.matches": "Treffer",
   "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>

@@ -214,6 +214,15 @@ export const tr: Catalog = {
   "cc.cpu.narrow": "Dolu bir havuz bile yetmez; filtreyi daralt.",
   "cc.rentToApply": "Komut uygulamak için Komuta Merkezi'ni kirala.",
 
+  // Kaydedilmiş sorgular.
+  "cc.preset.section": "Hazır ayarlar",
+  "cc.preset.name": "Hazır ayar adı",
+  "cc.preset.save": "Kaydet",
+  "cc.preset.saved": (_f: Fmt, name: string) => `"${name}" olarak kaydedildi.`,
+  "cc.preset.delete": (_f: Fmt, name: string) => `${name} sil`,
+  "cc.preset.full": (f: Fmt, max: number) =>
+    `${f.n(max)} hazır ayar kayıtlı. Birini sil, ya da var olan bir adın üzerine kaydet.`,
+
   // Eşleşme listesi ve haritada seçilen hedefin yanındaki okuma.
   "cc.matches": "Eşleşmeler",
   "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>

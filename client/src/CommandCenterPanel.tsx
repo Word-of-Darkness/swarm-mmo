@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
-import { Crosshair, Plus, X } from "lucide-react";
+import { Crosshair, Plus, Trash2, X } from "lucide-react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
@@ -27,12 +27,15 @@ import { hexOf } from "./identityHex";
 import {
   CPU_MAX,
   CPU_REGEN_PER_MIN,
+  MAX_PRESETS,
+  MAX_PRESET_NAME,
   SUBJECTS,
   actionCpuCost,
   actionsFor,
   commandCpuCost,
   computeCpu,
   cpuWaitMs,
+  decode,
   emptyQuery,
   encode,
   factNeeds,
@@ -117,11 +120,13 @@ export default function CommandCenterPanel({
     conn.db.attack_automation,
     conn.db.sun_attack_automation,
     conn.db.feature_subscription,
+    conn.db.command_preset,
     conn.db.player,
     conn.db.player_private,
   ]);
 
   const [query, setQuery] = useState<Query>(() => emptyQuery("planet"));
+  const [presetName, setPresetName] = useState("");
   const [addingFilter, setAddingFilter] = useState(false);
   const [pending, setPending] = useState<PendingApply | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -399,6 +404,47 @@ export default function CommandCenterPanel({
     setNotice(t("cc.selectedOnMap", String(matches.length), subjectNoun(matches.length)));
   }
 
+  // ── Presets ──
+  //
+  // Rows that this build cannot decode are left out rather than listed: a preset saved by
+  // a newer client would otherwise load as a query missing whichever half is unknown here.
+  const presets = useMemo(() => {
+    void version;
+    const out: { id: bigint; name: string; query: Query }[] = [];
+    for (const p of conn.db.command_preset.iter()) {
+      if (hexOf(p.ownerId) !== myIdentity) continue;
+      const q = decode(p.request, hexOf(p.targetPlayer));
+      if (q) out.push({ id: p.presetId, name: p.name, query: q });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }, [conn, myIdentity, version]);
+
+  const trimmedName = presetName.trim();
+  const overwrites = presets.some((p) => p.name.toLowerCase() === trimmedName.toLowerCase());
+  // The server refuses an eleventh preset; saying so here means the button explains itself
+  // instead of the save silently doing nothing.
+  const presetsFull = !overwrites && presets.length >= MAX_PRESETS;
+  const saveEnabled = active && !error && trimmedName !== "" && !presetsFull;
+
+  function savePreset() {
+    if (!saveEnabled) return;
+    conn.reducers.saveCommandPreset({
+      name: trimmedName,
+      req: encode(query),
+      targetPlayerHex: targetPlayerFor(query),
+    });
+    setPresetName("");
+    setNotice(t("cc.preset.saved", trimmedName));
+  }
+
+  function loadPreset(preset: { name: string; query: Query }) {
+    // Through `retargetQuery` rather than straight into state, so a filter or action this
+    // build no longer offers for that subject is dropped instead of sticking around.
+    setQuery(retargetQuery(preset.query, preset.query.subject));
+    setPresetName(preset.name);
+    setNotice(null);
+  }
+
   function apply() {
     if (!applyEnabled) return;
     if (action?.clientOnly) {
@@ -525,6 +571,71 @@ export default function CommandCenterPanel({
           not paid can still switch subjects, build a filter, read real counts and see what
           a command would cost. Only Apply and Select are locked, so what the rent buys is
           discoverable rather than hidden behind a pitch. */}
+      {/* ── PRESETS ──
+          Above the query it rebuilds, because loading one replaces every box below,
+          the subject included. Rented players only: nothing here is explorable without
+          the rent, and the save would be refused. */}
+      {active && (
+        <PanelBox>
+          <SectionLabel>{t("cc.preset.section")}</SectionLabel>
+          {presets.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 8 }}>
+              {presets.map((p) => (
+                <div key={p.id.toString()} style={{ alignItems: "center", display: "flex", gap: 6 }}>
+                  <button
+                    onClick={() => loadPreset(p)}
+                    data-user-content
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: TEXT_COLOR,
+                      cursor: "pointer",
+                      flex: 1,
+                      fontSize: "0.72rem",
+                      overflow: "hidden",
+                      padding: "2px 0",
+                      textAlign: "left",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {p.name}
+                  </button>
+                  <button
+                    aria-label={t("cc.preset.delete", p.name)}
+                    onClick={() => conn.reducers.deleteCommandPreset({ presetId: p.id })}
+                    style={{ background: "none", border: "none", color: TEXT_FAINT, cursor: "pointer", padding: 2 }}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 6 }}>
+            <input
+              type="text"
+              aria-label={t("cc.preset.name")}
+              placeholder={t("cc.preset.name")}
+              maxLength={MAX_PRESET_NAME}
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              style={{ ...panelInputStyle, flex: 1 }}
+            />
+            <button
+              style={panelButtonStyle({ enabled: saveEnabled, tone: "neutral" })}
+              disabled={!saveEnabled}
+              onClick={savePreset}
+            >{t("cc.preset.save")}</button>
+          </div>
+          {presetsFull && (
+            <div style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 6 }}>
+              {t("cc.preset.full", MAX_PRESETS)}
+            </div>
+          )}
+        </PanelBox>
+      )}
+
       {/* ── SELECT ── */}
       <PanelBox>
         <SectionLabel>{t("cc.selectOnMap")}</SectionLabel>

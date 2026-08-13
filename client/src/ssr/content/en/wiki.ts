@@ -478,6 +478,10 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 </ul>
 <p>Apply is disabled when nothing would change.</p>
 
+<h2>Presets</h2>
+<p>A query you have built can be saved under a name and loaded again later, up to ${b.commandPresets} of them. A preset stores the subject, the filters, the action and its value, along with the target picked on the map or the player chosen from the list. Saving a name you already have overwrites it.</p>
+<p>Only a query the panel would let you apply can be saved, so an action that needs a target needs one picked first. If the target is gone by the time you load the preset again, everything else comes back and Apply asks you for a new one.</p>
+
 <h2>Large empires</h2>
 <p>A command runs in slices of up to 200 changes and continues until it reaches the end of your bodies, re-checking the filters against live probe counts as it goes. One line lands in your log when the run finishes. Pressing Apply counts as one action against the burst throttle on the <a href="/wiki/automation">automation</a> page, however many bodies it goes on to touch.</p>`,
     related: ["automation", "planets", "suns", "cosmetics"],

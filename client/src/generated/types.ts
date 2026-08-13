@@ -113,6 +113,17 @@ export const CommandFilter = __t.object("CommandFilter", {
 });
 export type CommandFilter = __Infer<typeof CommandFilter>;
 
+export const CommandPreset = __t.object("CommandPreset", {
+  presetId: __t.u64(),
+  ownerId: __t.identity(),
+  name: __t.string(),
+  get request() {
+    return CommandRequest;
+  },
+  targetPlayer: __t.identity(),
+});
+export type CommandPreset = __Infer<typeof CommandPreset>;
+
 export const CommandPreview = __t.object("CommandPreview", {
   matched: __t.u32(),
   changed: __t.u32(),
