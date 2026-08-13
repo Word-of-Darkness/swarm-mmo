@@ -251,6 +251,37 @@ export const es: Catalog = {
   "chat.tabClan": "Clan",
   "chat.send": "Enviar",
 
+  "tips.heading": "Consejo",
+  "tips.next": "Otro consejo",
+  "tips.dontShow": "No volver a mostrar",
+  "tips.sendModifiers.title": "Enviar sin el anillo",
+  "tips.sendModifiers.body":
+    "Mantén un dígito mientras arrastras para saltarte el anillo: del 1 al 9 envían del 10% al 90% de la guarnición, y 0 lo envía todo. Mantén C para enviar justo lo necesario para tomar el objetivo.",
+  "tips.automation.title": "Órdenes permanentes",
+  "tips.automation.body":
+    "Mantén ESPACIO mientras arrastras para fijar una automatización en lugar de lanzar una vez. El origen atacará ese objetivo por su cuenta cada vez que supere el umbral.",
+  "tips.boxSelect.title": "Seleccionar varios planetas",
+  "tips.boxSelect.body":
+    "B activa la selección por marco, y un marco trazado en ese modo reemplaza tu selección salvo que mantengas Mayús. Ctrl o Cmd y arrastrar traza uno sin activar el modo, y siempre añade.",
+  "tips.pan.title": "Mover la cámara",
+  "tips.pan.body":
+    "WASD o las flechas desplazan la vista. La rueda hace zoom, igual que + y -. Durante un arrastre de lanzamiento, el borde de la pantalla también desplaza la vista.",
+  "tips.touch.title": "Controles táctiles",
+  "tips.touch.body":
+    "Un dedo arrastra desde un planeta para lanzar, o por el espacio vacío para desplazar la vista. Dos dedos hacen zoom.",
+  "tips.install.title": "Instalar como aplicación",
+  "tips.install.body":
+    "El botón Instalar de la barra superior añade SWARM a tu pantalla de inicio. Se abre a pantalla completa, sin la interfaz del navegador.",
+  "tips.invite.title": "Invita a amigos y gana créditos",
+  "tips.invite.body": (f: Fmt, reward: number, energy: number) =>
+    `El panel Personalizar guarda tu enlace de invitación. Ganas ${f.n(reward)} créditos cuando alguien que lo sigue alcanza ${f.n(energy)} de energía total, y no hay límite de invitaciones pagadas.`,
+  "tips.borderToll.title": "Elige tus cruces de frontera",
+  "tips.borderToll.body": (f: Fmt, ownedPct: number, lossPct: number) =>
+    `El peaje por atacar otra galaxia depende de cuánto de esa galaxia está ya reclamado, y de nada más. Con el ${f.n(ownedPct)}% de sus planetas reclamados pierdes el ${f.n(lossPct)}% del enjambre en la frontera; con todos, no pierdes nada. Una galaxia que nadie ha reclamado es inalcanzable.`,
+  "tips.collapse.title": "Colapsar una galaxia",
+  "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
+    `Colapsar un agujero negro exige ${f.n(megaprobes)} megasondas de guarnición y que todos los soles de la galaxia estén en tus manos o en las de un aliado de clan. Paga ${f.n(reward)} créditos y añade para siempre 1 de energía por minuto a cada sol que tengas, donde sea.`,
+
   "quest.heading": "Misiones",
   "quest.show": "Mostrar misiones",
   "quest.hide": "Ocultar misiones",
@@ -334,6 +365,7 @@ export const es: Catalog = {
   "user.guestWarning":
     "Las cuentas de invitado no son permanentes. Puedes perder el acceso al cabo de un tiempo. Vincula un correo para conservar tu cuenta.",
   "user.mailOnNewGalaxy": "Recibir un correo cuando aparezca una galaxia nueva",
+  "user.showTips": "Mostrar un consejo al cargar el juego",
   "user.logOut": "Cerrar sesión",
   "user.logOutGuestWarning":
     "Al cerrar la sesión abandonas esta cuenta de invitado. Sin un correo no hay forma de volver a ella, y para jugar otra vez en este dispositivo hace falta una cuenta.",

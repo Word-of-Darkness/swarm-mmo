@@ -49,6 +49,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Erobere eine Sonne.</b> Schick mindestens ${b.superProbeCost} Sonden auf eine Sonne; je ${b.superProbeCost} werden bei der Ankunft zu 1 Supersonde (siehe <a href="/de/wiki/suns">Sonnen</a>).</li>
 </ol>
 <p>Quest-Credits funktionieren auf einem Gastkonto. Um Credits auszugeben, braucht es eine bestätigte E-Mail (siehe <a href="/de/wiki/cosmetics">Credits &amp; Skins</a>).</p>
+<h2>Tipps</h2>
+<p>Bei jedem Laden des Spiels wird ein Tipp zufällig ausgewählt und in der Bildschirmmitte gezeigt. <b>Nächster Tipp</b> geht die übrigen durch, <b>Schliessen</b> legt ihn bis zum nächsten Laden weg, und <b>Nicht mehr zeigen</b> beendet ihn dauerhaft. Das Kästchen im <b>Konto</b>-Panel schaltet ihn wieder ein.</p>
 <h2>Wie du gewinnst</h2>
 <p>Jede Galaxie hat ein <b>Schwarzes Loch</b> in ihrem Kern. Nimm jede Sonne der Galaxie, erobere das Schwarze Loch, häufe dort <b>${b.collapseThreshold} Megasonden</b> an und lass es kollabieren.</p>
 <p>Ein Kollaps zerstört die ganze Galaxie, deinen eigenen Besitz eingeschlossen, und erhöht dauerhaft die Energie, die jede Sonne in deinem Besitz produziert. Den Weg dorthin beschreibt <a href="/de/wiki/black-holes">Schwarze Löcher</a>, die Belohnung <a href="/de/wiki/prestige">Prestige</a>.</p>`,

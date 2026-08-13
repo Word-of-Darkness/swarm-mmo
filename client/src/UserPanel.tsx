@@ -15,6 +15,7 @@ import {
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
+import { setTipsEnabled, tipsEnabled } from "./tips";
 
 export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void; onRestart: () => void }) {
   const t = useT();
@@ -29,6 +30,9 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   const [restartConfirm, setRestartConfirm] = useState(false);
   const [restartInput, setRestartInput] = useState("");
   const [logOutConfirm, setLogOutConfirm] = useState(false);
+  // A browser preference rather than account state: it is stored in localStorage, so it does
+  // not follow the player to another device and there is no reducer behind it.
+  const [showTips, setShowTips] = useState(() => tipsEnabled());
 
   useDbChange([conn.db.player, conn.db.player_private]);
 
@@ -202,6 +206,23 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
           {t("user.mailOnNewGalaxy")}
         </label>
       )}
+
+      {/* Ungated, unlike the mail checkbox above: a guest sees the tip too, so a guest can
+          turn it off and back on. Takes effect on the next load, so unchecking it here does
+          not have to reach the modal that is no longer on screen. */}
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: TEXT_MUTED, cursor: "pointer", marginTop: playerEmail ? 0 : 8 }}>
+        <input
+          type="checkbox"
+          checked={showTips}
+          onChange={(e) => {
+            setShowTips(e.target.checked);
+            setTipsEnabled(e.target.checked);
+          }}
+          data-testid="toggle-tips"
+          style={{ accentColor: CYAN }}
+        />
+        {t("user.showTips")}
+      </label>
 
       {/* Logging out of a guest is one-way. The token is the only thing that reaches the
           account: the device fingerprint caps guest creation and grants no access, so

@@ -13,6 +13,7 @@ import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import { LandingScreen, LoginScreen } from "./LandingScreen";
 import TopBar from "./TopBar";
 import QuestPanel from "./QuestPanel";
+import TipsPanel from "./TipsPanel";
 
 // The side panels, one chunk each. At most one is mounted at a time and none is on the
 // path to the first frame, so bundling them with the game put the whole set — the Command
@@ -490,6 +491,9 @@ export default function App() {
         </div>
       )}
       <QuestPanel conn={conn} myIdentity={myIdentity} />
+      {/* Last, so it mounts over everything, and inside this branch so it can never land
+          on top of the connecting splash. */}
+      <TipsPanel />
     </div>
   );
 }

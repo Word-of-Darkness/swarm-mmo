@@ -250,6 +250,36 @@ export const zh: Catalog = {
   "chat.tabClan": "战团",
   "chat.send": "发送",
 
+  "tips.heading": "提示",
+  "tips.next": "下一条提示",
+  "tips.dontShow": "不再显示",
+  "tips.sendModifiers.title": "跳过圆环直接派兵",
+  "tips.sendModifiers.body":
+    "拖拽时按住数字键可跳过圆环：1 到 9 派出驻军的 10% 到 90%，0 派出全部。按住 C 则派出刚好够占领目标的数量。",
+  "tips.automation.title": "长期指令",
+  "tips.automation.body":
+    "拖拽时按住空格键，设定的是自动化而不是单次出击。此后只要源头超过阈值，就会自动攻击该目标。",
+  "tips.boxSelect.title": "选中多颗行星",
+  "tips.boxSelect.body":
+    "B 键切换框选；在该模式下拉出的框会替换当前选择，除非按住 Shift。按住 Ctrl 或 Cmd 拖拽则无需开启该模式即可拉框，并且始终是追加。",
+  "tips.pan.title": "移动镜头",
+  "tips.pan.body":
+    "WASD 或方向键平移视野。滚轮缩放，+ 和 - 也可以。出击拖拽时，把指针停在屏幕边缘同样会平移视野。",
+  "tips.touch.title": "触屏操作",
+  "tips.touch.body": "单指从行星拖出即为出击，在空白处拖动则平移视野。双指捏合缩放。",
+  "tips.install.title": "安装为应用",
+  "tips.install.body":
+    "顶栏的安装按钮会把 SWARM 添加到主屏幕。它以全屏方式打开，没有浏览器界面遮挡。",
+  "tips.invite.title": "邀请好友赚取点数",
+  "tips.invite.body": (f: Fmt, reward: number, energy: number) =>
+    `你的邀请链接在自定义面板里。通过链接进来的玩家累计能量达到 ${f.n(energy)} 时，你会得到 ${f.n(reward)} 点数，而且获得奖励的邀请数量没有上限。`,
+  "tips.borderToll.title": "挑选跨界目标",
+  "tips.borderToll.body": (f: Fmt, ownedPct: number, lossPct: number) =>
+    `攻入另一个星系的过路损失只取决于那个星系已被占据的比例，别无其他。当它 ${f.n(ownedPct)}% 的行星已被占据时，你会在边界损失 ${f.n(lossPct)}% 的集群；全部被占据时则毫无损失。无人占据过的星系无法抵达。`,
+  "tips.collapse.title": "让星系坍缩",
+  "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
+    `坍缩黑洞需要 ${f.n(megaprobes)} 个巨型探测器驻守，且星系内每颗恒星都归你或你的部落盟友所有。它会支付 ${f.n(reward)} 点数，并让你在任何地方拥有的每颗恒星永久每分钟多产 1 点能量。`,
+
   "quest.heading": "任务",
   "quest.show": "展开任务",
   "quest.hide": "收起任务",
@@ -332,6 +362,7 @@ export const zh: Catalog = {
   "user.guestWarning":
     "访客账户不是永久的，过一段时间可能会失去访问权限。绑定邮箱即可保住账户。",
   "user.mailOnNewGalaxy": "有新星系诞生时给我发邮件",
+  "user.showTips": "游戏加载时显示提示",
   "user.logOut": "退出登录",
   "user.logOutGuestWarning":
     "退出登录会放弃这个访客账号。没有邮箱就无法再回到它，并且在本设备上再次游玩需要一个账号。",

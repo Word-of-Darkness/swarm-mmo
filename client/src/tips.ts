@@ -1,0 +1,92 @@
+// The load-time tips: which ones exist, which ones apply, and whether the player wants them.
+//
+// A registry rather than JSX, for the same reason QUESTS in QuestPanel.tsx is one: the prose
+// is a translation and the figures the prose quotes are balance constants, so an entry holds
+// a catalogue key and the numbers to feed it and never the sentence itself.
+//
+// No React and no DOM at module scope: the vitest run has no jsdom, so the storage helpers
+// below guard on `window` the way i18n/locale.ts does.
+import {
+  BLACK_HOLE_COLLAPSE_THRESHOLD,
+  COLLAPSE_REWARD_CREDITS,
+  CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT,
+  CROSS_GALAXY_LOSS_ANCHOR_PCT,
+  REFERRAL_QUALIFY_TOTAL_ENERGY,
+  REFERRAL_REWARD_CREDITS,
+  TIPS_HIDDEN_KEY,
+} from "./constants";
+
+/** What the panel knows about the device and session when it picks a tip. */
+export interface TipContext {
+  /** Narrow viewport, from useViewport(). No hardware keyboard, so no shortcut tips. */
+  phone: boolean;
+  /** Whether the Install button is on screen at all: `canInstall || needsIosInstructions`. */
+  canInstall: boolean;
+}
+
+export interface Tip {
+  /** Catalogue key stem: `tips.<key>.title` and `tips.<key>.body`. */
+  key: string;
+  /** The balance figures the body quotes, in the order its entry takes them. */
+  args?: number[];
+  /** Omitted means the tip always applies. */
+  eligible?: (ctx: TipContext) => boolean;
+}
+
+/**
+ * Every tip, in registry order. `firstTipIndex` picks the starting point, so this order
+ * only decides what Next tip walks to.
+ *
+ * The four shortcut tips are hidden on a phone because none of them can be performed there,
+ * and `touch` is hidden everywhere else for the same reason. `install` is gated because
+ * InstallButton renders nothing when the browser offers no install route (Firefox on the
+ * desktop, or an already-installed app) — a tip naming a button that is not on screen is
+ * worse than no tip.
+ */
+export const TIPS: Tip[] = [
+  { key: "sendModifiers", eligible: (c) => !c.phone },
+  { key: "automation", eligible: (c) => !c.phone },
+  { key: "boxSelect", eligible: (c) => !c.phone },
+  { key: "pan", eligible: (c) => !c.phone },
+  { key: "touch", eligible: (c) => c.phone },
+  { key: "install", eligible: (c) => c.canInstall },
+  { key: "invite", args: [REFERRAL_REWARD_CREDITS, REFERRAL_QUALIFY_TOTAL_ENERGY] },
+  {
+    key: "borderToll",
+    args: [CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT, CROSS_GALAXY_LOSS_ANCHOR_PCT],
+  },
+  { key: "collapse", args: [BLACK_HOLE_COLLAPSE_THRESHOLD, COLLAPSE_REWARD_CREDITS] },
+];
+
+/** The tips worth showing on this device. */
+export function eligibleTips(ctx: TipContext): Tip[] {
+  return TIPS.filter((tip) => tip.eligible?.(ctx) ?? true);
+}
+
+/**
+ * Where to start the cycle.
+ *
+ * Random start, then Next tip steps forward one at a time. Re-rolling on every press would
+ * let the same tip come up twice in a row, which reads as a broken button; stepping means a
+ * player who keeps pressing sees every tip before any repeat.
+ */
+export function firstTipIndex(count: number): number {
+  if (count <= 0) return 0;
+  return Math.floor(Math.random() * count);
+}
+
+/** Whether the load-time tip should be shown. Absent key means yes. */
+export function tipsEnabled(): boolean {
+  if (typeof window === "undefined") return false;
+  return localStorage.getItem(TIPS_HIDDEN_KEY) !== "1";
+}
+
+/**
+ * Records the preference. Off writes the flag; on removes it, so the stored state matches
+ * what a browser that has never seen the panel looks like.
+ */
+export function setTipsEnabled(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  if (enabled) localStorage.removeItem(TIPS_HIDDEN_KEY);
+  else localStorage.setItem(TIPS_HIDDEN_KEY, "1");
+}

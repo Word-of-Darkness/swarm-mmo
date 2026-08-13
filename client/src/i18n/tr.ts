@@ -253,6 +253,37 @@ export const tr: Catalog = {
   "chat.tabClan": "Klan",
   "chat.send": "Gönder",
 
+  "tips.heading": "İpucu",
+  "tips.next": "Sıradaki ipucu",
+  "tips.dontShow": "Bir daha gösterme",
+  "tips.sendModifiers.title": "Halka Olmadan Gönder",
+  "tips.sendModifiers.body":
+    "Sürüklerken bir rakamı basılı tutarak halkayı atla: 1 ile 9 garnizonun %10 ile %90'ını, 0 ise tamamını gönderir. Hedefi almaya tam yetecek kadarını göndermek için C'yi basılı tut.",
+  "tips.automation.title": "Kalıcı Emirler",
+  "tips.automation.body":
+    "Sürüklerken BOŞLUK tuşunu basılı tutarsan bir kez saldırmak yerine otomasyon kurarsın. Kaynak, eşiğin üstünde olduğu her an o hedefe kendi başına saldırır.",
+  "tips.boxSelect.title": "Birden Fazla Gezegen Seç",
+  "tips.boxSelect.body":
+    "B kutu seçimini açıp kapatır; bu moddayken çizilen kutu, Shift'i basılı tutmadıkça seçimini değiştirir. Ctrl ya da Cmd ile sürüklemek modu açmadan bir kutu çizer ve her zaman seçime ekler.",
+  "tips.pan.title": "Kamerayı Hareket Ettirmek",
+  "tips.pan.body":
+    "WASD ya da yön tuşları görüntüyü kaydırır. Tekerlek yakınlaştırır, + ve - da öyle. Fırlatma sürüklemesi sırasında ekranın kenarı da görüntüyü kaydırır.",
+  "tips.touch.title": "Dokunmatik Kontroller",
+  "tips.touch.body":
+    "Tek parmak bir gezegenden sürükleyerek fırlatır, boşlukta sürükleyerek görüntüyü kaydırır. İki parmak yakınlaştırır.",
+  "tips.install.title": "Uygulama Olarak Kur",
+  "tips.install.body":
+    "Üst çubuktaki Kur düğmesi SWARM'ı ana ekranına ekler. Tarayıcı çubukları olmadan, tam ekran açılır.",
+  "tips.invite.title": "Arkadaş Davet Et, Kredi Kazan",
+  "tips.invite.body": (f: Fmt, reward: number, energy: number) =>
+    `Davet bağlantın Kişiselleştir panelinde. Bağlantını izleyen biri ${f.n(energy)} toplam enerjiye ulaştığında ${f.n(reward)} kredi kazanırsın ve ödeme alacağın davet sayısında sınır yok.`,
+  "tips.borderToll.title": "Sınır Geçişlerini Seç",
+  "tips.borderToll.body": (f: Fmt, ownedPct: number, lossPct: number) =>
+    `Başka bir galaksiye saldırmanın bedeli, yalnızca o galaksinin ne kadarının sahiplenildiğine bağlıdır. Gezegenlerinin %${f.n(ownedPct)}'i sahiplenilmişse sürünün %${f.n(lossPct)}'ini sınırda kaybedersin; tamamı sahiplenilmişse hiç kaybetmezsin. Kimsenin sahiplenmediği bir galaksiye ulaşılamaz.`,
+  "tips.collapse.title": "Bir Galaksiyi Çökertmek",
+  "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
+    `Bir kara deliği çökertmek için ${f.n(megaprobes)} mega sondanın orada olması ve galaksideki her güneşin sende ya da bir klan müttefikinde olması gerekir. ${f.n(reward)} kredi öder ve nerede olursa olsun sahip olduğun her güneşe kalıcı olarak dakikada 1 enerji ekler.`,
+
   "quest.heading": "Görevler",
   "quest.show": "Görevleri göster",
   "quest.hide": "Görevleri gizle",
@@ -336,6 +367,7 @@ export const tr: Catalog = {
   "user.guestWarning":
     "Misafir hesapları kalıcı değildir. Bir süre sonra erişimini kaybedebilirsin. Hesabını korumak için bir e-posta bağla.",
   "user.mailOnNewGalaxy": "Yeni bir galaksi doğduğunda e-posta al",
+  "user.showTips": "Oyun yüklenirken bir ipucu göster",
   "user.logOut": "Çıkış yap",
   "user.logOutGuestWarning":
     "Çıkış yapmak bu misafir hesabını bırakmak demek. E-posta olmadan geri dönüş yok ve bu cihazda yeniden oynamak için bir hesap gerekir.",

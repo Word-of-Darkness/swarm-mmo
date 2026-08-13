@@ -251,6 +251,37 @@ export const de: Catalog = {
   "chat.placeholderClan": "Nachricht an deinen Clan …",
   "chat.placeholderGlobal": "Nachricht schreiben …",
 
+  "tips.heading": "Tipp",
+  "tips.next": "Nächster Tipp",
+  "tips.dontShow": "Nicht mehr zeigen",
+  "tips.sendModifiers.title": "Senden ohne Ring",
+  "tips.sendModifiers.body":
+    "Halte beim Ziehen eine Ziffer, um den Ring zu überspringen: 1 bis 9 senden 10% bis 90% der Besatzung, 0 sendet alles. Halte C, um genau so viel zu senden, wie das Ziel kostet.",
+  "tips.automation.title": "Dauerbefehle",
+  "tips.automation.body":
+    "Halte beim Ziehen die Leertaste, um eine Automatisierung zu setzen statt einmal zu starten. Die Quelle greift das Ziel dann selbst an, sobald sie über dem Schwellwert liegt.",
+  "tips.boxSelect.title": "Mehrere Planeten auswählen",
+  "tips.boxSelect.body":
+    "B schaltet die Rahmenauswahl um; ein in diesem Modus gezogener Rahmen ersetzt deine Auswahl, sofern du nicht Shift hältst. Ctrl oder Cmd und Ziehen zieht einen Rahmen, ohne den Modus einzuschalten, und erweitert immer.",
+  "tips.pan.title": "Die Kamera bewegen",
+  "tips.pan.body":
+    "WASD oder die Pfeiltasten verschieben die Ansicht. Scrollen zoomt, ebenso + und -. Während eines Startziehens verschiebt auch der Bildschirmrand die Ansicht.",
+  "tips.touch.title": "Touch-Steuerung",
+  "tips.touch.body":
+    "Ein Finger zieht von einem Planeten los, um zu starten, oder über leeren Raum, um die Ansicht zu verschieben. Zwei Finger zoomen.",
+  "tips.install.title": "Als App installieren",
+  "tips.install.body":
+    "Der Installieren-Knopf in der oberen Leiste legt SWARM auf deinen Startbildschirm. Es öffnet im Vollbild, ohne Browserleisten.",
+  "tips.invite.title": "Freunde einladen, Credits verdienen",
+  "tips.invite.body": (f: Fmt, reward: number, energy: number) =>
+    `Im Anpassen-Panel liegt dein Einladungslink. Du bekommst ${f.n(reward)} Credits, sobald jemand, der ihm folgt, ${f.n(energy)} Gesamtenergie erreicht, und die Zahl bezahlter Einladungen ist nicht begrenzt.`,
+  "tips.borderToll.title": "Grenzübergänge wählen",
+  "tips.borderToll.body": (f: Fmt, ownedPct: number, lossPct: number) =>
+    `Der Zoll für einen Angriff in eine andere Galaxie hängt davon ab, wie viel dieser Galaxie schon beansprucht ist, und von nichts anderem. Bei ${f.n(ownedPct)}% beanspruchten Planeten verlierst du ${f.n(lossPct)}% des Schwarms an der Grenze, bei allen nichts. Eine Galaxie, die niemand beansprucht hat, ist unerreichbar.`,
+  "tips.collapse.title": "Eine Galaxie kollabieren",
+  "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
+    `Ein Kollaps braucht ${f.n(megaprobes)} Megasonden am Schwarzen Loch und jede Sonne der Galaxie in deiner Hand oder in der eines Clan-Verbündeten. Er zahlt ${f.n(reward)} Credits und gibt jeder Sonne, die du irgendwo besitzt, dauerhaft 1 Energie pro Minute mehr.`,
+
   "quest.heading": "Quests",
   "quest.show": "Quests einblenden",
   "quest.hide": "Quests ausblenden",
@@ -483,6 +514,7 @@ export const de: Catalog = {
   "user.guestWarning":
     "Gastkonten sind nicht dauerhaft. Nach einer Weile kann der Zugang verloren gehen. Verknüpfe eine E-Mail, um dein Konto zu behalten.",
   "user.mailOnNewGalaxy": "E-Mail erhalten, wenn eine neue Galaxie entsteht",
+  "user.showTips": "Beim Laden des Spiels einen Tipp zeigen",
   "user.logOut": "Abmelden",
   "user.logOutGuestWarning":
     "Beim Abmelden gibst du dieses Gastkonto auf. Ohne E-Mail-Adresse gibt es keinen Weg zurück, und um auf diesem Gerät wieder zu spielen, brauchst du ein Konto.",

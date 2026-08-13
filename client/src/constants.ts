@@ -195,6 +195,15 @@ export const REFERRAL_CODE_LEN = 6;
 export const REFERRAL_CODE_KEY = "swarm_referral_code";
 
 /**
+ * localStorage key holding `"1"` once the player has turned the load-time tip off.
+ *
+ * Absent means tips are on, so a first-time visitor gets one without anything having been
+ * written. Exported rather than module-local to `tips.ts` because the Playwright helper
+ * seeds it to keep the modal out of every other spec's way.
+ */
+export const TIPS_HIDDEN_KEY = "swarm_tips_hidden";
+
+/**
  * Mirror of the server `sanitize_referral_code`. Same alphabet
  * (REFERRAL_CODE_ALPHABET, no I/O/0/1), same length, same case-insensitivity.
  *

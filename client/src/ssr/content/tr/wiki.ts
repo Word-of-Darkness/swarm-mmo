@@ -50,6 +50,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Bir güneş fethet.</b> Bir güneşe en az ${b.superProbeCost} sonda yolla; varışta her ${b.superProbeCost} sonda 1 süper sondaya dönüşür (bkz. <a href="/tr/wiki/suns">Güneşler</a>).</li>
 </ol>
 <p>Görev kredileri misafir hesapta da çalışır. Kredi harcamak için doğrulanmış bir e-posta gerekir (bkz. <a href="/tr/wiki/cosmetics">Krediler &amp; Kozmetikler</a>).</p>
+<h2>İpuçları</h2>
+<p>Oyun her yüklendiğinde rastgele bir ipucu seçilip ekranın ortasında gösterilir. <b>Sıradaki ipucu</b> kalanları gezdirir, <b>Kapat</b> onu bir sonraki yüklemeye kadar kaldırır, <b>Bir daha gösterme</b> ise tamamen kapatır. <b>Hesap</b> panelindeki kutu yeniden açar.</p>
 <h2>Nasıl kazanılır</h2>
 <p>Her galaksinin çekirdeğinde bir <b>kara delik</b> vardır. Galaksideki bütün güneşleri al, kara deliği ele geçir, orada <b>${b.collapseThreshold} mega sonda</b> biriktir ve çökert.</p>
 <p>Çökertme, kendi mülklerin dâhil bütün galaksiyi yok eder ve sahip olduğun her güneşin ürettiği enerjiyi kalıcı olarak artırır. Yol için <a href="/tr/wiki/black-holes">Kara Delikler</a>, ödül için <a href="/tr/wiki/prestige">Prestij</a> sayfasına bak.</p>`,

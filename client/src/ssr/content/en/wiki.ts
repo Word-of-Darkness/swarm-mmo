@@ -46,6 +46,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Conquer a sun.</b> Send at least ${b.superProbeCost} probes at a sun; every ${b.superProbeCost} becomes 1 super-probe on arrival (see <a href="/wiki/suns">Suns</a>).</li>
 </ol>
 <p>Quest credits work on a guest account. Spending credits needs a verified email (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>).</p>
+<h2>Tips</h2>
+<p>Each time the game loads, one tip is drawn at random and shown in the middle of the screen. <b>Next tip</b> steps through the rest, <b>Close</b> puts it away until the next load, and <b>Don't show again</b> stops it for good. The checkbox in the <b>Account</b> panel turns it back on.</p>
 <h2>How you win</h2>
 <p>Every galaxy has a <b>black hole</b> at its core. Take every sun in the galaxy, capture the black hole, stockpile <b>${b.collapseThreshold} megaprobes</b> there, and collapse it.</p>
 <p>A collapse destroys the whole galaxy, your own holdings included, and permanently raises the energy every sun you own produces. <a href="/wiki/black-holes">Black Holes</a> has the path; <a href="/wiki/prestige">Prestige</a> has the reward.</p>`,

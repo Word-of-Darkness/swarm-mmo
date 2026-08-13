@@ -270,6 +270,40 @@ export const en = {
   "chat.placeholderClan": "Message your clan...",
   "chat.placeholderGlobal": "Type a message...",
 
+  // ── Load-time tips ─────────────────────────────────────────────────────────────
+  // One of these is drawn at random on each load. The registry in tips.ts decides which
+  // apply and feeds each body its figures; nothing here restates a balance number.
+  "tips.heading": "Tip",
+  "tips.next": "Next tip",
+  "tips.dontShow": "Don't show again",
+  "tips.sendModifiers.title": "Send Without the Dial",
+  "tips.sendModifiers.body":
+    "Hold a digit while dragging to skip the ring: 1 to 9 send 10% to 90% of the garrison, 0 sends all of it. Hold C to send exactly enough to take the target.",
+  "tips.automation.title": "Standing Orders",
+  "tips.automation.body":
+    "Hold SPACE while dragging to set an automation instead of launching once. The source then attacks that target on its own whenever it is above the threshold.",
+  "tips.boxSelect.title": "Select Several Planets",
+  "tips.boxSelect.body":
+    "B toggles box select, and a box drawn in that mode replaces your selection unless you hold Shift. Ctrl or Cmd and drag draws one without turning the mode on, and always adds.",
+  "tips.pan.title": "Moving the Camera",
+  "tips.pan.body":
+    "WASD or the arrow keys pan. Scroll to zoom, or use + and -. During a launch drag, holding the pointer at the edge of the screen pans too.",
+  "tips.touch.title": "Touch Controls",
+  "tips.touch.body":
+    "One finger drags from a planet to launch, or across empty space to pan. Two fingers pinch to zoom.",
+  "tips.install.title": "Install as an App",
+  "tips.install.body":
+    "The Install button in the top bar adds SWARM to your home screen. It opens full screen, with no browser chrome in the way.",
+  "tips.invite.title": "Invite Friends for Credits",
+  "tips.invite.body": (f: Fmt, reward: number, energy: number) =>
+    `The Customize panel holds your invite link. You get ${f.n(reward)} credits when somebody who follows it reaches ${f.n(energy)} total energy, and there is no limit on how many invites you are paid for.`,
+  "tips.borderToll.title": "Pick Your Border Crossings",
+  "tips.borderToll.body": (f: Fmt, ownedPct: number, lossPct: number) =>
+    `The toll for attacking into another galaxy depends on how much of that galaxy is already claimed, and on nothing else. At ${f.n(ownedPct)}% of its planets claimed you lose ${f.n(lossPct)}% of the swarm at the border; at all of them you lose none. A galaxy nobody has claimed is unreachable.`,
+  "tips.collapse.title": "Collapsing a Galaxy",
+  "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
+    `Collapsing a black hole needs ${f.n(megaprobes)} megaprobes garrisoned and every sun in the galaxy held by you or a clan ally. It pays ${f.n(reward)} credits and permanently adds 1 energy per minute to every sun you own, anywhere.`,
+
   "quest.heading": "Quests",
   "quest.show": "Show quests",
   "quest.hide": "Hide quests",
@@ -524,6 +558,7 @@ export const en = {
   "user.guestWarning":
     "Guest accounts are not permanent. You may lose access after a while. Link an email to keep your account.",
   "user.mailOnNewGalaxy": "Receive mail when a new galaxy spawns",
+  "user.showTips": "Show a tip when the game loads",
   "user.logOut": "Log out",
   "user.logOutGuestWarning":
     "Logging out abandons this guest account. There is no way back into it without an email, and playing on this device again needs an account.",

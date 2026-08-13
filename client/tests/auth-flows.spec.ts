@@ -7,6 +7,7 @@ import {
   readIdentities,
   resetModuleState,
   seedPendingCode,
+  suppressTips,
   verifyEmailViaUi,
 } from "./helpers/test-utils";
 import { col } from "./helpers/db";
@@ -35,6 +36,9 @@ async function withFingerprint(page: Page): Promise<string> {
   await page.addInitScript((value) => {
     (window as unknown as { __testFingerprint?: string }).__testFingerprint = value;
   }, fp);
+  // This spec enters the game itself rather than through enterGame, so it has to keep the
+  // load-time tip out of the way on its own.
+  await suppressTips(page);
   return fp;
 }
 

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, querySql } from "./helpers/test-utils";
+import { enterGame, querySql, suppressTips } from "./helpers/test-utils";
 import { col, execSql, identityOf } from "./helpers/db";
 
 /**
@@ -280,6 +280,7 @@ test.describe("Entry URLs", () => {
         (window as unknown as { __testFingerprint?: string }).__testFingerprint =
           "test" + Math.floor(Math.random() * 1e15).toString(16).padStart(28, "0").slice(0, 28);
       });
+      await suppressTips(page);
       await page.goto(`/?purchase=${status}`);
 
       const playBtn = page.getByRole("button", { name: "PLAY" });

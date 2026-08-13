@@ -47,6 +47,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>征服一颗恒星。</b>向一颗恒星派出至少 ${b.superProbeCost} 个探针；抵达时每 ${b.superProbeCost} 个折算成 1 个超级探针（见<a href="/zh/wiki/suns">恒星</a>）。</li>
 </ol>
 <p>任务给的点数在访客账号上同样有效。花掉点数需要通过邮箱验证（见<a href="/zh/wiki/cosmetics">点数与外观</a>）。</p>
+<h2>提示</h2>
+<p>每次游戏加载时都会随机抽出一条提示，显示在屏幕中央。<b>下一条提示</b>可翻看其余提示，<b>关闭</b>把它收起到下次加载，<b>不再显示</b>则彻底关掉。<b>账号</b>面板里的复选框可以重新打开。</p>
 <h2>怎样才算赢</h2>
 <p>每个星系的核心都有一个<b>黑洞</b>。占下星系里的每颗恒星，夺下黑洞，在上面囤够 <b>${b.collapseThreshold} 个巨型探针</b>并坍缩它。</p>
 <p>坍缩会摧毁整个星系，包括你自己的家当，同时永久提高你名下每颗恒星的能量产出。路线见<a href="/zh/wiki/black-holes">黑洞</a>，回报见<a href="/zh/wiki/prestige">威望</a>。</p>`,

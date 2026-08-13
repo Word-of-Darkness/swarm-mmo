@@ -49,6 +49,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Conquista un sol.</b> Envía al menos ${b.superProbeCost} sondas a un sol; cada ${b.superProbeCost} se convierten en 1 supersonda al llegar (véase <a href="/es/wiki/suns">Soles</a>).</li>
 </ol>
 <p>Los créditos de las misiones funcionan con una cuenta de invitado. Gastar créditos exige un correo verificado (véase <a href="/es/wiki/cosmetics">Créditos y skins</a>).</p>
+<h2>Consejos</h2>
+<p>Cada vez que carga el juego se saca un consejo al azar y se muestra en el centro de la pantalla. <b>Otro consejo</b> recorre los demás, <b>Cerrar</b> lo guarda hasta la siguiente carga, y <b>No volver a mostrar</b> lo desactiva. La casilla del panel <b>Cuenta</b> lo vuelve a activar.</p>
 <h2>Cómo se gana</h2>
 <p>Cada galaxia tiene un <b>agujero negro</b> en su centro. Toma todos los soles de la galaxia, conquista el agujero negro, acumula <b>${b.collapseThreshold} megasondas</b> en él y colápsalo.</p>
 <p>Un colapso destruye la galaxia entera, incluido lo que tengas tú, y sube de forma permanente la energía que produce cada sol que poseas. El camino está en <a href="/es/wiki/black-holes">Agujeros negros</a>; la recompensa, en <a href="/es/wiki/prestige">Prestigio</a>.</p>`,

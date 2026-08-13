@@ -219,11 +219,37 @@ async function restartExpress(pids: { express?: number; [k: string]: unknown }, 
 }
 
 /**
+ * Turns the load-time tip off for this page, before any app code runs.
+ *
+ * TipsPanel puts a full-viewport backdrop over the game on every load, which would sit in
+ * front of the first click of most specs in this suite. Two of the three ways that fails are
+ * silent: `page.mouse.*` and `page.touchscreen.tap` do not hit-test, so their events land on
+ * the backdrop and vanish without an error, and i18n-pseudo.spec.ts opens its panels with
+ * `.click().catch(() => {})`, which would swallow every interception and pass having looked
+ * at nothing.
+ *
+ * Seeds the real production key rather than adding a test-only hook, so this exercises the
+ * shipping code path — the same argument the pseudo-locale spec makes for seeding
+ * `swarm_lang` instead of passing `?lang=`. An init script also survives the `freshIdentity`
+ * `localStorage.clear()`, because it re-runs on the second navigation. A query param would
+ * not work at all: enterGame navigates to "/" itself and drops it.
+ *
+ * Kept exported for the three specs that enter the game without enterGame.
+ */
+export async function suppressTips(page: Page) {
+  // The literal, not an import of TIPS_HIDDEN_KEY: addInitScript serialises its argument
+  // into the page, and pulling in src/constants.ts here would drag the client bundle's
+  // imports into the Playwright process.
+  await page.addInitScript(() => localStorage.setItem("swarm_tips_hidden", "1"));
+}
+
+/**
  * Enters the game as a guest player.
  * If freshIdentity is true, clears localStorage to get a new identity.
  * By default, reuses the existing token if available (fewer connections to SpacetimeDB).
+ * Set showTips to let the load-time tip through; see suppressTips below.
  */
-export async function enterGame(page: Page, { freshIdentity = false } = {}) {
+export async function enterGame(page: Page, { freshIdentity = false, showTips = false } = {}) {
   // Give each browser context a unique fingerprint. Without this, every context
   // on the same machine computes the same FingerprintJS visitorId, and the
   // server's one-guest-per-fingerprint cap would reject all but the first guest.
@@ -231,6 +257,7 @@ export async function enterGame(page: Page, { freshIdentity = false } = {}) {
   await page.addInitScript((value) => {
     (window as unknown as { __testFingerprint?: string }).__testFingerprint = value;
   }, fp);
+  if (!showTips) await suppressTips(page);
   await page.goto("/");
   if (freshIdentity) {
     await page.evaluate(() => localStorage.clear());
