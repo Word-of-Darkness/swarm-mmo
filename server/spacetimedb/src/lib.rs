@@ -4360,6 +4360,37 @@ pub fn spawn_meteorite(ctx: &ReducerContext, galaxy_id: u64, lifetime_ms: u64) -
     }
 }
 
+/// Service-only: hand `sun_id` to `owner_hex` with a garrison of `probe_count`.
+///
+/// Exists for the same reason `spawn_meteorite` does. A sun is tens of grid units from any
+/// spawn point, and a swarm crosses one unit in 15 s at the rim, so taking a sun the honest
+/// way is upwards of ten minutes — which puts every sun-sourced interaction (the relay dial,
+/// black-hole launches, sun automation) out of reach of an end-to-end test. Resolving the
+/// arrival that a capture would have resolved leaves the sun in exactly the state a conquest
+/// leaves it in, including the sun counts and the neighbours' production boost.
+///
+/// The garrison is cleared before combat so the grant cannot be refused by whoever holds the
+/// sun; `probe_count` is what the new owner ends up with, and a grant of nothing would flip
+/// no ownership at all, so it is floored at one.
+#[reducer]
+pub fn grant_sun(
+    ctx: &ReducerContext,
+    sun_id: u64,
+    owner_hex: String,
+    probe_count: u32,
+) -> Result<(), String> {
+    require_service(ctx)?;
+    let owner = primary_identity(ctx, parse_identity(&owner_hex)?);
+    let sun = ctx.db.sun().sun_id().find(sun_id).ok_or("No such sun")?;
+    apply_sun_combat(
+        ctx,
+        Sun { probe_count: 0, owner_id: None, ..sun },
+        owner,
+        probe_count.max(1),
+    );
+    Ok(())
+}
+
 /// Planet ids that are meteorites, for the counters that must ignore them. The table
 /// holds a handful of rows per galaxy, so one set beats an index lookup per planet.
 fn meteorite_planet_ids(ctx: &ReducerContext) -> HashSet<u64> {

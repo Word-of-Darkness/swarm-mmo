@@ -1,0 +1,372 @@
+import { test, expect, type Page } from "./helpers/base-test";
+import { enterGame, execSql, querySql, getServiceToken } from "./helpers/test-utils";
+
+/**
+ * Sun-sourced launches, driven through the canvas the way a player drives them: press on an
+ * owned sun, drag to the target, release, commit on the dial.
+ *
+ * This is the layer that had no coverage, and the gap was expensive. Giving a sun launch the
+ * Velocity bonus made the shared source-pricing helper read the derived aggregates for a sun
+ * source as well as a planet one, and the sun branch was passing it `null` behind a non-null
+ * assertion. Every sun-sourced drag then threw out of the mouseup handler: no dial, no
+ * launch, no message. The specs stayed green because all of them launch from planets, where
+ * the aggregates were never null.
+ *
+ * So both sun-sourced pairs are exercised here — sun → sun and sun → black hole — and a
+ * `pageerror` listener fails the test on the class of bug that caused it, since a throw in an
+ * event handler is otherwise invisible to Playwright.
+ *
+ * `z-` prefixed like z-attestation.spec.ts, for the same reason: it leaves the world changed.
+ * A player ends up owning a sun and a swarm ends up in flight for minutes, and suns.spec.ts
+ * asserts that no sun swarm exists and that every player's `sun_count` is zero. Those
+ * assertions are about a pristine world, so this file has to come after them.
+ */
+
+// One grid unit in world pixels. Mirrors GRID_UNIT in src/constants.ts.
+const GRID_UNIT = 120;
+
+/** Super-probes the granted sun holds. Enough that every send percentage is non-empty. */
+const GARRISON = 400;
+
+/** The zoom the canvas stops drawing bodies at and switches to the grid view. */
+const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
+/** One wheel notch out. Mirrors the 0.9 factor in GameCanvas's wheel handler. */
+const WHEEL_STEP = 0.9;
+/**
+ * A zoom inside the galaxy-cluster band (GALAXY_DISK_ZOOM … GALAXY_VIEW_ZOOM in
+ * src/constants.ts), where db.ts subscribes to suns across a whole galaxy rather than to the
+ * planet-scale viewport. Nothing else brings a distant sun into the browser.
+ */
+const CLUSTER_ZOOM = 0.02;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- SQL rows are dynamically shaped
+const col = (row: any, i: number) => (Array.isArray(row) ? row[i] : row);
+
+type Body = { x: number; y: number };
+
+async function callService(reducer: string, args: unknown[]): Promise<string> {
+  const res = await fetch(
+    `http://127.0.0.1:3001/v1/database/swarm-mmo-test/call/${reducer}`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${getServiceToken()}`, "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+    },
+  );
+  return res.ok ? "" : await res.text();
+}
+
+async function waitFor<T>(fn: () => Promise<T>, ok: (v: T) => boolean, timeoutMs = 20000): Promise<T> {
+  const start = Date.now();
+  let last = await fn();
+  while (!ok(last) && Date.now() - start < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 300));
+    last = await fn();
+  }
+  return last;
+}
+
+/** Every sun in the galaxy the fixture works in, plus that galaxy's black hole. */
+async function galaxyLayout() {
+  const gal = await querySql("SELECT galaxy_id, center_x, center_y FROM galaxy WHERE ready = true");
+  expect(gal.length, "no ready galaxy to work in").toBeGreaterThan(0);
+  const galaxyId = String(col(gal[0], 0));
+  const bh = { x: Number(col(gal[0], 1)), y: Number(col(gal[0], 2)) };
+  const suns = (
+    await querySql(`SELECT sun_id, position_x, position_y FROM sun WHERE galaxy_id = ${galaxyId}`)
+  ).map((r) => ({ id: String(col(r, 0)), x: Number(col(r, 1)), y: Number(col(r, 2)) }));
+  expect(suns.length, "the galaxy has no suns").toBeGreaterThan(1);
+  return { galaxyId, bh, suns };
+}
+
+/**
+ * How far the dial reaches around the drop point: `radius + HIT_BAND` in RadialSlider (92 +
+ * 36), which is also what the dial itself keeps inside the window. Only a press within that
+ * band of the ring commits a send.
+ */
+const DIAL_REACH = 128;
+
+/**
+ * The HTML the canvas is covered by, at the desktop viewport this project runs.
+ *
+ * Every panel sits above the canvas and takes pointer events, so a dial ring underneath one
+ * cannot be pressed at all — the Quests panel in the bottom-left corner swallowed the 100%
+ * detent when a drop point drifted down there, and the drag then looked broken for a reason
+ * that had nothing to do with the drag. Generous boxes: being wrong here costs a rejected
+ * candidate pair, while being wrong the other way costs a flaky test.
+ */
+const OVERLAYS = [
+  { minX: 620, maxX: 1280, minY: 0, maxY: 100 }, // top bar of round buttons
+  { minX: 0, maxX: 320, minY: 470, maxY: 720 }, // Quests panel
+  { minX: 1170, maxX: 1280, minY: 620, maxY: 720 }, // zoom / box-select buttons
+];
+
+/** The shortest drag that lands on a different body than it started on, in screen pixels. */
+const MIN_DRAG_PX = 150;
+
+/** Whether the dial opened at `p` would be pressable, i.e. its ring is clear of every panel. */
+function dialIsPressable(p: { x: number; y: number }, viewport: { width: number; height: number }) {
+  // The dial clamps its own centre to keep the ring on screen, so the test has to clamp the
+  // same way or it checks a ring that is not the one drawn.
+  const cx = Math.min(Math.max(p.x, DIAL_REACH), viewport.width - DIAL_REACH);
+  const cy = Math.min(Math.max(p.y, DIAL_REACH), viewport.height - DIAL_REACH);
+  return OVERLAYS.every(
+    (o) =>
+      cx + DIAL_REACH < o.minX ||
+      cx - DIAL_REACH > o.maxX ||
+      cy + DIAL_REACH < o.minY ||
+      cy - DIAL_REACH > o.maxY,
+  );
+}
+
+/**
+ * A drag that can actually be performed: which sun to launch from, which body to drop on, and
+ * the zoom to do it at.
+ *
+ * Suns are tens of grid units apart, so a pair only shares a screen zoomed out, and below
+ * `ZOOMED_OUT_GRID_THRESHOLD` the canvas draws the grid view and refuses to start a launch
+ * drag at all. Which pairs qualify therefore depends on the generated world, and the search
+ * runs over the zooms the wheel can actually land on rather than solving for one, so the zoom
+ * used for the screen maths and the zoom the canvas holds are the same float. Prefers the
+ * largest workable zoom, which is the fewest wheel notches.
+ */
+function planDrag<T extends Body>(
+  candidates: Array<{ source: T; target: Body }>,
+  centre: { x: number; y: number },
+  viewport: { width: number; height: number },
+): { source: T; target: Body; zoom: number } | null {
+  let best: { source: T; target: Body; zoom: number } | null = null;
+  for (const { source, target } of candidates) {
+    for (let zoom = 1; zoom > ZOOMED_OUT_GRID_THRESHOLD; zoom *= WHEEL_STEP) {
+      if (best && zoom <= best.zoom) break;
+      const drop = {
+        x: centre.x + (target.x - source.x) * GRID_UNIT * zoom,
+        y: centre.y + (target.y - source.y) * GRID_UNIT * zoom,
+      };
+      if (Math.hypot(drop.x - centre.x, drop.y - centre.y) < MIN_DRAG_PX) continue;
+      if (drop.x < 0 || drop.x > viewport.width || drop.y < 0 || drop.y > viewport.height) continue;
+      if (!dialIsPressable(drop, viewport)) continue;
+      best = { source, target, zoom };
+      break;
+    }
+  }
+  return best;
+}
+
+/**
+ * Enter the game owning one sun, with the camera centred on it at `zoom`.
+ *
+ * The sun is granted rather than captured: `grant_sun` exists for exactly this, because a
+ * spawn point is tens of grid units from the nearest sun and a swarm crosses one in 15 s.
+ * `focusPlayer` then centres the camera on it, since it prefers an owned sun over the home
+ * planet, and zooming with the pointer at the centre keeps it pinned there.
+ */
+async function ownSunAt(
+  page: Page,
+  sunId: string,
+  zoom: number,
+  centre: { x: number; y: number },
+): Promise<void> {
+  const hex = await page.evaluate(() => (window as unknown as { __testIdentity?: string }).__testIdentity ?? "");
+  expect(hex, "page never resolved an identity").toBeTruthy();
+  expect(await callService("grant_sun", [Number(sunId), hex, GARRISON])).toBe("");
+  expect(
+    (await querySql(`SELECT owner_key FROM sun WHERE sun_id = ${sunId}`)).map((r) => String(col(r, 0))).join(),
+  ).toContain(hex);
+
+  // `focusPlayer` centres on an owned sun, but it can only see the rows the browser holds,
+  // and the grant happened tens of grid units from the spawn the camera is sitting on. The
+  // cluster view is what closes that circle: it subscribes to suns galaxy-wide, so zooming
+  // out there delivers the granted row, and the button can then find it.
+  await zoomOut(page, centre, CLUSTER_ZOOM);
+  const cached = await waitForCachedSun(page, sunId, (s) => s.owned && s.probes === GARRISON);
+  expect(cached?.probes, "the browser never saw the granted sun").toBe(GARRISON);
+
+  // Back to the sun at zoom 1, then out to where the target fits. The pointer stays at the
+  // centre, which is where the sun is, so it does not drift while zooming.
+  await page.locator("[title='Focus player']").click();
+  await zoomOut(page, centre, zoom);
+}
+
+/** The middle of the canvas, which is where `focusPlayer` puts the sun it centres on. */
+async function canvasCentre(page: Page) {
+  const box = (await page.locator("canvas").boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/**
+ * Wheel the camera out from zoom 1 down to `target`, with the pointer on `at` so the world
+ * point under it stays put. `target` must be one of the zooms the wheel lands on, which is
+ * what `planDrag` searches over, so the multiplication here and the one behind the screen
+ * coordinates produce the same float.
+ */
+async function zoomOut(page: Page, at: { x: number; y: number }, target: number) {
+  await page.mouse.move(at.x, at.y);
+  for (let z = 1; z > target; z *= WHEEL_STEP) await page.mouse.wheel(0, 120);
+}
+
+/**
+ * Wait until the browser's own cache holds sun `sunId`, and return what it holds.
+ *
+ * Every drag asserts against this first. A sun the canvas has not received cannot be pressed
+ * or dropped on, so without it a subscription that arrives late reads as a broken drag.
+ */
+async function waitForCachedSun(
+  page: Page,
+  sunId: string,
+  ok: (s: { probes: number; owned: boolean }) => boolean = () => true,
+) {
+  return waitFor(
+    () =>
+      page.evaluate((id) => {
+        /* eslint-disable @typescript-eslint/no-explicit-any -- generated row types */
+        const conn = (window as unknown as { __spacetimeDbConn?: any }).__spacetimeDbConn;
+        const s = conn && [...conn.db.sun.iter()].find((r: any) => String(r.sunId) === id);
+        return s ? { probes: s.probeCount as number, owned: !!s.ownerId } : null;
+        /* eslint-enable @typescript-eslint/no-explicit-any */
+      }, sunId),
+    (v) => v !== null && ok(v),
+  );
+}
+
+/** Where a body renders, given the camera centred on `anchor` at `zoom`. */
+function screenOf(body: Body, anchor: Body, centre: { x: number; y: number }, zoom: number) {
+  return {
+    x: centre.x + (body.x - anchor.x) * GRID_UNIT * zoom,
+    y: centre.y + (body.y - anchor.y) * GRID_UNIT * zoom,
+  };
+}
+
+/** Drag from source to target and release, which is what opens the dial. */
+async function dragTo(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  // Several steps: a drop under CLICK_THRESHOLD counts as a click on the source instead.
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  await page.mouse.up();
+}
+
+/**
+ * Commit the dial at its last round detent, which is the full send.
+ *
+ * Pressed with raw mouse events at the tick's own coordinates rather than `click()`: the
+ * dial's ticks are drawn in an SVG that takes no pointer events, and the overlay above it
+ * turns a press on the ring into the value at that angle. Same approach as
+ * attack-dial.spec.ts, which presses the capture mark this way for the same reason.
+ */
+async function commitFullSend(page: Page) {
+  const ticks = page.locator("[data-testid='dial-snap']");
+  await expect(ticks.first(), "the dial never opened").toBeVisible();
+  // Retried as a whole, box included: the dial mounts at the drop point and settles a frame
+  // later, and a press taken from the box measured during that frame lands off the ring,
+  // where the overlay ignores it. A retry only happens while the dial is still open, which
+  // means nothing was committed, and a double send would fail `launchedSunSwarm` anyway.
+  await expect(async () => {
+    const tick = (await ticks.last().boundingBox())!;
+    await page.mouse.move(tick.x + tick.width / 2, tick.y + tick.height / 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(ticks.first(), "the dial stayed open after committing").toBeHidden({ timeout: 2000 });
+  }).toPass({ timeout: 20000 });
+}
+
+/**
+ * The sun swarm the drag just launched at `targetId`, ignoring anything already in flight.
+ *
+ * Sun swarms take minutes to arrive, so the table is not empty by the time a second test (or a
+ * second run against the same world) looks at it. Diffing against the ids taken before the
+ * drag is what keeps each test independent of the world's history.
+ */
+async function launchedSunSwarm(targetId: string, before: Set<string>) {
+  const rows = await waitFor(
+    () =>
+      querySql(
+        `SELECT swarm_id, probe_count, target_black_hole FROM sun_swarm WHERE target_sun_id = ${targetId}`,
+      ),
+    (r) => r.some((row) => !before.has(String(col(row, 0)))),
+  );
+  const fresh = rows.filter((row) => !before.has(String(col(row, 0))));
+  expect(fresh.length, "the drag launched no sun swarm").toBe(1);
+  return { probes: Number(col(fresh[0], 1)), atBlackHole: col(fresh[0], 2) as boolean };
+}
+
+/** The swarm ids already flying at `targetId`, for `launchedSunSwarm` to diff against. */
+async function sunSwarmsAt(targetId: string): Promise<Set<string>> {
+  const rows = await querySql(`SELECT swarm_id FROM sun_swarm WHERE target_sun_id = ${targetId}`);
+  return new Set(rows.map((r) => String(col(r, 0))));
+}
+
+test.describe("Sun launches", () => {
+  // A throw inside a canvas event handler produces no failed assertion and no visible
+  // change; without this the regression these tests exist for would still pass.
+  let pageErrors: string[] = [];
+  test.beforeEach(({ page }) => {
+    pageErrors = [];
+    page.on("pageerror", (e) => pageErrors.push(String(e)));
+  });
+  test.afterEach(() => {
+    expect(pageErrors, "the page threw while driving the canvas").toEqual([]);
+  });
+
+  test("relays super-probes from one sun to another", async ({ page }) => {
+    const { suns } = await galaxyLayout();
+    await enterGame(page, { freshIdentity: true });
+    const viewport = page.viewportSize()!;
+    const centre = await canvasCentre(page);
+
+    // Both orders of every pair are offered, since which of the two makes a pressable dial
+    // depends on where the drop point lands.
+    const plan = planDrag(
+      suns.flatMap((source) => suns.filter((t) => t.id !== source.id).map((target) => ({ source, target }))),
+      centre,
+      viewport,
+    );
+    expect(plan, "no two suns in this galaxy share a screen above the grid-view zoom").not.toBeNull();
+    const { source, target, zoom } = plan as { source: (typeof suns)[0]; target: (typeof suns)[0]; zoom: number };
+
+    // A garrison the source cannot take on purpose: an affordable capture puts a fifth,
+    // emphasised detent on the ring, and what this test commits is the plain full send.
+    const outOfReach = GARRISON * 10;
+    expect(await execSql(`UPDATE sun SET probe_count = ${outOfReach} WHERE sun_id = ${target.id}`)).toBe(true);
+
+    await ownSunAt(page, source.id, zoom, centre);
+    await waitForCachedSun(page, target.id, (s) => s.probes === outOfReach);
+    const before = await sunSwarmsAt(target.id);
+    await dragTo(page, centre, screenOf(target, source, centre, zoom));
+    await commitFullSend(page);
+
+    const launch = await launchedSunSwarm(target.id, before);
+    // A relay stays in tier and both suns are in one galaxy, so the payload arrives whole:
+    // what the dial committed is what flies, and it comes out of the source's garrison.
+    expect(launch.probes, "the launch carried nothing").toBeGreaterThan(0);
+    expect(launch.probes, "the launch carried more than the sun held").toBeLessThanOrEqual(GARRISON);
+    expect(launch.atBlackHole, "a sun-to-sun relay was recorded as a black-hole launch").toBe(false);
+    const left = await querySql(`SELECT probe_count FROM sun WHERE sun_id = ${source.id}`);
+    expect(Number(col(left[0], 0)), "the source sun was not debited").toBe(GARRISON - launch.probes);
+  });
+
+  test("sends super-probes from a sun at the galaxy's black hole", async ({ page }) => {
+    const { galaxyId, bh, suns } = await galaxyLayout();
+    await enterGame(page, { freshIdentity: true });
+    const viewport = page.viewportSize()!;
+    const centre = await canvasCentre(page);
+
+    // The black hole sits at the galaxy centre, so this needs a sun near the core. Whether
+    // the generated world put one there is luck, so an unlucky seed skips rather than fails:
+    // there is nothing wrong with the code in that case and nothing to assert either.
+    const plan = planDrag(suns.map((source) => ({ source, target: bh })), centre, viewport);
+    test.skip(plan === null, "this world generated no sun close enough to its black hole");
+    const { source, zoom } = plan as { source: (typeof suns)[0]; zoom: number };
+
+    await ownSunAt(page, source.id, zoom, centre);
+    // `target_sun_id` carries the target GALAXY id for a black-hole launch, which is what
+    // tells the two kinds of sun swarm apart on the wire.
+    const before = await sunSwarmsAt(galaxyId);
+    await dragTo(page, centre, screenOf(bh, source, centre, zoom));
+    await commitFullSend(page);
+
+    const launch = await launchedSunSwarm(galaxyId, before);
+    expect(launch.atBlackHole, "the launch was not recorded as a black-hole launch").toBe(true);
+    expect(launch.probes, "the launch carried nothing").toBeGreaterThan(0);
+  });
+});
