@@ -4319,9 +4319,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const [s] = attackSlider.sources;
         descriptor.launch(conn, { sourceId: s.id, targetId, count: capture.probes });
         setAttackSlider(null);
-        selectedPlanetIdsRef.current.clear();
-        selectedSunIdsRef.current.clear();
-        syncSelCounts();
         return;
       }
       // One bulk call for the whole selection rather than one launch per source: a
@@ -4345,9 +4342,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
     }
     setAttackSlider(null);
-    selectedPlanetIdsRef.current.clear();
-    selectedSunIdsRef.current.clear();
-    syncSelCounts();
   };
 
   // Exact arriving-unit preview for a send percentage: mirrors `handleAttackSend`'s

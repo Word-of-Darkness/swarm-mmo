@@ -276,6 +276,42 @@ test.describe("Attack dial", () => {
     await expect(page.locator("[data-testid='dial-snap']")).toHaveCount(0);
   });
 
+  // A send is not the end of a selection: the group stays picked so the next target can be
+  // chosen straight away. Both dial exits are covered, the capture detent and an ordinary
+  // percentage, because each used to clear the selection on its own path.
+  test("a send from a selection leaves the selection standing", async ({ page }) => {
+    const { source, target } = await setUpDuel(page);
+
+    // Select the home planet from its own radial menu. A drag-launch is deliberately still a
+    // single-source gesture that drops the selection, so the dial has to be opened the group
+    // way: click the target while a selection is live.
+    await page.mouse.click(source.x, source.y);
+    await page.locator('button:has-text("Select")').click();
+    const readout = page.getByText("1 planet selected");
+    await expect(readout).toBeVisible();
+
+    await page.mouse.click(target.x, target.y);
+    const mark = page.locator("[data-testid='dial-snap-capture']");
+    await expect(mark).toBeVisible();
+    const tick = (await mark.boundingBox())!;
+    await page.mouse.move(tick.x + tick.width / 2, tick.y + tick.height / 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(mark).toHaveCount(0);
+    await expect(readout, "the capture send cleared the selection").toBeVisible();
+
+    // Again through the percentage path, which launches in bulk rather than by exact count.
+    await page.mouse.click(target.x, target.y);
+    const snap = page.locator("[data-testid='dial-snap']").first();
+    await expect(snap).toBeVisible();
+    const snapBox = (await snap.boundingBox())!;
+    await page.mouse.move(snapBox.x + snapBox.width / 2, snapBox.y + snapBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(snap).toHaveCount(0);
+    await expect(readout, "the percentage send cleared the selection").toBeVisible();
+  });
+
   // Not covered here: holding C at an own or allied body, where the quote is `none` and the
   // drop falls through to the dial as if no modifier were held. Reaching that state needs a
   // second owned planet, and ownership cannot be written from the SQL endpoint — an
