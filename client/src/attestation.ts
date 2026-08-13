@@ -7,8 +7,15 @@
 // executed on demand; a player only ever sees a challenge if Cloudflare decides this
 // browser needs one.
 
+// The two leaf modules rather than the i18n barrel, which re-exports the React hooks: this
+// module has to stay loadable without a component tree.
+import { makeT } from "./i18n/t.js";
+import { getLocale } from "./i18n/locale.js";
+
 const TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const CONTAINER_ID = "turnstile-container";
+const OVERLAY_ID = "turnstile-overlay";
+const CAPTION_ID = "turnstile-caption";
 
 /** Re-solve this long before the pass runs out, so a slow challenge never races expiry. */
 const REFRESH_LEAD_MS = 5 * 60 * 1000;
@@ -47,6 +54,8 @@ let inFlight: Promise<boolean> | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let consecutiveFailures = 0;
 let currentIdentity = "";
+/** Why the last solve did not pass. Surfaced to the UI; see `fail`. */
+let lastFailure = "";
 /** Which identity the live widget's `cData` was rendered with. See `solve`. */
 let renderedForIdentity = "";
 
@@ -75,13 +84,16 @@ export function retryDelay(failures: number): number {
 
 async function loadConfig(): Promise<{ siteKey: string; ttlMs: number } | null> {
   if (configFetched) return config;
-  configFetched = true;
   try {
     const res = await fetch("/api/attest/config");
+    // A 5xx or an offline moment is transient, so it must NOT be remembered: latching on a
+    // failed fetch would leave the tab unable to attest for as long as it stays open, which
+    // reads to the player as every action being refused for no reason.
     if (!res.ok) return null;
     const body = await res.json();
     // `enabled: false` is the ordinary answer from a deployment with no secret configured,
-    // and from local dev. Nothing to render and nothing to retry.
+    // and from local dev. Nothing to render and nothing to retry, so this answer sticks.
+    configFetched = true;
     if (!body?.enabled || !body?.siteKey) return null;
     config = { siteKey: body.siteKey, ttlMs: Number(body.ttlMs) || 30 * 60 * 1000 };
     return config;
@@ -108,21 +120,95 @@ function loadScript(): Promise<void> {
   return scriptPromise;
 }
 
-function container(): HTMLElement {
-  let el = document.getElementById(CONTAINER_ID);
+/**
+ * The overlay's two states, as a style object so both read as one table and the off-screen
+ * one is testable without a DOM. `display` is never `none` in either: a hidden container is
+ * the one thing Turnstile refuses to run in.
+ */
+export function overlayStyle(visible: boolean): Record<string, string> {
+  return visible
+    ? {
+        left: "0",
+        top: "0",
+        right: "0",
+        bottom: "0",
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        background: "rgba(4, 6, 12, 0.82)",
+        // Above the game canvas and every panel, which top out well below this.
+        zIndex: "1000",
+      }
+    : {
+        left: "-9999px",
+        top: "auto",
+        right: "auto",
+        bottom: "0",
+        width: "300px",
+        height: "65px",
+        display: "block",
+        background: "none",
+        zIndex: "0",
+      };
+}
+
+function setVisible(visible: boolean): void {
+  const el = overlay();
+  Object.assign(el.style, overlayStyle(visible));
+  const caption = document.getElementById(CAPTION_ID);
+  if (caption) caption.style.display = visible ? "block" : "none";
+}
+
+const park = () => setVisible(false);
+const present = () => setVisible(true);
+
+/**
+ * The wrapper the widget is rendered into, created on first use.
+ *
+ * It exists so the widget can be moved. Parked off-screen it is invisible but still running,
+ * which is what the common case needs. Off-screen is only correct while the solve needs no
+ * input, though: when Cloudflare decides this browser has to click something, a widget at
+ * `left: -9999px` can never be reached, the solve can only time out, and every gated action
+ * stays refused for as long as the tab is open. `before-interactive-callback` brings the
+ * overlay in front of the player for exactly that case.
+ */
+function overlay(): HTMLElement {
+  let el = document.getElementById(OVERLAY_ID);
   if (!el) {
     el = document.createElement("div");
-    el.id = CONTAINER_ID;
-    // Off-screen rather than display:none — Turnstile refuses to run in a container it
-    // considers hidden, and the page itself never scrolls (index.html pins overflow).
+    el.id = OVERLAY_ID;
     el.style.position = "fixed";
-    el.style.bottom = "0";
-    el.style.left = "-9999px";
-    el.style.width = "300px";
-    el.style.height = "65px";
+    el.style.flexDirection = "column";
+    el.style.alignItems = "center";
+    el.style.justifyContent = "center";
+    el.style.gap = "0.9rem";
+
+    const caption = document.createElement("p");
+    caption.id = CAPTION_ID;
+    caption.textContent = makeT(getLocale())("attest.challenge");
+    caption.style.margin = "0";
+    caption.style.maxWidth = "min(90vw, 28rem)";
+    caption.style.textAlign = "center";
+    caption.style.color = "#e6ecff";
+    caption.style.font = "500 0.95rem/1.4 system-ui, sans-serif";
+    caption.style.display = "none";
+    el.appendChild(caption);
+
+    const target = document.createElement("div");
+    target.id = CONTAINER_ID;
+    target.style.width = "300px";
+    target.style.height = "65px";
+    el.appendChild(target);
+
     document.body.appendChild(el);
+    park();
   }
   return el;
+}
+
+function container(): HTMLElement {
+  overlay();
+  return document.getElementById(CONTAINER_ID) as HTMLElement;
 }
 
 /**
@@ -143,8 +229,8 @@ export function attest(identity?: string): Promise<boolean> {
 
 async function runAttest(): Promise<boolean> {
   const cfg = await loadConfig();
-  if (!cfg) return false;
-  if (!currentIdentity) return false;
+  if (!cfg) return fail("config-unavailable");
+  if (!currentIdentity) return fail("no-identity");
 
   const override = testOverride();
   if (override === "off") return true;
@@ -157,7 +243,7 @@ async function runAttest(): Promise<boolean> {
       token = await solve(cfg.siteKey);
     } catch (err) {
       console.error("Turnstile challenge failed:", err);
-      return false;
+      return fail(err instanceof Error ? err.message : "challenge-failed");
     }
   }
 
@@ -174,15 +260,34 @@ async function runAttest(): Promise<boolean> {
       console.error(
         `Browser check rejected (${res.status})${detail?.reason ? `: ${detail.reason}` : ""}`,
       );
-      return false;
+      return fail(detail?.reason ? String(detail.reason) : `http-${res.status}`);
     }
     const body = await res.json();
     if (body?.expiresAt) scheduleRefresh(Number(body.expiresAt), cfg.ttlMs);
+    lastFailure = "";
     return true;
   } catch (err) {
     console.error("Attestation request failed:", err);
-    return false;
+    return fail(err instanceof Error ? err.message : "request-failed");
   }
+}
+
+/**
+ * Remember why the last check did not pass, and report false.
+ *
+ * A player whose actions are being refused can only tell us what the screen says, and the
+ * five reasons this can happen (a blocked script, an unsolved interactive challenge, a
+ * hostname missing from the allowlist, a stale identity binding, Cloudflare down) need
+ * completely different fixes. The banner shows this string so a bug report carries it.
+ */
+function fail(reason: string): false {
+  lastFailure = reason;
+  return false;
+}
+
+/** Why the last check failed, or "" if the last one passed. */
+export function lastCheckFailure(): string {
+  return lastFailure;
 }
 
 function solve(siteKey: string): Promise<string> {
@@ -198,6 +303,10 @@ function solve(siteKey: string): Promise<string> {
         const done = (fn: () => void) => {
           if (settled) return;
           settled = true;
+          // However this ended, the challenge is over: get the overlay out of the way even
+          // if Cloudflare never fires `after-interactive-callback` (it does not on a
+          // timeout), or a failed solve would leave the game behind a dead backdrop.
+          park();
           fn();
         };
 
@@ -226,8 +335,12 @@ function solve(siteKey: string): Promise<string> {
             // Both are verified server-side. `cData` binds this solve to one account.
             action: "play",
             cData: currentIdentity,
+            // The two that make an interactive challenge solvable at all.
+            "before-interactive-callback": present,
+            "after-interactive-callback": park,
             callback: (t: string) => done(() => resolve(t)),
-            "error-callback": () => done(() => reject(new Error("Turnstile error"))),
+            "error-callback": (code?: string) =>
+              done(() => reject(new Error(`Turnstile error${code ? ` ${code}` : ""}`))),
             "timeout-callback": () => done(() => reject(new Error("Turnstile timeout"))),
           });
         } else {
@@ -297,6 +410,7 @@ export function stopAttestation(): void {
   widgetId = null;
   currentIdentity = "";
   consecutiveFailures = 0;
+  if (document.getElementById(OVERLAY_ID)) park();
 }
 
 /** The refusal code the module returns; the client re-solves and retries once on it. */

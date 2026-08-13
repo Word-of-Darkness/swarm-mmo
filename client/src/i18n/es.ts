@@ -421,6 +421,7 @@ export const es: Catalog = {
   "landing.connectFailed": "No se ha podido conectar. Puede que el servidor esté caído.",
   "landing.generatingWorld": "Generando tu mundo…",
   "attest.checking": "Comprobando tu navegador…",
+  "attest.challenge": "Confirma que eres humano para seguir jugando.",
   "attest.required": "Esto requiere una comprobación rápida del navegador. Inténtalo de nuevo.",
   "attest.blocked": "La comprobación del navegador no se completa, así que tus acciones se rechazan. Si usas un bloqueador de scripts, permite challenges.cloudflare.com y recarga.",
   "api.attest.unavailable": "Comprobación del navegador no disponible. Inténtalo más tarde.",

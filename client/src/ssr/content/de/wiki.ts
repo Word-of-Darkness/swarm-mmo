@@ -301,6 +301,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Eine Gruppe auszuwählen und darauf zu handeln zählt als eine Aktion, nicht als eine pro Körper, ein Rahmen um hundert Planeten kostet also so viel wie ein einzelner Klick. Automatiken kosten überhaupt nichts.</p>
 <h2>Browser-Prüfung</h2>
 <p>Ein Konto anzulegen und im Spiel zu handeln brauchen beide eine kürzlich erfolgte Prüfung, dass ein Browser es tut. Die Prüfung läuft im Hintergrund, und normalerweise siehst du sie nie.</p>
+<p>Gelegentlich verlangt sie einen Klick. Dann erscheint ein Feld in der Mitte des Bildschirms; bestätige es, und das Spiel geht dort weiter, wo es war.</p>
 <p>Automatiken und Produktion werden nie geprüft. Sie laufen auf dem Server, ein Planet wertet sich also weiter selbst auf und eine Weiterleitung feuert weiter, während du weg bist, ganz egal wie lange deine letzte Prüfung zurückliegt.</p>
 <p>Wenn ein Skript-Blocker die Prüfung nicht durchlässt, werden deine Aktionen abgelehnt. Erlaube challenges.cloudflare.com und lade die Seite neu.</p>`,
       related: ["planets", "strategy", "controls", "meteorites"],

@@ -483,6 +483,7 @@ export const de: Catalog = {
   "landing.connectFailed": "Verbindung fehlgeschlagen. Der Server ist vielleicht nicht erreichbar.",
   "landing.generatingWorld": "Deine Welt wird erzeugt …",
   "attest.checking": "Dein Browser wird geprüft …",
+  "attest.challenge": "Bestätige, dass du ein Mensch bist, um weiterzuspielen.",
   "attest.required": "Dafür braucht es eine kurze Browser-Prüfung. Versuch es nochmals.",
   "attest.blocked": "Die Browser-Prüfung kommt nicht durch, darum werden deine Aktionen abgelehnt. Falls du einen Skript-Blocker verwendest, erlaube challenges.cloudflare.com und lade die Seite neu.",
   "api.attest.unavailable": "Browser-Prüfung nicht verfügbar. Versuch es später nochmals.",

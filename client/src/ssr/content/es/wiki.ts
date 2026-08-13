@@ -301,6 +301,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Seleccionar un grupo y actuar sobre él cuenta como una acción, no una por cuerpo, así que un recuadro sobre cien planetas cuesta lo mismo que un solo clic. Las automatizaciones no cuestan nada.</p>
 <h2>Comprobación del navegador</h2>
 <p>Crear una cuenta y actuar en el juego necesitan una comprobación reciente de que lo hace un navegador. La comprobación corre en segundo plano y normalmente no la verás nunca.</p>
+<p>De vez en cuando pide un clic. Aparece un recuadro en el centro de la pantalla; confírmalo y el juego sigue donde estaba.</p>
 <p>Las automatizaciones y la producción no se comprueban nunca. Corren en el servidor, así que un planeta sigue mejorándose solo y un reparto sigue disparando mientras no estás, por muy antigua que sea tu última comprobación.</p>
 <p>Si un bloqueador de scripts impide que la comprobación termine, tus acciones se rechazan. Permite challenges.cloudflare.com y recarga.</p>`,
       related: ["planets", "strategy", "controls", "meteorites"],

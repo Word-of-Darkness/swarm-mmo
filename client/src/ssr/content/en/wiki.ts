@@ -300,6 +300,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Selecting a group and acting on it counts as one action, not one per body, so a box-select over a hundred planets costs the same as a single click. Automations cost nothing at all.</p>
 <h2>Browser check</h2>
 <p>Creating an account and acting in the game both need a recent check that a browser is doing it. The check runs in the background and you will normally never see it.</p>
+<p>Now and then it asks for a click. A box appears in the middle of the screen; confirm it and play continues where it left off.</p>
 <p>Automations and production are never checked. They run on the server, so a planet keeps upgrading itself and a relay keeps firing while you are away, however long ago your last check was.</p>
 <p>If a script blocker stops the check from finishing, your actions are refused. Allow challenges.cloudflare.com and reload.</p>`,
     related: ["planets", "strategy", "controls", "meteorites"],

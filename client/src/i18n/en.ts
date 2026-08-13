@@ -524,6 +524,7 @@ export const en = {
   "landing.connectFailed": "Connection failed. Server may be down.",
   "landing.generatingWorld": "Generating your world…",
   "attest.checking": "Checking your browser…",
+  "attest.challenge": "Confirm you are human to keep playing.",
   "attest.required": "This needs a quick browser check. Try again.",
   "attest.blocked": "The browser check is not completing, so your actions are being refused. If you use a script blocker, allow challenges.cloudflare.com and reload.",
   "api.attest.unavailable": "Browser check unavailable. Try again later.",

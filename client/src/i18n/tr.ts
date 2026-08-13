@@ -423,6 +423,7 @@ export const tr: Catalog = {
   "landing.connectFailed": "Bağlantı kurulamadı. Sunucu kapalı olabilir.",
   "landing.generatingWorld": "Dünyan oluşturuluyor…",
   "attest.checking": "Tarayıcın denetleniyor…",
+  "attest.challenge": "Oynamaya devam etmek için insan olduğunu doğrula.",
   "attest.required": "Bunun için kısa bir tarayıcı denetimi gerekiyor. Tekrar dene.",
   "attest.blocked": "Tarayıcı denetimi tamamlanmıyor, bu yüzden işlemlerin reddediliyor. Betik engelleyici kullanıyorsan challenges.cloudflare.com adresine izin ver ve sayfayı yenile.",
   "api.attest.unavailable": "Tarayıcı denetimi kullanılamıyor. Daha sonra tekrar dene.",

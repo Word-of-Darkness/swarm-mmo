@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { nextRefreshDelay, retryDelay, isHumanCheckError, HUMAN_CHECK_ERROR } from "./attestation";
+import {
+  nextRefreshDelay,
+  retryDelay,
+  isHumanCheckError,
+  overlayStyle,
+  HUMAN_CHECK_ERROR,
+} from "./attestation";
 
 const MIN = 60 * 1000;
 const TTL = 30 * MIN;
@@ -38,6 +44,28 @@ describe("retryDelay", () => {
 
   it("treats a zeroth failure as the first rather than halving the base", () => {
     expect(retryDelay(0)).toBe(1000);
+  });
+});
+
+describe("overlayStyle", () => {
+  it("puts a challenge that needs a click in front of the player", () => {
+    // The bug this guards: the widget used to stay parked off-screen even when Cloudflare
+    // asked for an interaction, so the solve could only time out and every gated action
+    // stayed refused for the rest of the session.
+    const s = overlayStyle(true);
+    expect(s.left).toBe("0");
+    expect(s.width).toBe("100%");
+    expect(s.height).toBe("100%");
+    expect(Number(s.zIndex)).toBeGreaterThan(0);
+  });
+
+  it("keeps the invisible case out of the way without hiding it", () => {
+    const s = overlayStyle(false);
+    expect(s.left.startsWith("-")).toBe(true);
+    // Turnstile refuses to run in a container it considers hidden, so neither state may
+    // reach for display:none however tempting it looks.
+    expect(s.display).not.toBe("none");
+    expect(overlayStyle(true).display).not.toBe("none");
   });
 });
 

@@ -2,7 +2,13 @@ import { useEffect, useState, useRef, useCallback, lazy, Suspense } from "react"
 import { getLocale, tDefault } from "./i18n";
 import { connect, onConnected, onConnectFailed, onConnectPhase, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity, needsIdentityResolve, type ConnectPhase } from "./db";
 import { DbConnection } from "./generated";
-import { attest, isHumanCheckError, installHumanCheckHandler, HUMAN_CHECK_EVENT } from "./attestation";
+import {
+  attest,
+  isHumanCheckError,
+  installHumanCheckHandler,
+  lastCheckFailure,
+  HUMAN_CHECK_EVENT,
+} from "./attestation";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import { LandingScreen, LoginScreen } from "./LandingScreen";
 import TopBar from "./TopBar";
@@ -119,9 +125,11 @@ export default function App() {
   // True while the Turnstile solve for account creation is outstanding. Normally invisible:
   // the solve starts when the connection resolves and has finished long before this.
   const [checking, setChecking] = useState(false);
-  // Set when the browser check cannot be completed at all, so in-game actions are being
-  // refused. Sticky: it clears on reload, once whatever is blocking Cloudflare is gone.
-  const [checkBlocked, setCheckBlocked] = useState(false);
+  // Why the browser check cannot be completed, so in-game actions are being refused, or
+  // null while it is fine. Sticky: it clears on reload, once whatever is blocking Cloudflare
+  // is gone. The reason is shown as well as the sentence, because it is the only thing that
+  // tells a script blocker apart from an allowlist mistake in a player's bug report.
+  const [checkBlocked, setCheckBlocked] = useState<string | null>(null);
   const retryTimerRef = useRef<number | null>(null);
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
@@ -210,7 +218,7 @@ export default function App() {
   // into a void. Almost always a script blocker holding back challenges.cloudflare.com.
   useEffect(() => {
     installHumanCheckHandler();
-    const onFailed = () => setCheckBlocked(true);
+    const onFailed = () => setCheckBlocked(lastCheckFailure() || "unknown");
     window.addEventListener(HUMAN_CHECK_EVENT, onFailed);
     return () => window.removeEventListener(HUMAN_CHECK_EVENT, onFailed);
   }, []);
@@ -476,6 +484,9 @@ export default function App() {
           }}
         >
           {tDefault("attest.blocked")}
+          <div style={{ marginTop: "0.25rem", opacity: 0.65, font: "400 0.7rem/1.3 ui-monospace, monospace" }}>
+            {checkBlocked}
+          </div>
         </div>
       )}
       <QuestPanel conn={conn} myIdentity={myIdentity} />

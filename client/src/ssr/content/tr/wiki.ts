@@ -302,6 +302,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Bir grubu seçip üzerinde işlem yapmak tek bir eylem sayılır, cisim başına bir değil; yüz gezegeni kapsayan bir kutu seçimi tek tıklama kadar tutar. Otomasyonlar hiçbir şeye mal olmaz.</p>
 <h2>Tarayıcı denetimi</h2>
 <p>Hesap açmak ve oyunda işlem yapmak, bunu bir tarayıcının yaptığına dair yakın zamanlı bir denetim gerektirir. Denetim arka planda çalışır ve normalde onu hiç görmezsin.</p>
+<p>Arada bir tıklama ister. Ekranın ortasında bir kutu çıkar; onayla, oyun kaldığı yerden sürer.</p>
 <p>Otomasyonlar ve üretim hiç denetlenmez. Bunlar sunucuda çalışır; son denetimin ne kadar eski olursa olsun, sen yokken bir gezegen kendini yükseltmeye ve bir aktarma ateşlemeye devam eder.</p>
 <p>Bir betik engelleyici denetimin tamamlanmasını engelliyorsa işlemlerin reddedilir. challenges.cloudflare.com adresine izin ver ve sayfayı yenile.</p>`,
       related: ["planets", "strategy", "controls", "meteorites"],
