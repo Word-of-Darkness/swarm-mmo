@@ -853,7 +853,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       descriptor: AttackDescriptor,
       target: { id: bigint; x: number; y: number; galaxyId: bigint },
     ) => {
-      const derivedForSources = descriptor.sourceKind === "planet" ? getDerived() : null;
+      // Needed for BOTH source kinds. It used to be planet-only, because a sun launch took
+      // no Velocity bonus and a sun needs no production estimate; now that a sun near a
+      // friendly sun does take the bonus, `velocityMultiplier` reads these aggregates for a
+      // sun source too, and a null here threw out of the mouseup handler — which is a sun
+      // that silently cannot launch at anything. `getDerived` is cached and already called
+      // once per frame by the render loop, so this costs nothing.
+      const derived = getDerived();
       // Skip self-targeting only when source and target are the same kind (a body can't
       // attack itself); planet→sun / sun→black-hole use disjoint id spaces.
       const selfTargetable = descriptor.sourceKind === descriptor.targetKind;
@@ -874,8 +880,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const source = conn.db.planet.planetId.find(id);
           if (!source) continue;
           ({ nearFriendlySun: near, conversionLevel: conversion } =
-            launchInputs(derivedForSources!, source));
-          const [srcInterval, srcRate] = effectiveStats(derivedForSources!, source);
+            launchInputs(derived, source));
+          const [srcInterval, srcRate] = effectiveStats(derived, source);
           max = computeProbes(
             source.probeCount,
             source.level,
@@ -886,7 +892,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           );
           sourceX = source.positionX;
           sourceY = source.positionY;
-          velMult = velocityMultiplier(derivedForSources!, source);
+          velMult = velocityMultiplier(derived, source);
           sourceGalaxyId = source.galaxyId;
         } else {
           const source = conn.db.sun.sun_id.find(id);
@@ -895,7 +901,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           max = source.probeCount;
           sourceX = source.positionX;
           sourceY = source.positionY;
-          velMult = velocityMultiplier(derivedForSources!, source);
+          velMult = velocityMultiplier(derived, source);
           sourceGalaxyId = source.galaxyId;
         }
         const dx = target.x - sourceX;
