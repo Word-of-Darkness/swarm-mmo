@@ -351,7 +351,6 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <tr><td>Marke <b>Nimmt es ein</b></td><td>Genau so viel senden, wie das Ziel erobert (was C halten tut)</td></tr>
 <tr><td>Knopf <b>Auto</b></td><td>Angriffsautomatik setzen, dann am Rad die Schwelle ziehen (was LEERTASTE halten tut)</td></tr>
 <tr><td>Rahmen-Knopf</td><td>Antippen schaltet weiter: aus, ersetzen, hinzufügen. <b>Hinzufügen</b> ist am Keyboard Shifts Aufgabe</td></tr>
-<tr><td>Mehr-Knopf</td><td>Hilfe, Ränge, Clan, Technik und Skins, die auf schmalen Bildschirmen aus der Leiste wandern</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

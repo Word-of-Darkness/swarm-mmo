@@ -38,7 +38,6 @@ export const zh: Catalog = {
   "rim.logs": "日志",
   "rim.chat": "聊天",
   "rim.account": "账户",
-  "rim.more": "更多",
 
   // ── 同一批按钮的提示 ───────────────────────────────────────────────────────────
   "topbar.help": "玩法说明",
@@ -51,7 +50,6 @@ export const zh: Catalog = {
   "topbar.logs": "日志",
   "topbar.chat": "聊天",
   "topbar.account": "用户菜单",
-  "topbar.more": "帮助、排名、军团、科技与皮肤",
 
   // ── 面板标题 ───────────────────────────────────────────────────────────────────
   "panel.logs": "日志",

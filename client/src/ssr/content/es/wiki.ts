@@ -350,7 +350,6 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <tr><td>Marca <b>lo conquista</b></td><td>Enviar justo lo necesario para tomar el objetivo (lo que hace mantener C)</td></tr>
 <tr><td>Botón <b>Auto</b></td><td>Fijar automatización de ataque y arrastrar el dial para el umbral (lo que hace mantener ESPACIO)</td></tr>
 <tr><td>Botón Marco</td><td>Tócalo para recorrer apagado, sustituir, sumar. <b>Sumar</b> es el trabajo de Mayús en un teclado</td></tr>
-<tr><td>Botón Más</td><td>Ayuda, clasificación, clan, tecnología y aspectos, que salen de la barra en una pantalla estrecha</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

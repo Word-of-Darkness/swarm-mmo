@@ -351,7 +351,6 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <tr><td><b>Ele geçirir</b> işareti</td><td>Hedefi almaya tam yetecek kadar yolla (C basılı tutmanın yaptığı)</td></tr>
 <tr><td><b>Oto</b> düğmesi</td><td>Saldırı otomasyonu kur, sonra eşik için kadranı sürükle (BOŞLUK basılı tutmanın yaptığı)</td></tr>
 <tr><td>Kutu düğmesi</td><td>Dokunarak kapalı, değiştir, ekle arasında dön. <b>Ekle</b> klavyede Shift'in işidir</td></tr>
-<tr><td>Daha düğmesi</td><td>Dar ekranda çubuktan çıkan yardım, sıralama, klan, teknoloji ve görünümler</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

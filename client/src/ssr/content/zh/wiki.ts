@@ -348,7 +348,6 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <tr><td>转盘<b>恰好攻占</b>标记</td><td>派出正好够攻占目标的数量（相当于按住 C）</td></tr>
 <tr><td>转盘<b>自动</b>按钮</td><td>设置攻击自动化，再拖转盘选阈值（相当于按住空格）</td></tr>
 <tr><td>框选按钮</td><td>点击依次切换关闭、替换、追加。<b>追加</b>在键盘上是 Shift 的活</td></tr>
-<tr><td>更多按钮</td><td>帮助、排名、军团、科技与皮肤，窄屏时从顶栏移到这里</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

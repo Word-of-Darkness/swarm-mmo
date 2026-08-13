@@ -38,7 +38,6 @@ export const es: Catalog = {
   "rim.logs": "Registro",
   "rim.chat": "Chat",
   "rim.account": "Cuenta",
-  "rim.more": "Más",
 
   // ── Descripciones de esos mismos botones ───────────────────────────────────────
   "topbar.help": "Cómo se juega",
@@ -51,7 +50,6 @@ export const es: Catalog = {
   "topbar.logs": "Registro",
   "topbar.chat": "Chat",
   "topbar.account": "Menú de usuario",
-  "topbar.more": "Ayuda, clasificación, clan, tecnología y aspectos",
 
   // ── Títulos de paneles ─────────────────────────────────────────────────────────
   "panel.logs": "Registro",

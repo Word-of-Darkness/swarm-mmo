@@ -43,7 +43,6 @@ export const en = {
   "rim.logs": "Logs",
   "rim.chat": "Chat",
   "rim.account": "Account",
-  "rim.more": "More",
 
   // ── Tooltips on the same buttons ───────────────────────────────────────────────
   // Not length-constrained, so they can say more than the rim label does.
@@ -57,8 +56,6 @@ export const en = {
   "topbar.logs": "Logs",
   "topbar.chat": "Chat",
   "topbar.account": "User menu",
-  /** Only rendered on a phone, where the row cannot hold every button. */
-  "topbar.more": "Help, ranks, clan, tech and skins",
 
   // ── Panel titles ───────────────────────────────────────────────────────────────
   "panel.logs": "Logs",

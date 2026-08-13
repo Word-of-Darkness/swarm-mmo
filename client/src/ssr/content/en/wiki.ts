@@ -349,7 +349,6 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <tr><td>Dial <b>takes it</b> mark</td><td>Send exactly enough to take the target (what holding C does)</td></tr>
 <tr><td>Dial <b>Auto</b> button</td><td>Set attack automation, then drag the dial for the threshold (what holding SPACE does)</td></tr>
 <tr><td>Box button</td><td>Tap to cycle off, replace, add. <b>Add</b> is Shift's job on a keyboard</td></tr>
-<tr><td>More button</td><td>Help, ranks, clan, tech and skins, which move off the top bar on a narrow screen</td></tr>
 </tbody>
 </table>`,
     related: ["strategy", "automation", "getting-started", "notifications"],

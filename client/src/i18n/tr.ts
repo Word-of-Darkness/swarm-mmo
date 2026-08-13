@@ -40,7 +40,6 @@ export const tr: Catalog = {
   "rim.logs": "Kayıtlar",
   "rim.chat": "Sohbet",
   "rim.account": "Hesap",
-  "rim.more": "Daha",
 
   // ── Aynı düğmelerin ipuçları ───────────────────────────────────────────────────
   "topbar.help": "Nasıl oynanır",
@@ -53,7 +52,6 @@ export const tr: Catalog = {
   "topbar.logs": "Kayıtlar",
   "topbar.chat": "Sohbet",
   "topbar.account": "Kullanıcı menüsü",
-  "topbar.more": "Yardım, sıralama, klan, teknoloji ve görünümler",
 
   // ── Panel başlıkları ───────────────────────────────────────────────────────────
   "panel.logs": "Kayıtlar",

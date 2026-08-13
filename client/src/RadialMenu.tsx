@@ -21,7 +21,7 @@ export interface RadialMenuItem {
   disabled?: boolean;
   active?: boolean;
   /** `data-testid` for the button. Needed where a menu entry is the only route to an
-   *  action on some screen size, as the top bar's More menu is on a phone. */
+   *  action on some screen size. */
   testId?: string;
 }
 

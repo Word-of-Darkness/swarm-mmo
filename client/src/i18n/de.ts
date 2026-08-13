@@ -38,7 +38,6 @@ export const de: Catalog = {
   "rim.logs": "Verlauf",
   "rim.chat": "Chat",
   "rim.account": "Konto",
-  "rim.more": "Mehr",
 
   // ── Tooltips auf denselben Knöpfen ─────────────────────────────────────────────
   // Nicht längenbeschränkt, dürfen also mehr sagen als der Rand.
@@ -52,7 +51,6 @@ export const de: Catalog = {
   "topbar.logs": "Ereignisse",
   "topbar.chat": "Chat",
   "topbar.account": "Benutzermenü",
-  "topbar.more": "Hilfe, Ränge, Clan, Technik und Skins",
 
   // ── Paneltitel ─────────────────────────────────────────────────────────────────
   "panel.logs": "Ereignisse",
