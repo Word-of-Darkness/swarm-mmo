@@ -37,7 +37,37 @@ pub fn migration_update(ctx: &ReducerContext) {
     migrate_clear_email_tokens(ctx);
     migrate_sun_relay_thresholds(ctx);
     migrate_player_score_split(ctx);
+    // Deliberately last of the tech-touching migrations: it derives from
+    // `player_upgrade`, which `migrate_tech_quadratic_reset` above may have just zeroed.
+    migrate_backfill_player_tech(ctx);
     ensure_world_loops(ctx);
+}
+
+/// Populate `player_tech` from `player_upgrade` for every player who has bought tech.
+///
+/// Neither marker-guarded nor self-draining, and deliberately so: `put_player_tech` is a
+/// full recompute from the source table with a no-op guard on the write, so running this
+/// is idempotent by construction. That makes it a repair pass as much as a backfill — if a
+/// future write path ever touches `player_upgrade` without updating the mirror, the next
+/// deploy silently corrects it.
+///
+/// Driven off the distinct owners in `player_upgrade` rather than off `player`: a player
+/// with no upgrades gets no row (see `PlayerTech`), so walking every account would be a
+/// scan that writes nothing for the majority of them.
+fn migrate_backfill_player_tech(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let owners: HashSet<Identity> = ctx.db.player_upgrade().iter().map(|u| u.player_id).collect();
+    let before = ctx.db.player_tech().iter().count();
+    for id in &owners {
+        put_player_tech(ctx, *id);
+    }
+    let after = ctx.db.player_tech().iter().count();
+    if after != before {
+        log::info!(
+            "migration_update: player_tech rows {} -> {} across {} tech owners",
+            before, after, owners.len()
+        );
+    }
 }
 
 /// Lifetime energy moved off the public `player` row onto `PlayerScore`. Copy every

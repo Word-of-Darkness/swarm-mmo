@@ -1044,6 +1044,38 @@ pub struct PlayerUpgrade {
     pub level: u32,
 }
 
+/// The same levels as `PlayerUpgrade`, one row per player instead of one per type.
+///
+/// Exists purely to shrink what every client holds. Combat and travel previews need OTHER
+/// players' tech levels — a defence level changes what an attack is predicted to do — so
+/// this is the one owner-shaped table a client subscribes to in full. In the
+/// row-per-upgrade shape that is five rows per player, each repeating a 32-byte `Identity`
+/// and paying a row's overhead, for five small integers: ~225 bytes per player, times every
+/// player, on every client, for the whole session. Here it is one ~37-byte row.
+///
+/// `u8` per level because `MAX_UPGRADE_LEVEL` is 100. Widen the column, not the clamp, if
+/// that ever goes above 255.
+///
+/// `PlayerUpgrade` remains the source of truth and keeps its `upgrade_id` identity and
+/// re-spec bookkeeping; this is a derived mirror, rebuilt wholesale by `put_player_tech`
+/// rather than incremented, so it cannot drift. Dropping the old table is not possible
+/// without `--delete-data`, which the publish scripts refuse, so it simply stops being
+/// subscribed.
+///
+/// A row exists iff the player has at least one non-zero level; readers treat a missing
+/// row as all-zeroes. Carrying all-zero rows would put one on the wire for every account
+/// that never touches the tech panel, which is the cost this table exists to avoid.
+#[table(accessor = player_tech, public)]
+pub struct PlayerTech {
+    #[primary_key]
+    pub player_id: Identity,
+    pub velocity: u8,
+    pub construction: u8,
+    pub defense: u8,
+    pub toughness: u8,
+    pub conversion: u8,
+}
+
 /// Cosmetic items a player owns (bought with credits). Today only skins
 /// (animations) are tracked; `item_kind` is reserved for future categories.
 #[table(accessor = player_unlock, public)]
@@ -2877,6 +2909,73 @@ fn get_player_upgrade_level(ctx: &ReducerContext, player_id: Identity, upgrade_t
         .unwrap_or(0)
 }
 
+/// Collapse `(upgrade_type, level)` pairs into the mirror's five columns.
+///
+/// Pure so `mod tests` can cover it without a `ReducerContext`. An unknown upgrade type is
+/// ignored rather than panicking: the column is a `u8` with no enum behind it, and a row
+/// left by a removed type must not take the whole reducer down.
+///
+/// Levels are clamped, not cast. `MAX_UPGRADE_LEVEL` is 100 so this never binds today, but
+/// a bare `as u8` would wrap a level above 255 to a small number and silently mis-price
+/// every combat preview that reads it.
+fn tech_columns(upgrades: impl Iterator<Item = (u8, u32)>) -> [u8; 5] {
+    let mut levels = [0u32; 5];
+    for (upgrade_type, level) in upgrades {
+        if let Some(slot) = levels.get_mut(upgrade_type as usize) {
+            *slot = level;
+        }
+    }
+    levels.map(|l| l.min(u8::MAX as u32) as u8)
+}
+
+/// Rebuild `player_tech` for one player from `player_upgrade`.
+///
+/// Call after ANY write to `player_upgrade`. Deliberately a full recompute rather than an
+/// increment: the mirror is then a pure function of the source table, so a caller that
+/// forgets a field, or a future write path that does something unexpected, cannot leave the
+/// two disagreeing. Five rows is nothing to re-read.
+///
+/// Skips the write when nothing changed. This table is subscribed by every client, so an
+/// update fans the row out to all of them — the same reason `write_planet_count` guards.
+fn put_player_tech(ctx: &ReducerContext, player_id: Identity) {
+    let columns = tech_columns(
+        ctx.db.player_upgrade().player_id().filter(player_id)
+            .map(|u| (u.upgrade_type, u.level)),
+    );
+    let [velocity, construction, defense, toughness, conversion] = columns;
+    let existing = ctx.db.player_tech().player_id().find(player_id);
+
+    // A row exists iff the player has at least one non-zero level. Most accounts never
+    // buy tech, and this table is held in full by every client, so an all-zero row would
+    // be pure wire cost for a value every reader already defaults to. Re-speccing back to
+    // all zeroes therefore deletes rather than updates.
+    if columns == [0; 5] {
+        if existing.is_some() {
+            ctx.db.player_tech().player_id().delete(player_id);
+        }
+        return;
+    }
+
+    let row = PlayerTech { player_id, velocity, construction, defense, toughness, conversion };
+    match existing {
+        Some(old) => {
+            // Guarded: this table is subscribed by every client, so an update fans the row
+            // out to all of them — the same reason `write_planet_count` compares first.
+            if old.velocity != row.velocity
+                || old.construction != row.construction
+                || old.defense != row.defense
+                || old.toughness != row.toughness
+                || old.conversion != row.conversion
+            {
+                ctx.db.player_tech().player_id().update(row);
+            }
+        }
+        None => {
+            ctx.db.player_tech().insert(row);
+        }
+    }
+}
+
 /// Stable name of the tech re-pricing migration. Also the key that flips the live tech
 /// cost curve — see `tech_step_cost`. NEVER change it once deployed: the migration would
 /// re-run, zeroing levels bought at the quadratic price and refunding them at the frozen
@@ -3865,13 +3964,14 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
         ctx.db.guest_fingerprint().fingerprint().delete(fp);
     }
 
-    // Remove this player's individual tech upgrades.
+    // Remove this player's individual tech upgrades, and the mirror row derived from them.
     let player_upgrades: Vec<u64> = ctx.db.player_upgrade().player_id().filter(identity)
         .map(|u| u.upgrade_id)
         .collect();
     for id in player_upgrades {
         ctx.db.player_upgrade().upgrade_id().delete(id);
     }
+    ctx.db.player_tech().player_id().delete(identity);
 
     // Remove any cosmetic unlocks. A guest cannot own any (purchases require a
     // verified account), so this is normally a no-op — kept so a row can never be
@@ -10143,6 +10243,7 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
             level: 1,
         });
     }
+    put_player_tech(ctx, sender);
 
     // If construction upgrade, reschedule this player's planets that sit near a
     // friendly sun so their production reflects the new level.
@@ -10199,6 +10300,7 @@ pub fn reset_player_tech(ctx: &ReducerContext) -> Result<(), String> {
             });
         }
     }
+    put_player_tech(ctx, sender);
 
     update_private(ctx, sender, |p| {
         p.credits -= UPGRADE_RESET_COST_CREDITS;
@@ -10224,6 +10326,46 @@ pub fn reset_player_tech(ctx: &ReducerContext) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tech_columns_places_each_type_in_its_own_slot() {
+        // The order is the wire order of `upgrade_type`: 0 velocity, 1 construction,
+        // 2 defense, 3 toughness, 4 conversion. The client reads the columns by name, so
+        // a transposition here would silently swap two players' bonuses.
+        let got = tech_columns([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)].into_iter());
+        assert_eq!(got, [1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn tech_columns_defaults_missing_types_to_zero() {
+        // A player who has only ever bought Conversion has no rows for the other four.
+        let got = tech_columns([(4, 7)].into_iter());
+        assert_eq!(got, [0, 0, 0, 0, 7]);
+        assert_eq!(tech_columns(std::iter::empty()), [0; 5]);
+    }
+
+    #[test]
+    fn tech_columns_ignores_unknown_types() {
+        // A row left behind by a removed upgrade type must not panic the reducer that
+        // rebuilds the mirror, nor disturb the types that are still live.
+        let got = tech_columns([(0, 3), (9, 100), (200, 1)].into_iter());
+        assert_eq!(got, [3, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn tech_columns_clamps_rather_than_wrapping() {
+        // MAX_UPGRADE_LEVEL is 100 so this cannot happen today, but a bare `as u8` would
+        // turn level 256 into 0 — a max-level player reading as unupgraded.
+        assert_eq!(tech_columns([(0, 256), (1, 300)].into_iter()), [255, 255, 0, 0, 0]);
+    }
+
+    #[test]
+    fn tech_columns_holds_every_level_up_to_the_cap() {
+        // The whole reason the column can be a u8: the clamp must never bind in real play.
+        assert!(MAX_UPGRADE_LEVEL <= u8::MAX as u32, "widen PlayerTech's columns");
+        let at_cap = tech_columns([(0, MAX_UPGRADE_LEVEL)].into_iter());
+        assert_eq!(at_cap[0] as u32, MAX_UPGRADE_LEVEL);
+    }
 
     #[test]
     fn suns_and_planets_never_share_a_cell() {

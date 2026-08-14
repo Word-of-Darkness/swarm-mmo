@@ -335,6 +335,16 @@ export const PlayerScore = __t.object("PlayerScore", {
 });
 export type PlayerScore = __Infer<typeof PlayerScore>;
 
+export const PlayerTech = __t.object("PlayerTech", {
+  playerId: __t.identity(),
+  velocity: __t.u8(),
+  construction: __t.u8(),
+  defense: __t.u8(),
+  toughness: __t.u8(),
+  conversion: __t.u8(),
+});
+export type PlayerTech = __Infer<typeof PlayerTech>;
+
 export const PlayerUnlock = __t.object("PlayerUnlock", {
   unlockId: __t.u64(),
   playerId: __t.identity(),

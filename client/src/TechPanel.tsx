@@ -38,7 +38,7 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
   const t = useT();
   const [confirmReset, setConfirmReset] = useState(false);
 
-  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_upgrade]);
+  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_tech]);
 
   const player = [...conn.db.player.iter()].find(
     (p) => hexOf(p.identity) === myIdentity
@@ -53,16 +53,17 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
   return (
     <SidePanel title={t("panel.tech")} open={open} onClose={onClose}>
       {player && (() => {
-        const upgrades = [...conn.db.player_upgrade.iter()].filter(
-          (u) => hexOf(u.playerId) === myIdentity
+        // The panel's own levels come from the same mirror every other client reads, so
+        // what it shows can never disagree with what a rival's preview assumes. A player
+        // who has bought nothing has no row yet; all five read as 0.
+        const tech = [...conn.db.player_tech.iter()].find(
+          (r) => hexOf(r.playerId) === myIdentity
         );
-        const getLevel = (type: number) =>
-          upgrades.find((u) => u.upgradeType === type)?.level ?? 0;
-        const velLevel = getLevel(0);
-        const conLevel = getLevel(1);
-        const defLevel = getLevel(2);
-        const toughLevel = getLevel(3);
-        const convLevel = getLevel(4);
+        const velLevel = tech?.velocity ?? 0;
+        const conLevel = tech?.construction ?? 0;
+        const defLevel = tech?.defense ?? 0;
+        const toughLevel = tech?.toughness ?? 0;
+        const convLevel = tech?.conversion ?? 0;
         const upgradeDefs = [
           { type: 0, name: t("tech.velocity"), level: velLevel, desc: t("tech.velocity.desc", multiplier(TECH_VELOCITY_PER_LEVEL, velLevel)), next: `${multiplier(TECH_VELOCITY_PER_LEVEL, velLevel + 1)}x` },
           { type: 1, name: t("tech.construction"), level: conLevel, desc: t("tech.construction.desc", multiplier(TECH_CONSTRUCTION_PER_LEVEL, conLevel)), next: `${multiplier(TECH_CONSTRUCTION_PER_LEVEL, conLevel + 1)}x` },

@@ -18,13 +18,19 @@ test.describe("Individual energy and tech upgrades", () => {
     }
   });
 
-  test("player_upgrade table exists and is empty for a new player", async ({ page }) => {
+  test("upgrade tables exist and are empty for a new player", async ({ page }) => {
     await enterGame(page);
     await page.waitForTimeout(2000);
 
     // Query should not error; a fresh player has no upgrades yet.
     const upgrades = await querySql("SELECT upgrade_id FROM player_upgrade");
     expect(upgrades.length).toBe(0);
+
+    // `player_tech` is the narrow mirror every client subscribes to. It carries a row
+    // only for players with at least one non-zero level, so a world of fresh players has
+    // none — an all-zero row here would be the wire cost the table exists to avoid.
+    const tech = await querySql("SELECT player_id FROM player_tech");
+    expect(tech.length).toBe(0);
 
     await expect(page.locator("canvas")).toBeVisible();
   });

@@ -220,12 +220,13 @@ function collectPlanets(
 
   // Construction shortens the production interval, but only inside a friendly
   // sun's radius (mirror of `effective_interval_and_rate`).
-  let construction = 0;
-  let conversion = 0;
-  for (const u of conn.db.player_upgrade.iter()) {
-    if (hexOf(u.playerId) !== myIdentity) continue;
-    if (u.upgradeType === 1) construction = u.level; // Construction: production interval
-    if (u.upgradeType === 4) conversion = u.level; // Conversion: super-probe price
+  let construction = 0; // shortens the production interval
+  let conversion = 0; // sets the super-probe price
+  for (const t of conn.db.player_tech.iter()) {
+    if (hexOf(t.playerId) !== myIdentity) continue;
+    construction = t.construction;
+    conversion = t.conversion;
+    break;
   }
   // Collected once: `isMeteorite` scans the table per call, and this loop runs over
   // every planet the player owns.

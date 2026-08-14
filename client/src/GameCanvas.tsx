@@ -519,7 +519,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const sunAttackAutoRef = useRef<Set<bigint>>(new Set());
   const sunAttackAutoTargetRef = useRef<Map<bigint, bigint>>(new Map());
   // Cached clan/sun/planet aggregates, rebuilt only when those tables change.
-  // The two halves carry their own dirty flags: `player_upgrade` and `clan_member`
+  // The two halves carry their own dirty flags: `player_tech` and `clan_member`
   // are subscribed globally, so without the split any stranger's tech purchase
   // would force a full re-walk of every subscribed planet and sun.
   const playerDataRef = useRef<PlayerData | null>(null);
@@ -557,7 +557,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // Deliberately no body invalidation here. Body data reads `playerClanMap`, which
     // is built purely from `clan_member` — and that table's callback already marks
     // both halves. Forcing a rebuild on every player-data change would put
-    // `player_upgrade` (unfiltered, so it churns with the whole world's purchases)
+    // `player_tech` (unfiltered, so it churns with the whole world's purchases)
     // right back in the path of the expensive planet/sun walk.
     // Players are always rebuilt before bodies above, so the clan map is fresh.
     if (bodyDataDirtyRef.current || !bodyDataRef.current) {
@@ -1493,7 +1493,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   useEffect(() => {
     playerDataDirtyRef.current = true;
     bodyDataDirtyRef.current = true;
-    // `player_upgrade` only feeds the player half. Splitting the flags is the point
+    // `player_tech` only feeds the player half. Splitting the flags is the point
     // of the exercise: that table is subscribed unfiltered, so it churns with the
     // whole world's tech purchases while the planet/sun maps stay valid.
     const markPlayers = () => { playerDataDirtyRef.current = true; };
@@ -1512,9 +1512,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     conn.db.clan_member.onInsert(markBoth);
     conn.db.clan_member.onUpdate(markBoth);
     conn.db.clan_member.onDelete(markBoth);
-    conn.db.player_upgrade.onInsert(markPlayers);
-    conn.db.player_upgrade.onUpdate(markPlayers);
-    conn.db.player_upgrade.onDelete(markPlayers);
+    conn.db.player_tech.onInsert(markPlayers);
+    conn.db.player_tech.onUpdate(markPlayers);
+    conn.db.player_tech.onDelete(markPlayers);
     return () => {
       conn.db.planet.removeOnInsert(markBodies);
       conn.db.planet.removeOnUpdate(markBodies);
@@ -1528,9 +1528,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.clan_member.removeOnInsert(markBoth);
       conn.db.clan_member.removeOnUpdate(markBoth);
       conn.db.clan_member.removeOnDelete(markBoth);
-      conn.db.player_upgrade.removeOnInsert(markPlayers);
-      conn.db.player_upgrade.removeOnUpdate(markPlayers);
-      conn.db.player_upgrade.removeOnDelete(markPlayers);
+      conn.db.player_tech.removeOnInsert(markPlayers);
+      conn.db.player_tech.removeOnUpdate(markPlayers);
+      conn.db.player_tech.removeOnDelete(markPlayers);
     };
   }, [conn]);
 

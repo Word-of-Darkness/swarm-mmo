@@ -350,7 +350,11 @@ export function connect() {
               // them. Pull in their player rows (username/color) so they still
               // show up in the clan overview before they re-join the world.
               "SELECT player.* FROM player JOIN clan_member ON player.identity = clan_member.player_id",
-              "SELECT * FROM player_upgrade",
+              // Everyone's tech levels, because a combat or travel preview against another
+              // player has to know their Defense and Velocity. `player_tech` is the narrow
+              // mirror of `player_upgrade`: one row per player instead of five, which is
+              // what makes holding the whole table for the whole world affordable.
+              "SELECT * FROM player_tech",
               `SELECT * FROM player_unlock WHERE player_id = x'${primaryHex}'`,
               // Completed tutorial quests. Deliberately here and not derived from the planet
               // cache: that cache is a viewport window, so a client-side check would report a

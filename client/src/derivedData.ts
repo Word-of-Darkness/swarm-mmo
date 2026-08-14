@@ -18,7 +18,7 @@ import { hexOf, hexOfOrNull } from "./identityHex";
 
 /**
  * Player-scoped aggregates: clan membership and tech upgrade levels. Derived from
- * `clan_member` and `player_upgrade`, both of which are subscribed globally, so
+ * `clan_member` and `player_tech`, both of which are subscribed globally, so
  * these change whenever any player anywhere joins a clan or buys an upgrade.
  * Kept separate from `BodyData` precisely because of that: a stranger's upgrade
  * must not force a rebuild of the planet and sun maps.
@@ -66,19 +66,20 @@ export interface BodyData {
 export type DerivedData = PlayerData & BodyData;
 
 export function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerData {
-  // Per-player upgrade levels: owner hex -> { velocity, construction, conversion, defense }
-  // Types are the server's upgrade_type column: 0 velocity, 1 construction, 2 defense,
-  // 3 toughness, 4 conversion. Toughness is not read anywhere on the client — it only
-  // changes what a garrison has left after holding, which no preview reports.
+  // Per-player upgrade levels: owner hex -> { velocity, construction, conversion, defense }.
+  // One row per player, named columns rather than the five (upgrade_type, level) rows of
+  // `player_upgrade` — that table is still the server's source of truth, but this is the
+  // shape the client subscribes to, because holding it for every player is the point.
+  // `toughness` is deliberately not carried: it only changes what a garrison has left
+  // after holding, which no preview reports.
   const playerUpgrades = new Map<string, { velocity: number; construction: number; conversion: number; defense: number }>();
-  for (const u of conn.db.player_upgrade.iter()) {
-    const hex = hexOf(u.playerId);
-    const entry = playerUpgrades.get(hex) || { velocity: 0, construction: 0, conversion: 0, defense: 0 };
-    if (u.upgradeType === 0) entry.velocity = u.level;
-    else if (u.upgradeType === 1) entry.construction = u.level;
-    else if (u.upgradeType === 2) entry.defense = u.level;
-    else if (u.upgradeType === 4) entry.conversion = u.level;
-    playerUpgrades.set(hex, entry);
+  for (const t of conn.db.player_tech.iter()) {
+    playerUpgrades.set(hexOf(t.playerId), {
+      velocity: t.velocity,
+      construction: t.construction,
+      conversion: t.conversion,
+      defense: t.defense,
+    });
   }
 
   // Player -> clan id, and clan id -> member set

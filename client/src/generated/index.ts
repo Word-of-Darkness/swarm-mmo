@@ -124,6 +124,7 @@ import PlayerActionMeterRow from "./player_action_meter_table";
 import PlayerPrivateRow from "./player_private_table";
 import PlayerQuestRow from "./player_quest_table";
 import PlayerScoreRow from "./player_score_table";
+import PlayerTechRow from "./player_tech_table";
 import PlayerUnlockRow from "./player_unlock_table";
 import PlayerUpgradeRow from "./player_upgrade_table";
 import ReferralRow from "./referral_table";
@@ -433,6 +434,17 @@ const tablesSchema = __schema({
       { name: 'player_score_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
   }, PlayerScoreRow),
+  player_tech: __table({
+    name: 'player_tech',
+    indexes: [
+      { accessor: 'player_id', name: 'player_tech_player_id_idx_btree', algorithm: 'btree', columns: [
+        'playerId',
+      ] },
+    ],
+    constraints: [
+      { name: 'player_tech_player_id_key', constraint: 'unique', columns: ['playerId'] },
+    ],
+  }, PlayerTechRow),
   player_unlock: __table({
     name: 'player_unlock',
     indexes: [
