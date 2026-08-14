@@ -387,18 +387,20 @@ const SCOPED_LOG_QUERY =
  *
  * `push_subscription` is a `private` table, and whether the server accepts one inside a
  * subscription join is not something this process can know ahead of time. If it is
- * rejected, fall back to the unscoped stream: more traffic, but notifications keep
- * working rather than failing silently. The watermark and event-tag checks in
- * `setupLogNotifications` make both queries behave identically.
+ * rejected there is deliberately no fallback: the only unscoped alternative is
+ * `SELECT * FROM game_log`, which streams every player's log into this process for as long
+ * as it runs, and keeps doing so after every reconnect. That is an unbounded amount of
+ * traffic to keep one optional feature alive, so a rejection disables push notifications
+ * loudly instead.
  */
 function subscribeToLogs(conn: DbConnection): void {
   conn.subscriptionBuilder()
     .onError((ctx) => {
-      console.warn(
+      console.error(
         `[Push] scoped log subscription rejected (${describeConnectError(ctx.event)}) — ` +
-        "falling back to the full game_log stream",
+        "push notifications are disabled for this process. The join over the private " +
+        "push_subscription table is the only bounded way to read these logs.",
       );
-      conn.subscriptionBuilder().subscribe(["SELECT * FROM game_log"]);
     })
     .subscribe([SCOPED_LOG_QUERY]);
 }

@@ -45,11 +45,6 @@ function toNum(value: unknown): number {
   return 0;
 }
 
-/** Coerce a boolean cell (SpacetimeDB emits true/false; be lenient anyway). */
-function toBool(value: unknown): boolean {
-  return value === true || value === 1 || value === "true";
-}
-
 /** Map a SpacetimeDB SQL response into column-keyed row objects. */
 function decodeRows(data: unknown): Record<string, unknown>[] {
   if (!Array.isArray(data) || data.length === 0) return [];
@@ -77,14 +72,35 @@ function decodeRows(data: unknown): Record<string, unknown>[] {
   return out;
 }
 
-export function createLeaderboardRouter(
-  locale: Locale,
-  config: LeaderboardConfig,
-): express.Router {
-  const router = express.Router();
+/** The ranked lists, before they are rendered into any particular language. */
+interface LeaderboardData {
+  players: RankPlayerInput[];
+  clans: RankClanInput[];
+  members: RankMemberInput[];
+}
+
+/**
+ * The four scans, cached once for the whole process.
+ *
+ * Deliberately module-level rather than per router: `mountSsrRoutes` builds one router per
+ * locale, so a cache living inside `createLeaderboardRouter` ran the same four unbounded
+ * scans once per locale for byte-identical data. The rendered HTML still differs per locale
+ * and stays cached per router; only the query results are shared.
+ *
+ * `inFlight` is what stops five locales missing at once from firing twenty queries: the
+ * first miss owns the fetch and the rest await it.
+ */
+let dataCache: { data: LeaderboardData; expires: number } | null = null;
+let inFlight: Promise<LeaderboardData> | null = null;
+
+/** Drop the shared cache. Tests only — nothing in the server calls this. */
+export function resetLeaderboardCache(): void {
+  dataCache = null;
+  inFlight = null;
+}
+
+async function fetchLeaderboardData(config: LeaderboardConfig): Promise<LeaderboardData> {
   const sqlUrl = `${config.internalUrl}/v1/database/${config.moduleName}/sql`;
-  const ttlMs = config.ttlMs ?? 5 * 60 * 1000;
-  let cache: { html: string; expires: number } | null = null;
 
   async function query(sql: string): Promise<Record<string, unknown>[]> {
     const res = await fetch(sqlUrl, {
@@ -101,49 +117,81 @@ export function createLeaderboardRouter(
     return decodeRows(await res.json());
   }
 
-  async function buildHtml(): Promise<string> {
-    const [playerRows, scoreRows, clanRows, memberRows] = await Promise.all([
-      query("SELECT identity, username, total_energy, eliminated FROM player WHERE eliminated = false"),
-      query("SELECT identity, total_energy FROM player_score"),
-      query("SELECT clan_id, name FROM clan"),
-      query("SELECT clan_id, player_id FROM clan_member"),
-    ]);
+  const [playerRows, scoreRows, clanRows, memberRows] = await Promise.all([
+    // `eliminated` is not selected: the WHERE already guarantees it is false for every row
+    // returned, so reading it back would be a column of one repeated value.
+    query("SELECT identity, username, total_energy FROM player WHERE eliminated = false"),
+    query("SELECT identity, total_energy FROM player_score"),
+    query("SELECT clan_id, name FROM clan"),
+    query("SELECT clan_id, player_id FROM clan_member"),
+  ]);
 
-    // Lifetime energy lives on `player_score`; `player.total_energy` is the retired
-    // column it was split out of, and is the fallback for anyone the backfill has not
-    // reached. Same rule as the module's `total_energy_of` and the in-game panel.
-    const scoreByPlayer = new Map<string, number>();
-    for (const r of scoreRows) {
+  // Lifetime energy lives on `player_score`; `player.total_energy` is the retired
+  // column it was split out of, and is the fallback for anyone the backfill has not
+  // reached. Same rule as the module's `total_energy_of` and the in-game panel.
+  const scoreByPlayer = new Map<string, number>();
+  for (const r of scoreRows) {
+    const identity = toHex(r.identity);
+    if (identity) scoreByPlayer.set(identity, toNum(r.total_energy));
+  }
+
+  const players: RankPlayerInput[] = playerRows
+    .map((r) => {
       const identity = toHex(r.identity);
-      if (identity) scoreByPlayer.set(identity, toNum(r.total_energy));
-    }
+      return identity
+        ? {
+            identity,
+            username: typeof r.username === "string" ? r.username : "",
+            totalEnergy: scoreByPlayer.get(identity) ?? toNum(r.total_energy),
+            eliminated: false,
+          }
+        : null;
+    })
+    .filter((p): p is RankPlayerInput => p !== null);
 
-    const players: RankPlayerInput[] = playerRows
-      .map((r) => {
-        const identity = toHex(r.identity);
-        return identity
-          ? {
-              identity,
-              username: typeof r.username === "string" ? r.username : "",
-              totalEnergy: scoreByPlayer.get(identity) ?? toNum(r.total_energy),
-              eliminated: toBool(r.eliminated),
-            }
-          : null;
-      })
-      .filter((p): p is RankPlayerInput => p !== null);
+  const clans: RankClanInput[] = clanRows.map((r) => ({
+    id: toNum(r.clan_id),
+    name: typeof r.name === "string" ? r.name : "",
+  }));
 
-    const clans: RankClanInput[] = clanRows.map((r) => ({
-      id: toNum(r.clan_id),
-      name: typeof r.name === "string" ? r.name : "",
-    }));
+  const members: RankMemberInput[] = memberRows
+    .map((r) => {
+      const playerId = toHex(r.player_id);
+      return playerId ? { clanId: toNum(r.clan_id), playerId } : null;
+    })
+    .filter((m): m is RankMemberInput => m !== null);
 
-    const members: RankMemberInput[] = memberRows
-      .map((r) => {
-        const playerId = toHex(r.player_id);
-        return playerId ? { clanId: toNum(r.clan_id), playerId } : null;
-      })
-      .filter((m): m is RankMemberInput => m !== null);
+  return { players, clans, members };
+}
 
+function leaderboardData(config: LeaderboardConfig, ttlMs: number): Promise<LeaderboardData> {
+  const now = Date.now();
+  if (dataCache && dataCache.expires > now) return Promise.resolve(dataCache.data);
+  if (inFlight) return inFlight;
+
+  inFlight = fetchLeaderboardData(config)
+    .then((data) => {
+      dataCache = { data, expires: Date.now() + ttlMs };
+      return data;
+    })
+    .finally(() => {
+      // Cleared either way: on failure the next request should retry rather than await a
+      // promise that has already rejected.
+      inFlight = null;
+    });
+  return inFlight;
+}
+
+export function createLeaderboardRouter(
+  locale: Locale,
+  config: LeaderboardConfig,
+): express.Router {
+  const router = express.Router();
+  const ttlMs = config.ttlMs ?? 5 * 60 * 1000;
+  let cache: { html: string; expires: number } | null = null;
+
+  async function buildHtml(): Promise<string> {
+    const { players, clans, members } = await leaderboardData(config, ttlMs);
     const rankedPlayers = rankPlayers(players, clans, members).slice(0, TOP_N);
     const rankedClans = rankClans(players, clans, members).slice(0, TOP_N);
     return renderLeaderboard(locale, rankedPlayers, rankedClans);
