@@ -134,14 +134,19 @@ test.describe("Wiki pages", () => {
     // layout.ts documents this as needing to stay in sync with index.html, and nothing
     // else enforces it. Out of step, the two halves of the site advertise different
     // share cards and one of them keeps serving whatever the crawler cached.
-    const spa = readFileSync(INDEX_HTML, "utf-8").match(/og-image\.png\?v=(\d+)/)?.[1];
-    expect(spa, "index.html no longer references a versioned og-image").toBeDefined();
+    // The file extension is captured alongside the version because it is just as breaking
+    // to get wrong: the two halves pointing at different formats is the same failure as
+    // them pointing at different versions, and the card changed format once already.
+    const CARD = /og-image\.([a-z0-9]+)\?v=(\d+)/;
+    const spa = readFileSync(INDEX_HTML, "utf-8").match(CARD);
+    expect(spa, "index.html no longer references a versioned og-image").not.toBeNull();
 
     const html = await (await request.get(`${EXPRESS}/wiki`)).text();
-    const ssr = html.match(/og-image\.png\?v=(\d+)/)?.[1];
-    expect(ssr, "the SSR pages no longer reference a versioned og-image").toBeDefined();
+    const ssr = html.match(CARD);
+    expect(ssr, "the SSR pages no longer reference a versioned og-image").not.toBeNull();
 
-    expect(ssr).toBe(spa);
+    expect(ssr![1], "the SSR pages and the SPA ship different card formats").toBe(spa![1]);
+    expect(ssr![2]).toBe(spa![2]);
   });
 });
 
