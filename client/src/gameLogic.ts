@@ -1,4 +1,4 @@
-import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, UNREACHABLE_LOSS_PCT, GRID_UNIT, PRODUCTION_INTERVAL_MS } from "./constants";
+import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, UNREACHABLE_LOSS_PCT, GRID_UNIT, PRODUCTION_INTERVAL_MS, FOCUS_SUN_WEIGHT, FOCUS_BLACK_HOLE_WEIGHT } from "./constants";
 
 /**
  * Client-side mirror of server apply_production logic.
@@ -24,6 +24,51 @@ export function computeProbes(
     if (fullTicks > 0) count = count + fullTicks * rate;
   }
   return count;
+}
+
+/** One body the focus button could jump to. `probes` is the garrison as the player sees
+ *  it, so a planet's is already projected forward by `computeProbes` before it gets here;
+ *  suns and black holes have no production and pass their stored count straight through. */
+export type FocusCandidate = {
+  kind: "planet" | "sun" | "blackHole";
+  ownerHex: string | null;
+  positionX: number;
+  positionY: number;
+  probes: number;
+};
+
+/**
+ * The body a focus jump should centre on: the one `identity` owns with the most probes,
+ * counting a sun's probe as FOCUS_SUN_WEIGHT and a black hole's as FOCUS_BLACK_HOLE_WEIGHT.
+ * Null when the player owns none of the candidates, which is the caller's cue to fall back
+ * to the home position.
+ *
+ * Picking a maximum rather than the first match is the point: iteration order is insertion
+ * order, so the old "first owned sun, else first owned planet" landed on an arbitrary body
+ * and moved around as rows streamed in and out.
+ */
+export function pickFocusTarget(
+  identity: string,
+  candidates: Iterable<FocusCandidate>,
+): FocusCandidate | null {
+  let best: FocusCandidate | null = null;
+  let bestScore = -1;
+  for (const c of candidates) {
+    if (c.ownerHex !== identity) continue;
+    const score = c.probes * focusWeight(c.kind);
+    if (score > bestScore) {
+      bestScore = score;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/** What one probe on `kind` is worth against a planet's. See the constants for why. */
+export function focusWeight(kind: FocusCandidate["kind"]): number {
+  if (kind === "sun") return FOCUS_SUN_WEIGHT;
+  if (kind === "blackHole") return FOCUS_BLACK_HOLE_WEIGHT;
+  return 1;
 }
 
 import { SWARM_SPEED_RANGE, SWARM_SPEED_RIM } from "./balance.generated";

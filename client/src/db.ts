@@ -766,9 +766,11 @@ export function setCommandCenterSubscription(enabled: boolean, allSuns = false) 
  * were moved off `player`: holding them all the time would put that churn back on every
  * client, and nothing outside this panel reads the number.
  *
- * Unsubscribing does not evict what the panel already read, so a stale rank can linger in
- * the cache after close. That is harmless — the panel is gone, and the next open
- * re-subscribes and re-reads.
+ * Unsubscribing does evict: the server answers an unsubscribe with the rows the client no
+ * longer covers and the SDK applies them as deletes, against a reference-counted cache, so
+ * a row another live subscription still holds survives and one held only here goes away.
+ * Nothing read here can go stale behind the panel's back, and nothing outside it reads
+ * these rows anyway.
  */
 export function setLeaderboardSubscription(enabled: boolean) {
   leaderboardSubscription.swap(

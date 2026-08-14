@@ -19,6 +19,8 @@ import {
   CHUNK_BUFFER,
   CLUSTER_CHUNK_SIZE,
   bufferChunksFor,
+  pickFocusTarget,
+  type FocusCandidate,
 } from "./gameLogic";
 import {
   productionPerTick,
@@ -721,5 +723,67 @@ describe("zoom level-of-detail thresholds", () => {
     // 1920px screen the moment it takes over.
     const separationPx = (2 * GALAXY_RADIUS + 1536) * GRID_UNIT;
     expect(1920 / (separationPx * GALAXY_DISK_ZOOM)).toBeGreaterThan(3);
+  });
+});
+
+describe("focus target", () => {
+  const me = "aa11";
+  const them = "bb22";
+  const body = (over: Partial<FocusCandidate>): FocusCandidate => ({
+    kind: "planet",
+    ownerHex: me,
+    positionX: 0,
+    positionY: 0,
+    probes: 0,
+    ...over,
+  });
+
+  it("picks the owned planet holding the most probes", () => {
+    const target = pickFocusTarget(me, [
+      body({ probes: 12, positionX: 1 }),
+      body({ probes: 340, positionX: 2 }),
+      body({ probes: 90, positionX: 3 }),
+    ]);
+    expect(target?.positionX).toBe(2);
+  });
+
+  it("never picks a body someone else owns, however large", () => {
+    // The whole point of the fix: a planet that changed hands must stop being a target
+    // even while its row is still cached and still the biggest thing on screen.
+    const target = pickFocusTarget(me, [
+      body({ ownerHex: them, probes: 100000, positionX: 1 }),
+      body({ ownerHex: null, probes: 50000, positionX: 2 }),
+      body({ probes: 3, positionX: 3 }),
+    ]);
+    expect(target?.positionX).toBe(3);
+  });
+
+  it("ranks a sun above a planet that has far more probes", () => {
+    const target = pickFocusTarget(me, [
+      body({ probes: 400, positionX: 1 }),
+      body({ kind: "sun", probes: 5, positionX: 2 }),
+    ]);
+    expect(target?.positionX).toBe(2);
+  });
+
+  it("ranks a black hole above any sun", () => {
+    const target = pickFocusTarget(me, [
+      body({ kind: "sun", probes: 900, positionX: 1 }),
+      body({ kind: "blackHole", probes: 1, positionX: 2 }),
+    ]);
+    expect(target?.positionX).toBe(2);
+  });
+
+  it("returns null when the player owns nothing, so the caller falls back to home", () => {
+    expect(pickFocusTarget(me, [])).toBeNull();
+    expect(pickFocusTarget(me, [body({ ownerHex: them, probes: 10 })])).toBeNull();
+  });
+
+  it("still names a body when every holding is empty", () => {
+    // A freshly taken planet sits at 0 probes for a tick. Scoring must not confuse "owns
+    // nothing" with "owns something worth nothing", or focus falls back to home right
+    // after a capture.
+    const target = pickFocusTarget(me, [body({ probes: 0, positionX: 7 })]);
+    expect(target?.positionX).toBe(7);
   });
 });

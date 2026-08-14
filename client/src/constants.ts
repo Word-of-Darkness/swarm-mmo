@@ -142,6 +142,14 @@ export const BORDER_TOLL_ROWS: ReadonlyArray<{ ownedPct: number; lossPct: number
 // the border-toll curve applies. Used to render the countdown on the black hole, the drag
 // ring, and the zoomed-out disk view.
 export const GALAXY_GRACE_PERIOD_MS = GALAXY_GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000;
+// What one probe on a sun or a black hole is worth when ranking focus targets against a
+// planet's garrison. Presentation only: nothing in the game reads these, they exist so the
+// focus button lands on the holding a player would call their most important rather than
+// on whichever body the row iteration happened to reach first. A sun garrison is small and
+// hard-won compared to a planet's, and a black hole is the galaxy's win condition, so both
+// outrank a planet no matter how many probes it has stacked up.
+export const FOCUS_SUN_WEIGHT = 100;
+export const FOCUS_BLACK_HOLE_WEIGHT = 100_000;
 export const BG_COLOR = "#08080f";
 export const GRID_COLOR = "#1a1a30";
 export const CYAN = "#00e5ff";

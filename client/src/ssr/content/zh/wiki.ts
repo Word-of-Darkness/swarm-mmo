@@ -336,6 +336,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>滚轮 / + / -</td><td>放大 / 缩小</td></tr>
 <tr><td>拖动空白处</td><td>平移镜头</td></tr>
 <tr><td>屏幕边缘</td><td>拖动蜂群时平移</td></tr>
+<tr><td>定位按钮</td><td>把镜头对准你最大的产业：黑洞优先于恒星，恒星优先于行星，其余则取探针最多的那个</td></tr>
 </tbody>
 </table>
 

@@ -339,6 +339,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Kaydırma / + / -</td><td>Yakınlaştır / uzaklaştır</td></tr>
 <tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
 <tr><td>Ekranın kenarı</td><td>Sürü sürüklerken kaydır</td></tr>
+<tr><td>Odak düğmesi</td><td>Kamerayı en büyük varlığına ortala: güneşten önce kara delik, gezegenden önce güneş, aksi hâlde en çok sondası olan</td></tr>
 </tbody>
 </table>
 

@@ -338,6 +338,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Rueda / + / -</td><td>Acercar / alejar</td></tr>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
 <tr><td>Borde de la pantalla</td><td>Mover la cámara mientras arrastras un enjambre</td></tr>
+<tr><td>Botón Enfocar</td><td>Centrar la cámara en tu mayor posesión: un agujero negro antes que un sol, un sol antes que un planeta y, si no, el que tenga más sondas</td></tr>
 </tbody>
 </table>
 

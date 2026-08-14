@@ -337,6 +337,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Scroll / + / -</td><td>Zoom in / out</td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>
 <tr><td>Edge of screen</td><td>Pan while dragging a swarm</td></tr>
+<tr><td>Focus button</td><td>Centre the camera on your largest holding: a black hole before a sun, a sun before a planet, and otherwise the one with the most probes</td></tr>
 </tbody>
 </table>
 

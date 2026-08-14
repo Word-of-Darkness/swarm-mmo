@@ -58,7 +58,9 @@ import {
   galaxyCenterFor,
   applyCrossGalaxyLoss,
   crossLossPctFor,
+  pickFocusTarget,
   PRODUCTION_INTERVAL_MS,
+  type FocusCandidate,
 } from "./gameLogic";
 import {
   buildPlayerData,
@@ -434,8 +436,11 @@ export interface PickedBody {
 }
 
 export interface GameCanvasHandle {
-  focusPlayer: () => void;
-  focusIdentity: (identity: string) => void;
+  /** Centre on the body this player owns with the most probes, a black hole outranking a
+   *  sun and a sun a planet. False when they own nothing cached, in which case the camera
+   *  went to their home position instead — the caller's cue to retry once rows arrive. */
+  focusPlayer: () => boolean;
+  focusIdentity: (identity: string) => boolean;
   focusPlanet: (x: number, y: number) => void;
   /** Replace the map selection with these ids, pinning them so off-screen ones stay
    *  subscribed. This is how a Command Center query result reaches the existing
@@ -1536,40 +1541,76 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     return () => document.removeEventListener("visibilitychange", handler);
   }, []);
 
+  // Every body a focus jump could land on, as a lazy sequence so a player holding one
+  // planet does not pay to build a list of the whole cache. Only planets grow their
+  // garrison while nobody is looking, so only they are projected forward; a sun's and a
+  // black hole's probe count moves through combat alone and is read as stored.
+  const focusCandidates = useCallback(function* (identity: string): Generator<FocusCandidate> {
+    const derived = getDerived();
+    const now = Date.now();
+    for (const planet of conn.db.planet.iter()) {
+      const ownerHex = hexOfOrNull(planet.ownerId);
+      if (ownerHex !== identity) continue;
+      const [interval, rate] = effectiveStats(derived, planet);
+      const elapsed = Math.max(0, now - Number(planet.lastUpdateTick.toMillis()));
+      yield {
+        kind: "planet",
+        ownerHex,
+        positionX: planet.positionX,
+        positionY: planet.positionY,
+        probes: computeProbes(planet.probeCount, planet.level, true, elapsed, interval, rate),
+      };
+    }
+    for (const sun of conn.db.sun.iter()) {
+      yield {
+        kind: "sun",
+        ownerHex: hexOfOrNull(sun.ownerId),
+        positionX: sun.positionX,
+        positionY: sun.positionY,
+        probes: sun.probeCount,
+      };
+    }
+    for (const bh of conn.db.black_hole.iter()) {
+      yield {
+        kind: "blackHole",
+        ownerHex: hexOfOrNull(bh.ownerId),
+        positionX: bh.positionX,
+        positionY: bh.positionY,
+        probes: bh.probeCount,
+      };
+    }
+  }, [conn, getDerived]);
+
+  // Lives outside the handle rather than as a method the other one reaches through `this`:
+  // two handle methods that call each other make the object's type circular, and the
+  // contextual type collapses to `{}`.
+  const focusIdentity = useCallback((identity: string) => {
+    const target = pickFocusTarget(identity, focusCandidates(identity));
+    if (target) {
+      cameraRef.current.x = target.positionX * GRID_UNIT;
+      cameraRef.current.y = target.positionY * GRID_UNIT;
+      cameraRef.current.zoom = 1;
+      return true;
+    }
+    // Nothing of theirs is cached. Fall back to where they started, and report the miss
+    // so a caller focusing right after spawn can wait for the rows and try again.
+    for (const player of conn.db.player.iter()) {
+      if (hexOf(player.identity) === identity) {
+        cameraRef.current.x = player.homeX * GRID_UNIT;
+        cameraRef.current.y = player.homeY * GRID_UNIT;
+        cameraRef.current.zoom = 1;
+        break;
+      }
+    }
+    return false;
+  }, [conn, focusCandidates]);
+
   // Expose focusPlayer to parent via ref
   useImperativeHandle(ref, () => ({
     focusPlayer() {
-      this.focusIdentity(myIdentity);
+      return focusIdentity(myIdentity);
     },
-    focusIdentity(identity: string) {
-      // Find a sun owned by this player to center on (suns are higher value)
-      for (const sun of conn.db.sun.iter()) {
-        if (hexOfOrNull(sun.ownerId) === identity) {
-          cameraRef.current.x = sun.positionX * GRID_UNIT;
-          cameraRef.current.y = sun.positionY * GRID_UNIT;
-          cameraRef.current.zoom = 1;
-          return;
-        }
-      }
-      // Find a planet owned by this player to center on
-      for (const planet of conn.db.planet.iter()) {
-        if (hexOfOrNull(planet.ownerId) === identity) {
-          cameraRef.current.x = planet.positionX * GRID_UNIT;
-          cameraRef.current.y = planet.positionY * GRID_UNIT;
-          cameraRef.current.zoom = 1;
-          return;
-        }
-      }
-      // Fallback to home position
-      for (const player of conn.db.player.iter()) {
-        if (hexOf(player.identity) === identity) {
-          cameraRef.current.x = player.homeX * GRID_UNIT;
-          cameraRef.current.y = player.homeY * GRID_UNIT;
-          cameraRef.current.zoom = 1;
-          break;
-        }
-      }
-    },
+    focusIdentity,
     focusPlanet(x: number, y: number) {
       cameraRef.current.x = x * GRID_UNIT;
       cameraRef.current.y = y * GRID_UNIT;
@@ -1607,7 +1648,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         y: Math.round(cameraRef.current.y / GRID_UNIT),
       };
     },
-  }), [conn, myIdentity, syncSelCounts]);
+  }), [conn, myIdentity, syncSelCounts, focusIdentity]);
 
   // Render loop
   useEffect(() => {

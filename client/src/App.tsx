@@ -44,6 +44,11 @@ const GENERATING_MSG = "being generated";
 const GUEST_RETRY_MS = 2000;
 // ~80s of retries: a fresh galaxy generates in a few seconds, this is generous headroom.
 const GUEST_MAX_RETRIES = 40;
+// How often the entry auto-focus re-asks for a body to centre on, and for how long. 2s
+// covers a slow first subscription without leaving a timer running behind a player who
+// really does hold nothing.
+const FOCUS_RETRY_INTERVAL_MS = 100;
+const FOCUS_RETRY_LIMIT = 20;
 
 /**
  * Why guest entry was refused, and which line the login screen shows for it.
@@ -224,13 +229,22 @@ export default function App() {
     return () => window.removeEventListener(HUMAN_CHECK_EVENT, onFailed);
   }, []);
 
-  // Auto-focus player when entering the game screen (spawn / respawn)
+  // Auto-focus player when entering the game screen (spawn / respawn).
+  //
+  // The player's rows arrive over the subscription, not with the screen change, so a single
+  // delayed shot lands on nothing whenever the world is slow and leaves the camera parked at
+  // the home coordinate. Retry until focus reports it found a body, then stop; give up after
+  // FOCUS_RETRY_LIMIT so a genuinely empty empire is not polled forever.
   useEffect(() => {
-    if (screen === "game") {
-      // Delay to allow GameCanvas to mount and populate data
-      const timer = setTimeout(() => gameRef.current?.focusPlayer(), 100);
-      return () => clearTimeout(timer);
-    }
+    if (screen !== "game") return;
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts++;
+      if (gameRef.current?.focusPlayer() || attempts >= FOCUS_RETRY_LIMIT) {
+        clearInterval(timer);
+      }
+    }, FOCUS_RETRY_INTERVAL_MS);
+    return () => clearInterval(timer);
   }, [screen]);
 
   useEffect(() => {

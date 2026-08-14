@@ -338,6 +338,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Scrollen / + / -</td><td>Hinein- / Hinauszoomen</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
 <tr><td>Bildschirmrand</td><td>Schwenken, während ein Schwarm gezogen wird</td></tr>
+<tr><td>Schaltfläche Fokus</td><td>Kamera auf deinen grössten Besitz zentrieren: ein Schwarzes Loch vor einer Sonne, eine Sonne vor einem Planeten, sonst das Objekt mit den meisten Sonden</td></tr>
 </tbody>
 </table>
 
