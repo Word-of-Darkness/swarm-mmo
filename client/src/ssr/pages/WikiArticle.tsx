@@ -6,10 +6,13 @@
 // outside the wrapper so `h1+p.lead` still matches, and .siblings' top margin collapses
 // through a wrapper that has no border or padding.
 import { renderDocument } from "../components/Document.js";
+import { JsonLd } from "../components/JsonLd.js";
 import { ReadNext } from "../components/blocks.js";
 import { Raw } from "../components/Raw.js";
 import { useSite } from "../components/site-context.js";
+import { CONTENT } from "../content/index.js";
 import { pathFor } from "../routes.js";
+import { articleJsonLd, breadcrumbJsonLd } from "../structuredData.js";
 import type { Locale } from "../i18n/locales.js";
 import type { WikiPage } from "../types.js";
 
@@ -34,11 +37,23 @@ export function renderWikiArticle(
   page: WikiPage,
   related: WikiPage[],
 ): string {
+  const hub = CONTENT[locale].wikiHub;
   return renderDocument({
     locale,
     id: { kind: "wiki-article", page: page.page },
     title: page.title,
     description: page.description,
+    head: (
+      <>
+        <JsonLd
+          data={breadcrumbJsonLd(locale, [
+            { name: hub.heading, id: { kind: "wiki-hub" } },
+            { name: page.heading, id: { kind: "wiki-article", page: page.page } },
+          ])}
+        />
+        <JsonLd data={articleJsonLd(locale, { kind: "wiki-article", page: page.page }, page)} />
+      </>
+    ),
     children: (
       <>
         <h1>{page.heading}</h1>

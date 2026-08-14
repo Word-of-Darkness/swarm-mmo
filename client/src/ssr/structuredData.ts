@@ -85,6 +85,26 @@ export function faqPageJsonLd(items: QuestionAnswer[]): Record<string, unknown> 
   };
 }
 
+/**
+ * A single wiki guide page. Carries no FAQ of its own; wiki pages answer one topic in
+ * prose rather than a question list, unlike the genre comparison pages.
+ */
+export function articleJsonLd(
+  locale: Locale,
+  id: PageId,
+  page: { heading: string; description: string },
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: page.heading,
+    description: page.description,
+    url: urlFor(locale, id),
+    inLanguage: htmlLang(locale),
+    isPartOf: { "@type": "WebSite", name: "Swarm MMO", url: `${CANONICAL_ORIGIN}/` },
+  };
+}
+
 /** Drop tags and collapse whitespace, for text going into JSON-LD. */
 function stripTags(html: string): string {
   return html
