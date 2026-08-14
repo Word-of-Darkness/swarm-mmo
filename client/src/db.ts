@@ -1,5 +1,5 @@
 import { DbConnection } from "./generated";
-import { GALAXY_DISK_ZOOM, GALAXY_VIEW_ZOOM } from "./constants";
+import { GALAXY_DISK_ZOOM, GALAXY_VIEW_ZOOM, SUN_RADIUS } from "./constants";
 import { CHUNK_SIZE, CLUSTER_CHUNK_SIZE, boundsCoverViewport, computeChunkBounds } from "./gameLogic";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
 import { startAttestation, stopAttestation } from "./attestation";
@@ -659,12 +659,25 @@ const allSubscriptionSlots = [
  * Without this, an out-of-view source planet is evicted from the cache, its
  * selection is pruned as "stale", and no attack can be launched from it.
  *
+ * `bonusAreas` pins the suns around a position rather than a body. Every tech bonus is
+ * gated on a friendly sun within `SUN_RADIUS` of the body it applies to, and that sun is
+ * a different row from the body: pinning the source alone keeps it launchable but lets
+ * its sun be evicted, at which point the quoted travel time, conversion cost and defended
+ * garrison all silently revert to their unboosted values while the camera is elsewhere.
+ * Pass the position of every body whose bonuses a readout quotes, attack targets included.
+ *
  * Call whenever the selection changes. An empty selection clears the pin. A
  * no-op fast path skips re-subscription when the id set is unchanged.
  */
-export function updatePinnedSubscriptions(planetIds: bigint[], sunIds: bigint[]) {
+export function updatePinnedSubscriptions(
+  planetIds: bigint[],
+  sunIds: bigint[],
+  bonusAreas: Array<{ x: number; y: number }> = [],
+) {
   const planetKeys = planetIds.map(String).sort();
   const sunKeys = sunIds.map(String).sort();
+  // Positions are whole grid units, so the box is exact rather than a rounding of one.
+  const areaKeys = [...new Set(bonusAreas.map((a) => `${a.x},${a.y}`))].sort();
 
   const queries: string[] = [];
   if (planetKeys.length > 0) {
@@ -673,8 +686,21 @@ export function updatePinnedSubscriptions(planetIds: bigint[], sunIds: bigint[])
   if (sunKeys.length > 0) {
     queries.push(`SELECT * FROM sun WHERE ${sunKeys.map((id) => `sun_id = ${id}`).join(" OR ")}`);
   }
+  if (areaKeys.length > 0) {
+    // The bounding box of the radius, not the circle: `nearFriendlySun` still applies the
+    // circular test, so the corners cost a few extra rows and change no answer.
+    const boxes = areaKeys.map((key) => {
+      const [x, y] = key.split(",").map(Number);
+      return `(position_x >= ${x - SUN_RADIUS} AND position_x <= ${x + SUN_RADIUS}`
+        + ` AND position_y >= ${y - SUN_RADIUS} AND position_y <= ${y + SUN_RADIUS})`;
+    });
+    queries.push(`SELECT * FROM sun WHERE ${boxes.join(" OR ")}`);
+  }
 
-  pinnedSubscription.swap(`p:${planetKeys.join(",")}|s:${sunKeys.join(",")}`, queries);
+  pinnedSubscription.swap(
+    `p:${planetKeys.join(",")}|s:${sunKeys.join(",")}|a:${areaKeys.join(";")}`,
+    queries,
+  );
 }
 
 /**

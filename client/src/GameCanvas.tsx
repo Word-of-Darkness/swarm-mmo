@@ -75,7 +75,7 @@ import {
 import { getAnimation } from "./animations";
 import ConfirmDialog from "./ConfirmDialog";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
-import { ATTACK, type AttackDescriptor, type BulkLaunchSource, type SourceKind } from "./attackControls";
+import { ATTACK, type AttackDescriptor, type BulkLaunchSource, type SourceKind, type TargetKind } from "./attackControls";
 import {
   arrivingUnits,
   baseUnitCost,
@@ -464,6 +464,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Source of an in-progress drag-launch, pinned alongside the selection so it
   // stays subscribed if the camera pans/zooms out mid-drag (see refreshPins).
   const dragPinRef = useRef<{ planetId?: bigint; sunId?: bigint }>({});
+  // Target of the open attack dial. Only its surrounding suns are pinned, not the body:
+  // the dial quotes the target's defended garrison for as long as it is open, and the
+  // camera is free to move in the meantime (see refreshPins).
+  const targetPinRef = useRef<{ kind: TargetKind; id: bigint } | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   // Extra world-space radius every body hit test allows, on top of the body's own radius.
   // Zero for a mouse, which lands where it is pointed. A fingertip covers the target it is
@@ -1147,8 +1151,46 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const suns = new Set(selectedSunIdsRef.current);
     if (dragPinRef.current.planetId != null) planets.add(dragPinRef.current.planetId);
     if (dragPinRef.current.sunId != null) suns.add(dragPinRef.current.sunId);
-    updatePinnedSubscriptions([...planets], [...suns]);
-  }, []);
+    // Pin the suns each body draws its tech bonuses from, not just the body. A pinned
+    // source stays launchable either way, but its friendly sun is a separate row on the
+    // viewport subscription: once the camera leaves the source's neighbourhood the sun is
+    // evicted and every quote built from it — travel time, conversion cost, arrival count
+    // — silently drops back to the unboosted figure. The dial's target is pinned for the
+    // same reason: it keeps its defended garrison while the camera moves.
+    const derived = getDerived();
+    const bonusAreas: Array<{ x: number; y: number }> = [];
+    for (const id of planets) {
+      const p = derived.planetById.get(id);
+      if (p) bonusAreas.push({ x: p.x, y: p.y });
+    }
+    for (const id of suns) {
+      const s = derived.sunById.get(id);
+      if (s) bonusAreas.push({ x: s.x, y: s.y });
+    }
+    // A black hole is skipped: it carries no garrison and no tech bonus, so there is
+    // nothing about it a pinned sun would change.
+    const target = targetPinRef.current;
+    if (target && target.kind !== "blackhole") {
+      const body = target.kind === "planet"
+        ? derived.planetById.get(target.id)
+        : derived.sunById.get(target.id);
+      if (body) bonusAreas.push({ x: body.x, y: body.y });
+    }
+    updatePinnedSubscriptions([...planets], [...suns], bonusAreas);
+  }, [getDerived]);
+
+  // Follow the dial's target into the pin set for as long as it is open. Keyed on the
+  // target itself rather than on the slider object, which the capture interval above
+  // replaces every second.
+  const sliderTargetId = attackSlider?.targetId;
+  const sliderTargetKind = attackSlider?.descriptor.targetKind;
+  useEffect(() => {
+    targetPinRef.current =
+      sliderTargetId != null && sliderTargetKind != null
+        ? { kind: sliderTargetKind, id: sliderTargetId }
+        : null;
+    refreshPins();
+  }, [sliderTargetId, sliderTargetKind, refreshPins]);
 
   const syncSelCounts = useCallback(() => {
     setSelCounts({ planets: selectedPlanetIdsRef.current.size, suns: selectedSunIdsRef.current.size });
