@@ -374,7 +374,7 @@ export function techCumulativeCost(level: number): number {
  *  half a grid cell so neighbouring bodies never touch.
  *
  *  Copied by hand into the three ported renderers (client/public/scene.js,
- *  client/scripts/og-scene.mjs, itch/index.html) and baked into public/og-image.png, so
+ *  client/scripts/og-scene.mjs, itch/index.html) and baked into public/og-image.jpg, so
  *  moving it means moving those and regenerating the art. */
 export const PLANET_RADIUS = 38;
 

@@ -1,4 +1,4 @@
-// Generates the Open Graph / Twitter card image (public/og-image.png).
+// Generates the Open Graph / Twitter card image (public/og-image.jpg).
 //
 // The artwork is a frozen frame of the real renderer: scenes are described in
 // game terms (planets, suns, swarms, skins, player hues) and drawn by the ported
@@ -8,7 +8,7 @@
 // others stay available for A/B tests and other promo surfaces (itch.io, etc.).
 //
 // Usage:
-//   node scripts/generate-og-image.mjs                     # variant a → public/og-image.png
+//   node scripts/generate-og-image.mjs                     # variant a → public/og-image.jpg
 //   node scripts/generate-og-image.mjs --variant b          # render a different variant
 //   node scripts/generate-og-image.mjs --all --out-dir /tmp # render every variant for comparison
 
@@ -286,23 +286,30 @@ const getArg = (name, fallback) => {
   return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : fallback;
 };
 
+// JPEG, not PNG. The card is a dark space scene with a handful of flat text runs, which
+// is what JPEG is good at: the PNG of this same frame is 287 KB and the JPEG is 74 KB,
+// for a file every crawler and link-preview scraper fetches. 82 is the lowest quality at
+// which the cyan title stays free of visible ringing against the near-black background;
+// check that first if you retune it.
+const JPEG_QUALITY = 82;
+
 const renderOne = (key, outPath) => {
   const draw = VARIANTS[key];
   if (!draw) throw new Error(`Unknown variant "${key}" (expected one of ${Object.keys(VARIANTS).join(", ")})`);
   const canvas = createCanvas(WIDTH, HEIGHT);
   const ctx = canvas.getContext("2d");
   draw(ctx);
-  const buffer = canvas.toBuffer("image/png");
+  const buffer = canvas.toBuffer("image/jpeg", JPEG_QUALITY);
   writeFileSync(outPath, buffer);
   console.log(`OG image (variant ${key}) generated: ${outPath} (${buffer.length} bytes)`);
 };
 
 if (argv.includes("--all")) {
   const outDir = getArg("out-dir", resolve(__dirname, "../public"));
-  for (const key of Object.keys(VARIANTS)) renderOne(key, resolve(outDir, `og-image-${key}.png`));
+  for (const key of Object.keys(VARIANTS)) renderOne(key, resolve(outDir, `og-image-${key}.jpg`));
 } else {
   const key = getArg("variant", "a");
-  renderOne(key, getArg("out", resolve(__dirname, "../public/og-image.png")));
+  renderOne(key, getArg("out", resolve(__dirname, "../public/og-image.jpg")));
 }
 
 // Keep the exported hook so `npm run generate:og` stays a one-liner.
