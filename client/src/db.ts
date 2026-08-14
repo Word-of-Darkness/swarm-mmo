@@ -124,20 +124,6 @@ const MAX_RECONNECT_DELAY = 30000;
 const CONNECT_TIMEOUT = 15000;
 let tokenRetryCount = 0;
 const MAX_TOKEN_RETRIES = 3;
-// Consecutive connect failures while a token is stored, whose cause is ambiguous (a
-// network error on the token-exchange request, a captive portal, a stalled handshake) —
-// anything that is NOT a clean "Failed to verify token" rejection. A stored token that is
-// actually invalid but whose rejection never arrives as that clean error would otherwise
-// be retried forever, leaving the client stuck on "connecting". This is the common shape
-// on mobile, where the token-exchange fetch fails with a network error far more often than
-// it returns a clean 401. After this many such failures we ask whether the server is
-// reachable at all before holding any of them against the token (see
-// `noteAmbiguousFailure`).
-let failedConnectsWithToken = 0;
-const MAX_FAILED_CONNECTS_WITH_TOKEN = 4;
-// True while the reachability check below is outstanding, so a burst of failures asks the
-// question once rather than opening one request per retry.
-let reachabilityPending = false;
 // Incremented for every connection we build (and whenever we deliberately tear one
 // down). A socket's close/error events arrive asynchronously — after we may have
 // already replaced it — so every callback checks its generation against this and
@@ -238,9 +224,6 @@ export function connect() {
     connectTimeoutTimer = null;
     console.warn("Connection timed out, retrying...");
     if (onConnectFailedCb) onConnectFailedCb();
-    // A handshake that never completes counts as an ambiguous failure: a bad token whose
-    // exchange hangs looks exactly like this, so it must count toward giving up on it.
-    noteAmbiguousFailure();
     scheduleReconnect();
   }, CONNECT_TIMEOUT);
 
@@ -278,7 +261,6 @@ export function connect() {
       setConnectPhase("identity");
       reconnectDelay = 1000; // reset backoff on successful connect
       tokenRetryCount = 0; // reset token retry counter
-      failedConnectsWithToken = 0;
       // Every subscription belonged to the old connection and is already gone, so forget
       // them rather than unsubscribing: the viewport re-subscribes on its next update,
       // and the pinned/galaxy/Command Center slots re-arm on their next render.
@@ -420,84 +402,24 @@ export function connect() {
         if (tokenRetryCount >= MAX_TOKEN_RETRIES) {
           abandonToken(); // reconnect with cleared token so the user gets a fresh identity
         }
-      } else {
-        // Any other failure (network error on the token-exchange, captive portal, decode
-        // error) is ambiguous. It must not wedge the client forever on an unusable token,
-        // so count it toward setting the token aside and probing a fresh identity.
-        noteAmbiguousFailure();
       }
       scheduleReconnect();
     })
     .build();
 }
 
-// Drop the stored token and tell the app to fall back to a fresh identity. Used for a
-// clean server rejection (after MAX_TOKEN_RETRIES) and when a reachable server has still
-// failed the token exchange often enough to blame the token rather than the network.
+// Drop the stored token and tell the app to fall back to a fresh identity. This is reserved
+// for a clean SpacetimeDB token rejection after MAX_TOKEN_RETRIES. A timeout, a proxy 502,
+// a failed WebSocket upgrade or any other ambiguous connection failure must retain the
+// credential: none proves the token invalid, and it is the device's only way back into a
+// linked account.
 //
 // The account behind the token is not lost by this, but the only credential for it is, so
-// the two callers above are the only ones entitled to it: both have an answer from the
-// server behind them.
+// only an authoritative authentication rejection is entitled to revoke it.
 function abandonToken() {
   localStorage.removeItem(TOKEN_KEY);
   tokenRetryCount = 0;
-  failedConnectsWithToken = 0;
   if (onTokenInvalidCb) onTokenInvalidCb();
-}
-
-// Whether this device can reach us at all right now.
-//
-// One same-origin request, and any answer counts — a 404 or a 500 is still the server
-// speaking. Only a rejected fetch (no route to the host, a captive portal swallowing it, a
-// TLS reset) means unreachable.
-//
-// Two things stand between the request and the truth, and both are handled here rather
-// than trusted:
-//
-//  - The service worker answers a failed `/api/` request with the cached app shell instead
-//    of an error (see public/sw.js), so an offline device would get a perfectly good 200
-//    back. HEAD is not GET, which the worker skips outright, and the content-type check
-//    below catches it anyway if that ever changes: the shell is HTML, this endpoint is
-//    JSON. Reporting a dead network as reachable is the one answer that costs an account.
-//  - A cached response would say the same thing, hence `no-store`.
-async function serverReachable(): Promise<boolean> {
-  try {
-    const res = await fetch("/api/attest/config", { method: "HEAD", cache: "no-store" });
-    return !(res.headers.get("content-type") ?? "").includes("text/html");
-  } catch {
-    return false;
-  }
-}
-
-// Account for a connect failure whose cause is ambiguous (network error, captive portal,
-// stalled handshake), and break out of an unusable-token loop without ever discarding a
-// good token during an outage.
-//
-// The failures are counted, and once they pile up we ask the one question that separates
-// the two causes: can this device reach the server at all? An unreachable server says
-// nothing about the token, so nothing is held against it and the retries continue with it.
-// A reachable server that still cannot complete the token exchange is the token's own
-// problem, and it is dropped.
-//
-// This used to be decided by setting the token aside and connecting without one. That
-// cannot work: a tokenless connect succeeds whenever the server is up, whatever the token
-// was, so a brief outage was read as proof the token was bad and a working account was
-// discarded — one fresh identity per bad minute of mobile signal, each one sent to the
-// email form to get its account back. The `navigator.onLine` guard below does not cover it
-// either: a device on wifi with no route out still reports itself online.
-function noteAmbiguousFailure() {
-  const online = typeof navigator === "undefined" || navigator.onLine;
-  if (!localStorage.getItem(TOKEN_KEY) || !online) return;
-  failedConnectsWithToken++;
-  if (failedConnectsWithToken < MAX_FAILED_CONNECTS_WITH_TOKEN || reachabilityPending) return;
-  reachabilityPending = true;
-  void serverReachable().then((reachable) => {
-    reachabilityPending = false;
-    failedConnectsWithToken = 0;
-    if (!reachable) return;
-    console.warn("Stored token cannot connect to a reachable server; dropping it.");
-    abandonToken();
-  });
 }
 
 function scheduleReconnect() {
@@ -539,9 +461,6 @@ export function reconnectToResolveIdentity() {
 
 export function reconnectWithToken(token: string) {
   localStorage.setItem(TOKEN_KEY, token);
-  // A deliberate token set (login / identity resolve): give it a fresh failure budget, so a
-  // count accrued by the token it replaces cannot retire it.
-  failedConnectsWithToken = 0;
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
@@ -558,9 +477,6 @@ export function reconnectWithToken(token: string) {
 function reconnectNow() {
   if (conn) return;
   reconnectDelay = 1000;
-  // Regained connectivity is a fresh start for the token: failures accrued before the
-  // network came back should not count toward giving up on it.
-  failedConnectsWithToken = 0;
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;

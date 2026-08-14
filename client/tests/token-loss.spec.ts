@@ -18,14 +18,11 @@ import {
  * the one-guest-per-device cap landed, a stranger is sent to the email form. That is the
  * "verify your email on every reload" report: the account is intact, the credential is not.
  *
- * Two things are asserted here, and both currently fail.
+ * Two token-loss regressions are covered here.
  *
- *  - A token that WORKS must not be thrown away because the network was briefly down.
- *    `noteAmbiguousFailure` in db.ts sets it aside after four connect failures of any kind
- *    and then probes a fresh identity, but a tokenless connect succeeds whenever the server
- *    is reachable at all, so the probe cannot tell "the token was bad" from "the network
- *    was". The moment it succeeds the good token is dropped for good (`stashedToken = null`
- *    in onConnect).
+ *  - A token that WORKS must not be thrown away because the network was briefly down. Only
+ *    SpacetimeDB's explicit token-verification rejection may revoke this credential; a
+ *    timeout or failed token exchange says nothing about its validity.
  *  - A device that logged in by email must not be handed a brand-new empty account when its
  *    token goes. `verify_email` -> `discard_guest_account` deletes the guest_fingerprint row
  *    of the guest it discards, and only `play_as_guest`'s Resume branch rewrites one — which
@@ -35,7 +32,7 @@ import {
  *    to log in.
  *
  * Both cases end at the same place for the player (the email form), which is why the report
- * describes one symptom; they are separate defects and each needs its own fix.
+ * describes one symptom; they are separate defects.
  */
 
 test.beforeAll(async () => { await resetModuleState(); });
@@ -115,9 +112,8 @@ test.describe("A stored token that still works", () => {
       c.disconnect();
     });
 
-    // The failure this spec is about: the stored token is removed at the fourth ambiguous
-    // failure, ~15s in. Waiting for the change rather than sleeping means the bug is caught
-    // as it happens; only a client that keeps the token pays the full budget here.
+    // Give the old four-failure threshold time to elapse. Only a client that keeps the
+    // credential throughout the outage can return to the same identity below.
     const changed = await page
       .waitForFunction(
         (before) => localStorage.getItem("spacetimedb_token") !== before,

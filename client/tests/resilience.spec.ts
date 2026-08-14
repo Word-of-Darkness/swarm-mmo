@@ -95,7 +95,7 @@ test.describe("Connection Resilience", () => {
     await expect(page.locator(".connect-spinner")).toBeVisible({ timeout: 10000 });
   });
 
-  test("abandons an unusable stored token instead of looping on it forever", async ({ page }) => {
+  test("abandons a token that SpacetimeDB explicitly rejects instead of looping on it forever", async ({ page }) => {
     const fp = "test" + Array.from({ length: 28 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
     // Seed a stored token before the app boots, so the page auto-connects (resume path).
     await page.addInitScript((value) => {
@@ -103,21 +103,11 @@ test.describe("Connection Resilience", () => {
       (window as unknown as { __testFingerprint?: string }).__testFingerprint = value;
     }, fp);
 
-    // Make the SDK's token-exchange request fail with a NETWORK error rather than a clean
-    // 401. This is the mobile shape: a flaky radio / captive portal / TLS reset aborts the
-    // fetch, so the SDK reports "Failed to fetch", not "Failed to verify token". Before the
-    // fix that error fell through the token-clearing branch, so the bad token was retried
-    // forever and the client never left "connecting". After the fix the ambiguous failures
-    // are counted, and once they pile up the client asks whether the server is reachable at
-    // all before blaming the token. Only this one route is intercepted, so it is: the token
-    // is the problem, and dropping it is the right answer. token-loss.spec.ts holds the
-    // other half, where nothing gets through and the token must be kept.
-    await page.route("**/v1/identity/websocket-token", (route) => route.abort("failed"));
-
     await page.goto("/");
 
-    // The client should recover to a live connection under a fresh identity. Before the fix
-    // this never becomes active — every attempt reuses the unusable token.
+    // A real invalid token produces SpacetimeDB's explicit verification rejection. The
+    // client retries it briefly for a server restart, then starts a fresh session; unlike a
+    // network failure, this is authoritative evidence that the stored credential is gone.
     await expect
       .poll(
         async () =>
