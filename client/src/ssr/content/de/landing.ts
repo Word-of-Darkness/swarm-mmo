@@ -22,9 +22,9 @@ const FACTS = [
 const TILES = [
   {
     preset: "expand",
-    label: "Ein Heimatplanet nimmt die herrenlosen Planeten um sich herum ein",
-    title: "Nimm die Herrenlosen",
-    description: "Nimm herrenlose oder feindliche Planeten ein und vergrössere dein Gebiet",
+    label: "Ein Heimatplanet nimmt die neutralen Planeten um sich herum ein",
+    title: "Nimm die Neutralen",
+    description: "Nimm neutrale oder feindliche Planeten ein und vergrössere dein Gebiet",
   },
   {
     preset: "sun",
@@ -85,7 +85,7 @@ export const LANDING_CONTENT: LandingContent = {
   aboutHeading: "Über das Spiel",
   aboutHtml: `
 <p>Swarm MMO ist ein Weltraumstrategiespiel im Browser mit einer Ressource und einer Geste. Planeten, die dir gehören, produzieren Sonden, und du ziehst Sonden auf alles, was du einnehmen willst. Es gibt keine Bauschlange und keine Kapazitätsgrenze: ein Planet kann beliebig lange auf einem Vorrat sitzen, und nichts verfällt.</p>
-<p>Du startest auf einem Heimatplaneten, umgeben von herrenlosen Planeten, in einer Galaxie, die auch Sonnen und ein Schwarzes Loch im Kern hat. Sonnen zahlen Energie, Energie zahlt Technologie, und das Schwarze Loch ist die einzige Siegbedingung. Eines kollabieren zu lassen zerstört die ganze Galaxie, deinen eigenen Besitz eingeschlossen, und zahlt dafür einen dauerhaften Bonus.</p>`,
+<p>Du startest auf einem Heimatplaneten, umgeben von neutralen Planeten, in einer Galaxie, die auch Sonnen und ein Schwarzes Loch im Kern hat. Sonnen zahlen Energie, Energie zahlt Technologie, und das Schwarze Loch ist die einzige Siegbedingung. Eines kollabieren zu lassen zerstört die ganze Galaxie, deinen eigenen Besitz eingeschlossen, und zahlt dafür einen dauerhaften Bonus.</p>`,
   questionsHeading: "Fragen",
   guidesHeading: "Anleitungen",
   guidesLeadHtml:

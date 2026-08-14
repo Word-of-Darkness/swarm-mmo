@@ -182,7 +182,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <h2>Was Swarm MMO nicht hat</h2>
 <ul>
 <li><b>Keine Partien.</b> Es gibt nichts zu suchen und keine Lobby. Du startest in die laufende Karte.</li>
-<li><b>Keine KI-Gegner.</b> Herrenlose Planeten haben Garnisonen, aber absichtlich gegen dich spielt nur, wer ein Mensch ist.</li>
+<li><b>Keine KI-Gegner.</b> Neutrale Planeten haben Garnisonen, aber absichtlich gegen dich spielt nur, wer ein Mensch ist.</li>
 <li><b>Keine Einzelspieler-Kampagne und keinen Rätselmodus.</b></li>
 <li><b>Keine feste Spieldauer.</b> Wer ein Spiel will, das innerhalb einer Tramfahrt fertig ist, sucht die falsche Form.</li>
 </ul>
@@ -211,7 +211,7 @@ export function genrePages(b: Balance): GenrePage[] {
         {
           question: "Kann ich Swarm MMO gegen KI spielen?",
           answer:
-            "Nein. Herrenlose Planeten halten eine Garnison und müssen eingenommen werden, aber jeder Gegner, der von sich aus gegen dich handelt, ist ein anderer Spieler.",
+            "Nein. Neutrale Planeten halten eine Garnison und müssen eingenommen werden, aber jeder Gegner, der von sich aus gegen dich handelt, ist ein anderer Spieler.",
         },
       ],
       wikiLinks: ["getting-started", "attacking", "planets", "suns"],
@@ -260,7 +260,7 @@ export function genrePages(b: Balance): GenrePage[] {
         },
         {
           question: "Wie viel lässt sich automatisieren?",
-          answer: `Planet-Upgrades, und Sonden ab einer Schwelle zwischen ${b.thresholdMin} und ${b.thresholdMax} an die nächste befreundete Sonne oder ein gewähltes Ziel. Sonnen können ihr Schwarzes Loch genauso speisen. Etwas einzunehmen, das niemandem gehört, braucht ein von Hand gewähltes Ziel oder die <a href="/de/wiki/command-center">Kommandozentrale</a>, die ein ganzes Reich in einer Aktion auf seine nächsten herrenlosen Nachbarn richten kann.`,
+          answer: `Planet-Upgrades, und Sonden ab einer Schwelle zwischen ${b.thresholdMin} und ${b.thresholdMax} an die nächste befreundete Sonne oder ein gewähltes Ziel. Sonnen können ihr Schwarzes Loch genauso speisen. Etwas einzunehmen, das niemandem gehört, braucht ein von Hand gewähltes Ziel oder die <a href="/de/wiki/command-center">Kommandozentrale</a>, die ein ganzes Reich in einer Aktion auf seine nächsten neutralen Nachbarn richten kann.`,
         },
         {
           question: "Verliere ich Fortschritt, wenn ich aufhöre zu spielen?",

@@ -30,14 +30,14 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Einstieg",
       title: "Einstieg" + SUFFIX,
       description:
-        "So spielst du Swarm MMO: mit einem Heimatsystem starten, herrenlose Planeten nehmen und darauf hinarbeiten, das Schwarze Loch einer Galaxie kollabieren zu lassen.",
+        "So spielst du Swarm MMO: mit einem Heimatsystem starten, neutrale Planeten nehmen und darauf hinarbeiten, das Schwarze Loch einer Galaxie kollabieren zu lassen.",
       heading: "Einstieg",
       lead: "Ein kurzer Überblick über das Spiel für neue Spieler.",
       body: `
-<p>Drück auf <a href="${PLAY_PATH}?lang=de">Spielen</a>, und du startest mit einem Heimatplaneten, umgeben von herrenlosen Planeten. Jeder Planet in deinem Besitz produziert mit der Zeit Sonden, und mit Sonden nimmst du weitere Planeten ein.</p>
+<p>Drück auf <a href="${PLAY_PATH}?lang=de">Spielen</a>, und du startest mit einem Heimatplaneten, umgeben von neutralen Planeten. Jeder Planet in deinem Besitz produziert mit der Zeit Sonden, und mit Sonden nimmst du weitere Planeten ein.</p>
 <h2>Deine ersten Züge</h2>
 <ol>
-<li><b>Nimm die Herrenlosen.</b> Zieh von deinem Heimatplaneten auf einen herrenlosen in der Nähe und schick Sonden. Jeder Planet, den du nimmst, erhöht deine Produktion, also expandiere früh.</li>
+<li><b>Nimm die Neutralen.</b> Zieh von deinem Heimatplaneten auf einen in der Nähe und schick Sonden. Jeder Planet, den du nimmst, erhöht deine Produktion, also expandiere früh.</li>
 <li><b>Achte auf deine Grenzen.</b> Andere Spieler starten in deiner Nähe. Planeten, die um dich herum die Farbe wechseln, heissen, dass jemand in deine Richtung expandiert. Eine neue Galaxie ist ihre ersten ${b.gracePeriodDays} Tage lang gegen Angriffe aus anderen Galaxien geschlossen, die Spieler, die mit dir darin starten, sind es nicht.</li>
 <li><b>Werte auf.</b> Ein Planet auf Stufe 10 produziert zehnmal so viel wie einer auf Stufe 1. Werte die Planeten auf, die du halten willst.</li>
 </ol>
@@ -92,10 +92,10 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>In jeder Galaxie landet alle <b>${b.meteoriteSpawnMinutes} Minuten</b> ein Meteorit auf einem leeren Feld und bleibt <b>1 Stunde</b>. Hältst du ihn, wenn die Stunde um ist, bekommst du <b>${b.meteoriteReward} Credit</b>.</p>
 <p>Er ist bernsteinfarben markiert, mit einem Ring, der sich leert, während die Stunde abläuft, und der Restzeit darunter.</p>
 <h2>Einen einnehmen</h2>
-<p>Ein Meteorit startet herrenlos und wird eingenommen wie jeder andere Planet (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>). Was er kostet, hängt davon ab, wo er gelandet ist: Meteoriten in der äusseren Hälfte einer Galaxie halten <b>${b.neutralProbeRimMin} bis ${b.neutralProbeRimMax} Sonden</b>, und die Garnison steigt zum Kern hin, bis auf <b>${b.neutralProbeCoreMin} bis ${b.neutralProbeCoreMax} Sonden</b> im Zentrum. Die meisten landen in der äusseren Hälfte.</p>
+<p>Ein Meteorit startet neutral und wird eingenommen wie jeder andere Planet (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>). Was er kostet, hängt davon ab, wo er gelandet ist: Meteoriten in der äusseren Hälfte einer Galaxie halten <b>${b.neutralProbeRimMin} bis ${b.neutralProbeRimMax} Sonden</b>, und die Garnison steigt zum Kern hin, bis auf <b>${b.neutralProbeCoreMin} bis ${b.neutralProbeCoreMax} Sonden</b> im Zentrum. Die meisten landen in der äusseren Hälfte.</p>
 <p>Er bleibt seine Stunde lang ein Planet auf Stufe 1 und produziert <b>keine Sonden</b>, seine Garnison ändert sich also nur, wenn Schwärme ankommen oder abfliegen. Aufwerten lässt er sich nicht, und eine <a href="/de/wiki/automation">Automatik</a> kann ihn nicht anvisieren, weil er innerhalb der Stunde weg wäre. Nimm einen von Hand.</p>
 <h2>Die Auszahlung</h2>
-<p>Wer den Meteoriten am Ende der Stunde besitzt, bekommt den Credit, und der Planet verschwindet. Einer, den niemand genommen hat, oder einer, der wieder herrenlos wurde, zahlt nichts. Sonden, die auf ihm stehen, gehen mit ihm verloren, und Schwärme, die noch unterwegs sind, ebenfalls.</p>
+<p>Wer den Meteoriten am Ende der Stunde besitzt, bekommt den Credit, und der Planet verschwindet. Einer, den niemand genommen hat, oder einer, der wieder neutral wurde, zahlt nichts. Sonden, die auf ihm stehen, gehen mit ihm verloren, und Schwärme, die noch unterwegs sind, ebenfalls.</p>
 <p>Meteoriten sind der stetige Weg zu Credits ohne Kauf, und sie funktionieren auf einem Gastkonto. Die übrigen Gratisquellen stehen unter <a href="/de/wiki/cosmetics">Credits &amp; Skins</a>.</p>`,
       related: ["planets", "attacking", "cosmetics"],
     },
@@ -105,7 +105,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Angriff & Einnahme",
       title: "Angriff, Einnahme & Schwarmgeschwindigkeit" + SUFFIX,
       description:
-        "Kampf in Swarm MMO: Schwärme starten, feindliche und herrenlose Planeten einnehmen und die Startposition nutzen, um die Schwarmgeschwindigkeit zu steuern.",
+        "Kampf in Swarm MMO: Schwärme starten, feindliche und neutrale Planeten einnehmen und die Startposition nutzen, um die Schwarmgeschwindigkeit zu steuern.",
       heading: "Angriff & Einnahme",
       body: `
 <p>Zieh von deinem Planeten auf ein Ziel und lass los, um zu wählen, wie viele Sonden mitfliegen. Während du ziehst, zeigt der Cursor die <b>Flugzeit</b>. Innerhalb deiner Galaxie kommt jede Sonde an, es gibt also <b>keinen Verlust unterwegs</b>.</p>
@@ -161,7 +161,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       heading: "Schwarze Löcher & Prestige",
       lead: "Im Zentrum jeder Galaxie sitzt ein Schwarzes Loch. Eines kollabieren zu lassen ist das Endgame, und es zerstört die Galaxie, die du dafür erobert hast.",
       body: `
-<p>Ein Schwarzes Loch wird als schwarze Scheibe mit Bögen einfallender Materie gezeichnet und bleibt sichtbar, egal wie weit du hinauszoomst. Es startet herrenlos und hält eine Garnison aus <b>Megasonden</b>.</p>
+<p>Ein Schwarzes Loch wird als schwarze Scheibe mit Bögen einfallender Materie gezeichnet und bleibt sichtbar, egal wie weit du hinauszoomst. Es startet neutral und hält eine Garnison aus <b>Megasonden</b>.</p>
 <p>Solange seine Galaxie noch in ihren ersten ${b.gracePeriodDays} Tagen steht, stehen die verbleibenden Tage unter der Garnisonszahl, und die Galaxie ist auch dann umrandet, wenn du so weit hinauszoomst, dass einzelne Körper nicht mehr gezeichnet werden. Bis das abläuft, lässt sich von aussen nichts hineinschicken (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
 <h2>Angreifen</h2>
 <p>Nur Sonnen können ein Schwarzes Loch angreifen. Zieh von einer deiner <b>Sonnen</b>, dann werden bei der Ankunft je <b>${b.megaProbeCost} Supersonden zu 1 Megasonde</b>, ein Angriff braucht also mindestens ${b.megaProbeCost} Supersonden. Schlägst du die Garnison, gehört das Schwarze Loch dir.</p>
@@ -169,7 +169,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>Kollabieren lassen</h2>
 <p>Zwei Bedingungen müssen erfüllt sein, bevor du ein Schwarzes Loch in deinem Besitz kollabieren lassen kannst:</p>
 <ul>
-<li><b>Jede Sonne der Galaxie</b> muss dir oder einem Clan-Verbündeten gehören. Sonnen anderer Spieler zählen gegen dich, herrenlose ebenso.</li>
+<li><b>Jede Sonne der Galaxie</b> muss dir oder einem Clan-Verbündeten gehören. Sonnen anderer Spieler zählen gegen dich, neutrale ebenso.</li>
 <li><b>${b.collapseThreshold} Megasonden</b> müssen am Schwarzen Loch stationiert sein. Schick weitere Supersonden, um sie aufzubauen; jeder feindliche Angriff zehrt daran.</li>
 </ul>
 <p>Sobald beides gilt, klick das Schwarze Loch an und wähle <b>Kollabieren</b>.</p>
@@ -266,10 +266,10 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li>Schalte unten rechts <b>Rahmen</b> ein (oder drück <b>B</b>) und zieh über leeren Raum. Ein Rahmen ersetzt die Auswahl; mit gehaltener Shift-Taste oder mit dem Rahmen-Knopf auf <b>hinzufügen</b> erweitert er sie. <b>Strg-Ziehen</b> zeichnet einen Rahmen, ohne den Modus einzuschalten.</li>
 </ul>
 <p>Die Anzeige oben in der Mitte zeigt, wie viele gewählt sind, und <b>Leeren</b> hebt die Auswahl auf; ein Klick auf leeren Raum oder <b>Escape</b> tut dasselbe. Solange eine Auswahl aktiv ist, zieht ein Körper unter dem Zeiger eine Linie von jeder gewählten Quelle, mit dem, was ankäme, und der Dauer.</p>
-<p>Klick einen feindlichen oder herrenlosen Planeten oder eine Sonne an, um sie von <b>allen</b> gewählten Planeten aus gleichzeitig anzugreifen. Der gewählte Prozentsatz fliegt von jedem einzelnen. Mit gehaltener LEERTASTE setzt du stattdessen die <b>Angriffsautomatik</b> für die ganze Gruppe. Die Auswahl bleibt nach dem Abschicken bestehen, sodass du gleich das nächste Ziel wählen und wieder angreifen kannst.</p>
+<p>Klick einen feindlichen oder neutralen Planeten oder eine Sonne an, um sie von <b>allen</b> gewählten Planeten aus gleichzeitig anzugreifen. Der gewählte Prozentsatz fliegt von jedem einzelnen. Mit gehaltener LEERTASTE setzt du stattdessen die <b>Angriffsautomatik</b> für die ganze Gruppe. Die Auswahl bleibt nach dem Abschicken bestehen, sodass du gleich das nächste Ziel wählen und wieder angreifen kannst.</p>
 <p>Die Knöpfe der Anzeige wirken auf jeden gewählten Planeten: <b>Aufwerten</b> erhöht die Stufe jedes Planeten, der es sich leisten kann, <b>Auto</b> schaltet die Upgrade-Automatik um, und <b>AutoAus</b> entfernt ihre Angriffsautomatiken. Sonnen haben ihre eigene Auswahl, und Planeten und Sonnen lassen sich nicht gleichzeitig wählen.</p>
 <h2>Zoomstufen</h2>
-<p>Hinauszoomen nimmt in drei Schritten Details weg. Planeten und Sonnen werden zu Quadraten, und die Kartenknöpfe erscheinen. Weiter draussen werden nur noch Sonnen, Schwarze Löcher und Meteoriten gezeichnet, eine Galaxie liest sich also als Punktwolke. Ganz aussen ist eine Galaxie eine einzelne Scheibe in der Farbe dessen, der ihr Schwarzes Loch hält, grau, solange es herrenlos ist. Eine kollabierte Galaxie hinterlässt ein leeres Stück Raster.</p>
+<p>Hinauszoomen nimmt in drei Schritten Details weg. Planeten und Sonnen werden zu Quadraten, und die Kartenknöpfe erscheinen. Weiter draussen werden nur noch Sonnen, Schwarze Löcher und Meteoriten gezeichnet, eine Galaxie liest sich also als Punktwolke. Ganz aussen ist eine Galaxie eine einzelne Scheibe in der Farbe dessen, der ihr Schwarzes Loch hält, grau, solange es neutral ist. Eine kollabierte Galaxie hinterlässt ein leeres Stück Raster.</p>
 <h2>Karten</h2>
 <p>Wechsle zwischen Standard-, Strategie- und Logistikkarte mit den Knöpfen unten rechts, solange du herausgezoomt bist. Alle drei sind kostenlos.</p>
 <p><b>Strategiekarte:</b> färbt alles nach Beziehung um (blau für dich, grün für Verbündete, rot für Feinde), zeichnet Angriffslinien und lässt jeden angegriffenen Planeten und jede angegriffene Sonne blinken.</p>
@@ -432,7 +432,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <p>Das Panel öffnet sich auch ohne Miete. Arten, Filter, Aktionen und die Trefferzahlen funktionieren alle, du kannst also zuerst eine Abfrage bauen und lesen, was sie täte. Anwenden ist der Teil, den die Miete freischaltet. Automatiken, die du damit eingerichtet hast, laufen nach Ablauf weiter.</p>
 
 <h2>Auswahl</h2>
-<p>Eine Art auf einmal: <b>Planeten</b>, <b>Sonnen</b> oder <b>Schwarze Löcher</b>. Planeten und Sonnen umfassen die eigenen. Schwarze Löcher umfassen alle der Welt, auch herrenlose und feindliche, das Panel dient also nebenbei dazu, sie zu finden.</p>
+<p>Eine Art auf einmal: <b>Planeten</b>, <b>Sonnen</b> oder <b>Schwarze Löcher</b>. Planeten und Sonnen umfassen die eigenen. Schwarze Löcher umfassen alle der Welt, auch neutrale und feindliche, das Panel dient also nebenbei dazu, sie zu finden.</p>
 
 <h2>Filter</h2>
 <p>Filter werden mit UND verknüpft. Alle davon:</p>
@@ -441,19 +441,19 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <li><b>Planeten:</b> Stufe über, unter oder genau einer Zahl; auf Höchststufe (${b.maxPlanetLevel}); unter der Höchststufe; kann sein Upgrade bezahlen (${b.upgradeCostPerLevel} &times; Stufe&sup2; Sonden); hat oder hat kein Auto-Upgrade; hat oder hat keine Sonden-Automatik; untätig, also weder noch; innerhalb oder ausserhalb des Radius einer befreundeten Sonne (${b.sunRadius} Rastereinheiten); unter Angriff.</li>
 <li><b>Planeten und Sonnen:</b> die Automatik zielt auf dieselbe oder die nächsthöhere Stufe; ihre Schwelle liegt über oder unter einer Zahl.</li>
 <li><b>Sonnen:</b> hat oder hat keine Supersonden-Automatik; mehr als N eigene Planeten im Radius der Sonne.</li>
-<li><b>Schwarze Löcher:</b> eigene, herrenlose oder in fremder Hand; bereit zum Kollaps; eigene Sonnenkontrolle bei oder über einem Prozentsatz.</li>
+<li><b>Schwarze Löcher:</b> eigene, neutrale oder in fremder Hand; bereit zum Kollaps; eigene Sonnenkontrolle bei oder über einem Prozentsatz.</li>
 </ul>
 <p>Der Galaxien- und der Abstandsfilter benennen einen Ort statt einer Zahl, Knöpfe füllen sie also aus. <b>Kartenauswahl</b> liest den auf der Karte gewählten Planeten oder die gewählte Sonne; <b>Bildmitte</b> und <b>Galaxie im Bild</b> lesen die Kamera. Der Abstand zählt in Rastereinheiten, derselben Einheit, in der ein Sonnenradius von ${b.sunRadius} gemessen wird.</p>
 
 <h2>Aktion</h2>
 <p>Eine Aktion pro Durchlauf.</p>
 <ul>
-<li><b>Planeten:</b> Auto-Upgrade setzen oder entfernen; eine Stufe aufwerten; so weit aufwerten wie bezahlbar; Sonden-Automatik entfernen; Automatik zur nächsten befreundeten Sonne mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf ein auf der Karte gewähltes Ziel; einen Prozentsatz der Sonden zur nächsten befreundeten Sonne, auf ein gewähltes Ziel, auf den nächsten herrenlosen Planeten, auf die nächste herrenlose Sonne oder auf den nächsten Planeten einer gewählten Spielerin schicken.</li>
-<li><b>Sonnen:</b> Automatik zum Schwarzen Loch der Galaxie mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf eine gewählte Sonne; Supersonden-Automatik entfernen; einen Prozentsatz der Garnison zum Schwarzen Loch der Galaxie, auf eine gewählte Sonne oder auf die nächste herrenlose Sonne schicken.</li>
+<li><b>Planeten:</b> Auto-Upgrade setzen oder entfernen; eine Stufe aufwerten; so weit aufwerten wie bezahlbar; Sonden-Automatik entfernen; Automatik zur nächsten befreundeten Sonne mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf ein auf der Karte gewähltes Ziel; einen Prozentsatz der Sonden zur nächsten befreundeten Sonne, auf ein gewähltes Ziel, auf den nächsten neutralen Planeten, auf die nächste neutrale Sonne oder auf den nächsten Planeten einer gewählten Spielerin schicken.</li>
+<li><b>Sonnen:</b> Automatik zum Schwarzen Loch der Galaxie mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf eine gewählte Sonne; Supersonden-Automatik entfernen; einen Prozentsatz der Garnison zum Schwarzen Loch der Galaxie, auf eine gewählte Sonne oder auf die nächste neutrale Sonne schicken.</li>
 <li><b>Alle Arten:</b> die Treffer auf der Karte auswählen, was sie an die gewöhnliche Auswahlleiste übergibt.</li>
 </ul>
 <p>Für Schwarze Löcher gibt es keine Sammelaktion. Eine Galaxie kollabieren zu lassen bleibt ein einzelner bewusster Klick.</p>
-<p>Die Aktionen pro Körper lösen für jeden Körper ein eigenes Ziel auf: jeder Planet findet seine eigene nächste befreundete Sonne oder seinen nächsten herrenlosen Nachbarn, und jede Sonne speist das Schwarze Loch ihrer eigenen Galaxie. Die drei Aktionen auf herrenlose Ziele sind die, mit denen man expandiert, und sie kosten am meisten CPU.</p>
+<p>Die Aktionen pro Körper lösen für jeden Körper ein eigenes Ziel auf: jeder Planet findet seine eigene nächste befreundete Sonne oder seinen nächsten neutralen Nachbarn, und jede Sonne speist das Schwarze Loch ihrer eigenen Galaxie. Die drei Aktionen auf neutrale Ziele sind die, mit denen man expandiert, und sie kosten am meisten CPU.</p>
 <p>Der Angriff auf eine bestimmte Spielerin läuft genauso, nur gegen deren Planeten: neben dem Prozentsatz aus der Liste wählen, dann zielt jeder Planet auf den nächstgelegenen ihrer Planeten in seiner eigenen Galaxie. Ein Planet, in dessen Galaxie sie nichts hält, tut nichts. Sich selbst kann man nicht wählen.</p>
 
 <h2>CPU</h2>
@@ -463,9 +463,9 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <li><b>${b.cpuCostFlag} CPU:</b> Auto-Upgrade setzen oder entfernen, eine Automatik entfernen, eine Stufe aufwerten.</li>
 <li><b>${b.cpuCostRelay} CPU:</b> so weit aufwerten wie bezahlbar, und jede Automatik setzen.</li>
 <li><b>${b.cpuCostSend} CPU:</b> Sonden oder Supersonden auf eine befreundete Sonne, ein gewähltes Ziel oder ein Schwarzes Loch schicken.</li>
-<li><b>${b.cpuCostNeutralPlanet} CPU:</b> auf den nächsten herrenlosen Planeten schicken. Ein voller Vorrat nimmt ${b.cpuNeutralPlanetsPerPool} davon.</li>
-<li><b>${b.cpuCostNeutralSun} CPU:</b> auf die nächste herrenlose Sonne schicken.</li>
-<li><b>${b.cpuCostPlayerPlanet} CPU:</b> auf den nächsten Planeten einer gewählten Spielerin schicken, das Doppelte des herrenlosen Preises. Ein voller Vorrat nimmt ${b.cpuPlayerPlanetsPerPool} davon.</li>
+<li><b>${b.cpuCostNeutralPlanet} CPU:</b> auf den nächsten neutralen Planeten schicken. Ein voller Vorrat nimmt ${b.cpuNeutralPlanetsPerPool} davon.</li>
+<li><b>${b.cpuCostNeutralSun} CPU:</b> auf die nächste neutrale Sonne schicken.</li>
+<li><b>${b.cpuCostPlayerPlanet} CPU:</b> auf den nächsten Planeten einer gewählten Spielerin schicken, das Doppelte des neutralen Preises. Ein voller Vorrat nimmt ${b.cpuPlayerPlanetsPerPool} davon.</li>
 </ul>
 <p>Körper, die die Aktion in Ruhe lässt, kosten nichts, ein zweiter Durchlauf von "Auto-Upgrade setzen" über dasselbe Reich ist also gratis. Anwenden läuft ganz oder gar nicht, und ein Befehl, der grösser ist als ein voller Vorrat, muss per Filter eingeschränkt werden.</p>
 
