@@ -135,3 +135,7 @@ the second one.
 
 Both the Rust tests and the Playwright suite are runnable locally, so "the tool wasn't
 available" is never the reason a change shipped unverified.
+
+## Shared Constants
+
+Write shared constants in the `shared/balance.json` file. All shared constants for gameplay must live there.
