@@ -1,6 +1,12 @@
 import { DbConnection } from "./generated";
 import { GALAXY_DISK_ZOOM, GALAXY_VIEW_ZOOM, SUN_RADIUS } from "./constants";
-import { CHUNK_SIZE, CLUSTER_CHUNK_SIZE, boundsCoverViewport, computeChunkBounds } from "./gameLogic";
+import {
+  CLUSTER_CHUNK_SIZE,
+  boundsCoverViewport,
+  computeChunkBounds,
+  tileGridBounds,
+  tilesForViewport,
+} from "./gameLogic";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
 import { startAttestation, stopAttestation } from "./attestation";
 
@@ -635,13 +641,97 @@ class SubscriptionSlot {
   }
 }
 
-// The five slots. Each is independent so it survives the others' churn — in particular
-// the per-pan chunk re-subscription, which the other four must outlive.
+/**
+ * A set of independently-held subscriptions, keyed by name.
+ *
+ * Where `SubscriptionSlot` replaces its whole subscription whenever the shape changes,
+ * this diffs: a key already held keeps the subscription it has, a new key gets one, and a
+ * key that has gone away loses its. That is the entire point for the viewport, where
+ * "the shape changed" used to mean the server resent every planet in the region even
+ * though the camera had moved by one tile.
+ *
+ * Eviction safety rests on two things. Additions are issued before removals, so a row on a
+ * boundary is covered by its new key before its old one goes; and the SpacetimeDB cache is
+ * reference-counted across subscriptions, so a row two live keys both match survives one of
+ * them being dropped.
+ */
+class TiledSubscription {
+  private readonly handles = new Map<string, { unsubscribe(): void }>();
+  private readonly label: string;
+
+  constructor(label: string) {
+    this.label = label;
+  }
+
+  /** Forget everything without unsubscribing. For reconnects; see `SubscriptionSlot.reset`. */
+  reset() {
+    this.handles.clear();
+  }
+
+  /** Release every subscription. */
+  clear() {
+    for (const handle of this.handles.values()) {
+      try { handle.unsubscribe(); } catch { /* ignore */ }
+    }
+    this.handles.clear();
+    this.publishForTests();
+  }
+
+  /**
+   * Hold exactly the given keys, each with its own subscription over `queriesFor(key)`.
+   *
+   * Idempotent, so callers can call it every frame: a key set that has not changed issues
+   * no traffic at all. This is what replaces the old coverage-hysteresis check — the diff
+   * being empty IS the hysteresis, and it needs no separate record of what the camera was
+   * doing last time.
+   */
+  hold(keys: string[], queriesFor: (key: string) => string[]) {
+    if (!conn) return;
+    const wanted = new Set(keys);
+
+    // Additions first, so nothing is briefly uncovered on a boundary.
+    for (const key of wanted) {
+      if (this.handles.has(key)) continue;
+      const handle = conn.subscriptionBuilder()
+        .onError((ctx) => {
+          console.warn(`${this.label} subscription error (${key}):`, ctx.event);
+          // Drop it so the next update re-subscribes. Leaving a dead handle in the map
+          // would make this tile permanently absent while the map claimed to cover it.
+          this.handles.delete(key);
+        })
+        .subscribe(queriesFor(key)) as { unsubscribe(): void };
+      this.handles.set(key, handle);
+    }
+
+    for (const [key, handle] of [...this.handles]) {
+      if (wanted.has(key)) continue;
+      try { handle.unsubscribe(); } catch { /* ignore */ }
+      this.handles.delete(key);
+    }
+    this.publishForTests();
+  }
+
+  /**
+   * Expose the live key set, so a spec can watch a pan reuse tiles rather than infer it
+   * from bytes on the wire. Same TEST_HOOKS gate as `__spacetimeDbConn`.
+   */
+  private publishForTests() {
+    if (!TEST_HOOKS || typeof window === "undefined") return;
+    (window as unknown as Record<string, string[]>)[`__${this.label.toLowerCase()}Keys`] =
+      [...this.handles.keys()];
+  }
+}
+
+// The slots. Each is independent so it survives the others' churn — in particular the
+// viewport's, which the others must outlive.
 //
-// Viewport chunks. Losing it also invalidates the coverage hysteresis: `currentBounds`
-// would otherwise keep reporting that the viewport is covered by rows that stopped
-// streaming, and the world would render empty until the camera left the buffered region.
-const chunkSubscription = new SubscriptionSlot("Chunk", () => { currentBounds = INVALID_BOUNDS; });
+// The planet-streaming viewport, one subscription per tile (see `updateChunkSubscriptions`).
+const tileSubscription = new TiledSubscription("Tile");
+// The galaxy-cluster viewport, which stays a single box: it streams only suns and
+// sun-swarms, ~150 rows per galaxy, so there is nothing to gain by splitting it. Losing it
+// also invalidates the coverage hysteresis: `currentBounds` would otherwise keep reporting
+// that the viewport is covered by rows that stopped streaming.
+const clusterSubscription = new SubscriptionSlot("Cluster", () => { currentBounds = INVALID_BOUNDS; });
 // Specific planets/suns kept in cache regardless of the viewport (see
 // `updatePinnedSubscriptions`), so an off-screen attack source stays launchable.
 const pinnedSubscription = new SubscriptionSlot("Pinned");
@@ -659,7 +749,8 @@ const leaderboardSubscription = new SubscriptionSlot("Leaderboard");
 const chatSubscription = new SubscriptionSlot("Chat");
 
 const allSubscriptionSlots = [
-  chunkSubscription,
+  tileSubscription,
+  clusterSubscription,
   pinnedSubscription,
   galaxySunSubscription,
   commandCenterSubscription,
@@ -814,8 +905,22 @@ export function setChatSubscription(enabled: boolean) {
   );
 }
 
+/** The six queries that stream one grid-unit box of the planet-scale world. */
+function bodyQueriesForBox(minX: number, maxX: number, minY: number, maxY: number): string[] {
+  return [
+    `SELECT * FROM planet WHERE position_x >= ${minX} AND position_x < ${maxX} AND position_y >= ${minY} AND position_y < ${maxY}`,
+    // Both endpoints of a swarm, because it is drawn as a line: it has to arrive whether
+    // its source or its target is the part that is on screen.
+    `SELECT * FROM swarm WHERE source_x >= ${minX} AND source_x < ${maxX} AND source_y >= ${minY} AND source_y < ${maxY}`,
+    `SELECT * FROM swarm WHERE target_x >= ${minX} AND target_x < ${maxX} AND target_y >= ${minY} AND target_y < ${maxY}`,
+    `SELECT * FROM sun WHERE position_x >= ${minX} AND position_x < ${maxX} AND position_y >= ${minY} AND position_y < ${maxY}`,
+    `SELECT * FROM sun_swarm WHERE source_x >= ${minX} AND source_x < ${maxX} AND source_y >= ${minY} AND source_y < ${maxY}`,
+    `SELECT * FROM sun_swarm WHERE target_x >= ${minX} AND target_x < ${maxX} AND target_y >= ${minY} AND target_y < ${maxY}`,
+  ];
+}
+
 /**
- * Update chunk subscriptions based on the current viewport.
+ * Update viewport subscriptions from the current camera.
  * Call this from the render loop when the camera changes.
  */
 export function updateChunkSubscriptions(
@@ -832,7 +937,8 @@ export function updateChunkSubscriptions(
   // streamed. Invalidating the bounds is what makes zooming back in re-subscribe rather
   // than reuse a region that no longer has any rows behind it.
   if (zoom < GALAXY_DISK_ZOOM) {
-    chunkSubscription.clear();
+    tileSubscription.clear();
+    clusterSubscription.clear();
     currentBounds = INVALID_BOUNDS;
     return;
   }
@@ -862,50 +968,48 @@ export function updateChunkSubscriptions(
     const cMaxX = assertInt((cluster.maxCX + 1) * CLUSTER_CHUNK_SIZE);
     const cMinY = assertInt(cluster.minCY * CLUSTER_CHUNK_SIZE);
     const cMaxY = assertInt((cluster.maxCY + 1) * CLUSTER_CHUNK_SIZE);
-    chunkSubscription.swap(`cluster:${cMinX},${cMinY},${cMaxX},${cMaxY}`, [
+    clusterSubscription.swap(`cluster:${cMinX},${cMinY},${cMaxX},${cMaxY}`, [
       `SELECT * FROM sun WHERE position_x >= ${cMinX} AND position_x < ${cMaxX} AND position_y >= ${cMinY} AND position_y < ${cMaxY}`,
       // Both endpoints, mirroring the planet-scale path: a swarm is drawn as a line, so it
       // has to arrive whether its source or its target is the part that is on screen.
       `SELECT * FROM sun_swarm WHERE source_x >= ${cMinX} AND source_x < ${cMaxX} AND source_y >= ${cMinY} AND source_y < ${cMaxY}`,
       `SELECT * FROM sun_swarm WHERE target_x >= ${cMinX} AND target_x < ${cMaxX} AND target_y >= ${cMinY} AND target_y < ${cMaxY}`,
     ]);
+    // Only now drop the planet-scale tiles, so the sun rows both views want are covered
+    // by the new subscription before the old one is released. Left up, they would be the
+    // entire planet stream held for a screen that draws no planets.
+    tileSubscription.clear();
     currentBounds = { ...cluster, valid: true, sunOnly: true };
     return;
   }
 
-  // Hysteresis: if the active subscription already covers the whole viewport,
-  // keep it. Small pans, zoom-ins, and back-and-forth jitter reuse the rows
-  // already on the client instead of paying for a fresh full snapshot. We only
-  // re-subscribe once the viewport reaches the edge of the buffered region.
-  if (currentBounds.valid && !currentBounds.sunOnly &&
-      boundsCoverViewport(currentBounds, camX, camY, viewWidth, viewHeight, zoom)) return;
-
-  // Miss: re-subscribe over the viewport expanded by CHUNK_BUFFER on every side,
-  // so subsequent pans/zoom-outs have room before the next snapshot.
-  const { minCX, maxCX, minCY, maxCY } = computeChunkBounds(camX, camY, viewWidth, viewHeight, zoom);
-
-  // Compute bounding box directly from chunk indices
-  const sMinX = assertInt(minCX * CHUNK_SIZE);
-  const sMaxX = assertInt((maxCX + 1) * CHUNK_SIZE);
-  const sMinY = assertInt(minCY * CHUNK_SIZE);
-  const sMaxY = assertInt((maxCY + 1) * CHUNK_SIZE);
-  const queries = [
-    // Planets in viewport
-    `SELECT * FROM planet WHERE position_x >= ${sMinX} AND position_x < ${sMaxX} AND position_y >= ${sMinY} AND position_y < ${sMaxY}`,
-    // Swarms with source in viewport
-    `SELECT * FROM swarm WHERE source_x >= ${sMinX} AND source_x < ${sMaxX} AND source_y >= ${sMinY} AND source_y < ${sMaxY}`,
-    // Swarms with target in viewport
-    `SELECT * FROM swarm WHERE target_x >= ${sMinX} AND target_x < ${sMaxX} AND target_y >= ${sMinY} AND target_y < ${sMaxY}`,
-    // Suns in viewport
-    `SELECT * FROM sun WHERE position_x >= ${sMinX} AND position_x < ${sMaxX} AND position_y >= ${sMinY} AND position_y < ${sMaxY}`,
-    // Sun swarms with source in viewport
-    `SELECT * FROM sun_swarm WHERE source_x >= ${sMinX} AND source_x < ${sMaxX} AND source_y >= ${sMinY} AND source_y < ${sMaxY}`,
-    // Sun swarms with target in viewport
-    `SELECT * FROM sun_swarm WHERE target_x >= ${sMinX} AND target_x < ${sMaxX} AND target_y >= ${sMinY} AND target_y < ${sMaxY}`,
-  ];
-
-  chunkSubscription.swap(`chunk:${sMinX},${sMinY},${sMaxX},${sMaxY}`, queries);
-  currentBounds = { minCX, maxCX, minCY, maxCY, valid: true, sunOnly: false };
+  // Planet-scale view: one subscription per world-aligned tile, so a pan pays only for the
+  // tiles it brings into range and keeps everything else it already holds. There is no
+  // coverage-hysteresis check here on purpose — the tile set is recomputed every call and
+  // `hold` diffs it, so an unchanged set issues no traffic. That IS the hysteresis, and it
+  // cannot fall out of step with what is actually subscribed the way a remembered
+  // bounding box could.
+  const leavingCluster = currentBounds.valid && currentBounds.sunOnly;
+  currentBounds = INVALID_BOUNDS;
+  const { tileChunks, tiles } = tilesForViewport(camX, camY, viewWidth, viewHeight, zoom);
+  tileSubscription.hold(
+    tiles.map((t) => `${tileChunks}:${t.tx},${t.ty}`),
+    (key) => {
+      // Parsed back from the key rather than captured, so the queries a tile holds are a
+      // function of the tile alone. A tile subscribed under one tiling can then never be
+      // reused under another: a different `tileChunks` is a different key.
+      const [chunks, coords] = key.split(":");
+      const [tx, ty] = coords.split(",").map(Number);
+      const box = tileGridBounds({ tx, ty }, Number(chunks));
+      return bodyQueriesForBox(
+        assertInt(box.minX), assertInt(box.maxX), assertInt(box.minY), assertInt(box.maxY),
+      );
+    },
+  );
+  // Released after the tiles are up, for the same reason the cluster branch releases them
+  // after its swap: both views want the suns in view, and dropping the old subscription
+  // first would evict them before the new one has covered them.
+  if (leavingCluster) clusterSubscription.clear();
 }
 
 // Expose disconnect for test cleanup (prevents WebSocket connection accumulation)

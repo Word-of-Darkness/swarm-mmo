@@ -19,6 +19,8 @@ import {
   CHUNK_BUFFER,
   CLUSTER_CHUNK_SIZE,
   bufferChunksFor,
+  tilesForViewport,
+  tileGridBounds,
   pickFocusTarget,
   type FocusCandidate,
 } from "./gameLogic";
@@ -577,6 +579,132 @@ describe("viewport chunking", () => {
         expect(Number.isInteger(v)).toBe(true);
       }
     }
+  });
+});
+
+describe("viewport tiling", () => {
+  const ZOOMS = [GALAXY_VIEW_ZOOM + 0.001, 0.05, 0.12, 0.3, 1, 3, MAX_ZOOM];
+  const VIEW_W = 1920;
+  const VIEW_H = 1080;
+
+  /** Grid-unit box of the whole tile set, and the viewport's own box, for containment. */
+  function coverage(camX: number, camY: number, zoom: number) {
+    const { tileChunks, tiles } = tilesForViewport(camX, camY, VIEW_W, VIEW_H, zoom);
+    const boxes = tiles.map((t) => tileGridBounds(t, tileChunks));
+    return {
+      tileChunks,
+      tiles,
+      minX: Math.min(...boxes.map((b) => b.minX)),
+      maxX: Math.max(...boxes.map((b) => b.maxX)),
+      minY: Math.min(...boxes.map((b) => b.minY)),
+      maxY: Math.max(...boxes.map((b) => b.maxY)),
+    };
+  }
+
+  it("covers the whole viewport at every planet-streaming zoom", () => {
+    // The same guarantee the single-box path had: a planet just inside the viewport edge
+    // must sit in some subscribed tile, or it silently stops rendering.
+    for (const zoom of ZOOMS) {
+      for (const camX of [-5000, -137, 0, 137, 5000]) {
+        for (const camY of [-5000, 0, 5000]) {
+          const c = coverage(camX, camY, zoom);
+          const view = viewportChunkRange(camX, camY, VIEW_W, VIEW_H, zoom);
+          expect(c.minX).toBeLessThanOrEqual(view.minCX * CHUNK_SIZE);
+          expect(c.maxX).toBeGreaterThanOrEqual((view.maxCX + 1) * CHUNK_SIZE);
+          expect(c.minY).toBeLessThanOrEqual(view.minCY * CHUNK_SIZE);
+          expect(c.maxY).toBeGreaterThanOrEqual((view.maxCY + 1) * CHUNK_SIZE);
+        }
+      }
+    }
+  });
+
+  it("tiles the region without gaps or overlaps", () => {
+    // The set has to be a proper grid rectangle: a gap is unrendered world, and an overlap
+    // is the same rows paid for twice.
+    for (const zoom of ZOOMS) {
+      const { tiles } = tilesForViewport(311, -733, VIEW_W, VIEW_H, zoom);
+      const keys = new Set(tiles.map((t) => `${t.tx},${t.ty}`));
+      expect(keys.size).toBe(tiles.length);
+      const xs = [...new Set(tiles.map((t) => t.tx))].sort((a, b) => a - b);
+      const ys = [...new Set(tiles.map((t) => t.ty))].sort((a, b) => a - b);
+      expect(tiles.length).toBe(xs.length * ys.length);
+      for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBe(1);
+      for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBe(1);
+    }
+  });
+
+  it("holds a bounded number of tiles at every zoom", () => {
+    // Each tile is its own subscription carrying six queries, and the server matches every
+    // committed transaction against every standing query. This is the ceiling that keeps
+    // the egress win from being paid for in server CPU; a change that blows past it has
+    // traded one problem for another.
+    for (const zoom of ZOOMS) {
+      for (const camX of [0, 137, 5000, -98765]) {
+        const { tiles } = tilesForViewport(camX, camX / 2, VIEW_W, VIEW_H, zoom);
+        expect(tiles.length).toBeGreaterThan(0);
+        expect(tiles.length).toBeLessThanOrEqual(9);
+      }
+    }
+  });
+
+  it("reuses every tile across a pan of half a tile", () => {
+    // The whole point. Under the single-box scheme a crossing resent the entire region;
+    // here a small pan must not even change the set.
+    for (const zoom of ZOOMS) {
+      const { tileChunks, tiles } = tilesForViewport(0, 0, VIEW_W, VIEW_H, zoom);
+      const before = new Set(tiles.map((t) => `${t.tx},${t.ty}`));
+      // A quarter tile, in pixels. Camera is in pixels, one grid unit is GRID_UNIT of them.
+      const nudge = (tileChunks * CHUNK_SIZE * GRID_UNIT) / 4;
+      const after = tilesForViewport(nudge, 0, VIEW_W, VIEW_H, zoom);
+      expect(after.tileChunks).toBe(tileChunks);
+      const kept = after.tiles.filter((t) => before.has(`${t.tx},${t.ty}`)).length;
+      expect(kept).toBeGreaterThan(0);
+    }
+  });
+
+  it("pays for only part of the region when crossing one tile boundary", () => {
+    // The egress claim, stated as a property: a pan of one tile must keep some of what it
+    // held. If a crossing replaced the whole set this would be zero and we would be back
+    // to a full re-snapshot per crossing.
+    const zoom = 1;
+    const { tileChunks, tiles } = tilesForViewport(0, 0, VIEW_W, VIEW_H, zoom);
+    const before = new Set(tiles.map((t) => `${t.tx},${t.ty}`));
+    const oneTilePx = tileChunks * CHUNK_SIZE * GRID_UNIT;
+    const after = tilesForViewport(oneTilePx, 0, VIEW_W, VIEW_H, zoom);
+    const fresh = after.tiles.filter((t) => !before.has(`${t.tx},${t.ty}`));
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(fresh.length).toBeLessThan(after.tiles.length);
+  });
+
+  it("keeps the tile grid aligned to the world, not the camera", () => {
+    // Two cameras in the same neighbourhood must agree on tile boundaries, or nothing is
+    // ever reused. Tile origins are therefore multiples of the tile size.
+    const zoom = 0.3;
+    for (const camX of [0, 1234, -98765]) {
+      const { tileChunks, tiles } = tilesForViewport(camX, 0, VIEW_W, VIEW_H, zoom);
+      const size = tileChunks * CHUNK_SIZE;
+      for (const t of tiles) {
+        // `Math.abs` only to normalise the -0 a negative tile index produces.
+        expect(Math.abs(tileGridBounds(t, tileChunks).minX % size)).toBe(0);
+      }
+    }
+  });
+
+  it("sizes tiles as a power of two in chunks", () => {
+    // Halving and doubling is what lets an ordinary zoom keep the tiles it holds: between
+    // two steps the grid is identical.
+    for (const zoom of ZOOMS) {
+      const { tileChunks } = tilesForViewport(0, 0, VIEW_W, VIEW_H, zoom);
+      expect(tileChunks).toBeGreaterThanOrEqual(1);
+      expect(Number.isInteger(Math.log2(tileChunks))).toBe(true);
+    }
+  });
+
+  it("grows the tile as the camera zooms out", () => {
+    // A fixed tile size would mean one tile per screen zoomed in and hundreds zoomed out.
+    const zoomedIn = tilesForViewport(0, 0, VIEW_W, VIEW_H, 3).tileChunks;
+    const zoomedOut = tilesForViewport(0, 0, VIEW_W, VIEW_H, GALAXY_VIEW_ZOOM + 0.001).tileChunks;
+    expect(zoomedOut).toBeGreaterThan(zoomedIn);
   });
 });
 

@@ -379,6 +379,96 @@ export function bufferChunksFor(view: ChunkBounds): number {
   return Math.max(CHUNK_BUFFER, halfViewport);
 }
 
+// ── Viewport tiling ───────────────────────────────────────────────────────────
+// The planet-streaming view subscribes one handle per tile rather than one covering
+// the whole region. Panning then pays only for the tiles that come into range: a tile
+// is sent once and reused until it goes out of range, where the single-box approach
+// resent every row in the region on every crossing.
+//
+// Tiles are world-grid-aligned and sized in whole chunks, so the same patch of world is
+// always the same tile. That is what makes a pan reuse anything at all, and it is why the
+// size is quantized to a power of two instead of tracking the viewport exactly — a size
+// that drifted with the camera would renumber the grid on every frame and share nothing.
+
+/** A tile of the world, in tile coordinates. Multiply by `tileChunks * CHUNK_SIZE` for GU. */
+export interface Tile {
+  tx: number;
+  ty: number;
+}
+
+/**
+ * Tile size in chunks for a viewport: the smallest power of two that covers its longer side.
+ *
+ * Scales with the viewport because the viewport scales as 1/zoom. A fixed size would mean
+ * one tile per screen at high zoom and hundreds at low zoom, and the count is what the
+ * server pays — every standing query is matched against every committed transaction.
+ *
+ * Power of two so that zooming steps the size in halves and doubles rather than continuously.
+ * Between steps the grid is identical, so an ordinary zoom keeps every tile it already holds.
+ */
+export function tileChunksFor(view: ChunkBounds): number {
+  const span = Math.max(view.maxCX - view.minCX + 1, view.maxCY - view.minCY + 1);
+  let tile = 1;
+  while (tile < span) tile *= 2;
+  return tile;
+}
+
+/**
+ * Half a tile of margin on every side, in chunks.
+ *
+ * This is the prefetch: rows for a tile the camera is about to enter are already streaming
+ * before it gets there. It replaces `bufferChunksFor`'s half-viewport margin, which existed
+ * because a crossing cost a full re-snapshot and so had to be made rare. A crossing now
+ * costs one row or column of tiles, so the margin only has to hide the round-trip.
+ */
+function tilePadChunks(tileChunks: number): number {
+  return tileChunks / 2;
+}
+
+/**
+ * Every tile to hold for a viewport, and the tile size they are on.
+ *
+ * The caller subscribes tiles that appear in this list and drops ones that leave it. Both
+ * the list and the size are needed: a size change renumbers the grid, so the caller must
+ * treat it as a different tiling rather than diffing coordinates across it.
+ */
+export function tilesForViewport(
+  camX: number,
+  camY: number,
+  viewWidth: number,
+  viewHeight: number,
+  zoom: number,
+): { tileChunks: number; tiles: Tile[] } {
+  const view = viewportChunkRange(camX, camY, viewWidth, viewHeight, zoom);
+  const tileChunks = tileChunksFor(view);
+  const pad = tilePadChunks(tileChunks);
+
+  const minTX = Math.floor((view.minCX - pad) / tileChunks);
+  const maxTX = Math.floor((view.maxCX + pad) / tileChunks);
+  const minTY = Math.floor((view.minCY - pad) / tileChunks);
+  const maxTY = Math.floor((view.maxCY + pad) / tileChunks);
+
+  const tiles: Tile[] = [];
+  for (let ty = minTY; ty <= maxTY; ty++) {
+    for (let tx = minTX; tx <= maxTX; tx++) tiles.push({ tx, ty });
+  }
+  return { tileChunks, tiles };
+}
+
+/** The half-open grid-unit box a tile covers: `minX <= x < maxX`. */
+export function tileGridBounds(
+  tile: Tile,
+  tileChunks: number,
+): { minX: number; maxX: number; minY: number; maxY: number } {
+  const size = tileChunks * CHUNK_SIZE;
+  return {
+    minX: tile.tx * size,
+    maxX: (tile.tx + 1) * size,
+    minY: tile.ty * size,
+    maxY: (tile.ty + 1) * size,
+  };
+}
+
 /**
  * Whether an existing subscription already covers the whole viewport, i.e. the
  * camera can keep using the rows it has instead of paying for a fresh snapshot.
