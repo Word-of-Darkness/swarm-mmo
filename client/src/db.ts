@@ -47,7 +47,11 @@ export function getFingerprint(): Promise<string> {
     fingerprintPromise = (async () => {
       const compute = (async () => {
         try {
-          const agent = await FingerprintJS.load();
+          // `monitoring: false` suppresses the library's own usage beacon to
+          // m1.openfpcdn.io. That host is not in the CSP `connect-src` (see server.ts),
+          // so the request is blocked and logged as a violation on every session — it
+          // has never delivered anything, it only costs a failed request.
+          const agent = await FingerprintJS.load({ monitoring: false });
           const result = await agent.get();
           return result.visitorId;
         } catch {
