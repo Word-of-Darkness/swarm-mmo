@@ -46,6 +46,13 @@ export const BulkLaunch = __t.object("BulkLaunch", {
 });
 export type BulkLaunch = __Infer<typeof BulkLaunch>;
 
+export const ChatHead = __t.object("ChatHead", {
+  id: __t.u64(),
+  latestMessageId: __t.u64(),
+  latestSender: __t.identity(),
+});
+export type ChatHead = __Infer<typeof ChatHead>;
+
 export const ChatMessage = __t.object("ChatMessage", {
   messageId: __t.u64(),
   senderIdentity: __t.identity(),

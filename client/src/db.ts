@@ -382,7 +382,10 @@ export function connect() {
               // is only there for an hour. A few rows per galaxy is a cheap price for
               // being able to mark every one of them on the map from anywhere.
               "SELECT * FROM meteorite",
-              "SELECT * FROM chat_message",
+              // Two scalars naming the newest global message, which is all the unread dot
+              // needs. The backlog itself streams only while the chat panel is open
+              // (`setChatSubscription`).
+              "SELECT * FROM chat_head",
               `SELECT clan_chat_message.* FROM clan_chat_message JOIN clan_member ON clan_chat_message.clan_id = clan_member.clan_id WHERE clan_member.player_id = x'${primaryHex}'`,
             ]);
         })
@@ -652,6 +655,8 @@ const commandCenterSubscription = new SubscriptionSlot("Command Center");
 // Every player's lifetime energy, while the leaderboard panel is open (see
 // `setLeaderboardSubscription`).
 const leaderboardSubscription = new SubscriptionSlot("Leaderboard");
+// The global chat backlog, while the chat panel is open (see `setChatSubscription`).
+const chatSubscription = new SubscriptionSlot("Chat");
 
 const allSubscriptionSlots = [
   chunkSubscription,
@@ -659,6 +664,7 @@ const allSubscriptionSlots = [
   galaxySunSubscription,
   commandCenterSubscription,
   leaderboardSubscription,
+  chatSubscription,
 ];
 
 /**
@@ -784,6 +790,27 @@ export function setLeaderboardSubscription(enabled: boolean) {
   leaderboardSubscription.swap(
     enabled ? "scores" : "",
     enabled ? ["SELECT * FROM player_score"] : [],
+  );
+}
+
+/**
+ * Subscribe to the global chat backlog, for as long as the chat panel is open.
+ *
+ * A hundred messages of two strings each is not much, but it was held for the whole
+ * session by every client to answer one question when the panel was shut: is there
+ * anything unread? `chat_head` answers that in two scalars and stays subscribed always
+ * (see the phase-2 set), so the backlog itself only needs to be here.
+ *
+ * Clan chat is deliberately NOT moved: its semijoin already scopes it to one clan, so it
+ * is a handful of rows rather than the whole world's.
+ *
+ * Unsubscribing evicts, so the panel renders empty for the moment before the rows land —
+ * the same behaviour the leaderboard panel already has.
+ */
+export function setChatSubscription(enabled: boolean) {
+  chatSubscription.swap(
+    enabled ? "chat" : "",
+    enabled ? ["SELECT * FROM chat_message"] : [],
   );
 }
 

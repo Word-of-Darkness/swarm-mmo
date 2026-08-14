@@ -11,9 +11,9 @@ import { hexOf } from "./identityHex";
 type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | null;
 
 // Small status dot drawn over a top-bar button (unread / unverified indicators).
-function Badge({ color }: { color: string }) {
+function Badge({ color, testId }: { color: string; testId?: string }) {
   return (
-    <div style={{
+    <div data-testid={testId} style={{
       position: "absolute",
       top: 4,
       right: 4,
@@ -67,14 +67,21 @@ function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
 
 function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
   const t = useT();
-  useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player_private, conn.db.clan_member]);
+  useDbChange([conn.db.chat_head, conn.db.clan_chat_message, conn.db.player_private, conn.db.clan_member]);
 
   const priv = findPlayerPrivateByHex(conn, myIdentity);
   const lastSeenChat = priv ? Number(priv.lastSeenChatId) : 0;
   const lastSeenClanChat = priv ? Number(priv.lastSeenClanChatId) : 0;
   let hasUnread = false;
-  for (const m of conn.db.chat_message.iter()) {
-    if (Number(m.messageId) > lastSeenChat && hexOf(m.senderIdentity) !== myIdentity) { hasUnread = true; break; }
+  // Read off `chat_head` rather than the backlog: the messages themselves are only
+  // subscribed while the chat panel is open, so iterating them here would report nothing
+  // unread precisely when the dot is the only way to find out. Testing just the newest
+  // message is sound because sending one requires the panel open, which marks chat seen —
+  // see the `ChatHead` doc comment for why the two rules cannot disagree.
+  const head = conn.db.chat_head.id.find(0n);
+  if (head && Number(head.latestMessageId) > lastSeenChat
+      && hexOf(head.latestSender) !== myIdentity) {
+    hasUnread = true;
   }
   if (!hasUnread) {
     const myClanMembership = getMyClanMembership(conn, myIdentity);
@@ -90,7 +97,7 @@ function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
   return (
     <div style={{ position: "relative", flexShrink: 0 }}>
       <IconButton icon={<MessageSquare size={18} />} label={t("rim.chat")} data-testid="btn-chat" active={active} onClick={onClick} title={t("topbar.chat")} />
-      {hasUnread && <Badge color={CYAN} />}
+      {hasUnread && <Badge color={CYAN} testId="chat-unread" />}
     </div>
   );
 }

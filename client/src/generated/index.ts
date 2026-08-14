@@ -105,6 +105,7 @@ import * as PreviewCommandProcedure from "./preview_command_procedure";
 // Import all table schema definitions
 import AttackAutomationRow from "./attack_automation_table";
 import BlackHoleRow from "./black_hole_table";
+import ChatHeadRow from "./chat_head_table";
 import ChatMessageRow from "./chat_message_table";
 import ClanRow from "./clan_table";
 import ClanChatMessageRow from "./clan_chat_message_table";
@@ -164,6 +165,17 @@ const tablesSchema = __schema({
       { name: 'black_hole_galaxy_id_key', constraint: 'unique', columns: ['galaxyId'] },
     ],
   }, BlackHoleRow),
+  chat_head: __table({
+    name: 'chat_head',
+    indexes: [
+      { accessor: 'id', name: 'chat_head_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'chat_head_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, ChatHeadRow),
   chat_message: __table({
     name: 'chat_message',
     indexes: [

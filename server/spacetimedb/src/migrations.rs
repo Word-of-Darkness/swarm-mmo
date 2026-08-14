@@ -40,7 +40,40 @@ pub fn migration_update(ctx: &ReducerContext) {
     // Deliberately last of the tech-touching migrations: it derives from
     // `player_upgrade`, which `migrate_tech_quadratic_reset` above may have just zeroed.
     migrate_backfill_player_tech(ctx);
+    migrate_backfill_chat_head(ctx);
     ensure_world_loops(ctx);
+}
+
+/// Seed `chat_head` from the existing `chat_message` backlog.
+///
+/// Without this an already-running world has no head row until somebody sends the next
+/// message, and until then no client can see that it has unread chat. `reset_world`
+/// preserves chat history, so this is the only path that needs to catch up.
+///
+/// Derived state, recomputed rather than guarded, so it is idempotent and doubles as a
+/// repair pass — same reasoning as `migrate_backfill_player_tech`.
+fn migrate_backfill_chat_head(ctx: &ReducerContext) {
+    let Some(newest) = ctx.db.chat_message().iter().max_by_key(|m| m.message_id) else {
+        return; // No chat yet; the first message writes the row.
+    };
+    let want = ChatHead {
+        id: CHAT_HEAD_ID,
+        latest_message_id: newest.message_id,
+        latest_sender: newest.sender_identity,
+    };
+    match ctx.db.chat_head().id().find(CHAT_HEAD_ID) {
+        Some(existing)
+            if existing.latest_message_id == want.latest_message_id
+                && existing.latest_sender == want.latest_sender => {}
+        Some(_) => {
+            ctx.db.chat_head().id().update(want);
+            log::info!("migration_update: corrected chat_head to {}", newest.message_id);
+        }
+        None => {
+            ctx.db.chat_head().insert(want);
+            log::info!("migration_update: seeded chat_head at {}", newest.message_id);
+        }
+    }
 }
 
 /// Populate `player_tech` from `player_upgrade` for every player who has bought tech.

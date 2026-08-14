@@ -988,6 +988,30 @@ pub struct ChatMessage {
     pub timestamp: Timestamp,
 }
 
+/// Row id of the `chat_head` singleton. The table holds exactly this one row.
+const CHAT_HEAD_ID: u64 = 0;
+
+/// The newest global chat message, as two scalars.
+///
+/// Exists so a client can render the unread dot without holding `chat_message`. The
+/// hundred-message backlog is two strings per row and every client used to carry all of it
+/// for the whole session, to answer one question: is there something in there I have not
+/// read? That question needs only the newest id and who sent it, so the backlog itself now
+/// streams only while the chat panel is open.
+///
+/// "Unread" is `latest_message_id > last_seen_chat_id && latest_sender != me`. Reading only
+/// the newest message would miss an older unread one if the newest were mine — but sending
+/// a global message requires the chat panel open on the global tab, and that is exactly
+/// what fires `mark_chat_seen`. So a newest-message-is-mine state always comes with
+/// `last_seen_chat_id` already caught up, and the two rules agree.
+#[table(accessor = chat_head, public)]
+pub struct ChatHead {
+    #[primary_key]
+    pub id: u64,
+    pub latest_message_id: u64,
+    pub latest_sender: Identity,
+}
+
 #[table(accessor = clan_chat_message, public)]
 pub struct ClanChatMessage {
     #[primary_key]
@@ -6538,13 +6562,27 @@ pub fn send_chat_message(ctx: &ReducerContext, content: String) -> Result<(), St
 
     let sender_name = if player.username.is_empty() { "Guest".to_string() } else { player.username.clone() };
 
-    ctx.db.chat_message().insert(ChatMessage {
+    let inserted = ctx.db.chat_message().insert(ChatMessage {
         message_id: 0,
         sender_identity: sender,
         sender_name,
         content: trimmed,
         timestamp: ctx.timestamp,
     });
+
+    // Track the newest message for the unread dot, so clients need not hold the backlog.
+    // Only the insert updates this: the prune below removes the OLDEST rows, which can
+    // never be the newest one.
+    let head = ChatHead {
+        id: CHAT_HEAD_ID,
+        latest_message_id: inserted.message_id,
+        latest_sender: sender,
+    };
+    if ctx.db.chat_head().id().find(CHAT_HEAD_ID).is_some() {
+        ctx.db.chat_head().id().update(head);
+    } else {
+        ctx.db.chat_head().insert(head);
+    }
 
     // Prune oldest messages beyond the cap
     let mut ids: Vec<u64> = ctx.db.chat_message().iter()
