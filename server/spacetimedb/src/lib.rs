@@ -3601,8 +3601,8 @@ pub fn client_connected(ctx: &ReducerContext) {
     evaluate_quests(ctx, primary_identity(ctx, ctx.sender()));
 }
 
-/// Release all assets owned by a player: planets become neutral, swarms and automations are deleted.
-/// If `reset_probes` is true, released planets also have their probe_count set to 0.
+/// Release all assets owned by a player: planets, suns and black holes become neutral,
+/// keeping their probe counts, while swarms and automations are deleted.
 /// Resolve the caller's effective ("primary") identity.
 ///
 /// Device identities that have been linked to an account via email
@@ -3801,7 +3801,7 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
     }
 
     // Release world assets (planets, swarms, suns, automations).
-    release_player_assets(ctx, identity, true);
+    release_player_assets(ctx, identity);
 
     // Clean up clan membership / leadership.
     if let Some(membership) = ctx.db.clan_member().player_id().filter(identity).next() {
@@ -3950,13 +3950,12 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
     ctx.db.player_private().identity().delete(identity);
 }
 
-fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes: bool) {
+fn release_player_assets(ctx: &ReducerContext, player_id: Identity) {
     let old_planets: Vec<u64> = owned_planet_ids(ctx, player_id).collect();
     for pid in old_planets {
         if let Some(planet) = ctx.db.planet().planet_id().find(pid) {
             put_planet(ctx, Planet {
                 owner_id: None,
-                probe_count: if reset_probes { 0 } else { planet.probe_count },
                 ..planet
             });
         }
@@ -3979,13 +3978,12 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
     for id in old_upgrades {
         ctx.db.upgrade_automation().planet_id().delete(id);
     }
-    // Release suns: set owner_id to None and reset probe_count
+    // Release suns: set owner_id to None, keeping their probe_count intact.
     let old_suns: Vec<u64> = owned_sun_ids(ctx, player_id).collect();
     for sid in old_suns {
         if let Some(sun) = ctx.db.sun().sun_id().find(sid) {
             put_sun(ctx, Sun {
                 owner_id: None,
-                probe_count: 0,
                 ..sun
             });
         }
@@ -3997,9 +3995,9 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
     // holder, and could never be collapsed by anyone, because only its owner may collapse
     // it. Nothing but a fresh conquest could free it.
     //
-    // The garrison is cleared too, for the reason it is on a sun: a released body must not
-    // hand its next owner a stockpile the previous one paid for. That matters more here —
-    // BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes is the whole cost of a win.
+    // The garrison is kept too, for the reason it is on a sun: a released body keeps the
+    // probes it already has, so a player abandoning a black hole doesn't hand the next
+    // conqueror an empty shell.
     let old_black_holes: Vec<u64> = ctx.db.black_hole().iter()
         .filter(|b| b.owner_id == Some(player_id))
         .map(|b| b.galaxy_id)
@@ -4008,7 +4006,6 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity, reset_probes
         if let Some(bh) = ctx.db.black_hole().galaxy_id().find(gid) {
             ctx.db.black_hole().galaxy_id().update(BlackHole {
                 owner_id: None,
-                probe_count: 0,
                 ..bh
             });
         }
@@ -4567,7 +4564,7 @@ fn respawn_player(ctx: &ReducerContext, p: Player) -> Result<(), String> {
     // Release any leftover assets (planets, swarms, automations) first, so the freed planets
     // don't count against this player's own respawn — neither toward galaxy occupancy nor as
     // enemy territory blocking a spawn-ring spot.
-    release_player_assets(ctx, sender, true);
+    release_player_assets(ctx, sender);
     // Pick a galaxy with a free spawn-ring spot and the home position within it;
     // retry-on-generating handled inside. (On Err the whole reducer rolls back, including the
     // release above, leaving the player untouched to retry.)
@@ -4742,7 +4739,7 @@ pub fn restart_player(ctx: &ReducerContext) {
     if player.eliminated {
         return;
     }
-    release_player_assets(ctx, sender, true);
+    release_player_assets(ctx, sender);
     // Re-read before writing: `release_player_assets` recounts planets and suns, so the row
     // captured above is already stale. Spreading it would restore the pre-restart
     // planet_count/sun_count and undo the recount. `process_guest_decay` re-reads here for
@@ -4807,7 +4804,7 @@ pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
 
     for guest_id in inactive_guests {
         // `release_player_assets` recounts both planets and suns itself.
-        release_player_assets(ctx, guest_id, false);
+        release_player_assets(ctx, guest_id);
         // Mark as eliminated
         if let Some(player) = ctx.db.player().identity().find(guest_id) {
             ctx.db.player().identity().update(Player {
