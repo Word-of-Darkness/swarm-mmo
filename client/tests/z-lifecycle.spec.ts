@@ -84,6 +84,7 @@ test.describe.serial("Restarting", () => {
   let leaverId: string;
   let homeId: number;
   let homeBefore: { x: number; y: number };
+  let homeProbesBeforeRestart: number;
 
   test.beforeAll(async ({ browser }) => {
     await resetModuleState();
@@ -141,6 +142,12 @@ test.describe.serial("Restarting", () => {
   });
 
   test("restarting releases every planet, swarm and automation the player held", async () => {
+    // Captured right before the release, because the upgrade relay set up in the
+    // previous test already spent part of the seeded garrison levelling the planet, and
+    // the launch before it sent part away too — the exact number left is neither
+    // SEEDED_PROBES nor worth recomputing by hand.
+    homeProbesBeforeRestart = (await planetRow(homeId)).probes;
+
     // `restart_player` returns nothing, so an empty body only says the call was accepted.
     // The tables are the assertion.
     expect(await callAsPlayer(leaver, "restart_player", [])).toBe("");
@@ -162,15 +169,16 @@ test.describe.serial("Restarting", () => {
     expect(player.sunCount).toBe(0);
   });
 
-  test("a released planet keeps its cell and loses its garrison", async () => {
+  test("a released planet keeps its cell and its garrison", async () => {
     const after = await planetRow(homeId);
 
-    // The body stays where it was — releasing is not deleting — but it must not hand its
-    // next owner a stockpile the previous one paid for.
+    // The body stays where it was — releasing is not deleting — and it keeps the probes
+    // that were on it, so the next owner has to fight for what's there rather than
+    // finding an empty shell.
     expect(after.x).toBe(homeBefore.x);
     expect(after.y).toBe(homeBefore.y);
     expect(after.ownerKey).toBe(UNOWNED_KEY);
-    expect(after.probes).toBe(0);
+    expect(after.probes).toBe(homeProbesBeforeRestart);
   });
 
   test("an eliminated player cannot chat", async () => {
