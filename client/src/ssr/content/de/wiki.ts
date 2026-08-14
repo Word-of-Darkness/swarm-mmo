@@ -68,7 +68,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Jeder Planet in deinem Besitz produziert pro Minute eine Sonde je Stufe: ein Planet auf <b>Stufe 1</b> eine, einer auf <b>Stufe 10</b> zehn. Es gibt <b>keine Kapazitätsgrenze</b>, und Sonden verfallen nie, ein Planet kann also beliebig lange auf einem Vorrat sitzen.</p>
 <p>Die grosse Zahl auf einem Planeten sind seine Sonden, die kleine darunter seine Stufe. Die Kerben am Rand zählen dieselbe Stufe, bis ${b.maxPlanetLevel}.</p>
 <h2>Aufwerten</h2>
-<p>Klick einen deiner Planeten an, um seine Infos zu sehen oder ihn aufzuwerten. Ein Upgrade kostet <b>100 &times; Stufe&sup2; Sonden</b>, gezählt von der Stufe aus, die du verlässt:</p>
+<p>Klick einen deiner Planeten an, um seine Infos zu sehen oder ihn aufzuwerten. Ein Upgrade kostet <b>${b.upgradeCostPerLevel} &times; Stufe&sup2; Sonden</b>, gezählt von der Stufe aus, die du verlässt:</p>
 <ul>
 <li>${b.upgradeToLevel2} Sonden für Stufe 2</li>
 <li>${b.upgradeToLevel3} Sonden für Stufe 3</li>
@@ -92,7 +92,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>In jeder Galaxie landet alle <b>${b.meteoriteSpawnMinutes} Minuten</b> ein Meteorit auf einem leeren Feld und bleibt <b>1 Stunde</b>. Hältst du ihn, wenn die Stunde um ist, bekommst du <b>${b.meteoriteReward} Credit</b>.</p>
 <p>Er ist bernsteinfarben markiert, mit einem Ring, der sich leert, während die Stunde abläuft, und der Restzeit darunter.</p>
 <h2>Einen einnehmen</h2>
-<p>Ein Meteorit startet herrenlos und wird eingenommen wie jeder andere Planet (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>). Was er kostet, hängt davon ab, wo er gelandet ist: Meteoriten in der äusseren Hälfte einer Galaxie halten <b>1 bis 5 Sonden</b>, und die Garnison steigt zum Kern hin, bis auf <b>200 bis 1.000 Sonden</b> im Zentrum. Die meisten landen in der äusseren Hälfte.</p>
+<p>Ein Meteorit startet herrenlos und wird eingenommen wie jeder andere Planet (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>). Was er kostet, hängt davon ab, wo er gelandet ist: Meteoriten in der äusseren Hälfte einer Galaxie halten <b>${b.neutralProbeRimMin} bis ${b.neutralProbeRimMax} Sonden</b>, und die Garnison steigt zum Kern hin, bis auf <b>${b.neutralProbeCoreMin} bis ${b.neutralProbeCoreMax} Sonden</b> im Zentrum. Die meisten landen in der äusseren Hälfte.</p>
 <p>Er bleibt seine Stunde lang ein Planet auf Stufe 1 und produziert <b>keine Sonden</b>, seine Garnison ändert sich also nur, wenn Schwärme ankommen oder abfliegen. Aufwerten lässt er sich nicht, und eine <a href="/de/wiki/automation">Automatik</a> kann ihn nicht anvisieren, weil er innerhalb der Stunde weg wäre. Nimm einen von Hand.</p>
 <h2>Die Auszahlung</h2>
 <p>Wer den Meteoriten am Ende der Stunde besitzt, bekommt den Credit, und der Planet verschwindet. Einer, den niemand genommen hat, oder einer, der wieder herrenlos wurde, zahlt nichts. Sonden, die auf ihm stehen, gehen mit ihm verloren, und Schwärme, die noch unterwegs sind, ebenfalls.</p>
@@ -111,7 +111,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Zieh von deinem Planeten auf ein Ziel und lass los, um zu wählen, wie viele Sonden mitfliegen. Während du ziehst, zeigt der Cursor die <b>Flugzeit</b>. Innerhalb deiner Galaxie kommt jede Sonde an, es gibt also <b>keinen Verlust unterwegs</b>.</p>
 <h2>Einnahme</h2>
 <p>Deine Sonden kämpfen bei der Ankunft gegen die Verteidiger. Bleiben dir am Ende mehr Sonden, gehört der Planet dir. Gleichstand geht an den Verteidiger, für eine Einnahme braucht es also die Garnison plus eins. Sonden auf eigene Planeten oder die eines Verbündeten <b>verstärken</b> diese stattdessen.</p>
-<p>Zu schlagen ist die Garnison bei der <b>Ankunft</b>, nicht die, die beim Start auf dem Planeten steht. Ein Verteidiger auf Stufe 10 legt die ganze Flugzeit über 10 Sonden pro Minute nach, und <a href="/de/wiki/energy-and-tech">Verteidigung</a> kann eine Garnison bis zum Doppelten zählen lassen.</p>
+<p>Zu schlagen ist die Garnison bei der <b>Ankunft</b>, nicht die, die beim Start auf dem Planeten steht. Ein Verteidiger auf Stufe ${b.maxPlanetLevel} legt die ganze Flugzeit über ${b.maxPlanetOutput} Sonden pro Minute nach, und <a href="/de/wiki/energy-and-tech">Verteidigung</a> kann eine Garnison bis zum Doppelten zählen lassen.</p>
 <p>Das Senderad rechnet das für dich aus. Ziehst du von einem einzelnen Planeten, markiert es genau die Menge, die das Ziel <b>einnimmt</b>, Wachstum und Verteidigung eingerechnet. Lass auf der Marke los, und genau so viele Sonden fliegen, oder halte beim Ziehen <b>C</b>, dann fliegt dieselbe Menge, ohne dass sich das Rad öffnet.</p>
 <p>Die Marke gilt nur für eine einzelne Quelle. Mehrere Schwärme kommen als getrennte Gefechte an, und <a href="/de/wiki/energy-and-tech">Zähigkeit</a> gibt dem Verteidiger nach jedem einen Teil seiner Verluste zurück, ein Gruppenangriff hat also keine einzelne Zahl zum Anpeilen.</p>
 <p>Eine Ankunft blitzt als Druckwelle in der Farbe des Angreifers auf, sodass auch eine Landung sichtbar ist, auf die du nicht geachtet hast.</p>
@@ -129,7 +129,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Der Zoll gilt für Sonden, Supersonden und Megasonden gleichermassen, und für Automatiken bei jedem Feuern. Das Angriffsrad zeigt dir den aktuellen Wert, bevor du schickst.</p>
 <p>Eine Galaxie, in der niemand einen Planeten eingenommen hat, ist <b>unerreichbar</b>: jeder Start dorthin wird abgelehnt. In solche Galaxien starten neue Spieler.</p>
 <p>Weil die Grenze vor der Umwandlung bei der Ankunft abgezogen wird, steigt mit dem Zoll auch der kleinste Angriff, der noch etwas landet. Bei den ${b.crossGalaxyAnchorLossPct}%, die eine halb eingenommene Galaxie verlangt, kostet eine Supersonde <b>${b.superProbeCostAtAnchor} Sonden</b> und eine Megasonde <b>${b.megaProbeCostAtAnchor} Supersonden</b>. Kleinere Starts werden abgelehnt statt angenommen und verloren.</p>
-<p>Oberhalb dieser Grenze geht nichts verloren: ein Versand wird auf das gekürzt, was umgewandelt wird, 543 Sonden auf eine Sonne in deiner Galaxie starten also als 500, und der Planet behält 43.</p>`,
+<p>Oberhalb dieser Grenze geht nichts verloren: ein Versand wird auf das gekürzt, was umgewandelt wird, ${b.trimExampleSend} Sonden auf eine Sonne in deiner Galaxie starten also als ${b.trimExampleDelivered}, und der Planet behält ${b.trimExampleKept}.</p>`,
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
@@ -191,13 +191,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <p>Du bekommst eine Prestige-Stufe, jedes Mal wenn du ein <a href="/de/wiki/black-holes">Schwarzes Loch</a> kollabieren lässt. Eine Sonne produziert dann <b>1 + deine Prestige-Stufe</b> Energie pro Minute für dich: 1 vor deinem ersten Kollaps, 2 danach, 3 nach dem zweiten. Die Zahl der Stufen ist nicht gedeckelt, und der Bonus gilt für jede Sonne, die du hältst, nicht nur für die in der kollabierten Galaxie.</p>
 <table>
-<thead><tr><th>Prestige</th><th>Energie pro Sonne und Minute</th><th>Einkommen aus 20 Sonnen</th></tr></thead>
+<thead><tr><th>Prestige</th><th>Energie pro Sonne und Minute</th><th>Einkommen aus ${b.prestigeSampleSuns} Sonnen</th></tr></thead>
 <tbody>
-<tr><td>0</td><td>1</td><td>20 / Min.</td></tr>
-<tr><td>1</td><td>2</td><td>40 / Min.</td></tr>
-<tr><td>2</td><td>3</td><td>60 / Min.</td></tr>
-<tr><td>5</td><td>6</td><td>120 / Min.</td></tr>
-<tr><td>10</td><td>11</td><td>220 / Min.</td></tr>
+${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td><td>${row.income} / Min.</td></tr>`).join("\n")}
 </tbody>
 </table>
 <p>Derselbe Kollaps zahlt <b>${b.collapseReward} Credits</b>, die Kosmetik und die Kommandozentrale kaufen (siehe <a href="/de/wiki/cosmetics">Credits &amp; Skins</a>).</p>
@@ -229,14 +225,14 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>Technologie-Upgrades</h2>
 <p>Fünf Upgrades, jedes bis <b>Stufe ${b.maxTechLevel}</b>. Sie helfen nur Planeten und Schwärmen im Radius einer Sonne, die dir oder einem Clan-Verbündeten gehört; ausserhalb wird nichts verstärkt.</p>
 <ul>
-<li><b>Geschwindigkeit (+1%/Stufe):</b> Schwärme fliegen schneller, wenn sie nahe einer befreundeten Sonne starten, egal ob von einem Planeten oder von der Sonne selbst.</li>
-<li><b>Konstruktion (+0,5%/Stufe):</b> verstärkte Planeten produzieren Sonden schneller.</li>
-<li><b>Verteidigung (+1%/Stufe):</b> wird ein verstärkter Planet angegriffen, zählt seine Garnison mehr. Das <a href="/de/wiki/attacking">Senderad</a> eines Angreifers liest deine Stufe und markiert die höhere Schwelle, das hier kauft dir also Sonden und keine Überraschung.</li>
-<li><b>Zähigkeit (0,5%/Stufe):</b> wehrt ein verstärkter Planet einen Angriff ab, überlebt dieser Anteil der Sonden, die er sonst verloren hätte. Gegen eine Welle einzelner Schwärme summiert sich das.</li>
-<li><b>Umwandlung (0,5%/Stufe):</b> Supersonden kosten weniger in der Umwandlung, wenn der Schwarm nahe einer befreundeten Sonne gestartet ist, auf Stufe ${b.maxTechLevel} also 50 statt ${b.superProbeCost} Sonden. Automatiken zahlen den vollen Preis.</li>
+<li><b>Geschwindigkeit (+${b.techVelocityPct}%/Stufe):</b> Schwärme fliegen schneller, wenn sie nahe einer befreundeten Sonne starten, egal ob von einem Planeten oder von der Sonne selbst.</li>
+<li><b>Konstruktion (+${b.techConstructionPct}%/Stufe):</b> verstärkte Planeten produzieren Sonden schneller.</li>
+<li><b>Verteidigung (+${b.techDefencePct}%/Stufe):</b> wird ein verstärkter Planet angegriffen, zählt seine Garnison mehr. Das <a href="/de/wiki/attacking">Senderad</a> eines Angreifers liest deine Stufe und markiert die höhere Schwelle, das hier kauft dir also Sonden und keine Überraschung.</li>
+<li><b>Zähigkeit (${b.techToughnessPct}%/Stufe):</b> wehrt ein verstärkter Planet einen Angriff ab, überlebt dieser Anteil der Sonden, die er sonst verloren hätte. Gegen eine Welle einzelner Schwärme summiert sich das.</li>
+<li><b>Umwandlung (${b.techConversionPct}%/Stufe):</b> Supersonden kosten weniger in der Umwandlung, wenn der Schwarm nahe einer befreundeten Sonne gestartet ist, auf Stufe ${b.maxTechLevel} also ${b.superProbeCostAtMaxConversion} statt ${b.superProbeCost} Sonden. Automatiken zahlen den vollen Preis.</li>
 </ul>
 <h2>Was eine Stufe kostet</h2>
-<p>Eine Technologiestufe kostet <b>100 &times; das Quadrat der Stufe, die du kaufst</b>, in Energie: ${b.techCostLevel1} für Stufe 1, ${b.techCostLevel2} für Stufe 2, ${b.techCostLevel3} für Stufe 3, ${b.techCostLevel5} für Stufe 5 und ${b.techCostMaxLevel} für Stufe ${b.maxTechLevel}.</p>
+<p>Eine Technologiestufe kostet <b>${b.techCostPerLevel} &times; das Quadrat der Stufe, die du kaufst</b>, in Energie: ${b.techCostLevel1} für Stufe 1, ${b.techCostLevel2} für Stufe 2, ${b.techCostLevel3} für Stufe 3, ${b.techCostLevel5} für Stufe 5 und ${b.techCostMaxLevel} für Stufe ${b.maxTechLevel}.</p>
 <p>Eine Technologie ganz auf Stufe ${b.maxTechLevel} zu bringen kostet insgesamt ${b.techRunTotal} Energie, die obere Hälfte des Baums ist also ein Langzeitziel für Spieler mit mehreren Kollapsen. Das ist getrennt von den Upgrade-Kosten eines <a href="/de/wiki/planets">Planeten</a>, die in Sonden bezahlt werden.</p>`,
       related: ["suns", "prestige", "black-holes", "cosmetics"],
     },
@@ -403,8 +399,8 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <h2>Was sie kaufen</h2>
 <ul>
 <li><b>Skins:</b> animierte Looks für deine Planeten, Sonnen und Schwärme, die alle sehen. Vor dem Kauf live ansehen.</li>
-<li><b>Farbe:</b> färb dein Reich um (50 Credits pro Änderung).</li>
-<li><b>Upgrades zurücksetzen:</b> im Technik-Panel alle in Technologie investierte Energie erstatten und auf Stufe 0 zurücksetzen (500 Credits).</li>
+<li><b>Farbe:</b> färb dein Reich um (${b.setColourCredits} Credits pro Änderung).</li>
+<li><b>Upgrades zurücksetzen:</b> im Technik-Panel alle in Technologie investierte Energie erstatten und auf Stufe 0 zurücksetzen (${b.upgradeResetCredits} Credits).</li>
 <li><b><a href="/de/wiki/command-center">Kommandozentrale:</a></b> Planeten, Sonnen und Schwarze Löcher nach Bedingung auswählen und eine Aktion auf alle anwenden (${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage).</li>
 </ul>
 <h2>Woher sie kommen</h2>
@@ -418,7 +414,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <p>Verdienen funktioniert auf einem Gastkonto, und als Gast verdiente Credits wandern mit in das Konto, in das du dich einloggst. Zum Ausgeben braucht es eine bestätigte E-Mail.</p>
 <h2>Einladungslinks</h2>
 <p>Im Anpassen-Panel steht auch dein Einladungslink, <code>swarm-mmo.com/?ref=CODE</code>. Startet jemand darüber ein neues Konto und erreicht <b>${b.referralQualifyEnergy} Energie insgesamt</b>, bekommst du <b>${b.referralReward} Credits</b>. Für wie viele Einladungen du bezahlt wirst, ist nicht begrenzt.</p>
-<p>Energie kommt aus Sonnen im Besitz, 1 pro Sonne und Minute, diese Schwelle sind also rund 17 Stunden mit einer Sonne. Die Belohnung kommt lange nach der Anmeldung, und nur wenn der Spieler bleibt. Im selben Panel siehst du, wie viele du eingeladen hast und wie viele ausgezahlt haben.</p>`,
+<p>Energie kommt aus Sonnen im Besitz, 1 pro Sonne und Minute, diese Schwelle sind also rund ${b.referralQualifyHours} Stunden mit einer Sonne. Die Belohnung kommt lange nach der Anmeldung, und nur wenn der Spieler bleibt. Im selben Panel siehst du, wie viele du eingeladen hast und wie viele ausgezahlt haben.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {
@@ -442,7 +438,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <p>Filter werden mit UND verknüpft. Alle davon:</p>
 <ul>
 <li><b>Alle Arten:</b> Sonden über oder unter einer Zahl; in einer bestimmten Galaxie; innerhalb eines Abstands zu einem Punkt.</li>
-<li><b>Planeten:</b> Stufe über, unter oder genau einer Zahl; auf Höchststufe (${b.maxPlanetLevel}); unter der Höchststufe; kann sein Upgrade bezahlen (100 &times; Stufe&sup2; Sonden); hat oder hat kein Auto-Upgrade; hat oder hat keine Sonden-Automatik; untätig, also weder noch; innerhalb oder ausserhalb des Radius einer befreundeten Sonne (${b.sunRadius} Rastereinheiten); unter Angriff.</li>
+<li><b>Planeten:</b> Stufe über, unter oder genau einer Zahl; auf Höchststufe (${b.maxPlanetLevel}); unter der Höchststufe; kann sein Upgrade bezahlen (${b.upgradeCostPerLevel} &times; Stufe&sup2; Sonden); hat oder hat kein Auto-Upgrade; hat oder hat keine Sonden-Automatik; untätig, also weder noch; innerhalb oder ausserhalb des Radius einer befreundeten Sonne (${b.sunRadius} Rastereinheiten); unter Angriff.</li>
 <li><b>Planeten und Sonnen:</b> die Automatik zielt auf dieselbe oder die nächsthöhere Stufe; ihre Schwelle liegt über oder unter einer Zahl.</li>
 <li><b>Sonnen:</b> hat oder hat keine Supersonden-Automatik; mehr als N eigene Planeten im Radius der Sonne.</li>
 <li><b>Schwarze Löcher:</b> eigene, herrenlose oder in fremder Hand; bereit zum Kollaps; eigene Sonnenkontrolle bei oder über einem Prozentsatz.</li>
@@ -487,7 +483,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <p>Speichern lässt sich nur eine Abfrage, die das Panel auch anwenden würde; eine Aktion mit Ziel braucht also vorher ein gewähltes Ziel. Ist das Ziel beim nächsten Laden verschwunden, kommt alles andere zurück und Anwenden fragt nach einem neuen.</p>
 
 <h2>Grosse Reiche</h2>
-<p>Ein Befehl läuft in Scheiben von bis zu 200 Änderungen und setzt fort, bis er das Ende deiner Körper erreicht, wobei er die Filter unterwegs gegen die aktuellen Sondenzahlen neu prüft. Ist der Durchlauf fertig, landet eine Zeile in deinen Ereignissen. Auf Anwenden zu drücken zählt als eine Aktion gegen die Schubbremse auf der Seite <a href="/de/wiki/automation">Automatisierung</a>, egal wie viele Körper der Befehl danach anfasst.</p>`,
+<p>Ein Befehl läuft in Scheiben von bis zu ${b.commandBatchSize} Änderungen und setzt fort, bis er das Ende deiner Körper erreicht, wobei er die Filter unterwegs gegen die aktuellen Sondenzahlen neu prüft. Ist der Durchlauf fertig, landet eine Zeile in deinen Ereignissen. Auf Anwenden zu drücken zählt als eine Aktion gegen die Schubbremse auf der Seite <a href="/de/wiki/automation">Automatisierung</a>, egal wie viele Körper der Befehl danach anfasst.</p>`,
       related: ["automation", "planets", "suns", "cosmetics"],
     },
   ];

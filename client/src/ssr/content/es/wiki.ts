@@ -68,7 +68,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Cada planeta que tienes produce una sonda por minuto y por nivel: uno de <b>nivel 1</b> produce 1 y uno de <b>nivel 10</b>, diez. No hay <b>límite de capacidad</b> y las sondas no se pierden con el tiempo, así que un planeta puede quedarse sobre un montón todo lo que lo dejes.</p>
 <p>El número grande de un planeta son sus sondas; el pequeño de debajo, su nivel. Las muescas del borde cuentan ese mismo nivel, hasta ${b.maxPlanetLevel}.</p>
 <h2>Mejorar</h2>
-<p>Haz clic en uno de tus planetas para ver su información o mejorarlo. Una mejora cuesta <b>100 &times; nivel&sup2; sondas</b>, contado desde el nivel que dejas:</p>
+<p>Haz clic en uno de tus planetas para ver su información o mejorarlo. Una mejora cuesta <b>${b.upgradeCostPerLevel} &times; nivel&sup2; sondas</b>, contado desde el nivel que dejas:</p>
 <ul>
 <li>${b.upgradeToLevel2} sondas para el nivel 2</li>
 <li>${b.upgradeToLevel3} sondas para el nivel 3</li>
@@ -92,7 +92,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>En cada galaxia cae un meteorito sobre una casilla vacía cada <b>${b.meteoriteSpawnMinutes} minutos</b> y dura <b>1 hora</b>. Si lo tienes cuando acaba la hora, cobras <b>${b.meteoriteReward} crédito</b>.</p>
 <p>Va marcado en ámbar, con un anillo que se vacía mientras corre su hora y el tiempo restante escrito debajo.</p>
 <h2>Tomar uno</h2>
-<p>Un meteorito empieza sin dueño y se toma como cualquier otro planeta (véase <a href="/es/wiki/attacking">Ataque y captura</a>). Lo que cuesta depende de dónde haya caído: los de la mitad exterior de una galaxia tienen <b>de 1 a 5 sondas</b>, y la guarnición sube hacia el centro, hasta <b>200 a 1.000 sondas</b> en el núcleo. La mayoría cae en la mitad exterior.</p>
+<p>Un meteorito empieza sin dueño y se toma como cualquier otro planeta (véase <a href="/es/wiki/attacking">Ataque y captura</a>). Lo que cuesta depende de dónde haya caído: los de la mitad exterior de una galaxia tienen <b>de ${b.neutralProbeRimMin} a ${b.neutralProbeRimMax} sondas</b>, y la guarnición sube hacia el centro, hasta <b>${b.neutralProbeCoreMin} a ${b.neutralProbeCoreMax} sondas</b> en el núcleo. La mayoría cae en la mitad exterior.</p>
 <p>Durante su hora es un planeta de nivel 1 y no produce <b>ninguna sonda</b>, así que su guarnición solo cambia cuando llegan o salen enjambres. No se puede mejorar, y una <a href="/es/wiki/automation">automatización</a> no puede apuntarle, porque desaparecería antes de la hora. Toma los meteoritos a mano.</p>
 <h2>El pago</h2>
 <p>Quien tenga el meteorito al acabar la hora cobra el crédito, y el planeta desaparece. Uno que nadie tomó, o que volvió a quedarse sin dueño, no paga nada. Las sondas que tenga encima se pierden con él, y los enjambres que sigan de camino también.</p>
@@ -111,7 +111,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Arrastra desde tu planeta hasta un objetivo y suelta para elegir cuántas sondas envías. Mientras arrastras, el cursor muestra el <b>tiempo de viaje</b>. Dentro de tu galaxia llega hasta la última sonda, así que <b>no hay pérdidas por el camino</b>.</p>
 <h2>Captura</h2>
 <p>Tus sondas pelean con los defensores al llegar. Si al final te quedan más sondas, el planeta es tuyo. El empate va para el defensor, así que tomar un planeta exige la guarnición más una. Las sondas enviadas a tus propios planetas, o a los de un aliado, los <b>refuerzan</b>.</p>
-<p>Lo que hay que superar es la guarnición <b>al llegar</b>, no la que ves al lanzar. Un defensor de nivel 10 suma 10 sondas por minuto todo el tiempo que tu enjambre está en vuelo, y <a href="/es/wiki/energy-and-tech">Defensa</a> puede hacer que una guarnición cuente hasta el doble.</p>
+<p>Lo que hay que superar es la guarnición <b>al llegar</b>, no la que ves al lanzar. Un defensor de nivel ${b.maxPlanetLevel} suma ${b.maxPlanetOutput} sondas por minuto todo el tiempo que tu enjambre está en vuelo, y <a href="/es/wiki/energy-and-tech">Defensa</a> puede hacer que una guarnición cuente hasta el doble.</p>
 <p>El dial de envío hace esa cuenta por ti. Si arrastras desde un solo planeta, marca el envío exacto que <b>lo conquista</b>, con el crecimiento y la Defensa incluidos. Suelta en la marca para enviar justo eso, o mantén <b>C</b> mientras arrastras para enviar lo mismo sin abrir el dial.</p>
 <p>La marca solo se dibuja para un origen. Varios enjambres llegan como peleas distintas, y <a href="/es/wiki/energy-and-tech">Resistencia</a> le devuelve al defensor parte de sus pérdidas tras cada una, así que un ataque en grupo no tiene una cifra única a la que apuntar.</p>
 <p>Una llegada destella como una onda de choque en el color del atacante, así que un aterrizaje que no estabas mirando sigue viéndose en el mapa.</p>
@@ -129,7 +129,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>El peaje vale igual para sondas, supersondas y megasondas, y para las automatizaciones cada vez que disparan. El disco de ataque te muestra la cifra actual antes de enviar.</p>
 <p>Una galaxia donde nadie ha tomado un planeta es <b>inalcanzable</b>: cualquier envío hacia ella se rechaza. Son las galaxias donde aparecen los jugadores nuevos.</p>
 <p>Como la frontera se cobra antes de la conversión de llegada, el ataque más pequeño que aterriza algo sube con el peaje. Con el ${b.crossGalaxyAnchorLossPct}% que cobra una galaxia tomada a medias, una supersonda cuesta <b>${b.superProbeCostAtAnchor} sondas</b> y una megasonda <b>${b.megaProbeCostAtAnchor} supersondas</b>. Los envíos menores se rechazan en vez de aceptarse y perderse.</p>
-<p>Por encima de ese mínimo no se desperdicia nada: el envío se recorta a lo que se convierte, así que 543 sondas enviadas a un sol de tu galaxia salen como 500 y el planeta se queda con 43.</p>`,
+<p>Por encima de ese mínimo no se desperdicia nada: el envío se recorta a lo que se convierte, así que ${b.trimExampleSend} sondas enviadas a un sol de tu galaxia salen como ${b.trimExampleDelivered} y el planeta se queda con ${b.trimExampleKept}.</p>`,
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
@@ -191,13 +191,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <p>Ganas un nivel de prestigio cada vez que colapsas un <a href="/es/wiki/black-holes">agujero negro</a>. Un sol pasa entonces a producirte <b>1 + tu nivel de prestigio</b> de energía por minuto: 1 antes del primer colapso, 2 después, 3 tras el segundo. No hay tope de niveles, y el bono se aplica a todos los soles que tengas, no solo a los de la galaxia que colapsaste.</p>
 <table>
-<thead><tr><th>Prestigio</th><th>Energía por sol y minuto</th><th>Renta con 20 soles</th></tr></thead>
+<thead><tr><th>Prestigio</th><th>Energía por sol y minuto</th><th>Renta con ${b.prestigeSampleSuns} soles</th></tr></thead>
 <tbody>
-<tr><td>0</td><td>1</td><td>20 / min</td></tr>
-<tr><td>1</td><td>2</td><td>40 / min</td></tr>
-<tr><td>2</td><td>3</td><td>60 / min</td></tr>
-<tr><td>5</td><td>6</td><td>120 / min</td></tr>
-<tr><td>10</td><td>11</td><td>220 / min</td></tr>
+${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td><td>${row.income} / min</td></tr>`).join("\n")}
 </tbody>
 </table>
 <p>Ese mismo colapso paga <b>${b.collapseReward} créditos</b>, que compran cosmética y el Centro de mando (véase <a href="/es/wiki/cosmetics">Créditos y skins</a>).</p>
@@ -229,14 +225,14 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>Mejoras tecnológicas</h2>
 <p>Cinco mejoras, cada una hasta el <b>nivel ${b.maxTechLevel}</b>. Solo ayudan a planetas y enjambres dentro del radio de un sol tuyo o de un aliado de clan; fuera de ahí no hay bono.</p>
 <ul>
-<li><b>Velocidad (+1%/nivel):</b> los enjambres van más rápido cuando salen cerca de un sol aliado, ya sea desde un planeta o desde el propio sol.</li>
-<li><b>Construcción (+0,5%/nivel):</b> los planetas reforzados producen sondas más deprisa.</li>
-<li><b>Defensa (+1%/nivel):</b> cuando atacan a un planeta reforzado, su guarnición cuenta más. El <a href="/es/wiki/attacking">dial de envío</a> del atacante lee tu nivel y marca el requisito mayor, así que esto te compra sondas, no sorpresa.</li>
-<li><b>Resistencia (0,5%/nivel):</b> cuando un planeta reforzado aguanta un ataque, esa parte de las sondas que habría perdido sobrevive. Contra una oleada de enjambres sueltos se acumula.</li>
-<li><b>Conversión (0,5%/nivel):</b> convertir supersondas cuesta menos cuando el enjambre salió cerca de un sol aliado, así que en el nivel ${b.maxTechLevel} una cuesta 50 sondas en vez de ${b.superProbeCost}. Las automatizaciones pagan el precio entero.</li>
+<li><b>Velocidad (+${b.techVelocityPct}%/nivel):</b> los enjambres van más rápido cuando salen cerca de un sol aliado, ya sea desde un planeta o desde el propio sol.</li>
+<li><b>Construcción (+${b.techConstructionPct}%/nivel):</b> los planetas reforzados producen sondas más deprisa.</li>
+<li><b>Defensa (+${b.techDefencePct}%/nivel):</b> cuando atacan a un planeta reforzado, su guarnición cuenta más. El <a href="/es/wiki/attacking">dial de envío</a> del atacante lee tu nivel y marca el requisito mayor, así que esto te compra sondas, no sorpresa.</li>
+<li><b>Resistencia (${b.techToughnessPct}%/nivel):</b> cuando un planeta reforzado aguanta un ataque, esa parte de las sondas que habría perdido sobrevive. Contra una oleada de enjambres sueltos se acumula.</li>
+<li><b>Conversión (${b.techConversionPct}%/nivel):</b> convertir supersondas cuesta menos cuando el enjambre salió cerca de un sol aliado, así que en el nivel ${b.maxTechLevel} una cuesta ${b.superProbeCostAtMaxConversion} sondas en vez de ${b.superProbeCost}. Las automatizaciones pagan el precio entero.</li>
 </ul>
 <h2>Lo que cuesta un nivel</h2>
-<p>Un nivel de tecnología cuesta <b>100 &times; el cuadrado del nivel que compras</b>, en energía: ${b.techCostLevel1} para el nivel 1, ${b.techCostLevel2} para el 2, ${b.techCostLevel3} para el 3, ${b.techCostLevel5} para el 5 y ${b.techCostMaxLevel} para el ${b.maxTechLevel}.</p>
+<p>Un nivel de tecnología cuesta <b>${b.techCostPerLevel} &times; el cuadrado del nivel que compras</b>, en energía: ${b.techCostLevel1} para el nivel 1, ${b.techCostLevel2} para el 2, ${b.techCostLevel3} para el 3, ${b.techCostLevel5} para el 5 y ${b.techCostMaxLevel} para el ${b.maxTechLevel}.</p>
 <p>Llevar una tecnología hasta el nivel ${b.maxTechLevel} cuesta ${b.techRunTotal} de energía en total, así que la mitad alta del árbol es un objetivo a largo plazo para quien lleva varios colapsos. Es aparte del coste de mejora de un <a href="/es/wiki/planets">planeta</a>, que se paga en sondas.</p>`,
       related: ["suns", "prestige", "black-holes", "cosmetics"],
     },
@@ -402,8 +398,8 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <h2>Qué compran</h2>
 <ul>
 <li><b>Skins:</b> aspectos animados para tus planetas, soles y enjambres que ve todo el mundo. Míralos en vivo antes de comprar.</li>
-<li><b>Color:</b> recolorea tu imperio (50 créditos por cambio).</li>
-<li><b>Reiniciar mejoras:</b> desde el panel de Tecnología, recupera toda la energía gastada en tecnología y vuelve al nivel 0 (500 créditos).</li>
+<li><b>Color:</b> recolorea tu imperio (${b.setColourCredits} créditos por cambio).</li>
+<li><b>Reiniciar mejoras:</b> desde el panel de Tecnología, recupera toda la energía gastada en tecnología y vuelve al nivel 0 (${b.upgradeResetCredits} créditos).</li>
 <li><b><a href="/es/wiki/command-center">Centro de mando:</a></b> selecciona planetas, soles y agujeros negros por condición y aplica una acción a todos (${b.commandCentreCredits} créditos por ${b.commandCentreDays} días).</li>
 </ul>
 <h2>De dónde salen</h2>
@@ -417,7 +413,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <p>Ganarlos funciona con una cuenta de invitado, y los que ganas como invitado te acompañan a la cuenta con la que entres. Gastarlos exige un correo verificado.</p>
 <h2>Enlaces de invitación</h2>
 <p>El panel Personalizar también tiene tu enlace de invitación, <code>swarm-mmo.com/?ref=CODE</code>. Cuando alguien abre una cuenta nueva por él y alcanza <b>${b.referralQualifyEnergy} de energía total</b>, te llevas <b>${b.referralReward} créditos</b>. No hay límite de invitaciones por las que te pueden pagar.</p>
-<p>La energía sale de los soles a 1 por sol y minuto, así que ese listón son unas 17 horas manteniendo uno. La recompensa llega bastante después de que la persona se registre, y solo si se queda. En ese mismo panel ves a cuánta gente has invitado y cuántas invitaciones han pagado.</p>`,
+<p>La energía sale de los soles a 1 por sol y minuto, así que ese listón son unas ${b.referralQualifyHours} horas manteniendo uno. La recompensa llega bastante después de que la persona se registre, y solo si se queda. En ese mismo panel ves a cuánta gente has invitado y cuántas invitaciones han pagado.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {
@@ -486,7 +482,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <p>Solo se puede guardar una consulta que el panel te dejaría aplicar, así que una acción que necesita objetivo necesita uno elegido antes. Si el objetivo ya no existe cuando vuelves a cargar el preajuste, lo demás regresa y Aplicar te pide uno nuevo.</p>
 
 <h2>Imperios grandes</h2>
-<p>Una orden se ejecuta en tandas de hasta 200 cambios y sigue sola hasta llegar al final de tus cuerpos, volviendo a comprobar los filtros contra el número de sondas del momento. Cuando la pasada termina, cae una línea en tu registro. Pulsar Aplicar cuenta como una acción contra el límite de ráfagas que describe la página de <a href="/es/wiki/automation">automatización</a>, por muchos cuerpos que la orden acabe tocando.</p>`,
+<p>Una orden se ejecuta en tandas de hasta ${b.commandBatchSize} cambios y sigue sola hasta llegar al final de tus cuerpos, volviendo a comprobar los filtros contra el número de sondas del momento. Cuando la pasada termina, cae una línea en tu registro. Pulsar Aplicar cuenta como una acción contra el límite de ráfagas que describe la página de <a href="/es/wiki/automation">automatización</a>, por muchos cuerpos que la orden acabe tocando.</p>`,
       related: ["automation", "planets", "suns", "cosmetics"],
     },
   ];

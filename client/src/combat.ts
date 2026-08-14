@@ -13,6 +13,8 @@
 // recovering to 700 in between. The dial hides the detent for a multi-source selection
 // rather than pretend otherwise.
 //
+import { TECH_DEFENCE_PER_LEVEL } from "./balance.generated";
+
 // Toughness is absent here for the same reason: a single landing either wins or holds, and
 // Toughness only changes the garrison left over after a hold.
 /**
@@ -22,7 +24,7 @@
  * is 0 and this is 1.
  */
 export function defenceMultiplier(defenseLevel: number): number {
-  return 1 + 0.01 * defenseLevel;
+  return 1 + TECH_DEFENCE_PER_LEVEL * defenseLevel;
 }
 
 /** The garrison the attacker actually has to out-number. Rust rounds half away from zero;

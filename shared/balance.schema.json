@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Swarm MMO balance scalars",
+  "description": "Shape of shared/balance.json. Editors validate against it, so a missing type tag is a squiggle rather than a codegen panic.",
+  "type": "object",
+  "required": ["groups", "enums"],
+  "properties": {
+    "$doc": { "type": "array", "items": { "type": "string" } },
+    "$schema": { "type": "string" },
+    "groups": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["values"],
+        "properties": {
+          "doc": { "type": "string" },
+          "values": { "type": "object", "additionalProperties": { "$ref": "#/$defs/value" } }
+        },
+        "additionalProperties": false
+      }
+    },
+    "enums": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["type", "prefix", "members"],
+        "properties": {
+          "doc": { "type": "string" },
+          "type": { "enum": ["u8", "u16", "u32", "str"] },
+          "prefix": {
+            "type": "string",
+            "description": "Prepended to the SCREAMING_CASE member key in both languages.",
+            "pattern": "^[A-Z][A-Z0-9_]*_$"
+          },
+          "members": {
+            "type": "object",
+            "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+            "additionalProperties": {
+              "type": "object",
+              "required": ["value"],
+              "properties": {
+                "value": { "type": ["integer", "string"] },
+                "cpu": {
+                  "type": "integer",
+                  "description": "Command Center actions only: CPU one changed body costs."
+                },
+                "note": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "value": {
+      "type": "object",
+      "required": ["type", "value"],
+      "properties": {
+        "type": {
+          "enum": [
+            "u8",
+            "u16",
+            "u32",
+            "u64",
+            "usize",
+            "i32",
+            "f64",
+            "str",
+            "bytes",
+            "u32[]",
+            "str[]",
+            "map<u8,u64>",
+            "named"
+          ]
+        },
+        "value": {},
+        "default": {
+          "type": "integer",
+          "description": "map types only: what an unlisted key resolves to."
+        },
+        "rust": {
+          "type": "string",
+          "description": "named types only: the Rust path whose value this is."
+        },
+        "ts": {
+          "type": "string",
+          "description": "named types: the TypeScript expression. Otherwise: the exported TypeScript name, when it differs from the key."
+        },
+        "sides": {
+          "type": "array",
+          "items": { "enum": ["rust", "ts"] },
+          "minItems": 1,
+          "description": "Languages this value is emitted to. Both when absent."
+        },
+        "note": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

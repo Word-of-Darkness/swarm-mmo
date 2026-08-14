@@ -14,6 +14,7 @@
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   BORDER_TOLL_ROWS,
+  COMMAND_BATCH_SIZE,
   COLLAPSE_REWARD_CREDITS,
   COLLAPSE_SUN_CONTROL_PCT,
   COMMAND_CENTER_COST_CREDITS,
@@ -29,17 +30,44 @@ import {
   MEGAPROBE_COST,
   METEORITE_REWARD_CREDITS,
   METEORITE_SPAWN_INTERVAL_MS,
+  NEUTRAL_PROBE_CORE_MAX,
+  NEUTRAL_PROBE_CORE_MIN,
+  NEUTRAL_PROBE_RIM_MAX,
+  NEUTRAL_PROBE_RIM_MIN,
+  PLANET_UPGRADE_COST_PER_LEVEL,
+  productionPerTick,
   QUEST_REWARD_CREDITS,
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   REFERRAL_REWARD_CREDITS,
+  SET_COLOR_COST_CREDITS,
+  TECH_CONSTRUCTION_PER_LEVEL,
+  TECH_CONVERSION_PER_LEVEL,
+  TECH_DEFENCE_PER_LEVEL,
+  TECH_TOUGHNESS_PER_LEVEL,
+  TECH_VELOCITY_PER_LEVEL,
   SUN_RADIUS,
+  sunEnergyPerTick,
   SUPERPROBE_COST,
+  superProbeCostAtConversion,
   TIERED_THRESHOLD_MAX,
   TIERED_THRESHOLD_MIN,
   upgradeCost,
+  UPGRADE_COST_PER_LEVEL,
+  UPGRADE_RESET_COST_CREDITS,
 } from "../../constants.js";
 import { ACTION_CPU_COST, CPU_MAX, CPU_REGEN_PER_MIN, MAX_PRESETS } from "../../commandCenter.js";
 import { bcp47, type Locale } from "../i18n/locales.js";
+
+/** The send the trimming example walks through. Not a constant: an illustrative number,
+ *  picked so the trim leaves an awkward remainder. What it trims to comes from the
+ *  conversion cost, so retuning that moves the whole example. */
+const TRIM_EXAMPLE_SEND = 543;
+
+/** Suns the prestige-income table quotes an income for. Illustrative, like the send above. */
+const PRESTIGE_SAMPLE_SUNS = 20;
+
+/** Prestige levels the table has a row for. */
+const PRESTIGE_ROWS = [0, 1, 2, 5, 10];
 
 export function balance(locale: Locale) {
   const n = (value: number) => value.toLocaleString(bcp47(locale));
@@ -58,7 +86,7 @@ export function balance(locale: Locale) {
      * per galaxy (`cross_galaxy_loss_pct`) and read off `galaxy.cross_loss_pct` at
      * runtime, so there is no client constant to derive it from. BORDER_TOLL_ROWS is
      * therefore written out, and `borderToll.parity.test.ts` pins it against
-     * shared/border-toll.json, which the server generates from the curve itself.
+     * shared/fixtures/border-toll.json, which the server generates from the curve itself.
      */
     borderToll: BORDER_TOLL_ROWS.map(({ ownedPct, lossPct }) => ({
       owned: n(ownedPct),
@@ -69,6 +97,13 @@ export function balance(locale: Locale) {
     crossGalaxyAnchorLossPct: n(CROSS_GALAXY_LOSS_ANCHOR_PCT),
     /** How long a new galaxy is unreachable from outside, before the border toll above applies. */
     gracePeriodDays: n(GALAXY_GRACE_PERIOD_MS / (24 * 60 * 60 * 1000)),
+
+    /** The upgrade curve's coefficient: probes to upgrade a planet are this times L². */
+    upgradeCostPerLevel: n(PLANET_UPGRADE_COST_PER_LEVEL),
+    /** The tech curve's coefficient, in energy. Same number today, different currency. */
+    techCostPerLevel: n(UPGRADE_COST_PER_LEVEL),
+    /** What a level-10 planet produces per minute. */
+    maxPlanetOutput: n(productionPerTick(MAX_LEVEL)),
 
     /** The upgrade curve, spelled out term by term the way the prose reads it. */
     upgradeToLevel2: n(upgradeCost(1)),
@@ -84,6 +119,32 @@ export function balance(locale: Locale) {
      *  floor scales with the toll, so this is the anchor's figure and not a fixed one. */
     superProbeCostAtAnchor: n(minPayloadFor(SUPERPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT)!),
     megaProbeCostAtAnchor: n(minPayloadFor(MEGAPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT)!),
+
+    /** What a super-probe costs at full Conversion, launched from near a friendly sun. */
+    superProbeCostAtMaxConversion: n(superProbeCostAtConversion(MAX_UPGRADE_LEVEL)),
+    /** The trimming example: what is sent, what arrives, and what stays behind. */
+    trimExampleSend: n(TRIM_EXAMPLE_SEND),
+    trimExampleDelivered: n(
+      Math.floor(TRIM_EXAMPLE_SEND / SUPERPROBE_COST) * SUPERPROBE_COST,
+    ),
+    trimExampleKept: n(TRIM_EXAMPLE_SEND % SUPERPROBE_COST),
+
+    /** The neutral garrison a planet starts with, at the rim and at the core. */
+    neutralProbeRimMin: n(NEUTRAL_PROBE_RIM_MIN),
+    neutralProbeRimMax: n(NEUTRAL_PROBE_RIM_MAX),
+    neutralProbeCoreMin: n(NEUTRAL_PROBE_CORE_MIN),
+    neutralProbeCoreMax: n(NEUTRAL_PROBE_CORE_MAX),
+
+    /**
+     * Prestige income: what a fixed holding of suns earns at each prestige level. The suns
+     * are illustrative, the rate is the constant.
+     */
+    prestigeSampleSuns: n(PRESTIGE_SAMPLE_SUNS),
+    prestigeIncome: PRESTIGE_ROWS.map((level) => ({
+      level: n(level),
+      perSun: n(sunEnergyPerTick(level)),
+      income: n(sunEnergyPerTick(level) * PRESTIGE_SAMPLE_SUNS),
+    })),
 
     /** How far a sun's bonus reaches, in grid units. */
     sunRadius: n(SUN_RADIUS),
@@ -110,9 +171,25 @@ export function balance(locale: Locale) {
       ),
     ),
 
+    /**
+     * What each tech buys per level, as the percentage the prose states it as. The five
+     * coefficients used to be typed out at each call site, and three of them said 1% where
+     * the server said 0.5%.
+     */
+    techVelocityPct: n(TECH_VELOCITY_PER_LEVEL * 100),
+    techConstructionPct: n(TECH_CONSTRUCTION_PER_LEVEL * 100),
+    techDefencePct: n(TECH_DEFENCE_PER_LEVEL * 100),
+    techToughnessPct: n(TECH_TOUGHNESS_PER_LEVEL * 100),
+    techConversionPct: n(TECH_CONVERSION_PER_LEVEL * 100),
+
     /** Credits: what things cost and what the free sources pay. */
     commandCentreCredits: n(COMMAND_CENTER_COST_CREDITS),
     commandCentreDays: n(COMMAND_CENTER_PERIOD_DAYS),
+    setColourCredits: n(SET_COLOR_COST_CREDITS),
+    upgradeResetCredits: n(UPGRADE_RESET_COST_CREDITS),
+
+    /** Bodies one Command Center slice touches before it continues. */
+    commandBatchSize: n(COMMAND_BATCH_SIZE),
 
     /** Saved Command Center queries one player may keep. */
     commandPresets: n(MAX_PRESETS),
@@ -134,6 +211,8 @@ export function balance(locale: Locale) {
     cpuPlayerPlanetsPerPool: n(CPU_MAX / ACTION_CPU_COST.send_nearest_player_planet),
     referralReward: n(REFERRAL_REWARD_CREDITS),
     referralQualifyEnergy: n(REFERRAL_QUALIFY_TOTAL_ENERGY),
+    /** Hours of holding one sun at prestige 0 that the bar above works out to. */
+    referralQualifyHours: n(Math.round(REFERRAL_QUALIFY_TOTAL_ENERGY / sunEnergyPerTick(0) / 60)),
     questReward: n(QUEST_REWARD_CREDITS),
     meteoriteReward: n(METEORITE_REWARD_CREDITS),
     /** Minutes between meteorite landings in one galaxy. */

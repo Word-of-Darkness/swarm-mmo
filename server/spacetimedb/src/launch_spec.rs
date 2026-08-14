@@ -17,7 +17,7 @@
 //! level) and passes them in.
 //!
 //! Mirrored client-side as client/src/launchSpec.ts, and pinned against it by the
-//! generated fixture in shared/launch-spec.json.
+//! generated fixture in shared/fixtures/launch-spec.json.
 
 use crate::{
     apply_cross_galaxy_loss, min_payload_for, superprobe_cost_at_conversion,
@@ -215,7 +215,7 @@ pub(crate) fn payload_to_deliver(
     loss_pct: u32,
     max: u32,
 ) -> Option<u32> {
-    if required == 0 || loss_pct >= 100 {
+    if required == 0 || loss_pct >= crate::balance::UNREACHABLE_LOSS_PCT {
         return None;
     }
     let cost = unit_cost.max(1);

@@ -8,34 +8,34 @@ pub struct Vec2 {
     pub y: i32,
 }
 
-const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60_000;
-const MAX_LEVEL: u32 = 10;
+const PROBE_PRODUCTION_INTERVAL_MS: u64 = balance::PROBE_PRODUCTION_INTERVAL_MS;
+const MAX_LEVEL: u32 = balance::MAX_LEVEL;
 /// Ordinary probes consumed per super-probe when a planet swarm attacks a sun.
 /// Conversion happens on arrival; any sub-`SUPERPROBE_COST` remainder is lost.
-const SUPERPROBE_COST: u32 = 100;
+const SUPERPROBE_COST: u32 = balance::SUPERPROBE_COST;
 /// Super-probe garrison at which an automated sun relaunches at its target.
-const SUN_ATTACK_AUTO_THRESHOLD: u32 = 1;
+const SUN_ATTACK_AUTO_THRESHOLD: u32 = balance::SUN_ATTACK_AUTO_THRESHOLD;
 /// Default probe count at which planet attack-automation fires (it then sends
 /// everything). Players may override this per-automation within
 /// `[ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX]`. Mirrors the
 /// `AttackAutomation::threshold` default; now only referenced from tests that
 /// exercise the default-threshold behavior.
 #[allow(dead_code)]
-const ATTACK_AUTOMATION_THRESHOLD: u32 = 1000;
-const ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 100;
-const ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10_000;
+const ATTACK_AUTOMATION_THRESHOLD: u32 = balance::ATTACK_AUTOMATION_THRESHOLD;
+const ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = balance::ATTACK_AUTOMATION_THRESHOLD_MIN;
+const ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = balance::ATTACK_AUTOMATION_THRESHOLD_MAX;
 /// Threshold range for the "tiered" attack automations whose payload converts 100:1
 /// into the next unit on arrival — planet→sun (probes → super-probes) and sun→black-hole
 /// (super-probes → megaprobes). The floor is one full conversion (anything less arrives
 /// as zero and is wasted); the ceiling is 100 of the next tier.
-const TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 100;
-const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10_000;
+const TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = balance::TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN;
+const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = balance::TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX;
 /// Super-probes consumed per megaprobe when a sun swarm attacks a black hole.
 /// Conversion happens on arrival; any sub-`MEGAPROBE_COST` remainder is lost.
-const MEGAPROBE_COST: u32 = 100;
+const MEGAPROBE_COST: u32 = balance::MEGAPROBE_COST;
 /// Megaprobe garrison the black hole's owner needs before they may collapse it.
 /// Mirrored client-side as `BLACK_HOLE_COLLAPSE_THRESHOLD` in client/src/constants.ts.
-const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
+const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = balance::BLACK_HOLE_COLLAPSE_THRESHOLD;
 /// Percent of a galaxy's suns the collapser (or a clan ally) must hold before its black
 /// hole may be collapsed. 100 = every single sun; lower values make it a supermajority
 /// rule (the requirement always rounds UP — see `required_friendly_suns_at_pct`).
@@ -49,28 +49,28 @@ const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
 /// Watch this after deploy: if live data shows the win never fires because a single
 /// enemy or forgotten neutral sun always blocks it, lowering this to ~90 is the
 /// one-constant fix. Mirrored as `COLLAPSE_SUN_CONTROL_PCT` in client/src/constants.ts.
-const COLLAPSE_SUN_CONTROL_PCT: u32 = 100;
+const COLLAPSE_SUN_CONTROL_PCT: u32 = balance::COLLAPSE_SUN_CONTROL_PCT;
 /// The two anchors of the border toll curve: a galaxy whose planets are
 /// `CROSS_GALAXY_LOSS_ANCHOR_POP` claimed destroys `CROSS_GALAXY_LOSS_ANCHOR_PCT` of a
 /// swarm crossing into it. An empty galaxy destroys all of it, a fully claimed one none.
 /// See `cross_galaxy_loss_pct` for the curve these two points fix, and `Galaxy.cross_loss_pct`
 /// for where the resolved number is kept. Applies to every tier (probes, super-probes,
 /// megaprobes).
-const CROSS_GALAXY_LOSS_ANCHOR_PCT: u32 = 90;
-const CROSS_GALAXY_LOSS_ANCHOR_POP: f64 = 0.5;
+const CROSS_GALAXY_LOSS_ANCHOR_PCT: u32 = balance::CROSS_GALAXY_LOSS_ANCHOR_PCT;
+const CROSS_GALAXY_LOSS_ANCHOR_POP: f64 = balance::CROSS_GALAXY_LOSS_ANCHOR_POP;
 /// How long a freshly created galaxy is closed to outside attack: `Galaxy.cross_loss_pct`
 /// stays at 100 (refused outright, see `border_toll`) until this much time has passed since
 /// `Galaxy.created_at`. After that, the toll reverts to the normal `cross_galaxy_loss_pct`
 /// curve. Mirrored as `GALAXY_GRACE_PERIOD_MS` in client/src/constants.ts (used to render
 /// the countdown on the black hole, the drag ring, and the zoomed-out disk view).
-const GALAXY_GRACE_PERIOD_MS: u64 = 5 * 24 * 3_600_000; // 5 days
+const GALAXY_GRACE_PERIOD_MS: u64 = balance::GALAXY_GRACE_PERIOD_DAYS * 24 * 3_600_000;
 /// Claimed-percentages the wiki's border-toll table has a row for. Lives beside the
 /// anchors rather than in the test module so that retuning the curve and re-reading what
 /// the prose promises are the same edit; `border_toll_fixture_is_current` turns these into
-/// shared/border-toll.json, which the TypeScript prose is pinned against. Nothing in the
+/// shared/fixtures/border-toll.json, which the TypeScript prose is pinned against. Nothing in the
 /// running module reads it, hence the gate.
 #[cfg(test)]
-const BORDER_TOLL_WIKI_ROWS: [u32; 7] = [0, 10, 25, 50, 75, 90, 100];
+const BORDER_TOLL_WIKI_ROWS: [u32; 7] = balance::BORDER_TOLL_WIKI_ROWS;
 /// Empty gap (grid units) between two galaxy disks — three galaxy diameters of void.
 /// Sized so `GALAXY_MIN_SEPARATION` lands at 4 diameters; see there.
 const GALAXY_MARGIN: i32 = 1536;
@@ -130,7 +130,7 @@ const MAX_SPAWN_PROBABILITY: f64 = 0.5; // cap spawn chance even in densest clus
 // The world is a finite spiral galaxy, generated up front (see process_galaxy_gen):
 // dense core thinning into spiral arms toward the rim. GALAXY_RADIUS is THE scale
 // knob — everything that scales with the galaxy is derived from it.
-const GALAXY_RADIUS: i32 = 256;             // disk radius (grid units); hard cutoff
+const GALAXY_RADIUS: i32 = balance::GALAXY_RADIUS; // disk radius (grid units); hard cutoff
 const GALAXY_RADIAL_SCALE_FRAC: f64 = 0.4;  // exp falloff scale = frac * GALAXY_RADIUS
 const GALAXY_ARMS_MIN: u32 = 3;             // arm count is picked from world_seed in [MIN, MAX]
 const GALAXY_ARMS_MAX: u32 = 7;
@@ -150,11 +150,11 @@ const GALAXY_MIN_DENSITY: f64 = 0.02;       // below this a cell stays empty —
 // speed is likewise flat across this outer band.
 // frac = 1/√2 makes the ring exactly half the disk area (treating the galaxy as a circle):
 // ring_area / disk_area = (R² − (frac·R)²) / R² = 1 − frac² = 1 − ½ = ½.
-const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = std::f64::consts::FRAC_1_SQRT_2;
-const NEUTRAL_PROBE_RIM_MIN: u32 = 1;       // initial neutral probe lower bound at the galaxy rim
-const NEUTRAL_PROBE_CORE_MIN: u32 = 200;    // initial neutral probe lower bound at the core (0,0)
-const NEUTRAL_PROBE_RIM_MAX: u32 = 5;       // initial neutral probe upper bound at the galaxy rim
-const NEUTRAL_PROBE_CORE_MAX: u32 = 1000;   // initial neutral probe upper bound at the core (0,0)
+const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = balance::GALAXY_SPAWN_MIN_RADIUS_FRAC;
+const NEUTRAL_PROBE_RIM_MIN: u32 = balance::NEUTRAL_PROBE_RIM_MIN; // initial neutral probe lower bound at the galaxy rim
+const NEUTRAL_PROBE_CORE_MIN: u32 = balance::NEUTRAL_PROBE_CORE_MIN; // initial neutral probe lower bound at the core (0,0)
+const NEUTRAL_PROBE_RIM_MAX: u32 = balance::NEUTRAL_PROBE_RIM_MAX; // initial neutral probe upper bound at the galaxy rim
+const NEUTRAL_PROBE_CORE_MAX: u32 = balance::NEUTRAL_PROBE_CORE_MAX; // initial neutral probe upper bound at the core (0,0)
 // Suns follow the SAME density field as planets (denser core, along the arms), just rarer:
 // per cell, a sun spawns with probability galaxy_density * SUN_DENSITY_FACTOR. SUN_HASH_SALT
 // makes the sun roll independent of the planet roll.
@@ -173,9 +173,9 @@ const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
 // (COLLAPSE_REWARD_CREDITS). Placement is uniform over the whole disk and the garrison
 // comes from `initial_neutral_probe_count`, so a rim meteorite costs 1-5 probes and a
 // core one up to 1000.
-const METEORITE_SPAWN_INTERVAL_MS: u64 = 20 * 60 * 1000;
-const METEORITE_LIFETIME_MS: u64 = 60 * 60 * 1000;
-const METEORITE_REWARD_CREDITS: u64 = 1;
+const METEORITE_SPAWN_INTERVAL_MS: u64 = balance::METEORITE_SPAWN_INTERVAL_MINUTES * 60 * 1000;
+const METEORITE_LIFETIME_MS: u64 = balance::METEORITE_LIFETIME_MINUTES * 60 * 1000;
+const METEORITE_REWARD_CREDITS: u64 = balance::METEORITE_REWARD_CREDITS;
 /// Steady state is LIFETIME/INTERVAL = 3 per galaxy; the cap is only a drift guard.
 const METEORITE_MAX_PER_GALAXY: usize = 6;
 /// Placement is rejection-sampled against occupied cells. A galaxy is mostly empty
@@ -187,25 +187,25 @@ const METEORITE_PLACEMENT_ATTEMPTS: u32 = 32;
 /// collapser's per-sun income, see `sun_energy_per_tick` / `grant_collapse_prestige`).
 /// This is the credit half of the same prize, and the largest in-world credit source.
 /// Mirrored client-side as COLLAPSE_REWARD_CREDITS in client/src/constants.ts.
-const COLLAPSE_REWARD_CREDITS: u64 = 100;
+const COLLAPSE_REWARD_CREDITS: u64 = balance::COLLAPSE_REWARD_CREDITS;
 
 // Sun constants
-const SUN_RADIUS: i32 = 8;
+const SUN_RADIUS: i32 = balance::SUN_RADIUS;
 // Minimum distance between two suns. Set above 2*SUN_RADIUS so two suns' influence
 // radii never overlap — no planet can ever be inside two suns' radius at once, so sun
 // effects (production, travel) can never stack.
 const SUN_MIN_SEPARATION: i32 = 2 * SUN_RADIUS + 1;
 const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
-const MAX_UPGRADE_LEVEL: u32 = 100;
-const UPGRADE_COST_PER_LEVEL: u64 = 100;
+const MAX_UPGRADE_LEVEL: u32 = balance::MAX_UPGRADE_LEVEL;
+const UPGRADE_COST_PER_LEVEL: u64 = balance::UPGRADE_COST_PER_LEVEL;
 
 // Premium-currency ("credits") prices. Credits are bought with real money via
 // one-time Stripe Checkout (see client/server.ts) and spent on cosmetics and
 // upgrade re-specs. All tunable.
 /// Credits charged to reset (re-spec) all of a player's tech upgrades at once.
-const UPGRADE_RESET_COST_CREDITS: u64 = 500;
+const UPGRADE_RESET_COST_CREDITS: u64 = balance::UPGRADE_RESET_COST_CREDITS;
 /// Credits charged per player-initiated recolor. The free spawn color is exempt.
-const SET_COLOR_COST_CREDITS: u64 = 50;
+const SET_COLOR_COST_CREDITS: u64 = balance::SET_COLOR_COST_CREDITS;
 
 // ── Referral links ────────────────────────────────────────────────────────────
 // A player shares `https://www.swarm-mmo.com/?ref=<code>`. Whoever follows it and
@@ -217,32 +217,32 @@ const SET_COLOR_COST_CREDITS: u64 = 50;
 /// holding it. That cost is the whole anti-farming defence, which is why there is no cap
 /// on how many invites one account may be paid for.
 /// Mirrored client-side as REFERRAL_QUALIFY_TOTAL_ENERGY in client/src/constants.ts.
-const REFERRAL_QUALIFY_TOTAL_ENERGY: u64 = 1_000;
+const REFERRAL_QUALIFY_TOTAL_ENERGY: u64 = balance::REFERRAL_QUALIFY_TOTAL_ENERGY;
 /// Credits paid to the referrer when an invited player qualifies.
 /// Mirrored client-side as REFERRAL_REWARD_CREDITS in client/src/constants.ts.
-const REFERRAL_REWARD_CREDITS: u64 = 100;
+const REFERRAL_REWARD_CREDITS: u64 = balance::REFERRAL_REWARD_CREDITS;
 /// How often `process_referral_rewards` re-checks the unpaid referrals.
 const REFERRAL_CHECK_INTERVAL_MS: u64 = 60_000;
 /// Length of a generated invite code. With a 32-glyph alphabet, 6 characters is 1.07e9
 /// codes — collisions are handled by retry in `generate_referral_code` regardless.
 /// Mirrored client-side as REFERRAL_CODE_LEN in client/src/constants.ts.
-const REFERRAL_CODE_LEN: usize = 6;
+const REFERRAL_CODE_LEN: usize = balance::REFERRAL_CODE_LEN;
 /// No I, O, 0 or 1: a code gets read aloud and retyped.
 /// Mirrored client-side by the character class in `isValidReferralCode`.
-const REFERRAL_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const REFERRAL_CODE_ALPHABET: &[u8] = balance::REFERRAL_CODE_ALPHABET;
 
 // ── Tutorial quests ───────────────────────────────────────────────────────────
 // Three one-off objectives that walk a new player through taking a planet, upgrading it
 // and taking a sun. Completion is stored in `player_quest` and evaluated server-side (see
 // `evaluate_quests`); each pays QUEST_REWARD_CREDITS once per account.
 // Mirrored client-side as QUESTS in client/src/QuestPanel.tsx.
-const QUEST_CONQUER_PLANET: u8 = 0;
-const QUEST_UPGRADE_PLANET: u8 = 1;
-const QUEST_CONQUER_SUN: u8 = 2;
+const QUEST_CONQUER_PLANET: u8 = balance::QUEST_CONQUER_PLANET;
+const QUEST_UPGRADE_PLANET: u8 = balance::QUEST_UPGRADE_PLANET;
+const QUEST_CONQUER_SUN: u8 = balance::QUEST_CONQUER_SUN;
 const QUEST_KINDS: [u8; 3] = [QUEST_CONQUER_PLANET, QUEST_UPGRADE_PLANET, QUEST_CONQUER_SUN];
 /// Credits paid for each quest. Mirrored client-side as QUEST_REWARD_CREDITS in
 /// client/src/constants.ts.
-const QUEST_REWARD_CREDITS: u64 = 10;
+const QUEST_REWARD_CREDITS: u64 = balance::QUEST_REWARD_CREDITS;
 /// Planets a player must own for QUEST_CONQUER_PLANET: their home planet plus one taken.
 const QUEST_CONQUER_PLANET_COUNT: u32 = 2;
 /// Planet level that completes QUEST_UPGRADE_PLANET.
@@ -251,21 +251,13 @@ const QUEST_UPGRADE_PLANET_LEVEL: u32 = 2;
 /// Credit price of a skin (animation), keyed by animation id. Index 0 ("None")
 /// is free and never purchased. Tunable per skin.
 fn skin_price_credits(animation_id: u8) -> u64 {
-    match animation_id {
-        1 => 150, // Firefly
-        2 => 200, // V-Formation
-        3 => 100, // Electric Scatter
-        4 => 400, // Gyro Halo
-        // Unknown ids fall back to the highest price, so a newly added skin can
-        // never sell cheap if this table is not updated alongside it.
-        _ => 400,
-    }
+    balance::skin_price_credits(animation_id)
 }
 
 /// Number of available entity animation styles (must match the client
 /// `ANIMATIONS` registry length). Index 0 is "None"; non-zero styles are
 /// purchased with credits. Bump this when adding a new style.
-const ANIMATION_COUNT: u8 = 5;
+const ANIMATION_COUNT: u8 = balance::ANIMATION_COUNT;
 
 // ── Feature subscriptions ─────────────────────────────────────────────────────
 // Unlike skins (owned forever, tracked in `player_unlock`), a feature is rented
@@ -273,12 +265,12 @@ const ANIMATION_COUNT: u8 = 5;
 // no expiry job: a lapsed row simply stops granting access, and it keeps the
 // record that this player once paid.
 /// `FeatureSubscription.feature_id` for the Command Center panel.
-const FEATURE_COMMAND_CENTER: u32 = 1;
+const FEATURE_COMMAND_CENTER: u32 = balance::FEATURE_COMMAND_CENTER;
 /// Credits charged per Command Center period. Mirrored client-side as
 /// `COMMAND_CENTER_COST_CREDITS` in client/src/constants.ts.
-const COMMAND_CENTER_COST_CREDITS: u64 = 100;
+const COMMAND_CENTER_COST_CREDITS: u64 = balance::COMMAND_CENTER_COST_CREDITS;
 /// Days granted per purchase. Mirrored client-side as `COMMAND_CENTER_PERIOD_DAYS`.
-const COMMAND_CENTER_PERIOD_DAYS: u64 = 30;
+const COMMAND_CENTER_PERIOD_DAYS: u64 = balance::COMMAND_CENTER_PERIOD_DAYS;
 const SUBSCRIPTION_PERIOD_MS_PER_DAY: u64 = 24 * 60 * 60 * 1000;
 
 // ── Command Center CPU ────────────────────────────────────────────────────────
@@ -290,13 +282,13 @@ const SUBSCRIPTION_PERIOD_MS_PER_DAY: u64 = 24 * 60 * 60 * 1000;
 // which is what turns "how often can I sweep" into a real question.
 //
 // Mirrored client-side in client/src/commandCenter.ts, and pinned against drift by
-// shared/cpu-costs.json.
+// shared/fixtures/cpu-costs.json.
 
 /// A full pool.
-const CPU_MAX: u32 = 6000;
+const CPU_MAX: u32 = balance::CPU_MAX;
 /// Points regained per minute. `CPU_MAX / CPU_REGEN_PER_MIN` = 120 minutes from empty
 /// to full.
-const CPU_REGEN_PER_MIN: u32 = 50;
+const CPU_REGEN_PER_MIN: u32 = balance::CPU_REGEN_PER_MIN;
 /// Milliseconds per regained point. The pool advances in whole points, so this is the
 /// unit `apply_cpu_regen` consumes and the remainder it preserves.
 const CPU_REGEN_INTERVAL_MS: u64 = 60_000 / CPU_REGEN_PER_MIN as u64;
@@ -340,41 +332,41 @@ const ACTION_VIOLATION_DECAY_MS: u64 = 3_600_000;
 /// Bodies one bulk reducer call may act on. Matches `COMMAND_BATCH_SIZE`, the per-
 /// transaction write budget the Command Center already proved out; the client chunks a
 /// larger selection into several calls.
-const BULK_MAX_BODIES: usize = 200;
+const BULK_MAX_BODIES: usize = balance::BULK_MAX_BODIES;
 
 // Log type constants (must match client-side LOG_TYPE_* values)
-const LOG_TYPE_ATTACKED: &str = "attacked";
-const LOG_TYPE_CONQUERED: &str = "conquered";
-const LOG_TYPE_LOST: &str = "lost";
-const LOG_TYPE_CLAN_INVITE: &str = "clan_invite";
-const LOG_TYPE_CLAN_JOINED: &str = "clan_joined";
-const LOG_TYPE_CLAN_KICKED: &str = "clan_kicked";
-const MAX_CLAN_NAME_LENGTH: usize = 20;
-const MAX_CLAN_MEMBERS: usize = 10;
+const LOG_TYPE_ATTACKED: &str = balance::LOG_TYPE_ATTACKED;
+const LOG_TYPE_CONQUERED: &str = balance::LOG_TYPE_CONQUERED;
+const LOG_TYPE_LOST: &str = balance::LOG_TYPE_LOST;
+const LOG_TYPE_CLAN_INVITE: &str = balance::LOG_TYPE_CLAN_INVITE;
+const LOG_TYPE_CLAN_JOINED: &str = balance::LOG_TYPE_CLAN_JOINED;
+const LOG_TYPE_CLAN_KICKED: &str = balance::LOG_TYPE_CLAN_KICKED;
+const MAX_CLAN_NAME_LENGTH: usize = balance::MAX_CLAN_NAME_LENGTH;
+const MAX_CLAN_MEMBERS: usize = balance::MAX_CLAN_MEMBERS;
 /// Clan member roles. The owner is identified by `Clan.leader`, not by a role.
-const CLAN_ROLE_MEMBER: u8 = 0;
-const CLAN_ROLE_LEADER: u8 = 1;
-const LOG_TYPE_SUPPORTED: &str = "supported";
-const LOG_TYPE_SUN_ATTACKED: &str = "sun_attacked";
-const LOG_TYPE_SUN_CONQUERED: &str = "sun_conquered";
-const LOG_TYPE_SUN_LOST: &str = "sun_lost";
-const LOG_TYPE_SUN_SUPPORTED: &str = "sun_supported";
-const LOG_TYPE_INCOMING: &str = "incoming";
-const LOG_TYPE_SUN_INCOMING: &str = "sun_incoming";
+const CLAN_ROLE_MEMBER: u8 = balance::CLAN_ROLE_MEMBER;
+const CLAN_ROLE_LEADER: u8 = balance::CLAN_ROLE_LEADER;
+const LOG_TYPE_SUPPORTED: &str = balance::LOG_TYPE_SUPPORTED;
+const LOG_TYPE_SUN_ATTACKED: &str = balance::LOG_TYPE_SUN_ATTACKED;
+const LOG_TYPE_SUN_CONQUERED: &str = balance::LOG_TYPE_SUN_CONQUERED;
+const LOG_TYPE_SUN_LOST: &str = balance::LOG_TYPE_SUN_LOST;
+const LOG_TYPE_SUN_SUPPORTED: &str = balance::LOG_TYPE_SUN_SUPPORTED;
+const LOG_TYPE_INCOMING: &str = balance::LOG_TYPE_INCOMING;
+const LOG_TYPE_SUN_INCOMING: &str = balance::LOG_TYPE_SUN_INCOMING;
 // Black-hole combat. A black hole is the win objective, so losing one has to be as
 // legible as losing a planet — these were the only fights in the game that told nobody.
-const LOG_TYPE_BH_ATTACKED: &str = "bh_attacked";
-const LOG_TYPE_BH_CONQUERED: &str = "bh_conquered";
-const LOG_TYPE_BH_LOST: &str = "bh_lost";
-const LOG_TYPE_BH_SUPPORTED: &str = "bh_supported";
-const LOG_TYPE_BH_INCOMING: &str = "bh_incoming";
+const LOG_TYPE_BH_ATTACKED: &str = balance::LOG_TYPE_BH_ATTACKED;
+const LOG_TYPE_BH_CONQUERED: &str = balance::LOG_TYPE_BH_CONQUERED;
+const LOG_TYPE_BH_LOST: &str = balance::LOG_TYPE_BH_LOST;
+const LOG_TYPE_BH_SUPPORTED: &str = balance::LOG_TYPE_BH_SUPPORTED;
+const LOG_TYPE_BH_INCOMING: &str = balance::LOG_TYPE_BH_INCOMING;
 /// One line per Command Center run, summarizing what the batch touched.
-const LOG_TYPE_COMMAND: &str = "command";
+const LOG_TYPE_COMMAND: &str = balance::LOG_TYPE_COMMAND;
 /// Written to the holder of a meteorite when its hour is up and the credit is paid.
-const LOG_TYPE_METEORITE: &str = "meteorite";
+const LOG_TYPE_METEORITE: &str = balance::LOG_TYPE_METEORITE;
 /// Written to a referrer when somebody they invited crosses the energy bar and the
 /// credits are paid.
-const LOG_TYPE_REFERRAL: &str = "referral";
+const LOG_TYPE_REFERRAL: &str = balance::LOG_TYPE_REFERRAL;
 
 #[table(accessor = player, public)]
 pub struct Player {
@@ -700,6 +692,12 @@ pub struct SwarmArrivalSchedule {
     pub swarm_id: u64,
 }
 
+/// Balance scalars, generated from shared/balance.json. Every value below that reads
+/// `balance::X` is authored there and nowhere else; the doc comment stays here.
+mod balance;
+/// Generates `balance.rs` from the same JSON, and fails while it is stale.
+#[cfg(test)]
+mod balance_codegen;
 mod launch_spec;
 mod migrations;
 
@@ -973,10 +971,10 @@ pub struct GalaxyGenSchedule {
     pub galaxy_id: u64,
 }
 
-const MAX_LOGS_PER_PLAYER: usize = 50;
+const MAX_LOGS_PER_PLAYER: usize = balance::MAX_LOGS_PER_PLAYER;
 const MAX_CHAT_MESSAGES: usize = 100;
 const MAX_CLAN_CHAT_MESSAGES: usize = 100;
-const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
+const MAX_CHAT_MESSAGE_LENGTH: usize = balance::MAX_CHAT_MESSAGE_LENGTH;
 
 #[table(accessor = chat_message, public)]
 pub struct ChatMessage {
@@ -1352,7 +1350,7 @@ fn sun_energy_for_owner(suns: u32, collapse_count: u32) -> u64 {
 /// NOT the tech curve. `tech_step_cost_quadratic` below produces the same sequence
 /// 100, 400, 900, … but indexed one level apart and priced in energy, not probes.
 fn upgrade_cost(current_level: u32) -> u32 {
-    100 * current_level * current_level
+    balance::PLANET_UPGRADE_COST_PER_LEVEL * current_level * current_level
 }
 
 // ── Tech upgrade pricing ──────────────────────────────────────────────────────
@@ -2277,7 +2275,7 @@ fn initial_neutral_probe_count(ctx: &ReducerContext, x: i32, y: i32, cx: i32, cy
 /// at the core (see `core_proximity`). Independent of swarm size.
 fn swarm_speed_multiplier(source_x: i32, source_y: i32, cx: i32, cy: i32) -> f64 {
     let proximity = core_proximity(source_x, source_y, cx, cy);
-    4.0 - 3.75 * proximity
+    balance::SWARM_SPEED_RIM - balance::SWARM_SPEED_RANGE * proximity
 }
 
 /// Pure math: travel time in ms given distance in grid units and the source's
@@ -2313,7 +2311,7 @@ fn cross_galaxy_loss_pct(owned_fraction: f64) -> u32 {
     // border wide. Nothing produces a NaN fraction today; the cast is what makes it worth
     // one line to be sure.
     if owned_fraction.is_nan() {
-        return 100;
+        return balance::UNREACHABLE_LOSS_PCT;
     }
     let p = owned_fraction.clamp(0.0, 1.0);
     // ln(1 - anchor_pct/100) / ln(anchor_pop): the exponent that puts the curve through
@@ -2602,7 +2600,7 @@ fn resolve_planet_combat(
         return resolve_combat(defender_probes, defender_owner, arriving_probes, attacker_owner, allied);
     }
 
-    let mult = 1.0 + 0.01 * defense_level as f64;
+    let mult = 1.0 + balance::TECH_DEFENCE_PER_LEVEL * defense_level as f64;
     let effective_def = (defender_probes as f64 * mult).round() as u32;
 
     if arriving_probes > effective_def {
@@ -2614,7 +2612,8 @@ fn resolve_planet_combat(
         let surviving_effective = effective_def - arriving_probes;
         let real_surviving = ((surviving_effective as f64 / mult).round() as u32).min(defender_probes);
         let lost = defender_probes - real_surviving;
-        let recovered = (lost as f64 * 0.005 * toughness_level as f64).round() as u32;
+        let recovered =
+            (lost as f64 * balance::TECH_TOUGHNESS_PER_LEVEL * toughness_level as f64).round() as u32;
         (real_surviving + recovered, defender_owner)
     }
 }
@@ -3020,7 +3019,9 @@ fn superprobe_conversion_cost(ctx: &ReducerContext, x: i32, y: i32, owner_id: Id
 /// Mirrored client-side as `superProbeCostAtConversion` in client/src/constants.ts.
 fn superprobe_cost_at_conversion(level: u32) -> u32 {
     let level = level.min(MAX_UPGRADE_LEVEL);
-    ((SUPERPROBE_COST as f64) * (1.0 - 0.005 * level as f64)).round().max(1.0) as u32
+    ((SUPERPROBE_COST as f64) * (1.0 - balance::TECH_CONVERSION_PER_LEVEL * level as f64))
+        .round()
+        .max(1.0) as u32
 }
 
 /// Combined helper that returns `(effective_interval_ms, effective_rate)` for a
@@ -3053,7 +3054,8 @@ fn interval_and_rate_near(
     let base_rate = production_per_tick(planet.level);
     if let Some(owner_id) = near_owner {
         let construction = get_player_upgrade_level(ctx, owner_id, 1); // 1 = Construction
-        let interval = (PROBE_PRODUCTION_INTERVAL_MS as f64 / (1.0 + 0.005 * construction as f64)) as u64;
+        let interval = (PROBE_PRODUCTION_INTERVAL_MS as f64
+            / (1.0 + balance::TECH_CONSTRUCTION_PER_LEVEL * construction as f64)) as u64;
         (interval, base_rate)
     } else {
         (PROBE_PRODUCTION_INTERVAL_MS, base_rate)
@@ -4932,7 +4934,7 @@ fn do_launch_swarm(
     let base_travel_ms = compute_travel_time_ms(dist_gu, source_x, source_y, gcx, gcy);
     let travel_ms = if let Some(owner) = planet_near_friendly_sun(ctx, &source) {
         let vel_level = get_player_upgrade_level(ctx, owner, 0); // 0 = Velocity
-        let multiplier = 1.0 + 0.01 * vel_level as f64;
+        let multiplier = 1.0 + balance::TECH_VELOCITY_PER_LEVEL * vel_level as f64;
         (base_travel_ms as f64 / multiplier) as u64
     } else {
         base_travel_ms
@@ -5717,7 +5719,7 @@ fn launch_sun_swarm_as(
     let base_travel_ms = compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy);
     let travel_ms = if pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender) {
         let vel_level = get_player_upgrade_level(ctx, sender, 0); // 0 = Velocity
-        let multiplier = 1.0 + 0.01 * vel_level as f64;
+        let multiplier = 1.0 + balance::TECH_VELOCITY_PER_LEVEL * vel_level as f64;
         (base_travel_ms as f64 / multiplier) as u64
     } else {
         base_travel_ms
@@ -5839,7 +5841,7 @@ fn launch_sun_swarm_at_black_hole_as(
     let base_travel_ms = compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy);
     let travel_ms = if pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender) {
         let vel_level = get_player_upgrade_level(ctx, sender, 0); // 0 = Velocity
-        let multiplier = 1.0 + 0.01 * vel_level as f64;
+        let multiplier = 1.0 + balance::TECH_VELOCITY_PER_LEVEL * vel_level as f64;
         (base_travel_ms as f64 / multiplier) as u64
     } else {
         base_travel_ms
@@ -6253,7 +6255,7 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
         let base_travel_ms = compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y, gcx, gcy);
         let travel_ms = if pos_near_friendly_sun(ctx, sun.position_x, sun.position_y, owner_id) {
             let vel_level = get_player_upgrade_level(ctx, owner_id, 0); // 0 = Velocity
-            let multiplier = 1.0 + 0.01 * vel_level as f64;
+            let multiplier = 1.0 + balance::TECH_VELOCITY_PER_LEVEL * vel_level as f64;
             (base_travel_ms as f64 / multiplier) as u64
         } else {
             base_travel_ms
@@ -7595,64 +7597,64 @@ pub fn buy_command_center(ctx: &ReducerContext) -> Result<(), String> {
 // The client refuses to build an invalid query and `request_valid` refuses to run
 // one, so a hand-crafted reducer call gains nothing.
 
-const SUBJECT_PLANET: u8 = 0;
-const SUBJECT_SUN: u8 = 1;
-const SUBJECT_BLACK_HOLE: u8 = 2;
+const SUBJECT_PLANET: u8 = balance::SUBJECT_PLANET;
+const SUBJECT_SUN: u8 = balance::SUBJECT_SUN;
+const SUBJECT_BLACK_HOLE: u8 = balance::SUBJECT_BLACK_HOLE;
 
 // Filter ops. Ids are wire format: never renumber, only append.
-const F_PROBES_GT: u8 = 0;
-const F_PROBES_LT: u8 = 1;
-const F_IN_GALAXY: u8 = 2;
-const F_WITHIN_RADIUS: u8 = 3;
-const F_LEVEL_GT: u8 = 10;
-const F_LEVEL_LT: u8 = 11;
-const F_LEVEL_EQ: u8 = 12;
-const F_MAX_LEVEL: u8 = 13;
-const F_NOT_MAX_LEVEL: u8 = 14;
-const F_CAN_UPGRADE: u8 = 15;
-const F_HAS_UPGRADE_AUTO: u8 = 16;
-const F_NO_UPGRADE_AUTO: u8 = 17;
-const F_NEAR_FRIENDLY_SUN: u8 = 18;
-const F_NOT_NEAR_FRIENDLY_SUN: u8 = 19;
-const F_HAS_ATTACK_AUTO: u8 = 20;
-const F_NO_ATTACK_AUTO: u8 = 21;
+const F_PROBES_GT: u8 = balance::F_PROBES_GT;
+const F_PROBES_LT: u8 = balance::F_PROBES_LT;
+const F_IN_GALAXY: u8 = balance::F_IN_GALAXY;
+const F_WITHIN_RADIUS: u8 = balance::F_WITHIN_RADIUS;
+const F_LEVEL_GT: u8 = balance::F_LEVEL_GT;
+const F_LEVEL_LT: u8 = balance::F_LEVEL_LT;
+const F_LEVEL_EQ: u8 = balance::F_LEVEL_EQ;
+const F_MAX_LEVEL: u8 = balance::F_MAX_LEVEL;
+const F_NOT_MAX_LEVEL: u8 = balance::F_NOT_MAX_LEVEL;
+const F_CAN_UPGRADE: u8 = balance::F_CAN_UPGRADE;
+const F_HAS_UPGRADE_AUTO: u8 = balance::F_HAS_UPGRADE_AUTO;
+const F_NO_UPGRADE_AUTO: u8 = balance::F_NO_UPGRADE_AUTO;
+const F_NEAR_FRIENDLY_SUN: u8 = balance::F_NEAR_FRIENDLY_SUN;
+const F_NOT_NEAR_FRIENDLY_SUN: u8 = balance::F_NOT_NEAR_FRIENDLY_SUN;
+const F_HAS_ATTACK_AUTO: u8 = balance::F_HAS_ATTACK_AUTO;
+const F_NO_ATTACK_AUTO: u8 = balance::F_NO_ATTACK_AUTO;
 /// Planet: automation aims at another planet. Sun: relay aims at another sun.
-const F_AUTO_TARGETS_SAME_TIER: u8 = 22;
+const F_AUTO_TARGETS_SAME_TIER: u8 = balance::F_AUTO_TARGETS_SAME_TIER;
 /// Planet: automation aims at a sun. Sun: relay aims at the black hole.
-const F_AUTO_TARGETS_UPPER_TIER: u8 = 23;
-const F_AUTO_THRESHOLD_GT: u8 = 24;
-const F_AUTO_THRESHOLD_LT: u8 = 25;
+const F_AUTO_TARGETS_UPPER_TIER: u8 = balance::F_AUTO_TARGETS_UPPER_TIER;
+const F_AUTO_THRESHOLD_GT: u8 = balance::F_AUTO_THRESHOLD_GT;
+const F_AUTO_THRESHOLD_LT: u8 = balance::F_AUTO_THRESHOLD_LT;
 /// Neither upgrade nor attack automation: the body's output is piling up unused.
-const F_NO_AUTOMATION: u8 = 26;
-const F_UNDER_ATTACK: u8 = 27;
-const F_PLANETS_IN_RADIUS_GT: u8 = 28;
-const F_OWNER_MINE: u8 = 40;
-const F_OWNER_NEUTRAL: u8 = 41;
-const F_OWNER_HOSTILE: u8 = 42;
-const F_COLLAPSE_READY: u8 = 43;
-const F_SUN_CONTROL_GTE: u8 = 44;
+const F_NO_AUTOMATION: u8 = balance::F_NO_AUTOMATION;
+const F_UNDER_ATTACK: u8 = balance::F_UNDER_ATTACK;
+const F_PLANETS_IN_RADIUS_GT: u8 = balance::F_PLANETS_IN_RADIUS_GT;
+const F_OWNER_MINE: u8 = balance::F_OWNER_MINE;
+const F_OWNER_NEUTRAL: u8 = balance::F_OWNER_NEUTRAL;
+const F_OWNER_HOSTILE: u8 = balance::F_OWNER_HOSTILE;
+const F_COLLAPSE_READY: u8 = balance::F_COLLAPSE_READY;
+const F_SUN_CONTROL_GTE: u8 = balance::F_SUN_CONTROL_GTE;
 
 // Action ops. Same wire-format rule.
-const A_SET_UPGRADE_AUTO: u8 = 0;
-const A_CLEAR_UPGRADE_AUTO: u8 = 1;
-const A_UPGRADE_ONCE: u8 = 2;
-const A_UPGRADE_MAX: u8 = 3;
-const A_CLEAR_ATTACK_AUTO: u8 = 4;
-const A_RELAY_NEAREST_SUN: u8 = 5;
-const A_RELAY_PICKED_TARGET: u8 = 6;
-const A_SEND_NEAREST_SUN: u8 = 7;
-const A_SEND_PICKED_TARGET: u8 = 8;
-const A_SEND_NEAREST_NEUTRAL_PLANET: u8 = 9;
-const A_SEND_NEAREST_NEUTRAL_SUN: u8 = 10;
+const A_SET_UPGRADE_AUTO: u8 = balance::A_SET_UPGRADE_AUTO;
+const A_CLEAR_UPGRADE_AUTO: u8 = balance::A_CLEAR_UPGRADE_AUTO;
+const A_UPGRADE_ONCE: u8 = balance::A_UPGRADE_ONCE;
+const A_UPGRADE_MAX: u8 = balance::A_UPGRADE_MAX;
+const A_CLEAR_ATTACK_AUTO: u8 = balance::A_CLEAR_ATTACK_AUTO;
+const A_RELAY_NEAREST_SUN: u8 = balance::A_RELAY_NEAREST_SUN;
+const A_RELAY_PICKED_TARGET: u8 = balance::A_RELAY_PICKED_TARGET;
+const A_SEND_NEAREST_SUN: u8 = balance::A_SEND_NEAREST_SUN;
+const A_SEND_PICKED_TARGET: u8 = balance::A_SEND_PICKED_TARGET;
+const A_SEND_NEAREST_NEUTRAL_PLANET: u8 = balance::A_SEND_NEAREST_NEUTRAL_PLANET;
+const A_SEND_NEAREST_NEUTRAL_SUN: u8 = balance::A_SEND_NEAREST_NEUTRAL_SUN;
 /// Nearest planet owned by a player named in the request. The only action that needs
 /// an identity, which is why `run_command` takes one beside the request.
-const A_SEND_NEAREST_PLAYER_PLANET: u8 = 11;
-const A_RELAY_BLACK_HOLE: u8 = 20;
-const A_RELAY_PICKED_SUN: u8 = 21;
-const A_CLEAR_RELAY: u8 = 22;
-const A_SEND_BLACK_HOLE: u8 = 23;
-const A_SEND_PICKED_SUN: u8 = 24;
-const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: u8 = 25;
+const A_SEND_NEAREST_PLAYER_PLANET: u8 = balance::A_SEND_NEAREST_PLAYER_PLANET;
+const A_RELAY_BLACK_HOLE: u8 = balance::A_RELAY_BLACK_HOLE;
+const A_RELAY_PICKED_SUN: u8 = balance::A_RELAY_PICKED_SUN;
+const A_CLEAR_RELAY: u8 = balance::A_CLEAR_RELAY;
+const A_SEND_BLACK_HOLE: u8 = balance::A_SEND_BLACK_HOLE;
+const A_SEND_PICKED_SUN: u8 = balance::A_SEND_PICKED_SUN;
+const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: u8 = balance::A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN;
 
 /// What `BodyFacts.nearest_target` holds for an action. The field is a bare id with
 /// no tier tag: only one action runs per request, so the action implies which table
@@ -7678,14 +7680,14 @@ const OWNER_REL_MINE: u8 = 0;
 const OWNER_REL_NEUTRAL: u8 = 1;
 const OWNER_REL_HOSTILE: u8 = 2;
 
-const COMMAND_MAX_FILTERS: usize = 8;
+const COMMAND_MAX_FILTERS: usize = balance::COMMAND_MAX_FILTERS;
 /// Percent operands for the "send N% of the garrison" actions.
-const COMMAND_PERCENT_MIN: u32 = 1;
-const COMMAND_PERCENT_MAX: u32 = 100;
+const COMMAND_PERCENT_MIN: u32 = balance::COMMAND_PERCENT_MIN;
+const COMMAND_PERCENT_MAX: u32 = balance::COMMAND_PERCENT_MAX;
 
 /// Saved queries one player may keep.
-const MAX_COMMAND_PRESETS: usize = 10;
-const MAX_PRESET_NAME_LENGTH: usize = 24;
+const MAX_COMMAND_PRESETS: usize = balance::MAX_COMMAND_PRESETS;
+const MAX_PRESET_NAME_LENGTH: usize = balance::MAX_PRESET_NAME_LENGTH;
 
 #[derive(SpacetimeType, Clone, Debug, PartialEq)]
 pub struct CommandFilter {
@@ -7858,23 +7860,16 @@ fn filter_requires(op: u8) -> Option<u8> {
 /// Aiming a whole empire at one player's planets is priced at double the unclaimed
 /// planet, 60, so a full pool is 50 of them.
 ///
-/// Must mirror `ACTION_CPU_COST` in client/src/commandCenter.ts; shared/cpu-costs.json
+/// Must mirror `ACTION_CPU_COST` in client/src/commandCenter.ts; shared/fixtures/cpu-costs.json
 /// fails the build if the two drift.
 fn action_cpu_cost(action: u8) -> u32 {
-    match action {
-        A_SET_UPGRADE_AUTO | A_CLEAR_UPGRADE_AUTO | A_CLEAR_ATTACK_AUTO | A_CLEAR_RELAY
-        | A_UPGRADE_ONCE => 1,
-        A_UPGRADE_MAX | A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET | A_RELAY_BLACK_HOLE
-        | A_RELAY_PICKED_SUN => 2,
-        A_SEND_NEAREST_SUN | A_SEND_PICKED_TARGET | A_SEND_BLACK_HOLE | A_SEND_PICKED_SUN => 5,
-        A_SEND_NEAREST_NEUTRAL_PLANET => 30,
-        A_SEND_NEAREST_NEUTRAL_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => 40,
-        A_SEND_NEAREST_PLAYER_PLANET => 60,
-        // An unknown op never reaches here: `action_allows_subject` rejects it first.
-        // Priced at a full pool rather than free so a new action added without a price
-        // is unusable instead of unlimited.
-        _ => CPU_MAX,
-    }
+    // An unknown op never reaches here: `action_allows_subject` rejects it first. Priced at
+    // a full pool rather than free so a new action added without a price is unusable
+    // instead of unlimited.
+    balance::ACTION_CPU_COSTS
+        .iter()
+        .find(|(_, op, _)| *op == action)
+        .map_or(CPU_MAX, |(_, _, cpu)| *cpu)
 }
 
 fn action_allows_subject(action: u8, subject: u8) -> bool {
@@ -8280,7 +8275,7 @@ fn request_needs_nearby_planets(req: &CommandRequest) -> bool {
 // behaviour `reschedule_planet_automation` already has.
 
 /// Bodies mutated per transaction.
-const COMMAND_BATCH_SIZE: u32 = 200;
+const COMMAND_BATCH_SIZE: u32 = balance::COMMAND_BATCH_SIZE;
 /// Bodies examined per transaction, whether or not they match. Bounds the cost of
 /// a very selective filter over a very large empire.
 const COMMAND_SCAN_LIMIT: usize = 1000;
@@ -9238,10 +9233,10 @@ fn spend_cpu(ctx: &ReducerContext, sender: Identity, cost: u32) {
 /// The four (source, target) pairings a bulk action can address, on the wire. Mirrors
 /// `LaunchKind` and the client's four `AttackDescriptor.key` values; `bulk_launch_kind`
 /// is the only place the mapping lives.
-const BULK_KIND_PLANET_PLANET: u8 = 0;
-const BULK_KIND_PLANET_SUN: u8 = 1;
-const BULK_KIND_SUN_SUN: u8 = 2;
-const BULK_KIND_SUN_BLACK_HOLE: u8 = 3;
+const BULK_KIND_PLANET_PLANET: u8 = balance::BULK_KIND_PLANET_PLANET;
+const BULK_KIND_PLANET_SUN: u8 = balance::BULK_KIND_PLANET_SUN;
+const BULK_KIND_SUN_SUN: u8 = balance::BULK_KIND_SUN_SUN;
+const BULK_KIND_SUN_BLACK_HOLE: u8 = balance::BULK_KIND_SUN_BLACK_HOLE;
 
 /// Resolve a wire pairing to the `LaunchKind` the rest of the module speaks.
 fn bulk_launch_kind(kind: u8) -> Result<LaunchKind, String> {
@@ -9576,7 +9571,7 @@ pub struct CommandPreview {
 /// Bodies a preview examines before it gives up and reports a lower bound. Higher
 /// than `COMMAND_SCAN_LIMIT` because a preview writes nothing and wants the whole
 /// total, but still bounded: this runs inside one transaction.
-const COMMAND_PREVIEW_SCAN_LIMIT: usize = 20_000;
+const COMMAND_PREVIEW_SCAN_LIMIT: usize = balance::COMMAND_PREVIEW_SCAN_LIMIT;
 
 /// What a Command Center query would do, without doing it, and whether the walk was cut
 /// short at `COMMAND_PREVIEW_SCAN_LIMIT` (in which case the counts are a lower bound).
@@ -10302,18 +10297,27 @@ mod tests {
     // order, so a regeneration that flips a value is obvious in review rather than a
     // wall of reformatted JSON.
 
-    fn fixture_path(name: &str) -> std::path::PathBuf {
+    /// A file in `shared/`, the one directory both languages read. Only `balance.json` and
+    /// its schema live at the top level: those are authored. Everything under `fixtures/` is
+    /// generated by the tests below.
+    pub(crate) fn shared_path(name: &str) -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shared").join(name)
     }
 
-    fn check_fixture(name: &str, generated: String) {
-        let path = fixture_path(name);
+    fn fixture_path(name: &str) -> std::path::PathBuf {
+        shared_path("fixtures").join(name)
+    }
+
+    /// Write the generated artefact under `UPDATE_FIXTURES`, otherwise fail on a stale one.
+    /// Shared with `balance_codegen`, which generates a checked-in Rust file rather than a
+    /// fixture but wants the same one-command regeneration.
+    pub(crate) fn write_or_assert(path: &std::path::Path, generated: String) {
         if std::env::var("UPDATE_FIXTURES").is_ok() {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, &generated).unwrap();
+            std::fs::write(path, &generated).unwrap();
             return;
         }
-        let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
+        let on_disk = std::fs::read_to_string(path).unwrap_or_default();
         assert_eq!(
             generated.trim(),
             on_disk.trim(),
@@ -10321,6 +10325,10 @@ mod tests {
              TypeScript mirror to match",
             path.display(),
         );
+    }
+
+    fn check_fixture(name: &str, generated: String) {
+        write_or_assert(&fixture_path(name), generated);
     }
 
     /// A `u32` field the spec can decline to have, rendered as JSON `null`.
@@ -10519,34 +10527,15 @@ mod tests {
         check_fixture("command-outcomes.json", format!("[\n{}\n]\n", rows.join(",\n")));
     }
 
-    /// Every action id the panel can send, in wire order. The CPU fixture walks this so a
-    /// new action cannot ship without a price on both sides.
-    const PRICED_ACTIONS: [(&str, u8); 18] = [
-        ("set_upgrade_auto", A_SET_UPGRADE_AUTO),
-        ("clear_upgrade_auto", A_CLEAR_UPGRADE_AUTO),
-        ("upgrade_once", A_UPGRADE_ONCE),
-        ("upgrade_max", A_UPGRADE_MAX),
-        ("clear_attack_auto", A_CLEAR_ATTACK_AUTO),
-        ("relay_nearest_sun", A_RELAY_NEAREST_SUN),
-        ("relay_picked_target", A_RELAY_PICKED_TARGET),
-        ("send_nearest_sun", A_SEND_NEAREST_SUN),
-        ("send_picked_target", A_SEND_PICKED_TARGET),
-        ("send_nearest_neutral_planet", A_SEND_NEAREST_NEUTRAL_PLANET),
-        ("send_nearest_neutral_sun", A_SEND_NEAREST_NEUTRAL_SUN),
-        ("send_nearest_player_planet", A_SEND_NEAREST_PLAYER_PLANET),
-        ("relay_black_hole", A_RELAY_BLACK_HOLE),
-        ("relay_picked_sun", A_RELAY_PICKED_SUN),
-        ("clear_relay", A_CLEAR_RELAY),
-        ("send_black_hole", A_SEND_BLACK_HOLE),
-        ("send_picked_sun", A_SEND_PICKED_SUN),
-        ("send_nearest_neutral_sun_from_sun", A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN),
-    ];
+    /// Every action id the panel can send, with its wire op, read off the generated table
+    /// so a new action cannot ship without a price on both sides.
+    const PRICED_ACTIONS: [(&str, u8, u32); 18] = balance::ACTION_CPU_COSTS;
 
     #[test]
     fn cpu_cost_fixture_is_current() {
         let rows: Vec<String> = PRICED_ACTIONS
             .iter()
-            .map(|(id, action)| {
+            .map(|(id, action, _)| {
                 format!(
                     "    {{\"id\":\"{}\",\"action\":{},\"cpu\":{}}}",
                     id, action, action_cpu_cost(*action)

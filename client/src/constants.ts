@@ -1,13 +1,100 @@
 export const GRID_UNIT = 120;
-// Galaxy disk radius in grid units (mirror of server-side GALAXY_RADIUS). Used to
-// scale swarm speed by the source's distance from center (core slow, rim fast).
-export const GALAXY_RADIUS = 256;
-// New players spawn only within the outer spawn ring: beyond this fraction of the radius
-// (mirror of server-side GALAXY_SPAWN_MIN_RADIUS_FRAC). This is also where neutral-planet
-// probe counts start ramping toward the core. Swarm-speed scaling is flat across this outer
-// band and only ramps within it (see `core_proximity`). frac = 1/√2 makes the ring exactly
-// half the disk area: 1 − frac² = ½.
-export const GALAXY_SPAWN_MIN_RADIUS_FRAC = Math.SQRT1_2;
+// Every balance scalar the server also knows is authored in shared/balance.json and
+// generated into balance.generated.ts. They are re-exported from here, unchanged, so the
+// modules that already import them from "./constants" keep doing so and the derived helpers
+// below sit next to the coefficients they read. Never re-declare one of these by hand:
+// balance.generated.test.ts fails if anything else under src/ does.
+export {
+  ANIMATION_COUNT,
+  ATTACK_THRESHOLD_MAX,
+  ATTACK_THRESHOLD_MIN,
+  BLACK_HOLE_COLLAPSE_THRESHOLD,
+  BORDER_TOLL_WIKI_ROWS,
+  COLLAPSE_REWARD_CREDITS,
+  COLLAPSE_SUN_CONTROL_PCT,
+  COMMAND_BATCH_SIZE,
+  COMMAND_CENTER_COST_CREDITS,
+  COMMAND_CENTER_PERIOD_DAYS,
+  CROSS_GALAXY_LOSS_ANCHOR_PCT,
+  FEATURE_COMMAND_CENTER,
+  GALAXY_RADIUS,
+  GALAXY_SPAWN_MIN_RADIUS_FRAC,
+  LOG_TYPE_ATTACKED,
+  LOG_TYPE_BH_ATTACKED,
+  LOG_TYPE_BH_CONQUERED,
+  LOG_TYPE_BH_INCOMING,
+  LOG_TYPE_BH_LOST,
+  LOG_TYPE_BH_SUPPORTED,
+  LOG_TYPE_CLAN_INVITE,
+  LOG_TYPE_CLAN_JOINED,
+  LOG_TYPE_CLAN_KICKED,
+  LOG_TYPE_COMMAND,
+  LOG_TYPE_CONQUERED,
+  LOG_TYPE_INCOMING,
+  LOG_TYPE_LOST,
+  LOG_TYPE_METEORITE,
+  LOG_TYPE_REFERRAL,
+  LOG_TYPE_SUN_ATTACKED,
+  LOG_TYPE_SUN_CONQUERED,
+  LOG_TYPE_SUN_INCOMING,
+  LOG_TYPE_SUN_LOST,
+  LOG_TYPE_SUN_SUPPORTED,
+  LOG_TYPE_SUPPORTED,
+  MAX_CHAT_MESSAGE_LENGTH,
+  MAX_CLAN_MEMBERS,
+  MAX_CLAN_NAME_LENGTH,
+  MAX_LEVEL,
+  MAX_LOGS_PER_PLAYER,
+  MAX_UPGRADE_LEVEL,
+  MEGAPROBE_COST,
+  METEORITE_REWARD_CREDITS,
+  NEUTRAL_PROBE_CORE_MAX,
+  NEUTRAL_PROBE_CORE_MIN,
+  NEUTRAL_PROBE_RIM_MAX,
+  NEUTRAL_PROBE_RIM_MIN,
+  PLANET_UPGRADE_COST_PER_LEVEL,
+  PRODUCTION_INTERVAL_MS,
+  QUEST_CONQUER_PLANET,
+  QUEST_CONQUER_SUN,
+  QUEST_REWARD_CREDITS,
+  QUEST_UPGRADE_PLANET,
+  REFERRAL_CODE_LEN,
+  REFERRAL_QUALIFY_TOTAL_ENERGY,
+  REFERRAL_REWARD_CREDITS,
+  SET_COLOR_COST_CREDITS,
+  SUN_ATTACK_AUTO_THRESHOLD,
+  SUN_RADIUS,
+  SUPERPROBE_COST,
+  TECH_CONSTRUCTION_PER_LEVEL,
+  TECH_CONVERSION_PER_LEVEL,
+  TECH_DEFENCE_PER_LEVEL,
+  TECH_TOUGHNESS_PER_LEVEL,
+  TECH_VELOCITY_PER_LEVEL,
+  TIERED_THRESHOLD_MAX,
+  TIERED_THRESHOLD_MIN,
+  UNREACHABLE_LOSS_PCT,
+  UPGRADE_COST_PER_LEVEL,
+  UPGRADE_RESET_COST_CREDITS,
+} from "./balance.generated";
+import {
+  BORDER_TOLL_WIKI_ROWS,
+  COLLAPSE_SUN_CONTROL_PCT,
+  CROSS_GALAXY_LOSS_ANCHOR_POP,
+  GALAXY_GRACE_PERIOD_DAYS,
+  MAX_UPGRADE_LEVEL,
+  METEORITE_LIFETIME_MINUTES,
+  METEORITE_SPAWN_INTERVAL_MINUTES,
+  PLANET_UPGRADE_COST_PER_LEVEL,
+  PRODUCTION_INTERVAL_MS,
+  REFERRAL_CODE_ALPHABET,
+  REFERRAL_CODE_LEN,
+  SUPERPROBE_COST,
+  TECH_CONSTRUCTION_PER_LEVEL,
+  TECH_CONVERSION_PER_LEVEL,
+  TIERED_THRESHOLD_MIN,
+  UNREACHABLE_LOSS_PCT,
+  UPGRADE_COST_PER_LEVEL,
+} from "./balance.generated";
 // Camera zoom limits and the thresholds between the map's levels of detail, ordered
 // from closest to furthest out:
 //
@@ -40,36 +127,21 @@ export const GALAXY_VIEW_ZOOM = 0.03;
 // disk replaced a cluster that was perfectly legible, and it did so while barely two
 // galaxies fitted on screen.
 export const GALAXY_DISK_ZOOM = 0.002;
-// A border toll of 100: nothing crosses into that galaxy at any payload, and every floor
-// below stops existing. Mirror of the server's `cross_galaxy_loss_pct` upper end, which a
-// galaxy reaches either when nobody owns anything in it, or while it is still within its
-// grace period (see `GALAXY_GRACE_PERIOD_MS` below) regardless of how much is claimed.
-//
-// The tolls themselves are NOT mirrored here — unlike every other balance number in this
-// file. Each galaxy carries its own on `galaxy.crossLossPct`, computed server-side from
-// how much of it is claimed; `crossLossPctFor` in gameLogic.ts is how the client reads it.
-export const UNREACHABLE_LOSS_PCT = 100;
-// The two anchors of the server's border-toll curve, and the claimed% → lost% rows the
-// wiki quotes from it. Documentation only: nothing in the game reads these, because a
-// launch reads the target galaxy's resolved toll off `galaxy.crossLossPct`. They exist so
-// the prose can state the rule with numbers, and `borderToll.parity.test.ts` pins them
-// against shared/border-toll.json, which the server generates from the curve itself.
-export const CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT = 50;
-export const CROSS_GALAXY_LOSS_ANCHOR_PCT = 90;
-export const BORDER_TOLL_ROWS: ReadonlyArray<{ ownedPct: number; lossPct: number }> = [
-  { ownedPct: 0, lossPct: 100 },
-  { ownedPct: 10, lossPct: 99 },
-  { ownedPct: 25, lossPct: 99 },
-  { ownedPct: 50, lossPct: 90 },
-  { ownedPct: 75, lossPct: 61 },
-  { ownedPct: 90, lossPct: 29 },
-  { ownedPct: 100, lossPct: 0 },
-];
-// Mirror of the server's GALAXY_GRACE_PERIOD_MS: how long a galaxy is unreachable
-// (UNREACHABLE_LOSS_PCT) after `galaxy.createdAt`, before the border-toll curve above
-// applies. Used to render the countdown on the black hole, the drag ring, and the
-// zoomed-out disk view.
-export const GALAXY_GRACE_PERIOD_MS = 5 * 24 * 60 * 60 * 1000;
+// The claimed% at which the border toll's population anchor sits, as a percentage: the
+// curve is authored as a fraction and the prose quotes a percent.
+export const CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT = CROSS_GALAXY_LOSS_ANCHOR_POP * 100;
+// The claimed% → lost% rows the wiki quotes off the server's curve. Documentation only:
+// nothing in the game reads them, because a launch reads the target galaxy's resolved toll
+// off `galaxy.crossLossPct`. The claimed column is authored in shared/balance.json; the loss
+// column is what the curve produces there, and `borderToll.parity.test.ts` pins the pairs
+// against shared/fixtures/border-toll.json, which the server generates from the curve itself.
+const BORDER_TOLL_LOSS_PCT = [100, 99, 99, 90, 61, 29, 0];
+export const BORDER_TOLL_ROWS: ReadonlyArray<{ ownedPct: number; lossPct: number }> =
+  BORDER_TOLL_WIKI_ROWS.map((ownedPct, i) => ({ ownedPct, lossPct: BORDER_TOLL_LOSS_PCT[i] }));
+// How long a galaxy is unreachable (UNREACHABLE_LOSS_PCT) after `galaxy.createdAt`, before
+// the border-toll curve applies. Used to render the countdown on the black hole, the drag
+// ring, and the zoomed-out disk view.
+export const GALAXY_GRACE_PERIOD_MS = GALAXY_GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000;
 export const BG_COLOR = "#08080f";
 export const GRID_COLOR = "#1a1a30";
 export const CYAN = "#00e5ff";
@@ -131,52 +203,12 @@ export function withAlpha(color: string, alpha: number): string {
   return color;
 }
 
-// Log type constants (must match server-side LOG_TYPE_* values)
-export const LOG_TYPE_ATTACKED = "attacked";
-export const LOG_TYPE_CONQUERED = "conquered";
-export const LOG_TYPE_LOST = "lost";
-export const LOG_TYPE_CLAN_INVITE = "clan_invite";
-export const LOG_TYPE_CLAN_JOINED = "clan_joined";
-export const LOG_TYPE_CLAN_KICKED = "clan_kicked";
-export const LOG_TYPE_SUPPORTED = "supported";
-export const LOG_TYPE_SUN_ATTACKED = "sun_attacked";
-export const LOG_TYPE_SUN_CONQUERED = "sun_conquered";
-export const LOG_TYPE_SUN_LOST = "sun_lost";
-export const LOG_TYPE_SUN_SUPPORTED = "sun_supported";
-export const LOG_TYPE_INCOMING = "incoming";
-export const LOG_TYPE_SUN_INCOMING = "sun_incoming";
-export const LOG_TYPE_BH_ATTACKED = "bh_attacked";
-export const LOG_TYPE_BH_CONQUERED = "bh_conquered";
-export const LOG_TYPE_BH_LOST = "bh_lost";
-export const LOG_TYPE_BH_SUPPORTED = "bh_supported";
-export const LOG_TYPE_BH_INCOMING = "bh_incoming";
-export const LOG_TYPE_COMMAND = "command";
-export const LOG_TYPE_METEORITE = "meteorite";
-export const LOG_TYPE_REFERRAL = "referral";
-/**
- * How many log rows the server keeps per player before pruning the oldest. Mirror of
- * MAX_LOGS_PER_PLAYER in server/spacetimedb/src/lib.rs, and like
- * METEORITE_SPAWN_INTERVAL_MS below it drives no client behaviour: it exists so the wiki
- * can quote the cap through `balance()` instead of hand-typing it in five languages.
- */
-export const MAX_LOGS_PER_PLAYER = 50;
-
 // Meteorites: temporary planets that pay whoever holds them when they expire.
-// Mirrors of the server constants of the same names. METEORITE_LIFETIME_MS is only
-// used to scale the countdown ring — the server's `expires_at` is the real deadline —
-// and METEORITE_SPAWN_INTERVAL_MS only so the wiki can quote the cadence through
-// `balance()`. Neither drives any client behaviour.
-export const METEORITE_REWARD_CREDITS = 1;
-export const METEORITE_LIFETIME_MS = 60 * 60 * 1000;
-export const METEORITE_SPAWN_INTERVAL_MS = 20 * 60 * 1000;
+// METEORITE_LIFETIME_MS only scales the countdown ring — the server's `expires_at` is the
+// real deadline — and the cadence exists so the wiki can quote it through `balance()`.
+export const METEORITE_LIFETIME_MS = METEORITE_LIFETIME_MINUTES * 60 * 1000;
+export const METEORITE_SPAWN_INTERVAL_MS = METEORITE_SPAWN_INTERVAL_MINUTES * 60 * 1000;
 export const METEORITE_COLOR = "#ffb648";
-
-// Tutorial quests. Completion lives in the server's `player_quest` table; the kinds below
-// mirror the server `QUEST_*` constants and are matched on `quest_kind`.
-export const QUEST_REWARD_CREDITS = 10;
-export const QUEST_CONQUER_PLANET = 0;
-export const QUEST_UPGRADE_PLANET = 1;
-export const QUEST_CONQUER_SUN = 2;
 
 /**
  * Where the game lives. "/" is the server-rendered landing page, so the SPA is served
@@ -185,12 +217,6 @@ export const QUEST_CONQUER_SUN = 2;
  */
 export const PLAY_PATH = "/play";
 
-// Referral links: share `/?ref=<code>`, get paid when an invited player reaches
-// REFERRAL_QUALIFY_TOTAL_ENERGY lifetime energy. Mirrors of the server constants of the
-// same names.
-export const REFERRAL_REWARD_CREDITS = 100;
-export const REFERRAL_QUALIFY_TOTAL_ENERGY = 1000;
-export const REFERRAL_CODE_LEN = 6;
 /** localStorage key holding a captured `?ref=` code until the guest account is created. */
 export const REFERRAL_CODE_KEY = "swarm_referral_code";
 
@@ -204,43 +230,25 @@ export const REFERRAL_CODE_KEY = "swarm_referral_code";
 export const TIPS_HIDDEN_KEY = "swarm_tips_hidden";
 
 /**
- * Mirror of the server `sanitize_referral_code`. Same alphabet
- * (REFERRAL_CODE_ALPHABET, no I/O/0/1), same length, same case-insensitivity.
+ * Mirror of the server `sanitize_referral_code`: same alphabet, same length, same
+ * case-insensitivity.
  *
  * Used to drop junk before it reaches localStorage. The server re-validates, so being
  * wrong here only costs a wasted round trip, never a bad attribution.
  */
 export function isValidReferralCode(code: string): boolean {
   const c = code.trim().toUpperCase();
-  // Length checked against the constant rather than baked into the pattern, so raising
-  // REFERRAL_CODE_LEN cannot leave this silently rejecting every new code.
-  return c.length === REFERRAL_CODE_LEN && /^[A-HJ-NP-Z2-9]+$/.test(c);
+  // Length and alphabet both read off the constants rather than being baked into a
+  // pattern, so retuning either cannot leave this silently rejecting every new code.
+  return (
+    c.length === REFERRAL_CODE_LEN && new RegExp(`^[${REFERRAL_CODE_ALPHABET}]+$`).test(c)
+  );
 }
 
 /** The link a player shares. Mirrors the `?ref=` param read in App.tsx. */
 export function referralLink(origin: string, code: string): string {
   return `${origin}/?ref=${code}`;
 }
-
-// Credits per Command Center period, and the days each purchase grants (mirrors of
-// server COMMAND_CENTER_COST_CREDITS / COMMAND_CENTER_PERIOD_DAYS). Renewing before
-// expiry extends the period rather than restarting it.
-export const COMMAND_CENTER_COST_CREDITS = 100;
-export const COMMAND_CENTER_PERIOD_DAYS = 30;
-// Feature id for the Command Center in `feature_subscription`
-// (mirror of server FEATURE_COMMAND_CENTER).
-export const FEATURE_COMMAND_CENTER = 1;
-
-export const MAX_LEVEL = 10;
-
-// Grid units around a sun in which its owner's (and their clan's) tech bonuses apply.
-// Mirror of server SUN_RADIUS. Every "is this body near a friendly sun" test measures
-// against this one value — it used to be declared separately in three modules.
-export const SUN_RADIUS = 8;
-
-// Ordinary probes consumed per super-probe when a planet swarm attacks a sun
-// (mirror of server SUPERPROBE_COST). A sun attack must field at least one.
-export const SUPERPROBE_COST = 100;
 
 /**
  * Probes one super-probe costs at `level` of the Conversion tech: 0.5% off per level, so
@@ -251,28 +259,15 @@ export const SUPERPROBE_COST = 100;
  */
 export function superProbeCostAtConversion(level: number): number {
   const l = Math.min(Math.max(level, 0), MAX_UPGRADE_LEVEL);
-  return Math.max(1, Math.round(SUPERPROBE_COST * (1 - 0.005 * l)));
+  return Math.max(1, Math.round(SUPERPROBE_COST * (1 - TECH_CONVERSION_PER_LEVEL * l)));
 }
 
-// Super-probes consumed per megaprobe when a sun swarm attacks a black hole
-// (mirror of server MEGAPROBE_COST). A black-hole attack must field at least one.
-export const MEGAPROBE_COST = 100;
-
-// Lowest attack-automation threshold for a tier-up relay before the cross-galaxy
-// correction below (mirror of server TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN/MAX).
-export const TIERED_THRESHOLD_MIN = 100;
-export const TIERED_THRESHOLD_MAX = 10000;
-// Super-probe garrison at which an automated sun relaunches at its target sun (mirror of
-// server SUN_ATTACK_AUTO_THRESHOLD). A sun→sun relay converts nothing, so one super-probe
-// is a whole unit and it fires as soon as it has one; the border correction on top of this
-// lives in `relayThresholdRange`.
-export const SUN_ATTACK_AUTO_THRESHOLD = 1;
-// Threshold range for a planet→planet attack automation, which converts nothing (mirrors
-// of server ATTACK_AUTOMATION_THRESHOLD_MIN/MAX). Equal to the tiered pair above today,
-// and kept separate for exactly that reason: the server checks a different constant for
-// each, so collapsing them here would hide the day one of them is retuned.
-export const ATTACK_THRESHOLD_MIN = 100;
-export const ATTACK_THRESHOLD_MAX = 10000;
+// A sun→sun relay converts nothing, so one super-probe is a whole unit and an automated
+// sun fires as soon as it has one (SUN_ATTACK_AUTO_THRESHOLD); the border correction on top
+// of that lives in `relayThresholdRange`. The planet→planet pair (ATTACK_THRESHOLD_*) and
+// the tier-up pair (TIERED_THRESHOLD_*) are equal today and stay separate constants: the
+// server checks a different one for each, so collapsing them would hide the day one of them
+// is retuned.
 
 /**
  * The smallest payload a source must field for at least ONE unit to survive the border
@@ -302,20 +297,6 @@ export function tieredThresholdFloor(unitCost: number, lossPct: number): number 
   const floor = minPayloadFor(unitCost, lossPct);
   return floor === null ? null : Math.max(TIERED_THRESHOLD_MIN, floor);
 }
-
-// Megaprobes the black hole's owner needs before they may collapse it
-// (mirror of server BLACK_HOLE_COLLAPSE_THRESHOLD).
-export const BLACK_HOLE_COLLAPSE_THRESHOLD = 1000;
-
-// Percent of a galaxy's suns the collapser (or a clan ally) must hold before its black
-// hole may be collapsed (mirror of server COLLAPSE_SUN_CONTROL_PCT). 100 = every sun.
-// Unowned/neutral suns never count as held. Integer percent, matching the server, so
-// the two agree exactly.
-export const COLLAPSE_SUN_CONTROL_PCT = 100;
-
-// Credits paid for a collapse, on top of the prestige level
-// (mirror of server COLLAPSE_REWARD_CREDITS).
-export const COLLAPSE_REWARD_CREDITS = 100;
 
 /** Friendly suns needed to collapse a galaxy holding `totalSuns` suns, rounded up.
  *  Mirror of server `collapse_required_friendly_suns`. */
@@ -348,11 +329,6 @@ export function sunControlMet(friendly: number, total: number): boolean {
 export function sunEnergyPerTick(collapseCount: number): number {
   return 1 + collapseCount;
 }
-
-// Tech upgrade ceiling and base price (mirrors of server MAX_UPGRADE_LEVEL /
-// UPGRADE_COST_PER_LEVEL).
-export const MAX_UPGRADE_LEVEL = 100;
-export const UPGRADE_COST_PER_LEVEL = 100;
 
 /** Energy to buy the tech step FROM `level` to `level + 1`: 100·(L+1)² — 100, 400, 900,
  *  1600, … Mirror of server `tech_step_cost_quadratic`.
@@ -414,17 +390,13 @@ export function productionPerTick(level: number): number {
 // Probes required to upgrade a planet FROM `level` to the next: 100·L². Mirror of
 // server `upgrade_cost`.
 export function upgradeCost(level: number): number {
-  return 100 * level * level;
+  return PLANET_UPGRADE_COST_PER_LEVEL * level * level;
 }
-
-/** Production interval in ms, one minute at base speed. Mirror of server
- *  `PROBE_PRODUCTION_INTERVAL_MS`. */
-export const PRODUCTION_INTERVAL_MS = 60000;
 
 /**
  * Effective production interval for a planet whose owner holds `constructionLevel`
  * levels of the Construction tech, applied only inside a friendly sun's radius:
- * `PRODUCTION_INTERVAL_MS / (1 + 0.005·level)`, i.e. +0.5% production per level.
+ * `PRODUCTION_INTERVAL_MS / (1 + TECH_CONSTRUCTION_PER_LEVEL·level)`, i.e. +0.5% per level.
  *
  * Mirror of the interval half of server `effective_interval_and_rate`. Lives here as one
  * function rather than inline at each call site: the coefficient was previously written
@@ -436,7 +408,9 @@ export const PRODUCTION_INTERVAL_MS = 60000;
  */
 export function constructionInterval(constructionLevel: number): number {
   if (constructionLevel <= 0) return PRODUCTION_INTERVAL_MS;
-  return Math.floor(PRODUCTION_INTERVAL_MS / (1 + 0.005 * constructionLevel));
+  return Math.floor(
+    PRODUCTION_INTERVAL_MS / (1 + TECH_CONSTRUCTION_PER_LEVEL * constructionLevel),
+  );
 }
 
 /** Format a past timestamp (ms since epoch) as a short relative string. */

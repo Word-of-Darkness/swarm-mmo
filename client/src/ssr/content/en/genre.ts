@@ -119,7 +119,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>If those are the parts of OGame you liked, the closer alternatives are Hades' Star and Astro Empires, both of which keep the queues and the fleet detail. Swarm MMO is the wrong game for that itch and there is no point pretending otherwise.</p>
 
 <h2>What carries over</h2>
-<p>The habit that transfers best is border awareness. Planets changing colour near yours mean someone is expanding toward you, and the answer is the same as it always was: reinforce the ones you intend to hold and upgrade them. An upgrade costs 100 &times; level&sup2; probes, so ${b.upgradeToLevel2} for level 2, ${b.upgradeToLevel3} for level 3, ${b.upgradeToLevel4} for level 4, up to level ${b.maxPlanetLevel}.</p>
+<p>The habit that transfers best is border awareness. Planets changing colour near yours mean someone is expanding toward you, and the answer is the same as it always was: reinforce the ones you intend to hold and upgrade them. An upgrade costs ${b.upgradeCostPerLevel} &times; level&sup2; probes, so ${b.upgradeToLevel2} for level 2, ${b.upgradeToLevel3} for level 3, ${b.upgradeToLevel4} for level 4, up to level ${b.maxPlanetLevel}.</p>
 <p>Clans work the way an alliance does. Members share vision, can reinforce each other's planets, and a galaxy counts as conquered when the clan between them holds every sun in it, which is what makes the black hole takeable.</p>
 <p><a href="${PLAY_PATH}">Play</a> costs nothing and needs no account, so the cheapest way to find out whether the trade suits you is about five minutes.</p>`,
       questionsHeading: "Questions",
@@ -187,7 +187,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>Auralux and Eufloria are the closest games that keep the short, self-contained form. Galcon itself is still the cleanest version of it.</p>
 
 <h2>Getting started from a Galcon habit</h2>
-<p>The muscle memory transfers directly, and two habits need adjusting. Expand harder than a match would reward, because every planet you take compounds for as long as you hold it. And upgrade, which has no Galcon equivalent: 100 &times; level&sup2; probes buys a level, so ${b.upgradeToLevel2} for level 2 and ${b.upgradeToLevel3} for level 3, and a higher level is a permanently higher rate rather than a one-off gain.</p>
+<p>The muscle memory transfers directly, and two habits need adjusting. Expand harder than a match would reward, because every planet you take compounds for as long as you hold it. And upgrade, which has no Galcon equivalent: ${b.upgradeCostPerLevel} &times; level&sup2; probes buys a level, so ${b.upgradeToLevel2} for level 2 and ${b.upgradeToLevel3} for level 3, and a higher level is a permanently higher rate rather than a one-off gain.</p>
 <p><a href="${PLAY_PATH}">Play</a> in a browser, as a guest, without installing anything.</p>`,
       questionsHeading: "Questions",
       faq: [
@@ -227,12 +227,12 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>Swarm MMO has the three parts an incremental game is built from: a rate that grows, automation that removes the clicking, and a reset that pays for itself. It also has other players, who can take what the rate produced. If that last part is a dealbreaker, this is not the game, and the rest of the page will not change that.</p>
 
 <h2>The rate</h2>
-<p>Every planet you own produces probes each minute, at its level: level 1 makes 1, level ${b.maxPlanetLevel} makes ${b.maxPlanetLevel}. A level costs 100 &times; level&sup2; probes, so ${b.upgradeToLevel2} for level 2, ${b.upgradeToLevel3} for level 3, ${b.upgradeToLevel4} for level 4. There is no capacity limit and nothing decays, so the pile only ever goes up unless you spend it or lose the planet.</p>
+<p>Every planet you own produces probes each minute, at its level: level 1 makes 1, level ${b.maxPlanetLevel} makes ${b.maxPlanetLevel}. A level costs ${b.upgradeCostPerLevel} &times; level&sup2; probes, so ${b.upgradeToLevel2} for level 2, ${b.upgradeToLevel3} for level 3, ${b.upgradeToLevel4} for level 4. There is no capacity limit and nothing decays, so the pile only ever goes up unless you spend it or lose the planet.</p>
 <p>Growth comes from two places at once: more planets, and higher levels on the ones you have. Suns add a third, paying energy that buys technology up to level ${b.maxTechLevel}, at a cost of ${b.techRunTotal} energy for a full run.</p>
 
 <h2>The automation</h2>
 <p>Clicking is optional past the first few minutes. A planet can be set to upgrade itself as soon as it can afford to, and to ship its probes at a threshold you pick between ${b.thresholdMin} and ${b.thresholdMax}, either to the nearest friendly sun or to a target you choose on the map. Suns do the same one step up, feeding super-probes to their galaxy's black hole.</p>
-<p>The Command Center applies one of those settings across an entire empire in one action, in slices of up to 200 planets, which is the difference between running fifty planets and running five hundred. It costs ${b.commandCentreCredits} credits for ${b.commandCentreDays} days.</p>
+<p>The Command Center applies one of those settings across an entire empire in one action, in slices of up to ${b.commandBatchSize} planets, which is the difference between running fifty planets and running five hundred. It costs ${b.commandCentreCredits} credits for ${b.commandCentreDays} days.</p>
 
 <h2>The prestige layer</h2>
 <p>A collapse is the reset. Hold every sun in a galaxy, capture the black hole at its core, stockpile ${b.collapseThreshold} megaprobes on it and collapse it. The galaxy is destroyed, your planets in it included, and every sun you own afterwards permanently produces more energy. Prestige, energy, technology levels, credits and skins live on the account and survive every collapse.</p>

@@ -121,7 +121,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>Wenn genau das die Teile von OGame waren, die dir gefallen haben, liegen Hades' Star und Astro Empires näher; beide behalten die Warteschlangen und die Flottendetails. Für dieses Bedürfnis ist Swarm MMO das falsche Spiel, und es hat keinen Sinn, das anders darzustellen.</p>
 
 <h2>Was mitkommt</h2>
-<p>Die Gewohnheit, die am besten überträgt, ist der Blick auf die Grenze. Planeten, die neben deinen die Farbe wechseln, heissen, dass jemand in deine Richtung wächst, und die Antwort ist dieselbe wie immer: verstärke die, die du halten willst, und werte sie auf. Ein Upgrade kostet 100 &times; Stufe&sup2; Sonden, also ${b.upgradeToLevel2} für Stufe 2, ${b.upgradeToLevel3} für Stufe 3, ${b.upgradeToLevel4} für Stufe 4, bis Stufe ${b.maxPlanetLevel}.</p>
+<p>Die Gewohnheit, die am besten überträgt, ist der Blick auf die Grenze. Planeten, die neben deinen die Farbe wechseln, heissen, dass jemand in deine Richtung wächst, und die Antwort ist dieselbe wie immer: verstärke die, die du halten willst, und werte sie auf. Ein Upgrade kostet ${b.upgradeCostPerLevel} &times; Stufe&sup2; Sonden, also ${b.upgradeToLevel2} für Stufe 2, ${b.upgradeToLevel3} für Stufe 3, ${b.upgradeToLevel4} für Stufe 4, bis Stufe ${b.maxPlanetLevel}.</p>
 <p>Clans funktionieren wie eine Allianz. Mitglieder teilen die Sicht, können die Planeten der anderen verstärken, und eine Galaxie gilt als erobert, wenn der Clan zusammen jede Sonne darin hält. Genau das macht das Schwarze Loch einnehmbar.</p>
 <p><a href="${PLAY}">Spielen</a> kostet nichts und braucht kein Konto, die günstigste Art herauszufinden, ob dir der Tausch passt, sind also etwa fünf Minuten.</p>`,
       questionsHeading: "Fragen",
@@ -189,7 +189,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>Auralux und Eufloria behalten diese kurze, abgeschlossene Form am ehesten. Galcon selbst ist immer noch ihre sauberste Version.</p>
 
 <h2>Einstieg mit Galcon-Gewohnheiten</h2>
-<p>Das Muskelgedächtnis überträgt direkt, zwei Gewohnheiten brauchen eine Anpassung. Expandiere härter, als eine Partie es belohnen würde, denn jeder Planet verzinst sich, solange du ihn hältst. Und werte auf, was es in Galcon nicht gibt: 100 &times; Stufe&sup2; Sonden kaufen eine Stufe, also ${b.upgradeToLevel2} für Stufe 2 und ${b.upgradeToLevel3} für Stufe 3, und eine höhere Stufe ist eine dauerhaft höhere Rate statt eines einmaligen Gewinns.</p>
+<p>Das Muskelgedächtnis überträgt direkt, zwei Gewohnheiten brauchen eine Anpassung. Expandiere härter, als eine Partie es belohnen würde, denn jeder Planet verzinst sich, solange du ihn hältst. Und werte auf, was es in Galcon nicht gibt: ${b.upgradeCostPerLevel} &times; Stufe&sup2; Sonden kaufen eine Stufe, also ${b.upgradeToLevel2} für Stufe 2 und ${b.upgradeToLevel3} für Stufe 3, und eine höhere Stufe ist eine dauerhaft höhere Rate statt eines einmaligen Gewinns.</p>
 <p><a href="${PLAY}">Spielen</a> im Browser, als Gast, ohne Installation.</p>`,
       questionsHeading: "Fragen",
       faq: [
@@ -229,12 +229,12 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>Swarm MMO hat die drei Teile, aus denen ein Incremental-Spiel gebaut ist: eine Rate, die wächst, Automatisierung, die das Klicken abnimmt, und einen Reset, der sich bezahlt. Es hat ausserdem andere Spieler, die wegnehmen können, was die Rate produziert hat. Wenn dieser letzte Teil ein Ausschlussgrund ist, ist es nicht das richtige Spiel, und der Rest der Seite ändert daran nichts.</p>
 
 <h2>Die Rate</h2>
-<p>Jeder Planet in deinem Besitz produziert jede Minute Sonden, nach seiner Stufe: Stufe 1 macht 1, Stufe ${b.maxPlanetLevel} macht ${b.maxPlanetLevel}. Eine Stufe kostet 100 &times; Stufe&sup2; Sonden, also ${b.upgradeToLevel2} für Stufe 2, ${b.upgradeToLevel3} für Stufe 3, ${b.upgradeToLevel4} für Stufe 4. Es gibt keine Kapazitätsgrenze und nichts verfällt, der Haufen wächst also nur, solange du ihn nicht ausgibst oder den Planeten verlierst.</p>
+<p>Jeder Planet in deinem Besitz produziert jede Minute Sonden, nach seiner Stufe: Stufe 1 macht 1, Stufe ${b.maxPlanetLevel} macht ${b.maxPlanetLevel}. Eine Stufe kostet ${b.upgradeCostPerLevel} &times; Stufe&sup2; Sonden, also ${b.upgradeToLevel2} für Stufe 2, ${b.upgradeToLevel3} für Stufe 3, ${b.upgradeToLevel4} für Stufe 4. Es gibt keine Kapazitätsgrenze und nichts verfällt, der Haufen wächst also nur, solange du ihn nicht ausgibst oder den Planeten verlierst.</p>
 <p>Wachstum kommt aus zwei Quellen zugleich: mehr Planeten, und höhere Stufen auf denen, die du hast. Sonnen sind die dritte und zahlen Energie, die Technologie bis Stufe ${b.maxTechLevel} kauft, zum Preis von ${b.techRunTotal} Energie für einen vollständigen Durchlauf.</p>
 
 <h2>Die Automatisierung</h2>
 <p>Nach den ersten Minuten ist Klicken optional. Ein Planet kann sich selbst aufwerten, sobald er es sich leisten kann, und seine Sonden ab einer Schwelle zwischen ${b.thresholdMin} und ${b.thresholdMax} losschicken, entweder zur nächsten befreundeten Sonne oder auf ein Ziel, das du auf der Karte wählst. Sonnen tun eine Ebene höher dasselbe und speisen Supersonden ins Schwarze Loch ihrer Galaxie.</p>
-<p>Die Kommandozentrale setzt eine dieser Einstellungen in einer Aktion über ein ganzes Reich, in Scheiben von bis zu 200 Planeten. Das ist der Unterschied zwischen fünfzig Planeten und fünfhundert. Sie kostet ${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage.</p>
+<p>Die Kommandozentrale setzt eine dieser Einstellungen in einer Aktion über ein ganzes Reich, in Scheiben von bis zu ${b.commandBatchSize} Planeten. Das ist der Unterschied zwischen fünfzig Planeten und fünfhundert. Sie kostet ${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage.</p>
 
 <h2>Die Prestige-Ebene</h2>
 <p>Der Kollaps ist der Reset. Halte jede Sonne einer Galaxie, nimm das Schwarze Loch in ihrem Kern ein, häufe ${b.collapseThreshold} Megasonden darauf an und lass es kollabieren. Die Galaxie wird zerstört, deine Planeten darin eingeschlossen, und jede Sonne in deinem Besitz produziert danach dauerhaft mehr Energie. Prestige, Energie, Technologiestufen, Credits und Skins liegen auf dem Konto und überstehen jeden Kollaps.</p>

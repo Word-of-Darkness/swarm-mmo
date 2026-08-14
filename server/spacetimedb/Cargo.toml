@@ -15,3 +15,10 @@ crate-type = ["cdylib"]
 spacetimedb = { version = "2.2.0", features = ["unstable"] }
 log = "0.4"
 rand = "0.8"
+
+[dev-dependencies]
+# Parsing shared/balance.json in `balance_codegen`, which is `#[cfg(test)]`: a
+# dev-dependency keeps it out of the wasm module, and `spacetime build` never fetches it.
+# "preserve_order" so the generated file follows the JSON's grouping instead of sorting
+# every constant alphabetically.
+serde_json = { version = "1", features = ["preserve_order"] }

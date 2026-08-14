@@ -1,0 +1,325 @@
+{
+  "$schema": "./balance.schema.json",
+  "$doc": [
+    "Balance scalars, authored here and nowhere else. Rust reads them from",
+    "server/spacetimedb/src/balance.rs and TypeScript from client/src/balance.generated.ts;",
+    "both of those files are generated and checked in. Regenerate with",
+    "`UPDATE_FIXTURES=1 cargo test` in server/spacetimedb and `npm run generate:balance` in",
+    "client. A stale generated file fails `cargo test` / `npm test`.",
+    "",
+    "Only leaves live here: a number someone types, that no other entry determines. Formulas",
+    "stay in code on both sides and read their coefficients from here, and the derived values",
+    "they produce are pinned by the four shared/*.json fixtures.",
+    "",
+    "Every entry names its Rust type so the generator never guesses. `sides` defaults to both",
+    "languages; `ts` overrides the exported TypeScript name where the client already uses a",
+    "shorter one."
+  ],
+
+  "groups": {
+    "galaxy": {
+      "doc": "Galaxy geometry, the spawn ring, and the anchors of the border-toll curve.",
+      "values": {
+        "GALAXY_RADIUS": { "type": "i32", "value": 256 },
+        "GALAXY_SPAWN_MIN_RADIUS_FRAC": {
+          "type": "named",
+          "value": 0.7071067811865476,
+          "rust": "std::f64::consts::FRAC_1_SQRT_2",
+          "ts": "Math.SQRT1_2",
+          "note": "1/sqrt(2) makes the spawn ring exactly half the disk area."
+        },
+        "GALAXY_GRACE_PERIOD_DAYS": {
+          "type": "u64",
+          "value": 5,
+          "note": "The _MS value both sides use is this times a day, derived in code."
+        },
+        "SUN_RADIUS": { "type": "i32", "value": 8 },
+        "CROSS_GALAXY_LOSS_ANCHOR_PCT": { "type": "u32", "value": 90 },
+        "CROSS_GALAXY_LOSS_ANCHOR_POP": { "type": "f64", "value": 0.5 },
+        "UNREACHABLE_LOSS_PCT": { "type": "u32", "value": 100 },
+        "BORDER_TOLL_WIKI_ROWS": {
+          "type": "u32[]",
+          "value": [0, 10, 25, 50, 75, 90, 100],
+          "note": "Claimed percentages the wiki's toll table has a row for. The loss column is an output of the curve, not a leaf: see shared/fixtures/border-toll.json."
+        },
+        "NEUTRAL_PROBE_RIM_MIN": { "type": "u32", "value": 1 },
+        "NEUTRAL_PROBE_RIM_MAX": { "type": "u32", "value": 5 },
+        "NEUTRAL_PROBE_CORE_MIN": { "type": "u32", "value": 200 },
+        "NEUTRAL_PROBE_CORE_MAX": { "type": "u32", "value": 1000 }
+      }
+    },
+
+    "progression": {
+      "doc": "Planet levels, production, and the coefficients of the upgrade and tech curves.",
+      "values": {
+        "MAX_LEVEL": { "type": "u32", "value": 10 },
+        "PROBE_PRODUCTION_INTERVAL_MS": {
+          "type": "u64",
+          "value": 60000,
+          "ts": "PRODUCTION_INTERVAL_MS"
+        },
+        "PLANET_UPGRADE_COST_PER_LEVEL": {
+          "type": "u32",
+          "value": 100,
+          "note": "Probes to upgrade a planet are this times the level squared. Separate leaf from the tech curve's coefficient below: same number today, different currency."
+        },
+        "MAX_UPGRADE_LEVEL": { "type": "u32", "value": 100 },
+        "UPGRADE_COST_PER_LEVEL": { "type": "u64", "value": 100 },
+        "TECH_VELOCITY_PER_LEVEL": { "type": "f64", "value": 0.01 },
+        "TECH_CONSTRUCTION_PER_LEVEL": { "type": "f64", "value": 0.005 },
+        "TECH_DEFENCE_PER_LEVEL": { "type": "f64", "value": 0.01 },
+        "TECH_TOUGHNESS_PER_LEVEL": { "type": "f64", "value": 0.005 },
+        "TECH_CONVERSION_PER_LEVEL": { "type": "f64", "value": 0.005 },
+        "SWARM_SPEED_RIM": { "type": "f64", "value": 4.0 },
+        "SWARM_SPEED_RANGE": {
+          "type": "f64",
+          "value": 3.75,
+          "note": "Speed at the core is RIM - RANGE, so it is not authored separately."
+        }
+      }
+    },
+
+    "combat": {
+      "doc": "Tier conversion costs, the automation threshold bands, and the collapse gate.",
+      "values": {
+        "SUPERPROBE_COST": { "type": "u32", "value": 100 },
+        "MEGAPROBE_COST": { "type": "u32", "value": 100 },
+        "SUN_ATTACK_AUTO_THRESHOLD": { "type": "u32", "value": 1 },
+        "ATTACK_AUTOMATION_THRESHOLD": {
+          "type": "u32",
+          "value": 1000,
+          "sides": ["rust"],
+          "note": "Default only; players set their own within the MIN/MAX band."
+        },
+        "ATTACK_AUTOMATION_THRESHOLD_MIN": {
+          "type": "u32",
+          "value": 100,
+          "ts": "ATTACK_THRESHOLD_MIN"
+        },
+        "ATTACK_AUTOMATION_THRESHOLD_MAX": {
+          "type": "u32",
+          "value": 10000,
+          "ts": "ATTACK_THRESHOLD_MAX"
+        },
+        "TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN": {
+          "type": "u32",
+          "value": 100,
+          "ts": "TIERED_THRESHOLD_MIN"
+        },
+        "TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX": {
+          "type": "u32",
+          "value": 10000,
+          "ts": "TIERED_THRESHOLD_MAX"
+        },
+        "BLACK_HOLE_COLLAPSE_THRESHOLD": { "type": "u32", "value": 1000 },
+        "COLLAPSE_SUN_CONTROL_PCT": { "type": "u32", "value": 100 },
+        "COLLAPSE_REWARD_CREDITS": { "type": "u64", "value": 100 }
+      }
+    },
+
+    "credits": {
+      "doc": "What things cost in credits, and what the in-world sources pay.",
+      "values": {
+        "UPGRADE_RESET_COST_CREDITS": { "type": "u64", "value": 500 },
+        "SET_COLOR_COST_CREDITS": { "type": "u64", "value": 50 },
+        "COMMAND_CENTER_COST_CREDITS": { "type": "u64", "value": 100 },
+        "COMMAND_CENTER_PERIOD_DAYS": { "type": "u64", "value": 30 },
+        "FEATURE_COMMAND_CENTER": { "type": "u32", "value": 1 },
+        "SKIN_PRICE_CREDITS": {
+          "type": "map<u8,u64>",
+          "value": { "1": 150, "2": 200, "3": 100, "4": 400 },
+          "default": 400,
+          "note": "Keyed by animation id; id 0 is free. An unknown id falls back to `default` so a new skin cannot sell cheap by omission."
+        },
+        "ANIMATION_COUNT": { "type": "u8", "value": 5 },
+        "QUEST_REWARD_CREDITS": { "type": "u64", "value": 10 },
+        "REFERRAL_REWARD_CREDITS": { "type": "u64", "value": 100 },
+        "REFERRAL_QUALIFY_TOTAL_ENERGY": { "type": "u64", "value": 1000 },
+        "REFERRAL_CODE_LEN": { "type": "usize", "value": 6 },
+        "REFERRAL_CODE_ALPHABET": {
+          "type": "bytes",
+          "value": "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
+          "note": "No I, O, 0 or 1: a code gets read aloud and retyped."
+        },
+        "METEORITE_REWARD_CREDITS": { "type": "u64", "value": 1 },
+        "METEORITE_LIFETIME_MINUTES": { "type": "u64", "value": 60 },
+        "METEORITE_SPAWN_INTERVAL_MINUTES": { "type": "u64", "value": 20 }
+      }
+    },
+
+    "commandCenter": {
+      "doc": "The CPU pool, the query limits, and the per-transaction batch sizes.",
+      "values": {
+        "CPU_MAX": { "type": "u32", "value": 6000 },
+        "CPU_REGEN_PER_MIN": {
+          "type": "u32",
+          "value": 50,
+          "note": "CPU_REGEN_INTERVAL_MS is a minute divided by this, derived in code on both sides."
+        },
+        "COMMAND_MAX_FILTERS": { "type": "usize", "value": 8, "ts": "MAX_FILTERS" },
+        "MAX_COMMAND_PRESETS": { "type": "usize", "value": 10, "ts": "MAX_PRESETS" },
+        "MAX_PRESET_NAME_LENGTH": { "type": "usize", "value": 24, "ts": "MAX_PRESET_NAME" },
+        "COMMAND_PERCENT_MIN": { "type": "u32", "value": 1 },
+        "COMMAND_PERCENT_MAX": { "type": "u32", "value": 100 },
+        "COMMAND_PREVIEW_SCAN_LIMIT": {
+          "type": "usize",
+          "value": 20000,
+          "ts": "PREVIEW_SCAN_LIMIT"
+        },
+        "COMMAND_BATCH_SIZE": { "type": "u32", "value": 200 },
+        "BULK_MAX_BODIES": {
+          "type": "usize",
+          "value": 200,
+          "note": "Bodies one bulk reducer call may carry. Matches COMMAND_BATCH_SIZE, the write budget a Command Center slice already runs at."
+        }
+      }
+    },
+
+    "social": {
+      "doc": "Log retention, chat length and clan size.",
+      "values": {
+        "MAX_LOGS_PER_PLAYER": { "type": "usize", "value": 50 },
+        "MAX_CHAT_MESSAGE_LENGTH": { "type": "usize", "value": 200 },
+        "MAX_CLAN_NAME_LENGTH": { "type": "usize", "value": 20 },
+        "MAX_CLAN_MEMBERS": { "type": "usize", "value": 10 }
+      }
+    }
+  },
+
+  "enums": {
+    "subject": {
+      "doc": "What a Command Center query runs over.",
+      "type": "u8",
+      "prefix": "SUBJECT_",
+      "members": {
+        "planet": { "value": 0 },
+        "sun": { "value": 1 },
+        "black_hole": { "value": 2 }
+      }
+    },
+
+    "filter": {
+      "doc": "Command Center filter ops. Wire format: never renumber, only append.",
+      "type": "u8",
+      "prefix": "F_",
+      "members": {
+        "probes_gt": { "value": 0 },
+        "probes_lt": { "value": 1 },
+        "in_galaxy": { "value": 2 },
+        "within_radius": { "value": 3 },
+        "level_gt": { "value": 10 },
+        "level_lt": { "value": 11 },
+        "level_eq": { "value": 12 },
+        "max_level": { "value": 13 },
+        "not_max_level": { "value": 14 },
+        "can_upgrade": { "value": 15 },
+        "has_upgrade_auto": { "value": 16 },
+        "no_upgrade_auto": { "value": 17 },
+        "near_friendly_sun": { "value": 18 },
+        "not_near_friendly_sun": { "value": 19 },
+        "has_attack_auto": { "value": 20 },
+        "no_attack_auto": { "value": 21 },
+        "auto_targets_same_tier": { "value": 22 },
+        "auto_targets_upper_tier": { "value": 23 },
+        "auto_threshold_gt": { "value": 24 },
+        "auto_threshold_lt": { "value": 25 },
+        "no_automation": { "value": 26 },
+        "under_attack": { "value": 27 },
+        "planets_in_radius_gt": { "value": 28 },
+        "owner_mine": { "value": 40 },
+        "owner_neutral": { "value": 41 },
+        "owner_hostile": { "value": 42 },
+        "collapse_ready": { "value": 43 },
+        "sun_control_gte": { "value": 44 }
+      }
+    },
+
+    "action": {
+      "doc": "Command Center action ops and their CPU price per changed body. Wire format: never renumber, only append. A flag is bookkeeping and costs 1, a relay writes a standing order (2), a send launches now (5), and resolving an unclaimed target is expansion (30 for a planet, 40 for a sun, 60 for a named player's planet).",
+      "type": "u8",
+      "prefix": "A_",
+      "members": {
+        "set_upgrade_auto": { "value": 0, "cpu": 1 },
+        "clear_upgrade_auto": { "value": 1, "cpu": 1 },
+        "upgrade_once": { "value": 2, "cpu": 1 },
+        "upgrade_max": { "value": 3, "cpu": 2 },
+        "clear_attack_auto": { "value": 4, "cpu": 1 },
+        "relay_nearest_sun": { "value": 5, "cpu": 2 },
+        "relay_picked_target": { "value": 6, "cpu": 2 },
+        "send_nearest_sun": { "value": 7, "cpu": 5 },
+        "send_picked_target": { "value": 8, "cpu": 5 },
+        "send_nearest_neutral_planet": { "value": 9, "cpu": 30 },
+        "send_nearest_neutral_sun": { "value": 10, "cpu": 40 },
+        "send_nearest_player_planet": { "value": 11, "cpu": 60 },
+        "relay_black_hole": { "value": 20, "cpu": 2 },
+        "relay_picked_sun": { "value": 21, "cpu": 2 },
+        "clear_relay": { "value": 22, "cpu": 1 },
+        "send_black_hole": { "value": 23, "cpu": 5 },
+        "send_picked_sun": { "value": 24, "cpu": 5 },
+        "send_nearest_neutral_sun_from_sun": { "value": 25, "cpu": 40 }
+      }
+    },
+
+    "bulkKind": {
+      "doc": "The four (source, target) pairings a bulk reducer takes on the wire.",
+      "type": "u8",
+      "prefix": "BULK_KIND_",
+      "members": {
+        "planet_planet": { "value": 0 },
+        "planet_sun": { "value": 1 },
+        "sun_sun": { "value": 2 },
+        "sun_black_hole": { "value": 3 }
+      }
+    },
+
+    "quest": {
+      "doc": "Tutorial quest kinds, stored on `player_quest.quest_kind`.",
+      "type": "u8",
+      "prefix": "QUEST_",
+      "members": {
+        "conquer_planet": { "value": 0 },
+        "upgrade_planet": { "value": 1 },
+        "conquer_sun": { "value": 2 }
+      }
+    },
+
+    "clanRole": {
+      "doc": "Clan member roles. The owner is identified by `Clan.leader`, not by a role.",
+      "type": "u8",
+      "prefix": "CLAN_ROLE_",
+      "members": {
+        "member": { "value": 0 },
+        "leader": { "value": 1 }
+      }
+    },
+
+    "logType": {
+      "doc": "Log row types. Stored as strings, so a rename is a silent blank row on one side.",
+      "type": "str",
+      "prefix": "LOG_TYPE_",
+      "members": {
+        "attacked": { "value": "attacked" },
+        "conquered": { "value": "conquered" },
+        "lost": { "value": "lost" },
+        "supported": { "value": "supported" },
+        "incoming": { "value": "incoming" },
+        "sun_attacked": { "value": "sun_attacked" },
+        "sun_conquered": { "value": "sun_conquered" },
+        "sun_lost": { "value": "sun_lost" },
+        "sun_supported": { "value": "sun_supported" },
+        "sun_incoming": { "value": "sun_incoming" },
+        "bh_attacked": { "value": "bh_attacked" },
+        "bh_conquered": { "value": "bh_conquered" },
+        "bh_lost": { "value": "bh_lost" },
+        "bh_supported": { "value": "bh_supported" },
+        "bh_incoming": { "value": "bh_incoming" },
+        "clan_invite": { "value": "clan_invite" },
+        "clan_joined": { "value": "clan_joined" },
+        "clan_kicked": { "value": "clan_kicked" },
+        "command": { "value": "command" },
+        "meteorite": { "value": "meteorite" },
+        "referral": { "value": "referral" }
+      }
+    }
+  }
+}

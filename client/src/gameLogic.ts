@@ -26,6 +26,8 @@ export function computeProbes(
   return count;
 }
 
+import { SWARM_SPEED_RANGE, SWARM_SPEED_RIM } from "./balance.generated";
+
 /**
  * Linear proximity-to-core factor in [0, 1] for the source's distance from ITS galaxy
  * center (cx, cy). Stays 0 across the whole outer spawn band (radius ≥
@@ -48,7 +50,7 @@ function coreProximity(sourceX: number, sourceY: number, cx: number, cy: number)
  * server-side `swarm_speed_multiplier`.
  */
 export function swarmSpeedMultiplier(sourceX: number, sourceY: number, cx = 0, cy = 0): number {
-  return 4.0 - 3.75 * coreProximity(sourceX, sourceY, cx, cy);
+  return SWARM_SPEED_RIM - SWARM_SPEED_RANGE * coreProximity(sourceX, sourceY, cx, cy);
 }
 
 /**

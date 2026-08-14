@@ -13,8 +13,13 @@ the code. A balance or copy change lands in every locale file at once, not Engli
 
 Before finishing any change, check whether it affects one of these, and edit the wiki if it does:
 
-- A balance constant, cost formula, rate or timer. Grep the wiki for the old number and replace
-  every occurrence.
+- A balance constant, cost formula, rate or timer. The number itself reaches the prose through
+  `balance()` in [client/src/ssr/content/numbers.ts](client/src/ssr/content/numbers.ts), so
+  retuning a constant in `shared/balance.json` moves every locale at once and there is nothing
+  to grep for. What still needs editing is the wording around it: a sentence that describes
+  the old behaviour, an example that no longer makes sense at the new value, a page that
+  should now mention the mechanic. If a figure turns out to be hand-typed, add it to
+  `balance()` rather than retyping it; `numbers.test.ts` fails on the ones it can detect.
 - A new mechanic, building, resource, upgrade or game mode. Add it to the page it belongs on, or
   add a new page with its own slug and title.
 - A removed or renamed mechanic. Delete the text; do not leave a paragraph describing something

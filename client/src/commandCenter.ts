@@ -8,6 +8,65 @@
 // client evaluation is a preview only: the server re-runs every rule authoritatively,
 // and the world moves between preview and Apply regardless.
 import { MAX_LEVEL } from "./constants";
+// Wire ids, the CPU pool and the query limits, all authored in shared/balance.json. The
+// server reads the same values out of the same file, so a renumbered op is impossible
+// rather than merely tested for.
+import {
+  ACTION_CPU_COST,
+  A_CLEAR_ATTACK_AUTO,
+  A_CLEAR_RELAY,
+  A_CLEAR_UPGRADE_AUTO,
+  A_RELAY_BLACK_HOLE,
+  A_RELAY_NEAREST_SUN,
+  A_RELAY_PICKED_SUN,
+  A_RELAY_PICKED_TARGET,
+  A_SEND_BLACK_HOLE,
+  A_SEND_NEAREST_NEUTRAL_PLANET,
+  A_SEND_NEAREST_NEUTRAL_SUN,
+  A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
+  A_SEND_NEAREST_PLAYER_PLANET,
+  A_SEND_NEAREST_SUN,
+  A_SEND_PICKED_SUN,
+  A_SEND_PICKED_TARGET,
+  A_SET_UPGRADE_AUTO,
+  A_UPGRADE_MAX,
+  A_UPGRADE_ONCE,
+  COMMAND_PERCENT_MAX,
+  COMMAND_PERCENT_MIN,
+  CPU_MAX,
+  CPU_REGEN_PER_MIN,
+  F_AUTO_TARGETS_SAME_TIER,
+  F_AUTO_TARGETS_UPPER_TIER,
+  F_AUTO_THRESHOLD_GT,
+  F_AUTO_THRESHOLD_LT,
+  F_CAN_UPGRADE,
+  F_COLLAPSE_READY,
+  F_HAS_ATTACK_AUTO,
+  F_HAS_UPGRADE_AUTO,
+  F_IN_GALAXY,
+  F_LEVEL_EQ,
+  F_LEVEL_GT,
+  F_LEVEL_LT,
+  F_MAX_LEVEL,
+  F_NEAR_FRIENDLY_SUN,
+  F_NO_ATTACK_AUTO,
+  F_NO_AUTOMATION,
+  F_NO_UPGRADE_AUTO,
+  F_NOT_MAX_LEVEL,
+  F_NOT_NEAR_FRIENDLY_SUN,
+  F_OWNER_HOSTILE,
+  F_OWNER_MINE,
+  F_OWNER_NEUTRAL,
+  F_PLANETS_IN_RADIUS_GT,
+  F_PROBES_GT,
+  F_PROBES_LT,
+  F_SUN_CONTROL_GTE,
+  F_UNDER_ATTACK,
+  F_WITHIN_RADIUS,
+  SUBJECT_BLACK_HOLE,
+  SUBJECT_PLANET,
+  SUBJECT_SUN,
+} from "./balance.generated";
 import {
   relayStoredThreshold,
   relayTargetsUpperTier,
@@ -21,119 +80,41 @@ import type { Key } from "./i18n/types";
 export type Subject = "planet" | "sun" | "blackhole";
 
 export const SUBJECTS: { id: Subject; wire: number }[] = [
-  { id: "planet", wire: 0 },
-  { id: "sun", wire: 1 },
-  { id: "blackhole", wire: 2 },
+  { id: "planet", wire: SUBJECT_PLANET },
+  { id: "sun", wire: SUBJECT_SUN },
+  { id: "blackhole", wire: SUBJECT_BLACK_HOLE },
 ];
 
-// Wire ids. Must match the server's F_* constants exactly; never renumber, only append.
-const F_PROBES_GT = 0;
-const F_PROBES_LT = 1;
-const F_IN_GALAXY = 2;
-const F_WITHIN_RADIUS = 3;
-const F_LEVEL_GT = 10;
-const F_LEVEL_LT = 11;
-const F_LEVEL_EQ = 12;
-const F_MAX_LEVEL = 13;
-const F_NOT_MAX_LEVEL = 14;
-const F_CAN_UPGRADE = 15;
-const F_HAS_UPGRADE_AUTO = 16;
-const F_NO_UPGRADE_AUTO = 17;
-const F_NEAR_FRIENDLY_SUN = 18;
-const F_NOT_NEAR_FRIENDLY_SUN = 19;
-const F_HAS_ATTACK_AUTO = 20;
-const F_NO_ATTACK_AUTO = 21;
-const F_AUTO_TARGETS_SAME_TIER = 22;
-const F_AUTO_TARGETS_UPPER_TIER = 23;
-const F_AUTO_THRESHOLD_GT = 24;
-const F_AUTO_THRESHOLD_LT = 25;
-const F_NO_AUTOMATION = 26;
-const F_UNDER_ATTACK = 27;
-const F_PLANETS_IN_RADIUS_GT = 28;
-const F_OWNER_MINE = 40;
-const F_OWNER_NEUTRAL = 41;
-const F_OWNER_HOSTILE = 42;
-const F_COLLAPSE_READY = 43;
-const F_SUN_CONTROL_GTE = 44;
-
-// Must match the server's A_* constants.
-const A_SET_UPGRADE_AUTO = 0;
-const A_CLEAR_UPGRADE_AUTO = 1;
-const A_UPGRADE_ONCE = 2;
-const A_UPGRADE_MAX = 3;
-const A_CLEAR_ATTACK_AUTO = 4;
-const A_RELAY_NEAREST_SUN = 5;
-const A_RELAY_PICKED_TARGET = 6;
-const A_SEND_NEAREST_SUN = 7;
-const A_SEND_PICKED_TARGET = 8;
-const A_SEND_NEAREST_NEUTRAL_PLANET = 9;
-const A_SEND_NEAREST_NEUTRAL_SUN = 10;
-const A_SEND_NEAREST_PLAYER_PLANET = 11;
-const A_RELAY_BLACK_HOLE = 20;
-const A_RELAY_PICKED_SUN = 21;
-const A_CLEAR_RELAY = 22;
-const A_SEND_BLACK_HOLE = 23;
-const A_SEND_PICKED_SUN = 24;
-const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN = 25;
 /// Client-only: hands the matched set to the map selection instead of the server.
 const A_CLIENT_ONLY = -1;
 
-// Automation threshold bounds (mirror of the server's TIERED_ATTACK_AUTOMATION_*).
-export const THRESHOLD_MIN = 100;
-export const THRESHOLD_MAX = 10000;
-export const MAX_FILTERS = 8;
-// Saved queries and how long a name may be (mirrors of the server's
-// MAX_COMMAND_PRESETS / MAX_PRESET_NAME_LENGTH).
-export const MAX_PRESETS = 10;
-export const MAX_PRESET_NAME = 24;
-/**
- * Bodies the server's `preview_command` examines before it reports a lower bound.
- * Mirror of `COMMAND_PREVIEW_SCAN_LIMIT`; the panel only uses it to word the notice.
- */
-export const PREVIEW_SCAN_LIMIT = 20_000;
+// The threshold bounds a tier-up relay operand is held to, saved-query limits, and the
+// bodies `preview_command` examines before it reports a lower bound: all re-exported from
+// the generated file, which the server reads too.
+import {
+  MAX_FILTERS,
+  MAX_PRESET_NAME,
+  MAX_PRESETS,
+  PREVIEW_SCAN_LIMIT,
+  TIERED_THRESHOLD_MAX as THRESHOLD_MAX,
+  TIERED_THRESHOLD_MIN as THRESHOLD_MIN,
+} from "./balance.generated";
+export { MAX_FILTERS, MAX_PRESET_NAME, MAX_PRESETS, PREVIEW_SCAN_LIMIT, THRESHOLD_MAX, THRESHOLD_MIN };
 
 // ── CPU ───────────────────────────────────────────────────────────────────────
 //
 // A command spends CPU per body it changes, priced per action, from a pool that refills
 // on its own. Mirror of the server's CPU_* constants and `action_cpu_cost`, pinned by
-// shared/cpu-costs.json — the panel prices a command locally so it can grey out Apply
+// shared/fixtures/cpu-costs.json — the panel prices a command locally so it can grey out Apply
 // and name the shortfall, and `run_command` charges the authoritative amount.
 
-/** A full pool. */
-export const CPU_MAX = 6000;
-/** Points regained per minute. `CPU_MAX / CPU_REGEN_PER_MIN` = 120 minutes to fill. */
-export const CPU_REGEN_PER_MIN = 50;
+export { CPU_MAX, CPU_REGEN_PER_MIN };
 /** Milliseconds per regained point; the unit the pool advances in. */
 export const CPU_REGEN_INTERVAL_MS = 60_000 / CPU_REGEN_PER_MIN;
 
-/**
- * CPU one body costs, by action id. A flag is bookkeeping, a relay writes a standing
- * order, a send launches now, and resolving an unclaimed target is expansion: 200
- * planets sending at unclaimed planets is exactly a full pool.
- *
- * Keyed by registry id rather than wire op so the parity test can name what drifted.
- * `select_on_map` is absent on purpose: it never reaches the server.
- */
-export const ACTION_CPU_COST: Record<string, number> = {
-  set_upgrade_auto: 1,
-  clear_upgrade_auto: 1,
-  upgrade_once: 1,
-  clear_attack_auto: 1,
-  clear_relay: 1,
-  upgrade_max: 2,
-  relay_nearest_sun: 2,
-  relay_picked_target: 2,
-  relay_black_hole: 2,
-  relay_picked_sun: 2,
-  send_nearest_sun: 5,
-  send_picked_target: 5,
-  send_black_hole: 5,
-  send_picked_sun: 5,
-  send_nearest_neutral_planet: 30,
-  send_nearest_neutral_sun: 40,
-  send_nearest_player_planet: 60,
-  send_nearest_neutral_sun_from_sun: 40,
-};
+// CPU one body costs, by action id. `select_on_map` is absent on purpose: it never reaches
+// the server.
+export { ACTION_CPU_COST };
 
 /** CPU one body costs for this action. Zero for anything the server never runs. */
 export function actionCpuCost(actionId: string): number {
@@ -303,7 +284,7 @@ const threshold: OperandSpec = {
   max: THRESHOLD_MAX,
   default: 1000,
 };
-const percent: OperandSpec = { min: 1, max: 100, default: 50 };
+const percent: OperandSpec = { min: COMMAND_PERCENT_MIN, max: COMMAND_PERCENT_MAX, default: 50 };
 
 export const FILTERS: FilterDef[] = [
   // ── Garrison, position, galaxy: every subject has these ──

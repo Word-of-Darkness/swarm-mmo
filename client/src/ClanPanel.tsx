@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, hueToColor } from "./constants";
+import { CYAN, hueToColor, MAX_CLAN_NAME_LENGTH } from "./constants";
+import { CLAN_ROLE_LEADER } from "./balance.generated";
 import {
   PanelBox,
   SectionLabel,
@@ -46,7 +47,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
   const isOwner = (myClan ? hexOf(myClan.leader) : null) === myIdentity;
   const myRole = myMembership?.role ?? 0;
   // Owners and elected leaders can invite, withdraw invites, and buy upgrades.
-  const isManager = isOwner || myRole === 1;
+  const isManager = isOwner || myRole === CLAN_ROLE_LEADER;
 
   // Pending invites for me
   const pendingInvites = useMemo(
@@ -74,7 +75,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
           username: player?.username ?? "Guest",
           color: player?.color ?? null,
           isMemberOwner: hex === leaderHex,
-          isMemberLeader: m.role === 1,
+          isMemberLeader: m.role === CLAN_ROLE_LEADER,
           isMe: hex === myIdentity,
         };
       });
@@ -178,7 +179,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
             onChange={(e) => setClanName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
             placeholder={t("clan.namePlaceholder")}
-            maxLength={20}
+            maxLength={MAX_CLAN_NAME_LENGTH}
             style={{ ...panelInputStyle, fontSize: "0.8rem", padding: "7px 10px" }}
           />
           {error && <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>{error}</div>}
@@ -195,7 +196,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
             <div data-user-content style={{ color: CYAN, fontSize: "1rem", fontWeight: 700 }}>{myClan.name}</div>
             {isOwner ? (
               <span style={{ color: TONE_GOLD, fontSize: "0.7rem", fontWeight: 600 }}>{t("clan.badgeOwner")}</span>
-            ) : myRole === 1 ? (
+            ) : myRole === CLAN_ROLE_LEADER ? (
               <span style={{ color: TONE_INFO, fontSize: "0.7rem", fontWeight: 600 }}>{t("clan.badgeLeader")}</span>
             ) : null}
           </div>

@@ -63,7 +63,7 @@ export function wikiPages(b: Balance): WikiPage[] {
         "Swarm MMO 中行星的运作方式：每分钟的探针产量、行星等级、升级费用，以及为什么没有容量上限。",
       heading: "行星",
       body: `
-<p>你占有的每颗行星每分钟按等级产出探针：<b>1 级</b>产 1 个，<b>10 级</b>产 10 个。<b>没有容量限制</b>，探针也不会衰减，所以只要你不动它，行星就能一直守着存货。</p>
+<p>你占有的每颗行星每分钟按等级产出探针：<b>1 级</b>产 1 个，<b>${b.maxPlanetLevel} 级</b>产 ${b.maxPlanetOutput} 个。<b>没有容量限制</b>，探针也不会衰减，所以只要你不动它，行星就能一直守着存货。</p>
 <p>行星上的大数字是探针数，下面的小数字是等级。边缘的刻度也是同一个等级，最高到 ${b.maxPlanetLevel}。</p>
 <h2>升级</h2>
 <p>点击你的行星查看信息或升级。一次升级要花 <b>100 &times; 等级&sup2; 个探针</b>，从你正要离开的等级算起：</p>
@@ -90,7 +90,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>每个星系每隔 <b>${b.meteoriteSpawnMinutes} 分钟</b>会有一颗陨石落在一格空地上，存在 <b>1 小时</b>。时限到期时它在你手里，你就能拿到 <b>${b.meteoriteReward} 点数</b>。</p>
 <p>它在地图上标为琥珀色，外圈随时间流逝而变空，下方写着剩余时间。</p>
 <h2>拿下一颗陨石</h2>
-<p>陨石以无主状态出现，占领方式和其他行星一样（见<a href="/zh/wiki/attacking">攻击与占领</a>）。它值多少取决于落在哪里：落在星系外半部的有 <b>1 到 5 个探针</b>，越靠近核心驻军越多，中心处可达 <b>200 到 1,000 个探针</b>。多数会落在外半部。</p>
+<p>陨石以无主状态出现，占领方式和其他行星一样（见<a href="/zh/wiki/attacking">攻击与占领</a>）。它值多少取决于落在哪里：落在星系外半部的有 <b>${b.neutralProbeRimMin} 到 ${b.neutralProbeRimMax} 个探针</b>，越靠近核心驻军越多，中心处可达 <b>${b.neutralProbeCoreMin} 到 ${b.neutralProbeCoreMax} 个探针</b>。多数会落在外半部。</p>
 <p>它一小时内始终是 1 级行星，<b>不产出探针</b>，驻军只在蜂群抵达或离开时变化。它无法升级，<a href="/zh/wiki/automation">自动化</a>也不能以它为目标，因为它一小时内就会消失。陨石要手动拿。</p>
 <h2>结算</h2>
 <p>时限到期时陨石归谁所有就给谁点数，行星随即消失。没人拿下的陨石，或是又掉回无主的陨石，什么都不给。上面的探针会随它一起消失，还在飞向它的蜂群也一样。</p>
@@ -109,7 +109,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>从你的行星拖向目标，松手后选择派出多少探针。拖动时光标会显示<b>飞行时间</b>。在本星系内每个探针都能抵达，也就是<b>途中零损失</b>。</p>
 <h2>占领</h2>
 <p>你的探针抵达时会与守军交战。打到最后剩下的探针更多，行星就归你。平局判给防守方，所以拿下一颗行星需要驻军数加一。派往你自己或盟友行星的探针是<b>增援</b>。</p>
-<p>你要压过的是<b>抵达那一刻</b>的驻军，而不是起飞时看到的数字。10 级的防守方在蜂群飞行的整段时间里每分钟仍加 10 个探针，<a href="/zh/wiki/energy-and-tech">防御</a>还能让驻军最多算到两倍。</p>
+<p>你要压过的是<b>抵达那一刻</b>的驻军，而不是起飞时看到的数字。${b.maxPlanetLevel} 级的防守方在蜂群飞行的整段时间里每分钟仍加 ${b.maxPlanetOutput} 个探针，<a href="/zh/wiki/energy-and-tech">防御</a>还能让驻军最多算到两倍。</p>
 <p>派遣转盘会替你算好这个数。从单颗行星拖动时，它会在刚好能<b>攻占</b>目标的派遣量处标出刻度，已经算进驻军增长和防御。在刻度上松手，派出的就正好是那么多；也可以拖动时按住 <b>C</b>，派出同样数量而不打开转盘。</p>
 <p>这个标记只在单一来源时绘制。多股蜂群会作为各自独立的战斗先后抵达，而<a href="/zh/wiki/energy-and-tech">韧性</a>会在每场之后把一部分损失还给防守方，所以群攻没有单一的数字可瞄准。</p>
 <p>抵达时会以攻击方的颜色闪出一圈冲击波，所以你没盯着的落点在地图上也看得见。</p>
@@ -127,7 +127,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>探针、超级探针和巨型探针一视同仁，自动化每次触发也照付。攻击转盘在你派出前显示当前数值。</p>
 <p>无人占下任何行星的星系<b>无法抵达</b>：往那里的发送一律被拒。新玩家就出生在这些星系里。</p>
 <p>因为越境损失发生在抵达折算之前，能落地任何东西的最小攻击量会随过境费一起抬高。在半数被占的星系收取的 ${b.crossGalaxyAnchorLossPct}% 下，换 1 个超级探针要 <b>${b.superProbeCostAtAnchor} 个探针</b>，换 1 个巨型探针要 <b>${b.megaProbeCostAtAnchor} 个超级探针</b>。比这更小的派遣会被直接拒绝，而不是收下再让它损失掉。</p>
-<p>在这个下限之上不会浪费任何东西：派遣会裁到能折算的数量，向自己星系里的恒星派 543 个探针，实际出发 500 个，行星留下 43 个。</p>`,
+<p>在这个下限之上不会浪费任何东西：派遣会裁到能折算的数量，向自己星系里的恒星派 ${b.trimExampleSend} 个探针，实际出发 ${b.trimExampleDelivered} 个，行星留下 ${b.trimExampleKept} 个。</p>`,
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
@@ -189,13 +189,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <p>每坍缩一个<a href="/zh/wiki/black-holes">黑洞</a>，你就获得一级威望。此后一颗恒星每分钟为你产出 <b>1 + 你的威望等级</b> 点能量：首次坍缩前是 1，之后是 2，第二次之后是 3。等级数没有上限，加成适用于你持有的每颗恒星，而不只是你坍缩的那个星系里的。</p>
 <table>
-<thead><tr><th>威望</th><th>每颗恒星每分钟能量</th><th>20 颗恒星的收入</th></tr></thead>
+<thead><tr><th>威望</th><th>每颗恒星每分钟能量</th><th>${b.prestigeSampleSuns} 颗恒星的收入</th></tr></thead>
 <tbody>
-<tr><td>0</td><td>1</td><td>20 / 分钟</td></tr>
-<tr><td>1</td><td>2</td><td>40 / 分钟</td></tr>
-<tr><td>2</td><td>3</td><td>60 / 分钟</td></tr>
-<tr><td>5</td><td>6</td><td>120 / 分钟</td></tr>
-<tr><td>10</td><td>11</td><td>220 / 分钟</td></tr>
+${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td><td>${row.income} / 分钟</td></tr>`).join("\n")}
 </tbody>
 </table>
 <p>同一次坍缩还给 <b>${b.collapseReward} 点数</b>，可以用来买外观和指挥中心（见<a href="/zh/wiki/cosmetics">点数与外观</a>）。</p>
@@ -227,11 +223,11 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>科技升级</h2>
 <p>五项升级，每项都能升到 <b>${b.maxTechLevel} 级</b>。只对归你或战团盟友所有的恒星半径内的行星和蜂群生效，半径之外没有任何加成。</p>
 <ul>
-<li><b>速度（每级 +1%）：</b>蜂群若从友方恒星附近起飞飞得更快，无论是从行星还是从恒星本身起飞。</li>
-<li><b>建造（每级 +0.5%）：</b>受益行星产出探针更快。</li>
-<li><b>防御（每级 +1%）：</b>受益行星被攻击时驻军算得更多。攻击方的<a href="/zh/wiki/attacking">派遣转盘</a>会读到你的等级并标出抬高后的门槛，所以这买到的是对方多花的探针，而不是突然袭击。</li>
-<li><b>韧性（每级 0.5%）：</b>受益行星挡下一次攻击时，本该损失的探针有这么大比例活下来。面对一波接一波分开抵达的蜂群，这个效果会叠加。</li>
-<li><b>转化（每级 0.5%）：</b>蜂群若从友方恒星附近起飞，超级探针的折算成本相应下降，所以 ${b.maxTechLevel} 级时一个只要 50 个探针而不是 ${b.superProbeCost} 个。自动化按全价支付。</li>
+<li><b>速度（每级 +${b.techVelocityPct}%）：</b>蜂群若从友方恒星附近起飞飞得更快，无论是从行星还是从恒星本身起飞。</li>
+<li><b>建造（每级 +${b.techConstructionPct}%）：</b>受益行星产出探针更快。</li>
+<li><b>防御（每级 +${b.techDefencePct}%）：</b>受益行星被攻击时驻军算得更多。攻击方的<a href="/zh/wiki/attacking">派遣转盘</a>会读到你的等级并标出抬高后的门槛，所以这买到的是对方多花的探针，而不是突然袭击。</li>
+<li><b>韧性（每级 ${b.techToughnessPct}%）：</b>受益行星挡下一次攻击时，本该损失的探针有这么大比例活下来。面对一波接一波分开抵达的蜂群，这个效果会叠加。</li>
+<li><b>转化（每级 ${b.techConversionPct}%）：</b>蜂群若从友方恒星附近起飞，超级探针的折算成本相应下降，所以 ${b.maxTechLevel} 级时一个只要 ${b.superProbeCostAtMaxConversion} 个探针而不是 ${b.superProbeCost} 个。自动化按全价支付。</li>
 </ul>
 <h2>一级花多少</h2>
 <p>一级科技的能量花费是<b>你所买等级的平方乘以 100</b>：升到 1 级 ${b.techCostLevel1} 点，2 级 ${b.techCostLevel2} 点，3 级 ${b.techCostLevel3} 点，5 级 ${b.techCostLevel5} 点，${b.maxTechLevel} 级 ${b.techCostMaxLevel} 点。</p>
@@ -400,8 +396,8 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>能买什么</h2>
 <ul>
 <li><b>外观：</b>你的行星、恒星和蜂群的动态造型，所有人都看得到。购买前可以实时预览。</li>
-<li><b>颜色：</b>给你的帝国改色（每次 50 点数）。</li>
-<li><b>重置升级：</b>在科技面板里退回花在科技升级上的全部能量，并把它们重置到 0 级（500 点数）。</li>
+<li><b>颜色：</b>给你的帝国改色（每次 ${b.setColourCredits} 点数）。</li>
+<li><b>重置升级：</b>在科技面板里退回花在科技升级上的全部能量，并把它们重置到 0 级（${b.upgradeResetCredits} 点数）。</li>
 <li><b><a href="/zh/wiki/command-center">指挥中心：</a></b>按条件选出行星、恒星和黑洞，对全部匹配项施加同一个操作（${b.commandCentreCredits} 点数管 ${b.commandCentreDays} 天）。</li>
 </ul>
 <h2>点数从哪来</h2>
@@ -415,7 +411,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>赚取在访客账号上同样有效，以访客身份赚到的点数会跟着你进入登录后的账号。花掉点数需要通过邮箱验证。</p>
 <h2>邀请链接</h2>
 <p>个性化面板里还放着你的邀请链接 <code>swarm-mmo.com/?ref=CODE</code>。有人通过它开了新账号并且累计能量达到 <b>${b.referralQualifyEnergy}</b> 时，你得到 <b>${b.referralReward} 点数</b>。能拿多少份邀请奖励没有上限。</p>
-<p>能量来自持有的恒星，每颗每分钟 1 点，所以这个门槛大约相当于守住一颗恒星 17 小时。奖励在对方注册很久之后才到账，而且要看对方留不留下来。你邀请了多少人、其中多少已经结算，都在同一个面板里看得到。</p>`,
+<p>能量来自持有的恒星，每颗每分钟 1 点，所以这个门槛大约相当于守住一颗恒星 ${b.referralQualifyHours} 小时。奖励在对方注册很久之后才到账，而且要看对方留不留下来。你邀请了多少人、其中多少已经结算，都在同一个面板里看得到。</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {
@@ -483,7 +479,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>只有面板允许你执行的查询才能保存，所以需要目标的动作得先选好目标。等你再加载这条预设时目标已经没了，其余部分照样回来，执行会让你重新选一个。</p>
 
 <h2>大型帝国</h2>
-<p>一条命令按每批最多 200 个改动分批执行，自动继续直到走完你的天体，每一批都会按实时探针数重新检查筛选条件。整轮跑完后你的日志里落下一行。按下应用只算作一次操作，计入<a href="/zh/wiki/automation">自动化</a>页面说明的连发限流，无论这条命令随后会动到多少个天体。</p>`,
+<p>一条命令按每批最多 ${b.commandBatchSize} 个改动分批执行，自动继续直到走完你的天体，每一批都会按实时探针数重新检查筛选条件。整轮跑完后你的日志里落下一行。按下应用只算作一次操作，计入<a href="/zh/wiki/automation">自动化</a>页面说明的连发限流，无论这条命令随后会动到多少个天体。</p>`,
       related: ["automation", "planets", "suns", "cosmetics"],
     },
   ];

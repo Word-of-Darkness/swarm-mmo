@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { TEXT_COLOR, hueToColor, formatTimeAgo } from "./constants";
+import { TEXT_COLOR, hueToColor, formatTimeAgo, MAX_CHAT_MESSAGE_LENGTH } from "./constants";
 import {
   PanelBox,
   PanelEmpty,
@@ -19,7 +19,7 @@ import { useDbChange } from "./useDbChange";
 import { getMyClanMembership } from "./dbHelpers";
 import { hexOf } from "./identityHex";
 
-const MAX_MESSAGE_LENGTH = 200;
+
 
 type Tab = "global" | "clan";
 
@@ -205,10 +205,10 @@ export default function ChatPanel({
         <input
           type="text"
           value={draft}
-          onChange={(e) => setDraft(e.target.value.slice(0, MAX_MESSAGE_LENGTH))}
+          onChange={(e) => setDraft(e.target.value.slice(0, MAX_CHAT_MESSAGE_LENGTH))}
           onKeyDown={handleKeyDown}
           placeholder={tab === "clan" ? t("chat.placeholderClan") : t("chat.placeholderGlobal")}
-          maxLength={MAX_MESSAGE_LENGTH}
+          maxLength={MAX_CHAT_MESSAGE_LENGTH}
           disabled={tab === "clan" && myClanId === null}
           style={{ ...panelInputStyle, flex: 1, fontSize: "0.8rem", padding: "8px 10px" }}
         />

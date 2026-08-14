@@ -2,7 +2,7 @@
 //
 // Hand-written mirror of server/spacetimedb/src/launch_spec.rs — same function names in
 // camelCase, same semantics — and pinned against it by the generated fixture in
-// shared/launch-spec.json, so a rule that moves on the server fails this side's tests.
+// shared/fixtures/launch-spec.json, so a rule that moves on the server fails this side's tests.
 //
 // A launch has a source tier and a target tier, and almost everything about it follows
 // from that pair: what one arriving unit costs, the smallest payload worth sending, the
@@ -37,6 +37,14 @@ import { applyCrossGalaxyLoss } from "./gameLogic";
  */
 export type LaunchKind = "planet->planet" | "planet->sun" | "sun->sun" | "sun->blackhole";
 
+import {
+  BULK_KIND_PLANET_PLANET,
+  BULK_KIND_PLANET_SUN,
+  BULK_KIND_SUN_BLACK_HOLE,
+  BULK_KIND_SUN_SUN,
+  BULK_MAX_BODIES,
+} from "./balance.generated";
+
 /** Every variant, for the parity fixture and its coverage assertions. */
 export const LAUNCH_KINDS: LaunchKind[] = [
   "planet->planet",
@@ -46,23 +54,21 @@ export const LAUNCH_KINDS: LaunchKind[] = [
 ];
 
 /**
- * Bodies one bulk reducer call may carry. Mirror of `BULK_MAX_BODIES` in lib.rs, which is
- * itself `COMMAND_BATCH_SIZE` — the per-transaction write budget the server runs a Command
- * Center slice at. A larger selection is split into several calls by `chunkBodies`.
+ * Bodies one bulk reducer call may carry. A larger selection is split into several calls by
+ * `chunkBodies`.
  */
-export const BULK_MAX_BODIES = 200;
+export { BULK_MAX_BODIES };
 
 /**
- * The pairing as the bulk reducers take it on the wire. Mirror of the `BULK_KIND_*`
- * constants in lib.rs, which map back onto `LaunchKind` there. Kept here beside
- * `LaunchKind` so the two representations of the same four things cannot drift apart.
+ * The pairing as the bulk reducers take it on the wire. Kept here beside `LaunchKind` so the
+ * two representations of the same four things cannot drift apart.
  */
 export function bulkKind(kind: LaunchKind): number {
   switch (kind) {
-    case "planet->planet": return 0;
-    case "planet->sun": return 1;
-    case "sun->sun": return 2;
-    case "sun->blackhole": return 3;
+    case "planet->planet": return BULK_KIND_PLANET_PLANET;
+    case "planet->sun": return BULK_KIND_PLANET_SUN;
+    case "sun->sun": return BULK_KIND_SUN_SUN;
+    case "sun->blackhole": return BULK_KIND_SUN_BLACK_HOLE;
   }
 }
 

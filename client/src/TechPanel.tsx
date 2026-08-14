@@ -8,6 +8,12 @@ import {
   techStepCost,
   techCumulativeCost,
   MAX_UPGRADE_LEVEL,
+  TECH_CONSTRUCTION_PER_LEVEL,
+  TECH_CONVERSION_PER_LEVEL,
+  TECH_DEFENCE_PER_LEVEL,
+  TECH_TOUGHNESS_PER_LEVEL,
+  TECH_VELOCITY_PER_LEVEL,
+  UPGRADE_RESET_COST_CREDITS,
 } from "./constants";
 import {
   PanelBox,
@@ -20,8 +26,13 @@ import {
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
 
-// Must mirror server UPGRADE_RESET_COST_CREDITS.
-const UPGRADE_RESET_COST = 500;
+/** What a multiplying tech reads as at `level`: "1.05". */
+const multiplier = (perLevel: number, level: number) =>
+  (1 + perLevel * level).toFixed(perLevel < 0.01 ? 3 : 2);
+
+/** What a percentage tech reads as at `level`: "0.5". */
+const percentPerLevel = (perLevel: number, level: number) =>
+  (perLevel * 100 * level).toFixed(1);
 
 export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void }) {
   const t = useT();
@@ -53,11 +64,11 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
         const toughLevel = getLevel(3);
         const convLevel = getLevel(4);
         const upgradeDefs = [
-          { type: 0, name: t("tech.velocity"), level: velLevel, desc: t("tech.velocity.desc", (1 + 0.01 * velLevel).toFixed(2)), next: `${(1 + 0.01 * (velLevel + 1)).toFixed(2)}x` },
-          { type: 1, name: t("tech.construction"), level: conLevel, desc: t("tech.construction.desc", (1 + 0.005 * conLevel).toFixed(3)), next: `${(1 + 0.005 * (conLevel + 1)).toFixed(3)}x` },
-          { type: 2, name: t("tech.defense"), level: defLevel, desc: t("tech.defense.desc", (1 + 0.01 * defLevel).toFixed(2)), next: `${(1 + 0.01 * (defLevel + 1)).toFixed(2)}x` },
-          { type: 3, name: t("tech.toughness"), level: toughLevel, desc: t("tech.toughness.desc", (0.5 * toughLevel).toFixed(1)), next: `${(0.5 * (toughLevel + 1)).toFixed(1)}%` },
-          { type: 4, name: t("tech.conversion"), level: convLevel, desc: t("tech.conversion.desc", (0.5 * convLevel).toFixed(1)), next: `${(0.5 * (convLevel + 1)).toFixed(1)}%` },
+          { type: 0, name: t("tech.velocity"), level: velLevel, desc: t("tech.velocity.desc", multiplier(TECH_VELOCITY_PER_LEVEL, velLevel)), next: `${multiplier(TECH_VELOCITY_PER_LEVEL, velLevel + 1)}x` },
+          { type: 1, name: t("tech.construction"), level: conLevel, desc: t("tech.construction.desc", multiplier(TECH_CONSTRUCTION_PER_LEVEL, conLevel)), next: `${multiplier(TECH_CONSTRUCTION_PER_LEVEL, conLevel + 1)}x` },
+          { type: 2, name: t("tech.defense"), level: defLevel, desc: t("tech.defense.desc", multiplier(TECH_DEFENCE_PER_LEVEL, defLevel)), next: `${multiplier(TECH_DEFENCE_PER_LEVEL, defLevel + 1)}x` },
+          { type: 3, name: t("tech.toughness"), level: toughLevel, desc: t("tech.toughness.desc", percentPerLevel(TECH_TOUGHNESS_PER_LEVEL, toughLevel)), next: `${percentPerLevel(TECH_TOUGHNESS_PER_LEVEL, toughLevel + 1)}%` },
+          { type: 4, name: t("tech.conversion"), level: convLevel, desc: t("tech.conversion.desc", percentPerLevel(TECH_CONVERSION_PER_LEVEL, convLevel)), next: `${percentPerLevel(TECH_CONVERSION_PER_LEVEL, convLevel + 1)}%` },
         ];
         // Energy a full re-spec returns. Computed once and used by both the button
         // tooltip and the confirmation dialog, which previously derived it separately.
@@ -135,7 +146,7 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
             {(() => {
               const anyLevel = upgradeDefs.some((u) => u.level > 0);
               if (!anyLevel) return null;
-              const canAfford = Number(credits) >= UPGRADE_RESET_COST;
+              const canAfford = Number(credits) >= UPGRADE_RESET_COST_CREDITS;
               return (
                 <button
                   onClick={() => { if (canAfford) setConfirmReset(true); }}
@@ -146,14 +157,14 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                   }}
                   title={`Refunds ${resetRefund.toLocaleString()} energy`}
                 >
-                  Reset all upgrades — {UPGRADE_RESET_COST} credits
+                  Reset all upgrades — {UPGRADE_RESET_COST_CREDITS} credits
                 </button>
               );
             })()}
             <ConfirmDialog
               open={confirmReset}
               title={t("tech.resetAll")}
-              detail={`Spend ${UPGRADE_RESET_COST} credits to reset every upgrade to level 0 and refund ${resetRefund.toLocaleString()} energy.`}
+              detail={`Spend ${UPGRADE_RESET_COST_CREDITS} credits to reset every upgrade to level 0 and refund ${resetRefund.toLocaleString()} energy.`}
               onConfirm={() => { conn.reducers.resetPlayerTech({}); setConfirmReset(false); }}
               onCancel={() => setConfirmReset(false)}
             />

@@ -1,3 +1,5 @@
+import { SKIN_PRICE_CREDITS } from "./balance.generated";
+
 // Entity animation registry.
 //
 // This is the single source of truth for cosmetic animation styles applied to a
@@ -419,25 +421,31 @@ function gyroHaloTransit(
 
 export const ANIMATIONS: Animation[] = [
   { id: 0, label: "None" },
-  { id: 1, label: "Firefly", price: 150, drawBody: fireflyBody, drawTransit: fireflyTransit },
+  {
+    id: 1,
+    label: "Firefly",
+    price: SKIN_PRICE_CREDITS[1],
+    drawBody: fireflyBody,
+    drawTransit: fireflyTransit,
+  },
   {
     id: 2,
     label: "V-Formation",
-    price: 200,
+    price: SKIN_PRICE_CREDITS[2],
     drawBody: vFormationBody,
     drawTransit: vFormationTransit,
   },
   {
     id: 3,
     label: "Electric Scatter",
-    price: 100,
+    price: SKIN_PRICE_CREDITS[3],
     drawBody: electricScatterBody,
     drawTransit: electricScatterTransit,
   },
   {
     id: 4,
     label: "Gyro Halo",
-    price: 400,
+    price: SKIN_PRICE_CREDITS[4],
     drawBody: gyroHaloBody,
     drawTransit: gyroHaloTransit,
   },
@@ -448,7 +456,7 @@ export function getAnimation(id: number): Animation {
   return ANIMATIONS[id] ?? ANIMATIONS[0];
 }
 
-/** Credit price of a skin (mirror of server `skin_price_credits`). 0 = free. */
+/** Credit price of a skin. 0 = free. */
 export function skinPrice(id: number): number {
   return getAnimation(id).price ?? 0;
 }

@@ -1,0 +1,329 @@
+// @generated from shared/balance.json — do not edit by hand.
+//
+// Run `npm run generate:balance` after editing that file. balance.generated.test.ts
+// fails while this file is stale, and the same JSON generates the Rust mirror in
+// server/spacetimedb/src/balance.rs, so the two cannot drift.
+//
+// Values are re-exported from constants.ts / commandCenter.ts where the client already
+// had a name for them; import from there rather than from here.
+
+// ── galaxy ─────────────────────────────────────────────────────────────────────
+
+/** Galaxy geometry, the spawn ring, and the anchors of the border-toll curve. */
+
+export const GALAXY_RADIUS: number = 256;
+
+/** 1/sqrt(2) makes the spawn ring exactly half the disk area. */
+export const GALAXY_SPAWN_MIN_RADIUS_FRAC: number = Math.SQRT1_2;
+
+/** The _MS value both sides use is this times a day, derived in code. */
+export const GALAXY_GRACE_PERIOD_DAYS: number = 5;
+
+export const SUN_RADIUS: number = 8;
+
+export const CROSS_GALAXY_LOSS_ANCHOR_PCT: number = 90;
+
+export const CROSS_GALAXY_LOSS_ANCHOR_POP: number = 0.5;
+
+export const UNREACHABLE_LOSS_PCT: number = 100;
+
+/**
+ * Claimed percentages the wiki's toll table has a row for. The loss column is an output of the
+ * curve, not a leaf: see shared/fixtures/border-toll.json.
+ */
+export const BORDER_TOLL_WIKI_ROWS: readonly number[] = [0, 10, 25, 50, 75, 90, 100];
+
+export const NEUTRAL_PROBE_RIM_MIN: number = 1;
+
+export const NEUTRAL_PROBE_RIM_MAX: number = 5;
+
+export const NEUTRAL_PROBE_CORE_MIN: number = 200;
+
+export const NEUTRAL_PROBE_CORE_MAX: number = 1000;
+
+// ── progression ─────────────────────────────────────────────────────────────────────
+
+/** Planet levels, production, and the coefficients of the upgrade and tech curves. */
+
+export const MAX_LEVEL: number = 10;
+
+export const PRODUCTION_INTERVAL_MS: number = 60000;
+
+/**
+ * Probes to upgrade a planet are this times the level squared. Separate leaf from the tech
+ * curve's coefficient below: same number today, different currency.
+ */
+export const PLANET_UPGRADE_COST_PER_LEVEL: number = 100;
+
+export const MAX_UPGRADE_LEVEL: number = 100;
+
+export const UPGRADE_COST_PER_LEVEL: number = 100;
+
+export const TECH_VELOCITY_PER_LEVEL: number = 0.01;
+
+export const TECH_CONSTRUCTION_PER_LEVEL: number = 0.005;
+
+export const TECH_DEFENCE_PER_LEVEL: number = 0.01;
+
+export const TECH_TOUGHNESS_PER_LEVEL: number = 0.005;
+
+export const TECH_CONVERSION_PER_LEVEL: number = 0.005;
+
+export const SWARM_SPEED_RIM: number = 4;
+
+/** Speed at the core is RIM - RANGE, so it is not authored separately. */
+export const SWARM_SPEED_RANGE: number = 3.75;
+
+// ── combat ─────────────────────────────────────────────────────────────────────
+
+/** Tier conversion costs, the automation threshold bands, and the collapse gate. */
+
+export const SUPERPROBE_COST: number = 100;
+
+export const MEGAPROBE_COST: number = 100;
+
+export const SUN_ATTACK_AUTO_THRESHOLD: number = 1;
+
+export const ATTACK_THRESHOLD_MIN: number = 100;
+
+export const ATTACK_THRESHOLD_MAX: number = 10000;
+
+export const TIERED_THRESHOLD_MIN: number = 100;
+
+export const TIERED_THRESHOLD_MAX: number = 10000;
+
+export const BLACK_HOLE_COLLAPSE_THRESHOLD: number = 1000;
+
+export const COLLAPSE_SUN_CONTROL_PCT: number = 100;
+
+export const COLLAPSE_REWARD_CREDITS: number = 100;
+
+// ── credits ─────────────────────────────────────────────────────────────────────
+
+/** What things cost in credits, and what the in-world sources pay. */
+
+export const UPGRADE_RESET_COST_CREDITS: number = 500;
+
+export const SET_COLOR_COST_CREDITS: number = 50;
+
+export const COMMAND_CENTER_COST_CREDITS: number = 100;
+
+export const COMMAND_CENTER_PERIOD_DAYS: number = 30;
+
+export const FEATURE_COMMAND_CENTER: number = 1;
+
+/**
+ * Keyed by animation id; id 0 is free. An unknown id falls back to `default` so a new skin
+ * cannot sell cheap by omission.
+ */
+export const SKIN_PRICE_CREDITS: Readonly<Record<number, number>> = {
+  1: 150,
+  2: 200,
+  3: 100,
+  4: 400,
+};
+export const SKIN_PRICE_CREDITS_DEFAULT: number = 400;
+
+export const ANIMATION_COUNT: number = 5;
+
+export const QUEST_REWARD_CREDITS: number = 10;
+
+export const REFERRAL_REWARD_CREDITS: number = 100;
+
+export const REFERRAL_QUALIFY_TOTAL_ENERGY: number = 1000;
+
+export const REFERRAL_CODE_LEN: number = 6;
+
+/** No I, O, 0 or 1: a code gets read aloud and retyped. */
+export const REFERRAL_CODE_ALPHABET: string = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export const METEORITE_REWARD_CREDITS: number = 1;
+
+export const METEORITE_LIFETIME_MINUTES: number = 60;
+
+export const METEORITE_SPAWN_INTERVAL_MINUTES: number = 20;
+
+// ── commandCenter ─────────────────────────────────────────────────────────────────────
+
+/** The CPU pool, the query limits, and the per-transaction batch sizes. */
+
+export const CPU_MAX: number = 6000;
+
+/** CPU_REGEN_INTERVAL_MS is a minute divided by this, derived in code on both sides. */
+export const CPU_REGEN_PER_MIN: number = 50;
+
+export const MAX_FILTERS: number = 8;
+
+export const MAX_PRESETS: number = 10;
+
+export const MAX_PRESET_NAME: number = 24;
+
+export const COMMAND_PERCENT_MIN: number = 1;
+
+export const COMMAND_PERCENT_MAX: number = 100;
+
+export const PREVIEW_SCAN_LIMIT: number = 20000;
+
+export const COMMAND_BATCH_SIZE: number = 200;
+
+/**
+ * Bodies one bulk reducer call may carry. Matches COMMAND_BATCH_SIZE, the write budget a
+ * Command Center slice already runs at.
+ */
+export const BULK_MAX_BODIES: number = 200;
+
+// ── social ─────────────────────────────────────────────────────────────────────
+
+/** Log retention, chat length and clan size. */
+
+export const MAX_LOGS_PER_PLAYER: number = 50;
+
+export const MAX_CHAT_MESSAGE_LENGTH: number = 200;
+
+export const MAX_CLAN_NAME_LENGTH: number = 20;
+
+export const MAX_CLAN_MEMBERS: number = 10;
+
+// ── subject ─────────────────────────────────────────────────────────────────────
+
+/** What a Command Center query runs over. */
+
+export const SUBJECT_PLANET: number = 0;
+export const SUBJECT_SUN: number = 1;
+export const SUBJECT_BLACK_HOLE: number = 2;
+
+// ── filter ─────────────────────────────────────────────────────────────────────
+
+/** Command Center filter ops. Wire format: never renumber, only append. */
+
+export const F_PROBES_GT: number = 0;
+export const F_PROBES_LT: number = 1;
+export const F_IN_GALAXY: number = 2;
+export const F_WITHIN_RADIUS: number = 3;
+export const F_LEVEL_GT: number = 10;
+export const F_LEVEL_LT: number = 11;
+export const F_LEVEL_EQ: number = 12;
+export const F_MAX_LEVEL: number = 13;
+export const F_NOT_MAX_LEVEL: number = 14;
+export const F_CAN_UPGRADE: number = 15;
+export const F_HAS_UPGRADE_AUTO: number = 16;
+export const F_NO_UPGRADE_AUTO: number = 17;
+export const F_NEAR_FRIENDLY_SUN: number = 18;
+export const F_NOT_NEAR_FRIENDLY_SUN: number = 19;
+export const F_HAS_ATTACK_AUTO: number = 20;
+export const F_NO_ATTACK_AUTO: number = 21;
+export const F_AUTO_TARGETS_SAME_TIER: number = 22;
+export const F_AUTO_TARGETS_UPPER_TIER: number = 23;
+export const F_AUTO_THRESHOLD_GT: number = 24;
+export const F_AUTO_THRESHOLD_LT: number = 25;
+export const F_NO_AUTOMATION: number = 26;
+export const F_UNDER_ATTACK: number = 27;
+export const F_PLANETS_IN_RADIUS_GT: number = 28;
+export const F_OWNER_MINE: number = 40;
+export const F_OWNER_NEUTRAL: number = 41;
+export const F_OWNER_HOSTILE: number = 42;
+export const F_COLLAPSE_READY: number = 43;
+export const F_SUN_CONTROL_GTE: number = 44;
+
+// ── action ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Command Center action ops and their CPU price per changed body. Wire format: never renumber,
+ * only append. A flag is bookkeeping and costs 1, a relay writes a standing order (2), a send
+ * launches now (5), and resolving an unclaimed target is expansion (30 for a planet, 40 for a
+ * sun, 60 for a named player's planet).
+ */
+
+export const A_SET_UPGRADE_AUTO: number = 0;
+export const A_CLEAR_UPGRADE_AUTO: number = 1;
+export const A_UPGRADE_ONCE: number = 2;
+export const A_UPGRADE_MAX: number = 3;
+export const A_CLEAR_ATTACK_AUTO: number = 4;
+export const A_RELAY_NEAREST_SUN: number = 5;
+export const A_RELAY_PICKED_TARGET: number = 6;
+export const A_SEND_NEAREST_SUN: number = 7;
+export const A_SEND_PICKED_TARGET: number = 8;
+export const A_SEND_NEAREST_NEUTRAL_PLANET: number = 9;
+export const A_SEND_NEAREST_NEUTRAL_SUN: number = 10;
+export const A_SEND_NEAREST_PLAYER_PLANET: number = 11;
+export const A_RELAY_BLACK_HOLE: number = 20;
+export const A_RELAY_PICKED_SUN: number = 21;
+export const A_CLEAR_RELAY: number = 22;
+export const A_SEND_BLACK_HOLE: number = 23;
+export const A_SEND_PICKED_SUN: number = 24;
+export const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: number = 25;
+
+/**
+ * CPU one body costs, keyed by the action id the registry uses. Absent means the action never
+ * reaches the server.
+ */
+export const ACTION_CPU_COST: Readonly<Record<string, number>> = {
+  set_upgrade_auto: 1,
+  clear_upgrade_auto: 1,
+  upgrade_once: 1,
+  upgrade_max: 2,
+  clear_attack_auto: 1,
+  relay_nearest_sun: 2,
+  relay_picked_target: 2,
+  send_nearest_sun: 5,
+  send_picked_target: 5,
+  send_nearest_neutral_planet: 30,
+  send_nearest_neutral_sun: 40,
+  send_nearest_player_planet: 60,
+  relay_black_hole: 2,
+  relay_picked_sun: 2,
+  clear_relay: 1,
+  send_black_hole: 5,
+  send_picked_sun: 5,
+  send_nearest_neutral_sun_from_sun: 40,
+};
+
+// ── bulkKind ─────────────────────────────────────────────────────────────────────
+
+/** The four (source, target) pairings a bulk reducer takes on the wire. */
+
+export const BULK_KIND_PLANET_PLANET: number = 0;
+export const BULK_KIND_PLANET_SUN: number = 1;
+export const BULK_KIND_SUN_SUN: number = 2;
+export const BULK_KIND_SUN_BLACK_HOLE: number = 3;
+
+// ── quest ─────────────────────────────────────────────────────────────────────
+
+/** Tutorial quest kinds, stored on `player_quest.quest_kind`. */
+
+export const QUEST_CONQUER_PLANET: number = 0;
+export const QUEST_UPGRADE_PLANET: number = 1;
+export const QUEST_CONQUER_SUN: number = 2;
+
+// ── clanRole ─────────────────────────────────────────────────────────────────────
+
+/** Clan member roles. The owner is identified by `Clan.leader`, not by a role. */
+
+export const CLAN_ROLE_MEMBER: number = 0;
+export const CLAN_ROLE_LEADER: number = 1;
+
+// ── logType ─────────────────────────────────────────────────────────────────────
+
+/** Log row types. Stored as strings, so a rename is a silent blank row on one side. */
+
+export const LOG_TYPE_ATTACKED: string = "attacked";
+export const LOG_TYPE_CONQUERED: string = "conquered";
+export const LOG_TYPE_LOST: string = "lost";
+export const LOG_TYPE_SUPPORTED: string = "supported";
+export const LOG_TYPE_INCOMING: string = "incoming";
+export const LOG_TYPE_SUN_ATTACKED: string = "sun_attacked";
+export const LOG_TYPE_SUN_CONQUERED: string = "sun_conquered";
+export const LOG_TYPE_SUN_LOST: string = "sun_lost";
+export const LOG_TYPE_SUN_SUPPORTED: string = "sun_supported";
+export const LOG_TYPE_SUN_INCOMING: string = "sun_incoming";
+export const LOG_TYPE_BH_ATTACKED: string = "bh_attacked";
+export const LOG_TYPE_BH_CONQUERED: string = "bh_conquered";
+export const LOG_TYPE_BH_LOST: string = "bh_lost";
+export const LOG_TYPE_BH_SUPPORTED: string = "bh_supported";
+export const LOG_TYPE_BH_INCOMING: string = "bh_incoming";
+export const LOG_TYPE_CLAN_INVITE: string = "clan_invite";
+export const LOG_TYPE_CLAN_JOINED: string = "clan_joined";
+export const LOG_TYPE_CLAN_KICKED: string = "clan_kicked";
+export const LOG_TYPE_COMMAND: string = "command";
+export const LOG_TYPE_METEORITE: string = "meteorite";
+export const LOG_TYPE_REFERRAL: string = "referral";

@@ -69,7 +69,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Sahip olduğun her gezegen dakikada seviye başına bir sonda üretir: <b>1. seviye</b> bir gezegen 1, <b>10. seviye</b> bir gezegen 10. <b>Kapasite sınırı yoktur</b> ve sondalar erimez, yani bir gezegen elini sürmediğin sürece stoğunun üzerinde oturabilir.</p>
 <p>Bir gezegenin üzerindeki büyük sayı sondalarıdır, altındaki küçük sayı seviyesidir. Kenardaki çentikler de aynı seviyeyi sayar, ${b.maxPlanetLevel}'e kadar.</p>
 <h2>Yükseltme</h2>
-<p>Bilgisine bakmak ya da yükseltmek için gezegenlerinden birine tıkla. Bir yükseltme, ayrıldığın seviyeden sayılarak <b>100 &times; seviye&sup2; sonda</b> tutar:</p>
+<p>Bilgisine bakmak ya da yükseltmek için gezegenlerinden birine tıkla. Bir yükseltme, ayrıldığın seviyeden sayılarak <b>${b.upgradeCostPerLevel} &times; seviye&sup2; sonda</b> tutar:</p>
 <ul>
 <li>2. seviye için ${b.upgradeToLevel2} sonda</li>
 <li>3. seviye için ${b.upgradeToLevel3} sonda</li>
@@ -93,7 +93,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Her galakside <b>${b.meteoriteSpawnMinutes} dakikada</b> bir boş bir kareye göktaşı düşer ve <b>1 saat</b> kalır. Saat dolduğunda senin elindeyse <b>${b.meteoriteReward} kredi</b> alırsın.</p>
 <p>Kehribar renginde işaretlenir; saati işledikçe boşalan bir halkası ve altında kalan süre yazar.</p>
 <h2>Bir göktaşını almak</h2>
-<p>Göktaşı sahipsiz başlar ve herhangi bir gezegen gibi ele geçirilir (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>). Neye mal olacağı nereye düştüğüne bağlıdır: galaksinin dış yarısındakiler <b>1 ila 5 sonda</b> tutar, çekirdeğe yaklaştıkça garnizon büyür ve merkezde <b>200 ila 1.000 sonda</b> olur. Çoğu dış yarıya düşer.</p>
+<p>Göktaşı sahipsiz başlar ve herhangi bir gezegen gibi ele geçirilir (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>). Neye mal olacağı nereye düştüğüne bağlıdır: galaksinin dış yarısındakiler <b>${b.neutralProbeRimMin} ila ${b.neutralProbeRimMax} sonda</b> tutar, çekirdeğe yaklaştıkça garnizon büyür ve merkezde <b>${b.neutralProbeCoreMin} ila ${b.neutralProbeCoreMax} sonda</b> olur. Çoğu dış yarıya düşer.</p>
 <p>Bir saati boyunca 1. seviye bir gezegen olarak kalır ve <b>hiç sonda üretmez</b>, yani garnizonu yalnızca sürüler geldikçe ya da ayrıldıkça değişir. Yükseltilemez ve bir <a href="/tr/wiki/automation">otomasyon</a> onu hedefleyemez, çünkü bir saat dolmadan yok olur. Göktaşını elle al.</p>
 <h2>Ödeme</h2>
 <p>Saat dolduğunda göktaşı kimin elindeyse krediyi o alır ve gezegen kaybolur. Kimsenin almadığı ya da tekrar sahipsize düşen bir göktaşı hiçbir şey ödemez. Üzerindeki sondalar onunla birlikte gider, yolda olan sürüler de.</p>
@@ -112,7 +112,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Gezegeninden hedefe sürükle, sonra bırakıp kaç sonda yollayacağını seç. Sürüklerken imleç <b>yolculuk süresini</b> gösterir. Kendi galaksinde her sonda varır, yani <b>yolda kayıp yoktur</b>.</p>
 <h2>Ele geçirme</h2>
 <p>Sondaların varışta savunanlarla çarpışır. Sonunda daha çok sondan kalırsa gezegen senindir. Beraberlik savunanın lehinedir, yani bir gezegeni almak garnizon artı bir ister. Kendi gezegenlerine ya da bir müttefikinkine yollanan sondalar onları <b>takviye eder</b>.</p>
-<p>Aşman gereken garnizon <b>varış anındaki</b> garnizondur, fırlattığın andaki değil. 10. seviyedeki bir savunan, sürün havadayken dakikada 10 sonda ekler ve <a href="/tr/wiki/energy-and-tech">Savunma</a> bir garnizonu iki katına kadar saydırabilir.</p>
+<p>Aşman gereken garnizon <b>varış anındaki</b> garnizondur, fırlattığın andaki değil. ${b.maxPlanetLevel}. seviyedeki bir savunan, sürün havadayken dakikada ${b.maxPlanetOutput} sonda ekler ve <a href="/tr/wiki/energy-and-tech">Savunma</a> bir garnizonu iki katına kadar saydırabilir.</p>
 <p>Yollama kadranı bu hesabı senin yerine yapar. Tek bir gezegenden sürüklediğinde, hedefi tam olarak <b>alan</b> yollamayı işaretler; garnizon artışı ve Savunma hesaba katılmıştır. Çentiğin üzerinde bırakırsan tam o kadar sonda gider, ya da sürüklerken <b>C</b> tuşunu basılı tutarsan kadran açılmadan aynı miktar yola çıkar.</p>
 <p>İşaret yalnızca tek kaynak için çizilir. Birkaç sürü ayrı ayrı savaşlar olarak varır ve <a href="/tr/wiki/energy-and-tech">Dayanıklılık</a> her savaştan sonra savunana kaybının bir kısmını geri verir, bu yüzden toplu bir saldırının nişan alınacak tek bir sayısı yoktur.</p>
 <p>Bir varış, saldıranın renginde bir şok dalgası olarak parlar, böylece beklemediğin bir iniş bile haritada görünür.</p>
@@ -130,7 +130,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Bedel sondalar, süper sondalar ve mega sondalar için aynı şekilde geçerlidir, otomasyonlar için de her tetiklemede. Saldırı kadranı yollamadan önce güncel rakamı gösterir.</p>
 <p>Kimsenin bir gezegen sahiplenmediği bir galaksi <b>ulaşılamaz</b>: oraya her fırlatma reddedilir. Yeni oyuncular bu galaksilere doğar.</p>
 <p>Sınır bedeli varıştaki dönüşümden önce alındığı için, bir şey indirebilen en küçük saldırı da bedelle birlikte yükselir. Yarısı sahiplenilmiş bir galaksinin aldığı %${b.crossGalaxyAnchorLossPct} bedelde bir süper sonda <b>${b.superProbeCostAtAnchor} sondaya</b>, bir mega sonda <b>${b.megaProbeCostAtAnchor} süper sondaya</b> mal olur. Daha küçük fırlatmalar kabul edilip yolda kaybedilmek yerine reddedilir.</p>
-<p>Bu tabanın üzerinde hiçbir şey boşa gitmez: bir yollama dönüşen kadarına kırpılır, yani kendi galaksindeki bir güneşe yollanan 543 sonda 500 olarak yola çıkar ve gezegen 43'ü tutar.</p>`,
+<p>Bu tabanın üzerinde hiçbir şey boşa gitmez: bir yollama dönüşen kadarına kırpılır, yani kendi galaksindeki bir güneşe yollanan ${b.trimExampleSend} sonda ${b.trimExampleDelivered} olarak yola çıkar ve gezegen ${b.trimExampleKept}'ü tutar.</p>`,
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
@@ -192,13 +192,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <p>Bir <a href="/tr/wiki/black-holes">kara deliği</a> her çökerttiğinde bir prestij seviyesi kazanırsın. Bir güneş bundan sonra senin için dakikada <b>1 + prestij seviyen</b> enerji üretir: ilk çökertmeden önce 1, sonra 2, ikincisinden sonra 3. Seviye sayısında bir üst sınır yoktur ve bonus yalnızca çökerttiğin galaksideki güneşlere değil, elindeki her güneşe uygulanır.</p>
 <table>
-<thead><tr><th>Prestij</th><th>Güneş başına dakikada enerji</th><th>20 güneşten gelir</th></tr></thead>
+<thead><tr><th>Prestij</th><th>Güneş başına dakikada enerji</th><th>${b.prestigeSampleSuns} güneşten gelir</th></tr></thead>
 <tbody>
-<tr><td>0</td><td>1</td><td>20 / dk</td></tr>
-<tr><td>1</td><td>2</td><td>40 / dk</td></tr>
-<tr><td>2</td><td>3</td><td>60 / dk</td></tr>
-<tr><td>5</td><td>6</td><td>120 / dk</td></tr>
-<tr><td>10</td><td>11</td><td>220 / dk</td></tr>
+${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td><td>${row.income} / dk</td></tr>`).join("\n")}
 </tbody>
 </table>
 <p>Aynı çökertme <b>${b.collapseReward} kredi</b> öder; krediler kozmetikleri ve Komuta Merkezi'ni alır (bkz. <a href="/tr/wiki/cosmetics">Krediler &amp; Kozmetikler</a>).</p>
@@ -230,11 +226,11 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>Teknoloji yükseltmeleri</h2>
 <p>Beş yükseltme, her biri <b>${b.maxTechLevel}. seviyeye</b> kadar. Yalnızca sende ya da bir klan müttefikinde olan bir güneşin yarıçapındaki gezegenlere ve sürülere yarar; dışarıda hiçbir şey güçlenmez.</p>
 <ul>
-<li><b>Hız (+%1/sv):</b> dost bir güneşin yakınından fırlatılan sürüler, gezegenden veya güneşin kendisinden olsun, daha hızlı gider.</li>
-<li><b>İnşa (+%0,5/sv):</b> güçlendirilmiş gezegenler daha hızlı sonda üretir.</li>
-<li><b>Savunma (+%1/sv):</b> güçlendirilmiş bir gezegen saldırıya uğradığında garnizonu daha fazla sayılır. Saldıranın <a href="/tr/wiki/attacking">yollama kadranı</a> senin seviyeni okuyup yükselen eşiği işaretler, yani bu sana sürpriz değil sonda kazandırır.</li>
-<li><b>Dayanıklılık (%0,5/sv):</b> güçlendirilmiş bir gezegen bir saldırıyı püskürttüğünde kaybedeceği sondaların o kadarı sağ kalır. Ayrı ayrı gelen bir sürü dalgasına karşı bu birikir.</li>
-<li><b>Dönüşüm (%0,5/sv):</b> sürü dost bir güneşin yakınından fırlatıldıysa süper sondaların dönüşüm maliyeti düşer, yani ${b.maxTechLevel}. seviyede bir tanesi ${b.superProbeCost} yerine 50 sondaya gelir. Otomasyonlar tam fiyatı öder.</li>
+<li><b>Hız (+%${b.techVelocityPct}/sv):</b> dost bir güneşin yakınından fırlatılan sürüler, gezegenden veya güneşin kendisinden olsun, daha hızlı gider.</li>
+<li><b>İnşa (+%${b.techConstructionPct}/sv):</b> güçlendirilmiş gezegenler daha hızlı sonda üretir.</li>
+<li><b>Savunma (+%${b.techDefencePct}/sv):</b> güçlendirilmiş bir gezegen saldırıya uğradığında garnizonu daha fazla sayılır. Saldıranın <a href="/tr/wiki/attacking">yollama kadranı</a> senin seviyeni okuyup yükselen eşiği işaretler, yani bu sana sürpriz değil sonda kazandırır.</li>
+<li><b>Dayanıklılık (%${b.techToughnessPct}/sv):</b> güçlendirilmiş bir gezegen bir saldırıyı püskürttüğünde kaybedeceği sondaların o kadarı sağ kalır. Ayrı ayrı gelen bir sürü dalgasına karşı bu birikir.</li>
+<li><b>Dönüşüm (%${b.techConversionPct}/sv):</b> sürü dost bir güneşin yakınından fırlatıldıysa süper sondaların dönüşüm maliyeti düşer, yani ${b.maxTechLevel}. seviyede bir tanesi ${b.superProbeCost} yerine ${b.superProbeCostAtMaxConversion} sondaya gelir. Otomasyonlar tam fiyatı öder.</li>
 </ul>
 <h2>Bir seviye ne tutar</h2>
 <p>Bir teknoloji seviyesi, satın aldığın <b>seviyenin karesinin 100 katı</b> enerji tutar: 1. seviye için ${b.techCostLevel1}, 2. seviye için ${b.techCostLevel2}, 3. seviye için ${b.techCostLevel3}, 5. seviye için ${b.techCostLevel5} ve ${b.maxTechLevel}. seviye için ${b.techCostMaxLevel}.</p>
@@ -403,8 +399,8 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <h2>Ne alır</h2>
 <ul>
 <li><b>Kaplamalar:</b> gezegenlerin, güneşlerin ve sürülerin için herkesin görebildiği hareketli kaplamalar. Satın almadan önce canlı önizle.</li>
-<li><b>Renk:</b> imparatorluğunu yeniden renklendir (değişiklik başına 50 kredi).</li>
-<li><b>Yükseltmeleri sıfırla:</b> Teknoloji panelinden, teknolojiye harcanan bütün enerjiyi iade al ve hepsini 0. seviyeye döndür (500 kredi).</li>
+<li><b>Renk:</b> imparatorluğunu yeniden renklendir (değişiklik başına ${b.setColourCredits} kredi).</li>
+<li><b>Yükseltmeleri sıfırla:</b> Teknoloji panelinden, teknolojiye harcanan bütün enerjiyi iade al ve hepsini 0. seviyeye döndür (${b.upgradeResetCredits} kredi).</li>
 <li><b><a href="/tr/wiki/command-center">Komuta Merkezi:</a></b> gezegenleri, güneşleri ve kara delikleri koşula göre seç ve hepsine tek bir eylem uygula (${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi).</li>
 </ul>
 <h2>Nereden gelir</h2>
@@ -418,7 +414,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <p>Kazanmak misafir hesapta da işler ve misafirken kazandığın krediler giriş yaptığın hesaba taşınır. Harcamak için doğrulanmış bir e-posta gerekir.</p>
 <h2>Davet bağlantıları</h2>
 <p>Kişiselleştir panelinde ayrıca davet bağlantın durur: <code>swarm-mmo.com/?ref=KOD</code>. Biri bu bağlantıyla yeni bir hesap açıp <b>${b.referralQualifyEnergy} toplam enerjiye</b> ulaştığında <b>${b.referralReward} kredi</b> alırsın. Kaç davet için ödeme alabileceğinin bir sınırı yoktur.</p>
-<p>Enerji, güneş başına dakikada 1 gelir, yani bu eşik bir güneşi yaklaşık 17 saat tutmaya denk düşer. Ödül, oyuncu kaydolduktan çok sonra ve ancak kalırsa gelir. Kaç kişiyi davet ettiğini ve kaçının ödeme yaptığını aynı panelde görebilirsin.</p>`,
+<p>Enerji, güneş başına dakikada 1 gelir, yani bu eşik bir güneşi yaklaşık ${b.referralQualifyHours} saat tutmaya denk düşer. Ödül, oyuncu kaydolduktan çok sonra ve ancak kalırsa gelir. Kaç kişiyi davet ettiğini ve kaçının ödeme yaptığını aynı panelde görebilirsin.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {
@@ -441,7 +437,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <p>Filtreler VE ile birleşir. Hepsi şunlardır:</p>
 <ul>
 <li><b>Bütün özneler:</b> bir sayının üstünde ya da altında sonda; belirli bir galakside; bir noktaya belirli bir uzaklıkta.</li>
-<li><b>Gezegenler:</b> seviyesi bir sayının üstünde, altında ya da tam olarak o; en yüksek seviyede (${b.maxPlanetLevel}); en yüksek seviyenin altında; yükseltmesini karşılayabiliyor (100 &times; seviye&sup2; sonda); otomatik yükseltmesi var ya da yok; sonda otomasyonu var ya da yok; boşta, yani ikisi de yok; dost bir güneşin yarıçapının içinde ya da dışında (${b.sunRadius} ızgara birimi); saldırı altında.</li>
+<li><b>Gezegenler:</b> seviyesi bir sayının üstünde, altında ya da tam olarak o; en yüksek seviyede (${b.maxPlanetLevel}); en yüksek seviyenin altında; yükseltmesini karşılayabiliyor (${b.upgradeCostPerLevel} &times; seviye&sup2; sonda); otomatik yükseltmesi var ya da yok; sonda otomasyonu var ya da yok; boşta, yani ikisi de yok; dost bir güneşin yarıçapının içinde ya da dışında (${b.sunRadius} ızgara birimi); saldırı altında.</li>
 <li><b>Gezegenler ve güneşler:</b> otomasyon aynı kademeyi ya da bir üst kademeyi hedefliyor; eşiği bir sayının üstünde ya da altında.</li>
 <li><b>Güneşler:</b> süper sonda otomasyonu var ya da yok; güneşin yarıçapı içinde N'den fazla gezegenin var.</li>
 <li><b>Kara delikler:</b> senin, sahipsiz ya da başkasının elinde; çökertmeye hazır; güneş denetimin bir yüzdenin üstünde ya da ona eşit.</li>
@@ -486,7 +482,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <p>Yalnızca panelin uygulamana izin vereceği bir sorgu kaydedilebilir, yani hedef isteyen bir eylem için hedefin önceden seçilmiş olması gerekir. Hazır ayarı yeniden yüklediğinde hedef ortadan kalkmışsa geri kalan her şey geri gelir ve Uygula senden yeni bir hedef ister.</p>
 
 <h2>Büyük imparatorluklar</h2>
-<p>Bir komut en fazla 200 değişiklikten oluşan dilimler hâlinde çalışır ve cisimlerinin sonuna varana kadar sürer; filtreler yol boyunca canlı sonda sayılarına göre yeniden denetlenir. Çalıştırma bittiğinde kaydına tek bir satır düşer. Uygula'ya basmak, komut sonrasında kaç cisme dokunursa dokunsun, <a href="/tr/wiki/automation">otomasyon</a> sayfasında anlatılan patlama kısıtına karşı tek bir eylem sayılır.</p>`,
+<p>Bir komut en fazla ${b.commandBatchSize} değişiklikten oluşan dilimler hâlinde çalışır ve cisimlerinin sonuna varana kadar sürer; filtreler yol boyunca canlı sonda sayılarına göre yeniden denetlenir. Çalıştırma bittiğinde kaydına tek bir satır düşer. Uygula'ya basmak, komut sonrasında kaç cisme dokunursa dokunsun, <a href="/tr/wiki/automation">otomasyon</a> sayfasında anlatılan patlama kısıtına karşı tek bir eylem sayılır.</p>`,
       related: ["automation", "planets", "suns", "cosmetics"],
     },
   ];

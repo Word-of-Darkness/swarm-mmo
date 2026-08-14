@@ -4,7 +4,7 @@ import { callAsPlayer, enterGame, execSql, querySql } from "./helpers/test-utils
 // A send is trimmed to what converts: probes above the last whole super-probe would be
 // debited and destroyed on arrival, so they stay at the source. The arithmetic is unit-
 // tested (src/launchSpec.test.ts pins `lossFreePayload` over its rounding boundaries, and
-// the Rust twin is pinned against it by shared/launch-spec.json). What only an end-to-end
+// the Rust twin is pinned against it by shared/fixtures/launch-spec.json). What only an end-to-end
 // run can show is that the reducer really debits the trimmed count and leaves the rest on
 // the planet.
 const SUPERPROBE_COST = 100;

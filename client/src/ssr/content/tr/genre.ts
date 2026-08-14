@@ -119,7 +119,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>OGame'de sevdiğin kısımlar bunlarsa daha yakın seçenekler Hades' Star ve Astro Empires; ikisi de sırayı ve filo ayrıntısını korur. O ihtiyaç için Swarm MMO yanlış oyun ve aksini iddia etmenin anlamı yok.</p>
 
 <h2>Ne taşınır</h2>
-<p>En iyi taşınan alışkanlık sınır farkındalığıdır. Seninkilerin yakınında renk değiştiren gezegenler birinin sana doğru büyüdüğü anlamına gelir ve cevap hep olduğu gibidir: tutmayı düşündüklerini takviye et ve yükselt. Bir yükseltme 100 &times; seviye&sup2; sonda tutar, yani 2. seviye için ${b.upgradeToLevel2}, 3. seviye için ${b.upgradeToLevel3}, 4. seviye için ${b.upgradeToLevel4}, ${b.maxPlanetLevel}. seviyeye kadar.</p>
+<p>En iyi taşınan alışkanlık sınır farkındalığıdır. Seninkilerin yakınında renk değiştiren gezegenler birinin sana doğru büyüdüğü anlamına gelir ve cevap hep olduğu gibidir: tutmayı düşündüklerini takviye et ve yükselt. Bir yükseltme ${b.upgradeCostPerLevel} &times; seviye&sup2; sonda tutar, yani 2. seviye için ${b.upgradeToLevel2}, 3. seviye için ${b.upgradeToLevel3}, 4. seviye için ${b.upgradeToLevel4}, ${b.maxPlanetLevel}. seviyeye kadar.</p>
 <p>Klanlar ittifakın işlediği gibi işler. Üyeler görüşü paylaşır, birbirlerinin gezegenlerini takviye edebilir ve klan aralarında bir galaksideki her güneşi tuttuğunda o galaksi fethedilmiş sayılır; kara deliği alınabilir kılan da budur.</p>
 <p><a href="${PLAY_PATH}">Oyna</a> bedavadır ve hesap istemez, dolayısıyla bu takasın sana uyup uymadığını öğrenmenin en ucuz yolu beş dakika sürer.</p>`,
       questionsHeading: "Sorular",
@@ -187,7 +187,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>Kısa ve kendi içinde kapalı biçimi koruyan en yakın oyunlar Auralux ve Eufloria. Galcon'un kendisi hâlâ bunun en temiz sürümü.</p>
 
 <h2>Galcon alışkanlığıyla başlamak</h2>
-<p>Kas hafızası doğrudan taşınır, iki alışkanlığın ayarlanması gerekir. Bir maçın ödüllendireceğinden daha sert yayıl, çünkü aldığın her gezegen sen onu tuttuğun sürece bileşik faiz gibi işler. Bir de yükselt; bunun Galcon'da karşılığı yok: 100 &times; seviye&sup2; sonda bir seviye alır, yani 2. seviye için ${b.upgradeToLevel2}, 3. seviye için ${b.upgradeToLevel3}, ve yüksek bir seviye tek seferlik bir kazanç değil, kalıcı olarak yüksek bir hızdır.</p>
+<p>Kas hafızası doğrudan taşınır, iki alışkanlığın ayarlanması gerekir. Bir maçın ödüllendireceğinden daha sert yayıl, çünkü aldığın her gezegen sen onu tuttuğun sürece bileşik faiz gibi işler. Bir de yükselt; bunun Galcon'da karşılığı yok: ${b.upgradeCostPerLevel} &times; seviye&sup2; sonda bir seviye alır, yani 2. seviye için ${b.upgradeToLevel2}, 3. seviye için ${b.upgradeToLevel3}, ve yüksek bir seviye tek seferlik bir kazanç değil, kalıcı olarak yüksek bir hızdır.</p>
 <p>Tarayıcıda, misafir olarak, hiçbir şey kurmadan <a href="${PLAY_PATH}">oyna</a>.</p>`,
       questionsHeading: "Sorular",
       faq: [
@@ -227,12 +227,12 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>Swarm MMO'da bir artımlı oyunun kurulduğu üç parça var: büyüyen bir hız, tıklamayı ortadan kaldıran bir otomasyon ve kendini amorti eden bir sıfırlama. Bir de hızın ürettiğini alabilecek başka oyuncular var. Son kısım senin için bir engelse bu oyun sana göre değil ve sayfanın geri kalanı bunu değiştirmez.</p>
 
 <h2>Hız</h2>
-<p>Sahip olduğun her gezegen dakikada kendi seviyesi kadar sonda üretir: 1. seviye 1, ${b.maxPlanetLevel}. seviye ${b.maxPlanetLevel}. Bir seviye 100 &times; seviye&sup2; sonda tutar, yani 2. seviye için ${b.upgradeToLevel2}, 3. seviye için ${b.upgradeToLevel3}, 4. seviye için ${b.upgradeToLevel4}. Kapasite sınırı yok ve hiçbir şey erimiyor, dolayısıyla yığın sen harcamadıkça ya da gezegeni kaybetmedikçe yalnızca büyür.</p>
+<p>Sahip olduğun her gezegen dakikada kendi seviyesi kadar sonda üretir: 1. seviye 1, ${b.maxPlanetLevel}. seviye ${b.maxPlanetLevel}. Bir seviye ${b.upgradeCostPerLevel} &times; seviye&sup2; sonda tutar, yani 2. seviye için ${b.upgradeToLevel2}, 3. seviye için ${b.upgradeToLevel3}, 4. seviye için ${b.upgradeToLevel4}. Kapasite sınırı yok ve hiçbir şey erimiyor, dolayısıyla yığın sen harcamadıkça ya da gezegeni kaybetmedikçe yalnızca büyür.</p>
 <p>Büyüme aynı anda iki yerden gelir: daha çok gezegen ve elindekilerde daha yüksek seviye. Güneşler üçüncüyü ekler; ${b.maxTechLevel}. seviyeye kadar teknoloji satın alan enerjiyi öder, tam bir tur ${b.techRunTotal} enerji tutar.</p>
 
 <h2>Otomasyon</h2>
 <p>İlk birkaç dakikadan sonra tıklamak isteğe bağlıdır. Bir gezegen, parası yeter yetmez kendini yükseltecek ve ${b.thresholdMin} ile ${b.thresholdMax} arasında seçtiğin bir eşikte sondalarını en yakın dost güneşe ya da haritada seçtiğin bir hedefe yollayacak şekilde ayarlanabilir. Güneşler aynısını bir kademe yukarıda yapar ve galaksilerinin kara deliğine süper sonda besler.</p>
-<p>Komuta Merkezi bu ayarlardan birini tek bir eylemle bütün bir imparatorluğa, en fazla 200'lük dilimler hâlinde uygular; elli gezegen yönetmekle beş yüz gezegen yönetmek arasındaki fark budur. ${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi tutar.</p>
+<p>Komuta Merkezi bu ayarlardan birini tek bir eylemle bütün bir imparatorluğa, en fazla ${b.commandBatchSize}'lük dilimler hâlinde uygular; elli gezegen yönetmekle beş yüz gezegen yönetmek arasındaki fark budur. ${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi tutar.</p>
 
 <h2>Prestij katmanı</h2>
 <p>Sıfırlama çökertmedir. Bir galaksideki her güneşi tut, çekirdeğindeki kara deliği ele geçir, üzerinde ${b.collapseThreshold} mega sonda biriktir ve çökert. Galaksi, içindeki gezegenlerin dâhil yok olur ve sonrasında sahip olduğun her güneş kalıcı olarak daha çok enerji üretir. Prestij, enerji, teknoloji seviyeleri, krediler ve kaplamalar hesapta durur ve her çökertmeden sağ çıkar.</p>

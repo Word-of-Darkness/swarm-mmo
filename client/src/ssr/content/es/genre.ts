@@ -119,7 +119,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>Si esas son las partes de OGame que te gustaban, las alternativas más cercanas son Hades' Star y Astro Empires, que mantienen las colas y el detalle de flota. Swarm MMO es el juego equivocado para ese picor y no tiene sentido fingir lo contrario.</p>
 
 <h2>Lo que sí se traslada</h2>
-<p>La costumbre que mejor viaja es la atención a la frontera. Que cambien de color planetas cerca de los tuyos significa que alguien se expande hacia ti, y la respuesta es la de siempre: refuerza los que pienses mantener y mejóralos. Una mejora cuesta 100 &times; nivel&sup2; sondas, así que ${b.upgradeToLevel2} para el nivel 2, ${b.upgradeToLevel3} para el 3, ${b.upgradeToLevel4} para el 4, hasta el nivel ${b.maxPlanetLevel}.</p>
+<p>La costumbre que mejor viaja es la atención a la frontera. Que cambien de color planetas cerca de los tuyos significa que alguien se expande hacia ti, y la respuesta es la de siempre: refuerza los que pienses mantener y mejóralos. Una mejora cuesta ${b.upgradeCostPerLevel} &times; nivel&sup2; sondas, así que ${b.upgradeToLevel2} para el nivel 2, ${b.upgradeToLevel3} para el 3, ${b.upgradeToLevel4} para el 4, hasta el nivel ${b.maxPlanetLevel}.</p>
 <p>Los clanes funcionan como una alianza. Los miembros comparten visión, pueden reforzarse los planetas entre ellos, y una galaxia cuenta como conquistada cuando el clan tiene entre todos cada uno de sus soles, que es lo que hace tomable el agujero negro.</p>
 <p><a href="${PLAY_PATH}?lang=es">Jugar</a> no cuesta nada y no pide cuenta, así que la forma más barata de saber si el cambio te encaja son unos cinco minutos.</p>`,
       questionsHeading: "Preguntas",
@@ -187,7 +187,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>Auralux y Eufloria son los juegos más cercanos que mantienen la forma corta y autocontenida. El propio Galcon sigue siendo la versión más limpia de ella.</p>
 
 <h2>Empezar con la costumbre de Galcon</h2>
-<p>La memoria muscular se traslada tal cual, y hay dos costumbres que ajustar. Expándete más de lo que premiaría una partida, porque cada planeta que tomas compone mientras lo mantengas. Y mejora, que no tiene equivalente en Galcon: 100 &times; nivel&sup2; sondas compran un nivel, así que ${b.upgradeToLevel2} para el nivel 2 y ${b.upgradeToLevel3} para el 3, y un nivel más alto es un ritmo permanentemente más alto y no una ganancia de una vez.</p>
+<p>La memoria muscular se traslada tal cual, y hay dos costumbres que ajustar. Expándete más de lo que premiaría una partida, porque cada planeta que tomas compone mientras lo mantengas. Y mejora, que no tiene equivalente en Galcon: ${b.upgradeCostPerLevel} &times; nivel&sup2; sondas compran un nivel, así que ${b.upgradeToLevel2} para el nivel 2 y ${b.upgradeToLevel3} para el 3, y un nivel más alto es un ritmo permanentemente más alto y no una ganancia de una vez.</p>
 <p><a href="${PLAY_PATH}?lang=es">Jugar</a> en el navegador, como invitado, sin instalar nada.</p>`,
       questionsHeading: "Preguntas",
       faq: [
@@ -227,12 +227,12 @@ export function genrePages(b: Balance): GenrePage[] {
 <p>Swarm MMO tiene las tres piezas con las que se construye un incremental: un ritmo que crece, automatización que quita los clics y un reinicio que se paga solo. También tiene otros jugadores, que pueden llevarse lo que produjo ese ritmo. Si esa última parte es un problema, este no es el juego, y el resto de la página no lo va a cambiar.</p>
 
 <h2>El ritmo</h2>
-<p>Cada planeta que tienes produce sondas cada minuto, según su nivel: el nivel 1 hace 1 y el nivel ${b.maxPlanetLevel} hace ${b.maxPlanetLevel}. Un nivel cuesta 100 &times; nivel&sup2; sondas, así que ${b.upgradeToLevel2} para el nivel 2, ${b.upgradeToLevel3} para el 3 y ${b.upgradeToLevel4} para el 4. No hay límite de capacidad y nada se pierde con el tiempo, así que el montón solo sube salvo que lo gastes o pierdas el planeta.</p>
+<p>Cada planeta que tienes produce sondas cada minuto, según su nivel: el nivel 1 hace 1 y el nivel ${b.maxPlanetLevel} hace ${b.maxPlanetLevel}. Un nivel cuesta ${b.upgradeCostPerLevel} &times; nivel&sup2; sondas, así que ${b.upgradeToLevel2} para el nivel 2, ${b.upgradeToLevel3} para el 3 y ${b.upgradeToLevel4} para el 4. No hay límite de capacidad y nada se pierde con el tiempo, así que el montón solo sube salvo que lo gastes o pierdas el planeta.</p>
 <p>El crecimiento viene de dos sitios a la vez: más planetas, y niveles más altos en los que ya tienes. Los soles añaden un tercero, pagando la energía que compra tecnología hasta el nivel ${b.maxTechLevel}, a un coste de ${b.techRunTotal} de energía por una subida completa.</p>
 
 <h2>La automatización</h2>
 <p>Hacer clic es opcional pasados los primeros minutos. Un planeta se puede poner a mejorarse solo en cuanto pueda pagarlo, y a mandar sus sondas al llegar a un umbral que elijas entre ${b.thresholdMin} y ${b.thresholdMax}, sea al sol aliado más cercano o a un objetivo que marques en el mapa. Los soles hacen lo mismo un escalón más arriba, alimentando con supersondas el agujero negro de su galaxia.</p>
-<p>El Centro de mando aplica una de esas configuraciones a un imperio entero en una sola acción, en tandas de hasta 200 planetas, que es la diferencia entre llevar cincuenta planetas y llevar quinientos. Cuesta ${b.commandCentreCredits} créditos por ${b.commandCentreDays} días.</p>
+<p>El Centro de mando aplica una de esas configuraciones a un imperio entero en una sola acción, en tandas de hasta ${b.commandBatchSize} planetas, que es la diferencia entre llevar cincuenta planetas y llevar quinientos. Cuesta ${b.commandCentreCredits} créditos por ${b.commandCentreDays} días.</p>
 
 <h2>La capa de prestigio</h2>
 <p>Un colapso es el reinicio. Ten todos los soles de una galaxia, toma el agujero negro de su centro, acumula ${b.collapseThreshold} megasondas encima y colápsalo. La galaxia queda destruida, tus planetas de allí incluidos, y a partir de entonces cada sol que tengas produce para siempre más energía. El prestigio, la energía, los niveles de tecnología, los créditos y las skins van con la cuenta y sobreviven a cada colapso.</p>

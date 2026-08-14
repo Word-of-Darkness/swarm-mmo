@@ -1,0 +1,266 @@
+//! @generated from shared/balance.json — do not edit by hand.
+//!
+//! Run `UPDATE_FIXTURES=1 cargo test` after editing that file. `balance_rs_is_current`
+//! fails while this file is stale, and the same JSON generates the TypeScript mirror in
+//! client/src/balance.generated.ts, so the two cannot drift.
+//!
+//! Most values are consumed through the aliases in lib.rs, which is where their
+//! documentation lives.
+#![allow(dead_code)]
+
+// ── galaxy ────────────────────────────────────────────────────────────────
+//
+// Galaxy geometry, the spawn ring, and the anchors of the border-toll curve.
+
+pub const GALAXY_RADIUS: i32 = 256;
+/// 1/sqrt(2) makes the spawn ring exactly half the disk area.
+pub const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = std::f64::consts::FRAC_1_SQRT_2;
+/// The _MS value both sides use is this times a day, derived in code.
+pub const GALAXY_GRACE_PERIOD_DAYS: u64 = 5;
+pub const SUN_RADIUS: i32 = 8;
+pub const CROSS_GALAXY_LOSS_ANCHOR_PCT: u32 = 90;
+pub const CROSS_GALAXY_LOSS_ANCHOR_POP: f64 = 0.5;
+pub const UNREACHABLE_LOSS_PCT: u32 = 100;
+/// Claimed percentages the wiki's toll table has a row for. The loss column is an output of the
+/// curve, not a leaf: see shared/fixtures/border-toll.json.
+pub const BORDER_TOLL_WIKI_ROWS: [u32; 7] = [0, 10, 25, 50, 75, 90, 100];
+pub const NEUTRAL_PROBE_RIM_MIN: u32 = 1;
+pub const NEUTRAL_PROBE_RIM_MAX: u32 = 5;
+pub const NEUTRAL_PROBE_CORE_MIN: u32 = 200;
+pub const NEUTRAL_PROBE_CORE_MAX: u32 = 1000;
+
+// ── progression ───────────────────────────────────────────────────────────
+//
+// Planet levels, production, and the coefficients of the upgrade and tech curves.
+
+pub const MAX_LEVEL: u32 = 10;
+pub const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60000;
+/// Probes to upgrade a planet are this times the level squared. Separate leaf from the tech
+/// curve's coefficient below: same number today, different currency.
+pub const PLANET_UPGRADE_COST_PER_LEVEL: u32 = 100;
+pub const MAX_UPGRADE_LEVEL: u32 = 100;
+pub const UPGRADE_COST_PER_LEVEL: u64 = 100;
+pub const TECH_VELOCITY_PER_LEVEL: f64 = 0.01;
+pub const TECH_CONSTRUCTION_PER_LEVEL: f64 = 0.005;
+pub const TECH_DEFENCE_PER_LEVEL: f64 = 0.01;
+pub const TECH_TOUGHNESS_PER_LEVEL: f64 = 0.005;
+pub const TECH_CONVERSION_PER_LEVEL: f64 = 0.005;
+pub const SWARM_SPEED_RIM: f64 = 4.0;
+/// Speed at the core is RIM - RANGE, so it is not authored separately.
+pub const SWARM_SPEED_RANGE: f64 = 3.75;
+
+// ── combat ────────────────────────────────────────────────────────────────
+//
+// Tier conversion costs, the automation threshold bands, and the collapse gate.
+
+pub const SUPERPROBE_COST: u32 = 100;
+pub const MEGAPROBE_COST: u32 = 100;
+pub const SUN_ATTACK_AUTO_THRESHOLD: u32 = 1;
+/// Default only; players set their own within the MIN/MAX band.
+pub const ATTACK_AUTOMATION_THRESHOLD: u32 = 1000;
+pub const ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 100;
+pub const ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10000;
+pub const TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 100;
+pub const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10000;
+pub const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
+pub const COLLAPSE_SUN_CONTROL_PCT: u32 = 100;
+pub const COLLAPSE_REWARD_CREDITS: u64 = 100;
+
+// ── credits ───────────────────────────────────────────────────────────────
+//
+// What things cost in credits, and what the in-world sources pay.
+
+pub const UPGRADE_RESET_COST_CREDITS: u64 = 500;
+pub const SET_COLOR_COST_CREDITS: u64 = 50;
+pub const COMMAND_CENTER_COST_CREDITS: u64 = 100;
+pub const COMMAND_CENTER_PERIOD_DAYS: u64 = 30;
+pub const FEATURE_COMMAND_CENTER: u32 = 1;
+/// Keyed by animation id; id 0 is free. An unknown id falls back to `default` so a new skin
+/// cannot sell cheap by omission.
+pub fn skin_price_credits(key: u8) -> u64 {
+    match key {
+        1 => 150,
+        2 => 200,
+        3 => 100,
+        4 => 400,
+        _ => 400,
+    }
+}
+pub const ANIMATION_COUNT: u8 = 5;
+pub const QUEST_REWARD_CREDITS: u64 = 10;
+pub const REFERRAL_REWARD_CREDITS: u64 = 100;
+pub const REFERRAL_QUALIFY_TOTAL_ENERGY: u64 = 1000;
+pub const REFERRAL_CODE_LEN: usize = 6;
+/// No I, O, 0 or 1: a code gets read aloud and retyped.
+pub const REFERRAL_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+pub const METEORITE_REWARD_CREDITS: u64 = 1;
+pub const METEORITE_LIFETIME_MINUTES: u64 = 60;
+pub const METEORITE_SPAWN_INTERVAL_MINUTES: u64 = 20;
+
+// ── commandCenter ─────────────────────────────────────────────────────────
+//
+// The CPU pool, the query limits, and the per-transaction batch sizes.
+
+pub const CPU_MAX: u32 = 6000;
+/// CPU_REGEN_INTERVAL_MS is a minute divided by this, derived in code on both sides.
+pub const CPU_REGEN_PER_MIN: u32 = 50;
+pub const COMMAND_MAX_FILTERS: usize = 8;
+pub const MAX_COMMAND_PRESETS: usize = 10;
+pub const MAX_PRESET_NAME_LENGTH: usize = 24;
+pub const COMMAND_PERCENT_MIN: u32 = 1;
+pub const COMMAND_PERCENT_MAX: u32 = 100;
+pub const COMMAND_PREVIEW_SCAN_LIMIT: usize = 20000;
+pub const COMMAND_BATCH_SIZE: u32 = 200;
+/// Bodies one bulk reducer call may carry. Matches COMMAND_BATCH_SIZE, the write budget a
+/// Command Center slice already runs at.
+pub const BULK_MAX_BODIES: usize = 200;
+
+// ── social ────────────────────────────────────────────────────────────────
+//
+// Log retention, chat length and clan size.
+
+pub const MAX_LOGS_PER_PLAYER: usize = 50;
+pub const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
+pub const MAX_CLAN_NAME_LENGTH: usize = 20;
+pub const MAX_CLAN_MEMBERS: usize = 10;
+
+// ── subject ───────────────────────────────────────────────────────────────
+//
+// What a Command Center query runs over.
+
+pub const SUBJECT_PLANET: u8 = 0;
+pub const SUBJECT_SUN: u8 = 1;
+pub const SUBJECT_BLACK_HOLE: u8 = 2;
+
+// ── filter ────────────────────────────────────────────────────────────────
+//
+// Command Center filter ops. Wire format: never renumber, only append.
+
+pub const F_PROBES_GT: u8 = 0;
+pub const F_PROBES_LT: u8 = 1;
+pub const F_IN_GALAXY: u8 = 2;
+pub const F_WITHIN_RADIUS: u8 = 3;
+pub const F_LEVEL_GT: u8 = 10;
+pub const F_LEVEL_LT: u8 = 11;
+pub const F_LEVEL_EQ: u8 = 12;
+pub const F_MAX_LEVEL: u8 = 13;
+pub const F_NOT_MAX_LEVEL: u8 = 14;
+pub const F_CAN_UPGRADE: u8 = 15;
+pub const F_HAS_UPGRADE_AUTO: u8 = 16;
+pub const F_NO_UPGRADE_AUTO: u8 = 17;
+pub const F_NEAR_FRIENDLY_SUN: u8 = 18;
+pub const F_NOT_NEAR_FRIENDLY_SUN: u8 = 19;
+pub const F_HAS_ATTACK_AUTO: u8 = 20;
+pub const F_NO_ATTACK_AUTO: u8 = 21;
+pub const F_AUTO_TARGETS_SAME_TIER: u8 = 22;
+pub const F_AUTO_TARGETS_UPPER_TIER: u8 = 23;
+pub const F_AUTO_THRESHOLD_GT: u8 = 24;
+pub const F_AUTO_THRESHOLD_LT: u8 = 25;
+pub const F_NO_AUTOMATION: u8 = 26;
+pub const F_UNDER_ATTACK: u8 = 27;
+pub const F_PLANETS_IN_RADIUS_GT: u8 = 28;
+pub const F_OWNER_MINE: u8 = 40;
+pub const F_OWNER_NEUTRAL: u8 = 41;
+pub const F_OWNER_HOSTILE: u8 = 42;
+pub const F_COLLAPSE_READY: u8 = 43;
+pub const F_SUN_CONTROL_GTE: u8 = 44;
+
+// ── action ────────────────────────────────────────────────────────────────
+//
+// Command Center action ops and their CPU price per changed body. Wire format: never renumber,
+// only append. A flag is bookkeeping and costs 1, a relay writes a standing order (2), a send
+// launches now (5), and resolving an unclaimed target is expansion (30 for a planet, 40 for a
+// sun, 60 for a named player's planet).
+
+pub const A_SET_UPGRADE_AUTO: u8 = 0;
+pub const A_CLEAR_UPGRADE_AUTO: u8 = 1;
+pub const A_UPGRADE_ONCE: u8 = 2;
+pub const A_UPGRADE_MAX: u8 = 3;
+pub const A_CLEAR_ATTACK_AUTO: u8 = 4;
+pub const A_RELAY_NEAREST_SUN: u8 = 5;
+pub const A_RELAY_PICKED_TARGET: u8 = 6;
+pub const A_SEND_NEAREST_SUN: u8 = 7;
+pub const A_SEND_PICKED_TARGET: u8 = 8;
+pub const A_SEND_NEAREST_NEUTRAL_PLANET: u8 = 9;
+pub const A_SEND_NEAREST_NEUTRAL_SUN: u8 = 10;
+pub const A_SEND_NEAREST_PLAYER_PLANET: u8 = 11;
+pub const A_RELAY_BLACK_HOLE: u8 = 20;
+pub const A_RELAY_PICKED_SUN: u8 = 21;
+pub const A_CLEAR_RELAY: u8 = 22;
+pub const A_SEND_BLACK_HOLE: u8 = 23;
+pub const A_SEND_PICKED_SUN: u8 = 24;
+pub const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: u8 = 25;
+
+/// Every priced action: its id in the client registry, its wire op, and the CPU one body costs.
+/// `action_cpu_cost` in lib.rs reads it, and the client's `ACTION_CPU_COST` is generated from
+/// the same rows.
+pub const ACTION_CPU_COSTS: [(&str, u8, u32); 18] = [
+    ("set_upgrade_auto", 0, 1),
+    ("clear_upgrade_auto", 1, 1),
+    ("upgrade_once", 2, 1),
+    ("upgrade_max", 3, 2),
+    ("clear_attack_auto", 4, 1),
+    ("relay_nearest_sun", 5, 2),
+    ("relay_picked_target", 6, 2),
+    ("send_nearest_sun", 7, 5),
+    ("send_picked_target", 8, 5),
+    ("send_nearest_neutral_planet", 9, 30),
+    ("send_nearest_neutral_sun", 10, 40),
+    ("send_nearest_player_planet", 11, 60),
+    ("relay_black_hole", 20, 2),
+    ("relay_picked_sun", 21, 2),
+    ("clear_relay", 22, 1),
+    ("send_black_hole", 23, 5),
+    ("send_picked_sun", 24, 5),
+    ("send_nearest_neutral_sun_from_sun", 25, 40),
+];
+
+// ── bulkKind ──────────────────────────────────────────────────────────────
+//
+// The four (source, target) pairings a bulk reducer takes on the wire.
+
+pub const BULK_KIND_PLANET_PLANET: u8 = 0;
+pub const BULK_KIND_PLANET_SUN: u8 = 1;
+pub const BULK_KIND_SUN_SUN: u8 = 2;
+pub const BULK_KIND_SUN_BLACK_HOLE: u8 = 3;
+
+// ── quest ─────────────────────────────────────────────────────────────────
+//
+// Tutorial quest kinds, stored on `player_quest.quest_kind`.
+
+pub const QUEST_CONQUER_PLANET: u8 = 0;
+pub const QUEST_UPGRADE_PLANET: u8 = 1;
+pub const QUEST_CONQUER_SUN: u8 = 2;
+
+// ── clanRole ──────────────────────────────────────────────────────────────
+//
+// Clan member roles. The owner is identified by `Clan.leader`, not by a role.
+
+pub const CLAN_ROLE_MEMBER: u8 = 0;
+pub const CLAN_ROLE_LEADER: u8 = 1;
+
+// ── logType ───────────────────────────────────────────────────────────────
+//
+// Log row types. Stored as strings, so a rename is a silent blank row on one side.
+
+pub const LOG_TYPE_ATTACKED: &str = "attacked";
+pub const LOG_TYPE_CONQUERED: &str = "conquered";
+pub const LOG_TYPE_LOST: &str = "lost";
+pub const LOG_TYPE_SUPPORTED: &str = "supported";
+pub const LOG_TYPE_INCOMING: &str = "incoming";
+pub const LOG_TYPE_SUN_ATTACKED: &str = "sun_attacked";
+pub const LOG_TYPE_SUN_CONQUERED: &str = "sun_conquered";
+pub const LOG_TYPE_SUN_LOST: &str = "sun_lost";
+pub const LOG_TYPE_SUN_SUPPORTED: &str = "sun_supported";
+pub const LOG_TYPE_SUN_INCOMING: &str = "sun_incoming";
+pub const LOG_TYPE_BH_ATTACKED: &str = "bh_attacked";
+pub const LOG_TYPE_BH_CONQUERED: &str = "bh_conquered";
+pub const LOG_TYPE_BH_LOST: &str = "bh_lost";
+pub const LOG_TYPE_BH_SUPPORTED: &str = "bh_supported";
+pub const LOG_TYPE_BH_INCOMING: &str = "bh_incoming";
+pub const LOG_TYPE_CLAN_INVITE: &str = "clan_invite";
+pub const LOG_TYPE_CLAN_JOINED: &str = "clan_joined";
+pub const LOG_TYPE_CLAN_KICKED: &str = "clan_kicked";
+pub const LOG_TYPE_COMMAND: &str = "command";
+pub const LOG_TYPE_METEORITE: &str = "meteorite";
+pub const LOG_TYPE_REFERRAL: &str = "referral";

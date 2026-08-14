@@ -13,6 +13,7 @@ import type { Identity } from "spacetimedb";
 import type { Meteorite } from "./generated/types";
 import { PRODUCTION_INTERVAL_MS, SUN_RADIUS, constructionInterval, productionPerTick } from "./constants";
 import { unitCost } from "./launchSpec";
+import { TECH_VELOCITY_PER_LEVEL } from "./balance.generated";
 import { hexOf, hexOfOrNull } from "./identityHex";
 
 /**
@@ -255,7 +256,7 @@ export function superProbeCost(
 
 /**
  * Velocity travel-time multiplier for a launch, mirroring the server: the Velocity
- * upgrade (`1 + 0.01·level`) applies whenever the launch point is near a friendly
+ * upgrade (`1 + TECH_VELOCITY_PER_LEVEL·level`) applies whenever the launch point is near a friendly
  * sun, whether the swarm leaves from a planet or from the sun itself. Returns 1
  * otherwise.
  */
@@ -265,6 +266,6 @@ export function velocityMultiplier(
 ): number {
   const ownerHex = hexOfOrNull(source.ownerId);
   if (!ownerHex || !nearFriendlySun(derived, ownerHex, source.positionX, source.positionY)) return 1;
-  return 1 + 0.01 * (derived.playerUpgrades.get(ownerHex)?.velocity ?? 0);
+  return 1 + TECH_VELOCITY_PER_LEVEL * (derived.playerUpgrades.get(ownerHex)?.velocity ?? 0);
 }
 

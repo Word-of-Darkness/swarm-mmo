@@ -230,7 +230,7 @@ export function genrePages(b: Balance): GenrePage[] {
 
 <h2>自动化</h2>
 <p>过了最初几分钟，点击就是可选的了。行星可以设成一攒够就自己升级，并在你选定的 ${b.thresholdMin} 到 ${b.thresholdMax} 之间的阈值把探针发往最近的友方恒星，或者发往你在地图上选定的目标。恒星在上一档做同样的事，把超级探针喂给自己星系的黑洞。</p>
-<p>指挥中心能用一个操作把上述某项设置铺满整个帝国，每批最多 200 颗行星，这就是经营五十颗行星和经营五百颗行星之间的差别。它是 ${b.commandCentreCredits} 点数管 ${b.commandCentreDays} 天。</p>
+<p>指挥中心能用一个操作把上述某项设置铺满整个帝国，每批最多 ${b.commandBatchSize} 颗行星，这就是经营五十颗行星和经营五百颗行星之间的差别。它是 ${b.commandCentreCredits} 点数管 ${b.commandCentreDays} 天。</p>
 
 <h2>转生层</h2>
 <p>坍缩就是那次重置。持有一个星系里的每颗恒星，夺下核心的黑洞，在上面囤够 ${b.collapseThreshold} 个巨型探针再坍缩它。星系被摧毁，包括你在里面的行星，而此后你名下的每颗恒星永久产出更多能量。威望、能量、科技等级、点数和外观都存在账号上，能挺过每一次坍缩。</p>

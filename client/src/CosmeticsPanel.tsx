@@ -3,7 +3,7 @@ import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
-import { CYAN, hueToColor, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER, REFERRAL_REWARD_CREDITS, REFERRAL_QUALIFY_TOTAL_ENERGY, referralLink } from "./constants";
+import { CYAN, hueToColor, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, SET_COLOR_COST_CREDITS, FEATURE_COMMAND_CENTER, REFERRAL_REWARD_CREDITS, REFERRAL_QUALIFY_TOTAL_ENERGY, referralLink } from "./constants";
 import {
   PanelBox,
   SectionLabel,
@@ -30,8 +30,7 @@ const CREDIT_PACKS = [
   { credits: 500 },
 ];
 
-// Must mirror server SET_COLOR_COST_CREDITS.
-const SET_COLOR_COST = 50;
+
 
 type PendingSpend = { title: string; detail: string; run: () => void };
 
@@ -351,21 +350,21 @@ export default function CosmeticsPanel({
         aria-label={t("skins.colourHue")}
       />
       <button
-        disabled={!colorChanged || credits < SET_COLOR_COST}
+        disabled={!colorChanged || credits < SET_COLOR_COST_CREDITS}
         onClick={() =>
           setPendingSpend({
             title: t("skins.applyColour"),
-            detail: `Spend ${SET_COLOR_COST} credits — balance ${credits} → ${credits - SET_COLOR_COST}.`,
+            detail: `Spend ${SET_COLOR_COST_CREDITS} credits — balance ${credits} → ${credits - SET_COLOR_COST_CREDITS}.`,
             run: () => conn.reducers.setColor({ hue: previewHue }),
           })
         }
         style={panelButtonStyle({
-          enabled: colorChanged && credits >= SET_COLOR_COST,
+          enabled: colorChanged && credits >= SET_COLOR_COST_CREDITS,
           size: "lg",
           block: true,
         })}
       >
-        Apply color — {SET_COLOR_COST} credits
+        Apply color — {SET_COLOR_COST_CREDITS} credits
       </button>
 
       {/* Skins */}

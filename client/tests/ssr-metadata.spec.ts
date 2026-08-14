@@ -319,6 +319,7 @@ test.describe("Wiki and code agree on the numbers", () => {
         b.referralQualifyEnergy,
         b.referralReward,
         b.collapseReward,
+        b.setColourCredits,
       ]);
       // The upgrade curve is spelled out term by term, so check the terms, not the formula.
       await quotes({ kind: "wiki-article", page: "planets" }, [
@@ -326,7 +327,16 @@ test.describe("Wiki and code agree on the numbers", () => {
         b.upgradeToLevel3,
         b.upgradeToLevel4,
         b.maxPlanetLevel,
+        b.upgradeCostPerLevel,
       ]);
+      // Prestige is a table of what a fixed holding earns per level, like the toll above.
+      const prestige = await page({ kind: "wiki-article", page: "prestige" });
+      for (const row of b.prestigeIncome) {
+        expect(
+          prestige,
+          `${where} "prestige" is missing the level-${row.level} income row`,
+        ).toContain(row.income);
+      }
 
       // The genre pages quote the same constants at a reader who has never seen the game,
       // and they are the pages most likely to be edited for search rather than for accuracy.
