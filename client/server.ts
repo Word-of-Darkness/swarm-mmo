@@ -1747,10 +1747,14 @@ app.get("/robots.txt", (req, res, next) => {
   res.type("text/plain").send("User-agent: *\nDisallow: /\n");
 });
 
-// Dynamic sitemap: every indexable page, in every published locale, on the canonical
-// www host. Each entry carries the full set of hreflang alternates, which is what tells
-// a crawler that the locale variants are one page rather than duplicates of each other.
-app.get("/sitemap.xml", (_req, res) => {
+// Sitemap: every indexable page, in every published locale, on the canonical www host.
+// Each entry carries the full set of hreflang alternates, which is what tells a crawler
+// that the locale variants are one page rather than duplicates of each other.
+//
+// Built once at boot rather than per request. The page set is a compile-time constant —
+// `sitemapPages()` walks the route table, not the database — so every request was
+// re-rendering the same ~85 KB of XML from the same inputs.
+const SITEMAP_XML = (() => {
   const urls = sitemapPages()
     .map(({ locale, id }) => {
       const links = alternatesFor(id)
@@ -1763,9 +1767,12 @@ app.get("/sitemap.xml", (_req, res) => {
       return `  <url>\n    <loc>${urlFor(locale, id)}</loc>\n${links}\n    <changefreq>${changefreq}</changefreq>\n  </url>`;
     })
     .join("\n");
-  res.type("application/xml").send(
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>\n`,
-  );
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>\n`;
+})();
+
+app.get("/sitemap.xml", (_req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.type("application/xml").send(SITEMAP_XML);
 });
 
 // The game. Serves the SPA shell from any /play URL, kept out of the index because
@@ -1807,7 +1814,29 @@ app.use(
 // Serve static Vite build. `index: false` keeps it from answering "/" (and any other
 // directory) with index.html: the landing router above owns that path, and the SPA is
 // served explicitly at PLAY_PATH.
-app.use(express.static(resolve(__dirname, "dist"), { index: false }));
+//
+// Two mounts, because the directory holds two kinds of file with opposite caching needs.
+//
+// `dist/assets/*` is emitted by Vite with a content hash in the filename, so a given URL's
+// bytes can never change: a deploy publishes new names rather than new contents. That is
+// exactly what `immutable` is for, and it is worth saying — the default from
+// `express.static` is `max-age=0`, which makes a browser revalidate the main bundle on
+// every single load.
+//
+// Everything else in `dist` (scene.js, the icons, og-image.jpg, sw.js, manifest.json) keeps
+// a stable name across deploys, so it gets a short TTL and revalidates. `index.html` is not
+// served from here at all; PLAY_PATH sends it explicitly with `no-cache` above, which it
+// needs because it names the hashed bundles.
+const dist = resolve(__dirname, "dist");
+app.use(
+  "/assets",
+  express.static(resolve(dist, "assets"), {
+    index: false,
+    immutable: true,
+    maxAge: "1y",
+  }),
+);
+app.use(express.static(dist, { index: false, maxAge: "1h" }));
 
 // WebSocket proxy — only allow safe SpacetimeDB routes
 const proxy = httpProxy.createProxyServer({

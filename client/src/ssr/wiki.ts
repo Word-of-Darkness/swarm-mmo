@@ -8,6 +8,7 @@ import { renderWikiHub } from "./pages/WikiHub.js";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales.js";
 import { pathFor } from "./routes.js";
 import type { Card, WikiPage } from "./types.js";
+import { sendHtml } from "./http.js";
 
 /** All wiki URL paths in the default locale, hub first. */
 export const WIKI_PATHS: string[] = [
@@ -39,7 +40,7 @@ export function createWikiRouter(locale: Locale): express.Router {
   const byPage = new Map<string, WikiPage>(pages.map((p) => [p.page, p]));
 
   router.get("/wiki", (_req, res) => {
-    res.type("html").send(renderWikiHub(locale, wikiCards(locale)));
+    sendHtml(res, renderWikiHub(locale, wikiCards(locale)));
   });
 
   router.get("/wiki/:slug", (req, res, next) => {
@@ -48,7 +49,7 @@ export function createWikiRouter(locale: Locale): express.Router {
     const related = (page.related ?? [])
       .map((id) => byPage.get(id))
       .filter((p): p is WikiPage => Boolean(p));
-    res.type("html").send(renderWikiArticle(locale, page, related));
+    sendHtml(res, renderWikiArticle(locale, page, related));
   });
 
   return router;

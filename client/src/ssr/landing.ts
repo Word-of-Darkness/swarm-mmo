@@ -8,6 +8,7 @@ import { renderLanding } from "./pages/Landing.js";
 import { wikiCards } from "./wiki.js";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales.js";
 import { isValidReferralCode } from "../constants.js";
+import { sendHtml } from "./http.js";
 
 /**
  * Referral links are `swarm-mmo.com/?ref=CODE` and the code is read by the SPA, which now
@@ -27,7 +28,7 @@ export function createLandingRouter(locale: Locale): express.Router {
   router.get("/", (req, res) => {
     // Rendered per request only because of the referral code; there is nothing else
     // dynamic on the page, so it is cheap either way.
-    res.type("html").send(renderLanding(locale, wikiCards(locale), referralCode(req.query.ref)));
+    sendHtml(res, renderLanding(locale, wikiCards(locale), referralCode(req.query.ref)));
   });
 
   return router;

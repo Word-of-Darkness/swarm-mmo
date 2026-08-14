@@ -197,23 +197,31 @@ export function createLeaderboardRouter(
     return renderLeaderboard(locale, rankedPlayers, rankedClans);
   }
 
+  /** Send `html`, telling caches to hold it for as long as this process will. */
+  function send(res: express.Response, html: string, maxAgeMs: number): void {
+    res.setHeader("Cache-Control", `public, max-age=${Math.round(maxAgeMs / 1000)}`);
+    res.type("html").send(html);
+  }
+
   router.get("/leaderboard", async (_req, res) => {
     const now = Date.now();
     if (cache && cache.expires > now) {
-      res.type("html").send(cache.html);
+      send(res, cache.html, cache.expires - now);
       return;
     }
     try {
       const html = await buildHtml();
       cache = { html, expires: now + ttlMs };
-      res.type("html").send(html);
+      send(res, html, ttlMs);
     } catch (err) {
       console.error("Leaderboard render failed:", err instanceof Error ? err.message : err);
       // Never 500 for a crawler — serve a valid page with an updating notice, and
-      // briefly cache it so a DB blip doesn't turn into a fetch storm.
+      // briefly cache it so a DB blip doesn't turn into a fetch storm. The short TTL goes
+      // out on the header too, so a shared cache does not hold the notice for five minutes.
       const html = renderLeaderboard(locale, [], [], true);
-      cache = { html, expires: now + 30 * 1000 };
-      res.type("html").send(html);
+      const errorTtlMs = 30 * 1000;
+      cache = { html, expires: now + errorTtlMs };
+      send(res, html, errorTtlMs);
     }
   });
 

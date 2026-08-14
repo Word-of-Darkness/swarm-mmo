@@ -12,6 +12,7 @@ import { wikiCards } from "./wiki.js";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales.js";
 import { pathFor } from "./routes.js";
 import type { Card, GenrePage } from "./types.js";
+import { sendHtml } from "./http.js";
 
 /** All genre URL paths in the default locale, hub first. */
 export const GENRE_PATHS: string[] = [
@@ -38,14 +39,14 @@ export function createGenreRouter(locale: Locale): express.Router {
   const bySlug = new Map<string, GenrePage>(pages.map((p) => [p.slug, p]));
 
   router.get(`/${segment}`, (_req, res) => {
-    res.type("html").send(renderGenreHub(locale, genreCards(locale), wikiCards(locale)));
+    sendHtml(res, renderGenreHub(locale, genreCards(locale), wikiCards(locale)));
   });
 
   router.get(`/${segment}/:slug`, (req, res, next) => {
     const page = bySlug.get(req.params.slug);
     if (!page) return next(); // unknown slug → falls through to the 404 handler
     const siblings = pages.filter((p) => p.page !== page.page);
-    res.type("html").send(renderGenreArticle(locale, page, siblings));
+    sendHtml(res, renderGenreArticle(locale, page, siblings));
   });
 
   return router;
