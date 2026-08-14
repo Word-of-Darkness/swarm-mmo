@@ -3907,9 +3907,10 @@ fn clamp_attestation_ttl(ttl_ms: u64) -> u64 {
 /// (`process_meteorite_expiry`) it CAN hold credits — the one thing here worth real
 /// money, and the one thing a player would notice vanishing. Sweeping it into `into` is
 /// what keeps this operation lossless; the transfer lives in this function rather than at
-/// the call site so it cannot be forgotten. Everything else — world assets, clan
-/// membership/leadership, pending invites, private account rows — is released or deleted
-/// so no orphaned references to `identity` remain.
+/// the call site so it cannot be forgotten. The device's guest-fingerprint mapping follows
+/// the credits for the same reason: the device now belongs to `into`. Everything else —
+/// world assets, clan membership/leadership, pending invites, private account rows — is
+/// released or deleted so no orphaned references to `identity` remain.
 fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identity) {
     // Move any credits earned as a guest before the private row is deleted below.
     if identity != into {
@@ -3978,14 +3979,21 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
         ctx.db.command_preset().preset_id().delete(id);
     }
 
-    // Drop any guest-fingerprint mapping pointing at this account so a stale
-    // entry can't block a future guest on the same device.
-    let stale_fingerprints: Vec<String> = ctx.db.guest_fingerprint().iter()
+    // Hand any guest-fingerprint mapping to the account this one is merging into, rather
+    // than deleting it. The device is not free afterwards: it belongs to `into`, and the
+    // mapping is what says so. Deleting it left the device spoken for by nobody, so the
+    // next time it arrived without a stored token `guest_entry` saw an unclaimed
+    // fingerprint and created a brand-new empty guest instead of asking for the address
+    // that owns the account — the same device, silently in a different world.
+    let carried_fingerprints: Vec<String> = ctx.db.guest_fingerprint().iter()
         .filter(|gf| gf.identity == identity)
         .map(|gf| gf.fingerprint)
         .collect();
-    for fp in stale_fingerprints {
-        ctx.db.guest_fingerprint().fingerprint().delete(fp);
+    for fingerprint in carried_fingerprints {
+        ctx.db.guest_fingerprint().fingerprint().update(GuestFingerprint {
+            fingerprint,
+            identity: into,
+        });
     }
 
     // Remove this player's individual tech upgrades, and the mirror row derived from them.

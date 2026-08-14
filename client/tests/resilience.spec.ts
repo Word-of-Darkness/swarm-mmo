@@ -108,9 +108,10 @@ test.describe("Connection Resilience", () => {
     // fetch, so the SDK reports "Failed to fetch", not "Failed to verify token". Before the
     // fix that error fell through the token-clearing branch, so the bad token was retried
     // forever and the client never left "connecting". After the fix the ambiguous failures
-    // are counted, the token is set aside, and a fresh identity is probed. The probe skips
-    // the token-exchange entirely (no token to exchange), so it is not intercepted here and
-    // connects.
+    // are counted, and once they pile up the client asks whether the server is reachable at
+    // all before blaming the token. Only this one route is intercepted, so it is: the token
+    // is the problem, and dropping it is the right answer. token-loss.spec.ts holds the
+    // other half, where nothing gets through and the token must be kept.
     await page.route("**/v1/identity/websocket-token", (route) => route.abort("failed"));
 
     await page.goto("/");
