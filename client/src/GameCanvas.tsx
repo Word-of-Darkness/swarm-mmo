@@ -600,7 +600,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Mirror of the selection set sizes for the top-center header. The selection
   // itself lives in refs (read imperatively by the canvas loop); this state is
   // updated alongside every selection mutation so the header re-renders reactively.
-  const [selCounts, setSelCounts] = useState<{ planets: number; suns: number }>({ planets: 0, suns: 0 });
+  const [selCounts, setSelCounts] = useState<{ planets: number; suns: number; blackHoles: number }>({ planets: 0, suns: 0, blackHoles: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [mapMode, setMapMode] = useState<MapMode>(() => {
     const saved = localStorage.getItem("mapMode");
@@ -695,9 +695,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Selected sources (alternative to drag-and-drop), chosen via the explicit
   // Select button in a planet/sun radial menu or via Ctrl+drag marquee. Kept in
   // refs so the render loop can draw selection rings without re-subscribing.
-  // Planets and suns are mutually exclusive: selecting one kind clears the other.
+  // Planets, suns and black holes are mutually exclusive: selecting one kind
+  // clears the other two. A black hole can end up in this set only via a
+  // marquee box (there is no per-black-hole Select button) and carries no
+  // attack action yet — it only draws a ring and holds a count.
   const selectedPlanetIdsRef = useRef<Set<bigint>>(new Set());
   const selectedSunIdsRef = useRef<Set<bigint>>(new Set());
+  const selectedBlackHoleIdsRef = useRef<Set<bigint>>(new Set());
 
   const hasCenteredRef = useRef(false);
 
@@ -1193,13 +1197,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   }, [sliderTargetId, sliderTargetKind, refreshPins]);
 
   const syncSelCounts = useCallback(() => {
-    setSelCounts({ planets: selectedPlanetIdsRef.current.size, suns: selectedSunIdsRef.current.size });
+    setSelCounts({
+      planets: selectedPlanetIdsRef.current.size,
+      suns: selectedSunIdsRef.current.size,
+      blackHoles: selectedBlackHoleIdsRef.current.size,
+    });
     refreshPins();
   }, [refreshPins]);
 
   // Toggle membership of an own planet in the multi-selection via the explicit
-  // Select button. Selecting a planet clears any selected suns, and closes the
-  // popup. forceUpdate so the header and any open menu re-render.
+  // Select button. Selecting a planet clears any selected suns/black holes, and
+  // closes the popup. forceUpdate so the header and any open menu re-render.
   const handlePlanetSelectToggle = useCallback((planetId: bigint) => {
     const s = selectedPlanetIdsRef.current;
     if (s.has(planetId)) {
@@ -1207,14 +1215,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     } else {
       s.add(planetId);
       selectedSunIdsRef.current.clear();
+      selectedBlackHoleIdsRef.current.clear();
     }
     setPlanetPopup(null);
     syncSelCounts();
   }, [syncSelCounts]);
 
   // Toggle membership of an own sun in the multi-selection via the explicit
-  // Select button. Selecting a sun clears any selected planets, and closes the
-  // popup.
+  // Select button. Selecting a sun clears any selected planets/black holes, and
+  // closes the popup.
   const handleSunSelectToggle = useCallback((sunId: bigint) => {
     const s = selectedSunIdsRef.current;
     if (s.has(sunId)) {
@@ -1222,6 +1231,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     } else {
       s.add(sunId);
       selectedPlanetIdsRef.current.clear();
+      selectedBlackHoleIdsRef.current.clear();
     }
     setSunPopup(null);
     syncSelCounts();
@@ -3038,9 +3048,27 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             (staleSuns ??= []).push(selSunId);
           }
         }
+        // Black holes are rare enough (one per galaxy) that a direct table lookup
+        // per selected id is cheap, unlike the cached-map lookups planets/suns use.
+        let staleBlackHoles: bigint[] | null = null;
+        for (const selBhId of selectedBlackHoleIdsRef.current) {
+          const bh = conn.db.black_hole.galaxyId.find(selBhId);
+          if (bh) {
+            const ringR = BH_OUTER_PX + 6;
+            const cx = bh.positionX * GRID_UNIT;
+            const cy = bh.positionY * GRID_UNIT;
+            if (cx + ringR < left || cx - ringR > right ||
+                cy + ringR < top || cy - ringR > bottom) continue;
+            ctx.moveTo(cx + ringR, cy);
+            ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+          } else {
+            (staleBlackHoles ??= []).push(selBhId);
+          }
+        }
         if (selAlpha > 0) ctx.stroke();
         if (stalePlanets) for (const id of stalePlanets) selectedPlanetIdsRef.current.delete(id);
         if (staleSuns) for (const id of staleSuns) selectedSunIdsRef.current.delete(id);
+        if (staleBlackHoles) for (const id of staleBlackHoles) selectedBlackHoleIdsRef.current.delete(id);
         // A pruned (genuinely-gone) selection also drops from the pin; without
         // this the pin would keep referencing a deleted id. No-op when nothing
         // was pruned (updatePinnedSubscriptions early-outs on an unchanged set).
@@ -3612,8 +3640,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       if (!drag) return;
 
-      // Rectangle (marquee) selection: add every owned planet whose center falls
-      // inside the dragged box to the planet selection.
+      // Rectangle (marquee) selection: add every owned planet, sun or black hole
+      // whose center falls inside the dragged box to the selection. A box can
+      // span more than one kind; ties break planets, then suns, then black
+      // holes, whichever kind the box actually contains first in that order.
       if (drag.type === "selectRect") {
         const movedDist = Math.hypot(
           e.clientX - drag.startScreenX,
@@ -3629,6 +3659,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (movedDist < clickThreshold && drag.fromBoxMode && !drag.boxAdds) {
           selectedPlanetIdsRef.current.clear();
           selectedSunIdsRef.current.clear();
+          selectedBlackHoleIdsRef.current.clear();
           syncSelCounts();
           return;
         }
@@ -3665,18 +3696,48 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (drag.fromBoxMode && !drag.boxAdds && !e.shiftKey) {
           selectedPlanetIdsRef.current.clear();
           selectedSunIdsRef.current.clear();
+          selectedBlackHoleIdsRef.current.clear();
         }
-        let added = false;
+        const boxedPlanetIds: bigint[] = [];
         for (const planet of conn.db.planet.iter()) {
           if (hexOfOrNull(planet.ownerId) !== myIdentity) continue;
           const px = planet.positionX * GRID_UNIT;
           const py = planet.positionY * GRID_UNIT;
-          if (px >= minX && px <= maxX && py >= minY && py <= maxY) {
-            selectedPlanetIdsRef.current.add(planet.planetId);
-            added = true;
-          }
+          if (px >= minX && px <= maxX && py >= minY && py <= maxY) boxedPlanetIds.push(planet.planetId);
         }
-        if (added) selectedSunIdsRef.current.clear();
+        if (boxedPlanetIds.length > 0) {
+          for (const id of boxedPlanetIds) selectedPlanetIdsRef.current.add(id);
+          selectedSunIdsRef.current.clear();
+          selectedBlackHoleIdsRef.current.clear();
+          syncSelCounts();
+          return;
+        }
+        const boxedSunIds: bigint[] = [];
+        for (const sun of conn.db.sun.iter()) {
+          if (hexOfOrNull(sun.ownerId) !== myIdentity) continue;
+          const sx = sun.positionX * GRID_UNIT;
+          const sy = sun.positionY * GRID_UNIT;
+          if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) boxedSunIds.push(sun.sunId);
+        }
+        if (boxedSunIds.length > 0) {
+          for (const id of boxedSunIds) selectedSunIdsRef.current.add(id);
+          selectedPlanetIdsRef.current.clear();
+          selectedBlackHoleIdsRef.current.clear();
+          syncSelCounts();
+          return;
+        }
+        const boxedBlackHoleIds: bigint[] = [];
+        for (const bh of conn.db.black_hole.iter()) {
+          if (hexOfOrNull(bh.ownerId) !== myIdentity) continue;
+          const bx = bh.positionX * GRID_UNIT;
+          const by = bh.positionY * GRID_UNIT;
+          if (bx >= minX && bx <= maxX && by >= minY && by <= maxY) boxedBlackHoleIds.push(bh.galaxyId);
+        }
+        if (boxedBlackHoleIds.length > 0) {
+          for (const id of boxedBlackHoleIds) selectedBlackHoleIdsRef.current.add(id);
+          selectedPlanetIdsRef.current.clear();
+          selectedSunIdsRef.current.clear();
+        }
         syncSelCounts();
         return;
       }
@@ -3714,6 +3775,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (movedDist < clickThreshold) {
           selectedPlanetIdsRef.current.clear();
           selectedSunIdsRef.current.clear();
+          selectedBlackHoleIdsRef.current.clear();
           setPlanetPopup(null);
           setSunPopup(null);
           syncSelCounts();
@@ -3942,9 +4004,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // A drag-and-drop is a single-source action: drop any active multi-selection
         // and do the usual one-planet attack/reinforce.
-        if (selectedPlanetIdsRef.current.size > 0 || selectedSunIdsRef.current.size > 0) {
+        if (
+          selectedPlanetIdsRef.current.size > 0 ||
+          selectedSunIdsRef.current.size > 0 ||
+          selectedBlackHoleIdsRef.current.size > 0
+        ) {
           selectedPlanetIdsRef.current.clear();
           selectedSunIdsRef.current.clear();
+          selectedBlackHoleIdsRef.current.clear();
           syncSelCounts();
         }
 
@@ -4140,9 +4207,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           setSunPopup(null);
           setBlackHolePopup(null);
           setAttackSlider(null);
-        } else if (selectedPlanetIdsRef.current.size > 0 || selectedSunIdsRef.current.size > 0) {
+        } else if (
+          selectedPlanetIdsRef.current.size > 0 ||
+          selectedSunIdsRef.current.size > 0 ||
+          selectedBlackHoleIdsRef.current.size > 0
+        ) {
           selectedPlanetIdsRef.current.clear();
           selectedSunIdsRef.current.clear();
+          selectedBlackHoleIdsRef.current.clear();
           syncSelCounts();
         } else {
           setBoxMode("off");
@@ -4516,8 +4588,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   // Multi-selection counts for the top-center header come from mirrored state
   // (selCounts) so we never read the selection refs during render. Only one kind
-  // is ever non-zero (planets and suns are mutually exclusive).
-  const { planets: selectedPlanetCount, suns: selectedSunCount } = selCounts;
+  // is ever non-zero (planets, suns and black holes are mutually exclusive).
+  const { planets: selectedPlanetCount, suns: selectedSunCount, blackHoles: selectedBlackHoleCount } = selCounts;
   // Snapshot the live selection for the header action buttons. Reading the ref here
   // is safe: this block only renders when selCounts (state) says planets are selected,
   // and our own actions call forceUpdate so the toggle states stay fresh.
@@ -4531,6 +4603,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const clearSelection = () => {
     selectedPlanetIdsRef.current.clear();
     selectedSunIdsRef.current.clear();
+    selectedBlackHoleIdsRef.current.clear();
     setPlanetPopup(null);
     setSunPopup(null);
     syncSelCounts();
@@ -4575,7 +4648,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           {toast}
         </OverlayChip>
       )}
-      {(selectedPlanetCount > 0 || selectedSunCount > 0) && (
+      {(selectedPlanetCount > 0 || selectedSunCount > 0 || selectedBlackHoleCount > 0) && (
         <div style={{
           position: "absolute",
           // Clear of the top bar buttons, which end around y=64 with their labels.
@@ -4591,13 +4664,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           <OverlayChip style={{ padding: "6px 10px" }}>
             {/* The count keeps its own element: the Command Center test matches this
                 string exactly, and the hint below states the mode the selection puts
-                the map into — every click is now a target. */}
+                the map into — every click is now a target. A selected black hole has
+                no attack of its own yet, so it gets a count and no hint. */}
             <div>
               {selectedPlanetCount > 0
                 ? `${selectedPlanetCount} ${selectedPlanetCount === 1 ? "planet" : "planets"} selected`
-                : `${selectedSunCount} ${selectedSunCount === 1 ? "sun" : "suns"} selected`}
+                : selectedSunCount > 0
+                  ? `${selectedSunCount} ${selectedSunCount === 1 ? "sun" : "suns"} selected`
+                  : `${selectedBlackHoleCount} ${selectedBlackHoleCount === 1 ? "black hole" : "black holes"} selected`}
             </div>
-            <div style={{ color: TEXT_COLOR }}>{t("canvas.tapTargetToSend")}</div>
+            {selectedBlackHoleCount === 0 && (
+              <div style={{ color: TEXT_COLOR }}>{t("canvas.tapTargetToSend")}</div>
+            )}
           </OverlayChip>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {selectedPlanetCount > 0 && (
