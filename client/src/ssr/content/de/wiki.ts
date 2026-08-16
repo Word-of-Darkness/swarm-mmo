@@ -406,7 +406,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <li><b>Skins:</b> animierte Looks für deine Planeten, Sonnen und Schwärme, die alle sehen. Vor dem Kauf live ansehen.</li>
 <li><b>Farbe:</b> färb dein Reich um (${b.setColourCredits} Credits pro Änderung).</li>
 <li><b>Upgrades zurücksetzen:</b> im Technik-Panel alle in Technologie investierte Energie erstatten und auf Stufe 0 zurücksetzen (${b.upgradeResetCredits} Credits).</li>
-<li><b><a href="/de/wiki/command-center">Kommandozentrale:</a></b> Planeten, Sonnen und Schwarze Löcher nach Bedingung auswählen und eine Aktion auf alle anwenden (${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage).</li>
+<li><b><a href="/de/wiki/command-center">Kommandozentrale:</a></b> Planeten, Sonnen und Schwarze Löcher nach Bedingung auswählen und eine Aktion auf alle anwenden (${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage, oder ${b.commandCentreDayCredits} für einen einzelnen Tag).</li>
 </ul>
 <h2>Woher sie kommen</h2>
 <p>Du kaufst sie im Anpassen-Panel (das Palettensymbol) oder verdienst sie auf vier Arten:</p>
@@ -433,7 +433,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
       lead:
         "Ein Abfragewerkzeug für ein Reich, das zu gross zum Durchklicken ist. Auswahl treffen, Filter stapeln, eine Aktion wählen, auf jeden Treffer anwenden.",
       body: `
-<p>Die Kommandozentrale kostet <b>${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage</b> und braucht ein bestätigtes Konto. Öffne sie über das Schieberegler-Symbol in der oberen Leiste. Eine Verlängerung vor Ablauf legt ${b.commandCentreDays} Tage auf die Restlaufzeit.</p>
+<p>Die Kommandozentrale kostet <b>${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage</b>, oder <b>${b.commandCentreDayCredits} Credits für einen einzelnen Tag</b>, und braucht ein bestätigtes Konto. Öffne sie über das Schieberegler-Symbol in der oberen Leiste. Eine Verlängerung vor Ablauf legt die Tage des gewählten Plans auf die Restlaufzeit.</p>
 <p>Das Panel öffnet sich auch ohne Miete. Arten, Filter, Aktionen und die Trefferzahlen funktionieren alle, du kannst also zuerst eine Abfrage bauen und lesen, was sie täte. Anwenden ist der Teil, den die Miete freischaltet. Automatiken, die du damit eingerichtet hast, laufen nach Ablauf weiter.</p>
 
 <h2>Auswahl</h2>

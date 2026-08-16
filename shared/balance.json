@@ -131,6 +131,8 @@
         "SET_COLOR_COST_CREDITS": { "type": "u64", "value": 50 },
         "COMMAND_CENTER_COST_CREDITS": { "type": "u64", "value": 100 },
         "COMMAND_CENTER_PERIOD_DAYS": { "type": "u64", "value": 30 },
+        "COMMAND_CENTER_DAY_COST_CREDITS": { "type": "u64", "value": 5 },
+        "COMMAND_CENTER_DAY_PERIOD_DAYS": { "type": "u64", "value": 1 },
         "FEATURE_COMMAND_CENTER": { "type": "u32", "value": 1 },
         "SKIN_PRICE_CREDITS": {
           "type": "map<u8,u64>",

@@ -20,6 +20,8 @@ import {
   COLLAPSE_SUN_CONTROL_PCT,
   COMMAND_CENTER_COST_CREDITS,
   COMMAND_CENTER_PERIOD_DAYS,
+  COMMAND_CENTER_DAY_COST_CREDITS,
+  COMMAND_CENTER_DAY_PERIOD_DAYS,
   CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT,
   CROSS_GALAXY_LOSS_ANCHOR_PCT,
   GALAXY_GRACE_PERIOD_MS,
@@ -193,6 +195,8 @@ export function balance(locale: Locale) {
     /** Credits: what things cost and what the free sources pay. */
     commandCentreCredits: n(COMMAND_CENTER_COST_CREDITS),
     commandCentreDays: n(COMMAND_CENTER_PERIOD_DAYS),
+    commandCentreDayCredits: n(COMMAND_CENTER_DAY_COST_CREDITS),
+    commandCentreDayDays: n(COMMAND_CENTER_DAY_PERIOD_DAYS),
     setColourCredits: n(SET_COLOR_COST_CREDITS),
     upgradeResetCredits: n(UPGRADE_RESET_COST_CREDITS),
 

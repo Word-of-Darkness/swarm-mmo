@@ -409,7 +409,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <li><b>Skins :</b> des apparences animées pour vos planètes, soleils et essaims, visibles de tous. Prévisualisez-les en direct avant d'acheter.</li>
 <li><b>Couleur :</b> recolorez votre empire (${b.setColourCredits} crédits par changement).</li>
 <li><b>Réinitialiser les améliorations :</b> depuis le panneau Technologie, remboursez toute l'énergie dépensée en technologie et repassez au niveau 0 (${b.upgradeResetCredits} crédits).</li>
-<li><b><a href="/fr/wiki/command-center">Centre de commandement :</a></b> sélectionnez planètes, soleils et trous noirs selon une condition et appliquez une action à tous (${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours).</li>
+<li><b><a href="/fr/wiki/command-center">Centre de commandement :</a></b> sélectionnez planètes, soleils et trous noirs selon une condition et appliquez une action à tous (${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours, ou ${b.commandCentreDayCredits} pour un seul jour).</li>
 </ul>
 <h2>D'où ils viennent</h2>
 <p>Vous pouvez les acheter dans le panneau Personnaliser (l'icône de palette), ou les gagner de quatre façons :</p>
@@ -436,7 +436,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
       lead:
         "Un constructeur de requêtes pour un empire trop grand pour être géré clic par clic. Choisissez un sujet, empilez des filtres, choisissez une action, appliquez-la à chaque correspondance.",
       body: `
-<p>Le Centre de commandement coûte <b>${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours</b> et demande un compte vérifié. Ouvrez-le depuis l'icône de curseurs dans la barre du haut. Le renouveler à l'avance ajoute ${b.commandCentreDays} jours à ce qu'il reste.</p>
+<p>Le Centre de commandement coûte <b>${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours</b>, ou <b>${b.commandCentreDayCredits} crédits pour un seul jour</b>, et demande un compte vérifié. Ouvrez-le depuis l'icône de curseurs dans la barre du haut. Le renouveler à l'avance ajoute les jours du plan choisi à ce qu'il reste.</p>
 <p>Le panneau s'ouvre sans payer. Sujets, filtres, actions et comptes de correspondance fonctionnent tous, donc vous pouvez construire une requête et lire ce qu'elle ferait avant tout paiement. Appliquer est la partie que débloque l'abonnement. L'automatisation mise en place à travers lui continue de tourner après expiration de l'abonnement.</p>
 
 <h2>Sélectionner</h2>

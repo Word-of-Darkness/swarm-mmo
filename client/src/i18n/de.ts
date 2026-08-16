@@ -577,7 +577,6 @@ export const de: Catalog = {
     "Energie kommt aus Sonnen. Upgrades wirken nur im Radius einer Sonne, die dir oder einem Clan-Verbündeten gehört.",
 
   // Kommandozentrale, der Rest.
-  "cc.renew": "Verlängern",
   "cc.apply": "Anwenden",
   "cc.addFilter": "Filter hinzufügen",
   "cc.chooseFilterPlaceholder": "Filter wählen …",
@@ -587,12 +586,21 @@ export const de: Catalog = {
     `noch ${f.n(days)} ${f.plural(days, "Tag", "Tage")}`,
   "cc.haveCredits": (f: Fmt, credits: number) =>
     `Du hast ${f.n(credits)} Credits. Mehr gibt es unter Skins.`,
-  "cc.rentBlurb": (f: Fmt, credits: number, days: number) =>
+  "cc.rentBlurb": (
+    f: Fmt,
+    monthCredits: number,
+    monthDays: number,
+    dayCredits: number,
+    dayDays: number,
+  ) =>
     `Die Kommandozentrale wählt Planeten, Sonnen und Schwarze Löcher nach Bedingung aus und ` +
-    `wendet eine Aktion auf alle davon an. ${f.n(credits)} Credits für ${f.n(days)} ` +
-    `${f.plural(days, "Tag", "Tage")}. Automatisierungen, die du damit einrichtest, laufen ` +
-    `nach Ablauf des Abos weiter.`,
-  "cc.rentFor": (f: Fmt, credits: number) => `Für ${f.n(credits)} Credits mieten`,
+    `wendet eine Aktion auf alle davon an. ${f.n(monthCredits)} Credits für ${f.n(monthDays)} ` +
+    `Tage, oder ${f.n(dayCredits)} Credits für ${f.n(dayDays)} ${f.plural(dayDays, "Tag", "Tage")}. ` +
+    `Automatisierungen, die du damit einrichtest, laufen nach Ablauf des Abos weiter.`,
+  "cc.rentFor": (f: Fmt, credits: number, days: number) =>
+    `Für ${f.n(credits)} Credits mieten (${f.n(days)} ${f.plural(days, "Tag", "Tage")})`,
+  "cc.renewFor": (f: Fmt, credits: number, days: number) =>
+    `+${f.n(days)} ${f.plural(days, "Tag", "Tage")} für ${f.n(credits)} Credits`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(credits)} Credits für ${f.n(days)} ${f.plural(days, "Tag", "Tage")} Zugang zur ` +
     `Kommandozentrale.`,

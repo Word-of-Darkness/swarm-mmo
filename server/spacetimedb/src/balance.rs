@@ -80,6 +80,8 @@ pub const UPGRADE_RESET_COST_CREDITS: u64 = 500;
 pub const SET_COLOR_COST_CREDITS: u64 = 50;
 pub const COMMAND_CENTER_COST_CREDITS: u64 = 100;
 pub const COMMAND_CENTER_PERIOD_DAYS: u64 = 30;
+pub const COMMAND_CENTER_DAY_COST_CREDITS: u64 = 5;
+pub const COMMAND_CENTER_DAY_PERIOD_DAYS: u64 = 1;
 pub const FEATURE_COMMAND_CENTER: u32 = 1;
 /// Keyed by animation id; id 0 is free. An unknown id falls back to `default` so a new skin
 /// cannot sell cheap by omission.

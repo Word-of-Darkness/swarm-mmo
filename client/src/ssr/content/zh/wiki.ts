@@ -403,7 +403,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>外观：</b>你的行星、恒星和蜂群的动态造型，所有人都看得到。购买前可以实时预览。</li>
 <li><b>颜色：</b>给你的帝国改色（每次 ${b.setColourCredits} 点数）。</li>
 <li><b>重置升级：</b>在科技面板里退回花在科技升级上的全部能量，并把它们重置到 0 级（${b.upgradeResetCredits} 点数）。</li>
-<li><b><a href="/zh/wiki/command-center">指挥中心：</a></b>按条件选出行星、恒星和黑洞，对全部匹配项施加同一个操作（${b.commandCentreCredits} 点数管 ${b.commandCentreDays} 天）。</li>
+<li><b><a href="/zh/wiki/command-center">指挥中心：</a></b>按条件选出行星、恒星和黑洞，对全部匹配项施加同一个操作（${b.commandCentreCredits} 点数管 ${b.commandCentreDays} 天，或 ${b.commandCentreDayCredits} 点数管 1 天）。</li>
 </ul>
 <h2>点数从哪来</h2>
 <p>可以在个性化面板（调色板图标）里购买，也可以靠四种方式赚到：</p>
@@ -429,7 +429,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "指挥中心",
       lead: "给大到点不过来的帝国用的查询构造器。选一个对象，叠上筛选条件，选一个操作，施加到每个匹配项上。",
       body: `
-<p>指挥中心是 <b>${b.commandCentreCredits} 点数管 ${b.commandCentreDays} 天</b>，并且需要已验证的账号。从顶栏的滑块图标打开。到期前续费是在剩余时间上加 ${b.commandCentreDays} 天。</p>
+<p>指挥中心是 <b>${b.commandCentreCredits} 点数管 ${b.commandCentreDays} 天</b>，也可以 <b>${b.commandCentreDayCredits} 点数管 1 天</b>，并且需要已验证的账号。从顶栏的滑块图标打开。到期前续费是在剩余时间上加所选套餐的天数。</p>
 <p>不付租金也能打开面板。对象、筛选条件、操作和匹配计数都能用，所以你可以先搭好一条查询、读清楚它会做什么，再决定花不花钱。租金开通的是"应用"这一步。通过它设好的自动化在订阅失效后仍然运行。</p>
 
 <h2>选择</h2>

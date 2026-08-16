@@ -5,7 +5,16 @@ import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
 import { useDbChange } from "./useDbChange";
 import { setCommandCenterSubscription } from "./db";
-import { CYAN, PINK, TEXT_COLOR, COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS, FEATURE_COMMAND_CENTER } from "./constants";
+import {
+  CYAN,
+  PINK,
+  TEXT_COLOR,
+  COMMAND_CENTER_COST_CREDITS,
+  COMMAND_CENTER_PERIOD_DAYS,
+  COMMAND_CENTER_DAY_COST_CREDITS,
+  COMMAND_CENTER_DAY_PERIOD_DAYS,
+  FEATURE_COMMAND_CENTER,
+} from "./constants";
 import {
   MeterBar,
   PanelBox,
@@ -523,8 +532,14 @@ export default function CommandCenterPanel({
             <>{t("cc.verifyToRent")}</>
           ) : (
             <>
-              {t("cc.rentBlurb", COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)}
-              <div style={{ marginTop: 10 }}>
+              {t(
+                "cc.rentBlurb",
+                COMMAND_CENTER_COST_CREDITS,
+                COMMAND_CENTER_PERIOD_DAYS,
+                COMMAND_CENTER_DAY_COST_CREDITS,
+                COMMAND_CENTER_DAY_PERIOD_DAYS,
+              )}
+              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                 <button
                   style={panelButtonStyle({
                     enabled: credits >= COMMAND_CENTER_COST_CREDITS,
@@ -538,16 +553,35 @@ export default function CommandCenterPanel({
                         COMMAND_CENTER_COST_CREDITS,
                         COMMAND_CENTER_PERIOD_DAYS,
                       ),
-                      run: () => conn.reducers.buyCommandCenter({}),
+                      run: () => conn.reducers.buyCommandCenter({ plan: 0 }),
                     })
                   }
                 >
-                  {t("cc.rentFor", COMMAND_CENTER_COST_CREDITS)}
+                  {t("cc.rentFor", COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)}
                 </button>
-                {credits < COMMAND_CENTER_COST_CREDITS && (
-                  <div style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 6 }}>{t("cc.haveCredits", credits)}</div>
-                )}
+                <button
+                  style={panelButtonStyle({
+                    enabled: credits >= COMMAND_CENTER_DAY_COST_CREDITS,
+                    tone: "neutral",
+                  })}
+                  disabled={credits < COMMAND_CENTER_DAY_COST_CREDITS}
+                  onClick={() =>
+                    setPending({
+                      detail: t(
+                        "cc.rentDetail",
+                        COMMAND_CENTER_DAY_COST_CREDITS,
+                        COMMAND_CENTER_DAY_PERIOD_DAYS,
+                      ),
+                      run: () => conn.reducers.buyCommandCenter({ plan: 1 }),
+                    })
+                  }
+                >
+                  {t("cc.rentFor", COMMAND_CENTER_DAY_COST_CREDITS, COMMAND_CENTER_DAY_PERIOD_DAYS)}
+                </button>
               </div>
+              {credits < COMMAND_CENTER_DAY_COST_CREDITS && (
+                <div style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 6 }}>{t("cc.haveCredits", credits)}</div>
+              )}
             </>
           )}
         </PanelBox>
@@ -574,10 +608,32 @@ export default function CommandCenterPanel({
                   COMMAND_CENTER_PERIOD_DAYS,
                   daysLeft,
                 ),
-                run: () => conn.reducers.buyCommandCenter({}),
+                run: () => conn.reducers.buyCommandCenter({ plan: 0 }),
               })
             }
-          >{t("cc.renew")}</button>
+          >{t("cc.renewFor", COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)}</button>
+          <button
+            style={{
+              ...panelButtonStyle({
+                enabled: credits >= COMMAND_CENTER_DAY_COST_CREDITS,
+                tone: "neutral",
+                size: "sm",
+              }),
+              marginLeft: 8,
+            }}
+            disabled={credits < COMMAND_CENTER_DAY_COST_CREDITS}
+            onClick={() =>
+              setPending({
+                detail: t(
+                  "cc.renewDetail",
+                  COMMAND_CENTER_DAY_COST_CREDITS,
+                  COMMAND_CENTER_DAY_PERIOD_DAYS,
+                  daysLeft,
+                ),
+                run: () => conn.reducers.buyCommandCenter({ plan: 1 }),
+              })
+            }
+          >{t("cc.renewFor", COMMAND_CENTER_DAY_COST_CREDITS, COMMAND_CENTER_DAY_PERIOD_DAYS)}</button>
         </div>
       )}
 

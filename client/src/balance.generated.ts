@@ -121,6 +121,10 @@ export const COMMAND_CENTER_COST_CREDITS: number = 100;
 
 export const COMMAND_CENTER_PERIOD_DAYS: number = 30;
 
+export const COMMAND_CENTER_DAY_COST_CREDITS: number = 5;
+
+export const COMMAND_CENTER_DAY_PERIOD_DAYS: number = 1;
+
 export const FEATURE_COMMAND_CENTER: number = 1;
 
 /**

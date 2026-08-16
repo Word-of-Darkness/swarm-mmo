@@ -624,7 +624,6 @@ export const en = {
     "Earn energy from suns. Upgrades only apply within the radius of a sun owned by you or a clan ally.",
 
   // Command Center, the rest of it.
-  "cc.renew": "Renew",
   "cc.apply": "Apply",
   "cc.addFilter": "Add filter",
   "cc.chooseFilterPlaceholder": "Choose a filter…",
@@ -634,12 +633,21 @@ export const en = {
     `${f.n(days)} ${f.plural(days, "day", "days")} left`,
   "cc.haveCredits": (f: Fmt, credits: number) =>
     `You have ${f.n(credits)} credits. Buy more under Skins.`,
-  "cc.rentBlurb": (f: Fmt, credits: number, days: number) =>
+  "cc.rentBlurb": (
+    f: Fmt,
+    monthCredits: number,
+    monthDays: number,
+    dayCredits: number,
+    dayDays: number,
+  ) =>
     `The Command Center selects planets, suns and black holes by condition and applies one ` +
-    `action to all of them. ${f.n(credits)} credits for ${f.n(days)} ` +
-    `${f.plural(days, "day", "days")}. Automation you set up with it keeps running after the ` +
-    `subscription ends.`,
-  "cc.rentFor": (f: Fmt, credits: number) => `Rent for ${f.n(credits)} credits`,
+    `action to all of them. ${f.n(monthCredits)} credits for ${f.n(monthDays)} days, or ` +
+    `${f.n(dayCredits)} credits for ${f.n(dayDays)} ${f.plural(dayDays, "day", "days")}. ` +
+    `Automation you set up with it keeps running after the subscription ends.`,
+  "cc.rentFor": (f: Fmt, credits: number, days: number) =>
+    `Rent for ${f.n(credits)} credits (${f.n(days)} ${f.plural(days, "day", "days")})`,
+  "cc.renewFor": (f: Fmt, credits: number, days: number) =>
+    `+${f.n(days)} ${f.plural(days, "day", "days")} for ${f.n(credits)} credits`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(credits)} credits for ${f.n(days)} ${f.plural(days, "day", "days")} of Command ` +
     `Center access.`,

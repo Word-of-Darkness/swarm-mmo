@@ -274,14 +274,21 @@ const ANIMATION_COUNT: u8 = balance::ANIMATION_COUNT;
 // Unlike skins (owned forever, tracked in `player_unlock`), a feature is rented
 // for a fixed period. Access is a timestamp comparison at call time, so there is
 // no expiry job: a lapsed row simply stops granting access, and it keeps the
-// record that this player once paid.
+// record that this player once paid. The Command Center offers two plans, a
+// month and a single day, both extending the same `FeatureSubscription` row.
 /// `FeatureSubscription.feature_id` for the Command Center panel.
 const FEATURE_COMMAND_CENTER: u32 = balance::FEATURE_COMMAND_CENTER;
-/// Credits charged per Command Center period. Mirrored client-side as
+/// Credits charged for the month plan. Mirrored client-side as
 /// `COMMAND_CENTER_COST_CREDITS` in client/src/constants.ts.
 const COMMAND_CENTER_COST_CREDITS: u64 = balance::COMMAND_CENTER_COST_CREDITS;
-/// Days granted per purchase. Mirrored client-side as `COMMAND_CENTER_PERIOD_DAYS`.
+/// Days granted by the month plan. Mirrored client-side as `COMMAND_CENTER_PERIOD_DAYS`.
 const COMMAND_CENTER_PERIOD_DAYS: u64 = balance::COMMAND_CENTER_PERIOD_DAYS;
+/// Credits charged for the single-day plan. Mirrored client-side as
+/// `COMMAND_CENTER_DAY_COST_CREDITS`.
+const COMMAND_CENTER_DAY_COST_CREDITS: u64 = balance::COMMAND_CENTER_DAY_COST_CREDITS;
+/// Days granted by the single-day plan. Mirrored client-side as
+/// `COMMAND_CENTER_DAY_PERIOD_DAYS`.
+const COMMAND_CENTER_DAY_PERIOD_DAYS: u64 = balance::COMMAND_CENTER_DAY_PERIOD_DAYS;
 const SUBSCRIPTION_PERIOD_MS_PER_DAY: u64 = 24 * 60 * 60 * 1000;
 
 // ── Command Center CPU ────────────────────────────────────────────────────────
@@ -7742,16 +7749,30 @@ fn extended_expiry_ms(now_ms: u64, current_expiry_ms: u64, period_days: u64) -> 
     now_ms.max(current_expiry_ms) + period_days * SUBSCRIPTION_PERIOD_MS_PER_DAY
 }
 
-/// Buy or renew Command Center access for `COMMAND_CENTER_PERIOD_DAYS` days.
+/// Credits and days for a Command Center rental plan. 0 is the month, 1 is the
+/// single day. An unknown id has no price, so it cannot fall through to a cheap one.
+fn command_center_plan(plan: u8) -> Option<(u64, u64)> {
+    match plan {
+        0 => Some((COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)),
+        1 => Some((COMMAND_CENTER_DAY_COST_CREDITS, COMMAND_CENTER_DAY_PERIOD_DAYS)),
+        _ => None,
+    }
+}
+
+/// Buy or renew Command Center access. `plan` selects the month (0) or the
+/// single day (1); renewing early extends whichever period is running rather
+/// than restarting it.
 #[reducer]
-pub fn buy_command_center(ctx: &ReducerContext) -> Result<(), String> {
+pub fn buy_command_center(ctx: &ReducerContext, plan: u8) -> Result<(), String> {
     let sender = acting_identity(ctx);
     if !allow_action(ctx, sender) { return Ok(()); }
     // Rented features are premium content — only verified accounts may hold one.
     require_verified_player(ctx, sender)?;
 
+    let (cost, days) = command_center_plan(plan).ok_or("Unknown rental plan")?;
+
     let pp = effective_private(ctx, sender).ok_or("Player not found")?;
-    if pp.credits < COMMAND_CENTER_COST_CREDITS {
+    if pp.credits < cost {
         return Err("Not enough credits".to_string());
     }
 
@@ -7760,11 +7781,11 @@ pub fn buy_command_center(ctx: &ReducerContext) -> Result<(), String> {
     let expires_ms = extended_expiry_ms(
         timestamp_ms(ctx.timestamp),
         current_expiry_ms,
-        COMMAND_CENTER_PERIOD_DAYS,
+        days,
     );
     let expires_at = Timestamp::from_micros_since_unix_epoch((expires_ms * 1000) as i64);
 
-    update_private(ctx, sender, |p| p.credits -= COMMAND_CENTER_COST_CREDITS);
+    update_private(ctx, sender, |p| p.credits -= cost);
     match existing {
         Some(s) => {
             ctx.db.feature_subscription().subscription_id().update(FeatureSubscription {
@@ -10538,6 +10559,35 @@ mod tests {
     fn expiry_exactly_now_runs_from_now() {
         let now = 1_000 * DAY_MS;
         assert_eq!(extended_expiry_ms(now, now, 30), now + 30 * DAY_MS);
+    }
+
+    #[test]
+    fn month_plan_prices_the_month() {
+        assert_eq!(
+            command_center_plan(0),
+            Some((COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)),
+        );
+    }
+
+    #[test]
+    fn day_plan_prices_one_day() {
+        assert_eq!(
+            command_center_plan(1),
+            Some((COMMAND_CENTER_DAY_COST_CREDITS, COMMAND_CENTER_DAY_PERIOD_DAYS)),
+        );
+    }
+
+    #[test]
+    fn unknown_plan_has_no_price() {
+        assert_eq!(command_center_plan(2), None);
+    }
+
+    #[test]
+    fn a_day_added_to_a_running_month_extends_it() {
+        // 10 days left on a month, renew with the day plan: 11 days left, not 1.
+        let now = 1_000 * DAY_MS;
+        let expiry = now + 10 * DAY_MS;
+        assert_eq!(extended_expiry_ms(now, expiry, 1), now + 11 * DAY_MS);
     }
 
     // ─── Cross-language parity fixtures ───────────────────────────────────

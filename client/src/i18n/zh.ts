@@ -558,7 +558,6 @@ export const zh: Catalog = {
   "canvas.collapseWarning": "这会摧毁整个星系 —— 其中每一颗行星和恒星，包括你自己的。",
 
   // ── 指挥中心，其余部分 ─────────────────────────────────────────────────────────
-  "cc.renew": "续期",
   "cc.apply": "执行",
   "cc.addFilter": "添加筛选条件",
   "cc.chooseFilterPlaceholder": "选择筛选条件…",
@@ -566,10 +565,19 @@ export const zh: Catalog = {
   "cc.useMapSelection": "使用地图选择",
   "cc.daysLeft": (f: Fmt, days: number) => `剩余 ${f.n(days)} 天`,
   "cc.haveCredits": (f: Fmt, credits: number) => `你有 ${f.n(credits)} 点数，可在外观中获取更多。`,
-  "cc.rentBlurb": (f: Fmt, credits: number, days: number) =>
-    `指挥中心按条件筛选行星、恒星和黑洞，并对全部目标执行同一个操作。${f.n(credits)} 点数换 ` +
-    `${f.n(days)} 天。用它设置的自动化在订阅到期后仍会继续运行。`,
-  "cc.rentFor": (f: Fmt, credits: number) => `用 ${f.n(credits)} 点数租用`,
+  "cc.rentBlurb": (
+    f: Fmt,
+    monthCredits: number,
+    monthDays: number,
+    dayCredits: number,
+    dayDays: number,
+  ) =>
+    `指挥中心按条件筛选行星、恒星和黑洞，并对全部目标执行同一个操作。${f.n(monthCredits)} 点数换 ` +
+    `${f.n(monthDays)} 天，或 ${f.n(dayCredits)} 点数换 ${f.n(dayDays)} 天。用它设置的自动化在订阅` +
+    `到期后仍会继续运行。`,
+  "cc.rentFor": (f: Fmt, credits: number, days: number) =>
+    `用 ${f.n(credits)} 点数租用（${f.n(days)} 天）`,
+  "cc.renewFor": (f: Fmt, credits: number, days: number) => `${f.n(credits)} 点数加 ${f.n(days)} 天`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(credits)} 点数换 ${f.n(days)} 天的指挥中心使用权。`,
   "cc.renewDetail": (f: Fmt, credits: number, days: number, daysLeft: number) =>

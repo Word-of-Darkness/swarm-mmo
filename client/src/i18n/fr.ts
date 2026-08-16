@@ -569,7 +569,6 @@ export const fr: Catalog = {
     "Cela détruit toute la galaxie — chaque planète et soleil, y compris les vôtres.",
 
   // ── Centre de commandement, le reste ────────────────────────────────────────────
-  "cc.renew": "Renouveler",
   "cc.apply": "Appliquer",
   "cc.addFilter": "Ajouter un filtre",
   "cc.chooseFilterPlaceholder": "Choisir un filtre…",
@@ -579,12 +578,22 @@ export const fr: Catalog = {
     `${f.n(days)} ${f.plural(days, "jour", "jours")} restant`,
   "cc.haveCredits": (f: Fmt, credits: number) =>
     `Vous avez ${f.n(credits)} crédits. Achetez-en plus sous Personnaliser.`,
-  "cc.rentBlurb": (f: Fmt, credits: number, days: number) =>
+  "cc.rentBlurb": (
+    f: Fmt,
+    monthCredits: number,
+    monthDays: number,
+    dayCredits: number,
+    dayDays: number,
+  ) =>
     `Le Centre de commandement sélectionne les planètes, les soleils et les trous noirs par condition ` +
-    `et applique une action à tous. ${f.n(credits)} crédits pour ${f.n(days)} ` +
-    `${f.plural(days, "jour", "jours")}. L'automatisation que vous définissez avec lui continue ` +
-    `de fonctionner après l'expiration de l'abonnement.`,
-  "cc.rentFor": (f: Fmt, credits: number) => `Louer pour ${f.n(credits)} crédits`,
+    `et applique une action à tous. ${f.n(monthCredits)} crédits pour ${f.n(monthDays)} jours, ` +
+    `ou ${f.n(dayCredits)} crédits pour ${f.n(dayDays)} ${f.plural(dayDays, "jour", "jours")}. ` +
+    `L'automatisation que vous définissez avec lui continue de fonctionner après l'expiration ` +
+    `de l'abonnement.`,
+  "cc.rentFor": (f: Fmt, credits: number, days: number) =>
+    `Louer pour ${f.n(credits)} crédits (${f.n(days)} ${f.plural(days, "jour", "jours")})`,
+  "cc.renewFor": (f: Fmt, credits: number, days: number) =>
+    `+${f.n(days)} ${f.plural(days, "jour", "jours")} pour ${f.n(credits)} crédits`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(credits)} crédits pour ${f.n(days)} ${f.plural(days, "jour", "jours")} d'accès au ` +
     `Centre de commandement.`,

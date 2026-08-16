@@ -405,7 +405,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <li><b>Skins:</b> aspectos animados para tus planetas, soles y enjambres que ve todo el mundo. Míralos en vivo antes de comprar.</li>
 <li><b>Color:</b> recolorea tu imperio (${b.setColourCredits} créditos por cambio).</li>
 <li><b>Reiniciar mejoras:</b> desde el panel de Tecnología, recupera toda la energía gastada en tecnología y vuelve al nivel 0 (${b.upgradeResetCredits} créditos).</li>
-<li><b><a href="/es/wiki/command-center">Centro de mando:</a></b> selecciona planetas, soles y agujeros negros por condición y aplica una acción a todos (${b.commandCentreCredits} créditos por ${b.commandCentreDays} días).</li>
+<li><b><a href="/es/wiki/command-center">Centro de mando:</a></b> selecciona planetas, soles y agujeros negros por condición y aplica una acción a todos (${b.commandCentreCredits} créditos por ${b.commandCentreDays} días, o ${b.commandCentreDayCredits} por un solo día).</li>
 </ul>
 <h2>De dónde salen</h2>
 <p>Se compran en el panel Personalizar (el icono de la paleta) o se ganan de cuatro formas:</p>
@@ -432,7 +432,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
       lead:
         "Un constructor de consultas para un imperio demasiado grande para ir haciendo clic. Eliges un tipo, apilas filtros, eliges una acción y la aplicas a todo lo que coincida.",
       body: `
-<p>El Centro de mando cuesta <b>${b.commandCentreCredits} créditos por ${b.commandCentreDays} días</b> y exige una cuenta verificada. Se abre desde el icono de los deslizadores de la barra superior. Renovarlo antes de que se acabe suma ${b.commandCentreDays} días a lo que quede.</p>
+<p>El Centro de mando cuesta <b>${b.commandCentreCredits} créditos por ${b.commandCentreDays} días</b>, o <b>${b.commandCentreDayCredits} créditos por un solo día</b>, y exige una cuenta verificada. Se abre desde el icono de los deslizadores de la barra superior. Renovarlo antes de que se acabe suma los días del plan elegido a lo que quede.</p>
 <p>El panel se abre sin alquilarlo. Los tipos, los filtros, las acciones y los recuentos funcionan todos, así que puedes montar una consulta y leer lo que haría antes de pagar nada. Aplicar es la parte que activa el alquiler. Las automatizaciones que hayas montado con él siguen funcionando cuando caduca la suscripción.</p>
 
 <h2>Selección</h2>

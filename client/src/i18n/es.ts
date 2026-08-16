@@ -570,7 +570,6 @@ export const es: Catalog = {
     "Esto destruye la galaxia entera — todos sus planetas y soles, incluidos los tuyos.",
 
   // ── Centro de mando, el resto ──────────────────────────────────────────────────
-  "cc.renew": "Renovar",
   "cc.apply": "Aplicar",
   "cc.addFilter": "Añadir filtro",
   "cc.chooseFilterPlaceholder": "Elegir un filtro…",
@@ -580,12 +579,21 @@ export const es: Catalog = {
     `${f.n(days)} ${f.plural(days, "día", "días")} restantes`,
   "cc.haveCredits": (f: Fmt, credits: number) =>
     `Tienes ${f.n(credits)} créditos. Consigue más en Skins.`,
-  "cc.rentBlurb": (f: Fmt, credits: number, days: number) =>
+  "cc.rentBlurb": (
+    f: Fmt,
+    monthCredits: number,
+    monthDays: number,
+    dayCredits: number,
+    dayDays: number,
+  ) =>
     `El Centro de mando selecciona planetas, soles y agujeros negros por condición y aplica ` +
-    `una acción a todos ellos. ${f.n(credits)} créditos por ${f.n(days)} ` +
-    `${f.plural(days, "día", "días")}. La automatización que configures con él sigue ` +
-    `funcionando cuando termina la suscripción.`,
-  "cc.rentFor": (f: Fmt, credits: number) => `Alquilar por ${f.n(credits)} créditos`,
+    `una acción a todos ellos. ${f.n(monthCredits)} créditos por ${f.n(monthDays)} días, o ` +
+    `${f.n(dayCredits)} créditos por ${f.n(dayDays)} ${f.plural(dayDays, "día", "días")}. La ` +
+    `automatización que configures con él sigue funcionando cuando termina la suscripción.`,
+  "cc.rentFor": (f: Fmt, credits: number, days: number) =>
+    `Alquilar por ${f.n(credits)} créditos (${f.n(days)} ${f.plural(days, "día", "días")})`,
+  "cc.renewFor": (f: Fmt, credits: number, days: number) =>
+    `+${f.n(days)} ${f.plural(days, "día", "días")} por ${f.n(credits)} créditos`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(credits)} créditos por ${f.n(days)} ${f.plural(days, "día", "días")} de acceso al ` +
     `Centro de mando.`,

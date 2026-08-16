@@ -404,7 +404,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <li><b>Skins:</b> animated looks for your planets, suns and swarms that everyone can see. Preview them live before buying.</li>
 <li><b>Colour:</b> recolor your empire (${b.setColourCredits} credits per change).</li>
 <li><b>Reset upgrades:</b> refund all energy spent on tech and reset it to level 0, from the Tech panel (${b.upgradeResetCredits} credits).</li>
-<li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns and black holes by condition and apply one action to all of them (${b.commandCentreCredits} credits for ${b.commandCentreDays} days).</li>
+<li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns and black holes by condition and apply one action to all of them (${b.commandCentreCredits} credits for ${b.commandCentreDays} days, or ${b.commandCentreDayCredits} for a single day).</li>
 </ul>
 <h2>Where they come from</h2>
 <p>You can buy them in the Customize panel (the palette icon), or earn them four ways:</p>
@@ -431,7 +431,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
     lead:
       "A query builder for an empire too large to click through. Pick a subject, stack filters, pick one action, apply it to every match.",
     body: `
-<p>The Command Center costs <b>${b.commandCentreCredits} credits for ${b.commandCentreDays} days</b> and needs a verified account. Open it from the sliders icon in the top bar. Renewing early adds ${b.commandCentreDays} days to what is left.</p>
+<p>The Command Center costs <b>${b.commandCentreCredits} credits for ${b.commandCentreDays} days</b>, or <b>${b.commandCentreDayCredits} credits for a single day</b>, and needs a verified account. Open it from the sliders icon in the top bar. Renewing early adds the plan's days to what is left, whichever plan you pick.</p>
 <p>The panel opens without paying. Subjects, filters, actions and the match counts all work, so you can build a query and read what it would do first. Apply is the part the rent turns on. Automation you set up through it keeps running after the subscription lapses.</p>
 
 <h2>Select</h2>

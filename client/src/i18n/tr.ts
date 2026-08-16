@@ -573,7 +573,6 @@ export const tr: Catalog = {
     "Bu bütün galaksiyi yok eder — içindeki her gezegen ve güneş, seninkiler dahil.",
 
   // ── Komuta Merkezi, gerisi ─────────────────────────────────────────────────────
-  "cc.renew": "Uzat",
   "cc.apply": "Uygula",
   "cc.addFilter": "Filtre ekle",
   "cc.chooseFilterPlaceholder": "Filtre seç…",
@@ -582,11 +581,21 @@ export const tr: Catalog = {
   "cc.daysLeft": (f: Fmt, days: number) => `${f.n(days)} gün kaldı`,
   "cc.haveCredits": (f: Fmt, credits: number) =>
     `${f.n(credits)} kredin var. Daha fazlası Kaplamalar'da.`,
-  "cc.rentBlurb": (f: Fmt, credits: number, days: number) =>
+  "cc.rentBlurb": (
+    f: Fmt,
+    monthCredits: number,
+    monthDays: number,
+    dayCredits: number,
+    dayDays: number,
+  ) =>
     `Komuta Merkezi gezegenleri, güneşleri ve kara delikleri koşula göre seçer ve hepsine tek ` +
-    `bir eylem uygular. ${f.n(days)} gün için ${f.n(credits)} kredi. Onunla kurduğun ` +
-    `otomasyon, abonelik bittikten sonra da çalışmaya devam eder.`,
-  "cc.rentFor": (f: Fmt, credits: number) => `${f.n(credits)} krediyle kirala`,
+    `bir eylem uygular. ${f.n(monthDays)} gün için ${f.n(monthCredits)} kredi, ya da ` +
+    `${f.n(dayDays)} gün için ${f.n(dayCredits)} kredi. Onunla kurduğun otomasyon, abonelik ` +
+    `bittikten sonra da çalışmaya devam eder.`,
+  "cc.rentFor": (f: Fmt, credits: number, days: number) =>
+    `${f.n(credits)} krediyle kirala (${f.n(days)} gün)`,
+  "cc.renewFor": (f: Fmt, credits: number, days: number) =>
+    `${f.n(credits)} kredi ile +${f.n(days)} gün`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(days)} günlük Komuta Merkezi erişimi için ${f.n(credits)} kredi.`,
   "cc.renewDetail": (f: Fmt, credits: number, days: number, daysLeft: number) =>

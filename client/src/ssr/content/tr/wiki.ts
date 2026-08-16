@@ -406,7 +406,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <li><b>Kaplamalar:</b> gezegenlerin, güneşlerin ve sürülerin için herkesin görebildiği hareketli kaplamalar. Satın almadan önce canlı önizle.</li>
 <li><b>Renk:</b> imparatorluğunu yeniden renklendir (değişiklik başına ${b.setColourCredits} kredi).</li>
 <li><b>Yükseltmeleri sıfırla:</b> Teknoloji panelinden, teknolojiye harcanan bütün enerjiyi iade al ve hepsini 0. seviyeye döndür (${b.upgradeResetCredits} kredi).</li>
-<li><b><a href="/tr/wiki/command-center">Komuta Merkezi:</a></b> gezegenleri, güneşleri ve kara delikleri koşula göre seç ve hepsine tek bir eylem uygula (${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi).</li>
+<li><b><a href="/tr/wiki/command-center">Komuta Merkezi:</a></b> gezegenleri, güneşleri ve kara delikleri koşula göre seç ve hepsine tek bir eylem uygula (${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi, ya da tek bir gün için ${b.commandCentreDayCredits} kredi).</li>
 </ul>
 <h2>Nereden gelir</h2>
 <p>Kişiselleştir panelinden (palet simgesi) satın alınır ya da dört yolla kazanılır:</p>
@@ -432,7 +432,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
       heading: "Komuta Merkezi",
       lead: "Tek tek tıklanamayacak kadar büyük bir imparatorluk için sorgu kurucusu. Bir özne seç, filtreleri üst üste koy, tek bir eylem seç, her eşleşmeye uygula.",
       body: `
-<p>Komuta Merkezi <b>${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi</b> tutar ve doğrulanmış bir hesap ister. Üst çubuktaki sürgü simgesinden aç. Süresi dolmadan yenilemek kalana ${b.commandCentreDays} gün ekler.</p>
+<p>Komuta Merkezi <b>${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi</b> ya da <b>tek bir gün için ${b.commandCentreDayCredits} kredi</b> tutar ve doğrulanmış bir hesap ister. Üst çubuktaki sürgü simgesinden aç. Süresi dolmadan yenilemek, seçilen planın gününü kalana ekler.</p>
 <p>Panel kira olmadan da açılır. Özneler, filtreler, eylemler ve eşleşme sayıları çalışır, yani bir şey ödemeden bir sorgu kurup ne yapacağını okuyabilirsin. Kiranın açtığı kısım Uygula'dır. Onun üzerinden kurduğun otomasyon abonelik bittikten sonra da çalışmayı sürdürür.</p>
 
 <h2>Seçim</h2>

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame, getServiceToken, callAsPlayer } from "./helpers/test-utils";
+import { col } from "./helpers/db";
 
 const TEST_SPACETIMEDB_PORT = 3001;
 const TEST_DB_NAME = "swarm-mmo-test";
@@ -104,6 +105,63 @@ test.describe("Command Center", () => {
     await expect(panel(page)).toContainText("30 days left", { timeout: 10000 });
     await expect(panel(page).getByRole("button", { name: "Apply" })).toBeEnabled();
     await expect(panel(page).getByTestId("cc-lock-reason")).toHaveCount(0);
+  });
+
+  test("rents a single day for 5 credits", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const id = await makePayingPlayer(page);
+    await openPanel(page);
+
+    const rent = panel(page).getByRole("button", { name: /Rent for 5 credits/ });
+    await expect(rent).toBeVisible({ timeout: 10000 });
+    await rent.click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+
+    await expect(panel(page)).toContainText("1 day left", { timeout: 10000 });
+    await expect(panel(page).getByRole("button", { name: "Apply" })).toBeEnabled();
+
+    const priv = await querySql(`SELECT credits FROM player_private WHERE identity = x'${id}'`);
+    expect(Number(col(priv[0], "credits", 0))).toBe(1000 - 5);
+    const sub = await querySql(
+      `SELECT expires_at FROM feature_subscription WHERE player_id = x'${id}'`
+    );
+    expect(sub.length).toBe(1);
+  });
+
+  test("renewing a running month with the day plan adds one day, not thirty", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const id = await makePayingPlayer(page);
+    expect(await callAsPlayer(page, "buy_command_center", [0])).toBe("");
+
+    const before = await querySql(
+      `SELECT expires_at FROM feature_subscription WHERE player_id = x'${id}'`
+    );
+    expect(await callAsPlayer(page, "buy_command_center", [1])).toBe("");
+    const after = await querySql(
+      `SELECT expires_at FROM feature_subscription WHERE player_id = x'${id}'`
+    );
+
+    const oneDayMs = 24 * 60 * 60 * 1000;
+    const beforeUs = BigInt(col(before[0], "expires_at", 0));
+    const afterUs = BigInt(col(after[0], "expires_at", 0));
+    const delta = Number(afterUs - beforeUs);
+    // Micros in the SQL export; allow slack for the surrounding call latency.
+    expect(Math.abs(delta / 1000 - oneDayMs)).toBeLessThan(5000);
+  });
+
+  test("rejects an unknown rental plan and spends nothing", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const id = await makePayingPlayer(page);
+
+    const err = await callAsPlayer(page, "buy_command_center", [2]);
+    expect(err).toContain("Unknown rental plan");
+
+    const priv = await querySql(`SELECT credits FROM player_private WHERE identity = x'${id}'`);
+    expect(Number(col(priv[0], "credits", 0))).toBe(1000);
+    const sub = await querySql(
+      `SELECT feature_id FROM feature_subscription WHERE player_id = x'${id}'`
+    );
+    expect(sub.length).toBe(0);
   });
 
   test("switching subject drops filters that do not apply to the new one", async ({ page }) => {
@@ -401,7 +459,7 @@ test.describe("Command Center", () => {
   test("rejects contradictory filters the panel would never build", async ({ page }) => {
     await enterGame(page, { freshIdentity: true });
     const id = await makePayingPlayer(page);
-    expect(await callAsPlayer(page, "buy_command_center", [])).toBe("");
+    expect(await callAsPlayer(page, "buy_command_center", [0])).toBe("");
     expect(
       (await querySql(`SELECT feature_id FROM feature_subscription WHERE player_id = x'${id}'`)).length
     ).toBe(1);
@@ -510,7 +568,7 @@ test.describe("Command Center", () => {
   test("refuses an eleventh preset and a preset the panel would not apply", async ({ page }) => {
     await enterGame(page, { freshIdentity: true });
     const id = await makePayingPlayer(page);
-    expect(await callAsPlayer(page, "buy_command_center", [])).toBe("");
+    expect(await callAsPlayer(page, "buy_command_center", [0])).toBe("");
 
     const req = {
       subject: 0,
@@ -615,6 +673,7 @@ test.describe("Command Center", () => {
     // Assert the rules and numbers, not the surrounding prose — pinning a phrase
     // makes this fail on an unrelated copy edit.
     expect(html).toContain("100 credits for 30 days");
+    expect(html).toContain("5 credits for a single day");
     expect(html).toContain("100 &times; level&sup2;");
     expect(html).toContain("100:1");
     expect(html).toContain("canonical");
