@@ -12,7 +12,7 @@ import type { LandingContent, QuestionAnswer } from "../../types.js";
 
 const TITLE = "Swarm MMO — Free Online Space Strategy Game";
 const DESCRIPTION =
-  "Swarm MMO is a free browser-based space strategy game. Own planets, launch swarms of probes, capture suns and black holes, form clans, and collapse a galaxy for permanent prestige. No download, no account.";
+  "Swarm MMO is a free browser-based space strategy game. Own planets, send probe swarms, and collapse a galaxy's black hole for permanent prestige.";
 
 const FACTS = [
   { label: "Price", value: "Free to play" },

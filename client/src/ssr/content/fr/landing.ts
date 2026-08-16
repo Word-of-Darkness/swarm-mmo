@@ -10,7 +10,7 @@ import type { LandingContent, QuestionAnswer } from "../../types.js";
 
 const TITLE = "Swarm MMO — Jeu de stratégie spatiale gratuit";
 const DESCRIPTION =
-  "Swarm MMO est un jeu de stratégie spatiale gratuit dans le navigateur. Possédez des planètes, lancez des essaims de sondes, prenez des soleils et des trous noirs, formez des clans et faites s'effondrer une galaxie pour un prestige permanent. Sans téléchargement, sans compte.";
+  "Swarm MMO est un jeu de stratégie spatiale gratuit dans le navigateur. Possédez des planètes, envoyez des sondes et effondrez le trou noir d'une galaxie.";
 
 const FACTS = [
   { label: "Prix", value: "Gratuit" },

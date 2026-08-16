@@ -10,7 +10,7 @@ import type { LandingContent, QuestionAnswer } from "../../types.js";
 
 const TITLE = "Swarm MMO — Kostenloses Weltraumstrategiespiel";
 const DESCRIPTION =
-  "Swarm MMO ist ein kostenloses Weltraumstrategiespiel im Browser. Besitze Planeten, schicke Schwärme aus Sonden los, nimm Sonnen und Schwarze Löcher ein, gründe Clans und lass eine Galaxie kollabieren für dauerhafte Prestige. Kein Download, kein Konto.";
+  "Swarm MMO ist ein kostenloses Weltraumstrategiespiel im Browser. Besitze Planeten, schicke Sonden los und lass das Schwarze Loch einer Galaxie kollabieren.";
 
 const FACTS = [
   { label: "Preis", value: "Kostenlos" },

@@ -48,10 +48,8 @@ export function renderLanding(
           <div class="vignette"></div>
           <div class="scrim"></div>
           <div class="inner">
-            <h1>
-              SWARM
-              <Raw as="span" class="sub" html={c.heroLeadHtml} />
-            </h1>
+            <h1>SWARM</h1>
+            <Raw as="p" class="sub" html={c.heroLeadHtml} />
             <p>
               <PlayLink referral={referral} />
             </p>

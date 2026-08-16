@@ -103,8 +103,8 @@ export const LANDING_STYLE = `
   .hero .scrim{background:linear-gradient(to top,rgba(8,8,15,.97) 0%,rgba(8,8,15,.88) 24%,rgba(8,8,15,.52) 56%,rgba(8,8,15,.08) 84%)}
   .hero .inner{position:relative;z-index:2;max-width:760px;margin:0 auto;padding:clamp(56px,11vh,104px) 20px clamp(30px,6vh,46px);text-align:center}
   .hero h1{font-size:clamp(2.6rem,9vw,4.6rem);font-weight:900;letter-spacing:.18em;text-indent:.18em;color:#00e5ff;margin-bottom:10px;text-shadow:0 0 .3em rgba(0,229,255,.45),0 0 .9em rgba(0,229,255,.2)}
-  .hero h1 .sub{display:block;margin-top:.34em;font-size:clamp(.95rem,2.4vw,1.15rem);font-weight:500;letter-spacing:.02em;text-indent:0;color:#c0c0d0;text-shadow:none}
-  .hero h1 .sub b{color:#fff;font-weight:600}
+  .hero .sub{margin-top:.34em;font-size:clamp(.95rem,2.4vw,1.15rem);font-weight:500;letter-spacing:.02em;color:#c0c0d0;text-shadow:none}
+  .hero .sub b{color:#fff;font-weight:600}
   .play-note{color:#889;font-size:.85rem}
   .play-note a{color:#778}
   .closer{text-align:center;margin-top:40px;padding-top:28px;border-top:1px solid #1a1a30}
