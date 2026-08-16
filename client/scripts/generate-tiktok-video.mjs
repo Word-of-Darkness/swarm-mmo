@@ -11,6 +11,10 @@
 //   node scripts/generate-tiktok-video.mjs --preset expand --seconds 10 --out out/expand.mp4
 //   node scripts/generate-tiktok-video.mjs --all --seconds 10 --out-dir out/
 //
+// --speed (default 2) plays the captured motion back faster and shortens the output to
+// match: --seconds 10 --speed 2 captures 10s of real motion and outputs a 5s clip at 2x.
+// Pass --speed 1 for real-time playback.
+//
 // Presets are the same keys scene.js already ships (see PRESETS in client/public/scene.js):
 // frontline, expand, sun, blackhole, clan, meteorite.
 import { chromium } from "@playwright/test";
@@ -31,18 +35,24 @@ const WARMUP_MS = 1500; // let the world simulation settle before the recording 
 const ALL_PRESETS = ["frontline", "expand", "sun", "blackhole", "clan", "meteorite"];
 
 function parseArgs(argv) {
-  const args = { seconds: 10, outDir: "out", preset: null, all: false };
+  const args = { seconds: 10, outDir: "out", preset: null, all: false, speed: 2 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--preset") args.preset = argv[++i];
     else if (a === "--seconds") args.seconds = Number(argv[++i]);
+    else if (a === "--speed") args.speed = Number(argv[++i]);
     else if (a === "--out") args.out = argv[++i];
     else if (a === "--out-dir") args.outDir = argv[++i];
     else if (a === "--all") args.all = true;
     else throw new Error(`Unknown argument: ${a}`);
   }
   if (args.seconds <= 0 || args.seconds > 10) {
-    throw new Error("--seconds must be between 0 and 10 (TikTok-length source clips only)");
+    throw new Error(
+      "--seconds must be between 0 and 10 (TikTok-length source clips only, measured before --speed is applied)",
+    );
+  }
+  if (args.speed <= 0) {
+    throw new Error("--speed must be greater than 0");
   }
   if (!args.all && !args.preset) {
     throw new Error("Pass --preset <name> or --all");
@@ -121,7 +131,7 @@ function harnessHtml(sceneJs, preset, zoom) {
 </html>`;
 }
 
-async function recordPreset(browser, preset, seconds, outPath) {
+async function recordPreset(browser, preset, seconds, speed, outPath) {
   mkdirSync(dirname(outPath), { recursive: true });
   const recordDir = outPath + ".recording";
   mkdirSync(recordDir, { recursive: true });
@@ -152,7 +162,9 @@ async function recordPreset(browser, preset, seconds, outPath) {
   // Re-encode: H.264 + yuv420p is what TikTok's upload pipeline expects; +faststart moves
   // the moov atom to the front so the file is playable while still uploading. Trimmed to
   // exactly `seconds` because the warmup wait means the raw capture starts from page load,
-  // not from the point recording should "count".
+  // not from the point recording should "count". `setpts` runs after that trim, so `speed`
+  // scales real recorded time rather than the pre-trim warmup: speed 2 turns `seconds`
+  // seconds of captured motion into `seconds / 2` seconds of output.
   const ffmpegResult = spawnSync(
     ffmpegPath,
     [
@@ -164,7 +176,7 @@ async function recordPreset(browser, preset, seconds, outPath) {
       "-t",
       String(seconds),
       "-vf",
-      `scale=${WIDTH}:${HEIGHT}:flags=lanczos`,
+      `scale=${WIDTH}:${HEIGHT}:flags=lanczos,setpts=PTS/${speed}`,
       "-c:v",
       "libx264",
       "-pix_fmt",
@@ -200,8 +212,11 @@ async function main() {
       const outPath = args.all
         ? join(CLIENT_ROOT, args.outDir, `${preset}.mp4`)
         : resolve(CLIENT_ROOT, args.out ?? join(args.outDir, `${preset}.mp4`));
-      console.log(`[${preset}] recording ${args.seconds}s at ${WIDTH}x${HEIGHT}...`);
-      await recordPreset(browser, preset, args.seconds, outPath);
+      const outSeconds = args.seconds / args.speed;
+      console.log(
+        `[${preset}] recording ${args.seconds}s at ${WIDTH}x${HEIGHT}, ${args.speed}x speed (${outSeconds}s output)...`,
+      );
+      await recordPreset(browser, preset, args.seconds, args.speed, outPath);
       console.log(`[${preset}] wrote ${outPath}`);
     }
   } finally {

@@ -19,9 +19,12 @@ node scripts/generate-tiktok-video.mjs --preset sun --seconds 10 --out out/sun.m
 node scripts/generate-tiktok-video.mjs --all --seconds 10 --out-dir out/tiktok
 ```
 
-`--seconds` is capped at 10 (TikTok/Reels/Shorts source-clip length). Output is silent
-(no audio track) — add trending audio in TikTok's own editor at upload time, this tool
-does not synthesize sound.
+`--seconds` is capped at 10 (TikTok/Reels/Shorts source-clip length) and is measured
+*before* speed-up: it's how much real motion gets captured, not the output length.
+`--speed` (default 2) plays that motion back faster and shortens the output to match —
+`--seconds 10` at the default speed captures 10s of motion and outputs a 5s clip. Pass
+`--speed 1` for real-time playback. Output is silent (no audio track) — add trending
+audio in TikTok's own editor at upload time, this tool does not synthesize sound.
 
 Every clip already burns in a "SWARM MMO" header and a "Play for free at swarm-mmo.com"
 CTA (see `OVERLAY_CSS`/`harnessHtml` in the script) — plain DOM on top of the canvas, with
