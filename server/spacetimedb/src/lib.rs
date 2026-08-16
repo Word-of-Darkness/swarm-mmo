@@ -7798,6 +7798,10 @@ const A_CLEAR_RELAY: u8 = balance::A_CLEAR_RELAY;
 const A_SEND_BLACK_HOLE: u8 = balance::A_SEND_BLACK_HOLE;
 const A_SEND_PICKED_SUN: u8 = balance::A_SEND_PICKED_SUN;
 const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: u8 = balance::A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN;
+/// Hands the matched set to the caller's map selection. Nothing to run here, but it needs
+/// an op because `save_command_preset` stores the action a player picked, and this is the
+/// one action every subject offers.
+const A_SELECT_ON_MAP: u8 = balance::A_SELECT_ON_MAP;
 
 /// What `BodyFacts.nearest_target` holds for an action. The field is a bare id with
 /// no tier tag: only one action runs per request, so the action implies which table
@@ -8023,9 +8027,11 @@ fn action_allows_subject(action: u8, subject: u8) -> bool {
         | A_SEND_NEAREST_NEUTRAL_SUN | A_SEND_NEAREST_PLAYER_PLANET => subject == SUBJECT_PLANET,
         A_RELAY_BLACK_HOLE | A_RELAY_PICKED_SUN | A_CLEAR_RELAY | A_SEND_BLACK_HOLE
         | A_SEND_PICKED_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => subject == SUBJECT_SUN,
-        // Black holes have no bulk action: you hold a handful, and collapsing a
-        // galaxy stays a deliberate per-galaxy click. The subject exists so the
-        // panel can filter and focus them.
+        // Selecting is not a write, so every subject takes it. Black holes have no
+        // bulk action beyond it: you hold a handful, and collapsing a galaxy stays a
+        // deliberate per-galaxy click. `run_command` still refuses this op — it is
+        // valid to store and to count, not to run.
+        A_SELECT_ON_MAP => true,
         _ => false,
     }
 }
@@ -8209,6 +8215,8 @@ fn action_outcome(req: &CommandRequest, b: &BodyFacts) -> u8 {
             noop(!b.meteorite && b.level < MAX_LEVEL && b.probes >= b.upgrade_cost)
         }
         A_CLEAR_ATTACK_AUTO | A_CLEAR_RELAY => noop(b.has_attack_auto),
+        // Every match is selected, by definition.
+        A_SELECT_ON_MAP => OUTCOME_CHANGE,
         _ => match (request_launch_kind(req), request_relay_kind(req)) {
             (Some(kind), None) => send_outcome(req, b, kind),
             (None, Some(kind)) => relay_outcome(req, b, kind),
@@ -9605,6 +9613,12 @@ pub fn run_command(
     let target_player = parse_target_player(&target_player_hex)?;
     request_valid(&req, target_player)?;
     target_player_exists(ctx, &req, target_player)?;
+    // The one op `request_valid` accepts that has nothing to run: the selection lives in
+    // the caller's browser. It is accepted there so a preset can hold it, and refused
+    // here so nothing pretends to have swept an empire.
+    if req.action == A_SELECT_ON_MAP {
+        return Err("Selecting on the map happens in your browser".to_string());
+    }
 
     // Price the whole command before running any of it. A batch that ran until the pool
     // dried up would leave an empire half-swept, and for a send that means probes already
@@ -9634,9 +9648,10 @@ pub fn run_command(
 
 /// Save the caller's current query under a name, overwriting a preset of the same name.
 ///
-/// The request goes through the same gate `run_command` does, so a saved preset is always
-/// a query that could be applied. That includes the target checks: an action that picks a
-/// target on the map has to have one picked before it can be saved.
+/// The request goes through `request_valid`, the same gate `run_command` uses, so a saved
+/// preset is always a query that could be applied. That includes the target checks: an
+/// action that picks a target on the map has to have one picked before it can be saved.
+/// The one exception is `A_SELECT_ON_MAP`, which is stored but never run.
 #[reducer]
 pub fn save_command_preset(
     ctx: &ReducerContext,
@@ -11218,6 +11233,30 @@ mod tests {
         assert!(request_valid(&req, Identity::ZERO).is_err());
         let req = planet_req(200, 0, vec![]);
         assert!(request_valid(&req, Identity::ZERO).is_err());
+    }
+
+    /// `select_on_map` is applied by the browser, but a preset stores whatever action the
+    /// player picked, so the op has to survive `request_valid` on every subject — including
+    /// black holes, whose only action it is. It used to travel as the client-side sentinel
+    /// -1, which arrived here as 255 and took every preset holding it down with it.
+    #[test]
+    fn select_on_map_is_storable_on_every_subject() {
+        for subject in [SUBJECT_PLANET, SUBJECT_SUN, SUBJECT_BLACK_HOLE] {
+            let req = CommandRequest {
+                subject,
+                filters: vec![CommandFilter { op: F_WITHIN_RADIUS, values: vec![0, 0, 100] }],
+                action: A_SELECT_ON_MAP,
+                action_value: 0,
+                target_id: 0,
+                target_is_sun: false,
+            };
+            assert!(
+                request_valid(&req, Identity::ZERO).is_ok(),
+                "select_on_map should be valid for subject {subject}"
+            );
+            // Every match is selected, so nothing is ever reported as a no-op.
+            assert_eq!(action_outcome(&req, &planet_facts()), OUTCOME_CHANGE);
+        }
     }
 
     #[test]

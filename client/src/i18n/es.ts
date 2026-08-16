@@ -217,6 +217,7 @@ export const es: Catalog = {
   "cc.preset.name": "Nombre del preajuste",
   "cc.preset.save": "Guardar",
   "cc.preset.saved": (_f: Fmt, name: string) => `Guardado como «${name}».`,
+  "cc.preset.saveFailed": (_f: Fmt, name: string) => `No se pudo guardar «${name}».`,
   "cc.preset.delete": (_f: Fmt, name: string) => `Eliminar ${name}`,
   "cc.preset.full": (f: Fmt, max: number) =>
     `${f.n(max)} preajustes guardados. Elimina uno, o guarda sobre un nombre que ya tengas.`,

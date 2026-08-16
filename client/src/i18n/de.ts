@@ -220,6 +220,7 @@ export const de: Catalog = {
   "cc.preset.name": "Name der Vorlage",
   "cc.preset.save": "Speichern",
   "cc.preset.saved": (_f: Fmt, name: string) => `Als «${name}» gespeichert.`,
+  "cc.preset.saveFailed": (_f: Fmt, name: string) => `«${name}» konnte nicht gespeichert werden.`,
   "cc.preset.delete": (_f: Fmt, name: string) => `${name} löschen`,
   "cc.preset.full": (f: Fmt, max: number) =>
     `${f.n(max)} Vorlagen gespeichert. Lösche eine, oder überschreibe einen vorhandenen Namen.`,

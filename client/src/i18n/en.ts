@@ -239,6 +239,7 @@ export const en = {
   "cc.preset.name": "Preset name",
   "cc.preset.save": "Save",
   "cc.preset.saved": (_f: Fmt, name: string) => `Saved as "${name}".`,
+  "cc.preset.saveFailed": (_f: Fmt, name: string) => `Could not save "${name}".`,
   "cc.preset.delete": (_f: Fmt, name: string) => `Delete ${name}`,
   "cc.preset.full": (f: Fmt, max: number) =>
     `${f.n(max)} presets saved. Delete one, or save over a name you already have.`,

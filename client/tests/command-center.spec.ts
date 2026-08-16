@@ -546,6 +546,67 @@ test.describe("Command Center", () => {
     ).toContain("Pick a target");
   });
 
+  // "Select on map" is applied by the browser, so it long travelled as a client-side
+  // sentinel op of -1. Saving a preset put that on the wire into a u8, the server read 255
+  // and refused the whole request, and the panel had already said "Saved as ..." — so the
+  // save looked like a button that did nothing. It bit every subject, and black holes
+  // hardest: it is their only action, so they could hold no preset at all.
+  test("saves a Select-on-map preset on every subject", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    const rejections: string[] = [];
+    page.on("pageerror", (e) => rejections.push(e.message));
+
+    await panel(page).getByRole("button", { name: "Add filter" }).click();
+    await panel(page).getByLabel("Choose a filter").selectOption("within_radius");
+
+    for (const subject of ["Planets", "Suns", "Black holes"]) {
+      await panel(page).getByRole("button", { name: subject, exact: true }).click();
+      await panel(page).getByLabel("Action").selectOption("select_on_map");
+      await panel(page).getByLabel("Preset name").fill(`map ${subject}`);
+      await panel(page).getByRole("button", { name: "Save", exact: true }).click();
+      await expect
+        .poll(
+          async () =>
+            (await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).flat(),
+          { timeout: 15000 }
+        )
+        .toContain(`map ${subject}`);
+    }
+    expect(rejections, "the reducer was refused").toEqual([]);
+
+    // And it comes back as what was saved, rather than being dropped as undecodable.
+    await page.reload();
+    await page.locator("canvas").waitFor({ state: "visible", timeout: 15000 });
+    await openPanel(page);
+    const preset = panel(page).getByRole("button", { name: "map Black holes", exact: true });
+    await expect(preset).toBeVisible({ timeout: 15000 });
+    await preset.click();
+    await expect(panel(page).getByLabel("Action")).toHaveValue("select_on_map");
+    await expect(panel(page)).toContainText("within distance of a point");
+  });
+
+  // Save is gated on the whole query validating, so a bad operand kills it too. The reason
+  // used to live only in the preview box at the foot of the panel, far below the button.
+  test("says beside Save why Save is off", async ({ page }) => {
+    await enterWithSubscription(page);
+
+    await panel(page).getByRole("button", { name: "Add filter" }).click();
+    await panel(page).getByLabel("Choose a filter").selectOption("within_radius");
+    await panel(page).getByLabel("Preset name").fill("too far");
+
+    const save = panel(page).getByRole("button", { name: "Save", exact: true });
+    await expect(save).toBeEnabled();
+    await expect(panel(page).getByTestId("cc-save-reason")).toHaveCount(0);
+
+    await panel(page).getByLabel("within_radius distance").fill("2000000");
+    await expect(save).toBeDisabled();
+    await expect(panel(page).getByTestId("cc-save-reason")).toContainText("must be between");
+
+    await panel(page).getByLabel("within_radius distance").fill("100");
+    await expect(save).toBeEnabled();
+    await expect(panel(page).getByTestId("cc-save-reason")).toHaveCount(0);
+  });
+
   test("wiki documents the price and the rules", async ({ request }) => {
     const res = await request.get(`${EXPRESS}/wiki/command-center`);
     expect(res.status()).toBe(200);

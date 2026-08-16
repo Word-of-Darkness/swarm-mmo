@@ -219,6 +219,7 @@ export const tr: Catalog = {
   "cc.preset.name": "Hazır ayar adı",
   "cc.preset.save": "Kaydet",
   "cc.preset.saved": (_f: Fmt, name: string) => `"${name}" olarak kaydedildi.`,
+  "cc.preset.saveFailed": (_f: Fmt, name: string) => `"${name}" kaydedilemedi.`,
   "cc.preset.delete": (_f: Fmt, name: string) => `${name} sil`,
   "cc.preset.full": (f: Fmt, max: number) =>
     `${f.n(max)} hazır ayar kayıtlı. Birini sil, ya da var olan bir adın üzerine kaydet.`,

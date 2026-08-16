@@ -216,6 +216,7 @@ export const zh: Catalog = {
   "cc.preset.name": "预设名称",
   "cc.preset.save": "保存",
   "cc.preset.saved": (_f: Fmt, name: string) => `已保存为「${name}」。`,
+  "cc.preset.saveFailed": (_f: Fmt, name: string) => `无法保存「${name}」。`,
   "cc.preset.delete": (_f: Fmt, name: string) => `删除 ${name}`,
   "cc.preset.full": (f: Fmt, max: number) =>
     `已保存 ${f.n(max)} 个预设。删除一个，或覆盖已有的名称。`,

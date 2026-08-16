@@ -175,6 +175,28 @@ describe("registry integrity", () => {
     }
   });
 
+  // Saving a preset puts the action on the wire whatever the panel does with it, into a
+  // u8. `select_on_map` used to carry a client-side sentinel of -1, which the server read
+  // as 255 and refused, so every preset holding it was silently dropped. A `clientOnly`
+  // action still needs an op the server knows.
+  it("gives every action a real wire op, clientOnly included", () => {
+    for (const a of ACTIONS) {
+      expect(Number.isInteger(a.op), `${a.id} has a non-integer op`).toBe(true);
+      expect(a.op, `${a.id} would not survive a u8`).toBeGreaterThanOrEqual(0);
+      expect(a.op, `${a.id} would not survive a u8`).toBeLessThanOrEqual(255);
+    }
+    const ops = ACTIONS.map((a) => a.op);
+    expect(new Set(ops).size, "two actions share an op").toBe(ops.length);
+  });
+
+  it("round-trips a select_on_map query through the wire", () => {
+    for (const subject of ["planet", "sun", "blackhole"] as const) {
+      const q = { ...query({ action: "select_on_map" }), subject };
+      expect(validate(q)).toBeNull();
+      expect(decode(encode(q), "")).toEqual(q);
+    }
+  });
+
   it("marks every probe-launching or automation-destroying action for confirmation", () => {
     const destructive = ["send_", "clear_", "unset_"];
     for (const a of ACTIONS) {

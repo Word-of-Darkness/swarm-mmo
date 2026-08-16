@@ -170,7 +170,8 @@ pub const F_SUN_CONTROL_GTE: u8 = 44;
 // Command Center action ops and their CPU price per changed body. Wire format: never renumber,
 // only append. A flag is bookkeeping and costs 1, a relay writes a standing order (2), a send
 // launches now (5), and resolving an unclaimed target is expansion (30 for a planet, 40 for a
-// sun, 60 for a named player's planet).
+// sun, 60 for a named player's planet). An action with no `cpu` is one the server never runs;
+// it still needs an op, because a saved preset puts every action on the wire.
 
 pub const A_SET_UPGRADE_AUTO: u8 = 0;
 pub const A_CLEAR_UPGRADE_AUTO: u8 = 1;
@@ -190,6 +191,7 @@ pub const A_CLEAR_RELAY: u8 = 22;
 pub const A_SEND_BLACK_HOLE: u8 = 23;
 pub const A_SEND_PICKED_SUN: u8 = 24;
 pub const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: u8 = 25;
+pub const A_SELECT_ON_MAP: u8 = 60;
 
 /// Every priced action: its id in the client registry, its wire op, and the CPU one body costs.
 /// `action_cpu_cost` in lib.rs reads it, and the client's `ACTION_CPU_COST` is generated from

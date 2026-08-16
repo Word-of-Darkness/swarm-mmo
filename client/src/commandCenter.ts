@@ -26,6 +26,7 @@ import {
   A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
   A_SEND_NEAREST_PLAYER_PLANET,
   A_SEND_NEAREST_SUN,
+  A_SELECT_ON_MAP,
   A_SEND_PICKED_SUN,
   A_SEND_PICKED_TARGET,
   A_SET_UPGRADE_AUTO,
@@ -84,9 +85,6 @@ export const SUBJECTS: { id: Subject; wire: number }[] = [
   { id: "sun", wire: SUBJECT_SUN },
   { id: "blackhole", wire: SUBJECT_BLACK_HOLE },
 ];
-
-/// Client-only: hands the matched set to the map selection instead of the server.
-const A_CLIENT_ONLY = -1;
 
 // The threshold bounds a tier-up relay operand is held to, saved-query limits, and the
 // bodies `preview_command` examines before it reports a lower bound: all re-exported from
@@ -261,7 +259,11 @@ export interface ActionDef {
   target?: "any" | "sun";
   /** Launches probes or destroys automation: route through ConfirmDialog. */
   confirm?: boolean;
-  /** Never sent to the server; the panel handles it locally. */
+  /**
+   * Applying it is the panel's own job, so Apply never calls `run_command`. It still has
+   * a real `op`: saving a preset puts the action on the wire whatever it does, and a
+   * sentinel that only makes sense here would be stored as a number the server rejects.
+   */
   clientOnly?: boolean;
   /**
    * The local evaluator cannot judge this action, so the panel asks the server for
@@ -631,7 +633,7 @@ export const ACTIONS: ActionDef[] = [
   // ── Every subject ──
   {
     id: "select_on_map",
-    op: A_CLIENT_ONLY,
+    op: A_SELECT_ON_MAP,
     subjects: ["planet", "sun", "blackhole"],
     clientOnly: true,
   },
@@ -840,7 +842,7 @@ export function actionOutcome(q: Query, b: BodyFacts): Outcome {
     case A_CLEAR_ATTACK_AUTO:
     case A_CLEAR_RELAY: return change(b.hasAttackAuto);
     // "Select on map" applies to every match by definition.
-    case A_CLIENT_ONLY: return "change";
+    case A_SELECT_ON_MAP: return "change";
     default: break;
   }
   const launch = queryLaunchKind(q);

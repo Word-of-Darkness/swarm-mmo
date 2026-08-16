@@ -425,16 +425,30 @@ export default function CommandCenterPanel({
   // instead of the save silently doing nothing.
   const presetsFull = !overwrites && presets.length >= MAX_PRESETS;
   const saveEnabled = active && !error && trimmedName !== "" && !presetsFull;
+  // Why Save is off, next to the button rather than only in the preview box at the
+  // bottom of the panel: a query error disables Save too, and its message sits far
+  // enough down that a dead button looked like a button that did nothing. An empty
+  // name needs no line — the cursor is already in the field.
+  const saveReason = presetsFull
+    ? t("cc.preset.full", MAX_PRESETS)
+    : error
+      ? commandProblemText(error, t)
+      : null;
 
   function savePreset() {
     if (!saveEnabled) return;
-    conn.reducers.saveCommandPreset({
-      name: trimmedName,
-      req: encode(query),
-      targetPlayerHex: targetPlayerFor(query),
-    });
+    // The server re-checks the request, so the notice waits for its answer instead of
+    // announcing a save that was refused. A rejection here is a bug on this side: the
+    // panel is meant to have caught anything the server would turn down.
+    conn.reducers
+      .saveCommandPreset({
+        name: trimmedName,
+        req: encode(query),
+        targetPlayerHex: targetPlayerFor(query),
+      })
+      .then(() => setNotice(t("cc.preset.saved", trimmedName)))
+      .catch(() => setNotice(t("cc.preset.saveFailed", trimmedName)));
     setPresetName("");
-    setNotice(t("cc.preset.saved", trimmedName));
   }
 
   function loadPreset(preset: { name: string; query: Query }) {
@@ -603,7 +617,9 @@ export default function CommandCenterPanel({
                   </button>
                   <button
                     aria-label={t("cc.preset.delete", p.name)}
-                    onClick={() => conn.reducers.deleteCommandPreset({ presetId: p.id })}
+                    onClick={() =>
+                      conn.reducers.deleteCommandPreset({ presetId: p.id }).catch(() => {})
+                    }
                     style={{ background: "none", border: "none", color: TEXT_FAINT, cursor: "pointer", padding: 2 }}
                   >
                     <Trash2 size={13} />
@@ -628,9 +644,12 @@ export default function CommandCenterPanel({
               onClick={savePreset}
             >{t("cc.preset.save")}</button>
           </div>
-          {presetsFull && (
-            <div style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 6 }}>
-              {t("cc.preset.full", MAX_PRESETS)}
+          {saveReason && (
+            <div
+              style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 6 }}
+              data-testid="cc-save-reason"
+            >
+              {saveReason}
             </div>
           )}
         </PanelBox>

@@ -231,7 +231,8 @@ export const F_SUN_CONTROL_GTE: number = 44;
  * Command Center action ops and their CPU price per changed body. Wire format: never renumber,
  * only append. A flag is bookkeeping and costs 1, a relay writes a standing order (2), a send
  * launches now (5), and resolving an unclaimed target is expansion (30 for a planet, 40 for a
- * sun, 60 for a named player's planet).
+ * sun, 60 for a named player's planet). An action with no `cpu` is one the server never runs;
+ * it still needs an op, because a saved preset puts every action on the wire.
  */
 
 export const A_SET_UPGRADE_AUTO: number = 0;
@@ -252,6 +253,7 @@ export const A_CLEAR_RELAY: number = 22;
 export const A_SEND_BLACK_HOLE: number = 23;
 export const A_SEND_PICKED_SUN: number = 24;
 export const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: number = 25;
+export const A_SELECT_ON_MAP: number = 60;
 
 /**
  * CPU one body costs, keyed by the action id the registry uses. Absent means the action never
