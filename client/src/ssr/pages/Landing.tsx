@@ -35,7 +35,7 @@ export function renderLanding(
     style: LANDING_STYLE,
     head: (
       <>
-        <JsonLd data={videoGameJsonLd(locale)} />
+        <JsonLd data={videoGameJsonLd(locale, c.description)} />
         <JsonLd data={webSiteJsonLd(locale)} />
         <JsonLd data={faqPageJsonLd(c.faq)} />
       </>

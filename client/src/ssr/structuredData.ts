@@ -31,15 +31,20 @@ export function breadcrumbJsonLd(
   };
 }
 
-/** The game itself. Carried by the landing page, which is its canonical URL. */
-export function videoGameJsonLd(locale: Locale): Record<string, unknown> {
+/**
+ * The game itself. Carried by the landing page, which is its canonical URL.
+ *
+ * `description` should be the same locale's landing page description, not a fixed English
+ * string: `inLanguage` already claims the page is in `locale`, and a rich result showing
+ * English text on a German or Spanish search would contradict that.
+ */
+export function videoGameJsonLd(locale: Locale, description: string): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
     "@type": "VideoGame",
     name: "Swarm MMO",
     url: `${CANONICAL_ORIGIN}/`,
-    description:
-      "A persistent browser-based space MMO strategy game where players own planets, launch swarms of probes, hold suns for energy, and collapse black holes for permanent prestige.",
+    description,
     genre: ["Strategy", "MMO", "Real-Time Strategy"],
     gamePlatform: ["Web Browser", "Mobile Browser"],
     applicationCategory: "Game",
