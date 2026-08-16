@@ -33,7 +33,7 @@ export function genreHub(b: Balance): GenreHubContent {
 <h2>Dos tipos de juego</h2>
 <p><b>Constructores de imperio por turnos de reloj.</b> Tienes un planeta, encolas edificios, esperas a que termine una mina y mandas flotas que llegan horas después. OGame es la referencia y casi todo el género mantiene su forma: varios recursos, un árbol de investigación, una cola de construcción, una alianza con la que coordinarte. Una sesión son unos minutos poniendo colas, y la espera ocurre estés mirando o no.</p>
 <p><b>Juegos de territorio en tiempo real.</b> Arrastras unidades de un planeta a otro y la pelea se resuelve al llegar, en segundos. Galcon es la referencia. La producción es automática, no hay cola, y la única decisión es a dónde mandas lo que ya tienes. Una sesión dura lo que dure la partida.</p>
-<p>Swarm MMO es la segunda forma corriendo con el reloj de la primera. Las sondas son el único recurso y arrastrar es la única orden que das, pero la galaxia es persistente y compartida, así que cada enjambre cruza un mapa por el que hay otra gente peleando al mismo tiempo.</p>
+<p>Swarm MMO es la segunda forma corriendo con el reloj de la primera. Las sondas son el único recurso y arrastrar es la única orden que das, pero la galaxia es persistente y compartida: cada enjambre cruza un mapa por el que hay otra gente peleando al mismo tiempo, lo que lo convierte en un MMO espacial y no en una partida cerrada.</p>
 
 <h2>Cuatro preguntas que vale la pena hacerse</h2>
 <p>Las capturas de este género se parecen todas. Estas son las diferencias que cambian cómo se juega de verdad.</p>

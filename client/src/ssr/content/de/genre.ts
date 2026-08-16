@@ -35,7 +35,7 @@ export function genreHub(b: Balance): GenreHubContent {
 <h2>Zwei Arten von Spiel</h2>
 <p><b>Aufbauspiele mit Bauschleife.</b> Du hältst einen Planeten, stellst Gebäude in die Warteschlange, wartest, bis eine Mine fertig ist, und schickst Flotten, die Stunden später ankommen. OGame ist der Bezugspunkt, und das halbe Genre behält seine Form: mehrere Rohstoffe, ein Forschungsbaum, eine Bauschleife, eine Allianz zum Absprechen. Eine Sitzung sind ein paar Minuten Warteschlangen füllen, und gewartet wird ohnehin, ob du zusiehst oder nicht.</p>
 <p><b>Echtzeit-Eroberungsspiele.</b> Du ziehst Einheiten von einem Planeten zum nächsten, und der Kampf entscheidet sich bei der Ankunft, in Sekunden. Galcon ist der Bezugspunkt. Produktion läuft automatisch, es gibt keine Warteschlange, und die einzige Entscheidung ist, wohin du schickst, was du schon hast. Eine Sitzung dauert so lange wie die Partie.</p>
-<p>Swarm MMO ist die zweite Form auf der Uhr der ersten. Sonden sind der einzige Rohstoff und Ziehen der einzige Befehl, aber die Galaxie ist dauerhaft und geteilt: jeder Schwarm überquert eine Karte, um die zur selben Zeit andere Leute kämpfen.</p>
+<p>Swarm MMO ist die zweite Form auf der Uhr der ersten. Sonden sind der einzige Rohstoff und Ziehen der einzige Befehl, aber die Galaxie ist dauerhaft und geteilt: jeder Schwarm überquert eine Karte, um die zur selben Zeit andere Leute kämpfen, was es zu einem Weltraum-MMO macht und nicht zu einer abgeschlossenen Partie.</p>
 
 <h2>Vier Fragen, die sich lohnen</h2>
 <p>Screenshots sehen in diesem Genre alle gleich aus. Das hier sind die Unterschiede, die das Spielgefühl wirklich verändern.</p>

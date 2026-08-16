@@ -33,7 +33,7 @@ export function genreHub(b: Balance): GenreHubContent {
 <h2>Two kinds of game</h2>
 <p><b>Tick-based empire builders.</b> You hold a planet, queue buildings, wait for a mine to finish, and send fleets that arrive hours later. OGame is the reference point and most of the genre keeps its shape: several resources, a research tree, a build queue, an alliance to coordinate with. A session is a few minutes of setting queues, and the waiting happens whether or not you are watching.</p>
 <p><b>Real-time territory games.</b> You drag units from one planet to another and the fight resolves on arrival, in seconds. Galcon is the reference point. Production is automatic, there is no queue, and the only decision is where to send what you already have. A session lasts as long as the match does.</p>
-<p>Swarm MMO is the second shape running on the first shape's clock. Probes are the only resource and dragging is the only order you give, but the galaxy is persistent and shared, so every swarm crosses a map other people are fighting over at the same time.</p>
+<p>Swarm MMO is the second shape running on the first shape's clock. Probes are the only resource and dragging is the only order you give, but the galaxy is persistent and shared: every swarm crosses a map other people are fighting over at the same time, which is what makes it a space MMO rather than a self-contained match.</p>
 
 <h2>Four questions worth asking</h2>
 <p>Screenshots in this genre all look alike. These are the differences that change how a game actually plays.</p>
