@@ -124,6 +124,9 @@ const MAX_RECONNECT_DELAY = 30000;
 const CONNECT_TIMEOUT = 15000;
 let tokenRetryCount = 0;
 const MAX_TOKEN_RETRIES = 3;
+// True while the token probe below is outstanding, so a burst of failed connects asks the
+// question once rather than opening one request per retry.
+let tokenProbePending = false;
 // Incremented for every connection we build (and whenever we deliberately tear one
 // down). A socket's close/error events arrive asynchronously — after we may have
 // already replaced it — so every callback checks its generation against this and
@@ -395,24 +398,28 @@ export function connect() {
       }
       console.error("Connection error:", err);
       if (onConnectFailedCb) onConnectFailedCb();
-      // A clean server rejection of the token (e.g. from a different SpacetimeDB instance).
-      // Retry a few times first in case the server is just restarting, then drop it.
+      // The token exchange did not hand back a socket ticket. This error names no cause:
+      // the SDK raises the same "Failed to verify token" for every non-OK answer from
+      // `/v1/identity/websocket-token`, so the 502 our own proxy returns while SpacetimeDB
+      // restarts is indistinguishable here from a 401 for a credential that is really gone.
+      // It is a reason to ASK whether the token is bad, never the answer itself.
+      //
+      // Retry a few times first, in case the server is only coming back up, then put the
+      // question to the exchange directly (see `checkTokenRejected`).
       if (err.toString().includes("Failed to verify token")) {
         tokenRetryCount++;
-        if (tokenRetryCount >= MAX_TOKEN_RETRIES) {
-          abandonToken(); // reconnect with cleared token so the user gets a fresh identity
-        }
+        if (tokenRetryCount >= MAX_TOKEN_RETRIES) checkTokenRejected();
       }
       scheduleReconnect();
     })
     .build();
 }
 
-// Drop the stored token and tell the app to fall back to a fresh identity. This is reserved
-// for a clean SpacetimeDB token rejection after MAX_TOKEN_RETRIES. A timeout, a proxy 502,
-// a failed WebSocket upgrade or any other ambiguous connection failure must retain the
-// credential: none proves the token invalid, and it is the device's only way back into a
-// linked account.
+// Drop the stored token and tell the app to fall back to a fresh identity. Reserved for the
+// one caller below that has an authentication status from the token exchange behind it. A
+// timeout, a proxy 502, a failed WebSocket upgrade or any other ambiguous connection failure
+// must retain the credential: none proves the token invalid, and it is the device's only way
+// back into a linked account.
 //
 // The account behind the token is not lost by this, but the only credential for it is, so
 // only an authoritative authentication rejection is entitled to revoke it.
@@ -420,6 +427,62 @@ function abandonToken() {
   localStorage.removeItem(TOKEN_KEY);
   tokenRetryCount = 0;
   if (onTokenInvalidCb) onTokenInvalidCb();
+}
+
+// The URL the SDK exchanges a stored token at, derived the way the SDK derives it: the
+// path resolved against the connection URI, with the socket scheme swapped for its HTTP
+// equivalent. Same origin as the socket, so it is covered by the CSP that already has to
+// allow it.
+function tokenExchangeUrl(): string {
+  const url = new URL("v1/identity/websocket-token", SPACETIMEDB_URL);
+  url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+  return url.toString();
+}
+
+// Whether the exchange says this credential is finished, asked of the exchange itself.
+//
+// Only an authentication status counts. SpacetimeDB answers a token it cannot verify with
+// 401 (a malformed one included), so that is the whole of the evidence needed to revoke;
+// everything else is the infrastructure between us and it having a bad moment. A 502 from
+// our own proxy while the database restarts, a 503, a redirect into a captive portal, a
+// request that never completes: none of them has looked at the token, and reading any of
+// them as a verdict on it costs the player their account.
+//
+// A successful exchange mints a short-lived socket ticket that nothing then uses. That is
+// the cost of the question, and it is only asked after MAX_TOKEN_RETRIES failed connects.
+async function tokenRejected(token: string): Promise<boolean> {
+  try {
+    const res = await fetch(tokenExchangeUrl(), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+    return res.status === 401 || res.status === 403;
+  } catch {
+    // No answer at all is the least informative outcome there is: keep the token.
+    return false;
+  }
+}
+
+// Put the question to the exchange, and drop the token only if it says the credential is
+// bad. Single-flight, because the failures that trigger it arrive in bursts.
+//
+// A "no" resets the counter rather than latching, so the client keeps retrying with the
+// credential it has and asks again after the next MAX_TOKEN_RETRIES failures — for as long
+// as the outage lasts, however long that is. There is no failure count at which an
+// unanswered question becomes a yes.
+function checkTokenRejected() {
+  if (tokenProbePending) return;
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) return;
+  tokenProbePending = true;
+  void tokenRejected(token).then((rejected) => {
+    tokenProbePending = false;
+    tokenRetryCount = 0;
+    if (!rejected) return;
+    console.warn("Token exchange rejected the stored token; dropping it.");
+    abandonToken(); // reconnect with cleared token so the user gets a fresh identity
+  });
 }
 
 function scheduleReconnect() {
