@@ -1092,7 +1092,18 @@
     scene.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var spec = scene.world.spec;
     var cover = Math.max(scene.W / (spec.span.x * GRID_UNIT), scene.H / (spec.span.y * GRID_UNIT));
-    scene.zoom = Math.max(spec.zoom[0], Math.min(spec.zoom[1], cover));
+    // Every preset's zoom bounds are tuned for the wide hero/tile canvases this scene ships
+    // on. A canvas can opt out of that clamp with data-zoom-override="min,max" (used by the
+    // offline 9:16 video renderer, scripts/generate-tiktok-video.mjs, where the natural
+    // cover value for a portrait frame falls well outside those bounds). Absent the
+    // attribute, behaviour is unchanged.
+    var bounds = spec.zoom;
+    var override = canvas.dataset && canvas.dataset.zoomOverride;
+    if (override) {
+      var parts = override.split(",").map(Number);
+      if (parts.length === 2 && parts.every(function (n) { return !isNaN(n); })) bounds = parts;
+    }
+    scene.zoom = Math.max(bounds[0], Math.min(bounds[1], cover));
   }
 
   function camOf(scene) {

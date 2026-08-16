@@ -19,7 +19,8 @@
     "test:watch": "vitest",
     "generate:balance": "node scripts/generate-balance.mjs",
     "generate:og": "node scripts/generate-og-image.mjs",
-    "generate:icon": "node scripts/generate-icon.mjs"
+    "generate:icon": "node scripts/generate-icon.mjs",
+    "generate:tiktok": "node scripts/generate-tiktok-video.mjs"
   },
   "dependencies": {
     "@fingerprintjs/fingerprintjs": "^5.2.0",
@@ -54,6 +55,7 @@
     "eslint": "^10.2.1",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
+    "ffmpeg-static": "^5.3.0",
     "globals": "^17.5.0",
     "tsx": "^4.21.0",
     "typescript": "~6.0.2",
