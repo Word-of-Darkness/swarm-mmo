@@ -92,4 +92,58 @@ test.describe("Regression: refresh after multi-device login", () => {
       await contextB.close();
     }
   });
+
+  test("a refresh after following the 'Log in instead' link must not ask for email again", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(60_000);
+    const email = `login-link-${Date.now()}@swarm-mmo.com`;
+
+    // Device A owns the account.
+    await enterGame(page, { freshIdentity: true });
+    const { primary: account } = await readIdentities(page);
+    expect(account).not.toBe("");
+    await linkEmail(page, email);
+
+    // Device B arrives the way a player actually logs into an existing account: the
+    // landing page's "Log in instead" link, which is `/play?login=1`. Nothing about this
+    // test drives the entry code directly — it is the literal URL the site links to.
+    const contextB = await browser.newContext();
+    const pageB = await contextB.newPage();
+    try {
+      await pageB.addInitScript((value) => {
+        (window as unknown as { __testFingerprint?: string }).__testFingerprint = value;
+      }, "test" + Array.from({ length: 28 }, () => Math.floor(Math.random() * 16).toString(16)).join(""));
+      await pageB.goto("/play?login=1");
+      // The login screen shows the verification form directly, with no game session (and
+      // so no User menu) behind it yet — unlike `linkEmail`, which links an address from
+      // inside a session that already exists.
+      await mockSendCode(pageB);
+      await pageB.getByPlaceholder("email@example.com").waitFor({ state: "visible", timeout: 20_000 });
+      await verifyEmailViaUi(pageB, email);
+      await expect
+        .poll(async () => (await readIdentities(pageB)).primary, { timeout: 25_000 })
+        .toBe(account);
+      await expect(pageB.locator("canvas")).toBeVisible({ timeout: 25_000 });
+
+      // The one-shot instruction in the URL must be gone once it has been acted on, or a
+      // reload replays it forever.
+      expect(new URL(pageB.url()).searchParams.get("login")).toBeNull();
+
+      // A plain refresh of this tab is the reported symptom: this device is verified and
+      // linked, so it must land straight back in the game.
+      await pageB.reload();
+      await expect(pageB.locator("canvas")).toBeVisible({ timeout: 25_000 });
+      await expect(pageB.getByRole("heading", { name: "Log in or sign up" })).toHaveCount(0);
+      expect((await readIdentities(pageB)).primary).toBe(account);
+    } finally {
+      await pageB.evaluate(() => {
+        const cleanup = (window as unknown as { __cleanupSpacetimeDb?: () => void })
+          .__cleanupSpacetimeDb;
+        cleanup?.();
+      }).catch(() => {});
+      await contextB.close();
+    }
+  });
 });

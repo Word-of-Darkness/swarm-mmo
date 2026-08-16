@@ -258,19 +258,6 @@ export default function App() {
       clearGuestBlock();
       setScreen("landing");
     });
-    // A URL that says how to enter is handled by the effect further down, next to the
-    // handlers it calls. This is the plain case: the shell opened on its own, so resume
-    // whatever session the stored token belongs to.
-    if (entryIntent() === "none" && hasToken()) {
-      doConnect((c) => {
-        const id = getConnectedIdentity();
-        if (hasPlayer(c, id)) {
-          setScreen("game");
-        } else {
-          setScreen("landing");
-        }
-      });
-    }
   }, []);
 
   // Spawn (or resume) the guest on connection `c`. Auto-retries the transient
@@ -392,47 +379,65 @@ export default function App() {
     setActivePopup("player");
   }, []);
 
-  // Handle credit-purchase success/cancelled and referral URL params
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    // Referral link. Stashed before the query is stripped below, and in localStorage
-    // rather than sessionStorage because it has to outlive the landing page: the guest
-    // account is only created when PLAY is clicked, which may be after a reload.
-    const ref = params.get("ref");
-    if (ref && isValidReferralCode(ref)) {
-      localStorage.setItem(REFERRAL_CODE_KEY, ref.trim().toUpperCase());
-    }
-    const purchaseStatus = params.get("purchase");
-    if (purchaseStatus === "success" || purchaseStatus === "cancelled" || ref) {
-      window.history.replaceState({}, "", window.location.pathname);
-    }
-  }, []);
-
   const handleLogin = () => {
     doConnect(() => setScreen("login"));
   };
 
-  // Enter the way the URL asks, once, on mount. Login is checked first: somebody who
-  // followed "Log in instead" wants the form, not to be resumed into the guest session
-  // they already have. handlePlay covers both spawning and resuming, so a stored token
-  // needs no separate branch here.
+  // Read the URL once on mount, act on what it asks, then erase it. A query string is a
+  // one-shot instruction — "log in", "here's a referral code", "here's how the Stripe
+  // checkout went" — not a standing description of this session, so a refresh must decide
+  // from session state instead of replaying it. That is what used to send a linked player
+  // back to the login screen on every reload after following a `?login=1` link: nothing
+  // ever cleared the param, so the browser back-button-proof identity check (`entryIntent`)
+  // read it as a fresh ask forever.
   //
-  // Deferred by a tick because both handlers set state on their way to a connection:
-  // doing that in the effect body re-renders the tree before the entry screen has been
-  // painted, so the "CONNECTING..." state would never be seen.
+  // Login is checked before a plain PLAY_PATH load: somebody who followed "Log in instead"
+  // wants the form, not to be resumed into the guest session they already have. `screen`
+  // (restored from sessionStorage above) and `blocked` cover the two ways a login is still
+  // wanted even though the URL itself no longer says so: a refresh mid-verification, and one
+  // while guest entry is refused (the email form's requests all carry the stored token, so
+  // it still needs the connection — just not another spawn attempt, which would be refused
+  // again and only redraw the same screen).
+  //
+  // Effects run twice on mount in StrictMode dev/tests, and erasing the URL is not
+  // idempotent across that pair: the first pass's cleanup cancels its own deferred action
+  // before it fires, so only the second pass's action actually runs — and if the first pass
+  // had already stripped the URL, the second pass reads a `login` intent that is already
+  // gone and falls through to a guest spawn instead. So the URL is erased inside the
+  // deferred action itself, the one guaranteed to run at most once, never in the body both
+  // passes execute.
   useEffect(() => {
     const intent = entryIntent();
-    if (intent === "none") return;
-    const timer = window.setTimeout(() => {
-      // A reload while guest entry is blocked still needs the connection (the email form
-      // sends its token with every request), but not another spawn attempt: it would be
-      // refused again and the reader would watch the same screen redraw itself.
-      if (intent === "login" || blocked) handleLogin();
-      else handlePlay();
-    }, 0);
+    const ref = new URLSearchParams(window.location.search).get("ref");
+
+    const enter = () => {
+      if (window.location.search) {
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+      if (ref && isValidReferralCode(ref)) {
+        // In localStorage, not sessionStorage: it has to outlive the landing page, since
+        // the guest account is only created when PLAY is clicked, which may be after a
+        // reload.
+        localStorage.setItem(REFERRAL_CODE_KEY, ref.trim().toUpperCase());
+      }
+      if (intent === "login" || screen === "login" || blocked) {
+        handleLogin();
+      } else if (intent === "play") {
+        handlePlay();
+      } else if (hasToken()) {
+        // Neither: the shell opened on its own at some other path, so resume whatever
+        // session the stored token belongs to, if any.
+        doConnect((c) => setScreen(hasPlayer(c, getConnectedIdentity()) ? "game" : "landing"));
+      }
+    };
+
+    // Deferred by a tick: `enter` sets state on its way to a connection, and doing that in
+    // the effect body would re-render the tree before the entry screen has painted, so the
+    // "CONNECTING..." state would never be seen.
+    const timer = window.setTimeout(enter, 0);
     return () => clearTimeout(timer);
-    // Mount only: the URL is read once, and re-running this when a handler's identity
-    // changes would re-enter the game.
+    // Mount only: the URL and the restored screen/blocked state are read once, and
+    // re-running this when a handler's identity changes would re-enter the game.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
