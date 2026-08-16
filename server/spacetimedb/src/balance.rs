@@ -21,6 +21,12 @@ pub const SUN_RADIUS: i32 = 8;
 pub const CROSS_GALAXY_LOSS_ANCHOR_PCT: u32 = 90;
 pub const CROSS_GALAXY_LOSS_ANCHOR_POP: f64 = 0.5;
 pub const UNREACHABLE_LOSS_PCT: u32 = 100;
+pub const PLANET_CLAIM_WEIGHT: u64 = 1;
+pub const SUN_CLAIM_WEIGHT: u64 = 100;
+/// How much each body counts toward a galaxy's claimed share, which sets the border toll and
+/// spawn occupancy. Independent of SUPERPROBE_COST/MEGAPROBE_COST: chaining those would put a
+/// black hole at 10000.
+pub const BLACK_HOLE_CLAIM_WEIGHT: u64 = 100000;
 /// Claimed percentages the wiki's toll table has a row for. The loss column is an output of the
 /// curve, not a leaf: see shared/fixtures/border-toll.json.
 pub const BORDER_TOLL_WIKI_ROWS: [u32; 7] = [0, 10, 25, 50, 75, 90, 100];

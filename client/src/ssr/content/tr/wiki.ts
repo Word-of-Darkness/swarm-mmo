@@ -121,14 +121,16 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Başka bir galaksiye saldırmak</h2>
 <p>Yeni oluşturulmuş bir galaksi ilk ${b.gracePeriodDays} günü boyunca <b>ulaşılamazdır</b>; bu sürede ne kadarı sahiplenilirse sahiplenilsin fark etmez. Dışarıdan içeriye yapılan her fırlatma reddedilir. Kara deliği kalan günleri sayar ve galaksi haritada çerçeveli görünür.</p>
 <p>Ondan sonra bir galaksi sınırını geçerken sürünün bir kısmı yok olur. Ne kadarı yalnızca <b>hedef</b> galaksiye bağlıdır: galaksi ne kadar boşsa o kadar çok kaybedersin.</p>
+<p>Bir güneş bunun için ${b.sunClaimWeight} gezegen sayılır, kara delik ise ${b.blackHoleClaimWeight} gezegen.</p>
 <table>
-<thead><tr><th>Hedef galakside sahiplenilmiş gezegenler</th><th>Sınırda kaybolan sürü</th></tr></thead>
+<thead><tr><th>Hedef galaksinin sahiplenilme oranı</th><th>Sınırda kaybolan sürü</th></tr></thead>
 <tbody>
 ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr>`).join("\n")}
 </tbody>
 </table>
+<p>Bir galaksideki bütün gezegenleri süpürmek bedeli pek değiştirmez; sınırı açan güneşler ve kara deliktir.</p>
 <p>Bedel sondalar, süper sondalar ve mega sondalar için aynı şekilde geçerlidir, otomasyonlar için de her tetiklemede. Saldırı kadranı yollamadan önce güncel rakamı gösterir.</p>
-<p>Kimsenin bir gezegen sahiplenmediği bir galaksi <b>ulaşılamaz</b>: oraya her fırlatma reddedilir. Yeni oyuncular bu galaksilere doğar.</p>
+<p>Kimsenin hiçbir şey sahiplenmediği bir galaksi <b>ulaşılamaz</b>: oraya her fırlatma reddedilir. Yeni oyuncular bu galaksilere doğar.</p>
 <p>Sınır bedeli varıştaki dönüşümden önce alındığı için, bir şey indirebilen en küçük saldırı da bedelle birlikte yükselir. Yarısı sahiplenilmiş bir galaksinin aldığı %${b.crossGalaxyAnchorLossPct} bedelde bir süper sonda <b>${b.superProbeCostAtAnchor} sondaya</b>, bir mega sonda <b>${b.megaProbeCostAtAnchor} süper sondaya</b> mal olur. Daha küçük fırlatmalar kabul edilip yolda kaybedilmek yerine reddedilir.</p>
 <p>Bu tabanın üzerinde hiçbir şey boşa gitmez: bir yollama dönüşen kadarına kırpılır, yani kendi galaksindeki bir güneşe yollanan ${b.trimExampleSend} sonda ${b.trimExampleDelivered} olarak yola çıkar ve gezegen ${b.trimExampleKept}'ü tutar.</p>`,
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
@@ -148,6 +150,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Bu fiyatı iki şey değiştirir. Dost bir güneşin yarıçapı içinden fırlatırsan <a href="/tr/wiki/energy-and-tech">Dönüşüm</a> teknolojisi süper sondayı ucuzlatır. Galaksi sınırını aşarak saldırmak ise pahalılaştırır: yarısı sahiplenilmiş bir galaksiye karşı ${b.superProbeCostAtAnchor} sonda (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
 <h2>Bir güneşi elde tutmak</h2>
 <p>Güneşler kendi başlarına süper sonda üretmez, yani bir güneşin garnizonu yalnızca ona yolladığın kadardır. Her saldırı onu aşındırır ve çekişmeli bir güneş tekrarlanan saldırılardan sonra el değiştirir.</p>
+<p>Bir galaksinin güneşlerini elinde tutmak, dışarıdan saldıranlar için sınır bedelini düşürür (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
 <h2>Güneş sürüleri</h2>
 <p>Aralarında süper sonda aktarmak için sahip olduğun bir güneşten diğerine sürükle; cepheyi böyle beslersin. Normal sürüler gibi giderler, hızları kaynak güneşin galaksisinde nerede olduğuna bağlıdır ve varışta savaşırlar. Sınır aşarken diğer her şeyle aynı bedeli öderler.</p>`,
       related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
@@ -167,6 +170,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>Saldırı</h2>
 <p>Kara deliğe yalnızca güneşler saldırabilir. <b>Güneşlerinden</b> birinden sürükle; varışta her <b>${b.megaProbeCost} süper sonda 1 mega sondaya dönüşür</b>, yani bir saldırı en az ${b.megaProbeCost} süper sonda ister. Garnizonu aşarsan kara delik senindir.</p>
 <p>Herhangi bir galaksideki kara deliğe, başka bir galaksiden de saldırabilirsin; orada sınır bedeli alt sınırı yarısı sahiplenilmiş bir galaksiye karşı <b>${b.megaProbeCostAtAnchor} süper sondaya</b> çıkarır.</p>
+<p>Bir galaksinin kara deliğini elinde tutmak, dışarıdan saldıranlar için sınır bedelini düşürür (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
 <h2>Çökertme</h2>
 <p>Sahip olduğun bir kara deliği çökertebilmen için iki koşulun birden sağlanması gerekir:</p>
 <ul>

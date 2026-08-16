@@ -50,14 +50,22 @@ const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = balance::BLACK_HOLE_COLLAPSE_THRESHOL
 /// enemy or forgotten neutral sun always blocks it, lowering this to ~90 is the
 /// one-constant fix. Mirrored as `COLLAPSE_SUN_CONTROL_PCT` in client/src/constants.ts.
 const COLLAPSE_SUN_CONTROL_PCT: u32 = balance::COLLAPSE_SUN_CONTROL_PCT;
-/// The two anchors of the border toll curve: a galaxy whose planets are
+/// The two anchors of the border toll curve: a galaxy that is
 /// `CROSS_GALAXY_LOSS_ANCHOR_POP` claimed destroys `CROSS_GALAXY_LOSS_ANCHOR_PCT` of a
-/// swarm crossing into it. An empty galaxy destroys all of it, a fully claimed one none.
-/// See `cross_galaxy_loss_pct` for the curve these two points fix, and `Galaxy.cross_loss_pct`
-/// for where the resolved number is kept. Applies to every tier (probes, super-probes,
-/// megaprobes).
+/// swarm crossing into it. An unclaimed galaxy destroys all of it, a fully claimed one none.
+/// See `cross_galaxy_loss_pct` for the curve these two points fix, `owned_fraction_of` for
+/// what "claimed" counts, and `Galaxy.cross_loss_pct` for where the resolved number is kept.
+/// Applies to every tier (probes, super-probes, megaprobes).
 const CROSS_GALAXY_LOSS_ANCHOR_PCT: u32 = balance::CROSS_GALAXY_LOSS_ANCHOR_PCT;
 const CROSS_GALAXY_LOSS_ANCHOR_POP: f64 = balance::CROSS_GALAXY_LOSS_ANCHOR_POP;
+/// What each body is worth when measuring how claimed a galaxy is (`owned_fraction_of`),
+/// roughly what it costs to take one. A galaxy holds ~7'250 planets, ~150 suns and exactly
+/// one black hole, so at these weights the black hole alone is ~82% of a galaxy, the suns
+/// ~12% and every planet together ~6%: the toll tracks who holds the core, not who has
+/// swept the rim.
+const PLANET_CLAIM_WEIGHT: u64 = balance::PLANET_CLAIM_WEIGHT;
+const SUN_CLAIM_WEIGHT: u64 = balance::SUN_CLAIM_WEIGHT;
+const BLACK_HOLE_CLAIM_WEIGHT: u64 = balance::BLACK_HOLE_CLAIM_WEIGHT;
 /// How long a freshly created galaxy is closed to outside attack: `Galaxy.cross_loss_pct`
 /// stays at 100 (refused outright, see `border_toll`) until this much time has passed since
 /// `Galaxy.created_at`. After that, the toll reverts to the normal `cross_galaxy_loss_pct`
@@ -81,13 +89,16 @@ const GALAXY_MARGIN: i32 = 1536;
 /// crossing swarm also pays the target galaxy's border toll at launch.
 const GALAXY_MIN_SEPARATION: i32 = 2 * GALAXY_RADIUS + GALAXY_MARGIN;
 /// A joining player triggers a brand-new galaxy when no existing galaxy has a smaller
-/// fraction of its planets owned than this.
+/// claimed fraction (`owned_fraction_of`) than this. Because that fraction is weighted by
+/// body, a galaxy whose black hole has been taken is past this on the black hole alone and
+/// stops accepting spawns, whatever share of its planets is still neutral.
 const GALAXY_OCCUPANCY_FULL: f64 = 0.5;
 /// The galaxy-capacity maintenance loop pre-emptively spins up a fresh galaxy once the
-/// readiest existing galaxy passes this owned-fraction — comfortably below
+/// readiest existing galaxy passes this claimed fraction — comfortably below
 /// GALAXY_OCCUPANCY_FULL so the new galaxy has usually finished generating (and become
 /// spawnable) before the current one fills up. Keeps joins from ever hitting the
-/// "world is being generated" wait during normal play.
+/// "world is being generated" wait during normal play. A galaxy that loses its black hole
+/// crosses this in one step, so the replacement is provisioned as soon as a core falls.
 const GALAXY_PREP_THRESHOLD: f64 = 0.35;
 /// How often the galaxy-capacity maintenance reducer re-checks whether a new galaxy is
 /// needed.
@@ -2343,9 +2354,10 @@ fn compute_travel_time_ms(dist_gu: f64, source_x: i32, source_y: i32, cx: i32, c
         / swarm_speed_multiplier(source_x, source_y, cx, cy)) as u64
 }
 
-/// Pure math: the border toll of a galaxy whose planets are `owned_fraction` claimed.
+/// Pure math: the border toll of a galaxy that is `owned_fraction` claimed. What counts as
+/// claimed, and how the bodies are weighted against each other, is `owned_fraction_of`.
 ///
-/// The curve is `100 · (1 - p^k)` with `k` fixed by the two anchors, so an empty galaxy
+/// The curve is `100 · (1 - p^k)` with `k` fixed by the two anchors, so an unclaimed galaxy
 /// destroys everything, one at CROSS_GALAXY_LOSS_ANCHOR_POP destroys
 /// CROSS_GALAXY_LOSS_ANCHOR_PCT, and a fully claimed one destroys nothing. A galaxy nobody
 /// has settled is therefore off limits to outsiders, and the more of it is claimed the
@@ -2356,8 +2368,8 @@ fn compute_travel_time_ms(dist_gu: f64, source_x: i32, source_y: i32, cx: i32, c
 /// TRUNCATES rather than rounds. The curve sits above 99.5 for everything under ~20%
 /// claimed, and galaxies stop taking spawns at GALAXY_OCCUPANCY_FULL, so rounding to
 /// nearest would report 100 — unreachable — for very nearly every galaxy in the world.
-/// Truncating reserves 100 for a galaxy that is literally unowned: one claimed planet out
-/// of thousands already brings it to 99.
+/// Truncating reserves 100 for a galaxy that is literally unowned: one claimed sun already
+/// brings it to 99.
 ///
 /// The result is stored on `Galaxy.cross_loss_pct` and read from there by everything else,
 /// including the client; nothing recomputes this curve.
@@ -4170,8 +4182,35 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity) {
 
 /// Spawn a new guest player. Called explicitly by the client when the user
 /// chooses to play as a guest from the landing screen.
-/// Fraction of a galaxy's planets that are owned by some player (0.0 = all neutral,
-/// 1.0 = fully claimed). Empty galaxy → 0.0.
+/// Pure core of `galaxy_owned_fraction`: the share of a galaxy that is claimed, with each
+/// body weighted by what it costs to take (`PLANET_CLAIM_WEIGHT` and friends). A galaxy with
+/// nothing in it → 0.0.
+///
+/// Weighting rather than counting heads is what makes the number mean "how much of this
+/// galaxy is really held". Planets are numerous and cheap, the black hole is singular and
+/// expensive; counting them one for one let a galaxy whose every sun and its core had fallen
+/// still read as untouched. Everything downstream — the border toll, and through
+/// GALAXY_OCCUPANCY_FULL the spawn placement — moves with it.
+///
+/// The weights multiply in u64. A galaxy tops out near 122'250 weighted points, so nothing
+/// here is near an overflow.
+fn owned_fraction_of(
+    owned_planets: u64, total_planets: u64,
+    owned_suns: u64, total_suns: u64,
+    owned_holes: u64, total_holes: u64,
+) -> f64 {
+    let weigh = |planets: u64, suns: u64, holes: u64| {
+        planets * PLANET_CLAIM_WEIGHT + suns * SUN_CLAIM_WEIGHT + holes * BLACK_HOLE_CLAIM_WEIGHT
+    };
+    let total = weigh(total_planets, total_suns, total_holes);
+    if total == 0 {
+        return 0.0;
+    }
+    weigh(owned_planets, owned_suns, owned_holes) as f64 / total as f64
+}
+
+/// Weighted fraction of a galaxy that is owned by some player (0.0 = everything neutral,
+/// 1.0 = fully claimed), counting planets, suns and the black hole. Empty galaxy → 0.0.
 fn galaxy_owned_fraction(ctx: &ReducerContext, galaxy_id: u64) -> f64 {
     // Meteorites are not capacity — they come and go on their own timer. Build the set
     // once (a handful of rows) rather than an index lookup per planet: this runs on the
@@ -4179,14 +4218,30 @@ fn galaxy_owned_fraction(ctx: &ReducerContext, galaxy_id: u64) -> f64 {
     let meteorites: HashSet<u64> = ctx.db.meteorite().galaxy_id().filter(galaxy_id)
         .map(|m| m.planet_id)
         .collect();
-    let mut total = 0u32;
-    let mut owned = 0u32;
+    let mut total_planets = 0u64;
+    let mut owned_planets = 0u64;
     for p in ctx.db.planet().galaxy_id().filter(galaxy_id) {
         if meteorites.contains(&p.planet_id) { continue; }
-        total += 1;
-        if p.owner_id.is_some() { owned += 1; }
+        total_planets += 1;
+        if p.owner_id.is_some() { owned_planets += 1; }
     }
-    if total == 0 { 0.0 } else { owned as f64 / total as f64 }
+    let mut total_suns = 0u64;
+    let mut owned_suns = 0u64;
+    for s in ctx.db.sun().galaxy_id().filter(galaxy_id) {
+        total_suns += 1;
+        if s.owner_id.is_some() { owned_suns += 1; }
+    }
+    // Exactly one per galaxy, keyed by galaxy_id, so this is a primary-key lookup rather
+    // than a scan. `None` only during generation, before `create_galaxy` has inserted it.
+    let (total_holes, owned_holes) = match ctx.db.black_hole().galaxy_id().find(galaxy_id) {
+        Some(bh) => (1, if bh.owner_id.is_some() { 1 } else { 0 }),
+        None => (0, 0),
+    };
+    owned_fraction_of(
+        owned_planets, total_planets,
+        owned_suns, total_suns,
+        owned_holes, total_holes,
+    )
 }
 
 /// Ready galaxies that are still under `GALAXY_OCCUPANCY_FULL`, ordered by owned-fraction
@@ -4197,7 +4252,7 @@ fn spawnable_galaxies_by_room(ctx: &ReducerContext) -> Vec<u64> {
 
 /// `(galaxy_id, owned_fraction)` for every ready galaxy, in `galaxy().iter()` order.
 ///
-/// Computing this walks every planet of every ready galaxy, so callers that need both the
+/// Computing this walks every planet and sun of every ready galaxy, so callers that need both the
 /// emptiest fraction and the spawnable ordering take it once and derive both from the result
 /// rather than paying for the walk twice.
 fn ready_galaxy_fractions(ctx: &ReducerContext) -> Vec<(u64, f64)> {
@@ -12081,6 +12136,77 @@ mod tests {
         let payload = log_detail("log.clanInvite", &["Cl\u{1F}an", "Ada"]);
         assert_eq!(payload, "\u{1}log.clanInvite\u{1F}Clan\u{1F}Ada");
         assert_eq!(payload.matches('\u{1F}').count(), 2);
+    }
+
+    // ─── claimed-fraction tests ───────────────────────────────────────────
+
+    /// Roughly what generation produces, and the shape the weights were chosen against.
+    const A_GALAXY: (u64, u64, u64) = (7_250, 150, 1);
+
+    /// `owned_fraction_of` over a full galaxy, given what is owned of each body.
+    fn claimed(owned_planets: u64, owned_suns: u64, owned_holes: u64) -> f64 {
+        let (planets, suns, holes) = A_GALAXY;
+        owned_fraction_of(owned_planets, planets, owned_suns, suns, owned_holes, holes)
+    }
+
+    #[test]
+    fn a_galaxy_with_nothing_in_it_is_unclaimed() {
+        assert_eq!(owned_fraction_of(0, 0, 0, 0, 0, 0), 0.0);
+        // And an unclaimed galaxy is unreachable, as it was before the weights.
+        assert_eq!(cross_galaxy_loss_pct(claimed(0, 0, 0)), 100);
+    }
+
+    #[test]
+    fn owning_everything_claims_the_whole_galaxy() {
+        let (planets, suns, holes) = A_GALAXY;
+        assert_eq!(claimed(planets, suns, holes), 1.0);
+        assert_eq!(cross_galaxy_loss_pct(claimed(planets, suns, holes)), 0);
+    }
+
+    #[test]
+    fn a_sun_counts_as_a_hundred_planets() {
+        assert_eq!(claimed(0, 1, 0), claimed(100, 0, 0));
+        assert_eq!(claimed(0, 3, 0), claimed(300, 0, 0));
+    }
+
+    #[test]
+    fn a_black_hole_counts_as_a_hundred_thousand_planets() {
+        // Same galaxy either way (200'000 planets and one hole), so the two fractions can
+        // only match if the hole is worth exactly the 100'000 planets it is traded against.
+        let hole = owned_fraction_of(0, 200_000, 0, 0, 1, 1);
+        let planets = owned_fraction_of(100_000, 200_000, 0, 0, 0, 1);
+        assert_eq!(hole, planets);
+        // In a real galaxy that is more than everything else put together.
+        let (planets, suns, _) = A_GALAXY;
+        assert!(claimed(0, 0, 1) > claimed(planets, suns, 0));
+    }
+
+    #[test]
+    fn planets_alone_barely_claim_a_galaxy() {
+        // ~7'250 of ~122'250 weighted points. Sweeping every planet and taking no sun and
+        // not the core leaves the border all but shut.
+        let (planets, _, _) = A_GALAXY;
+        let frac = claimed(planets, 0, 0);
+        assert!((0.05..0.07).contains(&frac), "planets alone claim {frac}");
+        assert_eq!(cross_galaxy_loss_pct(frac), 99);
+    }
+
+    #[test]
+    fn holding_only_the_black_hole_claims_most_of_a_galaxy() {
+        // The single body that carries a galaxy past GALAXY_OCCUPANCY_FULL on its own.
+        let frac = claimed(0, 0, 1);
+        assert!((0.81..0.83).contains(&frac), "the black hole alone claims {frac}");
+        assert!(frac > GALAXY_OCCUPANCY_FULL);
+        assert_eq!(cross_galaxy_loss_pct(frac), 48);
+    }
+
+    #[test]
+    fn a_galaxy_of_planets_alone_is_still_a_plain_ratio() {
+        // No suns and no black hole (a galaxy mid-generation): the weights collapse back to
+        // counting planets, so nothing divides by a total that is not there.
+        assert_eq!(owned_fraction_of(1, 4, 0, 0, 0, 0), 0.25);
+        assert_eq!(owned_fraction_of(4, 4, 0, 0, 0, 0), 1.0);
+        assert_eq!(owned_fraction_of(0, 4, 0, 0, 0, 0), 0.0);
     }
 
     // ─── border toll tests ────────────────────────────────────────────────

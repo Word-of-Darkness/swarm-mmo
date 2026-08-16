@@ -120,14 +120,16 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Atacar otra galaxia</h2>
 <p>Una galaxia recién creada es <b>inalcanzable</b> durante sus primeros ${b.gracePeriodDays} días, por mucho que se tome de ella en ese tiempo. Todo lanzamiento hacia ella desde fuera se rechaza. Su agujero negro cuenta los días restantes, y la galaxia aparece rodeada en el mapa.</p>
 <p>Después de eso, al cruzar una frontera de galaxia se destruye parte del enjambre. Cuánto depende solo de la galaxia <b>objetivo</b>: cuanto más vacía esté, más pierdes.</p>
+<p>Un sol cuenta para eso como ${b.sunClaimWeight} planetas, y el agujero negro como ${b.blackHoleClaimWeight}.</p>
 <table>
-<thead><tr><th>Planetas tomados en la galaxia objetivo</th><th>Enjambre perdido en la frontera</th></tr></thead>
+<thead><tr><th>Galaxia objetivo tomada</th><th>Enjambre perdido en la frontera</th></tr></thead>
 <tbody>
 ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr>`).join("\n")}
 </tbody>
 </table>
+<p>Tomar todos los planetas de una galaxia apenas mueve el peaje; son los soles y el agujero negro los que abren una frontera.</p>
 <p>El peaje vale igual para sondas, supersondas y megasondas, y para las automatizaciones cada vez que disparan. El disco de ataque te muestra la cifra actual antes de enviar.</p>
-<p>Una galaxia donde nadie ha tomado un planeta es <b>inalcanzable</b>: cualquier envío hacia ella se rechaza. Son las galaxias donde aparecen los jugadores nuevos.</p>
+<p>Una galaxia donde nadie ha tomado nada es <b>inalcanzable</b>: cualquier envío hacia ella se rechaza. Son las galaxias donde aparecen los jugadores nuevos.</p>
 <p>Como la frontera se cobra antes de la conversión de llegada, el ataque más pequeño que aterriza algo sube con el peaje. Con el ${b.crossGalaxyAnchorLossPct}% que cobra una galaxia tomada a medias, una supersonda cuesta <b>${b.superProbeCostAtAnchor} sondas</b> y una megasonda <b>${b.megaProbeCostAtAnchor} supersondas</b>. Los envíos menores se rechazan en vez de aceptarse y perderse.</p>
 <p>Por encima de ese mínimo no se desperdicia nada: el envío se recorta a lo que se convierte, así que ${b.trimExampleSend} sondas enviadas a un sol de tu galaxia salen como ${b.trimExampleDelivered} y el planeta se queda con ${b.trimExampleKept}.</p>`,
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
@@ -147,6 +149,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Dos cosas mueven ese precio. Si lanzas desde dentro del radio de un sol aliado, la tecnología <a href="/es/wiki/energy-and-tech">Conversión</a> abarata la supersonda. Atacar cruzando una frontera la encarece, ${b.superProbeCostAtAnchor} sondas contra una galaxia tomada a medias (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
 <h2>Mantener un sol</h2>
 <p>Los soles no producen supersondas por su cuenta, así que la guarnición de un sol es solo lo que le hayas enviado. Cada ataque la desgasta, y un sol en disputa cambia de manos tras varios ataques.</p>
+<p>Tener los soles de una galaxia baja el peaje de frontera para quien la ataca desde fuera (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
 <h2>Enjambres de sol</h2>
 <p>Arrastra de un sol tuyo a otro para pasar supersondas entre ellos; así se mantiene abastecido un frente. Viajan como enjambres normales, a una velocidad que depende de dónde esté el sol de origen dentro de su galaxia, y pelean al llegar. Cruzando una frontera pagan el mismo peaje que todo lo demás.</p>`,
       related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
@@ -166,6 +169,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <h2>Atacar</h2>
 <p>Solo los soles pueden atacar un agujero negro. Arrastra desde uno de tus <b>soles</b> y, al llegar, cada <b>${b.megaProbeCost} supersondas se convierten en 1 megasonda</b>, así que un ataque necesita al menos ${b.megaProbeCost} supersondas. Supera la guarnición y el agujero negro es tuyo.</p>
 <p>Puedes atacar el agujero negro de cualquier galaxia, incluso desde otra, donde el peaje de frontera sube el mínimo a <b>${b.megaProbeCostAtAnchor} supersondas</b> contra una galaxia tomada a medias.</p>
+<p>Tener el agujero negro de una galaxia baja el peaje de frontera para quien la ataca desde fuera (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
 <h2>Colapsar</h2>
 <p>Hacen falta dos condiciones antes de poder colapsar un agujero negro tuyo:</p>
 <ul>

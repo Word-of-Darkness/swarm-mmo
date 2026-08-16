@@ -37,6 +37,13 @@
         "CROSS_GALAXY_LOSS_ANCHOR_PCT": { "type": "u32", "value": 90 },
         "CROSS_GALAXY_LOSS_ANCHOR_POP": { "type": "f64", "value": 0.5 },
         "UNREACHABLE_LOSS_PCT": { "type": "u32", "value": 100 },
+        "PLANET_CLAIM_WEIGHT": { "type": "u64", "value": 1 },
+        "SUN_CLAIM_WEIGHT": { "type": "u64", "value": 100 },
+        "BLACK_HOLE_CLAIM_WEIGHT": {
+          "type": "u64",
+          "value": 100000,
+          "note": "How much each body counts toward a galaxy's claimed share, which sets the border toll and spawn occupancy. Independent of SUPERPROBE_COST/MEGAPROBE_COST: chaining those would put a black hole at 10000."
+        },
         "BORDER_TOLL_WIKI_ROWS": {
           "type": "u32[]",
           "value": [0, 10, 25, 50, 75, 90, 100],

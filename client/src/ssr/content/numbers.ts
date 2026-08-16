@@ -12,6 +12,7 @@
 //
 // JSX-free: the content modules import this, and the Playwright specs import those.
 import {
+  BLACK_HOLE_CLAIM_WEIGHT,
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   BORDER_TOLL_ROWS,
   COMMAND_BATCH_SIZE,
@@ -45,6 +46,7 @@ import {
   TECH_DEFENCE_PER_LEVEL,
   TECH_TOUGHNESS_PER_LEVEL,
   TECH_VELOCITY_PER_LEVEL,
+  SUN_CLAIM_WEIGHT,
   SUN_RADIUS,
   sunEnergyPerTick,
   SUPERPROBE_COST,
@@ -92,6 +94,12 @@ export function balance(locale: Locale) {
       owned: n(ownedPct),
       loss: n(lossPct),
     })),
+    /**
+     * What a sun and the black hole are worth, in planets, when measuring how claimed a
+     * galaxy is. That measure is what the toll table above reads.
+     */
+    sunClaimWeight: n(SUN_CLAIM_WEIGHT),
+    blackHoleClaimWeight: n(BLACK_HOLE_CLAIM_WEIGHT),
     /** The toll at the curve's anchor, which is the one figure the prose names inline. */
     crossGalaxyAnchorOwnedPct: n(CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT),
     crossGalaxyAnchorLossPct: n(CROSS_GALAXY_LOSS_ANCHOR_PCT),
