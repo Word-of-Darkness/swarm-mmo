@@ -1,0 +1,498 @@
+// Le wiki en français.
+//
+// Écrit pour quelqu'un qui a une question pendant qu'il joue, pas pour quelqu'un qui lit le
+// code source. Une page dit ce que le joueur fait, ce que ça coûte et ce qui se passe, et
+// laisse de côté la façon dont le moteur dessine les choses et quel cas limite le serveur
+// vérifie en premier.
+//
+// Les corps de page sont du HTML de confiance écrit à la main (avec des <b>/<table>
+// volontaires) et sont insérés tels quels. Tout le reste d'une page (texte de navigation,
+// titre, description, en-tête, chapô) est rendu comme du texte et échappé, donc ces champs
+// s'écrivent avec un "&" tout simple, pas "&amp;".
+//
+// Les chiffres viennent uniquement de `b`, pour qu'une constante d'équilibrage modifiée
+// déplace toutes les langues à la fois. numbers.test.ts détecte les nombres groupés tapés
+// à la main.
+//
+// Les liens internes portent le préfixe /fr : les corps de page sont du HTML brut, donc
+// personne ne les compose à partir d'une locale. i18n-routes.spec.ts vérifie qu'ils
+// résolvent tous.
+//
+// Sans JSX : les tests Playwright importent ce module.
+import { PLAY_PATH } from "../../site.js";
+import type { Balance } from "../numbers.js";
+import type { WikiPage } from "../../types.js";
+
+const SUFFIX = " — Wiki Swarm MMO";
+
+export function wikiPages(b: Balance): WikiPage[] {
+  return [
+    {
+      page: "getting-started",
+      slug: "getting-started",
+      nav: "Premiers pas",
+      title: "Premiers pas" + SUFFIX,
+      description:
+        "Comment jouer à Swarm MMO : démarrez avec un système natal, prenez des planètes neutres et travaillez à faire s'effondrer le trou noir d'une galaxie pour gagner.",
+      heading: "Premiers pas",
+      lead: "Un aperçu rapide du jeu pour les nouveaux joueurs.",
+      body: `
+<p>Cliquez sur <a href="${PLAY_PATH}?lang=fr">Jouer</a> et vous apparaissez avec une planète natale entourée de planètes neutres. Chaque planète que vous possédez produit des sondes avec le temps, et les sondes servent à prendre d'autres planètes.</p>
+<h2>Vos premiers mouvements</h2>
+<ol>
+<li><b>Prenez les neutres.</b> Faites glisser depuis votre planète natale jusqu'à une planète neutre proche et envoyez des sondes. Chaque planète prise s'ajoute à votre production, donc étendez-vous tôt.</li>
+<li><b>Surveillez vos frontières.</b> D'autres joueurs apparaissent près de vous. Des planètes qui changent de couleur autour de vous signifient que quelqu'un s'étend dans votre direction. Une nouvelle galaxie est fermée aux attaques venant d'autres galaxies pendant ses ${b.gracePeriodDays} premiers jours, mais les joueurs qui apparaissent avec vous à l'intérieur ne le sont pas.</li>
+<li><b>Améliorez.</b> Une planète de niveau 10 produit dix fois plus qu'une planète de niveau 1. Améliorez les planètes que vous comptez garder.</li>
+</ol>
+<h2>Quêtes</h2>
+<p>Trois quêtes ponctuelles se trouvent dans le coin inférieur gauche et couvrent justement ces premiers mouvements. Chacune rapporte <b>${b.questReward} crédits</b> une seule fois, et le panneau disparaît une fois les trois terminées.</p>
+<ol>
+<li><b>Conquérir une planète.</b> Possédez une deuxième planète en plus de votre planète natale.</li>
+<li><b>Améliorer une planète.</b> Faites passer n'importe quelle planète au niveau 2.</li>
+<li><b>Conquérir un soleil.</b> Envoyez au moins ${b.superProbeCost} sondes vers un soleil ; chaque groupe de ${b.superProbeCost} devient 1 supersonde à l'arrivée (voir <a href="/fr/wiki/suns">Soleils</a>).</li>
+</ol>
+<p>Les crédits de quête fonctionnent avec un compte invité. Dépenser des crédits demande un e-mail vérifié (voir <a href="/fr/wiki/cosmetics">Crédits et cosmétiques</a>).</p>
+<h2>Astuces</h2>
+<p>À chaque chargement du jeu, une astuce est tirée au hasard et affichée au centre de l'écran. <b>Astuce suivante</b> parcourt les autres, <b>Fermer</b> la range jusqu'au prochain chargement, et <b>Ne plus afficher</b> la désactive définitivement. La case à cocher du panneau <b>Compte</b> la réactive.</p>
+<h2>Comment gagner</h2>
+<p>Chaque galaxie a un <b>trou noir</b> en son centre. Prenez tous les soleils de la galaxie, capturez le trou noir, accumulez-y <b>${b.collapseThreshold} mégasondes</b> et faites-le s'effondrer.</p>
+<p>Un effondrement détruit toute la galaxie, y compris ce que vous y possédez, et augmente de façon permanente l'énergie que produit chaque soleil que vous possédez. <a href="/fr/wiki/black-holes">Trous noirs</a> détaille le chemin ; <a href="/fr/wiki/prestige">Prestige</a> détaille la récompense.</p>`,
+      related: ["planets", "attacking", "black-holes", "prestige", "cosmetics"],
+    },
+    {
+      page: "planets",
+      slug: "planets",
+      nav: "Planètes",
+      title: "Planètes, production et améliorations" + SUFFIX,
+      description:
+        "Comment fonctionnent les planètes dans Swarm MMO : sondes par minute, niveaux de planète, coût des améliorations, et pourquoi il n'y a pas de plafond de capacité.",
+      heading: "Planètes",
+      body: `
+<p>Chaque planète que vous possédez produit une sonde par minute et par niveau : une planète de <b>niveau 1</b> en produit 1, une de <b>niveau 10</b> en produit 10. Il n'y a <b>aucun plafond de capacité</b> et les sondes ne se dégradent jamais, donc une planète peut accumuler un stock aussi longtemps que vous la laissez tranquille.</p>
+<p>Le grand nombre sur une planète correspond à ses sondes ; le petit en dessous, à son niveau. Les graduations sur le pourtour comptent ce même niveau, jusqu'à ${b.maxPlanetLevel}.</p>
+<h2>Améliorer</h2>
+<p>Cliquez sur une de vos planètes pour voir ses détails ou l'améliorer. Une amélioration coûte <b>${b.upgradeCostPerLevel} &times; niveau&sup2; sondes</b>, compté depuis le niveau que vous quittez :</p>
+<ul>
+<li>${b.upgradeToLevel2} sondes pour atteindre le niveau 2</li>
+<li>${b.upgradeToLevel3} sondes pour le niveau 3</li>
+<li>${b.upgradeToLevel4} sondes pour le niveau 4, et ainsi de suite jusqu'au niveau ${b.maxPlanetLevel}</li>
+</ul>
+<p>Une amélioration ajoute 1 sonde par minute, donc elle est rentabilisée en autant de minutes qu'elle a coûté de sondes : ${b.upgradeToLevel2} minutes pour le niveau 2, ${b.upgradeToLevel4} pour le niveau 4. Améliorez les planètes que vous comptez garder, et dépensez le reste dans l'expansion.</p>
+<p>Activez <b>Auto</b> dans le menu de la planète et elle s'améliore d'elle-même dès qu'elle en a les moyens (voir <a href="/fr/wiki/automation">Automatisation</a>).</p>
+<p>Un <a href="/fr/wiki/meteorites">météorite</a> fait exception. Il ne produit rien et ne peut pas être amélioré.</p>`,
+      related: ["getting-started", "attacking", "meteorites", "automation", "notifications"],
+    },
+    {
+      page: "meteorites",
+      slug: "meteorites",
+      nav: "Météorites",
+      title: "Météorites et crédits gratuits" + SUFFIX,
+      description:
+        "Les météorites sont des planètes temporaires dans Swarm MMO. Tenez-en une pendant l'heure qu'elle dure et elle rapporte 1 crédit, l'un des quatre moyens de gagner des crédits sans les acheter.",
+      heading: "Météorites",
+      lead: "Des planètes temporaires qui versent un crédit à qui les détient à la fin.",
+      body: `
+<p>Un météorite atterrit sur une case vide de chaque galaxie toutes les <b>${b.meteoriteSpawnMinutes} minutes</b> et dure <b>1 heure</b>. Tenez-le quand l'heure s'écoule et vous touchez <b>${b.meteoriteReward} crédit</b>.</p>
+<p>Il est marqué en ambre, avec un anneau qui se vide au fil de l'heure et le temps restant écrit en dessous.</p>
+<h2>En prendre un</h2>
+<p>Un météorite commence neutre et se capture comme n'importe quelle autre planète (voir <a href="/fr/wiki/attacking">Attaque et capture</a>). Ce qu'il coûte dépend de l'endroit où il est tombé : les météorites de la moitié extérieure d'une galaxie tiennent <b>${b.neutralProbeRimMin} à ${b.neutralProbeRimMax} sondes</b>, et la garnison grimpe vers le centre, jusqu'à <b>${b.neutralProbeCoreMin} à ${b.neutralProbeCoreMax} sondes</b> au cœur. La plupart tombent dans la moitié extérieure.</p>
+<p>Il reste une planète de niveau 1 pendant son heure et ne produit <b>aucune sonde</b>, donc sa garnison ne change que quand des essaims arrivent ou repartent. Vous ne pouvez pas l'améliorer, ni y pointer une <a href="/fr/wiki/automation">automatisation</a>, puisqu'il aurait disparu avant l'heure. Prenez-le à la main.</p>
+<h2>Le versement</h2>
+<p>Celui qui possède le météorite quand l'heure se termine touche le crédit, et la planète disparaît. Un météorite que personne n'a pris, ou qui est retombé neutre, ne paie rien. Les sondes posées dessus sont perdues avec lui, tout comme les essaims encore en chemin.</p>
+<p>Les météorites sont le moyen régulier de gagner des crédits sans les acheter, et ils fonctionnent avec un compte invité. <a href="/fr/wiki/cosmetics">Crédits et cosmétiques</a> liste les autres sources gratuites.</p>`,
+      related: ["planets", "attacking", "cosmetics"],
+    },
+    {
+      page: "attacking",
+      slug: "attacking",
+      nav: "Attaque et capture",
+      title: "Attaque, capture et vitesse des essaims" + SUFFIX,
+      description:
+        "Le combat dans Swarm MMO : lancez des essaims, capturez des planètes ennemies et neutres, et utilisez la position de lancement pour contrôler la vitesse d'un essaim.",
+      heading: "Attaque et capture",
+      body: `
+<p>Faites glisser depuis votre planète jusqu'à une cible, puis relâchez pour choisir combien de sondes envoyer. Le curseur affiche le <b>temps de trajet</b> pendant que vous faites glisser. À l'intérieur de votre propre galaxie, chaque sonde arrive, il n'y a donc <b>aucune perte en transit</b>.</p>
+<h2>Capture</h2>
+<p>Vos sondes affrontent les défenseurs à l'arrivée. Si vous terminez avec plus de sondes que le défenseur, la planète est à vous. L'égalité revient au défenseur, donc prendre une planète demande la garnison plus une. Les sondes envoyées vers vos propres planètes, ou celles d'un allié, les <b>renforcent</b> à la place.</p>
+<p>Ce qu'il faut battre, c'est la garnison <b>à l'arrivée</b>, pas celle affichée sur la planète au moment du lancement. Un défenseur de niveau ${b.maxPlanetLevel} ajoute ${b.maxPlanetOutput} sondes par minute pendant tout le temps où votre essaim est en vol, et <a href="/fr/wiki/energy-and-tech">Défense</a> peut faire compter une garnison jusqu'au double.</p>
+<p>Le cadran d'envoi fait ce calcul pour vous. Faites glisser depuis une seule planète et il marque l'envoi exact qui <b>prend la cible</b>, croissance et Défense comprises. Relâchez sur la marque pour envoyer exactement cette quantité, ou maintenez <b>C</b> pendant le glissement pour envoyer la même quantité sans ouvrir le cadran.</p>
+<p>La marque n'est dessinée que pour une seule source. Plusieurs essaims arrivent comme des batailles distinctes, et <a href="/fr/wiki/energy-and-tech">Endurance</a> rend au défenseur une partie de ses pertes après chacune, donc une attaque groupée n'a pas de chiffre unique à viser.</p>
+<p>Une arrivée clignote comme une onde de choc dans la couleur de l'attaquant, donc un atterrissage que vous ne surveilliez pas reste visible sur la carte.</p>
+<h2>La vitesse dépend d'où vous lancez</h2>
+<p>La vitesse d'un essaim dépend de <b>l'endroit d'où il est lancé</b>, pas du nombre de sondes qu'il transporte. Les essaims lancés près du bord d'une galaxie vont jusqu'à <b>4&times;</b> la vitesse de base, ceux lancés depuis le cœur seulement <b>&frac14;&times;</b>. Un essaim lent laisse plus de temps de réaction au défenseur.</p>
+<h2>Attaquer une autre galaxie</h2>
+<p>Une galaxie nouvellement créée est <b>inaccessible</b> pendant ses ${b.gracePeriodDays} premiers jours, quelle que soit la part qui en est prise pendant ce temps. Tout lancement vers elle depuis l'extérieur est refusé. Son trou noir décompte les jours restants, et la galaxie est entourée d'un anneau sur la carte.</p>
+<p>Après ça, une partie de l'essaim est détruite en franchissant une frontière de galaxie. Le montant dépend uniquement de la galaxie <b>cible</b> : plus elle est vide, plus vous perdez.</p>
+<p>Un soleil compte pour ${b.sunClaimWeight} planètes dans ce calcul, et le trou noir pour ${b.blackHoleClaimWeight}.</p>
+<table>
+<thead><tr><th>Galaxie cible conquise</th><th>Essaim perdu à la frontière</th></tr></thead>
+<tbody>
+${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr>`).join("\n")}
+</tbody>
+</table>
+<p>Balayer toutes les planètes d'une galaxie ne fait presque pas bouger le péage ; ce sont les soleils et le trou noir qui ouvrent une frontière.</p>
+<p>Le péage s'applique aussi bien aux sondes, supersondes et mégasondes, et aux automatisations à chaque déclenchement. Le cadran d'attaque affiche le chiffre en vigueur avant l'envoi.</p>
+<p>Une galaxie où personne n'a rien conquis est <b>inaccessible</b> : tout lancement vers elle est refusé. Ce sont les galaxies où apparaissent les nouveaux joueurs.</p>
+<p>Comme la frontière est prélevée avant la conversion à l'arrivée, la plus petite attaque qui livre quelque chose augmente avec le péage. Au ${b.crossGalaxyAnchorLossPct}% que prélève une galaxie conquise à moitié, une supersonde coûte <b>${b.superProbeCostAtAnchor} sondes</b> et une mégasonde <b>${b.megaProbeCostAtAnchor} supersondes</b>. Les envois plus petits sont refusés plutôt qu'acceptés et perdus.</p>
+<p>Rien n'est gaspillé au-delà de ce seuil : un envoi est ramené à ce qui se convertit, donc ${b.trimExampleSend} sondes visant un soleil de votre galaxie partent comme ${b.trimExampleDelivered} et la planète garde ${b.trimExampleKept}.</p>`,
+      related: ["planets", "meteorites", "suns", "strategy", "notifications"],
+    },
+    {
+      page: "suns",
+      slug: "suns",
+      nav: "Soleils",
+      title: "Soleils et supersondes" + SUFFIX,
+      description:
+        "Les soleils sont les objectifs générateurs d'énergie de Swarm MMO. Capturez-les avec des supersondes, défendez-les, et relayez des renforts entre eux.",
+      heading: "Soleils",
+      lead: "Les soleils produisent l'énergie qui paie la technologie. Ils se dessinent comme un disque plein dans la couleur de leur propriétaire ; le cercle teinté et diffus derrière est son rayon.",
+      body: `
+<h2>Prendre un soleil</h2>
+<p>Faites glisser depuis une de vos planètes jusqu'à un soleil et choisissez combien de sondes envoyer. Chaque groupe de <b>${b.superProbeCost} sondes devient 1 supersonde</b> à l'arrivée, et l'envoi est ramené à un nombre entier d'entre elles, donc une attaque demande au moins ${b.superProbeCost} sondes. Les supersondes affrontent la garnison du soleil ; en cas de victoire, le soleil est à vous, avec les revenus d'énergie qui vont avec.</p>
+<p>Deux choses font varier ce prix. En lançant depuis l'intérieur du rayon d'un soleil allié, la technologie <a href="/fr/wiki/energy-and-tech">Conversion</a> rend une supersonde moins chère. Attaquer en franchissant une frontière la rend plus chère, ${b.superProbeCostAtAnchor} sondes contre une galaxie conquise à moitié (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
+<h2>Tenir un soleil</h2>
+<p>Les soleils ne produisent aucune supersonde d'eux-mêmes, donc la garnison d'un soleil n'est jamais que ce que vous lui avez envoyé. Chaque attaque l'use, et un soleil contesté change de mains après plusieurs attaques.</p>
+<p>Tenir les soleils d'une galaxie abaisse le péage de frontière pour les attaquants venus de l'extérieur (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
+<h2>Essaims de soleil</h2>
+<p>Faites glisser d'un de vos soleils vers un autre pour relayer des supersondes entre eux, ce qui permet de ravitailler un front. Ils voyagent comme des essaims ordinaires, à une vitesse fixée par la position du soleil de départ dans sa galaxie, et combattent à l'arrivée. Visant au-delà d'une frontière, ils paient le même péage que tout le reste.</p>`,
+      related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
+    },
+    {
+      page: "black-holes",
+      slug: "black-holes",
+      nav: "Trous noirs",
+      title: "Trous noirs et prestige" + SUFFIX,
+      description:
+        "Le trou noir au centre d'une galaxie est la fin de partie de Swarm MMO. Conquérez tous ses soleils, accumulez des mégasondes, puis faites-le s'effondrer pour un prestige permanent.",
+      heading: "Trous noirs et prestige",
+      lead: "Un trou noir occupe le centre de chaque galaxie. Le faire s'effondrer est la fin de partie, et cela détruit la galaxie que vous avez conquise pour y parvenir.",
+      body: `
+<p>Un trou noir se dessine comme un disque noir cerclé d'arcs de matière en chute, et reste visible quel que soit le niveau de zoom. Il commence neutre et abrite une garnison de <b>mégasondes</b>.</p>
+<p>Tant que sa galaxie est encore dans ses ${b.gracePeriodDays} premiers jours, les jours restants s'affichent sous le compte de la garnison, et la galaxie reste entourée d'un anneau même en dézoomant assez loin pour que les corps individuels cessent d'être dessinés. Rien ne peut être lancé vers elle depuis l'extérieur tant que ce délai n'est pas écoulé (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
+<h2>Attaquer</h2>
+<p>Seuls des soleils peuvent attaquer un trou noir. Faites glisser depuis un de vos <b>soleils</b> et chaque groupe de <b>${b.megaProbeCost} supersondes devient 1 mégasonde</b> à l'arrivée, donc une attaque demande au moins ${b.megaProbeCost} supersondes. Battez la garnison et le trou noir est à vous.</p>
+<p>Vous pouvez attaquer le trou noir de n'importe quelle galaxie, y compris depuis une autre, où le péage de frontière relève le minimum à <b>${b.megaProbeCostAtAnchor} supersondes</b> contre une galaxie conquise à moitié.</p>
+<p>Tenir le trou noir d'une galaxie abaisse le péage de frontière pour les attaquants venus de l'extérieur (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
+<h2>Effondrement</h2>
+<p>Deux conditions doivent être remplies avant de pouvoir faire s'effondrer un trou noir que vous possédez :</p>
+<ul>
+<li><b>Tous les soleils de la galaxie</b> doivent être détenus par vous ou un allié de clan. Les soleils détenus par d'autres joueurs jouent contre vous, tout comme les soleils neutres.</li>
+<li><b>${b.collapseThreshold} mégasondes</b> doivent être en garnison au trou noir. Envoyez plus de supersondes pour les accumuler ; chaque attaque ennemie les use.</li>
+</ul>
+<p>Une fois les deux conditions remplies, cliquez sur le trou noir et choisissez <b>Effondrer</b>.</p>
+<h2>Ce que rapporte un effondrement</h2>
+<p>L'effondrement ne rapporte aucune énergie. Il accorde un niveau de <b>prestige</b> permanent, qui ajoute une énergie par minute à chaque soleil que vous possédez, où que ce soit dans l'univers, et <b>${b.collapseReward} crédits</b>. Seul le joueur qui provoque l'effondrement du trou noir touche l'un ou l'autre. Voir <a href="/fr/wiki/prestige">Prestige</a>.</p>
+<p>Un effondrement efface aussi toute la galaxie, y compris chaque planète et soleil que <em>vous</em> y déteniez. Puisqu'il fallait conquérir la galaxie pour y prétendre, l'essentiel de ce qui est détruit vous appartient, et vos revenus chutent le temps de reconstruire.</p>
+<p>Les galaxies ne se réinitialisent pas selon un minuteur : de nouvelles apparaissent à mesure que les existantes se remplissent, et une galaxie effondrée libère son espace.</p>`,
+      related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
+    },
+    {
+      page: "prestige",
+      slug: "prestige",
+      nav: "Prestige",
+      title: "Prestige" + SUFFIX,
+      description:
+        `Le prestige est la progression permanente de Swarm MMO. Chaque galaxie que vous faites s'effondrer ajoute 1 énergie par minute à chaque soleil que vous possédez, où que ce soit dans l'univers, et rapporte ${b.collapseReward} crédits.`,
+      heading: "Prestige",
+      lead: "Le prestige est la moitié durable de ce que rapporte l'effondrement d'une galaxie. Il augmente l'énergie que produit chaque soleil que vous possédez, de façon permanente et partout.",
+      body: `
+<p>Vous gagnez un niveau de prestige à chaque effondrement d'un <a href="/fr/wiki/black-holes">trou noir</a>. Un soleil vous produit alors <b>1 + votre niveau de prestige</b> énergie par minute : 1 avant votre premier effondrement, 2 après, 3 après le deuxième. Il n'y a pas de plafond, et le bonus couvre tous les soleils que vous détenez, pas seulement ceux de la galaxie effondrée.</p>
+<table>
+<thead><tr><th>Prestige</th><th>Énergie par soleil et par minute</th><th>Revenu pour ${b.prestigeSampleSuns} soleils</th></tr></thead>
+<tbody>
+${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td><td>${row.income} / min</td></tr>`).join("\n")}
+</tbody>
+</table>
+<p>Ce même effondrement rapporte <b>${b.collapseReward} crédits</b>, qui achètent des cosmétiques et le Centre de commandement (voir <a href="/fr/wiki/cosmetics">Crédits et cosmétiques</a>).</p>
+<h2>Gagner un niveau</h2>
+<p>Un effondrement exige que vous possédiez le trou noir avec <b>${b.collapseThreshold} mégasondes</b> en garnison, et que tous les soleils de la galaxie soient détenus par vous ou un allié de clan. <a href="/fr/wiki/black-holes">Trous noirs</a> détaille le chemin complet.</p>
+<h2>Ce que coûte un effondrement</h2>
+<p>L'effondrement supprime la galaxie : chaque planète et soleil qu'elle contient, les vôtres compris, avec leurs automatisations. Ce que vous possédez dans d'autres galaxies reste intact, et personne n'est retiré du jeu. S'il ne vous reste plus rien du tout, reconstruisez à partir de ce que vous détenez ailleurs, ou utilisez <b>Recommencer</b> dans le panneau de compte pour un système natal tout neuf.</p>
+<p>Le prestige, votre solde d'énergie, les niveaux de technologie, les crédits et les skins sont liés à votre compte et survivent à un effondrement dans tous les cas.</p>
+<p>Que vous en sortiez gagnant ou non dépend du nombre de vos soleils qui se trouvaient dans cette galaxie. Au prestige 0, le taux passe de 1 à 2, donc perdre jusqu'à <b>la moitié</b> de vos soleils vous laisse quand même avec un revenu supérieur à avant. Au prestige 1, le seuil de rentabilité tombe à un tiers, au prestige 2 à un quart, et il continue de se resserrer. La production de sondes encaisse le coup le plus dur, car seule une nouvelle expansion ramène les planètes.</p>
+<h2>Pourquoi les niveaux suivants restent utiles</h2>
+<p>Chaque niveau ajoute le même bonus fixe d'1 énergie par soleil, donc le premier effondrement double votre taux et le dixième n'ajoute que 10%. Ce qui garde les niveaux suivants intéressants, c'est l'arbre technologique : monter une seule technologie jusqu'au niveau ${b.maxTechLevel} coûte ${b.techRunTotal} énergie (voir <a href="/fr/wiki/energy-and-tech">Énergie et technologie</a>).</p>
+<h2>Le prestige en clan</h2>
+<p>Les soleils alliés comptent pour la condition requise, donc un <a href="/fr/wiki/clans">clan</a> peut conquérir une galaxie ensemble, mais le niveau de prestige revient au seul joueur qui provoque l'effondrement du trou noir. Les clans font généralement tourner qui tient le trou noir d'un effondrement à l'autre.</p>
+<h2>Où le voir</h2>
+<p>Votre niveau et le taux qu'il vous donne se trouvent dans le panneau <b>Technologie</b>, à côté de votre solde d'énergie. La fiche d'un autre joueur affiche <b>Galaxies effondrées</b> dès qu'il en a une à son actif. La confirmation d'effondrement indique clairement le taux avant et après.</p>`,
+      related: ["black-holes", "energy-and-tech", "clans", "suns"],
+    },
+    {
+      page: "energy-and-tech",
+      slug: "energy-and-tech",
+      nav: "Énergie et technologie",
+      title: "Énergie et améliorations technologiques" + SUFFIX,
+      description:
+        "L'énergie est la monnaie de recherche de Swarm MMO, produite par les soleils. Dépensez-la dans cinq améliorations qui renforcent planètes et essaims près des soleils alliés.",
+      heading: "Énergie et améliorations technologiques",
+      body: `
+<h2>Énergie</h2>
+<p>Les soleils sont la seule source d'énergie : chaque soleil que vous possédez ajoute <b>1 énergie par minute</b> à votre solde, affiché dans le panneau <b>Technologie</b>. Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie ne rapporte pas d'énergie directement, il augmente ce taux de façon permanente d'une unité par soleil (voir <a href="/fr/wiki/prestige">Prestige</a>). L'énergie n'est jamais partagée au sein d'un clan.</p>
+<h2>Améliorations technologiques</h2>
+<p>Cinq améliorations, chacune montant jusqu'au <b>niveau ${b.maxTechLevel}</b>. Elles n'aident que les planètes et essaims à l'intérieur du rayon d'un soleil détenu par vous ou un allié de clan ; hors de cette zone, rien n'est renforcé.</p>
+<ul>
+<li><b>Vélocité (+${b.techVelocityPct}%/niv) :</b> les essaims voyagent plus vite lancés depuis près d'un soleil allié, que ce soit depuis une planète ou depuis le soleil lui-même.</li>
+<li><b>Construction (+${b.techConstructionPct}%/niv) :</b> les planètes renforcées produisent des sondes plus vite.</li>
+<li><b>Défense (+${b.techDefencePct}%/niv) :</b> quand une planète renforcée est attaquée, sa garnison compte pour plus. Le <a href="/fr/wiki/attacking">cadran d'envoi</a> de l'attaquant lit votre niveau et marque l'exigence relevée, donc ceci vous achète des sondes, pas la surprise.</li>
+<li><b>Endurance (${b.techToughnessPct}%/niv) :</b> quand une planète renforcée résiste à une attaque, cette part des sondes qu'elle aurait perdues survit. Contre une vague d'essaims séparés, l'effet se cumule.</li>
+<li><b>Conversion (${b.techConversionPct}%/niv) :</b> convertir des supersondes coûte moins cher quand l'essaim est lancé depuis près d'un soleil allié, si bien qu'au niveau ${b.maxTechLevel} une supersonde coûte ${b.superProbeCostAtMaxConversion} sondes au lieu de ${b.superProbeCost}. Les automatisations paient le prix plein.</li>
+</ul>
+<h2>Ce que coûte un niveau</h2>
+<p>Un niveau de technologie coûte <b>${b.techCostPerLevel} &times; le carré du niveau acheté</b>, en énergie : ${b.techCostLevel1} pour atteindre le niveau 1, ${b.techCostLevel2} pour le niveau 2, ${b.techCostLevel3} pour le niveau 3, ${b.techCostLevel5} pour le niveau 5, et ${b.techCostMaxLevel} pour le niveau ${b.maxTechLevel}.</p>
+<p>Monter une technologie jusqu'au niveau ${b.maxTechLevel} coûte ${b.techRunTotal} énergie au total, donc la moitié supérieure de l'arbre est un objectif de long terme pour les joueurs qui ont déjà plusieurs effondrements derrière eux. C'est distinct du coût d'amélioration d'une <a href="/fr/wiki/planets">planète</a>, qui se paie en sondes.</p>`,
+      related: ["suns", "prestige", "black-holes", "cosmetics"],
+    },
+    {
+      page: "clans",
+      slug: "clans",
+      nav: "Clans",
+      title: "Clans et alliances" + SUFFIX,
+      description:
+        "Formez ou rejoignez un clan dans Swarm MMO. Les membres d'un clan sont des alliés dont vous renforcez les planètes au lieu de les attaquer, et leurs soleils comptent pour l'effondrement d'une galaxie.",
+      heading: "Clans",
+      body: `
+<p>Créez un clan depuis le panneau des clans, ou acceptez l'invitation d'un autre joueur. Les membres d'un clan comptent comme des <b>alliés</b>, donc les essaims envoyés vers leurs planètes les renforcent au lieu de les attaquer. Le chef de clan gère les invitations et peut exclure des membres.</p>
+<p>Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie exige de détenir <b>tous ses soleils</b>, et les soleils détenus par vos alliés de clan comptent pour ça. Un clan prend une galaxie bien plus vite qu'un joueur solo, et une galaxie disputée est difficile à prendre autrement.</p>
+<p>Le niveau de <a href="/fr/wiki/prestige">prestige</a> accordé par un effondrement ne revient qu'au membre qui fait s'effondrer le trou noir, pas à tout le clan. Les clans tournent généralement : celui qui tient le trou noir engrange le niveau, et quelqu'un d'autre prend la galaxie suivante.</p>`,
+      related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
+    },
+    {
+      page: "strategy",
+      slug: "strategy",
+      nav: "Stratégie et cartes",
+      title: "Sélection multiple et cartes stratégiques" + SUFFIX,
+      description:
+        "Commandez plusieurs planètes à la fois avec la sélection multiple, et lisez les cartes stratégique et logistique pour repérer menaces et lacunes dans Swarm MMO.",
+      heading: "Stratégie et cartes",
+      body: `
+<h2>Sélection multiple</h2>
+<p>Vous pouvez commander plusieurs de vos planètes à la fois. Il y a deux façons de constituer une sélection :</p>
+<ul>
+<li>Cliquez sur une de vos planètes ou soleils et choisissez <b>Sélectionner</b>, puis répétez sur d'autres.</li>
+<li>Activez <b>Cadre</b> dans le coin inférieur droit (ou appuyez sur <b>B</b>) et faites glisser sur un espace vide. Un cadre remplace la sélection ; maintenez Maj, ou réglez le bouton Cadre sur <b>ajouter</b>, pour l'étendre à la place. <b>Ctrl-glisser</b> dessine un cadre sans activer le mode. Un cadre qui capture plusieurs types privilégie les planètes sur les soleils, et les soleils sur les trous noirs.</li>
+</ul>
+<p>L'affichage en haut au centre indique combien de corps sont sélectionnés, et <b>Effacer</b> vide la sélection ; cliquer sur un espace vide ou appuyer sur <b>Échap</b> fait la même chose. Tant qu'une sélection est active, survoler un corps trace une ligne vers lui depuis chaque source sélectionnée, avec ce qui arriverait et le temps que ça prendrait.</p>
+<p>Cliquez sur une planète ennemie ou neutre, ou sur un soleil, pour l'attaquer depuis <b>toutes</b> les planètes ou soleils sélectionnés à la fois. Le pourcentage choisi est envoyé depuis chacun. Maintenir ESPACE fixe l'<b>automatisation d'attaque</b> pour tout le groupe à la place. La sélection reste active après l'envoi, donc vous pouvez choisir la cible suivante et attaquer à nouveau tout de suite.</p>
+<p>Les boutons de l'affichage agissent sur chaque planète sélectionnée : <b>Améliorer</b> augmente le niveau de chacune de celles qui peuvent se le permettre, <b>Auto</b> bascule l'auto-amélioration, et <b>SansAuto</b> supprime leurs automatisations d'attaque. Un seul type est sélectionné à la fois : sélectionner une planète, un soleil ou un trou noir efface la sélection des deux autres.</p>
+<h2>Niveaux de zoom</h2>
+<p>Dézoomer réduit le détail en trois étapes. Planètes et soleils deviennent des carrés et les boutons de carte apparaissent. Plus loin, seuls les soleils, trous noirs et météorites sont dessinés, si bien qu'une galaxie se lit comme un amas de points. Encore plus loin, une galaxie devient un simple disque dans la couleur du propriétaire de son trou noir, gris si celui-ci est encore neutre. Une galaxie effondrée laisse une zone de grille vide.</p>
+<h2>Cartes</h2>
+<p>Basculez entre les cartes Défaut, Stratégique et Logistique avec les boutons du coin inférieur droit en dézoomant. Les trois sont gratuites.</p>
+<p><b>Carte stratégique :</b> recolore tout selon la relation (bleu pour vous, vert pour les alliés, rouge pour les ennemis), trace des lignes d'attaque, et fait clignoter toute planète ou soleil sous attaque.</p>
+<p><b>Carte logistique :</b> trace vos lignes d'approvisionnement et fait clignoter vos planètes dépourvues d'automatisation, pour que les lacunes de votre couverture ressortent.</p>`,
+      related: ["controls", "automation", "attacking"],
+    },
+    {
+      page: "automation",
+      slug: "automation",
+      nav: "Automatisation",
+      title: "Automatisation" + SUFFIX,
+      description:
+        "Automatisez les attaques, les renforts vers les soleils et les améliorations dans Swarm MMO pour que votre empire continue de s'étendre et de se renforcer en votre absence.",
+      heading: "Automatisation",
+      body: `
+<p>Les automatisations tournent sur le serveur, donc elles continuent de fonctionner même quand le jeu est fermé.</p>
+<h2>Automatisation d'attaque</h2>
+<p>Une planète continue d'envoyer son stock vers une cible chaque fois qu'il atteint un seuil que vous choisissez, entre <b>${b.thresholdMin} et ${b.thresholdMax} sondes</b>. Réglez-la en maintenant ESPACE pendant le glissement, ou depuis le menu radial : activez <b>Auto</b>, puis faites glisser le cadran pour choisir le seuil.</p>
+<p>Pointée vers un soleil, les sondes se convertissent en supersondes à l'arrivée comme n'importe quel envoi. Pointée au-delà d'une frontière de galaxie, le relais paie le péage à chaque déclenchement, ce qui relève son plancher à <b>${b.thresholdMinAtAnchor}</b> contre une galaxie conquise à moitié.</p>
+<p>Un <a href="/fr/wiki/meteorites">météorite</a> ne peut pas être la cible d'une automatisation, puisqu'il expire en moins d'une heure.</p>
+<h2>Automatisation solaire</h2>
+<p>Un soleil transfère ses supersondes vers un autre soleil dès qu'il en a, ce qui permet de garder des renforts en mouvement vers un front. Pointée vers un trou noir, elle attend plutôt un seuil que vous choisissez, entre ${b.thresholdMin} et ${b.thresholdMax} supersondes.</p>
+<h2>Automatisation d'amélioration</h2>
+<p>Une planète s'améliore d'elle-même dès qu'elle a assez de sondes, donc votre empire continue de grandir en votre absence. Elle ne peut pas être réglée sur un météorite, qui ne peut jamais être amélioré.</p>
+<h2>Les rafales d'actions sont limitées</h2>
+<p>Le serveur limite le nombre d'actions qu'un compte peut déclencher en rafale. Jouer normalement n'atteint jamais la limite ; le trafic scripté, si. Une fois déclenchée, les actions sont refusées pendant quelques secondes, avec un compte à rebours en bas de la carte.</p>
+<p>Sélectionner un groupe et agir dessus compte comme une seule action, pas une par corps, donc une sélection au cadre sur cent planètes coûte la même chose qu'un simple clic. Les automatisations ne coûtent rien du tout.</p>
+<h2>Vérification du navigateur</h2>
+<p>Créer un compte et agir dans le jeu demandent tous deux une vérification récente qu'un navigateur en est à l'origine. La vérification s'exécute en arrière-plan et vous ne la verrez normalement jamais.</p>
+<p>De temps en temps, elle demande un clic. Un encadré apparaît au centre de l'écran ; confirmez-le et la partie reprend où elle en était.</p>
+<p>Les automatisations et la production ne sont jamais vérifiées. Elles tournent sur le serveur, donc une planète continue de s'améliorer elle-même et un relais continue de se déclencher en votre absence, quelle que soit l'ancienneté de votre dernière vérification.</p>
+<p>Si un bloqueur de scripts empêche la vérification d'aboutir, vos actions sont refusées. Autorisez challenges.cloudflare.com et rechargez la page.</p>`,
+      related: ["planets", "strategy", "controls", "meteorites"],
+    },
+    {
+      page: "controls",
+      slug: "controls",
+      nav: "Contrôles",
+      title: "Contrôles et raccourcis clavier" + SUFFIX,
+      description:
+        "Liste complète des contrôles de Swarm MMO : gestes de souris, touches d'envoi rapide, sélection au cadre, raccourcis d'automatisation, gestes tactiles, et déplacement et zoom de la caméra.",
+      heading: "Contrôles et raccourcis",
+      body: `
+<h2>Souris et clavier</h2>
+<table>
+<thead><tr><th>Entrée</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td>Glisser une planète</td><td>Lancer un essaim</td></tr>
+<tr><td>Cadran d'envoi</td><td>Se cale sur 25%, 50%, 75%, 100%, et depuis une seule planète, sur l'envoi qui <a href="/fr/wiki/attacking">prend la cible</a></td></tr>
+<tr><td>Glisser planète &rarr; soleil</td><td>Attaquer un soleil (${b.superProbeCost} sondes = 1 supersonde)</td></tr>
+<tr><td>Maintenir 1-9 + glisser</td><td>Envoi rapide de 10% à 90%</td></tr>
+<tr><td>Maintenir 0 + glisser</td><td>Envoi rapide de 100%</td></tr>
+<tr><td>Maintenir C + glisser</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a>, sans ouvrir le cadran</td></tr>
+<tr><td>Maintenir ESPACE + glisser</td><td>Régler l'automatisation d'attaque</td></tr>
+<tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / sélectionner)</td></tr>
+<tr><td>Sélectionner dans le menu</td><td>Ajouter la planète ou le soleil à la sélection</td></tr>
+<tr><td>Bouton Cadre, ou B</td><td>Mode sélection au cadre : glisser sur un espace vide pour sélectionner. B l'active et le désactive ; le bouton fait défiler désactivé, remplacer, ajouter</td></tr>
+<tr><td>Maj + glisser un cadre</td><td>Ajouter le cadre à la sélection au lieu de la remplacer</td></tr>
+<tr><td>Ctrl / Cmd + glisser</td><td>Sélection au cadre sans activer le mode</td></tr>
+<tr><td>Glisser un soleil</td><td>Lancer un essaim solaire</td></tr>
+<tr><td>Glisser soleil &rarr; trou noir</td><td>Attaquer un trou noir (${b.megaProbeCost} supersondes = 1 mégasonde)</td></tr>
+<tr><td>Cliquer sur son propre soleil</td><td>Menu de soleil (sélectionner)</td></tr>
+<tr><td>Cliquer sur son propre trou noir</td><td>Menu de trou noir (effondrer à ${b.collapseThreshold} mégasondes, avec tous les soleils de la galaxie tenus par vous ou un allié)</td></tr>
+<tr><td>Échap</td><td>Ferme le menu ouvert ; une nouvelle fois, vide la sélection</td></tr>
+<tr><td>WASD / Flèches</td><td>Déplacer la caméra</td></tr>
+<tr><td>Molette / + / -</td><td>Zoomer / dézoomer</td></tr>
+<tr><td>Glisser un espace vide</td><td>Déplacer la caméra</td></tr>
+<tr><td>Bord de l'écran</td><td>Déplacer la caméra en glissant un essaim</td></tr>
+<tr><td>Bouton Centrer</td><td>Centre la caméra sur votre plus grande possession : un trou noir avant un soleil, un soleil avant une planète, et sinon celle qui a le plus de sondes</td></tr>
+</tbody>
+</table>
+
+<h2>Tactile</h2>
+<p>Toutes les actions sont accessibles au doigt. Les touches modificatrices ne le sont pas, donc
+le cadran d'envoi porte ce qu'elles font : faites glisser depuis votre planète jusqu'à la cible
+et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, une marque
+<b>prend la cible</b> et un bouton <b>Auto</b>.</p>
+<table>
+<thead><tr><th>Geste</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td>Toucher un corps</td><td>Son menu, ou la cible d'un envoi groupé si une sélection est active</td></tr>
+<tr><td>Glisser depuis sa planète</td><td>Lancer un essaim ; relâchez sur la cible pour ouvrir le cadran</td></tr>
+<tr><td>Glisser un espace vide</td><td>Déplacer la caméra</td></tr>
+<tr><td>Pincer</td><td>Zoomer, ancré entre les doigts</td></tr>
+<tr><td>Marque <b>prend la cible</b> du cadran</td><td>Envoyer juste assez pour prendre la cible (ce que fait maintenir C)</td></tr>
+<tr><td>Bouton <b>Auto</b> du cadran</td><td>Régler l'automatisation d'attaque, puis glisser le cadran pour le seuil (ce que fait maintenir ESPACE)</td></tr>
+<tr><td>Bouton Cadre</td><td>Toucher pour faire défiler désactivé, remplacer, ajouter. <b>Ajouter</b> est le rôle de Maj sur un clavier</td></tr>
+</tbody>
+</table>`,
+      related: ["strategy", "automation", "getting-started", "notifications"],
+    },
+    {
+      page: "notifications",
+      slug: "notifications",
+      nav: "Journal et notifications",
+      title: "Journal et notifications" + SUFFIX,
+      description:
+        "Le panneau Journal de Swarm MMO enregistre ce qui est arrivé à vos planètes, soleils et trous noirs. Groupez vos abonnements, coupez ce que vous ne voulez pas et activez les notifications push.",
+      heading: "Journal et notifications",
+      lead: "Le panneau Journal enregistre ce qui est arrivé aux corps que vous possédez, et ce qui vous est signalé.",
+      body: `
+<p>L'icône de cloche dans la barre du haut ouvre le panneau <b>Journal</b>. Il liste les événements survenus sur les corps que vous possédez, du plus récent au plus ancien, et porte un point tant qu'il contient du non-lu. Vos <b>${b.logsKept}</b> dernières entrées sont conservées. Cliquer sur une entrée déplace la caméra vers le corps concerné.</p>
+<h2>Abonnements</h2>
+<p>La section <b>Abonnements</b> en haut du panneau choisit quels événements sont enregistrés, en cinq groupes :</p>
+<ul>
+<li><b>Planètes :</b> attaquée, conquise, perdue, renforcée, et un lancement entrant visant l'une des vôtres.</li>
+<li><b>Soleils :</b> les cinq mêmes pour les <a href="/fr/wiki/suns">soleils</a>.</li>
+<li><b>Trous noirs :</b> encore les cinq mêmes, séparés parce qu'en perdre un vous fait perdre la galaxie.</li>
+<li><b>Clan :</b> invitations, adhésion, et exclusion (voir <a href="/fr/wiki/clans">Clans</a>).</li>
+<li><b>Autres :</b> un <a href="/fr/wiki/meteorites">météorite</a> qui rapporte, une invitation qui rapporte, et une ligne par exécution du <a href="/fr/wiki/command-center">Centre de commandement</a>.</li>
+</ul>
+<p>Chaque groupe a un interrupteur qui coupe ou rétablit tout son contenu d'un coup. Ouvrez un groupe pour régler ses entrées une par une.</p>
+<p>Couper un type empêche l'événement d'être enregistré du tout, donc rien n'arrive dans le panneau et rien n'est envoyé. Les entrées déjà enregistrées reviennent quand vous réactivez le type ; ce qui s'est passé pendant qu'il était coupé a disparu.</p>
+<h2>Notifications push</h2>
+<p>Sous les abonnements se trouve un interrupteur <b>Notifications push</b>, sur les navigateurs qui les prennent en charge. Activé, chaque événement enregistré arrive aussi comme notification sur cet appareil. C'est réglé par appareil, donc l'activer sur votre téléphone laisse votre ordinateur inchangé, et un type coupé n'envoie rien.</p>`,
+      related: ["controls", "attacking", "black-holes", "clans"],
+    },
+    {
+      page: "cosmetics",
+      slug: "cosmetics",
+      nav: "Crédits et cosmétiques",
+      title: "Crédits et cosmétiques" + SUFFIX,
+      description:
+        "Les crédits sont la monnaie premium optionnelle de Swarm MMO pour les skins et les recolorations. Achetez-les, gagnez-les grâce aux météorites et aux quêtes, ou obtenez-en en parrainant des joueurs.",
+      heading: "Crédits et cosmétiques",
+      body: `
+<p>Les crédits achètent des cosmétiques et des outils pour gérer un empire que vous possédez déjà. Ils ne donnent jamais de sondes, de production ni de puissance de combat.</p>
+<h2>Ce qu'ils achètent</h2>
+<ul>
+<li><b>Skins :</b> des apparences animées pour vos planètes, soleils et essaims, visibles de tous. Prévisualisez-les en direct avant d'acheter.</li>
+<li><b>Couleur :</b> recolorez votre empire (${b.setColourCredits} crédits par changement).</li>
+<li><b>Réinitialiser les améliorations :</b> depuis le panneau Technologie, remboursez toute l'énergie dépensée en technologie et repassez au niveau 0 (${b.upgradeResetCredits} crédits).</li>
+<li><b><a href="/fr/wiki/command-center">Centre de commandement :</a></b> sélectionnez planètes, soleils et trous noirs selon une condition et appliquez une action à tous (${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours).</li>
+</ul>
+<h2>D'où ils viennent</h2>
+<p>Vous pouvez les acheter dans le panneau Personnaliser (l'icône de palette), ou les gagner de quatre façons :</p>
+<ul>
+<li>Tenir un <a href="/fr/wiki/meteorites">météorite</a> pendant son heure : ${b.meteoriteReward} crédit.</li>
+<li>Terminer chacune des trois <a href="/fr/wiki/getting-started">quêtes</a> : ${b.questReward} crédits chacune, une seule fois.</li>
+<li>Parrainer un joueur qui atteint ${b.referralQualifyEnergy} énergie totale : ${b.referralReward} crédits.</li>
+<li>Faire s'effondrer un <a href="/fr/wiki/black-holes">trou noir</a> : ${b.collapseReward} crédits.</li>
+</ul>
+<p>Les gagner fonctionne avec un compte invité, et les crédits gagnés en tant qu'invité vous suivent dans le compte auquel vous vous connectez ensuite. Les dépenser demande un e-mail vérifié.</p>
+<h2>Liens de parrainage</h2>
+<p>Le panneau Personnaliser contient aussi votre lien de parrainage, <code>swarm-mmo.com/?ref=CODE</code>. Quand quelqu'un crée un nouveau compte à travers ce lien et atteint <b>${b.referralQualifyEnergy} énergie totale</b>, vous recevez <b>${b.referralReward} crédits</b>. Il n'y a aucune limite au nombre de parrainages rémunérés.</p>
+<p>L'énergie vient des soleils possédés, à raison de 1 par soleil et par minute, donc ce seuil représente environ ${b.referralQualifyHours} heures à en tenir un. La récompense arrive longtemps après l'inscription du joueur, et seulement s'il reste actif. Le même panneau montre combien de personnes vous avez invitées et combien ont rapporté.</p>`,
+      related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
+    },
+    {
+      page: "command-center",
+      slug: "command-center",
+      nav: "Centre de commandement",
+      title: "Centre de commandement" + SUFFIX,
+      description:
+        "Le Centre de commandement est un panneau loué de Swarm MMO qui sélectionne planètes, soleils et trous noirs selon une condition et applique une action à chaque correspondance.",
+      heading: "Centre de commandement",
+      lead:
+        "Un constructeur de requêtes pour un empire trop grand pour être géré clic par clic. Choisissez un sujet, empilez des filtres, choisissez une action, appliquez-la à chaque correspondance.",
+      body: `
+<p>Le Centre de commandement coûte <b>${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours</b> et demande un compte vérifié. Ouvrez-le depuis l'icône de curseurs dans la barre du haut. Le renouveler à l'avance ajoute ${b.commandCentreDays} jours à ce qu'il reste.</p>
+<p>Le panneau s'ouvre sans payer. Sujets, filtres, actions et comptes de correspondance fonctionnent tous, donc vous pouvez construire une requête et lire ce qu'elle ferait avant tout paiement. Appliquer est la partie que débloque l'abonnement. L'automatisation mise en place à travers lui continue de tourner après expiration de l'abonnement.</p>
+
+<h2>Sélectionner</h2>
+<p>Un sujet à la fois : <b>planètes</b>, <b>soleils</b> ou <b>trous noirs</b>. Planètes et soleils couvrent ceux que vous possédez. Les trous noirs couvrent tous ceux du monde, y compris les neutres et les hostiles, si bien que le panneau sert aussi à les localiser.</p>
+
+<h2>Filtrer</h2>
+<p>Les filtres se combinent avec ET. Chacun d'eux :</p>
+<ul>
+<li><b>Tous les sujets :</b> sondes au-dessus ou en dessous d'un nombre ; dans une galaxie donnée ; à une distance donnée d'un point.</li>
+<li><b>Planètes :</b> niveau au-dessus, en dessous ou exactement égal à un nombre ; au niveau maximal (${b.maxPlanetLevel}) ; en dessous du niveau maximal ; peut se permettre son amélioration (${b.upgradeCostPerLevel} &times; niveau&sup2; sondes) ; a ou n'a pas l'auto-amélioration ; a ou n'a pas d'automatisation de sondes ; inactive, c'est-à-dire ni l'une ni l'autre ; à l'intérieur ou à l'extérieur du rayon d'un soleil allié (${b.sunRadius} unités de grille) ; sous attaque.</li>
+<li><b>Planètes et soleils :</b> l'automatisation vise le même palier ou le palier supérieur ; son seuil est au-dessus ou en dessous d'un nombre.</li>
+<li><b>Soleils :</b> a ou n'a pas d'automatisation de supersondes ; plus de N de vos planètes dans le rayon du soleil.</li>
+<li><b>Trous noirs :</b> les vôtres, non conquis, ou détenus par quelqu'un d'autre ; prêts à s'effondrer ; votre contrôle des soleils au-dessus ou égal à un pourcentage.</li>
+</ul>
+<p>Les filtres de galaxie et de distance nomment un lieu plutôt qu'un nombre, donc des boutons les remplissent. <b>Sélection sur la carte</b> lit la planète ou le soleil sélectionné sur la carte ; <b>Centre de la vue</b> et <b>Galaxie en vue</b> lisent la position de la caméra. La distance s'exprime en unités de grille, celle-là même dans laquelle se mesure le rayon de ${b.sunRadius} d'un soleil.</p>
+
+<h2>Action</h2>
+<p>Une action par exécution.</p>
+<ul>
+<li><b>Planètes :</b> activer ou désactiver l'auto-amélioration ; monter d'un niveau ; monter aussi loin que possible ; retirer l'automatisation de sondes ; automatiser vers le soleil allié le plus proche avec un seuil de ${b.thresholdMin} à ${b.thresholdMax} ; automatiser vers une cible choisie sur la carte ; envoyer un pourcentage des sondes vers le soleil allié le plus proche, une cible choisie, la planète non conquise la plus proche, le soleil non conquis le plus proche, ou la planète la plus proche d'un joueur de votre choix.</li>
+<li><b>Soleils :</b> automatiser vers le trou noir de la galaxie avec un seuil de ${b.thresholdMin} à ${b.thresholdMax} ; automatiser vers un soleil choisi ; retirer l'automatisation de supersondes ; envoyer un pourcentage de la garnison vers le trou noir de la galaxie, un soleil choisi, ou le soleil non conquis le plus proche.</li>
+<li><b>Tous les sujets :</b> sélectionner les correspondances sur la carte, ce qui les transmet à la barre de sélection habituelle.</li>
+</ul>
+<p>Les trous noirs n'ont pas d'action groupée. Faire s'effondrer une galaxie reste un clic unique et délibéré.</p>
+<p>Les actions par corps résolvent une cible distincte pour chacun : chaque planète trouve son propre soleil allié le plus proche ou son propre voisin non conquis, et chaque soleil alimente le trou noir de sa propre galaxie. Les trois actions vers une cible non conquise sont celles qui étendent l'empire, et elles coûtent le plus en CPU.</p>
+<p>Attaquer un joueur nommé fonctionne de la même façon, contre les planètes que ce joueur possède : choisissez-le dans la liste à côté du pourcentage, et chaque planète vise la sienne la plus proche dans sa propre galaxie. Une planète dont la galaxie ne contient aucune planète de ce joueur ne fait rien. Vous ne pouvez pas vous choisir vous-même.</p>
+
+<h2>CPU</h2>
+<p>Appliquer une commande dépense du CPU. La réserve contient <b>${b.cpuMax}</b> et se régénère à <b>${b.cpuRegenPerMin} par minute</b>, donc une réserve vide redevient pleine en ${b.cpuFullMinutes} minutes. La barre au-dessus d'Appliquer montre ce qu'il reste et ce que coûterait la commande en cours.</p>
+<p>Le prix est calculé par corps que l'action modifie réellement :</p>
+<ul>
+<li><b>${b.cpuCostFlag} CPU :</b> activer ou désactiver l'auto-amélioration, retirer une automatisation, monter d'un niveau.</li>
+<li><b>${b.cpuCostRelay} CPU :</b> monter aussi loin que possible, et régler n'importe quelle automatisation.</li>
+<li><b>${b.cpuCostSend} CPU :</b> envoyer des sondes ou supersondes vers un soleil allié, une cible choisie ou un trou noir.</li>
+<li><b>${b.cpuCostNeutralPlanet} CPU :</b> envoyer vers la planète non conquise la plus proche. Une réserve pleine en couvre ${b.cpuNeutralPlanetsPerPool}.</li>
+<li><b>${b.cpuCostNeutralSun} CPU :</b> envoyer vers le soleil non conquis le plus proche.</li>
+<li><b>${b.cpuCostPlayerPlanet} CPU :</b> envoyer vers la planète la plus proche d'un joueur choisi, le double du prix non conquis. Une réserve pleine en couvre ${b.cpuPlayerPlanetsPerPool}.</li>
+</ul>
+<p>Les corps que l'action laisse inchangés ne coûtent rien, donc relancer « activer l'auto-amélioration » sur un empire une deuxième fois est gratuit. Appliquer exécute la commande en entier ou pas du tout, et une commande plus grande qu'une réserve pleine doit être restreinte par un filtre.</p>
+
+<h2>Décomptes avant d'appliquer</h2>
+<p>Le pied de page indique <b>correspondances</b>, <b>changeront</b> et <b>ignorées</b>.</p>
+<ul>
+<li><b>Correspondances</b> est le nombre de corps qui passent les filtres.</li>
+<li><b>Changeront</b> exclut ceux sur lesquels l'action n'aurait aucun effet, comme activer l'auto-amélioration sur une planète qui l'a déjà.</li>
+<li><b>Ignorées</b> compte les envois trop petits pour livrer quoi que ce soit. Les sondes se convertissent ${b.superProbeCost}:1 en supersondes à un soleil et les supersondes ${b.megaProbeCost}:1 en mégasondes à un trou noir, et une cible dans une autre galaxie relève ces planchers selon son péage de frontière.</li>
+</ul>
+<p>Appliquer est désactivé quand rien ne changerait.</p>
+
+<h2>Préréglages</h2>
+<p>Une requête déjà construite peut être enregistrée sous un nom et rechargée plus tard, jusqu'à ${b.commandPresets} d'entre elles. Un préréglage garde le sujet, les filtres, l'action et sa valeur, ainsi que la cible choisie sur la carte ou le joueur choisi dans la liste. Enregistrer sous un nom déjà utilisé l'écrase.</p>
+<p>Seule une requête que le panneau vous laisserait appliquer peut être enregistrée, donc une action qui a besoin d'une cible en a besoin d'une choisie d'abord. Si la cible a disparu au moment de recharger le préréglage, tout le reste revient et Appliquer vous en demande une nouvelle.</p>
+
+<h2>Grands empires</h2>
+<p>Une commande s'exécute par tranches d'au plus ${b.commandBatchSize} changements et continue jusqu'à atteindre la fin de vos corps, en revérifiant les filtres contre les comptes de sondes en temps réel au fil de l'exécution. Une ligne arrive dans votre journal quand l'exécution se termine. Appuyer sur Appliquer compte comme une seule action face à la limite de rafale décrite sur la page <a href="/fr/wiki/automation">automatisation</a>, quel que soit le nombre de corps que la commande finit par toucher.</p>`,
+      related: ["automation", "planets", "suns", "cosmetics"],
+    },
+  ];
+}

@@ -13,7 +13,7 @@
  * src/ssr/i18n/locales.ts by a test rather than by an import, because that module reaches
  * into the content directory and the SPA has no business bundling the wiki.
  */
-export const LOCALES = ["en", "de", "es", "tr", "zh"] as const;
+export const LOCALES = ["en", "de", "es", "fr", "tr", "zh"] as const;
 export type Locale = (typeof LOCALES)[number];
 
 export const DEFAULT_LOCALE: Locale = "en";
@@ -24,6 +24,7 @@ const BCP47: Record<Locale, string> = {
   en: "en-US",
   de: "de-DE",
   es: "es",
+  fr: "fr-FR",
   tr: "tr-TR",
   zh: "zh-Hans",
 };
@@ -34,6 +35,7 @@ export const LOCALE_NAME: Record<Locale, string> = {
   en: "English",
   de: "Deutsch",
   es: "Español",
+  fr: "Français",
   tr: "Türkçe",
   zh: "简体中文",
 };

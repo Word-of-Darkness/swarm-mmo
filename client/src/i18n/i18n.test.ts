@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { de } from "./de.js";
 import { es } from "./es.js";
+import { fr } from "./fr.js";
 import { tr } from "./tr.js";
 import { zh } from "./zh.js";
 import { en } from "./en.js";
@@ -14,7 +15,7 @@ import { PSEUDO_LOCALE, pseudo } from "./pseudo.js";
 import type { Catalog } from "./types.js";
 
 /** Every locale's catalogue, reached the way the resolver reaches it. */
-const CATALOGS: Record<string, Catalog> = { en, de, es, tr, zh };
+const CATALOGS: Record<string, Catalog> = { en, de, es, fr, tr, zh };
 
 const words = {
   justNow: en["time.justNow"],

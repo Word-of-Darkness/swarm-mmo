@@ -69,6 +69,7 @@ const UNIT_WORDS: Record<Locale, string[]> = {
   en: ["credits?", "days?", "hours?", "minutes?", "probes?", "energy"],
   de: ["Credits?", "Tagen?", "Stunden?", "Minuten?", "Sonden?", "Energie"],
   es: ["créditos?", "días?", "horas?", "minutos?", "sondas?", "energía"],
+  fr: ["crédits?", "jours?", "heures?", "minutes?", "sondes?", "énergie"],
   // "gün" only where it is not the start of "güneş", which is a sun and not a day.
   tr: ["kredi", "gün(?!eş)", "saat", "dakika", "sonda", "enerji"],
   zh: ["点数", "天", "小时", "分钟", "个?探针", "能量"],

@@ -37,6 +37,7 @@ const CATALOGS: Partial<Record<Locale, Catalog>> = { en };
 const CATALOG_LOADERS: Record<string, () => Promise<Catalog>> = {
   de: () => import("./de.js").then((m) => m.de),
   es: () => import("./es.js").then((m) => m.es),
+  fr: () => import("./fr.js").then((m) => m.fr),
   tr: () => import("./tr.js").then((m) => m.tr),
   zh: () => import("./zh.js").then((m) => m.zh),
 };

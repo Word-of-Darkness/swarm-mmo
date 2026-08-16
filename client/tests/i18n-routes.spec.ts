@@ -84,7 +84,7 @@ test.describe("locale routing", () => {
 
     // A locale that exists in neither LOCALES nor the content directory, spelled the way a
     // real one would be, so this keeps meaning something once a second locale ships.
-    const unpublished = ["de", "fr"].filter((l) => !(LOCALES as readonly string[]).includes(l));
+    const unpublished = ["de", "pt"].filter((l) => !(LOCALES as readonly string[]).includes(l));
     for (const l of unpublished) {
       const res = await request.get(`${EXPRESS}/${l}/wiki`, { maxRedirects: 0 });
       expect(res.status(), `/${l}/wiki should not resolve while ${l} is unpublished`).toBe(404);

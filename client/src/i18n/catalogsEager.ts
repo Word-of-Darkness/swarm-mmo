@@ -13,6 +13,7 @@
 // would pull all five catalogues back into the main bundle.
 import { de } from "./de.js";
 import { es } from "./es.js";
+import { fr } from "./fr.js";
 import { tr } from "./tr.js";
 import { zh } from "./zh.js";
 import { registerCatalog } from "./t.js";
@@ -21,6 +22,7 @@ import { registerCatalog } from "./t.js";
 export function registerAllCatalogs(): void {
   registerCatalog("de", de);
   registerCatalog("es", es);
+  registerCatalog("fr", fr);
   registerCatalog("tr", tr);
   registerCatalog("zh", zh);
 }
