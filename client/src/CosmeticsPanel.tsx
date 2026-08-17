@@ -338,7 +338,9 @@ export default function CosmeticsPanel({
               whiteSpace: "nowrap",
             }}
           >
-            {commandCenterDaysLeft > 0 ? t("skins.renew") : t("skins.rent")} · {COMMAND_CENTER_DAY_COST_CREDITS}
+            {commandCenterDaysLeft > 0
+              ? t("cc.renewFor", COMMAND_CENTER_DAY_COST_CREDITS, COMMAND_CENTER_DAY_PERIOD_DAYS)
+              : t("cc.rentFor", COMMAND_CENTER_DAY_COST_CREDITS, COMMAND_CENTER_DAY_PERIOD_DAYS)}
           </button>
           <button
             disabled={credits < COMMAND_CENTER_COST_CREDITS}
@@ -360,7 +362,9 @@ export default function CosmeticsPanel({
               whiteSpace: "nowrap",
             }}
           >
-            {commandCenterDaysLeft > 0 ? t("skins.renew") : t("skins.rent")} · {COMMAND_CENTER_COST_CREDITS}
+            {commandCenterDaysLeft > 0
+              ? t("cc.renewFor", COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)
+              : t("cc.rentFor", COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)}
           </button>
         </div>
       </div>
@@ -400,7 +404,7 @@ export default function CosmeticsPanel({
           block: true,
         })}
       >
-        Apply color — {SET_COLOR_COST_CREDITS} credits
+        Apply color · {SET_COLOR_COST_CREDITS} credits
       </button>
 
       {/* Skins */}

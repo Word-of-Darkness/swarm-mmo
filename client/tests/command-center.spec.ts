@@ -56,7 +56,7 @@ async function enterWithSubscription(page: Page): Promise<string> {
   await enterGame(page, { freshIdentity: true });
   const id = await makePayingPlayer(page);
   await openPanel(page);
-  await panel(page).getByRole("button", { name: /Rent for 100 credits/ }).click();
+  await panel(page).getByRole("button", { name: /Rent · 100 credits/ }).click();
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(panel(page).getByRole("button", { name: "Planets" })).toBeVisible({ timeout: 10000 });
   return id;
@@ -97,7 +97,7 @@ test.describe("Command Center", () => {
     await expect(panel(page).getByRole("button", { name: "Apply" })).toBeDisabled();
     await expect(panel(page).getByTestId("cc-lock-reason")).toContainText("Rent the Command Center");
 
-    const rent = panel(page).getByRole("button", { name: /Rent for 100 credits/ });
+    const rent = panel(page).getByRole("button", { name: /Rent · 100 credits/ });
     await expect(rent).toBeVisible({ timeout: 10000 });
     await rent.click();
     await page.getByRole("button", { name: "Confirm" }).click();
@@ -112,7 +112,7 @@ test.describe("Command Center", () => {
     const id = await makePayingPlayer(page);
     await openPanel(page);
 
-    const rent = panel(page).getByRole("button", { name: /Rent for 5 credits/ });
+    const rent = panel(page).getByRole("button", { name: /Rent · 5 credits/ });
     await expect(rent).toBeVisible({ timeout: 10000 });
     await rent.click();
     await page.getByRole("button", { name: "Confirm" }).click();

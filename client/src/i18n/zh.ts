@@ -576,8 +576,9 @@ export const zh: Catalog = {
     `${f.n(monthDays)} 天，或 ${f.n(dayCredits)} 点数换 ${f.n(dayDays)} 天。用它设置的自动化在订阅` +
     `到期后仍会继续运行。`,
   "cc.rentFor": (f: Fmt, credits: number, days: number) =>
-    `用 ${f.n(credits)} 点数租用（${f.n(days)} 天）`,
-  "cc.renewFor": (f: Fmt, credits: number, days: number) => `${f.n(credits)} 点数加 ${f.n(days)} 天`,
+    `租用 · ${f.n(credits)} 点数 · ${f.n(days)} 天`,
+  "cc.renewFor": (f: Fmt, credits: number, days: number) =>
+    `续期 · ${f.n(credits)} 点数 · ${f.n(days)} 天`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(credits)} 点数换 ${f.n(days)} 天的指挥中心使用权。`,
   "cc.renewDetail": (f: Fmt, credits: number, days: number, daysLeft: number) =>

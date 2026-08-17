@@ -149,7 +149,7 @@ test.describe("Confirmation dialogs", () => {
     const newHue = String((startingColor + 90) % 360);
     await page.getByLabel("Color hue").fill(newHue);
 
-    const apply = page.getByRole("button", { name: `Apply color — ${SET_COLOR_COST} credits` });
+    const apply = page.getByRole("button", { name: `Apply color · ${SET_COLOR_COST} credits` });
     await expect(apply).toBeEnabled();
 
     const confirm = page.getByRole("button", { name: "Confirm" });
@@ -188,7 +188,7 @@ test.describe("Confirmation dialogs", () => {
     const newHue = (startingColor + 120) % 360;
     await page.getByLabel("Color hue").fill(String(newHue));
 
-    await page.getByRole("button", { name: `Apply color — ${SET_COLOR_COST} credits` }).click();
+    await page.getByRole("button", { name: `Apply color · ${SET_COLOR_COST} credits` }).click();
     await expect(page.getByRole("button", { name: "Confirm" })).toBeVisible();
     await page.keyboard.press("Enter");
 
@@ -219,7 +219,7 @@ test.describe("Confirmation dialogs", () => {
     await page.locator("[title='Customize']").click();
     const startingColor = await colorOf(await identityOf(page));
     await page.getByLabel("Color hue").fill(String((startingColor + 45) % 360));
-    await page.getByRole("button", { name: `Apply color — ${SET_COLOR_COST} credits` }).click();
+    await page.getByRole("button", { name: `Apply color · ${SET_COLOR_COST} credits` }).click();
     await expect(page.getByRole("button", { name: "Confirm" })).toBeVisible();
 
     await page.keyboard.press("Escape");

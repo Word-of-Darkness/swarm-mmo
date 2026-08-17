@@ -645,9 +645,9 @@ export const en = {
     `${f.n(dayCredits)} credits for ${f.n(dayDays)} ${f.plural(dayDays, "day", "days")}. ` +
     `Automation you set up with it keeps running after the subscription ends.`,
   "cc.rentFor": (f: Fmt, credits: number, days: number) =>
-    `Rent for ${f.n(credits)} credits (${f.n(days)} ${f.plural(days, "day", "days")})`,
+    `Rent · ${f.n(credits)} credits · ${f.n(days)} ${f.plural(days, "day", "days")}`,
   "cc.renewFor": (f: Fmt, credits: number, days: number) =>
-    `+${f.n(days)} ${f.plural(days, "day", "days")} for ${f.n(credits)} credits`,
+    `Renew · ${f.n(credits)} credits · ${f.n(days)} ${f.plural(days, "day", "days")}`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(credits)} credits for ${f.n(days)} ${f.plural(days, "day", "days")} of Command ` +
     `Center access.`,

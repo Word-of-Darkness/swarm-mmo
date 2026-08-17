@@ -591,9 +591,9 @@ export const fr: Catalog = {
     `L'automatisation que vous définissez avec lui continue de fonctionner après l'expiration ` +
     `de l'abonnement.`,
   "cc.rentFor": (f: Fmt, credits: number, days: number) =>
-    `Louer pour ${f.n(credits)} crédits (${f.n(days)} ${f.plural(days, "jour", "jours")})`,
+    `Louer · ${f.n(credits)} crédits · ${f.n(days)} ${f.plural(days, "jour", "jours")}`,
   "cc.renewFor": (f: Fmt, credits: number, days: number) =>
-    `+${f.n(days)} ${f.plural(days, "jour", "jours")} pour ${f.n(credits)} crédits`,
+    `Renouveler · ${f.n(credits)} crédits · ${f.n(days)} ${f.plural(days, "jour", "jours")}`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(credits)} crédits pour ${f.n(days)} ${f.plural(days, "jour", "jours")} d'accès au ` +
     `Centre de commandement.`,

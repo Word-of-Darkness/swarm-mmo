@@ -158,7 +158,7 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                   }}
                   title={`Refunds ${resetRefund.toLocaleString()} energy`}
                 >
-                  Reset all upgrades — {UPGRADE_RESET_COST_CREDITS} credits
+                  Reset all upgrades · {UPGRADE_RESET_COST_CREDITS} credits
                 </button>
               );
             })()}

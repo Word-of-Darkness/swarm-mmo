@@ -598,9 +598,9 @@ export const de: Catalog = {
     `Tage, oder ${f.n(dayCredits)} Credits für ${f.n(dayDays)} ${f.plural(dayDays, "Tag", "Tage")}. ` +
     `Automatisierungen, die du damit einrichtest, laufen nach Ablauf des Abos weiter.`,
   "cc.rentFor": (f: Fmt, credits: number, days: number) =>
-    `Für ${f.n(credits)} Credits mieten (${f.n(days)} ${f.plural(days, "Tag", "Tage")})`,
+    `Mieten · ${f.n(credits)} Credits · ${f.n(days)} ${f.plural(days, "Tag", "Tage")}`,
   "cc.renewFor": (f: Fmt, credits: number, days: number) =>
-    `+${f.n(days)} ${f.plural(days, "Tag", "Tage")} für ${f.n(credits)} Credits`,
+    `Verlängern · ${f.n(credits)} Credits · ${f.n(days)} ${f.plural(days, "Tag", "Tage")}`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(credits)} Credits für ${f.n(days)} ${f.plural(days, "Tag", "Tage")} Zugang zur ` +
     `Kommandozentrale.`,

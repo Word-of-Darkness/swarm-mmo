@@ -593,9 +593,9 @@ export const tr: Catalog = {
     `${f.n(dayDays)} gün için ${f.n(dayCredits)} kredi. Onunla kurduğun otomasyon, abonelik ` +
     `bittikten sonra da çalışmaya devam eder.`,
   "cc.rentFor": (f: Fmt, credits: number, days: number) =>
-    `${f.n(credits)} krediyle kirala (${f.n(days)} gün)`,
+    `Kirala · ${f.n(credits)} kredi · ${f.n(days)} gün`,
   "cc.renewFor": (f: Fmt, credits: number, days: number) =>
-    `${f.n(credits)} kredi ile +${f.n(days)} gün`,
+    `Uzat · ${f.n(credits)} kredi · ${f.n(days)} gün`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(days)} günlük Komuta Merkezi erişimi için ${f.n(credits)} kredi.`,
   "cc.renewDetail": (f: Fmt, credits: number, days: number, daysLeft: number) =>

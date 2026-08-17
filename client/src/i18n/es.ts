@@ -591,9 +591,9 @@ export const es: Catalog = {
     `${f.n(dayCredits)} créditos por ${f.n(dayDays)} ${f.plural(dayDays, "día", "días")}. La ` +
     `automatización que configures con él sigue funcionando cuando termina la suscripción.`,
   "cc.rentFor": (f: Fmt, credits: number, days: number) =>
-    `Alquilar por ${f.n(credits)} créditos (${f.n(days)} ${f.plural(days, "día", "días")})`,
+    `Alquilar · ${f.n(credits)} créditos · ${f.n(days)} ${f.plural(days, "día", "días")}`,
   "cc.renewFor": (f: Fmt, credits: number, days: number) =>
-    `+${f.n(days)} ${f.plural(days, "día", "días")} por ${f.n(credits)} créditos`,
+    `Renovar · ${f.n(credits)} créditos · ${f.n(days)} ${f.plural(days, "día", "días")}`,
   "cc.rentDetail": (f: Fmt, credits: number, days: number) =>
     `${f.n(credits)} créditos por ${f.n(days)} ${f.plural(days, "día", "días")} de acceso al ` +
     `Centro de mando.`,
