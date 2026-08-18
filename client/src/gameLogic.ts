@@ -490,3 +490,74 @@ export function boundsCoverViewport(
     view.maxCY <= bounds.maxCY
   );
 }
+
+/** Axis-aligned viewport bounds in world pixels (not grid units). */
+export interface ViewportBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Whether a segment (grown by `margin` on every side) crosses the viewport at all.
+ *
+ * A bounding-box overlap test is not enough here: an intra-galaxy link can be up to
+ * GALAXY_RADIUS*2 grid units (tens of thousands of world pixels) long against a viewport a few
+ * hundred pixels wide at max zoom, so a long diagonal's bounding box can cover the whole
+ * viewport while the line itself passes nowhere near it. This does a cheap bbox reject first,
+ * then an exact Liang-Barsky clip against the four half-planes.
+ *
+ * `margin` accounts for ink that hangs off the segment itself — a swarm's head dot and its
+ * probe-count label, mainly — by testing against a viewport grown by that amount instead of
+ * clipping the segment down to a point.
+ */
+export function segmentIntersectsViewport(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  view: ViewportBox,
+  margin: number = 0,
+): boolean {
+  const left = view.left - margin;
+  const right = view.right + margin;
+  const top = view.top - margin;
+  const bottom = view.bottom + margin;
+
+  // Cheap reject: bounding box of the segment vs. the viewport.
+  if (Math.max(x1, x2) < left || Math.min(x1, x2) > right) return false;
+  if (Math.max(y1, y2) < top || Math.min(y1, y2) > bottom) return false;
+
+  // Liang-Barsky: clip the parametric segment p(t) = (x1,y1) + t*(dx,dy), t in [0,1],
+  // against each of the four half-planes, narrowing [tEnter, tExit] as we go.
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let tEnter = 0;
+  let tExit = 1;
+
+  // p, q pairs: p is the direction component along the clip axis (negative on the "near"
+  // edges), q is the signed distance from the point to that edge.
+  const edges: [number, number][] = [
+    [-dx, x1 - left],
+    [dx, right - x1],
+    [-dy, y1 - top],
+    [dy, bottom - y1],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      // Parallel to this pair of edges: entirely outside if on the wrong side.
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) {
+      if (t > tExit) return false;
+      if (t > tEnter) tEnter = t;
+    } else {
+      if (t < tEnter) return false;
+      if (t < tExit) tExit = t;
+    }
+  }
+  return tEnter <= tExit;
+}

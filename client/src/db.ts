@@ -345,6 +345,21 @@ export function connect() {
               `SELECT * FROM attack_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM upgrade_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM sun_attack_automation WHERE owner_id = x'${primaryHex}'`,
+              // A link to an automation's target is drawn on the map whenever either
+              // endpoint is on screen (see GameCanvas's automation-link pass), which
+              // means the endpoint bodies have to outlive the viewport's own tiling.
+              // These semijoins keep exactly the bodies my own automations point at —
+              // and, for attack_automation, point from — cached at every zoom, without
+              // widening the tile subscription itself. `target_sun_id = 0` and
+              // `target_planet_id = 0` are the "unused" sentinels the two mutually
+              // exclusive target columns are zeroed to, so they join nothing.
+              `SELECT planet.* FROM planet JOIN attack_automation ON planet.planet_id = attack_automation.source_planet_id WHERE attack_automation.owner_id = x'${primaryHex}'`,
+              `SELECT planet.* FROM planet JOIN attack_automation ON planet.planet_id = attack_automation.target_planet_id WHERE attack_automation.owner_id = x'${primaryHex}'`,
+              `SELECT sun.* FROM sun JOIN attack_automation ON sun.sun_id = attack_automation.target_sun_id WHERE attack_automation.owner_id = x'${primaryHex}'`,
+              `SELECT sun.* FROM sun JOIN sun_attack_automation ON sun.sun_id = sun_attack_automation.source_sun_id WHERE sun_attack_automation.owner_id = x'${primaryHex}'`,
+              // Excludes black-hole relays: their `target_sun_id` holds a galaxy id, not
+              // a sun id, and `black_hole` is already subscribed globally.
+              `SELECT sun.* FROM sun JOIN sun_attack_automation ON sun.sun_id = sun_attack_automation.target_sun_id WHERE sun_attack_automation.owner_id = x'${primaryHex}' AND sun_attack_automation.target_black_hole = false`,
               `SELECT * FROM game_log WHERE player_id = x'${primaryHex}'`,
               `SELECT * FROM log_preference WHERE identity = x'${primaryHex}'`,
               "SELECT * FROM clan",
@@ -775,6 +790,10 @@ const commandCenterSubscription = new SubscriptionSlot("Command Center");
 const leaderboardSubscription = new SubscriptionSlot("Leaderboard");
 // The global chat backlog, while the chat panel is open (see `setChatSubscription`).
 const chatSubscription = new SubscriptionSlot("Chat");
+// Clanmates' automation rows and their endpoint bodies, so their links draw at every
+// zoom too (see `updateClanAutomationSubscription`). My own rows and endpoints come
+// from the always-on phase-2 queries; this is the clan-scoped remainder.
+const clanAutomationSubscription = new SubscriptionSlot("Clan automation");
 
 const allSubscriptionSlots = [
   tileSubscription,
@@ -784,6 +803,7 @@ const allSubscriptionSlots = [
   commandCenterSubscription,
   leaderboardSubscription,
   chatSubscription,
+  clanAutomationSubscription,
 ];
 
 /**
@@ -853,6 +873,37 @@ export function updateGalaxySunSubscription(galaxyId: bigint | null) {
     galaxyId === null ? "" : `g:${galaxyId}`,
     galaxyId === null ? [] : [`SELECT * FROM sun WHERE galaxy_id = ${galaxyId}`],
   );
+}
+
+/**
+ * Keep clanmates' attack automations, and every body they point at, subscribed
+ * regardless of the viewport — the same reasoning as the endpoint semijoins on the
+ * player's own automations in the phase-2 set, just clan-scoped instead of self-scoped
+ * because a two-hop "automation -> owner -> my clan" join cannot be expressed without
+ * the clan id as a literal.
+ *
+ * Pass every OTHER member of the player's clan (self excluded: the player's own rows
+ * are already covered), or an empty list to release. `MAX_CLAN_MEMBERS` is small (10),
+ * so this is at most a handful of `owner_id = ... OR ...` queries. `upgrade_automation`
+ * is deliberately not mirrored here: its ring is drawn on the automating body itself,
+ * and nobody needs to see a clanmate's.
+ */
+export function updateClanAutomationSubscription(memberHexes: string[]) {
+  const keys = [...new Set(memberHexes)].sort();
+  if (keys.length === 0) {
+    clanAutomationSubscription.clear();
+    return;
+  }
+  const ownerIn = (column: string) => keys.map((hex) => `${column} = x'${hex}'`).join(" OR ");
+  clanAutomationSubscription.swap(`clan:${keys.join(",")}`, [
+    `SELECT * FROM attack_automation WHERE ${ownerIn("owner_id")}`,
+    `SELECT * FROM sun_attack_automation WHERE ${ownerIn("owner_id")}`,
+    `SELECT planet.* FROM planet JOIN attack_automation ON planet.planet_id = attack_automation.source_planet_id WHERE ${ownerIn("attack_automation.owner_id")}`,
+    `SELECT planet.* FROM planet JOIN attack_automation ON planet.planet_id = attack_automation.target_planet_id WHERE ${ownerIn("attack_automation.owner_id")}`,
+    `SELECT sun.* FROM sun JOIN attack_automation ON sun.sun_id = attack_automation.target_sun_id WHERE ${ownerIn("attack_automation.owner_id")}`,
+    `SELECT sun.* FROM sun JOIN sun_attack_automation ON sun.sun_id = sun_attack_automation.source_sun_id WHERE ${ownerIn("sun_attack_automation.owner_id")}`,
+    `SELECT sun.* FROM sun JOIN sun_attack_automation ON sun.sun_id = sun_attack_automation.target_sun_id WHERE (${ownerIn("sun_attack_automation.owner_id")}) AND sun_attack_automation.target_black_hole = false`,
+  ]);
 }
 
 /**

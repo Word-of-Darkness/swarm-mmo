@@ -23,6 +23,8 @@ import {
   tileGridBounds,
   pickFocusTarget,
   type FocusCandidate,
+  segmentIntersectsViewport,
+  type ViewportBox,
 } from "./gameLogic";
 import {
   productionPerTick,
@@ -489,6 +491,58 @@ describe("techCumulativeCost (constants)", () => {
 
   it("prices the whole tree at the figure the prestige economy is balanced against", () => {
     expect(5 * techCumulativeCost(MAX_UPGRADE_LEVEL)).toBe(169_175_000);
+  });
+});
+
+describe("segmentIntersectsViewport", () => {
+  const view: ViewportBox = { left: 0, right: 100, top: 0, bottom: 100 };
+
+  it("is true when both endpoints are inside the viewport", () => {
+    expect(segmentIntersectsViewport(20, 20, 80, 80, view)).toBe(true);
+  });
+
+  it("is true when the segment merely crosses the viewport with both endpoints outside", () => {
+    expect(segmentIntersectsViewport(-50, 50, 150, 50, view)).toBe(true);
+  });
+
+  it("is false for a diagonal whose bounding box covers the viewport but whose line misses it", () => {
+    // This is exactly the case a bounding-box-only cull gets wrong: the segment's bbox is
+    // [0,300]x[0,300], which fully contains the viewport, but the line itself runs along the
+    // far side and never enters it.
+    expect(segmentIntersectsViewport(300, 0, 0, 300, view)).toBe(false);
+  });
+
+  it("is true for a diagonal that grazes through a corner of the viewport", () => {
+    expect(segmentIntersectsViewport(150, 0, 0, 150, view)).toBe(true);
+  });
+
+  it("is true for a segment landing exactly corner-to-corner", () => {
+    expect(segmentIntersectsViewport(100, 0, 0, 100, view)).toBe(true);
+  });
+
+  it("is false when the segment is entirely to one side of the viewport", () => {
+    expect(segmentIntersectsViewport(-50, 20, -10, 80, view)).toBe(false); // left
+    expect(segmentIntersectsViewport(150, 20, 200, 80, view)).toBe(false); // right
+    expect(segmentIntersectsViewport(20, -50, 80, -10, view)).toBe(false); // above
+    expect(segmentIntersectsViewport(20, 150, 80, 200, view)).toBe(false); // below
+  });
+
+  it("handles axis-aligned segments, including ones lying exactly on an edge", () => {
+    expect(segmentIntersectsViewport(-10, 50, 110, 50, view)).toBe(true); // horizontal, crossing
+    expect(segmentIntersectsViewport(50, -10, 50, 110, view)).toBe(true); // vertical, crossing
+    expect(segmentIntersectsViewport(0, -10, 0, 110, view)).toBe(true); // vertical, on the left edge
+    expect(segmentIntersectsViewport(-10, 0, 110, 0, view)).toBe(true); // horizontal, on the top edge
+    expect(segmentIntersectsViewport(-10, -10, 110, -10, view)).toBe(false); // horizontal, above
+  });
+
+  it("handles a zero-length segment (a point)", () => {
+    expect(segmentIntersectsViewport(50, 50, 50, 50, view)).toBe(true);
+    expect(segmentIntersectsViewport(-50, -50, -50, -50, view)).toBe(false);
+  });
+
+  it("lets margin turn a near-miss into a hit", () => {
+    expect(segmentIntersectsViewport(-20, 50, -10, 50, view)).toBe(false);
+    expect(segmentIntersectsViewport(-20, 50, -10, 50, view, 15)).toBe(true);
   });
 });
 

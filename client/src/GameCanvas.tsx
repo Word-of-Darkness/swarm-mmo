@@ -7,7 +7,12 @@ import OverlayChip from "./OverlayChip";
 import type { Sun } from "./generated/types";
 import { Identity } from "spacetimedb";
 import { hexOf, hexOfOrNull, identityIs, hexKey } from "./identityHex";
-import { updateChunkSubscriptions, updatePinnedSubscriptions, updateGalaxySunSubscription } from "./db";
+import {
+  updateChunkSubscriptions,
+  updatePinnedSubscriptions,
+  updateGalaxySunSubscription,
+  updateClanAutomationSubscription,
+} from "./db";
 import { AttackRadialMenu, CAPTURE_SNAP, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
 import { isTouchDevice, useViewport } from "./useViewport";
 import { arrivingToCapture } from "./combat";
@@ -61,6 +66,8 @@ import {
   pickFocusTarget,
   PRODUCTION_INTERVAL_MS,
   type FocusCandidate,
+  segmentIntersectsViewport,
+  type ViewportBox,
 } from "./gameLogic";
 import {
   buildPlayerData,
@@ -509,15 +516,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // once per frame just to find a maximum.
   const maxSunSwarmProbesRef = useRef(1);
   const maxSunSwarmProbesDirtyRef = useRef(true);
-  // Cached automation maps to avoid per-planet DB lookups in render loop
+  // Cached automation id sets, for menu state and the logistics blink — own bodies
+  // only. The dedicated automation-link render pass reads the automation tables
+  // directly instead, since it also draws clanmates' links and needs each row's
+  // resolved target, not just its source id.
   const attackAutoRef = useRef<Set<bigint>>(new Set());
-  const attackAutoTargetRef = useRef<Map<bigint, bigint>>(new Map());
-  // source planet id -> target sun id, for planet→sun attack automation
-  const attackAutoSunTargetRef = useRef<Map<bigint, bigint>>(new Map());
   const upgradeAutoRef = useRef<Set<bigint>>(new Set());
-  // Cached sun automation maps
-  const sunAttackAutoRef = useRef<Set<bigint>>(new Set());
-  const sunAttackAutoTargetRef = useRef<Map<bigint, bigint>>(new Map());
   // Cached clan/sun/planet aggregates, rebuilt only when those tables change.
   // The two halves carry their own dirty flags: `player_tech` and `clan_member`
   // are subscribed globally, so without the split any stranger's tech purchase
@@ -1423,21 +1427,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   // Cache automation states to avoid per-planet DB lookups in render loop
   useEffect(() => {
+    // `attackAutoRef`/`upgradeAutoRef` drive menu state (is this planet on auto?) and the
+    // logistics blink, both of which mean "my own automation" — so filter to own rows even
+    // though `attack_automation` can now also hold clanmates' (see the clan-automation
+    // subscription), which the dedicated link-drawing pass reads separately, unfiltered by
+    // owner beyond self/ally. The actual link target does not matter to either consumer, so
+    // unlike the render pass this only needs the source ids.
     const rebuildAttack = () => {
       const ids = new Set<bigint>();
-      const targets = new Map<bigint, bigint>();
-      const sunTargets = new Map<bigint, bigint>();
       for (const a of conn.db.attack_automation.iter()) {
+        if (hexOf(a.ownerId) !== myIdentity) continue;
         ids.add(a.sourcePlanetId);
-        if (a.targetSunId !== 0n) {
-          sunTargets.set(a.sourcePlanetId, a.targetSunId);
-        } else {
-          targets.set(a.sourcePlanetId, a.targetPlanetId);
-        }
       }
       attackAutoRef.current = ids;
-      attackAutoTargetRef.current = targets;
-      attackAutoSunTargetRef.current = sunTargets;
     };
     const rebuildUpgrade = () => {
       const ids = new Set<bigint>();
@@ -1459,21 +1461,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     conn.db.upgrade_automation.onDelete(rebuildUpgrade);
     conn.db.upgrade_automation.onUpdate?.(rebuildUpgrade);
 
-    const rebuildSunAttack = () => {
-      const ids = new Set<bigint>();
-      const targets = new Map<bigint, bigint>();
-      for (const a of conn.db.sun_attack_automation.iter()) {
-        ids.add(a.sourceSunId);
-        targets.set(a.sourceSunId, a.targetSunId);
-      }
-      sunAttackAutoRef.current = ids;
-      sunAttackAutoTargetRef.current = targets;
-    };
-    rebuildSunAttack();
-    conn.db.sun_attack_automation.onInsert(rebuildSunAttack);
-    conn.db.sun_attack_automation.onDelete(rebuildSunAttack);
-    conn.db.sun_attack_automation.onUpdate?.(rebuildSunAttack);
-
     return () => {
       conn.db.attack_automation.removeOnInsert(rebuildAttack);
       conn.db.attack_automation.removeOnDelete(rebuildAttack);
@@ -1481,11 +1468,44 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.upgrade_automation.removeOnInsert(rebuildUpgrade);
       conn.db.upgrade_automation.removeOnDelete(rebuildUpgrade);
       conn.db.upgrade_automation.removeOnUpdate?.(rebuildUpgrade);
-      conn.db.sun_attack_automation.removeOnInsert(rebuildSunAttack);
-      conn.db.sun_attack_automation.removeOnDelete(rebuildSunAttack);
-      conn.db.sun_attack_automation.removeOnUpdate?.(rebuildSunAttack);
     };
-  }, [conn]);
+  }, [conn, myIdentity]);
+
+  // Keep clanmates' automation rows (and the bodies they point at) subscribed, so their
+  // attack/relay links draw at every zoom too — see `updateClanAutomationSubscription`.
+  // Driven off `clan_member` rather than the automation tables themselves: it is
+  // clan membership that decides which owners' automations to pull in, and it changes
+  // far less often than any player's automations do.
+  useEffect(() => {
+    // Reads `clan_member` directly rather than through the cached `derived` aggregates:
+    // those are only guaranteed fresh once the dirty-flag effect's own listener has run,
+    // and listener order between independent effects is registration order, not
+    // something worth depending on here.
+    const refreshClanAutomationPin = () => {
+      let myClanId: bigint | undefined;
+      for (const m of conn.db.clan_member.iter()) {
+        if (hexOf(m.playerId) === myIdentity) { myClanId = m.clanId; break; }
+      }
+      const others: string[] = [];
+      if (myClanId !== undefined) {
+        for (const m of conn.db.clan_member.iter()) {
+          if (m.clanId === myClanId && hexOf(m.playerId) !== myIdentity) {
+            others.push(hexOf(m.playerId));
+          }
+        }
+      }
+      updateClanAutomationSubscription(others);
+    };
+    refreshClanAutomationPin();
+    conn.db.clan_member.onInsert(refreshClanAutomationPin);
+    conn.db.clan_member.onDelete(refreshClanAutomationPin);
+    conn.db.clan_member.onUpdate(refreshClanAutomationPin);
+    return () => {
+      conn.db.clan_member.removeOnInsert(refreshClanAutomationPin);
+      conn.db.clan_member.removeOnDelete(refreshClanAutomationPin);
+      conn.db.clan_member.removeOnUpdate(refreshClanAutomationPin);
+    };
+  }, [conn, myIdentity]);
 
   // Invalidate the cached clan/sun/planet aggregates whenever any of the source
   // tables change, so the render loop rebuilds them at most once per frame
@@ -1805,6 +1825,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const right = cam.x + lw / 2 / cam.zoom;
       const top = cam.y - lh / 2 / cam.zoom;
       const bottom = cam.y + lh / 2 / cam.zoom;
+      // Shared by every segment cull this frame: swarm lines, automation/relay dashes,
+      // and the zoomed-out map lines.
+      const viewBox: ViewportBox = { left, right, top, bottom };
 
       ctx.strokeStyle = GRID_COLOR;
       ctx.lineWidth = 1;
@@ -1849,6 +1872,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Rebuild the cached clan/sun/planet aggregates only when a source table
       // has changed since the last frame (see the dirty-flag effect above).
       const derived = getDerived();
+
+      // Clan membership, shared by every pass that needs to classify an owner as
+      // self/ally/enemy: the zoomed-in automation-link pass, the zoomed-out strategic/
+      // logistics map, and (independently, since it predates this) the black-hole pass.
+      const zoomedPlayerClanMap = derived.playerClanMap;
+      const myClanId: number | undefined = zoomedPlayerClanMap.get(myIdentity);
+      // Anything not me and not in my clan — including unowned/unknown — is "enemy".
+      const strategicRelationOf = (ownerHex: string | null): StrategicRelation => {
+        if (!ownerHex) return "enemy";
+        if (ownerHex === myIdentity) return "self";
+        const ownerClan = zoomedPlayerClanMap.get(ownerHex);
+        return (myClanId !== undefined && ownerClan === myClanId) ? "ally" : "enemy";
+      };
 
       // Draw sun background layer: single semi-transparent filled circle showing influence radius.
       //
@@ -2335,38 +2371,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
-        // Automation indicators (using cached sets instead of per-planet DB lookups)
+        // Upgrade automation indicator: animated rotating dotted circle around planet.
+        // The attack-automation dash used to live here too, but a link needs to stay
+        // drawn even when its own source planet is off screen — see the dedicated pass
+        // below (attackAutomationLinks / sunAttackAutomationLinks), which iterates the
+        // automation tables directly instead of piggybacking this per-planet loop.
         if (isMine) {
-          // Attack automation indicator: animated dotted line from source to target
-          if (attackAutoRef.current.has(planet.planetId)) {
-            const sunTargetId = attackAutoSunTargetRef.current.get(planet.planetId);
-            const targetId = attackAutoTargetRef.current.get(planet.planetId);
-            const target = sunTargetId != null
-              ? derived.sunById.get(sunTargetId)
-              : (targetId != null ? derived.planetById.get(targetId) : undefined);
-            if (target) {
-              const swarmKey = `${planet.positionX},${planet.positionY}->${target.x},${target.y}`;
-              const hasActiveSwarm = activeSwarmPathsRef.current.has(swarmKey);
-              if (!hasActiveSwarm) {
-                const tx = target.x * GRID_UNIT;
-                const ty = target.y * GRID_UNIT;
-                ctx.save();
-                ctx.globalAlpha = 0.25;
-                ctx.strokeStyle = myColor;
-                ctx.lineWidth = 1.5;
-                ctx.setLineDash([6, 4]);
-                ctx.lineDashOffset = -(now * 0.002) % 10;
-                ctx.beginPath();
-                ctx.moveTo(px, py);
-                ctx.lineTo(tx, ty);
-                ctx.stroke();
-                ctx.setLineDash([]);
-                ctx.restore();
-              }
-            }
-          }
-
-          // Upgrade automation indicator: animated rotating dotted circle around planet
           if (upgradeAutoRef.current.has(planet.planetId)) {
             ctx.save();
             ctx.globalAlpha = 0.25;
@@ -2436,6 +2446,99 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.lineCap = "butt";
       }
 
+      // Test hook, in the style of `__impactCount`: a canvas draw is otherwise
+      // unobservable from a Playwright test. Written once below, after every dash and
+      // swarm pass for this frame has had a chance to count into it.
+      let linkDashDraws = 0;
+      let linkSwarmDraws = 0;
+
+      // Attack-automation dashes and sun-relay dashes: their own pass, not folded into
+      // the planet/sun loops above. A link has to stay drawn as long as EITHER endpoint
+      // is on screen, so it cannot depend on its own source body surviving a point cull
+      // the way it used to (see the comment on the removed block in the planet loop).
+      // Batched per colour into one Path2D, the same trick the level gauge above uses,
+      // since an empire can hold far more automations than planets are on screen.
+      {
+        const linkDashBatches = new Map<string, Path2D>();
+        const addLinkDash = (color: string, sx: number, sy: number, tx: number, ty: number) => {
+          let path = linkDashBatches.get(color);
+          if (!path) {
+            path = new Path2D();
+            linkDashBatches.set(color, path);
+          }
+          path.moveTo(sx, sy);
+          path.lineTo(tx, ty);
+        };
+        const linkColorOf = (ownerHex: string): string =>
+          ownerHex === myIdentity ? myColor : (playerColors.get(ownerHex)?.color || PINK);
+
+        for (const a of conn.db.attack_automation.iter()) {
+          const ownerHex = hexOf(a.ownerId);
+          const relation = strategicRelationOf(ownerHex);
+          if (relation !== "self" && relation !== "ally") continue;
+          const src = derived.planetById.get(a.sourcePlanetId);
+          if (!src) continue;
+          const tgt = a.targetSunId !== 0n
+            ? derived.sunById.get(a.targetSunId)
+            : derived.planetById.get(a.targetPlanetId);
+          if (!tgt) continue;
+          const swarmKey = `${src.x},${src.y}->${tgt.x},${tgt.y}`;
+          if (activeSwarmPathsRef.current.has(swarmKey)) continue;
+          const sx = src.x * GRID_UNIT, sy = src.y * GRID_UNIT;
+          const tx = tgt.x * GRID_UNIT, ty = tgt.y * GRID_UNIT;
+          if (!segmentIntersectsViewport(sx, sy, tx, ty, viewBox)) continue;
+          addLinkDash(linkColorOf(ownerHex), sx, sy, tx, ty);
+          linkDashDraws++;
+        }
+
+        for (const a of conn.db.sun_attack_automation.iter()) {
+          const ownerHex = hexOf(a.ownerId);
+          const relation = strategicRelationOf(ownerHex);
+          if (relation !== "self" && relation !== "ally") continue;
+          const src = derived.sunById.get(a.sourceSunId);
+          if (!src) continue;
+          // `targetSunId` holds a GALAXY id on a black-hole relay, not a sun id — the
+          // two are independent auto_inc sequences, so looking it up in `sunById` can
+          // silently hit an unrelated real sun. Resolve through `black_hole` instead,
+          // which is subscribed globally and so always resolvable.
+          let tx: number, ty: number;
+          if (a.targetBlackHole) {
+            const bh = conn.db.black_hole.galaxyId.find(a.targetSunId);
+            if (!bh) continue;
+            tx = bh.positionX * GRID_UNIT;
+            ty = bh.positionY * GRID_UNIT;
+          } else {
+            const tgt = derived.sunById.get(a.targetSunId);
+            if (!tgt) continue;
+            tx = tgt.x * GRID_UNIT;
+            ty = tgt.y * GRID_UNIT;
+          }
+          const sx = src.x * GRID_UNIT, sy = src.y * GRID_UNIT;
+          // A relay swarm's `target_x/target_y` is the target body's position on both
+          // branches (the black-hole one included, server-side), so one key format
+          // covers both.
+          const swarmKey = `${src.x},${src.y}->${tx / GRID_UNIT},${ty / GRID_UNIT}`;
+          if (activeSunSwarmPathsRef.current.has(swarmKey)) continue;
+          if (!segmentIntersectsViewport(sx, sy, tx, ty, viewBox)) continue;
+          addLinkDash(linkColorOf(ownerHex), sx, sy, tx, ty);
+          linkDashDraws++;
+        }
+
+        if (linkDashBatches.size > 0) {
+          ctx.save();
+          ctx.globalAlpha = 0.25;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([6, 4]);
+          ctx.lineDashOffset = -(now * 0.002) % 10;
+          for (const [color, path] of linkDashBatches) {
+            ctx.strokeStyle = color;
+            ctx.stroke(path);
+          }
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      }
+
       // Shared swarm rendering helper
       const drawSwarm = (
         sourceX: number, sourceY: number, targetX: number, targetY: number,
@@ -2447,12 +2550,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const tx = targetX * GRID_UNIT;
         const ty = targetY * GRID_UNIT;
 
-        // Viewport culling
-        const swMinX = Math.min(sx, tx);
-        const swMaxX = Math.max(sx, tx);
-        const swMinY = Math.min(sy, ty);
-        const swMaxY = Math.max(sy, ty);
-        if (swMaxX < left || swMinX > right || swMaxY < top || swMinY > bottom) return;
+        // Viewport culling. A plain bounding-box test used to sit here; it is now the
+        // exact segment test, which is what keeps a long line drawn when it merely
+        // crosses the screen instead of only when its bounding box happens to. The
+        // margin covers the head dot and probe-count label, which hang a few world
+        // units off the line itself.
+        if (!segmentIntersectsViewport(sx, sy, tx, ty, viewBox, 20)) return;
+        linkSwarmDraws++;
 
         const launchMs = Number(launchTime);
         const arrivalMs = Number(arrivalTime);
@@ -2582,34 +2686,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       }
 
-      // Draw sun automation indicators (dashed lines between suns)
-      for (const [sourceSunId, targetSunId] of sunAttackAutoTargetRef.current) {
-        const sourceSun = derived.sunById.get(sourceSunId);
-        const targetSun = derived.sunById.get(targetSunId);
-        if (!sourceSun || !targetSun) continue;
-        if (sourceSun.ownerHex !== myIdentity) continue;
-        const sx = sourceSun.x * GRID_UNIT;
-        const sy = sourceSun.y * GRID_UNIT;
-        const tx = targetSun.x * GRID_UNIT;
-        const ty = targetSun.y * GRID_UNIT;
-        // Skip if there's an active swarm on this path (O(1) cached-set lookup
-        // instead of a full sun_swarm scan per automation).
-        const swarmKey = `${sourceSun.x},${sourceSun.y}->${targetSun.x},${targetSun.y}`;
-        if (activeSunSwarmPathsRef.current.has(swarmKey)) continue;
-        ctx.save();
-        ctx.globalAlpha = 0.25;
-        ctx.strokeStyle = myColor;
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([6, 4]);
-        ctx.lineDashOffset = -(now * 0.002) % 10;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(tx, ty);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-
       // Draw sun swarms
       for (const swarm of conn.db.sun_swarm.iter()) {
         drawSwarm(
@@ -2618,6 +2694,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           swarm.probeCount, hexOf(swarm.ownerId), true,
         );
       }
+
+      (window as unknown as { __linkDraws?: { dashes: number; swarms: number } }).__linkDraws =
+        { dashes: linkDashDraws, swarms: linkSwarmDraws };
 
       // Arrival shockwaves, second half: the sparks thrown off the hit, over the body
       // and over the swarm that is still drawn behind them for a frame or two.
@@ -2643,13 +2722,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Zoomed-out simplified grid view: colored squares per planet
       const squareSize = GRID_UNIT * 0.6;
 
-      // Clan membership + position/owner lookups for strategic/logistics modes.
-      // These are read from the cached `derived` aggregates (rebuilt only when the
-      // planet/sun/clan_member tables change) instead of being recomputed from
-      // scratch every animation frame — the SpacetimeDB `.find()` accessor is an
-      // O(n) scan, so resolving owners per-swarm with it would be O(swarms*planets).
-      const zoomedPlayerClanMap = derived.playerClanMap;
-      const myClanId: number | undefined = zoomedPlayerClanMap.get(myIdentity);
+      // Position/owner lookups for strategic/logistics modes. `zoomedPlayerClanMap`/
+      // `myClanId`/`strategicRelationOf` are declared once, above the zoom branch, and
+      // reused here — see the comment there.
       const { planetOwnerHexByPos, planetById, sunOwnerHexByPos, sunById } = derived;
 
       // Build set of planets/suns under hostile attack for strategic mode (blink
@@ -2775,15 +2850,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const pulse = makeBatcher();
         for (const b of list) pulse.add(b.px, b.py, b.size, b.color, b.alpha * blinkAlpha);
         pulse.flush();
-      };
-
-      // Shared relation helper: classify an owner (by identity hex) relative to me.
-      // Anything not me and not in my clan — including unowned/unknown — is "enemy".
-      const strategicRelationOf = (ownerHex: string | null): StrategicRelation => {
-        if (!ownerHex) return "enemy";
-        if (ownerHex === myIdentity) return "self";
-        const ownerClan = zoomedPlayerClanMap.get(ownerHex);
-        return (myClanId !== undefined && ownerClan === myClanId) ? "ally" : "enemy";
       };
 
       // Shared helper: resolve color for a zoomed-out entity based on map mode
@@ -2953,9 +3019,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ) => {
           const x1 = gx1 * GRID_UNIT, y1 = gy1 * GRID_UNIT;
           const x2 = gx2 * GRID_UNIT, y2 = gy2 * GRID_UNIT;
-          // Cull lines whose bounding box is fully off-screen
-          if (Math.max(x1, x2) < left || Math.min(x1, x2) > right ||
-              Math.max(y1, y2) < top || Math.min(y1, y2) > bottom) return;
+          // Exact segment cull, not just its bounding box — see segmentIntersectsViewport.
+          // A small margin covers the blink glow, which can extend past the line itself.
+          if (!segmentIntersectsViewport(x1, y1, x2, y2, viewBox, 16)) return;
           ctx.save();
           ctx.strokeStyle = color;
           if (dashed) {
@@ -3018,16 +3084,31 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const ownerHex = hexOf(a.ownerId);
             if (!isFriendly(strategicRelationOf(ownerHex))) continue;
             const src = planetById.get(a.sourcePlanetId);
-            const tgt = planetById.get(a.targetPlanetId);
-            if (!src || !tgt) continue;
+            if (!src) continue;
+            // A planet can auto-attack a sun instead of another planet (`targetSunId`
+            // set), in which case `targetPlanetId` is the unused sentinel and must not
+            // be looked up in `planetById`.
+            const tgt = a.targetSunId !== 0n
+              ? sunById.get(a.targetSunId)
+              : planetById.get(a.targetPlanetId);
+            if (!tgt) continue;
             drawMapLine(src.x, src.y, tgt.x, tgt.y, senderColor(ownerHex), true, false, 1);
           }
           for (const a of conn.db.sun_attack_automation.iter()) {
             const ownerHex = hexOf(a.ownerId);
             if (!isFriendly(strategicRelationOf(ownerHex))) continue;
             const src = sunById.get(a.sourceSunId);
-            const tgt = sunById.get(a.targetSunId);
-            if (!src || !tgt) continue;
+            if (!src) continue;
+            // `targetSunId` holds a GALAXY id on a black-hole relay, not a sun id (the
+            // two are independent sequences) — resolve through `black_hole` instead.
+            let tgt: { x: number; y: number } | undefined;
+            if (a.targetBlackHole) {
+              const bh = conn.db.black_hole.galaxyId.find(a.targetSunId);
+              tgt = bh ? { x: bh.positionX, y: bh.positionY } : undefined;
+            } else {
+              tgt = sunById.get(a.targetSunId);
+            }
+            if (!tgt) continue;
             drawMapLine(src.x, src.y, tgt.x, tgt.y, senderColor(ownerHex), true, false, 1);
           }
         }

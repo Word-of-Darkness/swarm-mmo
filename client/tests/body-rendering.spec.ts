@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, execSql, querySql, getIdentityFromPage } from "./helpers/test-utils";
+import { enterGame, execSql, querySql, getIdentityFromPage, callAsPlayer } from "./helpers/test-utils";
+import { UNOWNED_KEY } from "./helpers/db";
 import { MAX_LEVEL, PLANET_RADIUS, SUN_BODY_RADIUS_PX } from "../src/constants";
 import { PLANET_GAUGE, litOnlyRadius } from "../src/planetGauge";
 
@@ -151,6 +152,72 @@ async function myBodies(page: Page): Promise<Pt[]> {
     x: cell(r, 0, "position_x") * GRID_UNIT,
     y: cell(r, 1, "position_y") * GRID_UNIT,
   }));
+}
+
+/**
+ * `window.__linkDraws`: the per-frame count of attack-automation/relay dashes and swarm
+ * lines GameCanvas actually stroked, in the style of `__impactCount`. A canvas draw is
+ * otherwise unobservable from a Playwright test.
+ */
+async function linkDraws(page: Page): Promise<{ dashes: number; swarms: number }> {
+  return page.evaluate(
+    () => (window as unknown as { __linkDraws?: { dashes: number; swarms: number } }).__linkDraws
+      ?? { dashes: 0, swarms: 0 },
+  );
+}
+
+/** The player's home planet: id, grid-unit position, world px, and galaxy id. */
+async function homePlanet(page: Page): Promise<{ id: number; gx: number; gy: number; x: number; y: number; galaxyId: string; probes: number }> {
+  const hex = await getIdentityFromPage(page);
+  expect(hex).not.toBeNull();
+  // `owner_key` (an `Identity::ZERO`-for-None mirror), not `owner_id`: SpacetimeDB SQL
+  // cannot compare an `Option<Identity>` column at all (see `Planet.owner_key`'s comment
+  // in lib.rs), so `owner_id = x'...'` is rejected outright — silently, since `querySql`
+  // returns `[]` on a non-ok response.
+  const rows = await querySql(
+    `SELECT planet_id, position_x, position_y, galaxy_id, probe_count FROM planet WHERE owner_key = x'${hex}'`,
+  );
+  expect(rows.length, "the player owns no planet").toBeGreaterThan(0);
+  const gx = cell(rows[0], 1, "position_x");
+  const gy = cell(rows[0], 2, "position_y");
+  return {
+    id: cell(rows[0], 0, "planet_id"),
+    gx, gy,
+    x: gx * GRID_UNIT, y: gy * GRID_UNIT,
+    galaxyId: String(cell(rows[0], 3, "galaxy_id")),
+    probes: cell(rows[0], 4, "probe_count"),
+  };
+}
+
+/**
+ * A neutral planet between `minGU` and `maxGU` grid units from `home`, in the same
+ * galaxy. The band matters for both tests that use this: close enough to keep the flight
+ * or the automation setup fast, far enough that zooming in on the target reliably pushes
+ * the source off screen (see the tests below, which zoom in centred on the target).
+ */
+async function neutralInBand(
+  page: Page,
+  home: { gx: number; gy: number; galaxyId: string },
+  minGU: number,
+  maxGU: number,
+): Promise<{ id: number; gx: number; gy: number; x: number; y: number } | null> {
+  const rows = await querySql(
+    `SELECT planet_id, position_x, position_y FROM planet WHERE owner_key = x'${UNOWNED_KEY}'` +
+      ` AND galaxy_id = ${home.galaxyId}` +
+      ` AND position_x > ${home.gx - maxGU} AND position_x < ${home.gx + maxGU}` +
+      ` AND position_y > ${home.gy - maxGU} AND position_y < ${home.gy + maxGU}`,
+  );
+  let best: { id: number; gx: number; gy: number; x: number; y: number; d: number } | null = null;
+  for (const row of rows) {
+    const gx = cell(row, 1, "position_x");
+    const gy = cell(row, 2, "position_y");
+    const d = Math.hypot(gx - home.gx, gy - home.gy);
+    if (d < minGU || d > maxGU) continue;
+    if (!best || d < best.d) {
+      best = { id: cell(row, 0, "planet_id"), gx, gy, x: gx * GRID_UNIT, y: gy * GRID_UNIT, d };
+    }
+  }
+  return best;
 }
 
 test.describe("Body rendering", () => {
@@ -371,5 +438,127 @@ test.describe("Body rendering", () => {
       expect(brightest, `slot ${i} is not drawn`).toBeGreaterThan(50);
       if (i >= LEVEL) expect(brightest, `slot ${i} is not dim`).toBeLessThan(150);
     }
+  });
+});
+
+// Attack-automation dashes, sun relays and in-flight swarm lines used to depend on their
+// SOURCE body surviving the planet/sun viewport cull (dashes) or on both endpoints sitting
+// inside the same streamed tile (swarms). A link now has to stay drawn as long as either
+// endpoint is on screen. Every test here zooms in centred on the TARGET, which pushes the
+// source planet far off screen, and checks the link still draws.
+test.describe("Automation links", () => {
+  /** Pan the camera (starting on the home planet, per `enterGame`) onto `target`, then
+   *  zoom in centred there so `target` stays put and everything else recedes. */
+  async function focusOnTarget(page: Page, box: Box, home: Pt, target: Pt, notches: number) {
+    const start = safeStart(box, home.x, home.y, 1, await myBodies(page));
+    await panWorldBy(page, box, start, target.x - home.x, target.y - home.y, 1);
+    const centre = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+    await zoomBy(page, centre, notches, false);
+    await page.mouse.move(Math.round(box.x + 10), Math.round(box.y + 10)); // clear of hover rings
+    await page.waitForTimeout(1200);
+    return Math.pow(1.1, notches);
+  }
+
+  /** Points on-screen, spread along the line from `target` (screen centre) towards where
+   *  `home` now sits — off screen, past the near edge. Spread rather than one point: the
+   *  dash pattern animates, so a single point can sit in a gap between dashes at the
+   *  moment it is sampled. */
+  function pointsTowardsHome(box: Box, home: Pt, target: Pt, distances: number[]): Pt[] {
+    const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const dx = home.x - target.x, dy = home.y - target.y;
+    const len = Math.hypot(dx, dy) || 1;
+    return distances.map((d) => ({ x: centre.x + (dx / len) * d, y: centre.y + (dy / len) * d }));
+  }
+
+  test("an attack-automation dash stays drawn when only its target planet is on screen", async ({ page }) => {
+    test.setTimeout(90000);
+    await enterGame(page);
+    await page.waitForTimeout(3000);
+
+    const home = await homePlanet(page);
+    const target = await neutralInBand(page, home, 5, 15);
+    test.skip(target === null, "no neutral planet in range");
+
+    // A threshold at the ceiling never fires during the test: the automation stays a
+    // dash, never an in-flight swarm that would suppress it.
+    expect(await callAsPlayer(page, "set_attack_automation", [home.id, target!.id, 10000])).toBe("");
+
+    const box = (await page.locator("canvas").boundingBox())!;
+    const zoom = await focusOnTarget(page, box, home, target!, 14);
+
+    const draws = await linkDraws(page);
+    expect(draws.dashes, "no dash was drawn with the source off screen").toBeGreaterThanOrEqual(1);
+
+    // Corroborate on pixels: several points along the on-screen stub of the line towards
+    // home, spread out (so the dash's own animation cannot land every one of them in a
+    // gap) and clear of the target planet's own body and gauge — which, on screen, is
+    // PLANET_RADIUS scaled by the zoom this test just applied, not the world-unit radius.
+    const r = PLANET_RADIUS * zoom;
+    const near = pointsTowardsHome(box, home, target!, [r * 1.5, r * 2, r * 2.5]);
+    const before = await samplePixels(page, near);
+    const lit = Math.max(...before.map((p) => Math.max(...p)));
+
+    expect(await callAsPlayer(page, "clear_attack_automation", [home.id])).toBe("");
+    await page.waitForTimeout(600);
+    const after = await samplePixels(page, near);
+
+    expect(lit, "the sampled points never lit up").toBeGreaterThan(Math.max(...after.map((p) => Math.max(...p))));
+  });
+
+  test("a planet-to-sun attack-automation dash stays drawn when only its target sun is on screen", async ({ page }) => {
+    test.setTimeout(90000);
+    await enterGame(page);
+    await page.waitForTimeout(3000);
+
+    const home = await homePlanet(page);
+    const suns = await querySql(
+      `SELECT sun_id, position_x, position_y FROM sun WHERE galaxy_id = ${home.galaxyId}`,
+    );
+    test.skip(suns.length === 0, "no sun in this galaxy");
+    const targets = suns
+      .map((r) => ({ id: cell(r, 0, "sun_id"), gx: cell(r, 1, "position_x"), gy: cell(r, 2, "position_y") }))
+      .map((s) => ({ ...s, x: s.gx * GRID_UNIT, y: s.gy * GRID_UNIT, d: Math.hypot(s.gx - home.gx, s.gy - home.gy) }))
+      // Suns are far sparser than planets (SUN_DENSITY_FACTOR = 0.04), so this band is
+      // wider than the planet one — still comfortably off screen at the zoom below, since
+      // even its lower bound is many screen widths away once zoomed in.
+      .filter((s) => s.d >= 5 && s.d <= 60)
+      .sort((a, b) => a.d - b.d);
+    test.skip(targets.length === 0, "no sun in range");
+    const sun = targets[0];
+
+    expect(await callAsPlayer(page, "set_planet_sun_attack_automation", [home.id, sun.id, 10000])).toBe("");
+
+    const box = (await page.locator("canvas").boundingBox())!;
+    await focusOnTarget(page, box, home, sun, 14);
+
+    const draws = await linkDraws(page);
+    expect(draws.dashes, "no dash was drawn with the source off screen").toBeGreaterThanOrEqual(1);
+  });
+
+  test("an in-flight swarm line stays drawn when only its target planet is on screen", async ({ page }) => {
+    test.setTimeout(90000);
+    await enterGame(page);
+    await page.waitForTimeout(3000);
+
+    const home = await homePlanet(page);
+    test.skip(home.probes < 2, "not enough probes to launch");
+    const target = await neutralInBand(page, home, 5, 15);
+    test.skip(target === null, "no neutral planet in range");
+
+    expect(
+      await callAsPlayer(page, "launch_swarm", [home.id, target!.id, Math.max(1, Math.floor(home.probes / 2))]),
+    ).toBe("");
+    const inFlight = await querySql(`SELECT arrival_time FROM swarm WHERE target_planet_id = ${target!.id}`);
+    expect(inFlight.length, "the swarm never launched").toBeGreaterThan(0);
+    // SpacetimeDB timestamps are in microseconds; at rim speed 1 grid unit is ~15s of
+    // flight, so even the 5 GU floor of the search band leaves well over a minute.
+    const arrivalMs = Number(cell(inFlight[0], 0, "arrival_time")) / 1000;
+    expect(arrivalMs - Date.now(), "not enough flight time left to sample").toBeGreaterThan(5000);
+
+    const box = (await page.locator("canvas").boundingBox())!;
+    await focusOnTarget(page, box, home, target!, 14);
+
+    const draws = await linkDraws(page);
+    expect(draws.swarms, "no swarm line was drawn with the source off screen").toBeGreaterThanOrEqual(1);
   });
 });
