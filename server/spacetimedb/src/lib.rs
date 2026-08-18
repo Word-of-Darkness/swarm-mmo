@@ -3951,6 +3951,41 @@ fn allow_player_action(ctx: &ReducerContext, actor: Identity) -> Result<bool, St
     Ok(allow_action(ctx, actor))
 }
 
+/// Emits a `#[reducer]` entry point with the standard player-action gate: resolve the
+/// acting identity, run `allow_player_action` (attestation + rate budget), and forward
+/// to `$inner` with `sender` prepended. This is the shape shared by every player-facing
+/// reducer that has a `*_as` sibling — see the `_as` functions' own doc comments for why
+/// the gate belongs at this boundary and never one level deeper (the Command Center's
+/// slices, its scheduled continuations, and the bulk reducers all reach the world
+/// through the `_as` helpers directly, so a gate down there would cap a whole batch at
+/// `ACTION_BUDGET_MAX` bodies).
+macro_rules! player_reducer {
+    ($(#[$meta:meta])* pub fn $name:ident($($param:ident : $ty:ty),* $(,)?) => $inner:ident) => {
+        $(#[$meta])*
+        #[reducer]
+        pub fn $name(ctx: &ReducerContext, $($param: $ty),*) -> Result<(), String> {
+            let sender = acting_identity(ctx);
+            if !allow_player_action(ctx, sender)? { return Ok(()); }
+            $inner(ctx, sender, $($param),*)
+        }
+    };
+}
+
+/// The `allow_action`-only counterpart of `player_reducer!`, for the handful of
+/// reducers that skip attestation — clearing an automation costs the world nothing to
+/// abuse, so it only pays the rate budget.
+macro_rules! rate_limited_reducer {
+    ($(#[$meta:meta])* pub fn $name:ident($($param:ident : $ty:ty),* $(,)?) => $inner:ident) => {
+        $(#[$meta])*
+        #[reducer]
+        pub fn $name(ctx: &ReducerContext, $($param: $ty),*) -> Result<(), String> {
+            let sender = acting_identity(ctx);
+            if !allow_action(ctx, sender) { return Ok(()); }
+            $inner(ctx, sender, $($param),*)
+        }
+    };
+}
+
 /// Clamp a caller-proposed TTL into the range the module is willing to honour.
 /// Pure, so the clamp is testable directly.
 fn clamp_attestation_ttl(ttl_ms: u64) -> u64 {
@@ -5214,17 +5249,9 @@ fn do_launch_swarm(
     Ok(())
 }
 
-#[reducer]
-pub fn launch_swarm(
-    ctx: &ReducerContext,
-    source_planet_id: u64,
-    target_planet_id: u64,
-    probe_count: u32,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_player_action(ctx, sender)? { return Ok(()); }
-    launch_swarm_as(ctx, sender, source_planet_id, target_planet_id, probe_count)
-}
+player_reducer!(
+    pub fn launch_swarm(source_planet_id: u64, target_planet_id: u64, probe_count: u32) => launch_swarm_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
@@ -5259,20 +5286,12 @@ fn launch_swarm_as(
     Ok(())
 }
 
-/// Launch an ordinary probe swarm from a planet at a sun. The probes travel as
-/// probes; on arrival they convert at SUPERPROBE_COST:1 into super-probes and
-/// fight the sun's garrison (see `process_swarm_arrival`).
-#[reducer]
-pub fn launch_swarm_at_sun(
-    ctx: &ReducerContext,
-    source_planet_id: u64,
-    target_sun_id: u64,
-    probe_count: u32,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_player_action(ctx, sender)? { return Ok(()); }
-    launch_swarm_at_sun_as(ctx, sender, source_planet_id, target_sun_id, probe_count)
-}
+player_reducer!(
+    /// Launch an ordinary probe swarm from a planet at a sun. The probes travel as
+    /// probes; on arrival they convert at SUPERPROBE_COST:1 into super-probes and
+    /// fight the sun's garrison (see `process_swarm_arrival`).
+    pub fn launch_swarm_at_sun(source_planet_id: u64, target_sun_id: u64, probe_count: u32) => launch_swarm_at_sun_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
@@ -5862,17 +5881,9 @@ pub fn process_sun_production(ctx: &ReducerContext, _job: SunProductionSchedule)
     }
 }
 
-#[reducer]
-pub fn launch_sun_swarm(
-    ctx: &ReducerContext,
-    source_sun_id: u64,
-    target_sun_id: u64,
-    probe_count: u32,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_player_action(ctx, sender)? { return Ok(()); }
-    launch_sun_swarm_as(ctx, sender, source_sun_id, target_sun_id, probe_count)
-}
+player_reducer!(
+    pub fn launch_sun_swarm(source_sun_id: u64, target_sun_id: u64, probe_count: u32) => launch_sun_swarm_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
@@ -5979,23 +5990,13 @@ fn launch_sun_swarm_as(
     Ok(())
 }
 
-/// Launch a super-probe swarm from a sun at a galaxy's black hole. On arrival the
-/// super-probes convert MEGAPROBE_COST:1 into megaprobes and fight the black hole's
-/// garrison (see `process_sun_swarm_black_hole_arrival`). Cross-galaxy is allowed; the
-/// `target_sun_id` field carries the target galaxy id when `target_black_hole` is set.
-#[reducer]
-pub fn launch_sun_swarm_at_black_hole(
-    ctx: &ReducerContext,
-    source_sun_id: u64,
-    target_galaxy_id: u64,
-    probe_count: u32,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_player_action(ctx, sender)? { return Ok(()); }
-    launch_sun_swarm_at_black_hole_as(
-        ctx, sender, source_sun_id, target_galaxy_id, probe_count,
-    )
-}
+player_reducer!(
+    /// Launch a super-probe swarm from a sun at a galaxy's black hole. On arrival the
+    /// super-probes convert MEGAPROBE_COST:1 into megaprobes and fight the black hole's
+    /// garrison (see `process_sun_swarm_black_hole_arrival`). Cross-galaxy is allowed; the
+    /// `target_sun_id` field carries the target galaxy id when `target_black_hole` is set.
+    pub fn launch_sun_swarm_at_black_hole(source_sun_id: u64, target_galaxy_id: u64, probe_count: u32) => launch_sun_swarm_at_black_hole_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
@@ -6087,23 +6088,13 @@ fn launch_sun_swarm_at_black_hole_as(
     Ok(())
 }
 
-/// Set a sun to auto-relay its garrison at a galaxy's black hole: once it reaches
-/// `threshold` super-probes it launches them all (converting to megaprobes on arrival).
-/// `threshold` is player-configurable within the tiered range (100..=10_000).
-/// One auto-target per sun — replaces any sun-target relay (and vice versa).
-#[reducer]
-pub fn set_sun_black_hole_attack_automation(
-    ctx: &ReducerContext,
-    source_sun_id: u64,
-    target_galaxy_id: u64,
-    threshold: u32,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_player_action(ctx, sender)? { return Ok(()); }
-    set_sun_black_hole_attack_automation_as(
-        ctx, sender, source_sun_id, target_galaxy_id, threshold,
-    )
-}
+player_reducer!(
+    /// Set a sun to auto-relay its garrison at a galaxy's black hole: once it reaches
+    /// `threshold` super-probes it launches them all (converting to megaprobes on arrival).
+    /// `threshold` is player-configurable within the tiered range (100..=10_000).
+    /// One auto-target per sun — replaces any sun-target relay (and vice versa).
+    pub fn set_sun_black_hole_attack_automation(source_sun_id: u64, target_galaxy_id: u64, threshold: u32) => set_sun_black_hole_attack_automation_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
@@ -6267,16 +6258,9 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
 
 // ── Sun Attack Automation ─────────────────────────────────────────────────────
 
-#[reducer]
-pub fn set_sun_attack_automation(
-    ctx: &ReducerContext,
-    source_sun_id: u64,
-    target_sun_id: u64,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_player_action(ctx, sender)? { return Ok(()); }
-    set_sun_attack_automation_as(ctx, sender, source_sun_id, target_sun_id)
-}
+player_reducer!(
+    pub fn set_sun_attack_automation(source_sun_id: u64, target_sun_id: u64) => set_sun_attack_automation_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
@@ -6326,15 +6310,9 @@ fn set_sun_attack_automation_as(
     Ok(())
 }
 
-#[reducer]
-pub fn clear_sun_attack_automation(
-    ctx: &ReducerContext,
-    source_sun_id: u64,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
-    clear_sun_attack_automation_as(ctx, sender, source_sun_id)
-}
+rate_limited_reducer!(
+    pub fn clear_sun_attack_automation(source_sun_id: u64) => clear_sun_attack_automation_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
@@ -6741,12 +6719,9 @@ pub fn mark_clan_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
     Ok(())
 }
 
-#[reducer]
-pub fn upgrade_planet(ctx: &ReducerContext, planet_id: u64) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_player_action(ctx, sender)? { return Ok(()); }
-    upgrade_planet_as(ctx, sender, planet_id)
-}
+player_reducer!(
+    pub fn upgrade_planet(planet_id: u64) => upgrade_planet_as
+);
 
 /// One manual upgrade, ownership check included. Split out of the reducer so
 /// `upgrade_planets_bulk` applies exactly this and not a second copy of it.
@@ -7159,17 +7134,9 @@ pub fn unregister_push_subscription(
     Ok(())
 }
 
-#[reducer]
-pub fn set_attack_automation(
-    ctx: &ReducerContext,
-    source_planet_id: u64,
-    target_planet_id: u64,
-    threshold: u32,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_player_action(ctx, sender)? { return Ok(()); }
-    set_attack_automation_as(ctx, sender, source_planet_id, target_planet_id, threshold)
-}
+player_reducer!(
+    pub fn set_attack_automation(source_planet_id: u64, target_planet_id: u64, threshold: u32) => set_attack_automation_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
@@ -7226,23 +7193,13 @@ fn set_attack_automation_as(
     Ok(())
 }
 
-/// Set a planet to auto-attack a SUN: once it reaches ATTACK_AUTOMATION_THRESHOLD
-/// probes it launches them all at the sun (converting 100:1 to super-probes on
-/// arrival). One auto-target per planet — this replaces any planet-target attack
-/// automation, and `set_attack_automation` replaces this.
-#[reducer]
-pub fn set_planet_sun_attack_automation(
-    ctx: &ReducerContext,
-    source_planet_id: u64,
-    target_sun_id: u64,
-    threshold: u32,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_player_action(ctx, sender)? { return Ok(()); }
-    set_planet_sun_attack_automation_as(
-        ctx, sender, source_planet_id, target_sun_id, threshold,
-    )
-}
+player_reducer!(
+    /// Set a planet to auto-attack a SUN: once it reaches ATTACK_AUTOMATION_THRESHOLD
+    /// probes it launches them all at the sun (converting 100:1 to super-probes on
+    /// arrival). One auto-target per planet — this replaces any planet-target attack
+    /// automation, and `set_attack_automation` replaces this.
+    pub fn set_planet_sun_attack_automation(source_planet_id: u64, target_sun_id: u64, threshold: u32) => set_planet_sun_attack_automation_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
@@ -7288,15 +7245,9 @@ fn set_planet_sun_attack_automation_as(
     Ok(())
 }
 
-#[reducer]
-pub fn clear_attack_automation(
-    ctx: &ReducerContext,
-    source_planet_id: u64,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
-    clear_attack_automation_as(ctx, sender, source_planet_id)
-}
+rate_limited_reducer!(
+    pub fn clear_attack_automation(source_planet_id: u64) => clear_attack_automation_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
@@ -7318,15 +7269,9 @@ fn clear_attack_automation_as(
     Ok(())
 }
 
-#[reducer]
-pub fn set_upgrade_automation(
-    ctx: &ReducerContext,
-    planet_id: u64,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_player_action(ctx, sender)? { return Ok(()); }
-    set_upgrade_automation_as(ctx, sender, planet_id)
-}
+player_reducer!(
+    pub fn set_upgrade_automation(planet_id: u64) => set_upgrade_automation_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
@@ -7358,15 +7303,9 @@ fn set_upgrade_automation_as(
     Ok(())
 }
 
-#[reducer]
-pub fn clear_upgrade_automation(
-    ctx: &ReducerContext,
-    planet_id: u64,
-) -> Result<(), String> {
-    let sender = acting_identity(ctx);
-    if !allow_action(ctx, sender) { return Ok(()); }
-    clear_upgrade_automation_as(ctx, sender, planet_id)
-}
+rate_limited_reducer!(
+    pub fn clear_upgrade_automation(planet_id: u64) => clear_upgrade_automation_as
+);
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
