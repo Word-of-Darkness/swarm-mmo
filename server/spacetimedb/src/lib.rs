@@ -1378,6 +1378,45 @@ fn insert_sun(ctx: &ReducerContext, sun: Sun) -> Sun {
     })
 }
 
+/// Find `planet_id`, verifying it exists and belongs to `sender`. Centralizes the
+/// find-then-check-ownership guard that opened every reducer taking a planet as an
+/// actor's own — a swarm's source, a relay's source, the planet being upgraded.
+/// `not_found` and `not_owned` are the two error strings verbatim, since callers word
+/// them slightly differently depending on the planet's role (e.g. "Source planet not
+/// found" / "You don't own the source planet" vs. "Planet not found" / "You don't own
+/// this planet").
+fn require_own_planet(
+    ctx: &ReducerContext,
+    sender: Identity,
+    planet_id: u64,
+    not_found: &str,
+    not_owned: &str,
+) -> Result<Planet, String> {
+    let planet = ctx.db.planet().planet_id().find(planet_id)
+        .ok_or_else(|| not_found.to_string())?;
+    if planet.owner_id != Some(sender) {
+        return Err(not_owned.to_string());
+    }
+    Ok(planet)
+}
+
+/// The sun counterpart of `require_own_planet`. See it for why the messages are passed
+/// in rather than fixed.
+fn require_own_sun(
+    ctx: &ReducerContext,
+    sender: Identity,
+    sun_id: u64,
+    not_found: &str,
+    not_owned: &str,
+) -> Result<Sun, String> {
+    let sun = ctx.db.sun().sun_id().find(sun_id)
+        .ok_or_else(|| not_found.to_string())?;
+    if sun.owner_id != Some(sender) {
+        return Err(not_owned.to_string());
+    }
+    Ok(sun)
+}
+
 fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
     let dx = (bx - ax) as f64;
     let dy = (by - ay) as f64;
@@ -5203,11 +5242,9 @@ fn launch_swarm_as(
     if source_planet_id == target_planet_id {
         return Err("Cannot target the same planet".to_string());
     }
-    let source = ctx.db.planet().planet_id().find(source_planet_id)
-        .ok_or("Source planet not found")?;
-    if source.owner_id != Some(sender) {
-        return Err("You don't own the source planet".to_string());
-    }
+    let source = require_own_planet(
+        ctx, sender, source_planet_id, "Source planet not found", "You don't own the source planet",
+    )?;
     let (src_interval, src_rate) = effective_interval_and_rate(ctx, &source);
     let (current_probes, new_tick) = apply_production_with_interval(&source, ctx.timestamp, src_interval, src_rate);
     if probe_count == 0 || probe_count > current_probes {
@@ -5250,11 +5287,9 @@ fn launch_swarm_at_sun_as(
 ) -> Result<(), String> {
     let _launcher = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    let source = ctx.db.planet().planet_id().find(source_planet_id)
-        .ok_or("Source planet not found")?;
-    if source.owner_id != Some(sender) {
-        return Err("You don't own the source planet".to_string());
-    }
+    let source = require_own_planet(
+        ctx, sender, source_planet_id, "Source planet not found", "You don't own the source planet",
+    )?;
     let target = ctx.db.sun().sun_id().find(target_sun_id)
         .ok_or("Target sun not found")?;
     // A sun attack must field at least one super-probe; anything less converts to zero on
@@ -5857,11 +5892,9 @@ fn launch_sun_swarm_as(
         return Err("Cannot target the same sun".to_string());
     }
 
-    let source = ctx.db.sun().sun_id().find(source_sun_id)
-        .ok_or("Source sun not found")?;
-    if source.owner_id != Some(sender) {
-        return Err("You don't own the source sun".to_string());
-    }
+    let source = require_own_sun(
+        ctx, sender, source_sun_id, "Source sun not found", "You don't own the source sun",
+    )?;
 
     // The sun's garrison is fed only by combat (no auto-production), so the stored
     // count is authoritative — no materialization needed.
@@ -5977,11 +6010,9 @@ fn launch_sun_swarm_at_black_hole_as(
 ) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    let source = ctx.db.sun().sun_id().find(source_sun_id)
-        .ok_or("Source sun not found")?;
-    if source.owner_id != Some(sender) {
-        return Err("You don't own the source sun".to_string());
-    }
+    let source = require_own_sun(
+        ctx, sender, source_sun_id, "Source sun not found", "You don't own the source sun",
+    )?;
     let target = ctx.db.black_hole().galaxy_id().find(target_galaxy_id)
         .ok_or("Black hole not found")?;
     // Must field at least one megaprobe; less converts to zero on arrival and is lost
@@ -6087,11 +6118,9 @@ fn set_sun_black_hole_attack_automation_as(
 ) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    let source = ctx.db.sun().sun_id().find(source_sun_id)
-        .ok_or("Source sun not found")?;
-    if source.owner_id != Some(sender) {
-        return Err("You don't own the source sun".to_string());
-    }
+    let source = require_own_sun(
+        ctx, sender, source_sun_id, "Source sun not found", "You don't own the source sun",
+    )?;
     let _target = ctx.db.black_hole().galaxy_id().find(target_galaxy_id)
         .ok_or("Black hole not found")?;
     // Super-probes convert 100:1 into megaprobes on arrival, so the threshold uses the
@@ -6261,11 +6290,9 @@ fn set_sun_attack_automation_as(
 ) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    let source = ctx.db.sun().sun_id().find(source_sun_id)
-        .ok_or("Source sun not found")?;
-    if source.owner_id != Some(sender) {
-        return Err("You don't own the source sun".to_string());
-    }
+    let source = require_own_sun(
+        ctx, sender, source_sun_id, "Source sun not found", "You don't own the source sun",
+    )?;
     let target = ctx.db.sun().sun_id().find(target_sun_id)
         .ok_or("Target sun not found")?;
     if source_sun_id == target_sun_id {
@@ -6737,11 +6764,9 @@ fn upgrade_planet_as(
 ) -> Result<(), String> {
     let _upgrader = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    let planet = ctx.db.planet().planet_id().find(planet_id)
-        .ok_or("Planet not found")?;
-    if planet.owner_id != Some(sender) {
-        return Err("You don't own this planet".to_string());
-    }
+    let planet = require_own_planet(
+        ctx, sender, planet_id, "Planet not found", "You don't own this planet",
+    )?;
     let (up_interval, up_rate) = effective_interval_and_rate(ctx, &planet);
     let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, up_interval, up_rate);
     do_upgrade_planet(ctx, planet, current_probes, new_tick)?;
@@ -7159,11 +7184,9 @@ fn set_attack_automation_as(
 ) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    let source = ctx.db.planet().planet_id().find(source_planet_id)
-        .ok_or("Source planet not found")?;
-    if source.owner_id != Some(sender) {
-        return Err("You don't own the source planet".to_string());
-    }
+    let source = require_own_planet(
+        ctx, sender, source_planet_id, "Source planet not found", "You don't own the source planet",
+    )?;
     let target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
     if source_planet_id == target_planet_id {
@@ -7234,11 +7257,9 @@ fn set_planet_sun_attack_automation_as(
 ) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    let source = ctx.db.planet().planet_id().find(source_planet_id)
-        .ok_or("Source planet not found")?;
-    if source.owner_id != Some(sender) {
-        return Err("You don't own the source planet".to_string());
-    }
+    let source = require_own_planet(
+        ctx, sender, source_planet_id, "Source planet not found", "You don't own the source planet",
+    )?;
     let target = ctx.db.sun().sun_id().find(target_sun_id)
         .ok_or("Target sun not found")?;
     // Planet→sun probes convert 100:1 into super-probes on arrival, so the threshold uses
@@ -7318,11 +7339,9 @@ fn set_upgrade_automation_as(
 ) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    let planet = ctx.db.planet().planet_id().find(planet_id)
-        .ok_or("Planet not found")?;
-    if planet.owner_id != Some(sender) {
-        return Err("You don't own this planet".to_string());
-    }
+    let _planet = require_own_planet(
+        ctx, sender, planet_id, "Planet not found", "You don't own this planet",
+    )?;
     // Nothing for the automation to do: `do_upgrade_planet` refuses a meteorite, and it
     // produces nothing, so the row would sit there until the body expired under it.
     if ctx.db.meteorite().planet_id().find(planet_id).is_some() {
