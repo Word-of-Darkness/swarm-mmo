@@ -2536,6 +2536,32 @@ fn galaxy_center(ctx: &ReducerContext, galaxy_id: u64) -> (i32, i32) {
         .unwrap_or((0, 0))
 }
 
+/// Arrival time for a swarm launched right now from `(x, y)` in `galaxy_id`, covering
+/// `dist_gu` grid units. Travel time scales with the source's distance from ITS galaxy
+/// center (rim = fast, core = slow); the Velocity upgrade then applies on top if the
+/// launch point sits near a friendly sun. Centralizes what used to be copy-pasted at
+/// every launch site: planet swarms, sun swarms, sun relay firings and black-hole
+/// strikes all compute the same thing off different position/galaxy/owner triples.
+fn compute_arrival_time(
+    ctx: &ReducerContext,
+    dist_gu: f64,
+    x: i32,
+    y: i32,
+    galaxy_id: u64,
+    owner_id: Identity,
+) -> Timestamp {
+    let (gcx, gcy) = galaxy_center(ctx, galaxy_id);
+    let base_travel_ms = compute_travel_time_ms(dist_gu, x, y, gcx, gcy);
+    let travel_ms = if pos_near_friendly_sun(ctx, x, y, owner_id) {
+        let vel_level = get_player_upgrade_level(ctx, owner_id, 0); // 0 = Velocity
+        let multiplier = 1.0 + balance::TECH_VELOCITY_PER_LEVEL * vel_level as f64;
+        (base_travel_ms as f64 / multiplier) as u64
+    } else {
+        base_travel_ms
+    };
+    ctx.timestamp + std::time::Duration::from_millis(travel_ms)
+}
+
 /// Check if two players are in the same clan.
 fn are_allied(ctx: &ReducerContext, a: Identity, b: Identity) -> bool {
     if a == b { return true; }
@@ -5092,19 +5118,7 @@ fn do_launch_swarm(
     // probes must not reset the production timer.
     let tick_for_update = new_tick;
 
-    // Travel time scales with the source's distance from ITS galaxy center (rim
-    // = fast, core = slow); apply the velocity upgrade on top if the source planet
-    // is near a friendly sun.
-    let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
-    let base_travel_ms = compute_travel_time_ms(dist_gu, source_x, source_y, gcx, gcy);
-    let travel_ms = if let Some(owner) = planet_near_friendly_sun(ctx, &source) {
-        let vel_level = get_player_upgrade_level(ctx, owner, 0); // 0 = Velocity
-        let multiplier = 1.0 + balance::TECH_VELOCITY_PER_LEVEL * vel_level as f64;
-        (base_travel_ms as f64 / multiplier) as u64
-    } else {
-        base_travel_ms
-    };
-    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_ms);
+    let arrival_time = compute_arrival_time(ctx, dist_gu, source_x, source_y, source.galaxy_id, owner_id);
     put_planet(ctx, Planet {
         probe_count: remaining,
         last_update_tick: tick_for_update,
@@ -5880,16 +5894,7 @@ fn launch_sun_swarm_as(
     let remaining = source.probe_count - probe_count;
     // Border toll: only the surviving share of the super-probes leaves the source's galaxy.
     let launched = apply_cross_galaxy_loss(probe_count, toll);
-    let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
-    let base_travel_ms = compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy);
-    let travel_ms = if pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender) {
-        let vel_level = get_player_upgrade_level(ctx, sender, 0); // 0 = Velocity
-        let multiplier = 1.0 + balance::TECH_VELOCITY_PER_LEVEL * vel_level as f64;
-        (base_travel_ms as f64 / multiplier) as u64
-    } else {
-        base_travel_ms
-    };
-    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_ms);
+    let arrival_time = compute_arrival_time(ctx, dist_gu, source.position_x, source.position_y, source.galaxy_id, sender);
 
     // Preserve partial production/decay progress: `materialized_tick` only advanced
     // by whole consumed ticks. Launching probes must not reset the production timer.
@@ -6002,16 +6007,7 @@ fn launch_sun_swarm_at_black_hole_as(
     // Border toll: attacking another galaxy's black hole costs that galaxy's toll off the
     // super-probes.
     let launched = apply_cross_galaxy_loss(probe_count, toll);
-    let (gcx, gcy) = galaxy_center(ctx, source.galaxy_id);
-    let base_travel_ms = compute_travel_time_ms(dist_gu, source.position_x, source.position_y, gcx, gcy);
-    let travel_ms = if pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender) {
-        let vel_level = get_player_upgrade_level(ctx, sender, 0); // 0 = Velocity
-        let multiplier = 1.0 + balance::TECH_VELOCITY_PER_LEVEL * vel_level as f64;
-        (base_travel_ms as f64 / multiplier) as u64
-    } else {
-        base_travel_ms
-    };
-    let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_ms);
+    let arrival_time = compute_arrival_time(ctx, dist_gu, source.position_x, source.position_y, source.galaxy_id, sender);
 
     put_sun(ctx, Sun {
         probe_count: remaining,
@@ -6416,16 +6412,7 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     let threshold = relay_stored_threshold(kind, auto.threshold.max(floor), floor);
     if sun.probe_count >= threshold {
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, tx, ty);
-        let (gcx, gcy) = galaxy_center(ctx, sun.galaxy_id);
-        let base_travel_ms = compute_travel_time_ms(dist_gu, sun.position_x, sun.position_y, gcx, gcy);
-        let travel_ms = if pos_near_friendly_sun(ctx, sun.position_x, sun.position_y, owner_id) {
-            let vel_level = get_player_upgrade_level(ctx, owner_id, 0); // 0 = Velocity
-            let multiplier = 1.0 + balance::TECH_VELOCITY_PER_LEVEL * vel_level as f64;
-            (base_travel_ms as f64 / multiplier) as u64
-        } else {
-            base_travel_ms
-        };
-        let arrival_time = ctx.timestamp + std::time::Duration::from_millis(travel_ms);
+        let arrival_time = compute_arrival_time(ctx, dist_gu, sun.position_x, sun.position_y, sun.galaxy_id, owner_id);
         // Trimmed to what converts, exactly as a manual launch is — a planet relay goes
         // through `do_launch_swarm`, which owns the same rule for the tier below. What sits
         // above the last whole conversion stays on the sun and counts toward the next
