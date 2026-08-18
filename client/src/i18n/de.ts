@@ -277,8 +277,8 @@ export const de: Catalog = {
   "tips.invite.body": (f: Fmt, reward: number, energy: number) =>
     `Im Anpassen-Panel liegt dein Einladungslink. Du bekommst ${f.n(reward)} Credits, sobald jemand, der ihm folgt, ${f.n(energy)} Gesamtenergie erreicht, und die Zahl bezahlter Einladungen ist nicht begrenzt.`,
   "tips.borderToll.title": "Grenzübergänge wählen",
-  "tips.borderToll.body": (f: Fmt, ownedPct: number, lossPct: number) =>
-    `Der Zoll für einen Angriff in eine andere Galaxie hängt davon ab, wie viel dieser Galaxie schon beansprucht ist, und von nichts anderem. Bei ${f.n(ownedPct)}% beanspruchten Planeten verlierst du ${f.n(lossPct)}% des Schwarms an der Grenze, bei allen nichts. Eine Galaxie, die niemand beansprucht hat, ist unerreichbar.`,
+  "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
+    `Eine Galaxie ist in den ersten ${f.n(graceDays)} Tagen unerreichbar. Danach sinkt der Zoll um ${f.n(decayPerDay)}% pro Tag und erreicht bis Tag ${f.n(openDays)} 0%.`,
   "tips.collapse.title": "Eine Galaxie kollabieren",
   "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
     `Ein Kollaps braucht ${f.n(megaprobes)} Megasonden am Schwarzen Loch und jede Sonne der Galaxie in deiner Hand oder in der eines Clan-Verbündeten. Er zahlt ${f.n(reward)} Credits und gibt jeder Sonne, die du irgendwo besitzt, dauerhaft 1 Energie pro Minute mehr.`,
@@ -401,7 +401,7 @@ export const de: Catalog = {
   "radial.someIntergalactic": "TEILS INTERGALAKTISCH",
   "radial.unreachable": "UNERREICHBAR",
   "radial.lostInTransit": (f: Fmt, pct: number) => `${f.n(pct)}% gehen unterwegs verloren`,
-  "radial.unreachableDetail": "diese Galaxie ist unbesiedelt",
+  "radial.unreachableDetail": "diese Galaxie ist noch in ihrer Schutzfrist",
   "radial.meteoriteNoAuto":
     "Ein Meteorit verfällt innerhalb einer Stunde und lässt sich nicht automatisieren",
   "radial.takesIt": "nimmt es ein",
@@ -436,7 +436,7 @@ export const de: Catalog = {
     `${f.n(count)} ${unit} · nimmt es ein`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `INTERGALAKTISCH - ${f.n(pct)}% gehen unterwegs verloren`,
-  "drag.unreachable": "UNERREICHBAR - diese Galaxie ist unbesiedelt",
+  "drag.unreachable": "UNERREICHBAR - diese Galaxie ist noch in ihrer Schutzfrist",
   "drag.legend": "0-9 halten schickt diesen %-Anteil, C nimmt es ein, LEERTASTE automatisiert",
   "drag.legendTouch": "loslassen, um die Menge zu wählen; das Rad hat eine Einnahme-Marke und Auto",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
@@ -471,7 +471,7 @@ export const de: Catalog = {
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% liegt unter den ${f.n(floor)} Sonden, die die Grenze überstehen.`,
   "flash.unreachableGalaxy":
-    "Diese Galaxie ist unbesiedelt. Ihre Grenze vernichtet alles, was du schickst.",
+    "Diese Galaxie ist noch in ihrer Schutzfrist. Ihre Grenze vernichtet alles, was du schickst.",
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `braucht ${f.n(count)} ${unit} zum Einnehmen`,
   "flash.sunSwarmsTargets": "Sonnenschwärme erreichen nur Sonnen und Schwarze Löcher.",

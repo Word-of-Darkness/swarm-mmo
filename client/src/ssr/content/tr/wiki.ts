@@ -119,19 +119,16 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Hız nereden fırlattığına bağlıdır</h2>
 <p>Sürü hızı, sürünün <b>nereden fırlatıldığına</b> bağlıdır, kaç sonda taşıdığına değil. Bir galaksinin kenarına yakın fırlatılan sürüler taban hızın <b>4&times;</b>'ine kadar çıkar, çekirdeğin derinlerinden çıkanlar ise <b>&frac14;&times;</b> kadar yavaş gider. Yavaş bir sürü savunana tepki vermek için daha çok zaman tanır.</p>
 <h2>Başka bir galaksiye saldırmak</h2>
-<p>Yeni oluşturulmuş bir galaksi ilk ${b.gracePeriodDays} günü boyunca <b>ulaşılamazdır</b>; bu sürede ne kadarı sahiplenilirse sahiplenilsin fark etmez. Dışarıdan içeriye yapılan her fırlatma reddedilir. Kara deliği kalan günleri sayar ve galaksi haritada çerçeveli görünür.</p>
-<p>Ondan sonra bir galaksi sınırını geçerken sürünün bir kısmı yok olur. Ne kadarı yalnızca <b>hedef</b> galaksiye bağlıdır: galaksi ne kadar boşsa o kadar çok kaybedersin.</p>
-<p>Bir güneş bunun için ${b.sunClaimWeight} gezegen sayılır, kara delik ise ${b.blackHoleClaimWeight} gezegen.</p>
+<p>Yeni oluşturulmuş bir galaksi ilk ${b.gracePeriodDays} günü boyunca <b>ulaşılamazdır</b>. Dışarıdan içeriye yapılan her fırlatma reddedilir, ve yeni oyuncular tam olarak bu galaksilere doğar. Kara deliği kalan günleri sayar ve galaksi haritada çerçeveli görünür.</p>
+<p>Ondan sonra galaksi sınırını geçerken sürünün bir kısmı yok olur. Bedel %100'den başlar ve galaksi yaşlandıkça günde %${b.borderTollDecayPctPerDay} düşer, ${b.borderTollOpenDays}. günde %0'a ulaşır.</p>
 <table>
-<thead><tr><th>Hedef galaksinin sahiplenilme oranı</th><th>Sınırda kaybolan sürü</th></tr></thead>
+<thead><tr><th>Galaksi yaşı</th><th>Sınırda kaybolan sürü</th></tr></thead>
 <tbody>
-${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr>`).join("\n")}
+${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>Bir galaksideki bütün gezegenleri süpürmek bedeli pek değiştirmez; sınırı açan güneşler ve kara deliktir.</p>
 <p>Bedel sondalar, süper sondalar ve mega sondalar için aynı şekilde geçerlidir, otomasyonlar için de her tetiklemede. Saldırı kadranı yollamadan önce güncel rakamı gösterir.</p>
-<p>Kimsenin hiçbir şey sahiplenmediği bir galaksi <b>ulaşılamaz</b>: oraya her fırlatma reddedilir. Yeni oyuncular bu galaksilere doğar.</p>
-<p>Sınır bedeli varıştaki dönüşümden önce alındığı için, bir şey indirebilen en küçük saldırı da bedelle birlikte yükselir. Yarısı sahiplenilmiş bir galaksinin aldığı %${b.crossGalaxyAnchorLossPct} bedelde bir süper sonda <b>${b.superProbeCostAtAnchor} sondaya</b>, bir mega sonda <b>${b.megaProbeCostAtAnchor} süper sondaya</b> mal olur. Daha küçük fırlatmalar kabul edilip yolda kaybedilmek yerine reddedilir.</p>
+<p>Sınır bedeli varıştaki dönüşümden önce alındığı için, bir şey indirebilen en küçük saldırı da bedelle birlikte yükselir. Sınırın açıldığı ilk günde, %90 kayıpla, bir süper sonda <b>${b.superProbeCostFirstDayOpen} sondaya</b>, bir mega sonda <b>${b.megaProbeCostFirstDayOpen} süper sondaya</b> mal olur. Daha küçük fırlatmalar kabul edilip yolda kaybedilmek yerine reddedilir.</p>
 <p>Bu tabanın üzerinde hiçbir şey boşa gitmez: bir yollama dönüşen kadarına kırpılır, yani kendi galaksindeki bir güneşe yollanan ${b.trimExampleSend} sonda ${b.trimExampleDelivered} olarak yola çıkar ve gezegen ${b.trimExampleKept}'ü tutar.</p>`,
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
@@ -147,10 +144,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <h2>Bir güneşi almak</h2>
 <p>Gezegenlerinden birinden bir güneşe sürükle ve kaç sonda yollayacağını seç. Varışta her <b>${b.superProbeCost} sonda 1 süper sondaya dönüşür</b> ve yollama bunların tam sayısına kırpılır, yani bir saldırı en az ${b.superProbeCost} sonda ister. Süper sondalar güneşin garnizonuyla çarpışır; kazanırsan güneş, enerji geliriyle birlikte senindir.</p>
-<p>Bu fiyatı iki şey değiştirir. Dost bir güneşin yarıçapı içinden fırlatırsan <a href="/tr/wiki/energy-and-tech">Dönüşüm</a> teknolojisi süper sondayı ucuzlatır. Galaksi sınırını aşarak saldırmak ise pahalılaştırır: yarısı sahiplenilmiş bir galaksiye karşı ${b.superProbeCostAtAnchor} sonda (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
+<p>Bu fiyatı iki şey değiştirir. Dost bir güneşin yarıçapı içinden fırlatırsan <a href="/tr/wiki/energy-and-tech">Dönüşüm</a> teknolojisi süper sondayı ucuzlatır. Galaksi sınırını aşarak saldırmak ise pahalılaştırır, sınırın açıldığı ilk günde ${b.superProbeCostFirstDayOpen} sondaya kadar (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
 <h2>Bir güneşi elde tutmak</h2>
 <p>Güneşler kendi başlarına süper sonda üretmez, yani bir güneşin garnizonu yalnızca ona yolladığın kadardır. Her saldırı onu aşındırır ve çekişmeli bir güneş tekrarlanan saldırılardan sonra el değiştirir.</p>
-<p>Bir galaksinin güneşlerini elinde tutmak, dışarıdan saldıranlar için sınır bedelini düşürür (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
 <h2>Güneş sürüleri</h2>
 <p>Aralarında süper sonda aktarmak için sahip olduğun bir güneşten diğerine sürükle; cepheyi böyle beslersin. Normal sürüler gibi giderler, hızları kaynak güneşin galaksisinde nerede olduğuna bağlıdır ve varışta savaşırlar. Sınır aşarken diğer her şeyle aynı bedeli öderler.</p>`,
       related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
@@ -169,8 +165,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Galaksisi ilk ${b.gracePeriodDays} günü içindeyken kalan günler garnizon sayısının altında görünür ve tek tek gök cisimlerinin çizilmeyi bıraktığı kadar uzaklaştırsan bile galaksi çerçeveli kalır. Bu süre dolana dek dışarıdan içeriye hiçbir şey fırlatılamaz (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
 <h2>Saldırı</h2>
 <p>Kara deliğe yalnızca güneşler saldırabilir. <b>Güneşlerinden</b> birinden sürükle; varışta her <b>${b.megaProbeCost} süper sonda 1 mega sondaya dönüşür</b>, yani bir saldırı en az ${b.megaProbeCost} süper sonda ister. Garnizonu aşarsan kara delik senindir.</p>
-<p>Herhangi bir galaksideki kara deliğe, başka bir galaksiden de saldırabilirsin; orada sınır bedeli alt sınırı yarısı sahiplenilmiş bir galaksiye karşı <b>${b.megaProbeCostAtAnchor} süper sondaya</b> çıkarır.</p>
-<p>Bir galaksinin kara deliğini elinde tutmak, dışarıdan saldıranlar için sınır bedelini düşürür (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
+<p>Herhangi bir galaksideki kara deliğe, başka bir galaksiden de saldırabilirsin; orada sınır bedeli alt sınırı, sınırın açıldığı ilk günde <b>${b.megaProbeCostFirstDayOpen} süper sondaya</b> kadar çıkarır.</p>
 <h2>Çökertme</h2>
 <p>Sahip olduğun bir kara deliği çökertebilmen için iki koşulun birden sağlanması gerekir:</p>
 <ul>
@@ -293,7 +288,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Otomasyonlar sunucuda çalışır, yani oyun kapalıyken de iş görürler.</p>
 <h2>Saldırı otomasyonu</h2>
 <p>Bir gezegen, seçtiğin bir eşiğe her ulaştığında stoğunu bir hedefe yollar; eşik <b>${b.thresholdMin} ila ${b.thresholdMax} sonda</b> arasındadır. Sürüklerken BOŞLUK tuşunu basılı tutarak ya da radyal menüden kur: <b>Oto</b>'yu aç, sonra eşiği seçmek için kadranı sürükle.</p>
-<p>Bir güneşe yöneltildiğinde sondalar, her yollamada olduğu gibi varışta süper sondaya dönüşür. Galaksi sınırını geçtiğinde aktarım her tetiklemede bedeli öder; bu, yarısı sahiplenilmiş bir galaksiye karşı tabanı <b>${b.thresholdMinAtAnchor}</b>'a çıkarır.</p>
+<p>Bir güneşe yöneltildiğinde sondalar, her yollamada olduğu gibi varışta süper sondaya dönüşür. Galaksi sınırını geçtiğinde aktarım her tetiklemede bedeli öder; bu, tabanı sınırın açıldığı ilk günde <b>${b.thresholdMinFirstDayOpen}</b>'a kadar çıkarır.</p>
 <p>Bir <a href="/tr/wiki/meteorites">göktaşı</a> otomasyon hedefi olamaz, çünkü bir saat içinde süresi dolar.</p>
 <h2>Güneş otomasyonu</h2>
 <p>Bir güneş, eline geçen süper sondaları hemen başka bir güneşe iletir; takviyeyi cepheye böyle akıtırsın. Bir kara deliğe yöneltildiğinde ise seçtiğin bir eşiği bekler, ${b.thresholdMin} ila ${b.thresholdMax} süper sonda.</p>

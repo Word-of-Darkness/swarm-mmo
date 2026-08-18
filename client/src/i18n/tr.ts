@@ -279,8 +279,8 @@ export const tr: Catalog = {
   "tips.invite.body": (f: Fmt, reward: number, energy: number) =>
     `Davet bağlantın Kişiselleştir panelinde. Bağlantını izleyen biri ${f.n(energy)} toplam enerjiye ulaştığında ${f.n(reward)} kredi kazanırsın ve ödeme alacağın davet sayısında sınır yok.`,
   "tips.borderToll.title": "Sınır Geçişlerini Seç",
-  "tips.borderToll.body": (f: Fmt, ownedPct: number, lossPct: number) =>
-    `Başka bir galaksiye saldırmanın bedeli, yalnızca o galaksinin ne kadarının sahiplenildiğine bağlıdır. Gezegenlerinin %${f.n(ownedPct)}'i sahiplenilmişse sürünün %${f.n(lossPct)}'ini sınırda kaybedersin; tamamı sahiplenilmişse hiç kaybetmezsin. Kimsenin sahiplenmediği bir galaksiye ulaşılamaz.`,
+  "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
+    `Bir galaksi ilk ${f.n(graceDays)} gün boyunca ulaşılamaz. Bundan sonra bedel günde %${f.n(decayPerDay)} düşer ve ${f.n(openDays)}. günde 0'a ulaşır.`,
   "tips.collapse.title": "Bir Galaksiyi Çökertmek",
   "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
     `Bir kara deliği çökertmek için ${f.n(megaprobes)} mega sondanın orada olması ve galaksideki her güneşin sende ya da bir klan müttefikinde olması gerekir. ${f.n(reward)} kredi öder ve nerede olursa olsun sahip olduğun her güneşe kalıcı olarak dakikada 1 enerji ekler.`,
@@ -455,7 +455,7 @@ export const tr: Catalog = {
   "radial.someIntergalactic": "BAZI KAYNAKLAR GALAKSİLER ARASI",
   "radial.unreachable": "ULAŞILAMAZ",
   "radial.lostInTransit": (f: Fmt, pct: number) => `yolda %${f.n(pct)} kaybolur`,
-  "radial.unreachableDetail": "o galaksiye kimse yerleşmemiş",
+  "radial.unreachableDetail": "o galaksi hâlâ koruma süresinde",
   "radial.meteoriteNoAuto":
     "Bir göktaşı bir saat içinde kaybolur, otomatiğe bağlanamaz",
   "radial.takesIt": "ele geçirir",
@@ -513,7 +513,7 @@ export const tr: Catalog = {
     `${f.n(count)} ${unit} · ele geçirir`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `GALAKSİLER ARASI - yolda %${f.n(pct)} kaybolur`,
-  "drag.unreachable": "ULAŞILAMAZ - o galaksiye kimse yerleşmemiş",
+  "drag.unreachable": "ULAŞILAMAZ - o galaksi hâlâ koruma süresinde",
   "drag.legend": "o oranı göndermek için 0-9, ele geçirmek için C, otomatik için BOŞLUK",
   "drag.legendTouch": "kaç tane gideceğini seçmek için bırak; kadranda ele geçirme işareti ve Oto var",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
@@ -548,7 +548,7 @@ export const tr: Catalog = {
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `%${f.n(pct)}, sınırdan sağ çıkan ${f.n(floor)} sondanın altında.`,
   "flash.unreachableGalaxy":
-    "O galaksiye kimse yerleşmemiş. Sınırı gönderdiğin her şeyi yok eder.",
+    "O galaksi hâlâ koruma süresinde. Sınırı gönderdiğin her şeyi yok eder.",
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `ele geçirmek için ${f.n(count)} ${unit} gerekir`,
   "flash.sunSwarmsTargets": "Güneş sürüleri yalnızca güneşlere ve kara deliklere ulaşır.",

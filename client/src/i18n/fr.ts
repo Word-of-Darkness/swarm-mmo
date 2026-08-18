@@ -276,8 +276,8 @@ export const fr: Catalog = {
   "tips.invite.body": (f: Fmt, reward: number, energy: number) =>
     `Le panneau Personnaliser contient votre lien d'invitation. Vous gagnez ${f.n(reward)} crédits quand quelqu'un qui le suit atteint ${f.n(energy)} d'énergie totale, et il n'y a pas de limite aux invitations payées.`,
   "tips.borderToll.title": "Choisissez vos passages de frontière",
-  "tips.borderToll.body": (f: Fmt, ownedPct: number, lossPct: number) =>
-    `Le péage pour attaquer une autre galaxie dépend de la part déjà réclamée, rien d'autre. À ${f.n(ownedPct)}% de ses planètes réclamées vous perdez ${f.n(lossPct)}% de l'essaim à la frontière; à 100% vous ne perdez rien. Une galaxie que personne n'a réclamée est inaccessible.`,
+  "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
+    `Une galaxie est inaccessible pendant ses ${f.n(graceDays)} premiers jours. Ensuite le péage baisse de ${f.n(decayPerDay)}% par jour, jusqu'à atteindre 0 au jour ${f.n(openDays)}.`,
   "tips.collapse.title": "Effondrer une galaxie",
   "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
     `Effondrer un trou noir exige ${f.n(megaprobes)} mégasondes en garnison et que vous ou un allié de clan possédiez tous les soleils de la galaxie. Il rapporte ${f.n(reward)} crédits et ajoute en permanence 1 énergie par minute à chaque soleil que vous possédez, partout.`,
@@ -452,7 +452,7 @@ export const fr: Catalog = {
   "radial.someIntergalactic": "CERTAINES SOURCES INTERGALACTIQUES",
   "radial.unreachable": "INACCESSIBLE",
   "radial.lostInTransit": (f: Fmt, pct: number) => `${f.n(pct)}% perdu en transit`,
-  "radial.unreachableDetail": "personne n'a colonisé cette galaxie",
+  "radial.unreachableDetail": "cette galaxie est encore dans sa période de grâce",
   "radial.meteoriteNoAuto":
     "Une météorite expire en moins d'une heure et ne peut pas être automatisée",
   "radial.takesIt": "la conquiert",
@@ -509,7 +509,7 @@ export const fr: Catalog = {
     `${f.n(count)} ${unit} · la conquiert`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `INTERGALACTIQUE - ${f.n(pct)}% perdu en transit`,
-  "drag.unreachable": "INACCESSIBLE - personne n'a colonisé cette galaxie",
+  "drag.unreachable": "INACCESSIBLE - cette galaxie est encore dans sa période de grâce",
   "drag.legend": "maintenez 0-9 pour envoyer ce %, C pour la conquérir, ESPACE pour automatiser",
   "drag.legendTouch": "relâchez pour choisir le nombre; le cadran a une marque de conquête et Auto",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
@@ -544,7 +544,7 @@ export const fr: Catalog = {
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% est en-dessous des ${f.n(floor)} sondes qui survivent à la frontière.`,
   "flash.unreachableGalaxy":
-    "Personne n'a colonisé cette galaxie. Sa frontière détruit tout ce que vous envoyez.",
+    "Cette galaxie est encore dans sa période de grâce. Sa frontière détruit tout ce que vous envoyez.",
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `besoin de ${f.n(count)} ${unit} pour la conquérir`,
   "flash.sunSwarmsTargets": "Les essaims de soleil ne rejoignent que les soleils et les trous noirs.",

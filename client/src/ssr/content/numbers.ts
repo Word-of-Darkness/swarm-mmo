@@ -12,8 +12,9 @@
 //
 // JSX-free: the content modules import this, and the Playwright specs import those.
 import {
-  BLACK_HOLE_CLAIM_WEIGHT,
   BLACK_HOLE_COLLAPSE_THRESHOLD,
+  BORDER_TOLL_DECAY_PCT_PER_DAY,
+  BORDER_TOLL_OPEN_DAYS,
   BORDER_TOLL_ROWS,
   COMMAND_BATCH_SIZE,
   COLLAPSE_REWARD_CREDITS,
@@ -22,8 +23,6 @@ import {
   COMMAND_CENTER_PERIOD_DAYS,
   COMMAND_CENTER_DAY_COST_CREDITS,
   COMMAND_CENTER_DAY_PERIOD_DAYS,
-  CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT,
-  CROSS_GALAXY_LOSS_ANCHOR_PCT,
   GALAXY_GRACE_PERIOD_MS,
   minPayloadFor,
   tieredThresholdFloor,
@@ -48,7 +47,6 @@ import {
   TECH_DEFENCE_PER_LEVEL,
   TECH_TOUGHNESS_PER_LEVEL,
   TECH_VELOCITY_PER_LEVEL,
-  SUN_CLAIM_WEIGHT,
   SUN_RADIUS,
   sunEnergyPerTick,
   SUPERPROBE_COST,
@@ -83,30 +81,23 @@ export function balance(locale: Locale) {
     /** Credits a collapse pays, on top of the prestige level. */
     collapseReward: n(COLLAPSE_REWARD_CREDITS),
     /**
-     * The border toll, as a table of claimed% → lost%.
+     * The border toll, as a table of galaxy age (days) → lost%.
      *
-     * The one number in this file the client does not compile from a constant. The toll
-     * is a curve over how much of the target galaxy is claimed, evaluated server-side
-     * per galaxy (`cross_galaxy_loss_pct`) and read off `galaxy.cross_loss_pct` at
-     * runtime, so there is no client constant to derive it from. BORDER_TOLL_ROWS is
-     * therefore written out, and `borderToll.parity.test.ts` pins it against
-     * shared/fixtures/border-toll.json, which the server generates from the curve itself.
+     * Mirrors the server's `galaxy_border_toll` exactly (see `borderTollAtAgeDays`), so
+     * unlike the old claim-based curve this one IS a client formula, not an opaque
+     * per-galaxy value. `borderToll.parity.test.ts` still pins BORDER_TOLL_ROWS against
+     * shared/fixtures/border-toll.json, which the server generates from the same formula.
      */
-    borderToll: BORDER_TOLL_ROWS.map(({ ownedPct, lossPct }) => ({
-      owned: n(ownedPct),
+    borderToll: BORDER_TOLL_ROWS.map(({ ageDays, lossPct }) => ({
+      age: n(ageDays),
       loss: n(lossPct),
     })),
-    /**
-     * What a sun and the black hole are worth, in planets, when measuring how claimed a
-     * galaxy is. That measure is what the toll table above reads.
-     */
-    sunClaimWeight: n(SUN_CLAIM_WEIGHT),
-    blackHoleClaimWeight: n(BLACK_HOLE_CLAIM_WEIGHT),
-    /** The toll at the curve's anchor, which is the one figure the prose names inline. */
-    crossGalaxyAnchorOwnedPct: n(CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT),
-    crossGalaxyAnchorLossPct: n(CROSS_GALAXY_LOSS_ANCHOR_PCT),
-    /** How long a new galaxy is unreachable from outside, before the border toll above applies. */
+    /** How long a new galaxy is unreachable from outside, before the toll starts falling. */
     gracePeriodDays: n(GALAXY_GRACE_PERIOD_MS / (24 * 60 * 60 * 1000)),
+    /** How many points the toll falls per day once grace ends. */
+    borderTollDecayPctPerDay: n(BORDER_TOLL_DECAY_PCT_PER_DAY),
+    /** The age (days after creation) at which the toll bottoms out at 0. */
+    borderTollOpenDays: n(BORDER_TOLL_OPEN_DAYS),
 
     /** The upgrade curve's coefficient: probes to upgrade a planet are this times L². */
     upgradeCostPerLevel: n(PLANET_UPGRADE_COST_PER_LEVEL),
@@ -125,10 +116,11 @@ export function balance(locale: Locale) {
     /** Probes per super-probe, and super-probes per megaprobe. */
     superProbeCost: n(SUPERPROBE_COST),
     megaProbeCost: n(MEGAPROBE_COST),
-    /** What a cross-galaxy attack needs to land one, at the curve's anchor toll. Every
-     *  floor scales with the toll, so this is the anchor's figure and not a fixed one. */
-    superProbeCostAtAnchor: n(minPayloadFor(SUPERPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT)!),
-    megaProbeCostAtAnchor: n(minPayloadFor(MEGAPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT)!),
+    /** What a cross-galaxy attack needs to land one, on the first day the border is open
+     *  (toll 90%). Every floor scales with the toll, so this is that day's figure and not
+     *  a fixed one. */
+    superProbeCostFirstDayOpen: n(minPayloadFor(SUPERPROBE_COST, 90)!),
+    megaProbeCostFirstDayOpen: n(minPayloadFor(MEGAPROBE_COST, 90)!),
 
     /** What a super-probe costs at full Conversion, launched from near a friendly sun. */
     superProbeCostAtMaxConversion: n(superProbeCostAtConversion(MAX_UPGRADE_LEVEL)),
@@ -162,7 +154,7 @@ export function balance(locale: Locale) {
     /** Automation threshold slider bounds, and the raised floor across a border. */
     thresholdMin: n(TIERED_THRESHOLD_MIN),
     thresholdMax: n(TIERED_THRESHOLD_MAX),
-    thresholdMinAtAnchor: n(tieredThresholdFloor(SUPERPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT)!),
+    thresholdMinFirstDayOpen: n(tieredThresholdFloor(SUPERPROBE_COST, 90)!),
 
     /*
      * The tech curve. Same shape as the planet upgrade curve, quoted term by term because

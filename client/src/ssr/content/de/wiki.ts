@@ -118,19 +118,16 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Die Geschwindigkeit hängt vom Startort ab</h2>
 <p>Die Schwarmgeschwindigkeit hängt davon ab, <b>wo der Schwarm startet</b>, nicht davon, wie viele Sonden er trägt. Schwärme vom Rand einer Galaxie fliegen mit bis zu <b>4&times;</b> der Grundgeschwindigkeit, Schwärme aus dem tiefen Kern mit nur <b>&frac14;&times;</b>. Ein langsamer Schwarm gibt dem Verteidiger mehr Zeit zu reagieren.</p>
 <h2>Eine andere Galaxie angreifen</h2>
-<p>Eine neu erstellte Galaxie ist ihre ersten ${b.gracePeriodDays} Tage lang <b>unerreichbar</b>, ganz gleich, wie viel davon in dieser Zeit eingenommen wird. Jeder Start von aussen in sie hinein wird abgelehnt. Ihr Schwarzes Loch zählt die Tage herunter, und die Galaxie ist auf der Karte umrandet.</p>
-<p>Danach wird ein Teil des Schwarms beim Überqueren einer Galaxiengrenze zerstört. Wie viel, hängt allein an der <b>Zielgalaxie</b>: je leerer sie ist, desto mehr verlierst du.</p>
-<p>Eine Sonne zählt dabei wie ${b.sunClaimWeight} Planeten, das Schwarze Loch wie ${b.blackHoleClaimWeight}.</p>
+<p>Eine neu erstellte Galaxie ist ihre ersten ${b.gracePeriodDays} Tage lang <b>unerreichbar</b>. Jeder Start von aussen in sie hinein wird abgelehnt, und in solche Galaxien starten neue Spieler. Ihr Schwarzes Loch zählt die Tage herunter, und die Galaxie ist auf der Karte umrandet.</p>
+<p>Danach wird beim Überqueren einer Galaxiengrenze ein Teil des Schwarms zerstört. Der Zoll beginnt bei 100% und sinkt mit dem Alter der Galaxie um ${b.borderTollDecayPctPerDay}% pro Tag, bis er ab Tag ${b.borderTollOpenDays} bei 0% liegt.</p>
 <table>
-<thead><tr><th>Zielgalaxie eingenommen</th><th>An der Grenze verlorener Schwarm</th></tr></thead>
+<thead><tr><th>Alter der Galaxie</th><th>An der Grenze verlorener Schwarm</th></tr></thead>
 <tbody>
-${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr>`).join("\n")}
+${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>Alle Planeten einer Galaxie einzunehmen bewegt den Zoll kaum; erst die Sonnen und das Schwarze Loch öffnen eine Grenze.</p>
 <p>Der Zoll gilt für Sonden, Supersonden und Megasonden gleichermassen, und für Automatiken bei jedem Feuern. Das Angriffsrad zeigt dir den aktuellen Wert, bevor du schickst.</p>
-<p>Eine Galaxie, in der niemand irgendetwas eingenommen hat, ist <b>unerreichbar</b>: jeder Start dorthin wird abgelehnt. In solche Galaxien starten neue Spieler.</p>
-<p>Weil die Grenze vor der Umwandlung bei der Ankunft abgezogen wird, steigt mit dem Zoll auch der kleinste Angriff, der noch etwas landet. Bei den ${b.crossGalaxyAnchorLossPct}%, die eine halb eingenommene Galaxie verlangt, kostet eine Supersonde <b>${b.superProbeCostAtAnchor} Sonden</b> und eine Megasonde <b>${b.megaProbeCostAtAnchor} Supersonden</b>. Kleinere Starts werden abgelehnt statt angenommen und verloren.</p>
+<p>Weil die Grenze vor der Umwandlung bei der Ankunft abgezogen wird, steigt mit dem Zoll auch der kleinste Angriff, der noch etwas landet. Am ersten Tag, an dem eine Grenze öffnet, bei 90% Verlust, kostet eine Supersonde <b>${b.superProbeCostFirstDayOpen} Sonden</b> und eine Megasonde <b>${b.megaProbeCostFirstDayOpen} Supersonden</b>. Kleinere Starts werden abgelehnt statt angenommen und verloren.</p>
 <p>Oberhalb dieser Grenze geht nichts verloren: ein Versand wird auf das gekürzt, was umgewandelt wird, ${b.trimExampleSend} Sonden auf eine Sonne in deiner Galaxie starten also als ${b.trimExampleDelivered}, und der Planet behält ${b.trimExampleKept}.</p>`,
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
@@ -146,10 +143,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <h2>Eine Sonne nehmen</h2>
 <p>Zieh von einem deiner Planeten auf eine Sonne und wähle, wie viele Sonden mitfliegen. Bei der Ankunft werden je <b>${b.superProbeCost} Sonden zu 1 Supersonde</b>, und ein Versand wird auf eine ganze Zahl davon gekürzt, ein Angriff braucht also mindestens ${b.superProbeCost} Sonden. Die Supersonden kämpfen gegen die Garnison der Sonne; gewinnst du, gehört die Sonne dir, samt ihren Energieeinkünften.</p>
-<p>Zwei Dinge verschieben diesen Preis. Startest du aus dem Radius einer befreundeten Sonne, macht die Technologie <a href="/de/wiki/energy-and-tech">Umwandlung</a> eine Supersonde billiger. Ein Angriff über eine Galaxiengrenze macht sie teurer, gegen eine halb eingenommene Galaxie ${b.superProbeCostAtAnchor} Sonden (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
+<p>Zwei Dinge verschieben diesen Preis. Startest du aus dem Radius einer befreundeten Sonne, macht die Technologie <a href="/de/wiki/energy-and-tech">Umwandlung</a> eine Supersonde billiger. Ein Angriff über eine Galaxiengrenze macht sie teurer, bis zu ${b.superProbeCostFirstDayOpen} Sonden direkt nachdem die Grenze öffnet (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
 <h2>Eine Sonne halten</h2>
 <p>Sonnen produzieren selbst keine Supersonden, die Garnison einer Sonne ist also immer nur das, was du ihr geschickt hast. Jeder Angriff zehrt daran, und eine umkämpfte Sonne wechselt nach wiederholten Angriffen den Besitzer.</p>
-<p>Wer die Sonnen einer Galaxie hält, senkt damit ihren Grenzzoll für Angreifer von aussen (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
 <h2>Sonnenschwärme</h2>
 <p>Zieh von einer deiner Sonnen auf eine andere, um Supersonden weiterzuleiten; so hältst du eine Front versorgt. Sie fliegen wie gewöhnliche Schwärme, mit einer Geschwindigkeit nach der Lage der Quellsonne in ihrer Galaxie, und kämpfen bei der Ankunft. Über eine Grenze zahlen sie denselben Zoll wie alles andere.</p>`,
       related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
@@ -168,8 +164,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Solange seine Galaxie noch in ihren ersten ${b.gracePeriodDays} Tagen steht, stehen die verbleibenden Tage unter der Garnisonszahl, und die Galaxie ist auch dann umrandet, wenn du so weit hinauszoomst, dass einzelne Körper nicht mehr gezeichnet werden. Bis das abläuft, lässt sich von aussen nichts hineinschicken (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
 <h2>Angreifen</h2>
 <p>Nur Sonnen können ein Schwarzes Loch angreifen. Zieh von einer deiner <b>Sonnen</b>, dann werden bei der Ankunft je <b>${b.megaProbeCost} Supersonden zu 1 Megasonde</b>, ein Angriff braucht also mindestens ${b.megaProbeCost} Supersonden. Schlägst du die Garnison, gehört das Schwarze Loch dir.</p>
-<p>Du kannst ein Schwarzes Loch in jeder Galaxie angreifen, auch aus einer anderen heraus, wo der Grenzzoll das Minimum auf <b>${b.megaProbeCostAtAnchor} Supersonden</b> gegen eine halb eingenommene Galaxie hebt.</p>
-<p>Wer das Schwarze Loch einer Galaxie hält, senkt damit ihren Grenzzoll für Angreifer von aussen (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
+<p>Du kannst ein Schwarzes Loch in jeder Galaxie angreifen, auch aus einer anderen heraus, wo der Grenzzoll das Minimum direkt nachdem die Grenze öffnet auf bis zu <b>${b.megaProbeCostFirstDayOpen} Supersonden</b> hebt.</p>
 <h2>Kollabieren lassen</h2>
 <p>Zwei Bedingungen müssen erfüllt sein, bevor du ein Schwarzes Loch in deinem Besitz kollabieren lassen kannst:</p>
 <ul>
@@ -292,7 +287,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Automatiken laufen auf dem Server, sie arbeiten also weiter, während das Spiel geschlossen ist.</p>
 <h2>Angriffsautomatik</h2>
 <p>Ein Planet schickt seinen Vorrat immer dann an ein Ziel, wenn er eine Schwelle deiner Wahl erreicht, irgendwo zwischen <b>${b.thresholdMin} und ${b.thresholdMax} Sonden</b>. Richte sie ein, indem du beim Ziehen die LEERTASTE hältst, oder über das Radialmenü: <b>Auto</b> umschalten, dann am Rad die Schwelle wählen.</p>
-<p>Auf eine Sonne gerichtet werden die Sonden bei der Ankunft zu Supersonden wie bei jedem anderen Versand. Über eine Galaxiengrenze zahlt die Weiterleitung bei jedem Feuern den Zoll, was ihre Untergrenze gegen eine halb eingenommene Galaxie auf <b>${b.thresholdMinAtAnchor}</b> hebt.</p>
+<p>Auf eine Sonne gerichtet werden die Sonden bei der Ankunft zu Supersonden wie bei jedem anderen Versand. Über eine Galaxiengrenze zahlt die Weiterleitung bei jedem Feuern den Zoll, was ihre Untergrenze direkt nachdem die Grenze öffnet auf bis zu <b>${b.thresholdMinFirstDayOpen}</b> hebt.</p>
 <p>Ein <a href="/de/wiki/meteorites">Meteorit</a> kann kein Automatikziel sein, weil er innerhalb der Stunde verfällt.</p>
 <h2>Sonnenautomatik</h2>
 <p>Eine Sonne leitet ihre Supersonden an eine andere Sonne weiter, sobald sie welche hat; so hältst du Nachschub in Richtung Front in Bewegung. Auf ein Schwarzes Loch gerichtet wartet sie stattdessen auf eine Schwelle deiner Wahl, ${b.thresholdMin} bis ${b.thresholdMax} Supersonden.</p>

@@ -122,18 +122,15 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>La vitesse d'un essaim dépend de <b>l'endroit d'où il est lancé</b>, pas du nombre de sondes qu'il transporte. Les essaims lancés près du bord d'une galaxie vont jusqu'à <b>4&times;</b> la vitesse de base, ceux lancés depuis le cœur seulement <b>&frac14;&times;</b>. Un essaim lent laisse plus de temps de réaction au défenseur.</p>
 <h2>Attaquer une autre galaxie</h2>
 <p>Une galaxie nouvellement créée est <b>inaccessible</b> pendant ses ${b.gracePeriodDays} premiers jours, quelle que soit la part qui en est prise pendant ce temps. Tout lancement vers elle depuis l'extérieur est refusé. Son trou noir décompte les jours restants, et la galaxie est entourée d'un anneau sur la carte.</p>
-<p>Après ça, une partie de l'essaim est détruite en franchissant une frontière de galaxie. Le montant dépend uniquement de la galaxie <b>cible</b> : plus elle est vide, plus vous perdez.</p>
-<p>Un soleil compte pour ${b.sunClaimWeight} planètes dans ce calcul, et le trou noir pour ${b.blackHoleClaimWeight}.</p>
+<p>Après ça, une partie de l'essaim est détruite en franchissant une frontière. Le péage démarre à 100% et baisse de ${b.borderTollDecayPctPerDay}% par jour à mesure que la galaxie vieillit, jusqu'à atteindre 0% au jour ${b.borderTollOpenDays}.</p>
 <table>
-<thead><tr><th>Galaxie cible conquise</th><th>Essaim perdu à la frontière</th></tr></thead>
+<thead><tr><th>Âge de la galaxie</th><th>Essaim perdu à la frontière</th></tr></thead>
 <tbody>
-${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr>`).join("\n")}
+${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>Balayer toutes les planètes d'une galaxie ne fait presque pas bouger le péage ; ce sont les soleils et le trou noir qui ouvrent une frontière.</p>
 <p>Le péage s'applique aussi bien aux sondes, supersondes et mégasondes, et aux automatisations à chaque déclenchement. Le cadran d'attaque affiche le chiffre en vigueur avant l'envoi.</p>
-<p>Une galaxie où personne n'a rien conquis est <b>inaccessible</b> : tout lancement vers elle est refusé. Ce sont les galaxies où apparaissent les nouveaux joueurs.</p>
-<p>Comme la frontière est prélevée avant la conversion à l'arrivée, la plus petite attaque qui livre quelque chose augmente avec le péage. Au ${b.crossGalaxyAnchorLossPct}% que prélève une galaxie conquise à moitié, une supersonde coûte <b>${b.superProbeCostAtAnchor} sondes</b> et une mégasonde <b>${b.megaProbeCostAtAnchor} supersondes</b>. Les envois plus petits sont refusés plutôt qu'acceptés et perdus.</p>
+<p>Comme la frontière est prélevée avant la conversion à l'arrivée, la plus petite attaque qui livre quelque chose augmente avec le péage. Le premier jour où une frontière s'ouvre, à 90% de pertes, une supersonde coûte <b>${b.superProbeCostFirstDayOpen} sondes</b> et une mégasonde <b>${b.megaProbeCostFirstDayOpen} supersondes</b>. Les envois plus petits sont refusés plutôt qu'acceptés et perdus.</p>
 <p>Rien n'est gaspillé au-delà de ce seuil : un envoi est ramené à ce qui se convertit, donc ${b.trimExampleSend} sondes visant un soleil de votre galaxie partent comme ${b.trimExampleDelivered} et la planète garde ${b.trimExampleKept}.</p>`,
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
@@ -149,10 +146,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <h2>Prendre un soleil</h2>
 <p>Faites glisser depuis une de vos planètes jusqu'à un soleil et choisissez combien de sondes envoyer. Chaque groupe de <b>${b.superProbeCost} sondes devient 1 supersonde</b> à l'arrivée, et l'envoi est ramené à un nombre entier d'entre elles, donc une attaque demande au moins ${b.superProbeCost} sondes. Les supersondes affrontent la garnison du soleil ; en cas de victoire, le soleil est à vous, avec les revenus d'énergie qui vont avec.</p>
-<p>Deux choses font varier ce prix. En lançant depuis l'intérieur du rayon d'un soleil allié, la technologie <a href="/fr/wiki/energy-and-tech">Conversion</a> rend une supersonde moins chère. Attaquer en franchissant une frontière la rend plus chère, ${b.superProbeCostAtAnchor} sondes contre une galaxie conquise à moitié (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
+<p>Deux choses font varier ce prix. En lançant depuis l'intérieur du rayon d'un soleil allié, la technologie <a href="/fr/wiki/energy-and-tech">Conversion</a> rend une supersonde moins chère. Attaquer en franchissant une frontière la rend plus chère, jusqu'à ${b.superProbeCostFirstDayOpen} sondes juste après l'ouverture de la frontière (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
 <h2>Tenir un soleil</h2>
 <p>Les soleils ne produisent aucune supersonde d'eux-mêmes, donc la garnison d'un soleil n'est jamais que ce que vous lui avez envoyé. Chaque attaque l'use, et un soleil contesté change de mains après plusieurs attaques.</p>
-<p>Tenir les soleils d'une galaxie abaisse le péage de frontière pour les attaquants venus de l'extérieur (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
 <h2>Essaims de soleil</h2>
 <p>Faites glisser d'un de vos soleils vers un autre pour relayer des supersondes entre eux, ce qui permet de ravitailler un front. Ils voyagent comme des essaims ordinaires, à une vitesse fixée par la position du soleil de départ dans sa galaxie, et combattent à l'arrivée. Visant au-delà d'une frontière, ils paient le même péage que tout le reste.</p>`,
       related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
@@ -171,8 +167,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Tant que sa galaxie est encore dans ses ${b.gracePeriodDays} premiers jours, les jours restants s'affichent sous le compte de la garnison, et la galaxie reste entourée d'un anneau même en dézoomant assez loin pour que les corps individuels cessent d'être dessinés. Rien ne peut être lancé vers elle depuis l'extérieur tant que ce délai n'est pas écoulé (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
 <h2>Attaquer</h2>
 <p>Seuls des soleils peuvent attaquer un trou noir. Faites glisser depuis un de vos <b>soleils</b> et chaque groupe de <b>${b.megaProbeCost} supersondes devient 1 mégasonde</b> à l'arrivée, donc une attaque demande au moins ${b.megaProbeCost} supersondes. Battez la garnison et le trou noir est à vous.</p>
-<p>Vous pouvez attaquer le trou noir de n'importe quelle galaxie, y compris depuis une autre, où le péage de frontière relève le minimum à <b>${b.megaProbeCostAtAnchor} supersondes</b> contre une galaxie conquise à moitié.</p>
-<p>Tenir le trou noir d'une galaxie abaisse le péage de frontière pour les attaquants venus de l'extérieur (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
+<p>Vous pouvez attaquer le trou noir de n'importe quelle galaxie, y compris depuis une autre, où le péage de frontière relève le minimum jusqu'à <b>${b.megaProbeCostFirstDayOpen} supersondes</b> juste après l'ouverture de la frontière.</p>
 <h2>Effondrement</h2>
 <p>Deux conditions doivent être remplies avant de pouvoir faire s'effondrer un trou noir que vous possédez :</p>
 <ul>
@@ -295,7 +290,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Les automatisations tournent sur le serveur, donc elles continuent de fonctionner même quand le jeu est fermé.</p>
 <h2>Automatisation d'attaque</h2>
 <p>Une planète continue d'envoyer son stock vers une cible chaque fois qu'il atteint un seuil que vous choisissez, entre <b>${b.thresholdMin} et ${b.thresholdMax} sondes</b>. Réglez-la en maintenant ESPACE pendant le glissement, ou depuis le menu radial : activez <b>Auto</b>, puis faites glisser le cadran pour choisir le seuil.</p>
-<p>Pointée vers un soleil, les sondes se convertissent en supersondes à l'arrivée comme n'importe quel envoi. Pointée au-delà d'une frontière de galaxie, le relais paie le péage à chaque déclenchement, ce qui relève son plancher à <b>${b.thresholdMinAtAnchor}</b> contre une galaxie conquise à moitié.</p>
+<p>Pointée vers un soleil, les sondes se convertissent en supersondes à l'arrivée comme n'importe quel envoi. Pointée au-delà d'une frontière de galaxie, le relais paie le péage à chaque déclenchement, ce qui relève son plancher jusqu'à <b>${b.thresholdMinFirstDayOpen}</b> juste après l'ouverture de la frontière.</p>
 <p>Un <a href="/fr/wiki/meteorites">météorite</a> ne peut pas être la cible d'une automatisation, puisqu'il expire en moins d'une heure.</p>
 <h2>Automatisation solaire</h2>
 <p>Un soleil transfère ses supersondes vers un autre soleil dès qu'il en a, ce qui permet de garder des renforts en mouvement vers un front. Pointée vers un trou noir, elle attend plutôt un seuil que vous choisissez, entre ${b.thresholdMin} et ${b.thresholdMax} supersondes.</p>

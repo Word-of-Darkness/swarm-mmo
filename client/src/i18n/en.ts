@@ -299,8 +299,8 @@ export const en = {
   "tips.invite.body": (f: Fmt, reward: number, energy: number) =>
     `The Customize panel holds your invite link. You get ${f.n(reward)} credits when somebody who follows it reaches ${f.n(energy)} total energy, and there is no limit on how many invites you are paid for.`,
   "tips.borderToll.title": "Pick Your Border Crossings",
-  "tips.borderToll.body": (f: Fmt, ownedPct: number, lossPct: number) =>
-    `The toll for attacking into another galaxy depends on how much of that galaxy is already claimed, and on nothing else. At ${f.n(ownedPct)}% of its planets claimed you lose ${f.n(lossPct)}% of the swarm at the border; at all of them you lose none. A galaxy nobody has claimed is unreachable.`,
+  "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
+    `A galaxy is unreachable for its first ${f.n(graceDays)} days. After that the toll falls ${f.n(decayPerDay)}% a day, reaching 0 by day ${f.n(openDays)}.`,
   "tips.collapse.title": "Collapsing a Galaxy",
   "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
     `Collapsing a black hole needs ${f.n(megaprobes)} megaprobes garrisoned and every sun in the galaxy held by you or a clan ally. It pays ${f.n(reward)} credits and permanently adds 1 energy per minute to every sun you own, anywhere.`,
@@ -431,7 +431,7 @@ export const en = {
   "radial.unreachable": "UNREACHABLE",
   /** Second line of the dial's border warning: what this particular border costs. */
   "radial.lostInTransit": (f: Fmt, pct: number) => `${f.n(pct)}% lost in transit`,
-  "radial.unreachableDetail": "nobody has settled that galaxy",
+  "radial.unreachableDetail": "that galaxy is still within its grace period",
   "radial.meteoriteNoAuto": "A meteorite expires within the hour and cannot be automated",
   // Marks the detent on the send dial that sends exactly enough to capture the target, and
   // names it again in the readout while the dial sits on it. Keep it short: it is drawn
@@ -473,7 +473,7 @@ export const en = {
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · takes it`,
   "drag.intergalactic": (f: Fmt, pct: number) => `INTERGALACTIC - ${f.n(pct)}% lost in transit`,
-  "drag.unreachable": "UNREACHABLE - nobody has settled that galaxy",
+  "drag.unreachable": "UNREACHABLE - still within its grace period",
   "drag.legend": "hold 0-9 to send that %, C to take it, SPACE to automate",
   /** The same job as `drag.legend` on a touchscreen, where no key can be held: it names
    *  what the dial offers instead, since the capture detent and the Auto control are
@@ -510,7 +510,7 @@ export const en = {
     `${f.n(pct)}% is under the ${f.n(floor)} super-probes that survive the border.`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% is under the ${f.n(floor)} probes that survive the border.`,
-  "flash.unreachableGalaxy": "Nobody has settled that galaxy. Its border destroys everything you send.",
+  "flash.unreachableGalaxy": "That galaxy is still within its grace period. Its border destroys everything you send.",
   /** Held C against a garrison this source cannot out-number. Also used as the drag
    *  readout's line, so the release refuses with the wording the preview already showed. */
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>

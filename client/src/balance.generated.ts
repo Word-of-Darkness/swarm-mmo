@@ -9,7 +9,7 @@
 
 // ── galaxy ─────────────────────────────────────────────────────────────────────
 
-/** Galaxy geometry, the spawn ring, and the anchors of the border-toll curve. */
+/** Galaxy geometry, the spawn ring, and the border-toll decay. */
 
 export const GALAXY_RADIUS: number = 256;
 
@@ -17,13 +17,16 @@ export const GALAXY_RADIUS: number = 256;
 export const GALAXY_SPAWN_MIN_RADIUS_FRAC: number = Math.SQRT1_2;
 
 /** The _MS value both sides use is this times a day, derived in code. */
-export const GALAXY_GRACE_PERIOD_DAYS: number = 5;
+export const GALAXY_GRACE_PERIOD_DAYS: number = 3;
 
 export const SUN_RADIUS: number = 8;
 
-export const CROSS_GALAXY_LOSS_ANCHOR_PCT: number = 90;
-
-export const CROSS_GALAXY_LOSS_ANCHOR_POP: number = 0.5;
+/**
+ * How fast the border toll falls once grace ends: 100% at the moment grace lifts, down by this
+ * many points per day, floored at 0 (GALAXY_GRACE_PERIOD_DAYS + 100/this many days after
+ * creation).
+ */
+export const BORDER_TOLL_DECAY_PCT_PER_DAY: number = 10;
 
 export const UNREACHABLE_LOSS_PCT: number = 100;
 
@@ -32,17 +35,17 @@ export const PLANET_CLAIM_WEIGHT: number = 1;
 export const SUN_CLAIM_WEIGHT: number = 100;
 
 /**
- * How much each body counts toward a galaxy's claimed share, which sets the border toll and
- * spawn occupancy. Independent of SUPERPROBE_COST/MEGAPROBE_COST: chaining those would put a
- * black hole at 10000.
+ * How much each body counts toward a galaxy's claimed share, which sets spawn occupancy.
+ * Independent of SUPERPROBE_COST/MEGAPROBE_COST: chaining those would put a black hole at
+ * 10000.
  */
 export const BLACK_HOLE_CLAIM_WEIGHT: number = 100000;
 
 /**
- * Claimed percentages the wiki's toll table has a row for. The loss column is an output of the
- * curve, not a leaf: see shared/fixtures/border-toll.json.
+ * Galaxy ages (days) the wiki's toll table has a row for. The loss column is an output of the
+ * decay, not a leaf: see shared/fixtures/border-toll.json.
  */
-export const BORDER_TOLL_WIKI_ROWS: readonly number[] = [0, 10, 25, 50, 75, 90, 100];
+export const BORDER_TOLL_WIKI_DAYS: readonly number[] = [3, 4, 6, 8, 11, 13];
 
 export const NEUTRAL_PROBE_RIM_MIN: number = 1;
 

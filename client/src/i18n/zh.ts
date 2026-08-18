@@ -275,8 +275,8 @@ export const zh: Catalog = {
   "tips.invite.body": (f: Fmt, reward: number, energy: number) =>
     `你的邀请链接在自定义面板里。通过链接进来的玩家累计能量达到 ${f.n(energy)} 时，你会得到 ${f.n(reward)} 点数，而且获得奖励的邀请数量没有上限。`,
   "tips.borderToll.title": "挑选跨界目标",
-  "tips.borderToll.body": (f: Fmt, ownedPct: number, lossPct: number) =>
-    `攻入另一个星系的过路损失只取决于那个星系已被占据的比例，别无其他。当它 ${f.n(ownedPct)}% 的行星已被占据时，你会在边界损失 ${f.n(lossPct)}% 的集群；全部被占据时则毫无损失。无人占据过的星系无法抵达。`,
+  "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
+    `星系在创建后的头 ${f.n(graceDays)} 天内无法抵达。此后过路费每天下降 ${f.n(decayPerDay)}%，到第 ${f.n(openDays)} 天降为 0。`,
   "tips.collapse.title": "让星系坍缩",
   "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
     `坍缩黑洞需要 ${f.n(megaprobes)} 个巨型探测器驻守，且星系内每颗恒星都归你或你的部落盟友所有。它会支付 ${f.n(reward)} 点数，并让你在任何地方拥有的每颗恒星永久每分钟多产 1 点能量。`,
@@ -450,7 +450,7 @@ export const zh: Catalog = {
   "radial.someIntergalactic": "部分来源为跨星系",
   "radial.unreachable": "无法抵达",
   "radial.lostInTransit": (f: Fmt, pct: number) => `途中损失 ${f.n(pct)}%`,
-  "radial.unreachableDetail": "那个星系无人定居",
+  "radial.unreachableDetail": "那个星系仍在保护期内",
   "radial.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化",
   "radial.takesIt": "可攻占",
 
@@ -505,7 +505,7 @@ export const zh: Catalog = {
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · 可攻占`,
   "drag.intergalactic": (f: Fmt, pct: number) => `跨星系 - 途中损失 ${f.n(pct)}%`,
-  "drag.unreachable": "无法抵达 - 那个星系无人定居",
+  "drag.unreachable": "无法抵达 - 那个星系仍在保护期内",
   "drag.legend": "按住 0-9 发送对应比例，C 恰好攻占，空格设为自动",
   "drag.legendTouch": "松手即可选择数量；转盘上有攻占标记和自动按钮",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
@@ -538,7 +538,7 @@ export const zh: Catalog = {
     `${f.n(pct)}% 不足以让 ${f.n(floor)} 个超级探针撑过星系边界。`,
   "flash.belowBorderProbes": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% 不足以让 ${f.n(floor)} 个探针撑过星系边界。`,
-  "flash.unreachableGalaxy": "那个星系无人定居，它的边界会摧毁你送去的一切。",
+  "flash.unreachableGalaxy": "那个星系仍在保护期内，它的边界会摧毁你送去的一切。",
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `需要 ${f.n(count)} ${unit} 才能攻占`,
   "flash.sunSwarmsTargets": "恒星蜂群只能抵达恒星和黑洞。",

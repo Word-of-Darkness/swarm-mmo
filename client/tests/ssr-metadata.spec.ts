@@ -11,8 +11,9 @@ import { LOCALES, bcp47 } from "../src/ssr/i18n/locales";
 import { balance } from "../src/ssr/content/numbers";
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
+  BORDER_TOLL_DECAY_PCT_PER_DAY,
+  BORDER_TOLL_OPEN_DAYS,
   COLLAPSE_REWARD_CREDITS,
-  CROSS_GALAXY_LOSS_ANCHOR_PCT,
   COMMAND_CENTER_COST_CREDITS,
   METEORITE_SPAWN_INTERVAL_MS,
   REFERRAL_REWARD_CREDITS,
@@ -276,7 +277,8 @@ test.describe("Wiki and code agree on the numbers", () => {
       expect(b.collapseThreshold, `${where} numbers are not formatted for the locale`).toBe(
         BLACK_HOLE_COLLAPSE_THRESHOLD.toLocaleString(bcp47(locale)),
       );
-      expect(b.crossGalaxyAnchorLossPct).toBe(String(CROSS_GALAXY_LOSS_ANCHOR_PCT));
+      expect(b.borderTollDecayPctPerDay).toBe(String(BORDER_TOLL_DECAY_PCT_PER_DAY));
+      expect(b.borderTollOpenDays).toBe(String(BORDER_TOLL_OPEN_DAYS));
       expect(b.commandCentreCredits).toBe(String(COMMAND_CENTER_COST_CREDITS));
       expect(b.referralReward).toBe(String(REFERRAL_REWARD_CREDITS));
       expect(b.collapseReward).toBe(String(COLLAPSE_REWARD_CREDITS));
@@ -305,19 +307,21 @@ test.describe("Wiki and code agree on the numbers", () => {
       ]);
       await quotes({ kind: "wiki-article", page: "meteorites" }, [b.meteoriteSpawnMinutes]);
       await quotes({ kind: "wiki-article", page: "notifications" }, [b.logsKept]);
-      // The border toll is a curve, so what every locale has to carry is the table of it
-      // rather than one bold figure. The rows are `<td>` cells the prose builds from
-      // `b.borderToll`, which `borderToll.parity.test.ts` pins against the server's curve.
+      // The border toll falls with age rather than one bold figure, so what every locale
+      // has to carry is the table of it. The rows are `<td>` cells the prose builds from
+      // `b.borderToll`, which `borderToll.parity.test.ts` pins against the server's formula.
+      // The age cell's day unit is translated per locale ("d", "j", "天", ...), so the
+      // pattern only pins the numbers and the cell structure around them.
       const attacking = await page({ kind: "wiki-article", page: "attacking" });
       for (const row of b.borderToll) {
         expect(
           attacking,
-          `${where} "attacking" is missing the ${row.owned}% claimed row`,
-        ).toContain(`<td>${row.owned}%</td><td>${row.loss}%</td>`);
+          `${where} "attacking" is missing the day-${row.age} row`,
+        ).toMatch(new RegExp(`<td>${row.age}\\D*</td><td>${row.loss}%</td>`));
       }
       // And the two ends stated as rules, not only as rows.
-      expect(b.borderToll.at(0)).toEqual({ owned: "0", loss: "100" });
-      expect(b.borderToll.at(-1)).toEqual({ owned: "100", loss: "0" });
+      expect(b.borderToll.at(0)?.loss).toBe("100");
+      expect(b.borderToll.at(-1)?.loss).toBe("0");
       await quotes({ kind: "wiki-article", page: "cosmetics" }, [
         b.commandCentreCredits,
         b.commandCentreDays,

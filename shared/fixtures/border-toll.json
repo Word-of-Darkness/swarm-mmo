@@ -1,9 +1,8 @@
 [
-  {"ownedPct":0,"lossPct":100},
-  {"ownedPct":10,"lossPct":99},
-  {"ownedPct":25,"lossPct":99},
-  {"ownedPct":50,"lossPct":90},
-  {"ownedPct":75,"lossPct":61},
-  {"ownedPct":90,"lossPct":29},
-  {"ownedPct":100,"lossPct":0}
+  {"ageDays":3,"lossPct":100},
+  {"ageDays":4,"lossPct":90},
+  {"ageDays":6,"lossPct":70},
+  {"ageDays":8,"lossPct":50},
+  {"ageDays":11,"lossPct":20},
+  {"ageDays":13,"lossPct":0}
 ]

@@ -10,7 +10,8 @@ export {
   ATTACK_THRESHOLD_MIN,
   BLACK_HOLE_CLAIM_WEIGHT,
   BLACK_HOLE_COLLAPSE_THRESHOLD,
-  BORDER_TOLL_WIKI_ROWS,
+  BORDER_TOLL_DECAY_PCT_PER_DAY,
+  BORDER_TOLL_WIKI_DAYS,
   COLLAPSE_REWARD_CREDITS,
   COLLAPSE_SUN_CONTROL_PCT,
   COMMAND_BATCH_SIZE,
@@ -18,8 +19,8 @@ export {
   COMMAND_CENTER_DAY_COST_CREDITS,
   COMMAND_CENTER_DAY_PERIOD_DAYS,
   COMMAND_CENTER_PERIOD_DAYS,
-  CROSS_GALAXY_LOSS_ANCHOR_PCT,
   FEATURE_COMMAND_CENTER,
+  GALAXY_GRACE_PERIOD_DAYS,
   GALAXY_RADIUS,
   GALAXY_SPAWN_MIN_RADIUS_FRAC,
   LOG_TYPE_ATTACKED,
@@ -81,9 +82,9 @@ export {
   UPGRADE_RESET_COST_CREDITS,
 } from "./balance.generated";
 import {
-  BORDER_TOLL_WIKI_ROWS,
+  BORDER_TOLL_DECAY_PCT_PER_DAY,
+  BORDER_TOLL_WIKI_DAYS,
   COLLAPSE_SUN_CONTROL_PCT,
-  CROSS_GALAXY_LOSS_ANCHOR_POP,
   GALAXY_GRACE_PERIOD_DAYS,
   MAX_UPGRADE_LEVEL,
   METEORITE_LIFETIME_MINUTES,
@@ -131,21 +132,25 @@ export const GALAXY_VIEW_ZOOM = 0.03;
 // disk replaced a cluster that was perfectly legible, and it did so while barely two
 // galaxies fitted on screen.
 export const GALAXY_DISK_ZOOM = 0.002;
-// The claimed% at which the border toll's population anchor sits, as a percentage: the
-// curve is authored as a fraction and the prose quotes a percent.
-export const CROSS_GALAXY_LOSS_ANCHOR_OWNED_PCT = CROSS_GALAXY_LOSS_ANCHOR_POP * 100;
-// The claimed% → lost% rows the wiki quotes off the server's curve. Documentation only:
-// nothing in the game reads them, because a launch reads the target galaxy's resolved toll
-// off `galaxy.crossLossPct`. The claimed column is authored in shared/balance.json; the loss
-// column is what the curve produces there, and `borderToll.parity.test.ts` pins the pairs
-// against shared/fixtures/border-toll.json, which the server generates from the curve itself.
-const BORDER_TOLL_LOSS_PCT = [100, 99, 99, 90, 61, 29, 0];
-export const BORDER_TOLL_ROWS: ReadonlyArray<{ ownedPct: number; lossPct: number }> =
-  BORDER_TOLL_WIKI_ROWS.map((ownedPct, i) => ({ ownedPct, lossPct: BORDER_TOLL_LOSS_PCT[i] }));
 // How long a galaxy is unreachable (UNREACHABLE_LOSS_PCT) after `galaxy.createdAt`, before
-// the border-toll curve applies. Used to render the countdown on the black hole, the drag
+// the border toll starts falling. Used to render the countdown on the black hole, the drag
 // ring, and the zoomed-out disk view.
 export const GALAXY_GRACE_PERIOD_MS = GALAXY_GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000;
+// The age (days after creation) at which the border toll bottoms out at 0.
+export const BORDER_TOLL_OPEN_DAYS = GALAXY_GRACE_PERIOD_DAYS + 100 / BORDER_TOLL_DECAY_PCT_PER_DAY;
+// Mirrors the server's `galaxy_border_toll`: 100 during grace, then falling
+// BORDER_TOLL_DECAY_PCT_PER_DAY points per day, floored at 0. Documentation only — nothing in
+// the game reads this, because a launch reads the target galaxy's resolved toll off
+// `galaxy.crossLossPct`.
+export function borderTollAtAgeDays(ageDays: number): number {
+  if (ageDays < GALAXY_GRACE_PERIOD_DAYS) return 100;
+  const decayed = BORDER_TOLL_DECAY_PCT_PER_DAY * (ageDays - GALAXY_GRACE_PERIOD_DAYS);
+  return Math.max(0, 100 - Math.floor(decayed));
+}
+// The age → lost% rows the wiki quotes. `borderToll.parity.test.ts` pins these against
+// shared/fixtures/border-toll.json, which the server generates from the same formula.
+export const BORDER_TOLL_ROWS: ReadonlyArray<{ ageDays: number; lossPct: number }> =
+  BORDER_TOLL_WIKI_DAYS.map((ageDays) => ({ ageDays, lossPct: borderTollAtAgeDays(ageDays) }));
 // What one probe on a sun or a black hole is worth when ranking focus targets against a
 // planet's garrison. Presentation only: nothing in the game reads these, they exist so the
 // focus button lands on the holding a player would call their most important rather than

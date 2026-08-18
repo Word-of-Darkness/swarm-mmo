@@ -118,19 +118,16 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>La velocidad depende de desde dónde lanzas</h2>
 <p>La velocidad del enjambre depende de <b>desde dónde sale</b>, no de cuántas sondas lleva. Los enjambres lanzados cerca del borde de una galaxia van hasta <b>4&times;</b> la velocidad base, y los que salen del centro a tan solo <b>&frac14;&times;</b>. Un enjambre lento le da más tiempo de reacción al defensor.</p>
 <h2>Atacar otra galaxia</h2>
-<p>Una galaxia recién creada es <b>inalcanzable</b> durante sus primeros ${b.gracePeriodDays} días, por mucho que se tome de ella en ese tiempo. Todo lanzamiento hacia ella desde fuera se rechaza. Su agujero negro cuenta los días restantes, y la galaxia aparece rodeada en el mapa.</p>
-<p>Después de eso, al cruzar una frontera de galaxia se destruye parte del enjambre. Cuánto depende solo de la galaxia <b>objetivo</b>: cuanto más vacía esté, más pierdes.</p>
-<p>Un sol cuenta para eso como ${b.sunClaimWeight} planetas, y el agujero negro como ${b.blackHoleClaimWeight}.</p>
+<p>Una galaxia recién creada es <b>inalcanzable</b> durante sus primeros ${b.gracePeriodDays} días. Todo lanzamiento hacia ella desde fuera se rechaza, y son las galaxias donde aparecen los jugadores nuevos. Su agujero negro cuenta los días restantes, y la galaxia aparece rodeada en el mapa.</p>
+<p>Después de eso, al cruzar la frontera se destruye parte del enjambre. El peaje empieza en el 100% y baja un ${b.borderTollDecayPctPerDay}% al día conforme la galaxia envejece, hasta llegar al 0% en el día ${b.borderTollOpenDays}.</p>
 <table>
-<thead><tr><th>Galaxia objetivo tomada</th><th>Enjambre perdido en la frontera</th></tr></thead>
+<thead><tr><th>Edad de la galaxia</th><th>Enjambre perdido en la frontera</th></tr></thead>
 <tbody>
-${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr>`).join("\n")}
+${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>Tomar todos los planetas de una galaxia apenas mueve el peaje; son los soles y el agujero negro los que abren una frontera.</p>
 <p>El peaje vale igual para sondas, supersondas y megasondas, y para las automatizaciones cada vez que disparan. El disco de ataque te muestra la cifra actual antes de enviar.</p>
-<p>Una galaxia donde nadie ha tomado nada es <b>inalcanzable</b>: cualquier envío hacia ella se rechaza. Son las galaxias donde aparecen los jugadores nuevos.</p>
-<p>Como la frontera se cobra antes de la conversión de llegada, el ataque más pequeño que aterriza algo sube con el peaje. Con el ${b.crossGalaxyAnchorLossPct}% que cobra una galaxia tomada a medias, una supersonda cuesta <b>${b.superProbeCostAtAnchor} sondas</b> y una megasonda <b>${b.megaProbeCostAtAnchor} supersondas</b>. Los envíos menores se rechazan en vez de aceptarse y perderse.</p>
+<p>Como la frontera se cobra antes de la conversión de llegada, el ataque más pequeño que aterriza algo sube con el peaje. El primer día que se abre una frontera, con un 90% perdido, una supersonda cuesta <b>${b.superProbeCostFirstDayOpen} sondas</b> y una megasonda <b>${b.megaProbeCostFirstDayOpen} supersondas</b>. Los envíos menores se rechazan en vez de aceptarse y perderse.</p>
 <p>Por encima de ese mínimo no se desperdicia nada: el envío se recorta a lo que se convierte, así que ${b.trimExampleSend} sondas enviadas a un sol de tu galaxia salen como ${b.trimExampleDelivered} y el planeta se queda con ${b.trimExampleKept}.</p>`,
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
@@ -146,10 +143,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <h2>Tomar un sol</h2>
 <p>Arrastra desde uno de tus planetas hasta un sol y elige cuántas sondas envías. Al llegar, cada <b>${b.superProbeCost} sondas se convierten en 1 supersonda</b>, y el envío se recorta a un número entero de ellas, así que un ataque necesita al menos ${b.superProbeCost} sondas. Las supersondas pelean con la guarnición del sol; si ganas, el sol es tuyo junto con su renta de energía.</p>
-<p>Dos cosas mueven ese precio. Si lanzas desde dentro del radio de un sol aliado, la tecnología <a href="/es/wiki/energy-and-tech">Conversión</a> abarata la supersonda. Atacar cruzando una frontera la encarece, ${b.superProbeCostAtAnchor} sondas contra una galaxia tomada a medias (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
+<p>Dos cosas mueven ese precio. Si lanzas desde dentro del radio de un sol aliado, la tecnología <a href="/es/wiki/energy-and-tech">Conversión</a> abarata la supersonda. Atacar cruzando una frontera la encarece, hasta ${b.superProbeCostFirstDayOpen} sondas justo cuando se abre la frontera (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
 <h2>Mantener un sol</h2>
 <p>Los soles no producen supersondas por su cuenta, así que la guarnición de un sol es solo lo que le hayas enviado. Cada ataque la desgasta, y un sol en disputa cambia de manos tras varios ataques.</p>
-<p>Tener los soles de una galaxia baja el peaje de frontera para quien la ataca desde fuera (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
 <h2>Enjambres de sol</h2>
 <p>Arrastra de un sol tuyo a otro para pasar supersondas entre ellos; así se mantiene abastecido un frente. Viajan como enjambres normales, a una velocidad que depende de dónde esté el sol de origen dentro de su galaxia, y pelean al llegar. Cruzando una frontera pagan el mismo peaje que todo lo demás.</p>`,
       related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
@@ -168,8 +164,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>Mientras su galaxia siga dentro de sus primeros ${b.gracePeriodDays} días, los días restantes aparecen bajo el recuento de la guarnición, y la galaxia aparece rodeada incluso alejándote lo bastante como para que dejen de dibujarse los cuerpos individuales. Hasta que eso se agote no se puede lanzar nada hacia ella desde fuera (ver <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
 <h2>Atacar</h2>
 <p>Solo los soles pueden atacar un agujero negro. Arrastra desde uno de tus <b>soles</b> y, al llegar, cada <b>${b.megaProbeCost} supersondas se convierten en 1 megasonda</b>, así que un ataque necesita al menos ${b.megaProbeCost} supersondas. Supera la guarnición y el agujero negro es tuyo.</p>
-<p>Puedes atacar el agujero negro de cualquier galaxia, incluso desde otra, donde el peaje de frontera sube el mínimo a <b>${b.megaProbeCostAtAnchor} supersondas</b> contra una galaxia tomada a medias.</p>
-<p>Tener el agujero negro de una galaxia baja el peaje de frontera para quien la ataca desde fuera (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
+<p>Puedes atacar el agujero negro de cualquier galaxia, incluso desde otra, donde el peaje de frontera sube el mínimo hasta <b>${b.megaProbeCostFirstDayOpen} supersondas</b> justo cuando se abre la frontera.</p>
 <h2>Colapsar</h2>
 <p>Hacen falta dos condiciones antes de poder colapsar un agujero negro tuyo:</p>
 <ul>
@@ -292,7 +287,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Las automatizaciones corren en el servidor, así que siguen trabajando con el juego cerrado.</p>
 <h2>Automatización de ataque</h2>
 <p>Un planeta manda lo que tiene contra un objetivo cada vez que llega a un umbral que tú eliges, entre <b>${b.thresholdMin} y ${b.thresholdMax} sondas</b>. Se monta manteniendo ESPACIO mientras arrastras, o desde el menú radial: activa <b>Auto</b> y arrastra el disco para elegir el umbral.</p>
-<p>Apuntada a un sol, las sondas se convierten en supersondas al llegar como en cualquier envío. Cruzando una frontera, el reparto paga el peaje cada vez que dispara, lo que sube su mínimo a <b>${b.thresholdMinAtAnchor}</b> contra una galaxia tomada a medias.</p>
+<p>Apuntada a un sol, las sondas se convierten en supersondas al llegar como en cualquier envío. Cruzando una frontera, el reparto paga el peaje cada vez que dispara, lo que sube su mínimo hasta <b>${b.thresholdMinFirstDayOpen}</b> justo cuando se abre la frontera.</p>
 <p>Un <a href="/es/wiki/meteorites">meteorito</a> no puede ser objetivo de una automatización, porque caduca en menos de una hora.</p>
 <h2>Automatización de sol</h2>
 <p>Un sol pasa sus supersondas a otro sol en cuanto tiene alguna, que es como se mantienen los refuerzos yendo hacia el frente. Apuntada a un agujero negro espera en su lugar a un umbral que eliges, de ${b.thresholdMin} a ${b.thresholdMax} supersondas.</p>

@@ -116,19 +116,16 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>速度取决于从哪里起飞</h2>
 <p>蜂群速度取决于<b>从哪里起飞</b>，与携带多少探针无关。从星系边缘附近起飞的蜂群最高可达基础速度的 <b>4&times;</b>，从核心深处出发的则慢到 <b>&frac14;&times;</b>。慢蜂群给防守方留下更多反应时间。</p>
 <h2>攻打另一个星系</h2>
-<p>新建的星系在头 ${b.gracePeriodDays} 天内<b>无法抵达</b>，无论这段时间里它被占下多少。从外部射向它的每次发射都会被拒绝。它的黑洞会倒数剩余天数，星系在地图上也带有一圈标记。</p>
-<p>此后，越过星系边界时蜂群会损失一部分。损失多少只取决于<b>目标</b>星系：越空损失越大。</p>
-<p>一颗恒星按此计算相当于 ${b.sunClaimWeight} 颗行星，黑洞相当于 ${b.blackHoleClaimWeight} 颗行星。</p>
+<p>新建的星系在头 ${b.gracePeriodDays} 天内<b>无法抵达</b>，从外部射向它的每次发射都会被拒绝，新玩家就出生在这些星系里。它的黑洞会倒数剩余天数，星系在地图上也带有一圈标记。</p>
+<p>此后，越过星系边界时蜂群会损失一部分。过境费从 100% 起步，随星系变老每天下降 ${b.borderTollDecayPctPerDay}%，到第 ${b.borderTollOpenDays} 天降到 0%。</p>
 <table>
-<thead><tr><th>目标星系被占程度</th><th>边界处损失的蜂群</th></tr></thead>
+<thead><tr><th>星系年龄</th><th>边界处损失的蜂群</th></tr></thead>
 <tbody>
-${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr>`).join("\n")}
+${b.borderToll.map((row) => `<tr><td>${row.age}天</td><td>${row.loss}%</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>扫平星系里的所有行星对过境费影响甚微，真正打开边界的是恒星和黑洞。</p>
 <p>探针、超级探针和巨型探针一视同仁，自动化每次触发也照付。攻击转盘在你派出前显示当前数值。</p>
-<p>无人占下任何东西的星系<b>无法抵达</b>：往那里的发送一律被拒。新玩家就出生在这些星系里。</p>
-<p>因为越境损失发生在抵达折算之前，能落地任何东西的最小攻击量会随过境费一起抬高。在半数被占的星系收取的 ${b.crossGalaxyAnchorLossPct}% 下，换 1 个超级探针要 <b>${b.superProbeCostAtAnchor} 个探针</b>，换 1 个巨型探针要 <b>${b.megaProbeCostAtAnchor} 个超级探针</b>。比这更小的派遣会被直接拒绝，而不是收下再让它损失掉。</p>
+<p>因为越境损失发生在抵达折算之前，能落地任何东西的最小攻击量会随过境费一起抬高。边界刚打开的第一天，损失 90% 下，换 1 个超级探针要 <b>${b.superProbeCostFirstDayOpen} 个探针</b>，换 1 个巨型探针要 <b>${b.megaProbeCostFirstDayOpen} 个超级探针</b>。比这更小的派遣会被直接拒绝，而不是收下再让它损失掉。</p>
 <p>在这个下限之上不会浪费任何东西：派遣会裁到能折算的数量，向自己星系里的恒星派 ${b.trimExampleSend} 个探针，实际出发 ${b.trimExampleDelivered} 个，行星留下 ${b.trimExampleKept} 个。</p>`,
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
@@ -144,10 +141,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
       body: `
 <h2>拿下一颗恒星</h2>
 <p>从你的一颗行星拖到恒星上，选择派出多少探针。抵达时每 <b>${b.superProbeCost} 个探针折算成 1 个超级探针</b>，派遣在出发前会裁到整数个，所以一次攻击至少要 ${b.superProbeCost} 个探针。超级探针与恒星守军交战；打赢了，恒星连同它的能量收入就归你。</p>
-<p>两件事会改变这个价格。若从友方恒星半径内起飞，<a href="/zh/wiki/energy-and-tech">转化</a>科技会让超级探针更便宜。跨星系边界攻打则更贵：从半数被占的星系打过来要 ${b.superProbeCostAtAnchor} 个探针（见<a href="/zh/wiki/attacking">攻击与占领</a>）。</p>
+<p>两件事会改变这个价格。若从友方恒星半径内起飞，<a href="/zh/wiki/energy-and-tech">转化</a>科技会让超级探针更便宜。跨星系边界攻打则更贵，边界刚打开时最高要 ${b.superProbeCostFirstDayOpen} 个探针（见<a href="/zh/wiki/attacking">攻击与占领</a>）。</p>
 <h2>守住一颗恒星</h2>
 <p>恒星本身不产出超级探针，所以恒星的驻军只是你派过去的那些。每次攻击都会消耗它，争夺激烈的恒星在反复攻打后会易主。</p>
-<p>持有一个星系的恒星会降低外敌攻打它时的过境费（见<a href="/zh/wiki/attacking">攻击与占领</a>）。</p>
 <h2>恒星蜂群</h2>
 <p>从你的一颗恒星拖到另一颗，就能在它们之间转运超级探针，这是给前线补给的办法。它们和普通蜂群一样，速度取决于来源恒星在星系中的位置，抵达时开打。跨越边界时和其他一切一样付同样的过境费。</p>`,
       related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
@@ -166,8 +162,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>只要它所在的星系还在头 ${b.gracePeriodDays} 天内，剩余天数就会显示在驻军数量下方；即使缩到不再绘制单个天体的程度，该星系仍带有一圈标记。在这段时间结束前，无法从外部向它发射任何东西（见<a href="/zh/wiki/attacking">攻击与占领</a>）。</p>
 <h2>攻击</h2>
 <p>只有恒星能攻打黑洞。从你的一颗<b>恒星</b>拖过去，抵达时每 <b>${b.megaProbeCost} 个超级探针折算成 1 个巨型探针</b>，所以一次攻击至少要 ${b.megaProbeCost} 个超级探针。打过驻军，黑洞就归你。</p>
-<p>你可以攻打任何星系的黑洞，也可以从别的星系打过去；那里过境费会把下限抬到对半数被占的星系 <b>${b.megaProbeCostAtAnchor} 个超级探针</b>。</p>
-<p>持有一个星系的黑洞会降低外敌攻打它时的过境费（见<a href="/zh/wiki/attacking">攻击与占领</a>）。</p>
+<p>你可以攻打任何星系的黑洞，也可以从别的星系打过去；那里过境费会在边界刚打开时把下限抬到 <b>${b.megaProbeCostFirstDayOpen} 个超级探针</b>。</p>
 <h2>坍缩</h2>
 <p>要坍缩你持有的黑洞，两个条件必须同时成立：</p>
 <ul>
@@ -290,7 +285,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>自动化跑在服务器上，所以游戏关闭时它们仍在工作。</p>
 <h2>攻击自动化</h2>
 <p>一颗行星每攒到你设定的阈值就把存货派往一个目标，阈值范围是 <b>${b.thresholdMin} 到 ${b.thresholdMax} 个探针</b>。设置方式是拖动时按住空格键，或者从径向菜单：打开<b>自动</b>，拖动转盘选好阈值。</p>
-<p>指向恒星时，探针在抵达时和普通派遣一样折算成超级探针。跨星系边界时转运每次触发都要付过境费，这会把下限抬到对半数被占的星系 <b>${b.thresholdMinAtAnchor}</b>。</p>
+<p>指向恒星时，探针在抵达时和普通派遣一样折算成超级探针。跨星系边界时转运每次触发都要付过境费，这会在边界刚打开时把下限抬到最高 <b>${b.thresholdMinFirstDayOpen}</b>。</p>
 <p><a href="/zh/wiki/meteorites">陨石</a>不能作为自动化目标，因为它一小时内就会到期。</p>
 <h2>恒星自动化</h2>
 <p>恒星一有超级探针就转发给另一颗恒星，这在把增援送往前线时很有用。指向黑洞时则会等到攒够你选定的阈值才触发，${b.thresholdMin} 到 ${b.thresholdMax} 个超级探针。</p>

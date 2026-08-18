@@ -119,13 +119,14 @@ test.describe("Launch guards", () => {
 
     // `border_toll` fails closed at 100 for a galaxy it cannot find a row for, so parking
     // the target in a galaxy id that has none reproduces the unreachable case without
-    // waiting for a real galaxy to generate and then be emptied. What the assertion is
-    // about is that the launch paths consult the toll at all and hand back the one string
-    // written for it; which fractions the curve maps to 100 is the Rust unit tests' job.
+    // waiting for a real galaxy to generate and then age past its grace period. What the
+    // assertion is about is that the launch paths consult the toll at all and hand back
+    // the one string written for it; what age the toll actually opens at is the Rust unit
+    // tests' job.
     expect(await execSql(`UPDATE planet SET galaxy_id = 9999 WHERE planet_id = ${neutral.id}`))
       .toBe(true);
     try {
-      const refusal = "Nobody has settled that galaxy";
+      const refusal = "still within its grace period";
       expect(await callAsPlayer(page, "launch_swarm", [home.id, neutral.id, 1]))
         .toContain(refusal);
       // The automation setter gates on the same toll, so a standing order cannot be

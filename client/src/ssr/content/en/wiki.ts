@@ -117,19 +117,16 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Speed depends on where you launch</h2>
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, swarms from deep in the core at as little as <b>&frac14;&times;</b>. A slow swarm gives the defender more time to react.</p>
 <h2>Attacking another galaxy</h2>
-<p>A newly created galaxy is <b>unreachable</b> for its first ${b.gracePeriodDays} days, however much of it gets claimed in that time. Every launch into it from outside is refused. Its black hole counts the days down, and the galaxy is ringed on the map.</p>
-<p>After that, part of a swarm is destroyed crossing a galaxy border. How much depends on the <b>target</b> galaxy alone: the emptier it is, the more you lose.</p>
-<p>A sun counts as ${b.sunClaimWeight} planets towards that, and the black hole as ${b.blackHoleClaimWeight}.</p>
+<p>A newly created galaxy is <b>unreachable</b> for its first ${b.gracePeriodDays} days. Every launch into it from outside is refused, and those are the galaxies new players spawn into. Its black hole counts the days down, and the galaxy is ringed on the map.</p>
+<p>After that, part of a swarm is destroyed crossing the border. The toll starts at 100% and falls ${b.borderTollDecayPctPerDay}% a day as the galaxy ages, reaching 0% by day ${b.borderTollOpenDays}.</p>
 <table>
-<thead><tr><th>Target galaxy claimed</th><th>Swarm lost at the border</th></tr></thead>
+<thead><tr><th>Galaxy age</th><th>Swarm lost at the border</th></tr></thead>
 <tbody>
-${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr>`).join("\n")}
+${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>Sweeping every planet in a galaxy barely moves the toll; it takes the suns and the black hole to open a border.</p>
 <p>The toll applies to probes, super-probes and megaprobes alike, and to automations every time they fire. The attack dial shows the current figure before you send.</p>
-<p>A galaxy nobody has claimed anything in is <b>unreachable</b>: every launch into it is refused. Those are the galaxies new players spawn into.</p>
-<p>Because the border is taken before probes convert on arrival, the smallest attack that lands anything rises with the toll. At the ${b.crossGalaxyAnchorLossPct}% a half-claimed galaxy charges, one super-probe costs <b>${b.superProbeCostAtAnchor} probes</b> and one megaprobe <b>${b.megaProbeCostAtAnchor} super-probes</b>. Smaller launches are refused rather than accepted and lost.</p>
+<p>Because the border is taken before probes convert on arrival, the smallest attack that lands anything rises with the toll. On the first day a border opens, at 90% lost, one super-probe costs <b>${b.superProbeCostFirstDayOpen} probes</b> and one megaprobe <b>${b.megaProbeCostFirstDayOpen} super-probes</b>. Smaller launches are refused rather than accepted and lost.</p>
 <p>Nothing is wasted above that floor: a send is trimmed to what converts, so ${b.trimExampleSend} probes aimed at a sun in your galaxy leave as ${b.trimExampleDelivered} and the planet keeps ${b.trimExampleKept}.</p>`,
     related: ["planets", "meteorites", "suns", "strategy", "notifications"],
   },
@@ -145,10 +142,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
     body: `
 <h2>Taking a sun</h2>
 <p>Drag from one of your planets to a sun and choose how many probes to send. Every <b>${b.superProbeCost} probes becomes 1 super-probe</b> on arrival, and the send is trimmed to a whole number of them, so an attack needs at least ${b.superProbeCost} probes. The super-probes fight the sun's garrison; win and the sun is yours, along with its energy income.</p>
-<p>Two things move that price. Launching from inside the radius of a friendly sun, the <a href="/wiki/energy-and-tech">Conversion</a> tech makes a super-probe cheaper. Attacking across a galaxy border makes it dearer, ${b.superProbeCostAtAnchor} probes against a half-claimed galaxy (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
+<p>Two things move that price. Launching from inside the radius of a friendly sun, the <a href="/wiki/energy-and-tech">Conversion</a> tech makes a super-probe cheaper. Attacking across a galaxy border makes it dearer, up to ${b.superProbeCostFirstDayOpen} probes right after the border opens (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
 <h2>Holding one</h2>
 <p>Suns make no super-probes of their own, so a sun's garrison is only ever what you sent it. Every attack wears it down, and a contested sun changes hands after repeated attacks.</p>
-<p>Holding a galaxy's suns lowers the border toll for outsiders attacking it (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
 <h2>Sun swarms</h2>
 <p>Drag from one of your suns to another to relay super-probes between them, which is how you keep a front supplied. They travel like ordinary swarms, at a speed set by where the source sun sits in its galaxy, and they fight on arrival. Aimed across a border they pay the same toll everything else does.</p>`,
     related: ["energy-and-tech", "black-holes", "prestige", "attacking", "notifications"],
@@ -167,8 +163,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.owned}%</td><td>${row.loss}%</td></tr
 <p>While its galaxy is still within its first ${b.gracePeriodDays} days, the days remaining show under the garrison count, and the galaxy is ringed even zoomed out far enough that individual bodies stop being drawn. Nothing from outside can be launched into it until that runs out (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
 <h2>Attacking</h2>
 <p>Only suns can attack a black hole. Drag from one of your <b>suns</b> and every <b>${b.megaProbeCost} super-probes becomes 1 megaprobe</b> on arrival, so an attack needs at least ${b.megaProbeCost} super-probes. Beat the garrison and the black hole is yours.</p>
-<p>You can attack a black hole in any galaxy, including from another one, where the border toll raises the minimum to <b>${b.megaProbeCostAtAnchor} super-probes</b> against a half-claimed galaxy.</p>
-<p>Holding a galaxy's black hole lowers the border toll for outsiders attacking it (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
+<p>You can attack a black hole in any galaxy, including from another one, where the border toll raises the minimum to up to <b>${b.megaProbeCostFirstDayOpen} super-probes</b> right after the border opens.</p>
 <h2>Collapsing</h2>
 <p>Two conditions must both be met before you can collapse a black hole you own:</p>
 <ul>
@@ -291,7 +286,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Automations run on the server, so they keep working while the game is closed.</p>
 <h2>Attack automation</h2>
 <p>A planet keeps sending its stockpile to a target whenever it builds up to a threshold you choose, anywhere from <b>${b.thresholdMin} to ${b.thresholdMax} probes</b>. Set one up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold.</p>
-<p>Pointed at a sun, the probes convert to super-probes on arrival like any other send. Pointed across a galaxy border, the relay pays the toll every time it fires, which raises its floor to <b>${b.thresholdMinAtAnchor}</b> against a half-claimed galaxy.</p>
+<p>Pointed at a sun, the probes convert to super-probes on arrival like any other send. Pointed across a galaxy border, the relay pays the toll every time it fires, which raises its floor to up to <b>${b.thresholdMinFirstDayOpen}</b> right after the border opens.</p>
 <p>A <a href="/wiki/meteorites">meteorite</a> cannot be an automation target, since it expires within the hour.</p>
 <h2>Sun automation</h2>
 <p>A sun forwards its super-probes to another sun as soon as it has any, which is how you keep reinforcements moving toward a front. Pointed at a black hole it waits for a threshold you pick instead, ${b.thresholdMin} to ${b.thresholdMax} super-probes.</p>

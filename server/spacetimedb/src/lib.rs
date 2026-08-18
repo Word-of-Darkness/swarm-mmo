@@ -50,35 +50,30 @@ const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = balance::BLACK_HOLE_COLLAPSE_THRESHOL
 /// enemy or forgotten neutral sun always blocks it, lowering this to ~90 is the
 /// one-constant fix. Mirrored as `COLLAPSE_SUN_CONTROL_PCT` in client/src/constants.ts.
 const COLLAPSE_SUN_CONTROL_PCT: u32 = balance::COLLAPSE_SUN_CONTROL_PCT;
-/// The two anchors of the border toll curve: a galaxy that is
-/// `CROSS_GALAXY_LOSS_ANCHOR_POP` claimed destroys `CROSS_GALAXY_LOSS_ANCHOR_PCT` of a
-/// swarm crossing into it. An unclaimed galaxy destroys all of it, a fully claimed one none.
-/// See `cross_galaxy_loss_pct` for the curve these two points fix, `owned_fraction_of` for
-/// what "claimed" counts, and `Galaxy.cross_loss_pct` for where the resolved number is kept.
-/// Applies to every tier (probes, super-probes, megaprobes).
-const CROSS_GALAXY_LOSS_ANCHOR_PCT: u32 = balance::CROSS_GALAXY_LOSS_ANCHOR_PCT;
-const CROSS_GALAXY_LOSS_ANCHOR_POP: f64 = balance::CROSS_GALAXY_LOSS_ANCHOR_POP;
 /// What each body is worth when measuring how claimed a galaxy is (`owned_fraction_of`),
-/// roughly what it costs to take one. A galaxy holds ~7'250 planets, ~150 suns and exactly
-/// one black hole, so at these weights the black hole alone is ~82% of a galaxy, the suns
-/// ~12% and every planet together ~6%: the toll tracks who holds the core, not who has
-/// swept the rim.
+/// which sets spawn occupancy (`GALAXY_OCCUPANCY_FULL`, `GALAXY_PREP_THRESHOLD`). A galaxy
+/// holds ~7'250 planets, ~150 suns and exactly one black hole, so at these weights the black
+/// hole alone is ~82% of a galaxy, the suns ~12% and every planet together ~6%.
 const PLANET_CLAIM_WEIGHT: u64 = balance::PLANET_CLAIM_WEIGHT;
 const SUN_CLAIM_WEIGHT: u64 = balance::SUN_CLAIM_WEIGHT;
 const BLACK_HOLE_CLAIM_WEIGHT: u64 = balance::BLACK_HOLE_CLAIM_WEIGHT;
 /// How long a freshly created galaxy is closed to outside attack: `Galaxy.cross_loss_pct`
 /// stays at 100 (refused outright, see `border_toll`) until this much time has passed since
-/// `Galaxy.created_at`. After that, the toll reverts to the normal `cross_galaxy_loss_pct`
-/// curve. Mirrored as `GALAXY_GRACE_PERIOD_MS` in client/src/constants.ts (used to render
-/// the countdown on the black hole, the drag ring, and the zoomed-out disk view).
+/// `Galaxy.created_at`. After that, the toll starts falling at `BORDER_TOLL_DECAY_PCT_PER_DAY`
+/// per day (see `galaxy_border_toll`). Mirrored as `GALAXY_GRACE_PERIOD_MS` in
+/// client/src/constants.ts (used to render the countdown on the black hole, the drag ring,
+/// and the zoomed-out disk view).
 const GALAXY_GRACE_PERIOD_MS: u64 = balance::GALAXY_GRACE_PERIOD_DAYS * 24 * 3_600_000;
-/// Claimed-percentages the wiki's border-toll table has a row for. Lives beside the
-/// anchors rather than in the test module so that retuning the curve and re-reading what
-/// the prose promises are the same edit; `border_toll_fixture_is_current` turns these into
+/// How many percentage points the border toll falls per day once grace ends, down to 0.
+/// See `galaxy_border_toll`.
+const BORDER_TOLL_DECAY_PCT_PER_DAY: u32 = balance::BORDER_TOLL_DECAY_PCT_PER_DAY;
+/// Galaxy ages (days) the wiki's border-toll table has a row for. Lives beside the decay
+/// rate rather than in the test module so that retuning it and re-reading what the prose
+/// promises are the same edit; `border_toll_fixture_is_current` turns these into
 /// shared/fixtures/border-toll.json, which the TypeScript prose is pinned against. Nothing in the
 /// running module reads it, hence the gate.
 #[cfg(test)]
-const BORDER_TOLL_WIKI_ROWS: [u32; 7] = balance::BORDER_TOLL_WIKI_ROWS;
+const BORDER_TOLL_WIKI_DAYS: [u32; 6] = balance::BORDER_TOLL_WIKI_DAYS;
 /// Empty gap (grid units) between two galaxy disks — three galaxy diameters of void.
 /// Sized so `GALAXY_MIN_SEPARATION` lands at 4 diameters; see there.
 const GALAXY_MARGIN: i32 = 1536;
@@ -827,27 +822,24 @@ pub struct Galaxy {
     pub seed: u64,
     /// Up-front generation finished — players may spawn here.
     pub ready: bool,
-    /// Percentage of a swarm destroyed at this galaxy's border, derived from how much of
-    /// the galaxy is claimed (see `cross_galaxy_loss_pct`). 100 means unreachable: no
-    /// launch from outside is accepted at all. Held at 100 for `GALAXY_GRACE_PERIOD_MS`
-    /// after `created_at` regardless of claimed fraction — see `refresh_border_tolls`.
+    /// Percentage of a swarm destroyed at this galaxy's border, derived from its age (see
+    /// `galaxy_border_toll`). 100 means unreachable: no launch from outside is accepted at
+    /// all. Held at 100 for `GALAXY_GRACE_PERIOD_MS` after `created_at`, then falls
+    /// `BORDER_TOLL_DECAY_PCT_PER_DAY` per day down to 0 — see `refresh_border_tolls`.
     ///
-    /// The resolved percentage is stored rather than its ingredients, and that is what
-    /// makes the client able to show it: the toll comes out of a float `powf` over a walk
-    /// of every planet in the galaxy, which the client can do neither cheaply nor
-    /// bit-identically. Every other balance number here is mirrored in
-    /// client/src/constants.ts; this one deliberately is not — the client reads this
-    /// column, which it already subscribes to in full (`SELECT * FROM galaxy`).
+    /// The resolved percentage is stored rather than recomputed from `created_at` on every
+    /// read, and that is what makes the client able to show it: it already subscribes to
+    /// this column in full (`SELECT * FROM galaxy`).
     ///
     /// Written only by `process_galaxy_maintenance`, so it is at most
-    /// GALAXY_MAINTENANCE_INTERVAL_MS stale. The default is the pre-curve flat toll, which
+    /// GALAXY_MAINTENANCE_INTERVAL_MS stale. The default is the legacy flat toll, which
     /// keeps existing rows behaving as they did for the one tick after a deploy; a galaxy
     /// created after this shipped starts at 100, since a galaxy still being generated has
     /// no owners.
     #[default(90u32)]
     pub cross_loss_pct: u32,
     /// When this galaxy was created (`create_galaxy`), which is what `cross_loss_pct`'s
-    /// grace period counts from.
+    /// grace period and decay count from.
     ///
     /// Appended at the END of the table on purpose. SpacetimeDB auto-migrates a new column
     /// added last; putting one in the middle reads as a column REORDER, which it refuses to
@@ -1697,9 +1689,8 @@ fn create_galaxy(ctx: &ReducerContext) -> u64 {
         center_y: cy,
         seed,
         ready: false,
-        // Nothing here is claimed yet, and an unclaimed galaxy takes no swarms from
-        // outside. `process_galaxy_maintenance` relaxes this as players settle it, but
-        // holds it at 100 for GALAXY_GRACE_PERIOD_MS regardless (see `refresh_border_tolls`).
+        // Held at 100 for GALAXY_GRACE_PERIOD_MS, then `process_galaxy_maintenance` relaxes
+        // it as the galaxy ages (see `refresh_border_tolls`).
         cross_loss_pct: 100,
         created_at: ctx.timestamp,
     });
@@ -2361,50 +2352,32 @@ fn compute_travel_time_ms(dist_gu: f64, source_x: i32, source_y: i32, cx: i32, c
         / swarm_speed_multiplier(source_x, source_y, cx, cy)) as u64
 }
 
-/// Pure math: the border toll of a galaxy that is `owned_fraction` claimed. What counts as
-/// claimed, and how the bodies are weighted against each other, is `owned_fraction_of`.
+/// Pure math: the border toll for a galaxy of the given age. Younger than
+/// `GALAXY_GRACE_PERIOD_MS` is fully unreachable — a galaxy gets that long to settle before
+/// anyone outside can invade it. After that the toll starts at 100 and falls
+/// `BORDER_TOLL_DECAY_PCT_PER_DAY` points per day, floored at 0, so an old galaxy is cheap to
+/// reach whatever its claimed fraction is; how claimed a galaxy is no longer affects the toll.
 ///
-/// The curve is `100 · (1 - p^k)` with `k` fixed by the two anchors, so an unclaimed galaxy
-/// destroys everything, one at CROSS_GALAXY_LOSS_ANCHOR_POP destroys
-/// CROSS_GALAXY_LOSS_ANCHOR_PCT, and a fully claimed one destroys nothing. A galaxy nobody
-/// has settled is therefore off limits to outsiders, and the more of it is claimed the
-/// cheaper it is to reach — the toll measures how much there is to invade, so a fresh
-/// galaxy (which is where joining players land) cannot be farmed from a neighbouring
-/// empire, and a crowded one is the one worth attacking.
-///
-/// TRUNCATES rather than rounds. The curve sits above 99.5 for everything under ~20%
-/// claimed, and galaxies stop taking spawns at GALAXY_OCCUPANCY_FULL, so rounding to
-/// nearest would report 100 — unreachable — for very nearly every galaxy in the world.
-/// Truncating reserves 100 for a galaxy that is literally unowned: one claimed sun already
-/// brings it to 99.
+/// TRUNCATES rather than rounds (integer division below), so the toll is always the higher
+/// of the two adjacent whole percents — the toll only ever reads low once it has fully
+/// earned it.
 ///
 /// The result is stored on `Galaxy.cross_loss_pct` and read from there by everything else,
-/// including the client; nothing recomputes this curve.
-fn cross_galaxy_loss_pct(owned_fraction: f64) -> u32 {
-    // NaN is checked before the clamp because `clamp` passes it through, and `powf` then
-    // carries it to the `as u32` cast — which saturates NaN to 0, i.e. silently opens the
-    // border wide. Nothing produces a NaN fraction today; the cast is what makes it worth
-    // one line to be sure.
-    if owned_fraction.is_nan() {
-        return balance::UNREACHABLE_LOSS_PCT;
-    }
-    let p = owned_fraction.clamp(0.0, 1.0);
-    // ln(1 - anchor_pct/100) / ln(anchor_pop): the exponent that puts the curve through
-    // the anchor. Derived rather than written out so the two anchors stay the only knobs.
-    let survive_at_anchor = 1.0 - CROSS_GALAXY_LOSS_ANCHOR_PCT as f64 / 100.0;
-    let k = survive_at_anchor.ln() / CROSS_GALAXY_LOSS_ANCHOR_POP.ln();
-    (100.0 * (1.0 - p.powf(k))) as u32
-}
-
-/// Pure math: the border toll for a galaxy of the given age, folding the grace period on top
-/// of `cross_galaxy_loss_pct`. Younger than `GALAXY_GRACE_PERIOD_MS` reads as fully
-/// unreachable regardless of `owned_fraction` — a galaxy gets that long to settle before
-/// anyone outside can invade it. Older galaxies fall straight through to the normal curve.
-fn galaxy_border_toll(age_ms: u64, owned_fraction: f64) -> u32 {
+/// including the client; nothing recomputes this.
+fn galaxy_border_toll(age_ms: u64) -> u32 {
     if age_ms < GALAXY_GRACE_PERIOD_MS {
         return 100;
     }
-    cross_galaxy_loss_pct(owned_fraction)
+    // `ms_open` is capped before multiplying: age can be an arbitrary u64 (a galaxy older
+    // than the server itself), and `100 / BORDER_TOLL_DECAY_PCT_PER_DAY` days of decay
+    // already saturates the toll at 0, so nothing past that needs to survive the multiply.
+    // The cap itself must not round to whole days — that would make the decay stepwise
+    // instead of linear — so it is expressed in the same milliseconds the division uses.
+    const DAY_MS: u64 = 24 * 3_600_000;
+    let ms_to_zero = (100 / BORDER_TOLL_DECAY_PCT_PER_DAY) as u64 * DAY_MS;
+    let ms_open = (age_ms - GALAXY_GRACE_PERIOD_MS).min(ms_to_zero);
+    let decayed_pct = (BORDER_TOLL_DECAY_PCT_PER_DAY as u64 * ms_open) / DAY_MS;
+    100u32 - decayed_pct.min(100) as u32
 }
 
 /// Pure math: the size a swarm actually flies with. Crossing into another galaxy destroys
@@ -2443,7 +2416,7 @@ fn apply_cross_galaxy_loss(probe_count: u32, loss_pct: u32) -> u32 {
 /// no floor to state and every caller refuses the launch outright.
 ///
 /// Rounds UP: a floor one probe short of a full conversion is the bug this exists to
-/// prevent. At unit_cost 100 and the anchor toll of 90% this is 1000.
+/// prevent. At unit_cost 100 and a 90% toll this is 1000.
 ///
 /// Mirrored client-side as `minPayloadFor` in client/src/constants.ts.
 fn min_payload_for(unit_cost: u32, loss_pct: u32) -> Option<u32> {
@@ -2537,8 +2510,8 @@ fn sun_relay_stored_threshold(
 /// than six so the client can key off it, and so the six paths cannot describe the same
 /// rule six ways.
 const UNREACHABLE_GALAXY_ERR: &str =
-    "Nobody has settled that galaxy, so its border destroys everything you send. \
-     Claim planets there by spawning, not by invading.";
+    "That galaxy is still within its grace period, so its border destroys everything you \
+     send. Wait it out, or claim planets there by spawning, not by invading.";
 
 /// The border toll a launch from `source_galaxy_id` into `target_galaxy_id` pays: 0 within
 /// one galaxy, otherwise the target galaxy's `cross_loss_pct`. THE way the launch paths
@@ -4320,17 +4293,18 @@ fn resolve_spawn(ctx: &ReducerContext) -> Result<(u64, Vec2), String> {
     Err("The world is being generated — try again in a moment".to_string())
 }
 
-/// Bring every ready galaxy's `cross_loss_pct` up to date with how much of it is claimed.
+/// Bring every ready galaxy's `cross_loss_pct` up to date with its age.
 ///
 /// Only writes rows whose toll actually moved. `galaxy` is public and every connected
 /// client subscribes to all of it, so an unconditional update would fan every galaxy row
-/// out to the whole world every GALAXY_MAINTENANCE_INTERVAL_MS for a number that changes
-/// a few times an hour — the same reason `write_planet_count` compares before writing.
-fn refresh_border_tolls(ctx: &ReducerContext, fracs: &[(u64, f64)]) {
-    for (galaxy_id, frac) in fracs {
-        let Some(galaxy) = ctx.db.galaxy().galaxy_id().find(*galaxy_id) else { continue };
+/// out to the whole world every GALAXY_MAINTENANCE_INTERVAL_MS for a number that changes a
+/// few times a day — the same reason `write_planet_count` compares before writing.
+fn refresh_border_tolls(ctx: &ReducerContext) {
+    let ready_ids: Vec<u64> = ctx.db.galaxy().iter().filter(|g| g.ready).map(|g| g.galaxy_id).collect();
+    for galaxy_id in ready_ids {
+        let Some(galaxy) = ctx.db.galaxy().galaxy_id().find(galaxy_id) else { continue };
         let age_ms = timestamp_ms(ctx.timestamp).saturating_sub(timestamp_ms(galaxy.created_at));
-        let pct = galaxy_border_toll(age_ms, *frac);
+        let pct = galaxy_border_toll(age_ms);
         if galaxy.cross_loss_pct == pct {
             continue;
         }
@@ -4352,7 +4326,7 @@ pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceS
     // launch, and freezing them for as long as a new galaxy takes to generate would price
     // crossings off stale occupancy.
     let fracs = ready_galaxy_fractions(ctx);
-    refresh_border_tolls(ctx, &fracs);
+    refresh_border_tolls(ctx);
     // Only ever generate one galaxy at a time; wait for the in-flight one to finish.
     if !ctx.db.galaxy().iter().any(|g| !g.ready) {
         let readiest = readiest_fraction(&fracs.iter().map(|(_, f)| *f).collect::<Vec<f64>>());
@@ -10464,6 +10438,11 @@ pub fn reset_player_tech(ctx: &ReducerContext) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// A representative mid-range border toll, used throughout these tests wherever a
+    /// crossing needs to pay some nonzero, non-total toll. Not tied to any curve —
+    /// `galaxy_border_toll` reads a galaxy's age, not a fixed anchor.
+    const TEST_BORDER_TOLL_PCT: u32 = 90;
+
     #[test]
     fn tech_columns_places_each_type_in_its_own_slot() {
         // The order is the wire order of `upgrade_type`: 0 velocity, 1 construction,
@@ -10641,21 +10620,21 @@ mod tests {
         v.map_or("null".to_string(), |n| n.to_string())
     }
 
-    /// The owned% → loss% rows the wiki quotes, so its table cannot drift from the curve.
+    /// The galaxy-age → loss% rows the wiki quotes, so its table cannot drift from the decay.
     ///
-    /// The client deliberately does not mirror `cross_galaxy_loss_pct` — it reads each
-    /// galaxy's resolved toll off the row — which leaves the prose as the one place a
-    /// number about the curve is written out by hand. This fixture is what pins it; the
-    /// TypeScript side asserts against it in `borderToll.parity.test.ts`.
+    /// The client deliberately does not mirror `galaxy_border_toll` — it reads each galaxy's
+    /// resolved toll off the row — which leaves the prose as the one place a number about the
+    /// decay is written out by hand. This fixture is what pins it; the TypeScript side asserts
+    /// against it in `borderToll.parity.test.ts`.
     #[test]
     fn border_toll_fixture_is_current() {
-        let rows: Vec<String> = BORDER_TOLL_WIKI_ROWS
+        let rows: Vec<String> = BORDER_TOLL_WIKI_DAYS
             .iter()
-            .map(|owned| {
+            .map(|days| {
                 format!(
-                    "  {{\"ownedPct\":{},\"lossPct\":{}}}",
-                    owned,
-                    cross_galaxy_loss_pct(*owned as f64 / 100.0),
+                    "  {{\"ageDays\":{},\"lossPct\":{}}}",
+                    days,
+                    galaxy_border_toll(*days as u64 * DAY_MS),
                 )
             })
             .collect();
@@ -10666,9 +10645,9 @@ mod tests {
     fn launch_spec_fixture_is_current() {
         let mut rows: Vec<String> = Vec::new();
         for kind in LaunchKind::ALL {
-            // The toll axis: no border, a slack one, the anchor, the last crossable one,
+            // The toll axis: no border, a slack one, one day open, the last crossable one,
             // and the unreachable case where the floors stop existing.
-            for loss in [0u32, 50, CROSS_GALAXY_LOSS_ANCHOR_PCT, 99, 100] {
+            for loss in [0u32, 50, 90, 99, 100] {
                 for near in [false, true] {
                     for conversion in [0u32, 1, 50, MAX_UPGRADE_LEVEL] {
                         let range = relay_threshold_range(kind, loss);
@@ -10767,8 +10746,8 @@ mod tests {
             ("send-sun-under-floor", A_SEND_NEAREST_SUN, 10u32, false, 0u32, 0u32, true),
             ("send-sun-exactly-one", A_SEND_NEAREST_SUN, 20, false, 0, 0, true),
             ("send-sun-discounted", A_SEND_NEAREST_SUN, 10, true, MAX_UPGRADE_LEVEL, 0, true),
-            ("send-picked-sun-cross", A_SEND_PICKED_TARGET, 100, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT, true),
-            ("send-picked-planet-cross", A_SEND_PICKED_TARGET, 1, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT, false),
+            ("send-picked-sun-cross", A_SEND_PICKED_TARGET, 100, false, 0, TEST_BORDER_TOLL_PCT, true),
+            ("send-picked-planet-cross", A_SEND_PICKED_TARGET, 1, false, 0, TEST_BORDER_TOLL_PCT, false),
             // A galaxy nobody has settled: no payload clears the floor, at any size.
             ("send-picked-sun-unreachable", A_SEND_PICKED_TARGET, 100, false, 0, 100, true),
             ("send-black-hole", A_SEND_BLACK_HOLE, 100, false, 0, 0, true),
@@ -10782,7 +10761,7 @@ mod tests {
             // A chosen player's planet: same tier as an unclaimed planet, so the same
             // one-probe floor, and the same border toll applies to a cross-galaxy target.
             ("send-player-planet", A_SEND_NEAREST_PLAYER_PLANET, 50, false, 0, 0, false),
-            ("send-player-planet-cross", A_SEND_NEAREST_PLAYER_PLANET, 1, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT, false),
+            ("send-player-planet-cross", A_SEND_NEAREST_PLAYER_PLANET, 1, false, 0, TEST_BORDER_TOLL_PCT, false),
         ] {
             let mut req = planet_req(action, value, vec![]);
             req.target_is_sun = target_is_sun;
@@ -10796,8 +10775,8 @@ mod tests {
         for (name, action, value, toll, identical) in [
             ("relay-nearest-sun", A_RELAY_NEAREST_SUN, 1_000u32, 0u32, false),
             ("relay-nearest-sun-identical", A_RELAY_NEAREST_SUN, 1_000, 0, true),
-            ("relay-picked-sun-cross-under", A_RELAY_PICKED_TARGET, 100, CROSS_GALAXY_LOSS_ANCHOR_PCT, false),
-            ("relay-picked-sun-cross-ok", A_RELAY_PICKED_TARGET, 1_000, CROSS_GALAXY_LOSS_ANCHOR_PCT, false),
+            ("relay-picked-sun-cross-under", A_RELAY_PICKED_TARGET, 100, TEST_BORDER_TOLL_PCT, false),
+            ("relay-picked-sun-cross-ok", A_RELAY_PICKED_TARGET, 1_000, TEST_BORDER_TOLL_PCT, false),
             ("relay-picked-sun-unreachable", A_RELAY_PICKED_TARGET, 1_000, 100, false),
             ("relay-black-hole", A_RELAY_BLACK_HOLE, 500, 0, false),
             ("relay-picked-sun-from-sun", A_RELAY_PICKED_SUN, 0, 0, false),
@@ -11500,7 +11479,7 @@ mod tests {
 
     /// The toll/cost grid the trim tests sweep. Costs are the ones a launch can actually
     /// carry: a same-tier unit, an undiscounted conversion, and a discounted one.
-    const TRIM_TOLLS: [u32; 5] = [0, 25, CROSS_GALAXY_LOSS_ANCHOR_PCT, 97, 99];
+    const TRIM_TOLLS: [u32; 5] = [0, 25, TEST_BORDER_TOLL_PCT, 97, 99];
     const TRIM_COSTS: [u32; 4] = [1, 7, 75, SUPERPROBE_COST];
 
     #[test]
@@ -11564,7 +11543,7 @@ mod tests {
     fn a_payload_that_arrives_as_nothing_has_no_trim() {
         // Under the floor, and at a border nothing crosses at all.
         assert_eq!(loss_free_payload(99, SUPERPROBE_COST, 0), None);
-        assert_eq!(loss_free_payload(999, SUPERPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT), None);
+        assert_eq!(loss_free_payload(999, SUPERPROBE_COST, TEST_BORDER_TOLL_PCT), None);
         assert_eq!(loss_free_payload(u32::MAX, SUPERPROBE_COST, 100), None);
         assert_eq!(payload_to_deliver(0, SUPERPROBE_COST, 0, u32::MAX), None);
         assert_eq!(payload_to_deliver(1, SUPERPROBE_COST, 100, u32::MAX), None);
@@ -11618,7 +11597,7 @@ mod tests {
         // The toll is taken before the conversion, so the two compound — the same number
         // `launch_swarm_at_sun` and `launch_swarm` gate on. At the anchor toll of 90% that
         // is tenfold.
-        let anchor = CROSS_GALAXY_LOSS_ANCHOR_PCT;
+        let anchor = TEST_BORDER_TOLL_PCT;
         assert_eq!(payload_floor(LaunchKind::PlanetSun, false, 0, anchor), Some(1_000));
         assert_eq!(payload_floor(LaunchKind::PlanetPlanet, false, 0, anchor), Some(10));
         assert_eq!(payload_floor(LaunchKind::SunSun, false, 0, anchor), Some(10));
@@ -11636,7 +11615,7 @@ mod tests {
         // never attempts it. Both sides are spelled as the reducer's own expression
         // rather than as a number, so retuning a constant moves them together.
         for level in [0u32, 2, 50, MAX_UPGRADE_LEVEL] {
-            for toll in [0u32, 50, CROSS_GALAXY_LOSS_ANCHOR_PCT, 99, 100] {
+            for toll in [0u32, 50, TEST_BORDER_TOLL_PCT, 99, 100] {
                 let launcher_floor =
                     min_payload_for(superprobe_cost_at_conversion(level), toll);
                 assert_eq!(
@@ -11687,7 +11666,7 @@ mod tests {
         // Deliberate asymmetry with `payload_floor`: a relay fires for as long as it is
         // set, so a floor priced at today's discount would keep firing after the sun that
         // granted it changed hands, burning the source's output on a timer.
-        for toll in [0u32, 50, CROSS_GALAXY_LOSS_ANCHOR_PCT, 99] {
+        for toll in [0u32, 50, TEST_BORDER_TOLL_PCT, 99] {
             assert_eq!(
                 relay_threshold_range(LaunchKind::PlanetSun, toll),
                 tiered_threshold_floor(SUPERPROBE_COST, toll)
@@ -11705,7 +11684,7 @@ mod tests {
             relay_threshold_range(LaunchKind::PlanetPlanet, 0),
             Some((ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX)),
         );
-        let anchor = CROSS_GALAXY_LOSS_ANCHOR_PCT;
+        let anchor = TEST_BORDER_TOLL_PCT;
         assert_eq!(
             relay_threshold_range(LaunchKind::SunBlackHole, anchor),
             tiered_threshold_floor(MEGAPROBE_COST, anchor)
@@ -11739,7 +11718,7 @@ mod tests {
         assert_eq!(floor(0), SUN_ATTACK_AUTO_THRESHOLD);
         // Across a border the toll is taken before anything arrives, so one super-probe
         // would deliver nothing and the relay waits for what survives.
-        let anchor = CROSS_GALAXY_LOSS_ANCHOR_PCT;
+        let anchor = TEST_BORDER_TOLL_PCT;
         assert_eq!(floor(anchor), min_payload_for(1, anchor).unwrap());
         assert!(floor(anchor) > floor(0));
         // A steeper border makes it wait longer still.
@@ -11753,7 +11732,7 @@ mod tests {
         // one super-probe instead of suddenly holding out for a hundred. This is the
         // expression `reschedule_sun_automation` evaluates.
         let legacy = TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN;
-        for toll in [0, CROSS_GALAXY_LOSS_ANCHOR_PCT] {
+        for toll in [0, TEST_BORDER_TOLL_PCT] {
             let floor = relay_threshold_range(LaunchKind::SunSun, toll).unwrap().0;
             assert_eq!(
                 relay_stored_threshold(LaunchKind::SunSun, legacy.max(floor), floor),
@@ -11762,7 +11741,7 @@ mod tests {
         }
         // A black-hole relay is the player's number, so there the column is honoured — and
         // still raised to the conversion floor if it was written below one.
-        let floor = relay_threshold_range(LaunchKind::SunBlackHole, CROSS_GALAXY_LOSS_ANCHOR_PCT)
+        let floor = relay_threshold_range(LaunchKind::SunBlackHole, TEST_BORDER_TOLL_PCT)
             .unwrap()
             .0;
         assert_eq!(
@@ -11783,7 +11762,7 @@ mod tests {
         // In-galaxy: 500 probes is five super-probes.
         assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_CHANGE);
         // Across a border the same 500 arrive as 50 and convert to nothing.
-        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT)), OUTCOME_UNDER_FLOOR);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, TEST_BORDER_TOLL_PCT)), OUTCOME_UNDER_FLOOR);
         // An unreachable galaxy takes no payload at all, however large.
         let huge = BodyFacts { probes: u32::MAX, ..facts_for(&req, false, 0, 100) };
         assert_eq!(action_outcome(&req, &huge), OUTCOME_UNDER_FLOOR);
@@ -11796,10 +11775,10 @@ mod tests {
         req.target_is_sun = true;
         assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_CHANGE);
         // `set_planet_sun_attack_automation` refuses 100 across a border; the floor is 1,000.
-        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT)), OUTCOME_UNDER_FLOOR);
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, TEST_BORDER_TOLL_PCT)), OUTCOME_UNDER_FLOOR);
         req.action_value =
-            tiered_threshold_floor(SUPERPROBE_COST, CROSS_GALAXY_LOSS_ANCHOR_PCT).unwrap();
-        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, CROSS_GALAXY_LOSS_ANCHOR_PCT)), OUTCOME_CHANGE);
+            tiered_threshold_floor(SUPERPROBE_COST, TEST_BORDER_TOLL_PCT).unwrap();
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, TEST_BORDER_TOLL_PCT)), OUTCOME_CHANGE);
         // Into an unreachable galaxy there is no threshold at all, so every relay skips.
         assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 100)), OUTCOME_UNDER_FLOOR);
     }
@@ -12202,15 +12181,13 @@ mod tests {
     #[test]
     fn a_galaxy_with_nothing_in_it_is_unclaimed() {
         assert_eq!(owned_fraction_of(0, 0, 0, 0, 0, 0), 0.0);
-        // And an unclaimed galaxy is unreachable, as it was before the weights.
-        assert_eq!(cross_galaxy_loss_pct(claimed(0, 0, 0)), 100);
+        assert_eq!(claimed(0, 0, 0), 0.0);
     }
 
     #[test]
     fn owning_everything_claims_the_whole_galaxy() {
         let (planets, suns, holes) = A_GALAXY;
         assert_eq!(claimed(planets, suns, holes), 1.0);
-        assert_eq!(cross_galaxy_loss_pct(claimed(planets, suns, holes)), 0);
     }
 
     #[test]
@@ -12238,7 +12215,6 @@ mod tests {
         let (planets, _, _) = A_GALAXY;
         let frac = claimed(planets, 0, 0);
         assert!((0.05..0.07).contains(&frac), "planets alone claim {frac}");
-        assert_eq!(cross_galaxy_loss_pct(frac), 99);
     }
 
     #[test]
@@ -12247,7 +12223,6 @@ mod tests {
         let frac = claimed(0, 0, 1);
         assert!((0.81..0.83).contains(&frac), "the black hole alone claims {frac}");
         assert!(frac > GALAXY_OCCUPANCY_FULL);
-        assert_eq!(cross_galaxy_loss_pct(frac), 48);
     }
 
     #[test]
@@ -12262,64 +12237,45 @@ mod tests {
     // ─── border toll tests ────────────────────────────────────────────────
 
     #[test]
-    fn the_toll_curve_hits_its_three_anchors_exactly() {
-        assert_eq!(cross_galaxy_loss_pct(0.0), 100);
-        assert_eq!(cross_galaxy_loss_pct(CROSS_GALAXY_LOSS_ANCHOR_POP), CROSS_GALAXY_LOSS_ANCHOR_PCT);
-        assert_eq!(cross_galaxy_loss_pct(1.0), 0);
+    fn a_galaxy_in_its_grace_period_is_unreachable() {
+        assert_eq!(galaxy_border_toll(0), 100);
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS - 1), 100);
     }
 
     #[test]
-    fn the_toll_falls_as_a_galaxy_fills_up() {
-        let mut previous = 101;
-        for step in 0..=100 {
-            let pct = cross_galaxy_loss_pct(step as f64 / 100.0);
-            assert!(pct <= previous, "toll rose at {}% claimed", step);
-            assert!(pct <= 100, "toll above 100 at {}% claimed", step);
+    fn the_toll_is_still_a_hundred_the_instant_grace_lifts() {
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS), 100);
+    }
+
+    #[test]
+    fn the_toll_falls_by_the_decay_rate_each_day_after_grace() {
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + DAY_MS), 90);
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 3 * DAY_MS), 70);
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 5 * DAY_MS), 50);
+    }
+
+    #[test]
+    fn the_toll_reaches_zero_ten_days_after_grace_and_stays_there() {
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 10 * DAY_MS), 0);
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 20 * DAY_MS), 0);
+        assert_eq!(galaxy_border_toll(u64::MAX), 0);
+    }
+
+    #[test]
+    fn the_toll_truncates_to_the_higher_adjacent_percent() {
+        // A tenth of a day into the decay: 1 point should have fallen, not 0 rounded down
+        // further, so this pins the truncation direction (round toward the defender).
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + DAY_MS / 10), 99);
+    }
+
+    #[test]
+    fn the_toll_never_rises_as_a_galaxy_ages() {
+        let mut previous = 100;
+        for hours in 0..(13 * 24) {
+            let pct = galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + hours * 3_600_000);
+            assert!(pct <= previous, "toll rose at grace + {hours}h");
             previous = pct;
         }
-    }
-
-    #[test]
-    fn only_a_galaxy_nobody_owns_anything_in_is_unreachable() {
-        // The curve is above 99.5 for everything under ~20% claimed, so this rests on the
-        // truncation in `cross_galaxy_loss_pct`: rounding to nearest would report 100 —
-        // and lock out — very nearly every galaxy in the world.
-        assert_eq!(cross_galaxy_loss_pct(0.0), 100);
-        // One claimed planet out of a galaxy's ~7'400 is already enough.
-        assert_eq!(cross_galaxy_loss_pct(1.0 / 7_400.0), 99);
-        for claimed in [0.001, 0.01, 0.1, 0.2, 0.35, 0.5, 0.9] {
-            assert!(cross_galaxy_loss_pct(claimed) < 100, "{claimed} claimed");
-        }
-    }
-
-    #[test]
-    fn a_nonsense_owned_fraction_cannot_produce_a_nonsense_toll() {
-        // Clamped rather than trusted: a fraction outside [0, 1] would put `powf` into
-        // NaN/infinity territory and the `as u32` cast would saturate silently.
-        assert_eq!(cross_galaxy_loss_pct(-1.0), 100);
-        assert_eq!(cross_galaxy_loss_pct(2.0), 0);
-        assert_eq!(cross_galaxy_loss_pct(f64::NAN), 100);
-    }
-
-    #[test]
-    fn a_galaxy_in_its_grace_period_is_unreachable_regardless_of_claim() {
-        for frac in [0.0, 0.5, 1.0] {
-            assert_eq!(galaxy_border_toll(0, frac), 100);
-            assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS - 1, frac), 100);
-        }
-    }
-
-    #[test]
-    fn the_grace_period_falls_through_to_the_normal_curve() {
-        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS, 1.0), cross_galaxy_loss_pct(1.0));
-        assert_eq!(
-            galaxy_border_toll(GALAXY_GRACE_PERIOD_MS, 0.5),
-            cross_galaxy_loss_pct(0.5),
-        );
-        assert_eq!(
-            galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 1_000, 0.0),
-            cross_galaxy_loss_pct(0.0),
-        );
     }
 
     #[test]
@@ -12415,9 +12371,9 @@ mod tests {
         // cross-galaxy floor has to keep delivering exactly one unit.
         for level in [0u32, 50, 100] {
             let cost = superprobe_cost_at_conversion(level);
-            let floor = min_payload_for(cost, CROSS_GALAXY_LOSS_ANCHOR_PCT).unwrap();
+            let floor = min_payload_for(cost, TEST_BORDER_TOLL_PCT).unwrap();
             assert!(
-                apply_cross_galaxy_loss(floor, CROSS_GALAXY_LOSS_ANCHOR_PCT) / cost >= 1,
+                apply_cross_galaxy_loss(floor, TEST_BORDER_TOLL_PCT) / cost >= 1,
                 "level {level}",
             );
         }
@@ -12433,8 +12389,8 @@ mod tests {
     fn crossing_a_border_raises_the_floor_by_the_toll() {
         // At the anchor toll 90% is lost at launch, so a tenth has to still make one full
         // unit; a slacker or steeper border moves the floor with it.
-        assert_eq!(min_payload_for(100, CROSS_GALAXY_LOSS_ANCHOR_PCT), Some(1_000));
-        assert_eq!(min_payload_for(1, CROSS_GALAXY_LOSS_ANCHOR_PCT), Some(10));
+        assert_eq!(min_payload_for(100, TEST_BORDER_TOLL_PCT), Some(1_000));
+        assert_eq!(min_payload_for(1, TEST_BORDER_TOLL_PCT), Some(10));
         assert_eq!(min_payload_for(100, 50), Some(200));
         assert_eq!(min_payload_for(100, 99), Some(10_000));
     }
@@ -12445,7 +12401,7 @@ mod tests {
         // itself arrives as exactly one unit. `unit_cost == 1` is the same-tier case (a
         // relay, or planet→planet), and it holds too now that the loss is no longer
         // floored at 1.
-        let toll = CROSS_GALAXY_LOSS_ANCHOR_PCT;
+        let toll = TEST_BORDER_TOLL_PCT;
         for unit_cost in [1u32, 7, 100, 250, 1_000] {
             let floor = min_payload_for(unit_cost, toll).unwrap();
             assert_eq!(
@@ -12466,7 +12422,7 @@ mod tests {
         // 33 * 100 / 10 = 330 exactly, but a toll that does not divide the cost evenly
         // must round up, never down — a floor one probe short of a full conversion is the
         // bug `div_ceil` is there to prevent.
-        assert_eq!(min_payload_for(33, CROSS_GALAXY_LOSS_ANCHOR_PCT), Some(330));
+        assert_eq!(min_payload_for(33, TEST_BORDER_TOLL_PCT), Some(330));
         assert_eq!(min_payload_for(33, 93), Some(472)); // 3300 / 7 = 471.43
         for toll in 0..=99u32 {
             let floor = min_payload_for(33, toll).expect("crossable");
@@ -12486,7 +12442,7 @@ mod tests {
         );
         // A crossing relay drains its source on every firing, so it must clear the
         // compounded floor or it burns the whole output for nothing, forever.
-        let anchor = CROSS_GALAXY_LOSS_ANCHOR_PCT;
+        let anchor = TEST_BORDER_TOLL_PCT;
         assert_eq!(tiered_threshold_floor(SUPERPROBE_COST, anchor), Some(1_000));
         assert_eq!(tiered_threshold_floor(MEGAPROBE_COST, anchor), Some(1_000));
         assert_eq!(tiered_threshold_floor(SUPERPROBE_COST, 100), None);

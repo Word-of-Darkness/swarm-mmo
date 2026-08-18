@@ -49,11 +49,13 @@ are offline.
   for 100%. The cursor shows travel time while dragging.
 - **No attrition in transit.** Every probe launched arrives, and any target anywhere is
   reachable.
-- **Intergalactic launches lose 50%.** The one exception to the rule above: if the target
-  lies in a different galaxy than the source, half the swarm is destroyed crossing the
-  border. The source is still debited the full amount, so only half of what you pay ever
-  flies. This applies to every tier — probes, super-probes and megaprobes — and to
-  automated relays on every firing. The attack dial warns you before you commit.
+- **Intergalactic launches lose more, the younger the target.** The one exception to the
+  rule above: if the target lies in a different galaxy than the source, part of the swarm
+  is destroyed crossing the border. A galaxy is unreachable for its first 3 days; after
+  that the loss falls 10 percentage points a day until it reaches 0% at day 13. The source
+  is still debited the full amount, so only what survives the toll ever flies. This
+  applies to every tier — probes, super-probes and megaprobes — and to automated relays on
+  every firing. The attack dial warns you before you commit.
 - **Speed is the cost of distance**, and it depends on **where the swarm launches from**,
   not on how large it is. Swarms launched near a galaxy's rim travel up to **4×** base
   speed; swarms from deep in the core as slow as **¼×**, scaling with distance from the
@@ -221,7 +223,8 @@ reinforce them.
 ### Does distance cost me probes?
 Inside a galaxy, no — distance costs **time**, not probes. Swarm speed depends on where the
 swarm launched from: rim launches are up to 4× base speed, core launches as slow as ¼×.
-Crossing into **another galaxy** is the exception: half the swarm is lost at the border.
+Crossing into **another galaxy** is the exception: the toll starts at 100% (unreachable)
+for the first 3 days a galaxy exists, then falls 10 percentage points a day to 0%.
 
 ### How do I win?
 Capture the black hole at a galaxy's core, build its garrison to 1,000 megaprobes, and
