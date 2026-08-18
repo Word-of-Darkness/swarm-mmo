@@ -432,7 +432,7 @@ export const zh: Catalog = {
   "skins.inviteFriends": "邀请好友",
   "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
     `通过你的链接进来的人累计达到 ${f.n(energy)} 能量时，你可获得 ${f.n(reward)} 点数。`,
-  "skins.buyFor": (f: Fmt, price: number) => `购买 — ${f.n(price)}`,
+  "skins.buyFor": (f: Fmt, price: number) => `购买 · ${f.n(price)}`,
   "skins.buyNamed": (_f: Fmt, name: string) => `购买${name}`,
   "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
     `花费 ${f.n(price)} 点数 — 余额 ${f.n(before)} → ${f.n(after)}。`,

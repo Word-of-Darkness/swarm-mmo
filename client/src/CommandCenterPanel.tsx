@@ -589,51 +589,47 @@ export default function CommandCenterPanel({
 
       {active && (
         <div style={{ color: TEXT_FAINT, fontSize: "0.7rem" }}>
-          {t("cc.daysLeft", daysLeft)}
-          <button
-            style={{
-              ...panelButtonStyle({
+          <div>{t("cc.daysLeft", daysLeft)}</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
+            <button
+              style={panelButtonStyle({
                 enabled: credits >= COMMAND_CENTER_COST_CREDITS,
                 tone: "neutral",
                 size: "sm",
-              }),
-              marginLeft: 8,
-            }}
-            disabled={credits < COMMAND_CENTER_COST_CREDITS}
-            onClick={() =>
-              setPending({
-                detail: t(
-                  "cc.renewDetail",
-                  COMMAND_CENTER_COST_CREDITS,
-                  COMMAND_CENTER_PERIOD_DAYS,
-                  daysLeft,
-                ),
-                run: () => conn.reducers.buyCommandCenter({ plan: 0 }),
-              })
-            }
-          >{t("cc.renewFor", COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)}</button>
-          <button
-            style={{
-              ...panelButtonStyle({
+              })}
+              disabled={credits < COMMAND_CENTER_COST_CREDITS}
+              onClick={() =>
+                setPending({
+                  detail: t(
+                    "cc.renewDetail",
+                    COMMAND_CENTER_COST_CREDITS,
+                    COMMAND_CENTER_PERIOD_DAYS,
+                    daysLeft,
+                  ),
+                  run: () => conn.reducers.buyCommandCenter({ plan: 0 }),
+                })
+              }
+            >{t("cc.renewFor", COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)}</button>
+            <button
+              style={panelButtonStyle({
                 enabled: credits >= COMMAND_CENTER_DAY_COST_CREDITS,
                 tone: "neutral",
                 size: "sm",
-              }),
-              marginLeft: 8,
-            }}
-            disabled={credits < COMMAND_CENTER_DAY_COST_CREDITS}
-            onClick={() =>
-              setPending({
-                detail: t(
-                  "cc.renewDetail",
-                  COMMAND_CENTER_DAY_COST_CREDITS,
-                  COMMAND_CENTER_DAY_PERIOD_DAYS,
-                  daysLeft,
-                ),
-                run: () => conn.reducers.buyCommandCenter({ plan: 1 }),
-              })
-            }
-          >{t("cc.renewFor", COMMAND_CENTER_DAY_COST_CREDITS, COMMAND_CENTER_DAY_PERIOD_DAYS)}</button>
+              })}
+              disabled={credits < COMMAND_CENTER_DAY_COST_CREDITS}
+              onClick={() =>
+                setPending({
+                  detail: t(
+                    "cc.renewDetail",
+                    COMMAND_CENTER_DAY_COST_CREDITS,
+                    COMMAND_CENTER_DAY_PERIOD_DAYS,
+                    daysLeft,
+                  ),
+                  run: () => conn.reducers.buyCommandCenter({ plan: 1 }),
+                })
+              }
+            >{t("cc.renewFor", COMMAND_CENTER_DAY_COST_CREDITS, COMMAND_CENTER_DAY_PERIOD_DAYS)}</button>
+          </div>
         </div>
       )}
 

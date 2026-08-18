@@ -434,7 +434,7 @@ export const fr: Catalog = {
   "skins.inviteFriends": "INVITER DES AMIS",
   "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
     `${f.n(reward)} crédits quand quelqu'un qui suit votre lien atteint ${f.n(energy)} d'énergie totale.`,
-  "skins.buyFor": (f: Fmt, price: number) => `Acheter — ${f.n(price)}`,
+  "skins.buyFor": (f: Fmt, price: number) => `Acheter · ${f.n(price)}`,
   "skins.buyNamed": (_f: Fmt, name: string) => `Acheter ${name}`,
   "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
     `Dépenser ${f.n(price)} crédits — solde ${f.n(before)} → ${f.n(after)}.`,

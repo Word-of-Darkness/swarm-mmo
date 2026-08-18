@@ -613,7 +613,7 @@ export const en = {
   "skins.inviteFriends": "INVITE FRIENDS",
   "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
     `${f.n(reward)} credits when somebody who follows your link reaches ${f.n(energy)} total energy.`,
-  "skins.buyFor": (f: Fmt, price: number) => `Buy — ${f.n(price)}`,
+  "skins.buyFor": (f: Fmt, price: number) => `Buy · ${f.n(price)}`,
   "skins.buyNamed": (_f: Fmt, name: string) => `Buy ${name}`,
   "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
     `Spend ${f.n(price)} credits — balance ${f.n(before)} → ${f.n(after)}.`,
