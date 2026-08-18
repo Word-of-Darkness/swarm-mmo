@@ -117,7 +117,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Speed depends on where you launch</h2>
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, swarms from deep in the core at as little as <b>&frac14;&times;</b>. A slow swarm gives the defender more time to react.</p>
 <h2>Attacking another galaxy</h2>
-<p>A newly created galaxy is <b>unreachable</b> for its first ${b.gracePeriodDays} days. Every launch into it from outside is refused, and those are the galaxies new players spawn into. Its black hole counts the days down, and the galaxy is ringed on the map.</p>
+<p>A newly created galaxy is <b>unreachable</b> for its first ${b.gracePeriodDays} days. Every launch into it from outside is refused, and those are the galaxies new players spawn into. Its black hole counts down the time remaining, and the galaxy is ringed on the map. After that, the same spot shows the current border toll, falling toward 0% as the galaxy ages.</p>
 <p>After that, part of a swarm is destroyed crossing the border. The toll starts at 100% and falls ${b.borderTollDecayPctPerDay}% a day as the galaxy ages, reaching 0% by day ${b.borderTollOpenDays}.</p>
 <table>
 <thead><tr><th>Galaxy age</th><th>Swarm lost at the border</th></tr></thead>
@@ -160,7 +160,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
     lead: "At the center of every galaxy sits a black hole. Collapsing one is the endgame, and it destroys the galaxy you conquered to reach it.",
     body: `
 <p>A black hole is drawn as a black disc ringed by arcs of infalling matter, and it stays visible however far you zoom out. It starts neutral and holds a garrison of <b>megaprobes</b>.</p>
-<p>While its galaxy is still within its first ${b.gracePeriodDays} days, the days remaining show under the garrison count, and the galaxy is ringed even zoomed out far enough that individual bodies stop being drawn. Nothing from outside can be launched into it until that runs out (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
+<p>While its galaxy is still within its first ${b.gracePeriodDays} days, the time remaining shows under the garrison count, and the galaxy is ringed even zoomed out far enough that individual bodies stop being drawn. Nothing from outside can be launched into it until that runs out; after that, the same spot shows the current border toll instead, falling to 0% as the galaxy ages (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
 <h2>Attacking</h2>
 <p>Only suns can attack a black hole. Drag from one of your <b>suns</b> and every <b>${b.megaProbeCost} super-probes becomes 1 megaprobe</b> on arrival, so an attack needs at least ${b.megaProbeCost} super-probes. Beat the garrison and the black hole is yours.</p>
 <p>You can attack a black hole in any galaxy, including from another one, where the border toll raises the minimum to up to <b>${b.megaProbeCostFirstDayOpen} super-probes</b> right after the border opens.</p>

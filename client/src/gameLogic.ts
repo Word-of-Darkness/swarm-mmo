@@ -192,10 +192,17 @@ export function formatTravelTime(ms: number): string {
 }
 
 /**
- * Format a grace-period countdown (ms remaining) as whole days, e.g. "5d", "1d".
+ * Format a grace-period countdown (ms remaining) as days/hours/minutes, e.g. "2d 5h",
+ * "5h 32m", "32m". Rounds up so the display never hits zero while time remains.
  */
 export function formatGraceRemaining(ms: number): string {
-  return `${Math.max(1, Math.ceil(ms / (24 * 60 * 60 * 1000)))}d`;
+  const totalMin = Math.max(1, Math.ceil(ms / 60_000));
+  const d = Math.floor(totalMin / 1440);
+  const h = Math.floor((totalMin % 1440) / 60);
+  const m = totalMin % 60;
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
 }
 
 /**

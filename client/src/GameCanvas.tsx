@@ -2054,15 +2054,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.textBaseline = "middle";
           ctx.fillText(String(bh.probeCount), px, py);
 
-          // Still in its grace period: days remaining, under the garrison count, the
-          // same way a planet's level sits under its probe count.
+          // Still in its grace period: time remaining, under the garrison count, the
+          // same way a planet's level sits under its probe count. Once the grace
+          // period ends, the same spot shows the falling border toll until it hits 0.
           const galaxy = conn.db.galaxy.galaxyId.find(bh.galaxyId);
           if (galaxy) {
             const remainingMs = Number(galaxy.createdAt.toMillis()) + GALAXY_GRACE_PERIOD_MS - now;
+            let label: string | null = null;
             if (remainingMs > 0) {
+              label = formatGraceRemaining(remainingMs);
+            } else if (galaxy.crossLossPct > 0) {
+              label = `${galaxy.crossLossPct}%`;
+            }
+            if (label) {
               ctx.font = BLACKHOLE_GRACE_FONT;
               ctx.globalAlpha = PLANET_LEVEL_ALPHA;
-              ctx.fillText(formatGraceRemaining(remainingMs), px, py + BLACKHOLE_GRACE_DY);
+              ctx.fillText(label, px, py + BLACKHOLE_GRACE_DY);
               ctx.globalAlpha = 1;
             }
           }

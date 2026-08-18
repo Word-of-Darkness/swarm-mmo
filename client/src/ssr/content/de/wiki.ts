@@ -118,7 +118,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Die Geschwindigkeit hängt vom Startort ab</h2>
 <p>Die Schwarmgeschwindigkeit hängt davon ab, <b>wo der Schwarm startet</b>, nicht davon, wie viele Sonden er trägt. Schwärme vom Rand einer Galaxie fliegen mit bis zu <b>4&times;</b> der Grundgeschwindigkeit, Schwärme aus dem tiefen Kern mit nur <b>&frac14;&times;</b>. Ein langsamer Schwarm gibt dem Verteidiger mehr Zeit zu reagieren.</p>
 <h2>Eine andere Galaxie angreifen</h2>
-<p>Eine neu erstellte Galaxie ist ihre ersten ${b.gracePeriodDays} Tage lang <b>unerreichbar</b>. Jeder Start von aussen in sie hinein wird abgelehnt, und in solche Galaxien starten neue Spieler. Ihr Schwarzes Loch zählt die Tage herunter, und die Galaxie ist auf der Karte umrandet.</p>
+<p>Eine neu erstellte Galaxie ist ihre ersten ${b.gracePeriodDays} Tage lang <b>unerreichbar</b>. Jeder Start von aussen in sie hinein wird abgelehnt, und in solche Galaxien starten neue Spieler. Ihr Schwarzes Loch zählt die verbleibende Zeit herunter, und die Galaxie ist auf der Karte umrandet. Danach zeigt dieselbe Stelle den aktuellen Grenzzoll, der mit zunehmendem Alter der Galaxie gegen 0% sinkt.</p>
 <p>Danach wird beim Überqueren einer Galaxiengrenze ein Teil des Schwarms zerstört. Der Zoll beginnt bei 100% und sinkt mit dem Alter der Galaxie um ${b.borderTollDecayPctPerDay}% pro Tag, bis er ab Tag ${b.borderTollOpenDays} bei 0% liegt.</p>
 <table>
 <thead><tr><th>Alter der Galaxie</th><th>An der Grenze verlorener Schwarm</th></tr></thead>
@@ -161,7 +161,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       lead: "Im Zentrum jeder Galaxie sitzt ein Schwarzes Loch. Eines kollabieren zu lassen ist das Endgame, und es zerstört die Galaxie, die du dafür erobert hast.",
       body: `
 <p>Ein Schwarzes Loch wird als schwarze Scheibe mit Bögen einfallender Materie gezeichnet und bleibt sichtbar, egal wie weit du hinauszoomst. Es startet neutral und hält eine Garnison aus <b>Megasonden</b>.</p>
-<p>Solange seine Galaxie noch in ihren ersten ${b.gracePeriodDays} Tagen steht, stehen die verbleibenden Tage unter der Garnisonszahl, und die Galaxie ist auch dann umrandet, wenn du so weit hinauszoomst, dass einzelne Körper nicht mehr gezeichnet werden. Bis das abläuft, lässt sich von aussen nichts hineinschicken (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
+<p>Solange seine Galaxie noch in ihren ersten ${b.gracePeriodDays} Tagen steht, steht die verbleibende Zeit unter der Garnisonszahl, und die Galaxie ist auch dann umrandet, wenn du so weit hinauszoomst, dass einzelne Körper nicht mehr gezeichnet werden. Bis das abläuft, lässt sich von aussen nichts hineinschicken; danach zeigt dieselbe Stelle stattdessen den aktuellen Grenzzoll, der mit zunehmendem Alter der Galaxie auf 0% sinkt (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
 <h2>Angreifen</h2>
 <p>Nur Sonnen können ein Schwarzes Loch angreifen. Zieh von einer deiner <b>Sonnen</b>, dann werden bei der Ankunft je <b>${b.megaProbeCost} Supersonden zu 1 Megasonde</b>, ein Angriff braucht also mindestens ${b.megaProbeCost} Supersonden. Schlägst du die Garnison, gehört das Schwarze Loch dir.</p>
 <p>Du kannst ein Schwarzes Loch in jeder Galaxie angreifen, auch aus einer anderen heraus, wo der Grenzzoll das Minimum direkt nachdem die Grenze öffnet auf bis zu <b>${b.megaProbeCostFirstDayOpen} Supersonden</b> hebt.</p>
