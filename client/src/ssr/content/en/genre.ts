@@ -22,10 +22,10 @@ const SUFFIX = " — Swarm MMO";
 export function genreHub(b: Balance): GenreHubContent {
   return {
     segment: "space-strategy-games",
-    title: "Browser Space Strategy Games" + SUFFIX,
+    title: "Browser Space MMO & Strategy Games" + SUFFIX,
     description:
-      "What browser space strategy games are, how tick-based empire builders differ from real-time territory games, and where Swarm MMO sits between them.",
-    heading: "Browser space strategy games",
+      "What a browser space MMO is, how tick-based empire builders differ from real-time territory games, and where Swarm MMO sits between them.",
+    heading: "Browser space MMO and strategy games",
     lead: "The two halves of the genre, the four questions that separate them, and where Swarm MMO sits.",
     introHtml: `
 <p>Space strategy in a browser covers two fairly different kinds of game, and most of what people mean by "a game like the one I used to play" comes down to which of the two they mean.</p>

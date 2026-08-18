@@ -22,10 +22,10 @@ const SUFFIX = " — Swarm MMO";
 export function genreHub(b: Balance): GenreHubContent {
   return {
     segment: "juegos-de-estrategia-espacial",
-    title: "Juegos de estrategia espacial para navegador" + SUFFIX,
+    title: "MMO de estrategia espacial para navegador" + SUFFIX,
     description:
-      "Qué son los juegos de estrategia espacial para navegador, en qué se diferencian los constructores de imperios por turnos de los juegos de territorio en tiempo real, y dónde queda Swarm MMO.",
-    heading: "Juegos de estrategia espacial para navegador",
+      "Qué es un MMO de estrategia espacial para navegador, en qué se diferencian los constructores de imperios por turnos de los juegos de territorio en tiempo real, y dónde queda Swarm MMO.",
+    heading: "MMO de estrategia espacial para navegador",
     lead: "Las dos mitades del género, las cuatro preguntas que las separan y dónde queda Swarm MMO.",
     introHtml: `
 <p>La estrategia espacial en el navegador cubre dos tipos de juego bastante distintos, y casi todo lo que la gente quiere decir con "un juego como el que yo jugaba" se reduce a cuál de los dos tiene en la cabeza.</p>
@@ -69,6 +69,11 @@ export function genreHub(b: Balance): GenreHubContent {
         question: "¿Cuánto dura una sesión?",
         answer:
           "Lo que quieras. Mandar un enjambre y verlo aterrizar lleva menos de un minuto, y la automatización puede sostener un imperio entre sesiones. El final de partida se mide en días, no en minutos.",
+      },
+      {
+        question: "¿Hay naves espaciales en Swarm MMO?",
+        answer:
+          "No naves individuales. La unidad es la sonda, y se mueve en enjambres: arrastras desde un planeta tuyo hasta un objetivo y una parte de las sondas que tiene vuela hacia allí. Es la misma idea que una flota de naves, con un solo tipo de unidad y sin composición que gestionar.",
       },
     ],
   };

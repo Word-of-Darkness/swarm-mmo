@@ -24,10 +24,10 @@ const PLAY = `${PLAY_PATH}?lang=de`;
 export function genreHub(b: Balance): GenreHubContent {
   return {
     segment: "weltraum-strategiespiele",
-    title: "Weltraum-Strategiespiele im Browser" + SUFFIX,
+    title: "Weltraum-MMO im Browser" + SUFFIX,
     description:
-      "Was Weltraum-Strategiespiele im Browser sind, wie sich Aufbauspiele mit Bauschleife von Echtzeit-Eroberungsspielen unterscheiden, und wo Swarm MMO dazwischen steht.",
-    heading: "Weltraum-Strategiespiele im Browser",
+      "Was ein Weltraum-MMO im Browser ist, wie sich Aufbauspiele mit Bauschleife von Echtzeit-Eroberungsspielen unterscheiden, und wo Swarm MMO dazwischen steht.",
+    heading: "Weltraum-MMO im Browser",
     lead: "Die zwei Hälften des Genres, die vier Fragen, die sie trennen, und wo Swarm MMO steht.",
     introHtml: `
 <p>Weltraumstrategie im Browser umfasst zwei recht verschiedene Arten von Spiel, und wer "ein Spiel wie früher" sucht, meint meist genau eine davon.</p>

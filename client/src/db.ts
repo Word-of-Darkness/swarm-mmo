@@ -84,11 +84,35 @@ function assertInt(value: number): number {
 }
 
 // In production with the proxy, connect to the same host the page was served from
-const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL || 
-  (typeof window !== "undefined" && window.location.protocol === "https:" 
-    ? `wss://${window.location.host}` 
+const SPACETIMEDB_URL = import.meta.env.VITE_SPACETIMEDB_URL ||
+  (typeof window !== "undefined" && window.location.protocol === "https:"
+    ? `wss://${window.location.host}`
     : "ws://localhost:3000");
 const MODULE_NAME = import.meta.env.VITE_MODULE_NAME || "swarm-mmo";
+
+// The SDK's browser decompressor reads every compressed frame through
+// `ReadableStream`'s async iterator and hands the result to `Blob.bytes()`. Both are
+// missing in Safari 18 and older (all of iOS before iOS 26, since every iOS browser is
+// WebKit) — the SDK throws inside the socket's async `onmessage` handler, whose
+// rejection nothing observes, so the frame is silently dropped instead of erroring.
+// The handshake and the small phase-1 subscription happen to arrive uncompressed and
+// still work, so the connection looks alive right up until the phase-2 world
+// subscription (large enough to cross the server's compression threshold) never
+// arrives, the 15s connect watchdog fires, and the player sees "connection lost" on
+// every retry with no way out. Requesting no compression on these runtimes sidesteps
+// the broken code path entirely, at the cost of more bytes over the wire for them.
+//
+// A function rather than a module-load-time constant so a test can call it after
+// deleting the APIs off their prototypes, the same way an old-Safari runtime lacks them.
+export function canGunzip(): boolean {
+  return (
+    typeof DecompressionStream !== "undefined" &&
+    typeof ReadableStream !== "undefined" &&
+    typeof ReadableStream.prototype[Symbol.asyncIterator] === "function" &&
+    typeof Blob !== "undefined" &&
+    typeof Blob.prototype.bytes === "function"
+  );
+}
 const TOKEN_KEY = "spacetimedb_token";
 
 let conn: DbConnection | null = null;
@@ -252,6 +276,7 @@ export function connect() {
     .withUri(SPACETIMEDB_URL)
     .withDatabaseName(MODULE_NAME)
     .withToken(token)
+    .withCompression(canGunzip() ? "gzip" : "none")
     .onConnect((_conn, identity, newToken) => {
       if (isStale()) return;
       // Deliberately do NOT clear the watchdog here: the socket is up, but the client is
