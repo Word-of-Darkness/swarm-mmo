@@ -399,12 +399,9 @@ export const en = {
 
   // ── Cosmetics and the store ────────────────────────────────────────────────────
   "panel.cosmetics": "Customize",
-  "skins.features": "Features",
   "skins.commandCenter": "Command Center",
   "skins.rent": "Rent",
   "skins.renew": "Renew",
-  "skins.rentCommandCenter": "Rent Command Center",
-  "skins.renewCommandCenter": "Renew Command Center",
   "skins.colour": "Color",
   "skins.colourHue": "Color hue",
   "skins.applyColour": "Apply color",

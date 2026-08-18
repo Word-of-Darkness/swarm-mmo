@@ -370,12 +370,9 @@ export const de: Catalog = {
 
   // ── Skins und Laden ────────────────────────────────────────────────────────────
   "panel.cosmetics": "Anpassen",
-  "skins.features": "Funktionen",
   "skins.commandCenter": "Kommandozentrale",
   "skins.rent": "Mieten",
   "skins.renew": "Verlängern",
-  "skins.rentCommandCenter": "Kommandozentrale mieten",
-  "skins.renewCommandCenter": "Kommandozentrale verlängern",
   "skins.colour": "Farbe",
   "skins.colourHue": "Farbton",
   "skins.applyColour": "Farbe übernehmen",

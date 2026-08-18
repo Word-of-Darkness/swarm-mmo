@@ -416,12 +416,9 @@ export const tr: Catalog = {
 
   // ── Kaplamalar ve mağaza ───────────────────────────────────────────────────────
   "panel.cosmetics": "Özelleştir",
-  "skins.features": "Özellikler",
   "skins.commandCenter": "Komuta Merkezi",
   "skins.rent": "Kirala",
   "skins.renew": "Uzat",
-  "skins.rentCommandCenter": "Komuta Merkezi'ni kirala",
-  "skins.renewCommandCenter": "Komuta Merkezi'ni uzat",
   "skins.colour": "Renk",
   "skins.colourHue": "Renk tonu",
   "skins.applyColour": "Rengi uygula",

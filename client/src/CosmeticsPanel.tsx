@@ -6,12 +6,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import {
   CYAN,
   hueToColor,
-  COMMAND_CENTER_COST_CREDITS,
-  COMMAND_CENTER_PERIOD_DAYS,
-  COMMAND_CENTER_DAY_COST_CREDITS,
-  COMMAND_CENTER_DAY_PERIOD_DAYS,
   SET_COLOR_COST_CREDITS,
-  FEATURE_COMMAND_CENTER,
   REFERRAL_REWARD_CREDITS,
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   referralLink,
@@ -58,7 +53,7 @@ export default function CosmeticsPanel({
   onClose: () => void;
 }) {
   const t = useT();
-  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock, conn.db.feature_subscription, conn.db.referral, conn.db.referral_code]);
+  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock, conn.db.referral, conn.db.referral_code]);
 
   const player = [...conn.db.player.iter()].find(
     (p) => hexOf(p.identity) === myIdentity
@@ -79,21 +74,6 @@ export default function CosmeticsPanel({
       ownedSkins.add(Number(u.itemId));
     }
   }
-
-  // Rented features expire, so this is days remaining rather than owned/not. The
-  // panel is mounted fresh each time it opens (App renders it conditionally), so
-  // reading the clock once at mount is enough and keeps render pure.
-  const [nowMs] = useState(() => Date.now());
-  const commandCenterSub = [...conn.db.feature_subscription.iter()].find(
-    (f) => hexOf(f.playerId) === myIdentity && f.featureId === FEATURE_COMMAND_CENTER
-  );
-  const commandCenterMsLeft = commandCenterSub
-    ? Math.max(0, Number(commandCenterSub.expiresAt.toMillis()) - nowMs)
-    : 0;
-  // Rounded, not ceiled: ceil turns a freshly bought 30-day period into "31 days".
-  // Floored at 1 so a subscription that still works never reads "0 days left".
-  const commandCenterDaysLeft =
-    commandCenterMsLeft > 0 ? Math.max(1, Math.round(commandCenterMsLeft / 86_400_000)) : 0;
 
   // Preview state (not committed until Buy/Apply/Equip).
   const [previewHue, setPreviewHue] = useState<number>(player?.color ?? 200);
@@ -294,79 +274,6 @@ export default function CosmeticsPanel({
         {inviteCounts.invited === 0
           ? t("skins.noInvites")
           : `Invited ${inviteCounts.invited} · Rewarded ${inviteCounts.rewarded} · Earned ${inviteCounts.creditsEarned} credits`}
-      </div>
-
-      {/* Features — rented rather than owned, so this section reads a subscription
-          row rather than player_unlock. */}
-      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>{t("skins.features")}</SectionLabel>
-      <div
-        style={{
-          alignItems: "center",
-          display: "flex",
-          gap: 8,
-          justifyContent: "space-between",
-          opacity: verified ? 1 : 0.4,
-          pointerEvents: verified ? "auto" : "none",
-        }}
-      >
-        <div>
-          <div style={{ color: TEXT_STRONG, fontSize: "0.85rem" }}>{t("skins.commandCenter")}</div>
-          <div style={{ color: TEXT_DIM, fontSize: "0.7rem" }}>
-            {commandCenterDaysLeft > 0
-              ? `${commandCenterDaysLeft} ${commandCenterDaysLeft === 1 ? "day" : "days"} left`
-              : `Bulk-manage planets and suns by condition. ${COMMAND_CENTER_DAY_COST_CREDITS} credits for ${COMMAND_CENTER_DAY_PERIOD_DAYS} day, or ${COMMAND_CENTER_COST_CREDITS} for ${COMMAND_CENTER_PERIOD_DAYS} days.`}
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 6 }}>
-          <button
-            disabled={credits < COMMAND_CENTER_DAY_COST_CREDITS}
-            onClick={() =>
-              setPendingSpend({
-                title: commandCenterDaysLeft > 0 ? t("skins.renewCommandCenter") : t("skins.rentCommandCenter"),
-                detail:
-                  commandCenterDaysLeft > 0
-                    ? `${COMMAND_CENTER_DAY_COST_CREDITS} credits adds ${COMMAND_CENTER_DAY_PERIOD_DAYS} day to the ${commandCenterDaysLeft} you have left.`
-                    : `${COMMAND_CENTER_DAY_COST_CREDITS} credits for ${COMMAND_CENTER_DAY_PERIOD_DAYS} day.`,
-                run: () => conn.reducers.buyCommandCenter({ plan: 1 }),
-              })
-            }
-            style={{
-              ...panelButtonStyle({
-                tone: "gold",
-                enabled: credits >= COMMAND_CENTER_DAY_COST_CREDITS,
-              }),
-              whiteSpace: "nowrap",
-            }}
-          >
-            {commandCenterDaysLeft > 0
-              ? t("cc.renewFor", COMMAND_CENTER_DAY_COST_CREDITS, COMMAND_CENTER_DAY_PERIOD_DAYS)
-              : t("cc.rentFor", COMMAND_CENTER_DAY_COST_CREDITS, COMMAND_CENTER_DAY_PERIOD_DAYS)}
-          </button>
-          <button
-            disabled={credits < COMMAND_CENTER_COST_CREDITS}
-            onClick={() =>
-              setPendingSpend({
-                title: commandCenterDaysLeft > 0 ? t("skins.renewCommandCenter") : t("skins.rentCommandCenter"),
-                detail:
-                  commandCenterDaysLeft > 0
-                    ? `${COMMAND_CENTER_COST_CREDITS} credits adds ${COMMAND_CENTER_PERIOD_DAYS} days to the ${commandCenterDaysLeft} you have left.`
-                    : `${COMMAND_CENTER_COST_CREDITS} credits for ${COMMAND_CENTER_PERIOD_DAYS} days.`,
-                run: () => conn.reducers.buyCommandCenter({ plan: 0 }),
-              })
-            }
-            style={{
-              ...panelButtonStyle({
-                tone: "gold",
-                enabled: credits >= COMMAND_CENTER_COST_CREDITS,
-              }),
-              whiteSpace: "nowrap",
-            }}
-          >
-            {commandCenterDaysLeft > 0
-              ? t("cc.renewFor", COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)
-              : t("cc.rentFor", COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)}
-          </button>
-        </div>
       </div>
 
       {/* Color */}

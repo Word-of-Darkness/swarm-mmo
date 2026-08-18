@@ -414,12 +414,9 @@ export const es: Catalog = {
 
   // ── Skins y tienda ─────────────────────────────────────────────────────────────
   "panel.cosmetics": "Personalizar",
-  "skins.features": "Funciones",
   "skins.commandCenter": "Centro de mando",
   "skins.rent": "Alquilar",
   "skins.renew": "Renovar",
-  "skins.rentCommandCenter": "Alquilar el Centro de mando",
-  "skins.renewCommandCenter": "Renovar el Centro de mando",
   "skins.colour": "Color",
   "skins.colourHue": "Tono",
   "skins.applyColour": "Aplicar el color",

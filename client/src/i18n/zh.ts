@@ -411,12 +411,9 @@ export const zh: Catalog = {
 
   // ── 外观与商店 ─────────────────────────────────────────────────────────────────
   "panel.cosmetics": "个性化",
-  "skins.features": "功能",
   "skins.commandCenter": "指挥中心",
   "skins.rent": "租用",
   "skins.renew": "续期",
-  "skins.rentCommandCenter": "租用指挥中心",
-  "skins.renewCommandCenter": "为指挥中心续期",
   "skins.colour": "颜色",
   "skins.colourHue": "色相",
   "skins.applyColour": "应用颜色",
