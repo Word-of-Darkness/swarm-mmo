@@ -3255,12 +3255,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // hover position is stale and the lines would sit frozen under the dial.
       if (hoverPos && selectionKind && !dragRef.current && !isZoomedOut && !menuOpenRef.current) {
         const body = bodyUnder(hoverPos.x, hoverPos.y, false);
-        const sunOwnerHex = body?.kind === "sun" ? derived.sunById.get(body.id)?.ownerHex ?? null : null;
-        const allowed = body != null && groupTargetAllowed(selectionKind, {
-          kind: body.kind,
-          owned: body.kind === "sun" ? sunOwnerHex !== null : true,
-          ownedByMe: sunOwnerHex === myIdentity,
-        });
+        const allowed = body != null && groupTargetAllowed(selectionKind, { kind: body.kind });
         const descriptor = body && allowed ? attackDescriptorFor(selectionKind, body.kind) : null;
         const target = body && descriptor ? bodyInfoOf(body.kind, body.id) : null;
         if (body && descriptor && target) {
@@ -3663,8 +3658,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             refreshPins();
             return;
           }
-          // Non-owned sun: treat as pan but record sun for click detection
-          if (sun && sun.ownerId) {
+          // Non-owned sun (enemy, clanmate or neutral): treat as pan but record the
+          // sun for click detection, same as a non-owned planet below.
+          if (sun) {
             dragRef.current = {
               type: "pan",
               startScreenX: e.clientX,
@@ -3958,7 +3954,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           e.clientY - drag.startScreenY
         );
         if (movedDist < clickThreshold) {
-          // Always open this sun's radial menu (Select happens via its button).
+          // With a multi-selection of suns active, a click designates this sun as the
+          // send target (reinforce, since it's your own) — same as clicking any other
+          // sun. Otherwise open its management radial menu (the Select button there
+          // starts/extends a selection).
+          if (selectedSunIdsRef.current.size > 0) {
+            openAttackMenu([...selectedSunIdsRef.current], ATTACK.sunSun, drag.sourceSunId);
+            return;
+          }
           const sun = conn.db.sun.sun_id.find(drag.sourceSunId);
           if (sun) {
             const [sx, sy] = worldToScreen(sun.positionX * GRID_UNIT, sun.positionY * GRID_UNIT);

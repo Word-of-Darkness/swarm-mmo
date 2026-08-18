@@ -40,37 +40,21 @@ describe("dropVerdict", () => {
 });
 
 describe("groupTargetAllowed", () => {
-  const body = (kind: "planet" | "sun" | "blackhole", owned: boolean, mine = false) =>
-    ({ kind, owned, ownedByMe: mine });
+  const body = (kind: "planet" | "sun" | "blackhole") => ({ kind });
 
-  it("sends a planet selection at any planet, own ones included", () => {
-    expect(groupTargetAllowed("planet", body("planet", false))).toBe(true);
-    expect(groupTargetAllowed("planet", body("planet", true))).toBe(true);
-    expect(groupTargetAllowed("planet", body("planet", true, true))).toBe(true);
+  it("sends a planet selection at any planet or sun, own and neutral included", () => {
+    expect(groupTargetAllowed("planet", body("planet"))).toBe(true);
+    expect(groupTargetAllowed("planet", body("sun"))).toBe(true);
   });
 
-  it("sends a planet selection at another player's sun", () => {
-    expect(groupTargetAllowed("planet", body("sun", true))).toBe(true);
-  });
-
-  it("sends a sun selection at another player's sun and at a black hole", () => {
-    expect(groupTargetAllowed("sun", body("sun", true))).toBe(true);
-    expect(groupTargetAllowed("sun", body("blackhole", true))).toBe(true);
-  });
-
-  it("leaves your own sun to its radial menu", () => {
-    expect(groupTargetAllowed("planet", body("sun", true, true))).toBe(false);
-    expect(groupTargetAllowed("sun", body("sun", true, true))).toBe(false);
-  });
-
-  it("does not treat a neutral sun as a click target", () => {
-    expect(groupTargetAllowed("planet", body("sun", false))).toBe(false);
-    expect(groupTargetAllowed("sun", body("sun", false))).toBe(false);
+  it("sends a sun selection at any sun and at a black hole, own and neutral included", () => {
+    expect(groupTargetAllowed("sun", body("sun"))).toBe(true);
+    expect(groupTargetAllowed("sun", body("blackhole"))).toBe(true);
   });
 
   it("does not send a planet selection at a black hole, nor a sun selection at a planet", () => {
-    expect(groupTargetAllowed("planet", body("blackhole", true))).toBe(false);
-    expect(groupTargetAllowed("sun", body("planet", false))).toBe(false);
+    expect(groupTargetAllowed("planet", body("blackhole"))).toBe(false);
+    expect(groupTargetAllowed("sun", body("planet"))).toBe(false);
   });
 });
 

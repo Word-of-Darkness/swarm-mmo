@@ -43,22 +43,17 @@ export function dropVerdict(
 /**
  * Whether clicking a body sends the whole multi-selection at it.
  *
- * The rules mirror what the click handlers actually do, quirks included: a body of your
- * own opens its own radial menu instead (that menu is how the selection is extended),
- * and a neutral sun is not a click target at all, because only owned suns are recorded
- * for click detection. Both are still reachable by drag.
+ * The rules mirror `dropVerdict`: a planet selection reaches any planet or sun (never a
+ * black hole), a sun selection reaches any sun or a black hole (never a planet). This
+ * includes your own bodies and neutral suns — the same click that opens a lone sun's or
+ * planet's radial menu becomes its reinforce target once a selection is live, mirrored by
+ * the click handler skipping self-targeting when the clicked body is the only one selected.
  */
-export function groupTargetAllowed(
-  selectionKind: SourceKind,
-  target: { kind: BodyKind; owned: boolean; ownedByMe: boolean },
-): boolean {
-  if (target.ownedByMe && target.kind === "sun") return false;
+export function groupTargetAllowed(selectionKind: SourceKind, target: { kind: BodyKind }): boolean {
   if (selectionKind === "sun") {
-    if (target.kind === "blackhole") return true;
-    return target.kind === "sun" && target.owned;
+    return target.kind === "sun" || target.kind === "blackhole";
   }
-  if (target.kind === "planet") return true;
-  return target.kind === "sun" && target.owned;
+  return target.kind === "planet" || target.kind === "sun";
 }
 
 /** The attack descriptor for a source/target pair, or null when there is no such attack. */
