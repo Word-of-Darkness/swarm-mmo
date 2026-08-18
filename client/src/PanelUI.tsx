@@ -260,6 +260,90 @@ export function MeterBar({
   );
 }
 
+/**
+ * The dimmed backdrop and bordered card shared by every full-screen modal
+ * (ConfirmDialog, TipsPanel): clicking the backdrop calls `onDismiss`, clicking the
+ * card does not. Callers still portal to `document.body` themselves — a transformed
+ * panel ancestor becomes the containing block for `position: fixed`, so rendering in
+ * place would scope the backdrop to the panel instead of the viewport.
+ *
+ * `zIndex` is a prop rather than a fixed value because two portalled modals can be
+ * open at once and need a stable stacking order; resolving by DOM order instead would
+ * make it depend on mount timing.
+ */
+export function ModalOverlay({
+  onDismiss,
+  zIndex,
+  width,
+  testId,
+  children,
+}: {
+  onDismiss: () => void;
+  zIndex: number;
+  width: number;
+  testId?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      onClick={onDismiss}
+      data-testid={testId}
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "rgba(0, 0, 0, 0.6)",
+        zIndex,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontFamily: FONT_FAMILY,
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width,
+          maxWidth: "90vw",
+          background: "rgba(12, 12, 24, 0.99)",
+          border: `1px solid ${CYAN}`,
+          borderRadius: 10,
+          padding: 20,
+          display: "flex",
+          flexDirection: "column",
+          gap: 12,
+          boxShadow: "0 8px 40px rgba(0, 0, 0, 0.6)",
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Wraps a modal's footer buttons (Cancel/Confirm, Close/Next). */
+export const modalActionsRowStyle: React.CSSProperties = { display: "flex", gap: 8, marginTop: 4 };
+
+/** A footer button's layout: half the row wide, icon and label centered beside it. */
+const MODAL_BUTTON_LAYOUT: React.CSSProperties = {
+  flex: 1,
+  padding: "9px 0",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 6,
+};
+
+/** `panelButtonStyle` sized and laid out for a modal footer. For a button that isn't
+ *  in the panel tone system (ConfirmDialog's solid confirm button), spread
+ *  `modalActionButtonLayout` directly instead. */
+export function modalActionButtonStyle(options: PanelButtonOptions = {}): React.CSSProperties {
+  return { ...panelButtonStyle(options), ...MODAL_BUTTON_LAYOUT };
+}
+
+/** The layout half of `modalActionButtonStyle`, for a footer button with its own
+ *  colours instead of the panel tone system. */
+export const modalActionButtonLayout: React.CSSProperties = MODAL_BUTTON_LAYOUT;
+
 /** Stands in for a list that has nothing in it yet. */
 export function PanelEmpty({ children }: { children: React.ReactNode }) {
   return (

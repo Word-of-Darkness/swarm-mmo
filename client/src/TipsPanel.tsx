@@ -3,8 +3,15 @@ import { createPortal } from "react-dom";
 import { ArrowRight, Lightbulb, X } from "lucide-react";
 import { useT } from "./i18n";
 import type { Key } from "./i18n";
-import { CYAN, FONT_FAMILY } from "./constants";
-import { panelButtonStyle, TEXT_FAINT, TEXT_MUTED, TEXT_STRONG } from "./PanelUI";
+import { FONT_FAMILY } from "./constants";
+import {
+  modalActionButtonStyle,
+  modalActionsRowStyle,
+  ModalOverlay,
+  TEXT_FAINT,
+  TEXT_MUTED,
+  TEXT_STRONG,
+} from "./PanelUI";
 import { eligibleTips, firstTipIndex, setTipsEnabled, tipsEnabled } from "./tips";
 import { useInstallPrompt } from "./installPrompt";
 import { useViewport } from "./useViewport";
@@ -57,114 +64,66 @@ export default function TipsPanel() {
   };
 
   return createPortal(
-    <div
-      onClick={dismiss}
-      data-testid="tips-panel"
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.6)",
-        zIndex: 1900,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontFamily: FONT_FAMILY,
-      }}
-    >
+    <ModalOverlay onDismiss={dismiss} zIndex={1900} width={380} testId="tips-panel">
       <div
-        onClick={(e) => e.stopPropagation()}
         style={{
-          width: 380,
-          maxWidth: "90vw",
-          background: "rgba(12, 12, 24, 0.99)",
-          border: `1px solid ${CYAN}`,
-          borderRadius: 10,
-          padding: 20,
           display: "flex",
-          flexDirection: "column",
-          gap: 12,
-          boxShadow: "0 8px 40px rgba(0, 0, 0, 0.6)",
+          alignItems: "center",
+          gap: 6,
+          color: TEXT_FAINT,
+          fontSize: "0.65rem",
+          letterSpacing: "0.12em",
+          textTransform: "uppercase",
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            color: TEXT_FAINT,
-            fontSize: "0.65rem",
-            letterSpacing: "0.12em",
-            textTransform: "uppercase",
-          }}
-        >
-          <Lightbulb size={13} />
-          {t("tips.heading")}
-        </div>
+        <Lightbulb size={13} />
+        {t("tips.heading")}
+      </div>
 
-        <div style={{ color: TEXT_STRONG, fontSize: "0.95rem", fontWeight: 700 }}>
-          {t(`tips.${tip.key}.title` as Key)}
-        </div>
-        <div
-          data-testid="tips-body"
-          style={{ color: TEXT_MUTED, fontSize: "0.82rem", lineHeight: 1.5 }}
-        >
-          {body}
-        </div>
+      <div style={{ color: TEXT_STRONG, fontSize: "0.95rem", fontWeight: 700 }}>
+        {t(`tips.${tip.key}.title` as Key)}
+      </div>
+      <div data-testid="tips-body" style={{ color: TEXT_MUTED, fontSize: "0.82rem", lineHeight: 1.5 }}>
+        {body}
+      </div>
 
-        <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-          <button
-            onClick={dismiss}
-            data-testid="tips-close"
-            style={{
-              ...panelButtonStyle({ tone: "neutral", size: "lg" }),
-              flex: 1,
-              padding: "9px 0",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-            }}
-          >
-            <X size={15} />
-            {t("common.close")}
-          </button>
-          {/* Disabled at one eligible tip, which a phone with no install route reaches. */}
-          <button
-            onClick={() => setIndex((i) => (i + 1) % tips.length)}
-            disabled={tips.length < 2}
-            data-testid="tips-next"
-            style={{
-              ...panelButtonStyle({ size: "lg", filled: true, enabled: tips.length > 1 }),
-              flex: 1,
-              padding: "9px 0",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-            }}
-          >
-            {t("tips.next")}
-            <ArrowRight size={15} />
-          </button>
-        </div>
-
+      <div style={modalActionsRowStyle}>
         <button
-          onClick={hideForGood}
-          data-testid="tips-hide"
-          style={{
-            fontSize: "0.72rem",
-            fontFamily: FONT_FAMILY,
-            padding: "4px 0",
-            background: "none",
-            color: TEXT_FAINT,
-            border: "none",
-            cursor: "pointer",
-          }}
+          onClick={dismiss}
+          data-testid="tips-close"
+          style={modalActionButtonStyle({ tone: "neutral", size: "lg" })}
         >
-          {t("tips.dontShow")}
+          <X size={15} />
+          {t("common.close")}
+        </button>
+        {/* Disabled at one eligible tip, which a phone with no install route reaches. */}
+        <button
+          onClick={() => setIndex((i) => (i + 1) % tips.length)}
+          disabled={tips.length < 2}
+          data-testid="tips-next"
+          style={modalActionButtonStyle({ size: "lg", filled: true, enabled: tips.length > 1 })}
+        >
+          {t("tips.next")}
+          <ArrowRight size={15} />
         </button>
       </div>
-    </div>,
+
+      <button
+        onClick={hideForGood}
+        data-testid="tips-hide"
+        style={{
+          fontSize: "0.72rem",
+          fontFamily: FONT_FAMILY,
+          padding: "4px 0",
+          background: "none",
+          color: TEXT_FAINT,
+          border: "none",
+          cursor: "pointer",
+        }}
+      >
+        {t("tips.dontShow")}
+      </button>
+    </ModalOverlay>,
     document.body,
   );
 }
