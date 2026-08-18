@@ -251,18 +251,26 @@ export default function RadialSlider({
           const cos = Math.cos((deg * Math.PI) / 180);
           return (
             <g key={s.id ?? `snap-${i}`}>
-              {/* testid on the line, not the group: its bounding box is the tick itself,
-                  which sits on the ring, so a test can press it without recomputing the
-                  dial's polar geometry. A group box would include the label and land off
-                  the ring. */}
               <line
-                data-testid={s.id ? `dial-snap-${s.id}` : "dial-snap"}
                 x1={inner.x}
                 y1={inner.y}
                 x2={outer.x}
                 y2={outer.y}
                 stroke={s.emphasis ? CYAN : "rgba(255,255,255,0.45)"}
                 strokeWidth={s.emphasis ? 3 : 2}
+              />
+              {/* testid on this circle, not the line: a `<line>`'s bounding box is purely
+                  its two endpoints, so a detent sitting at due north or south of the ring
+                  (the 50% mark always does, by construction of START_DEG/SWEEP_DEG) reports
+                  zero width and reads as hidden to anything that checks for a real box. An
+                  invisible circle at the same point carries a genuine area, so a test can
+                  find and press every detent the same way, without changing what's drawn. */}
+              <circle
+                data-testid={s.id ? `dial-snap-${s.id}` : "dial-snap"}
+                cx={inner.x + (outer.x - inner.x) / 2}
+                cy={inner.y + (outer.y - inner.y) / 2}
+                r={TICK_LEN_EMPHASIS}
+                fill="transparent"
               />
               {s.label ? (
                 <text

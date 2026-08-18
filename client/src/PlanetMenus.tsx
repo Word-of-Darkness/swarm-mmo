@@ -131,6 +131,10 @@ export function AttackRadialMenu({
   // there would commit the launch the 100% detent already makes. What the player cannot
   // read off a percentage is the count, and that is what `sentAt` puts in the readout.
   const captureT = capture && max > 0 ? Math.min(1, capture.probes / max) : undefined;
+  // Open the dial pre-aimed at the send that takes the target, so a player who just wants
+  // that outcome can accept the default instead of hunting for the detent. Falls back to the
+  // old 50% starting point when there is nothing to capture (no `capture`, threshold mode).
+  const captureInitialPercent = captureT != null ? Math.max(1, Math.round(captureT * 100)) : undefined;
   const snaps: RadialSnap[] | undefined = thresholdMode
     ? undefined
     : [
@@ -274,7 +278,7 @@ export function AttackRadialMenu({
       x={x}
       y={y}
       mode={mode}
-      initialValue={thresholdMode ? currentThreshold ?? 1000 : 50}
+      initialValue={thresholdMode ? currentThreshold ?? 1000 : captureInitialPercent ?? 50}
       thresholdMin={thresholdMin}
       thresholdMax={thresholdMax}
       centerLabel={centerLabel}
