@@ -1,0 +1,2142 @@
+//! Command Center: a saved query over the caller's own bodies (pick one SUBJECT,
+//! stack FILTERS, pick one ACTION) that the client can run once, save as a preset, or
+//! run as a scheduled continuation across many bodies in one sitting.
+//!
+//! Split out of lib.rs, which still owns everything this module calls into: the
+//! `launch_*_as` / `set_*_automation_as` / `do_upgrade_planet` functions a query
+//! ultimately applies, the shared body tables, and the action-budget gate. Pulled in
+//! wholesale via the glob import below, the same convention migrations.rs uses, rather
+//! than an enumerated `use` list — this module reaches into most of the crate's
+//! reducer-adjacent helpers by design, and naming each one individually would just
+//! reproduce the file's cross-reference graph in import form.
+#[allow(unused_imports)]
+use crate::*;
+
+// ══ Command Center ════════════════════════════════════════════════════════════
+//
+// A query over the caller's own bodies: pick one SUBJECT, stack FILTERS, pick one
+// ACTION. The whole evaluator below is pure so it can be unit tested without a
+// `ReducerContext` (same reasoning as `collapse_eligibility`), and so the client can
+// mirror it in client/src/commandCenter.ts to show a live match count before Apply.
+//
+// The client refuses to build an invalid query and `request_valid` refuses to run
+// one, so a hand-crafted reducer call gains nothing.
+
+pub(crate) const SUBJECT_PLANET: u8 = balance::SUBJECT_PLANET;
+pub(crate) const SUBJECT_SUN: u8 = balance::SUBJECT_SUN;
+pub(crate) const SUBJECT_BLACK_HOLE: u8 = balance::SUBJECT_BLACK_HOLE;
+
+// Filter ops. Ids are wire format: never renumber, only append.
+pub(crate) const F_PROBES_GT: u8 = balance::F_PROBES_GT;
+pub(crate) const F_PROBES_LT: u8 = balance::F_PROBES_LT;
+pub(crate) const F_IN_GALAXY: u8 = balance::F_IN_GALAXY;
+pub(crate) const F_WITHIN_RADIUS: u8 = balance::F_WITHIN_RADIUS;
+pub(crate) const F_LEVEL_GT: u8 = balance::F_LEVEL_GT;
+pub(crate) const F_LEVEL_LT: u8 = balance::F_LEVEL_LT;
+pub(crate) const F_LEVEL_EQ: u8 = balance::F_LEVEL_EQ;
+pub(crate) const F_MAX_LEVEL: u8 = balance::F_MAX_LEVEL;
+pub(crate) const F_NOT_MAX_LEVEL: u8 = balance::F_NOT_MAX_LEVEL;
+pub(crate) const F_CAN_UPGRADE: u8 = balance::F_CAN_UPGRADE;
+pub(crate) const F_HAS_UPGRADE_AUTO: u8 = balance::F_HAS_UPGRADE_AUTO;
+pub(crate) const F_NO_UPGRADE_AUTO: u8 = balance::F_NO_UPGRADE_AUTO;
+pub(crate) const F_NEAR_FRIENDLY_SUN: u8 = balance::F_NEAR_FRIENDLY_SUN;
+pub(crate) const F_NOT_NEAR_FRIENDLY_SUN: u8 = balance::F_NOT_NEAR_FRIENDLY_SUN;
+pub(crate) const F_HAS_ATTACK_AUTO: u8 = balance::F_HAS_ATTACK_AUTO;
+pub(crate) const F_NO_ATTACK_AUTO: u8 = balance::F_NO_ATTACK_AUTO;
+/// Planet: automation aims at another planet. Sun: relay aims at another sun.
+pub(crate) const F_AUTO_TARGETS_SAME_TIER: u8 = balance::F_AUTO_TARGETS_SAME_TIER;
+/// Planet: automation aims at a sun. Sun: relay aims at the black hole.
+pub(crate) const F_AUTO_TARGETS_UPPER_TIER: u8 = balance::F_AUTO_TARGETS_UPPER_TIER;
+pub(crate) const F_AUTO_THRESHOLD_GT: u8 = balance::F_AUTO_THRESHOLD_GT;
+pub(crate) const F_AUTO_THRESHOLD_LT: u8 = balance::F_AUTO_THRESHOLD_LT;
+/// Neither upgrade nor attack automation: the body's output is piling up unused.
+pub(crate) const F_NO_AUTOMATION: u8 = balance::F_NO_AUTOMATION;
+pub(crate) const F_UNDER_ATTACK: u8 = balance::F_UNDER_ATTACK;
+pub(crate) const F_PLANETS_IN_RADIUS_GT: u8 = balance::F_PLANETS_IN_RADIUS_GT;
+pub(crate) const F_OWNER_MINE: u8 = balance::F_OWNER_MINE;
+pub(crate) const F_OWNER_NEUTRAL: u8 = balance::F_OWNER_NEUTRAL;
+pub(crate) const F_OWNER_HOSTILE: u8 = balance::F_OWNER_HOSTILE;
+pub(crate) const F_COLLAPSE_READY: u8 = balance::F_COLLAPSE_READY;
+pub(crate) const F_SUN_CONTROL_GTE: u8 = balance::F_SUN_CONTROL_GTE;
+
+// Action ops. Same wire-format rule.
+pub(crate) const A_SET_UPGRADE_AUTO: u8 = balance::A_SET_UPGRADE_AUTO;
+pub(crate) const A_CLEAR_UPGRADE_AUTO: u8 = balance::A_CLEAR_UPGRADE_AUTO;
+pub(crate) const A_UPGRADE_ONCE: u8 = balance::A_UPGRADE_ONCE;
+pub(crate) const A_UPGRADE_MAX: u8 = balance::A_UPGRADE_MAX;
+pub(crate) const A_CLEAR_ATTACK_AUTO: u8 = balance::A_CLEAR_ATTACK_AUTO;
+pub(crate) const A_RELAY_NEAREST_SUN: u8 = balance::A_RELAY_NEAREST_SUN;
+pub(crate) const A_RELAY_PICKED_TARGET: u8 = balance::A_RELAY_PICKED_TARGET;
+pub(crate) const A_SEND_NEAREST_SUN: u8 = balance::A_SEND_NEAREST_SUN;
+pub(crate) const A_SEND_PICKED_TARGET: u8 = balance::A_SEND_PICKED_TARGET;
+pub(crate) const A_SEND_NEAREST_NEUTRAL_PLANET: u8 = balance::A_SEND_NEAREST_NEUTRAL_PLANET;
+pub(crate) const A_SEND_NEAREST_NEUTRAL_SUN: u8 = balance::A_SEND_NEAREST_NEUTRAL_SUN;
+/// Nearest planet owned by a player named in the request. The only action that needs
+/// an identity, which is why `run_command` takes one beside the request.
+pub(crate) const A_SEND_NEAREST_PLAYER_PLANET: u8 = balance::A_SEND_NEAREST_PLAYER_PLANET;
+pub(crate) const A_RELAY_BLACK_HOLE: u8 = balance::A_RELAY_BLACK_HOLE;
+pub(crate) const A_RELAY_PICKED_SUN: u8 = balance::A_RELAY_PICKED_SUN;
+pub(crate) const A_CLEAR_RELAY: u8 = balance::A_CLEAR_RELAY;
+pub(crate) const A_SEND_BLACK_HOLE: u8 = balance::A_SEND_BLACK_HOLE;
+pub(crate) const A_SEND_PICKED_SUN: u8 = balance::A_SEND_PICKED_SUN;
+pub(crate) const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: u8 = balance::A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN;
+/// Hands the matched set to the caller's map selection. Nothing to run here, but it needs
+/// an op because `save_command_preset` stores the action a player picked, and this is the
+/// one action every subject offers.
+pub(crate) const A_SELECT_ON_MAP: u8 = balance::A_SELECT_ON_MAP;
+
+/// What `BodyFacts.nearest_target` holds for an action. The field is a bare id with
+/// no tier tag: only one action runs per request, so the action implies which table
+/// the id belongs to. This also names the candidate set the slice has to collect.
+pub(crate) const TARGET_KIND_NONE: u8 = 0;
+pub(crate) const TARGET_KIND_FRIENDLY_SUN: u8 = 1;
+pub(crate) const TARGET_KIND_NEUTRAL_SUN: u8 = 2;
+pub(crate) const TARGET_KIND_NEUTRAL_PLANET: u8 = 3;
+pub(crate) const TARGET_KIND_BLACK_HOLE: u8 = 4;
+/// Planets owned by the request's `target_player`.
+pub(crate) const TARGET_KIND_PLAYER_PLANET: u8 = 5;
+
+/// Per-body outcome of an action, computed before anything is written. The panel
+/// reports these as "N will change / M skipped", which is why a no-op and a
+/// below-the-floor skip are distinguished rather than both being "no".
+pub(crate) const OUTCOME_CHANGE: u8 = 0;
+pub(crate) const OUTCOME_NOOP: u8 = 1;
+pub(crate) const OUTCOME_UNDER_FLOOR: u8 = 2;
+
+/// Ownership of a body relative to the caller. Only meaningful for the black-hole
+/// subject, the one subject that can list bodies the caller does not own.
+pub(crate) const OWNER_REL_MINE: u8 = 0;
+pub(crate) const OWNER_REL_NEUTRAL: u8 = 1;
+pub(crate) const OWNER_REL_HOSTILE: u8 = 2;
+
+pub(crate) const COMMAND_MAX_FILTERS: usize = balance::COMMAND_MAX_FILTERS;
+/// Percent operands for the "send N% of the garrison" actions.
+pub(crate) const COMMAND_PERCENT_MIN: u32 = balance::COMMAND_PERCENT_MIN;
+pub(crate) const COMMAND_PERCENT_MAX: u32 = balance::COMMAND_PERCENT_MAX;
+
+/// Saved queries one player may keep.
+pub(crate) const MAX_COMMAND_PRESETS: usize = balance::MAX_COMMAND_PRESETS;
+pub(crate) const MAX_PRESET_NAME_LENGTH: usize = balance::MAX_PRESET_NAME_LENGTH;
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq)]
+pub struct CommandFilter {
+    /// One of the `F_*` constants.
+    pub op: u8,
+    /// Operands. Arity is fixed per op and checked by `request_valid`: 0 for flags,
+    /// 1 for comparisons, 3 for `F_WITHIN_RADIUS` (x, y, distance).
+    pub values: Vec<i64>,
+}
+
+#[derive(SpacetimeType, Clone, Debug, PartialEq)]
+pub struct CommandRequest {
+    /// One of the `SUBJECT_*` constants.
+    pub subject: u8,
+    pub filters: Vec<CommandFilter>,
+    /// One of the `A_*` constants.
+    pub action: u8,
+    /// Automation threshold or send percentage, per `action_value_range`.
+    pub action_value: u32,
+    /// Body picked on the map for the `*_PICKED_*` actions; 0 otherwise.
+    pub target_id: u64,
+    /// Whether `target_id` names a sun. Ignored when the action needs no target.
+    pub target_is_sun: bool,
+}
+
+/// Everything the evaluator can ask about one body, flattened so it needs no
+/// `ReducerContext`. The expensive fields (`under_attack`, `near_friendly_sun`,
+/// `nearby_planets`, `nearest_target`) are only filled in when the request
+/// actually asks for them — see `facts_needs_*`.
+/// Deliberately NOT `Default`: `payload_floor` defaulting to 0 would collapse every
+/// send floor to `max(1)` and make the preview promise a launch the reducer refuses.
+/// Without the derive the compiler lists every construction site, tests included.
+#[derive(Clone, Debug)]
+pub struct BodyFacts {
+    pub id: u64,
+    pub probes: u32,
+    /// 0 for suns and black holes, which have no level.
+    pub level: u32,
+    pub galaxy_id: u64,
+    pub x: i32,
+    pub y: i32,
+    /// Probes needed for the next level; 0 at max level.
+    pub upgrade_cost: u32,
+    /// Whether this planet is a meteorite, which bars every upgrade action on it.
+    /// Always false for suns and black holes, which have no level to buy.
+    pub meteorite: bool,
+    pub has_upgrade_auto: bool,
+    pub has_attack_auto: bool,
+    pub auto_target_id: u64,
+    /// Planet: the automation aims at a sun. Sun: the relay aims at a black hole.
+    pub auto_targets_upper_tier: bool,
+    pub auto_threshold: u32,
+    pub near_friendly_sun: bool,
+    pub under_attack: bool,
+    /// One of the `OWNER_REL_*` constants.
+    pub owner_rel: u8,
+    /// Planets of the caller within `SUN_RADIUS` (sun subject only).
+    pub nearby_planets: u32,
+    /// Percent of this galaxy's suns held by the caller and their clan.
+    pub sun_control_pct: u32,
+    /// Whether this body currently satisfies the full collapse gate.
+    pub collapse_ready: bool,
+    /// Where this body's per-body targeting actions would aim: a planet's nearest
+    /// friendly sun, or a sun's own galaxy black hole. 0 when there is none, which
+    /// makes those actions a no-op rather than an error.
+    pub nearest_target: u64,
+    /// Smallest payload this body's send action is accepted at, already folding in the
+    /// Conversion discount and the border toll. Produced by `payload_floor` — the same
+    /// call `launch_*_as` gates on — so the preview cannot disagree with the launcher.
+    /// 0 when the request sends nothing, `FLOOR_UNREACHABLE` when the target galaxy takes
+    /// no launch at all.
+    ///
+    /// The floor arrives here pre-computed rather than as ingredients on purpose: with no
+    /// unit cost and no border toll reachable from `BodyFacts`, `action_outcome`
+    /// physically cannot re-derive a floor, which is how the two drifted apart before.
+    pub payload_floor: u32,
+    /// Lowest threshold this body's relay action is accepted at, from
+    /// `relay_threshold_range`. 0 when the request sets no automation,
+    /// `FLOOR_UNREACHABLE` when the target galaxy takes no relay at all.
+    pub threshold_floor: u32,
+}
+
+/// The `payload_floor` / `threshold_floor` of a body whose target galaxy is unreachable.
+///
+/// Tested for by name in `send_outcome` and `relay_outcome` rather than left to the
+/// ordinary `payload < floor` comparison: a body sitting on `u32::MAX` probes would
+/// compare equal and slip through as a change the reducer then refuses.
+pub(crate) const FLOOR_UNREACHABLE: u32 = u32::MAX;
+
+/// Number of operands `op` takes, or `None` if `op` is not a filter.
+pub(crate) fn filter_arity(op: u8) -> Option<usize> {
+    match op {
+        F_WITHIN_RADIUS => Some(3),
+        F_PROBES_GT | F_PROBES_LT | F_IN_GALAXY | F_LEVEL_GT | F_LEVEL_LT | F_LEVEL_EQ
+        | F_AUTO_THRESHOLD_GT | F_AUTO_THRESHOLD_LT | F_PLANETS_IN_RADIUS_GT
+        | F_SUN_CONTROL_GTE => Some(1),
+        F_MAX_LEVEL | F_NOT_MAX_LEVEL | F_CAN_UPGRADE | F_HAS_UPGRADE_AUTO
+        | F_NO_UPGRADE_AUTO | F_NEAR_FRIENDLY_SUN | F_NOT_NEAR_FRIENDLY_SUN
+        | F_HAS_ATTACK_AUTO | F_NO_ATTACK_AUTO | F_AUTO_TARGETS_SAME_TIER
+        | F_AUTO_TARGETS_UPPER_TIER | F_NO_AUTOMATION | F_UNDER_ATTACK
+        | F_OWNER_MINE | F_OWNER_NEUTRAL | F_OWNER_HOSTILE | F_COLLAPSE_READY => Some(0),
+        _ => None,
+    }
+}
+
+pub(crate) fn filter_allows_subject(op: u8, subject: u8) -> bool {
+    match op {
+        // Every subject has a garrison and lives in a galaxy at a position.
+        F_PROBES_GT | F_PROBES_LT | F_IN_GALAXY | F_WITHIN_RADIUS => true,
+        // Levels, upgrade automation and sun proximity are planet-only concepts.
+        F_LEVEL_GT | F_LEVEL_LT | F_LEVEL_EQ | F_MAX_LEVEL | F_NOT_MAX_LEVEL
+        | F_CAN_UPGRADE | F_HAS_UPGRADE_AUTO | F_NO_UPGRADE_AUTO
+        | F_NEAR_FRIENDLY_SUN | F_NOT_NEAR_FRIENDLY_SUN
+        | F_NO_AUTOMATION => subject == SUBJECT_PLANET,
+        // Planets and suns both launch from automation and can be attacked.
+        F_HAS_ATTACK_AUTO | F_NO_ATTACK_AUTO | F_AUTO_TARGETS_SAME_TIER
+        | F_AUTO_TARGETS_UPPER_TIER | F_AUTO_THRESHOLD_GT | F_AUTO_THRESHOLD_LT
+        | F_UNDER_ATTACK => subject == SUBJECT_PLANET || subject == SUBJECT_SUN,
+        F_PLANETS_IN_RADIUS_GT => subject == SUBJECT_SUN,
+        // The black hole is the only subject that lists bodies the caller may not own.
+        F_OWNER_MINE | F_OWNER_NEUTRAL | F_OWNER_HOSTILE | F_COLLAPSE_READY
+        | F_SUN_CONTROL_GTE => subject == SUBJECT_BLACK_HOLE,
+        _ => false,
+    }
+}
+
+/// Filters that cannot coexist because no body could satisfy both.
+pub(crate) fn filters_conflict(a: u8, b: u8) -> bool {
+    let pair = |x: u8, y: u8| (a == x && b == y) || (a == y && b == x);
+    pair(F_HAS_UPGRADE_AUTO, F_NO_UPGRADE_AUTO)
+        || pair(F_HAS_ATTACK_AUTO, F_NO_ATTACK_AUTO)
+        || pair(F_NEAR_FRIENDLY_SUN, F_NOT_NEAR_FRIENDLY_SUN)
+        || pair(F_MAX_LEVEL, F_NOT_MAX_LEVEL)
+        || pair(F_AUTO_TARGETS_SAME_TIER, F_AUTO_TARGETS_UPPER_TIER)
+        // A maxed planet has nothing to upgrade to, and cannot be below a level cap.
+        || pair(F_MAX_LEVEL, F_CAN_UPGRADE)
+        || pair(F_MAX_LEVEL, F_LEVEL_LT)
+        // An exact level pins what the range filters would bound.
+        || pair(F_LEVEL_EQ, F_LEVEL_GT)
+        || pair(F_LEVEL_EQ, F_LEVEL_LT)
+        // "No automation at all" contradicts requiring either kind.
+        || pair(F_NO_AUTOMATION, F_HAS_UPGRADE_AUTO)
+        || pair(F_NO_AUTOMATION, F_HAS_ATTACK_AUTO)
+        // Ownership is exactly one of the three.
+        || pair(F_OWNER_MINE, F_OWNER_NEUTRAL)
+        || pair(F_OWNER_MINE, F_OWNER_HOSTILE)
+        || pair(F_OWNER_NEUTRAL, F_OWNER_HOSTILE)
+        // Only a black hole you own can be collapse-ready.
+        || pair(F_COLLAPSE_READY, F_OWNER_NEUTRAL)
+        || pair(F_COLLAPSE_READY, F_OWNER_HOSTILE)
+}
+
+/// A filter that only means something alongside another one. Asking about the
+/// automation's target or threshold presumes the body has automation at all.
+pub(crate) fn filter_requires(op: u8) -> Option<u8> {
+    match op {
+        F_AUTO_TARGETS_SAME_TIER | F_AUTO_TARGETS_UPPER_TIER
+        | F_AUTO_THRESHOLD_GT | F_AUTO_THRESHOLD_LT => Some(F_HAS_ATTACK_AUTO),
+        _ => None,
+    }
+}
+
+/// CPU one body costs for this action. The total a command spends is this times the
+/// number of bodies it actually changes, so the price scales with reach.
+///
+/// The tiers: a flag or a cleared automation is bookkeeping and costs 1. A relay writes
+/// a standing order, so 2. A send launches probes now, so 5. Resolving an unclaimed
+/// target is expansion, the strongest thing the panel does, and costs 30 for a planet
+/// and 40 for a sun — 100 planets sending at unclaimed planets is exactly a full pool.
+/// Aiming a whole empire at one player's planets is priced at double the unclaimed
+/// planet, 60, so a full pool is 50 of them.
+///
+/// Must mirror `ACTION_CPU_COST` in client/src/commandCenter.ts; shared/fixtures/cpu-costs.json
+/// fails the build if the two drift.
+pub(crate) fn action_cpu_cost(action: u8) -> u32 {
+    // An unknown op never reaches here: `action_allows_subject` rejects it first. Priced at
+    // a full pool rather than free so a new action added without a price is unusable
+    // instead of unlimited.
+    balance::ACTION_CPU_COSTS
+        .iter()
+        .find(|(_, op, _)| *op == action)
+        .map_or(CPU_MAX, |(_, _, cpu)| *cpu)
+}
+
+pub(crate) fn action_allows_subject(action: u8, subject: u8) -> bool {
+    match action {
+        A_SET_UPGRADE_AUTO | A_CLEAR_UPGRADE_AUTO | A_UPGRADE_ONCE | A_UPGRADE_MAX
+        | A_CLEAR_ATTACK_AUTO | A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET
+        | A_SEND_NEAREST_SUN | A_SEND_PICKED_TARGET | A_SEND_NEAREST_NEUTRAL_PLANET
+        | A_SEND_NEAREST_NEUTRAL_SUN | A_SEND_NEAREST_PLAYER_PLANET => subject == SUBJECT_PLANET,
+        A_RELAY_BLACK_HOLE | A_RELAY_PICKED_SUN | A_CLEAR_RELAY | A_SEND_BLACK_HOLE
+        | A_SEND_PICKED_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => subject == SUBJECT_SUN,
+        // Selecting is not a write, so every subject takes it. Black holes have no
+        // bulk action beyond it: you hold a handful, and collapsing a galaxy stays a
+        // deliberate per-galaxy click. `run_command` still refuses this op — it is
+        // valid to store and to count, not to run.
+        A_SELECT_ON_MAP => true,
+        _ => false,
+    }
+}
+
+/// Inclusive range `action_value` must fall in, or `None` if the action ignores it.
+pub(crate) fn action_value_range(action: u8) -> Option<(u32, u32)> {
+    // Derived from the pairing lookups rather than from its own list of actions, so a new
+    // send or relay cannot be added without a pairing — it would fall through to `None`
+    // and fail its own operand validation immediately instead of silently inheriting a
+    // plausible range. `req` is synthesised because the range is per ACTION, not per body:
+    // `request_valid` runs before a single row is read and cannot know a body's galaxy, so
+    // it states the widest range any body could accept and `relay_outcome` narrows it
+    // per body against `BodyFacts.threshold_floor`.
+    let probe = CommandRequest {
+        subject: SUBJECT_PLANET,
+        filters: Vec::new(),
+        action,
+        action_value: 0,
+        target_id: 0,
+        // Both variants are consulted below; a picked target's real kind is unknown here.
+        target_is_sun: false,
+    };
+    if request_launch_kind(&probe).is_some() {
+        return Some((COMMAND_PERCENT_MIN, COMMAND_PERCENT_MAX));
+    }
+    // The widest threshold range any body could accept: the lowest floor and the highest
+    // ceiling across both target kinds, in-galaxy (a border only ever raises the floor).
+    // A_RELAY_PICKED_SUN is absent from the relay lookup's threshold-taking set on
+    // purpose: sun→sun relays fire as soon as the garrison is non-empty, so
+    // `set_sun_attack_automation` takes no threshold at all.
+    if req_relay_takes_threshold(action) {
+        let mut lo = u32::MAX;
+        let mut hi = 0;
+        for target_is_sun in [false, true] {
+            if let Some(kind) = request_relay_kind(&CommandRequest { target_is_sun, ..probe.clone() }) {
+                // In-galaxy, so never `None`: a toll of 0 is always crossable.
+                if let Some((f, c)) = relay_threshold_range(kind, 0) {
+                    lo = lo.min(f);
+                    hi = hi.max(c);
+                }
+            }
+        }
+        return Some((lo, hi));
+    }
+    None
+}
+
+/// Whether the player picks this relay's threshold. A sun→sun relay does not — the setter
+/// writes `relay_stored_threshold` itself — so its `action_value` is unconstrained.
+pub(crate) fn req_relay_takes_threshold(action: u8) -> bool {
+    !matches!(action, A_RELAY_PICKED_SUN)
+        && matches!(action, A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET | A_RELAY_BLACK_HOLE)
+}
+
+/// What kind of map-picked target the action needs: 0 none, 1 a planet or a sun,
+/// 2 a sun specifically.
+pub(crate) fn action_target_requirement(action: u8) -> u8 {
+    match action {
+        A_RELAY_PICKED_TARGET | A_SEND_PICKED_TARGET => 1,
+        A_RELAY_PICKED_SUN | A_SEND_PICKED_SUN => 2,
+        _ => 0,
+    }
+}
+
+/// Probes that would actually leave the body for a "send N%" action. Floors, so a
+/// small garrison at a low percentage contributes nothing and is reported as skipped
+/// rather than silently launching a zero-probe swarm (which the launch reducers reject).
+pub(crate) fn payload_for(percent: u32, probes: u32) -> u32 {
+    ((probes as u64 * percent as u64) / 100) as u32
+}
+
+/// Whether one filter holds for one body. Pure by construction: everything it needs
+/// is already in `BodyFacts`.
+pub(crate) fn filter_matches(f: &CommandFilter, b: &BodyFacts) -> bool {
+    // Missing operands cannot match; `request_valid` rejects them long before here.
+    let v0 = f.values.first().copied().unwrap_or(0);
+    match f.op {
+        F_PROBES_GT => (b.probes as i64) > v0,
+        F_PROBES_LT => (b.probes as i64) < v0,
+        F_IN_GALAXY => b.galaxy_id == v0 as u64,
+        F_WITHIN_RADIUS => {
+            let (x, y, d) = (v0, f.values[1], f.values[2]);
+            let (dx, dy) = ((b.x as i64) - x, (b.y as i64) - y);
+            dx * dx + dy * dy <= d * d
+        }
+        F_LEVEL_GT => (b.level as i64) > v0,
+        F_LEVEL_LT => (b.level as i64) < v0,
+        F_LEVEL_EQ => (b.level as i64) == v0,
+        F_MAX_LEVEL => b.level >= MAX_LEVEL,
+        F_NOT_MAX_LEVEL => b.level < MAX_LEVEL,
+        F_CAN_UPGRADE => !b.meteorite && b.level < MAX_LEVEL && b.probes >= b.upgrade_cost,
+        F_HAS_UPGRADE_AUTO => b.has_upgrade_auto,
+        F_NO_UPGRADE_AUTO => !b.has_upgrade_auto,
+        F_NEAR_FRIENDLY_SUN => b.near_friendly_sun,
+        F_NOT_NEAR_FRIENDLY_SUN => !b.near_friendly_sun,
+        F_HAS_ATTACK_AUTO => b.has_attack_auto,
+        F_NO_ATTACK_AUTO => !b.has_attack_auto,
+        F_AUTO_TARGETS_SAME_TIER => b.has_attack_auto && !b.auto_targets_upper_tier,
+        F_AUTO_TARGETS_UPPER_TIER => b.has_attack_auto && b.auto_targets_upper_tier,
+        F_AUTO_THRESHOLD_GT => b.has_attack_auto && (b.auto_threshold as i64) > v0,
+        F_AUTO_THRESHOLD_LT => b.has_attack_auto && (b.auto_threshold as i64) < v0,
+        F_NO_AUTOMATION => !b.has_upgrade_auto && !b.has_attack_auto,
+        F_UNDER_ATTACK => b.under_attack,
+        F_PLANETS_IN_RADIUS_GT => (b.nearby_planets as i64) > v0,
+        F_OWNER_MINE => b.owner_rel == OWNER_REL_MINE,
+        F_OWNER_NEUTRAL => b.owner_rel == OWNER_REL_NEUTRAL,
+        F_OWNER_HOSTILE => b.owner_rel == OWNER_REL_HOSTILE,
+        F_COLLAPSE_READY => b.collapse_ready,
+        F_SUN_CONTROL_GTE => (b.sun_control_pct as i64) >= v0,
+        _ => false,
+    }
+}
+
+pub(crate) fn all_filters_match(filters: &[CommandFilter], b: &BodyFacts) -> bool {
+    filters.iter().all(|f| filter_matches(f, b))
+}
+
+/// What applying `req`'s action to `b` would do, before anything is written.
+/// Returns one of the `OUTCOME_*` constants.
+/// Which pairing this request launches at, from this body's point of view. The lookup
+/// that picks BOTH the floor and the reducer, so an action cannot be priced as one
+/// pairing and executed as another. The picked-target actions resolve on `target_is_sun`.
+pub(crate) fn request_launch_kind(req: &CommandRequest) -> Option<LaunchKind> {
+    match req.action {
+        A_SEND_NEAREST_SUN | A_SEND_NEAREST_NEUTRAL_SUN => Some(LaunchKind::PlanetSun),
+        A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_PLAYER_PLANET => Some(LaunchKind::PlanetPlanet),
+        A_SEND_PICKED_TARGET => Some(if req.target_is_sun {
+            LaunchKind::PlanetSun
+        } else {
+            LaunchKind::PlanetPlanet
+        }),
+        A_SEND_BLACK_HOLE => Some(LaunchKind::SunBlackHole),
+        A_SEND_PICKED_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => Some(LaunchKind::SunSun),
+        _ => None,
+    }
+}
+
+/// The automation counterpart of `request_launch_kind`.
+pub(crate) fn request_relay_kind(req: &CommandRequest) -> Option<LaunchKind> {
+    match req.action {
+        A_RELAY_NEAREST_SUN => Some(LaunchKind::PlanetSun),
+        A_RELAY_PICKED_TARGET => Some(if req.target_is_sun {
+            LaunchKind::PlanetSun
+        } else {
+            LaunchKind::PlanetPlanet
+        }),
+        A_RELAY_BLACK_HOLE => Some(LaunchKind::SunBlackHole),
+        A_RELAY_PICKED_SUN => Some(LaunchKind::SunSun),
+        _ => None,
+    }
+}
+
+/// Where this action aims from this body: the id picked on the map for the picked-target
+/// actions, the body's own resolved candidate otherwise. 0 means nothing to aim at, which
+/// every caller treats as a no-op rather than an error.
+pub(crate) fn action_target_for(req: &CommandRequest, b: &BodyFacts) -> u64 {
+    if action_target_requirement(req.action) != 0 {
+        req.target_id
+    } else {
+        b.nearest_target
+    }
+}
+
+/// What applying `req`'s action to `b` would do, before anything is written.
+/// Returns one of the `OUTCOME_*` constants.
+///
+/// Holds no floor, no unit cost and no tier flag of its own: every number arrives on
+/// `BodyFacts` from the same `launch_spec` calls the reducers gate on, and every tier
+/// question is asked of `LaunchKind`. What is left is shape — is there a target, is it
+/// me, is the row already what we would write.
+pub(crate) fn action_outcome(req: &CommandRequest, b: &BodyFacts) -> u8 {
+    let noop = |cond: bool| if cond { OUTCOME_CHANGE } else { OUTCOME_NOOP };
+    match req.action {
+        // Automation on a maxed planet is dropped by `reschedule_planet_automation`
+        // as stale, so setting it there changes nothing. A meteorite refuses every
+        // upgrade action, so a batch that sweeps one reports it as a no-op rather than
+        // failing the slice on it.
+        A_SET_UPGRADE_AUTO => noop(!b.meteorite && !b.has_upgrade_auto && b.level < MAX_LEVEL),
+        A_CLEAR_UPGRADE_AUTO => noop(b.has_upgrade_auto),
+        A_UPGRADE_ONCE | A_UPGRADE_MAX => {
+            noop(!b.meteorite && b.level < MAX_LEVEL && b.probes >= b.upgrade_cost)
+        }
+        A_CLEAR_ATTACK_AUTO | A_CLEAR_RELAY => noop(b.has_attack_auto),
+        // Every match is selected, by definition.
+        A_SELECT_ON_MAP => OUTCOME_CHANGE,
+        _ => match (request_launch_kind(req), request_relay_kind(req)) {
+            (Some(kind), None) => send_outcome(req, b, kind),
+            (None, Some(kind)) => relay_outcome(req, b, kind),
+            _ => OUTCOME_NOOP,
+        },
+    }
+}
+
+/// A launch: does it have somewhere to go, and does the payload clear the floor the
+/// launch reducer will gate on?
+pub(crate) fn send_outcome(req: &CommandRequest, b: &BodyFacts, kind: LaunchKind) -> u8 {
+    let target = action_target_for(req, b);
+    // A galaxy with nothing left to aim at resolves to 0. That is a no-op, not an error:
+    // the body simply has nowhere to expand.
+    if target == 0 {
+        return OUTCOME_NOOP;
+    }
+    // Sending at yourself is not a thing the launch reducers allow — but only a same-tier
+    // pairing can express it, since the two tiers draw ids from different tables.
+    if same_tier(kind) && target == b.id {
+        return OUTCOME_NOOP;
+    }
+    if b.payload_floor == FLOOR_UNREACHABLE
+        || payload_for(req.action_value, b.probes) < b.payload_floor.max(1)
+    {
+        OUTCOME_UNDER_FLOOR
+    } else {
+        OUTCOME_CHANGE
+    }
+}
+
+/// An automation: same target questions, then the threshold the setter would actually
+/// write against the range it enforces, then whether the row is already identical.
+pub(crate) fn relay_outcome(req: &CommandRequest, b: &BodyFacts, kind: LaunchKind) -> u8 {
+    let target = action_target_for(req, b);
+    if target == 0 {
+        return OUTCOME_NOOP;
+    }
+    // A body aimed at itself would relay into its own garrison forever.
+    if same_tier(kind) && target == b.id {
+        return OUTCOME_NOOP;
+    }
+    // `threshold_floor` is this body's `relay_threshold_range(kind, ..).0`, which is what a
+    // sun→sun relay stores — so the two arguments below are the two the setter will use.
+    let stored = relay_stored_threshold(kind, req.action_value, b.threshold_floor);
+    if b.threshold_floor == FLOOR_UNREACHABLE || stored < b.threshold_floor {
+        return OUTCOME_UNDER_FLOOR;
+    }
+    if b.has_attack_auto
+        && b.auto_target_id == target
+        && b.auto_targets_upper_tier == relay_targets_upper_tier(kind)
+        && b.auto_threshold == stored
+    {
+        OUTCOME_NOOP
+    } else {
+        OUTCOME_CHANGE
+    }
+}
+
+/// Reject any query the panel would refuse to build. Runs before a single row is
+/// read, matching how the threshold reducers validate first.
+/// Resolve the `target_player` argument that rides beside a request. An empty string
+/// means "no player named", which is what every action but
+/// `A_SEND_NEAREST_PLAYER_PLANET` must send.
+pub(crate) fn parse_target_player(hex: &str) -> Result<Identity, String> {
+    if hex.is_empty() {
+        return Ok(Identity::ZERO);
+    }
+    parse_identity(hex)
+}
+
+/// Whether the action aims at a player named in the request rather than at a body.
+pub(crate) fn action_needs_target_player(action: u8) -> bool {
+    nearest_target_kind(action) == TARGET_KIND_PLAYER_PLANET
+}
+
+/// That the named player actually exists. Split out of `request_valid` because it is
+/// the one check that needs a row lookup, and `request_valid` is kept pure so the whole
+/// evaluator stays unit-testable without a `ReducerContext`.
+pub(crate) fn target_player_exists(ctx: &ReducerContext, req: &CommandRequest, target_player: Identity) -> Result<(), String> {
+    if action_needs_target_player(req.action)
+        && ctx.db.player().identity().find(target_player).is_none()
+    {
+        return Err("Player not found".to_string());
+    }
+    Ok(())
+}
+
+pub(crate) fn request_valid(req: &CommandRequest, target_player: Identity) -> Result<(), String> {
+    if req.subject > SUBJECT_BLACK_HOLE {
+        return Err("Unknown subject".to_string());
+    }
+    if req.filters.len() > COMMAND_MAX_FILTERS {
+        return Err(format!("At most {} filters", COMMAND_MAX_FILTERS));
+    }
+
+    for (i, f) in req.filters.iter().enumerate() {
+        let arity = filter_arity(f.op).ok_or("Unknown filter")?;
+        if f.values.len() != arity {
+            return Err("Wrong number of filter operands".to_string());
+        }
+        if !filter_allows_subject(f.op, req.subject) {
+            return Err("Filter does not apply to this subject".to_string());
+        }
+        if f.op == F_WITHIN_RADIUS && f.values[2] < 0 {
+            return Err("Radius must not be negative".to_string());
+        }
+        for other in req.filters.iter().skip(i + 1) {
+            if other.op == f.op {
+                return Err("Duplicate filter".to_string());
+            }
+            if filters_conflict(f.op, other.op) {
+                return Err("Contradictory filters".to_string());
+            }
+        }
+        if let Some(required) = filter_requires(f.op) {
+            if !req.filters.iter().any(|o| o.op == required) {
+                return Err("Filter needs the automation filter alongside it".to_string());
+            }
+        }
+    }
+
+    // An impossible range is always a mistake: the panel disables Apply on one, so
+    // reaching here means the request was hand-built.
+    let value_of = |op: u8| req.filters.iter().find(|f| f.op == op).map(|f| f.values[0]);
+    for (gt, lt) in [
+        (F_PROBES_GT, F_PROBES_LT),
+        (F_LEVEL_GT, F_LEVEL_LT),
+        (F_AUTO_THRESHOLD_GT, F_AUTO_THRESHOLD_LT),
+    ] {
+        if let (Some(lo), Some(hi)) = (value_of(gt), value_of(lt)) {
+            // `> lo` and `< hi` leaves nothing unless there is an integer between them.
+            if lo + 1 >= hi {
+                return Err("No body can match that range".to_string());
+            }
+        }
+    }
+
+    if !action_allows_subject(req.action, req.subject) {
+        return Err("Action does not apply to this subject".to_string());
+    }
+    if let Some((min, max)) = action_value_range(req.action) {
+        if req.action_value < min || req.action_value > max {
+            return Err(format!("Value must be between {} and {}", min, max));
+        }
+    }
+    match action_target_requirement(req.action) {
+        0 => {}
+        1 => {
+            if req.target_id == 0 {
+                return Err("Pick a target on the map".to_string());
+            }
+        }
+        _ => {
+            if req.target_id == 0 || !req.target_is_sun {
+                return Err("Pick a sun on the map".to_string());
+            }
+        }
+    }
+
+    // The target player is checked both ways round: an action that needs one must name
+    // a real player, and an action that does not must name nobody, so a stray argument
+    // cannot ride along on a request that never reads it.
+    if action_needs_target_player(req.action) {
+        if target_player == Identity::ZERO {
+            return Err("Choose a player".to_string());
+        }
+    } else if target_player != Identity::ZERO {
+        return Err("That action takes no player".to_string());
+    }
+    Ok(())
+}
+
+/// Which candidate set the action resolves `nearest_target` against, and so which
+/// one a slice has to collect. `TARGET_KIND_NONE` means the action ignores the field
+/// and neither side pays for the scan.
+pub(crate) fn nearest_target_kind(action: u8) -> u8 {
+    match action {
+        A_RELAY_NEAREST_SUN | A_SEND_NEAREST_SUN => TARGET_KIND_FRIENDLY_SUN,
+        A_SEND_NEAREST_NEUTRAL_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => TARGET_KIND_NEUTRAL_SUN,
+        A_SEND_NEAREST_NEUTRAL_PLANET => TARGET_KIND_NEUTRAL_PLANET,
+        A_SEND_NEAREST_PLAYER_PLANET => TARGET_KIND_PLAYER_PLANET,
+        A_RELAY_BLACK_HOLE | A_SEND_BLACK_HOLE => TARGET_KIND_BLACK_HOLE,
+        _ => TARGET_KIND_NONE,
+    }
+}
+
+pub(crate) fn request_needs_nearest_target(req: &CommandRequest) -> bool {
+    nearest_target_kind(req.action) != TARGET_KIND_NONE
+}
+
+pub(crate) fn request_needs_under_attack(req: &CommandRequest) -> bool {
+    req.filters.iter().any(|f| f.op == F_UNDER_ATTACK)
+}
+
+pub(crate) fn request_needs_nearby_planets(req: &CommandRequest) -> bool {
+    req.filters.iter().any(|f| f.op == F_PLANETS_IN_RADIUS_GT)
+}
+
+// ── Running a command ─────────────────────────────────────────────────────────
+//
+// A command over a large empire cannot run in one transaction, so it runs in
+// bounded slices: each pass examines at most `COMMAND_SCAN_LIMIT` bodies and
+// changes at most `COMMAND_BATCH_SIZE` of them, then schedules a continuation from
+// the last id it looked at. Filters are re-evaluated on resume rather than the id
+// list being snapshotted, which is the same best-effort-at-processing-time
+// behaviour `reschedule_planet_automation` already has.
+
+/// Bodies mutated per transaction.
+pub(crate) const COMMAND_BATCH_SIZE: u32 = balance::COMMAND_BATCH_SIZE;
+/// Bodies examined per transaction, whether or not they match. Bounds the cost of
+/// a very selective filter over a very large empire.
+pub(crate) const COMMAND_SCAN_LIMIT: usize = 1000;
+/// Delay before a continuation slice runs. Long enough to yield between
+/// transactions, short enough that a command feels immediate.
+pub(crate) const COMMAND_CONTINUATION_DELAY_MS: u64 = 50;
+
+#[table(accessor = command_continuation_schedule, scheduled(process_command_continuation))]
+pub struct CommandContinuationSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub owner_id: Identity,
+    pub request: CommandRequest,
+    /// Resume strictly above this body id.
+    pub cursor: u64,
+    pub matched_so_far: u32,
+    pub changed_so_far: u32,
+    pub skipped_so_far: u32,
+    /// The player `A_SEND_NEAREST_PLAYER_PLANET` aims at; `Identity::ZERO` for every
+    /// other action.
+    ///
+    /// A column of its own rather than a field on `CommandRequest`, because `request`
+    /// is a column of this table: widening that struct changes an existing column's
+    /// type, which SpacetimeDB refuses without a manual migration. A new last column
+    /// with a default is the additive shape the automigration does accept, the same
+    /// reasoning as `Planet.owner_key`.
+    #[default(Identity::ZERO)]
+    pub target_player: Identity,
+}
+
+/// One Command Center query the player saved under a name, so a sweep they run every
+/// session can be rebuilt with one click instead of one filter at a time.
+///
+/// `target_player` sits beside `request` rather than inside it for the same reason it
+/// does on `CommandContinuationSchedule`: `CommandRequest` is a column here too.
+#[table(accessor = command_preset, public)]
+pub struct CommandPreset {
+    #[primary_key]
+    #[auto_inc]
+    pub preset_id: u64,
+    #[index(btree)]
+    pub owner_id: Identity,
+    pub name: String,
+    pub request: CommandRequest,
+    /// The player a player-targeting action aims at; `Identity::ZERO` for every other
+    /// action.
+    pub target_player: Identity,
+}
+
+/// Trim a preset name and strip control characters, or `None` when nothing usable is
+/// left. Control characters go for the same reason `log_detail` drops them: a name is
+/// rendered straight into the panel, and one of them would shift the row around it.
+pub(crate) fn sanitize_preset_name(name: &str) -> Option<String> {
+    let cleaned: String = name.chars().filter(|c| !c.is_control()).collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub(crate) struct CommandTally {
+    pub(crate) matched: u32,
+    pub(crate) changed: u32,
+    pub(crate) skipped: u32,
+}
+
+impl CommandTally {
+    pub(crate) fn add(&mut self, other: CommandTally) {
+        self.matched += other.matched;
+        self.changed += other.changed;
+        self.skipped += other.skipped;
+    }
+}
+
+/// Suns in `galaxy_id` owned by `owner` or one of their allies, as (id, x, y).
+/// Collected once per galaxy per slice — a per-body scan would be quadratic.
+pub(crate) fn friendly_suns_in_galaxy(ctx: &ReducerContext, owner: Identity, galaxy_id: u64) -> Vec<(u64, i32, i32)> {
+    ctx.db.sun().galaxy_id().filter(galaxy_id)
+        .filter(|s| match s.owner_id {
+            Some(o) => o == owner || are_allied(ctx, o, owner),
+            None => false,
+        })
+        .map(|s| (s.sun_id, s.position_x, s.position_y))
+        .collect()
+}
+
+/// Unclaimed suns in `galaxy_id`, as (id, x, y). Same shape and the same
+/// once-per-galaxy-per-slice caching as `friendly_suns_in_galaxy`. A galaxy holds on
+/// the order of 150 suns (`SUN_MIN_SEPARATION` thins them), so the linear
+/// `nearest_sun_id` over this list is cheap enough to keep.
+pub(crate) fn neutral_suns_in_galaxy(ctx: &ReducerContext, galaxy_id: u64) -> Vec<(u64, i32, i32)> {
+    ctx.db.sun().galaxy_id().filter(galaxy_id)
+        .filter(|s| s.owner_id.is_none())
+        .map(|s| (s.sun_id, s.position_x, s.position_y))
+        .collect()
+}
+
+/// Cell size for `BodyGrid`, in grid units. A galaxy is 2 * GALAXY_RADIUS across, so
+/// this is at most 32 x 32 cells.
+pub(crate) const BODY_GRID_CELL: i32 = 16;
+
+/// Bucketed nearest-body lookup over one galaxy's unclaimed planets. Unlike suns,
+/// planets number in the tens of thousands per galaxy, so the linear scan
+/// `nearest_sun_id` does would be O(bodies x planets) over a slice.
+pub(crate) struct BodyGrid {
+    cells: HashMap<(i32, i32), Vec<(u64, i32, i32)>>,
+    empty: bool,
+}
+
+impl BodyGrid {
+    pub(crate) fn build(items: impl Iterator<Item = (u64, i32, i32)>) -> Self {
+        let mut cells: HashMap<(i32, i32), Vec<(u64, i32, i32)>> = HashMap::new();
+        let mut empty = true;
+        for item in items {
+            empty = false;
+            cells.entry(Self::key(item.1, item.2)).or_default().push(item);
+        }
+        BodyGrid { cells, empty }
+    }
+
+    pub(crate) fn key(x: i32, y: i32) -> (i32, i32) {
+        (x.div_euclid(BODY_GRID_CELL), y.div_euclid(BODY_GRID_CELL))
+    }
+
+    /// Id of the body nearest (x, y), or 0 when the grid is empty. Ties go to the lowest
+    /// id, as in `nearest_sun_id`, so the answer does not depend on which order the rings
+    /// and buckets happened to be walked in.
+    ///
+    /// Rings expand outward from the query cell. A cell at ring `k` is at least
+    /// `(k - 1) * BODY_GRID_CELL` away, so once a candidate at distance `d` is found
+    /// the search only has to reach ring `ceil(d / BODY_GRID_CELL)` before it can
+    /// stop. That makes this exact, not an approximation — and exact for the tie-break
+    /// too: every ring that can hold a body at distance `d` is at most
+    /// `floor(d / BODY_GRID_CELL) + 1`, which the stopping condition always passes.
+    pub(crate) fn nearest(&self, x: i32, y: i32) -> u64 {
+        self.nearest_excluding(x, y, 0)
+    }
+
+    /// `nearest`, skipping one id. Only the player-planet target kind needs it: when the
+    /// chosen player is the caller, a planet's closest candidate is itself at distance 0,
+    /// which would resolve every body to a target `launch_swarm` then refuses. Every other
+    /// kind draws from a set the source body cannot be in.
+    pub(crate) fn nearest_excluding(&self, x: i32, y: i32, exclude: u64) -> u64 {
+        if self.empty { return 0; }
+        let (cx, cy) = Self::key(x, y);
+        // A galaxy spans 2 * GALAXY_RADIUS; past that there is nothing left to find.
+        let max_ring = 2 * GALAXY_RADIUS / BODY_GRID_CELL + 2;
+        let mut best: Option<(u64, i64)> = None;
+        let mut ring = 0;
+        loop {
+            for (gx, gy) in Self::ring_cells(cx, cy, ring) {
+                let Some(bucket) = self.cells.get(&(gx, gy)) else { continue };
+                for &(id, bx, by) in bucket {
+                    if id == exclude { continue; }
+                    let (dx, dy) = ((bx - x) as i64, (by - y) as i64);
+                    let d2 = dx * dx + dy * dy;
+                    if best.map_or(true, |(bid, bd)| d2 < bd || (d2 == bd && id < bid)) {
+                        best = Some((id, d2));
+                    }
+                }
+            }
+            if let Some((_, d2)) = best {
+                // Stop once every remaining ring is further away than the best hit.
+                let d = (d2 as f64).sqrt();
+                let needed = (d / BODY_GRID_CELL as f64).ceil() as i32 + 1;
+                if ring >= needed { break; }
+            }
+            ring += 1;
+            if ring > max_ring { break; }
+        }
+        best.map_or(0, |(id, _)| id)
+    }
+
+    /// The cells exactly `ring` steps from (cx, cy) in Chebyshev distance: the square
+    /// shell, not the filled square, so no cell is visited twice.
+    pub(crate) fn ring_cells(cx: i32, cy: i32, ring: i32) -> Vec<(i32, i32)> {
+        if ring == 0 { return vec![(cx, cy)]; }
+        let mut out = Vec::new();
+        for d in -ring..=ring {
+            out.push((cx + d, cy - ring));
+            out.push((cx + d, cy + ring));
+        }
+        for d in (-ring + 1)..ring {
+            out.push((cx - ring, cy + d));
+            out.push((cx + ring, cy + d));
+        }
+        out
+    }
+}
+
+/// Unclaimed planets in `galaxy_id`, bucketed for nearest lookup.
+pub(crate) fn neutral_planet_grid(ctx: &ReducerContext, galaxy_id: u64) -> BodyGrid {
+    let meteorites = meteorite_planet_ids(ctx);
+    BodyGrid::build(
+        ctx.db.planet().galaxy_id().filter(galaxy_id)
+            .filter(|p| p.owner_id.is_none() && !meteorites.contains(&p.planet_id))
+            .map(|p| (p.planet_id, p.position_x, p.position_y)),
+    )
+}
+
+/// Id of the sun nearest (x, y), or 0 for an empty list. Pure so the tie-break and
+/// the empty case are testable.
+///
+/// Ties go to the LOWEST id, compared explicitly rather than left to whichever candidate
+/// the loop reached first. `suns` arrives in whatever order its source produced —
+/// `friendly_suns_in_galaxy` walks a btree index, the client mirror walks its local row
+/// cache — so "first wins" made two equidistant suns resolve differently on the two sides,
+/// and the Command Center's preview promised a target that Apply then did not use. It also
+/// made a continuation slice free to change its mind mid-batch.
+///
+/// Mirrored client-side as `nearestSun` in client/src/commandCenterFacts.ts.
+pub(crate) fn nearest_sun_id(suns: &[(u64, i32, i32)], x: i32, y: i32) -> u64 {
+    let mut best: Option<(u64, i64)> = None;
+    for &(id, sx, sy) in suns {
+        let (dx, dy) = ((sx - x) as i64, (sy - y) as i64);
+        let d2 = dx * dx + dy * dy;
+        if best.map_or(true, |(bid, bd)| d2 < bd || (d2 == bd && id < bid)) {
+            best = Some((id, d2));
+        }
+    }
+    best.map_or(0, |(id, _)| id)
+}
+
+/// Per-galaxy candidate sets for `nearest_target`, collected at most once per galaxy
+/// per slice — a per-body scan would be quadratic. Only one kind is ever needed per
+/// request, since the request carries exactly one action.
+pub(crate) struct CandidateCache {
+    kind: u8,
+    owner: Identity,
+    /// The player `TARGET_KIND_PLAYER_PLANET` aims at; `Identity::ZERO` otherwise.
+    target_player: Identity,
+    suns: HashMap<u64, Vec<(u64, i32, i32)>>,
+    planets: HashMap<u64, BodyGrid>,
+    /// The target player's whole empire has been bucketed. Unlike the other kinds this
+    /// is not per galaxy: one pass over their planets fills every galaxy at once, so a
+    /// caller spread over three galaxies walks the target's empire once, not three times.
+    player_planets_built: bool,
+}
+
+impl CandidateCache {
+    pub(crate) fn new(kind: u8, owner: Identity, target_player: Identity) -> Self {
+        CandidateCache {
+            kind,
+            owner,
+            target_player,
+            suns: HashMap::new(),
+            planets: HashMap::new(),
+            player_planets_built: false,
+        }
+    }
+
+    /// Bucket every planet the target player owns, by galaxy. Enumerated through the
+    /// `owner_key` index, so this walks one player's empire rather than a galaxy's tens
+    /// of thousands of planets — the opposite trade from `neutral_planet_grid`, which
+    /// has no owner to narrow by.
+    pub(crate) fn build_player_planets(&mut self, ctx: &ReducerContext) {
+        let mut by_galaxy: HashMap<u64, Vec<(u64, i32, i32)>> = HashMap::new();
+        for p in ctx.db.planet().owner_key().filter(self.target_player) {
+            by_galaxy.entry(p.galaxy_id).or_default().push((p.planet_id, p.position_x, p.position_y));
+        }
+        for (galaxy_id, items) in by_galaxy {
+            self.planets.insert(galaxy_id, BodyGrid::build(items.into_iter()));
+        }
+        self.player_planets_built = true;
+    }
+
+    /// The nearest target for a body at (x, y) in `galaxy_id`, or 0 for none.
+    /// `self_id` is the body doing the asking, which no target kind may return.
+    /// Candidates never cross a galaxy border: a cross-galaxy launch loses
+    /// CROSS_GALAXY_LOSS_PCT, so the nearest body in another galaxy is not the
+    /// cheapest target even when it is the closest one.
+    pub(crate) fn nearest(&mut self, ctx: &ReducerContext, galaxy_id: u64, x: i32, y: i32, self_id: u64) -> u64 {
+        if self.kind == TARGET_KIND_PLAYER_PLANET {
+            if !self.player_planets_built {
+                self.build_player_planets(ctx);
+            }
+            // A galaxy the target player holds nothing in has no bucket at all, which is
+            // the no-op case rather than an empty-grid one.
+            return self.planets.get(&galaxy_id)
+                .map_or(0, |grid| grid.nearest_excluding(x, y, self_id));
+        }
+        match self.kind {
+            TARGET_KIND_FRIENDLY_SUN => {
+                let owner = self.owner;
+                let suns = self.suns.entry(galaxy_id)
+                    .or_insert_with(|| friendly_suns_in_galaxy(ctx, owner, galaxy_id));
+                nearest_sun_id(suns, x, y)
+            }
+            TARGET_KIND_NEUTRAL_SUN => {
+                let suns = self.suns.entry(galaxy_id)
+                    .or_insert_with(|| neutral_suns_in_galaxy(ctx, galaxy_id));
+                nearest_sun_id(suns, x, y)
+            }
+            TARGET_KIND_NEUTRAL_PLANET => {
+                let grid = self.planets.entry(galaxy_id)
+                    .or_insert_with(|| neutral_planet_grid(ctx, galaxy_id));
+                grid.nearest(x, y)
+            }
+            // A sun's black-hole target is its own galaxy, when one exists there.
+            TARGET_KIND_BLACK_HOLE => {
+                if ctx.db.black_hole().galaxy_id().find(galaxy_id).is_some() { galaxy_id } else { 0 }
+            }
+            _ => 0,
+        }
+    }
+}
+
+/// Whether a hostile swarm is currently inbound at this planet.
+pub(crate) fn planet_under_attack(ctx: &ReducerContext, planet_id: u64, owner: Identity) -> bool {
+    ctx.db.swarm().target_planet_id().filter(planet_id)
+        .any(|s| s.target_sun_id == 0 && s.owner_id != owner && !are_allied(ctx, s.owner_id, owner))
+}
+
+/// Whether a hostile swarm is currently inbound at this sun, from either tier.
+pub(crate) fn sun_under_attack(ctx: &ReducerContext, sun_id: u64, owner: Identity) -> bool {
+    let hostile = |o: Identity| o != owner && !are_allied(ctx, o, owner);
+    ctx.db.swarm().target_sun_id().filter(sun_id).any(|s| hostile(s.owner_id))
+        // A sun-swarm row with this `target_sun_id` may be a black-hole swarm
+        // carrying a galaxy id, so the flag has to be checked first.
+        || ctx.db.sun_swarm().target_sun_id().filter(sun_id)
+            .any(|s| !s.target_black_hole && hostile(s.owner_id))
+}
+
+/// A map-picked target, resolved once per slice rather than per body. Exactly one
+/// of the two ids is non-zero. Coordinates are not carried: the launch reducers look
+/// the target up themselves, so holding a stale copy here would only invite drift.
+pub(crate) struct PickedTarget {
+    planet_id: u64,
+    sun_id: u64,
+    /// Which galaxy it sits in, so each body can price the border toll against its own.
+    /// Unlike coordinates this cannot drift — a body never changes galaxy.
+    galaxy_id: u64,
+}
+
+pub(crate) fn resolve_picked_target(ctx: &ReducerContext, req: &CommandRequest) -> Option<PickedTarget> {
+    if action_target_requirement(req.action) == 0 {
+        return None;
+    }
+    if req.target_is_sun {
+        let s = ctx.db.sun().sun_id().find(req.target_id)?;
+        Some(PickedTarget { planet_id: 0, sun_id: s.sun_id, galaxy_id: s.galaxy_id })
+    } else {
+        let p = ctx.db.planet().planet_id().find(req.target_id)?;
+        // `set_attack_automation` refuses a meteorite, so a relay pointed at one would
+        // fail on every body in the empire. Resolve it as no target instead: the slice
+        // then stops before it starts, the same as for a target that has vanished.
+        // Sending at a meteorite is still fine — only the automation is barred.
+        if req.action == A_RELAY_PICKED_TARGET
+            && ctx.db.meteorite().planet_id().find(p.planet_id).is_some()
+        {
+            return None;
+        }
+        Some(PickedTarget { planet_id: p.planet_id, sun_id: 0, galaxy_id: p.galaxy_id })
+    }
+}
+
+/// Apply one planet action to one already-matched planet. Reuses the ordinary
+/// reducers' bodies wherever they are cheap, so validation and rescheduling stay in
+/// exactly one place. The exception is upgrading: `upgrade_planet` ends with
+/// `recount_planets`, which walks every planet the owner holds (plus the meteorite
+/// table) and re-evaluates their quests, which would make a batch quadratic. An upgrade
+/// changes no ownership, so the count cannot move and `do_upgrade_planet` is used
+/// directly instead; the quest half of `recount_planets` is hoisted to once per slice at
+/// the end of `run_command_slice`.
+///
+/// `owner` is passed in rather than resolved from `ctx.sender()`, and every call below
+/// goes to a `*_as` variant for that reason. A continuation slice runs inside
+/// `process_command_continuation`, a SCHEDULED reducer, where `ctx.sender()` is the
+/// module's own identity — so the reducers' own `acting_identity(ctx)` would resolve to
+/// an identity with no `player` row, every action would fail its ownership check, and
+/// `run_command_slice` would silently count zero changes for every slice after the first.
+pub(crate) fn apply_planet_action(
+    ctx: &ReducerContext,
+    owner: Identity,
+    req: &CommandRequest,
+    planet: Planet,
+    probes: u32,
+    new_tick: Timestamp,
+    facts: &BodyFacts,
+    picked: &Option<PickedTarget>,
+) -> Result<(), String> {
+    let planet_id = planet.planet_id;
+    match req.action {
+        A_SET_UPGRADE_AUTO => set_upgrade_automation_as(ctx, owner, planet_id),
+        A_CLEAR_UPGRADE_AUTO => clear_upgrade_automation_as(ctx, owner, planet_id),
+        A_CLEAR_ATTACK_AUTO => clear_attack_automation_as(ctx, owner, planet_id),
+        A_UPGRADE_ONCE => {
+            do_upgrade_planet(ctx, planet, probes, new_tick)?;
+            reschedule_planet_automation(ctx, planet_id);
+            Ok(())
+        }
+        A_UPGRADE_MAX => {
+            // Each level costs more than the last, so this terminates at MAX_LEVEL
+            // or as soon as the remaining probes fall short.
+            let mut state = Some((planet, probes, new_tick));
+            while let Some((p, have, tick)) = state.take() {
+                if p.level >= MAX_LEVEL || have < upgrade_cost(p.level) {
+                    break;
+                }
+                do_upgrade_planet(ctx, p, have, tick)?;
+                state = ctx.db.planet().planet_id().find(planet_id)
+                    .map(|n| (n.probe_count, n.last_update_tick, n))
+                    .map(|(pc, lt, n)| (n, pc, lt));
+            }
+            reschedule_planet_automation(ctx, planet_id);
+            Ok(())
+        }
+        A_RELAY_NEAREST_SUN => {
+            set_planet_sun_attack_automation_as(ctx, owner, planet_id, facts.nearest_target, req.action_value)
+        }
+        A_RELAY_PICKED_TARGET => {
+            let t = picked.as_ref().ok_or("Target not found")?;
+            if t.sun_id != 0 {
+                set_planet_sun_attack_automation_as(ctx, owner, planet_id, t.sun_id, req.action_value)
+            } else {
+                set_attack_automation_as(ctx, owner, planet_id, t.planet_id, req.action_value)
+            }
+        }
+        A_SEND_NEAREST_SUN => {
+            let payload = payload_for(req.action_value, probes);
+            launch_swarm_at_sun_as(ctx, owner, planet_id, facts.nearest_target, payload)
+        }
+        A_SEND_PICKED_TARGET => {
+            let t = picked.as_ref().ok_or("Target not found")?;
+            let payload = payload_for(req.action_value, probes);
+            if t.sun_id != 0 {
+                launch_swarm_at_sun_as(ctx, owner, planet_id, t.sun_id, payload)
+            } else {
+                launch_swarm_as(ctx, owner, planet_id, t.planet_id, payload)
+            }
+        }
+        // Both resolve a planet per body and launch the same way; only the candidate set
+        // they were resolved against differs.
+        A_SEND_NEAREST_NEUTRAL_PLANET | A_SEND_NEAREST_PLAYER_PLANET => {
+            let payload = payload_for(req.action_value, probes);
+            launch_swarm_as(ctx, owner, planet_id, facts.nearest_target, payload)
+        }
+        A_SEND_NEAREST_NEUTRAL_SUN => {
+            let payload = payload_for(req.action_value, probes);
+            launch_swarm_at_sun_as(ctx, owner, planet_id, facts.nearest_target, payload)
+        }
+        _ => Err("Action does not apply to planets".to_string()),
+    }
+}
+
+/// The sun counterpart of `apply_planet_action`; `owner` is threaded for the same
+/// reason. See there.
+pub(crate) fn apply_sun_action(
+    ctx: &ReducerContext,
+    owner: Identity,
+    req: &CommandRequest,
+    sun: &Sun,
+    facts: &BodyFacts,
+    picked: &Option<PickedTarget>,
+) -> Result<(), String> {
+    let sun_id = sun.sun_id;
+    match req.action {
+        A_CLEAR_RELAY => clear_sun_attack_automation_as(ctx, owner, sun_id),
+        A_RELAY_BLACK_HOLE => {
+            set_sun_black_hole_attack_automation_as(ctx, owner, sun_id, facts.nearest_target, req.action_value)
+        }
+        A_RELAY_PICKED_SUN => {
+            let t = picked.as_ref().ok_or("Target not found")?;
+            set_sun_attack_automation_as(ctx, owner, sun_id, t.sun_id)
+        }
+        A_SEND_BLACK_HOLE => {
+            let payload = payload_for(req.action_value, sun.probe_count);
+            launch_sun_swarm_at_black_hole_as(ctx, owner, sun_id, facts.nearest_target, payload)
+        }
+        A_SEND_PICKED_SUN => {
+            let t = picked.as_ref().ok_or("Target not found")?;
+            let payload = payload_for(req.action_value, sun.probe_count);
+            launch_sun_swarm_as(ctx, owner, sun_id, t.sun_id, payload)
+        }
+        A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => {
+            let payload = payload_for(req.action_value, sun.probe_count);
+            launch_sun_swarm_as(ctx, owner, sun_id, facts.nearest_target, payload)
+        }
+        _ => Err("Action does not apply to suns".to_string()),
+    }
+}
+
+/// Everything a slice resolves once, because none of it depends on the body being
+/// examined. Threading it keeps `planet_facts` flat: the owner's Conversion level is a
+/// per-slice constant, and looking it up per body would put an index scan in the loop.
+pub(crate) struct SliceContext {
+    needs: FactNeeds,
+    /// The caller's Conversion level. The only tech that moves a launch floor.
+    conversion_level: u32,
+    /// The pairing this request launches at, and the one it automates at. At most one is
+    /// ever `Some`; both are `None` for the upgrade and clear actions.
+    launch: Option<LaunchKind>,
+    relay: Option<LaunchKind>,
+    /// Galaxy of the map-picked target, for the border toll. `None` when the action needs
+    /// no picked target, or when that target has vanished.
+    picked_galaxy: Option<u64>,
+    /// The picked target galaxy's border toll, resolved once per slice. Read only for
+    /// bodies OUTSIDE `picked_galaxy`; a body already in it pays nothing. The per-body
+    /// targeting actions never cross a border (see `nearest_target`), so this is the only
+    /// toll a slice can charge.
+    picked_galaxy_toll: u32,
+}
+
+impl SliceContext {
+    pub(crate) fn build(
+        ctx: &ReducerContext,
+        owner: Identity,
+        req: &CommandRequest,
+        picked_galaxy: Option<u64>,
+    ) -> Self {
+        SliceContext {
+            needs: FactNeeds::of(req),
+            conversion_level: get_player_upgrade_level(ctx, owner, 4), // 4 = Conversion
+            launch: request_launch_kind(req),
+            relay: request_relay_kind(req),
+            picked_galaxy,
+            // 0 stands in when there is no picked target; `floors` never reads it then.
+            picked_galaxy_toll: picked_galaxy
+                .and_then(|g| ctx.db.galaxy().galaxy_id().find(g))
+                .map_or(0, |g| g.cross_loss_pct),
+        }
+    }
+
+    /// The two floors for a body in `galaxy_id` with this friendly-sun proximity.
+    pub(crate) fn floors(&self, galaxy_id: u64, near_friendly_sun: bool) -> (u32, u32) {
+        let toll = match self.picked_galaxy {
+            Some(g) if g != galaxy_id => self.picked_galaxy_toll,
+            _ => 0,
+        };
+        body_floors(
+            self.launch,
+            self.relay,
+            near_friendly_sun,
+            self.conversion_level,
+            toll,
+        )
+    }
+}
+
+/// `(payload_floor, threshold_floor)` for a body, from the request's pairings and the
+/// body's own circumstances. Both come from `launch_spec`, so they are exactly the
+/// numbers the launch reducer and the automation setter gate on.
+///
+/// An unreachable target galaxy comes back as `FLOOR_UNREACHABLE` rather than a fourth
+/// state, because 0 is already taken here for "the request does not do this". The outcome
+/// functions test for it by name, so the preview reports those bodies as skipped, which is
+/// what the reducer will do with them.
+///
+/// Pure and free-standing so `mod tests` — which cannot build a `ReducerContext` — can
+/// produce the same numbers a real slice would, instead of asserting against hand-written
+/// floors the server might never generate.
+pub(crate) fn body_floors(
+    launch: Option<LaunchKind>,
+    relay: Option<LaunchKind>,
+    near_friendly_sun: bool,
+    conversion_level: u32,
+    loss_pct: u32,
+) -> (u32, u32) {
+    (
+        launch.map_or(0, |k| {
+            payload_floor(k, near_friendly_sun, conversion_level, loss_pct)
+                .unwrap_or(FLOOR_UNREACHABLE)
+        }),
+        relay.map_or(0, |k| {
+            relay_threshold_range(k, loss_pct).map_or(FLOOR_UNREACHABLE, |(lo, _)| lo)
+        }),
+    )
+}
+
+/// The opt-in facts a request actually reads, decided once per request so no body
+/// pays for a spatial query nobody asked about. Mirrored by `factNeeds` client-side.
+#[derive(Clone, Copy)]
+pub(crate) struct FactNeeds {
+    under_attack: bool,
+    nearest_target: bool,
+    nearby_planets: bool,
+}
+
+impl FactNeeds {
+    pub(crate) fn of(req: &CommandRequest) -> Self {
+        FactNeeds {
+            under_attack: request_needs_under_attack(req),
+            nearest_target: request_needs_nearest_target(req),
+            nearby_planets: request_needs_nearby_planets(req),
+        }
+    }
+}
+
+/// Flatten one planet into the facts the evaluator reads, alongside the live probe
+/// count and tick its action will need. Shared by `run_command_slice` and
+/// `preview_command`, so the preview evaluates exactly what Apply would.
+pub(crate) fn planet_facts(
+    ctx: &ReducerContext,
+    planet: &Planet,
+    sender: Identity,
+    slice: &SliceContext,
+    cache: &mut CandidateCache,
+) -> (BodyFacts, u32, Timestamp) {
+    let id = planet.planet_id;
+    // ONE spatial scan, feeding all three things that need it: the production interval,
+    // the `near_friendly_sun` fact, and the Conversion-priced launch floor.
+    let near_owner = planet_near_friendly_sun(ctx, planet);
+    let (payload_floor, threshold_floor) = slice.floors(planet.galaxy_id, near_owner.is_some());
+    let (interval, rate) = interval_and_rate_near(ctx, planet, near_owner);
+    let (probes, new_tick) = apply_production_with_interval(planet, ctx.timestamp, interval, rate);
+    let auto = ctx.db.attack_automation().source_planet_id().find(id);
+    let facts = BodyFacts {
+        id,
+        probes,
+        level: planet.level,
+        galaxy_id: planet.galaxy_id,
+        x: planet.position_x,
+        y: planet.position_y,
+        upgrade_cost: if planet.level >= MAX_LEVEL { 0 } else { upgrade_cost(planet.level) },
+        // Unconditional, unlike the `FactNeeds` fields: this is one indexed lookup on a
+        // table that holds at most METEORITE_MAX_PER_GALAXY rows per galaxy, and every
+        // upgrade action reads it.
+        meteorite: ctx.db.meteorite().planet_id().find(id).is_some(),
+        has_upgrade_auto: ctx.db.upgrade_automation().planet_id().find(id).is_some(),
+        has_attack_auto: auto.is_some(),
+        auto_target_id: auto.as_ref().map_or(0, |a| {
+            if a.target_sun_id != 0 { a.target_sun_id } else { a.target_planet_id }
+        }),
+        auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_sun_id != 0),
+        auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
+        near_friendly_sun: near_owner.is_some(),
+        under_attack: slice.needs.under_attack && planet_under_attack(ctx, id, sender),
+        owner_rel: OWNER_REL_MINE,
+        nearby_planets: 0,
+        sun_control_pct: 0,
+        collapse_ready: false,
+        nearest_target: if slice.needs.nearest_target {
+            cache.nearest(ctx, planet.galaxy_id, planet.position_x, planet.position_y, id)
+        } else {
+            0
+        },
+        payload_floor,
+        threshold_floor,
+    };
+    (facts, probes, new_tick)
+}
+
+/// The sun counterpart of `planet_facts`. A sun has no level and no upgrade, so those
+/// fields are the tier-agnostic zeros `BodyFacts` documents.
+pub(crate) fn sun_facts(
+    ctx: &ReducerContext,
+    sun: &Sun,
+    sender: Identity,
+    slice: &SliceContext,
+    cache: &mut CandidateCache,
+) -> BodyFacts {
+    let id = sun.sun_id;
+    // A sun launches super-probes it already holds, so nothing converts on the way out
+    // and no Conversion discount applies — hence `near = false`, `conversion = 0`.
+    let (payload_floor, threshold_floor) = slice.floors(sun.galaxy_id, false);
+    let auto = ctx.db.sun_attack_automation().source_sun_id().find(id);
+    BodyFacts {
+        id,
+        probes: sun.probe_count,
+        level: 0,
+        galaxy_id: sun.galaxy_id,
+        x: sun.position_x,
+        y: sun.position_y,
+        upgrade_cost: 0,
+        meteorite: false,
+        has_upgrade_auto: false,
+        has_attack_auto: auto.is_some(),
+        auto_target_id: auto.as_ref().map_or(0, |a| a.target_sun_id),
+        auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_black_hole),
+        auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
+        near_friendly_sun: false,
+        under_attack: slice.needs.under_attack && sun_under_attack(ctx, id, sender),
+        owner_rel: OWNER_REL_MINE,
+        nearby_planets: if slice.needs.nearby_planets {
+            planets_in_radius(ctx, sun.position_x, sun.position_y)
+                .iter()
+                .filter(|p| p.owner_id == Some(sender))
+                .count() as u32
+        } else {
+            0
+        },
+        sun_control_pct: 0,
+        collapse_ready: false,
+        nearest_target: if slice.needs.nearest_target {
+            cache.nearest(ctx, sun.galaxy_id, sun.position_x, sun.position_y, id)
+        } else {
+            0
+        },
+        payload_floor,
+        threshold_floor,
+    }
+}
+
+/// Ids of the caller's bodies for this subject, above `cursor`, in ascending order.
+/// Auto-inc ids are not handed out in order, so sorting is what makes the cursor a real
+/// resume point rather than an arbitrary one.
+///
+/// Goes through `owned_planet_ids` / `owned_sun_ids` rather than probing the `owner_key`
+/// mirror directly, for the fallback they carry: `publish` and the `migration_update` call
+/// in scripts/publish-*.sh are separate transactions with a live gap between them, and
+/// inside that gap every pre-existing row still reads `Identity::ZERO` from the column
+/// default. Probing the mirror there reports nobody as owning anything, so the Command
+/// Center would find zero bodies for every player until the migration landed.
+pub(crate) fn command_subject_ids(ctx: &ReducerContext, sender: Identity, subject: u8, cursor: u64) -> Vec<u64> {
+    let mut ids: Vec<u64> = match subject {
+        SUBJECT_PLANET => owned_planet_ids(ctx, sender).filter(|id| *id > cursor).collect(),
+        SUBJECT_SUN => owned_sun_ids(ctx, sender).filter(|id| *id > cursor).collect(),
+        // Black holes have no server-side action; the subject exists only so the
+        // panel can filter and focus them client-side.
+        _ => Vec::new(),
+    };
+    ids.sort_unstable();
+    ids
+}
+
+/// Run one bounded slice. Returns the slice's tally and, when the subject is not
+/// yet exhausted, the cursor to resume from.
+pub(crate) fn run_command_slice(
+    ctx: &ReducerContext,
+    sender: Identity,
+    req: &CommandRequest,
+    target_player: Identity,
+    cursor: u64,
+) -> (CommandTally, Option<u64>) {
+    let picked = resolve_picked_target(ctx, req);
+    // A picked-target action whose target has since vanished changes nothing; stop
+    // rather than walking the whole empire to fail on every body.
+    if action_target_requirement(req.action) != 0 && picked.is_none() {
+        return (CommandTally::default(), None);
+    }
+    let slice = SliceContext::build(ctx, sender, req, picked.as_ref().map(|p| p.galaxy_id));
+
+    let ids = command_subject_ids(ctx, sender, req.subject, cursor);
+
+    let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender, target_player);
+    let mut tally = CommandTally::default();
+    // Bodies `action_outcome` said would change that the reducer then refused. Always
+    // zero when the preview and the reducers agree, which is the whole point of pricing
+    // both from `launch_spec` — so a non-zero count is a bug report, not a game event,
+    // and it goes to the server log rather than the player's. Counted per slice and not
+    // carried in `CommandTally`: persisting it would mean a column on
+    // `command_continuation_schedule`, and the warning has already fired by then.
+    let mut refused = 0u32;
+    let mut examined = 0usize;
+    let mut last = cursor;
+    let mut exhausted = true;
+
+    // CPU is charged per body that actually changes, not per body matched: an action that
+    // finds a flag already set, or a send under the conversion floor, costs nothing. That
+    // is what makes a repeat sweep free and keeps a player from paying for a body some
+    // race refused. Accumulated across the slice and written once at the end — one
+    // `update_private` per slice, not per body.
+    //
+    // `run_command` already priced the whole command and refused it if it did not fit, so
+    // `budget` running out here means the pool moved underneath the batch: a continuation
+    // overlapping a second command, or an empire past `COMMAND_PREVIEW_SCAN_LIMIT` whose
+    // price was a lower bound. The command stops where it is rather than overdrawing.
+    let unit_cost = action_cpu_cost(req.action);
+    let mut budget = player_cpu(ctx, sender);
+    let mut spent = 0u32;
+    let mut out_of_cpu = false;
+
+    for id in ids {
+        if examined >= COMMAND_SCAN_LIMIT || tally.changed >= COMMAND_BATCH_SIZE {
+            exhausted = false;
+            break;
+        }
+        if unit_cost > budget {
+            out_of_cpu = true;
+            break;
+        }
+        examined += 1;
+        last = id;
+
+        if req.subject == SUBJECT_PLANET {
+            let Some(planet) = ctx.db.planet().planet_id().find(id) else { continue };
+            // A continuation runs in a later transaction, so ownership may have
+            // flipped since the first slice.
+            if planet.owner_id != Some(sender) { continue; }
+
+            let (facts, probes, new_tick) = planet_facts(ctx, &planet, sender, &slice, &mut cache);
+
+            if !all_filters_match(&req.filters, &facts) { continue; }
+            tally.matched += 1;
+            match action_outcome(req, &facts) {
+                OUTCOME_CHANGE => {
+                    // A body that fails its action (a race with an arriving swarm,
+                    // say) is simply not counted as changed. One body must never
+                    // abort the batch.
+                    if apply_planet_action(ctx, sender, req, planet, probes, new_tick, &facts, &picked).is_ok() {
+                        tally.changed += 1;
+                        budget -= unit_cost;
+                        spent += unit_cost;
+                    } else {
+                        refused += 1;
+                    }
+                }
+                OUTCOME_UNDER_FLOOR => tally.skipped += 1,
+                _ => {}
+            }
+        } else {
+            let Some(sun) = ctx.db.sun().sun_id().find(id) else { continue };
+            if sun.owner_id != Some(sender) { continue; }
+
+            let facts = sun_facts(ctx, &sun, sender, &slice, &mut cache);
+
+            if !all_filters_match(&req.filters, &facts) { continue; }
+            tally.matched += 1;
+            match action_outcome(req, &facts) {
+                OUTCOME_CHANGE => {
+                    if apply_sun_action(ctx, sender, req, &sun, &facts, &picked).is_ok() {
+                        tally.changed += 1;
+                        budget -= unit_cost;
+                        spent += unit_cost;
+                    } else {
+                        refused += 1;
+                    }
+                }
+                OUTCOME_UNDER_FLOOR => tally.skipped += 1,
+                _ => {}
+            }
+        }
+    }
+
+    // An upgrade can satisfy QUEST_UPGRADE_PLANET, and `apply_planet_action` skips the
+    // per-body `recount_planets` that would normally notice — that call is O(planets
+    // owned) and paying it once per body would make a batch quadratic. Evaluating once
+    // per SLICE credits the quest in the same transaction instead of leaving it for the
+    // player's next reconnect. Unconditional rather than gated on the action, so the next
+    // action that can satisfy a quest is covered without anyone remembering to add it;
+    // `evaluate_quests` early-outs to a single index probe once all three are done.
+    //
+    // `write_planet_count` is deliberately not called: none of these actions changes
+    // ownership, so the cached count cannot have moved.
+    evaluate_quests(ctx, sender);
+
+    spend_cpu(ctx, sender, spent);
+
+    if refused > 0 {
+        log::warn!(
+            "run_command_slice: action {} previewed {} changes but {} were refused by the \
+             reducer — action_outcome and the launch/automation gate disagree",
+            req.action, tally.changed + refused, refused,
+        );
+    }
+
+    // Out of CPU ends the command: reporting `None` for the cursor is what stops
+    // `finish_or_continue` from queueing the rest, and the summary in the game log then
+    // shows fewer changed than matched, which is how the player sees it stopped short.
+    (tally, if exhausted || out_of_cpu { None } else { Some(last) })
+}
+
+/// Summary of a finished command, written to the game log so the player sees what a batch
+/// actually did without watching the map.
+///
+/// The subject is passed through as a name rather than a noun: picking "planet" over
+/// "planets" is the catalogue's job, and doing it here meant the module carried English
+/// plural rules for one language.
+pub(crate) fn command_summary(req: &CommandRequest, tally: CommandTally) -> String {
+    let subject = match req.subject {
+        SUBJECT_SUN => "sun",
+        SUBJECT_BLACK_HOLE => "blackhole",
+        _ => "planet",
+    };
+    let key = if tally.skipped > 0 { "log.commandSkipped" } else { "log.command" };
+    let mut args = vec![
+        subject.to_string(),
+        tally.changed.to_string(),
+        tally.matched.to_string(),
+    ];
+    if tally.skipped > 0 {
+        args.push(tally.skipped.to_string());
+    }
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    log_detail(key, &refs)
+}
+
+/// Queue the rest of a command, or log its summary when there is no rest.
+pub(crate) fn finish_or_continue(
+    ctx: &ReducerContext,
+    sender: Identity,
+    req: &CommandRequest,
+    target_player: Identity,
+    tally: CommandTally,
+    next_cursor: Option<u64>,
+) {
+    match next_cursor {
+        Some(cursor) => {
+            ctx.db.command_continuation_schedule().insert(CommandContinuationSchedule {
+                scheduled_id: 0,
+                scheduled_at: ScheduleAt::Time(
+                    ctx.timestamp + std::time::Duration::from_millis(COMMAND_CONTINUATION_DELAY_MS),
+                ),
+                owner_id: sender,
+                request: req.clone(),
+                cursor,
+                matched_so_far: tally.matched,
+                changed_so_far: tally.changed,
+                skipped_so_far: tally.skipped,
+                target_player,
+            });
+        }
+        None => {
+            insert_log(ctx, sender, LOG_TYPE_COMMAND, 0, 0, 0, command_summary(req, tally));
+        }
+    }
+}
+
+/// CPU the caller can spend right now, without materializing it.
+pub(crate) fn player_cpu(ctx: &ReducerContext, sender: Identity) -> u32 {
+    match effective_private(ctx, sender) {
+        Some(pp) => cpu_available(pp.cpu, pp.cpu_tick_ms, timestamp_ms(ctx.timestamp)),
+        None => 0,
+    }
+}
+
+/// Take `cost` CPU off the caller. Regen is materialized in the same write, so the pool
+/// and its tick never disagree. Saturating rather than checked: the callers have already
+/// decided the spend is affordable, and a batch must not abort mid-slice over arithmetic.
+pub(crate) fn spend_cpu(ctx: &ReducerContext, sender: Identity, cost: u32) {
+    if cost == 0 {
+        return;
+    }
+    let now_ms = timestamp_ms(ctx.timestamp);
+    update_private(ctx, sender, |pp| {
+        let (pool, tick) = apply_cpu_regen(pp.cpu, pp.cpu_tick_ms, now_ms);
+        pp.cpu = pool.saturating_sub(cost);
+        pp.cpu_tick_ms = tick;
+    });
+}
+
+// ── Bulk actions ──────────────────────────────────────────────────────────────
+//
+// The map's multi-select applies one action to a whole box-selection. It used to do that
+// by firing one reducer per body, which made an ordinary gesture indistinguishable from a
+// script: a selection is uncapped, and the Command Center's "select the matches on the map"
+// action can hand it thousands of bodies. These reducers take the selection in one call
+// instead, so `allow_action` charges a gesture one token rather than one per planet.
+//
+// Every one of them loops over the same `*_as` helper the single-body reducer calls, so
+// there is no second copy of any rule: ownership, thresholds, payload floors and the
+// cross-galaxy toll are all checked exactly where they always were.
+//
+// A body that fails is SKIPPED and the loop continues. That is what N separate calls
+// already did — one rejection never stopped the others — and it matters in practice
+// because a box-select over a patch of map easily includes a meteorite or a planet that
+// has drifted below its floor. Swallowing the error is safe because every `*_as` helper
+// validates before it writes, so a rejected body leaves nothing half-applied. Propagating
+// instead would roll back the whole gesture over one bad planet.
+
+/// The four (source, target) pairings a bulk action can address, on the wire. Mirrors
+/// `LaunchKind` and the client's four `AttackDescriptor.key` values; `bulk_launch_kind`
+/// is the only place the mapping lives.
+pub(crate) const BULK_KIND_PLANET_PLANET: u8 = balance::BULK_KIND_PLANET_PLANET;
+pub(crate) const BULK_KIND_PLANET_SUN: u8 = balance::BULK_KIND_PLANET_SUN;
+pub(crate) const BULK_KIND_SUN_SUN: u8 = balance::BULK_KIND_SUN_SUN;
+pub(crate) const BULK_KIND_SUN_BLACK_HOLE: u8 = balance::BULK_KIND_SUN_BLACK_HOLE;
+
+/// Resolve a wire pairing to the `LaunchKind` the rest of the module speaks.
+pub(crate) fn bulk_launch_kind(kind: u8) -> Result<LaunchKind, String> {
+    match kind {
+        BULK_KIND_PLANET_PLANET => Ok(LaunchKind::PlanetPlanet),
+        BULK_KIND_PLANET_SUN => Ok(LaunchKind::PlanetSun),
+        BULK_KIND_SUN_SUN => Ok(LaunchKind::SunSun),
+        BULK_KIND_SUN_BLACK_HOLE => Ok(LaunchKind::SunBlackHole),
+        _ => Err("Unknown launch pairing".to_string()),
+    }
+}
+
+/// One body of a bulk launch. Carries its own `probe_count` because the client already
+/// computes a different payload per source (a percentage of that source's own stockpile,
+/// filtered against that source's own floor), and re-deriving it here would be a second
+/// implementation of `computeSendCount` to keep in step. It grants no authority a client
+/// does not already have by making N single calls.
+#[derive(SpacetimeType, Clone, Debug)]
+pub struct BulkLaunch {
+    pub source_id: u64,
+    pub probe_count: u32,
+}
+
+/// Refuse a selection too large to apply in one transaction. `BULK_MAX_BODIES` is
+/// `COMMAND_BATCH_SIZE`, the per-transaction write budget the Command Center already runs
+/// at; the client chunks anything bigger into several calls.
+pub(crate) fn bulk_len_valid(len: usize) -> Result<(), String> {
+    if len == 0 {
+        return Err("No bodies selected".to_string());
+    }
+    if len > BULK_MAX_BODIES {
+        return Err(format!("Too many bodies in one call (max {})", BULK_MAX_BODIES));
+    }
+    Ok(())
+}
+
+/// Log what a bulk call skipped. One line per gesture, not per body: a 200-planet
+/// selection where every planet is under its floor would otherwise be 200 log lines.
+pub(crate) fn log_bulk_skips(reducer: &str, attempted: usize, skipped: usize, last_error: Option<String>) {
+    if skipped == 0 {
+        return;
+    }
+    log::info!(
+        "{}: applied {} of {} bodies; last skip: {}",
+        reducer,
+        attempted - skipped,
+        attempted,
+        last_error.unwrap_or_default(),
+    );
+}
+
+/// Launch from many sources at one target in a single call.
+#[reducer]
+pub fn launch_swarm_bulk(
+    ctx: &ReducerContext,
+    kind: u8,
+    target_id: u64,
+    launches: Vec<BulkLaunch>,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
+    let kind = bulk_launch_kind(kind)?;
+    bulk_len_valid(launches.len())?;
+
+    let attempted = launches.len();
+    let mut skipped = 0usize;
+    let mut last_error = None;
+    for l in launches {
+        let result = match kind {
+            LaunchKind::PlanetPlanet =>
+                launch_swarm_as(ctx, sender, l.source_id, target_id, l.probe_count),
+            LaunchKind::PlanetSun =>
+                launch_swarm_at_sun_as(ctx, sender, l.source_id, target_id, l.probe_count),
+            LaunchKind::SunSun =>
+                launch_sun_swarm_as(ctx, sender, l.source_id, target_id, l.probe_count),
+            LaunchKind::SunBlackHole =>
+                launch_sun_swarm_at_black_hole_as(ctx, sender, l.source_id, target_id, l.probe_count),
+        };
+        if let Err(e) = result {
+            skipped += 1;
+            last_error = Some(e);
+        }
+    }
+    log_bulk_skips("launch_swarm_bulk", attempted, skipped, last_error);
+    Ok(())
+}
+
+/// Point many sources' attack automation at one target in a single call.
+///
+/// `threshold` is ignored for sun→sun, which fires as soon as its garrison is non-empty —
+/// the same asymmetry `set_sun_attack_automation` already has.
+#[reducer]
+pub fn set_relay_bulk(
+    ctx: &ReducerContext,
+    kind: u8,
+    target_id: u64,
+    source_ids: Vec<u64>,
+    threshold: u32,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
+    let kind = bulk_launch_kind(kind)?;
+    bulk_len_valid(source_ids.len())?;
+
+    let attempted = source_ids.len();
+    let mut skipped = 0usize;
+    let mut last_error = None;
+    for source_id in source_ids {
+        let result = match kind {
+            LaunchKind::PlanetPlanet =>
+                set_attack_automation_as(ctx, sender, source_id, target_id, threshold),
+            LaunchKind::PlanetSun =>
+                set_planet_sun_attack_automation_as(ctx, sender, source_id, target_id, threshold),
+            LaunchKind::SunSun =>
+                set_sun_attack_automation_as(ctx, sender, source_id, target_id),
+            LaunchKind::SunBlackHole =>
+                set_sun_black_hole_attack_automation_as(ctx, sender, source_id, target_id, threshold),
+        };
+        if let Err(e) = result {
+            skipped += 1;
+            last_error = Some(e);
+        }
+    }
+    log_bulk_skips("set_relay_bulk", attempted, skipped, last_error);
+    Ok(())
+}
+
+/// Clear the attack automation on many sources in a single call. Only the source half of
+/// `kind` is read: clearing does not care what the automation used to point at.
+#[reducer]
+pub fn clear_relay_bulk(
+    ctx: &ReducerContext,
+    kind: u8,
+    source_ids: Vec<u64>,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    let kind = bulk_launch_kind(kind)?;
+    bulk_len_valid(source_ids.len())?;
+
+    let attempted = source_ids.len();
+    let mut skipped = 0usize;
+    let mut last_error = None;
+    for source_id in source_ids {
+        let result = match kind {
+            LaunchKind::PlanetPlanet | LaunchKind::PlanetSun =>
+                clear_attack_automation_as(ctx, sender, source_id),
+            LaunchKind::SunSun | LaunchKind::SunBlackHole =>
+                clear_sun_attack_automation_as(ctx, sender, source_id),
+        };
+        if let Err(e) = result {
+            skipped += 1;
+            last_error = Some(e);
+        }
+    }
+    log_bulk_skips("clear_relay_bulk", attempted, skipped, last_error);
+    Ok(())
+}
+
+/// Upgrade many planets once each, in a single call.
+#[reducer]
+pub fn upgrade_planets_bulk(ctx: &ReducerContext, planet_ids: Vec<u64>) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
+    bulk_len_valid(planet_ids.len())?;
+
+    let attempted = planet_ids.len();
+    let mut skipped = 0usize;
+    let mut last_error = None;
+    for planet_id in planet_ids {
+        if let Err(e) = upgrade_planet_as(ctx, sender, planet_id) {
+            skipped += 1;
+            last_error = Some(e);
+        }
+    }
+    log_bulk_skips("upgrade_planets_bulk", attempted, skipped, last_error);
+    Ok(())
+}
+
+/// Set or clear upgrade automation on many planets in a single call.
+#[reducer]
+pub fn set_upgrade_automation_bulk(
+    ctx: &ReducerContext,
+    planet_ids: Vec<u64>,
+    enable: bool,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
+    bulk_len_valid(planet_ids.len())?;
+
+    let attempted = planet_ids.len();
+    let mut skipped = 0usize;
+    let mut last_error = None;
+    for planet_id in planet_ids {
+        let result = if enable {
+            set_upgrade_automation_as(ctx, sender, planet_id)
+        } else {
+            clear_upgrade_automation_as(ctx, sender, planet_id)
+        };
+        if let Err(e) = result {
+            skipped += 1;
+            last_error = Some(e);
+        }
+    }
+    log_bulk_skips("set_upgrade_automation_bulk", attempted, skipped, last_error);
+    Ok(())
+}
+
+/// Apply one Command Center query to every body of the caller's that matches it.
+#[reducer]
+pub fn run_command(
+    ctx: &ReducerContext,
+    req: CommandRequest,
+    // Beside the request rather than inside it: `CommandRequest` is a column of
+    // `command_continuation_schedule`, and widening it would need a manual migration.
+    // Empty for every action that does not name a player. Hex string, matching
+    // `invite_to_clan` and the other player-targeting reducers.
+    target_player_hex: String,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
+    require_feature(ctx, sender, FEATURE_COMMAND_CENTER)?;
+    let target_player = parse_target_player(&target_player_hex)?;
+    request_valid(&req, target_player)?;
+    target_player_exists(ctx, &req, target_player)?;
+    // The one op `request_valid` accepts that has nothing to run: the selection lives in
+    // the caller's browser. It is accepted there so a preset can hold it, and refused
+    // here so nothing pretends to have swept an empire.
+    if req.action == A_SELECT_ON_MAP {
+        return Err("Selecting on the map happens in your browser".to_string());
+    }
+
+    // Price the whole command before running any of it. A batch that ran until the pool
+    // dried up would leave an empire half-swept, and for a send that means probes already
+    // in flight from an arbitrary prefix of it — so a command the player cannot pay for
+    // runs none of it and says so.
+    //
+    // `count_command` truncates over `COMMAND_PREVIEW_SCAN_LIMIT` bodies, which makes the
+    // price a lower bound for empires past that size. Gating on the lower bound is
+    // deliberate: the alternative is refusing the largest empires outright. The running
+    // check in `run_command_slice` stops the tail if it outruns the pool.
+    let unit_cost = action_cpu_cost(req.action);
+    let available = player_cpu(ctx, sender);
+    // One change past what the pool covers is enough to refuse; counting further would
+    // only produce a bigger number for the same answer.
+    let cap = available / unit_cost.max(1) + 1;
+    let (projected, _truncated) = count_command(ctx, sender, &req, target_player, Some(cap));
+    let cost = unit_cost.saturating_mul(projected.changed);
+    if cost > available {
+        return Err(format!("Not enough CPU: {} needed, {} available", cost, available));
+    }
+
+    let (tally, next_cursor) = run_command_slice(ctx, sender, &req, target_player, 0);
+    finish_or_continue(ctx, sender, &req, target_player, tally, next_cursor);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+/// Save the caller's current query under a name, overwriting a preset of the same name.
+///
+/// The request goes through `request_valid`, the same gate `run_command` uses, so a saved
+/// preset is always a query that could be applied. That includes the target checks: an
+/// action that picks a target on the map has to have one picked before it can be saved.
+/// The one exception is `A_SELECT_ON_MAP`, which is stored but never run.
+#[reducer]
+pub fn save_command_preset(
+    ctx: &ReducerContext,
+    name: String,
+    req: CommandRequest,
+    target_player_hex: String,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
+    require_feature(ctx, sender, FEATURE_COMMAND_CENTER)?;
+    let target_player = parse_target_player(&target_player_hex)?;
+    request_valid(&req, target_player)?;
+    target_player_exists(ctx, &req, target_player)?;
+
+    let name = sanitize_preset_name(&name).ok_or("Name cannot be empty")?;
+    if name.chars().count() > MAX_PRESET_NAME_LENGTH {
+        return Err(format!("Name must be at most {} characters", MAX_PRESET_NAME_LENGTH));
+    }
+
+    // Same name, same preset. Overwriting is what a player editing a saved sweep expects,
+    // and it keeps the name the handle rather than making them delete before re-saving.
+    let name_lower = name.to_lowercase();
+    let existing = ctx.db.command_preset().owner_id().filter(sender)
+        .find(|p| p.name.to_lowercase() == name_lower);
+    if let Some(existing) = existing {
+        ctx.db.command_preset().preset_id().update(CommandPreset {
+            name,
+            request: req,
+            target_player,
+            ..existing
+        });
+        return Ok(());
+    }
+
+    if ctx.db.command_preset().owner_id().filter(sender).count() >= MAX_COMMAND_PRESETS {
+        return Err(format!("At most {} presets", MAX_COMMAND_PRESETS));
+    }
+    ctx.db.command_preset().insert(CommandPreset {
+        preset_id: 0,
+        owner_id: sender,
+        name,
+        request: req,
+        target_player,
+    });
+    Ok(())
+}
+
+/// Delete one of the caller's presets.
+///
+/// No `require_feature`: a player whose rent has lapsed must still be able to clear out
+/// what they saved while it ran.
+#[reducer]
+pub fn delete_command_preset(ctx: &ReducerContext, preset_id: u64) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let preset = ctx.db.command_preset().preset_id().find(preset_id)
+        .ok_or("Preset not found")?;
+    if preset.owner_id != sender {
+        return Err("Not your preset".to_string());
+    }
+    ctx.db.command_preset().preset_id().delete(preset_id);
+    Ok(())
+}
+
+/// What `run_command` would do, without doing it.
+#[derive(SpacetimeType, Clone, Debug, PartialEq)]
+pub struct CommandPreview {
+    pub matched: u32,
+    pub changed: u32,
+    pub skipped: u32,
+    /// The walk stopped at `COMMAND_PREVIEW_SCAN_LIMIT`, so the counts are a lower
+    /// bound rather than a total.
+    pub truncated: bool,
+}
+
+/// Bodies a preview examines before it gives up and reports a lower bound. Higher
+/// than `COMMAND_SCAN_LIMIT` because a preview writes nothing and wants the whole
+/// total, but still bounded: this runs inside one transaction.
+pub(crate) const COMMAND_PREVIEW_SCAN_LIMIT: usize = balance::COMMAND_PREVIEW_SCAN_LIMIT;
+
+/// What a Command Center query would do, without doing it, and whether the walk was cut
+/// short at `COMMAND_PREVIEW_SCAN_LIMIT` (in which case the counts are a lower bound).
+///
+/// Two callers: the panel's preview, and the CPU gate in `run_command`, which needs the
+/// price of the whole command before it applies any of it. It walks the same bodies
+/// through the same `planet_facts` / `sun_facts`, `all_filters_match` and `action_outcome`
+/// that `run_command_slice` uses, so both answers are the server's own rather than a
+/// second implementation of it. Writes nothing.
+///
+/// `stop_after_changed` cuts the walk short once that many changes are counted. The gate
+/// only needs to know whether the price clears the pool, not what it would have been, and
+/// this is what keeps a player hammering Apply on an unaffordable command from paying for
+/// a `COMMAND_PREVIEW_SCAN_LIMIT` walk every time. The preview passes `None`.
+pub(crate) fn count_command(
+    ctx: &ReducerContext,
+    sender: Identity,
+    req: &CommandRequest,
+    target_player: Identity,
+    stop_after_changed: Option<u32>,
+) -> (CommandTally, bool) {
+    // A picked-target action whose target has vanished would change nothing.
+    let picked = resolve_picked_target(ctx, req);
+    if action_target_requirement(req.action) != 0 && picked.is_none() {
+        return (CommandTally::default(), false);
+    }
+    let slice = SliceContext::build(ctx, sender, req, picked.as_ref().map(|p| p.galaxy_id));
+
+    let mut cache = CandidateCache::new(nearest_target_kind(req.action), sender, target_player);
+    let mut tally = CommandTally::default();
+    let mut examined = 0usize;
+    let mut truncated = false;
+
+    for id in command_subject_ids(ctx, sender, req.subject, 0) {
+        if examined >= COMMAND_PREVIEW_SCAN_LIMIT {
+            truncated = true;
+            break;
+        }
+        if stop_after_changed.is_some_and(|cap| tally.changed >= cap) {
+            truncated = true;
+            break;
+        }
+        examined += 1;
+
+        let facts = if req.subject == SUBJECT_PLANET {
+            let Some(planet) = ctx.db.planet().planet_id().find(id) else { continue };
+            if planet.owner_id != Some(sender) { continue; }
+            planet_facts(ctx, &planet, sender, &slice, &mut cache).0
+        } else {
+            let Some(sun) = ctx.db.sun().sun_id().find(id) else { continue };
+            if sun.owner_id != Some(sender) { continue; }
+            sun_facts(ctx, &sun, sender, &slice, &mut cache)
+        };
+
+        if !all_filters_match(&req.filters, &facts) { continue; }
+        tally.matched += 1;
+        match action_outcome(req, &facts) {
+            OUTCOME_CHANGE => tally.changed += 1,
+            OUTCOME_UNDER_FLOOR => tally.skipped += 1,
+            _ => {}
+        }
+    }
+
+    (tally, truncated)
+}
+
+/// Count what a Command Center query would do, so the panel can show exact numbers
+/// for actions it cannot evaluate itself. A planet's nearest unclaimed neighbour is
+/// the case that forces this: the client only subscribes to its own bodies, so it has
+/// no unclaimed ones to measure against.
+///
+/// This is a procedure rather than a reducer because only a procedure can return a
+/// value to the caller. It reads and writes nothing, but `with_tx` is how a procedure
+/// gets database access at all.
+///
+/// Deliberately NOT behind `require_feature`: the panel is explorable without renting it,
+/// so a player can build a query, read real counts and see what a command would cost
+/// before paying for the ability to press Apply. `run_command` is where the rent is
+/// enforced. The walk is bounded and covers only the caller's own bodies, so what this
+/// opens up is a read-only count of things the caller already owns.
+#[spacetimedb::procedure]
+pub(crate) fn preview_command(
+    ctx: &mut spacetimedb::ProcedureContext,
+    req: CommandRequest,
+    target_player_hex: String,
+) -> CommandPreview {
+    let sender = ctx.sender();
+    ctx.with_tx(|ctx| {
+        // A procedure's panic message goes back to the caller, which is the only way
+        // to signal failure from a procedure that returns a plain value.
+        // `acting_identity` reads it off a ReducerContext; inside a procedure the
+        // sender has to be carried in and resolved the same way.
+        let sender = primary_identity(ctx, sender);
+        let target_player = match parse_target_player(&target_player_hex)
+            .and_then(|p| request_valid(&req, p).and(target_player_exists(ctx, &req, p)).map(|_| p))
+        {
+            Ok(p) => p,
+            Err(e) => panic!("{}", e),
+        };
+
+        let (tally, truncated) = count_command(ctx, sender, &req, target_player, None);
+        CommandPreview {
+            matched: tally.matched,
+            changed: tally.changed,
+            skipped: tally.skipped,
+            truncated,
+        }
+    })
+}
+
+#[reducer]
+pub(crate) fn process_command_continuation(ctx: &ReducerContext, job: CommandContinuationSchedule) {
+    if !is_scheduler(ctx, "process_command_continuation") { return; }
+    // The subscription is re-checked on every slice: letting a lapsed subscription
+    // finish a queued batch would make the expiry meaningless for large empires.
+    if require_feature(ctx, job.owner_id, FEATURE_COMMAND_CENTER).is_err() {
+        return;
+    }
+    let mut tally = CommandTally {
+        matched: job.matched_so_far,
+        changed: job.changed_so_far,
+        skipped: job.skipped_so_far,
+    };
+    let (slice, next_cursor) =
+        run_command_slice(ctx, job.owner_id, &job.request, job.target_player, job.cursor);
+    tally.add(slice);
+    finish_or_continue(ctx, job.owner_id, &job.request, job.target_player, tally, next_cursor);
+}

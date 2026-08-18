@@ -1,0 +1,3684 @@
+    use super::*;
+
+    /// A representative mid-range border toll, used throughout these tests wherever a
+    /// crossing needs to pay some nonzero, non-total toll. Not tied to any curve —
+    /// `galaxy_border_toll` reads a galaxy's age, not a fixed anchor.
+    const TEST_BORDER_TOLL_PCT: u32 = 90;
+
+    #[test]
+    fn tech_columns_places_each_type_in_its_own_slot() {
+        // The order is the wire order of `upgrade_type`: 0 velocity, 1 construction,
+        // 2 defense, 3 toughness, 4 conversion. The client reads the columns by name, so
+        // a transposition here would silently swap two players' bonuses.
+        let got = tech_columns([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)].into_iter());
+        assert_eq!(got, [1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn tech_columns_defaults_missing_types_to_zero() {
+        // A player who has only ever bought Conversion has no rows for the other four.
+        let got = tech_columns([(4, 7)].into_iter());
+        assert_eq!(got, [0, 0, 0, 0, 7]);
+        assert_eq!(tech_columns(std::iter::empty()), [0; 5]);
+    }
+
+    #[test]
+    fn tech_columns_ignores_unknown_types() {
+        // A row left behind by a removed upgrade type must not panic the reducer that
+        // rebuilds the mirror, nor disturb the types that are still live.
+        let got = tech_columns([(0, 3), (9, 100), (200, 1)].into_iter());
+        assert_eq!(got, [3, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn tech_columns_clamps_rather_than_wrapping() {
+        // MAX_UPGRADE_LEVEL is 100 so this cannot happen today, but a bare `as u8` would
+        // turn level 256 into 0 — a max-level player reading as unupgraded.
+        assert_eq!(tech_columns([(0, 256), (1, 300)].into_iter()), [255, 255, 0, 0, 0]);
+    }
+
+    #[test]
+    fn tech_columns_holds_every_level_up_to_the_cap() {
+        // The whole reason the column can be a u8: the clamp must never bind in real play.
+        assert!(MAX_UPGRADE_LEVEL <= u8::MAX as u32, "widen PlayerTech's columns");
+        let at_cap = tech_columns([(0, MAX_UPGRADE_LEVEL)].into_iter());
+        assert_eq!(at_cap[0] as u32, MAX_UPGRADE_LEVEL);
+    }
+
+    #[test]
+    fn suns_and_planets_never_share_a_cell() {
+        // Generation gives suns precedence per cell, so no coordinate gets both.
+        let world_seed: u64 = 0;
+        let arms = galaxy_arms(world_seed);
+        for y in -GALAXY_RADIUS..=GALAXY_RADIUS {
+            for x in -GALAXY_RADIUS..=GALAXY_RADIUS {
+                let d = galaxy_density(x, y, world_seed, arms);
+                if d <= 0.0 { continue; }
+                let is_sun = galaxy_spawns_sun(x, y, world_seed, d);
+                let is_planet = !is_sun && position_hash(x, y, world_seed) < d;
+                assert!(!(is_sun && is_planet), "cell ({x},{y}) is both sun and planet");
+            }
+        }
+    }
+
+    #[test]
+    fn galaxy_disks_cannot_overlap() {
+        // The whole placement path (sampling disk, rejection radius, fallback walk) keys
+        // off GALAXY_MIN_SEPARATION, so this one invariant is what keeps disks apart.
+        assert!(GALAXY_MIN_SEPARATION > 2 * GALAXY_RADIUS);
+        assert_eq!(GALAXY_MARGIN, GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS);
+    }
+
+    // ─── feature subscription tests ───────────────────────────────────────
+
+    const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+
+    #[test]
+    fn first_purchase_runs_a_full_period_from_now() {
+        let now = 1_000 * DAY_MS;
+        assert_eq!(extended_expiry_ms(now, 0, 30), now + 30 * DAY_MS);
+    }
+
+    #[test]
+    fn renewing_early_extends_instead_of_restarting() {
+        // 10 days left, renew: 40 days left, not 30. Renewing early must never
+        // burn the days already paid for.
+        let now = 1_000 * DAY_MS;
+        let expiry = now + 10 * DAY_MS;
+        assert_eq!(extended_expiry_ms(now, expiry, 30), now + 40 * DAY_MS);
+    }
+
+    #[test]
+    fn renewing_after_lapse_runs_from_now() {
+        // A subscription that ran out 5 days ago grants 30 days from today, not 25.
+        let now = 1_000 * DAY_MS;
+        let expiry = now - 5 * DAY_MS;
+        assert_eq!(extended_expiry_ms(now, expiry, 30), now + 30 * DAY_MS);
+    }
+
+    #[test]
+    fn expiry_exactly_now_runs_from_now() {
+        let now = 1_000 * DAY_MS;
+        assert_eq!(extended_expiry_ms(now, now, 30), now + 30 * DAY_MS);
+    }
+
+    #[test]
+    fn month_plan_prices_the_month() {
+        assert_eq!(
+            command_center_plan(0),
+            Some((COMMAND_CENTER_COST_CREDITS, COMMAND_CENTER_PERIOD_DAYS)),
+        );
+    }
+
+    #[test]
+    fn day_plan_prices_one_day() {
+        assert_eq!(
+            command_center_plan(1),
+            Some((COMMAND_CENTER_DAY_COST_CREDITS, COMMAND_CENTER_DAY_PERIOD_DAYS)),
+        );
+    }
+
+    #[test]
+    fn unknown_plan_has_no_price() {
+        assert_eq!(command_center_plan(2), None);
+    }
+
+    #[test]
+    fn a_day_added_to_a_running_month_extends_it() {
+        // 10 days left on a month, renew with the day plan: 11 days left, not 1.
+        let now = 1_000 * DAY_MS;
+        let expiry = now + 10 * DAY_MS;
+        assert_eq!(extended_expiry_ms(now, expiry, 1), now + 11 * DAY_MS);
+    }
+
+    // ─── Cross-language parity fixtures ───────────────────────────────────
+    //
+    // Rust is the source of truth for every rule in `launch_spec` and for
+    // `action_outcome`. The TypeScript mirror is hand-written, so nothing but a shared
+    // artefact stops the two drifting — which is exactly how the Conversion-discount
+    // bug shipped. These tests emit that artefact; client/src/*.parity.test.ts consume
+    // it, so a rule that moves here fails the client suite until the mirror follows.
+    //
+    // Regenerate with `UPDATE_FIXTURES=1 cargo test`. One case per line, in a fixed
+    // order, so a regeneration that flips a value is obvious in review rather than a
+    // wall of reformatted JSON.
+
+    /// A file in `shared/`, the one directory both languages read. Only `balance.json` and
+    /// its schema live at the top level: those are authored. Everything under `fixtures/` is
+    /// generated by the tests below.
+    pub(crate) fn shared_path(name: &str) -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shared").join(name)
+    }
+
+    fn fixture_path(name: &str) -> std::path::PathBuf {
+        shared_path("fixtures").join(name)
+    }
+
+    /// Write the generated artefact under `UPDATE_FIXTURES`, otherwise fail on a stale one.
+    /// Shared with `balance_codegen`, which generates a checked-in Rust file rather than a
+    /// fixture but wants the same one-command regeneration.
+    pub(crate) fn write_or_assert(path: &std::path::Path, generated: String) {
+        if std::env::var("UPDATE_FIXTURES").is_ok() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, &generated).unwrap();
+            return;
+        }
+        let on_disk = std::fs::read_to_string(path).unwrap_or_default();
+        assert_eq!(
+            generated.trim(),
+            on_disk.trim(),
+            "{} is stale — re-run with UPDATE_FIXTURES=1 cargo test, and update the \
+             TypeScript mirror to match",
+            path.display(),
+        );
+    }
+
+    fn check_fixture(name: &str, generated: String) {
+        write_or_assert(&fixture_path(name), generated);
+    }
+
+    /// A `u32` field the spec can decline to have, rendered as JSON `null`.
+    fn json_opt(v: Option<u32>) -> String {
+        v.map_or("null".to_string(), |n| n.to_string())
+    }
+
+    /// The galaxy-age → loss% rows the wiki quotes, so its table cannot drift from the decay.
+    ///
+    /// The client deliberately does not mirror `galaxy_border_toll` — it reads each galaxy's
+    /// resolved toll off the row — which leaves the prose as the one place a number about the
+    /// decay is written out by hand. This fixture is what pins it; the TypeScript side asserts
+    /// against it in `borderToll.parity.test.ts`.
+    #[test]
+    fn border_toll_fixture_is_current() {
+        let rows: Vec<String> = BORDER_TOLL_WIKI_DAYS
+            .iter()
+            .map(|days| {
+                format!(
+                    "  {{\"ageDays\":{},\"lossPct\":{}}}",
+                    days,
+                    galaxy_border_toll(*days as u64 * DAY_MS),
+                )
+            })
+            .collect();
+        check_fixture("border-toll.json", format!("[\n{}\n]\n", rows.join(",\n")));
+    }
+
+    #[test]
+    fn launch_spec_fixture_is_current() {
+        let mut rows: Vec<String> = Vec::new();
+        for kind in LaunchKind::ALL {
+            // The toll axis: no border, a slack one, one day open, the last crossable one,
+            // and the unreachable case where the floors stop existing.
+            for loss in [0u32, 50, 90, 99, 100] {
+                for near in [false, true] {
+                    for conversion in [0u32, 1, 50, MAX_UPGRADE_LEVEL] {
+                        let range = relay_threshold_range(kind, loss);
+                        let cost = unit_cost(kind, near, conversion);
+                        rows.push(format!(
+                            "  {{\"kind\":\"{}\",\"loss\":{},\"near\":{},\"conversion\":{},\
+                             \"unitCost\":{},\"payloadFloor\":{},\"thresholdLo\":{},\"thresholdHi\":{},\
+                             \"storedThreshold\":{},\"targetsUpperTier\":{},\"sameTier\":{},\
+                             \"arrivingFrom1000\":{},\"deliver3\":{},\"lossFreeFrom1234\":{}}}",
+                            kind.name(), loss, near, conversion,
+                            cost,
+                            json_opt(payload_floor(kind, near, conversion, loss)),
+                            json_opt(range.map(|(lo, _)| lo)),
+                            json_opt(range.map(|(_, hi)| hi)),
+                            json_opt(range.map(|(lo, _)| relay_stored_threshold(kind, 4_242, lo))),
+                            relay_targets_upper_tier(kind),
+                            same_tier(kind),
+                            arriving_units(kind, near, conversion, loss, 1_000),
+                            json_opt(payload_to_deliver(3, cost, loss, u32::MAX)),
+                            json_opt(loss_free_payload(1_234, cost, loss)),
+                        ));
+                    }
+                }
+            }
+        }
+        check_fixture("launch-spec.json", format!("[\n{}\n]\n", rows.join(",\n")));
+    }
+
+    /// One `action_outcome` case, flattened to the JSON the mirror reads back.
+    fn outcome_row(name: &str, req: &CommandRequest, b: &BodyFacts) -> String {
+        let outcome = match action_outcome(req, b) {
+            OUTCOME_CHANGE => "change",
+            OUTCOME_UNDER_FLOOR => "under-floor",
+            _ => "noop",
+        };
+        format!(
+            "  {{\"name\":\"{}\",\"action\":{},\"actionValue\":{},\"targetId\":{},\
+             \"targetIsSun\":{},\"id\":{},\"probes\":{},\"level\":{},\"upgradeCost\":{},\
+             \"meteorite\":{},\"hasUpgradeAuto\":{},\"hasAttackAuto\":{},\"autoTargetId\":{},\
+             \"autoTargetsUpperTier\":{},\"autoThreshold\":{},\"nearestTarget\":{},\
+             \"payloadFloor\":{},\"thresholdFloor\":{},\"expect\":\"{}\"}}",
+            name, req.action, req.action_value, req.target_id, req.target_is_sun,
+            b.id, b.probes, b.level, b.upgrade_cost, b.meteorite,
+            b.has_upgrade_auto, b.has_attack_auto, b.auto_target_id,
+            b.auto_targets_upper_tier, b.auto_threshold, b.nearest_target,
+            b.payload_floor, b.threshold_floor, outcome,
+        )
+    }
+
+    #[test]
+    fn command_outcome_fixture_is_current() {
+        let mut rows: Vec<String> = Vec::new();
+        let mut covered: HashSet<u8> = HashSet::new();
+        let mut push = |name: &str, req: CommandRequest, b: BodyFacts, rows: &mut Vec<String>,
+                        covered: &mut HashSet<u8>| {
+            covered.insert(req.action);
+            rows.push(outcome_row(name, &req, &b));
+        };
+
+        // Upgrade and clear actions: no floors involved, only shape.
+        for (name, action, mutate) in [
+            ("set-auto-upgrade-fresh", A_SET_UPGRADE_AUTO, 0u8),
+            ("set-auto-upgrade-already", A_SET_UPGRADE_AUTO, 1),
+            ("set-auto-upgrade-maxed", A_SET_UPGRADE_AUTO, 2),
+            ("clear-auto-upgrade-absent", A_CLEAR_UPGRADE_AUTO, 0),
+            ("clear-auto-upgrade-present", A_CLEAR_UPGRADE_AUTO, 1),
+            ("set-auto-upgrade-meteorite", A_SET_UPGRADE_AUTO, 5),
+            ("upgrade-once-affordable", A_UPGRADE_ONCE, 0),
+            ("upgrade-once-too-poor", A_UPGRADE_ONCE, 3),
+            ("upgrade-once-meteorite", A_UPGRADE_ONCE, 5),
+            ("upgrade-max-maxed", A_UPGRADE_MAX, 2),
+            ("upgrade-max-meteorite", A_UPGRADE_MAX, 5),
+            ("clear-attack-auto-absent", A_CLEAR_ATTACK_AUTO, 0),
+            ("clear-attack-auto-present", A_CLEAR_ATTACK_AUTO, 4),
+            ("clear-relay-absent", A_CLEAR_RELAY, 0),
+            ("clear-relay-present", A_CLEAR_RELAY, 4),
+        ] {
+            let req = planet_req(action, 0, vec![]);
+            let mut b = facts_for(&req, false, 0, 0);
+            match mutate {
+                1 => b.has_upgrade_auto = true,
+                2 => b.level = MAX_LEVEL,
+                3 => b.probes = 0,
+                4 => b.has_attack_auto = true,
+                // A meteorite that could otherwise afford the level, so what the case
+                // pins is the meteorite rule and not the probe count.
+                5 => { b.meteorite = true; b.probes = b.upgrade_cost; }
+                _ => {}
+            }
+            push(name, req, b, &mut rows, &mut covered);
+        }
+
+        // Sends: floors, discounts and the border toll. `toll` is the target galaxy's
+        // `cross_loss_pct`; 0 is a same-galaxy send and 100 an unreachable target.
+        for (name, action, value, near, conversion, toll, target_is_sun) in [
+            ("send-sun-under-floor", A_SEND_NEAREST_SUN, 10u32, false, 0u32, 0u32, true),
+            ("send-sun-exactly-one", A_SEND_NEAREST_SUN, 20, false, 0, 0, true),
+            ("send-sun-discounted", A_SEND_NEAREST_SUN, 10, true, MAX_UPGRADE_LEVEL, 0, true),
+            ("send-picked-sun-cross", A_SEND_PICKED_TARGET, 100, false, 0, TEST_BORDER_TOLL_PCT, true),
+            ("send-picked-planet-cross", A_SEND_PICKED_TARGET, 1, false, 0, TEST_BORDER_TOLL_PCT, false),
+            // A galaxy nobody has settled: no payload clears the floor, at any size.
+            ("send-picked-sun-unreachable", A_SEND_PICKED_TARGET, 100, false, 0, 100, true),
+            ("send-black-hole", A_SEND_BLACK_HOLE, 100, false, 0, 0, true),
+            ("send-picked-sun-from-sun", A_SEND_PICKED_SUN, 100, false, 0, 0, true),
+            // Unclaimed targets. The planet-to-planet one has no conversion at all, so its
+            // floor is one probe; the two sun ones convert and can fall under the floor.
+            ("send-neutral-planet", A_SEND_NEAREST_NEUTRAL_PLANET, 50, false, 0, 0, false),
+            ("send-neutral-sun-under-floor", A_SEND_NEAREST_NEUTRAL_SUN, 10, false, 0, 0, true),
+            ("send-neutral-sun-exactly-one", A_SEND_NEAREST_NEUTRAL_SUN, 20, false, 0, 0, true),
+            ("send-neutral-sun-from-sun", A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, 100, false, 0, 0, true),
+            // A chosen player's planet: same tier as an unclaimed planet, so the same
+            // one-probe floor, and the same border toll applies to a cross-galaxy target.
+            ("send-player-planet", A_SEND_NEAREST_PLAYER_PLANET, 50, false, 0, 0, false),
+            ("send-player-planet-cross", A_SEND_NEAREST_PLAYER_PLANET, 1, false, 0, TEST_BORDER_TOLL_PCT, false),
+        ] {
+            let mut req = planet_req(action, value, vec![]);
+            req.target_is_sun = target_is_sun;
+            req.target_id = if action_target_requirement(action) != 0 { 42 } else { 0 };
+            let mut b = facts_for(&req, near, conversion, toll);
+            b.nearest_target = 3;
+            push(name, req, b, &mut rows, &mut covered);
+        }
+
+        // Relays: threshold floors and the already-identical no-op.
+        for (name, action, value, toll, identical) in [
+            ("relay-nearest-sun", A_RELAY_NEAREST_SUN, 1_000u32, 0u32, false),
+            ("relay-nearest-sun-identical", A_RELAY_NEAREST_SUN, 1_000, 0, true),
+            ("relay-picked-sun-cross-under", A_RELAY_PICKED_TARGET, 100, TEST_BORDER_TOLL_PCT, false),
+            ("relay-picked-sun-cross-ok", A_RELAY_PICKED_TARGET, 1_000, TEST_BORDER_TOLL_PCT, false),
+            ("relay-picked-sun-unreachable", A_RELAY_PICKED_TARGET, 1_000, 100, false),
+            ("relay-black-hole", A_RELAY_BLACK_HOLE, 500, 0, false),
+            ("relay-picked-sun-from-sun", A_RELAY_PICKED_SUN, 0, 0, false),
+        ] {
+            let mut req = planet_req(action, value, vec![]);
+            req.target_is_sun = action != A_RELAY_BLACK_HOLE;
+            req.target_id = if action_target_requirement(action) != 0 { 42 } else { 0 };
+            let mut b = facts_for(&req, false, 0, toll);
+            b.nearest_target = 9;
+            if identical {
+                b.has_attack_auto = true;
+                b.auto_target_id = if req.target_id != 0 { req.target_id } else { 9 };
+                b.auto_targets_upper_tier = true;
+                b.auto_threshold = value;
+            }
+            push(name, req, b, &mut rows, &mut covered);
+        }
+
+        // Coverage: every action the panel can send must appear, or a new one could ship
+        // with no parity case at all.
+        for action in [
+            A_SET_UPGRADE_AUTO, A_CLEAR_UPGRADE_AUTO, A_UPGRADE_ONCE, A_UPGRADE_MAX,
+            A_CLEAR_ATTACK_AUTO, A_RELAY_NEAREST_SUN, A_RELAY_PICKED_TARGET,
+            A_SEND_NEAREST_SUN, A_SEND_PICKED_TARGET, A_RELAY_BLACK_HOLE,
+            A_RELAY_PICKED_SUN, A_SEND_BLACK_HOLE, A_SEND_PICKED_SUN, A_CLEAR_RELAY,
+            A_SEND_NEAREST_NEUTRAL_PLANET, A_SEND_NEAREST_NEUTRAL_SUN,
+            A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, A_SEND_NEAREST_PLAYER_PLANET,
+        ] {
+            assert!(covered.contains(&action), "action {action} has no parity case");
+        }
+
+        check_fixture("command-outcomes.json", format!("[\n{}\n]\n", rows.join(",\n")));
+    }
+
+    /// Every action id the panel can send, with its wire op, read off the generated table
+    /// so a new action cannot ship without a price on both sides.
+    const PRICED_ACTIONS: [(&str, u8, u32); 18] = balance::ACTION_CPU_COSTS;
+
+    #[test]
+    fn cpu_cost_fixture_is_current() {
+        let rows: Vec<String> = PRICED_ACTIONS
+            .iter()
+            .map(|(id, action, _)| {
+                format!(
+                    "    {{\"id\":\"{}\",\"action\":{},\"cpu\":{}}}",
+                    id, action, action_cpu_cost(*action)
+                )
+            })
+            .collect();
+        check_fixture(
+            "cpu-costs.json",
+            format!(
+                "{{\n  \"cpuMax\": {},\n  \"cpuRegenPerMin\": {},\n  \
+                 \"cpuRegenIntervalMs\": {},\n  \"actions\": [\n{}\n  ]\n}}\n",
+                CPU_MAX, CPU_REGEN_PER_MIN, CPU_REGEN_INTERVAL_MS, rows.join(",\n"),
+            ),
+        );
+    }
+
+    // ─── Command Center: CPU ──────────────────────────────────────────────
+
+    #[test]
+    fn cpu_regen_fills_at_one_point_per_interval() {
+        // Ten intervals from empty is ten points, and the tick advances by exactly those.
+        let (pool, tick) = apply_cpu_regen(0, 1_000, 1_000 + 10 * CPU_REGEN_INTERVAL_MS);
+        assert_eq!(pool, 10);
+        assert_eq!(tick, 1_000 + 10 * CPU_REGEN_INTERVAL_MS);
+    }
+
+    #[test]
+    fn cpu_regen_preserves_the_partial_interval() {
+        // Half an interval is not a point yet, and must not be rounded away: a player
+        // spending every few seconds would otherwise never regenerate at all.
+        let half = CPU_REGEN_INTERVAL_MS / 2;
+        let (pool, tick) = apply_cpu_regen(100, 1_000, 1_000 + half);
+        assert_eq!(pool, 100);
+        assert_eq!(tick, 1_000, "the tick must not move on a partial interval");
+
+        // Two of those halves do make a point, because the remainder carried.
+        let (pool, _) = apply_cpu_regen(100, 1_000, 1_000 + 2 * half);
+        assert_eq!(pool, 101);
+    }
+
+    #[test]
+    fn cpu_regen_clamps_at_max_and_zero_tick_reads_as_full() {
+        assert_eq!(cpu_available(CPU_MAX - 1, 0, u64::MAX / 2), CPU_MAX);
+        assert_eq!(cpu_available(CPU_MAX, 5_000, 5_000), CPU_MAX);
+        // A never-stamped row: the column default and `empty_player_private` both rely on
+        // this handing out a full pool with no migration.
+        assert_eq!(cpu_available(0, 0, 1_700_000_000_000), CPU_MAX);
+        // Once full, the tick snaps to now rather than trailing however long they were away.
+        let (_, tick) = apply_cpu_regen(0, 0, 1_700_000_000_000);
+        assert_eq!(tick, 1_700_000_000_000);
+    }
+
+    #[test]
+    fn cpu_regen_never_goes_backwards() {
+        // A tick in the future (a clock the caller did not choose) must not underflow.
+        assert_eq!(cpu_available(50, 10_000, 5_000), 50);
+        assert_eq!(cpu_available(0, 0, 0), 0);
+    }
+
+    // ── Burst-rate meter ──────────────────────────────────────────────────────
+    //
+    // These cover the anti-bot gate, which is a SEPARATE mechanism from the CPU pool
+    // above. If a change here needed the `cpu_regen_*` tests edited too, the two got
+    // folded together and they must not be.
+
+    /// A meter row at a chosen state, so each test states only what it cares about.
+    fn meter_at(tokens: u32, tick_ms: u64, violations: u32, locked_until_ms: u64, last_trip_ms: u64)
+        -> PlayerActionMeter
+    {
+        PlayerActionMeter {
+            identity: Identity::ZERO,
+            tokens,
+            tick_ms,
+            violations,
+            locked_until_ms,
+            last_trip_ms,
+        }
+    }
+
+    #[test]
+    fn action_regen_fills_one_token_per_interval() {
+        assert_eq!(apply_action_regen(0, 0, ACTION_REGEN_INTERVAL_MS).0, 1);
+        assert_eq!(apply_action_regen(0, 0, ACTION_REGEN_INTERVAL_MS * 5).0, 5);
+        // Short of a whole interval regains nothing and does not move the tick, so the
+        // remainder is not rounded away by a caller that checks every few milliseconds.
+        assert_eq!(apply_action_regen(3, 0, ACTION_REGEN_INTERVAL_MS - 1), (3, 0));
+    }
+
+    #[test]
+    fn action_regen_preserves_the_partial_interval() {
+        let (tokens, tick) = apply_action_regen(0, 0, ACTION_REGEN_INTERVAL_MS * 2 + 100);
+        assert_eq!(tokens, 2);
+        // The tick advances by the two consumed intervals only; the extra 100 ms carries.
+        assert_eq!(tick, ACTION_REGEN_INTERVAL_MS * 2);
+    }
+
+    #[test]
+    fn action_regen_clamps_at_the_budget() {
+        assert_eq!(apply_action_regen(0, 0, u64::MAX).0, ACTION_BUDGET_MAX);
+        assert_eq!(apply_action_regen(ACTION_BUDGET_MAX, 0, 1), (ACTION_BUDGET_MAX, 1));
+    }
+
+    #[test]
+    fn action_regen_never_goes_backwards() {
+        // A tick in the future (a clock nobody here chose) must not underflow.
+        assert_eq!(apply_action_regen(5, 10_000, 5_000), (5, 10_000));
+    }
+
+    #[test]
+    fn the_gate_allows_exactly_the_budget_then_trips() {
+        // Walk a fresh bucket down with no time passing: every call up to the budget is
+        // allowed, and the one that finds it empty trips.
+        let mut meter = meter_at(ACTION_BUDGET_MAX, 0, 0, 0, 0);
+        for i in 0..ACTION_BUDGET_MAX {
+            match rate_decision(&meter, 0) {
+                RateDecision::Allow { tokens, tick_ms } => {
+                    assert_eq!(tokens, ACTION_BUDGET_MAX - i - 1);
+                    meter = PlayerActionMeter { tokens, tick_ms, ..meter };
+                }
+                other => panic!("call {} should have been allowed, got {:?}", i, other),
+            }
+        }
+        // Spending the last token was still an Allow: a player who uses exactly their
+        // budget and stops is never penalised.
+        assert_eq!(
+            rate_decision(&meter, 0),
+            RateDecision::Trip { violations: 1, locked_until_ms: ACTION_LOCKOUT_MS[0] },
+        );
+    }
+
+    #[test]
+    fn a_call_inside_a_lockout_is_locked_and_writes_nothing() {
+        let meter = meter_at(0, 0, 1, 5_000, 0);
+        assert_eq!(rate_decision(&meter, 4_999), RateDecision::Locked);
+        // The moment the lockout expires the bucket has refilled, so the next call runs
+        // rather than tripping again immediately.
+        assert!(matches!(rate_decision(&meter, 5_000), RateDecision::Allow { .. }));
+    }
+
+    #[test]
+    fn the_lockout_ladder_escalates_and_saturates() {
+        assert_eq!(action_lockout_ms(1), 5_000);
+        assert_eq!(action_lockout_ms(2), 30_000);
+        assert_eq!(action_lockout_ms(3), 120_000);
+        assert_eq!(action_lockout_ms(4), 600_000);
+        // Saturates rather than growing without bound: a permanent lockout is a ban, and a
+        // ban should be a decision someone makes.
+        assert_eq!(action_lockout_ms(99), 600_000);
+        // `violations` is never 0 at a trip, but the floor must not panic on the index.
+        assert_eq!(action_lockout_ms(0), 5_000);
+    }
+
+    #[test]
+    fn tripping_again_straight_away_escalates() {
+        // Empty bucket, one prior trip a second ago, lockout already expired.
+        let now = 10_000;
+        let meter = meter_at(0, now, 1, 6_000, 5_000);
+        assert_eq!(
+            rate_decision(&meter, now),
+            RateDecision::Trip { violations: 2, locked_until_ms: now + ACTION_LOCKOUT_MS[1] },
+        );
+    }
+
+    #[test]
+    fn violations_decay_after_a_quiet_spell() {
+        // Same shape as above but the last trip is older than the decay window, so the
+        // ladder restarts at step one instead of following the account around.
+        let now = ACTION_VIOLATION_DECAY_MS + 10_000;
+        let meter = meter_at(0, now, 3, 0, now - ACTION_VIOLATION_DECAY_MS);
+        assert_eq!(
+            rate_decision(&meter, now),
+            RateDecision::Trip { violations: 1, locked_until_ms: now + ACTION_LOCKOUT_MS[0] },
+        );
+    }
+
+    #[test]
+    fn a_bulk_call_is_capped_at_the_command_center_batch_size() {
+        // The cap is the Command Center's per-transaction write budget, not a number of
+        // its own: both put a bounded write loop in one transaction.
+        assert_eq!(BULK_MAX_BODIES as u32, COMMAND_BATCH_SIZE);
+        assert!(bulk_len_valid(BULK_MAX_BODIES).is_ok());
+        assert!(bulk_len_valid(BULK_MAX_BODIES + 1).is_err());
+        assert!(bulk_len_valid(0).is_err());
+    }
+
+    #[test]
+    fn every_bulk_pairing_maps_to_a_launch_kind() {
+        // The wire discriminant and `LaunchKind` must stay in step, and the client sends
+        // these four numbers. A fifth vocabulary for the same four things is the bug this
+        // catches.
+        for (wire, kind) in [
+            (BULK_KIND_PLANET_PLANET, LaunchKind::PlanetPlanet),
+            (BULK_KIND_PLANET_SUN, LaunchKind::PlanetSun),
+            (BULK_KIND_SUN_SUN, LaunchKind::SunSun),
+            (BULK_KIND_SUN_BLACK_HOLE, LaunchKind::SunBlackHole),
+        ] {
+            assert_eq!(bulk_launch_kind(wire), Ok(kind));
+        }
+        assert!(bulk_launch_kind(4).is_err());
+    }
+
+    #[test]
+    fn a_full_pool_is_two_hours_and_two_hundred_unclaimed_planets() {
+        // The two balance claims the wiki states, pinned here so a constant change has to
+        // come past them.
+        assert_eq!(CPU_MAX / CPU_REGEN_PER_MIN, 120);
+        assert_eq!(200 * action_cpu_cost(A_SEND_NEAREST_NEUTRAL_PLANET), CPU_MAX);
+    }
+
+    #[test]
+    fn cpu_costs_rise_with_what_an_action_does() {
+        let flag = action_cpu_cost(A_SET_UPGRADE_AUTO);
+        let relay = action_cpu_cost(A_RELAY_NEAREST_SUN);
+        let send = action_cpu_cost(A_SEND_NEAREST_SUN);
+        let expand = action_cpu_cost(A_SEND_NEAREST_NEUTRAL_PLANET);
+        assert!(flag < relay && relay < send && send < expand);
+        // Taking an unclaimed sun is dearer than taking an unclaimed planet, from either tier.
+        assert!(action_cpu_cost(A_SEND_NEAREST_NEUTRAL_SUN) > expand);
+        assert_eq!(
+            action_cpu_cost(A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN),
+            action_cpu_cost(A_SEND_NEAREST_NEUTRAL_SUN),
+        );
+        // An action with no price is unusable, not free.
+        assert_eq!(action_cpu_cost(200), CPU_MAX);
+    }
+
+    // ─── Command Center: filters ──────────────────────────────────────────
+
+    /// A body with no floors, for the filter tests. Any test that exercises a send or a
+    /// relay outcome must use `facts_for` instead, so its floors are the ones a slice
+    /// would actually have produced.
+    fn planet_facts() -> BodyFacts {
+        facts_for(&planet_req(A_SET_UPGRADE_AUTO, 0, vec![]), false, 0, 0)
+    }
+
+    /// A body as `run_command_slice` would build it for `req`: floors through
+    /// `body_floors`, the same expression `SliceContext` uses in production.
+    fn facts_for(
+        req: &CommandRequest,
+        near_friendly_sun: bool,
+        conversion_level: u32,
+        loss_pct: u32,
+    ) -> BodyFacts {
+        let (payload_floor, threshold_floor) = body_floors(
+            request_launch_kind(req),
+            request_relay_kind(req),
+            near_friendly_sun,
+            conversion_level,
+            loss_pct,
+        );
+        BodyFacts {
+            id: 7,
+            probes: 500,
+            level: 3,
+            galaxy_id: 1,
+            x: 10,
+            y: 20,
+            upgrade_cost: upgrade_cost(3),
+            meteorite: false,
+            has_upgrade_auto: false,
+            has_attack_auto: false,
+            auto_target_id: 0,
+            auto_targets_upper_tier: false,
+            auto_threshold: 0,
+            near_friendly_sun,
+            under_attack: false,
+            owner_rel: OWNER_REL_MINE,
+            nearby_planets: 0,
+            sun_control_pct: 0,
+            collapse_ready: false,
+            nearest_target: 0,
+            payload_floor,
+            threshold_floor,
+        }
+    }
+
+    fn flag(op: u8) -> CommandFilter {
+        CommandFilter { op, values: vec![] }
+    }
+
+    fn cmp(op: u8, v: i64) -> CommandFilter {
+        CommandFilter { op, values: vec![v] }
+    }
+
+    fn planet_req(action: u8, value: u32, filters: Vec<CommandFilter>) -> CommandRequest {
+        CommandRequest {
+            subject: SUBJECT_PLANET,
+            filters,
+            action,
+            action_value: value,
+            target_id: 0,
+            target_is_sun: false,
+        }
+    }
+
+    #[test]
+    fn probe_comparisons_are_strict() {
+        let b = planet_facts(); // 500 probes
+        assert!(filter_matches(&cmp(F_PROBES_GT, 499), &b));
+        assert!(!filter_matches(&cmp(F_PROBES_GT, 500), &b));
+        assert!(filter_matches(&cmp(F_PROBES_LT, 501), &b));
+        assert!(!filter_matches(&cmp(F_PROBES_LT, 500), &b));
+    }
+
+    #[test]
+    fn can_upgrade_tracks_the_real_cost_curve() {
+        let mut b = planet_facts();
+        b.level = 3;
+        b.upgrade_cost = upgrade_cost(3); // 900
+        b.probes = 899;
+        assert!(!filter_matches(&flag(F_CAN_UPGRADE), &b));
+        b.probes = 900;
+        assert!(filter_matches(&flag(F_CAN_UPGRADE), &b));
+    }
+
+    #[test]
+    fn a_meteorite_can_never_upgrade() {
+        let mut b = planet_facts();
+        b.level = 3;
+        b.upgrade_cost = upgrade_cost(3);
+        b.probes = u32::MAX;
+        b.meteorite = true;
+        assert!(!filter_matches(&flag(F_CAN_UPGRADE), &b));
+        // The level filters still read the level it has: a meteorite is a level-1 planet
+        // that cannot buy a second, not a planet without a level.
+        assert!(filter_matches(&flag(F_NOT_MAX_LEVEL), &b));
+    }
+
+    #[test]
+    fn a_maxed_planet_can_never_upgrade() {
+        let mut b = planet_facts();
+        b.level = MAX_LEVEL;
+        b.upgrade_cost = 0;
+        b.probes = u32::MAX;
+        assert!(!filter_matches(&flag(F_CAN_UPGRADE), &b));
+        assert!(filter_matches(&flag(F_MAX_LEVEL), &b));
+        assert!(!filter_matches(&flag(F_NOT_MAX_LEVEL), &b));
+    }
+
+    #[test]
+    fn automation_target_filters_need_automation_to_be_present() {
+        let mut b = planet_facts();
+        b.has_attack_auto = false;
+        b.auto_targets_upper_tier = true;
+        b.auto_threshold = 5_000;
+        // With no automation row, nothing about its target or threshold holds.
+        assert!(!filter_matches(&flag(F_AUTO_TARGETS_UPPER_TIER), &b));
+        assert!(!filter_matches(&flag(F_AUTO_TARGETS_SAME_TIER), &b));
+        assert!(!filter_matches(&cmp(F_AUTO_THRESHOLD_GT, 100), &b));
+        assert!(!filter_matches(&cmp(F_AUTO_THRESHOLD_LT, 9_000), &b));
+        b.has_attack_auto = true;
+        assert!(filter_matches(&flag(F_AUTO_TARGETS_UPPER_TIER), &b));
+        assert!(filter_matches(&cmp(F_AUTO_THRESHOLD_GT, 100), &b));
+    }
+
+    #[test]
+    fn no_automation_means_neither_kind() {
+        let mut b = planet_facts();
+        assert!(filter_matches(&flag(F_NO_AUTOMATION), &b));
+        b.has_upgrade_auto = true;
+        assert!(!filter_matches(&flag(F_NO_AUTOMATION), &b));
+        b.has_upgrade_auto = false;
+        b.has_attack_auto = true;
+        assert!(!filter_matches(&flag(F_NO_AUTOMATION), &b));
+    }
+
+    #[test]
+    fn within_radius_uses_circular_distance() {
+        let mut b = planet_facts();
+        b.x = 3;
+        b.y = 4;
+        let at_origin = |d: i64| CommandFilter { op: F_WITHIN_RADIUS, values: vec![0, 0, d] };
+        assert!(filter_matches(&at_origin(5), &b)); // exactly on the circle
+        assert!(!filter_matches(&at_origin(4), &b));
+        // The bounding box would wrongly include this one at d = 4.
+        assert!(4 * 4 < 3 * 3 + 4 * 4);
+    }
+
+    #[test]
+    fn all_filters_must_match() {
+        let mut b = planet_facts();
+        b.probes = 500;
+        let fs = vec![cmp(F_PROBES_GT, 100), cmp(F_PROBES_LT, 400)];
+        assert!(!all_filters_match(&fs, &b));
+        b.probes = 300;
+        assert!(all_filters_match(&fs, &b));
+    }
+
+    // ─── Command Center: request validation ───────────────────────────────
+
+    #[test]
+    fn a_plain_request_is_valid() {
+        let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![cmp(F_PROBES_GT, 100)]);
+        assert!(request_valid(&req, Identity::ZERO).is_ok());
+    }
+
+    #[test]
+    fn filters_must_belong_to_the_subject() {
+        // Levels are planet-only; a sun has no level.
+        let req = CommandRequest {
+            subject: SUBJECT_SUN,
+            filters: vec![cmp(F_LEVEL_GT, 3)],
+            action: A_CLEAR_RELAY,
+            action_value: 0,
+            target_id: 0,
+            target_is_sun: false,
+        };
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+    }
+
+    #[test]
+    fn actions_must_belong_to_the_subject() {
+        let req = CommandRequest {
+            subject: SUBJECT_SUN,
+            filters: vec![],
+            action: A_SET_UPGRADE_AUTO,
+            action_value: 0,
+            target_id: 0,
+            target_is_sun: false,
+        };
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+    }
+
+    #[test]
+    fn black_holes_take_no_action() {
+        for action in [A_SET_UPGRADE_AUTO, A_CLEAR_RELAY, A_SEND_BLACK_HOLE, A_UPGRADE_ONCE] {
+            assert!(!action_allows_subject(action, SUBJECT_BLACK_HOLE));
+        }
+    }
+
+    #[test]
+    fn every_conflicting_pair_is_rejected() {
+        let pairs = [
+            (F_HAS_UPGRADE_AUTO, F_NO_UPGRADE_AUTO),
+            (F_HAS_ATTACK_AUTO, F_NO_ATTACK_AUTO),
+            (F_NEAR_FRIENDLY_SUN, F_NOT_NEAR_FRIENDLY_SUN),
+            (F_MAX_LEVEL, F_NOT_MAX_LEVEL),
+            (F_MAX_LEVEL, F_CAN_UPGRADE),
+            (F_NO_AUTOMATION, F_HAS_UPGRADE_AUTO),
+            (F_NO_AUTOMATION, F_HAS_ATTACK_AUTO),
+        ];
+        for (a, b) in pairs {
+            let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(a), flag(b)]);
+            assert!(request_valid(&req, Identity::ZERO).is_err(), "{a} + {b} should conflict");
+            // Order must not matter.
+            let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(b), flag(a)]);
+            assert!(request_valid(&req, Identity::ZERO).is_err(), "{b} + {a} should conflict");
+        }
+    }
+
+    #[test]
+    fn duplicate_filters_are_rejected() {
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 100), cmp(F_PROBES_GT, 200)]);
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+    }
+
+    #[test]
+    fn a_range_with_nothing_between_it_is_rejected() {
+        // > 100 and < 101 leaves no integer.
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 100), cmp(F_PROBES_LT, 101)]);
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+        // Inverted bounds.
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 900), cmp(F_PROBES_LT, 400)]);
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+        // One integer between them is enough.
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![cmp(F_PROBES_GT, 100), cmp(F_PROBES_LT, 102)]);
+        assert!(request_valid(&req, Identity::ZERO).is_ok());
+    }
+
+    #[test]
+    fn automation_detail_filters_need_the_automation_filter() {
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(F_AUTO_TARGETS_UPPER_TIER)]);
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+        let req = planet_req(
+            A_UPGRADE_ONCE,
+            0,
+            vec![flag(F_HAS_ATTACK_AUTO), flag(F_AUTO_TARGETS_UPPER_TIER)],
+        );
+        assert!(request_valid(&req, Identity::ZERO).is_ok());
+    }
+
+    #[test]
+    fn operand_arity_is_enforced() {
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![CommandFilter { op: F_PROBES_GT, values: vec![] }]);
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![CommandFilter { op: F_MAX_LEVEL, values: vec![1] }]);
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![CommandFilter { op: F_WITHIN_RADIUS, values: vec![0, 0] }]);
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+    }
+
+    #[test]
+    fn unknown_ops_are_rejected() {
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![flag(200)]);
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+        let req = planet_req(200, 0, vec![]);
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+    }
+
+    /// `select_on_map` is applied by the browser, but a preset stores whatever action the
+    /// player picked, so the op has to survive `request_valid` on every subject — including
+    /// black holes, whose only action it is. It used to travel as the client-side sentinel
+    /// -1, which arrived here as 255 and took every preset holding it down with it.
+    #[test]
+    fn select_on_map_is_storable_on_every_subject() {
+        for subject in [SUBJECT_PLANET, SUBJECT_SUN, SUBJECT_BLACK_HOLE] {
+            let req = CommandRequest {
+                subject,
+                filters: vec![CommandFilter { op: F_WITHIN_RADIUS, values: vec![0, 0, 100] }],
+                action: A_SELECT_ON_MAP,
+                action_value: 0,
+                target_id: 0,
+                target_is_sun: false,
+            };
+            assert!(
+                request_valid(&req, Identity::ZERO).is_ok(),
+                "select_on_map should be valid for subject {subject}"
+            );
+            // Every match is selected, so nothing is ever reported as a no-op.
+            assert_eq!(action_outcome(&req, &planet_facts()), OUTCOME_CHANGE);
+        }
+    }
+
+    #[test]
+    fn thresholds_clamp_to_the_automation_range() {
+        for v in [0u32, 99, 10_001, u32::MAX] {
+            let req = planet_req(A_RELAY_NEAREST_SUN, v, vec![]);
+            assert!(request_valid(&req, Identity::ZERO).is_err(), "threshold {v} should be rejected");
+        }
+        for v in [
+            TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN,
+            1_000,
+            TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
+        ] {
+            assert!(request_valid(&planet_req(A_RELAY_NEAREST_SUN, v, vec![]), Identity::ZERO).is_ok());
+        }
+    }
+
+    #[test]
+    fn percentages_clamp_to_one_through_a_hundred() {
+        for v in [0u32, 101, u32::MAX] {
+            assert!(request_valid(&planet_req(A_SEND_NEAREST_SUN, v, vec![]), Identity::ZERO).is_err());
+        }
+        for v in [1u32, 50, 100] {
+            assert!(request_valid(&planet_req(A_SEND_NEAREST_SUN, v, vec![]), Identity::ZERO).is_ok());
+        }
+    }
+
+    #[test]
+    fn picked_target_actions_need_a_target() {
+        let mut req = planet_req(A_SEND_PICKED_TARGET, 50, vec![]);
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+        req.target_id = 42;
+        assert!(request_valid(&req, Identity::ZERO).is_ok());
+
+        // The sun-only variants reject a planet target.
+        let mut req = CommandRequest {
+            subject: SUBJECT_SUN,
+            filters: vec![],
+            action: A_SEND_PICKED_SUN,
+            action_value: 50,
+            target_id: 42,
+            target_is_sun: false,
+        };
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+        req.target_is_sun = true;
+        assert!(request_valid(&req, Identity::ZERO).is_ok());
+    }
+
+    #[test]
+    fn too_many_filters_are_rejected() {
+        let filters: Vec<CommandFilter> =
+            (0..=COMMAND_MAX_FILTERS).map(|i| cmp(F_IN_GALAXY, i as i64)).collect();
+        let req = planet_req(A_UPGRADE_ONCE, 0, filters);
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+    }
+
+    // ─── Command Center: action outcomes ──────────────────────────────────
+
+    #[test]
+    fn setting_auto_upgrade_is_a_noop_when_already_set() {
+        let mut b = planet_facts();
+        let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+        b.has_upgrade_auto = true;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+    }
+
+    #[test]
+    fn setting_auto_upgrade_on_a_maxed_planet_is_a_noop() {
+        // `reschedule_planet_automation` drops it as stale, so it would change nothing.
+        let mut b = planet_facts();
+        b.level = MAX_LEVEL;
+        let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+    }
+
+    #[test]
+    fn upgrading_needs_the_probes_on_hand() {
+        let mut b = planet_facts();
+        b.level = 3;
+        b.upgrade_cost = upgrade_cost(3); // 900
+        b.probes = 899;
+        let req = planet_req(A_UPGRADE_ONCE, 0, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+        b.probes = 900;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn a_send_under_the_conversion_floor_is_reported_as_skipped() {
+        // 10% of 500 = 50, under SUPERPROBE_COST, so it would arrive as nothing.
+        let req = planet_req(A_SEND_NEAREST_SUN, 10, vec![]);
+        let mut b = facts_for(&req, false, 0, 0);
+        b.nearest_target = 3;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_UNDER_FLOOR);
+        // 20% of 500 = 100, exactly one super-probe.
+        let req = planet_req(A_SEND_NEAREST_SUN, 20, vec![]);
+        let mut b = facts_for(&req, false, 0, 0);
+        b.nearest_target = 3;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn a_send_with_no_reachable_target_is_a_noop_not_a_skip() {
+        let req = planet_req(A_SEND_NEAREST_SUN, 100, vec![]);
+        let mut b = facts_for(&req, false, 0, 0);
+        b.nearest_target = 0;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+    }
+
+    #[test]
+    fn a_relay_that_already_points_there_is_a_noop() {
+        let mut b = facts_for(&planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]), false, 0, 0);
+        b.nearest_target = 9;
+        b.has_attack_auto = true;
+        b.auto_target_id = 9;
+        b.auto_targets_upper_tier = true;
+        b.auto_threshold = 1_000;
+        let req = planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+        // A different threshold is a real change.
+        let req = planet_req(A_RELAY_NEAREST_SUN, 2_000, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+        // So is a different target.
+        b.auto_target_id = 11;
+        let req = planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]);
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn payload_floors_rather_than_rounds() {
+        assert_eq!(payload_for(50, 999), 499);
+        assert_eq!(payload_for(1, 99), 0);
+        assert_eq!(payload_for(100, 12_345), 12_345);
+    }
+
+    /// The toll/cost grid the trim tests sweep. Costs are the ones a launch can actually
+    /// carry: a same-tier unit, an undiscounted conversion, and a discounted one.
+    const TRIM_TOLLS: [u32; 5] = [0, 25, TEST_BORDER_TOLL_PCT, 97, 99];
+    const TRIM_COSTS: [u32; 4] = [1, 7, 75, SUPERPROBE_COST];
+
+    #[test]
+    fn a_trim_costs_nothing_that_would_have_arrived() {
+        for toll in TRIM_TOLLS {
+            for cost in TRIM_COSTS {
+                for probes in [1u32, 99, 100, 101, 1_234, 40_000] {
+                    let arriving = apply_cross_galaxy_loss(probes, toll) / cost;
+                    match loss_free_payload(probes, cost, toll) {
+                        Some(trimmed) => {
+                            assert!(trimmed <= probes, "trim grew the payload at {probes}");
+                            assert_eq!(
+                                apply_cross_galaxy_loss(trimmed, toll) / cost,
+                                arriving,
+                                "trimming {probes} at toll {toll} cost {cost} changed what arrives",
+                            );
+                            // Nothing smaller delivers it, which is what makes it the trim.
+                            assert!(
+                                trimmed == 1
+                                    || apply_cross_galaxy_loss(trimmed - 1, toll) / cost < arriving,
+                                "{trimmed} is not the smallest payload delivering {arriving}",
+                            );
+                        }
+                        // The only reason to refuse is that nothing was going to arrive.
+                        None => assert_eq!(arriving, 0),
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn trimming_a_trimmed_payload_changes_nothing() {
+        for toll in TRIM_TOLLS {
+            for cost in TRIM_COSTS {
+                for probes in [250u32, 1_000, 1_234, 9_999] {
+                    let Some(once) = loss_free_payload(probes, cost, toll) else { continue };
+                    assert_eq!(loss_free_payload(once, cost, toll), Some(once));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn inside_a_galaxy_a_trim_is_the_whole_conversions() {
+        // The case the rule is named for: no toll, so the loss-free payloads are the
+        // multiples of the conversion cost and the trim is a floor division.
+        for cost in TRIM_COSTS {
+            for probes in [1u32, 99, 100, 199, 1_234] {
+                assert_eq!(
+                    loss_free_payload(probes, cost, 0),
+                    (probes >= cost).then(|| probes / cost * cost),
+                );
+            }
+        }
+        assert_eq!(loss_free_payload(1_999, SUPERPROBE_COST, 0), Some(1_900));
+        assert_eq!(loss_free_payload(543, SUPERPROBE_COST, 0), Some(500));
+    }
+
+    #[test]
+    fn a_payload_that_arrives_as_nothing_has_no_trim() {
+        // Under the floor, and at a border nothing crosses at all.
+        assert_eq!(loss_free_payload(99, SUPERPROBE_COST, 0), None);
+        assert_eq!(loss_free_payload(999, SUPERPROBE_COST, TEST_BORDER_TOLL_PCT), None);
+        assert_eq!(loss_free_payload(u32::MAX, SUPERPROBE_COST, 100), None);
+        assert_eq!(payload_to_deliver(0, SUPERPROBE_COST, 0, u32::MAX), None);
+        assert_eq!(payload_to_deliver(1, SUPERPROBE_COST, 100, u32::MAX), None);
+        // `max` is the source's stockpile: a requirement it cannot pay is not a payload.
+        assert_eq!(payload_to_deliver(2, SUPERPROBE_COST, 0, 150), None);
+    }
+
+    #[test]
+    fn a_delivery_payload_is_the_smallest_one_that_delivers() {
+        for toll in TRIM_TOLLS {
+            for cost in TRIM_COSTS {
+                for required in [1u32, 2, 3, 19, 137] {
+                    let Some(probes) = payload_to_deliver(required, cost, toll, u32::MAX) else {
+                        panic!("no payload delivers {required} at toll {toll} cost {cost}");
+                    };
+                    assert!(apply_cross_galaxy_loss(probes, toll) / cost >= required);
+                    assert!(apply_cross_galaxy_loss(probes - 1, toll) / cost < required);
+                    // And it is loss-free, which is what lets the capture mark stay on the
+                    // dial unchanged next to the trim mark.
+                    assert_eq!(loss_free_payload(probes, cost, toll), Some(probes));
+                }
+            }
+        }
+        // The floor is the smallest loss-free payload there is.
+        for toll in TRIM_TOLLS {
+            assert_eq!(
+                payload_to_deliver(1, SUPERPROBE_COST, toll, u32::MAX),
+                min_payload_for(SUPERPROBE_COST, toll),
+            );
+        }
+    }
+
+    #[test]
+    fn payload_does_not_overflow_on_a_huge_garrison() {
+        // u32::MAX probes at 100% must not wrap through the u32 multiply.
+        assert_eq!(payload_for(100, u32::MAX), u32::MAX);
+    }
+
+    #[test]
+    fn conversion_floors_match_the_tier_costs() {
+        let floor = |kind| payload_floor(kind, false, 0, 0);
+        assert_eq!(floor(LaunchKind::PlanetSun), Some(SUPERPROBE_COST));
+        assert_eq!(floor(LaunchKind::SunBlackHole), Some(MEGAPROBE_COST));
+        // Same-tier launches have no conversion, so one probe is enough.
+        assert_eq!(floor(LaunchKind::PlanetPlanet), Some(1));
+        assert_eq!(floor(LaunchKind::SunSun), Some(1));
+    }
+
+    #[test]
+    fn a_picked_target_across_a_border_raises_every_floor_by_the_toll() {
+        // The toll is taken before the conversion, so the two compound — the same number
+        // `launch_swarm_at_sun` and `launch_swarm` gate on. At the anchor toll of 90% that
+        // is tenfold.
+        let anchor = TEST_BORDER_TOLL_PCT;
+        assert_eq!(payload_floor(LaunchKind::PlanetSun, false, 0, anchor), Some(1_000));
+        assert_eq!(payload_floor(LaunchKind::PlanetPlanet, false, 0, anchor), Some(10));
+        assert_eq!(payload_floor(LaunchKind::SunSun, false, 0, anchor), Some(10));
+        // A steeper toll costs proportionally more, and an unreachable one has no floor.
+        assert_eq!(payload_floor(LaunchKind::PlanetSun, false, 0, 99), Some(10_000));
+        assert_eq!(payload_floor(LaunchKind::PlanetSun, false, 0, 100), None);
+        assert_eq!(payload_floor(LaunchKind::PlanetPlanet, false, 0, 100), None);
+    }
+
+    #[test]
+    fn a_sun_send_floor_is_priced_at_the_source_s_own_conversion_cost() {
+        // THE regression this whole unification exists for. `launch_swarm_at_sun_as`
+        // prices its floor at the source's discounted cost, so the preview has to as
+        // well, or it reports a launch the launcher would have accepted as skipped and
+        // never attempts it. Both sides are spelled as the reducer's own expression
+        // rather than as a number, so retuning a constant moves them together.
+        for level in [0u32, 2, 50, MAX_UPGRADE_LEVEL] {
+            for toll in [0u32, 50, TEST_BORDER_TOLL_PCT, 99, 100] {
+                let launcher_floor =
+                    min_payload_for(superprobe_cost_at_conversion(level), toll);
+                assert_eq!(
+                    payload_floor(LaunchKind::PlanetSun, true, level, toll),
+                    launcher_floor,
+                    "level {level}, toll {toll}",
+                );
+            }
+        }
+        // Not vacuous: the discount really does move the floor.
+        assert!(
+            payload_floor(LaunchKind::PlanetSun, true, MAX_UPGRADE_LEVEL, 0)
+                < payload_floor(LaunchKind::PlanetSun, false, MAX_UPGRADE_LEVEL, 0)
+        );
+    }
+
+    #[test]
+    fn only_the_planet_to_sun_conversion_takes_the_discount() {
+        // A sun launches super-probes it already holds and a black hole converts at the
+        // flat MEGAPROBE_COST, so no Conversion level touches either.
+        for kind in [LaunchKind::PlanetPlanet, LaunchKind::SunSun, LaunchKind::SunBlackHole] {
+            assert_eq!(
+                payload_floor(kind, true, MAX_UPGRADE_LEVEL, 0),
+                payload_floor(kind, false, 0, 0),
+                "{}",
+                kind.name(),
+            );
+        }
+    }
+
+    #[test]
+    fn a_discounted_send_is_not_reported_as_skipped() {
+        // 10% of 500 is 50 probes. At Conversion 100 inside a friendly sun's radius that
+        // is exactly one super-probe and `launch_swarm_at_sun_as` accepts it; the panel
+        // used to call it "skipped below the conversion floor" and never try.
+        let req = planet_req(A_SEND_NEAREST_SUN, 10, vec![]);
+        let mut b = facts_for(&req, true, MAX_UPGRADE_LEVEL, 0);
+        b.nearest_target = 3;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+        // The same planet with no discount arrives as nothing, and is skipped.
+        let mut plain = facts_for(&req, false, 0, 0);
+        plain.nearest_target = 3;
+        assert_eq!(action_outcome(&req, &plain), OUTCOME_UNDER_FLOOR);
+    }
+
+    #[test]
+    fn a_relay_floor_never_takes_the_conversion_discount() {
+        // Deliberate asymmetry with `payload_floor`: a relay fires for as long as it is
+        // set, so a floor priced at today's discount would keep firing after the sun that
+        // granted it changed hands, burning the source's output on a timer.
+        for toll in [0u32, 50, TEST_BORDER_TOLL_PCT, 99] {
+            assert_eq!(
+                relay_threshold_range(LaunchKind::PlanetSun, toll),
+                tiered_threshold_floor(SUPERPROBE_COST, toll)
+                    .map(|lo| (lo, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX)),
+            );
+        }
+    }
+
+    #[test]
+    fn relay_previews_gate_on_the_automation_setters_own_ranges() {
+        // A planet target converts nothing, so `set_attack_automation_as`'s non-tiered
+        // range; a sun target converts, so the tiered one. The preview reaches both
+        // through the same call the setter does.
+        assert_eq!(
+            relay_threshold_range(LaunchKind::PlanetPlanet, 0),
+            Some((ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX)),
+        );
+        let anchor = TEST_BORDER_TOLL_PCT;
+        assert_eq!(
+            relay_threshold_range(LaunchKind::SunBlackHole, anchor),
+            tiered_threshold_floor(MEGAPROBE_COST, anchor)
+                .map(|lo| (lo, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX)),
+        );
+        // A sun→sun relay ignores the requested threshold and stores its own floor, which
+        // is the garrison it fires at.
+        for toll in [0, anchor] {
+            let floor = relay_threshold_range(LaunchKind::SunSun, toll).unwrap().0;
+            assert_eq!(relay_stored_threshold(LaunchKind::SunSun, 7_777, floor), floor);
+        }
+        assert_eq!(relay_stored_threshold(LaunchKind::PlanetSun, 7_777, 1_000), 7_777);
+    }
+
+    #[test]
+    fn no_pairing_has_a_relay_range_into_an_unreachable_galaxy() {
+        // A relay is a standing order, so the range has to be able to say "no threshold
+        // works here" rather than name one the firing path would burn the source against.
+        for kind in LaunchKind::ALL {
+            assert_eq!(relay_threshold_range(kind, 100), None, "{}", kind.name());
+        }
+    }
+
+    #[test]
+    fn a_sun_relay_stores_the_garrison_it_fires_at() {
+        // The column used to hold a flat TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN while the
+        // relay fired at one super-probe, so the number the Command Center's threshold
+        // filters read described nothing. Both ends now come from
+        // `relay_threshold_range(SunSun, ..)`.
+        let floor = |toll| relay_threshold_range(LaunchKind::SunSun, toll).unwrap().0;
+        assert_eq!(floor(0), SUN_ATTACK_AUTO_THRESHOLD);
+        // Across a border the toll is taken before anything arrives, so one super-probe
+        // would deliver nothing and the relay waits for what survives.
+        let anchor = TEST_BORDER_TOLL_PCT;
+        assert_eq!(floor(anchor), min_payload_for(1, anchor).unwrap());
+        assert!(floor(anchor) > floor(0));
+        // A steeper border makes it wait longer still.
+        assert!(floor(99) > floor(anchor));
+    }
+
+    #[test]
+    fn a_sun_relay_row_written_before_the_column_meant_anything_still_fires_at_its_floor() {
+        // Legacy rows hold TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN. The firing path reads
+        // the floor rather than the column for this pairing, so such a row keeps firing at
+        // one super-probe instead of suddenly holding out for a hundred. This is the
+        // expression `reschedule_sun_automation` evaluates.
+        let legacy = TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN;
+        for toll in [0, TEST_BORDER_TOLL_PCT] {
+            let floor = relay_threshold_range(LaunchKind::SunSun, toll).unwrap().0;
+            assert_eq!(
+                relay_stored_threshold(LaunchKind::SunSun, legacy.max(floor), floor),
+                floor,
+            );
+        }
+        // A black-hole relay is the player's number, so there the column is honoured — and
+        // still raised to the conversion floor if it was written below one.
+        let floor = relay_threshold_range(LaunchKind::SunBlackHole, TEST_BORDER_TOLL_PCT)
+            .unwrap()
+            .0;
+        assert_eq!(
+            relay_stored_threshold(LaunchKind::SunBlackHole, 5_000u32.max(floor), floor),
+            5_000,
+        );
+        assert_eq!(
+            relay_stored_threshold(LaunchKind::SunBlackHole, 100u32.max(floor), floor),
+            floor,
+        );
+    }
+
+    #[test]
+    fn a_cross_border_send_the_launcher_would_refuse_is_reported_as_skipped() {
+        let mut req = planet_req(A_SEND_PICKED_TARGET, 100, vec![]);
+        req.target_id = 42;
+        req.target_is_sun = true;
+        // In-galaxy: 500 probes is five super-probes.
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_CHANGE);
+        // Across a border the same 500 arrive as 50 and convert to nothing.
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, TEST_BORDER_TOLL_PCT)), OUTCOME_UNDER_FLOOR);
+        // An unreachable galaxy takes no payload at all, however large.
+        let huge = BodyFacts { probes: u32::MAX, ..facts_for(&req, false, 0, 100) };
+        assert_eq!(action_outcome(&req, &huge), OUTCOME_UNDER_FLOOR);
+    }
+
+    #[test]
+    fn a_cross_border_relay_under_the_threshold_floor_is_reported_as_skipped() {
+        let mut req = planet_req(A_RELAY_PICKED_TARGET, TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN, vec![]);
+        req.target_id = 42;
+        req.target_is_sun = true;
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_CHANGE);
+        // `set_planet_sun_attack_automation` refuses 100 across a border; the floor is 1,000.
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, TEST_BORDER_TOLL_PCT)), OUTCOME_UNDER_FLOOR);
+        req.action_value =
+            tiered_threshold_floor(SUPERPROBE_COST, TEST_BORDER_TOLL_PCT).unwrap();
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, TEST_BORDER_TOLL_PCT)), OUTCOME_CHANGE);
+        // Into an unreachable galaxy there is no threshold at all, so every relay skips.
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 100)), OUTCOME_UNDER_FLOOR);
+    }
+
+    #[test]
+    fn a_body_never_sends_at_itself() {
+        let mut req = planet_req(A_SEND_PICKED_TARGET, 100, vec![]);
+        req.target_id = 7; // == the fixture's own id
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_NOOP);
+        // The same id as a sun is a different body entirely — different tier, different table.
+        req.target_is_sun = true;
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn expensive_facts_are_only_requested_when_a_filter_asks() {
+        let plain = planet_req(A_SET_UPGRADE_AUTO, 0, vec![cmp(F_PROBES_GT, 1)]);
+        assert!(!request_needs_under_attack(&plain));
+        assert!(!request_needs_nearest_target(&plain));
+
+        let attacked = planet_req(A_SET_UPGRADE_AUTO, 0, vec![flag(F_UNDER_ATTACK)]);
+        assert!(request_needs_under_attack(&attacked));
+
+        let relay = planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]);
+        assert!(request_needs_nearest_target(&relay));
+    }
+
+    // ─── Command Center: batching helpers ─────────────────────────────────
+
+    #[test]
+    fn nearest_sun_picks_the_closest() {
+        let suns = [(1u64, 100, 0), (2, 10, 0), (3, 50, 0)];
+        assert_eq!(nearest_sun_id(&suns, 0, 0), 2);
+        assert_eq!(nearest_sun_id(&suns, 60, 0), 3);
+        assert_eq!(nearest_sun_id(&suns, 200, 0), 1);
+    }
+
+    #[test]
+    fn nearest_sun_of_nothing_is_zero() {
+        // 0 is what makes a per-body targeting action a no-op rather than an error
+        // for a planet with no friendly sun in its galaxy.
+        assert_eq!(nearest_sun_id(&[], 5, 5), 0);
+    }
+
+    #[test]
+    fn nearest_sun_id_breaks_a_tie_on_the_lowest_id() {
+        // Equidistant suns must resolve the same way however the list was ordered. This
+        // test used to assert the opposite — whichever came first — under this same name:
+        // `suns` arrives in btree-index order here and in local-cache order in the client
+        // mirror, so first-wins let the Command Center's preview name one target while
+        // Apply used the other, and let a continuation slice aim the second half of an
+        // empire somewhere else. Mirrored by `nearestSun` in commandCenter.test.ts.
+        let suns = [(9u64, 3, 0), (4, -3, 0)];
+        assert_eq!(nearest_sun_id(&suns, 0, 0), 4);
+        let reordered = [(4u64, -3, 0), (9, 3, 0)];
+        assert_eq!(nearest_sun_id(&reordered, 0, 0), 4);
+    }
+
+    #[test]
+    fn body_grid_breaks_a_tie_on_the_lowest_id() {
+        // Same rule as `nearest_sun_id`, and the ring walk does not weaken it: every ring
+        // that can hold a body at the winning distance is within the stopping bound, so
+        // both candidates are seen before the search gives up. The two sit in different
+        // cells (cell size 16) so the walk really does have to expand.
+        let items = vec![(9u64, 20, 0), (4u64, -20, 0)];
+        let grid = BodyGrid::build(items.iter().copied());
+        assert_eq!(grid.nearest(0, 0), 4);
+        let reversed = vec![(4u64, -20, 0), (9u64, 20, 0)];
+        assert_eq!(BodyGrid::build(reversed.iter().copied()).nearest(0, 0), 4);
+    }
+
+    #[test]
+    fn nearest_sun_uses_true_distance_not_axis_distance() {
+        // (30, 40) is 50 away; (45, 0) is 45 away and must win despite the larger x.
+        let suns = [(1u64, 30, 40), (2, 45, 0)];
+        assert_eq!(nearest_sun_id(&suns, 0, 0), 2);
+    }
+
+    /// Brute-force nearest, for checking `BodyGrid` against something obviously right.
+    /// Ties go to the lowest id, like the thing it is checking.
+    fn nearest_by_scan(items: &[(u64, i32, i32)], x: i32, y: i32) -> u64 {
+        let mut best: Option<(u64, i64)> = None;
+        for &(id, bx, by) in items {
+            let (dx, dy) = ((bx - x) as i64, (by - y) as i64);
+            let d2 = dx * dx + dy * dy;
+            if best.map_or(true, |(bid, bd)| d2 < bd || (d2 == bd && id < bid)) {
+                best = Some((id, d2));
+            }
+        }
+        best.map_or(0, |(id, _)| id)
+    }
+
+    #[test]
+    fn body_grid_agrees_with_a_brute_force_scan() {
+        // Spread over several cells so the ring walk actually has to expand. Values
+        // are fixed rather than random: a flaky spatial test is worse than none.
+        let items: Vec<(u64, i32, i32)> = vec![
+            (1, 0, 0), (2, 5, 7), (3, -20, 13), (4, 40, 40), (5, -33, -2),
+            (6, 17, -29), (7, 64, 3), (8, -5, 51), (9, 100, -100), (10, 12, 12),
+        ];
+        let grid = BodyGrid::build(items.iter().copied());
+        for &(qx, qy) in &[
+            (0, 0), (10, 10), (-30, 0), (50, 50), (99, -99), (7, -28), (-100, -100), (33, 3),
+        ] {
+            assert_eq!(
+                grid.nearest(qx, qy),
+                nearest_by_scan(&items, qx, qy),
+                "grid and scan disagree at ({}, {})",
+                qx, qy
+            );
+        }
+    }
+
+    #[test]
+    fn body_grid_of_nothing_is_zero() {
+        // 0 is what makes "send at nearest unclaimed" a no-op rather than an error
+        // for a body whose galaxy has nothing unclaimed left.
+        let grid = BodyGrid::build(std::iter::empty());
+        assert_eq!(grid.nearest(5, 5), 0);
+    }
+
+    #[test]
+    fn body_grid_keeps_expanding_past_the_first_hit() {
+        // The whole point of the ring bound. Querying at (15, 0): the candidate at
+        // (16, 0) sits in the next cell over (cell size 16), while (0, 0) is in the
+        // query's own cell but 15 away. Stopping at the first ring that produced a
+        // hit would wrongly answer 1.
+        let items = vec![(1u64, 0, 0), (2u64, 16, 0)];
+        let grid = BodyGrid::build(items.iter().copied());
+        assert_eq!(grid.nearest(15, 0), 2);
+        assert_eq!(grid.nearest(15, 0), nearest_by_scan(&items, 15, 0));
+    }
+
+    #[test]
+    fn body_grid_finds_a_far_body_from_an_empty_neighbourhood() {
+        // A body deep in claimed space still has to reach the frontier: the query
+        // point's own cell and everything near it are empty.
+        let items = vec![(7u64, 200, 150)];
+        let grid = BodyGrid::build(items.iter().copied());
+        assert_eq!(grid.nearest(0, 0), 7);
+    }
+
+    #[test]
+    fn unclaimed_sends_are_no_ops_without_a_target() {
+        // A galaxy with nothing unclaimed left resolves nearest_target to 0.
+        for action in [
+            A_SEND_NEAREST_NEUTRAL_PLANET,
+            A_SEND_NEAREST_NEUTRAL_SUN,
+            A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
+        ] {
+            let req = planet_req(action, 50, vec![]);
+            let facts = BodyFacts {
+                probes: 100_000, nearest_target: 0, ..facts_for(&req, false, 0, 0)
+            };
+            assert_eq!(action_outcome(&req, &facts), OUTCOME_NOOP, "action {}", action);
+        }
+    }
+
+    #[test]
+    fn unclaimed_sun_sends_need_a_full_super_probe() {
+        // Planet→sun converts 100:1, so 99 probes would arrive as nothing.
+        let req = planet_req(A_SEND_NEAREST_NEUTRAL_SUN, 1, vec![]);
+        let base = facts_for(&req, false, 0, 0);
+        let under = BodyFacts { probes: 9_900, nearest_target: 42, ..base.clone() };
+        assert_eq!(action_outcome(&req, &under), OUTCOME_UNDER_FLOOR);
+        let over = BodyFacts { probes: 10_000, nearest_target: 42, ..base };
+        assert_eq!(action_outcome(&req, &over), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn same_tier_unclaimed_sends_only_need_one_probe() {
+        // Planet→planet and sun→sun stay in tier, so there is no conversion floor.
+        for action in [A_SEND_NEAREST_NEUTRAL_PLANET, A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN] {
+            let req = planet_req(action, 1, vec![]);
+            let one = BodyFacts {
+                probes: 100, nearest_target: 42, ..facts_for(&req, false, 0, 0)
+            };
+            assert_eq!(action_outcome(&req, &one), OUTCOME_CHANGE, "action {}", action);
+            let none = BodyFacts {
+                probes: 99, nearest_target: 42, ..facts_for(&req, false, 0, 0)
+            };
+            assert_eq!(action_outcome(&req, &none), OUTCOME_UNDER_FLOOR, "action {}", action);
+        }
+    }
+
+    #[test]
+    fn unclaimed_sends_are_accepted_and_cost_the_most() {
+        // They were turned off until CPU gave them a price. The two planet-subject ones
+        // validate as ordinary sends now; the sun one belongs to the sun subject and is
+        // checked by `unclaimed_sends_belong_to_one_subject_each`.
+        for action in [A_SEND_NEAREST_NEUTRAL_PLANET, A_SEND_NEAREST_NEUTRAL_SUN] {
+            assert!(request_valid(&planet_req(action, 50, vec![]), Identity::ZERO).is_ok(), "action {}", action);
+        }
+        // Expansion is the dearest thing the panel does, by a wide margin.
+        let send = action_cpu_cost(A_SEND_NEAREST_SUN);
+        for action in [
+            A_SEND_NEAREST_NEUTRAL_PLANET,
+            A_SEND_NEAREST_NEUTRAL_SUN,
+            A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
+        ] {
+            assert!(action_cpu_cost(action) > send * 4, "action {}", action);
+        }
+    }
+
+    // ─── Command Center: attacking a chosen player ────────────────────────
+
+    /// A stand-in identity for the target player. Any non-zero value works; the
+    /// pure checks only care whether it is `Identity::ZERO`.
+    fn some_player() -> Identity {
+        Identity::from_byte_array([7u8; 32])
+    }
+
+    #[test]
+    fn attacking_a_player_needs_a_player_named() {
+        let req = planet_req(A_SEND_NEAREST_PLAYER_PLANET, 50, vec![]);
+        // Without one there is nothing to aim at, so the request never runs.
+        assert!(request_valid(&req, Identity::ZERO).is_err());
+        assert!(request_valid(&req, some_player()).is_ok());
+    }
+
+    #[test]
+    fn every_other_action_refuses_a_player() {
+        // A stray identity on a request that never reads it would be silently ignored,
+        // which is how a client bug becomes a command aimed somewhere nobody asked for.
+        for action in [
+            A_SET_UPGRADE_AUTO,
+            A_SEND_NEAREST_NEUTRAL_PLANET,
+            A_SEND_NEAREST_SUN,
+        ] {
+            let req = planet_req(action, 50, vec![]);
+            assert!(request_valid(&req, some_player()).is_err(), "action {}", action);
+            assert!(request_valid(&req, Identity::ZERO).is_ok(), "action {}", action);
+        }
+    }
+
+    #[test]
+    fn attacking_a_player_is_a_planet_to_planet_launch() {
+        let req = planet_req(A_SEND_NEAREST_PLAYER_PLANET, 50, vec![]);
+        // Same tier, so the payload floor is one probe, not one super-probe.
+        assert!(matches!(request_launch_kind(&req), Some(LaunchKind::PlanetPlanet)));
+        assert!(action_allows_subject(A_SEND_NEAREST_PLAYER_PLANET, SUBJECT_PLANET));
+        assert!(!action_allows_subject(A_SEND_NEAREST_PLAYER_PLANET, SUBJECT_SUN));
+        assert_eq!(nearest_target_kind(A_SEND_NEAREST_PLAYER_PLANET), TARGET_KIND_PLAYER_PLANET);
+        // Resolved per body, so nothing is picked on the map.
+        assert_eq!(action_target_requirement(A_SEND_NEAREST_PLAYER_PLANET), 0);
+    }
+
+    #[test]
+    fn attacking_a_player_costs_double_an_unclaimed_planet() {
+        assert_eq!(
+            action_cpu_cost(A_SEND_NEAREST_PLAYER_PLANET),
+            2 * action_cpu_cost(A_SEND_NEAREST_NEUTRAL_PLANET)
+        );
+    }
+
+    #[test]
+    fn attacking_a_player_with_nothing_in_the_galaxy_is_a_no_op() {
+        // The target holds nothing here, so the body has nowhere to aim. A no-op, not
+        // an error, exactly like an unclaimed send in a fully claimed galaxy.
+        let req = planet_req(A_SEND_NEAREST_PLAYER_PLANET, 50, vec![]);
+        let b = BodyFacts { probes: 10_000, nearest_target: 0, ..facts_for(&req, false, 0, 0) };
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+        let with_target = BodyFacts { nearest_target: 42, ..b };
+        assert_eq!(action_outcome(&req, &with_target), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn a_body_never_resolves_to_itself() {
+        // Choosing yourself makes your own planets the candidate set, and the closest
+        // one to a planet is itself at distance 0. `launch_swarm` refuses that, so the
+        // batch would count every body as changed and then quietly launch nothing.
+        let items = vec![(1u64, 0, 0), (2u64, 40, 0)];
+        let grid = BodyGrid::build(items.into_iter());
+        assert_eq!(grid.nearest(0, 0), 1);
+        assert_eq!(grid.nearest_excluding(0, 0, 1), 2);
+    }
+
+    #[test]
+    fn excluding_a_body_still_finds_the_true_nearest() {
+        // The excluded body must not drag the search to a stop early: 2 is closer than
+        // 3, and skipping 1 has to keep expanding rather than settling for whatever the
+        // first non-excluded ring held.
+        let items = vec![(1u64, 0, 0), (2u64, 20, 0), (3u64, 100, 0)];
+        let grid = BodyGrid::build(items.into_iter());
+        assert_eq!(grid.nearest_excluding(0, 0, 1), 2);
+        assert_eq!(grid.nearest_excluding(0, 0, 2), 1);
+        // Excluding every candidate leaves nothing, which is the no-op case.
+        let single = BodyGrid::build(vec![(9u64, 5, 5)].into_iter());
+        assert_eq!(single.nearest_excluding(0, 0, 9), 0);
+    }
+
+    #[test]
+    fn unclaimed_sends_belong_to_one_subject_each() {
+        assert!(action_allows_subject(A_SEND_NEAREST_NEUTRAL_PLANET, SUBJECT_PLANET));
+        assert!(action_allows_subject(A_SEND_NEAREST_NEUTRAL_SUN, SUBJECT_PLANET));
+        assert!(!action_allows_subject(A_SEND_NEAREST_NEUTRAL_SUN, SUBJECT_SUN));
+        assert!(action_allows_subject(A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, SUBJECT_SUN));
+        assert!(!action_allows_subject(A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, SUBJECT_PLANET));
+    }
+
+    #[test]
+    fn unclaimed_sends_take_a_percentage() {
+        for action in [
+            A_SEND_NEAREST_NEUTRAL_PLANET,
+            A_SEND_NEAREST_NEUTRAL_SUN,
+            A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN,
+        ] {
+            assert_eq!(
+                action_value_range(action),
+                Some((COMMAND_PERCENT_MIN, COMMAND_PERCENT_MAX)),
+                "action {}",
+                action
+            );
+            // No map pick: the target is resolved per body.
+            assert_eq!(action_target_requirement(action), 0, "action {}", action);
+        }
+    }
+
+    #[test]
+    fn unclaimed_sends_name_the_candidate_set_they_need() {
+        assert_eq!(nearest_target_kind(A_SEND_NEAREST_NEUTRAL_PLANET), TARGET_KIND_NEUTRAL_PLANET);
+        assert_eq!(nearest_target_kind(A_SEND_NEAREST_NEUTRAL_SUN), TARGET_KIND_NEUTRAL_SUN);
+        assert_eq!(nearest_target_kind(A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN), TARGET_KIND_NEUTRAL_SUN);
+        // The pre-existing actions keep the sets they always used.
+        assert_eq!(nearest_target_kind(A_SEND_NEAREST_SUN), TARGET_KIND_FRIENDLY_SUN);
+        assert_eq!(nearest_target_kind(A_RELAY_BLACK_HOLE), TARGET_KIND_BLACK_HOLE);
+        assert_eq!(nearest_target_kind(A_SET_UPGRADE_AUTO), TARGET_KIND_NONE);
+    }
+
+    #[test]
+    fn tallies_accumulate_across_slices() {
+        let mut total = CommandTally { matched: 5, changed: 3, skipped: 1 };
+        total.add(CommandTally { matched: 2, changed: 2, skipped: 0 });
+        assert_eq!(total, CommandTally { matched: 7, changed: 5, skipped: 1 });
+    }
+
+    // These used to assert the English sentence this function composed. It composes a
+    // payload now, so they assert the payload, and the English they used to pin is
+    // asserted in client/src/logDetail.test.ts by feeding these exact payloads through the
+    // renderer. That is a wider check than before, not a narrower one: it covers what the
+    // player actually reads, across the whole Rust-to-TypeScript boundary.
+    //
+    // \u{1} marks a structured payload, \u{1F} separates the fields.
+
+    #[test]
+    fn the_summary_mentions_skips_only_when_there_were_some() {
+        let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
+        let clean = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 0 });
+        assert_eq!(clean, "\u{1}log.command\u{1F}planet\u{1F}4\u{1F}10");
+
+        let with_skips = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 6 });
+        assert_eq!(
+            with_skips,
+            "\u{1}log.commandSkipped\u{1F}planet\u{1F}4\u{1F}10\u{1F}6"
+        );
+    }
+
+    #[test]
+    fn the_summary_names_the_subject() {
+        // The subject travels as a name, not as a noun: choosing "planet" over "planets"
+        // is the catalogue's job, in whichever language the reader has.
+        let mut req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
+        assert!(command_summary(&req, CommandTally::default()).contains("\u{1F}planet\u{1F}"));
+        req.subject = SUBJECT_SUN;
+        assert!(command_summary(&req, CommandTally::default()).contains("\u{1F}sun\u{1F}"));
+        req.subject = SUBJECT_BLACK_HOLE;
+        assert!(command_summary(&req, CommandTally::default()).contains("\u{1F}blackhole\u{1F}"));
+    }
+
+    #[test]
+    fn the_summary_carries_the_counts_unrounded() {
+        let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
+        let one = CommandTally { matched: 1, changed: 1, skipped: 0 };
+        assert_eq!(command_summary(&req, one), "\u{1}log.command\u{1F}planet\u{1F}1\u{1F}1");
+        let sun_req = CommandRequest { subject: SUBJECT_SUN, ..planet_req(A_CLEAR_RELAY, 0, vec![]) };
+        assert_eq!(command_summary(&sun_req, one), "\u{1}log.command\u{1F}sun\u{1F}1\u{1F}1");
+    }
+
+    #[test]
+    fn log_detail_survives_a_control_character_in_a_name() {
+        // Usernames are validated for length and nothing else, so a name can contain the
+        // separator. Stripped rather than escaped: a name is display text, and losing an
+        // invisible character from it beats shifting every argument after it.
+        let payload = log_detail("log.clanInvite", &["Cl\u{1F}an", "Ada"]);
+        assert_eq!(payload, "\u{1}log.clanInvite\u{1F}Clan\u{1F}Ada");
+        assert_eq!(payload.matches('\u{1F}').count(), 2);
+    }
+
+    // ─── claimed-fraction tests ───────────────────────────────────────────
+
+    /// Roughly what generation produces, and the shape the weights were chosen against.
+    const A_GALAXY: (u64, u64, u64) = (7_250, 150, 1);
+
+    /// `owned_fraction_of` over a full galaxy, given what is owned of each body.
+    fn claimed(owned_planets: u64, owned_suns: u64, owned_holes: u64) -> f64 {
+        let (planets, suns, holes) = A_GALAXY;
+        owned_fraction_of(owned_planets, planets, owned_suns, suns, owned_holes, holes)
+    }
+
+    #[test]
+    fn a_galaxy_with_nothing_in_it_is_unclaimed() {
+        assert_eq!(owned_fraction_of(0, 0, 0, 0, 0, 0), 0.0);
+        assert_eq!(claimed(0, 0, 0), 0.0);
+    }
+
+    #[test]
+    fn owning_everything_claims_the_whole_galaxy() {
+        let (planets, suns, holes) = A_GALAXY;
+        assert_eq!(claimed(planets, suns, holes), 1.0);
+    }
+
+    #[test]
+    fn a_sun_counts_as_a_hundred_planets() {
+        assert_eq!(claimed(0, 1, 0), claimed(100, 0, 0));
+        assert_eq!(claimed(0, 3, 0), claimed(300, 0, 0));
+    }
+
+    #[test]
+    fn a_black_hole_counts_as_a_hundred_thousand_planets() {
+        // Same galaxy either way (200'000 planets and one hole), so the two fractions can
+        // only match if the hole is worth exactly the 100'000 planets it is traded against.
+        let hole = owned_fraction_of(0, 200_000, 0, 0, 1, 1);
+        let planets = owned_fraction_of(100_000, 200_000, 0, 0, 0, 1);
+        assert_eq!(hole, planets);
+        // In a real galaxy that is more than everything else put together.
+        let (planets, suns, _) = A_GALAXY;
+        assert!(claimed(0, 0, 1) > claimed(planets, suns, 0));
+    }
+
+    #[test]
+    fn planets_alone_barely_claim_a_galaxy() {
+        // ~7'250 of ~122'250 weighted points. Sweeping every planet and taking no sun and
+        // not the core leaves the border all but shut.
+        let (planets, _, _) = A_GALAXY;
+        let frac = claimed(planets, 0, 0);
+        assert!((0.05..0.07).contains(&frac), "planets alone claim {frac}");
+    }
+
+    #[test]
+    fn holding_only_the_black_hole_claims_most_of_a_galaxy() {
+        // The single body that carries a galaxy past GALAXY_OCCUPANCY_FULL on its own.
+        let frac = claimed(0, 0, 1);
+        assert!((0.81..0.83).contains(&frac), "the black hole alone claims {frac}");
+        assert!(frac > GALAXY_OCCUPANCY_FULL);
+    }
+
+    #[test]
+    fn a_galaxy_of_planets_alone_is_still_a_plain_ratio() {
+        // No suns and no black hole (a galaxy mid-generation): the weights collapse back to
+        // counting planets, so nothing divides by a total that is not there.
+        assert_eq!(owned_fraction_of(1, 4, 0, 0, 0, 0), 0.25);
+        assert_eq!(owned_fraction_of(4, 4, 0, 0, 0, 0), 1.0);
+        assert_eq!(owned_fraction_of(0, 4, 0, 0, 0, 0), 0.0);
+    }
+
+    // ─── border toll tests ────────────────────────────────────────────────
+
+    #[test]
+    fn a_galaxy_in_its_grace_period_is_unreachable() {
+        assert_eq!(galaxy_border_toll(0), 100);
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS - 1), 100);
+    }
+
+    #[test]
+    fn the_toll_is_still_a_hundred_the_instant_grace_lifts() {
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS), 100);
+    }
+
+    #[test]
+    fn the_toll_falls_by_the_decay_rate_each_day_after_grace() {
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + DAY_MS), 90);
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 3 * DAY_MS), 70);
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 5 * DAY_MS), 50);
+    }
+
+    #[test]
+    fn the_toll_reaches_zero_ten_days_after_grace_and_stays_there() {
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 10 * DAY_MS), 0);
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 20 * DAY_MS), 0);
+        assert_eq!(galaxy_border_toll(u64::MAX), 0);
+    }
+
+    #[test]
+    fn the_toll_truncates_to_the_higher_adjacent_percent() {
+        // A tenth of a day into the decay: 1 point should have fallen, not 0 rounded down
+        // further, so this pins the truncation direction (round toward the defender).
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + DAY_MS / 10), 99);
+    }
+
+    #[test]
+    fn the_toll_never_rises_as_a_galaxy_ages() {
+        let mut previous = 100;
+        for hours in 0..(13 * 24) {
+            let pct = galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + hours * 3_600_000);
+            assert!(pct <= previous, "toll rose at grace + {hours}h");
+            previous = pct;
+        }
+    }
+
+    #[test]
+    fn intra_galaxy_launch_is_untouched() {
+        for n in [1u32, 2, 99, 1_000, u32::MAX] {
+            assert_eq!(apply_cross_galaxy_loss(n, 0), n);
+        }
+    }
+
+    #[test]
+    fn a_launch_keeps_what_the_toll_leaves() {
+        assert_eq!(apply_cross_galaxy_loss(1_000, 90), 100);
+        assert_eq!(apply_cross_galaxy_loss(100, 90), 10);
+        assert_eq!(apply_cross_galaxy_loss(20, 90), 2);
+        assert_eq!(apply_cross_galaxy_loss(1_000, 50), 500);
+        assert_eq!(apply_cross_galaxy_loss(1_000, 99), 10);
+    }
+
+    #[test]
+    fn cross_galaxy_loss_floors() {
+        assert_eq!(apply_cross_galaxy_loss(999, 90), 99);
+        assert_eq!(apply_cross_galaxy_loss(19, 90), 1);
+        assert_eq!(apply_cross_galaxy_loss(10, 90), 1);
+    }
+
+    #[test]
+    fn nothing_survives_an_unreachable_border() {
+        // No payload gets through, and there is no floor to name for one.
+        for n in [1u32, 1_000, u32::MAX] {
+            assert_eq!(apply_cross_galaxy_loss(n, 100), 0);
+        }
+        assert_eq!(min_payload_for(1, 100), None);
+        assert_eq!(min_payload_for(MEGAPROBE_COST, 100), None);
+    }
+
+    #[test]
+    fn a_swarm_under_the_same_tier_floor_is_destroyed_outright() {
+        // The toll used to be floored at 1, which made it optional: one unit sent at a
+        // time arrived intact, so a sun→sun relay firing at SUN_ATTACK_AUTO_THRESHOLD
+        // ferried a whole empire across a border for free. The launch paths gate on
+        // `min_payload_for` so nobody can actually pay for one of these.
+        for n in [1u32, 3, 9] {
+            assert_eq!(apply_cross_galaxy_loss(n, 90), 0);
+        }
+        assert_eq!(min_payload_for(1, 90), Some(10));
+    }
+
+    #[test]
+    fn the_floor_delivers_a_unit_at_every_crossable_toll() {
+        // The whole point of `min_payload_for`: paying it must never arrive as zero. Every
+        // toll the curve can produce short of unreachable, against every unit cost that
+        // matters.
+        for toll in 0..=99u32 {
+            for cost in [1u32, SUPERPROBE_COST, MEGAPROBE_COST] {
+                let floor = min_payload_for(cost, toll).expect("crossable");
+                assert!(
+                    apply_cross_galaxy_loss(floor, toll) / cost >= 1,
+                    "toll {toll}, cost {cost}, floor {floor}",
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn cross_galaxy_loss_does_not_overflow() {
+        // probe_count * 100 exceeds u32 past ~43M, so the math runs in u64.
+        assert_eq!(apply_cross_galaxy_loss(u32::MAX, 90), u32::MAX / 10);
+        assert_eq!(apply_cross_galaxy_loss(2_000_000_000, 90), 200_000_000);
+        assert_eq!(apply_cross_galaxy_loss(u32::MAX, 1), (u32::MAX as u64 * 99 / 100) as u32);
+    }
+
+    // ─── conversion-floor tests ───────────────────────────────────────────
+    // The border toll is taken at launch and the tier-up conversion floors on arrival,
+    // so the two compound. `min_payload_for` is what keeps a launch that pays the toll
+    // from arriving as zero units.
+
+    #[test]
+    fn conversion_discounts_the_super_probe_cost_by_half_a_percent_a_level() {
+        assert_eq!(superprobe_cost_at_conversion(0), SUPERPROBE_COST);
+        // 99.5 rounds away from zero, so the first level buys nothing; the second does.
+        assert_eq!(superprobe_cost_at_conversion(1), 100);
+        assert_eq!(superprobe_cost_at_conversion(2), 99);
+        assert_eq!(superprobe_cost_at_conversion(50), 75);
+        assert_eq!(superprobe_cost_at_conversion(100), 50);
+        // Never free, and never wrapped by an out-of-range level.
+        assert_eq!(superprobe_cost_at_conversion(u32::MAX), 50);
+        assert!(superprobe_cost_at_conversion(MAX_UPGRADE_LEVEL) >= 1);
+    }
+
+    #[test]
+    fn the_discounted_cost_still_lands_a_super_probe_across_a_border() {
+        // The launch floor is priced at the discounted cost, so the compounded
+        // cross-galaxy floor has to keep delivering exactly one unit.
+        for level in [0u32, 50, 100] {
+            let cost = superprobe_cost_at_conversion(level);
+            let floor = min_payload_for(cost, TEST_BORDER_TOLL_PCT).unwrap();
+            assert!(
+                apply_cross_galaxy_loss(floor, TEST_BORDER_TOLL_PCT) / cost >= 1,
+                "level {level}",
+            );
+        }
+    }
+
+    #[test]
+    fn within_a_galaxy_the_floor_is_one_conversion() {
+        assert_eq!(min_payload_for(SUPERPROBE_COST, 0), Some(SUPERPROBE_COST));
+        assert_eq!(min_payload_for(MEGAPROBE_COST, 0), Some(MEGAPROBE_COST));
+    }
+
+    #[test]
+    fn crossing_a_border_raises_the_floor_by_the_toll() {
+        // At the anchor toll 90% is lost at launch, so a tenth has to still make one full
+        // unit; a slacker or steeper border moves the floor with it.
+        assert_eq!(min_payload_for(100, TEST_BORDER_TOLL_PCT), Some(1_000));
+        assert_eq!(min_payload_for(1, TEST_BORDER_TOLL_PCT), Some(10));
+        assert_eq!(min_payload_for(100, 50), Some(200));
+        assert_eq!(min_payload_for(100, 99), Some(10_000));
+    }
+
+    #[test]
+    fn the_cross_galaxy_floor_actually_delivers_a_unit() {
+        // The property the floor exists for: one below it arrives as nothing, the floor
+        // itself arrives as exactly one unit. `unit_cost == 1` is the same-tier case (a
+        // relay, or planet→planet), and it holds too now that the loss is no longer
+        // floored at 1.
+        let toll = TEST_BORDER_TOLL_PCT;
+        for unit_cost in [1u32, 7, 100, 250, 1_000] {
+            let floor = min_payload_for(unit_cost, toll).unwrap();
+            assert_eq!(
+                apply_cross_galaxy_loss(floor, toll) / unit_cost,
+                1,
+                "floor {floor} for unit_cost {unit_cost} should deliver exactly one unit",
+            );
+            assert_eq!(
+                apply_cross_galaxy_loss(floor - 1, toll) / unit_cost,
+                0,
+                "one below the floor for unit_cost {unit_cost} should deliver nothing",
+            );
+        }
+    }
+
+    #[test]
+    fn the_floor_rounds_up_rather_than_landing_short() {
+        // 33 * 100 / 10 = 330 exactly, but a toll that does not divide the cost evenly
+        // must round up, never down — a floor one probe short of a full conversion is the
+        // bug `div_ceil` is there to prevent.
+        assert_eq!(min_payload_for(33, TEST_BORDER_TOLL_PCT), Some(330));
+        assert_eq!(min_payload_for(33, 93), Some(472)); // 3300 / 7 = 471.43
+        for toll in 0..=99u32 {
+            let floor = min_payload_for(33, toll).expect("crossable");
+            assert!(
+                apply_cross_galaxy_loss(floor, toll) >= 33,
+                "floor {floor} lands short at toll {toll}",
+            );
+        }
+    }
+
+    #[test]
+    fn the_tiered_threshold_floor_never_drops_below_the_configured_minimum() {
+        // Same-galaxy relays keep the historical 100 floor.
+        assert_eq!(
+            tiered_threshold_floor(SUPERPROBE_COST, 0),
+            Some(TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN),
+        );
+        // A crossing relay drains its source on every firing, so it must clear the
+        // compounded floor or it burns the whole output for nothing, forever.
+        let anchor = TEST_BORDER_TOLL_PCT;
+        assert_eq!(tiered_threshold_floor(SUPERPROBE_COST, anchor), Some(1_000));
+        assert_eq!(tiered_threshold_floor(MEGAPROBE_COST, anchor), Some(1_000));
+        assert_eq!(tiered_threshold_floor(SUPERPROBE_COST, 100), None);
+    }
+
+    #[test]
+    fn every_legal_tiered_threshold_delivers_at_least_one_unit() {
+        // Every toll a relay can be set against, not just the anchor: the floor has to
+        // stay both settable (at or under the dial's ceiling) and sufficient.
+        for toll in 0..=99u32 {
+            let floor = tiered_threshold_floor(SUPERPROBE_COST, toll).expect("crossable");
+            assert!(
+                floor <= TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
+                "floor {floor} at toll {toll} is above the dial's ceiling",
+            );
+            for threshold in [floor, floor + 1, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX] {
+                assert!(
+                    apply_cross_galaxy_loss(threshold, toll) / SUPERPROBE_COST >= 1,
+                    "threshold {threshold} (toll {toll}) must arrive as a super-probe",
+                );
+            }
+        }
+    }
+
+    // ─── tech pricing tests ───────────────────────────────────────────────
+
+    #[test]
+    fn tech_step_cost_is_quadratic() {
+        assert_eq!(tech_step_cost_quadratic(0), 100);
+        assert_eq!(tech_step_cost_quadratic(1), 400);
+        assert_eq!(tech_step_cost_quadratic(2), 900);
+        assert_eq!(tech_step_cost_quadratic(9), 10_000);
+        assert_eq!(tech_step_cost_quadratic(99), 1_000_000);
+    }
+
+    #[test]
+    fn tech_step_cost_level_zero_is_unchanged_by_repricing() {
+        // The first purchase costs 100 under BOTH curves. That is what keeps the
+        // client e2e assertion on a button labelled "100" valid across the change.
+        assert_eq!(tech_step_cost_quadratic(0), legacy_tech_step_cost(0));
+    }
+
+    #[test]
+    fn tech_cumulative_equals_sum_of_steps() {
+        // The single most valuable test here: the closed form and the thing it is a
+        // closed form OF must never diverge, or a re-spec mints or steals energy.
+        let mut running = 0u64;
+        for level in 0..=MAX_UPGRADE_LEVEL {
+            assert_eq!(
+                tech_cumulative_quadratic(level), running,
+                "quadratic cumulative disagrees with summed steps at level {level}"
+            );
+            running += tech_step_cost_quadratic(level);
+        }
+    }
+
+    #[test]
+    fn legacy_cumulative_equals_sum_of_legacy_steps() {
+        let mut running = 0u64;
+        for level in 0..=MAX_UPGRADE_LEVEL {
+            assert_eq!(
+                legacy_tech_cumulative(level), running,
+                "legacy cumulative disagrees with summed steps at level {level}"
+            );
+            running += legacy_tech_step_cost(level);
+        }
+    }
+
+    #[test]
+    fn tech_cumulative_known_values() {
+        assert_eq!(tech_cumulative_quadratic(0), 0);
+        assert_eq!(tech_cumulative_quadratic(1), 100);
+        assert_eq!(tech_cumulative_quadratic(2), 500);
+        assert_eq!(tech_cumulative_quadratic(3), 1_400);
+        assert_eq!(tech_cumulative_quadratic(10), 38_500);
+        assert_eq!(tech_cumulative_quadratic(MAX_UPGRADE_LEVEL), 33_835_000);
+        // The whole tree, which is what the prestige economy is priced against.
+        assert_eq!(5 * tech_cumulative_quadratic(MAX_UPGRADE_LEVEL), 169_175_000);
+    }
+
+    #[test]
+    fn legacy_cumulative_known_values() {
+        // What the re-pricing migration refunds. Frozen — if this test needs updating,
+        // something has wrongly edited a historical formula.
+        assert_eq!(legacy_tech_cumulative(1), 100);
+        assert_eq!(legacy_tech_cumulative(2), 300);
+        assert_eq!(legacy_tech_cumulative(20), 21_000);
+        assert_eq!(legacy_tech_cumulative(MAX_UPGRADE_LEVEL), 505_000);
+        assert_eq!(5 * legacy_tech_cumulative(MAX_UPGRADE_LEVEL), 2_525_000);
+    }
+
+    #[test]
+    fn tech_cumulative_division_by_six_is_exact() {
+        // L(L+1)(2L+1) is divisible by 6 for every L, so the integer division never
+        // truncates. Verified directly rather than trusted.
+        for l in 0..=(MAX_UPGRADE_LEVEL as u64) {
+            assert_eq!((l * (l + 1) * (2 * l + 1)) % 6, 0, "not divisible at L={l}");
+        }
+    }
+
+    #[test]
+    fn quadratic_is_never_cheaper_than_legacy() {
+        // Guards against the two curves being swapped at a call site.
+        for level in 0..=MAX_UPGRADE_LEVEL {
+            assert!(tech_cumulative_quadratic(level) >= legacy_tech_cumulative(level));
+            if level >= 2 {
+                assert!(tech_cumulative_quadratic(level) > legacy_tech_cumulative(level));
+            }
+        }
+    }
+
+    #[test]
+    fn tech_costs_clamp_above_max_level() {
+        // Release builds have no overflow-checks and the cumulative is cubic, so an
+        // out-of-range level must saturate rather than wrap into a free energy grant.
+        let at_max = tech_cumulative_quadratic(MAX_UPGRADE_LEVEL);
+        assert_eq!(tech_cumulative_quadratic(MAX_UPGRADE_LEVEL + 1), at_max);
+        assert_eq!(tech_cumulative_quadratic(u32::MAX), at_max);
+        let step_at_max = tech_step_cost_quadratic(MAX_UPGRADE_LEVEL);
+        assert_eq!(tech_step_cost_quadratic(u32::MAX), step_at_max);
+        assert_eq!(legacy_tech_cumulative(u32::MAX), legacy_tech_cumulative(MAX_UPGRADE_LEVEL));
+    }
+
+    // ─── sun_energy_per_tick (prestige) tests ─────────────────────────────
+
+    #[test]
+    fn sun_energy_base_is_one() {
+        // No regression for the overwhelming majority of players, who have never
+        // collapsed anything: an owned sun still pays exactly 1 energy per tick.
+        assert_eq!(sun_energy_per_tick(0), 1);
+    }
+
+    #[test]
+    fn sun_energy_scales_with_prestige() {
+        assert_eq!(sun_energy_per_tick(1), 2);
+        assert_eq!(sun_energy_per_tick(5), 6);
+        assert_eq!(sun_energy_per_tick(100), 101);
+    }
+
+    #[test]
+    fn prestige_income_accumulates_over_ticks() {
+        // 3 suns x 10 ticks at prestige 2 = 3 * 10 * 3 = 90 energy.
+        let ticks: u64 = 10;
+        let total = ticks * sun_energy_for_owner(3, 2);
+        assert_eq!(total, 90);
+    }
+
+    #[test]
+    fn batched_payout_matches_paying_each_sun() {
+        // The whole safety property of the batched tick: one payment for N suns must equal
+        // N payments of one sun's worth, at every prestige level. If these ever disagree,
+        // `process_sun_production` has silently changed the economy.
+        for collapse_count in [0, 1, 2, 7, 100] {
+            for suns in [0, 1, 2, 5, 137] {
+                let per_sun: u64 = (0..suns).map(|_| sun_energy_per_tick(collapse_count)).sum();
+                assert_eq!(
+                    sun_energy_for_owner(suns, collapse_count),
+                    per_sun,
+                    "{suns} suns at prestige {collapse_count}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_owner_with_no_suns_earns_nothing() {
+        // `process_sun_production` only visits owners it found a sun for, so this is the
+        // formula's own guard rather than a reachable state — but a non-zero answer here
+        // would mean prestige alone paid out.
+        assert_eq!(sun_energy_for_owner(0, 0), 0);
+        assert_eq!(sun_energy_for_owner(0, 50), 0);
+    }
+
+    // ─── collapse_eligibility tests ───────────────────────────────────────
+
+    #[test]
+    fn collapse_threshold_is_1k() {
+        // Tripwire: client/src/constants.ts mirrors this by hand. If one moves and the
+        // other does not, the collapse button lies about what the server will accept.
+        assert_eq!(BLACK_HOLE_COLLAPSE_THRESHOLD, 1000);
+        assert_eq!(COLLAPSE_SUN_CONTROL_PCT, 100);
+    }
+
+    #[test]
+    fn collapse_pays_100_credits() {
+        // Same tripwire as above: the wiki and the collapse confirmation both quote this
+        // figure from client/src/constants.ts, which mirrors it by hand.
+        assert_eq!(COLLAPSE_REWARD_CREDITS, 100);
+    }
+
+    #[test]
+    fn required_friendly_suns_rounds_up() {
+        // Exercises the tunable independently of whatever the constant is set to now.
+        assert_eq!(required_friendly_suns_at_pct(11, 90), 10); // 9.9 -> 10
+        assert_eq!(required_friendly_suns_at_pct(10, 90), 9);
+        assert_eq!(required_friendly_suns_at_pct(1, 90), 1);   // 0.9 -> 1
+        assert_eq!(required_friendly_suns_at_pct(0, 90), 0);
+        assert_eq!(required_friendly_suns_at_pct(145, 100), 145);
+    }
+
+    #[test]
+    fn collapse_requires_black_hole_ownership() {
+        assert!(collapse_eligibility(false, u32::MAX, 145, 145).is_err());
+    }
+
+    #[test]
+    fn collapse_requires_megaprobe_threshold() {
+        assert!(collapse_eligibility(true, BLACK_HOLE_COLLAPSE_THRESHOLD - 1, 145, 145).is_err());
+        assert!(collapse_eligibility(true, BLACK_HOLE_COLLAPSE_THRESHOLD, 145, 145).is_ok());
+    }
+
+    #[test]
+    fn collapse_requires_full_sun_control() {
+        // One sun short of the whole galaxy is not enough at 100%.
+        assert!(collapse_eligibility(true, 200_000, 144, 145).is_err());
+        assert!(collapse_eligibility(true, 200_000, 145, 145).is_ok());
+    }
+
+    #[test]
+    fn collapse_counts_neutral_suns_against_you() {
+        // 143 friendly + 2 unowned = no control. Neutral suns are in `total` but never
+        // in `friendly`, so an unconquered neutral blocks exactly like an enemy.
+        assert!(collapse_eligibility(true, 200_000, 143, 145).is_err());
+    }
+
+    #[test]
+    fn collapse_with_no_suns_is_allowed() {
+        // Cannot arise from generation, but it falls out of the arithmetic rather than
+        // panicking. Pinned so nobody "fixes" it into a special case.
+        assert!(collapse_eligibility(true, BLACK_HOLE_COLLAPSE_THRESHOLD, 0, 0).is_ok());
+    }
+
+    #[test]
+    fn collapse_rejections_are_distinct() {
+        // Guards against a copy-paste in the three error messages — the client surfaces
+        // none of them, so a wrong string is invisible until someone reads the logs.
+        let no_own = collapse_eligibility(false, 200_000, 145, 145).unwrap_err();
+        let no_probes = collapse_eligibility(true, 1, 145, 145).unwrap_err();
+        let no_suns = collapse_eligibility(true, 200_000, 1, 145).unwrap_err();
+        assert_ne!(no_own, no_probes);
+        assert_ne!(no_probes, no_suns);
+        assert_ne!(no_own, no_suns);
+    }
+
+    #[test]
+    fn collapse_checks_ownership_before_everything_else() {
+        // A non-owner should be told they don't own it, not how many megaprobes are
+        // missing — the latter would leak the garrison of a black hole they don't hold.
+        let err = collapse_eligibility(false, 0, 0, 145).unwrap_err();
+        assert!(err.contains("own"), "unexpected message: {err}");
+    }
+
+    // ─── spawn clearance tests ────────────────────────────────────────────
+    //
+    // These pin `clear_ring_candidates` against the two ways a faster implementation is
+    // likely to break it: testing candidates before the rejection grids are complete (which
+    // depends on the order bodies arrive in), and returning early on the first hit (which
+    // would collapse every spawn onto one body).
+
+    /// A neutral, non-meteorite body of the galaxy being searched.
+    fn ring_body(x: i32, y: i32) -> SpawnBody {
+        SpawnBody { x, y, owned: false, in_galaxy: true, meteorite: false }
+    }
+
+    /// Positions of the returned candidates, sorted so two runs can be compared as sets.
+    fn candidate_set(candidates: &[Vec2]) -> Vec<(i32, i32)> {
+        let mut out: Vec<(i32, i32)> = candidates.iter().map(|v| (v.x, v.y)).collect();
+        out.sort_unstable();
+        out
+    }
+
+    /// Distance from the galaxy centre at which the spawn ring starts, as the function
+    /// computes it. Derived rather than hard-coded so retuning the frac can't silently
+    /// invalidate the boundary tests below.
+    fn ring_min_radius() -> i32 {
+        (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64) as i32
+    }
+
+    #[test]
+    fn owned_planet_rejects_a_candidate_regardless_of_scan_order() {
+        // The exact failure a fused build-and-test pass would produce: the owned planet
+        // that should reject this candidate sits AFTER it in the slice. Both orderings must
+        // reject, or players spawn inside established territory.
+        let candidate = ring_body(200, 0);
+        let mut owned = ring_body(200, 10); // 10 GU away, well inside SPAWN_ENEMY_CLEAR_RADIUS
+        owned.owned = true;
+
+        let owned_last = clear_ring_candidates(&[candidate, owned], &[], 0, 0);
+        let owned_first = clear_ring_candidates(&[owned, candidate], &[], 0, 0);
+
+        assert!(owned_last.is_empty(), "candidate survived an owned planet later in the slice");
+        assert!(owned_first.is_empty(), "candidate survived an owned planet earlier in the slice");
+    }
+
+    #[test]
+    fn candidate_set_is_independent_of_body_order() {
+        let mut owned = ring_body(-200, 5);
+        owned.owned = true;
+        let mut meteorite = ring_body(0, 200);
+        meteorite.meteorite = true;
+        let bodies = [
+            ring_body(200, 0),      // clear
+            owned,                  // rejects (-200, 0)
+            ring_body(-200, 0),     // rejected by `owned`
+            meteorite,              // never a home
+            ring_body(0, -200),     // clear
+            ring_body(50, 0),       // inside the ring
+        ];
+
+        let forward = candidate_set(&clear_ring_candidates(&bodies, &[], 0, 0));
+        let mut reversed_bodies = bodies;
+        reversed_bodies.reverse();
+        let reversed = candidate_set(&clear_ring_candidates(&reversed_bodies, &[], 0, 0));
+        let mut rotated_bodies = bodies;
+        rotated_bodies.rotate_left(3);
+        let rotated = candidate_set(&clear_ring_candidates(&rotated_bodies, &[], 0, 0));
+
+        assert_eq!(forward, vec![(0, -200), (200, 0)]);
+        assert_eq!(forward, reversed);
+        assert_eq!(forward, rotated);
+    }
+
+    #[test]
+    fn owned_planet_at_exactly_the_clear_radius_rejects() {
+        // The check is `<= r2`, so a planet sitting exactly on the radius counts as inside.
+        let candidate = ring_body(200, 0);
+        let mut owned = ring_body(200 + SPAWN_ENEMY_CLEAR_RADIUS, 0);
+        owned.owned = true;
+        assert!(clear_ring_candidates(&[candidate, owned], &[], 0, 0).is_empty());
+    }
+
+    #[test]
+    fn owned_planet_one_beyond_the_clear_radius_does_not_reject() {
+        let candidate = ring_body(200, 0);
+        let mut owned = ring_body(200 + SPAWN_ENEMY_CLEAR_RADIUS + 1, 0);
+        owned.owned = true;
+        assert_eq!(
+            candidate_set(&clear_ring_candidates(&[candidate, owned], &[], 0, 0)),
+            vec![(200, 0)]
+        );
+    }
+
+    #[test]
+    fn home_at_exactly_the_spawn_spacing_is_accepted() {
+        // The home check is `< min_dist`, so exactly PLAYER_SPAWN_SPACING away is far enough.
+        let candidate = ring_body(200, 0);
+        let homes = [(200 + PLAYER_SPAWN_SPACING, 0)];
+        assert_eq!(
+            candidate_set(&clear_ring_candidates(&[candidate], &homes, 0, 0)),
+            vec![(200, 0)]
+        );
+    }
+
+    #[test]
+    fn home_one_inside_the_spawn_spacing_rejects() {
+        let candidate = ring_body(200, 0);
+        let homes = [(200 + PLAYER_SPAWN_SPACING - 1, 0)];
+        assert!(clear_ring_candidates(&[candidate], &homes, 0, 0).is_empty());
+    }
+
+    #[test]
+    fn an_eliminated_players_home_stops_blocking_spawns() {
+        // A decayed guest's `player` row is never deleted and keeps its old `home_x`/`home_y`,
+        // so counting it retired that patch of ring permanently — enough of them and the
+        // galaxy could never take another spawn even with every planet back to neutral.
+        let home = (200 + PLAYER_SPAWN_SPACING - 1, 0);
+        assert_eq!(blocking_homes([(true, home.0, home.1)].into_iter()), Vec::new());
+
+        let candidate = ring_body(200, 0);
+        let live = blocking_homes([(false, home.0, home.1)].into_iter());
+        let dead = blocking_homes([(true, home.0, home.1)].into_iter());
+        assert!(clear_ring_candidates(&[candidate], &live, 0, 0).is_empty());
+        assert_eq!(
+            candidate_set(&clear_ring_candidates(&[candidate], &dead, 0, 0)),
+            vec![(200, 0)]
+        );
+    }
+
+    #[test]
+    fn a_live_players_home_still_blocks_alongside_an_eliminated_one() {
+        // The filter drops rows, it does not drop the rule: one live home in the list is
+        // still enough to reject a candidate inside its spacing.
+        let homes = blocking_homes(
+            [(true, 0, 0), (false, 200 + PLAYER_SPAWN_SPACING - 1, 0)].into_iter(),
+        );
+        assert_eq!(homes, vec![(200 + PLAYER_SPAWN_SPACING - 1, 0)]);
+        assert!(clear_ring_candidates(&[ring_body(200, 0)], &homes, 0, 0).is_empty());
+    }
+
+    #[test]
+    fn bodies_inside_the_ring_are_never_candidates() {
+        let inside = ring_body(ring_min_radius() - 1, 0);
+        let outside = ring_body(ring_min_radius() + 1, 0);
+        assert_eq!(
+            candidate_set(&clear_ring_candidates(&[inside, outside], &[], 0, 0)),
+            vec![(ring_min_radius() + 1, 0)]
+        );
+    }
+
+    #[test]
+    fn owned_and_meteorite_bodies_are_never_candidates_themselves() {
+        let mut owned = ring_body(200, 0);
+        owned.owned = true;
+        let mut meteorite = ring_body(-200, 0);
+        meteorite.meteorite = true;
+        assert!(clear_ring_candidates(&[owned, meteorite], &[], 0, 0).is_empty());
+    }
+
+    #[test]
+    fn every_clear_candidate_is_returned_not_just_the_first() {
+        // `find_spawn_planet` draws uniformly from this list. An early-exit implementation
+        // would return one entry and pin every spawn in the galaxy to the same planet.
+        let bodies = [ring_body(200, 0), ring_body(0, 200), ring_body(-200, 0)];
+        assert_eq!(clear_ring_candidates(&bodies, &[], 0, 0).len(), 3);
+    }
+
+    #[test]
+    fn a_planet_in_another_galaxy_never_rejects_a_candidate() {
+        // Licenses narrowing the scan to one galaxy: at the closest two galaxies can ever
+        // be, their planets are MIN_GAP apart, far outside every rejection radius.
+        let min_gap = GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS;
+        let candidate = ring_body(200, 0);
+        let mut foreign = ring_body(200 + min_gap, 0);
+        foreign.owned = true;
+        foreign.in_galaxy = false;
+
+        assert_eq!(
+            candidate_set(&clear_ring_candidates(&[candidate, foreign], &[(200 + min_gap, 0)], 0, 0)),
+            vec![(200, 0)]
+        );
+    }
+
+    #[test]
+    fn galaxy_separation_exceeds_every_spawn_rejection_radius() {
+        // The invariant the test above rests on. If galaxy spacing is ever retuned below
+        // these radii, per-galaxy spawn scanning stops being equivalent to a global one.
+        let min_gap = GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS;
+        assert!(
+            min_gap > SPAWN_ENEMY_CLEAR_RADIUS,
+            "galaxies are {min_gap} GU apart but enemy territory reaches {SPAWN_ENEMY_CLEAR_RADIUS}"
+        );
+        assert!(
+            min_gap > PLAYER_SPAWN_SPACING,
+            "galaxies are {min_gap} GU apart but home spacing reaches {PLAYER_SPAWN_SPACING}"
+        );
+    }
+
+    #[test]
+    fn a_home_outside_the_search_window_never_rejects_a_candidate() {
+        // Licenses reading `player` through the `home_x` index over the galaxy's bounding
+        // box instead of scanning a table that never loses a row. A candidate lies within
+        // GALAXY_RADIUS of the centre and a home rejects one only inside
+        // PLAYER_SPAWN_SPACING, so a home the window drops is out of reach of every
+        // candidate in the galaxy.
+        //
+        // Checked against the real rejection grid, not against the arithmetic: the window
+        // has to agree with whatever `SpawnRejection` actually does.
+        let reach = SPAWN_HOME_SEARCH_REACH;
+        // The furthest out a candidate can sit, which is the worst case for the window.
+        let candidate = ring_body(GALAXY_RADIUS, 0);
+        let inside = candidate_set(&clear_ring_candidates(&[candidate], &[], 0, 0));
+        assert_eq!(inside, vec![(candidate.x, 0)], "the candidate is clear with no homes");
+
+        // Every direction, at the first coordinate the window excludes.
+        for step in 0..64 {
+            let a = step as f64 * std::f64::consts::TAU / 64.0;
+            let hx = ((reach + 1) as f64 * a.cos()).round() as i32;
+            let hy = ((reach + 1) as f64 * a.sin()).round() as i32;
+            assert_eq!(
+                candidate_set(&clear_ring_candidates(&[candidate], &[(hx, hy)], 0, 0)),
+                inside,
+                "a home at ({hx}, {hy}) is outside the window but changed the answer"
+            );
+        }
+    }
+
+    #[test]
+    fn center_within_measures_the_separation_it_is_asked_for() {
+        // The rejection rule new galaxy placement rests on, now that the centres are read
+        // once instead of per candidate point.
+        let centers = [(0, 0), (10_000, 0)];
+        assert!(center_within(&centers, 5, 5, 100), "a centre 7 GU away is within 100");
+        assert!(!center_within(&centers, 5_000, 0, 100), "the midpoint is clear of both");
+        // Exactly `dist` away is clear: the test is strict, so touching disks are allowed
+        // and `GALAXY_MIN_SEPARATION` is the closest two centres may legitimately sit.
+        assert!(!center_within(&[(0, 0)], GALAXY_MIN_SEPARATION, 0, GALAXY_MIN_SEPARATION));
+        assert!(center_within(&[(0, 0)], GALAXY_MIN_SEPARATION - 1, 0, GALAXY_MIN_SEPARATION));
+        assert!(!center_within(&[], 0, 0, GALAXY_MIN_SEPARATION), "nothing rejects in an empty world");
+    }
+
+    #[test]
+    fn has_spawn_room_agrees_with_the_candidate_list() {
+        // Pins the boolean shortcut to the list the real spawn path draws from, so a future
+        // early-exit implementation of `has_spawn_room` cannot answer differently.
+        let mut owned = ring_body(200, 5);
+        owned.owned = true;
+        let mut meteorite = ring_body(0, 200);
+        meteorite.meteorite = true;
+
+        let fixtures: Vec<(&str, Vec<SpawnBody>, Vec<(i32, i32)>)> = vec![
+            ("empty world", vec![], vec![]),
+            ("one clear body", vec![ring_body(200, 0)], vec![]),
+            ("only inside the ring", vec![ring_body(50, 0)], vec![]),
+            ("blocked by owner", vec![ring_body(200, 0), owned], vec![]),
+            ("blocked by home", vec![ring_body(200, 0)], vec![(200, 0)]),
+            ("only a meteorite", vec![meteorite], vec![]),
+            ("mixed", vec![ring_body(200, 0), meteorite, ring_body(50, 0)], vec![]),
+        ];
+
+        for (label, bodies, homes) in fixtures {
+            assert_eq!(
+                has_spawn_room(&bodies, &homes, 0, 0),
+                !clear_ring_candidates(&bodies, &homes, 0, 0).is_empty(),
+                "{label}: has_spawn_room disagreed with clear_ring_candidates"
+            );
+        }
+    }
+
+    // ─── planet count tests ───────────────────────────────────────────────
+
+    #[test]
+    fn meteorites_do_not_count_toward_planet_count() {
+        // Meteorites expire on their own timer, so holding one is not a holding. No e2e test
+        // can cover this: a test player never captures a meteorite, so the exclusion would
+        // look correct even if it were dropped entirely.
+        let meteorites: HashSet<u64> = [7u64, 9].into_iter().collect();
+        assert_eq!(countable_planets([1u64, 2, 7, 9].into_iter(), &meteorites), 2);
+    }
+
+    #[test]
+    fn planet_count_is_every_owned_body_when_no_meteorites_are_held() {
+        let none: HashSet<u64> = HashSet::new();
+        assert_eq!(countable_planets([1u64, 2, 3].into_iter(), &none), 3);
+        assert_eq!(countable_planets(std::iter::empty(), &none), 0);
+    }
+
+    #[test]
+    fn a_player_holding_only_meteorites_counts_zero_planets() {
+        let meteorites: HashSet<u64> = [4u64, 5].into_iter().collect();
+        assert_eq!(countable_planets([4u64, 5].into_iter(), &meteorites), 0);
+    }
+
+    // ─── quest condition tests ────────────────────────────────────────────
+
+    /// A fresh spawn holds one planet at level 1 and no sun: nothing is claimable yet.
+    #[test]
+    fn a_fresh_spawn_satisfies_no_quest() {
+        for kind in QUEST_KINDS {
+            assert!(
+                !quest_satisfied(kind, 1, 0, || 1),
+                "quest {kind} was satisfied at spawn"
+            );
+        }
+    }
+
+    #[test]
+    fn taking_a_second_planet_satisfies_the_conquer_quest() {
+        assert!(!quest_satisfied(QUEST_CONQUER_PLANET, 1, 0, || 1));
+        assert!(quest_satisfied(QUEST_CONQUER_PLANET, 2, 0, || 1));
+    }
+
+    #[test]
+    fn the_upgrade_quest_needs_a_planet_above_level_one() {
+        assert!(!quest_satisfied(QUEST_UPGRADE_PLANET, 9, 0, || 1));
+        assert!(quest_satisfied(QUEST_UPGRADE_PLANET, 1, 0, || 2));
+    }
+
+    #[test]
+    fn the_sun_quest_needs_one_sun() {
+        assert!(!quest_satisfied(QUEST_CONQUER_SUN, 20, 0, || 10));
+        assert!(quest_satisfied(QUEST_CONQUER_SUN, 1, 1, || 1));
+    }
+
+    /// The planet scan behind `max_planet_level` is the expensive part of `evaluate_quests`,
+    /// and it runs on every capture. Only the upgrade quest may pay for it.
+    #[test]
+    fn the_counter_backed_quests_never_read_the_planet_level() {
+        for kind in [QUEST_CONQUER_PLANET, QUEST_CONQUER_SUN] {
+            quest_satisfied(kind, 5, 1, || panic!("quest {kind} scanned planet levels"));
+        }
+    }
+
+    #[test]
+    fn an_unknown_quest_kind_is_never_satisfied() {
+        // Guards the client/server mirror: a kind only the client knows about must not be
+        // silently treated as done (and paid for) by a stale server.
+        assert!(!quest_satisfied(99, u32::MAX, u32::MAX, || u32::MAX));
+    }
+
+    // ─── galaxy provisioning decision tests ───────────────────────────────
+
+    #[test]
+    fn a_world_with_no_ready_galaxy_needs_one() {
+        assert!(needs_new_galaxy(None, || false));
+        assert!(needs_new_galaxy(None, || true));
+    }
+
+    #[test]
+    fn provisioning_starts_at_exactly_the_prep_threshold() {
+        // The check is `>=`, so the threshold itself already triggers a fresh galaxy.
+        assert!(needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD), || true));
+    }
+
+    #[test]
+    fn a_filling_world_with_room_to_spawn_needs_nothing() {
+        assert!(!needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD - 0.01), || true));
+    }
+
+    #[test]
+    fn a_saturated_ring_needs_a_galaxy_even_well_below_the_threshold() {
+        // Ring saturation is not the same as occupancy: a handful of spawns can exhaust the
+        // ring while the galaxy is still almost entirely neutral.
+        assert!(needs_new_galaxy(Some(0.01), || false));
+    }
+
+    #[test]
+    fn the_ring_search_is_skipped_once_the_threshold_decides() {
+        // The ring search walks a galaxy's planets and is the most expensive thing the
+        // maintenance tick does. Past the prep threshold the answer cannot change the outcome,
+        // so it must not be asked at all — that laziness is the entire point of taking a
+        // closure here rather than a bool.
+        let asked = std::cell::Cell::new(0u32);
+        let probe = || {
+            asked.set(asked.get() + 1);
+            true
+        };
+
+        assert!(needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD), probe));
+        assert_eq!(asked.get(), 0, "ring search ran even though the threshold already decided");
+
+        let probe2 = || {
+            asked.set(asked.get() + 1);
+            true
+        };
+        assert!(!needs_new_galaxy(Some(GALAXY_PREP_THRESHOLD - 0.01), probe2));
+        assert_eq!(asked.get(), 1, "ring search was skipped when it was the deciding factor");
+    }
+
+    #[test]
+    fn spawnable_excludes_galaxies_at_capacity() {
+        // `<` is strict, so a galaxy sitting exactly at the cap is full.
+        let fracs = [(1, GALAXY_OCCUPANCY_FULL), (2, GALAXY_OCCUPANCY_FULL - 0.01)];
+        assert_eq!(spawnable_ordered(&fracs), vec![2]);
+    }
+
+    #[test]
+    fn spawnable_is_ordered_emptiest_first() {
+        let fracs = [(1, 0.4), (2, 0.1), (3, 0.25)];
+        assert_eq!(spawnable_ordered(&fracs), vec![2, 3, 1]);
+    }
+
+    #[test]
+    fn spawnable_keeps_input_order_for_equal_occupancy() {
+        // `resolve_spawn` takes the first entry with ring room. The sort must be stable, or
+        // equally empty galaxies swap places between ticks and joining players follow.
+        //
+        // The tie run is deliberately longer than 20 entries: `sort_unstable` degrades to an
+        // insertion sort below that, which is stable by accident, so a short fixture would
+        // pass against either sort and prove nothing.
+        let mut fracs: Vec<(u64, f64)> = (0..40u64).map(|i| (100 - i, 0.2)).collect();
+        fracs.push((1, 0.1));
+
+        let expected: Vec<u64> = std::iter::once(1).chain((0..40u64).map(|i| 100 - i)).collect();
+        assert_eq!(spawnable_ordered(&fracs), expected);
+    }
+
+    #[test]
+    fn readiest_fraction_is_the_minimum_or_none() {
+        assert_eq!(readiest_fraction(&[]), None);
+        assert_eq!(readiest_fraction(&[0.4, 0.1, 0.25]), Some(0.1));
+        assert_eq!(readiest_fraction(&[0.3]), Some(0.3));
+    }
+
+    // ─── meteorite placement tests ────────────────────────────────────────
+
+    #[test]
+    fn meteorite_placement_stays_inside_the_disk() {
+        // Sweep the roll space; every offset must satisfy dx² + dy² <= R². The rim rolls
+        // are the ones that matter — `round` can push a point one unit past the edge, and
+        // a meteorite outside the disk would sit in the void between galaxies.
+        for i in 0..=100u32 {
+            for j in 0..=100u32 {
+                let (dx, dy) = disk_offset_from_rolls(i as f64 / 100.0, j as f64 / 100.0, GALAXY_RADIUS);
+                assert!(
+                    dx * dx + dy * dy <= GALAXY_RADIUS * GALAXY_RADIUS,
+                    "({dx}, {dy}) escaped the disk for rolls ({i}, {j})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn meteorite_placement_is_area_uniform_not_core_biased() {
+        // `sqrt(u1)` is what makes this uniform over area rather than over radius. Half
+        // the disk's area lies outside r = R/√2 (the spawn ring), so half the placements
+        // must land there. Without the sqrt only ~29% would, and most meteorites would
+        // appear in the core behind a 200-1000 probe garrison.
+        let ring2 = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64).powi(2);
+        let samples = 1000;
+        let in_ring = (0..samples)
+            .filter(|i| {
+                let u1 = (*i as f64 + 0.5) / samples as f64;
+                let (dx, dy) = disk_offset_from_rolls(u1, 0.123, GALAXY_RADIUS);
+                (dx * dx + dy * dy) as f64 >= ring2
+            })
+            .count();
+        let frac = in_ring as f64 / samples as f64;
+        assert!((frac - 0.5).abs() < 0.02, "expected ~50% in the spawn ring, got {frac}");
+    }
+
+    #[test]
+    fn meteorite_garrison_scales_toward_the_core() {
+        // The reward is fixed at 1 credit, so distance from the core is the entire price
+        // curve: a rim meteorite is a free grab, a core one is a siege. This pins the
+        // bounds `initial_neutral_probe_count` rolls between at each end.
+        assert_eq!(core_proximity(0, 0, 0, 0), 1.0);
+        assert_eq!(core_proximity(GALAXY_RADIUS, 0, 0, 0), 0.0);
+        // Anywhere in the outer spawn ring the band is flat at the rim values.
+        let ring_edge = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64).ceil() as i32;
+        assert_eq!(core_proximity(ring_edge, 0, 0, 0), 0.0);
+        assert!(NEUTRAL_PROBE_RIM_MAX < NEUTRAL_PROBE_CORE_MIN);
+    }
+
+    #[test]
+    fn meteorite_steady_state_fits_under_the_cap() {
+        // Four alive per galaxy at equilibrium (60 min life / 15 min interval). The cap is
+        // only a drift guard, so it must stay clear of the steady state — set them equal
+        // and the spawner starts dropping meteorites on the boundary tick.
+        let steady = (METEORITE_LIFETIME_MS / METEORITE_SPAWN_INTERVAL_MS) as usize;
+        assert!(
+            METEORITE_MAX_PER_GALAXY > steady,
+            "cap {METEORITE_MAX_PER_GALAXY} does not clear the steady state {steady}"
+        );
+    }
+
+    // ─── referral tests ───────────────────────────────────────────────────
+
+    #[test]
+    fn referral_pays_only_at_or_past_the_bar() {
+        assert!(!referral_payable(false, 0));
+        assert!(!referral_payable(false, REFERRAL_QUALIFY_TOTAL_ENERGY - 1));
+        assert!(referral_payable(false, REFERRAL_QUALIFY_TOTAL_ENERGY));
+        assert!(referral_payable(false, REFERRAL_QUALIFY_TOTAL_ENERGY * 10));
+    }
+
+    #[test]
+    fn referral_never_pays_twice() {
+        // `paid` is the only thing standing between the once-a-minute sweep and an
+        // unbounded credit faucet: the row stays visible to `process_referral_rewards`
+        // until it flips, and the invitee's energy only keeps climbing.
+        assert!(!referral_payable(true, REFERRAL_QUALIFY_TOTAL_ENERGY));
+        assert!(!referral_payable(true, u64::MAX));
+    }
+
+    #[test]
+    fn referral_code_alphabet_has_no_ambiguous_glyphs() {
+        // A code gets read aloud and retyped, so the glyph pairs that get confused must
+        // not be in it at all.
+        for bad in b"IO01" {
+            assert!(
+                !REFERRAL_CODE_ALPHABET.contains(bad),
+                "{} is ambiguous and must not be in the alphabet",
+                *bad as char
+            );
+        }
+        assert_eq!(REFERRAL_CODE_ALPHABET.len(), 32);
+        assert!(REFERRAL_CODE_ALPHABET.iter().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()));
+    }
+
+    #[test]
+    fn sanitize_referral_code_normalizes_case_and_whitespace() {
+        // Links get pasted with stray spaces and typed in lowercase; both must resolve.
+        let canonical = referral_code_from_indices(&[0, 1, 2, 3, 4, 5]);
+        assert_eq!(sanitize_referral_code(&canonical), Some(canonical.clone()));
+        assert_eq!(sanitize_referral_code(&canonical.to_lowercase()), Some(canonical.clone()));
+        assert_eq!(sanitize_referral_code(&format!("  {canonical} ")), Some(canonical));
+    }
+
+    #[test]
+    fn sanitize_referral_code_rejects_malformed_input() {
+        assert_eq!(sanitize_referral_code(""), None);
+        assert_eq!(sanitize_referral_code("ABCDE"), None); // too short
+        assert_eq!(sanitize_referral_code("ABCDEFG"), None); // too long
+        assert_eq!(sanitize_referral_code("ABC-EF"), None); // not in the alphabet
+        assert_eq!(sanitize_referral_code("ABCDEÜ"), None); // multi-byte, and not ASCII
+        // The ambiguous glyphs are rejected rather than mapped onto their lookalikes: a
+        // code containing one was never issued, so accepting it would only mask a typo.
+        assert_eq!(sanitize_referral_code("ABCDE0"), None);
+        assert_eq!(sanitize_referral_code("ABCDEO"), None);
+    }
+
+    #[test]
+    fn generated_codes_round_trip_through_the_sanitizer() {
+        // The generator and the parser are the two halves of one contract. If either
+        // drifts — a longer code, a glyph added to the alphabet — every link this build
+        // hands out stops resolving, and nothing else in the suite would notice.
+        for start in 0..REFERRAL_CODE_ALPHABET.len() {
+            let indices: Vec<usize> = (0..REFERRAL_CODE_LEN).map(|i| start + i * 7).collect();
+            let code = referral_code_from_indices(&indices);
+            assert_eq!(code.len(), REFERRAL_CODE_LEN);
+            assert_eq!(sanitize_referral_code(&code), Some(code.clone()), "{code} failed to round trip");
+        }
+    }
+
+    // ─── command preset tests ─────────────────────────────────────────────
+
+    #[test]
+    fn sanitize_preset_name_trims_and_keeps_the_rest() {
+        assert_eq!(sanitize_preset_name("Low planets"), Some("Low planets".to_string()));
+        assert_eq!(sanitize_preset_name("  Low planets  "), Some("Low planets".to_string()));
+        assert_eq!(sanitize_preset_name("Sonnenfeger"), Some("Sonnenfeger".to_string()));
+    }
+
+    #[test]
+    fn sanitize_preset_name_rejects_what_it_cannot_render() {
+        assert_eq!(sanitize_preset_name(""), None);
+        assert_eq!(sanitize_preset_name("   "), None);
+        assert_eq!(sanitize_preset_name("\n\t"), None);
+    }
+
+    #[test]
+    fn sanitize_preset_name_strips_control_characters() {
+        // A newline inside the name would break the row it renders in, so it goes rather
+        // than the whole name being refused.
+        assert_eq!(sanitize_preset_name("Low\nplanets"), Some("Lowplanets".to_string()));
+        assert_eq!(sanitize_preset_name("Low\u{7}"), Some("Low".to_string()));
+    }
+
+    #[test]
+    fn preset_name_length_is_counted_in_characters() {
+        // The reducer's own check, mirrored here because a byte-length check would refuse
+        // a name that fits the panel in any language with multi-byte letters.
+        let name = "ü".repeat(MAX_PRESET_NAME_LENGTH);
+        assert_eq!(name.chars().count(), MAX_PRESET_NAME_LENGTH);
+        assert!(name.len() > MAX_PRESET_NAME_LENGTH);
+    }
+
+    // ─── browser attestation tests ────────────────────────────────────────
+
+    #[test]
+    fn attestation_expiry_is_strictly_in_the_future() {
+        let t = |ms: i64| Timestamp::from_micros_since_unix_epoch(ms * 1000);
+        // Matches how `require_feature` reads a subscription: the instant it equals `now`
+        // it has run out, so a zero-length pass never grants anything.
+        assert!(attestation_fresh(t(1000), t(999)));
+        assert!(!attestation_fresh(t(1000), t(1000)));
+        assert!(!attestation_fresh(t(1000), t(1001)));
+    }
+
+    #[test]
+    fn attestation_ttl_is_clamped_to_what_the_module_will_honour() {
+        // Express proposes the TTL, so a misconfigured environment variable must not be
+        // able to mint a pass that outlives the abuse it is meant to price.
+        assert_eq!(clamp_attestation_ttl(0), ATTESTATION_TTL_MIN_MS);
+        assert_eq!(clamp_attestation_ttl(u64::MAX), ATTESTATION_TTL_MAX_MS);
+        assert_eq!(clamp_attestation_ttl(30 * 60 * 1000), 30 * 60 * 1000);
+        assert!(ATTESTATION_TTL_MIN_MS < ATTESTATION_TTL_MAX_MS);
+    }
+
+    // ─── guest entry tests ────────────────────────────────────────────────
+
+    #[test]
+    fn sanitize_fingerprint_rejects_what_it_cannot_key_on() {
+        assert_eq!(sanitize_fingerprint("abc123"), Some("abc123".to_string()));
+        assert_eq!(sanitize_fingerprint("  abc123 "), Some("abc123".to_string()));
+        assert_eq!(sanitize_fingerprint(""), None);
+        assert_eq!(sanitize_fingerprint("   "), None);
+        assert_eq!(sanitize_fingerprint("abc-123"), None);
+        assert_eq!(sanitize_fingerprint("abcü"), None);
+        assert_eq!(sanitize_fingerprint(&"a".repeat(MAX_FINGERPRINT_LEN)).is_some(), true);
+        assert_eq!(sanitize_fingerprint(&"a".repeat(MAX_FINGERPRINT_LEN + 1)), None);
+    }
+
+    #[test]
+    fn an_existing_player_enters_whatever_the_fingerprint_says() {
+        // The first branch, and the reason a fingerprint that stops computing (a browser
+        // update, a changed screen) never locks out somebody who is already playing.
+        for (fp_present, fp_owned_by_other) in [(true, false), (true, true), (false, false)] {
+            assert_eq!(
+                guest_entry(true, false, false, fp_present, fp_owned_by_other),
+                GuestEntry::Resume,
+            );
+            assert_eq!(
+                guest_entry(true, true, false, fp_present, fp_owned_by_other),
+                GuestEntry::Respawn,
+            );
+        }
+    }
+
+    #[test]
+    fn a_fresh_device_with_its_own_fingerprint_gets_a_guest() {
+        assert_eq!(guest_entry(false, false, false, true, false), GuestEntry::Create);
+    }
+
+    #[test]
+    fn no_fingerprint_means_no_guest() {
+        // The cap cannot be applied, and waving it through made a privacy browser one guest
+        // per storage clear.
+        assert_eq!(guest_entry(false, false, false, false, false), GuestEntry::RequireAccount);
+    }
+
+    #[test]
+    fn a_fingerprint_owned_by_somebody_else_is_refused_not_resumed() {
+        // This used to alias the device onto the account the fingerprint pointed at. A
+        // visitorId is a fuzzy hash, so that handed a colliding stranger the empire — and
+        // through verify_email's SIGN UP branch, the account's email as well.
+        assert_eq!(guest_entry(false, false, false, true, true), GuestEntry::DeviceTaken);
+    }
+
+    #[test]
+    fn both_refusals_carry_their_marker() {
+        // The client tells the two apart by these substrings and shows a translated line for
+        // each. Rewording a message without its marker degrades silently to the raw English.
+        assert!(GUEST_NEEDS_ACCOUNT_ERR.contains(GUEST_NEEDS_ACCOUNT_MARKER));
+        assert!(GUEST_DEVICE_TAKEN_ERR.contains(GUEST_DEVICE_TAKEN_MARKER));
+        assert!(!GUEST_NEEDS_ACCOUNT_ERR.contains(GUEST_DEVICE_TAKEN_MARKER));
+        assert!(!GUEST_DEVICE_TAKEN_ERR.contains(GUEST_NEEDS_ACCOUNT_MARKER));
+    }
+
+    #[test]
+    fn a_verified_address_outranks_the_device_cap() {
+        // What makes both refusals recoverable: the player registers, comes back through
+        // here and gets their own account. It must hold for the collision case too, or a
+        // device that collides with somebody would have no way in at all.
+        assert_eq!(guest_entry(false, false, true, false, false), GuestEntry::Create);
+        assert_eq!(guest_entry(false, false, true, true, true), GuestEntry::Create);
+    }
+
+    // ─── compute_production tests ─────────────────────────────────────────
+
+    #[test]
+    fn production_no_elapsed_time() {
+        let (count, consumed) = compute_production(5, 1, true, 0);
+        assert_eq!(count, 5);
+        assert_eq!(consumed, 0);
+    }
+
+    #[test]
+    fn production_partial_interval_no_tick() {
+        // 30s elapsed, interval is 60s → no tick
+        let (count, consumed) = compute_production(5, 1, true, 30_000);
+        assert_eq!(count, 5);
+        assert_eq!(consumed, 0);
+    }
+
+    #[test]
+    fn production_one_tick() {
+        // 60s elapsed, level 1 (1 probe/min), start at 5 → 6
+        let (count, consumed) = compute_production(5, 1, true, 60_000);
+        assert_eq!(count, 6);
+        assert_eq!(consumed, 60_000);
+    }
+
+    #[test]
+    fn production_grows_unbounded() {
+        // No capacity: 20 ticks at level 1 (1/min), start at 5 → 25.
+        let (count, consumed) = compute_production(5, 1, true, 20 * 60_000);
+        assert_eq!(count, 25);
+        assert_eq!(consumed, 20 * 60_000);
+    }
+
+    #[test]
+    fn production_scales_by_level() {
+        // Level 3 makes 3/min: 0 + 10 ticks · 3 = 30.
+        let (count, consumed) = compute_production(0, 3, true, 10 * 60_000);
+        assert_eq!(count, 30);
+        assert_eq!(consumed, 10 * 60_000);
+        // Level 10 makes 10/min: 0 + 5 ticks · 10 = 50.
+        let (count10, _) = compute_production(0, 10, true, 5 * 60_000);
+        assert_eq!(count10, 50);
+    }
+
+    #[test]
+    fn production_grows_from_any_start() {
+        // No cap, no decay: a high starting count keeps growing.
+        let (count, consumed) = compute_production(15, 1, true, 3 * 60_000);
+        assert_eq!(count, 18);
+        assert_eq!(consumed, 3 * 60_000);
+    }
+
+    #[test]
+    fn production_no_owner_no_growth() {
+        // Unowned planet: no growth
+        let (count, consumed) = compute_production(5, 1, false, 10 * 60_000);
+        assert_eq!(count, 5);
+        assert_eq!(consumed, 10 * 60_000);
+    }
+
+    #[test]
+    fn production_zero_rate_no_growth() {
+        // A meteorite is owned but `effective_interval_and_rate` gives it rate 0, so the
+        // garrison stays put while the tick still advances by the consumed intervals.
+        let (count, consumed) =
+            compute_production_with_interval(5, 0, true, 10 * 60_000, PROBE_PRODUCTION_INTERVAL_MS);
+        assert_eq!(count, 5);
+        assert_eq!(consumed, 10 * 60_000);
+    }
+
+    #[test]
+    fn production_partial_plus_full() {
+        // 90s elapsed = 1 full tick + 30s partial. Only 1 tick consumed.
+        let (count, consumed) = compute_production(5, 1, true, 90_000);
+        assert_eq!(count, 6);
+        assert_eq!(consumed, 60_000);
+    }
+
+    // ─── compute_automation_threshold tests ─────────────────────────────
+
+    #[test]
+    fn threshold_attack_only() {
+        // Attack fires at the flat ATTACK_AUTOMATION_THRESHOLD, independent of level.
+        assert_eq!(compute_automation_threshold(1, true, false), Some(ATTACK_AUTOMATION_THRESHOLD));
+    }
+
+    #[test]
+    fn threshold_attack_independent_of_level() {
+        assert_eq!(compute_automation_threshold(3, true, false), Some(ATTACK_AUTOMATION_THRESHOLD));
+    }
+
+    #[test]
+    fn threshold_upgrade_only() {
+        // Upgrade fires once the planet can afford the upgrade: upgrade_cost(1) = 100.
+        assert_eq!(compute_automation_threshold(1, false, true), Some(100));
+    }
+
+    #[test]
+    fn threshold_no_automation() {
+        assert_eq!(compute_automation_threshold(1, false, false), None);
+    }
+
+    #[test]
+    fn threshold_max_level_upgrade() {
+        // At max level, upgrade not possible → None (only upgrade set)
+        assert_eq!(compute_automation_threshold(MAX_LEVEL, false, true), None);
+    }
+
+    #[test]
+    fn threshold_both_takes_the_lower() {
+        // Level 1: upgrade_cost(1)=100 fires before the attack threshold (1000).
+        assert_eq!(compute_automation_threshold(1, true, true), Some(100));
+    }
+
+    // ─── compute_schedule_delay_ms tests ──────────────────────────────────
+
+    #[test]
+    fn schedule_attack_from_zero_probes() {
+        // Level 1 (1/min), 0 probes. Attack threshold 1000 → 1000 ticks.
+        let delay = compute_schedule_delay_ms(0, 1, true, 0, true, false);
+        assert_eq!(delay, Some(ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000));
+    }
+
+    #[test]
+    fn schedule_attack_already_at_threshold() {
+        // Already at the attack threshold → fire immediately (delay = consumed_ms = 0).
+        let delay = compute_schedule_delay_ms(ATTACK_AUTOMATION_THRESHOLD, 1, true, 0, true, false);
+        assert_eq!(delay, Some(0));
+    }
+
+    #[test]
+    fn schedule_attack_with_partial_progress_preserved() {
+        // Level 1, 7 probes, attack threshold 1000 → need 993 → 993·60000.
+        let delay = compute_schedule_delay_ms(7, 1, true, 0, true, false);
+        assert_eq!(delay, Some(993 * 60_000));
+    }
+
+    #[test]
+    fn schedule_upgrade_fires_at_cost() {
+        // Level 1, upgrade_cost=100, 0 probes, 1/min → 100 ticks.
+        let delay = compute_schedule_delay_ms(0, 1, true, 0, false, true);
+        assert_eq!(delay, Some(100 * 60_000));
+    }
+
+    #[test]
+    fn schedule_upgrade_higher_level_uses_rate() {
+        // Level 2: upgrade_cost=400, rate=2/min → ceil(400/2)=200 ticks.
+        let delay = compute_schedule_delay_ms(0, 2, true, 0, false, true);
+        assert_eq!(delay, Some(200 * 60_000));
+    }
+
+    #[test]
+    fn schedule_attack_higher_level_uses_rate() {
+        // Level 3: attack threshold 1000, rate=3/min → ceil(1000/3)=334 ticks.
+        let delay = compute_schedule_delay_ms(0, 3, true, 0, true, false);
+        assert_eq!(delay, Some(334 * 60_000));
+    }
+
+    #[test]
+    fn schedule_no_automation() {
+        // Neither attack nor upgrade → None
+        let delay = compute_schedule_delay_ms(5, 1, true, 0, false, false);
+        assert_eq!(delay, None);
+    }
+
+    #[test]
+    fn schedule_max_level_upgrade_only() {
+        // At max level, upgrade not possible → None
+        let delay = compute_schedule_delay_ms(5, MAX_LEVEL, true, 0, false, true);
+        assert_eq!(delay, None);
+    }
+
+    // ─── Scenario: full attack cycle timing ──────────────────────────────
+
+    #[test]
+    fn full_cycle_attack_drain_and_refill() {
+        // Level 1 planet, attack threshold = 1000.
+        // 1) Attack fires when at 1000. Planet drained to 0, last_update_tick=T.
+        // 2) Schedule next attack: from 0 probes, 0 elapsed → 1000 ticks.
+        let delay = compute_schedule_delay_ms(0, 1, true, 0, true, false);
+        assert_eq!(delay, Some(ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000));
+
+        // 3) Scheduler fires after 1000 minutes; production reaches the threshold.
+        let (probes, consumed) = compute_production(0, 1, true, ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000);
+        assert_eq!(probes, ATTACK_AUTOMATION_THRESHOLD);
+        assert_eq!(consumed, ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000);
+    }
+
+    #[test]
+    fn full_cycle_with_intermediate_arrival() {
+        // Level 1 planet, attack threshold 1000, probe_count=0 at T0.
+        // At T0+150000 (2.5 ticks) a friendly swarm arrives with 3 probes.
+        let (probes_at_arrival, consumed_at_arrival) = compute_production(0, 1, true, 150_000);
+        assert_eq!(probes_at_arrival, 2); // 2 full ticks at 1/min
+        assert_eq!(consumed_at_arrival, 120_000);
+
+        // After arrival: probe_count = 2 + 3 = 5, last_update_tick = T0 + 120000.
+        let new_probe_count = probes_at_arrival + 3;
+        assert_eq!(new_probe_count, 5);
+
+        // reschedule: from 5 probes, need 995 more to reach the 1000 threshold.
+        let delay = compute_schedule_delay_ms(5, 1, true, 30_000, true, false);
+        assert_eq!(delay, Some(995 * 60_000));
+    }
+
+    #[test]
+    fn scheduler_fires_1ms_early_harmless_reschedule() {
+        // Upgrade automation, level 1, upgrade_cost=100. probe_count=0 at T0,
+        // schedule at T0+100*60000. Scheduler fires 1ms early.
+        let (probes, consumed) = compute_production(0, 1, true, 100 * 60_000 - 1);
+        assert_eq!(probes, 99); // only 99 ticks completed
+        assert_eq!(consumed, 99 * 60_000);
+
+        // Condition not met (99 < 100). Reschedule: need 1 more, elapsed-in-tick 59999.
+        let delay = compute_schedule_delay_ms(99, 1, true, 59_999, false, true);
+        assert_eq!(delay, Some(60_000));
+        // Reschedule lands at (T0+99*60000) + 60000 = T0+100*60000. Same as original. ✓
+    }
+
+    #[test]
+    fn scheduler_fires_late_still_works() {
+        // Upgrade automation, level 1, threshold 100. Scheduler fires 15s late.
+        let (probes, consumed) = compute_production(0, 1, true, 100 * 60_000 + 15_000);
+        assert_eq!(probes, 100); // 100 ticks completed (threshold reached)
+        assert_eq!(consumed, 100 * 60_000);
+        // Upgrade fires immediately — 15s late but still fires. ✓
+    }
+
+    // ─── swarm_speed_multiplier / compute_travel_time_ms tests ────────────
+
+    #[test]
+    fn swarm_speed_multiplier_table() {
+        // Linear from 0.25× at the core to 4× at the rim (GALAXY_RADIUS). Galaxy at origin.
+        let approx = |a: f64, b: f64| (a - b).abs() < 0.01;
+        assert!(approx(swarm_speed_multiplier(0, 0, 0, 0), 0.25));
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS, 0, 0, 0), 4.0));
+        assert!(approx(swarm_speed_multiplier(0, GALAXY_RADIUS, 0, 0), 4.0));
+        // Core-proximity ramps over the spawn ring, whose inner edge is at
+        // GALAXY_SPAWN_MIN_RADIUS_FRAC·R = R/√2 ≈ 181.02 (the ring is 50% of the disk area),
+        // flat beyond it. At half-radius (128): proximity = 1 - 128/181.02 = 0.292893, so
+        // speed = 4 - 3.75·0.292893 = 2.901650.
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS / 2, 0, 0, 0), 2.901650));
+        // Ramp midpoint (90 ≈ half the ring inner radius): proximity = 1 - 90/181.02 =
+        // 0.502816, so speed = 4 - 3.75·0.502816 = 2.114439.
+        let band_mid = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64 / 2.0) as i32;
+        assert!(approx(swarm_speed_multiplier(band_mid, 0, 0, 0), 2.114439));
+        // Beyond the rim clamps to 4× (does not exceed).
+        assert!(approx(swarm_speed_multiplier(GALAXY_RADIUS * 2, 0, 0, 0), 4.0));
+    }
+
+    #[test]
+    fn travel_time_scales_with_distance_from_center() {
+        // At the rim (4×) a swarm covers the same distance ~4× faster than baseline.
+        assert_eq!(
+            compute_travel_time_ms(10.0, GALAXY_RADIUS, 0, 0, 0),
+            (10.0 * PROBE_PRODUCTION_INTERVAL_MS as f64 / 4.0) as u64
+        );
+        // At the core (0.25×) it takes ~4× longer than baseline.
+        assert_eq!(
+            compute_travel_time_ms(10.0, 0, 0, 0, 0),
+            (10.0 * PROBE_PRODUCTION_INTERVAL_MS as f64 / 0.25) as u64
+        );
+    }
+
+    // ─── resolve_combat tests ─────────────────────────────────────────────
+
+    #[test]
+    fn combat_friendly_reinforcement() {
+        let owner = Identity::from_byte_array([1; 32]);
+        let (count, result_owner) = resolve_combat(5, Some(owner), 3, owner, false);
+        assert_eq!(count, 8);
+        assert_eq!(result_owner, Some(owner));
+    }
+
+    #[test]
+    fn combat_reinforcement_saturates_instead_of_wrapping() {
+        // Stockpiling toward BLACK_HOLE_COLLAPSE_THRESHOLD pushes ~1e7 probes through
+        // this branch, and probe counts have no cap at all. Wrapping would hand an
+        // attacker an empty garrison.
+        let owner = Identity::from_byte_array([1; 32]);
+        let (count, result_owner) = resolve_combat(u32::MAX - 1, Some(owner), 100, owner, false);
+        assert_eq!(count, u32::MAX);
+        assert_eq!(result_owner, Some(owner));
+    }
+
+    #[test]
+    fn combat_attacker_wins() {
+        let defender = Identity::from_byte_array([1; 32]);
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, result_owner) = resolve_combat(5, Some(defender), 8, attacker, false);
+        assert_eq!(count, 3); // 8 - 5
+        assert_eq!(result_owner, Some(attacker));
+    }
+
+    #[test]
+    fn combat_defender_holds() {
+        let defender = Identity::from_byte_array([1; 32]);
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, result_owner) = resolve_combat(10, Some(defender), 4, attacker, false);
+        assert_eq!(count, 6); // 10 - 4
+        assert_eq!(result_owner, Some(defender));
+    }
+
+    #[test]
+    fn combat_equal_forces_defender_holds() {
+        let defender = Identity::from_byte_array([1; 32]);
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, result_owner) = resolve_combat(5, Some(defender), 5, attacker, false);
+        assert_eq!(count, 0);
+        assert_eq!(result_owner, Some(defender));
+    }
+
+    #[test]
+    fn combat_attack_unowned_planet() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, result_owner) = resolve_combat(3, None, 7, attacker, false);
+        assert_eq!(count, 4); // 7 - 3
+        assert_eq!(result_owner, Some(attacker));
+    }
+
+    #[test]
+    fn combat_attack_unowned_loses() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, result_owner) = resolve_combat(10, None, 4, attacker, false);
+        assert_eq!(count, 6);
+        assert_eq!(result_owner, None);
+    }
+
+    // ─── resolve_planet_combat (Defense / Toughness) tests ────────────────
+
+    #[test]
+    fn planet_combat_no_upgrades_matches_plain() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        // No defense/toughness → identical to resolve_combat.
+        let (count, owner) = resolve_planet_combat(10, Some(defender), 4, attacker, false, 0, 0);
+        assert_eq!(count, 6);
+        assert_eq!(owner, Some(defender));
+    }
+
+    #[test]
+    fn planet_combat_defense_lets_defender_hold() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        // 100 defenders at Defense 100 → effective 200; a 150-probe attack that would
+        // otherwise break through is repelled.
+        let (count, owner) = resolve_planet_combat(100, Some(defender), 150, attacker, false, 100, 0);
+        assert_eq!(owner, Some(defender));
+        // 200 effective - 150 = 50 effective → 50 / 2 = 25 real probes.
+        assert_eq!(count, 25);
+    }
+
+    #[test]
+    fn planet_combat_defense_absorbs_before_capture() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        // 100 defenders at Defense 100 → effective 200; 250 attackers still win but
+        // leave only 250 - 200 = 50 behind.
+        let (count, owner) = resolve_planet_combat(100, Some(defender), 250, attacker, false, 100, 0);
+        assert_eq!(owner, Some(attacker));
+        assert_eq!(count, 50);
+    }
+
+    #[test]
+    fn planet_combat_toughness_recovers_losses() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        // No defense, Toughness 100: 100 defenders vs 40 attackers holds at 60, and
+        // 50% of the 40 lost (20) are recovered → 80.
+        let (count, owner) = resolve_planet_combat(100, Some(defender), 40, attacker, false, 0, 100);
+        assert_eq!(owner, Some(defender));
+        assert_eq!(count, 80);
+    }
+
+    #[test]
+    fn planet_combat_no_bonus_on_reinforcement() {
+        let owner = Identity::from_byte_array([1; 32]);
+        // Friendly reinforcement ignores defensive upgrades entirely.
+        let (count, result_owner) = resolve_planet_combat(5, Some(owner), 3, owner, false, 100, 100);
+        assert_eq!(count, 8);
+        assert_eq!(result_owner, Some(owner));
+    }
+
+    // ─── Multi-level upgrade automation tests ─────────────────────────────
+
+    /// Simulate the upgrade loop logic from reschedule_planet_automation
+    fn simulate_multi_upgrade(start_level: u32, start_probes: u32) -> (u32, u32) {
+        let mut probes_left = start_probes;
+        let mut new_level = start_level;
+        while new_level < MAX_LEVEL {
+            let cost = upgrade_cost(new_level);
+            if probes_left >= cost {
+                probes_left -= cost;
+                new_level += 1;
+            } else {
+                break;
+            }
+        }
+        (new_level, probes_left)
+    }
+
+    // upgrade_cost(L) == 100·L²:
+    // L1=100, L2=400, L3=900, L4=1600, L5=2500, L6=3600, L7=4900, L8=6400, L9=8100.
+
+    #[test]
+    fn upgrade_multi_level_single_step() {
+        // Level 1, cost = 100. With 100 probes, upgrade to level 2, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 100);
+        assert_eq!(level, 2);
+        assert_eq!(probes, 0);
+    }
+
+    #[test]
+    fn upgrade_multi_level_two_steps() {
+        // Level 1: cost=100, level 2: cost=400. Total=500.
+        // With 500 probes → level 3, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 500);
+        assert_eq!(level, 3);
+        assert_eq!(probes, 0);
+    }
+
+    #[test]
+    fn upgrade_multi_level_partial_remainder() {
+        // Level 1: cost=100, level 2: cost=400. With 250 probes → level 2 (cost 100
+        // paid), 150 left < 400 needed for the next step.
+        let (level, probes) = simulate_multi_upgrade(1, 250);
+        assert_eq!(level, 2);
+        assert_eq!(probes, 150);
+    }
+
+    #[test]
+    fn upgrade_multi_level_many_steps() {
+        // Levels 1 through 5: costs are 100+400+900+1600+2500 = 5500 total.
+        // With 5500 probes → level 6, 0 left.
+        let (level, probes) = simulate_multi_upgrade(1, 5_500);
+        assert_eq!(level, 6);
+        assert_eq!(probes, 0);
+    }
+
+    #[test]
+    fn upgrade_multi_level_not_enough_for_first() {
+        // Level 1, cost=100. Only 50 probes → stays at level 1.
+        let (level, probes) = simulate_multi_upgrade(1, 50);
+        assert_eq!(level, 1);
+        assert_eq!(probes, 50);
+    }
+
+    #[test]
+    fn upgrade_multi_level_caps_at_max() {
+        // Level 9, cost=8100. With 20000 probes → level 10 (MAX), 11900 left.
+        let (level, probes) = simulate_multi_upgrade(9, 20_000);
+        assert_eq!(level, MAX_LEVEL);
+        assert_eq!(probes, 11_900);
+    }
+
+    #[test]
+    fn upgrade_multi_level_all_from_level_1_to_max() {
+        // Costs: 100+400+900+1600+2500+3600+4900+6400+8100 = 28500 (levels 1→10).
+        let (level, probes) = simulate_multi_upgrade(1, 28_500);
+        assert_eq!(level, MAX_LEVEL);
+        assert_eq!(probes, 0);
+    }
+
+    // ─── End-to-end automation scenario tests ─────────────────────────────
+
+    #[test]
+    fn scenario_at_threshold_automation_added_attack_sent() {
+        // Planet at level 1, already at the attack threshold (1000), automation added.
+        // Should fire immediately (delay = consumed_ms = 0 from last_update_tick).
+        let level = 1u32;
+        let probe_count = ATTACK_AUTOMATION_THRESHOLD; // at the attack threshold
+
+        let delay = compute_schedule_delay_ms(probe_count, level, true, 0, true, false);
+        assert_eq!(delay, Some(0));
+
+        let threshold = compute_automation_threshold(level, true, false).unwrap();
+        assert!(probe_count >= threshold);
+    }
+
+    #[test]
+    fn scenario_below_threshold_automation_added_builds_then_attacks() {
+        // Planet at level 1, 400 probes. Attack threshold 1000 → need 600 more.
+        let level = 1u32;
+        let probe_count = 400u32;
+
+        let threshold = compute_automation_threshold(level, true, false).unwrap();
+        assert_eq!(threshold, ATTACK_AUTOMATION_THRESHOLD);
+        assert!(probe_count < threshold);
+
+        // Schedule delay: need 600 more probes at 1/min → 600 * 60000.
+        let delay = compute_schedule_delay_ms(probe_count, level, true, 0, true, false);
+        assert_eq!(delay, Some(600 * PROBE_PRODUCTION_INTERVAL_MS));
+
+        // When the scheduler fires, production reaches the threshold.
+        let (probes_at_fire, consumed) = compute_production(probe_count, level, true, 600 * 60_000);
+        assert_eq!(probes_at_fire, 1000);
+        assert_eq!(consumed, 600 * 60_000);
+        assert!(probes_at_fire >= threshold); // Attack fires!
+    }
+
+    #[test]
+    fn scenario_partial_progress_builds_to_threshold() {
+        // Planet at level 1, 999 probes, 15s into building the next probe.
+        let level = 1u32;
+        let probe_count = 999u32;
+        let elapsed_since_tick_ms = 15_000u64;
+
+        // Materialize: 15s < 60s tick → no new probe produced.
+        let (current, consumed) = compute_production(probe_count, level, true, elapsed_since_tick_ms);
+        assert_eq!(current, 999);
+        assert_eq!(consumed, 0);
+
+        let threshold = compute_automation_threshold(level, true, false).unwrap();
+        assert!(current < threshold);
+
+        // Need 1 more probe → 60000ms from last_update_tick.
+        let delay = compute_schedule_delay_ms(probe_count, level, true, elapsed_since_tick_ms, true, false);
+        assert_eq!(delay, Some(PROBE_PRODUCTION_INTERVAL_MS));
+
+        let (probes_at_fire, _) = compute_production(probe_count, level, true, 60_000);
+        assert_eq!(probes_at_fire, 1000);
+        assert!(probes_at_fire >= threshold); // Attack fires!
+    }
+
+    #[test]
+    fn scenario_reinforcement_pushes_over_threshold_then_attacks() {
+        // Planet at level 1, 998 probes; a friendly swarm of 5 arrives.
+        let level = 1u32;
+        let initial_probes = 998u32;
+
+        let (probes_at_arrival, consumed_at_arrival) = compute_production(initial_probes, level, true, 30_000);
+        assert_eq!(probes_at_arrival, 998); // 30s < 60s tick, no new probe
+        assert_eq!(consumed_at_arrival, 0);
+
+        // Friendly reinforcement: 998 + 5 = 1003 (over the attack threshold).
+        let arriving = 5u32;
+        let owner = Identity::from_byte_array([1; 32]);
+        let (after_combat, result_owner) = resolve_combat(probes_at_arrival, Some(owner), arriving, owner, false);
+        assert_eq!(after_combat, 1003);
+        assert_eq!(result_owner, Some(owner));
+
+        let threshold = compute_automation_threshold(level, true, false).unwrap();
+        assert!(after_combat >= threshold); // Attack fires immediately.
+    }
+
+    #[test]
+    fn scenario_automation_builds_attacks_builds_attacks_again() {
+        // Planet at level 1, drained to 0 after each attack. Two identical cycles.
+        let level = 1u32;
+        let threshold = compute_automation_threshold(level, true, false).unwrap();
+
+        let delay1 = compute_schedule_delay_ms(0, level, true, 0, true, false);
+        assert_eq!(delay1, Some(ATTACK_AUTOMATION_THRESHOLD as u64 * PROBE_PRODUCTION_INTERVAL_MS));
+
+        let (probes_cycle1, _) = compute_production(0, level, true, ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000);
+        assert_eq!(probes_cycle1, ATTACK_AUTOMATION_THRESHOLD);
+        assert!(probes_cycle1 >= threshold);
+
+        let delay2 = compute_schedule_delay_ms(0, level, true, 0, true, false);
+        let (probes_cycle2, _) = compute_production(0, level, true, ATTACK_AUTOMATION_THRESHOLD as u64 * 60_000);
+        assert_eq!(probes_cycle2, ATTACK_AUTOMATION_THRESHOLD);
+        assert!(probes_cycle2 >= threshold);
+
+        // Identical cycle timing.
+        assert_eq!(delay1, delay2);
+    }
+
+    #[test]
+    fn print_example_map() {
+        // Visualize the spiral-galaxy planet field over the whole disk. The map is
+        // downsampled so it fits in a terminal: each character is one sample cell.
+        // '@' = dense (a planet is very likely here)   '#' = planet likely
+        // '+' = some chance    '.' = faint    ' ' = empty / outside the disk
+        // 'O' = a sun cell     'S' = the new-player spawn rim
+        use std::fmt::Write;
+        let world_seed: u64 = 0;
+        let arms = galaxy_arms(world_seed);
+        let cols = 100i32; // character columns across the map
+        let step = (GALAXY_RADIUS * 2) / cols; // grid units per sample cell
+        let step = step.max(1);
+        let spawn_min_radius = GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64;
+
+        let mut out = String::new();
+        writeln!(out).unwrap();
+        writeln!(out, "=== Galaxy preview (seed {}, {} arms, radius {}) ===", world_seed, arms, GALAXY_RADIUS).unwrap();
+        writeln!(out, "RADIAL_SCALE_FRAC = {}, PITCH_TAN = {}, WINDING_N = {}, ARM_FLOOR = {}",
+            GALAXY_RADIAL_SCALE_FRAC, GALAXY_ARM_PITCH_TAN, GALAXY_ARM_WINDING_N, GALAXY_ARM_FLOOR).unwrap();
+        writeln!(out, "each cell ~= {} grid units; spawn rim at r >= {:.0}", step, spawn_min_radius).unwrap();
+        writeln!(out).unwrap();
+
+        // Tally totals the same way generation places them: a sun rolls first (subject to
+        // minimum separation, greedy in y-then-x order), planets fill the rest.
+        let mut expected_planets = 0.0f64;
+        let mut suns: std::collections::HashSet<(i32, i32)> = std::collections::HashSet::new();
+        let sep2 = (SUN_MIN_SEPARATION as f64) * (SUN_MIN_SEPARATION as f64);
+        let mut y = -GALAXY_RADIUS;
+        while y <= GALAXY_RADIUS {
+            let mut x = -GALAXY_RADIUS;
+            while x <= GALAXY_RADIUS {
+                let d = galaxy_density(x, y, world_seed, arms);
+                if d > 0.0 {
+                    let sun_here = galaxy_spawns_sun(x, y, world_seed, d)
+                        && !suns.iter().any(|&(sx, sy)| {
+                            let (dx, dy) = ((sx - x) as f64, (sy - y) as f64);
+                            dx * dx + dy * dy < sep2
+                        });
+                    if sun_here {
+                        suns.insert((x, y));
+                    } else {
+                        expected_planets += d;
+                    }
+                }
+                x += 1;
+            }
+            y += 1;
+        }
+        let sun_count = suns.len();
+
+        let mut y = -GALAXY_RADIUS;
+        while y <= GALAXY_RADIUS {
+            let mut x = -GALAXY_RADIUS;
+            while x <= GALAXY_RADIUS {
+                let r = ((x as f64) * (x as f64) + (y as f64) * (y as f64)).sqrt();
+                let density = galaxy_density(x, y, world_seed, arms);
+                // Show a sun if any sun cell falls in this sample cell.
+                let has_sun = (y..y + step).any(|sy| (x..x + step).any(|sx| suns.contains(&(sx, sy))));
+
+                let ch = if r > GALAXY_RADIUS as f64 {
+                    ' '
+                } else if has_sun {
+                    'O'
+                } else if density >= 0.30 {
+                    '@'
+                } else if density >= 0.15 {
+                    '#'
+                } else if density >= 0.05 {
+                    '+'
+                } else if density > 0.0 {
+                    // Mark the spawn rim faintly so it is visible in the preview.
+                    if (r - spawn_min_radius).abs() < step as f64 { 'S' } else { '.' }
+                } else {
+                    ' '
+                };
+                write!(out, "{}", ch).unwrap();
+                x += step;
+            }
+            writeln!(out).unwrap();
+            y += step;
+        }
+
+        writeln!(out).unwrap();
+        writeln!(out, "Legend: @=dense #=planet +=some .=faint O=sun S=spawn rim ' '=empty/outside").unwrap();
+        writeln!(out, "Expected total planets ~= {:.0}; total suns = {}", expected_planets, sun_count).unwrap();
+
+        // Emitted via the log crate (shown with `cargo test -- --nocapture` when a logger
+        // is active; no-op otherwise).
+        log::info!("{}", out);
+    }
+
+    /// Write the fully generated world to an image (24-bit BMP, hand-encoded so the
+    /// module needs no extra dependencies). Each pixel is one grid cell: a planet, a sun,
+    /// or empty space. This reproduces the exact deterministic placement done by
+    /// `process_galaxy_gen` — per cell, a sun rolls first (`galaxy_spawns_sun`) and a
+    /// planet otherwise (`galaxy_density` + `position_hash`) — so the image matches what
+    /// the live galaxy would contain for the same seed.
+    ///
+    /// Marked `#[ignore]` so it doesn't write a file on every `cargo test`. Run it with:
+    ///   cargo test write_world_to_image -- --ignored --nocapture
+    /// The output is `<crate>/world_map.bmp` (opens in Preview, browsers, etc.).
+    #[test]
+    #[ignore]
+    fn write_world_to_image() {
+        // Change this to preview a different world; each seed re-rolls the arm count (3–7).
+        let world_seed: u64 = 0;
+        let arms = galaxy_arms(world_seed);
+
+        // One pixel per grid cell. (r, g, b) per cell, row-major with y ascending.
+        // Suns use the same greedy minimum-separation as generation (same y-then-x order),
+        // so the preview matches the live galaxy exactly.
+        let side = (2 * GALAXY_RADIUS + 1) as usize;
+        let (width, height) = (side, side);
+        let mut pixels: Vec<(u8, u8, u8)> = vec![(0, 0, 0); width * height];
+        let mut planet_count = 0u64;
+        let mut placed_suns: Vec<(i32, i32)> = Vec::new();
+        let sep2 = (SUN_MIN_SEPARATION as f64) * (SUN_MIN_SEPARATION as f64);
+        let sun_too_close = |suns: &[(i32, i32)], x: i32, y: i32| {
+            suns.iter().any(|&(sx, sy)| {
+                let (dx, dy) = ((sx - x) as f64, (sy - y) as f64);
+                dx * dx + dy * dy < sep2
+            })
+        };
+        for (row, y) in (-GALAXY_RADIUS..=GALAXY_RADIUS).enumerate() {
+            for (col, x) in (-GALAXY_RADIUS..=GALAXY_RADIUS).enumerate() {
+                let d = galaxy_density(x, y, world_seed, arms);
+                let color = if d <= 0.0 {
+                    (0, 0, 0) // empty space
+                } else if galaxy_spawns_sun(x, y, world_seed, d) && !sun_too_close(&placed_suns, x, y) {
+                    placed_suns.push((x, y));
+                    (255u8, 210u8, 60u8) // sun: warm yellow (takes precedence)
+                } else if position_hash(x, y, world_seed) < d {
+                    planet_count += 1;
+                    (180u8, 200u8, 255u8) // planet: pale blue
+                } else {
+                    (0, 0, 0) // empty space
+                };
+                pixels[row * width + col] = color;
+            }
+        }
+        let sun_count = placed_suns.len();
+
+        // Encode an uncompressed 24-bit BMP (BITMAPINFOHEADER). Rows are bottom-up and
+        // each row is padded to a 4-byte boundary; pixels are stored BGR.
+        let row_stride = ((width * 3 + 3) / 4) * 4;
+        let pixel_data_size = row_stride * height;
+        let file_size = 54 + pixel_data_size;
+        let mut buf: Vec<u8> = Vec::with_capacity(file_size);
+        buf.extend_from_slice(b"BM");
+        buf.extend_from_slice(&(file_size as u32).to_le_bytes());
+        buf.extend_from_slice(&0u32.to_le_bytes()); // reserved
+        buf.extend_from_slice(&54u32.to_le_bytes()); // pixel data offset
+        buf.extend_from_slice(&40u32.to_le_bytes()); // info header size
+        buf.extend_from_slice(&(width as i32).to_le_bytes());
+        buf.extend_from_slice(&(height as i32).to_le_bytes()); // positive => bottom-up
+        buf.extend_from_slice(&1u16.to_le_bytes()); // planes
+        buf.extend_from_slice(&24u16.to_le_bytes()); // bits per pixel
+        buf.extend_from_slice(&0u32.to_le_bytes()); // BI_RGB (no compression)
+        buf.extend_from_slice(&(pixel_data_size as u32).to_le_bytes());
+        buf.extend_from_slice(&2835u32.to_le_bytes()); // x pixels/meter (~72 dpi)
+        buf.extend_from_slice(&2835u32.to_le_bytes()); // y pixels/meter
+        buf.extend_from_slice(&0u32.to_le_bytes()); // colors used
+        buf.extend_from_slice(&0u32.to_le_bytes()); // important colors
+        let pad = row_stride - width * 3;
+        for row in (0..height).rev() {
+            for col in 0..width {
+                let (r, g, b) = pixels[row * width + col];
+                buf.push(b);
+                buf.push(g);
+                buf.push(r);
+            }
+            for _ in 0..pad {
+                buf.push(0);
+            }
+        }
+
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/world_map.bmp");
+        std::fs::write(path, &buf).unwrap();
+        log::info!("Wrote generated world image ({}x{}) to {}", width, height, path);
+        log::info!("seed {}, {} arms — {} planets, {} suns", world_seed, arms, planet_count, sun_count);
+    }
