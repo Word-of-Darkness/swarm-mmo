@@ -218,6 +218,17 @@ const OVERLAY_LINE_H = 15;
 // A drag-launch drops any active multi-selection on release (see handleMouseUp), so the
 // rings fade out the moment the drag starts moving rather than vanishing at the end.
 const SELECTION_FADE_MS = 220;
+// How long a selected body may be missing from the local cache before it is dropped from the
+// selection.
+//
+// The sweep below reads the cache, and the cache is a window on the world rather than the
+// world: a body is absent because it was destroyed or taken, but also for the moment between
+// the subscription that held it going away and the one that replaces it applying. Dropping on
+// the first frame of absence conflated the two, and the second one cost a player their whole
+// selection whenever the camera moved far enough to swap tiles. A few seconds is far longer
+// than a subscription round trip and short enough that a body that really is gone leaves
+// before it matters.
+const SELECTION_PRUNE_GRACE_MS = 3000;
 // How long a failure notice stays pinned to the map point where it was earned.
 const FLASH_MS = 1800;
 // How long a confirmation toast stays up.
@@ -726,6 +737,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const selectedSunIdsRef = useRef<Set<bigint>>(new Set());
   const selectedBlackHoleIdsRef = useRef<Set<bigint>>(new Set());
 
+  // When each selected body was first found missing from the local cache, for the staleness
+  // sweep in the render loop. An entry lives only while its body is absent: it is cleared the
+  // frame the row comes back, so a body evicted and re-streamed by a subscription swap never
+  // accumulates towards SELECTION_PRUNE_GRACE_MS.
+  const selectionMissingSinceRef = useRef<{
+    planets: Map<bigint, number>;
+    suns: Map<bigint, number>;
+  }>({ planets: new Map(), suns: new Map() });
+
   const hasCenteredRef = useRef(false);
 
   // Convert screen coords (CSS pixels) to world coords
@@ -1174,37 +1194,34 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // the multi-selection plus any in-progress drag-launch source. Call whenever
   // either changes; updatePinnedSubscriptions early-outs on an unchanged id set.
   const refreshPins = useCallback(() => {
-    const planets = new Set(selectedPlanetIdsRef.current);
-    const suns = new Set(selectedSunIdsRef.current);
-    if (dragPinRef.current.planetId != null) planets.add(dragPinRef.current.planetId);
-    if (dragPinRef.current.sunId != null) suns.add(dragPinRef.current.sunId);
-    // Pin the suns each body draws its tech bonuses from, not just the body. A pinned
-    // source stays launchable either way, but its friendly sun is a separate row on the
-    // viewport subscription: once the camera leaves the source's neighbourhood the sun is
-    // evicted and every quote built from it — travel time, conversion cost, arrival count
-    // — silently drops back to the unboosted figure. The dial's target is pinned for the
-    // same reason: it keeps its defended garrison while the camera moves.
-    const derived = getDerived();
-    const bonusAreas: Array<{ x: number; y: number }> = [];
-    for (const id of planets) {
-      const p = derived.planetById.get(id);
-      if (p) bonusAreas.push({ x: p.x, y: p.y });
-    }
-    for (const id of suns) {
-      const s = derived.sunById.get(id);
-      if (s) bonusAreas.push({ x: s.x, y: s.y });
-    }
-    // A black hole is skipped: it carries no garrison and no tech bonus, so there is
-    // nothing about it a pinned sun would change.
+    // "Is there anything to keep", not "which bodies": the pin is owner-scoped, so one
+    // selected planet and nine hundred cost the same two queries. Everything selectable
+    // here is the player's own, which is what makes that scoping sound.
+    const active =
+      selectedPlanetIdsRef.current.size > 0 ||
+      selectedSunIdsRef.current.size > 0 ||
+      dragPinRef.current.planetId != null ||
+      dragPinRef.current.sunId != null;
+    // The suns the alliance holds, not just the player's: every tech bonus is granted by any
+    // sun the clan holds within SUN_RADIUS (`friendlySunsForOwner`), and those suns are
+    // separate rows from the bodies they boost. Without them the quoted travel time,
+    // conversion cost and arrival count silently drop to the unboosted figures whenever the
+    // camera leaves the sun behind.
+    const alliance = [...getAllianceHexes(conn, myIdentity)];
+    // The dial's target keeps a position box instead: it can belong to anybody, and its
+    // defended garrison is quoted from the suns friendly to ITS owner, whom no owner-scoped
+    // query of ours would name. A black hole is skipped, carrying neither garrison nor bonus.
     const target = targetPinRef.current;
+    let targetArea: { x: number; y: number } | null = null;
     if (target && target.kind !== "blackhole") {
+      const derived = getDerived();
       const body = target.kind === "planet"
         ? derived.planetById.get(target.id)
         : derived.sunById.get(target.id);
-      if (body) bonusAreas.push({ x: body.x, y: body.y });
+      if (body) targetArea = { x: body.x, y: body.y };
     }
-    updatePinnedSubscriptions([...planets], [...suns], bonusAreas);
-  }, [getDerived]);
+    updatePinnedSubscriptions(active, alliance, targetArea);
+  }, [conn, myIdentity, getDerived]);
 
   // Follow the dial's target into the pin set for as long as it is open. Keyed on the
   // target itself rather than on the slider object, which the capture interval above
@@ -1509,6 +1526,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
       updateClanAutomationSubscription(others);
+      // The selection pin holds the alliance's suns, so it moves with membership too: joining
+      // a clan brings its suns' tech bonuses into every quote, and leaving takes them out.
+      // Nothing else calls this on a membership change.
+      refreshPins();
     };
     refreshClanAutomationPin();
     conn.db.clan_member.onInsert(refreshClanAutomationPin);
@@ -1519,7 +1540,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.clan_member.removeOnDelete(refreshClanAutomationPin);
       conn.db.clan_member.removeOnUpdate(refreshClanAutomationPin);
     };
-  }, [conn, myIdentity]);
+  }, [conn, myIdentity, refreshPins]);
 
   // Invalidate the cached clan/sun/planet aggregates whenever any of the source
   // tables change, so the render loop rebuilds them at most once per frame
@@ -3158,6 +3179,25 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.lineWidth = 2;
         ctx.globalAlpha = selAlpha;
         ctx.beginPath();
+        // A selected body missing from the cache is not necessarily gone from the world: the
+        // cache is a window, and a subscription swap leaves a gap between the old rows going
+        // and the new ones applying. So absence is timed rather than acted on, and only an id
+        // absent for longer than a round trip could account for is dropped. `missing` returns
+        // whether this id has been gone long enough to prune, and clears the record when the
+        // row is back.
+        const missing = (seen: Map<bigint, number>, id: bigint, absent: boolean): boolean => {
+          if (!absent) {
+            seen.delete(id);
+            return false;
+          }
+          const since = seen.get(id);
+          if (since === undefined) {
+            seen.set(id, now);
+            return false;
+          }
+          return now - since > SELECTION_PRUNE_GRACE_MS;
+        };
+        const missingSince = selectionMissingSinceRef.current;
         // Allocated only when something actually needs pruning; the common case is
         // a frame where every selected id is still live.
         let stalePlanets: bigint[] | null = null;
@@ -3165,6 +3205,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ringR = PLANET_RADIUS + 7;
         for (const selPlanetId of selectedPlanetIdsRef.current) {
           const sp = derived.planetById.get(selPlanetId);
+          if (missing(missingSince.planets, selPlanetId, sp === undefined)) {
+            (stalePlanets ??= []).push(selPlanetId);
+          }
           if (sp) {
             const cx = sp.x * GRID_UNIT;
             const cy = sp.y * GRID_UNIT;
@@ -3172,13 +3215,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 cy + ringR < top || cy - ringR > bottom) continue;
             ctx.moveTo(cx + ringR, cy);
             ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-          } else {
-            (stalePlanets ??= []).push(selPlanetId);
           }
         }
         let staleSuns: bigint[] | null = null;
         for (const selSunId of selectedSunIdsRef.current) {
           const ss = derived.sunById.get(selSunId);
+          if (missing(missingSince.suns, selSunId, ss === undefined)) {
+            (staleSuns ??= []).push(selSunId);
+          }
           if (ss) {
             const ringR = SUN_OUTER_PX + 6;
             const cx = ss.x * GRID_UNIT;
@@ -3187,12 +3231,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 cy + ringR < top || cy - ringR > bottom) continue;
             ctx.moveTo(cx + ringR, cy);
             ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-          } else {
-            (staleSuns ??= []).push(selSunId);
           }
         }
         // Black holes are rare enough (one per galaxy) that a direct table lookup
         // per selected id is cheap, unlike the cached-map lookups planets/suns use.
+        // No grace period either: `black_hole` is subscribed globally and never streams
+        // per viewport, so a missing one has genuinely been collapsed.
         let staleBlackHoles: bigint[] | null = null;
         for (const selBhId of selectedBlackHoleIdsRef.current) {
           const bh = conn.db.black_hole.galaxyId.find(selBhId);
@@ -3209,13 +3253,36 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
         if (selAlpha > 0) ctx.stroke();
-        if (stalePlanets) for (const id of stalePlanets) selectedPlanetIdsRef.current.delete(id);
-        if (staleSuns) for (const id of staleSuns) selectedSunIdsRef.current.delete(id);
+        if (stalePlanets) {
+          for (const id of stalePlanets) {
+            selectedPlanetIdsRef.current.delete(id);
+            missingSince.planets.delete(id);
+          }
+        }
+        if (staleSuns) {
+          for (const id of staleSuns) {
+            selectedSunIdsRef.current.delete(id);
+            missingSince.suns.delete(id);
+          }
+        }
         if (staleBlackHoles) for (const id of staleBlackHoles) selectedBlackHoleIdsRef.current.delete(id);
-        // A pruned (genuinely-gone) selection also drops from the pin; without
-        // this the pin would keep referencing a deleted id. No-op when nothing
-        // was pruned (updatePinnedSubscriptions early-outs on an unchanged set).
-        if (stalePlanets) syncSelCounts();
+        // Records for bodies that left the selection some other way (deselected, gifted,
+        // cleared), so the maps cannot outgrow the selection over a long session. Only when
+        // the sizes disagree, which is the only way there can be anything to drop.
+        if (missingSince.planets.size > selectedPlanetIdsRef.current.size) {
+          for (const id of missingSince.planets.keys()) {
+            if (!selectedPlanetIdsRef.current.has(id)) missingSince.planets.delete(id);
+          }
+        }
+        if (missingSince.suns.size > selectedSunIdsRef.current.size) {
+          for (const id of missingSince.suns.keys()) {
+            if (!selectedSunIdsRef.current.has(id)) missingSince.suns.delete(id);
+          }
+        }
+        // Push the new counts to the header. Every kind, not just planets: a sun-only or
+        // black-hole-only prune used to leave `selCounts` reporting the pre-prune figure until
+        // some unrelated event happened to resync it.
+        if (stalePlanets || staleSuns || staleBlackHoles) syncSelCounts();
         ctx.globalAlpha = 1;
       }
 
@@ -4535,6 +4602,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (!touchActive) return;
       dragRef.current = null;
       dragPinRef.current = {};
+      // The drag source was part of what the pin held, so releasing it has to be told to the
+      // pin. The mouseup path does this and this one did not, leaving a cancelled touch
+      // holding a subscription until the next selection change.
+      refreshPins();
       setIsDragging(false);
       endTouchGesture();
     };

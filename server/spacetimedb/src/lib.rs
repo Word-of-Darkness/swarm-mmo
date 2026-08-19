@@ -4731,6 +4731,77 @@ pub fn grant_sun(
     Ok(())
 }
 
+/// Ceiling on one `grant_planets` call. Not a balance figure, since nothing in the game reads
+/// it, just a bound on how many rows one transaction rewrites. A galaxy holds a few thousand
+/// planets, so this is already more than a test has any reason to ask for.
+const GRANT_PLANETS_MAX: u32 = 2000;
+
+/// Service-only: hand the `count` unowned planets nearest `owner_hex`'s home to that player,
+/// each with a garrison of `probe_count`.
+///
+/// Exists for the same reason `grant_sun` does, one tier down. Taking a planet honestly costs a
+/// swarm and its travel time, so a test that needs a large empire (a multi-hundred selection, a
+/// bulk send that spans several `BULK_MAX_BODIES` chunks) cannot build one by playing. SQL is
+/// no way round it either: `owner_id` is an `Option<Identity>`, which SpacetimeDB SQL cannot
+/// write, and setting the `owner_key` mirror alone would leave the two disagreeing.
+///
+/// Nearest-to-home rather than anywhere in the galaxy, so the grant lands in one region a
+/// camera can frame. Meteorites are skipped: they expire within the hour and cannot be
+/// upgraded or automated, so an empire seeded with them would behave unlike a real one.
+#[reducer]
+pub fn grant_planets(
+    ctx: &ReducerContext,
+    owner_hex: String,
+    count: u32,
+    probe_count: u32,
+) -> Result<(), String> {
+    require_service(ctx)?;
+    let owner = primary_identity(ctx, parse_identity(&owner_hex)?);
+    let player = ctx.db.player().identity().find(owner).ok_or("No such player")?;
+    if count == 0 {
+        return Err("Nothing to grant".to_string());
+    }
+    if count > GRANT_PLANETS_MAX {
+        return Err(format!("At most {GRANT_PLANETS_MAX} planets per call"));
+    }
+    let meteorites = meteorite_planet_ids(ctx);
+    // Distance is squared and in i64: a galaxy spans hundreds of grid units, so the square of
+    // one edge-to-edge separation overflows i32.
+    let home_dist2 = |p: &Planet| -> i64 {
+        let dx = (p.position_x - player.home_x) as i64;
+        let dy = (p.position_y - player.home_y) as i64;
+        dx * dx + dy * dy
+    };
+    let mut candidates: Vec<(i64, u64)> = ctx.db.planet().iter()
+        .filter(|p| p.owner_id.is_none() && !meteorites.contains(&p.planet_id))
+        .map(|p| (home_dist2(&p), p.planet_id))
+        .collect();
+    candidates.sort_unstable();
+    candidates.truncate(count as usize);
+    let granted = candidates.len();
+    for (_, planet_id) in candidates {
+        let planet = match ctx.db.planet().planet_id().find(planet_id) {
+            Some(p) => p,
+            None => continue,
+        };
+        put_planet(ctx, Planet {
+            owner_id: Some(owner),
+            probe_count,
+            last_update_tick: ctx.timestamp,
+            ..planet
+        });
+    }
+    // Once for the whole grant rather than per planet: it rewrites the count and re-evaluates
+    // the quests, neither of which wants doing a thousand times.
+    recount_planets(ctx, owner);
+    log::info!(
+        "grant_planets: gave {} planets to {}",
+        granted,
+        owner.to_hex().to_string(),
+    );
+    Ok(())
+}
+
 /// Planet ids that are meteorites, for the counters that must ignore them. The table
 /// holds a handful of rows per galaxy, so one set beats an index lookup per planet.
 fn meteorite_planet_ids(ctx: &ReducerContext) -> HashSet<u64> {

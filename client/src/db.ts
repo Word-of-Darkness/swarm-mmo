@@ -807,53 +807,108 @@ const allSubscriptionSlots = [
 ];
 
 /**
- * Keep the given planets/suns subscribed regardless of the viewport, so selected
- * attack sources stay in the local cache after the camera pans away from them.
- * Without this, an out-of-view source planet is evicted from the cache, its
- * selection is pruned as "stale", and no attack can be launched from it.
+ * The queries that keep a selection cached, and the signature identifying their shape.
  *
- * `bonusAreas` pins the suns around a position rather than a body. Every tech bonus is
- * gated on a friendly sun within `SUN_RADIUS` of the body it applies to, and that sun is
- * a different row from the body: pinning the source alone keeps it launchable but lets
- * its sun be evicted, at which point the quoted travel time, conversion cost and defended
- * garrison all silently revert to their unboosted values while the camera is elsewhere.
- * Pass the position of every body whose bonuses a readout quotes, attack targets included.
+ * Owner-scoped rather than per-id, and that is the whole point. This used to name every
+ * selected planet (`planet_id = a OR planet_id = b OR ...`) and, beside it, one
+ * `SUN_RADIUS` bounding box per selected body so the suns its tech bonuses come from were
+ * held too. Both grew with the selection, the boxes at about 130 characters each, and past
+ * roughly 800 bodies the pair crossed SpacetimeDB's maximum query length. The server then
+ * refused the whole subscription, the client logged a warning, and the next time the camera
+ * moved every selected body left the cache and was pruned from the selection: a player who
+ * selected 967 planets sent from 121.
  *
- * Call whenever the selection changes. An empty selection clears the pin. A
- * no-op fast path skips re-subscription when the id set is unchanged.
+ * Every body that can be selected or dragged is the player's own, so one query per owner
+ * covers any number of them in constant text. Suns are scoped to the alliance rather than to
+ * self because a tech bonus is granted by any sun the player's clan holds
+ * (`friendlySunsForOwner`), and `MAX_CLAN_MEMBERS` bounds that at eleven owners.
+ *
+ * `targetArea` stays a position box, and stays one box. The attack dial's target can belong to
+ * anybody, and what its defended garrison quotes is the suns friendly to ITS owner, so no
+ * owner-scoped query would find them.
+ *
+ * Pure and exported for `db.pinned.test.ts`: the queries are a function of the arguments
+ * alone, which is what makes the growth-with-selection regression testable without a
+ * connection.
  */
-export function updatePinnedSubscriptions(
-  planetIds: bigint[],
-  sunIds: bigint[],
-  bonusAreas: Array<{ x: number; y: number }> = [],
-) {
-  const planetKeys = planetIds.map(String).sort();
-  const sunKeys = sunIds.map(String).sort();
-  // Positions are whole grid units, so the box is exact rather than a rounding of one.
-  const areaKeys = [...new Set(bonusAreas.map((a) => `${a.x},${a.y}`))].sort();
-
+export function buildPinnedQueries(
+  active: boolean,
+  myHex: string,
+  allianceHexes: string[],
+  targetArea: { x: number; y: number } | null,
+): { signature: string; queries: string[] } {
+  // Self included whether or not the caller passed it: a clanless player's alliance is just
+  // themselves, and the sun bonus a player's own sun grants is the common case.
+  const owners = [...new Set([myHex, ...allianceHexes])].filter((hex) => hex !== "").sort();
   const queries: string[] = [];
-  if (planetKeys.length > 0) {
-    queries.push(`SELECT * FROM planet WHERE ${planetKeys.map((id) => `planet_id = ${id}`).join(" OR ")}`);
+  if (active && myHex !== "") {
+    // The planet half is self-scoped: a clanmate's planets are not selectable here, so
+    // widening it would stream an ally's whole empire for nothing.
+    queries.push(`SELECT * FROM planet WHERE owner_key = x'${myHex}'`);
+    queries.push(
+      `SELECT * FROM sun WHERE ${owners.map((hex) => `owner_key = x'${hex}'`).join(" OR ")}`,
+    );
   }
-  if (sunKeys.length > 0) {
-    queries.push(`SELECT * FROM sun WHERE ${sunKeys.map((id) => `sun_id = ${id}`).join(" OR ")}`);
-  }
-  if (areaKeys.length > 0) {
+  if (targetArea) {
     // The bounding box of the radius, not the circle: `nearFriendlySun` still applies the
     // circular test, so the corners cost a few extra rows and change no answer.
-    const boxes = areaKeys.map((key) => {
-      const [x, y] = key.split(",").map(Number);
-      return `(position_x >= ${x - SUN_RADIUS} AND position_x <= ${x + SUN_RADIUS}`
-        + ` AND position_y >= ${y - SUN_RADIUS} AND position_y <= ${y + SUN_RADIUS})`;
-    });
-    queries.push(`SELECT * FROM sun WHERE ${boxes.join(" OR ")}`);
+    const { x, y } = targetArea;
+    queries.push(
+      `SELECT * FROM sun WHERE position_x >= ${x - SUN_RADIUS} AND position_x <= ${x + SUN_RADIUS}`
+      + ` AND position_y >= ${y - SUN_RADIUS} AND position_y <= ${y + SUN_RADIUS}`,
+    );
   }
-
-  pinnedSubscription.swap(
-    `p:${planetKeys.join(",")}|s:${sunKeys.join(",")}|a:${areaKeys.join(";")}`,
+  return {
+    // Deliberately says nothing about WHICH bodies are selected, only that something is. Adding
+    // or removing one no longer changes the shape, so a selection being built up a box at a
+    // time re-subscribes once instead of once per box.
+    signature: queries.length === 0
+      ? ""
+      : `own:${active ? owners.join(",") : ""}|t:${targetArea ? `${targetArea.x},${targetArea.y}` : ""}`,
     queries,
+  };
+}
+
+/** The pin's current query shape, for the e2e suite. Same TEST_HOOKS gate as
+ *  `__spacetimeDbConn`; a spec reads it to tell "the pin holds this" from "the pin is dead". */
+function publishPinnedSignatureForTests(signature: string) {
+  if (!TEST_HOOKS || typeof window === "undefined") return;
+  (window as unknown as Record<string, string>).__pinnedSignature = signature;
+}
+
+/**
+ * Keep the player's own planets and their alliance's suns subscribed regardless of the
+ * viewport, so a selected attack source stays in the local cache after the camera pans away
+ * from it. Without this, an out-of-view source planet is evicted, its selection entry is
+ * pruned as "stale", and no attack can be launched from it.
+ *
+ * `active` is "there is something to keep": any selection, or a drag in progress. An inactive
+ * pin with no dial target clears, so nothing is held for a player who has selected nothing.
+ * `targetArea` is the position of the open dial's target, whose surrounding suns decide what
+ * its defended garrison quotes.
+ *
+ * Call whenever the selection, the alliance or the dial target changes. A no-op fast path
+ * skips re-subscription when the shape is unchanged, and the shape no longer depends on which
+ * bodies are selected.
+ */
+export function updatePinnedSubscriptions(
+  active: boolean,
+  allianceHexes: string[],
+  targetArea: { x: number; y: number } | null = null,
+) {
+  // Every query is owner-scoped, and the identity resolves only after phase 1. Bail rather
+  // than subscribe to somebody else's empire; the next selection change calls this again.
+  // Same guard, for the same reason, as `setCommandCenterSubscription`.
+  if (!primaryIdentity) {
+    pinnedSubscription.swap("", []);
+    publishPinnedSignatureForTests("");
+    return;
+  }
+  const { signature, queries } = buildPinnedQueries(
+    active, assertHex(primaryIdentity), allianceHexes, targetArea,
   );
+  pinnedSubscription.swap(signature, queries);
+  publishPinnedSignatureForTests(signature);
 }
 
 /**

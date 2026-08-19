@@ -49,6 +49,7 @@ import DisbandClanReducer from "./disband_clan_reducer";
 import EnsureReferralCodeReducer from "./ensure_referral_code_reducer";
 import GiveBodiesReducer from "./give_bodies_reducer";
 import GrantCreditsReducer from "./grant_credits_reducer";
+import GrantPlanetsReducer from "./grant_planets_reducer";
 import GrantSunReducer from "./grant_sun_reducer";
 import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
 import InviteToClanReducer from "./invite_to_clan_reducer";
@@ -638,6 +639,7 @@ const reducersSchema = __reducers(
   __reducerSchema("ensure_referral_code", EnsureReferralCodeReducer),
   __reducerSchema("give_bodies", GiveBodiesReducer),
   __reducerSchema("grant_credits", GrantCreditsReducer),
+  __reducerSchema("grant_planets", GrantPlanetsReducer),
   __reducerSchema("grant_sun", GrantSunReducer),
   __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),
   __reducerSchema("invite_to_clan", InviteToClanReducer),
