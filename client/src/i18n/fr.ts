@@ -371,10 +371,8 @@ export const fr: Catalog = {
     "La déconnexion abandonne ce compte invité. Il n'y a aucun moyen de revenir sans adresse, et jouer à nouveau sur cet appareil nécessite un compte.",
   "user.restart": "Recommencer",
   "user.confirmRestart": "Confirmer",
-  // Traduit, donc personne ne tape un mot dans une autre langue.
-  "user.restartWord": "recommencer",
-  "user.restartWarning": (_f: Fmt, word: string) =>
-    `Cela vous éliminera et redémarrera sur une nouvelle planète. Tapez « ${word} » pour confirmer.`,
+  "user.restartWarning": "Cela vous éliminera et vous fera redémarrer sur une nouvelle planète.",
+  "user.restartCheckboxLabel": "Je comprends que cette action est irréversible.",
 
   // ── Vérification par email ───────────────────────────────────────────────────────
   "verify.sending": "Envoi en cours…",

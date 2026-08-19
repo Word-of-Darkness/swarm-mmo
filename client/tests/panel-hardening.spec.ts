@@ -7,11 +7,11 @@ import { col, execSql, identityOf } from "./helpers/db";
  *
  * Three things live here that nothing else covers. `ConfirmDialog` is the last gate in
  * front of every credit spend in the game and had no test at all, keyboard or otherwise.
- * The Restart confirmation is the only destructive action in the UI and its guard is an
- * exact string comparison, which is the kind of check a refactor loosens without noticing.
- * And opening a panel is the cheapest way there is to find out whether its React tree
- * still mounts — `resilience.spec.ts` watches for console errors on the landing screen
- * only, which is the one screen with almost nothing on it.
+ * The Restart confirmation is the only destructive action in the UI and its guard is a
+ * checkbox that must be ticked before Confirm does anything, which is the kind of check a
+ * refactor loosens without noticing. And opening a panel is the cheapest way there is to
+ * find out whether its React tree still mounts — `resilience.spec.ts` watches for console
+ * errors on the landing screen only, which is the one screen with almost nothing on it.
  *
  * The credit spend is real: this file seeds a verified account with credits and then
  * spends fifty of them on a recolour, because a dialog that cancels correctly but does
@@ -234,35 +234,32 @@ test.describe("Confirmation dialogs", () => {
     await expect(boxToggle).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("the restart confirmation only enables on the exact word", async ({ page }) => {
+  test("the restart confirmation only enables once its checkbox is ticked", async ({ page }) => {
     await enterGame(page);
     const id = await identityOf(page);
 
     await page.locator("[title='User menu']").click();
     await page.getByRole("button", { name: "Restart" }).click();
 
-    const input = page.getByPlaceholder('Type "restart"');
+    const checkbox = page.getByLabel("I understand this cannot be undone.");
     const confirm = page.getByRole("button", { name: "Confirm Restart" });
-    await expect(input).toBeVisible();
+    await expect(checkbox).toBeVisible();
     await expect(confirm).toBeDisabled();
 
-    // The guard is an exact comparison, so a prefix and a trailing space both stay locked.
-    // A refactor to `.trim()` or `.startsWith` would arm the only destructive button in
-    // the game against a half-typed word.
-    await input.fill("resta");
+    // Checking and clearing the box toggles the gate both ways. Nothing besides the
+    // checkbox may arm the only destructive button in the game.
+    await checkbox.check();
+    await expect(confirm).toBeEnabled();
+    await checkbox.uncheck();
     await expect(confirm).toBeDisabled();
-    await input.fill("restart ");
-    await expect(confirm).toBeDisabled();
-    await input.fill("RESTART");
-    await expect(confirm).toBeDisabled();
-    await input.fill("restart");
+    await checkbox.check();
     await expect(confirm).toBeEnabled();
 
     // Escape backs out of the whole confirmation. Deliberately not confirmed here: this
     // spec shares its world with every spec that follows, and z-lifecycle owns the
     // restart itself.
-    await input.press("Escape");
-    await expect(input).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
 
     const rows = await querySql(`SELECT eliminated FROM player WHERE identity = x'${id}'`);
     expect(rows.length).toBe(1);

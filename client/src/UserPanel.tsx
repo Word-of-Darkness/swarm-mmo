@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { sitePath, useLocale, useT } from "./i18n";
 import { DbConnection } from "./generated";
+import ConfirmDialog from "./ConfirmDialog";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
 import { CYAN, FONT_FAMILY } from "./constants";
@@ -28,7 +29,6 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [restartConfirm, setRestartConfirm] = useState(false);
-  const [restartInput, setRestartInput] = useState("");
   const [logOutConfirm, setLogOutConfirm] = useState(false);
   // A browser preference rather than account state: it is stored in localStorage, so it does
   // not follow the player to another device and there is no reducer behind it.
@@ -253,70 +253,26 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
         </button>
       )}
 
-      {!restartConfirm ? (
-        <button
-          onClick={() => setRestartConfirm(true)}
-          style={textButtonStyle}
-          {...textButtonHover}
-        >
-          {t("user.restart")}
-        </button>
-      ) : (
-        <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
-          <div style={{ color: TONE_DANGER, fontSize: "0.75rem" }}>
-            {t("user.restartWarning", t("user.restartWord"))}
-          </div>
-          <input
-            type="text"
-            placeholder='Type "restart"'
-            value={restartInput}
-            onChange={(e) => setRestartInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && restartInput === "restart") {
-                conn.reducers.restartPlayer({});
-                setRestartConfirm(false);
-                setRestartInput("");
-                onRestart();
-              }
-              if (e.key === "Escape") {
-                setRestartConfirm(false);
-                setRestartInput("");
-              }
-            }}
-            style={inputStyle}
-            autoFocus
-          />
-          <div style={{ display: "flex", gap: 6 }}>
-            <button
-              onClick={() => {
-                if (restartInput === "restart") {
-                  conn.reducers.restartPlayer({});
-                  setRestartConfirm(false);
-                  setRestartInput("");
-                  onRestart();
-                }
-              }}
-              disabled={restartInput !== t("user.restartWord")}
-              style={{
-                ...panelButtonStyle({
-                  tone: "danger",
-                  enabled: restartInput === t("user.restartWord"),
-                  size: "lg",
-                }),
-                flex: 1,
-              }}
-            >
-              {t("user.confirmRestart")}
-            </button>
-            <button
-              onClick={() => { setRestartConfirm(false); setRestartInput(""); }}
-              style={{ ...panelButtonStyle({ tone: "neutral", size: "lg" }), flex: 1 }}
-            >
-              {t("common.cancel")}
-            </button>
-          </div>
-        </div>
-      )}
+      <button
+        onClick={() => setRestartConfirm(true)}
+        style={textButtonStyle}
+        {...textButtonHover}
+      >
+        {t("user.restart")}
+      </button>
+      <ConfirmDialog
+        open={restartConfirm}
+        title={t("user.restart")}
+        detail={t("user.restartWarning")}
+        confirmLabel={t("user.confirmRestart")}
+        checkboxLabel={t("user.restartCheckboxLabel")}
+        onConfirm={() => {
+          conn.reducers.restartPlayer({});
+          setRestartConfirm(false);
+          onRestart();
+        }}
+        onCancel={() => setRestartConfirm(false)}
+      />
     </SidePanel>
   );
 }

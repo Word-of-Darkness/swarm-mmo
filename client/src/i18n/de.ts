@@ -518,10 +518,8 @@ export const de: Catalog = {
     "Beim Abmelden gibst du dieses Gastkonto auf. Ohne E-Mail-Adresse gibt es keinen Weg zurück, und um auf diesem Gerät wieder zu spielen, brauchst du ein Konto.",
   "user.restart": "Neustart",
   "user.confirmRestart": "Neustart bestätigen",
-  // Übersetzt, damit niemand ein fremdsprachiges Wort abtippen muss.
-  "user.restartWord": "neustart",
-  "user.restartWarning": (_f: Fmt, word: string) =>
-    `Damit scheidest du aus und beginnst auf einem frischen Planeten neu. Tippe "${word}" zum Bestätigen.`,
+  "user.restartWarning": "Damit scheidest du aus und beginnst auf einem frischen Planeten neu.",
+  "user.restartCheckboxLabel": "Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann.",
 
   // Startbildschirm.
   "landing.tagline": "Kostenloses Weltraumstrategie-MMO — erobere die Galaxie im Browser",

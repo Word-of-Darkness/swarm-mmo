@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useT } from "./i18n";
 import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
@@ -30,6 +30,7 @@ export default function ConfirmDialog({
   title,
   detail,
   confirmLabel = "Confirm",
+  checkboxLabel,
   onConfirm,
   onCancel,
 }: {
@@ -37,10 +38,22 @@ export default function ConfirmDialog({
   title: string;
   detail?: string;
   confirmLabel?: string;
+  /** When set, renders a checkbox the player must tick before Confirm does anything.
+   * For a step destructive enough that a click alone isn't enough friction. */
+  checkboxLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   const t = useT();
+  const [checked, setChecked] = useState(false);
+  const canConfirm = !checkboxLabel || checked;
+
+  // Callers keep this mounted and toggle `open` rather than remounting it, so the
+  // checkbox needs its own reset on every open, or a previous confirm leaves it ticked.
+  useEffect(() => {
+    if (open) setChecked(false);
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -66,11 +79,11 @@ export default function ConfirmDialog({
       e.stopImmediatePropagation();
 
       if (e.key === "Escape") onCancel();
-      else onConfirm();
+      else if (canConfirm) onConfirm();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, onConfirm, onCancel]);
+  }, [open, onConfirm, onCancel, canConfirm]);
 
   if (!open) return null;
 
@@ -80,6 +93,17 @@ export default function ConfirmDialog({
       {detail && (
         <div style={{ color: TEXT_MUTED, fontSize: "0.82rem", lineHeight: 1.5 }}>{detail}</div>
       )}
+      {checkboxLabel && (
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.8rem", color: TEXT_MUTED, cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => setChecked(e.target.checked)}
+            style={{ accentColor: CYAN }}
+          />
+          {checkboxLabel}
+        </label>
+      )}
       <div style={modalActionsRowStyle}>
         <button onClick={onCancel} style={modalActionButtonStyle({ tone: "neutral", size: "lg" })}>
           <X size={15} />{t("common.cancel")}</button>
@@ -87,16 +111,17 @@ export default function ConfirmDialog({
             spend, so it reads louder than a panel action. */}
         <button
           onClick={onConfirm}
+          disabled={!canConfirm}
           style={{
             ...modalActionButtonLayout,
             fontSize: "0.8rem",
             fontFamily: FONT_FAMILY,
             fontWeight: 700,
-            background: CYAN,
-            color: "#04040a",
-            border: `1px solid ${CYAN}`,
+            background: canConfirm ? CYAN : "rgba(255, 255, 255, 0.08)",
+            color: canConfirm ? "#04040a" : TEXT_MUTED,
+            border: `1px solid ${canConfirm ? CYAN : "rgba(255, 255, 255, 0.15)"}`,
             borderRadius: 6,
-            cursor: "pointer",
+            cursor: canConfirm ? "pointer" : "default",
           }}
         >
           <Check size={15} /> {confirmLabel}

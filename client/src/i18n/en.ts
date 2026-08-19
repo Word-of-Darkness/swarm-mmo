@@ -562,10 +562,8 @@ export const en = {
     "Logging out abandons this guest account. There is no way back into it without an email, and playing on this device again needs an account.",
   "user.restart": "Restart",
   "user.confirmRestart": "Confirm Restart",
-  /** The word a player types to confirm. Translated, so nobody types a foreign word. */
-  "user.restartWord": "restart",
-  "user.restartWarning": (_f: Fmt, word: string) =>
-    `This will eliminate you and restart on a fresh planet. Type "${word}" to confirm.`,
+  "user.restartWarning": "This will eliminate you and restart you on a fresh planet.",
+  "user.restartCheckboxLabel": "I understand this cannot be undone.",
 
   // Entry screen.
   "landing.tagline": "Free online space strategy MMO — conquer the galaxy in your browser",

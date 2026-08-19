@@ -372,10 +372,8 @@ export const es: Catalog = {
     "Al cerrar la sesión abandonas esta cuenta de invitado. Sin un correo no hay forma de volver a ella, y para jugar otra vez en este dispositivo hace falta una cuenta.",
   "user.restart": "Empezar de nuevo",
   "user.confirmRestart": "Confirmar",
-  // Traducida, para que nadie tenga que teclear una palabra en otro idioma.
-  "user.restartWord": "reiniciar",
-  "user.restartWarning": (_f: Fmt, word: string) =>
-    `Esto te elimina y te devuelve a un planeta nuevo. Escribe "${word}" para confirmar.`,
+  "user.restartWarning": "Esto te elimina y te hace empezar de nuevo en un planeta nuevo.",
+  "user.restartCheckboxLabel": "Entiendo que esto no se puede deshacer.",
 
   // ── Verificación por correo ────────────────────────────────────────────────────
   "verify.sending": "Enviando…",

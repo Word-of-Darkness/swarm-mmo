@@ -374,10 +374,8 @@ export const tr: Catalog = {
     "Çıkış yapmak bu misafir hesabını bırakmak demek. E-posta olmadan geri dönüş yok ve bu cihazda yeniden oynamak için bir hesap gerekir.",
   "user.restart": "Baştan başla",
   "user.confirmRestart": "Onayla",
-  // Çevrildi, kimse yabancı bir kelime yazmak zorunda kalmasın.
-  "user.restartWord": "baştan",
-  "user.restartWarning": (_f: Fmt, word: string) =>
-    `Bu seni oyundan çıkarır ve yeni bir gezegende baştan başlatır. Onaylamak için "${word}" yaz.`,
+  "user.restartWarning": "Bu seni oyundan çıkarır ve yeni bir gezegende baştan başlatır.",
+  "user.restartCheckboxLabel": "Bunun geri alınamayacağını anlıyorum.",
 
   // ── E-posta doğrulama ──────────────────────────────────────────────────────────
   "verify.sending": "Gönderiliyor…",

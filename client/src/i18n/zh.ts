@@ -369,10 +369,8 @@ export const zh: Catalog = {
     "退出登录会放弃这个访客账号。没有邮箱就无法再回到它，并且在本设备上再次游玩需要一个账号。",
   "user.restart": "重新开始",
   "user.confirmRestart": "确认重新开始",
-  // 已翻译，玩家不必去敲一个外语单词。
-  "user.restartWord": "重新开始",
-  "user.restartWarning": (_f: Fmt, word: string) =>
-    `这会让你出局并在一颗新行星上重新开始。输入“${word}”以确认。`,
+  "user.restartWarning": "这会让你出局，并在一颗新行星上重新开始。",
+  "user.restartCheckboxLabel": "我知道这个操作无法撤销。",
 
   // ── 邮箱验证 ───────────────────────────────────────────────────────────────────
   "verify.sending": "正在发送…",
