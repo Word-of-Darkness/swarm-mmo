@@ -288,6 +288,17 @@
       }
     },
 
+    "giftKind": {
+      "doc": "The three body kinds `give_bodies` takes on the wire.",
+      "type": "u8",
+      "prefix": "GIFT_KIND_",
+      "members": {
+        "planet": { "value": 0 },
+        "sun": { "value": 1 },
+        "black_hole": { "value": 2 }
+      }
+    },
+
     "quest": {
       "doc": "Tutorial quest kinds, stored on `player_quest.quest_kind`.",
       "type": "u8",
@@ -334,7 +345,9 @@
         "clan_kicked": { "value": "clan_kicked" },
         "command": { "value": "command" },
         "meteorite": { "value": "meteorite" },
-        "referral": { "value": "referral" }
+        "referral": { "value": "referral" },
+        "gave": { "value": "gave" },
+        "received": { "value": "received" }
       }
     }
   }

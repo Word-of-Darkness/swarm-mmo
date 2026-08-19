@@ -25,6 +25,8 @@ import {
   LOG_TYPE_CLAN_INVITE,
   LOG_TYPE_CLAN_JOINED,
   LOG_TYPE_CLAN_KICKED,
+  LOG_TYPE_GAVE,
+  LOG_TYPE_RECEIVED,
 } from "./constants";
 import type { Key } from "./i18n/types";
 
@@ -87,8 +89,17 @@ export const LOG_GROUPS: LogGroup[] = [
     ],
   },
   {
+    // Giving a body away belongs here rather than under the body's own type: only a
+    // clanmate can be on the other end of one, so a player who turns clan events off has
+    // no use for these either.
     titleKey: "logs.group.clan",
-    types: [LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED],
+    types: [
+      LOG_TYPE_CLAN_INVITE,
+      LOG_TYPE_CLAN_JOINED,
+      LOG_TYPE_CLAN_KICKED,
+      LOG_TYPE_GAVE,
+      LOG_TYPE_RECEIVED,
+    ],
   },
   {
     // No shared theme, and naming one would be a stretch: a meteorite paying out, an

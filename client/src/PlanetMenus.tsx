@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useT } from "./i18n";
-import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles } from "lucide-react";
+import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles, Gift } from "lucide-react";
 import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
@@ -10,6 +10,7 @@ import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendly
 import { computeProbes, countGalaxySunControl } from "./gameLogic";
 import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import { planetMenuControls } from "./targeting";
+import { canGive } from "./gifting";
 import { hexOfOrNull } from "./identityHex";
 import { buildBodyData, buildPlayerData, effectiveStats } from "./derivedData";
 import { useDbChange } from "./useDbChange";
@@ -312,6 +313,7 @@ export function PlanetRadialMenu({
   onUpgrade,
   onClose,
   onAutoUpgrade,
+  onGive,
   onSelect,
   selectedPlanetIds,
 }: {
@@ -323,6 +325,7 @@ export function PlanetRadialMenu({
   onUpgrade: (planetIds: bigint[]) => void;
   onClose: () => void;
   onAutoUpgrade: (planetIds: bigint[]) => void;
+  onGive: (planetIds: bigint[]) => void;
   onSelect: (planetId: bigint) => void;
   selectedPlanetIds: bigint[];
 }) {
@@ -351,6 +354,14 @@ export function PlanetRadialMenu({
 
   const isAutoUpgrade = !!conn.db.upgrade_automation.planetId.find(planetId);
   const isSelected = selectedPlanetIds.includes(planetId);
+  // Absent from the ring rather than disabled when there is nobody to give to. The ring
+  // holds a handful of items, and a permanently dead entry for every clanless player
+  // costs more than it explains. `getAllianceHexes` always contains self.
+  const showGive = canGive({
+    isMine,
+    meteorite: isMeteorite(conn, planetId),
+    hasClanmates: getAllianceHexes(conn, myIdentity).size > 1,
+  });
 
   const items: RadialMenuItem[] = [
     { icon: <X size={18} />, label: t("radial.close"), action: onClose },
@@ -375,6 +386,16 @@ export function PlanetRadialMenu({
           },
         ]
       : []),
+    ...(showGive
+      ? [
+          {
+            icon: <Gift size={18} />,
+            label: t("rim.give"),
+            action: () => onGive([planetId]),
+            testId: "radial-give",
+          },
+        ]
+      : []),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
       label: isSelected ? t("radial.selected") : t("radial.select"),
@@ -394,6 +415,7 @@ export function BlackHoleRadialMenu({
   myIdentity,
   onClose,
   onCollapse,
+  onGive,
 }: {
   conn: DbConnection;
   galaxyId: bigint;
@@ -402,6 +424,7 @@ export function BlackHoleRadialMenu({
   myIdentity: string;
   onClose: () => void;
   onCollapse: (galaxyId: bigint) => void;
+  onGive: (galaxyIds: bigint[]) => void;
 }) {
   const t = useT();
   // Suns and clan rosters both feed the collapse gate below, so re-render as they
@@ -455,6 +478,17 @@ export function BlackHoleRadialMenu({
       action: canCollapse ? () => onCollapse(galaxyId) : undefined,
       disabled: !canCollapse,
     },
+    // A black hole is never a meteorite, so only the clanmate half of the gate applies.
+    ...(canGive({ isMine: true, meteorite: false, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
+      ? [
+          {
+            icon: <Gift size={18} />,
+            label: t("rim.give"),
+            action: () => onGive([galaxyId]),
+            testId: "radial-give",
+          },
+        ]
+      : []),
   ];
 
   return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel={t("radial.blackHole")} />;
@@ -467,6 +501,7 @@ export function SunRadialMenu({
   screenY,
   myIdentity,
   onClose,
+  onGive,
   onSelect,
   selectedSunIds,
 }: {
@@ -476,6 +511,7 @@ export function SunRadialMenu({
   screenY: number;
   myIdentity: string;
   onClose: () => void;
+  onGive: (sunIds: bigint[]) => void;
   onSelect: (sunId: bigint) => void;
   selectedSunIds: bigint[];
 }) {
@@ -490,6 +526,16 @@ export function SunRadialMenu({
 
   const items: RadialMenuItem[] = [
     { icon: <X size={18} />, label: t("radial.close"), action: onClose },
+    ...(canGive({ isMine, meteorite: false, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
+      ? [
+          {
+            icon: <Gift size={18} />,
+            label: t("rim.give"),
+            action: () => onGive([sunId]),
+            testId: "radial-give",
+          },
+        ]
+      : []),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
       label: isSelected ? t("radial.selected") : t("radial.select"),

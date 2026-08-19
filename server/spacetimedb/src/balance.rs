@@ -236,6 +236,14 @@ pub const BULK_KIND_PLANET_SUN: u8 = 1;
 pub const BULK_KIND_SUN_SUN: u8 = 2;
 pub const BULK_KIND_SUN_BLACK_HOLE: u8 = 3;
 
+// ── giftKind ──────────────────────────────────────────────────────────────
+//
+// The three body kinds `give_bodies` takes on the wire.
+
+pub const GIFT_KIND_PLANET: u8 = 0;
+pub const GIFT_KIND_SUN: u8 = 1;
+pub const GIFT_KIND_BLACK_HOLE: u8 = 2;
+
 // ── quest ─────────────────────────────────────────────────────────────────
 //
 // Tutorial quest kinds, stored on `player_quest.quest_kind`.
@@ -276,3 +284,5 @@ pub const LOG_TYPE_CLAN_KICKED: &str = "clan_kicked";
 pub const LOG_TYPE_COMMAND: &str = "command";
 pub const LOG_TYPE_METEORITE: &str = "meteorite";
 pub const LOG_TYPE_REFERRAL: &str = "referral";
+pub const LOG_TYPE_GAVE: &str = "gave";
+pub const LOG_TYPE_RECEIVED: &str = "received";

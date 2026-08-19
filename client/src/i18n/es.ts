@@ -451,6 +451,7 @@ export const es: Catalog = {
   "radial.unreachableDetail": "esa galaxia sigue en su período de gracia",
   "radial.meteoriteNoAuto":
     "Un meteorito caduca en menos de una hora y no se puede automatizar",
+  "rim.give": "Dar",
   "radial.takesIt": "lo conquista",
 
   // ── Pantalla de entrada ────────────────────────────────────────────────────────
@@ -530,6 +531,16 @@ export const es: Catalog = {
     `Automejora activada en ${f.n(count)} ${noun}.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
     `Automejora quitada en ${f.n(count)} ${noun}.`,
+  "toast.gave": (f: Fmt, count: number, noun: string, name: string) =>
+    `${f.n(count)} ${noun} dados a ${name}.`,
+
+  // ── Dar un cuerpo a un miembro del clan ────────────────────────────────────────
+  "give.pickTitle": "Dar a",
+  "give.noClanmates": "Eres el único miembro de tu clan.",
+  "give.confirmTitle": "Dar a un miembro del clan",
+  "give.confirmDetail": (f: Fmt, count: number, noun: string, name: string) =>
+    `Entregar ${f.n(count)} ${noun} a ${name}. Las sondas y los niveles se mantienen. Se borra cualquier automatización que tengan, y solo ${name} puede devolverlos.`,
+  "give.confirm": "Dar",
 
   "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% no llega a las ${f.n(floor)} supersondas que cuesta una megasonda desde aquí.`,
@@ -555,6 +566,7 @@ export const es: Catalog = {
   "select.enableAutoUpgrade": "Activar la automejora en los planetas elegidos",
   "select.disableAutoUpgrade": "Desactivar la automejora en los planetas elegidos",
   "select.removeAutoAttacks": "Quitar los ataques automáticos de los planetas elegidos",
+  "select.give": "Dar los cuerpos elegidos a un miembro del clan",
   "canvas.boxSelectHelp":
     "Selección por marco: arrastra sobre el vacío para elegir tus planetas (B). Mantén Mayús para añadir a la selección.",
   "canvas.boxSelectAddHelp":
@@ -627,6 +639,8 @@ export const es: Catalog = {
   "log.title.clan_invite": "Invitación de clan",
   "log.title.clan_joined": "Nuevo miembro del clan",
   "log.title.clan_kicked": "Expulsado del clan",
+  "log.title.gave": "Cedido",
+  "log.title.received": "Recibido",
   "log.title.meteorite": "Meteorito cobrado",
   "log.title.referral": "Invitación recompensada",
   "log.title.command": "Centro de mando",
@@ -663,6 +677,22 @@ export const es: Catalog = {
   "log.clanInvite": (_f: Fmt, clan: string, sender: string) => `${clan} — ${sender}`,
   "log.clanJoined": (_f: Fmt, joiner: string, clan: string) => `${joiner} — ${clan}`,
   "log.clanKicked": (_f: Fmt, clan: string, leader: string) => `${clan} — ${leader}`,
+
+  // Un solo par de tipos de registro cubre los tres cuerpos, así que el cuerpo va en la
+  // clave y no en un argumento: es la única forma de que cada idioma coloque el sustantivo
+  // donde su gramática lo pide.
+  "log.gavePlanet": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "planeta", "planetas")} dados a ${name}`,
+  "log.receivedPlanet": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "planeta", "planetas")} recibidos de ${name}`,
+  "log.gaveSun": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "sol", "soles")} dados a ${name}`,
+  "log.receivedSun": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "sol", "soles")} recibidos de ${name}`,
+  "log.gaveBlackHole": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "agujero negro", "agujeros negros")} dados a ${name}`,
+  "log.receivedBlackHole": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "agujero negro", "agujeros negros")} recibidos de ${name}`,
 
   "log.command": (f: Fmt, subject: string, changed: string, matched: string) =>
     `${f.n(+changed)} ${subjectNoun(f, subject, +changed)} ${f.plural(+changed, "cambiado", "cambiados")} de ${f.n(+matched)} coincidentes`,

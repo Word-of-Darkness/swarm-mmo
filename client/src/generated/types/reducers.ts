@@ -19,6 +19,7 @@ import DeleteCommandPresetReducer from "../delete_command_preset_reducer";
 import DeletePendingCodeReducer from "../delete_pending_code_reducer";
 import DisbandClanReducer from "../disband_clan_reducer";
 import EnsureReferralCodeReducer from "../ensure_referral_code_reducer";
+import GiveBodiesReducer from "../give_bodies_reducer";
 import GrantCreditsReducer from "../grant_credits_reducer";
 import GrantSunReducer from "../grant_sun_reducer";
 import IncrementPendingAttemptsReducer from "../increment_pending_attempts_reducer";
@@ -84,6 +85,7 @@ export type DeleteCommandPresetParams = __Infer<typeof DeleteCommandPresetReduce
 export type DeletePendingCodeParams = __Infer<typeof DeletePendingCodeReducer>;
 export type DisbandClanParams = __Infer<typeof DisbandClanReducer>;
 export type EnsureReferralCodeParams = __Infer<typeof EnsureReferralCodeReducer>;
+export type GiveBodiesParams = __Infer<typeof GiveBodiesReducer>;
 export type GrantCreditsParams = __Infer<typeof GrantCreditsReducer>;
 export type GrantSunParams = __Infer<typeof GrantSunReducer>;
 export type IncrementPendingAttemptsParams = __Infer<typeof IncrementPendingAttemptsReducer>;

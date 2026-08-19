@@ -93,7 +93,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Er ist bernsteinfarben markiert, mit einem Ring, der sich leert, während die Stunde abläuft, und der Restzeit darunter.</p>
 <h2>Einen einnehmen</h2>
 <p>Ein Meteorit startet neutral und wird eingenommen wie jeder andere Planet (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>). Was er kostet, hängt davon ab, wo er gelandet ist: Meteoriten in der äusseren Hälfte einer Galaxie halten <b>${b.neutralProbeRimMin} bis ${b.neutralProbeRimMax} Sonden</b>, und die Garnison steigt zum Kern hin, bis auf <b>${b.neutralProbeCoreMin} bis ${b.neutralProbeCoreMax} Sonden</b> im Zentrum. Die meisten landen in der äusseren Hälfte.</p>
-<p>Er bleibt seine Stunde lang ein Planet auf Stufe 1 und produziert <b>keine Sonden</b>, seine Garnison ändert sich also nur, wenn Schwärme ankommen oder abfliegen. Aufwerten lässt er sich nicht, und eine <a href="/de/wiki/automation">Automatik</a> kann ihn nicht anvisieren, weil er innerhalb der Stunde weg wäre. Nimm einen von Hand.</p>
+<p>Er bleibt seine Stunde lang ein Planet auf Stufe 1 und produziert <b>keine Sonden</b>, seine Garnison ändert sich also nur, wenn Schwärme ankommen oder abfliegen. Aufwerten lässt er sich nicht, eine <a href="/de/wiki/automation">Automatik</a> kann ihn nicht anvisieren, und du kannst ihn nicht einem Clanmitglied übergeben, weil er innerhalb der Stunde weg wäre. Nimm einen von Hand.</p>
 <h2>Die Auszahlung</h2>
 <p>Wer den Meteoriten am Ende der Stunde besitzt, bekommt den Credit, und der Planet verschwindet. Einer, den niemand genommen hat, oder einer, der wieder neutral wurde, zahlt nichts. Sonden, die auf ihm stehen, gehen mit ihm verloren, und Schwärme, die noch unterwegs sind, ebenfalls.</p>
 <p>Meteoriten sind der stetige Weg zu Credits ohne Kauf, und sie funktionieren auf einem Gastkonto. Die übrigen Gratisquellen stehen unter <a href="/de/wiki/cosmetics">Credits &amp; Skins</a>.</p>`,
@@ -245,6 +245,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Clans",
       body: `
 <p>Gründe einen Clan im Clan-Panel, oder nimm die Einladung eines anderen Spielers an. Clanmitglieder gelten als <b>Verbündete</b>, Schwärme auf ihre Planeten verstärken diese also, statt sie anzugreifen. Der Clan-Anführer verwaltet die Einladungen und kann Mitglieder entfernen.</p>
+<p>Du kannst jeden Planeten, jede Sonne oder jedes Schwarze Loch, das dir gehört, einem Clanmitglied übergeben. Der Besitz wechselt sofort, Sonden und Stufe bleiben erhalten; eine Automatik darauf wird gelöscht, und nur das Clanmitglied kann dir den Körper zurückgeben. <a href="/de/wiki/meteorites">Meteoriten</a> lassen sich nicht verschenken.</p>
 <p>Das <a href="/de/wiki/black-holes">Schwarze Loch</a> einer Galaxie kollabieren zu lassen verlangt, <b>jede Sonne</b> darin zu halten, und Sonnen deiner Clankameraden zählen dafür mit. Ein Clan nimmt eine Galaxie viel schneller als ein Einzelspieler, und eine umkämpfte Galaxie ist anders kaum zu nehmen.</p>
 <p>Die <a href="/de/wiki/prestige">Prestige</a>-Stufe aus einem Kollaps geht nur an das Mitglied, das das Schwarze Loch kollabieren lässt, nicht an den ganzen Clan. Clans wechseln sich meist ab: wer das Schwarze Loch hält, verbucht die Stufe, und jemand anderes nimmt die nächste Galaxie.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
@@ -266,7 +267,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 </ul>
 <p>Die Anzeige oben in der Mitte zeigt, wie viele gewählt sind, und <b>Leeren</b> hebt die Auswahl auf; ein Klick auf leeren Raum oder <b>Escape</b> tut dasselbe. Solange eine Auswahl aktiv ist, zieht ein Körper unter dem Zeiger eine Linie von jeder gewählten Quelle, mit dem, was ankäme, und der Dauer.</p>
 <p>Klick einen feindlichen oder neutralen Planeten oder eine Sonne an, um sie von <b>allen</b> gewählten Planeten oder Sonnen aus gleichzeitig anzugreifen. Der gewählte Prozentsatz fliegt von jedem einzelnen. Mit gehaltener LEERTASTE setzt du stattdessen die <b>Angriffsautomatik</b> für die ganze Gruppe. Die Auswahl bleibt nach dem Abschicken bestehen, sodass du gleich das nächste Ziel wählen und wieder angreifen kannst.</p>
-<p>Die Knöpfe der Anzeige wirken auf jeden gewählten Planeten: <b>Aufwerten</b> erhöht die Stufe jedes Planeten, der es sich leisten kann, <b>Auto</b> schaltet die Upgrade-Automatik um, und <b>AutoAus</b> entfernt ihre Angriffsautomatiken. Es ist immer nur eine Art gewählt: ein Planet, eine Sonne oder ein Schwarzes Loch löscht die anderen beiden aus der Auswahl.</p>
+<p>Die Knöpfe der Anzeige wirken auf jeden gewählten Planeten: <b>Aufwerten</b> erhöht die Stufe jedes Planeten, der es sich leisten kann, <b>Auto</b> schaltet die Upgrade-Automatik um, und <b>AutoAus</b> entfernt ihre Angriffsautomatiken. <b>Geben</b> gibt die ganze Auswahl, Planeten oder Sonnen, an ein <a href="/de/wiki/clans">Clanmitglied</a> weiter. Es ist immer nur eine Art gewählt: ein Planet, eine Sonne oder ein Schwarzes Loch löscht die anderen beiden aus der Auswahl.</p>
 <h2>Zoomstufen</h2>
 <p>Hinauszoomen nimmt in drei Schritten Details weg. Planeten und Sonnen werden zu Quadraten, und die Kartenknöpfe erscheinen. Weiter draussen werden nur noch Sonnen, Schwarze Löcher und Meteoriten gezeichnet, eine Galaxie liest sich also als Punktwolke. Ganz aussen ist eine Galaxie eine einzelne Scheibe in der Farbe dessen, der ihr Schwarzes Loch hält, grau, solange es neutral ist. Eine kollabierte Galaxie hinterlässt ein leeres Stück Raster.</p>
 <h2>Karten</h2>
@@ -293,6 +294,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Eine Sonne leitet ihre Supersonden an eine andere Sonne weiter, sobald sie welche hat; so hältst du Nachschub in Richtung Front in Bewegung. Auf ein Schwarzes Loch gerichtet wartet sie stattdessen auf eine Schwelle deiner Wahl, ${b.thresholdMin} bis ${b.thresholdMax} Supersonden.</p>
 <h2>Upgrade-Automatik</h2>
 <p>Ein Planet wertet sich selbst auf, sobald er genug Sonden hat, dein Reich wächst also weiter, während du weg bist. Auf einem Meteoriten lässt sie sich nicht setzen, der nie aufgewertet werden kann.</p>
+<p>Eine Automatik wird gelöscht, wenn ein Körper den Besitzer wechselt, ob durch Eroberung oder durch Übergabe an ein <a href="/de/wiki/clans">Clanmitglied</a>. Der neue Besitzer legt seine eigene fest.</p>
 <h2>Aktionsschübe werden gebremst</h2>
 <p>Der Server begrenzt, wie viele Aktionen ein Konto kurz hintereinander abfeuern darf. Normales Spielen erreicht die Grenze nie, gescriptete Zugriffe schon. Wer sie auslöst, dessen Aktionen werden ein paar Sekunden abgewiesen, mit einem Countdown unten auf der Karte.</p>
 <p>Eine Gruppe auszuwählen und darauf zu handeln zählt als eine Aktion, nicht als eine pro Körper, ein Rahmen um hundert Planeten kostet also so viel wie ein einzelner Klick. Automatiken kosten überhaupt nichts.</p>
@@ -323,15 +325,15 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>0 halten + ziehen</td><td>Schnellsenden 100%</td></tr>
 <tr><td>C halten + ziehen</td><td>Genau so viel schicken, wie <a href="/de/wiki/attacking">das Ziel einnimmt</a>, ohne das Rad zu öffnen</td></tr>
 <tr><td>LEERTASTE halten + ziehen</td><td>Angriffsautomatik setzen</td></tr>
-<tr><td>Eigenen Planeten anklicken</td><td>Planetenmenü (Aufwerten / Auto / Wählen)</td></tr>
+<tr><td>Eigenen Planeten anklicken</td><td>Planetenmenü (Aufwerten / Auto / Geben / Wählen)</td></tr>
 <tr><td>Wählen im Menü</td><td>Planet oder Sonne zur Auswahl hinzufügen</td></tr>
 <tr><td>Rahmen-Knopf, oder B</td><td>Rahmenauswahl: über leeren Raum ziehen. B schaltet den Modus ein und aus; der Knopf schaltet weiter: aus, ersetzen, hinzufügen</td></tr>
 <tr><td>Shift + Rahmen ziehen</td><td>Rahmen zur Auswahl hinzufügen statt sie zu ersetzen</td></tr>
 <tr><td>Strg / Cmd + ziehen</td><td>Rahmenauswahl, ohne den Modus einzuschalten</td></tr>
 <tr><td>Sonne ziehen</td><td>Sonnenschwarm starten</td></tr>
 <tr><td>Sonne &rarr; Schwarzes Loch ziehen</td><td>Schwarzes Loch angreifen (${b.megaProbeCost} Supersonden = 1 Megasonde)</td></tr>
-<tr><td>Eigene Sonne anklicken</td><td>Sonnenmenü (Wählen)</td></tr>
-<tr><td>Eigenes Schwarzes Loch anklicken</td><td>Menü des Schwarzen Lochs (Kollaps bei ${b.collapseThreshold} Megasonden, mit jeder Sonne der Galaxie in deiner oder eines Verbündeten Hand)</td></tr>
+<tr><td>Eigene Sonne anklicken</td><td>Sonnenmenü (Geben / Wählen)</td></tr>
+<tr><td>Eigenes Schwarzes Loch anklicken</td><td>Menü des Schwarzen Lochs (Geben, oder Kollaps bei ${b.collapseThreshold} Megasonden mit jeder Sonne der Galaxie in deiner oder eines Verbündeten Hand)</td></tr>
 <tr><td>Escape</td><td>Offenes Menü schliessen; nochmals hebt die Auswahl auf</td></tr>
 <tr><td>WASD / Pfeiltasten</td><td>Kamera schwenken</td></tr>
 <tr><td>Scrollen / + / -</td><td>Hinein- / Hinauszoomen</td></tr>
@@ -377,7 +379,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <li><b>Planeten:</b> angegriffen, erobert, verloren, unterstützt und ein Start, der auf einen deiner Planeten zielt.</li>
 <li><b>Sonnen:</b> dieselben fünf für <a href="/de/wiki/suns">Sonnen</a>.</li>
 <li><b>Schwarze Löcher:</b> nochmals dieselben fünf, getrennt gehalten, weil dich der Verlust eines Schwarzen Lochs die Galaxie kostet.</li>
-<li><b>Clan:</b> Einladungen, Beitritt und Ausschluss (siehe <a href="/de/wiki/clans">Clans</a>).</li>
+<li><b>Clan:</b> Einladungen, Beitritt, Ausschluss und ein Körper, der einem Clanmitglied übergeben oder von ihm erhalten wurde (siehe <a href="/de/wiki/clans">Clans</a>).</li>
 <li><b>Sonstiges:</b> ein <a href="/de/wiki/meteorites">Meteorit</a>, der auszahlt, eine Einladung, die auszahlt, und eine Zeile pro Durchlauf der <a href="/de/wiki/command-center">Kommandozentrale</a>.</li>
 </ul>
 <p>Jede Gruppe hat einen Schalter, der alles darin auf einmal stummschaltet oder zurückholt. Öffne eine Gruppe, um ihre Einträge einzeln zu setzen.</p>

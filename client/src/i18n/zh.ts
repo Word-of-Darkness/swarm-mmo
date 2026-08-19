@@ -447,6 +447,7 @@ export const zh: Catalog = {
   "radial.lostInTransit": (f: Fmt, pct: number) => `途中损失 ${f.n(pct)}%`,
   "radial.unreachableDetail": "那个星系仍在保护期内",
   "radial.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化",
+  "rim.give": "赠送",
   "radial.takesIt": "可攻占",
 
   // ── 进入界面 ───────────────────────────────────────────────────────────────────
@@ -524,6 +525,16 @@ export const zh: Catalog = {
     `已在 ${f.n(count)} 个${noun}上开启自动升级。`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
     `已清除 ${f.n(count)} 个${noun}上的自动升级。`,
+  "toast.gave": (f: Fmt, count: number, noun: string, name: string) =>
+    `已将 ${f.n(count)} 个${noun}赠予 ${name}。`,
+
+  // ── 把天体赠予战团成员 ─────────────────────────────────────────────────────────
+  "give.pickTitle": "赠予",
+  "give.noClanmates": "你是战团中唯一的成员。",
+  "give.confirmTitle": "赠予战团成员",
+  "give.confirmDetail": (f: Fmt, count: number, noun: string, name: string) =>
+    `把 ${f.n(count)} 个${noun}交给 ${name}。探针与等级保留，其上的自动化会被清除，之后只有 ${name} 能把它们还回来。`,
+  "give.confirm": "赠送",
 
   "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% 不足从这里合成 1 个巨型探针所需的 ${f.n(floor)} 个超级探针。`,
@@ -546,6 +557,7 @@ export const zh: Catalog = {
   "select.enableAutoUpgrade": "对所选行星开启自动升级",
   "select.disableAutoUpgrade": "对所选行星关闭自动升级",
   "select.removeAutoAttacks": "清除所选行星的自动攻击",
+  "select.give": "把所选天体赠予战团成员",
   "canvas.boxSelectHelp": "框选：在空白处拖动以选中自己的行星（B）。按住 Shift 可追加到选择。",
   "canvas.boxSelectAddHelp": "框选（追加）：每个框都会加入当前选择，而不是替换它。",
   "canvas.tapTargetToSend": "点一个目标即可发送",
@@ -610,6 +622,8 @@ export const zh: Catalog = {
   "log.title.clan_invite": "战团邀请",
   "log.title.clan_joined": "新战团成员",
   "log.title.clan_kicked": "被移出战团",
+  "log.title.gave": "已赠出",
+  "log.title.received": "已收到",
   "log.title.meteorite": "领取陨石奖励",
   "log.title.referral": "邀请奖励到账",
   "log.title.command": "指挥中心",
@@ -644,6 +658,21 @@ export const zh: Catalog = {
   "log.clanInvite": (_f: Fmt, clan: string, sender: string) => `${clan} — ${sender}`,
   "log.clanJoined": (_f: Fmt, joiner: string, clan: string) => `${joiner} — ${clan}`,
   "log.clanKicked": (_f: Fmt, clan: string, leader: string) => `${clan} — ${leader}`,
+
+  // 一对日志类型涵盖三种天体，因此天体名写在键里而不是作为参数传入：只有这样，各语言才能
+  // 把名词放在自己语法要求的位置。
+  "log.gavePlanet": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} 颗行星已赠予 ${name}`,
+  "log.receivedPlanet": (f: Fmt, count: string, name: string) =>
+    `收到来自 ${name} 的 ${f.n(+count)} 颗行星`,
+  "log.gaveSun": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} 颗恒星已赠予 ${name}`,
+  "log.receivedSun": (f: Fmt, count: string, name: string) =>
+    `收到来自 ${name} 的 ${f.n(+count)} 颗恒星`,
+  "log.gaveBlackHole": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} 个黑洞已赠予 ${name}`,
+  "log.receivedBlackHole": (f: Fmt, count: string, name: string) =>
+    `收到来自 ${name} 的 ${f.n(+count)} 个黑洞`,
 
   "log.command": (f: Fmt, subject: string, changed: string, matched: string) =>
     `匹配的 ${f.n(+matched)} 个${subjectNoun(subject)}中，有 ${f.n(+changed)} 个发生了变化`,

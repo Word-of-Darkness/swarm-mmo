@@ -401,6 +401,7 @@ export const de: Catalog = {
   "radial.unreachableDetail": "diese Galaxie ist noch in ihrer Schutzfrist",
   "radial.meteoriteNoAuto":
     "Ein Meteorit verfällt innerhalb einer Stunde und lässt sich nicht automatisieren",
+  "rim.give": "Geben",
   "radial.takesIt": "nimmt es ein",
 
   // ── Startbildschirm ────────────────────────────────────────────────────────────
@@ -458,6 +459,16 @@ export const de: Catalog = {
     `Auto-Upgrade auf ${f.n(count)} ${noun} gesetzt.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
     `Auto-Upgrade auf ${f.n(count)} ${noun} entfernt.`,
+  "toast.gave": (f: Fmt, count: number, noun: string, name: string) =>
+    `${f.n(count)} ${noun} an ${name} gegeben.`,
+
+  // ── Körper an ein Clanmitglied geben ───────────────────────────────────────────
+  "give.pickTitle": "Geben an",
+  "give.noClanmates": "Du bist das einzige Mitglied deines Clans.",
+  "give.confirmTitle": "An ein Clanmitglied geben",
+  "give.confirmDetail": (f: Fmt, count: number, noun: string, name: string) =>
+    `${f.n(count)} ${noun} an ${name} übergeben. Sonden und Stufen bleiben erhalten. Jede Automatisierung darauf wird gelöscht, und nur ${name} kann sie zurückgeben.`,
+  "give.confirm": "Geben",
 
   "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% liegt unter den ${f.n(floor)} Supersonden, die eine Megasonde von hier aus kostet.`,
@@ -485,6 +496,7 @@ export const de: Catalog = {
   "select.enableAutoUpgrade": "Auto-Upgrade für gewählte Planeten einschalten",
   "select.disableAutoUpgrade": "Auto-Upgrade für gewählte Planeten ausschalten",
   "select.removeAutoAttacks": "Auto-Angriffe von gewählten Planeten entfernen",
+  "select.give": "Gewählte Körper einem Clanmitglied geben",
 
   // ── Zweiter Durchgang ──────────────────────────────────────────────────────────
   // Clan-Panel.
@@ -650,6 +662,8 @@ export const de: Catalog = {
   "log.title.clan_invite": "Clan-Einladung",
   "log.title.clan_joined": "Clan beigetreten",
   "log.title.clan_kicked": "Aus Clan entfernt",
+  "log.title.gave": "Verschenkt",
+  "log.title.received": "Erhalten",
   "log.title.meteorite": "Meteorit eingesammelt",
   "log.title.referral": "Einladung belohnt",
   "log.title.command": "Kommandozentrale",
@@ -687,6 +701,22 @@ export const de: Catalog = {
   "log.clanInvite": (_f: Fmt, clan: string, sender: string) => `${clan} — ${sender}`,
   "log.clanJoined": (_f: Fmt, joiner: string, clan: string) => `${joiner} — ${clan}`,
   "log.clanKicked": (_f: Fmt, clan: string, leader: string) => `${clan} — ${leader}`,
+
+  // Ein Paar von Log-Typen deckt alle drei Körper ab, deshalb steckt der Körper im
+  // Schlüssel statt in einem Argument: nur so steht das Substantiv dort, wo die jeweilige
+  // Sprache es haben will.
+  "log.gavePlanet": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "Planet", "Planeten")} an ${name} übergeben`,
+  "log.receivedPlanet": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "Planet", "Planeten")} von ${name} erhalten`,
+  "log.gaveSun": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "Sonne", "Sonnen")} an ${name} übergeben`,
+  "log.receivedSun": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "Sonne", "Sonnen")} von ${name} erhalten`,
+  "log.gaveBlackHole": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "Schwarzes Loch", "Schwarze Löcher")} an ${name} übergeben`,
+  "log.receivedBlackHole": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "Schwarzes Loch", "Schwarze Löcher")} von ${name} erhalten`,
 
   "log.command": (f: Fmt, subject: string, changed: string, matched: string) =>
     `${f.n(+changed)} ${subjectNoun(f, subject, +changed)} geändert von ${f.n(+matched)} passenden`,

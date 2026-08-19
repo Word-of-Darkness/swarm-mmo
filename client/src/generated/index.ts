@@ -47,6 +47,7 @@ import DeleteCommandPresetReducer from "./delete_command_preset_reducer";
 import DeletePendingCodeReducer from "./delete_pending_code_reducer";
 import DisbandClanReducer from "./disband_clan_reducer";
 import EnsureReferralCodeReducer from "./ensure_referral_code_reducer";
+import GiveBodiesReducer from "./give_bodies_reducer";
 import GrantCreditsReducer from "./grant_credits_reducer";
 import GrantSunReducer from "./grant_sun_reducer";
 import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
@@ -635,6 +636,7 @@ const reducersSchema = __reducers(
   __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
   __reducerSchema("disband_clan", DisbandClanReducer),
   __reducerSchema("ensure_referral_code", EnsureReferralCodeReducer),
+  __reducerSchema("give_bodies", GiveBodiesReducer),
   __reducerSchema("grant_credits", GrantCreditsReducer),
   __reducerSchema("grant_sun", GrantSunReducer),
   __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),

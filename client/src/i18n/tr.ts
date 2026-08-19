@@ -453,6 +453,7 @@ export const tr: Catalog = {
   "radial.unreachableDetail": "o galaksi hâlâ koruma süresinde",
   "radial.meteoriteNoAuto":
     "Bir göktaşı bir saat içinde kaybolur, otomatiğe bağlanamaz",
+  "rim.give": "Ver",
   "radial.takesIt": "ele geçirir",
 
   // ── Giriş ekranı ───────────────────────────────────────────────────────────────
@@ -533,6 +534,16 @@ export const tr: Catalog = {
     `${f.n(count)} ${noun} üzerinde otomatik yükseltme açıldı.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
     `${f.n(count)} ${noun} üzerindeki otomatik yükseltme kaldırıldı.`,
+  "toast.gave": (f: Fmt, count: number, noun: string, name: string) =>
+    `${f.n(count)} ${noun} ${name} adlı oyuncuya verildi.`,
+
+  // ── Bir cismi klan arkadaşına verme ────────────────────────────────────────────
+  "give.pickTitle": "Şuna ver",
+  "give.noClanmates": "Klanının tek üyesi sensin.",
+  "give.confirmTitle": "Bir klan arkadaşına ver",
+  "give.confirmDetail": (f: Fmt, count: number, noun: string, name: string) =>
+    `${f.n(count)} ${noun} ${name} adlı oyuncuya devredilecek. Sondalar ve seviyeler korunur. Üzerlerindeki otomasyon silinir ve onları yalnızca ${name} geri verebilir.`,
+  "give.confirm": "Ver",
 
   "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
     `%${f.n(pct)}, buradan bir mega sondanın tuttuğu ${f.n(floor)} süper sondanın altında.`,
@@ -558,6 +569,7 @@ export const tr: Catalog = {
   "select.enableAutoUpgrade": "Seçili gezegenlerde otomatik yükseltmeyi aç",
   "select.disableAutoUpgrade": "Seçili gezegenlerde otomatik yükseltmeyi kapat",
   "select.removeAutoAttacks": "Seçili gezegenlerden otomatik saldırıları kaldır",
+  "select.give": "Seçili cisimleri bir klan arkadaşına ver",
   "canvas.boxSelectHelp":
     "Kutu seçimi: kendi gezegenlerini seçmek için boşlukta sürükle (B). Seçime eklemek için Shift'i basılı tut.",
   "canvas.boxSelectAddHelp":
@@ -627,6 +639,8 @@ export const tr: Catalog = {
   "log.title.clan_invite": "Klan daveti",
   "log.title.clan_joined": "Yeni klan üyesi",
   "log.title.clan_kicked": "Klandan atıldı",
+  "log.title.gave": "Verildi",
+  "log.title.received": "Alındı",
   "log.title.meteorite": "Göktaşı alındı",
   "log.title.referral": "Davet ödüllendirildi",
   "log.title.command": "Komuta Merkezi",
@@ -663,6 +677,22 @@ export const tr: Catalog = {
   "log.clanInvite": (_f: Fmt, clan: string, sender: string) => `${clan} — ${sender}`,
   "log.clanJoined": (_f: Fmt, joiner: string, clan: string) => `${joiner} — ${clan}`,
   "log.clanKicked": (_f: Fmt, clan: string, leader: string) => `${clan} — ${leader}`,
+
+  // Tek bir günlük türü çifti üç gök cismini de kapsıyor, bu yüzden cismin adı argümanda
+  // değil anahtarda duruyor: her dilin ismi kendi dilbilgisinin istediği yere koyabilmesinin
+  // tek yolu bu.
+  "log.gavePlanet": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} gezegen ${name} adlı oyuncuya verildi`,
+  "log.receivedPlanet": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} gezegen ${name} adlı oyuncudan alındı`,
+  "log.gaveSun": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} güneş ${name} adlı oyuncuya verildi`,
+  "log.receivedSun": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} güneş ${name} adlı oyuncudan alındı`,
+  "log.gaveBlackHole": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} kara delik ${name} adlı oyuncuya verildi`,
+  "log.receivedBlackHole": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} kara delik ${name} adlı oyuncudan alındı`,
 
   "log.command": (f: Fmt, subject: string, changed: string, matched: string) =>
     `eşleşen ${f.n(+matched)} ${subjectNoun(f, subject, +matched)} içinden ${f.n(+changed)} tanesi değişti`,

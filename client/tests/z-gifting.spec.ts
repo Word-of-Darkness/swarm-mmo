@@ -1,0 +1,227 @@
+import { test, expect, type Page } from "./helpers/base-test";
+import {
+  callAsPlayer,
+  enterGame,
+  getServiceToken,
+  querySql,
+  resetModuleState,
+} from "./helpers/test-utils";
+import { col, hex, identityOf } from "./helpers/db";
+
+/**
+ * Handing a planet, a sun and a black hole to a clanmate, driven through the UI.
+ *
+ * The point of this file is that a gift leaves the world in the same state a conquest
+ * does, which is the whole design of `give_planet_as` / `give_sun_as`. Three things carry
+ * that claim and nothing else can: the probes and level survive, the automation does not,
+ * and both players' body counts move. `reducer-guards.spec.ts` covers the refusals; here
+ * every call succeeds.
+ *
+ * `z-` prefixed and resetting, because it creates a clan and moves ownership of shared
+ * world bodies — the same reason `z-clan-guards.spec.ts` gives.
+ */
+
+const TEST_SPACETIMEDB_PORT = 3001;
+const TEST_DB_NAME = "swarm-mmo-test";
+const CLAN = "Almoners";
+const GIFT_KIND_PLANET = 0;
+const GIFT_KIND_SUN = 1;
+
+/** Call a reducer as the database owner, for the service-only `grant_sun`. */
+async function callAsOwner(reducer: string, args: unknown[]): Promise<string> {
+  const res = await fetch(
+    `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/call/${reducer}`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${getServiceToken()}`, "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+    },
+  );
+  return res.ok ? "" : await res.text();
+}
+
+async function ownerKeyOf(table: string, key: string, id: number): Promise<string> {
+  const rows = await querySql(`SELECT owner_key FROM ${table} WHERE ${key} = ${id}`);
+  expect(rows.length, `${table} ${id} is gone`).toBe(1);
+  // `hex` and not a raw string: the SQL endpoint trims leading zeroes, so an identity
+  // that happens to start with one comes back short.
+  return hex(col(rows[0], "owner_key", 0));
+}
+
+async function planetCountOf(identity: string): Promise<number> {
+  const rows = await querySql(
+    `SELECT planet_count FROM player WHERE identity = x'${identity}'`,
+  );
+  return Number(col(rows[0], "planet_count", 0));
+}
+
+async function sunCountOf(identity: string): Promise<number> {
+  const rows = await querySql(`SELECT sun_count FROM player WHERE identity = x'${identity}'`);
+  return Number(col(rows[0], "sun_count", 0));
+}
+
+async function logCount(identity: string, logType: string): Promise<number> {
+  const rows = await querySql(
+    `SELECT log_id FROM game_log WHERE player_id = x'${identity}' AND log_type = '${logType}'`,
+  );
+  return rows.length;
+}
+
+test.describe.serial("Giving bodies to a clanmate", () => {
+  let giver: Page;
+  let receiver: Page;
+  let giverId: string;
+  let receiverId: string;
+
+  test.beforeAll(async ({ browser }) => {
+    await resetModuleState();
+
+    // Two contexts with their own fingerprints. Without `freshIdentity` the server's
+    // one-guest-per-device cap turns the second join into the first player again, and a
+    // player cannot be their own clanmate.
+    giver = await (await browser.newContext()).newPage();
+    receiver = await (await browser.newContext()).newPage();
+    await enterGame(giver, { freshIdentity: true });
+    await enterGame(receiver, { freshIdentity: true });
+    giverId = await identityOf(giver);
+    receiverId = await identityOf(receiver);
+    expect(giverId).not.toBe(receiverId);
+
+    expect(await callAsPlayer(giver, "create_clan", [CLAN])).toBe("");
+    const clan = await querySql(`SELECT clan_id FROM clan WHERE name = '${CLAN}'`);
+    const clanId = Number(col(clan[0], "clan_id", 0));
+    expect(await callAsPlayer(giver, "invite_to_clan", [receiverId])).toBe("");
+    const invites = await querySql(
+      `SELECT invite_id FROM clan_invite WHERE clan_id = ${clanId}`,
+    );
+    expect(await callAsPlayer(receiver, "accept_clan_invite", [Number(col(invites[0], "invite_id", 0))])).toBe("");
+    await expect
+      .poll(async () =>
+        (await querySql(`SELECT member_id FROM clan_member WHERE clan_id = ${clanId}`)).length,
+      )
+      .toBe(2);
+  });
+
+  test.afterAll(async () => {
+    await giver?.context().close();
+    await receiver?.context().close();
+  });
+
+  test("a given planet keeps its probes and level, loses its automation, and moves both counts", async () => {
+    const mine = await querySql(
+      `SELECT planet_id, probe_count, level FROM planet WHERE owner_key = x'${giverId}'`,
+    );
+    expect(mine.length, "the giver owns no planet").toBeGreaterThan(0);
+    const planetId = Number(col(mine[0], "planet_id", 0));
+    const level = Number(col(mine[0], "level", 2));
+
+    // Set upgrade automation first, so its absence afterwards proves something. It is the
+    // one piece of per-body state a transfer must NOT carry: it would be a standing order
+    // to spend the recipient's probes.
+    expect(await callAsPlayer(giver, "set_upgrade_automation", [planetId])).toBe("");
+    await expect
+      .poll(async () =>
+        (await querySql(`SELECT planet_id FROM upgrade_automation WHERE planet_id = ${planetId}`)).length,
+      )
+      .toBe(1);
+
+    const giverBefore = await planetCountOf(giverId);
+    const receiverBefore = await planetCountOf(receiverId);
+
+    expect(
+      await callAsPlayer(giver, "give_bodies", [GIFT_KIND_PLANET, receiverId, [planetId]]),
+    ).toBe("");
+
+    await expect.poll(() => ownerKeyOf("planet", "planet_id", planetId)).toBe(receiverId);
+
+    // Probes are materialized at the moment of the flip and then carry over, so the count
+    // can only have grown by production between the read above and the call — never reset.
+    const after = await querySql(
+      `SELECT probe_count, level FROM planet WHERE planet_id = ${planetId}`,
+    );
+    expect(Number(col(after[0], "level", 1))).toBe(level);
+    expect(Number(col(after[0], "probe_count", 0))).toBeGreaterThan(0);
+
+    expect(
+      (await querySql(`SELECT planet_id FROM upgrade_automation WHERE planet_id = ${planetId}`)).length,
+    ).toBe(0);
+
+    await expect.poll(() => planetCountOf(giverId)).toBe(giverBefore - 1);
+    await expect.poll(() => planetCountOf(receiverId)).toBe(receiverBefore + 1);
+
+    expect(await logCount(giverId, "gave")).toBe(1);
+    expect(await logCount(receiverId, "received")).toBe(1);
+  });
+
+  test("giving two suns at once moves both counts, drops the relay, and logs once", async () => {
+    // `grant_sun` rather than a real conquest: it exists so a test can put a sun in
+    // somebody's hands without staging a ten-minute super-probe campaign, and it stages
+    // the same `apply_sun_combat` a capture does.
+    //
+    // Two suns in one call, because the summary log is only observable above one body.
+    // One row per body would blow past MAX_LOGS_PER_PLAYER on a full selection and fan
+    // out as one push notification each, which is the regression this pins.
+    const suns = await querySql("SELECT sun_id FROM sun LIMIT 3");
+    expect(suns.length, "the world has fewer than three suns").toBeGreaterThanOrEqual(3);
+    const [sunA, sunB, targetSunId] = suns.map((r) => Number(col(r, "sun_id", 0)));
+
+    for (const id of [sunA, sunB]) {
+      expect(await callAsOwner("grant_sun", [id, giverId, 5000])).toBe("");
+      await expect.poll(() => ownerKeyOf("sun", "sun_id", id)).toBe(giverId);
+    }
+
+    // A relay on one of them, for the same reason the planet test sets an upgrade
+    // automation. The third sun is its target; the relay never has to fire.
+    expect(
+      await callAsPlayer(giver, "set_sun_attack_automation", [sunA, targetSunId]),
+    ).toBe("");
+    await expect
+      .poll(async () =>
+        (await querySql(`SELECT source_sun_id FROM sun_attack_automation WHERE source_sun_id = ${sunA}`)).length,
+      )
+      .toBe(1);
+
+    const giverBefore = await sunCountOf(giverId);
+    const receiverBefore = await sunCountOf(receiverId);
+    const gaveBefore = await logCount(giverId, "gave");
+    const receivedBefore = await logCount(receiverId, "received");
+
+    expect(
+      await callAsPlayer(giver, "give_bodies", [GIFT_KIND_SUN, receiverId, [sunA, sunB]]),
+    ).toBe("");
+
+    await expect.poll(() => ownerKeyOf("sun", "sun_id", sunA)).toBe(receiverId);
+    await expect.poll(() => ownerKeyOf("sun", "sun_id", sunB)).toBe(receiverId);
+    await expect.poll(() => sunCountOf(giverId)).toBe(giverBefore - 2);
+    await expect.poll(() => sunCountOf(receiverId)).toBe(receiverBefore + 2);
+    expect(
+      (await querySql(`SELECT source_sun_id FROM sun_attack_automation WHERE source_sun_id = ${sunA}`)).length,
+    ).toBe(0);
+
+    // Two bodies, one entry per side.
+    expect(await logCount(giverId, "gave")).toBe(gaveBefore + 1);
+    expect(await logCount(receiverId, "received")).toBe(receivedBefore + 1);
+  });
+
+  test("the Give button is on the ring for a clan member and absent for a clanless player", async ({ browser }) => {
+    // The UI half. `enterGame` drops the camera on the player's own planet, so a click at
+    // the centre of the canvas opens that planet's ring.
+    const loner = await (await browser.newContext()).newPage();
+    await enterGame(loner, { freshIdentity: true });
+
+    const openOwnPlanetRing = async (page: Page) => {
+      const box = (await page.locator("canvas").first().boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+
+    await openOwnPlanetRing(receiver);
+    await expect(receiver.getByTestId("radial-give")).toBeVisible({ timeout: 10000 });
+
+    // Same gesture, no clan: the item is absent rather than disabled, so the ring does
+    // not carry a permanently dead entry for every solo player.
+    await openOwnPlanetRing(loner);
+    await expect(loner.getByTestId("radial-give")).toHaveCount(0);
+
+    await loner.context().close();
+  });
+});

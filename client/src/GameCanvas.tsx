@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useCallback, useState, memo, forwardRef, useImperativeHandle } from "react";
 import { useT, type TFunc } from "./i18n";
-import { Ban, ChevronsUp, Globe, Repeat, Route, SquareDashedMousePointer, Swords, X } from "lucide-react";
+import { Ban, ChevronsUp, Gift, Globe, Repeat, Route, SquareDashedMousePointer, Swords, X } from "lucide-react";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import OverlayChip from "./OverlayChip";
@@ -83,6 +83,8 @@ import {
 } from "./derivedData";
 import { getAnimation } from "./animations";
 import ConfirmDialog from "./ConfirmDialog";
+import GiveBodyDialog from "./GiveBodyDialog";
+import { giftKind } from "./gifting";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
 import { ATTACK, type AttackDescriptor, type BulkLaunchSource, type SourceKind, type TargetKind } from "./attackControls";
 import {
@@ -97,7 +99,7 @@ import {
 } from "./launchSpec";
 import { attackDescriptorFor, dropVerdict, groupTargetAllowed, type BodyKind } from "./targeting";
 import { useActionLockout } from "./useActionLockout";
-import { isMeteorite } from "./dbHelpers";
+import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import {
   IMPACT_SPARKS,
   addImpact,
@@ -683,14 +685,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // because that menu unmounts as soon as the click lands outside it.
   const [confirmCollapse, setConfirmCollapse] = useState<bigint | null>(null);
 
+  // A handover in progress, in its two steps: pick a clanmate, then confirm. Held here
+  // rather than in the radial menu for the reason `confirmCollapse` is: that menu unmounts
+  // as soon as the click lands outside it, and the body stops being ours mid-flow.
+  const [givePicker, setGivePicker] = useState<{ kind: BodyKind; ids: bigint[] } | null>(null);
+  const [confirmGive, setConfirmGive] = useState<{
+    kind: BodyKind;
+    ids: bigint[];
+    toHex: string;
+    toName: string;
+  } | null>(null);
+
   // Whether any menu, dial or dialog is open, mirrored into a ref for the Escape
   // handler — it lives in the input effect and must not re-bind on every popup change.
   const menuOpenRef = useRef(false);
   useEffect(() => {
     menuOpenRef.current =
       planetPopup !== null || sunPopup !== null || blackHolePopup !== null ||
-      attackSlider !== null || confirmCollapse !== null;
-  }, [planetPopup, sunPopup, blackHolePopup, attackSlider, confirmCollapse]);
+      attackSlider !== null || confirmCollapse !== null ||
+      givePicker !== null || confirmGive !== null;
+  }, [planetPopup, sunPopup, blackHolePopup, attackSlider, confirmCollapse, givePicker, confirmGive]);
 
   // While a black-hole menu is open, subscribe to every sun in that galaxy. The
   // collapse gate counts galaxy-wide sun control, but the viewport chunk subscription
@@ -4678,6 +4692,47 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     setConfirmCollapse(galaxyId);
   };
 
+  // Step one of a handover: close whatever ring opened it and ask who it goes to. Both
+  // routes in — the ring's Give and the selection toolbar's — land here, so the two-step
+  // flow and the confirmation exist once.
+  const handleGive = (kind: BodyKind, rawIds: bigint[]) => {
+    // Meteorites dropped rather than sent, for the reason `handleUpgrade` drops them: the
+    // reducer refuses them and a box-select easily catches one. Dropping them here also
+    // keeps the count in the confirmation and the toast honest about what moved.
+    const ids = kind === "planet" ? rawIds.filter((id) => !isMeteorite(conn, id)) : rawIds;
+    if (ids.length === 0) return;
+    setPlanetPopup(null);
+    setSunPopup(null);
+    setBlackHolePopup(null);
+    setGivePicker({ kind, ids });
+  };
+
+  const giveNoun = (kind: BodyKind, count: number) =>
+    kind === "planet" ? t("noun.planet", count)
+      : kind === "sun" ? t("noun.sun", count)
+        : t("noun.blackhole", count);
+
+  // Step two, called only from the confirmation. Chunked like every other bulk action,
+  // because the server caps one call at BULK_MAX_BODIES.
+  const runGive = ({ kind, ids, toHex, toName }: {
+    kind: BodyKind; ids: bigint[]; toHex: string; toName: string;
+  }) => {
+    for (const chunk of chunkBodies(ids)) {
+      conn.reducers.giveBodies({ kind: giftKind(kind), toHex, bodyIds: chunk });
+    }
+    // Drop them from the selection now rather than waiting for the rows to land. The
+    // staleness sweep heals this on the next frame that sees the new owner, but until
+    // then the toolbar's buttons would act on bodies that are no longer ours.
+    const ref = kind === "sun" ? selectedSunIdsRef
+      : kind === "blackhole" ? selectedBlackHoleIdsRef
+        : selectedPlanetIdsRef;
+    for (const id of ids) ref.current.delete(id);
+    syncSelCounts();
+    showToast(t("toast.gave", ids.length, giveNoun(kind, ids.length), toName));
+    setConfirmGive(null);
+    forceUpdate((n) => n + 1);
+  };
+
   // All-or-nothing toggle: if every given planet already has upgrade automation,
   // clear it for all; otherwise set it for all. Meteorites are dropped first, for the
   // reason `handleUpgrade` drops them, and dropping them BEFORE the all-or-nothing test
@@ -4726,6 +4781,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // is safe: this block only renders when selCounts (state) says planets are selected,
   // and our own actions call forceUpdate so the toggle states stay fresh.
   const selectedPlanetIds = selectedPlanetCount > 0 ? Array.from(selectedPlanetIdsRef.current) : [];
+  const selectedSunIds = selectedSunCount > 0 ? Array.from(selectedSunIdsRef.current) : [];
+  // `getAllianceHexes` always contains self, so a clanless player reads as 1.
+  const hasClanmates = getAllianceHexes(conn, myIdentity).size > 1;
   // Meteorites are excluded from the same set `handleAutoUpgrade` acts on, so the button's
   // lit state and what clicking it does are answered from the same list.
   const upgradableSelected = selectedPlanetIds.filter((id) => !isMeteorite(conn, id));
@@ -4832,7 +4890,25 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   title={t("select.removeAutoAttacks")}
                   onClick={() => handleRemoveAutoAttacks(selectedPlanetIds)}
                 />
+                {hasClanmates && (
+                  <IconButton
+                    icon={<Gift size={18} />}
+                    label={t("rim.give")}
+                    title={t("select.give")}
+                    onClick={() => handleGive("planet", selectedPlanetIds)}
+                  />
+                )}
               </>
+            )}
+            {/* Suns had no action of their own here before Give. Their selection was only
+                ever a source set for the send dial, which is driven by tapping a target. */}
+            {selectedSunCount > 0 && hasClanmates && (
+              <IconButton
+                icon={<Gift size={18} />}
+                label={t("rim.give")}
+                title={t("select.give")}
+                onClick={() => handleGive("sun", selectedSunIds)}
+              />
             )}
             <IconButton
               icon={<X size={18} />}
@@ -4945,6 +5021,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           screenY={planetPopup.screenY}
           myIdentity={myIdentity}
           onUpgrade={handleUpgrade}
+          onGive={(ids) => handleGive("planet", ids)}
           onClose={() => setPlanetPopup(null)}
           onAutoUpgrade={handleAutoUpgrade}
           onSelect={handlePlanetSelectToggle}
@@ -4963,6 +5040,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           screenY={sunPopup.screenY}
           myIdentity={myIdentity}
           onClose={() => setSunPopup(null)}
+          onGive={(ids) => handleGive("sun", ids)}
           onSelect={handleSunSelectToggle}
           // See note above: selection lives in a ref read by the canvas loop.
           // eslint-disable-next-line react-hooks/refs
@@ -4978,6 +5056,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           myIdentity={myIdentity}
           onClose={() => setBlackHolePopup(null)}
           onCollapse={handleCollapseBlackHole}
+          onGive={(ids) => handleGive("blackhole", ids)}
         />
       )}
       {(() => {
@@ -5012,6 +5091,34 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           />
         );
       })()}
+      <GiveBodyDialog
+        conn={conn}
+        myIdentity={myIdentity}
+        open={givePicker !== null}
+        onPick={(toHex, toName) => {
+          if (!givePicker) return;
+          setConfirmGive({ ...givePicker, toHex, toName });
+          setGivePicker(null);
+        }}
+        onCancel={() => setGivePicker(null)}
+      />
+      {confirmGive !== null && (
+        // No checkbox, unlike the collapse: this is reversible in practice, since the
+        // recipient can hand the body straight back.
+        <ConfirmDialog
+          open
+          title={t("give.confirmTitle")}
+          detail={t(
+            "give.confirmDetail",
+            confirmGive.ids.length,
+            giveNoun(confirmGive.kind, confirmGive.ids.length),
+            confirmGive.toName,
+          )}
+          confirmLabel={t("give.confirm")}
+          onConfirm={() => runGive(confirmGive)}
+          onCancel={() => setConfirmGive(null)}
+        />
+      )}
     </>
   );
 });

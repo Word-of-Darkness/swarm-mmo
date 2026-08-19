@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame } from "./helpers/test-utils";
+import { LOG_GROUPS, groupId } from "../src/logTypes";
 
 // The Logs panel's subscription list, which is grouped: five collapsible families rather
 // than twenty-one switches in a column.
@@ -86,10 +87,16 @@ test.describe("Log subscription groups", () => {
   });
 
   test("the setting survives a reload", async ({ page }) => {
+    // Derived from the registry rather than written out: this test is about one muted
+    // type surviving a reload, and the group's size is incidental to that. Hard-coding it
+    // meant adding a clan log type failed here instead of where it would mean something.
+    const clanSize = LOG_GROUPS.find((g) => groupId(g) === "clan")!.types.length;
+    const oneMuted = `${clanSize - 1}/${clanSize}`;
+
     await openSubscriptions(page);
     await group(page, "clan").click();
     await member(page, "clan_invite").click();
-    await expect(group(page, "clan")).toContainText("2/3");
+    await expect(group(page, "clan")).toContainText(oneMuted);
 
     await page.reload();
     await page.locator("canvas").waitFor({ state: "visible", timeout: 15000 });
@@ -97,7 +104,7 @@ test.describe("Log subscription groups", () => {
 
     // Which groups are open is component state and resets. What is muted round-trips
     // through log_preference on the server, so it does not.
-    await expect(group(page, "clan")).toContainText("2/3");
+    await expect(group(page, "clan")).toContainText(oneMuted);
     await group(page, "clan").click();
     await expect(member(page, "clan_invite")).toHaveAttribute("data-on", "false");
     await expect(member(page, "clan_joined")).toHaveAttribute("data-on", "true");

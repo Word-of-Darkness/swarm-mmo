@@ -1,0 +1,45 @@
+// Handing a body to a clanmate: the wire discriminant, and the client's copy of the
+// server's gate.
+//
+// Both halves are pure so they can be unit tested without a connection, the same split
+// `targeting.ts` uses for the radial menu's Upgrade gate. The server re-runs the real
+// check in `gift_eligibility`; this exists so the UI can hide a button rather than offer
+// one that fails.
+import { GIFT_KIND_BLACK_HOLE, GIFT_KIND_PLANET, GIFT_KIND_SUN } from "./balance.generated";
+import type { BodyKind } from "./targeting";
+
+/**
+ * The `kind` byte `give_bodies` takes. Kept beside the gate rather than in
+ * `launchSpec.ts`: that file is about (source, target) pairings for a launch, and a gift
+ * has no target body.
+ */
+export function giftKind(kind: BodyKind): number {
+  switch (kind) {
+    case "planet":
+      return GIFT_KIND_PLANET;
+    case "sun":
+      return GIFT_KIND_SUN;
+    case "blackhole":
+      return GIFT_KIND_BLACK_HOLE;
+  }
+}
+
+/**
+ * Whether the Give control should appear at all for this body.
+ *
+ * Mirrors the server's `gift_eligibility` for the two facts the client can know before a
+ * recipient is picked: you must own the body, and it must not be a meteorite. Whether the
+ * recipient is a live clanmate is decided when one is chosen — `hasClanmates` only says
+ * whether there is anybody to choose.
+ */
+export function canGive({
+  isMine,
+  meteorite,
+  hasClanmates,
+}: {
+  isMine: boolean;
+  meteorite: boolean;
+  hasClanmates: boolean;
+}): boolean {
+  return isMine && !meteorite && hasClanmates;
+}

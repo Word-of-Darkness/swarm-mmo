@@ -307,6 +307,14 @@ export const BULK_KIND_PLANET_SUN: number = 1;
 export const BULK_KIND_SUN_SUN: number = 2;
 export const BULK_KIND_SUN_BLACK_HOLE: number = 3;
 
+// ── giftKind ─────────────────────────────────────────────────────────────────────
+
+/** The three body kinds `give_bodies` takes on the wire. */
+
+export const GIFT_KIND_PLANET: number = 0;
+export const GIFT_KIND_SUN: number = 1;
+export const GIFT_KIND_BLACK_HOLE: number = 2;
+
 // ── quest ─────────────────────────────────────────────────────────────────────
 
 /** Tutorial quest kinds, stored on `player_quest.quest_kind`. */
@@ -347,3 +355,5 @@ export const LOG_TYPE_CLAN_KICKED: string = "clan_kicked";
 export const LOG_TYPE_COMMAND: string = "command";
 export const LOG_TYPE_METEORITE: string = "meteorite";
 export const LOG_TYPE_REFERRAL: string = "referral";
+export const LOG_TYPE_GAVE: string = "gave";
+export const LOG_TYPE_RECEIVED: string = "received";

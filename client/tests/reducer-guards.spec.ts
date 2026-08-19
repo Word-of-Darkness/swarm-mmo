@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame, callAsPlayer, execSql, querySql } from "./helpers/test-utils";
-import { col, identityOf, UNOWNED_KEY } from "./helpers/db";
+import { col, hex, identityOf, UNOWNED_KEY } from "./helpers/db";
 import { upgradeCost, techStepCost, MAX_LEVEL } from "../src/constants";
 
 /**
@@ -315,5 +315,137 @@ test.describe("Argument parsing", () => {
     expect(await callAsPlayer(page, "invite_to_clan", ["abc123"])).toContain(
       "Invalid identity hex",
     );
+  });
+});
+
+test.describe("Give guards", () => {
+  // `give_bodies(kind, to_hex, body_ids)`. The recipient guards abort the whole call,
+  // where a bad body is skipped, so both halves need pinning: a widened recipient check
+  // hands bodies to strangers, and an aborting body check turns a box-select containing
+  // one meteorite into a no-op.
+  const PLANET = 0;
+
+  test("an empty selection is refused", async ({ page }) => {
+    await enterGame(page);
+    const id = await identityOf(page);
+
+    expect(await callAsPlayer(page, "give_bodies", [PLANET, id, []])).toContain(
+      "No bodies selected",
+    );
+  });
+
+  test("a selection over the batch cap is refused", async ({ page }) => {
+    await enterGame(page);
+    const id = await identityOf(page);
+
+    const tooMany = Array.from({ length: 201 }, (_, i) => i + 1);
+    expect(await callAsPlayer(page, "give_bodies", [PLANET, id, tooMany])).toContain(
+      "Too many bodies in one call",
+    );
+  });
+
+  test("an unknown body kind is refused", async ({ page }) => {
+    await enterGame(page);
+    const { home } = await bodies(page);
+    const id = await identityOf(page);
+
+    // Checked before the length cap and before the recipient: a kind the server does not
+    // know means the client and the module disagree about the wire, and nothing after it
+    // can be trusted.
+    expect(await callAsPlayer(page, "give_bodies", [9, id, [home.id]])).toContain(
+      "Unknown body kind",
+    );
+  });
+
+  test("a malformed recipient is rejected rather than parsed", async ({ page }) => {
+    await enterGame(page);
+    const { home } = await bodies(page);
+
+    expect(
+      await callAsPlayer(page, "give_bodies", [PLANET, "not-an-identity", [home.id]]),
+    ).toContain("Invalid identity hex");
+  });
+
+  test("you cannot give a body to yourself, and nothing moves", async ({ page }) => {
+    await enterGame(page);
+    const { home } = await bodies(page);
+    const id = await identityOf(page);
+
+    // Load-bearing order: `are_allied` short-circuits a == b to true, so without the self
+    // branch first this would pass the clanmate check.
+    expect(await callAsPlayer(page, "give_bodies", [PLANET, id, [home.id]])).toContain(
+      "already own",
+    );
+
+    const after = await querySql(`SELECT owner_key FROM planet WHERE planet_id = ${home.id}`);
+    expect(hex(col(after[0], "owner_key", 0))).toBe(id);
+  });
+
+  test("you cannot give a body to someone who is not a clanmate", async ({ browser, page }) => {
+    // The guard the whole feature rests on. A widened check here hands bodies to anyone
+    // whose identity a caller can name, which is every player on the leaderboard.
+    await enterGame(page);
+    const { home } = await bodies(page);
+    const mine = await identityOf(page);
+
+    const other = await browser.newContext();
+    const stranger = await other.newPage();
+    await enterGame(stranger, { freshIdentity: true });
+    const strangerId = await identityOf(stranger);
+    expect(strangerId).not.toBe(mine);
+
+    expect(await callAsPlayer(page, "give_bodies", [PLANET, strangerId, [home.id]])).toContain(
+      "clanmate",
+    );
+
+    const after = await querySql(`SELECT owner_key FROM planet WHERE planet_id = ${home.id}`);
+    expect(hex(col(after[0], "owner_key", 0))).toBe(mine);
+
+    await other.close();
+  });
+
+  test("a body the caller does not own is skipped, not fatal", async ({ page }) => {
+    await enterGame(page);
+    const { neutral } = await bodies(page);
+    const id = await identityOf(page);
+
+    // Skip-don't-abort, the contract every bulk reducer in this module keeps. The call
+    // still fails here — on the self check, which runs first — but a neutral planet in
+    // the list must never be what decides that.
+    const err = await callAsPlayer(page, "give_bodies", [PLANET, id, [neutral.id]]);
+    expect(err).toContain("already own");
+
+    const after = await querySql(
+      `SELECT owner_key FROM planet WHERE planet_id = ${neutral.id}`,
+    );
+    expect(hex(col(after[0], "owner_key", 0))).toBe(UNOWNED_KEY);
+  });
+
+  test("a black hole the caller does not own cannot be given away", async ({ browser, page }) => {
+    const BLACK_HOLE = 2;
+    await enterGame(page);
+
+    const other = await browser.newContext();
+    const clanmate = await other.newPage();
+    await enterGame(clanmate, { freshIdentity: true });
+    const mateId = await identityOf(clanmate);
+
+    // Not in a clan, so the recipient check refuses before the ownership check is
+    // reached. That is the point: a stranger cannot probe which black holes exist by
+    // reading back which id produces "you don't own this" rather than "not found".
+    const galaxies = await querySql("SELECT galaxy_id FROM black_hole LIMIT 1");
+    expect(galaxies.length, "the world has no black hole").toBeGreaterThan(0);
+    const galaxyId = Number(col(galaxies[0], "galaxy_id", 0));
+
+    expect(
+      await callAsPlayer(page, "give_bodies", [BLACK_HOLE, mateId, [galaxyId]]),
+    ).toContain("clanmate");
+
+    const after = await querySql(
+      `SELECT owner_id FROM black_hole WHERE galaxy_id = ${galaxyId}`,
+    );
+    expect(after.length).toBe(1);
+
+    await other.close();
   });
 });

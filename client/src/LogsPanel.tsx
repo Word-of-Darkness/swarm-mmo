@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING, LOG_TYPE_BH_ATTACKED, LOG_TYPE_BH_CONQUERED, LOG_TYPE_BH_LOST, LOG_TYPE_BH_SUPPORTED, LOG_TYPE_BH_INCOMING, LOG_TYPE_METEORITE, LOG_TYPE_REFERRAL, LOG_TYPE_COMMAND, METEORITE_COLOR } from "./constants";
+import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING, LOG_TYPE_BH_ATTACKED, LOG_TYPE_BH_CONQUERED, LOG_TYPE_BH_LOST, LOG_TYPE_BH_SUPPORTED, LOG_TYPE_BH_INCOMING, LOG_TYPE_METEORITE, LOG_TYPE_REFERRAL, LOG_TYPE_COMMAND, LOG_TYPE_GAVE, LOG_TYPE_RECEIVED, METEORITE_COLOR } from "./constants";
 import {
   PanelBox,
   PanelEmpty,
@@ -302,6 +302,11 @@ function LogIcon({ type, color }: { type: string; color: string }) {
       return <svg {...props}><polyline points="20 6 9 17 4 12" /></svg>;
     case LOG_TYPE_CLAN_KICKED:
       return <svg {...props}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>;
+    case LOG_TYPE_GAVE:
+    case LOG_TYPE_RECEIVED:
+      // A gift box. One icon for both directions: the colour and the title say which way
+      // the body went, and two mirrored boxes would read as the same picture anyway.
+      return <svg {...props}><rect x="3" y="8" width="18" height="13" rx="1" /><path d="M3 12h18" /><path d="M12 8v13" /><path d="M12 8S9.5 3 7.5 3a2.5 2.5 0 0 0 0 5z" /><path d="M12 8s2.5-5 4.5-5a2.5 2.5 0 0 1 0 5z" /></svg>;
     case LOG_TYPE_SUPPORTED:
       return <svg {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>;
     case LOG_TYPE_SUN_ATTACKED:
@@ -361,6 +366,10 @@ const logColorMap: Record<string, string> = {
   [LOG_TYPE_METEORITE]: METEORITE_COLOR,
   [LOG_TYPE_REFERRAL]: TONE_SUCCESS,
   [LOG_TYPE_COMMAND]: CYAN,
+  // Same pair as clan_joined / clan_kicked: gaining reads green, parting with something
+  // reads as the neutral clan colour rather than danger — it was deliberate.
+  [LOG_TYPE_GAVE]: CYAN,
+  [LOG_TYPE_RECEIVED]: TONE_SUCCESS,
 };
 
 

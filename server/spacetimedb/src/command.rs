@@ -1878,6 +1878,101 @@ pub fn set_upgrade_automation_bulk(
     Ok(())
 }
 
+/// The three body kinds `give_bodies` addresses, on the wire. Separate from `BULK_KIND_*`
+/// on purpose: those name a (source, target) PAIRING, and a gift has no target body.
+pub(crate) const GIFT_KIND_PLANET: u8 = balance::GIFT_KIND_PLANET;
+pub(crate) const GIFT_KIND_SUN: u8 = balance::GIFT_KIND_SUN;
+pub(crate) const GIFT_KIND_BLACK_HOLE: u8 = balance::GIFT_KIND_BLACK_HOLE;
+
+/// Hand many bodies of ONE kind over to one clanmate, in a single call.
+///
+/// One reducer rather than three because the map's selection is already exclusive by kind
+/// (a box-select holds planets or suns, never both), the same reason `clear_relay_bulk`
+/// takes a `kind` discriminant instead of splitting.
+///
+/// Note the asymmetry with its neighbours in this section: a bad RECIPIENT aborts the
+/// whole call, where a bad body is skipped. A box-select legitimately contains a planet
+/// you cannot upgrade, so skipping is right there; a recipient who is not a clanmate means
+/// the whole gesture is wrong, and quietly moving nothing would be the worst answer
+/// available. Checking it once up front also keeps `are_allied` — two table probes — out
+/// of a 200-body loop.
+#[reducer]
+pub fn give_bodies(
+    ctx: &ReducerContext,
+    kind: u8,
+    // Hex string, matching `invite_to_clan` and the other player-targeting reducers.
+    to_hex: String,
+    body_ids: Vec<u64>,
+) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
+    if !matches!(kind, GIFT_KIND_PLANET | GIFT_KIND_SUN | GIFT_KIND_BLACK_HOLE) {
+        return Err("Unknown body kind".to_string());
+    }
+    bulk_len_valid(body_ids.len())?;
+
+    // `primary_identity`, not the parsed hex as-is: the recipient may be signed in on a
+    // second device, and their world assets hang off the account identity.
+    let to = primary_identity(ctx, parse_identity(&to_hex)?);
+    let playable = ctx.db.player().identity().find(to).is_some_and(|p| !p.eliminated);
+    // The body half of the gate (`is_meteorite`) is re-checked per body inside the
+    // helpers; here only the recipient half can fire.
+    gift_eligibility(sender, to, playable, are_allied(ctx, sender, to), false)?;
+
+    let attempted = body_ids.len();
+    let mut skipped = 0usize;
+    let mut last_error = None;
+    // One summary log per side, not one per body: see the note above the helpers. The
+    // entry points at the first body that actually moved, so clicking it still pans
+    // somewhere real.
+    let mut moved = 0u32;
+    let mut anchor: Option<(u64, i32, i32)> = None;
+    for id in body_ids {
+        let result = match kind {
+            GIFT_KIND_PLANET => give_planet_as(ctx, sender, to, id),
+            GIFT_KIND_SUN => give_sun_as(ctx, sender, to, id),
+            _ => give_black_hole_as(ctx, sender, to, id),
+        };
+        match result {
+            Ok((x, y)) => {
+                moved += 1;
+                if anchor.is_none() {
+                    // A black hole has no entity id of its own, so its logs carry 0 and
+                    // navigate by position alone, as everything else about them does.
+                    let log_id = if kind == GIFT_KIND_BLACK_HOLE { 0 } else { id };
+                    anchor = Some((log_id, x, y));
+                }
+            }
+            Err(e) => {
+                skipped += 1;
+                last_error = Some(e);
+            }
+        }
+    }
+    log_bulk_skips("give_bodies", attempted, skipped, last_error);
+
+    if let Some((log_id, x, y)) = anchor {
+        let (gave_key, received_key) = match kind {
+            GIFT_KIND_PLANET => ("log.gavePlanet", "log.receivedPlanet"),
+            GIFT_KIND_SUN => ("log.gaveSun", "log.receivedSun"),
+            _ => ("log.gaveBlackHole", "log.receivedBlackHole"),
+        };
+        let count = moved.to_string();
+        insert_log(
+            ctx, sender, LOG_TYPE_GAVE, log_id, x, y,
+            log_detail(gave_key, &[&count, &username_for_identity(ctx, to)]),
+        );
+        insert_log(
+            ctx, to, LOG_TYPE_RECEIVED, log_id, x, y,
+            log_detail(received_key, &[&count, &username_for_identity(ctx, sender)]),
+        );
+    }
+    // Once per gesture, not once per body: the `_as` helpers deliberately leave this to
+    // their caller so a 200-body give is one action, the same shape the gate above takes.
+    touch_active(ctx, sender);
+    Ok(())
+}
+
 /// Apply one Command Center query to every body of the caller's that matches it.
 #[reducer]
 pub fn run_command(

@@ -430,6 +430,9 @@ export const en = {
   "radial.lostInTransit": (f: Fmt, pct: number) => `${f.n(pct)}% lost in transit`,
   "radial.unreachableDetail": "that galaxy is still within its grace period",
   "radial.meteoriteNoAuto": "A meteorite expires within the hour and cannot be automated",
+  /** Keyed `rim.` rather than `radial.` so LENGTH_LIMITS actually checks it: the budget
+   *  is keyed on the prefix, and the older `radial.*` labels predate the check. */
+  "rim.give": "Give",
   // Marks the detent on the send dial that sends exactly enough to capture the target, and
   // names it again in the readout while the dial sits on it. Keep it short: it is drawn
   // just outside the ring.
@@ -498,6 +501,16 @@ export const en = {
     `Auto-upgrade set on ${f.n(count)} ${noun}.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
     `Auto-upgrade cleared on ${f.n(count)} ${noun}.`,
+  "toast.gave": (f: Fmt, count: number, noun: string, name: string) =>
+    `Gave ${f.n(count)} ${noun} to ${name}.`,
+
+  // ── Giving a body to a clanmate ────────────────────────────────────────────────
+  "give.pickTitle": "Give to",
+  "give.noClanmates": "You are the only member of your clan.",
+  "give.confirmTitle": "Give to a clanmate",
+  "give.confirmDetail": (f: Fmt, count: number, noun: string, name: string) =>
+    `Hand ${f.n(count)} ${noun} to ${name}. Probes and levels carry over. Any automation on them is cleared, and only ${name} can give them back.`,
+  "give.confirm": "Give",
 
   "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% is under the ${f.n(floor)} super-probes one megaprobe costs from here.`,
@@ -524,6 +537,7 @@ export const en = {
   "select.enableAutoUpgrade": "Enable auto-upgrade on selected planets",
   "select.disableAutoUpgrade": "Disable auto-upgrade on selected planets",
   "select.removeAutoAttacks": "Remove auto attacks from selected planets",
+  "select.give": "Give the selected bodies to a clanmate",
 
   // ── Second extraction pass ─────────────────────────────────────────────────────
   // Everything below was missed the first time round, and every one of them is a whole
@@ -703,6 +717,8 @@ export const en = {
   "log.title.clan_invite": "Clan Invite",
   "log.title.clan_joined": "Joined Clan",
   "log.title.clan_kicked": "Kicked from Clan",
+  "log.title.gave": "Given Away",
+  "log.title.received": "Received",
   "log.title.meteorite": "Meteorite Claimed",
   "log.title.referral": "Invite Rewarded",
   "log.title.command": "Command Center",
@@ -748,6 +764,22 @@ export const en = {
   "log.clanInvite": (_f: Fmt, clan: string, sender: string) => `${clan} — ${sender}`,
   "log.clanJoined": (_f: Fmt, joiner: string, clan: string) => `${joiner} — ${clan}`,
   "log.clanKicked": (_f: Fmt, clan: string, leader: string) => `${clan} — ${leader}`,
+
+  // One pair of log types covers all three bodies, so the body a row is about lives in
+  // the key rather than in an argument: naming it inline is the only way each language
+  // gets to put the noun where its grammar wants it.
+  "log.gavePlanet": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "planet", "planets")} given to ${name}`,
+  "log.receivedPlanet": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "planet", "planets")} received from ${name}`,
+  "log.gaveSun": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "sun", "suns")} given to ${name}`,
+  "log.receivedSun": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "sun", "suns")} received from ${name}`,
+  "log.gaveBlackHole": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "black hole", "black holes")} given to ${name}`,
+  "log.receivedBlackHole": (f: Fmt, count: string, name: string) =>
+    `${f.n(+count)} ${f.plural(+count, "black hole", "black holes")} received from ${name}`,
 
   // The Command Center summary. Pluralised here rather than in Rust, which had its own
   // English match arms for the noun.

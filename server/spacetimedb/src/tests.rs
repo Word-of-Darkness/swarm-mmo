@@ -2257,6 +2257,69 @@
         assert!(err.contains("own"), "unexpected message: {err}");
     }
 
+    // ─── gift_eligibility tests ───────────────────────────────────────────
+
+    // The four facts, spelled out once so each test below reads as one deviation from a
+    // gift that would otherwise go through.
+    fn giver() -> Identity { Identity::from_byte_array([1; 32]) }
+    fn clanmate() -> Identity { Identity::from_byte_array([2; 32]) }
+
+    #[test]
+    fn a_gift_to_a_live_clanmate_is_allowed() {
+        assert!(gift_eligibility(giver(), clanmate(), true, true, false).is_ok());
+    }
+
+    #[test]
+    fn you_cannot_give_a_body_to_yourself() {
+        assert!(gift_eligibility(giver(), giver(), true, true, false).is_err());
+    }
+
+    #[test]
+    fn you_cannot_give_to_a_player_who_is_gone() {
+        // Covers both "no player row" and "eliminated", which the caller folds into one
+        // fact. An eliminated player still has clan membership — `release_player_assets`
+        // does not drop it — so without this branch they could be handed a body.
+        assert!(gift_eligibility(giver(), clanmate(), false, true, false).is_err());
+    }
+
+    #[test]
+    fn you_cannot_give_to_a_non_clanmate() {
+        assert!(gift_eligibility(giver(), clanmate(), true, false, false).is_err());
+    }
+
+    #[test]
+    fn a_meteorite_cannot_be_given_away() {
+        // Same rule as upgrading and automating one: it expires within the hour, and it
+        // pays credits to whoever holds it then.
+        assert!(gift_eligibility(giver(), clanmate(), true, true, true).is_err());
+    }
+
+    #[test]
+    fn gift_rejections_are_distinct() {
+        // Same guard as `collapse_rejections_are_distinct`: a copy-pasted message is
+        // invisible until someone reads the logs.
+        let myself = gift_eligibility(giver(), giver(), true, true, false).unwrap_err();
+        let gone = gift_eligibility(giver(), clanmate(), false, true, false).unwrap_err();
+        let stranger = gift_eligibility(giver(), clanmate(), true, false, false).unwrap_err();
+        let rock = gift_eligibility(giver(), clanmate(), true, true, true).unwrap_err();
+        let all = [&myself, &gone, &stranger, &rock];
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+    }
+
+    #[test]
+    fn gift_checks_self_before_everything_else() {
+        // Load-bearing order, not a preference. `are_allied` short-circuits `a == b` to
+        // true, so a player giving to themselves passes the clanmate check; if the self
+        // branch moved below it, self-gifting would be caught only by whichever branch
+        // happened to be next, or not at all.
+        let err = gift_eligibility(giver(), giver(), false, false, true).unwrap_err();
+        assert!(err.contains("already own"), "unexpected message: {err}");
+    }
+
     // ─── spawn clearance tests ────────────────────────────────────────────
     //
     // These pin `clear_ring_candidates` against the two ways a faster implementation is

@@ -94,7 +94,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Kehribar renginde işaretlenir; saati işledikçe boşalan bir halkası ve altında kalan süre yazar.</p>
 <h2>Bir göktaşını almak</h2>
 <p>Göktaşı sahipsiz başlar ve herhangi bir gezegen gibi ele geçirilir (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>). Neye mal olacağı nereye düştüğüne bağlıdır: galaksinin dış yarısındakiler <b>${b.neutralProbeRimMin} ila ${b.neutralProbeRimMax} sonda</b> tutar, çekirdeğe yaklaştıkça garnizon büyür ve merkezde <b>${b.neutralProbeCoreMin} ila ${b.neutralProbeCoreMax} sonda</b> olur. Çoğu dış yarıya düşer.</p>
-<p>Bir saati boyunca 1. seviye bir gezegen olarak kalır ve <b>hiç sonda üretmez</b>, yani garnizonu yalnızca sürüler geldikçe ya da ayrıldıkça değişir. Yükseltilemez ve bir <a href="/tr/wiki/automation">otomasyon</a> onu hedefleyemez, çünkü bir saat dolmadan yok olur. Göktaşını elle al.</p>
+<p>Bir saati boyunca 1. seviye bir gezegen olarak kalır ve <b>hiç sonda üretmez</b>, yani garnizonu yalnızca sürüler geldikçe ya da ayrıldıkça değişir. Yükseltilemez, bir <a href="/tr/wiki/automation">otomasyon</a> onu hedefleyemez ve bir klan arkadaşına verilemez, çünkü bir saat dolmadan yok olur. Göktaşını elle al.</p>
 <h2>Ödeme</h2>
 <p>Saat dolduğunda göktaşı kimin elindeyse krediyi o alır ve gezegen kaybolur. Kimsenin almadığı ya da tekrar sahipsize düşen bir göktaşı hiçbir şey ödemez. Üzerindeki sondalar onunla birlikte gider, yolda olan sürüler de.</p>
 <p>Göktaşları, satın almadan kredi kazanmanın istikrarlı yoludur ve misafir hesapta da çalışır. Diğer ücretsiz kaynaklar <a href="/tr/wiki/cosmetics">Krediler &amp; Kozmetikler</a> sayfasındadır.</p>`,
@@ -246,6 +246,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Klanlar",
       body: `
 <p>Klan panelinden bir klan kur ya da başka bir oyuncunun davetini kabul et. Klan üyeleri <b>müttefik</b> sayılır, yani gezegenlerine yollanan sürüler saldırmak yerine takviye eder. Davetleri klan lideri yönetir ve üyeleri atabilir.</p>
+<p>Sahip olduğun herhangi bir gezegeni, güneşi ya da kara deliği bir klan arkadaşına verebilirsin. Sahiplik hemen değişir; sondaları ve seviyesi olduğu gibi kalır, üzerindeki otomasyon temizlenir ve onu sana yalnızca o geri verebilir. <a href="/tr/wiki/meteorites">Göktaşları</a> verilemez.</p>
 <p>Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek içindeki <b>her güneşi</b> tutmayı gerektirir ve klan arkadaşlarının tuttuğu güneşler de buna sayılır. Bir klan bir galaksiyi tek oyuncudan çok daha hızlı alabilir; çekişmeli bir galaksiyi başka türlü almak zordur.</p>
 <p>Bir çökertmenin verdiği <a href="/tr/wiki/prestige">prestij</a> seviyesi klanın tamamına değil, yalnızca kara deliği çökerten üyeye gider. Klanlar genellikle sırayla ilerler: kara deliği kim tutuyorsa seviyeyi o alır, sonraki galaksiyi bir başkası alır.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
@@ -267,7 +268,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 </ul>
 <p>Üst ortadaki gösterge kaç tanesinin seçili olduğunu gösterir; <b>Temizle</b> seçimi boşaltır, boş alana tıklamak ya da <b>Escape</b>'e basmak da aynısını yapar. Seçim aktifken bir cismin üzerine gelmek, seçili her kaynaktan ona bir çizgi çizer ve neyin varacağını, ne kadar süreceğini yazar.</p>
 <p><b>Bütün</b> seçili gezegenlerden ya da güneşlerden aynı anda saldırmak için bir düşman ya da sahipsiz gezegene, ya da bir güneşe tıkla. Seçtiğin yüzde her birinden yollanır. BOŞLUK tuşunu basılı tutmak ise bütün grup için <b>saldırı otomasyonu</b> kurar. Seçim gönderdikten sonra da kalır, böylece hemen bir sonraki hedefi seçip yeniden saldırabilirsin.</p>
-<p>Göstergenin düğmeleri seçili her gezegen için işler: <b>Yükselt</b> parası yeten her birinin seviyesini artırır, <b>Oto</b> yükseltme otomasyonunu açıp kapatır, <b>OtoYok</b> saldırı otomasyonlarını temizler. Aynı anda yalnızca bir tür seçilidir: bir gezegen, güneş ya da kara delik seçmek diğer ikisini seçimden çıkarır.</p>
+<p>Göstergenin düğmeleri seçili her gezegen için işler: <b>Yükselt</b> parası yeten her birinin seviyesini artırır, <b>Oto</b> yükseltme otomasyonunu açıp kapatır, <b>OtoYok</b> saldırı otomasyonlarını temizler. <b>Ver</b> seçili gezegen ya da güneşlerin tamamını bir <a href="/tr/wiki/clans">klan arkadaşına</a> verir. Aynı anda yalnızca bir tür seçilidir: bir gezegen, güneş ya da kara delik seçmek diğer ikisini seçimden çıkarır.</p>
 <h2>Yakınlaştırma kademeleri</h2>
 <p>Uzaklaştırmak ayrıntıyı üç adımda azaltır. Önce gezegenler ve güneşler kareye döner ve harita düğmeleri belirir. Daha uzakta yalnızca güneşler, kara delikler ve göktaşları çizilir, böylece bir galaksi nokta kümesi gibi okunur. En uzakta bir galaksi, kara deliğini kim tutuyorsa onun renginde tek bir disktir, kara delik hâlâ sahipsizse gri. Çökertilmiş bir galaksi geriye boş bir ızgara parçası bırakır.</p>
 <h2>Haritalar</h2>
@@ -294,6 +295,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Bir güneş, eline geçen süper sondaları hemen başka bir güneşe iletir; takviyeyi cepheye böyle akıtırsın. Bir kara deliğe yöneltildiğinde ise seçtiğin bir eşiği bekler, ${b.thresholdMin} ila ${b.thresholdMax} süper sonda.</p>
 <h2>Yükseltme otomasyonu</h2>
 <p>Bir gezegen yeterli sondası olur olmaz kendini yükseltir, böylece sen yokken de imparatorluğun büyümeye devam eder. Hiçbir zaman yükseltilemeyen bir göktaşında ayarlanamaz.</p>
+<p>Bir cisim sahip değiştirdiğinde, bu ele geçirme yoluyla mı yoksa bir <a href="/tr/wiki/clans">klan arkadaşına</a> verilerek mi olduğuna bakılmaksızın, üzerindeki otomasyon temizlenir. Yeni sahip kendi otomasyonunu kurar.</p>
 <h2>Eylem patlamaları kısıtlanır</h2>
 <p>Sunucu, bir hesabın kısa aralıkla kaç eylem gönderebileceğini sınırlar. Normal oynayış sınıra hiç ulaşmaz, betikle üretilen trafik ulaşır. Sınırı aşarsan eylemler birkaç saniye reddedilir ve haritanın altında bir geri sayım belirir.</p>
 <p>Bir grubu seçip üzerinde işlem yapmak tek bir eylem sayılır, cisim başına bir değil; yüz gezegeni kapsayan bir kutu seçimi tek tıklama kadar tutar. Otomasyonlar hiçbir şeye mal olmaz.</p>
@@ -324,15 +326,15 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>0 basılı + sürükle</td><td>%100 hızlı yollama</td></tr>
 <tr><td>C basılı + sürükle</td><td>Kadranı açmadan, <a href="/tr/wiki/attacking">hedefi almaya</a> tam yetecek kadar yolla</td></tr>
 <tr><td>BOŞLUK basılı + sürükle</td><td>Saldırı otomasyonu kur</td></tr>
-<tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / seç)</td></tr>
+<tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / ver / seç)</td></tr>
 <tr><td>Menüden Seç</td><td>Gezegeni ya da güneşi seçime ekle</td></tr>
 <tr><td>Kutu düğmesi ya da B</td><td>Kutu seçim modu: seçmek için boş alanda sürükle. B modu açıp kapatır; düğme kapalı, değiştir, ekle arasında döner</td></tr>
 <tr><td>Shift + kutu sürükle</td><td>Kutuyu seçimin yerine koymak yerine ona ekle</td></tr>
 <tr><td>Ctrl / Cmd + sürükle</td><td>Modu açmadan kutuyla seç</td></tr>
 <tr><td>Güneşi sürükle</td><td>Güneş sürüsü fırlat</td></tr>
 <tr><td>Güneşi kara deliğe sürükle</td><td>Kara deliğe saldır (${b.megaProbeCost} süper sonda = 1 mega sonda)</td></tr>
-<tr><td>Kendi güneşine tıkla</td><td>Güneş menüsü (seç)</td></tr>
-<tr><td>Kendi kara deliğine tıkla</td><td>Kara delik menüsü (galaksideki her güneş sende ya da bir müttefikteyken ${b.collapseThreshold} mega sondada çökert)</td></tr>
+<tr><td>Kendi güneşine tıkla</td><td>Güneş menüsü (ver / seç)</td></tr>
+<tr><td>Kendi kara deliğine tıkla</td><td>Kara delik menüsü (ver, ya da galaksideki her güneş sende ya da bir müttefikteyken ${b.collapseThreshold} mega sondada çökert)</td></tr>
 <tr><td>Escape</td><td>Açık menüyü kapat; tekrar basınca seçimi temizle</td></tr>
 <tr><td>WASD / Yön tuşları</td><td>Kamerayı kaydır</td></tr>
 <tr><td>Kaydırma / + / -</td><td>Yakınlaştır / uzaklaştır</td></tr>
@@ -377,7 +379,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <li><b>Gezegenler:</b> saldırı, fetih, kayıp, takviye ve seninkilerden birine yönelen bir fırlatma.</li>
 <li><b>Güneşler:</b> <a href="/tr/wiki/suns">güneşler</a> için aynı beşi.</li>
 <li><b>Kara delikler:</b> yine aynı beşi, ayrı tutulur, çünkü birini kaybetmek galaksiyi kaybettirir.</li>
-<li><b>Klan:</b> davetler, katılma ve çıkarılma (bkz. <a href="/tr/wiki/clans">Klanlar</a>).</li>
+<li><b>Klan:</b> davetler, katılma, çıkarılma ve bir klan arkadaşına verilen ya da ondan alınan bir cisim (bkz. <a href="/tr/wiki/clans">Klanlar</a>).</li>
 <li><b>Diğer:</b> ödeme yapan bir <a href="/tr/wiki/meteorites">göktaşı</a>, ödeme yapan bir davet ve her <a href="/tr/wiki/command-center">Komuta Merkezi</a> turu için bir satır.</li>
 </ul>
 <p>Her grubun, içindekilerin tümünü birden susturan ya da geri getiren bir anahtarı var. Girdileri tek tek ayarlamak için grubu aç.</p>

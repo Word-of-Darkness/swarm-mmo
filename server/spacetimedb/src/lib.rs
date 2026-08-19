@@ -380,6 +380,11 @@ const LOG_TYPE_METEORITE: &str = balance::LOG_TYPE_METEORITE;
 /// Written to a referrer when somebody they invited crosses the energy bar and the
 /// credits are paid.
 const LOG_TYPE_REFERRAL: &str = balance::LOG_TYPE_REFERRAL;
+/// Written to the giver when they hand a body to a clanmate, and to the recipient as
+/// `LOG_TYPE_RECEIVED`. One pair for all three body kinds; which body moved is carried by
+/// the detail, and the entry pans to the body's position like every other spatial log.
+const LOG_TYPE_GAVE: &str = balance::LOG_TYPE_GAVE;
+const LOG_TYPE_RECEIVED: &str = balance::LOG_TYPE_RECEIVED;
 
 #[table(accessor = player, public)]
 pub struct Player {
@@ -2682,6 +2687,44 @@ fn collapse_eligibility(
             "You and your clan must hold {} of this galaxy's {} suns (you hold {})",
             required, total_suns, friendly_suns
         ));
+    }
+    Ok(())
+}
+
+/// The gift gate, as a pure decision over the four facts the caller reads.
+///
+/// Pure and free-standing so `mod tests` — which cannot build a `ReducerContext` — can
+/// cover every branch, the same split `collapse_eligibility` above uses.
+///
+/// Ownership is deliberately NOT a branch here. `require_own_planet` / `require_own_sun`
+/// already own it and word it by role, and a black hole checks it inline against the
+/// string `collapse_eligibility` uses.
+///
+/// Branch ORDER is load-bearing and pinned by a test. The self check must come first
+/// because `are_allied` short-circuits `a == b` to `true`: a player giving to themselves
+/// passes the ally check, and would otherwise fall through to whatever branch happened to
+/// be next.
+fn gift_eligibility(
+    sender: Identity,
+    recipient: Identity,
+    // `player` row exists AND is not eliminated. `release_player_assets` does not drop
+    // clan membership, so an eliminated clanmate is still allied and would otherwise end
+    // up owning a body while flagged eliminated.
+    recipient_playable: bool,
+    allied: bool,
+    is_meteorite: bool,
+) -> Result<(), String> {
+    if recipient == sender {
+        return Err("You already own that".to_string());
+    }
+    if !recipient_playable {
+        return Err("Player not found".to_string());
+    }
+    if !allied {
+        return Err("You can only give to a clanmate".to_string());
+    }
+    if is_meteorite {
+        return Err("A meteorite cannot be given away".to_string());
     }
     Ok(())
 }
@@ -5359,6 +5402,147 @@ fn launch_swarm_at_sun_as(
     reschedule_planet_automation(ctx, source_planet_id);
     touch_active(ctx, sender);
     Ok(())
+}
+
+// ── Giving a body to a clanmate ───────────────────────────────────────────────
+//
+// A handover is a conquest with the combat taken out: the body keeps its probes and its
+// level, and every ownership-derived side effect the capture paths perform is performed
+// here too, in the same order. That is the whole design constraint — a given body and a
+// captured body must end up in states nothing downstream can tell apart.
+//
+// All three are deliberately NOT gated by `allow_action`: the gate lives at the
+// `#[reducer]` boundary in `give_bodies`, so one gesture costs one token no matter how
+// many bodies it moves.
+//
+// None of them writes a log either, and that is not an oversight. `give_bodies` moves up
+// to BULK_MAX_BODIES bodies in one call, and one row per body would blow past
+// MAX_LOGS_PER_PLAYER — erasing the recipient's whole log history behind the gift — and
+// fan out as one push notification per body. They return the body's position so the
+// caller can write ONE summary entry per side, the shape `LOG_TYPE_COMMAND` already uses
+// for a Command Center run.
+
+/// Hand one planet to `to`.
+///
+/// A gift counts toward the conquest quests, because `recount_planets` — which this must
+/// call for the leaderboard counts to be right — is also where `evaluate_quests` runs.
+/// Suppressing that would need a second recount entry point for the sake of a one-off ten
+/// credit tutorial reward, which is not worth a mechanism. Leaving this note here so
+/// nobody "fixes" it later.
+///
+/// In-flight swarms are deliberately untouched. The giver's swarm already inbound at this
+/// planet now reinforces instead of attacking (they are clanmates); the giver's swarm
+/// launched FROM here still arrives for the giver, which is right because those probes
+/// were paid for before the gift; a third party's swarm now hits the recipient, which is
+/// the point of a transfer. This is NOT `release_player_assets`, which deletes swarms only
+/// because the identity is disappearing entirely.
+fn give_planet_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    to: Identity,
+    planet_id: u64,
+) -> Result<(i32, i32), String> {
+    let planet = require_own_planet(
+        ctx, sender, planet_id,
+        "Planet not found",
+        "You don't own this planet",
+    )?;
+    // The recipient half of the gate was proven once by the caller, so only the meteorite
+    // branch can fire here. Passing it through the same function anyway keeps one list of
+    // reasons a gift is refused.
+    gift_eligibility(
+        sender, to, true, true,
+        ctx.db.meteorite().planet_id().find(planet_id).is_some(),
+    )?;
+
+    // Materialize production BEFORE the flip. `effective_interval_and_rate` resolves the
+    // Construction boost through the planet's *owner*, so flipping first would pay the
+    // giver's elapsed time at the recipient's rate.
+    let (interval, rate) = effective_interval_and_rate(ctx, &planet);
+    let (current_probes, new_tick) =
+        apply_production_with_interval(&planet, ctx.timestamp, interval, rate);
+    let pos_x = planet.position_x;
+    let pos_y = planet.position_y;
+
+    put_planet(ctx, Planet {
+        owner_id: Some(to),
+        probe_count: current_probes,
+        last_update_tick: new_tick,
+        ..planet
+    });
+
+    recount_planets(ctx, sender);
+    recount_planets(ctx, to);
+    // After the flip, so step 4 of the rescheduler sees the owner mismatch and deletes the
+    // giver's upgrade/attack automation. An attack automation is a standing order to spend
+    // the RECIPIENT's probes at a target the giver picked, so it must not survive.
+    reschedule_planet_automation(ctx, planet_id);
+    Ok((pos_x, pos_y))
+}
+
+/// Hand one sun to `to`. Mirrors the ownership-flip half of `apply_sun_combat`.
+///
+/// Nothing to materialize: a sun's garrison changes only through combat, so `probe_count`
+/// carries over untouched and `last_update_tick` is stamped to now exactly as a capture
+/// stamps it.
+fn give_sun_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    to: Identity,
+    sun_id: u64,
+) -> Result<(i32, i32), String> {
+    let sun = require_own_sun(ctx, sender, sun_id, "Sun not found", "You don't own this sun")?;
+    gift_eligibility(sender, to, true, true, false)?;
+
+    let pos_x = sun.position_x;
+    let pos_y = sun.position_y;
+    put_sun(ctx, Sun {
+        owner_id: Some(to),
+        last_update_tick: ctx.timestamp,
+        ..sun
+    });
+
+    recount_suns(ctx, sender);
+    recount_suns(ctx, to);
+    // Who holds the sun decides which nearby planets see a *friendly* one, and thus which
+    // get the Construction production boost. Re-read the row first, as `apply_sun_combat`
+    // does, so the reschedule runs against the new owner.
+    if let Some(updated) = ctx.db.sun().sun_id().find(sun_id) {
+        reschedule_planets_near_sun(ctx, &updated);
+    }
+    reschedule_sun_automation(ctx, sun_id);
+    Ok((pos_x, pos_y))
+}
+
+/// Hand one black hole to `to`. The shortest of the three, and correctly so.
+///
+/// No recount: `Player` carries no black-hole count. No reschedule: a relay aimed at a
+/// black hole lives on the source sun and is validated against that sun's owner, never
+/// against the target's. `process_sun_swarm_black_hole_arrival` does neither either.
+///
+/// The raw `update` is right here — `BlackHole` has no `owner_key` mirror and therefore no
+/// `put_` helper, which is why the "only four writers" rule covers planets and suns only.
+fn give_black_hole_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    to: Identity,
+    galaxy_id: u64,
+) -> Result<(i32, i32), String> {
+    let bh = ctx.db.black_hole().galaxy_id().find(galaxy_id)
+        .ok_or("Black hole not found")?;
+    if bh.owner_id != Some(sender) {
+        return Err("You don't own this black hole".to_string());
+    }
+    gift_eligibility(sender, to, true, true, false)?;
+
+    let pos_x = bh.position_x;
+    let pos_y = bh.position_y;
+    ctx.db.black_hole().galaxy_id().update(BlackHole {
+        owner_id: Some(to),
+        ..bh
+    });
+
+    Ok((pos_x, pos_y))
 }
 
 /// Resolve a super-probe force of `arriving` arriving at `sun` from `attacker`:
