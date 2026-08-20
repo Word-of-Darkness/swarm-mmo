@@ -279,6 +279,9 @@ export const es: Catalog = {
   "tips.borderToll.title": "Elige tus cruces de frontera",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
     `Una galaxia es inalcanzable durante sus primeros ${f.n(graceDays)} días. Después el peaje baja ${f.n(decayPerDay)}% al día, hasta llegar a 0 en el día ${f.n(openDays)}.`,
+  "tips.instability.title": "Las galaxias no duran para siempre",
+  "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
+    `El agujero negro de una galaxia se vuelve inestable a los ${f.n(instabilityDays)} días de creada y empieza a consumir su propia guarnición, ${f.n(startRate)} megasonda el primer día y el doble cada día siguiente. Si llega a 0 la galaxia colapsa y no paga a nadie.`,
   "tips.collapse.title": "Colapsar una galaxia",
   "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
     `Colapsar un agujero negro exige ${f.n(megaprobes)} megasondas de guarnición y que todos los soles de la galaxia estén en tus manos o en las de un aliado de clan. Paga ${f.n(reward)} créditos y añade para siempre 1 de energía por minuto a cada sol que tengas, donde sea.`,
@@ -443,6 +446,7 @@ export const es: Catalog = {
   "radial.select": "Elegir",
   "radial.selected": "Elegido",
   "radial.collapse": "Colapsar",
+  "radial.unstableIn": (_f: Fmt, duration: string) => `inestable, ${duration} restantes`,
   "radial.blackHole": "Agujero negro",
   "radial.intergalactic": "INTERGALÁCTICO",
   "radial.someIntergalactic": "ALGUNOS ORÍGENES INTERGALÁCTICOS",
@@ -636,6 +640,8 @@ export const es: Catalog = {
   "log.title.bh_lost": "Agujero negro perdido",
   "log.title.bh_supported": "Agujero negro reforzado",
   "log.title.bh_incoming": "Ataque a un agujero negro en camino",
+  "log.title.bh_unstable": "Agujero negro inestable",
+  "log.title.bh_collapsed": "Galaxia colapsada",
   "log.title.clan_invite": "Invitación de clan",
   "log.title.clan_joined": "Nuevo miembro del clan",
   "log.title.clan_kicked": "Expulsado del clan",
@@ -666,6 +672,9 @@ export const es: Catalog = {
   "log.capturedNeutralPlanet": "Planeta sin dueño ocupado",
   "log.capturedNeutralSun": "Sol sin dueño ocupado con supersondas",
   "log.capturedNeutralBlackHole": "Agujero negro sin dueño ocupado",
+  "log.blackHoleUnstable": (f: Fmt, hours: string) =>
+    `Está consumiendo su guarnición. Quedan ${f.n(+hours)} ${f.plural(+hours, "hora", "horas")} al ritmo actual`,
+  "log.blackHoleCollapsed": "Se acabó la guarnición. La galaxia colapsó y no pagó a nadie",
   "log.sunConqueredFrom": (_f: Fmt, name: string) => `Conquistado con supersondas a ${name}`,
   "log.sunLostTo": (_f: Fmt, name: string) => `Perdido ante un ataque de supersondas de ${name}`,
 

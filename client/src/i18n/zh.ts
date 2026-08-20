@@ -277,6 +277,9 @@ export const zh: Catalog = {
   "tips.borderToll.title": "挑选跨界目标",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
     `星系在创建后的头 ${f.n(graceDays)} 天内无法抵达。此后过路费每天下降 ${f.n(decayPerDay)}%，到第 ${f.n(openDays)} 天降为 0。`,
+  "tips.instability.title": "星系无法永存",
+  "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
+    `星系的黑洞在诞生 ${f.n(instabilityDays)} 天后失稳，开始消耗自己的驻军，第一天消耗 ${f.n(startRate)} 个巨型探测器，此后每天消耗量翻倍。降到 0 时星系坍缩，不会支付给任何人。`,
   "tips.collapse.title": "让星系坍缩",
   "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
     `坍缩黑洞需要 ${f.n(megaprobes)} 个巨型探测器驻守，且星系内每颗恒星都归你或你的部落盟友所有。它会支付 ${f.n(reward)} 点数，并让你在任何地方拥有的每颗恒星永久每分钟多产 1 点能量。`,
@@ -440,6 +443,7 @@ export const zh: Catalog = {
   "radial.select": "选中",
   "radial.selected": "已选",
   "radial.collapse": "坍缩",
+  "radial.unstableIn": (_f: Fmt, duration: string) => `不稳定，剩余 ${duration}`,
   "radial.blackHole": "黑洞",
   "radial.intergalactic": "跨星系",
   "radial.someIntergalactic": "部分来源为跨星系",
@@ -619,6 +623,8 @@ export const zh: Catalog = {
   "log.title.bh_lost": "失去黑洞",
   "log.title.bh_supported": "黑洞获得增援",
   "log.title.bh_incoming": "有攻击扑向黑洞",
+  "log.title.bh_unstable": "黑洞失稳",
+  "log.title.bh_collapsed": "星系坍缩",
   "log.title.clan_invite": "战团邀请",
   "log.title.clan_joined": "新战团成员",
   "log.title.clan_kicked": "被移出战团",
@@ -648,6 +654,9 @@ export const zh: Catalog = {
   "log.capturedNeutralPlanet": "占领了一颗无主行星",
   "log.capturedNeutralSun": "用超级探针占领了一颗无主恒星",
   "log.capturedNeutralBlackHole": "占领了一个无主黑洞",
+  "log.blackHoleUnstable": (f: Fmt, hours: string) =>
+    `正在消耗驻军，按当前速率还剩 ${f.n(+hours)} 小时`,
+  "log.blackHoleCollapsed": "驻军耗尽，星系坍缩，没有支付给任何人",
   "log.sunConqueredFrom": (_f: Fmt, name: string) => `用超级探针从 ${name} 手中夺得`,
   "log.sunLostTo": (_f: Fmt, name: string) => `在 ${name} 的超级探针攻势下失守`,
 

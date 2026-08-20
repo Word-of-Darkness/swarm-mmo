@@ -278,6 +278,9 @@ export const fr: Catalog = {
   "tips.borderToll.title": "Choisissez vos passages de frontière",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
     `Une galaxie est inaccessible pendant ses ${f.n(graceDays)} premiers jours. Ensuite le péage baisse de ${f.n(decayPerDay)}% par jour, jusqu'à atteindre 0 au jour ${f.n(openDays)}.`,
+  "tips.instability.title": "Les galaxies ne durent pas éternellement",
+  "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
+    `Le trou noir d'une galaxie devient instable à ${f.n(instabilityDays)} jours et commence à consommer sa propre garnison, ${f.n(startRate)} mégasonde le premier jour puis deux fois plus chaque jour suivant. S'il atteint 0, la galaxie s'effondre et ne paie personne.`,
   "tips.collapse.title": "Effondrer une galaxie",
   "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
     `Effondrer un trou noir exige ${f.n(megaprobes)} mégasondes en garnison et que vous ou un allié de clan possédiez tous les soleils de la galaxie. Il rapporte ${f.n(reward)} crédits et ajoute en permanence 1 énergie par minute à chaque soleil que vous possédez, partout.`,
@@ -442,6 +445,7 @@ export const fr: Catalog = {
   "radial.select": "Choisir",
   "radial.selected": "Choisi",
   "radial.collapse": "Effondrer",
+  "radial.unstableIn": (_f: Fmt, duration: string) => `instable, ${duration} restant`,
   "radial.blackHole": "Trou noir",
   "radial.intergalactic": "INTERGALACTIQUE",
   "radial.someIntergalactic": "CERTAINES SOURCES INTERGALACTIQUES",
@@ -636,6 +640,8 @@ export const fr: Catalog = {
   "log.title.bh_lost": "Trou noir perdu",
   "log.title.bh_supported": "Trou noir soutenu",
   "log.title.bh_incoming": "Attaque de trou noir en route",
+  "log.title.bh_unstable": "Trou noir instable",
+  "log.title.bh_collapsed": "Galaxie effondrée",
   "log.title.clan_invite": "Invitation de clan",
   "log.title.clan_joined": "Rejoint le clan",
   "log.title.clan_kicked": "Expulsé du clan",
@@ -666,6 +672,9 @@ export const fr: Catalog = {
   "log.capturedNeutralPlanet": "Planète neutre capturée",
   "log.capturedNeutralSun": "Soleil neutre capturé avec des super-sondes",
   "log.capturedNeutralBlackHole": "Trou noir neutre capturé",
+  "log.blackHoleUnstable": (f: Fmt, hours: string) =>
+    `Consomme sa garnison. Il reste ${f.n(+hours)} ${f.plural(+hours, "heure", "heures")} au rythme actuel`,
+  "log.blackHoleCollapsed": "La garnison est épuisée. La galaxie s'est effondrée et n'a payé personne",
   "log.sunConqueredFrom": (_f: Fmt, name: string) => `Conquis par des super-sondes de ${name}`,
   "log.sunLostTo": (_f: Fmt, name: string) => `Perdu face à une attaque de super-sondes de ${name}`,
 

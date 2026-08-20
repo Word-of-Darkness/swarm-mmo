@@ -37,6 +37,7 @@ export const BlackHole = __t.object("BlackHole", {
   positionY: __t.i32(),
   ownerId: __t.option(__t.identity()),
   probeCount: __t.u32(),
+  consumedMegaprobes: __t.u64(),
 });
 export type BlackHole = __Infer<typeof BlackHole>;
 

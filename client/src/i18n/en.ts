@@ -301,6 +301,9 @@ export const en = {
   "tips.borderToll.title": "Pick Your Border Crossings",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
     `A galaxy is unreachable for its first ${f.n(graceDays)} days. After that the toll falls ${f.n(decayPerDay)}% a day, reaching 0 by day ${f.n(openDays)}.`,
+  "tips.instability.title": "Galaxies Do Not Last",
+  "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
+    `A galaxy's black hole turns unstable at ${f.n(instabilityDays)} days old and starts eating its own garrison, ${f.n(startRate)} megaprobe the first day and twice as much every day after. Let it reach 0 and the galaxy collapses, paying nobody.`,
   "tips.collapse.title": "Collapsing a Galaxy",
   "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
     `Collapsing a black hole needs ${f.n(megaprobes)} megaprobes garrisoned and every sun in the galaxy held by you or a clan ally. It pays ${f.n(reward)} credits and permanently adds 1 energy per minute to every sun you own, anywhere.`,
@@ -422,6 +425,8 @@ export const en = {
   "radial.select": "Select",
   "radial.selected": "Selected",
   "radial.collapse": "Collapse",
+  /** Third detail line on the Collapse button once the black hole has turned unstable. */
+  "radial.unstableIn": (_f: Fmt, duration: string) => `unstable, ${duration} left`,
   "radial.blackHole": "Black Hole",
   "radial.intergalactic": "INTERGALACTIC",
   "radial.someIntergalactic": "SOME SOURCES INTERGALACTIC",
@@ -714,6 +719,8 @@ export const en = {
   "log.title.bh_lost": "Black Hole Lost",
   "log.title.bh_supported": "Black Hole Supported",
   "log.title.bh_incoming": "Black Hole Incoming Attack",
+  "log.title.bh_unstable": "Black Hole Unstable",
+  "log.title.bh_collapsed": "Galaxy Collapsed",
   "log.title.clan_invite": "Clan Invite",
   "log.title.clan_joined": "Joined Clan",
   "log.title.clan_kicked": "Kicked from Clan",
@@ -751,6 +758,9 @@ export const en = {
   "log.capturedNeutralPlanet": "Captured neutral planet",
   "log.capturedNeutralSun": "Captured neutral sun with super-probes",
   "log.capturedNeutralBlackHole": "Captured neutral black hole",
+  "log.blackHoleUnstable": (f: Fmt, hours: string) =>
+    `Consuming its garrison. ${f.n(+hours)} ${f.plural(+hours, "hour", "hours")} left at the current rate`,
+  "log.blackHoleCollapsed": "Garrison ran out. The galaxy collapsed and paid nobody",
   "log.sunConqueredFrom": (_f: Fmt, name: string) => `Conquered by super-probes from ${name}`,
   "log.sunLostTo": (_f: Fmt, name: string) => `Lost to super-probe attack from ${name}`,
 

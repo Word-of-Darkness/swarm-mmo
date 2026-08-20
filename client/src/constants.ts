@@ -10,6 +10,10 @@ export {
   ATTACK_THRESHOLD_MIN,
   BLACK_HOLE_CLAIM_WEIGHT,
   BLACK_HOLE_COLLAPSE_THRESHOLD,
+  BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS,
+  BLACK_HOLE_CONSUMPTION_START_PER_DAY,
+  BLACK_HOLE_INSTABILITY_DAYS,
+  BLACK_HOLE_INSTABILITY_WIKI_DAYS,
   BORDER_TOLL_DECAY_PCT_PER_DAY,
   BORDER_TOLL_WIKI_DAYS,
   COLLAPSE_REWARD_CREDITS,
@@ -84,6 +88,10 @@ export {
   UPGRADE_RESET_COST_CREDITS,
 } from "./balance.generated";
 import {
+  BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS,
+  BLACK_HOLE_CONSUMPTION_START_PER_DAY,
+  BLACK_HOLE_INSTABILITY_DAYS,
+  BLACK_HOLE_INSTABILITY_WIKI_DAYS,
   BORDER_TOLL_DECAY_PCT_PER_DAY,
   BORDER_TOLL_WIKI_DAYS,
   COLLAPSE_SUN_CONTROL_PCT,
@@ -153,6 +161,84 @@ export function borderTollAtAgeDays(ageDays: number): number {
 // shared/fixtures/border-toll.json, which the server generates from the same formula.
 export const BORDER_TOLL_ROWS: ReadonlyArray<{ ageDays: number; lossPct: number }> =
   BORDER_TOLL_WIKI_DAYS.map((ageDays) => ({ ageDays, lossPct: borderTollAtAgeDays(ageDays) }));
+// ── Unstable black holes ─────────────────────────────────────────────────────
+//
+// A galaxy's other ending. BLACK_HOLE_INSTABILITY_MS after `galaxy.createdAt` its black hole
+// starts eating its own megaprobe garrison, at an accelerating rate, and reaching 0 removes
+// the galaxy without paying anyone. The four mirrors below are what the black hole's label
+// counts down with.
+//
+// Unlike `borderTollAtAgeDays`, which is documentation because the game reads each galaxy's
+// resolved toll off its row, these ARE read at render time: there is no resolved column to
+// read, only `blackHole.consumedMegaprobes` and the clock. So they have to agree with the
+// server exactly, which is why every step is integer arithmetic rather than a Math.pow —
+// `blackHoleInstability.parity.test.ts` pins them against the fixture the server generates.
+export const BLACK_HOLE_INSTABILITY_MS = BLACK_HOLE_INSTABILITY_DAYS * 24 * 60 * 60 * 1000;
+// Past this the curve stops growing and simply reports more than any garrison could be. Keeps
+// every intermediate below Number.MAX_SAFE_INTEGER, which is what lets this be plain numbers
+// rather than BigInt. Mirrors the server's clamp.
+const CONSUMPTION_MAX_HOURS = 34 * BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS;
+const HOUR_MS = 60 * 60 * 1000;
+
+// Megaprobes a day, `hoursUnstable` in. Doubles every BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS
+// and is linearly interpolated between the two powers inside a window — the same chord the
+// server walks, deliberately not a true 2^x, so neither side can round the other way.
+export function megaprobeConsumptionRatePerDay(hoursUnstable: number): number {
+  const h = Math.min(hoursUnstable, CONSUMPTION_MAX_HOURS);
+  const d = BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS;
+  const whole = Math.floor(h / d);
+  const frac = h % d;
+  return BLACK_HOLE_CONSUMPTION_START_PER_DAY * 2 ** whole * (d + frac) / d;
+}
+
+// Total megaprobes eaten `msUnstable` after the black hole turned unstable. The server's
+// closed form: a geometric series over the whole doubling windows plus an arithmetic one over
+// the last partial window, doubled to stay integral with a single division at the end.
+export function megaprobesConsumedBy(msUnstable: number): number {
+  const hours = Math.min(Math.floor(msUnstable / HOUR_MS), CONSUMPTION_MAX_HOURS);
+  const d = BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS;
+  const whole = Math.floor(hours / d);
+  const frac = hours % d;
+  const full = (2 ** whole - 1) * d * (3 * d - 1);
+  const partial = 2 ** whole * (2 * d * frac + frac * Math.max(frac - 1, 0));
+  return Math.floor(BLACK_HOLE_CONSUMPTION_START_PER_DAY * (full + partial) / (2 * 24 * d));
+}
+
+// Milliseconds until the garrison reaches 0 and the galaxy collapses. An hour boundary, not an
+// interpolated instant: the cumulative above only moves on whole hours, so that is when the
+// server acts, and a finer answer would read zero while the garrison still stood. The label
+// still moves every minute, because it renders this minus a clock that keeps running.
+export function msUntilBlackHoleCollapse(
+  consumedMegaprobes: number,
+  garrison: number,
+  msUnstable: number,
+): number {
+  const target = consumedMegaprobes + garrison;
+  if (megaprobesConsumedBy(msUnstable) >= target) return 0;
+  let hi = CONSUMPTION_MAX_HOURS;
+  if (megaprobesConsumedBy(hi * HOUR_MS) < target) {
+    return Math.max(0, hi * HOUR_MS - msUnstable);
+  }
+  let lo = Math.floor(msUnstable / HOUR_MS);
+  while (hi - lo > 1) {
+    const mid = lo + Math.floor((hi - lo) / 2);
+    if (megaprobesConsumedBy(mid * HOUR_MS) >= target) hi = mid;
+    else lo = mid;
+  }
+  return Math.max(0, hi * HOUR_MS - msUnstable);
+}
+
+// The days-unstable → rate/total rows the wiki quotes, and the garrisons the parity test
+// checks a deadline for. Both pinned against shared/fixtures/black-hole-instability.json.
+export const BLACK_HOLE_CONSUMPTION_ROWS: ReadonlyArray<{
+  daysUnstable: number;
+  ratePerDay: number;
+  consumedTotal: number;
+}> = BLACK_HOLE_INSTABILITY_WIKI_DAYS.map((daysUnstable) => ({
+  daysUnstable,
+  ratePerDay: megaprobeConsumptionRatePerDay(daysUnstable * 24),
+  consumedTotal: megaprobesConsumedBy(daysUnstable * 24 * HOUR_MS),
+}));
 // What one probe on a sun or a black hole is worth when ranking focus targets against a
 // planet's garrison. Presentation only: nothing in the game reads these, they exist so the
 // focus button lands on the holding a player would call their most important rather than
