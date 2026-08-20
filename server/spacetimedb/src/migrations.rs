@@ -41,6 +41,11 @@ pub fn migration_update(ctx: &ReducerContext) {
     // `player_upgrade`, which `migrate_tech_quadratic_reset` above may have just zeroed.
     migrate_backfill_player_tech(ctx);
     migrate_backfill_chat_head(ctx);
+    // In this order: the second reads `created_at`, which the first is what fixes. Swapped,
+    // every undated galaxy would still look epoch-old and get its whole backlog forgiven
+    // under a marker that never fires again.
+    migrate_legacy_galaxy_creation_dates(ctx);
+    migrate_seed_black_hole_consumption(ctx);
     ensure_world_loops(ctx);
 }
 
@@ -382,5 +387,105 @@ fn migrate_backfill_owner_key(ctx: &ReducerContext) {
     log::info!(
         "{}: corrected {} planets and {} suns",
         MIGRATION_OWNER_KEY_BACKFILL, planets_fixed, suns_fixed
+    );
+}
+
+/// Date every galaxy that predates the `created_at` column, so instability has a clock to
+/// run on.
+///
+/// Those rows carry the column's `Timestamp::UNIX_EPOCH` default, which was chosen to read
+/// as "created long ago" and so skip the grace period. Unstable black holes turn that into a
+/// hazard: a galaxy older than `BLACK_HOLE_INSTABILITY_MS` is unstable, and one whose black
+/// hole has never been garrisoned is destroyed on the first maintenance tick — so shipping
+/// this feature without dating them would wipe the live world on the deploy.
+///
+/// They are dated to `BORDER_TOLL_OPEN_MS` plus one maintenance tick ago: a hair past the
+/// moment the border toll bottoms out, which is exactly where the black hole's label switches
+/// from the toll to the countdown. Every pre-existing galaxy therefore reads 0% and just under
+/// a day of warning, which is the same view a galaxy created today gets on its thirteenth day.
+///
+/// Self-draining, so it needs no marker: it selects on the default value, and `create_galaxy`
+/// only ever writes `ctx.timestamp`, so nothing can put a row back into the set. Firing it
+/// early or twice is a no-op.
+///
+/// Every galaxy lands on the same instant deliberately — there is one right answer and no
+/// reason to scatter it. `consume_unstable_black_holes` destroys at most one galaxy per tick,
+/// which is what keeps the resulting synchronised wave from landing in one transaction.
+fn migrate_legacy_galaxy_creation_dates(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let undated: Vec<Galaxy> = ctx.db.galaxy().iter()
+        .filter(|g| g.created_at == Timestamp::UNIX_EPOCH)
+        .collect();
+    if undated.is_empty() {
+        return;
+    }
+
+    let age_ms = BORDER_TOLL_OPEN_MS + GALAXY_MAINTENANCE_INTERVAL_MS;
+    let created_at = ctx.timestamp - std::time::Duration::from_millis(age_ms);
+    let dated = undated.len();
+    for galaxy in undated {
+        ctx.db.galaxy().galaxy_id().update(Galaxy {
+            created_at,
+            cross_loss_pct: galaxy_border_toll(age_ms),
+            ..galaxy
+        });
+    }
+    log::info!(
+        "migration_update: dated {} galaxies to {} ms old, just past a zero border toll",
+        dated, age_ms
+    );
+}
+
+/// Absorb the consumption backlog of any galaxy that is already past
+/// `BLACK_HOLE_INSTABILITY_MS` when this feature first deploys.
+///
+/// The curve is keyed to a galaxy's age, so a galaxy that has been sitting at twenty days
+/// owes twenty days minus fourteen of accumulated consumption the moment the code lands, and
+/// `consume_unstable_black_holes` would eat all of it in one tick and destroy the galaxy with
+/// no warning. Writing the backlog into `consumed_megaprobes` without touching `probe_count`
+/// says "already paid": consumption starts from the current rate instead of from the
+/// beginning, so nobody loses a garrison to a deploy.
+///
+/// Marker-guarded, and the guard is load-bearing rather than an optimisation: a second run
+/// would push the backlog forward again to the new, higher age, and a black hole that gets
+/// re-forgiven on every deploy would never lose a single megaprobe.
+///
+/// Runs AFTER `migrate_legacy_galaxy_creation_dates` so the galaxies it has just dated — 13
+/// days old, not yet unstable — are correctly skipped rather than seeded.
+///
+/// On a world with nothing unstable yet this marks itself done having seeded nothing, which
+/// is right: there is no backlog to forgive, and a galaxy that ages into instability later is
+/// tracked from zero by the maintenance tick, which never falls more than
+/// GALAXY_MAINTENANCE_INTERVAL_MS behind the curve.
+fn migrate_seed_black_hole_consumption(ctx: &ReducerContext) {
+    if migration_done(ctx, MIGRATION_BLACK_HOLE_INSTABILITY) {
+        return;
+    }
+
+    let now_ms = timestamp_ms(ctx.timestamp);
+    // Snapshot before mutating: never write a table while iterating it.
+    let ages: Vec<(u64, u64)> = ctx.db.galaxy().iter()
+        .map(|g| (g.galaxy_id, now_ms.saturating_sub(timestamp_ms(g.created_at))))
+        .filter(|(_, age_ms)| black_hole_is_unstable(*age_ms))
+        .collect();
+
+    let mut seeded = 0usize;
+    for (galaxy_id, age_ms) in ages {
+        let Some(bh) = ctx.db.black_hole().galaxy_id().find(galaxy_id) else { continue };
+        let owed = megaprobes_consumed_by(age_ms - BLACK_HOLE_INSTABILITY_MS);
+        if bh.consumed_megaprobes >= owed {
+            continue;
+        }
+        ctx.db.black_hole().galaxy_id().update(BlackHole {
+            consumed_megaprobes: owed,
+            ..bh
+        });
+        seeded += 1;
+    }
+
+    mark_migration_done(ctx, MIGRATION_BLACK_HOLE_INSTABILITY);
+    log::info!(
+        "{}: forgave the consumption backlog of {} already-unstable black holes",
+        MIGRATION_BLACK_HOLE_INSTABILITY, seeded
     );
 }

@@ -1,0 +1,20 @@
+{
+  "consumption": [
+    {"daysUnstable":0,"ratePerDay":1,"consumedTotal":0},
+    {"daysUnstable":1,"ratePerDay":2,"consumedTotal":1},
+    {"daysUnstable":3,"ratePerDay":8,"consumedTotal":10},
+    {"daysUnstable":5,"ratePerDay":32,"consumedTotal":45},
+    {"daysUnstable":7,"ratePerDay":128,"consumedTotal":187},
+    {"daysUnstable":10,"ratePerDay":1024,"consumedTotal":1513},
+    {"daysUnstable":13,"ratePerDay":8192,"consumedTotal":12115}
+  ],
+  "countdown": [
+    {"garrison":1,"hoursLeft":18},
+    {"garrison":10,"hoursLeft":71},
+    {"garrison":100,"hoursLeft":147},
+    {"garrison":1000,"hoursLeft":226},
+    {"garrison":10000,"hoursLeft":306},
+    {"garrison":100000,"hoursLeft":386},
+    {"garrison":1000000,"hoursLeft":465}
+  ]
+}

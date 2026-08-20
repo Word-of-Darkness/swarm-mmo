@@ -10,7 +10,8 @@
 
 // ── galaxy ────────────────────────────────────────────────────────────────
 //
-// Galaxy geometry, the spawn ring, and the border-toll decay.
+// Galaxy geometry, the spawn ring, the border-toll decay, and the age at which a galaxy's
+// black hole turns unstable.
 
 pub const GALAXY_RADIUS: i32 = 256;
 /// 1/sqrt(2) makes the spawn ring exactly half the disk area.
@@ -32,6 +33,21 @@ pub const BLACK_HOLE_CLAIM_WEIGHT: u64 = 100000;
 /// Galaxy ages (days) the wiki's toll table has a row for. The loss column is an output of the
 /// decay, not a leaf: see shared/fixtures/border-toll.json.
 pub const BORDER_TOLL_WIKI_DAYS: [u32; 6] = [3, 4, 6, 8, 11, 13];
+/// Galaxy age at which its black hole turns unstable and starts eating its own megaprobe
+/// garrison. Must stay above GALAXY_GRACE_PERIOD_DAYS + 100/BORDER_TOLL_DECAY_PCT_PER_DAY: the
+/// countdown only shows once the toll has bottomed out. The _MS value both sides use is this
+/// times a day, derived in code.
+pub const BLACK_HOLE_INSTABILITY_DAYS: u64 = 14;
+/// Megaprobes an unstable black hole eats per day at the moment instability begins.
+pub const BLACK_HOLE_CONSUMPTION_START_PER_DAY: u64 = 1;
+/// How often that rate doubles. The one dial on how long a galaxy lives: at 24 hours a galaxy
+/// nobody garrisons dies at BLACK_HOLE_INSTABILITY_DAYS and one held by an active player dies
+/// around day 26-31, whatever they produce. 18 pulls the average to 25 days, 30 pushes it to
+/// 32, 48 to 44.
+pub const BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS: u64 = 24;
+/// Days-unstable the wiki's consumption table has a row for. The rate and total columns are
+/// outputs of the curve, not leaves: see shared/fixtures/black-hole-instability.json.
+pub const BLACK_HOLE_INSTABILITY_WIKI_DAYS: [u32; 7] = [0, 1, 3, 5, 7, 10, 13];
 pub const NEUTRAL_PROBE_RIM_MIN: u32 = 1;
 pub const NEUTRAL_PROBE_RIM_MAX: u32 = 5;
 pub const NEUTRAL_PROBE_CORE_MIN: u32 = 200;
@@ -278,6 +294,8 @@ pub const LOG_TYPE_BH_CONQUERED: &str = "bh_conquered";
 pub const LOG_TYPE_BH_LOST: &str = "bh_lost";
 pub const LOG_TYPE_BH_SUPPORTED: &str = "bh_supported";
 pub const LOG_TYPE_BH_INCOMING: &str = "bh_incoming";
+pub const LOG_TYPE_BH_UNSTABLE: &str = "bh_unstable";
+pub const LOG_TYPE_BH_COLLAPSED: &str = "bh_collapsed";
 pub const LOG_TYPE_CLAN_INVITE: &str = "clan_invite";
 pub const LOG_TYPE_CLAN_JOINED: &str = "clan_joined";
 pub const LOG_TYPE_CLAN_KICKED: &str = "clan_kicked";

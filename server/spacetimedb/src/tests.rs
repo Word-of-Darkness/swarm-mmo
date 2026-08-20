@@ -1840,6 +1840,260 @@
         }
     }
 
+    // ── Unstable black holes ──────────────────────────────────────────────────
+    //
+    // A galaxy's only other end. `BLACK_HOLE_INSTABILITY_MS` after it was created its black
+    // hole starts eating its own garrison on an accelerating curve, and reaching 0 removes
+    // the galaxy paying nobody. The curve is a pure function so it can be pinned here; the
+    // consumption pass and the removal itself are covered end-to-end in
+    // client/tests/black-hole-instability.spec.ts, which is the only place a
+    // `ReducerContext` exists.
+
+    const HOUR_MS: u64 = 3_600_000;
+
+    #[test]
+    fn black_hole_instability_starts_after_the_toll_is_gone() {
+        // The whole premise of the countdown: the black hole's label shows the falling toll,
+        // then the wait for instability, then the wait for the collapse. Overlap those and
+        // one spot has two things to say. Retuning either leaf must land here.
+        assert!(
+            BLACK_HOLE_INSTABILITY_MS > BORDER_TOLL_OPEN_MS,
+            "instability at {BLACK_HOLE_INSTABILITY_MS} ms would arrive before the toll \
+             reaches 0 at {BORDER_TOLL_OPEN_MS} ms",
+        );
+        assert_eq!(galaxy_border_toll(BORDER_TOLL_OPEN_MS), 0);
+    }
+
+    #[test]
+    fn nothing_is_consumed_before_the_galaxy_turns_unstable() {
+        assert!(!black_hole_is_unstable(0));
+        assert!(!black_hole_is_unstable(BLACK_HOLE_INSTABILITY_MS - 1));
+        assert!(black_hole_is_unstable(BLACK_HOLE_INSTABILITY_MS));
+        assert!(black_hole_is_unstable(BLACK_HOLE_INSTABILITY_MS + DAY_MS));
+    }
+
+    #[test]
+    fn consumption_starts_at_the_authored_rate_and_doubles() {
+        assert_eq!(
+            megaprobe_consumption_rate_per_day(0),
+            BLACK_HOLE_CONSUMPTION_START_PER_DAY,
+        );
+        // Exactly a power of two at every whole doubling, whatever the interpolation does in
+        // between. 20 doublings is a million times the starting rate.
+        for n in 0..20u64 {
+            assert_eq!(
+                megaprobe_consumption_rate_per_day(n * BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS),
+                BLACK_HOLE_CONSUMPTION_START_PER_DAY << n,
+                "the rate is off at doubling {n}",
+            );
+        }
+    }
+
+    #[test]
+    fn the_consumption_rate_never_falls() {
+        let mut previous = 0;
+        for hour in 0..=BLACK_HOLE_CONSUMPTION_MAX_HOURS {
+            let scaled = megaprobe_consumption_rate_scaled(hour);
+            assert!(scaled >= previous, "the rate fell at hour {hour}");
+            previous = scaled;
+        }
+    }
+
+    /// The closed form in `megaprobes_consumed_by` is a geometric series standing in for an
+    /// hour-by-hour sum of the rate. Nothing else proves the two agree, and getting the
+    /// division order wrong in the closed form truncates twice and reads low every hour.
+    #[test]
+    fn the_consumption_curve_matches_an_hour_by_hour_sum() {
+        let mut running = 0u64;
+        for hour in 0..=BLACK_HOLE_CONSUMPTION_MAX_HOURS {
+            assert_eq!(
+                megaprobes_consumed_by(hour * HOUR_MS),
+                running / (24 * RATE_SCALE),
+                "the closed form disagrees with the sum at hour {hour}",
+            );
+            running += megaprobe_consumption_rate_scaled(hour);
+        }
+    }
+
+    #[test]
+    fn the_consumption_total_starts_at_zero_and_never_falls() {
+        assert_eq!(megaprobes_consumed_by(0), 0);
+        let mut previous = 0;
+        for hour in 0..=BLACK_HOLE_CONSUMPTION_MAX_HOURS {
+            let total = megaprobes_consumed_by(hour * HOUR_MS);
+            assert!(total >= previous, "the total fell at hour {hour}");
+            previous = total;
+        }
+    }
+
+    /// Past the clamp the curve reports more than any garrison could be, and the shifts do
+    /// not overflow on a galaxy older than the server. The upper bound matters as much as the
+    /// lower one: every intermediate has to stay inside the 2^53 the TypeScript mirror holds
+    /// exactly, or the client's countdown drifts from the server's figure.
+    #[test]
+    fn the_consumption_curve_saturates_rather_than_overflowing() {
+        let at_cap = megaprobes_consumed_by(BLACK_HOLE_CONSUMPTION_MAX_HOURS * HOUR_MS);
+        assert!(at_cap > u32::MAX as u64, "the clamp leaves {at_cap}, under a full garrison");
+        assert!(at_cap < 1u64 << 53, "the clamp leaves {at_cap}, past what the client can hold");
+        // A century, a millennium, and the end of time all read the same.
+        for ms in [1000u64 * 365 * DAY_MS, u64::MAX / 2, u64::MAX] {
+            assert_eq!(megaprobes_consumed_by(ms), at_cap);
+        }
+        assert_eq!(
+            megaprobe_consumption_rate_scaled(u64::MAX),
+            megaprobe_consumption_rate_scaled(BLACK_HOLE_CONSUMPTION_MAX_HOURS),
+        );
+    }
+
+    #[test]
+    fn a_spent_garrison_has_no_time_left() {
+        assert_eq!(ms_until_black_hole_collapse(0, 0, 0), 0);
+        // The common case, and the reason an unclaimed galaxy dies at exactly
+        // BLACK_HOLE_INSTABILITY_DAYS: a black hole nobody ever garrisoned is already at 0.
+        assert_eq!(ms_until_black_hole_collapse(0, 0, DAY_MS), 0);
+    }
+
+    /// The countdown has to name the moment the curve actually empties the garrison, or the
+    /// label counts down to a collapse that happens somewhere else.
+    ///
+    /// The deadline is the FIRST hour whose cumulative empties the garrison, which is exactly
+    /// the tick `consume_unstable_black_holes` acts on. One hour earlier and the countdown
+    /// would read zero while the garrison still stood.
+    #[test]
+    fn the_countdown_names_the_hour_the_garrison_runs_out() {
+        for garrison in [1u32, 5, 100, 1_000, 25_000, 1_000_000, u32::MAX] {
+            for consumed in [0u64, 1, 500] {
+                for ms_unstable in [0u64, HOUR_MS, DAY_MS, 5 * DAY_MS] {
+                    let target = consumed + garrison as u64;
+                    if megaprobes_consumed_by(ms_unstable) >= target {
+                        continue; // already spent, covered above
+                    }
+                    let left = ms_until_black_hole_collapse(consumed, garrison, ms_unstable);
+                    let deadline = ms_unstable + left;
+                    assert_eq!(deadline % HOUR_MS, 0, "the deadline is not an hour boundary");
+                    assert!(
+                        megaprobes_consumed_by(deadline) >= target,
+                        "garrison {garrison} still stands at the deadline",
+                    );
+                    assert!(
+                        megaprobes_consumed_by(deadline - HOUR_MS) < target,
+                        "garrison {garrison} was already gone an hour before the deadline",
+                    );
+                }
+            }
+        }
+    }
+
+    /// A garrison that is larger, or has had less eaten out of it, always buys at least as
+    /// much time. Cheap to state and it catches a sign slip in the interpolation that the
+    /// bracketing test above would let through.
+    #[test]
+    fn a_bigger_garrison_never_buys_less_time() {
+        let mut previous = 0;
+        for garrison in [1u32, 2, 10, 100, 1_000, 10_000, 100_000, 1_000_000] {
+            let left = ms_until_black_hole_collapse(0, garrison, 0);
+            assert!(left >= previous, "garrison {garrison} bought less time than a smaller one");
+            previous = left;
+        }
+        // And the collapse threshold's own stockpile, the figure the wiki quotes: banking
+        // exactly what a rewarded collapse needs and then stopping buys about nine days.
+        let banked = ms_until_black_hole_collapse(0, BLACK_HOLE_COLLAPSE_THRESHOLD, 0);
+        assert!(
+            (8 * DAY_MS..=11 * DAY_MS).contains(&banked),
+            "a collapse-ready stockpile buys {} days, not about nine",
+            banked / DAY_MS,
+        );
+    }
+
+    /// The two figures the design rests on, and the reason
+    /// `BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS` is 24 rather than anything else.
+    ///
+    /// Loose bounds on purpose. The planet count is an expectation over the generation
+    /// density field, not a constant, so the point is not the exact day but that retuning the
+    /// doubling period cannot quietly turn a month-long galaxy into a year-long one.
+    #[test]
+    fn a_galaxy_lives_about_a_month_however_well_it_is_held() {
+        // Megaprobes a day one level-10 planet can feed a black hole, given the two
+        // conversions between a probe and a megaprobe.
+        let per_megaprobe = (SUPERPROBE_COST as u64) * (MEGAPROBE_COST as u64);
+        let full_disk_planets = 7_400u64;
+        let supply_per_day =
+            full_disk_planets * production_per_tick(MAX_LEVEL) as u64 * 24 * 60 / per_megaprobe;
+
+        // Simulate the best case: every planet in the disk at max level, everything it makes
+        // routed into the black hole, hour by hour from the moment instability starts.
+        let mut garrison = 0i128;
+        let mut peak = 0i128;
+        let mut died_at_hour = None;
+        for hour in 0..BLACK_HOLE_CONSUMPTION_MAX_HOURS {
+            garrison += supply_per_day as i128 / 24;
+            garrison -= (megaprobes_consumed_by((hour + 1) * HOUR_MS)
+                - megaprobes_consumed_by(hour * HOUR_MS)) as i128;
+            peak = peak.max(garrison);
+            if garrison < 0 {
+                died_at_hour = Some(hour);
+                break;
+            }
+        }
+        let died_at_day = died_at_hour.expect("a perfectly held galaxy still has to fall") / 24
+            + balance::BLACK_HOLE_INSTABILITY_DAYS;
+        assert!(
+            (25..=40).contains(&died_at_day),
+            "a perfectly held galaxy lives {died_at_day} days, not about a month",
+        );
+        // And the reward stays reachable: the peak garrison has to clear the collapse
+        // threshold, or no galaxy could ever be won on purpose.
+        assert!(
+            peak > BLACK_HOLE_COLLAPSE_THRESHOLD as i128 * 10,
+            "a perfectly held galaxy peaks at {peak} megaprobes, too near the collapse gate",
+        );
+    }
+
+    /// Garrisons the countdown section of the fixture quotes a deadline for. Illustrative
+    /// sample points, powers of ten around the collapse threshold, not authored balance.
+    const COUNTDOWN_SAMPLE_GARRISONS: [u32; 7] = [1, 10, 100, 1_000, 10_000, 100_000, 1_000_000];
+
+    /// The wiki's consumption table AND the countdown the client renders, so neither the prose
+    /// nor the label can drift from the curve. Same job as `border_toll_fixture_is_current`;
+    /// the TypeScript side reads both sections back in `blackHoleInstability.parity.test.ts`.
+    ///
+    /// Two sections rather than one flat array because two functions are mirrored client-side
+    /// and each needs its own axis: the consumption table is keyed on how long a black hole has
+    /// been unstable, the countdown on how large a garrison is.
+    #[test]
+    fn black_hole_instability_fixture_is_current() {
+        let consumption: Vec<String> = BLACK_HOLE_INSTABILITY_WIKI_DAYS
+            .iter()
+            .map(|days| {
+                let hours = *days as u64 * 24;
+                format!(
+                    "    {{\"daysUnstable\":{},\"ratePerDay\":{},\"consumedTotal\":{}}}",
+                    days,
+                    megaprobe_consumption_rate_per_day(hours),
+                    megaprobes_consumed_by(hours * HOUR_MS),
+                )
+            })
+            .collect();
+        let countdown: Vec<String> = COUNTDOWN_SAMPLE_GARRISONS
+            .iter()
+            .map(|garrison| {
+                format!(
+                    "    {{\"garrison\":{},\"hoursLeft\":{}}}",
+                    garrison,
+                    ms_until_black_hole_collapse(0, *garrison, 0) / HOUR_MS,
+                )
+            })
+            .collect();
+        check_fixture(
+            "black-hole-instability.json",
+            format!(
+                "{{\n  \"consumption\": [\n{}\n  ],\n  \"countdown\": [\n{}\n  ]\n}}\n",
+                consumption.join(",\n"),
+                countdown.join(",\n"),
+            ),
+        );
+    }
+
     #[test]
     fn intra_galaxy_launch_is_untouched() {
         for n in [1u32, 2, 99, 1_000, u32::MAX] {
