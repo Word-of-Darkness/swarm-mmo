@@ -4967,11 +4967,22 @@ pub fn spawn_meteorite(ctx: &ReducerContext, galaxy_id: u64, lifetime_ms: u64) -
 ///
 /// The toll is refreshed here rather than left to the next maintenance tick, so the galaxy is
 /// consistent the instant this returns and a caller can assert on it without waiting.
+///
+/// An `age_ms` at or beyond the current unix time writes `Timestamp::UNIX_EPOCH` exactly.
+/// That is the guard against subtracting more than the timestamp holds, and it is also the
+/// only way to reproduce a galaxy that predates the `created_at` column: those rows carry the
+/// column default, and `migrate_legacy_galaxy_creation_dates` selects on that exact value,
+/// which nothing approximate can match. SQL cannot write a `Timestamp` from an integer
+/// literal, so a test has no other route to it.
 #[reducer]
 pub fn age_galaxy(ctx: &ReducerContext, galaxy_id: u64, age_ms: u64) -> Result<(), String> {
     require_service(ctx)?;
     let galaxy = ctx.db.galaxy().galaxy_id().find(galaxy_id).ok_or("No such galaxy")?;
-    let created_at = ctx.timestamp - std::time::Duration::from_millis(age_ms);
+    let created_at = if age_ms >= timestamp_ms(ctx.timestamp) {
+        Timestamp::UNIX_EPOCH
+    } else {
+        ctx.timestamp - std::time::Duration::from_millis(age_ms)
+    };
     ctx.db.galaxy().galaxy_id().update(Galaxy {
         created_at,
         cross_loss_pct: galaxy_border_toll(age_ms),

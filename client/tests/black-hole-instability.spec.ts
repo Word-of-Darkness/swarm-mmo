@@ -193,9 +193,12 @@ test.describe("Unstable black holes", () => {
     // Put the row back to the column's default, which is what a galaxy created before
     // `created_at` shipped actually holds. Left alone it reads as "created long ago", so
     // without the migration this galaxy would be unstable and destroyed on the next tick.
-    expect(await execSql(
-      `UPDATE galaxy SET created_at = 0 WHERE galaxy_id = ${galaxyId}`,
-    )).toBe(true);
+    //
+    // Through `age_galaxy` rather than SQL: the column default is Timestamp::UNIX_EPOCH
+    // exactly and the migration selects on that exact value, but SQL cannot write a
+    // Timestamp from an integer literal. An age past the current unix time is the reducer's
+    // documented route to the epoch.
+    expect(await ageGalaxy(galaxyId, Date.now() + DAY_MS)).toBe(true);
     expect(await execSql(
       `UPDATE black_hole SET probe_count = 0, consumed_megaprobes = 0 WHERE galaxy_id = ${galaxyId}`,
     )).toBe(true);
