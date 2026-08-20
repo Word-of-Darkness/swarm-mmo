@@ -2005,6 +2005,30 @@
         );
     }
 
+    /// The owner hears about instability once, not on every tick of the eighteen hours before
+    /// the curve owes its first whole megaprobe. `MAX_LOGS_PER_PLAYER` is 50, so a row written
+    /// every 30 s would evict everything else the player had.
+    #[test]
+    fn the_unstable_warning_fires_exactly_once() {
+        // Replay what `consume_unstable_black_holes` stores, tick by tick, over the first
+        // fortnight of instability at the interval the maintenance loop actually runs at.
+        let mut consumed = 0u64;
+        let mut warnings = 0u32;
+        let ticks = 14 * DAY_MS / GALAXY_MAINTENANCE_INTERVAL_MS;
+        for tick in 0..ticks {
+            let owed = megaprobes_consumed_by(tick * GALAXY_MAINTENANCE_INTERVAL_MS);
+            if should_warn_unstable(consumed, owed) {
+                warnings += 1;
+            }
+            consumed = owed;
+        }
+        assert_eq!(warnings, 1, "the owner was warned {warnings} times, not once");
+        // And never before a megaprobe has actually gone.
+        assert!(!should_warn_unstable(0, 0));
+        assert!(should_warn_unstable(0, 1));
+        assert!(!should_warn_unstable(1, 2));
+    }
+
     /// The two figures the design rests on, and the reason
     /// `BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS` is 24 rather than anything else.
     ///

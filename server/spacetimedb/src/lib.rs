@@ -2573,6 +2573,19 @@ fn megaprobes_consumed_by(ms_unstable: u64) -> u64 {
     BLACK_HOLE_CONSUMPTION_START_PER_DAY * (full + partial) / (2 * 24 * d)
 }
 
+/// Pure decision: whether this tick is the one that should warn the black hole's owner that
+/// their galaxy has started eating itself.
+///
+/// True exactly once per black hole, on the first tick where the curve owes a whole
+/// megaprobe. Not on the tick where instability begins: at one megaprobe a day the curve owes
+/// nothing whole for the first eighteen hours, and a predicate that fired on "nothing
+/// consumed yet" alone would write the row on every 30 s tick of those hours and evict the
+/// owner's whole log. `the_unstable_warning_fires_exactly_once` pins the once-only property,
+/// which is the part that is easy to get wrong.
+fn should_warn_unstable(consumed: u64, owed: u64) -> bool {
+    owed > 0 && consumed == 0
+}
+
 /// Pure math: milliseconds until an unstable black hole's garrison reaches 0, given what its
 /// instability has eaten so far and how long it has been unstable. 0 means the garrison is
 /// already spent, which is the tick that destroys the galaxy.
@@ -4670,17 +4683,9 @@ fn consume_unstable_black_holes(ctx: &ReducerContext) {
 
         let remaining = bh.probe_count - delta as u32;
 
-        // Warn the owner once, on the tick that first takes a megaprobe off them.
-        //
-        // Gated on `owed > 0` and not merely on nothing having been consumed yet: at one
-        // megaprobe a day the curve owes nothing whole for the first eighteen hours, so a
-        // test on `consumed_megaprobes == 0` alone would write this row on every 30 s tick
-        // of those hours and evict the player's whole log (MAX_LOGS_PER_PLAYER is 50).
-        // Once `owed` is non-zero it is stored, so the condition cannot come back.
-        //
-        // The owner is also the only player who can act on it, and a neutral black hole has
-        // nobody to tell.
-        if owed > 0 && bh.consumed_megaprobes == 0 {
+        // Warn the owner once, on the tick that first takes a megaprobe off them. They are
+        // also the only player who can act on it, and a neutral black hole has nobody to tell.
+        if should_warn_unstable(bh.consumed_megaprobes, owed) {
             if let Some(owner) = bh.owner_id {
                 // Hours what is left after this tick buys. A snapshot, like every other log
                 // row, and the one number that says whether to ship megaprobes today or next
