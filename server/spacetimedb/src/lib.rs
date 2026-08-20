@@ -4668,17 +4668,26 @@ fn consume_unstable_black_holes(ctx: &ReducerContext) {
             continue;
         }
 
-        // The tick where this black hole first turns unstable is the only one with nothing
-        // consumed yet, so it is where the warning belongs. The owner is the only player who
-        // can act on it; a neutral black hole has nobody to tell.
-        if bh.consumed_megaprobes == 0 {
+        let remaining = bh.probe_count - delta as u32;
+
+        // Warn the owner once, on the tick that first takes a megaprobe off them.
+        //
+        // Gated on `owed > 0` and not merely on nothing having been consumed yet: at one
+        // megaprobe a day the curve owes nothing whole for the first eighteen hours, so a
+        // test on `consumed_megaprobes == 0` alone would write this row on every 30 s tick
+        // of those hours and evict the player's whole log (MAX_LOGS_PER_PLAYER is 50).
+        // Once `owed` is non-zero it is stored, so the condition cannot come back.
+        //
+        // The owner is also the only player who can act on it, and a neutral black hole has
+        // nobody to tell.
+        if owed > 0 && bh.consumed_megaprobes == 0 {
             if let Some(owner) = bh.owner_id {
-                // Hours the garrison standing there right now buys. A snapshot, like every
-                // other log row, and the one number that tells the owner whether to ship
-                // megaprobes today or next week.
-                let hours_left = ms_until_black_hole_collapse(
-                    bh.consumed_megaprobes, bh.probe_count, ms_unstable,
-                ) / 3_600_000;
+                // Hours what is left after this tick buys. A snapshot, like every other log
+                // row, and the one number that says whether to ship megaprobes today or next
+                // week. Computed from the post-tick state so it matches the countdown the
+                // black hole's own label will be showing a moment later.
+                let hours_left =
+                    ms_until_black_hole_collapse(owed, remaining, ms_unstable) / 3_600_000;
                 insert_log(
                     ctx, owner, LOG_TYPE_BH_UNSTABLE, 0, bh.position_x, bh.position_y,
                     log_detail("log.blackHoleUnstable", &[&hours_left.to_string()]),
@@ -4687,7 +4696,7 @@ fn consume_unstable_black_holes(ctx: &ReducerContext) {
         }
 
         ctx.db.black_hole().galaxy_id().update(BlackHole {
-            probe_count: bh.probe_count - delta as u32,
+            probe_count: remaining,
             consumed_megaprobes: owed,
             ..bh
         });
