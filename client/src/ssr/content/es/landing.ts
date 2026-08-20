@@ -63,7 +63,7 @@ const FAQ: QuestionAnswer[] = [
   {
     question: "¿Cuánto dura una galaxia?",
     answer:
-      "No hay rondas. Aparecen galaxias nuevas a medida que las existentes se llenan, y una galaxia colapsada libera su sitio. El prestigio, la energía, los niveles de tecnología, los créditos y las skins van con tu cuenta y sobreviven a cualquier colapso.",
+      'No hay rondas; aparecen galaxias nuevas a medida que las existentes se llenan. Una galaxia no dura para siempre por sí sola: si su agujero negro se queda sin guarnición, acaba volviéndose inestable y vacía la galaxia, sin pagar a nadie. El plazo exacto está en <a href="/es/wiki/black-holes">Agujeros negros</a>. El prestigio, la energía, los niveles de tecnología, los créditos y las skins van con tu cuenta y sobreviven a cualquier colapso.',
   },
   {
     question: "¿Funciona en el móvil?",

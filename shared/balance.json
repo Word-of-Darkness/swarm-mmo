@@ -67,6 +67,11 @@
           "value": 24,
           "note": "How often that rate doubles. The one dial on how long a galaxy lives: at 24 hours a galaxy nobody garrisons dies at BLACK_HOLE_INSTABILITY_DAYS and one held by an active player dies around day 26-31, whatever they produce. 18 pulls the average to 25 days, 30 pushes it to 32, 48 to 44."
         },
+        "GALAXY_DISK_PLANET_ESTIMATE": {
+          "type": "u32",
+          "value": 7400,
+          "note": "Planets a galaxy's disk holds, near enough. An expectation over the generation density field (galaxy_density and the constants it reads), not a target anyone set, so nothing derives from it at runtime: it exists so `full_disk_lifetime_days` can answer how long a galaxy lasts when it is played perfectly, which is the one figure that says whether BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS is tuned."
+        },
         "BLACK_HOLE_INSTABILITY_WIKI_DAYS": {
           "type": "u32[]",
           "value": [0, 1, 3, 5, 7, 10, 13],

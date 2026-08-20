@@ -109,6 +109,8 @@ const BLACK_HOLE_CONSUMPTION_MAX_HOURS: u64 = 34 * BLACK_HOLE_CONSUMPTION_DOUBLI
 /// prose are one edit, and nothing in the running module reads it.
 #[cfg(test)]
 const BLACK_HOLE_INSTABILITY_WIKI_DAYS: [u32; 7] = balance::BLACK_HOLE_INSTABILITY_WIKI_DAYS;
+/// Planets a galaxy's disk holds, near enough. Only `full_disk_lifetime_days` reads it.
+const GALAXY_DISK_PLANET_ESTIMATE: u32 = balance::GALAXY_DISK_PLANET_ESTIMATE;
 /// Empty gap (grid units) between two galaxy disks — three galaxy diameters of void.
 /// Sized so `GALAXY_MIN_SEPARATION` lands at 4 diameters; see there.
 const GALAXY_MARGIN: i32 = 1536;
@@ -2571,6 +2573,36 @@ fn megaprobes_consumed_by(ms_unstable: u64) -> u64 {
     let full = ((1u64 << whole) - 1) * d * (3 * d - 1);
     let partial = (1u64 << whole) * (2 * d * frac + frac * frac.saturating_sub(1));
     BLACK_HOLE_CONSUMPTION_START_PER_DAY * (full + partial) / (2 * 24 * d)
+}
+
+/// Pure math: the galaxy age, in whole days, at which a galaxy falls when every planet in its
+/// disk is held at `MAX_LEVEL` and everything they produce is routed into the black hole.
+///
+/// The upper bound on a galaxy's life, and the one figure that says whether
+/// `BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS` is tuned: a doubling period that lets perfect play
+/// hold a galaxy for a year is not a lifespan. Quoted by the wiki through `balance()` and
+/// pinned by the fixture, so retuning the period moves the prose.
+///
+/// Simulated hour by hour rather than solved, because the break-even is where an exponential
+/// crosses a constant and the answer is wanted in whole days anyway.
+fn full_disk_lifetime_days() -> u64 {
+    let probes_per_megaprobe = SUPERPROBE_COST as u64 * MEGAPROBE_COST as u64;
+    let probes_per_day = GALAXY_DISK_PLANET_ESTIMATE as u64
+        * production_per_tick(MAX_LEVEL) as u64
+        * (24 * 3_600_000 / PROBE_PRODUCTION_INTERVAL_MS);
+    let supply_per_hour = probes_per_day / probes_per_megaprobe / 24;
+    let mut garrison = 0u64;
+    for hour in 0..BLACK_HOLE_CONSUMPTION_MAX_HOURS {
+        garrison += supply_per_hour;
+        let eaten = megaprobes_consumed_by((hour + 1) * 3_600_000)
+            - megaprobes_consumed_by(hour * 3_600_000);
+        if eaten > garrison {
+            return balance::BLACK_HOLE_INSTABILITY_DAYS + hour / 24;
+        }
+        garrison -= eaten;
+    }
+    // Unreachable while the rate doubles: it passes any constant supply long before the clamp.
+    balance::BLACK_HOLE_INSTABILITY_DAYS + BLACK_HOLE_CONSUMPTION_MAX_HOURS / 24
 }
 
 /// Pure decision: whether this tick is the one that should warn the black hole's owner that

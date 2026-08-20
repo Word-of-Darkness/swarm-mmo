@@ -95,8 +95,11 @@ import {
   BORDER_TOLL_DECAY_PCT_PER_DAY,
   BORDER_TOLL_WIKI_DAYS,
   COLLAPSE_SUN_CONTROL_PCT,
+  GALAXY_DISK_PLANET_ESTIMATE,
   GALAXY_GRACE_PERIOD_DAYS,
+  MAX_LEVEL,
   MAX_UPGRADE_LEVEL,
+  MEGAPROBE_COST,
   METEORITE_LIFETIME_MINUTES,
   METEORITE_SPAWN_INTERVAL_MINUTES,
   PLANET_UPGRADE_COST_PER_LEVEL,
@@ -226,6 +229,31 @@ export function msUntilBlackHoleCollapse(
     else lo = mid;
   }
   return Math.max(0, hi * HOUR_MS - msUnstable);
+}
+
+// The galaxy age, in whole days, at which a galaxy falls when every planet in its disk is held
+// at MAX_LEVEL and everything they make is routed into the black hole. The upper bound on a
+// galaxy's life, which is the figure that says whether the doubling period is tuned: one that
+// let perfect play hold a galaxy for a year would not be a lifespan.
+//
+// Simulated hour by hour rather than solved, mirroring `full_disk_lifetime_days` step for step;
+// the fixture pins the two against each other.
+export function fullDiskLifetimeDays(): number {
+  const probesPerMegaprobe = SUPERPROBE_COST * MEGAPROBE_COST;
+  const probesPerDay =
+    GALAXY_DISK_PLANET_ESTIMATE *
+    productionPerTick(MAX_LEVEL) *
+    ((24 * 60 * 60 * 1000) / PRODUCTION_INTERVAL_MS);
+  const supplyPerHour = Math.floor(Math.floor(probesPerDay / probesPerMegaprobe) / 24);
+  let garrison = 0;
+  for (let hour = 0; hour < CONSUMPTION_MAX_HOURS; hour++) {
+    garrison += supplyPerHour;
+    const eaten =
+      megaprobesConsumedBy((hour + 1) * HOUR_MS) - megaprobesConsumedBy(hour * HOUR_MS);
+    if (eaten > garrison) return BLACK_HOLE_INSTABILITY_DAYS + Math.floor(hour / 24);
+    garrison -= eaten;
+  }
+  return BLACK_HOLE_INSTABILITY_DAYS + Math.floor(CONSUMPTION_MAX_HOURS / 24);
 }
 
 // The days-unstable → rate/total rows the wiki quotes, and the garrisons the parity test

@@ -161,6 +161,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
     body: `
 <p>A black hole is drawn as a black disc ringed by arcs of infalling matter, and it stays visible however far you zoom out. It starts neutral and holds a garrison of <b>megaprobes</b>.</p>
 <p>While its galaxy is still within its first ${b.gracePeriodDays} days, the time remaining shows under the garrison count, and the galaxy is ringed even zoomed out far enough that individual bodies stop being drawn. Nothing from outside can be launched into it until that runs out; after that, the same spot shows the current border toll instead, falling to 0% as the galaxy ages (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
+<p>Once the toll reaches 0% the label counts down to instability, and after that to the moment the garrison runs out. That last one is amber, and an unstable galaxy is ringed in amber at the most zoomed-out view.</p>
 <h2>Attacking</h2>
 <p>Only suns can attack a black hole. Drag from one of your <b>suns</b> and every <b>${b.megaProbeCost} super-probes becomes 1 megaprobe</b> on arrival, so an attack needs at least ${b.megaProbeCost} super-probes. Beat the garrison and the black hole is yours.</p>
 <p>You can attack a black hole in any galaxy, including from another one, where the border toll raises the minimum to up to <b>${b.megaProbeCostFirstDayOpen} super-probes</b> right after the border opens.</p>
@@ -174,7 +175,20 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <h2>What a collapse pays</h2>
 <p>Collapsing pays no energy. It grants a permanent <b>prestige</b> level, which adds one energy per minute to every sun you own anywhere in the universe, and <b>${b.collapseReward} credits</b>. Only the player who collapses the black hole gets either. See <a href="/wiki/prestige">Prestige</a>.</p>
 <p>A collapse also wipes the entire galaxy, including every planet and sun <em>you</em> hold there. Since you had to conquer the galaxy to qualify, most of what is destroyed is your own, and your income drops until you have rebuilt.</p>
-<p>Galaxies do not reset on a timer: new ones spawn as the existing ones fill up, and a collapsed one frees its space.</p>`,
+<h2>Instability</h2>
+<p>${b.instabilityDays} days after a galaxy is created, its black hole turns <b>unstable</b> and starts eating its own garrison: ${b.consumptionStartPerDay} megaprobe a day at first, doubling every day after that.</p>
+<table>
+<thead><tr><th>Days unstable</th><th>Megaprobes per day</th><th>Probes per day</th><th>Eaten so far</th></tr></thead>
+<tbody>
+${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePerDay}</td><td>${row.rateProbes}</td><td>${row.total}</td></tr>`).join("\n")}
+</tbody>
+</table>
+<p>One megaprobe is ${b.probesPerMegaprobe} probes, two conversions deep, so the probes column is the one that compares against what your planets make.</p>
+<p>If the garrison reaches 0, the galaxy collapses exactly as a player-triggered collapse does, every planet and sun in it destroyed, except nobody is paid: no prestige level, no credits.</p>
+<p>The black hole has to be yours to feed: a hostile arrival subtracts from the garrison instead of adding to it. Holding a galaxy means holding its black hole.</p>
+<p>A galaxy nobody garrisons is gone at day ${b.instabilityDays}. One that is held lasts about a month, and holding more of it buys very little extra: the rate doubles daily, so quadrupling what you produce moves the day it falls by about two. Every planet in the disk at max level reaches day ${b.fullDiskLifetimeDays}.</p>
+<p>A collapse-ready stockpile of ${b.collapseThreshold} megaprobes buys about ${b.collapseThresholdDaysAtOnset} days of survival on its own, with nothing else feeding it.</p>
+<p>New galaxies spawn as the existing ones fill up, and a galaxy that ends either way frees its space.</p>`,
     related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
   },
   {
@@ -199,6 +213,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>A collapse needs you to own the black hole with <b>${b.collapseThreshold} megaprobes</b> garrisoned there, and every sun in the galaxy held by you or a clan ally. <a href="/wiki/black-holes">Black Holes</a> has the full path.</p>
 <h2>What a collapse costs</h2>
 <p>The collapse deletes the galaxy: every planet and sun in it, yours included, along with their automations. Holdings in other galaxies are untouched, and nobody is removed from the game. If it leaves you with nothing at all, rebuild from what you hold elsewhere or use <b>Restart</b> in the account panel for a fresh home system.</p>
+<p>A galaxy can also collapse on its own: ${b.instabilityDays} days after it is created, its black hole turns unstable and starts eating its own garrison. If that garrison runs out, the galaxy collapses the same way, but nobody is paid. Holding a galaxy past day ${b.instabilityDays} means feeding its black hole (see <a href="/wiki/black-holes">Black Holes</a>).</p>
 <p>Prestige, your energy balance, tech levels, credits and skins live on your account and survive a collapse either way.</p>
 <p>Whether you come out ahead depends on how many of your suns were in that galaxy. At prestige 0 the rate goes from 1 to 2, so losing up to <b>half</b> your suns still leaves you earning more than before. At prestige 1 the break-even is a third, at prestige 2 a quarter, and it keeps tightening. Probe production takes the harder hit, because only re-expansion brings the planets back.</p>
 <h2>Why later levels are still worth it</h2>
@@ -269,6 +284,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>The readout's buttons act on every selected planet: <b>Upgrade</b> raises the level of each one that can afford it, <b>Auto</b> toggles upgrade automation, and <b>NoAuto</b> clears their attack automations. <b>Give</b> hands the whole selection, planets or suns, to a <a href="/wiki/clans">clanmate</a>. Only one kind is selected at a time; selecting a planet, sun or black hole clears the other two.</p>
 <h2>Zoom levels</h2>
 <p>Zooming out drops detail in three steps. Planets and suns become squares and the map buttons appear. Further out, only suns, black holes and meteorites are drawn, so a galaxy reads as a cluster of dots. Furthest out, a galaxy is a single disk in the colour of whoever holds its black hole, grey if it is still neutral. A collapsed galaxy leaves an empty patch of grid.</p>
+<h2>Holding a galaxy</h2>
+<p>A galaxy you mean to keep needs a garrison on its black hole from day ${b.instabilityDays}, which is the same stockpile a rewarded collapse needs (see <a href="/wiki/black-holes">Black Holes</a>).</p>
 <h2>Maps</h2>
 <p>Switch between the Default, Strategic and Logistics maps with the buttons in the bottom-right corner while zoomed out. All three are free.</p>
 <p><b>Strategic map:</b> recolors everything by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun under attack.</p>
@@ -376,7 +393,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <ul>
 <li><b>Planets:</b> attacked, conquered, lost, supported, and an incoming launch aimed at one of yours.</li>
 <li><b>Suns:</b> the same five for <a href="/wiki/suns">suns</a>.</li>
-<li><b>Black holes:</b> the same five again, kept apart because losing one loses you the galaxy.</li>
+<li><b>Black holes:</b> the same five again, plus <b>Black Hole Unstable</b> when yours starts eating its own garrison, naming how many hours it buys, and <b>Galaxy Collapsed</b> if that garrison runs out; kept apart because losing one loses you the galaxy.</li>
 <li><b>Clan:</b> invites, joining, being removed, and a body given to or received from a clanmate (see <a href="/wiki/clans">Clans</a>).</li>
 <li><b>Other:</b> a <a href="/wiki/meteorites">meteorite</a> paying out, an invite paying out, and one line per <a href="/wiki/command-center">Command Center</a> run.</li>
 </ul>

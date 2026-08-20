@@ -39,7 +39,7 @@ export function genreHub(b: Balance): GenreHubContent {
 <p>Screenshots in this genre all look alike. These are the differences that change how a game actually plays.</p>
 <p><b>Does it run while you are away?</b> In Swarm MMO a planet at level L produces L probes a minute whether you are connected or not, up to level ${b.maxPlanetLevel}, and nothing decays. A planet can sit on a stockpile for a week. The same is true of everyone else's planets, so coming back to a smaller empire than you left is an ordinary outcome rather than a bug.</p>
 <p><b>Can you buy strength?</b> Credits buy skins, colours and the Command Center panel, which starts at ${b.commandCentreDayCredits} credits for a single day, or ${b.commandCentreCredits} credits for ${b.commandCentreDays} days. They never buy probes, production or combat strength. Meteorites pay ${b.meteoriteReward} credits and the three starting quests pay ${b.questReward} each, so the currency is reachable without spending anything.</p>
-<p><b>Does it end?</b> Plenty of browser strategy games run in rounds and wipe everyone at the end of each one. Swarm MMO has no rounds. It has a win condition: hold every sun in a galaxy, capture the black hole at its core, stockpile ${b.collapseThreshold} megaprobes on it, and collapse it. The collapse destroys that galaxy, your own planets included, and permanently raises the energy every sun you own produces afterwards.</p>
+<p><b>Does it end?</b> Plenty of browser strategy games run in rounds and wipe everyone at the end of each one. Swarm MMO has no rounds. It has a win condition: hold every sun in a galaxy, capture the black hole at its core, stockpile ${b.collapseThreshold} megaprobes on it, and collapse it. The collapse destroys that galaxy, your own planets included, and permanently raises the energy every sun you own produces afterwards. A galaxy can also end on its own: an ungarrisoned black hole goes unstable at day ${b.instabilityDays} and eventually collapses it with nobody paid.</p>
 <p><b>Does it work on a phone?</b> Dragging, box-select and the radial menus were built for a touchscreen as well as a mouse, and the site can be added to a home screen as a Progressive Web App. There is no separate mobile version to be behind the desktop one.</p>
 
 <h2>Where the numbers live</h2>
@@ -153,7 +153,7 @@ export function genrePages(b: Balance): GenrePage[] {
       description:
         "Swarm MMO uses Galcon's drag-between-planets gesture in a persistent shared galaxy: no rounds, no capacity cap, thousands of players and a win condition.",
       heading: "Games like Galcon",
-      lead: "The same gesture, on a map that does not reset.",
+      lead: "The same gesture, on a galaxy shared with everyone instead of a private match.",
       body: `
 <p>Galcon is the game that fixed the gesture: drag from a planet you own to one you want, and a share of what is sitting there flies over and fights. Swarm MMO uses the same gesture. What it changes is everything around it, which is a match rather than a mechanic.</p>
 
@@ -162,7 +162,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <thead><tr><th></th><th>Galcon</th><th>Swarm MMO</th></tr></thead>
 <tbody>
 <tr><td>Core order</td><td>Drag between planets</td><td>Drag between planets</td></tr>
-<tr><td>Length</td><td>A match, minutes long</td><td>Persistent, no rounds</td></tr>
+<tr><td>Length</td><td>A match, minutes long</td><td>No rounds, but a galaxy still ends</td></tr>
 <tr><td>Opponents</td><td>A handful, or AI</td><td>Everyone in the galaxy at once</td></tr>
 <tr><td>Map</td><td>Generated per match</td><td>One shared spiral galaxy, and more as they fill</td></tr>
 <tr><td>Capacity</td><td>Planets cap out</td><td>No cap, and nothing decays</td></tr>
@@ -199,7 +199,7 @@ export function genrePages(b: Balance): GenrePage[] {
         {
           question: "Are there short matches in Swarm MMO?",
           answer:
-            "No. There are no rounds and no lobby, and the galaxy does not reset. A visit can be short, but the game itself is continuous.",
+            "No. There are no rounds and no lobby. A galaxy does eventually end, collapsed by a player or left to go unstable, but a new one spawns right away and a visit itself can be as short as you like.",
         },
         {
           question: "Do planets cap out like they do in Galcon?",

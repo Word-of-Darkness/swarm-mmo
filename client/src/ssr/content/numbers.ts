@@ -32,6 +32,7 @@ import {
   MAX_LEVEL,
   MAX_LOGS_PER_PLAYER,
   MAX_UPGRADE_LEVEL,
+  fullDiskLifetimeDays,
   MEGAPROBE_COST,
   METEORITE_REWARD_CREDITS,
   msUntilBlackHoleCollapse,
@@ -121,6 +122,9 @@ export function balance(locale: Locale) {
       rateProbes: n(row.ratePerDay * SUPERPROBE_COST * MEGAPROBE_COST),
       total: n(row.consumedTotal),
     })),
+    /** The day a galaxy falls when every planet in its disk is held at max level: the upper
+     *  bound on a galaxy's life, however well it is played. */
+    fullDiskLifetimeDays: n(fullDiskLifetimeDays()),
     /** Days a collapse-ready stockpile buys with nothing feeding it. */
     collapseThresholdDaysAtOnset: n(
       Math.floor(

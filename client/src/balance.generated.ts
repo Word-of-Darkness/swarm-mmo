@@ -70,6 +70,15 @@ export const BLACK_HOLE_CONSUMPTION_START_PER_DAY: number = 1;
 export const BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS: number = 24;
 
 /**
+ * Planets a galaxy's disk holds, near enough. An expectation over the generation density field
+ * (galaxy_density and the constants it reads), not a target anyone set, so nothing derives
+ * from it at runtime: it exists so `full_disk_lifetime_days` can answer how long a galaxy
+ * lasts when it is played perfectly, which is the one figure that says whether
+ * BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS is tuned.
+ */
+export const GALAXY_DISK_PLANET_ESTIMATE: number = 7400;
+
+/**
  * Days-unstable the wiki's consumption table has a row for. The rate and total columns are
  * outputs of the curve, not leaves: see shared/fixtures/black-hole-instability.json.
  */

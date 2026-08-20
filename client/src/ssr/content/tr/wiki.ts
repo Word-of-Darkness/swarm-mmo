@@ -163,6 +163,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
       body: `
 <p>Kara delik, içine düşen maddenin yaylarıyla çevrili siyah bir disk olarak çizilir ve ne kadar uzaklaştırırsan uzaklaştır görünür kalır. Sahipsiz başlar ve <b>mega sondalardan</b> oluşan bir garnizon tutar.</p>
 <p>Galaksisi ilk ${b.gracePeriodDays} günü içindeyken kalan zaman garnizon sayısının altında görünür ve tek tek gök cisimlerinin çizilmeyi bıraktığı kadar uzaklaştırsan bile galaksi çerçeveli kalır. Bu süre dolana dek dışarıdan içeriye hiçbir şey fırlatılamaz; bundan sonra aynı yer, galaksi yaşlandıkça %0'a düşen güncel sınır bedelini gösterir (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
+<p>Bedel %0'a indiğinde etiket bu kez dengesizliğe kalan süreyi, ardından garnizonun tükeneceği ana kalan süreyi saymaya başlar. Bu son sayaç kehribar rengindedir, ve en uzak yakınlaştırmada dengesiz bir galaksi de kehribar rengiyle çerçevelenir.</p>
 <h2>Saldırı</h2>
 <p>Kara deliğe yalnızca güneşler saldırabilir. <b>Güneşlerinden</b> birinden sürükle; varışta her <b>${b.megaProbeCost} süper sonda 1 mega sondaya dönüşür</b>, yani bir saldırı en az ${b.megaProbeCost} süper sonda ister. Garnizonu aşarsan kara delik senindir.</p>
 <p>Herhangi bir galaksideki kara deliğe, başka bir galaksiden de saldırabilirsin; orada sınır bedeli alt sınırı, sınırın açıldığı ilk günde <b>${b.megaProbeCostFirstDayOpen} süper sondaya</b> kadar çıkarır.</p>
@@ -176,7 +177,20 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
 <h2>Çökertme ne öder</h2>
 <p>Çökertme enerji ödemez. Kalıcı bir <b>prestij</b> seviyesi verir; bu seviye, evrenin neresinde olursa olsun sahip olduğun her güneşe dakikada bir enerji ekler, ayrıca <b>${b.collapseReward} kredi</b> öder. İkisini de yalnızca kara deliği çökerten oyuncu kazanır. Bkz. <a href="/tr/wiki/prestige">Prestij</a>.</p>
 <p>Çökertme ayrıca <em>senin</em> orada tuttuğun her gezegen ve güneş dâhil bütün galaksiyi siler. Hak kazanmak için galaksiyi fethetmen gerektiğinden yok olanın çoğu kendi malındır ve yeniden kurana kadar gelirin düşer.</p>
-<p>Galaksiler zamanlayıcıyla sıfırlanmaz: mevcutlar doldukça yenileri doğar ve çökertilen bir galaksi kendi yerini boşaltır.</p>`,
+<h2>Dengesizlik</h2>
+<p>Bir galaksi oluşturulduktan ${b.instabilityDays} gün sonra kara deliği <b>dengesizleşir</b> ve kendi garnizonunu yemeye başlar: başlangıçta günde ${b.consumptionStartPerDay} mega sonda, sonra her gün ikiye katlanan bir hızla.</p>
+<table>
+<thead><tr><th>Dengesiz olduğu gün</th><th>Günde mega sonda</th><th>Günde sonda</th><th>Şimdiye dek yenen</th></tr></thead>
+<tbody>
+${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePerDay}</td><td>${row.rateProbes}</td><td>${row.total}</td></tr>`).join("\n")}
+</tbody>
+</table>
+<p>Bir mega sonda ${b.probesPerMegaprobe} sondadır, iki dönüşüm derinliğinde, bu yüzden günde sonda sütunu gezegenlerinin ürettiğiyle karşılaştırılan sütundur.</p>
+<p>Garnizon 0'a inerse galaksi, bir oyuncunun tetiklediği çökertmedeki gibi çöker, içindeki her gezegen ve güneş yok olur; tek fark kimseye ödeme yapılmamasıdır: ne prestij seviyesi, ne kredi.</p>
+<p>Kara deliği beslemek için onun sana ait olması gerekir: düşman bir varış garnizona eklemek yerine ondan düşer. Bir galaksiyi elinde tutmak, onun kara deliğini elinde tutmak demektir.</p>
+<p>Kimsenin garnizon koymadığı bir galaksi ${b.instabilityDays}. günde yok olur. Aktif olarak tutulan biri yaklaşık bir ay dayanır, ve daha fazlasını tutmak neredeyse hiçbir şey katmaz: hız her gün ikiye katlandığından üretimini dört katına çıkarmak çöküş gününü yalnızca yaklaşık iki gün geciktirir. Diskteki her gezegen en yüksek seviyedeyken çöküş ${b.fullDiskLifetimeDays}. günde gerçekleşir.</p>
+<p>Ödüllü bir çökertmenin istediği ${b.collapseThreshold} mega sondalık bir stok, başka hiçbir şey beslemese bile tek başına yaklaşık ${b.collapseThresholdDaysAtOnset} gün dayanır.</p>
+<p>Mevcut galaksiler doldukça yenileri doğar, ve hangi şekilde sona ererse ersin bir galaksi kendi yerini boşaltır.</p>`,
       related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
@@ -201,6 +215,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Çökertme, kara deliğin sende ve orada <b>${b.collapseThreshold} mega sonda</b> garnizonda olmasını, galaksideki her güneşin de sende ya da bir klan müttefikinde olmasını ister. Yolun tamamı <a href="/tr/wiki/black-holes">Kara Delikler</a> sayfasındadır.</p>
 <h2>Bir çökertme neye mal olur</h2>
 <p>Çökertme galaksiyi siler: içindeki her gezegen ve güneş, seninkiler dâhil, otomasyonlarıyla birlikte gider. Diğer galaksilerdeki mülklerine dokunulmaz ve kimse oyundan çıkarılmaz. Seni tamamen boşta bırakırsa başka yerde tuttuklarından yeniden kurabilir ya da yeni bir ana sistem için hesap panelindeki <b>Yeniden Başlat</b>'ı kullanabilirsin.</p>
+<p>Bir galaksi kendiliğinden de çökebilir: oluşturulduktan ${b.instabilityDays} gün sonra kara deliği dengesizleşir ve kendi garnizonunu yemeye başlar. Bu garnizon biterse galaksi aynı şekilde çöker, ama kimseye ödeme yapılmaz. Bir galaksiyi ${b.instabilityDays}. günden sonra da tutmak, kara deliğini beslemek demektir (bkz. <a href="/tr/wiki/black-holes">Kara Delikler</a>).</p>
 <p>Prestij, enerji bakiyen, teknoloji seviyelerin, kredilerin ve kaplamaların hesabında durur ve çökertmeden her hâlükârda sağ çıkar.</p>
 <p>Kârlı çıkıp çıkmadığın, güneş sayının ne kadarının o galakside olduğuna bağlıdır. Prestij 0'da hız 1'den 2'ye çıkar, yani güneşlerinin <b>yarısına</b> kadarını kaybetsen bile öncekinden fazla kazanırsın. Prestij 1'de başabaş noktası üçte bir, prestij 2'de dörtte birdir ve giderek daralır. Sonda üretimi daha ağır darbe alır, çünkü gezegenleri ancak yeniden yayılmak geri getirir.</p>
 <h2>Sonraki seviyeler neden yine de değer</h2>
@@ -271,6 +286,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Göstergenin düğmeleri seçili her gezegen için işler: <b>Yükselt</b> parası yeten her birinin seviyesini artırır, <b>Oto</b> yükseltme otomasyonunu açıp kapatır, <b>OtoYok</b> saldırı otomasyonlarını temizler. <b>Ver</b> seçili gezegen ya da güneşlerin tamamını bir <a href="/tr/wiki/clans">klan arkadaşına</a> verir. Aynı anda yalnızca bir tür seçilidir: bir gezegen, güneş ya da kara delik seçmek diğer ikisini seçimden çıkarır.</p>
 <h2>Yakınlaştırma kademeleri</h2>
 <p>Uzaklaştırmak ayrıntıyı üç adımda azaltır. Önce gezegenler ve güneşler kareye döner ve harita düğmeleri belirir. Daha uzakta yalnızca güneşler, kara delikler ve göktaşları çizilir, böylece bir galaksi nokta kümesi gibi okunur. En uzakta bir galaksi, kara deliğini kim tutuyorsa onun renginde tek bir disktir, kara delik hâlâ sahipsizse gri. Çökertilmiş bir galaksi geriye boş bir ızgara parçası bırakır.</p>
+<h2>Bir galaksiyi elde tutmak</h2>
+<p>Elde tutmayı düşündüğün bir galaksi, ${b.instabilityDays}. günden itibaren kara deliğinde bir garnizon ister; bu, ödüllü bir çökertmenin istediği aynı stoktur (bkz. <a href="/tr/wiki/black-holes">Kara Delikler</a>).</p>
 <h2>Haritalar</h2>
 <p>Uzaklaştırılmışken sağ alt köşedeki düğmelerle Varsayılan, Stratejik ve Lojistik haritalar arasında geçiş yap. Üçü de ücretsizdir.</p>
 <p><b>Stratejik harita:</b> cisimleri ilişkiye göre yeniden renklendirir (sen mavi, müttefikler yeşil, düşmanlar kırmızı), saldırı çizgilerini çizer ve saldırı altındaki her gezegeni ya da güneşi yanıp söndürür.</p>
@@ -378,7 +395,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <ul>
 <li><b>Gezegenler:</b> saldırı, fetih, kayıp, takviye ve seninkilerden birine yönelen bir fırlatma.</li>
 <li><b>Güneşler:</b> <a href="/tr/wiki/suns">güneşler</a> için aynı beşi.</li>
-<li><b>Kara delikler:</b> yine aynı beşi, ayrı tutulur, çünkü birini kaybetmek galaksiyi kaybettirir.</li>
+<li><b>Kara delikler:</b> yine aynı beşi, ayrıca seninki kendi garnizonunu yemeye başladığında kaç saat dayanacağını bildiren <b>Kara delik dengesizleşti</b> ve bu garnizon biterse gelen <b>Galaksi çöktü</b>; ayrı tutulur, çünkü birini kaybetmek galaksiyi kaybettirir.</li>
 <li><b>Klan:</b> davetler, katılma, çıkarılma ve bir klan arkadaşına verilen ya da ondan alınan bir cisim (bkz. <a href="/tr/wiki/clans">Klanlar</a>).</li>
 <li><b>Diğer:</b> ödeme yapan bir <a href="/tr/wiki/meteorites">göktaşı</a>, ödeme yapan bir davet ve her <a href="/tr/wiki/command-center">Komuta Merkezi</a> turu için bir satır.</li>
 </ul>

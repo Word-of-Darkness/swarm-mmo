@@ -39,7 +39,7 @@ export function genreHub(b: Balance): GenreHubContent {
 <p>Bu türde ekran görüntüleri birbirine benzer. Bir oyunun gerçekte nasıl oynandığını değiştiren farklar şunlardır.</p>
 <p><b>Sen yokken de işler mi?</b> Swarm MMO'da L seviyesindeki bir gezegen, bağlı olsan da olmasan da dakikada L sonda üretir, ${b.maxPlanetLevel}. seviyeye kadar, ve hiçbir şey erimez. Bir gezegen bir hafta boyunca bir stoğun üzerinde oturabilir. Aynısı başkalarının gezegenleri için de geçerlidir, yani bıraktığından küçük bir imparatorluğa dönmek bir hata değil, olağan bir sonuçtur.</p>
 <p><b>Güç satın alınabilir mi?</b> Krediler kaplama, renk ve tek bir gün için ${b.commandCentreDayCredits} kredi ya da ${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi tutan Komuta Merkezi panelini alır. Asla sonda, üretim ya da savaş gücü almaz. Göktaşları ${b.meteoriteReward} kredi, başlangıçtaki üç görev de her biri ${b.questReward} kredi öder, yani para birimine hiçbir şey harcamadan ulaşılır.</p>
-<p><b>Biter mi?</b> Tarayıcıda pek çok strateji oyunu turlar hâlinde işler ve her turun sonunda herkesi siler. Swarm MMO'da tur yoktur. Kazanma koşulu vardır: bir galaksideki her güneşi tut, çekirdeğindeki kara deliği ele geçir, üzerinde ${b.collapseThreshold} mega sonda biriktir ve çökert. Çökertme, kendi gezegenlerin dâhil o galaksiyi yok eder ve sonrasında sahip olduğun her güneşin ürettiği enerjiyi kalıcı olarak artırır.</p>
+<p><b>Biter mi?</b> Tarayıcıda pek çok strateji oyunu turlar hâlinde işler ve her turun sonunda herkesi siler. Swarm MMO'da tur yoktur. Kazanma koşulu vardır: bir galaksideki her güneşi tut, çekirdeğindeki kara deliği ele geçir, üzerinde ${b.collapseThreshold} mega sonda biriktir ve çökert. Çökertme, kendi gezegenlerin dâhil o galaksiyi yok eder ve sonrasında sahip olduğun her güneşin ürettiği enerjiyi kalıcı olarak artırır. Bir galaksi kendiliğinden de bitebilir: garnizonsuz bir kara delik ${b.instabilityDays}. günde dengesizleşir ve sonunda kimseye ödeme yapılmadan galaksiyi çökertir.</p>
 <p><b>Telefonda çalışır mı?</b> Sürükleme, kutuyla seçim ve radyal menüler fare kadar dokunmatik ekran için de yapıldı; site ilerlemeli web uygulaması olarak ana ekrana eklenebilir. Masaüstünün gerisinde kalan ayrı bir mobil sürüm yok.</p>
 
 <h2>Sayılar nereden geliyor</h2>
@@ -153,7 +153,7 @@ export function genrePages(b: Balance): GenrePage[] {
       description:
         "Swarm MMO, Galcon'un gezegenler arası sürükleme hareketini kalıcı ve ortak bir galakside kullanır: tur yok, kapasite sınırı yok, binlerce oyuncu ve bir kazanma koşulu.",
       heading: "Galcon benzeri oyunlar",
-      lead: "Aynı hareket, sıfırlanmayan bir haritada.",
+      lead: "Aynı hareket, özel bir maç yerine herkesle paylaşılan bir galakside.",
       body: `
 <p>Hareketi oturtan oyun Galcon'dur: sahip olduğun bir gezegenden istediğin bir gezegene sürükle, orada duranın bir kısmı uçup savaşsın. Swarm MMO aynı hareketi kullanır. Değiştirdiği şey çevresindeki her şey, yani bir mekanik değil bir maç.</p>
 
@@ -162,7 +162,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <thead><tr><th></th><th>Galcon</th><th>Swarm MMO</th></tr></thead>
 <tbody>
 <tr><td>Temel emir</td><td>Gezegenler arası sürükleme</td><td>Gezegenler arası sürükleme</td></tr>
-<tr><td>Uzunluk</td><td>Dakikalar süren bir maç</td><td>Kalıcı, tur yok</td></tr>
+<tr><td>Uzunluk</td><td>Dakikalar süren bir maç</td><td>Tur yok, ama bir galaksi yine de biter</td></tr>
 <tr><td>Rakipler</td><td>Bir avuç kişi ya da yapay zekâ</td><td>Galaksideki herkes aynı anda</td></tr>
 <tr><td>Harita</td><td>Maç başına üretilir</td><td>Ortak bir sarmal galaksi, doldukça yenileri</td></tr>
 <tr><td>Kapasite</td><td>Gezegenler dolar</td><td>Sınır yok ve hiçbir şey erimez</td></tr>
@@ -199,7 +199,7 @@ export function genrePages(b: Balance): GenrePage[] {
         {
           question: "Swarm MMO'da kısa maçlar var mı?",
           answer:
-            "Yok. Tur ve lobi yok, galaksi de sıfırlanmıyor. Bir ziyaret kısa olabilir, ama oyunun kendisi kesintisizdir.",
+            "Yok. Tur ve lobi yok. Bir galaksi er ya da geç biter, bir oyuncu tarafından çökertilir ya da dengesizleşmeye bırakılır, ama hemen yenisi doğar ve ziyaretin kendisi dilediğin kadar kısa olabilir.",
         },
         {
           question: "Gezegenler Galcon'daki gibi doluyor mu?",

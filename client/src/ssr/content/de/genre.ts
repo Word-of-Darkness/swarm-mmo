@@ -41,7 +41,7 @@ export function genreHub(b: Balance): GenreHubContent {
 <p>Screenshots sehen in diesem Genre alle gleich aus. Das hier sind die Unterschiede, die das Spielgefühl wirklich verändern.</p>
 <p><b>Läuft es weiter, während du weg bist?</b> In Swarm MMO produziert ein Planet auf Stufe L jede Minute L Sonden, ob du verbunden bist oder nicht, bis Stufe ${b.maxPlanetLevel}, und nichts verfällt. Ein Planet kann eine Woche auf seinem Vorrat sitzen. Für die Planeten aller anderen gilt dasselbe, mit weniger zurückzukommen, als man verlassen hat, ist also ein normaler Ausgang und kein Fehler.</p>
 <p><b>Kann man Stärke kaufen?</b> Credits kaufen Skins, Farben und das Panel der Kommandozentrale, das ab ${b.commandCentreDayCredits} Credits für einen einzelnen Tag oder ${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage kostet. Sie kaufen nie Sonden, Produktion oder Kampfkraft. Ein Meteorit zahlt ${b.meteoriteReward} Credits und die drei Startaufgaben je ${b.questReward}, die Währung ist also ohne Geld erreichbar.</p>
-<p><b>Hört es auf?</b> Viele Browser-Strategiespiele laufen in Runden und löschen am Ende jeder Runde alles. Swarm MMO hat keine Runden. Es hat eine Siegbedingung: halte jede Sonne einer Galaxie, nimm das Schwarze Loch in ihrem Kern ein, häufe dort ${b.collapseThreshold} Megasonden an und lass es kollabieren. Der Kollaps zerstört diese Galaxie samt deinen eigenen Planeten und erhöht dauerhaft die Energie, die danach jede Sonne in deinem Besitz produziert.</p>
+<p><b>Hört es auf?</b> Viele Browser-Strategiespiele laufen in Runden und löschen am Ende jeder Runde alles. Swarm MMO hat keine Runden. Es hat eine Siegbedingung: halte jede Sonne einer Galaxie, nimm das Schwarze Loch in ihrem Kern ein, häufe dort ${b.collapseThreshold} Megasonden an und lass es kollabieren. Der Kollaps zerstört diese Galaxie samt deinen eigenen Planeten und erhöht dauerhaft die Energie, die danach jede Sonne in deinem Besitz produziert. Eine Galaxie kann auch von selbst enden: Ein Schwarzes Loch ohne Garnison wird an Tag ${b.instabilityDays} instabil und lässt die Galaxie irgendwann kollabieren, ohne dass jemand ausgezahlt wird.</p>
 <p><b>Läuft es auf dem Handy?</b> Ziehen, Rahmenauswahl und die Radialmenüs sind für Touch genauso gebaut wie für die Maus, und die Seite lässt sich als Progressive Web App auf den Startbildschirm legen. Es gibt keine separate Mobilversion, die der Desktop-Version nachhinkt.</p>
 
 <h2>Wo die Zahlen stehen</h2>
@@ -155,7 +155,7 @@ export function genrePages(b: Balance): GenrePage[] {
       description:
         "Swarm MMO benutzt Galcons Ziehgeste in einer dauerhaften, geteilten Galaxie: keine Runden, keine Kapazitätsgrenze, tausende Spieler und eine Siegbedingung.",
       heading: "Spiele wie Galcon",
-      lead: "Dieselbe Geste, auf einer Karte, die nicht zurückgesetzt wird.",
+      lead: "Dieselbe Geste, auf einer Galaxie, die du mit allen teilst, statt in einer privaten Partie.",
       body: `
 <p>Galcon ist das Spiel, das die Geste festgelegt hat: von einem eigenen Planeten auf einen fremden ziehen, und ein Teil dessen, was dort steht, fliegt hinüber und kämpft. Swarm MMO benutzt dieselbe Geste. Was es ändert, ist alles darum herum, und das ist eine Partie statt einer Mechanik.</p>
 
@@ -164,7 +164,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <thead><tr><th></th><th>Galcon</th><th>Swarm MMO</th></tr></thead>
 <tbody>
 <tr><td>Grundbefehl</td><td>Von Planet zu Planet ziehen</td><td>Von Planet zu Planet ziehen</td></tr>
-<tr><td>Dauer</td><td>Eine Partie, Minuten lang</td><td>Dauerhaft, keine Runden</td></tr>
+<tr><td>Dauer</td><td>Eine Partie, Minuten lang</td><td>Keine Runden, aber eine Galaxie endet trotzdem</td></tr>
 <tr><td>Gegner</td><td>Eine Handvoll, oder KI</td><td>Alle in der Galaxie gleichzeitig</td></tr>
 <tr><td>Karte</td><td>Pro Partie erzeugt</td><td>Eine geteilte Spiralgalaxie, und weitere, wenn sie sich füllen</td></tr>
 <tr><td>Kapazität</td><td>Planeten laufen voll</td><td>Keine Grenze, und nichts verfällt</td></tr>
@@ -201,7 +201,7 @@ export function genrePages(b: Balance): GenrePage[] {
         {
           question: "Gibt es in Swarm MMO kurze Partien?",
           answer:
-            "Nein. Es gibt keine Runden und keine Lobby, und die Galaxie wird nicht zurückgesetzt. Ein Besuch kann kurz sein, das Spiel selbst läuft durch.",
+            "Nein. Es gibt keine Runden und keine Lobby. Eine Galaxie endet irgendwann, kollabiert von einem Spieler oder instabil geworden, aber sofort entsteht eine neue, und ein Besuch selbst kann so kurz sein, wie du willst.",
         },
         {
           question: "Laufen Planeten voll wie in Galcon?",

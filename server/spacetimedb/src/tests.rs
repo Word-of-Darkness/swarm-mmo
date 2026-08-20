@@ -2037,38 +2037,37 @@
     /// doubling period cannot quietly turn a month-long galaxy into a year-long one.
     #[test]
     fn a_galaxy_lives_about_a_month_however_well_it_is_held() {
-        // Megaprobes a day one level-10 planet can feed a black hole, given the two
-        // conversions between a probe and a megaprobe.
-        let per_megaprobe = (SUPERPROBE_COST as u64) * (MEGAPROBE_COST as u64);
-        let full_disk_planets = 7_400u64;
-        let supply_per_day =
-            full_disk_planets * production_per_tick(MAX_LEVEL) as u64 * 24 * 60 / per_megaprobe;
-
-        // Simulate the best case: every planet in the disk at max level, everything it makes
-        // routed into the black hole, hour by hour from the moment instability starts.
-        let mut garrison = 0i128;
-        let mut peak = 0i128;
-        let mut died_at_hour = None;
-        for hour in 0..BLACK_HOLE_CONSUMPTION_MAX_HOURS {
-            garrison += supply_per_day as i128 / 24;
-            garrison -= (megaprobes_consumed_by((hour + 1) * HOUR_MS)
-                - megaprobes_consumed_by(hour * HOUR_MS)) as i128;
-            peak = peak.max(garrison);
-            if garrison < 0 {
-                died_at_hour = Some(hour);
-                break;
-            }
-        }
-        let died_at_day = died_at_hour.expect("a perfectly held galaxy still has to fall") / 24
-            + balance::BLACK_HOLE_INSTABILITY_DAYS;
+        let died_at_day = full_disk_lifetime_days();
         assert!(
             (25..=40).contains(&died_at_day),
             "a perfectly held galaxy lives {died_at_day} days, not about a month",
         );
-        // And the reward stays reachable: the peak garrison has to clear the collapse
-        // threshold, or no galaxy could ever be won on purpose.
+        // It has to outlive an ungarrisoned one, or holding a galaxy would buy nothing.
+        assert!(died_at_day > balance::BLACK_HOLE_INSTABILITY_DAYS);
+
+        // And the reward stays reachable: a full disk has to be able to bank far more than the
+        // collapse threshold before the curve outruns it, or no galaxy could ever be won on
+        // purpose. Same simulation, watching the peak rather than the fall.
+        let probes_per_megaprobe = SUPERPROBE_COST as u64 * MEGAPROBE_COST as u64;
+        let supply_per_hour = balance::GALAXY_DISK_PLANET_ESTIMATE as u64
+            * production_per_tick(MAX_LEVEL) as u64
+            * (DAY_MS / PROBE_PRODUCTION_INTERVAL_MS)
+            / probes_per_megaprobe
+            / 24;
+        let mut garrison = 0u64;
+        let mut peak = 0u64;
+        for hour in 0..BLACK_HOLE_CONSUMPTION_MAX_HOURS {
+            garrison += supply_per_hour;
+            let eaten = megaprobes_consumed_by((hour + 1) * HOUR_MS)
+                - megaprobes_consumed_by(hour * HOUR_MS);
+            if eaten > garrison {
+                break;
+            }
+            garrison -= eaten;
+            peak = peak.max(garrison);
+        }
         assert!(
-            peak > BLACK_HOLE_COLLAPSE_THRESHOLD as i128 * 10,
+            peak > BLACK_HOLE_COLLAPSE_THRESHOLD as u64 * 10,
             "a perfectly held galaxy peaks at {peak} megaprobes, too near the collapse gate",
         );
     }
@@ -2083,7 +2082,9 @@
     ///
     /// Two sections rather than one flat array because two functions are mirrored client-side
     /// and each needs its own axis: the consumption table is keyed on how long a black hole has
-    /// been unstable, the countdown on how large a garrison is.
+    /// been unstable, the countdown on how large a garrison is. `fullDiskLifetimeDays` sits
+    /// beside them because the wiki quotes it and the client recomputes it, so the two copies
+    /// of that simulation need pinning like everything else here.
     #[test]
     fn black_hole_instability_fixture_is_current() {
         let consumption: Vec<String> = BLACK_HOLE_INSTABILITY_WIKI_DAYS
@@ -2111,7 +2112,8 @@
         check_fixture(
             "black-hole-instability.json",
             format!(
-                "{{\n  \"consumption\": [\n{}\n  ],\n  \"countdown\": [\n{}\n  ]\n}}\n",
+                "{{\n  \"fullDiskLifetimeDays\": {},\n  \"consumption\": [\n{}\n  ],\n  \"countdown\": [\n{}\n  ]\n}}\n",
+                full_disk_lifetime_days(),
                 consumption.join(",\n"),
                 countdown.join(",\n"),
             ),

@@ -161,7 +161,8 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       lead: "Im Zentrum jeder Galaxie sitzt ein Schwarzes Loch. Eines kollabieren zu lassen ist das Endgame, und es zerstört die Galaxie, die du dafür erobert hast.",
       body: `
 <p>Ein Schwarzes Loch wird als schwarze Scheibe mit Bögen einfallender Materie gezeichnet und bleibt sichtbar, egal wie weit du hinauszoomst. Es startet neutral und hält eine Garnison aus <b>Megasonden</b>.</p>
-<p>Solange seine Galaxie noch in ihren ersten ${b.gracePeriodDays} Tagen steht, steht die verbleibende Zeit unter der Garnisonszahl, und die Galaxie ist auch dann umrandet, wenn du so weit hinauszoomst, dass einzelne Körper nicht mehr gezeichnet werden. Bis das abläuft, lässt sich von aussen nichts hineinschicken; danach zeigt dieselbe Stelle stattdessen den aktuellen Grenzzoll, der mit zunehmendem Alter der Galaxie auf 0% sinkt (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
+<p>Solange seine Galaxie noch in ihren ersten ${b.gracePeriodDays} Tagen steht, steht die verbleibende Zeit unter der Garnisonszahl, und die Galaxie ist umrandet, auch wenn du so weit hinauszoomst, dass einzelne Körper nicht mehr gezeichnet werden. Bis das abläuft, lässt sich von aussen nichts hineinschicken; danach zeigt dieselbe Stelle stattdessen den aktuellen Grenzzoll, der mit zunehmendem Alter der Galaxie auf 0% sinkt (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
+<p>Sobald der Zoll bei 0% steht, zählt die Anzeige stattdessen bis zur Instabilität herunter, danach bis zu dem Moment, in dem die Garnison aufgebraucht ist. Diese letzte Anzeige ist bernsteinfarben, und eine instabile Galaxie ist in der am weitesten herausgezoomten Ansicht ebenfalls bernsteinfarben umrandet.</p>
 <h2>Angreifen</h2>
 <p>Nur Sonnen können ein Schwarzes Loch angreifen. Zieh von einer deiner <b>Sonnen</b>, dann werden bei der Ankunft je <b>${b.megaProbeCost} Supersonden zu 1 Megasonde</b>, ein Angriff braucht also mindestens ${b.megaProbeCost} Supersonden. Schlägst du die Garnison, gehört das Schwarze Loch dir.</p>
 <p>Du kannst ein Schwarzes Loch in jeder Galaxie angreifen, auch aus einer anderen heraus, wo der Grenzzoll das Minimum direkt nachdem die Grenze öffnet auf bis zu <b>${b.megaProbeCostFirstDayOpen} Supersonden</b> hebt.</p>
@@ -175,7 +176,20 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <h2>Was ein Kollaps zahlt</h2>
 <p>Ein Kollaps zahlt keine Energie. Er bringt eine dauerhafte <b>Prestige</b>-Stufe, die jeder Sonne in deinem Besitz überall im Universum eine Energie pro Minute mehr gibt, dazu <b>${b.collapseReward} Credits</b>. Beides bekommt nur der Spieler, der das Schwarze Loch kollabieren lässt. Siehe <a href="/de/wiki/prestige">Prestige</a>.</p>
 <p>Ein Kollaps löscht ausserdem die ganze Galaxie, samt jedem Planeten und jeder Sonne, die <em>du</em> dort hältst. Da du die Galaxie erobern musstest, um so weit zu kommen, ist das meiste davon dein eigenes, und dein Einkommen sinkt, bis du wieder aufgebaut hast.</p>
-<p>Galaxien setzen sich nicht nach einem Timer zurück: neue entstehen, sobald die bestehenden sich füllen, und eine kollabierte gibt ihren Platz frei.</p>`,
+<h2>Instabilität</h2>
+<p>${b.instabilityDays} Tage nach der Entstehung einer Galaxie wird ihr Schwarzes Loch <b>instabil</b> und beginnt, seine eigene Garnison aufzuzehren: zuerst ${b.consumptionStartPerDay} Megasonde pro Tag, danach verdoppelt sich die Rate jeden Tag.</p>
+<table>
+<thead><tr><th>Tage instabil</th><th>Megasonden pro Tag</th><th>Sonden pro Tag</th><th>Bisher aufgezehrt</th></tr></thead>
+<tbody>
+${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePerDay}</td><td>${row.rateProbes}</td><td>${row.total}</td></tr>`).join("\n")}
+</tbody>
+</table>
+<p>Eine Megasonde sind ${b.probesPerMegaprobe} Sonden, zwei Umwandlungsstufen tief, weshalb die Spalte Sonden pro Tag diejenige ist, die du der Produktion deiner Planeten gegenüberstellst.</p>
+<p>Erreicht die Garnison 0, kollabiert die Galaxie genau wie bei einem Kollaps durch einen Spieler, jeder Planet und jede Sonne darin zerstört, nur dass niemand ausgezahlt wird: keine Prestige-Stufe, keine Credits.</p>
+<p>Das Schwarze Loch muss dir gehören, damit du es füttern kannst: Ein feindlicher Angriff zieht von der Garnison ab, statt sie aufzufüllen. Eine Galaxie zu halten heisst, ihr Schwarzes Loch zu halten.</p>
+<p>Eine Galaxie, die niemand mit einer Garnison versorgt, ist an Tag ${b.instabilityDays} verloren. Eine aktiv gehaltene hält etwa einen Monat durch, und mehr zu halten bringt kaum zusätzlichen Nutzen: Die Rate verdoppelt sich täglich, sodass eine vervierfachte Produktion den Tag des Kollapses nur um etwa zwei verschiebt. Jeder Planet der Scheibe auf Höchststufe kommt auf Tag ${b.fullDiskLifetimeDays}.</p>
+<p>Ein Vorrat von ${b.collapseThreshold} Megasonden, wie ihn ein belohnter Kollaps braucht, hält allein etwa ${b.collapseThresholdDaysAtOnset} Tage durch, ohne dass etwas nachkommt.</p>
+<p>Neue Galaxien entstehen, sobald die bestehenden sich füllen, und eine Galaxie, die auf die eine oder andere Art endet, gibt ihren Platz frei.</p>`,
       related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
@@ -200,6 +214,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Ein Kollaps verlangt, dass dir das Schwarze Loch mit <b>${b.collapseThreshold} Megasonden</b> Garnison gehört und jede Sonne der Galaxie dir oder einem Clan-Verbündeten. Den ganzen Weg beschreibt <a href="/de/wiki/black-holes">Schwarze Löcher</a>.</p>
 <h2>Was ein Kollaps kostet</h2>
 <p>Der Kollaps löscht die Galaxie: jeden Planeten und jede Sonne darin, deine eingeschlossen, samt ihren Automatiken. Besitz in anderen Galaxien bleibt unberührt, und niemand fliegt aus dem Spiel. Bleibt dir gar nichts, bau von dem wieder auf, was du anderswo hältst, oder wähle im Kontopanel <b>Neustart</b> für ein frisches Heimatsystem.</p>
+<p>Eine Galaxie kann auch von selbst kollabieren: ${b.instabilityDays} Tage nach ihrer Entstehung wird ihr Schwarzes Loch instabil und beginnt, seine eigene Garnison aufzuzehren. Läuft diese Garnison leer, kollabiert die Galaxie auf die gleiche Weise, nur wird niemand ausgezahlt. Eine Galaxie über Tag ${b.instabilityDays} hinaus zu halten heisst, ihr Schwarzes Loch zu füttern (siehe <a href="/de/wiki/black-holes">Schwarze Löcher</a>).</p>
 <p>Prestige, dein Energieguthaben, Technologiestufen, Credits und Skins hängen am Konto und überleben einen Kollaps so oder so.</p>
 <p>Ob du besser dastehst als vorher, hängt davon ab, wie viele deiner Sonnen in dieser Galaxie standen. Bei Prestige 0 steigt die Rate von 1 auf 2, du kannst also bis zur <b>Hälfte</b> deiner Sonnen verlieren und verdienst immer noch mehr. Bei Prestige 1 liegt die Schwelle bei einem Drittel, bei Prestige 2 bei einem Viertel, und sie wird enger. Die Sondenproduktion trifft es härter, denn nur neue Expansion bringt die Planeten zurück.</p>
 <h2>Warum spätere Stufen sich lohnen</h2>
@@ -270,6 +285,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Die Knöpfe der Anzeige wirken auf jeden gewählten Planeten: <b>Aufwerten</b> erhöht die Stufe jedes Planeten, der es sich leisten kann, <b>Auto</b> schaltet die Upgrade-Automatik um, und <b>AutoAus</b> entfernt ihre Angriffsautomatiken. <b>Geben</b> gibt die ganze Auswahl, Planeten oder Sonnen, an ein <a href="/de/wiki/clans">Clanmitglied</a> weiter. Es ist immer nur eine Art gewählt: ein Planet, eine Sonne oder ein Schwarzes Loch löscht die anderen beiden aus der Auswahl.</p>
 <h2>Zoomstufen</h2>
 <p>Hinauszoomen nimmt in drei Schritten Details weg. Planeten und Sonnen werden zu Quadraten, und die Kartenknöpfe erscheinen. Weiter draussen werden nur noch Sonnen, Schwarze Löcher und Meteoriten gezeichnet, eine Galaxie liest sich also als Punktwolke. Ganz aussen ist eine Galaxie eine einzelne Scheibe in der Farbe dessen, der ihr Schwarzes Loch hält, grau, solange es neutral ist. Eine kollabierte Galaxie hinterlässt ein leeres Stück Raster.</p>
+<h2>Eine Galaxie halten</h2>
+<p>Eine Galaxie, die du behalten willst, braucht ab Tag ${b.instabilityDays} eine Garnison an ihrem Schwarzen Loch, denselben Vorrat, den ein belohnter Kollaps braucht (siehe <a href="/de/wiki/black-holes">Schwarze Löcher</a>).</p>
 <h2>Karten</h2>
 <p>Wechsle zwischen Standard-, Strategie- und Logistikkarte mit den Knöpfen unten rechts, solange du herausgezoomt bist. Alle drei sind kostenlos.</p>
 <p><b>Strategiekarte:</b> färbt alles nach Beziehung um (blau für dich, grün für Verbündete, rot für Feinde), zeichnet Angriffslinien und lässt jeden angegriffenen Planeten und jede angegriffene Sonne blinken.</p>
@@ -378,7 +395,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <ul>
 <li><b>Planeten:</b> angegriffen, erobert, verloren, unterstützt und ein Start, der auf einen deiner Planeten zielt.</li>
 <li><b>Sonnen:</b> dieselben fünf für <a href="/de/wiki/suns">Sonnen</a>.</li>
-<li><b>Schwarze Löcher:</b> nochmals dieselben fünf, getrennt gehalten, weil dich der Verlust eines Schwarzen Lochs die Galaxie kostet.</li>
+<li><b>Schwarze Löcher:</b> nochmals dieselben fünf, dazu <b>Schwarzes Loch instabil</b>, wenn deins beginnt, seine eigene Garnison aufzuzehren, mit der Angabe, wie viele Stunden das noch reicht, und <b>Galaxie kollabiert</b>, falls diese Garnison ausgeht; getrennt gehalten, weil dich der Verlust eines Schwarzen Lochs die Galaxie kostet.</li>
 <li><b>Clan:</b> Einladungen, Beitritt, Ausschluss und ein Körper, der einem Clanmitglied übergeben oder von ihm erhalten wurde (siehe <a href="/de/wiki/clans">Clans</a>).</li>
 <li><b>Sonstiges:</b> ein <a href="/de/wiki/meteorites">Meteorit</a>, der auszahlt, eine Einladung, die auszahlt, und eine Zeile pro Durchlauf der <a href="/de/wiki/command-center">Kommandozentrale</a>.</li>
 </ul>

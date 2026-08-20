@@ -18,12 +18,14 @@ import {
   BLACK_HOLE_CONSUMPTION_ROWS,
   BLACK_HOLE_CONSUMPTION_START_PER_DAY,
   BLACK_HOLE_INSTABILITY_MS,
+  fullDiskLifetimeDays,
   megaprobeConsumptionRatePerDay,
   megaprobesConsumedBy,
   msUntilBlackHoleCollapse,
 } from "./constants";
 
 interface Fixture {
+  fullDiskLifetimeDays: number;
   consumption: { daysUnstable: number; ratePerDay: number; consumedTotal: number }[];
   countdown: { garrison: number; hoursLeft: number }[];
 }
@@ -108,6 +110,16 @@ describe("black-hole instability parity with the Rust curve", () => {
     const banked = msUntilBlackHoleCollapse(0, BLACK_HOLE_COLLAPSE_THRESHOLD, 0);
     expect(banked).toBeGreaterThan(8 * DAY_MS);
     expect(banked).toBeLessThan(11 * DAY_MS);
+  });
+
+  // The figure the wiki quotes for "even played perfectly", recomputed on both sides rather
+  // than read off a row, so the two simulations have to land on the same day.
+  it("agrees on the day a perfectly held galaxy falls", () => {
+    expect(fullDiskLifetimeDays()).toBe(fixture.fullDiskLifetimeDays);
+    // And it has to be worth holding at all: longer than an ungarrisoned galaxy gets, and
+    // still inside the month the prose promises.
+    expect(fullDiskLifetimeDays()).toBeGreaterThan(BLACK_HOLE_INSTABILITY_MS / DAY_MS);
+    expect(fullDiskLifetimeDays()).toBeLessThan(40);
   });
 
   it("starts eating only after the border toll has reached zero", () => {

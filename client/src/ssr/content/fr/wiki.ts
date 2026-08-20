@@ -165,6 +165,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
       body: `
 <p>Un trou noir se dessine comme un disque noir cerclé d'arcs de matière en chute, et reste visible quel que soit le niveau de zoom. Il commence neutre et abrite une garnison de <b>mégasondes</b>.</p>
 <p>Tant que sa galaxie est encore dans ses ${b.gracePeriodDays} premiers jours, le temps restant s'affiche sous le compte de la garnison, et la galaxie reste entourée d'un anneau même en dézoomant assez loin pour que les corps individuels cessent d'être dessinés. Rien ne peut être lancé vers elle depuis l'extérieur tant que ce délai n'est pas écoulé; après ça, le même endroit affiche à la place le péage de frontière en vigueur, qui baisse jusqu'à 0% à mesure que la galaxie vieillit (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
+<p>Une fois le péage à 0%, l'étiquette compte à rebours jusqu'à l'instabilité, puis jusqu'au moment où la garnison s'épuise. Ce dernier compte à rebours est en ambre, et à la vue la plus dézoomée, une galaxie instable est entourée d'un anneau ambre.</p>
 <h2>Attaquer</h2>
 <p>Seuls des soleils peuvent attaquer un trou noir. Faites glisser depuis un de vos <b>soleils</b> et chaque groupe de <b>${b.megaProbeCost} supersondes devient 1 mégasonde</b> à l'arrivée, donc une attaque demande au moins ${b.megaProbeCost} supersondes. Battez la garnison et le trou noir est à vous.</p>
 <p>Vous pouvez attaquer le trou noir de n'importe quelle galaxie, y compris depuis une autre, où le péage de frontière relève le minimum jusqu'à <b>${b.megaProbeCostFirstDayOpen} supersondes</b> juste après l'ouverture de la frontière.</p>
@@ -178,7 +179,20 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
 <h2>Ce que rapporte un effondrement</h2>
 <p>L'effondrement ne rapporte aucune énergie. Il accorde un niveau de <b>prestige</b> permanent, qui ajoute une énergie par minute à chaque soleil que vous possédez, où que ce soit dans l'univers, et <b>${b.collapseReward} crédits</b>. Seul le joueur qui provoque l'effondrement du trou noir touche l'un ou l'autre. Voir <a href="/fr/wiki/prestige">Prestige</a>.</p>
 <p>Un effondrement efface aussi toute la galaxie, y compris chaque planète et soleil que <em>vous</em> y déteniez. Puisqu'il fallait conquérir la galaxie pour y prétendre, l'essentiel de ce qui est détruit vous appartient, et vos revenus chutent le temps de reconstruire.</p>
-<p>Les galaxies ne se réinitialisent pas selon un minuteur : de nouvelles apparaissent à mesure que les existantes se remplissent, et une galaxie effondrée libère son espace.</p>`,
+<h2>Instabilité</h2>
+<p>${b.instabilityDays} jours après la création d'une galaxie, son trou noir devient <b>instable</b> et commence à consommer sa propre garnison : ${b.consumptionStartPerDay} mégasonde par jour au début, un rythme qui double chaque jour ensuite.</p>
+<table>
+<thead><tr><th>Jours d'instabilité</th><th>Mégasondes par jour</th><th>Sondes par jour</th><th>Consommé jusqu'ici</th></tr></thead>
+<tbody>
+${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePerDay}</td><td>${row.rateProbes}</td><td>${row.total}</td></tr>`).join("\n")}
+</tbody>
+</table>
+<p>Une mégasonde vaut ${b.probesPerMegaprobe} sondes, deux conversions plus loin, donc la colonne des sondes par jour est celle qui se compare à ce que produisent vos planètes.</p>
+<p>Si la garnison tombe à 0, la galaxie s'effondre exactement comme un effondrement déclenché par un joueur, chaque planète et soleil détruits, sauf que personne n'est payé : ni niveau de prestige, ni crédits.</p>
+<p>Le trou noir doit vous appartenir pour que vous puissiez le nourrir : une arrivée hostile retire de la garnison au lieu d'y ajouter. Posséder une galaxie, c'est posséder son trou noir.</p>
+<p>Une galaxie que personne ne garnit disparaît au jour ${b.instabilityDays}. Une galaxie activement tenue dure environ un mois, et en tenir davantage n'apporte presque rien : le rythme double chaque jour, si bien que quadrupler votre production ne recule le jour de la chute que d'environ deux jours. Chaque planète du disque au niveau maximum atteint le jour ${b.fullDiskLifetimeDays}.</p>
+<p>Une réserve de ${b.collapseThreshold} mégasondes, celle qu'exige un effondrement récompensé, tient à elle seule environ ${b.collapseThresholdDaysAtOnset} jours, sans rien d'autre pour la nourrir.</p>
+<p>De nouvelles galaxies apparaissent à mesure que les existantes se remplissent, et une galaxie qui prend fin, de l'une ou l'autre façon, libère son espace.</p>`,
       related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
@@ -203,6 +217,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Un effondrement exige que vous possédiez le trou noir avec <b>${b.collapseThreshold} mégasondes</b> en garnison, et que tous les soleils de la galaxie soient détenus par vous ou un allié de clan. <a href="/fr/wiki/black-holes">Trous noirs</a> détaille le chemin complet.</p>
 <h2>Ce que coûte un effondrement</h2>
 <p>L'effondrement supprime la galaxie : chaque planète et soleil qu'elle contient, les vôtres compris, avec leurs automatisations. Ce que vous possédez dans d'autres galaxies reste intact, et personne n'est retiré du jeu. S'il ne vous reste plus rien du tout, reconstruisez à partir de ce que vous détenez ailleurs, ou utilisez <b>Recommencer</b> dans le panneau de compte pour un système natal tout neuf.</p>
+<p>Une galaxie peut aussi s'effondrer d'elle-même : ${b.instabilityDays} jours après sa création, son trou noir devient instable et commence à consommer sa propre garnison. Si cette garnison s'épuise, la galaxie s'effondre de la même façon, mais personne n'est payé. Tenir une galaxie au-delà du jour ${b.instabilityDays} veut dire nourrir son trou noir (voir <a href="/fr/wiki/black-holes">Trous noirs</a>).</p>
 <p>Le prestige, votre solde d'énergie, les niveaux de technologie, les crédits et les skins sont liés à votre compte et survivent à un effondrement dans tous les cas.</p>
 <p>Que vous en sortiez gagnant ou non dépend du nombre de vos soleils qui se trouvaient dans cette galaxie. Au prestige 0, le taux passe de 1 à 2, donc perdre jusqu'à <b>la moitié</b> de vos soleils vous laisse quand même avec un revenu supérieur à avant. Au prestige 1, le seuil de rentabilité tombe à un tiers, au prestige 2 à un quart, et il continue de se resserrer. La production de sondes encaisse le coup le plus dur, car seule une nouvelle expansion ramène les planètes.</p>
 <h2>Pourquoi les niveaux suivants restent utiles</h2>
@@ -273,6 +288,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Les boutons de l'affichage agissent sur chaque planète sélectionnée : <b>Améliorer</b> augmente le niveau de chacune de celles qui peuvent se le permettre, <b>Auto</b> bascule l'auto-amélioration, et <b>SansAuto</b> supprime leurs automatisations d'attaque. <b>Donner</b> transfère toute la sélection, planètes ou soleils, à un <a href="/fr/wiki/clans">membre de clan</a>. Un seul type est sélectionné à la fois : sélectionner une planète, un soleil ou un trou noir efface la sélection des deux autres.</p>
 <h2>Niveaux de zoom</h2>
 <p>Dézoomer réduit le détail en trois étapes. Planètes et soleils deviennent des carrés et les boutons de carte apparaissent. Plus loin, seuls les soleils, trous noirs et météorites sont dessinés, si bien qu'une galaxie se lit comme un amas de points. Encore plus loin, une galaxie devient un simple disque dans la couleur du propriétaire de son trou noir, gris si celui-ci est encore neutre. Une galaxie effondrée laisse une zone de grille vide.</p>
+<h2>Tenir une galaxie</h2>
+<p>Une galaxie que vous comptez garder a besoin d'une garnison sur son trou noir à partir du jour ${b.instabilityDays}, la même réserve qu'exige un effondrement récompensé (voir <a href="/fr/wiki/black-holes">Trous noirs</a>).</p>
 <h2>Cartes</h2>
 <p>Basculez entre les cartes Défaut, Stratégique et Logistique avec les boutons du coin inférieur droit en dézoomant. Les trois sont gratuites.</p>
 <p><b>Carte stratégique :</b> recolore tout selon la relation (bleu pour vous, vert pour les alliés, rouge pour les ennemis), trace des lignes d'attaque, et fait clignoter toute planète ou soleil sous attaque.</p>
@@ -381,7 +398,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <ul>
 <li><b>Planètes :</b> attaquée, conquise, perdue, renforcée, et un lancement entrant visant l'une des vôtres.</li>
 <li><b>Soleils :</b> les cinq mêmes pour les <a href="/fr/wiki/suns">soleils</a>.</li>
-<li><b>Trous noirs :</b> encore les cinq mêmes, séparés parce qu'en perdre un vous fait perdre la galaxie.</li>
+<li><b>Trous noirs :</b> encore les cinq mêmes, plus <b>Trou noir instable</b> quand le vôtre commence à consommer sa propre garnison, en indiquant combien d'heures elle tiendra encore, et <b>Galaxie effondrée</b> si cette garnison s'épuise ; séparés parce qu'en perdre un vous fait perdre la galaxie.</li>
 <li><b>Clan :</b> invitations, adhésion, exclusion, et un corps cédé à ou reçu d'un membre de clan (voir <a href="/fr/wiki/clans">Clans</a>).</li>
 <li><b>Autres :</b> un <a href="/fr/wiki/meteorites">météorite</a> qui rapporte, une invitation qui rapporte, et une ligne par exécution du <a href="/fr/wiki/command-center">Centre de commandement</a>.</li>
 </ul>

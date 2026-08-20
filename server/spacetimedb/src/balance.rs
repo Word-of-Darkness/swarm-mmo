@@ -45,6 +45,12 @@ pub const BLACK_HOLE_CONSUMPTION_START_PER_DAY: u64 = 1;
 /// around day 26-31, whatever they produce. 18 pulls the average to 25 days, 30 pushes it to
 /// 32, 48 to 44.
 pub const BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS: u64 = 24;
+/// Planets a galaxy's disk holds, near enough. An expectation over the generation density field
+/// (galaxy_density and the constants it reads), not a target anyone set, so nothing derives
+/// from it at runtime: it exists so `full_disk_lifetime_days` can answer how long a galaxy
+/// lasts when it is played perfectly, which is the one figure that says whether
+/// BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS is tuned.
+pub const GALAXY_DISK_PLANET_ESTIMATE: u32 = 7400;
 /// Days-unstable the wiki's consumption table has a row for. The rate and total columns are
 /// outputs of the curve, not leaves: see shared/fixtures/black-hole-instability.json.
 pub const BLACK_HOLE_INSTABILITY_WIKI_DAYS: [u32; 7] = [0, 1, 3, 5, 7, 10, 13];

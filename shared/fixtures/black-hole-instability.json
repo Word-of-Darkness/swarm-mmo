@@ -1,4 +1,5 @@
 {
+  "fullDiskLifetimeDays": 30,
   "consumption": [
     {"daysUnstable":0,"ratePerDay":1,"consumedTotal":0},
     {"daysUnstable":1,"ratePerDay":2,"consumedTotal":1},

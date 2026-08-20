@@ -39,7 +39,7 @@ export function genreHub(b: Balance): GenreHubContent {
 <p>Las capturas de este género se parecen todas. Estas son las diferencias que cambian cómo se juega de verdad.</p>
 <p><b>¿Sigue funcionando mientras no estás?</b> En Swarm MMO un planeta de nivel L produce L sondas por minuto estés conectado o no, hasta el nivel ${b.maxPlanetLevel}, y nada se pierde con el tiempo. Un planeta puede quedarse una semana sobre un montón de sondas. Lo mismo vale para los planetas de los demás, así que volver con un imperio más pequeño del que dejaste es un desenlace corriente y no un fallo.</p>
 <p><b>¿Se puede comprar fuerza?</b> Los créditos compran skins, colores y el panel del Centro de mando, que cuesta desde ${b.commandCentreDayCredits} créditos por un solo día hasta ${b.commandCentreCredits} créditos por ${b.commandCentreDays} días. Nunca compran sondas, producción ni fuerza de combate. Los meteoritos pagan ${b.meteoriteReward} créditos y las tres misiones iniciales ${b.questReward} cada una, así que se llega a la moneda sin gastar nada.</p>
-<p><b>¿Termina?</b> Muchos juegos de estrategia de navegador van por rondas y borran a todo el mundo al final de cada una. Swarm MMO no tiene rondas. Tiene condición de victoria: ten todos los soles de una galaxia, toma el agujero negro de su centro, acumula ${b.collapseThreshold} megasondas encima y colápsalo. El colapso destruye esa galaxia, tus propios planetas incluidos, y sube para siempre la energía que produce después cada sol que tengas.</p>
+<p><b>¿Termina?</b> Muchos juegos de estrategia de navegador van por rondas y borran a todo el mundo al final de cada una. Swarm MMO no tiene rondas. Tiene condición de victoria: ten todos los soles de una galaxia, toma el agujero negro de su centro, acumula ${b.collapseThreshold} megasondas encima y colápsalo. El colapso destruye esa galaxia, tus propios planetas incluidos, y sube para siempre la energía que produce después cada sol que tengas. Una galaxia también puede acabar por sí sola: un agujero negro sin guarnición se vuelve inestable el día ${b.instabilityDays} y acaba colapsándola sin pagar a nadie.</p>
 <p><b>¿Funciona en el móvil?</b> Arrastrar, seleccionar por marco y los menús radiales se hicieron pensando tanto en la pantalla táctil como en el ratón, y la web se puede añadir a la pantalla de inicio como aplicación web progresiva. No hay una versión móvil aparte que vaya por detrás de la de escritorio.</p>
 
 <h2>De dónde salen las cifras</h2>
@@ -158,7 +158,7 @@ export function genrePages(b: Balance): GenrePage[] {
       description:
         "Swarm MMO usa el gesto de arrastrar entre planetas de Galcon en una galaxia compartida y persistente: sin rondas, sin tope de capacidad, con miles de jugadores y una condición de victoria.",
       heading: "Juegos como Galcon",
-      lead: "El mismo gesto, en un mapa que no se reinicia.",
+      lead: "El mismo gesto, en una galaxia compartida con todos en vez de una partida privada.",
       body: `
 <p>Galcon es el juego que fijó el gesto: arrastras de un planeta tuyo a uno que quieres, y una parte de lo que hay allí vuela y pelea. Swarm MMO usa el mismo gesto. Lo que cambia es todo lo que hay alrededor, que es una partida y no una mecánica.</p>
 
@@ -167,7 +167,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <thead><tr><th></th><th>Galcon</th><th>Swarm MMO</th></tr></thead>
 <tbody>
 <tr><td>Orden principal</td><td>Arrastrar entre planetas</td><td>Arrastrar entre planetas</td></tr>
-<tr><td>Duración</td><td>Una partida, de minutos</td><td>Persistente, sin rondas</td></tr>
+<tr><td>Duración</td><td>Una partida, de minutos</td><td>Sin rondas, pero una galaxia igual termina</td></tr>
 <tr><td>Rivales</td><td>Un puñado, o IA</td><td>Toda la galaxia a la vez</td></tr>
 <tr><td>Mapa</td><td>Generado por partida</td><td>Una galaxia espiral compartida, y más según se llenan</td></tr>
 <tr><td>Capacidad</td><td>Los planetas topan</td><td>Sin tope, y nada se pierde con el tiempo</td></tr>
@@ -204,7 +204,7 @@ export function genrePages(b: Balance): GenrePage[] {
         {
           question: "¿Hay partidas cortas en Swarm MMO?",
           answer:
-            "No. No hay rondas ni sala de espera, y la galaxia no se reinicia. Una visita puede ser corta, pero el juego en sí es continuo.",
+            "No. No hay rondas ni sala de espera. Una galaxia acaba terminando, colapsada por un jugador o por quedarse sin guarnición, pero enseguida aparece otra y una visita en sí puede ser tan corta como quieras.",
         },
         {
           question: "¿Los planetas topan como en Galcon?",

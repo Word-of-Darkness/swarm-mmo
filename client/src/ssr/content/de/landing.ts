@@ -63,7 +63,7 @@ const FAQ: QuestionAnswer[] = [
   {
     question: "Wie lange dauert eine Galaxie?",
     answer:
-      "Es gibt keine Runden. Neue Galaxien entstehen, sobald die bestehenden sich füllen, und eine kollabierte Galaxie gibt ihren Platz wieder frei. Prestige, Energie, Technologiestufen, Credits und Skins hängen an deinem Konto und überleben jeden Kollaps.",
+      'Es gibt keine Runden; neue Galaxien entstehen, sobald die bestehenden sich füllen. Von selbst hält eine Galaxie aber nicht ewig: Bleibt ihr Schwarzes Loch ohne Garnison, wird es irgendwann instabil und leert die Galaxie, ohne dass jemand ausgezahlt wird. Die genaue Zeitspanne steht bei <a href="/de/wiki/black-holes">Schwarze Löcher</a>. Prestige, Energie, Technologiestufen, Credits und Skins hängen an deinem Konto und überleben jeden Kollaps.',
   },
   {
     question: "Läuft das auf dem Handy?",
