@@ -4,6 +4,7 @@ import {
   swarmSpeedMultiplier,
   computeTravelTimeMs,
   formatTravelTime,
+  formatGraceRemaining,
   computeSwarmProgress,
   computeSwarmHeadPosition,
   computeProductionFraction,
@@ -148,6 +149,37 @@ describe("formatTravelTime", () => {
 
   it("formats hour-plus as h:mm:ss", () => {
     expect(formatTravelTime(3_661_000)).toBe("1:01:01");
+  });
+});
+
+// The black hole's label runs four countdowns through this one formatter: grace remaining,
+// the wait for instability, the life the garrison has left, and nothing else in between. It
+// had no test, and it now carries three more readings than it was written for.
+describe("formatGraceRemaining", () => {
+  it("shows days and hours once past a day", () => {
+    expect(formatGraceRemaining(2 * 86_400_000 + 5 * 3_600_000)).toBe("2d 5h");
+    expect(formatGraceRemaining(14 * 86_400_000)).toBe("14d 0h");
+  });
+
+  it("drops to hours and minutes under a day", () => {
+    expect(formatGraceRemaining(5 * 3_600_000 + 32 * 60_000)).toBe("5h 32m");
+    expect(formatGraceRemaining(3_600_000)).toBe("1h 0m");
+  });
+
+  it("shows minutes alone under an hour", () => {
+    expect(formatGraceRemaining(32 * 60_000)).toBe("32m");
+  });
+
+  // Rounds UP, and never reads zero while any time remains: the label saying "0m" next to a
+  // garrison that is still standing would be the display contradicting the game.
+  it("never reads zero while time remains", () => {
+    expect(formatGraceRemaining(1)).toBe("1m");
+    expect(formatGraceRemaining(59_999)).toBe("1m");
+    expect(formatGraceRemaining(60_001)).toBe("2m");
+  });
+
+  it("reads zero only at zero", () => {
+    expect(formatGraceRemaining(0)).toBe("1m");
   });
 });
 

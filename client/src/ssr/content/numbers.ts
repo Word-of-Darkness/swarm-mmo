@@ -13,6 +13,9 @@
 // JSX-free: the content modules import this, and the Playwright specs import those.
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
+  BLACK_HOLE_CONSUMPTION_ROWS,
+  BLACK_HOLE_CONSUMPTION_START_PER_DAY,
+  BLACK_HOLE_INSTABILITY_DAYS,
   BORDER_TOLL_DECAY_PCT_PER_DAY,
   BORDER_TOLL_OPEN_DAYS,
   BORDER_TOLL_ROWS,
@@ -29,8 +32,10 @@ import {
   MAX_LEVEL,
   MAX_LOGS_PER_PLAYER,
   MAX_UPGRADE_LEVEL,
+  fullDiskLifetimeDays,
   MEGAPROBE_COST,
   METEORITE_REWARD_CREDITS,
+  msUntilBlackHoleCollapse,
   METEORITE_SPAWN_INTERVAL_MS,
   NEUTRAL_PROBE_CORE_MAX,
   NEUTRAL_PROBE_CORE_MIN,
@@ -98,6 +103,34 @@ export function balance(locale: Locale) {
     borderTollDecayPctPerDay: n(BORDER_TOLL_DECAY_PCT_PER_DAY),
     /** The age (days after creation) at which the toll bottoms out at 0. */
     borderTollOpenDays: n(BORDER_TOLL_OPEN_DAYS),
+
+    /**
+     * Black-hole instability: when it starts, what it eats, and how fast that grows.
+     *
+     * `blackHoleConsumption` is the days-unstable table, in megaprobes and in probes,
+     * because whether a player can keep up is a question about probe production and one
+     * megaprobe is two conversions deep. Both columns are outputs of the same curve the
+     * server evaluates; `blackHoleInstability.parity.test.ts` pins them against
+     * shared/fixtures/black-hole-instability.json.
+     */
+    instabilityDays: n(BLACK_HOLE_INSTABILITY_DAYS),
+    consumptionStartPerDay: n(BLACK_HOLE_CONSUMPTION_START_PER_DAY),
+    probesPerMegaprobe: n(SUPERPROBE_COST * MEGAPROBE_COST),
+    blackHoleConsumption: BLACK_HOLE_CONSUMPTION_ROWS.map((row) => ({
+      days: n(row.daysUnstable),
+      ratePerDay: n(row.ratePerDay),
+      rateProbes: n(row.ratePerDay * SUPERPROBE_COST * MEGAPROBE_COST),
+      total: n(row.consumedTotal),
+    })),
+    /** The day a galaxy falls when every planet in its disk is held at max level: the upper
+     *  bound on a galaxy's life, however well it is played. */
+    fullDiskLifetimeDays: n(fullDiskLifetimeDays()),
+    /** Days a collapse-ready stockpile buys with nothing feeding it. */
+    collapseThresholdDaysAtOnset: n(
+      Math.floor(
+        msUntilBlackHoleCollapse(0, BLACK_HOLE_COLLAPSE_THRESHOLD, 0) / (24 * 60 * 60 * 1000),
+      ),
+    ),
 
     /** The upgrade curve's coefficient: probes to upgrade a planet are this times L². */
     upgradeCostPerLevel: n(PLANET_UPGRADE_COST_PER_LEVEL),

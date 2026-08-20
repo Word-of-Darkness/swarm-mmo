@@ -40,7 +40,7 @@ export function genreHub(b: Balance): GenreHubContent {
 <p>Les captures d'écran de ce genre se ressemblent toutes. Voici les différences qui changent vraiment la façon dont on joue.</p>
 <p><b>Est-ce que ça tourne en votre absence ?</b> Dans Swarm MMO, une planète de niveau L produit L sondes par minute, connecté ou non, jusqu'au niveau ${b.maxPlanetLevel}, et rien ne se dégrade. Une planète peut accumuler un stock pendant une semaine. C'est vrai aussi pour les planètes de tout le monde, donc revenir avec un empire plus petit qu'à votre départ est un résultat ordinaire, pas un bug.</p>
 <p><b>Peut-on acheter de la puissance ?</b> Les crédits achètent des skins, des couleurs et le panneau du Centre de commandement, qui coûte à partir de ${b.commandCentreDayCredits} crédits pour un seul jour, ou ${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours. Ils n'achètent jamais de sondes, de production ni de force de combat. Les météorites rapportent ${b.meteoriteReward} crédits et les trois quêtes de départ ${b.questReward} chacune, donc on atteint cette monnaie sans rien dépenser.</p>
-<p><b>Est-ce que ça se termine ?</b> Beaucoup de jeux de stratégie en navigateur tournent par manches et réinitialisent tout le monde à la fin de chacune. Swarm MMO n'a pas de manches. Il a une condition de victoire : tenir tous les soleils d'une galaxie, capturer le trou noir en son centre, y stocker ${b.collapseThreshold} mégasondes, et l'effondrer. L'effondrement détruit cette galaxie, vos propres planètes incluses, et augmente définitivement l'énergie que produit ensuite chaque soleil que vous possédez.</p>
+<p><b>Est-ce que ça se termine ?</b> Beaucoup de jeux de stratégie en navigateur tournent par manches et réinitialisent tout le monde à la fin de chacune. Swarm MMO n'a pas de manches. Il a une condition de victoire : tenir tous les soleils d'une galaxie, capturer le trou noir en son centre, y stocker ${b.collapseThreshold} mégasondes, et l'effondrer. L'effondrement détruit cette galaxie, vos propres planètes incluses, et augmente définitivement l'énergie que produit ensuite chaque soleil que vous possédez. Une galaxie peut aussi finir toute seule : un trou noir sans garnison devient instable au jour ${b.instabilityDays} et finit par l'effondrer sans payer personne.</p>
 <p><b>Est-ce que ça marche sur téléphone ?</b> Le glisser-déposer, la sélection par cadre et les menus radiaux ont été conçus autant pour un écran tactile que pour une souris, et le site peut être ajouté à l'écran d'accueil comme application web progressive. Il n'existe pas de version mobile séparée qui traînerait derrière la version bureau.</p>
 
 <h2>D'où viennent les chiffres</h2>
@@ -154,7 +154,7 @@ export function genrePages(b: Balance): GenrePage[] {
       description:
         "Swarm MMO reprend le geste de glisser entre planètes de Galcon dans une galaxie partagée et persistante : pas de manches, pas de plafond de capacité, des milliers de joueurs et une condition de victoire.",
       heading: "Jeux comme Galcon",
-      lead: "Le même geste, sur une carte qui ne se réinitialise pas.",
+      lead: "Le même geste, sur une galaxie partagée avec tout le monde plutôt qu'une partie privée.",
       body: `
 <p>Galcon est le jeu qui a fixé le geste : glisser d'une planète que vous possédez vers celle que vous voulez, et une part de ce qui s'y trouve s'envole et se bat. Swarm MMO reprend le même geste. Ce qui change, c'est tout ce qui l'entoure, ce qui fait une partie et non une simple mécanique.</p>
 
@@ -163,7 +163,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <thead><tr><th></th><th>Galcon</th><th>Swarm MMO</th></tr></thead>
 <tbody>
 <tr><td>Ordre principal</td><td>Glisser entre planètes</td><td>Glisser entre planètes</td></tr>
-<tr><td>Durée</td><td>Une partie, de quelques minutes</td><td>Persistante, sans manches</td></tr>
+<tr><td>Durée</td><td>Une partie, de quelques minutes</td><td>Sans manches, mais une galaxie finit quand même</td></tr>
 <tr><td>Adversaires</td><td>Une poignée, ou une IA</td><td>Toute la galaxie à la fois</td></tr>
 <tr><td>Carte</td><td>Générée à chaque partie</td><td>Une galaxie spirale partagée, et d'autres à mesure qu'elles se remplissent</td></tr>
 <tr><td>Capacité</td><td>Les planètes plafonnent</td><td>Pas de plafond, et rien ne se dégrade</td></tr>
@@ -200,7 +200,7 @@ export function genrePages(b: Balance): GenrePage[] {
         {
           question: "Y a-t-il des parties courtes dans Swarm MMO ?",
           answer:
-            "Non. Il n'y a ni manches ni salon d'attente, et la galaxie ne se réinitialise pas. Une visite peut être courte, mais le jeu lui-même est continu.",
+            "Non. Il n'y a ni manches ni salon d'attente. Une galaxie finit toujours par se terminer, effondrée par un joueur ou laissée devenir instable, mais une nouvelle apparaît aussitôt et une visite elle-même peut être aussi courte que vous voulez.",
         },
         {
           question: "Les planètes plafonnent-elles comme dans Galcon ?",

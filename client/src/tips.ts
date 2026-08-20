@@ -8,6 +8,8 @@
 // below guard on `window` the way i18n/locale.ts does.
 import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
+  BLACK_HOLE_CONSUMPTION_START_PER_DAY,
+  BLACK_HOLE_INSTABILITY_DAYS,
   BORDER_TOLL_DECAY_PCT_PER_DAY,
   BORDER_TOLL_OPEN_DAYS,
   COLLAPSE_REWARD_CREDITS,
@@ -57,6 +59,10 @@ export const TIPS: Tip[] = [
     args: [GALAXY_GRACE_PERIOD_DAYS, BORDER_TOLL_DECAY_PCT_PER_DAY, BORDER_TOLL_OPEN_DAYS],
   },
   { key: "collapse", args: [BLACK_HOLE_COLLAPSE_THRESHOLD, COLLAPSE_REWARD_CREDITS] },
+  {
+    key: "instability",
+    args: [BLACK_HOLE_INSTABILITY_DAYS, BLACK_HOLE_CONSUMPTION_START_PER_DAY],
+  },
 ];
 
 /** The tips worth showing on this device. */

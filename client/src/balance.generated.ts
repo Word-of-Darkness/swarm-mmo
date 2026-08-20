@@ -9,7 +9,10 @@
 
 // ── galaxy ─────────────────────────────────────────────────────────────────────
 
-/** Galaxy geometry, the spawn ring, and the border-toll decay. */
+/**
+ * Galaxy geometry, the spawn ring, the border-toll decay, and the age at which a galaxy's
+ * black hole turns unstable.
+ */
 
 export const GALAXY_RADIUS: number = 256;
 
@@ -46,6 +49,40 @@ export const BLACK_HOLE_CLAIM_WEIGHT: number = 100000;
  * decay, not a leaf: see shared/fixtures/border-toll.json.
  */
 export const BORDER_TOLL_WIKI_DAYS: readonly number[] = [3, 4, 6, 8, 11, 13];
+
+/**
+ * Galaxy age at which its black hole turns unstable and starts eating its own megaprobe
+ * garrison. Must stay above GALAXY_GRACE_PERIOD_DAYS + 100/BORDER_TOLL_DECAY_PCT_PER_DAY: the
+ * countdown only shows once the toll has bottomed out. The _MS value both sides use is this
+ * times a day, derived in code.
+ */
+export const BLACK_HOLE_INSTABILITY_DAYS: number = 14;
+
+/** Megaprobes an unstable black hole eats per day at the moment instability begins. */
+export const BLACK_HOLE_CONSUMPTION_START_PER_DAY: number = 1;
+
+/**
+ * How often that rate doubles. The one dial on how long a galaxy lives: at 24 hours a galaxy
+ * nobody garrisons dies at BLACK_HOLE_INSTABILITY_DAYS and one held by an active player dies
+ * around day 26-31, whatever they produce. 18 pulls the average to 25 days, 30 pushes it to
+ * 32, 48 to 44.
+ */
+export const BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS: number = 24;
+
+/**
+ * Planets a galaxy's disk holds, near enough. An expectation over the generation density field
+ * (galaxy_density and the constants it reads), not a target anyone set, so nothing derives
+ * from it at runtime: it exists so `full_disk_lifetime_days` can answer how long a galaxy
+ * lasts when it is played perfectly, which is the one figure that says whether
+ * BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS is tuned.
+ */
+export const GALAXY_DISK_PLANET_ESTIMATE: number = 7400;
+
+/**
+ * Days-unstable the wiki's consumption table has a row for. The rate and total columns are
+ * outputs of the curve, not leaves: see shared/fixtures/black-hole-instability.json.
+ */
+export const BLACK_HOLE_INSTABILITY_WIKI_DAYS: readonly number[] = [0, 1, 3, 5, 7, 10, 13];
 
 export const NEUTRAL_PROBE_RIM_MIN: number = 1;
 
@@ -349,6 +386,8 @@ export const LOG_TYPE_BH_CONQUERED: string = "bh_conquered";
 export const LOG_TYPE_BH_LOST: string = "bh_lost";
 export const LOG_TYPE_BH_SUPPORTED: string = "bh_supported";
 export const LOG_TYPE_BH_INCOMING: string = "bh_incoming";
+export const LOG_TYPE_BH_UNSTABLE: string = "bh_unstable";
+export const LOG_TYPE_BH_COLLAPSED: string = "bh_collapsed";
 export const LOG_TYPE_CLAN_INVITE: string = "clan_invite";
 export const LOG_TYPE_CLAN_JOINED: string = "clan_joined";
 export const LOG_TYPE_CLAN_KICKED: string = "clan_kicked";

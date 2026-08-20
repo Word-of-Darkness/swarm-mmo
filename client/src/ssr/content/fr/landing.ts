@@ -64,7 +64,7 @@ const FAQ: QuestionAnswer[] = [
   {
     question: "Combien de temps dure une galaxie ?",
     answer:
-      "Il n'y a pas de manches. De nouvelles galaxies apparaissent à mesure que les existantes se remplissent, et une galaxie effondrée libère sa place. Le prestige, l'énergie, les niveaux de technologie, les crédits et les skins sont liés à votre compte et survivent à chaque effondrement.",
+      'Il n\'y a pas de manches ; de nouvelles galaxies apparaissent à mesure que les existantes se remplissent. Une galaxie ne dure pas éternellement toute seule : laissez son trou noir sans garnison et il finit par devenir instable et vider la galaxie, sans payer personne. Le délai exact est sur <a href="/fr/wiki/black-holes">Trous noirs</a>. Le prestige, l\'énergie, les niveaux de technologie, les crédits et les skins sont liés à votre compte et survivent à chaque effondrement.',
   },
   {
     question: "Est-ce que ça fonctionne sur téléphone ?",

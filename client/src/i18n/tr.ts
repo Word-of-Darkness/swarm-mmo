@@ -281,6 +281,9 @@ export const tr: Catalog = {
   "tips.borderToll.title": "Sınır Geçişlerini Seç",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
     `Bir galaksi ilk ${f.n(graceDays)} gün boyunca ulaşılamaz. Bundan sonra bedel günde %${f.n(decayPerDay)} düşer ve ${f.n(openDays)}. günde 0'a ulaşır.`,
+  "tips.instability.title": "Galaksiler Sonsuza Dek Sürmez",
+  "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
+    `Bir galaksinin kara deliği ${f.n(instabilityDays)} gün sonra dengesizleşir ve kendi garnizonunu tüketmeye başlar, ilk gün ${f.n(startRate)} mega sonda ve sonraki her gün iki katı. 0'a ulaşırsa galaksi çöker ve kimseye ödeme yapmaz.`,
   "tips.collapse.title": "Bir Galaksiyi Çökertmek",
   "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
     `Bir kara deliği çökertmek için ${f.n(megaprobes)} mega sondanın orada olması ve galaksideki her güneşin sende ya da bir klan müttefikinde olması gerekir. ${f.n(reward)} kredi öder ve nerede olursa olsun sahip olduğun her güneşe kalıcı olarak dakikada 1 enerji ekler.`,
@@ -445,6 +448,7 @@ export const tr: Catalog = {
   "radial.select": "Seç",
   "radial.selected": "Seçildi",
   "radial.collapse": "Çökert",
+  "radial.unstableIn": (_f: Fmt, duration: string) => `dengesiz, ${duration} kaldı`,
   "radial.blackHole": "Kara delik",
   "radial.intergalactic": "GALAKSİLER ARASI",
   "radial.someIntergalactic": "BAZI KAYNAKLAR GALAKSİLER ARASI",
@@ -636,6 +640,8 @@ export const tr: Catalog = {
   "log.title.bh_lost": "Kara delik kaybedildi",
   "log.title.bh_supported": "Kara delik takviye edildi",
   "log.title.bh_incoming": "Kara deliğe saldırı yolda",
+  "log.title.bh_unstable": "Kara delik dengesizleşti",
+  "log.title.bh_collapsed": "Galaksi çöktü",
   "log.title.clan_invite": "Klan daveti",
   "log.title.clan_joined": "Yeni klan üyesi",
   "log.title.clan_kicked": "Klandan atıldı",
@@ -665,6 +671,9 @@ export const tr: Catalog = {
   "log.capturedNeutralPlanet": "Sahipsiz gezegen alındı",
   "log.capturedNeutralSun": "Sahipsiz güneş süper sondalarla alındı",
   "log.capturedNeutralBlackHole": "Sahipsiz kara delik alındı",
+  "log.blackHoleUnstable": (f: Fmt, hours: string) =>
+    `Garnizonunu tüketiyor. Mevcut hızda ${f.n(+hours)} saat kaldı`,
+  "log.blackHoleCollapsed": "Garnizon tükendi. Galaksi çöktü ve kimseye ödeme yapmadı",
   "log.sunConqueredFrom": (_f: Fmt, name: string) =>
     `${name} elinden süper sondalarla alındı`,
   "log.sunLostTo": (_f: Fmt, name: string) =>

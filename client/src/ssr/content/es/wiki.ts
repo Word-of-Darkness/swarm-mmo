@@ -162,6 +162,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       body: `
 <p>Un agujero negro se dibuja como un disco negro rodeado de arcos de materia que cae, y se sigue viendo por mucho que te alejes. Empieza sin dueño y tiene una guarnición de <b>megasondas</b>.</p>
 <p>Mientras su galaxia siga dentro de sus primeros ${b.gracePeriodDays} días, el tiempo restante aparece bajo el recuento de la guarnición, y la galaxia aparece rodeada incluso alejándote lo bastante como para que dejen de dibujarse los cuerpos individuales. Hasta que eso se agote no se puede lanzar nada hacia ella desde fuera; después, ese mismo lugar muestra en su lugar el peaje de frontera actual, que baja hasta el 0% conforme la galaxia envejece (ver <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
+<p>En cuanto el peaje llega al 0%, la etiqueta pasa a contar el tiempo que falta para la inestabilidad, y después hasta el momento en que se agota la guarnición. Esa última cuenta aparece en ámbar, y en la vista más alejada una galaxia inestable se ve rodeada en ámbar.</p>
 <h2>Atacar</h2>
 <p>Solo los soles pueden atacar un agujero negro. Arrastra desde uno de tus <b>soles</b> y, al llegar, cada <b>${b.megaProbeCost} supersondas se convierten en 1 megasonda</b>, así que un ataque necesita al menos ${b.megaProbeCost} supersondas. Supera la guarnición y el agujero negro es tuyo.</p>
 <p>Puedes atacar el agujero negro de cualquier galaxia, incluso desde otra, donde el peaje de frontera sube el mínimo hasta <b>${b.megaProbeCostFirstDayOpen} supersondas</b> justo cuando se abre la frontera.</p>
@@ -175,7 +176,20 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <h2>Lo que paga un colapso</h2>
 <p>Colapsar no paga energía. Da un nivel de <b>prestigio</b> permanente, que suma una energía por minuto a cada sol tuyo en cualquier punto del universo, y <b>${b.collapseReward} créditos</b>. Las dos cosas se las lleva solo el jugador que colapsa el agujero negro. Véase <a href="/es/wiki/prestige">Prestigio</a>.</p>
 <p>El colapso también borra la galaxia entera, incluidos todos los planetas y soles que tengas <em>tú</em> allí. Como hacía falta conquistar la galaxia para poder llegar, la mayor parte de lo destruido es tuyo, y tu renta baja hasta que reconstruyas.</p>
-<p>Las galaxias no se reinician por temporizador: aparecen nuevas a medida que las existentes se llenan, y una colapsada libera su sitio.</p>`,
+<h2>Inestabilidad</h2>
+<p>${b.instabilityDays} días después de crearse una galaxia, su agujero negro se vuelve <b>inestable</b> y empieza a consumir su propia guarnición: ${b.consumptionStartPerDay} megasonda al día al principio, duplicándose cada día.</p>
+<table>
+<thead><tr><th>Días inestable</th><th>Megasondas por día</th><th>Sondas por día</th><th>Consumido hasta ahora</th></tr></thead>
+<tbody>
+${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePerDay}</td><td>${row.rateProbes}</td><td>${row.total}</td></tr>`).join("\n")}
+</tbody>
+</table>
+<p>Una megasonda son ${b.probesPerMegaprobe} sondas, dos conversiones de profundidad, así que la columna de sondas por día es la que se compara con lo que producen tus planetas.</p>
+<p>Si la guarnición llega a 0, la galaxia colapsa igual que en un colapso provocado por un jugador, con cada planeta y sol destruido, salvo que a nadie se le paga: ni nivel de prestigio ni créditos.</p>
+<p>El agujero negro tiene que ser tuyo para alimentarlo: una llegada hostil resta de la guarnición en vez de sumar. Tener una galaxia significa tener su agujero negro.</p>
+<p>Una galaxia que nadie guarnece desaparece el día ${b.instabilityDays}. Una que se mantiene activamente dura cerca de un mes, y guarnecerla más apenas aporta nada: la tasa se duplica cada día, así que cuadruplicar tu producción solo retrasa el día en que cae unos dos días. Cada planeta del disco al nivel máximo llega al día ${b.fullDiskLifetimeDays}.</p>
+<p>Una reserva de ${b.collapseThreshold} megasondas, como la que exige un colapso con recompensa, aguanta sola cerca de ${b.collapseThresholdDaysAtOnset} días, sin que nada más la alimente.</p>
+<p>Aparecen galaxias nuevas a medida que las existentes se llenan, y una galaxia que termina de cualquiera de las dos formas libera su sitio.</p>`,
       related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
@@ -200,6 +214,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Un colapso exige que el agujero negro sea tuyo con <b>${b.collapseThreshold} megasondas</b> de guarnición, y que todos los soles de la galaxia sean tuyos o de un aliado de clan. El camino completo está en <a href="/es/wiki/black-holes">Agujeros negros</a>.</p>
 <h2>Lo que cuesta un colapso</h2>
 <p>El colapso borra la galaxia: todos sus planetas y soles, los tuyos incluidos, junto con sus automatizaciones. Lo que tengas en otras galaxias queda intacto, y nadie sale del juego. Si te deja sin nada, reconstruye desde lo que tengas en otra parte o usa <b>Empezar de nuevo</b> en el panel de cuenta para un sistema natal nuevo.</p>
+<p>Una galaxia también puede colapsar sola: ${b.instabilityDays} días después de crearse, su agujero negro se vuelve inestable y empieza a consumir su propia guarnición. Si esa guarnición se agota, la galaxia colapsa igual, pero sin pagar a nadie. Mantener una galaxia más allá del día ${b.instabilityDays} significa alimentar su agujero negro (véase <a href="/es/wiki/black-holes">Agujeros negros</a>).</p>
 <p>El prestigio, tu saldo de energía, los niveles de tecnología, los créditos y las skins van con tu cuenta y sobreviven al colapso de todos modos.</p>
 <p>Que salgas ganando depende de cuántos de tus soles estaban en esa galaxia. Con prestigio 0 el ritmo pasa de 1 a 2, así que puedes perder hasta <b>la mitad</b> de tus soles y seguir ganando más que antes. Con prestigio 1 el punto de equilibrio es un tercio, con prestigio 2 un cuarto, y se va estrechando. La producción de sondas se lleva el golpe peor, porque solo volver a expandirse recupera los planetas.</p>
 <h2>Por qué siguen valiendo los niveles altos</h2>
@@ -270,6 +285,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Los botones del indicador actúan sobre cada planeta seleccionado: <b>Mejorar</b> sube el nivel de todos los que puedan pagarlo, <b>Auto</b> alterna la automejora y <b>SinAuto</b> borra sus automatizaciones de ataque. <b>Dar</b> entrega toda la selección, planetas o soles, a un <a href="/es/wiki/clans">compañero de clan</a>. Solo un tipo está seleccionado a la vez: elegir un planeta, un sol o un agujero negro borra la selección de los otros dos.</p>
 <h2>Niveles de zoom</h2>
 <p>Alejarse quita detalle en tres pasos. Planetas y soles se vuelven cuadrados y aparecen los botones de mapa. Más lejos solo se dibujan soles, agujeros negros y meteoritos, de modo que una galaxia se lee como un grupo de puntos. En el extremo, una galaxia es un solo disco del color de quien tenga su agujero negro, gris si sigue sin dueño. Una galaxia colapsada deja un trozo de rejilla vacío.</p>
+<h2>Mantener una galaxia</h2>
+<p>Una galaxia que quieras conservar necesita una guarnición en su agujero negro a partir del día ${b.instabilityDays}, la misma reserva que exige un colapso con recompensa (véase <a href="/es/wiki/black-holes">Agujeros negros</a>).</p>
 <h2>Mapas</h2>
 <p>Cambia entre los mapas Normal, Táctico y Logístico con los botones de la esquina inferior derecha mientras estás alejado. Los tres son gratuitos.</p>
 <p><b>Mapa táctico:</b> recolorea los objetos según la relación (azul tú, verde aliados, rojo enemigos), dibuja líneas de ataque y hace parpadear cualquier planeta o sol que esté siendo atacado.</p>
@@ -377,7 +394,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <ul>
 <li><b>Planetas:</b> atacado, conquistado, perdido, reforzado y un ataque en camino hacia uno de los tuyos.</li>
 <li><b>Soles:</b> los mismos cinco para los <a href="/es/wiki/suns">soles</a>.</li>
-<li><b>Agujeros negros:</b> otra vez los mismos cinco, aparte porque perder uno te cuesta la galaxia.</li>
+<li><b>Agujeros negros:</b> otra vez los mismos cinco, más <b>Agujero negro inestable</b> cuando el tuyo empieza a consumir su propia guarnición, indicando cuántas horas le quedan, y <b>Galaxia colapsada</b> si esa guarnición se agota; aparte porque perder uno te cuesta la galaxia.</li>
 <li><b>Clan:</b> invitaciones, entrar, ser expulsado, y un cuerpo dado o recibido de un compañero de clan (ver <a href="/es/wiki/clans">Clanes</a>).</li>
 <li><b>Otros:</b> un <a href="/es/wiki/meteorites">meteorito</a> que paga, una invitación que paga y una línea por cada tirada del <a href="/es/wiki/command-center">Centro de mando</a>.</li>
 </ul>

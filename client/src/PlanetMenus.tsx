@@ -6,8 +6,8 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider, { valueToT, type RadialSnap } from "./RadialSlider";
 import IconButton from "./IconButton";
-import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
-import { computeProbes, countGalaxySunControl } from "./gameLogic";
+import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, msUntilBlackHoleCollapse, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
+import { computeProbes, countGalaxySunControl, formatGraceRemaining } from "./gameLogic";
 import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import { planetMenuControls } from "./targeting";
 import { canGive } from "./gifting";
@@ -429,7 +429,12 @@ export function BlackHoleRadialMenu({
   const t = useT();
   // Suns and clan rosters both feed the collapse gate below, so re-render as they
   // stream in — the galaxy-wide sun subscription lands a moment after the menu opens.
-  useDbChange([conn.db.black_hole, conn.db.sun, conn.db.clan_member]);
+  useDbChange([conn.db.black_hole, conn.db.sun, conn.db.clan_member, conn.db.galaxy]);
+  // One reading of the wall clock, taken when the menu opens, for the instability deadline
+  // below. Not a running clock: a radial menu is open for seconds and the deadline it
+  // reports is coarse ("3d 4h"), so ticking would buy a digit nobody is watching. Up here
+  // with the other hooks because the early returns below are what a conditional hook is.
+  const [openedAt] = useState(() => Date.now());
 
   const bh = conn.db.black_hole.galaxyId.find(galaxyId);
   if (!bh) return null;
@@ -442,6 +447,13 @@ export function BlackHoleRadialMenu({
   // rim label: the rim fits one short word, not "1,000/1,000 megaprobes".
   const megaprobes = bh.probeCount;
   const hasProbes = megaprobes >= BLACK_HOLE_COLLAPSE_THRESHOLD;
+
+  // How long this black hole has been eating its own garrison, negative before it starts.
+  // Read off the galaxy rather than stored on the black hole: the clock is the galaxy's age.
+  const galaxy = conn.db.galaxy.galaxyId.find(galaxyId);
+  const unstableFor = galaxy
+    ? openedAt - Number(galaxy.createdAt.toMillis()) - BLACK_HOLE_INSTABILITY_MS
+    : -1;
 
   const suns = [...conn.db.sun.iter()].map((s) => ({
     galaxyId: s.galaxyId,
@@ -474,6 +486,13 @@ export function BlackHoleRadialMenu({
         total === 0
           ? "counting this galaxy's suns"
           : `${friendly.toLocaleString()} / ${requiredSuns.toLocaleString()} suns`,
+        // Once the black hole is eating its own garrison, the deadline belongs next to the
+        // count it is eating. Both gates can be met and still be missed.
+        ...(unstableFor >= 0
+          ? [t("radial.unstableIn", formatGraceRemaining(
+              msUntilBlackHoleCollapse(Number(bh.consumedMegaprobes), megaprobes, unstableFor),
+            ))]
+          : []),
       ],
       action: canCollapse ? () => onCollapse(galaxyId) : undefined,
       disabled: !canCollapse,

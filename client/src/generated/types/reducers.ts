@@ -7,6 +7,7 @@ import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
 import AcceptClanInviteReducer from "../accept_clan_invite_reducer";
+import AgeGalaxyReducer from "../age_galaxy_reducer";
 import BuyCommandCenterReducer from "../buy_command_center_reducer";
 import BuySkinReducer from "../buy_skin_reducer";
 import ClearAttackAutomationReducer from "../clear_attack_automation_reducer";
@@ -74,6 +75,7 @@ import VerifyEmailReducer from "../verify_email_reducer";
 import WithdrawClanInviteReducer from "../withdraw_clan_invite_reducer";
 
 export type AcceptClanInviteParams = __Infer<typeof AcceptClanInviteReducer>;
+export type AgeGalaxyParams = __Infer<typeof AgeGalaxyReducer>;
 export type BuyCommandCenterParams = __Infer<typeof BuyCommandCenterReducer>;
 export type BuySkinParams = __Infer<typeof BuySkinReducer>;
 export type ClearAttackAutomationParams = __Infer<typeof ClearAttackAutomationReducer>;

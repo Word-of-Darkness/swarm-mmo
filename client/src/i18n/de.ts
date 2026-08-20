@@ -279,6 +279,9 @@ export const de: Catalog = {
   "tips.borderToll.title": "Grenzübergänge wählen",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
     `Eine Galaxie ist in den ersten ${f.n(graceDays)} Tagen unerreichbar. Danach sinkt der Zoll um ${f.n(decayPerDay)}% pro Tag und erreicht bis Tag ${f.n(openDays)} 0%.`,
+  "tips.instability.title": "Galaxien halten nicht ewig",
+  "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
+    `Das Schwarze Loch einer Galaxie wird mit ${f.n(instabilityDays)} Tagen instabil und beginnt, seine eigene Garnison aufzuzehren, ${f.n(startRate)} Megasonde am ersten Tag und danach jeden Tag doppelt so viel. Erreicht sie 0, kollabiert die Galaxie und zahlt niemandem etwas aus.`,
   "tips.collapse.title": "Eine Galaxie kollabieren",
   "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
     `Ein Kollaps braucht ${f.n(megaprobes)} Megasonden am Schwarzen Loch und jede Sonne der Galaxie in deiner Hand oder in der eines Clan-Verbündeten. Er zahlt ${f.n(reward)} Credits und gibt jeder Sonne, die du irgendwo besitzt, dauerhaft 1 Energie pro Minute mehr.`,
@@ -393,6 +396,7 @@ export const de: Catalog = {
   "radial.select": "Wählen",
   "radial.selected": "Gewählt",
   "radial.collapse": "Kollabieren",
+  "radial.unstableIn": (_f: Fmt, duration: string) => `instabil, noch ${duration}`,
   "radial.blackHole": "Schwarzes Loch",
   "radial.intergalactic": "INTERGALAKTISCH",
   "radial.someIntergalactic": "TEILS INTERGALAKTISCH",
@@ -659,6 +663,8 @@ export const de: Catalog = {
   "log.title.bh_lost": "Schwarzes Loch verloren",
   "log.title.bh_supported": "Schwarzes Loch unterstützt",
   "log.title.bh_incoming": "Angriff auf Schwarzes Loch im Anflug",
+  "log.title.bh_unstable": "Schwarzes Loch instabil",
+  "log.title.bh_collapsed": "Galaxie kollabiert",
   "log.title.clan_invite": "Clan-Einladung",
   "log.title.clan_joined": "Clan beigetreten",
   "log.title.clan_kicked": "Aus Clan entfernt",
@@ -689,6 +695,10 @@ export const de: Catalog = {
   "log.capturedNeutralPlanet": "Neutralen Planeten eingenommen",
   "log.capturedNeutralSun": "Neutrale Sonne mit Supersonden eingenommen",
   "log.capturedNeutralBlackHole": "Neutrales Schwarzes Loch eingenommen",
+  "log.blackHoleUnstable": (f: Fmt, hours: string) =>
+    `Zehrt seine Garnison auf. Noch ${f.n(+hours)} ${f.plural(+hours, "Stunde", "Stunden")} bei aktueller Rate`,
+  "log.blackHoleCollapsed":
+    "Garnison aufgebraucht. Die Galaxie ist kollabiert und hat niemandem etwas ausgezahlt",
   "log.sunConqueredFrom": (_f: Fmt, name: string) =>
     `Mit Supersonden von ${name} erobert`,
   "log.sunLostTo": (_f: Fmt, name: string) => `An Supersonden-Angriff von ${name} verloren`,

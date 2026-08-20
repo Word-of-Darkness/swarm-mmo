@@ -46,7 +46,9 @@ import {
   METEORITE_COLOR,
   METEORITE_LIFETIME_MS,
   UNREACHABLE_LOSS_PCT,
+  BLACK_HOLE_INSTABILITY_MS,
   GALAXY_GRACE_PERIOD_MS,
+  msUntilBlackHoleCollapse,
   type StrategicRelation,
   SUN_RADIUS,
   withAlpha,
@@ -2089,24 +2091,44 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.textBaseline = "middle";
           ctx.fillText(String(bh.probeCount), px, py);
 
-          // Still in its grace period: time remaining, under the garrison count, the
-          // same way a planet's level sits under its probe count. Once the grace
-          // period ends, the same spot shows the falling border toll until it hits 0.
+          // One line under the garrison count, the same way a planet's level sits under
+          // its probe count, reading the galaxy's clock at whatever stage it has reached:
+          // the wait for grace to lift, then the falling border toll, then the wait for
+          // instability, then how long the garrison it is eating will last. The last of
+          // those is the only one that is bad news, so it is the only one in amber.
           const galaxy = conn.db.galaxy.galaxyId.find(bh.galaxyId);
           if (galaxy) {
-            const remainingMs = Number(galaxy.createdAt.toMillis()) + GALAXY_GRACE_PERIOD_MS - now;
-            let label: string | null = null;
-            if (remainingMs > 0) {
-              label = formatGraceRemaining(remainingMs);
+            const ageMs = now - Number(galaxy.createdAt.toMillis());
+            const graceLeft = GALAXY_GRACE_PERIOD_MS - ageMs;
+            const unstableFor = ageMs - BLACK_HOLE_INSTABILITY_MS;
+            // The stages are exclusive and exhaustive, so there is always something to say
+            // here: a galaxy is either waiting out grace, paying a toll, waiting to turn
+            // unstable, or being eaten.
+            const unstable = graceLeft <= 0 && galaxy.crossLossPct === 0 && unstableFor >= 0;
+            let label: string;
+            if (graceLeft > 0) {
+              label = formatGraceRemaining(graceLeft);
             } else if (galaxy.crossLossPct > 0) {
               label = `${galaxy.crossLossPct}%`;
+            } else if (unstableFor < 0) {
+              label = formatGraceRemaining(-unstableFor);
+            } else {
+              label = formatGraceRemaining(
+                msUntilBlackHoleCollapse(
+                  Number(bh.consumedMegaprobes),
+                  bh.probeCount,
+                  unstableFor,
+                ),
+              );
             }
-            if (label) {
-              ctx.font = BLACKHOLE_GRACE_FONT;
-              ctx.globalAlpha = PLANET_LEVEL_ALPHA;
-              ctx.fillText(label, px, py + BLACKHOLE_GRACE_DY);
-              ctx.globalAlpha = 1;
-            }
+            // Saved rather than reset by hand: the amber branch changes fillStyle, which
+            // the garrison count above and every body after this one still read.
+            ctx.save();
+            ctx.font = BLACKHOLE_GRACE_FONT;
+            ctx.globalAlpha = PLANET_LEVEL_ALPHA;
+            if (unstable) ctx.fillStyle = METEORITE_COLOR;
+            ctx.fillText(label, px, py + BLACKHOLE_GRACE_DY);
+            ctx.restore();
           }
         }
       }
@@ -2143,13 +2165,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.fill();
           ctx.restore();
 
-          // Still in its grace period: mark the rim even though nothing else draws at
-          // this zoom level to say so.
-          const remainingMs = Number(g.createdAt.toMillis()) + GALAXY_GRACE_PERIOD_MS - now;
-          if (remainingMs > 0) {
+          // Mark the rim of a galaxy that is either too young to invade or running out of
+          // time, since nothing else draws at this zoom level to say so. Cyan while it is
+          // still in its grace period, amber once its black hole has turned unstable.
+          const ageMs = now - Number(g.createdAt.toMillis());
+          const rim = ageMs < GALAXY_GRACE_PERIOD_MS
+            ? CYAN
+            : ageMs >= BLACK_HOLE_INSTABILITY_MS
+              ? METEORITE_COLOR
+              : null;
+          if (rim) {
             ctx.save();
             ctx.globalAlpha = 0.5 + 0.35 * Math.sin(now * 0.004);
-            ctx.strokeStyle = CYAN;
+            ctx.strokeStyle = rim;
             ctx.lineWidth = 3 / cam.zoom;
             ctx.beginPath();
             ctx.arc(cx, cy, diskR, 0, Math.PI * 2);

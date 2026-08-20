@@ -65,7 +65,7 @@ const FAQ: QuestionAnswer[] = [
   {
     question: "How long does a galaxy last?",
     answer:
-      "There are no rounds. Galaxies spawn as the existing ones fill up, and a collapsed galaxy frees its space. Prestige, energy, tech levels, credits and skins live on your account and survive every collapse.",
+      'There are no rounds, and new galaxies spawn as the existing ones fill up. An individual galaxy does not last forever: its black hole eventually turns unstable and starts consuming its own garrison, and if that garrison runs out the galaxy collapses with nobody paid. <a href="/wiki/black-holes">Black Holes</a> has the timeline. Prestige, energy, tech levels, credits and skins live on your account and survive every collapse.',
   },
   {
     question: "Does it work on a phone?",

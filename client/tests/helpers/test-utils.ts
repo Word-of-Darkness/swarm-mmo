@@ -416,6 +416,51 @@ export async function spawnMeteorite(galaxyId: number | string, lifetimeMs = 0):
 }
 
 /**
+ * Backdates `galaxyId` so it reads as `ageMs` old, via the service-only `age_galaxy`
+ * reducer. Same purpose as `spawnMeteorite`'s lifetime override: a galaxy's clock runs in
+ * days (three to the end of grace, thirteen to a zero border toll, fourteen to an unstable
+ * black hole) and none of that is reachable inside a test's minute. The reducer refreshes
+ * the galaxy's toll as it writes, so the row is consistent the moment this returns.
+ */
+export async function ageGalaxy(galaxyId: number | string, ageMs: number): Promise<boolean> {
+  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/call/age_galaxy`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${getServiceToken()}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify([Number(galaxyId), ageMs]),
+  });
+  const text = await res.text();
+  const ok = res.ok && text.trim() === "";
+  if (!ok) console.warn(`[age_galaxy] ${res.status}: ${text}`);
+  return ok;
+}
+
+/**
+ * Runs `migration_update`, the deploy-time data migration hook. `global-setup.ts` publishes
+ * and runs `init` but never calls this, so a spec that asserts on a migration's effect has
+ * to trigger it itself. Deliberately ungated server-side (see the reducer's doc comment), so
+ * no token is required; one is sent anyway to match every other write here.
+ */
+export async function runMigrations(): Promise<boolean> {
+  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/call/migration_update`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${getServiceToken()}`,
+      "Content-Type": "application/json",
+    },
+    body: "[]",
+  });
+  const text = await res.text();
+  const ok = res.ok && text.trim() === "";
+  if (!ok) console.warn(`[migration_update] ${res.status}: ${text}`);
+  return ok;
+}
+
+/**
  * SIGKILL `pid`, but only once it is confirmed to still be the process we started.
  *
  * `.e2e-pids.json` outlives the processes it names and the OS recycles pids, so a blind

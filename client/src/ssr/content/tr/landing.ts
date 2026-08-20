@@ -63,7 +63,7 @@ const FAQ: QuestionAnswer[] = [
   {
     question: "Bir galaksi ne kadar sürer?",
     answer:
-      "Tur diye bir şey yok. Var olanlar dolduça yeni galaksiler doğar, çöken bir galaksi de yerini boşaltır. Prestij, enerji, teknoloji seviyeleri, krediler ve kaplamalar hesabında durur ve her çöküşten sağ çıkar.",
+      'Tur diye bir şey yok; var olanlar doldukça yeni galaksiler doğar. Ama bir galaksi kendiliğinden sonsuza dek sürmez: kara deliği garnizonsuz kalırsa er ya da geç dengesizleşir ve galaksiyi boşaltır, kimseye ödeme yapılmadan. Kesin süre <a href="/tr/wiki/black-holes">Kara Delikler</a> sayfasında. Prestij, enerji, teknoloji seviyeleri, krediler ve kaplamalar hesabında durur ve her çöküşten sağ çıkar.',
   },
   {
     question: "Telefonda çalışıyor mu?",

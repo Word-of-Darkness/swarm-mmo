@@ -74,6 +74,43 @@ const BORDER_TOLL_DECAY_PCT_PER_DAY: u32 = balance::BORDER_TOLL_DECAY_PCT_PER_DA
 /// running module reads it, hence the gate.
 #[cfg(test)]
 const BORDER_TOLL_WIKI_DAYS: [u32; 6] = balance::BORDER_TOLL_WIKI_DAYS;
+/// Galaxy age at which the toll reaches 0 and the galaxy is as cheap to reach as any
+/// other: the grace period plus however many days the decay needs to walk 100 points down.
+/// Derived from the same two leaves `galaxy_border_toll` reads, never typed as 13.
+///
+/// Load-bearing for two things beyond documentation. `migrate_legacy_galaxy_creation_dates`
+/// dates undated galaxies from here, and `black_hole_instability_starts_after_the_toll_is_gone`
+/// pins it below `BLACK_HOLE_INSTABILITY_MS` — the instability countdown replaces the toll
+/// on the black hole's label, so a galaxy that turned unstable while still paying a toll
+/// would have two things to say in one spot.
+const BORDER_TOLL_OPEN_MS: u64 =
+    GALAXY_GRACE_PERIOD_MS + (100 / BORDER_TOLL_DECAY_PCT_PER_DAY) as u64 * 24 * 3_600_000;
+/// How long after `Galaxy.created_at` its black hole turns unstable and starts eating its
+/// own megaprobe garrison (`megaprobes_consumed_by`). A galaxy has no other end: reaching 0
+/// destroys it and pays nobody, which is what gives one a lifespan of roughly a month.
+/// Mirrored as `BLACK_HOLE_INSTABILITY_MS` in client/src/constants.ts, which renders the
+/// two countdowns.
+const BLACK_HOLE_INSTABILITY_MS: u64 = balance::BLACK_HOLE_INSTABILITY_DAYS * 24 * 3_600_000;
+/// Megaprobes an unstable black hole eats per day at the moment it turns unstable, before
+/// any doubling. See `megaprobe_consumption_rate_per_day`.
+const BLACK_HOLE_CONSUMPTION_START_PER_DAY: u64 = balance::BLACK_HOLE_CONSUMPTION_START_PER_DAY;
+/// How often that rate doubles, in hours. The one dial on how long a galaxy lives.
+const BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS: u64 = balance::BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS;
+/// Hours of instability past which the curve stops being evaluated and simply reports more
+/// than any garrison could be.
+///
+/// 34 doublings puts the cumulative at 2.5 x 10^10 megaprobes against a `u32` garrison
+/// capped at 4.3 x 10^9, so nothing real lives out here. The clamp exists so the shifts
+/// below cannot overflow on a galaxy older than the server, and so every intermediate stays
+/// inside the 2^53 the TypeScript mirror holds exactly.
+const BLACK_HOLE_CONSUMPTION_MAX_HOURS: u64 = 34 * BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS;
+/// Days-unstable the wiki's consumption table has a row for. Same reasoning as
+/// `BORDER_TOLL_WIKI_DAYS`: it lives beside the curve so retuning it and re-reading the
+/// prose are one edit, and nothing in the running module reads it.
+#[cfg(test)]
+const BLACK_HOLE_INSTABILITY_WIKI_DAYS: [u32; 7] = balance::BLACK_HOLE_INSTABILITY_WIKI_DAYS;
+/// Planets a galaxy's disk holds, near enough. Only `full_disk_lifetime_days` reads it.
+const GALAXY_DISK_PLANET_ESTIMATE: u32 = balance::GALAXY_DISK_PLANET_ESTIMATE;
 /// Empty gap (grid units) between two galaxy disks — three galaxy diameters of void.
 /// Sized so `GALAXY_MIN_SEPARATION` lands at 4 diameters; see there.
 const GALAXY_MARGIN: i32 = 1536;
@@ -373,6 +410,12 @@ const LOG_TYPE_BH_CONQUERED: &str = balance::LOG_TYPE_BH_CONQUERED;
 const LOG_TYPE_BH_LOST: &str = balance::LOG_TYPE_BH_LOST;
 const LOG_TYPE_BH_SUPPORTED: &str = balance::LOG_TYPE_BH_SUPPORTED;
 const LOG_TYPE_BH_INCOMING: &str = balance::LOG_TYPE_BH_INCOMING;
+/// Written to the owner of a black hole the moment its galaxy turns
+/// `BLACK_HOLE_INSTABILITY_DAYS` old and it starts eating its own garrison, and again when
+/// that garrison runs out and takes the galaxy with it. A galaxy vanishing is the largest
+/// thing that can happen to a player's holdings, so it does not happen silently.
+const LOG_TYPE_BH_UNSTABLE: &str = balance::LOG_TYPE_BH_UNSTABLE;
+const LOG_TYPE_BH_COLLAPSED: &str = balance::LOG_TYPE_BH_COLLAPSED;
 /// One line per Command Center run, summarizing what the batch touched.
 const LOG_TYPE_COMMAND: &str = balance::LOG_TYPE_COMMAND;
 /// Written to the holder of a meteorite when its hour is up and the credit is paid.
@@ -888,6 +931,20 @@ pub struct BlackHole {
     pub position_y: i32,
     pub owner_id: Option<Identity>,
     pub probe_count: u32, // megaprobe garrison
+    /// Megaprobes this black hole's own instability has eaten so far, lifetime total.
+    ///
+    /// The consumption curve is keyed to the GALAXY's age, not to how long the garrison has
+    /// been standing (`megaprobes_consumed_by`), so a tick cannot just subtract a rate: at
+    /// one megaprobe a day a 30 s tick owes 0.0003 of one and every tick would truncate to
+    /// nothing forever. Storing the running total instead lets `consume_unstable_black_holes`
+    /// apply exactly the increment the curve owes since it last looked, which also makes the
+    /// pass idempotent and leaves a refilled garrison on the same clock as an untouched one.
+    ///
+    /// Appended at the END of the table, for the reason `Galaxy.created_at` spells out: a
+    /// column added last auto-migrates, one inserted in the middle reads as a reorder and
+    /// will not publish. Keep new columns here.
+    #[default(0u64)]
+    pub consumed_megaprobes: u64,
 }
 
 /// A temporary planet worth METEORITE_REWARD_CREDITS to whoever owns it at `expires_at`.
@@ -1765,6 +1822,7 @@ fn create_galaxy(ctx: &ReducerContext) -> u64 {
         position_y: cy,
         owner_id: None,
         probe_count: 0,
+        consumed_megaprobes: 0,
     });
     start_galaxy_generation_for(ctx, galaxy.galaxy_id);
     galaxy.galaxy_id
@@ -2443,6 +2501,159 @@ fn galaxy_border_toll(age_ms: u64) -> u32 {
     let ms_open = (age_ms - GALAXY_GRACE_PERIOD_MS).min(ms_to_zero);
     let decayed_pct = (BORDER_TOLL_DECAY_PCT_PER_DAY as u64 * ms_open) / DAY_MS;
     100u32 - decayed_pct.min(100) as u32
+}
+
+/// Fixed-point denominator the consumption rate is carried in. A doubling window's
+/// interpolation is exact in twenty-fourths of a day, so cubing the hours in a day clears
+/// every division below without a remainder.
+///
+/// Test-gated with the two rate functions under it. The running module never wants a rate —
+/// `consume_unstable_black_holes` works from cumulative totals, because a rate of one a day
+/// against a 30 s tick truncates to nothing. The rate is still where the curve is DEFINED, so
+/// it lives here rather than in the test module: `the_consumption_curve_matches_an_hour_by_hour_sum`
+/// is what ties the closed form below to it, and the wiki quotes it through the fixture.
+#[cfg(test)]
+const RATE_SCALE: u64 = 24 * 24 * 24;
+
+/// Pure math: whether a galaxy of this age has an unstable black hole.
+///
+/// Nothing before `BLACK_HOLE_INSTABILITY_MS` is consumed and everything after it is. The
+/// black hole's label switches from the border toll to a countdown at that moment, which is
+/// why `BORDER_TOLL_OPEN_MS` has to come first.
+fn black_hole_is_unstable(age_ms: u64) -> bool {
+    age_ms >= BLACK_HOLE_INSTABILITY_MS
+}
+
+/// Pure math: megaprobes an unstable black hole eats per day, `hours_unstable` hours in,
+/// carried in `RATE_SCALE`ths so the fraction inside a doubling window survives integer
+/// division.
+///
+/// The rate starts at `BLACK_HOLE_CONSUMPTION_START_PER_DAY` and DOUBLES every
+/// `BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS`. Inside a window it is LINEARLY INTERPOLATED
+/// between the two powers rather than evaluated as a true `2^x`. That is deliberate:
+/// `f64::powf` and JavaScript's `Math.pow` are not guaranteed to agree in the last bit, and
+/// the client renders a countdown off this same curve, so a true exponential would buy a
+/// flickering timer and a parity test that fails on one platform. Interpolation keeps both
+/// implementations in integer arithmetic and exactly equal. The chord sits above the curve
+/// it approximates, by at most 6% mid-window (2^0.5 = 1.414 against 1.5), which is nothing
+/// next to a rate that doubles daily.
+#[cfg(test)]
+fn megaprobe_consumption_rate_scaled(hours_unstable: u64) -> u64 {
+    let h = hours_unstable.min(BLACK_HOLE_CONSUMPTION_MAX_HOURS);
+    let d = BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS;
+    let (whole, frac) = (h / d, h % d);
+    // (d + frac) / d walks from 1 at the start of a window to 2 at its end; RATE_SCALE / d
+    // is exact because RATE_SCALE is a power of d.
+    BLACK_HOLE_CONSUMPTION_START_PER_DAY * (1u64 << whole) * (d + frac) * (RATE_SCALE / d)
+}
+
+/// Megaprobes per day, whole. For the wiki table and the fixture; the running module reads
+/// the cumulative below and never a rate.
+#[cfg(test)]
+fn megaprobe_consumption_rate_per_day(hours_unstable: u64) -> u64 {
+    megaprobe_consumption_rate_scaled(hours_unstable) / RATE_SCALE
+}
+
+/// Pure math: total megaprobes an unstable black hole has eaten `ms_unstable` after turning
+/// unstable, rounded down.
+///
+/// The hour-by-hour sum of `megaprobe_consumption_rate_scaled / 24`, in closed form. Every
+/// whole doubling window contributes `2^k * d * (3d - 1) / 2` rate-units, so the whole
+/// windows collapse to a geometric series and only the last partial one needs an arithmetic
+/// series. Both halves are doubled to stay integral and the single division at the end
+/// undoes it, so nothing truncates twice and the figure never runs ahead of the curve.
+/// `the_consumption_curve_matches_an_hour_by_hour_sum` pins the two against each other.
+///
+/// Clamped at `BLACK_HOLE_CONSUMPTION_MAX_HOURS`: past there the total already exceeds any
+/// `u32` garrison, which is the only fact a caller wants, and the shift would overflow.
+fn megaprobes_consumed_by(ms_unstable: u64) -> u64 {
+    let hours = (ms_unstable / 3_600_000).min(BLACK_HOLE_CONSUMPTION_MAX_HOURS);
+    let d = BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS;
+    let (whole, frac) = (hours / d, hours % d);
+    let full = ((1u64 << whole) - 1) * d * (3 * d - 1);
+    let partial = (1u64 << whole) * (2 * d * frac + frac * frac.saturating_sub(1));
+    BLACK_HOLE_CONSUMPTION_START_PER_DAY * (full + partial) / (2 * 24 * d)
+}
+
+/// Pure math: the galaxy age, in whole days, at which a galaxy falls when every planet in its
+/// disk is held at `MAX_LEVEL` and everything they produce is routed into the black hole.
+///
+/// The upper bound on a galaxy's life, and the one figure that says whether
+/// `BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS` is tuned: a doubling period that lets perfect play
+/// hold a galaxy for a year is not a lifespan. Quoted by the wiki through `balance()` and
+/// pinned by the fixture, so retuning the period moves the prose.
+///
+/// Simulated hour by hour rather than solved, because the break-even is where an exponential
+/// crosses a constant and the answer is wanted in whole days anyway.
+fn full_disk_lifetime_days() -> u64 {
+    let probes_per_megaprobe = SUPERPROBE_COST as u64 * MEGAPROBE_COST as u64;
+    let probes_per_day = GALAXY_DISK_PLANET_ESTIMATE as u64
+        * production_per_tick(MAX_LEVEL) as u64
+        * (24 * 3_600_000 / PROBE_PRODUCTION_INTERVAL_MS);
+    let supply_per_hour = probes_per_day / probes_per_megaprobe / 24;
+    let mut garrison = 0u64;
+    for hour in 0..BLACK_HOLE_CONSUMPTION_MAX_HOURS {
+        garrison += supply_per_hour;
+        let eaten = megaprobes_consumed_by((hour + 1) * 3_600_000)
+            - megaprobes_consumed_by(hour * 3_600_000);
+        if eaten > garrison {
+            return balance::BLACK_HOLE_INSTABILITY_DAYS + hour / 24;
+        }
+        garrison -= eaten;
+    }
+    // Unreachable while the rate doubles: it passes any constant supply long before the clamp.
+    balance::BLACK_HOLE_INSTABILITY_DAYS + BLACK_HOLE_CONSUMPTION_MAX_HOURS / 24
+}
+
+/// Pure decision: whether this tick is the one that should warn the black hole's owner that
+/// their galaxy has started eating itself.
+///
+/// True exactly once per black hole, on the first tick where the curve owes a whole
+/// megaprobe. Not on the tick where instability begins: at one megaprobe a day the curve owes
+/// nothing whole for the first eighteen hours, and a predicate that fired on "nothing
+/// consumed yet" alone would write the row on every 30 s tick of those hours and evict the
+/// owner's whole log. `the_unstable_warning_fires_exactly_once` pins the once-only property,
+/// which is the part that is easy to get wrong.
+fn should_warn_unstable(consumed: u64, owed: u64) -> bool {
+    owed > 0 && consumed == 0
+}
+
+/// Pure math: milliseconds until an unstable black hole's garrison reaches 0, given what its
+/// instability has eaten so far and how long it has been unstable. 0 means the garrison is
+/// already spent, which is the tick that destroys the galaxy.
+///
+/// Binary search for the first hour whose cumulative passes `consumed + garrison`. The answer
+/// is an hour boundary and deliberately not interpolated inside one: `megaprobes_consumed_by`
+/// only moves on whole hours, so that boundary is the moment `consume_unstable_black_holes`
+/// will actually act. A finer answer would be a countdown that reads zero while the garrison
+/// is still standing. The label still moves every minute, because what it renders is this
+/// deadline minus a clock that keeps running.
+///
+/// The search is bounded rather than open-ended because the rate doubles daily: a `u32` full
+/// of megaprobes is gone inside `BLACK_HOLE_CONSUMPTION_MAX_HOURS` whatever the garrison.
+fn ms_until_black_hole_collapse(consumed: u64, garrison: u32, ms_unstable: u64) -> u64 {
+    let target = consumed.saturating_add(garrison as u64);
+    if megaprobes_consumed_by(ms_unstable) >= target {
+        return 0;
+    }
+    let mut hi = BLACK_HOLE_CONSUMPTION_MAX_HOURS;
+    if megaprobes_consumed_by(hi * 3_600_000) < target {
+        // Past the clamp, so the curve has stopped growing and cannot reach this garrison.
+        // Report the clamp; nothing real gets here (see `BLACK_HOLE_CONSUMPTION_MAX_HOURS`).
+        return (hi * 3_600_000).saturating_sub(ms_unstable);
+    }
+    // Invariant: `lo` has not passed `target` and `hi` has, so they close on the hour the
+    // garrison runs out in.
+    let mut lo = ms_unstable / 3_600_000;
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        if megaprobes_consumed_by(mid * 3_600_000) >= target {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    (hi * 3_600_000).saturating_sub(ms_unstable)
 }
 
 /// Pure math: the size a swarm actually flies with. Crossing into another galaxy destroys
@@ -3128,6 +3339,7 @@ fn put_player_tech(ctx: &ReducerContext, player_id: Identity) {
 const MIGRATION_TECH_QUADRATIC: &str = "2026-08-tech-quadratic-reset";
 const MIGRATION_OWNER_KEY_BACKFILL: &str = "2026-08-owner-key-backfill";
 const MIGRATION_PLAYER_SCORE_SPLIT: &str = "2026-08-player-score-split";
+const MIGRATION_BLACK_HOLE_INSTABILITY: &str = "2026-08-black-hole-instability";
 
 /// Has a named one-time migration already been applied?
 fn migration_done(ctx: &ReducerContext, name: &str) -> bool {
@@ -4457,6 +4669,90 @@ fn resolve_spawn(ctx: &ReducerContext) -> Result<(u64, Vec2), String> {
     Err("The world is being generated — try again in a moment".to_string())
 }
 
+/// Apply what every unstable black hole's instability owes since the last tick, and destroy
+/// one galaxy whose garrison has run out.
+///
+/// A galaxy's black hole turns unstable `BLACK_HOLE_INSTABILITY_MS` after it was created and
+/// then eats its own megaprobes on an accelerating curve (`megaprobes_consumed_by`). Reaching
+/// 0 removes the galaxy through `destroy_galaxy`, so nobody is paid — a galaxy is either won
+/// or lost to the clock, and this is the losing path. A black hole nobody ever garrisoned is
+/// already at 0, so it takes this branch on its first unstable tick, which is what gives an
+/// unclaimed galaxy a lifespan of exactly `BLACK_HOLE_INSTABILITY_MS`.
+///
+/// AT MOST ONE galaxy is destroyed per tick, mirroring the one-galaxy-at-a-time rule in
+/// `process_galaxy_maintenance` below and for the same reason: a removal walks and deletes
+/// every planet and sun in the disk, and `migrate_legacy_galaxy_creation_dates` deliberately
+/// puts every pre-dating galaxy on one clock, so a synchronised wave has to drain across
+/// ticks rather than land in a single transaction. The rest keep their place in the queue and
+/// go on the following ticks; nothing about them changes while they wait, since a garrison
+/// that has already run out cannot run out further.
+fn consume_unstable_black_holes(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let galaxies: Vec<(u64, Timestamp)> = ctx.db.galaxy().iter()
+        .filter(|g| g.ready)
+        .map(|g| (g.galaxy_id, g.created_at))
+        .collect();
+    let now_ms = timestamp_ms(ctx.timestamp);
+
+    let mut doomed: Option<u64> = None;
+    for (galaxy_id, created_at) in galaxies {
+        let age_ms = now_ms.saturating_sub(timestamp_ms(created_at));
+        if !black_hole_is_unstable(age_ms) {
+            continue;
+        }
+        let Some(bh) = ctx.db.black_hole().galaxy_id().find(galaxy_id) else { continue };
+        let ms_unstable = age_ms - BLACK_HOLE_INSTABILITY_MS;
+        let owed = megaprobes_consumed_by(ms_unstable);
+        let delta = owed.saturating_sub(bh.consumed_megaprobes);
+
+        if delta >= bh.probe_count as u64 {
+            // The garrison is spent. Take the first such galaxy and leave the rest queued.
+            if doomed.is_none() {
+                doomed = Some(galaxy_id);
+            }
+            continue;
+        }
+
+        let remaining = bh.probe_count - delta as u32;
+
+        // Warn the owner once, on the tick that first takes a megaprobe off them. They are
+        // also the only player who can act on it, and a neutral black hole has nobody to tell.
+        if should_warn_unstable(bh.consumed_megaprobes, owed) {
+            if let Some(owner) = bh.owner_id {
+                // Hours what is left after this tick buys. A snapshot, like every other log
+                // row, and the one number that says whether to ship megaprobes today or next
+                // week. Computed from the post-tick state so it matches the countdown the
+                // black hole's own label will be showing a moment later.
+                let hours_left =
+                    ms_until_black_hole_collapse(owed, remaining, ms_unstable) / 3_600_000;
+                insert_log(
+                    ctx, owner, LOG_TYPE_BH_UNSTABLE, 0, bh.position_x, bh.position_y,
+                    log_detail("log.blackHoleUnstable", &[&hours_left.to_string()]),
+                );
+            }
+        }
+
+        ctx.db.black_hole().galaxy_id().update(BlackHole {
+            probe_count: remaining,
+            consumed_megaprobes: owed,
+            ..bh
+        });
+    }
+
+    if let Some(galaxy_id) = doomed {
+        if let Some(bh) = ctx.db.black_hole().galaxy_id().find(galaxy_id) {
+            if let Some(owner) = bh.owner_id {
+                insert_log(
+                    ctx, owner, LOG_TYPE_BH_COLLAPSED, 0, bh.position_x, bh.position_y,
+                    log_detail("log.blackHoleCollapsed", &[]),
+                );
+            }
+        }
+        log::info!("galaxy {} collapsed on its own instability, paying nobody", galaxy_id);
+        destroy_galaxy(ctx, galaxy_id);
+    }
+}
+
 /// Bring every ready galaxy's `cross_loss_pct` up to date with its age.
 ///
 /// Only writes rows whose toll actually moved. `galaxy` is public and every connected
@@ -4482,6 +4778,13 @@ fn refresh_border_tolls(ctx: &ReducerContext) {
 #[reducer]
 pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceSchedule) {
     if !is_scheduler(ctx, "process_galaxy_maintenance") { return; }
+    // FIRST, ahead of the snapshot below. This can remove a galaxy, and `fracs` reaches
+    // `galaxy_has_spawn_room` -> `galaxy_center`, which falls back to (0, 0) for a galaxy
+    // that no longer exists — it would answer the spawn-room question about empty space.
+    // Going first also means the "is any galaxy still generating" guard below sees the
+    // replacement galaxy that `destroy_galaxy`'s last-one-standing backstop may have just
+    // provisioned, so this tick cannot create a second.
+    consume_unstable_black_holes(ctx);
     // One walk of the planet table, feeding the border tolls below, the emptiest-fraction
     // check and the spawnable ordering. This runs every GALAXY_MAINTENANCE_INTERVAL_MS
     // whether or not anyone is online, so it is worth not doing twice.
@@ -4698,6 +5001,41 @@ pub fn spawn_meteorite(ctx: &ReducerContext, galaxy_id: u64, lifetime_ms: u64) -
         Some(_) => Ok(()),
         None => Err("Could not place a meteorite in that galaxy".to_string()),
     }
+}
+
+/// Service-only: backdate `galaxy_id` so it reads as `age_ms` old.
+///
+/// Exists for the reason `spawn_meteorite`'s `lifetime_ms` override does. A galaxy's clock
+/// runs in days — three to the end of grace, thirteen to a toll of zero, fourteen to an
+/// unstable black hole — and none of that is reachable from a test that has to finish inside
+/// a minute. Also the operator's tool for retiring a galaxy: aging one past
+/// `BLACK_HOLE_INSTABILITY_MS` hands it to `consume_unstable_black_holes`.
+///
+/// The toll is refreshed here rather than left to the next maintenance tick, so the galaxy is
+/// consistent the instant this returns and a caller can assert on it without waiting.
+///
+/// An `age_ms` at or beyond the current unix time writes `Timestamp::UNIX_EPOCH` exactly.
+/// That is the guard against subtracting more than the timestamp holds, and it is also the
+/// only way to reproduce a galaxy that predates the `created_at` column: those rows carry the
+/// column default, and `migrate_legacy_galaxy_creation_dates` selects on that exact value,
+/// which nothing approximate can match. SQL cannot write a `Timestamp` from an integer
+/// literal, so a test has no other route to it.
+#[reducer]
+pub fn age_galaxy(ctx: &ReducerContext, galaxy_id: u64, age_ms: u64) -> Result<(), String> {
+    require_service(ctx)?;
+    let galaxy = ctx.db.galaxy().galaxy_id().find(galaxy_id).ok_or("No such galaxy")?;
+    let created_at = if age_ms >= timestamp_ms(ctx.timestamp) {
+        Timestamp::UNIX_EPOCH
+    } else {
+        ctx.timestamp - std::time::Duration::from_millis(age_ms)
+    };
+    ctx.db.galaxy().galaxy_id().update(Galaxy {
+        created_at,
+        cross_loss_pct: galaxy_border_toll(age_ms),
+        ..galaxy
+    });
+    log::info!("age_galaxy: galaxy {} now reads {} ms old", galaxy_id, age_ms);
+    Ok(())
 }
 
 /// Service-only: hand `sun_id` to `owner_hex` with a garrison of `probe_count`.
@@ -5869,13 +6207,7 @@ fn grant_collapse_prestige(ctx: &ReducerContext, player_id: Identity) {
     }
 }
 
-/// Remove an entire galaxy and everything in it (planets, suns, their automations and
-/// schedules, the black hole, the galaxy row, pending generation bands), plus any
-/// automation elsewhere in the world that targeted one of those bodies. Owners simply
-/// lose whatever they held *in this galaxy* and keep everything elsewhere — nobody is
-/// eliminated, because a player may be colonizing several galaxies (there is no "home
-/// galaxy"). In-flight swarms targeting/leaving the galaxy self-clean on arrival (their
-/// target body is gone), so they need no special sweep.
+/// Pay `collapser` for a galaxy they earned, then remove it (`destroy_galaxy`).
 fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
     // Reward the collapser: a prestige level and a flat credit prize. Must happen before
     // the deletions below: both read rows that survive the collapse, but keeping them
@@ -5886,7 +6218,24 @@ fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
     // drop it silently. They can hold the credits, and every spend reducer still checks.
     grant_collapse_prestige(ctx, collapser);
     add_credits(ctx, collapser, COLLAPSE_REWARD_CREDITS);
+    destroy_galaxy(ctx, galaxy_id);
+}
 
+/// The removal half of a collapse, with no reward attached.
+///
+/// Split out from `collapse_galaxy` because a galaxy has two ways to end and only one of
+/// them pays. A player who meets `collapse_eligibility` gets the prestige level and the
+/// credits; a galaxy whose black hole starves on its own instability
+/// (`consume_unstable_black_holes`) is removed by exactly the same code and nobody is paid,
+/// which is the whole difference between winning a galaxy and losing one to the clock.
+///
+/// Everything in the galaxy goes: planets, suns, their automations and schedules, the black
+/// hole, the galaxy row, pending generation bands, plus any automation elsewhere in the world
+/// that targeted one of those bodies. Owners simply lose whatever they held *in this galaxy*
+/// and keep everything elsewhere — nobody is eliminated, because a player may be colonizing
+/// several galaxies (there is no "home galaxy"). In-flight swarms targeting/leaving the
+/// galaxy self-clean on arrival (their target body is gone), so they need no special sweep.
+fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
     let mut affected: HashSet<Identity> = HashSet::new();
 
     // Delete this galaxy's planets + their automations/schedules.

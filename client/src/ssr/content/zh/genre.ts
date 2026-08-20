@@ -37,7 +37,7 @@ export function genreHub(b: Balance): GenreHubContent {
 <p>这个品类的截图看起来都差不多。真正改变实际玩法的是下面这些差别。</p>
 <p><b>你不在的时候它还在跑吗？</b>在 Swarm MMO 里，L 级的行星每分钟产 L 个探针，你连不连着都一样，最高到 ${b.maxPlanetLevel} 级，而且什么都不会衰减。一颗行星可以守着一堆存货放一个星期。别人的行星同理，所以回来时发现帝国比走的时候小，是常见结果而不是 bug。</p>
 <p><b>能花钱买强度吗？</b>点数能买外观、颜色，以及指挥中心面板，最低 ${b.commandCentreDayCredits} 点数管 1 天，或 ${b.commandCentreCredits} 点数管 ${b.commandCentreDays} 天。它们从不购买探针、产量或战斗力。陨石给 ${b.meteoriteReward} 点数，开局的三个任务各给 ${b.questReward} 点数，所以一分钱不花也够得着这套货币。</p>
-<p><b>它会结束吗？</b>不少浏览器策略游戏按赛季运行，每季结束时把所有人清空。Swarm MMO 没有赛季，它有胜利条件：持有一个星系里的每颗恒星，夺下核心的黑洞，在上面囤够 ${b.collapseThreshold} 个巨型探针，然后坍缩它。坍缩会摧毁那个星系，包括你自己的行星，并永久提高此后你名下每颗恒星的能量产出。</p>
+<p><b>它会结束吗？</b>不少浏览器策略游戏按赛季运行，每季结束时把所有人清空。Swarm MMO 没有赛季，它有胜利条件：持有一个星系里的每颗恒星，夺下核心的黑洞，在上面囤够 ${b.collapseThreshold} 个巨型探针，然后坍缩它。坍缩会摧毁那个星系，包括你自己的行星，并永久提高此后你名下每颗恒星的能量产出。星系也可能自己走到尽头：没有驻军的黑洞会在第 ${b.instabilityDays} 天失稳，最终把星系坍缩掉，没有人能拿到回报。</p>
 <p><b>手机上能玩吗？</b>拖动、框选和径向菜单在设计时就同时考虑了触屏和鼠标，网站也可以作为渐进式网页应用添加到主屏幕。没有另一个落后于桌面版的手机版。</p>
 
 <h2>数字从哪来</h2>
@@ -151,7 +151,7 @@ export function genrePages(b: Balance): GenrePage[] {
       description:
         "Swarm MMO 把 Galcon 在行星之间拖动的操作放进一个持久共享的星系：没有赛季，没有容量上限，成千上万名玩家，还有一个胜利条件。",
       heading: "类似 Galcon 的游戏",
-      lead: "同样的操作，放在一张不会重置的地图上。",
+      lead: "同样的操作，放在一个和所有人共享的星系里，而不是一局私人对战。",
       body: `
 <p>把这个操作定下来的游戏是 Galcon：从你的一颗行星拖到你想要的那颗，上面的一部分兵力飞过去开打。Swarm MMO 用的是同一个操作。它改的是围绕这个操作的一切，也就是一局，而不是一条机制。</p>
 
@@ -160,7 +160,7 @@ export function genrePages(b: Balance): GenrePage[] {
 <thead><tr><th></th><th>Galcon</th><th>Swarm MMO</th></tr></thead>
 <tbody>
 <tr><td>核心命令</td><td>在行星之间拖动</td><td>在行星之间拖动</td></tr>
-<tr><td>时长</td><td>一局，几分钟</td><td>持久，没有赛季</td></tr>
+<tr><td>时长</td><td>一局，几分钟</td><td>没有赛季，但星系终会结束</td></tr>
 <tr><td>对手</td><td>寥寥几个，或电脑</td><td>星系里的所有人，同时</td></tr>
 <tr><td>地图</td><td>每局生成</td><td>一个共享的螺旋星系，住满再开新的</td></tr>
 <tr><td>容量</td><td>行星会满</td><td>没有上限，也不衰减</td></tr>
@@ -197,7 +197,7 @@ export function genrePages(b: Balance): GenrePage[] {
         {
           question: "Swarm MMO 里有短局吗？",
           answer:
-            "没有。没有赛季也没有大厅，星系不会重置。一次上线可以很短，但游戏本身是连续的。",
+            "没有。没有赛季也没有大厅。一个星系迟早会结束，无论是被玩家坍缩，还是放任它失稳，但新的星系会立刻出现，你上线的时间本身想多短就多短。",
         },
         {
           question: "行星会像 Galcon 里那样满吗？",
