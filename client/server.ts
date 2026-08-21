@@ -7,7 +7,12 @@ import { config } from "dotenv";
 import { Resend } from "resend";
 import { DbConnection } from "./src/generated/index.js";
 import { mountSsrRoutes } from "./src/ssr/mount.js";
-import { PATCH_NOTES, patchNoteLabel, patchNotesSince } from "./src/ssr/content/patchNotes.js";
+import {
+  PATCH_NOTES,
+  groupedByDay,
+  patchNoteLabel,
+  patchNotesSince,
+} from "./src/ssr/content/patchNotes.js";
 import { alternatesFor, sitemapPages, urlFor } from "./src/ssr/routes.js";
 import { render404 } from "./src/ssr/pages/NotFound.js";
 import { logTitle, renderLogDetail } from "./src/logDetail.js";
@@ -1789,19 +1794,21 @@ app.get("/sitemap.xml", (_req, res) => {
 app.get("/api/patch-notes", (req, res) => {
   const lang = req.query.lang;
   const locale: Locale = typeof lang === "string" && isLocale(lang) ? lang : DEFAULT_LOCALE;
+  // The moment the reader last saw the notes (or last played, on a browser with no record).
+  // A missing or unparseable value yields no notes: a client that cannot say what it has
+  // seen is shown nothing rather than everything.
   const since = req.query.since;
-  const notes =
-    typeof since === "string" && /^\d{4}-\d{2}-\d{2}$/.test(since)
-      ? patchNotesSince(since, 10)
-      : [];
+  const entries = typeof since === "string" ? patchNotesSince(since) : [];
   res.setHeader("Cache-Control", "public, max-age=300");
   res.json({
-    latest: PATCH_NOTES[0]?.date ?? "",
-    notes: notes.map((group) => ({
-      date: group.date,
-      label: patchNoteLabel(group.date, locale),
-      entries: group.entries.map((entry) => entry[locale]),
-    })),
+    latest: PATCH_NOTES[0]?.at ?? "",
+    notes: groupedByDay(entries)
+      .slice(0, 10)
+      .map((group) => ({
+        date: group.date,
+        label: patchNoteLabel(group.date, locale),
+        entries: group.texts.map((text) => text[locale]),
+      })),
   });
 });
 

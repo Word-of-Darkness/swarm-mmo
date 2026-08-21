@@ -21,17 +21,19 @@ interface PatchNoteGroup {
   entries: string[];
 }
 
-function readSeenKey(): string | null {
+/** The `at` of the newest note this browser has shown, an ISO timestamp. */
+function readSeenMarker(): string | null {
   try {
-    return localStorage.getItem(PATCH_NOTES_SEEN_KEY);
+    const raw = localStorage.getItem(PATCH_NOTES_SEEN_KEY);
+    return raw && Number.isFinite(Date.parse(raw)) ? raw : null;
   } catch {
     return null;
   }
 }
 
-function writeSeenKey(date: string): void {
+function writeSeenMarker(at: string): void {
   try {
-    localStorage.setItem(PATCH_NOTES_SEEN_KEY, date);
+    localStorage.setItem(PATCH_NOTES_SEEN_KEY, at);
   } catch {
     // Private browsing or a full storage quota. Worst case the modal shows again next
     // load, same as a first-time visitor.
@@ -39,23 +41,19 @@ function writeSeenKey(date: string): void {
 }
 
 /**
- * The cutoff a browser with no local record falls back to: the day of the player's last
- * recorded activity. `last_active` is an activity stamp the server refreshes on gameplay
- * actions, not a per-note acknowledgement, so a player who dismisses the notes on one device
- * and opens a second device with no local record yet may see them once more there.
- */
-function utcDateOf(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
-/**
  * Patch notes the player has not seen yet, shown once at login.
  *
  * "Not seen yet" is decided client-side and recorded in localStorage, exactly like the tips
- * panel's dismissal - not on the server, so there is no new column and no reducer. A browser
- * with no record falls back to the player's last-active date, which means a brand-new
- * account (last_active = now) always starts clean, and so does every account in the
- * Playwright suite: every run spawns a fresh guest.
+ * panel's dismissal - not on the server, so there is no new column and no reducer. Notes
+ * carry full timestamps, so the cutoff is a moment, not a day: on a browser with no marker
+ * it falls back to `last_active`, the moment the player last did anything. A note written
+ * after they logged off shows; one that went live while they were actively playing counts
+ * as experienced. A brand-new account's `last_active` is now, newer than every note, so it
+ * starts clean by construction - and so does every fresh guest in the Playwright suite.
+ *
+ * `last_active` is shared across the account's devices, so a second browser with no marker
+ * may skip notes the player never read on it (their other device was active). The marker
+ * makes each browser exact from its second load on.
  *
  * Calls `onDone` exactly once, whether or not anything was shown, so the caller can hold
  * TipsPanel back until this has had its chance to be the first thing a returning player
@@ -88,7 +86,8 @@ export default function PatchNotesPanel({
     if (!priv) return;
     startedRef.current = true;
 
-    const since = readSeenKey() ?? utcDateOf(Number(priv.lastActive.toMillis()));
+    const since =
+      readSeenMarker() ?? new Date(Number(priv.lastActive.toMillis())).toISOString();
     (async () => {
       try {
         const res = await fetch(
@@ -102,7 +101,7 @@ export default function PatchNotesPanel({
         latestRef.current = typeof data.latest === "string" ? data.latest : "";
         const groups = Array.isArray(data.notes) ? (data.notes as PatchNoteGroup[]) : [];
         if (groups.length === 0) {
-          if (latestRef.current) writeSeenKey(latestRef.current);
+          if (latestRef.current) writeSeenMarker(latestRef.current);
           onDone();
           return;
         }
@@ -120,7 +119,7 @@ export default function PatchNotesPanel({
   if (!notes || notes.length === 0) return null;
 
   const dismiss = () => {
-    if (latestRef.current) writeSeenKey(latestRef.current);
+    if (latestRef.current) writeSeenMarker(latestRef.current);
     setNotes(null);
     onDone();
   };

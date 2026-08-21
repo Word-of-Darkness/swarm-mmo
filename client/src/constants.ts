@@ -393,13 +393,13 @@ export const REFERRAL_CODE_KEY = "swarm_referral_code";
 export const TIPS_HIDDEN_KEY = "swarm_tips_hidden";
 
 /**
- * localStorage key holding the date (YYYY-MM-DD) of the newest patch note this browser has
+ * localStorage key holding the `at` timestamp of the newest patch note this browser has
  * been shown.
  *
- * Absent means never shown on this browser: PatchNotesPanel falls back to the player's
- * last-active date from the server, so a brand-new account (last_active = now) always
- * starts clean. Exported for the same reason as TIPS_HIDDEN_KEY: the Playwright helper
- * seeds it to keep the modal out of every other spec's way.
+ * Absent means never shown on this browser: PatchNotesPanel then falls back to the moment
+ * the player last did anything (`last_active`), so a note written after they logged off
+ * shows and a brand-new account (last_active = now) starts clean. Exported so a Playwright
+ * spec can seed it.
  */
 export const PATCH_NOTES_SEEN_KEY = "swarm_patch_notes_seen";
 

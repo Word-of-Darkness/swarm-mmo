@@ -36,8 +36,9 @@ The patch notes (`client/src/ssr/content/patchNotes.ts`) are the dated record of
 a player can observe: new mechanics, balance changes, fixes, removals. Like the wiki, an entry
 belongs in the same change as the code, not a follow-up.
 
-- Add a bullet under today's date, in all six locales at once. If today already has a group,
-  append to it rather than starting a second one.
+- Prepend a new entry at the top of `PATCH_NOTES`, in all six locales at once, with `at` set
+  to the current UTC time. The timestamp is what decides which players have already seen the
+  note, so never reuse or backdate one; the page shows only the day.
 - Entries are immutable history. Never edit an old entry when a constant is retuned, and never
   route a figure through `balance()` here: a patch note records the number as it was on the day
   it shipped, not the number today. This is also why the file sits outside
