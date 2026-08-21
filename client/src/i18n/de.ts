@@ -397,6 +397,9 @@ export const de: Catalog = {
   "radial.selected": "Gewählt",
   "radial.collapse": "Kollabieren",
   "radial.unstableIn": (_f: Fmt, duration: string) => `instabil, noch ${duration}`,
+  "radial.unstableBite": (f: Fmt, count: number, duration: string) =>
+    `frisst ${f.n(count)} ${f.plural(count, "Megasonde", "Megasonden")} in ${duration}`,
+  "radial.unstableHold": (f: Fmt, perDay: number) => `${f.n(perDay)} pro Tag zum Halten`,
   "radial.blackHole": "Schwarzes Loch",
   "radial.intergalactic": "INTERGALAKTISCH",
   "radial.someIntergalactic": "TEILS INTERGALAKTISCH",

@@ -21,7 +21,9 @@ import {
   fullDiskLifetimeDays,
   megaprobeConsumptionRatePerDay,
   megaprobesConsumedBy,
+  megaprobesDueNextDay,
   msUntilBlackHoleCollapse,
+  nextBlackHoleBite,
 } from "./constants";
 
 interface Fixture {
@@ -120,6 +122,60 @@ describe("black-hole instability parity with the Rust curve", () => {
     // still inside the month the prose promises.
     expect(fullDiskLifetimeDays()).toBeGreaterThan(BLACK_HOLE_INSTABILITY_MS / DAY_MS);
     expect(fullDiskLifetimeDays()).toBeLessThan(40);
+  });
+
+  // The two figures the black hole's own menu reports: what the next tick takes, and what a
+  // day of ticks takes. Both are read off the same cumulative the server subtracts from, so
+  // what they have to prove is that they name the tick's real delta rather than a rate.
+  it("names the hour the next megaprobe comes off, and how many", () => {
+    for (const msUnstable of [0, HOUR_MS, 6 * HOUR_MS, DAY_MS, 3 * DAY_MS, 9 * DAY_MS]) {
+      // Up to date with the curve, which is what a black hole is between ticks.
+      const consumed = megaprobesConsumedBy(msUnstable);
+      const bite = nextBlackHoleBite(consumed, msUnstable);
+      // A debit is always coming, it always lands on an hour boundary, and it is always at
+      // least one megaprobe: a bite of 0 would be a menu line that says nothing is happening
+      // to a garrison that is being eaten.
+      expect(bite.megaprobes).toBeGreaterThanOrEqual(1);
+      const at = msUnstable + bite.msUntil;
+      expect(at % HOUR_MS).toBe(0);
+      expect(bite.megaprobes).toBe(megaprobesConsumedBy(at) - consumed);
+      // And it is the FIRST such hour: nothing comes off in the hour before it.
+      expect(megaprobesConsumedBy(at - HOUR_MS)).toBe(consumed);
+    }
+  });
+
+  it("carries an uncollected hour into the next debit", () => {
+    // The maintenance tick runs every 30 s, so a black hole can be an hour behind the curve
+    // for a moment. What the next tick takes is the whole arrears, not one hour of it.
+    const msUnstable = 9 * DAY_MS;
+    const behind = megaprobesConsumedBy(msUnstable - HOUR_MS);
+    const bite = nextBlackHoleBite(behind, msUnstable);
+    expect(bite.msUntil).toBe(0);
+    expect(bite.megaprobes).toBe(megaprobesConsumedBy(msUnstable) - behind);
+    expect(bite.megaprobes).toBeGreaterThan(
+      megaprobesConsumedBy(msUnstable) - megaprobesConsumedBy(msUnstable - HOUR_MS) - 1,
+    );
+  });
+
+  it("quotes a day's toll off the curve, not off the instant rate", () => {
+    // The first row the fixture pins: a day of instability eats `consumedTotal` at day 1.
+    const dayOne = fixture.consumption.find((row) => row.daysUnstable === 1)!;
+    expect(megaprobesDueNextDay(0, 0)).toBe(dayOne.consumedTotal);
+    for (const msUnstable of [0, DAY_MS, 5 * DAY_MS, 10 * DAY_MS]) {
+      const consumed = megaprobesConsumedBy(msUnstable);
+      const due = megaprobesDueNextDay(consumed, msUnstable);
+      expect(due).toBe(megaprobesConsumedBy(msUnstable + DAY_MS) - consumed);
+      // What "a day to hold" claims: this much is exactly spent by the end of the day, so a
+      // garrison of it is gone by then and one megaprobe more outlives the day. The hour the
+      // last of it comes off can be earlier than the 24th — the toll only moves on whole
+      // hours — which is why the claim is about the day and not about the hour.
+      expect(msUntilBlackHoleCollapse(consumed, due, msUnstable)).toBeLessThanOrEqual(DAY_MS);
+      expect(msUntilBlackHoleCollapse(consumed, due + 1, msUnstable)).toBeGreaterThan(DAY_MS);
+      // Never below the rate at the start of the day, since the rate only climbs.
+      expect(due).toBeGreaterThanOrEqual(
+        Math.floor(megaprobeConsumptionRatePerDay(msUnstable / HOUR_MS)),
+      );
+    }
   });
 
   it("starts eating only after the border toll has reached zero", () => {

@@ -449,6 +449,9 @@ export const tr: Catalog = {
   "radial.selected": "Seçildi",
   "radial.collapse": "Çökert",
   "radial.unstableIn": (_f: Fmt, duration: string) => `dengesiz, ${duration} kaldı`,
+  "radial.unstableBite": (f: Fmt, count: number, duration: string) =>
+    `${duration} içinde ${f.n(count)} mega sonda yiyor`,
+  "radial.unstableHold": (f: Fmt, perDay: number) => `korumak için günde ${f.n(perDay)}`,
   "radial.blackHole": "Kara delik",
   "radial.intergalactic": "GALAKSİLER ARASI",
   "radial.someIntergalactic": "BAZI KAYNAKLAR GALAKSİLER ARASI",

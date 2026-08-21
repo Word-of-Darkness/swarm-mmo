@@ -444,6 +444,9 @@ export const zh: Catalog = {
   "radial.selected": "已选",
   "radial.collapse": "坍缩",
   "radial.unstableIn": (_f: Fmt, duration: string) => `不稳定，剩余 ${duration}`,
+  "radial.unstableBite": (f: Fmt, count: number, duration: string) =>
+    `${duration} 后吞噬 ${f.n(count)} 个巨型探针`,
+  "radial.unstableHold": (f: Fmt, perDay: number) => `每天 ${f.n(perDay)} 个可维持`,
   "radial.blackHole": "黑洞",
   "radial.intergalactic": "跨星系",
   "radial.someIntergalactic": "部分来源为跨星系",

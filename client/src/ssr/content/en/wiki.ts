@@ -186,6 +186,7 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 <p>One megaprobe is ${b.probesPerMegaprobe} probes, two conversions deep, so the probes column is the one that compares against what your planets make.</p>
 <p>If the garrison reaches 0, the galaxy collapses exactly as a player-triggered collapse does, every planet and sun in it destroyed, except nobody is paid: no prestige level, no credits.</p>
 <p>The black hole has to be yours to feed: a hostile arrival subtracts from the garrison instead of adding to it. Holding a galaxy means holding its black hole.</p>
+<p>Click a black hole you own and the menu names the time its garrison has left, the next megaprobes to come off it and when, and what the coming day takes, which is what a feed has to match to hold the garrison level.</p>
 <p>A galaxy nobody garrisons is gone at day ${b.instabilityDays}. One that is held lasts about a month, and holding more of it buys very little extra: the rate doubles daily, so quadrupling what you produce moves the day it falls by about two. Every planet in the disk at max level reaches day ${b.fullDiskLifetimeDays}.</p>
 <p>A collapse-ready stockpile of ${b.collapseThreshold} megaprobes buys about ${b.collapseThresholdDaysAtOnset} days of survival on its own, with nothing else feeding it.</p>
 <p>New galaxies spawn as the existing ones fill up, and a galaxy that ends either way frees its space.</p>`,

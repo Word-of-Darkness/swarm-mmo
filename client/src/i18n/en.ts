@@ -427,6 +427,11 @@ export const en = {
   "radial.collapse": "Collapse",
   /** Third detail line on the Collapse button once the black hole has turned unstable. */
   "radial.unstableIn": (_f: Fmt, duration: string) => `unstable, ${duration} left`,
+  /** Fourth line: the next debit, and how long until it lands. */
+  "radial.unstableBite": (f: Fmt, count: number, duration: string) =>
+    `eats ${f.n(count)} ${f.plural(count, "megaprobe", "megaprobes")} in ${duration}`,
+  /** Fifth line: what the coming day costs, which is what feeding it has to match. */
+  "radial.unstableHold": (f: Fmt, perDay: number) => `${f.n(perDay)} a day to hold`,
   "radial.blackHole": "Black Hole",
   "radial.intergalactic": "INTERGALACTIC",
   "radial.someIntergalactic": "SOME SOURCES INTERGALACTIC",

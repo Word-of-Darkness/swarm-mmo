@@ -231,6 +231,36 @@ export function msUntilBlackHoleCollapse(
   return Math.max(0, hi * HOUR_MS - msUnstable);
 }
 
+// The next debit: how long until the garrison drops again, and by how much. The cumulative
+// only moves on whole hours, so an unstable black hole takes nothing at all for most of the
+// first day and then a megaprobe at once; a per-hour figure read off the rate would say "0"
+// through both halves of that.
+//
+// The wait is `msUntilBlackHoleCollapse` against a garrison of 1, which is the same question:
+// the first hour boundary whose total exceeds what has already been taken. Anything the
+// server has not collected yet is inside `megaprobes`, because that is what the next tick
+// subtracts.
+export function nextBlackHoleBite(
+  consumedMegaprobes: number,
+  msUnstable: number,
+): { msUntil: number; megaprobes: number } {
+  const msUntil = msUntilBlackHoleCollapse(consumedMegaprobes, 1, msUnstable);
+  return {
+    msUntil,
+    megaprobes: Math.max(0, megaprobesConsumedBy(msUnstable + msUntil) - consumedMegaprobes),
+  };
+}
+
+// Megaprobes the next 24 hours take, which is the rate a garrison has to be fed at to hold.
+//
+// Read off the cumulative rather than `megaprobeConsumptionRatePerDay`, which is the rate at
+// this instant and so undercounts a day: the last hour of the coming day costs twice what the
+// first one does.
+export function megaprobesDueNextDay(consumedMegaprobes: number, msUnstable: number): number {
+  const dayOut = megaprobesConsumedBy(msUnstable + 24 * HOUR_MS);
+  return Math.max(0, dayOut - consumedMegaprobes);
+}
+
 // The galaxy age, in whole days, at which a galaxy falls when every planet in its disk is held
 // at MAX_LEVEL and everything they make is routed into the black hole. The upper bound on a
 // galaxy's life, which is the figure that says whether the doubling period is tuned: one that

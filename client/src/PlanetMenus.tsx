@@ -6,7 +6,7 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider, { valueToT, type RadialSnap } from "./RadialSlider";
 import IconButton from "./IconButton";
-import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, msUntilBlackHoleCollapse, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
+import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, megaprobesDueNextDay, msUntilBlackHoleCollapse, nextBlackHoleBite, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
 import { computeProbes, countGalaxySunControl, formatGraceRemaining } from "./gameLogic";
 import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import { planetMenuControls } from "./targeting";
@@ -455,6 +455,23 @@ export function BlackHoleRadialMenu({
     ? openedAt - Number(galaxy.createdAt.toMillis()) - BLACK_HOLE_INSTABILITY_MS
     : -1;
 
+  // The lines the Collapse button grows once the black hole is eating its own garrison: the
+  // deadline, the next debit, and what a day of debits costs, which is the feed rate that
+  // holds the galaxy. Built here rather than inline, so nothing on this curve is evaluated
+  // for a galaxy that has not turned unstable yet and has a negative `unstableFor`.
+  const unstableDetail: string[] = [];
+  if (unstableFor >= 0) {
+    const consumed = Number(bh.consumedMegaprobes);
+    const bite = nextBlackHoleBite(consumed, unstableFor);
+    unstableDetail.push(
+      t("radial.unstableIn", formatGraceRemaining(
+        msUntilBlackHoleCollapse(consumed, megaprobes, unstableFor),
+      )),
+      t("radial.unstableBite", bite.megaprobes, formatGraceRemaining(bite.msUntil)),
+      t("radial.unstableHold", megaprobesDueNextDay(consumed, unstableFor)),
+    );
+  }
+
   const suns = [...conn.db.sun.iter()].map((s) => ({
     galaxyId: s.galaxyId,
     ownerHex: hexOfOrNull(s.ownerId),
@@ -486,13 +503,9 @@ export function BlackHoleRadialMenu({
         total === 0
           ? "counting this galaxy's suns"
           : `${friendly.toLocaleString()} / ${requiredSuns.toLocaleString()} suns`,
-        // Once the black hole is eating its own garrison, the deadline belongs next to the
-        // count it is eating. Both gates can be met and still be missed.
-        ...(unstableFor >= 0
-          ? [t("radial.unstableIn", formatGraceRemaining(
-              msUntilBlackHoleCollapse(Number(bh.consumedMegaprobes), megaprobes, unstableFor),
-            ))]
-          : []),
+        // Once the black hole is eating its own garrison, its deadline and its toll belong
+        // next to the count they are eating. Both gates can be met and still be missed.
+        ...unstableDetail,
       ],
       action: canCollapse ? () => onCollapse(galaxyId) : undefined,
       disabled: !canCollapse,
