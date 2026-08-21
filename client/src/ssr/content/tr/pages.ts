@@ -4,7 +4,7 @@
 // İçinde bağlantı geçen cümleler tek bir HTML dizesi olarak durur; böylece bağlantı
 // Türkçenin istediği yere gidebilir. ../../types.ts içindeki nota bakınız.
 import { DISCORD_URL } from "../../site.js";
-import type { LeaderboardContent, NotFoundContent, WikiHubContent } from "../../types.js";
+import type { LeaderboardContent, NotFoundContent, PatchNotesContent, WikiHubContent } from "../../types.js";
 
 export const WIKI_HUB: WikiHubContent = {
   title: "Swarm MMO Wiki — Rehberler, mekanikler ve kontroller",
@@ -30,6 +30,14 @@ export const LEADERBOARD: LeaderboardContent = {
   clansHeading: "En iyi klanlar",
   outroHtml:
     'Yeni misin? Enerjinin, güneşlerin ve kara deliklerin nasıl işlediğini <a href="/tr/wiki">Swarm MMO Wiki</a>\'de bulabilirsin.',
+};
+
+export const PATCH_NOTES: PatchNotesContent = {
+  title: "Yama Notları — Swarm MMO",
+  description:
+    "Swarm MMO'daki oyuncunun fark edeceği bütün değişiklikler, tarihli, en yeniden en eskiye: yeni mekanikler, denge değişiklikleri ve düzeltmeler.",
+  heading: "Yama Notları",
+  lead: "Bir oyuncunun fark edeceği bütün Swarm MMO değişiklikleri, en yeniden en eskiye.",
 };
 
 export const NOT_FOUND: NotFoundContent = {

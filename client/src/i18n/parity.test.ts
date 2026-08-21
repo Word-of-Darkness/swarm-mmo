@@ -33,7 +33,7 @@ describe("the game and the website agree on the language list", () => {
     // Express renders. sitePath() decides where, mountSsrRoutes() decides what exists, and
     // both read localePath() - one of them by copy.
     for (const locale of LOCALES) {
-      for (const path of ["/", "/wiki", "/wiki/strategy", "/leaderboard"]) {
+      for (const path of ["/", "/wiki", "/wiki/strategy", "/leaderboard", "/patch-notes"]) {
         expect(sitePath(locale, path), `${locale} ${path}`).toBe(
           localePath(locale as (typeof SSR_LOCALES)[number], path),
         );

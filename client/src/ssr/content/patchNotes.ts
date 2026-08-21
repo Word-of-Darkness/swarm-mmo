@@ -1,0 +1,253 @@
+// The patch notes: one bullet per player-visible change, dated, in all six locales.
+//
+// Deliberately not a content/<locale>/ file. numbers.test.ts globs content/<locale>/*.ts and
+// flags hand-typed figures that look like balance constants — correctly so for the wiki, since
+// a wiki page must track a retuned constant. A patch note must do the opposite: it records the
+// number as it was on the day the change shipped, so it must never call balance() and must
+// never be "corrected" when a constant changes later. Sitting outside content/<locale>/ is what
+// keeps that test from ever flagging this file, and the reason has to stay documented here or
+// the next edit will "fix" a historical figure to match the present.
+//
+// Entries are immutable history: append new ones, never rewrite an old one. See the "Keeping
+// the patch notes up to date" section in CLAUDE.md.
+import { bcp47, type Locale } from "../i18n/locales.js";
+
+export interface PatchNote {
+  /** YYYY-MM-DD, the day the change reached players. */
+  date: string;
+  /** One bullet per change, plain text (escaped when rendered), in every locale. */
+  entries: Array<Record<Locale, string>>;
+}
+
+// Newest first. New entries go at the top, under today's date, or as a new bullet in today's
+// group if one already exists.
+export const PATCH_NOTES: PatchNote[] = [
+  {
+    date: "2026-08-21",
+    entries: [
+      { en: "The black hole menu now shows the exact time left, the next megaprobes it will eat and when, and what the coming day will cost to hold.", de: "Das Menü des Schwarzen Lochs zeigt jetzt die genaue verbleibende Zeit, die nächsten Megasonden, die es aufzehrt, samt Zeitpunkt, und was der kommende Tag zum Halten kostet.", es: "El menú del agujero negro ahora muestra el tiempo exacto que queda, las próximas megasondas que consumirá y cuándo, y lo que costará mantenerlo el día siguiente.", fr: "Le menu du trou noir affiche maintenant le temps restant exact, les prochaines mégasondes qu'il consommera et quand, ainsi que le coût pour tenir la journée suivante.", tr: "Kara delik menüsü artık tam olarak kalan süreyi, bir sonraki mega sondaları ne zaman yiyeceğini ve önümüzdeki günü elde tutmanın bedelini gösteriyor.", zh: "黑洞菜单现在会显示剩余的精确时间、下一次将吞噬多少个巨型探针以及具体时间，还有接下来一天要守住黑洞需要消耗多少。" },
+    ],
+  },
+  {
+    date: "2026-08-20",
+    entries: [
+      { en: "Black holes turn unstable 14 days after a galaxy is created, and start eating their own megaprobe garrison: 1 a day at first, doubling every day after. An ungarrisoned galaxy is destroyed at day 14; a defended one lasts about a month.", de: "Schwarze Löcher werden 14 Tage nach der Entstehung einer Galaxie instabil und beginnen, ihre eigene Megasonden-Garnison aufzuzehren: zuerst 1 pro Tag, danach verdoppelt sich die Rate jeden Tag. Eine Galaxie ohne Garnison wird an Tag 14 zerstört, eine verteidigte hält etwa einen Monat.", es: "Los agujeros negros se vuelven inestables 14 días después de crearse una galaxia, y empiezan a consumir su propia guarnición de megasondas: 1 al día al principio, duplicándose cada día. Una galaxia sin guarnición se destruye en el día 14; una defendida dura alrededor de un mes.", fr: "Les trous noirs deviennent instables 14 jours après la création d'une galaxie, et commencent à consommer leur propre garnison de mégasondes : 1 par jour au début, un rythme qui double chaque jour ensuite. Une galaxie sans garnison est détruite au jour 14 ; une galaxie défendue dure environ un mois.", tr: "Kara delikler bir galaksi oluşturulduktan 14 gün sonra dengesizleşiyor ve kendi mega sonda garnizonunu tüketmeye başlıyor: önce günde 1, sonrasında her gün ikiye katlanarak. Garnizonsuz bir galaksi 14. günde yok oluyor; savunulan bir galaksi yaklaşık bir ay dayanıyor.", zh: "黑洞在星系创建 14 天后失稳，开始吞噬自己的巨型探针驻军：起初每天 1 个，此后每天翻倍。没有驻军的星系会在第 14 天被摧毁；有人守卫的星系能撑大约一个月。" },
+      { en: "You get a one-time warning when your black hole turns unstable.", de: "Beim Instabilwerden des eigenen Schwarzen Lochs gibt es einmalig eine Warnung.", es: "Recibes un aviso único cuando tu agujero negro se vuelve inestable.", fr: "Vous recevez un avertissement unique quand votre trou noir devient instable.", tr: "Kara deliğin dengesizleştiğinde bir kereye mahsus bir uyarı alıyorsun.", zh: "黑洞失稳时你会收到一次性提醒。" },
+    ],
+  },
+  {
+    date: "2026-08-19",
+    entries: [
+      { en: "You can now hand a planet or a sun to another player.", de: "Ein Planet oder eine Sonne lässt sich jetzt einem anderen Spieler übergeben.", es: "Ahora puedes dar un planeta o un sol a otro jugador.", fr: "Vous pouvez maintenant céder une planète ou un soleil à un autre joueur.", tr: "Artık bir gezegen ya da güneş başka bir oyuncuya verilebiliyor.", zh: "现在可以把一颗行星或恒星移交给其他玩家。" },
+    ],
+  },
+  {
+    date: "2026-08-18",
+    entries: [
+      { en: "The intergalactic toll no longer tracks how much of a galaxy is claimed. It now falls with the galaxy's age: full for the first 3 days, then down 10 points a day until it reaches zero at day 13.", de: "Der Grenzzoll richtet sich nicht mehr danach, wie viel von einer Galaxie eingenommen ist. Er sinkt jetzt mit dem Alter der Galaxie: die ersten 3 Tage voll, danach 10 Punkte pro Tag weniger, bis er an Tag 13 bei null liegt.", es: "El peaje de frontera ya no depende de cuánto de una galaxia está conquistado. Ahora baja con la edad de la galaxia: al 100% los primeros 3 días, y luego baja 10 puntos al día hasta llegar a 0 en el día 13.", fr: "Le péage de frontière ne suit plus la part de galaxie conquise. Il baisse maintenant avec l'âge de la galaxie : intégral pendant les 3 premiers jours, puis en baisse de 10 points par jour jusqu'à atteindre zéro au jour 13.", tr: "Sınır bedeli artık bir galaksinin ne kadarının ele geçirildiğini takip etmiyor. Artık galaksinin yaşıyla düşüyor: ilk 3 gün tam, ardından günde 10 puan düşerek 13. günde sıfıra ulaşıyor.", zh: "过境费不再跟踪星系已被占领的比例，而是随星系年龄下降：头 3 天维持满额，此后每天下降 10 个百分点，到第 13 天降到 0。" },
+      { en: "Fixed attack lines not being drawn.", de: "Einen Fehler behoben, bei dem Angriffslinien nicht gezeichnet wurden.", es: "Se corrigió que las líneas de ataque no se dibujaran.", fr: "Correction des lignes d'attaque qui ne s'affichaient pas.", tr: "Saldırı çizgilerinin çizilmemesi hatası giderildi.", zh: "修复了攻击线未能绘制的错误。" },
+      { en: "Fixed sending swarms at suns.", de: "Einen Fehler beim Schicken von Schwärmen auf Sonnen behoben.", es: "Se corrigió el envío de enjambres a soles.", fr: "Correction de l'envoi d'essaims sur les soleils.", tr: "Güneşlere sürü yollama hatası giderildi.", zh: "修复了向恒星派出蜂群的错误。" },
+    ],
+  },
+  {
+    date: "2026-08-16",
+    entries: [
+      { en: "French localisation added.", de: "Französische Lokalisierung hinzugefügt.", es: "Se añadió la localización en francés.", fr: "Ajout de la localisation française.", tr: "Fransızca yerelleştirme eklendi.", zh: "新增法语本地化。" },
+      { en: "The Command Center now offers a 1-day rental plan alongside the monthly one.", de: "Die Kommandozentrale bietet jetzt neben dem monatlichen Plan auch einen 1-Tages-Plan an.", es: "El Centro de mando ahora ofrece un plan de alquiler de 1 día además del mensual.", fr: "Le Centre de commandement propose maintenant un forfait d'un jour en plus du forfait mensuel.", tr: "Komuta Merkezi artık aylık planın yanında 1 günlük bir kiralama seçeneği de sunuyor.", zh: "指挥中心现在除包月套餐外，还提供 1 天的租用套餐。" },
+      { en: "How the intergalactic toll is measured changed: it now weighs the black hole, the suns and the planets separately, with the black hole worth about 82% of a galaxy.", de: "Wie der Grenzzoll berechnet wird, hat sich geändert: er gewichtet jetzt das Schwarze Loch, die Sonnen und die Planeten getrennt, wobei das Schwarze Loch etwa 82% einer Galaxie ausmacht.", es: "Cambió cómo se mide el peaje de frontera: ahora pondera el agujero negro, los soles y los planetas por separado, y el agujero negro vale alrededor del 82% de una galaxia.", fr: "La façon de calculer le péage de frontière a changé : il pèse maintenant séparément le trou noir, les soleils et les planètes, le trou noir comptant pour environ 82% d'une galaxie.", tr: "Sınır bedelinin nasıl ölçüldüğü değişti: artık kara deliği, güneşleri ve gezegenleri ayrı ayrı tartıyor; kara delik bir galaksinin yaklaşık %82'sini oluşturuyor.", zh: "过境费的计算方式发生变化：现在会分别衡量黑洞、恒星和行星，其中黑洞约占一个星系价值的 82%。" },
+    ],
+  },
+  {
+    date: "2026-08-14",
+    entries: [
+      { en: "You keep your probes when a planet goes neutral, instead of losing them.", de: "Sonden auf einem Planeten, der neutral wird, gehen nicht mehr verloren, sie bleiben erhalten.", es: "Ahora conservas tus sondas cuando un planeta se queda sin dueño, en vez de perderlas.", fr: "Vous gardez vos sondes quand une planète redevient neutre, au lieu de les perdre.", tr: "Bir gezegen sahipsiz kaldığında sondalarını kaybetmek yerine elinde tutuyorsun.", zh: "行星变为无主时，探针会保留下来，不再损失。" },
+      { en: "Box-select improved.", de: "Rahmenauswahl verbessert.", es: "Se mejoró la selección por marco.", fr: "La sélection au cadre a été améliorée.", tr: "Kutu seçimi iyileştirildi.", zh: "框选功能有所改进。" },
+      { en: "The share card is now a JPEG.", de: "Die Teilen-Karte ist jetzt ein JPEG.", es: "La tarjeta para compartir ahora es un JPEG.", fr: "La carte de partage est maintenant au format JPEG.", tr: "Paylaşım kartı artık bir JPEG.", zh: "分享卡片现在是 JPEG 格式。" },
+    ],
+  },
+  {
+    date: "2026-08-13",
+    entries: [
+      { en: "Command Center presets can now be saved.", de: "Vorlagen für die Kommandozentrale können jetzt gespeichert werden.", es: "Ahora se pueden guardar preajustes del Centro de mando.", fr: "Les préréglages du Centre de commandement peuvent maintenant être enregistrés.", tr: "Komuta Merkezi'nde artık hazır ayarlar kaydedilebiliyor.", zh: "指挥中心现在可以保存预设。" },
+      { en: "Attack automation can now be scripted through the Command Center.", de: "Angriffsautomatik lässt sich jetzt über die Kommandozentrale skripten.", es: "La automatización de ataque ahora se puede programar desde el Centro de mando.", fr: "L'automatisation d'attaque peut maintenant être scriptée depuis le Centre de commandement.", tr: "Saldırı otomasyonu artık Komuta Merkezi üzerinden kurulabiliyor.", zh: "现在可以通过指挥中心编写攻击自动化脚本。" },
+      { en: "The Command Center's CPU budget doubled: 6'000 pooled, refilling fully in 120 minutes.", de: "Das CPU-Budget der Kommandozentrale wurde verdoppelt: 6'000 im Vorrat, der sich in 120 Minuten vollständig auffüllt.", es: "Se duplicó la reserva de CPU del Centro de mando: 6000 en total, que se recarga por completo en 120 minutos.", fr: "Le budget CPU du Centre de commandement double : 6 000 en réserve, régénération complète en 120 minutes.", tr: "Komuta Merkezi'nin CPU havuzu iki katına çıktı: havuzda 6.000 CPU birikiyor, boş bir havuz 120 dakikada tamamen doluyor.", zh: "指挥中心的 CPU 预算翻倍：共享池 6'000，120 分钟内完全恢复。" },
+      { en: "New Tips panel, shown once per session unless turned off.", de: "Neues Tipps-Panel, das einmal pro Sitzung gezeigt wird, sofern nicht abgeschaltet.", es: "Nuevo panel de Consejos, que se muestra una vez por sesión salvo que se desactive.", fr: "Nouveau panneau Astuces, affiché une fois par session sauf désactivation.", tr: "Kapatılmadığı sürece oturum başına bir kez gösterilen yeni İpuçları paneli.", zh: "新增提示面板，每个会话显示一次，除非关闭。" },
+      { en: "Sending swarms no longer clears your current selection.", de: "Das Schicken von Schwärmen leert die aktuelle Auswahl nicht mehr.", es: "Enviar enjambres ya no borra la selección actual.", fr: "Envoyer des essaims ne vide plus votre sélection en cours.", tr: "Sürü yollamak artık geçerli seçimini temizlemiyor.", zh: "派出蜂群不再清空当前选区。" },
+    ],
+  },
+  {
+    date: "2026-08-12",
+    entries: [
+      { en: "Probe upgrades no longer lose probes to rounding when converting up a tier.", de: "Beim Umwandeln von Sonden in eine höhere Stufe gehen keine Sonden mehr durch Rundung verloren.", es: "Convertir sondas de un nivel a otro ya no pierde sondas por redondeo.", fr: "Les améliorations de sondes ne perdent plus de sondes à l'arrondi lors du passage à un palier supérieur.", tr: "Sonda yükseltmeleri artık bir kademeye çevrilirken yuvarlamayla sonda kaybetmiyor.", zh: "探针升级折算到更高一档时，不再因四舍五入而损失探针。" },
+      { en: "New \"gyro halo\" cosmetic.", de: "Neue Kosmetik «Gyro-Halo».", es: "Nueva skin: «halo giroscópico».", fr: "Nouveau cosmétique « halo gyroscopique ».", tr: "Yeni \"gyro halo\" kozmetiği.", zh: "新增\"陀螺光环\"外观。" },
+    ],
+  },
+  {
+    date: "2026-08-11",
+    entries: [
+      { en: "Collapsing a galaxy now pays 100 credits, on top of its usual reward.", de: "Eine Galaxie kollabieren zu lassen zahlt jetzt zusätzlich zur üblichen Belohnung 100 Credits.", es: "Colapsar una galaxia ahora paga 100 créditos, además de su recompensa habitual.", fr: "Faire s'effondrer une galaxie verse maintenant 100 crédits, en plus de sa récompense habituelle.", tr: "Bir galaksiyi çökertmek artık olağan ödülünün üzerine 100 kredi de ödüyor.", zh: "坍缩星系现在除了原有奖励外，还额外支付 100 点数。" },
+      { en: "Simplified Chinese, Turkish and Spanish localisations added.", de: "Lokalisierungen für vereinfachtes Chinesisch, Türkisch und Spanisch hinzugefügt.", es: "Se añadieron las localizaciones en chino simplificado, turco y español.", fr: "Ajout des localisations chinois simplifié, turc et espagnol.", tr: "Basitleştirilmiş Çince, Türkçe ve İspanyolca yerelleştirmeleri eklendi.", zh: "新增简体中文、土耳其语和西班牙语本地化。" },
+      { en: "The language switcher is now a dropdown and defaults to your browser's language.", de: "Die Sprachauswahl ist jetzt ein Dropdown und wählt standardmässig die Sprache des Browsers.", es: "El selector de idioma ahora es un menú desplegable y usa por defecto el idioma del navegador.", fr: "Le sélecteur de langue est maintenant un menu déroulant et utilise par défaut la langue du navigateur.", tr: "Dil değiştirici artık bir açılır menü ve varsayılan olarak tarayıcının dilini kullanıyor.", zh: "语言切换器现在是下拉菜单，默认使用浏览器语言。" },
+      { en: "Meteorites can no longer be upgraded.", de: "Meteoriten lassen sich nicht mehr aufwerten.", es: "Los meteoritos ya no se pueden mejorar.", fr: "Les météorites ne peuvent plus être améliorés.", tr: "Göktaşları artık yükseltilemiyor.", zh: "陨石不能再升级。" },
+      { en: "New pages comparing Swarm MMO to other space strategy games.", de: "Neue Seiten, die Swarm MMO mit anderen Weltraum-Strategiespielen vergleichen.", es: "Nuevas páginas que comparan Swarm MMO con otros juegos de estrategia espacial.", fr: "Nouvelles pages comparant Swarm MMO à d'autres jeux de stratégie spatiale.", tr: "Swarm MMO'yu diğer uzay strateji oyunlarıyla karşılaştıran yeni sayfalar.", zh: "新增将 Swarm MMO 与其他太空策略游戏对比的页面。" },
+    ],
+  },
+  {
+    date: "2026-08-10",
+    entries: [
+      { en: "German localisation added.", de: "Deutsche Lokalisierung hinzugefügt.", es: "Se añadió la localización en alemán.", fr: "Ajout de la localisation allemande.", tr: "Almanca yerelleştirme eklendi.", zh: "新增德语本地化。" },
+      { en: "New attack animation.", de: "Neue Angriffsanimation.", es: "Nueva animación de ataque.", fr: "Nouvelle animation d'attaque.", tr: "Yeni saldırı animasyonu.", zh: "新增攻击动画。" },
+      { en: "Sun energy is now paid once per owner, not once per sun.", de: "Sonnenenergie wird jetzt einmal pro Besitzer ausgezahlt, nicht mehr einmal pro Sonne.", es: "La energía de los soles ahora se paga una vez por dueño, no una vez por sol.", fr: "L'énergie solaire est maintenant versée une fois par propriétaire, et non plus une fois par soleil.", tr: "Güneş enerjisi artık güneş başına değil, sahip başına bir kez ödeniyor.", zh: "恒星的能量现在按每个所有者结算一次，不再按每颗恒星单独结算。" },
+      { en: "Fixed a bug where the client could hang on \"Connecting...\" with a stale login.", de: "Ein Fehler behoben, bei dem der Client bei einem veralteten Login bei «Verbindung zum Server …» hängen bleiben konnte.", es: "Se corrigió un error por el que el cliente podía quedarse colgado en «Conectando...» con una sesión caducada.", fr: "Correction d'un bug où le client pouvait rester bloqué sur « Connexion… » avec une connexion périmée.", tr: "İstemcinin eski bir oturum açma bilgisiyle \"Sunucuya bağlanılıyor…\" ekranında kilitlenmesine yol açan bir hata giderildi.", zh: "修复了客户端可能因登录信息过期而卡在\"正在连接服务器…\"的错误。" },
+    ],
+  },
+  {
+    date: "2026-08-09",
+    entries: [
+      { en: "Full UI overhaul.", de: "Vollständige Überarbeitung der Benutzeroberfläche.", es: "Renovación completa de la interfaz.", fr: "Refonte complète de l'interface.", tr: "Arayüzün tamamı yeniden tasarlandı.", zh: "界面全面改版。" },
+      { en: "A planet's level is now shown on the body itself.", de: "Die Stufe eines Planeten wird jetzt direkt auf dem Körper angezeigt.", es: "El nivel de un planeta ahora se muestra sobre el propio cuerpo.", fr: "Le niveau d'une planète s'affiche maintenant sur le corps lui-même.", tr: "Bir gezegenin seviyesi artık cismin üzerinde gösteriliyor.", zh: "行星等级现在直接显示在天体本身上。" },
+      { en: "New sun and black hole visuals.", de: "Neue Grafiken für Sonnen und Schwarze Löcher.", es: "Nuevos aspectos visuales para los soles y los agujeros negros.", fr: "Nouveaux visuels pour les soleils et les trous noirs.", tr: "Yeni güneş ve kara delik görselleri.", zh: "恒星和黑洞有了新的视觉效果。" },
+      { en: "The intergalactic toll can no longer be avoided by routing around it.", de: "Der Grenzzoll lässt sich nicht mehr umgehen, indem man um ihn herum fliegt.", es: "El peaje de frontera ya no se puede evitar rodeándolo.", fr: "Le péage de frontière ne peut plus être évité en le contournant.", tr: "Sınır bedeli artık etrafından dolaşılarak atlanamıyor.", zh: "过境费不能再通过绕路避开。" },
+      { en: "Comets no longer generate probes.", de: "Kometen produzieren keine Sonden mehr.", es: "Los cometas ya no generan sondas.", fr: "Les comètes ne génèrent plus de sondes.", tr: "Kuyruklu yıldızlar artık sonda üretmiyor.", zh: "彗星不再产出探针。" },
+    ],
+  },
+  {
+    date: "2026-08-08",
+    entries: [
+      { en: "New close-range \"micromap\" overlay.", de: "Neues Nahbereichs-Overlay, die «Mikrokarte».", es: "Nueva superposición de corto alcance, el «micromapa».", fr: "Nouvelle incrustation de vue rapprochée, la « micro-carte ».", tr: "Yakın menzil için yeni bir \"mikroharita\" görünümü.", zh: "新增近距离\"微缩地图\"叠层。" },
+      { en: "Intergalactic travel loss raised: only 10% of a launched swarm survives crossing a galaxy border, down from 50%.", de: "Der Verlust bei intergalaktischen Reisen wurde erhöht: nur noch 10% eines gestarteten Schwarms überleben das Überqueren einer Galaxiegrenze, zuvor 50%.", es: "Se subió la pérdida en los viajes intergalácticos: solo el 10% de un enjambre lanzado sobrevive al cruzar una frontera de galaxia, antes el 50%.", fr: "Les pertes lors des voyages intergalactiques sont relevées : seuls 10% d'un essaim lancé survivent à la traversée d'une frontière de galaxie, contre 50% auparavant.", tr: "Galaksiler arası yolculuk kaybı yükseltildi: yollanan bir sürünün galaksi sınırını geçerken artık yalnızca %10'u hayatta kalıyor, önceden %50'ydi.", zh: "提高了星系间旅行的损耗：跨越星系边界后，派出的蜂群只有 10% 能存活，此前是 50%。" },
+      { en: "The quest system and its descriptions were improved.", de: "Das Quest-System und seine Beschreibungen wurden verbessert.", es: "Se mejoraron el sistema de misiones y sus descripciones.", fr: "Le système de quêtes et ses descriptions ont été améliorés.", tr: "Görev sistemi ve açıklamaları iyileştirildi.", zh: "改进了任务系统及其说明文字。" },
+    ],
+  },
+  {
+    date: "2026-08-07",
+    entries: [
+      { en: "The Command Center added: a paid subscription that lets you script automated commands.", de: "Die Kommandozentrale hinzugefügt: eine kostenpflichtige Miete, mit der sich automatisierte Befehle skripten lassen.", es: "Se añadió el Centro de mando: una suscripción de pago que permite programar comandos automatizados.", fr: "Ajout du Centre de commandement : un abonnement payant qui permet de scripter des commandes automatisées.", tr: "Komuta Merkezi eklendi: otomatik komutlar yazmanı sağlayan, ücretli bir kiralama.", zh: "新增指挥中心：一项付费订阅服务，可以编写脚本来设置自动化指令。" },
+      { en: "Meteorites added: temporary planets that spawn around a galaxy and pay a credit to whoever holds them when they expire.", de: "Meteoriten hinzugefügt: befristete Planeten, die rund um eine Galaxie erscheinen und beim Verfallen einen Credit an den zahlen, der sie zu diesem Zeitpunkt hält.", es: "Se añadieron los meteoritos: planetas temporales que aparecen alrededor de una galaxia y pagan un crédito a quien los tenga al caducar.", fr: "Ajout des météorites : des planètes temporaires qui apparaissent autour d'une galaxie et versent un crédit à qui les détient à leur expiration.", tr: "Göktaşları eklendi: bir galaksinin çevresinde beliren, süreleri dolduğunda elinde tutana bir kredi ödeyen geçici gezegenler.", zh: "新增陨石：在星系周围生成的临时行星，到期时会给当时持有它的人一份点数奖励。" },
+      { en: "Referral links added, with a credit reward for the referrer.", de: "Einladungslinks hinzugefügt, mit einer Credit-Belohnung für den Einladenden.", es: "Se añadieron los enlaces de invitación, con una recompensa en créditos para quien invita.", fr: "Ajout des liens de parrainage, avec une récompense en crédits pour le parrain.", tr: "Davet bağlantıları eklendi; davet eden kişiye kredi ödülü veriyor.", zh: "新增邀请链接，邀请人可获得点数奖励。" },
+      { en: "The game can now be installed as an app.", de: "Das Spiel lässt sich jetzt als App installieren.", es: "El juego ahora se puede instalar como aplicación.", fr: "Le jeu peut maintenant être installé comme une application.", tr: "Oyun artık bir uygulama olarak kurulabiliyor.", zh: "游戏现在可以安装为应用。" },
+    ],
+  },
+  {
+    date: "2026-08-06",
+    entries: [
+      { en: "Collapsing a black hole no longer pays a one-time energy prize. It now permanently raises the energy every sun you own produces, by 1 per collapse.", de: "Das Kollabieren eines Schwarzen Lochs zahlt keinen einmaligen Energiepreis mehr. Es erhöht jetzt dauerhaft die Energie, die jede Sonne im eigenen Besitz produziert, um 1 pro Kollaps.", es: "Colapsar un agujero negro ya no paga un premio de energía único. Ahora sube de forma permanente la energía que produce cada sol que tienes, en 1 por colapso.", fr: "Faire s'effondrer un trou noir ne rapporte plus une récompense d'énergie unique. Cela augmente maintenant de façon permanente l'énergie que produit chaque soleil que vous possédez, de 1 par effondrement.", tr: "Bir kara deliği çökertmek artık bir kerelik enerji ödülü ödemiyor. Artık sahip olduğun her güneşin ürettiği enerjiyi çökertme başına 1 kalıcı olarak yükseltiyor.", zh: "坍缩黑洞不再给予一次性能量奖励，而是让你名下每颗恒星的能量产出永久提高，每坍缩一次提高 1 点。" },
+      { en: "You must hold every sun in a galaxy, yours or a clan ally's, before you can collapse its black hole.", de: "Um das Schwarze Loch einer Galaxie kollabieren zu lassen, müssen jetzt alle Sonnen der Galaxie gehalten werden, die eigenen oder die eines Clan-Verbündeten.", es: "Hay que tener todos los soles de una galaxia, propios o de un aliado de clan, antes de poder colapsar su agujero negro.", fr: "Vous devez tenir tous les soleils d'une galaxie, les vôtres ou ceux d'un allié de clan, avant de pouvoir faire s'effondrer son trou noir.", tr: "Bir galaksinin kara deliğini çökertebilmeden önce galaksideki her güneşin, seninkiler ya da bir klan müttefikininkiler, elinde olması gerekiyor.", zh: "坍缩一个星系的黑洞前，必须持有星系里的每一颗恒星，无论是你自己的还是战团盟友的。" },
+      { en: "The collapse threshold is 1'000 megaprobes, down from 100'000.", de: "Die Kollaps-Schwelle liegt bei 1'000 Megasonden, zuvor 100'000.", es: "El umbral de colapso es 1000 megasondas, antes 100.000.", fr: "Le seuil d'effondrement est de 1 000 mégasondes, contre 100 000 auparavant.", tr: "Çökertme eşiği 1.000 mega sonda, önceden 100.000'di.", zh: "坍缩所需的巨型探针数量从 100'000 降到 1'000。" },
+      { en: "Travelling between galaxies now costs 50% of the swarm at the border, on top of the normal launch cost.", de: "Das Reisen zwischen Galaxien kostet jetzt 50% des Schwarms an der Grenze, zusätzlich zu den normalen Startkosten.", es: "Viajar entre galaxias ahora cuesta el 50% del enjambre en la frontera, además del coste de lanzamiento normal.", fr: "Voyager entre deux galaxies coûte maintenant 50% de l'essaim à la frontière, en plus du coût de lancement normal.", tr: "Galaksiler arası yolculuk artık normal fırlatma bedelinin üzerine sınırda sürünün %50'sine mal oluyor.", zh: "星系间旅行现在会在边界额外损失 50% 的蜂群，这是在正常派遣成本之上另计的。" },
+      { en: "Galaxies moved much further apart: at least 4 galaxy diameters apart, about 8.5 hours to cross at best speed.", de: "Galaxien liegen jetzt viel weiter auseinander: mindestens 4 Galaxiedurchmesser Abstand, bei Höchstgeschwindigkeit etwa 8.5 Stunden zum Überqueren.", es: "Las galaxias se separaron mucho más: al menos 4 diámetros de galaxia de distancia, unas 8,5 horas para cruzar a la máxima velocidad.", fr: "Les galaxies sont maintenant bien plus espacées : au moins 4 diamètres de galaxie les séparent, soit environ 8,5 heures de traversée à la vitesse maximale.", tr: "Galaksiler birbirinden çok daha uzağa taşındı: en az 4 galaksi çapı arayla, en iyi hızda geçmek yaklaşık 8,5 saat sürüyor.", zh: "星系间距大幅拉大：相邻星系至少相距 4 个星系直径，以最快速度穿越大约需要 8.5 小时。" },
+    ],
+  },
+  {
+    date: "2026-08-05",
+    entries: [
+      { en: "The wiki and leaderboard are now public web pages, not just an in-game panel.", de: "Wiki und Rangliste sind jetzt öffentliche Webseiten, nicht mehr nur ein Panel im Spiel.", es: "La wiki y la clasificación ahora son páginas web públicas, no solo un panel dentro del juego.", fr: "Le wiki et le classement sont maintenant des pages web publiques, pas seulement un panneau dans le jeu.", tr: "Wiki ve Sıralama artık sadece oyun içi bir panel değil, herkese açık web sayfaları.", zh: "维基和排行榜现在是公开网页，不再只是游戏内面板。" },
+      { en: "Swarm MMO now has an itch.io store page.", de: "Swarm MMO hat jetzt eine Store-Seite auf itch.io.", es: "Swarm MMO ya tiene una página de tienda en itch.io.", fr: "Swarm MMO a maintenant une page boutique sur itch.io.", tr: "Swarm MMO'nun artık bir itch.io mağaza sayfası var.", zh: "Swarm MMO 现在有了 itch.io 商店页面。" },
+    ],
+  },
+  {
+    date: "2026-08-03",
+    entries: [
+      { en: "New players now spawn into a ring covering half of a galaxy's area; when it fills, a new galaxy opens.", de: "Neue Spieler starten jetzt in einem Ring, der die halbe Fläche einer Galaxie abdeckt; füllt er sich, öffnet eine neue Galaxie.", es: "Los jugadores nuevos ahora aparecen en un anillo que cubre la mitad del área de una galaxia; cuando se llena, se abre una galaxia nueva.", fr: "Les nouveaux joueurs apparaissent maintenant dans un anneau couvrant la moitié de la surface d'une galaxie ; une fois cet anneau plein, une nouvelle galaxie s'ouvre.", tr: "Yeni oyuncular artık bir galaksinin alanının yarısını kaplayan bir halkaya doğuyor; halka dolduğunda yeni bir galaksi açılıyor.", zh: "新玩家现在出生在覆盖星系一半面积的环形区域内；这个环形区域填满后会开放一个新星系。" },
+      { en: "The help panel was rewritten.", de: "Die Spielanleitung wurde neu geschrieben.", es: "Se reescribió el panel de Ayuda.", fr: "Le panneau d'aide a été réécrit.", tr: "Yardım paneli yeniden yazıldı.", zh: "帮助面板已重写。" },
+    ],
+  },
+  {
+    date: "2026-08-02",
+    entries: [
+      { en: "Fixed a bug where new players could get stuck on \"Connecting...\".", de: "Ein Fehler behoben, bei dem neue Spieler bei «Verbindung zum Server …» hängen bleiben konnten.", es: "Se corrigió un error por el que los jugadores nuevos podían quedarse atascados en «Conectando...».", fr: "Correction d'un bug où les nouveaux joueurs pouvaient rester bloqués sur « Connexion… ».", tr: "Yeni oyuncuların \"Sunucuya bağlanılıyor…\" ekranında sıkışıp kalmasına yol açan bir hata giderildi.", zh: "修复了新玩家可能卡在\"正在连接服务器…\"的错误。" },
+      { en: "The game now guarantees at least one galaxy always exists to spawn into.", de: "Das Spiel garantiert jetzt, dass immer mindestens eine Galaxie zum Starten existiert.", es: "El juego ahora garantiza que siempre exista al menos una galaxia donde aparecer.", fr: "Le jeu garantit maintenant qu'il existe toujours au moins une galaxie où apparaître.", tr: "Oyun artık doğulabilecek en az bir galaksinin her zaman var olmasını garanti ediyor.", zh: "游戏现在保证始终有至少一个星系可供出生进入。" },
+    ],
+  },
+  {
+    date: "2026-07-21",
+    entries: [
+      { en: "You can zoom out further on the map, and the minimap was improved.", de: "Auf der Karte lässt sich jetzt weiter hinauszoomen, und die Minikarte wurde verbessert.", es: "Ahora se puede alejar más el mapa, y se mejoró el minimapa.", fr: "Vous pouvez dézoomer plus loin sur la carte, et la minicarte a été améliorée.", tr: "Haritada artık daha fazla uzaklaşılabiliyor ve mini harita iyileştirildi.", zh: "地图现在可以缩小到更远的层级，小地图也有所改进。" },
+      { en: "Fixed a bug where a new guest could fail to spawn into a new galaxy.", de: "Ein Fehler behoben, bei dem ein neuer Gast nicht in eine neue Galaxie starten konnte.", es: "Se corrigió un error por el que un invitado nuevo podía no llegar a aparecer en una galaxia nueva.", fr: "Correction d'un bug où un nouvel invité pouvait ne pas apparaître dans une nouvelle galaxie.", tr: "Yeni bir misafirin yeni bir galakside doğamamasına yol açan bir hata giderildi.", zh: "修复了新访客账号可能无法在新星系中出生的错误。" },
+    ],
+  },
+  {
+    date: "2026-07-20",
+    entries: [
+      { en: "Converting probes into super-probes now costs 100 probes per super-probe, down from 1'000.", de: "Die Umwandlung von Sonden in Supersonden kostet jetzt 100 Sonden pro Supersonde, zuvor 1'000.", es: "Convertir sondas en supersondas ahora cuesta 100 sondas por supersonda, antes 1000.", fr: "Convertir des sondes en supersondes coûte maintenant 100 sondes par supersonde, contre 1 000 auparavant.", tr: "Sondaları süper sondaya çevirmek artık süper sonda başına 100 sondaya mal oluyor, önceden 1.000'e mal oluyordu.", zh: "把探针转化为超级探针的成本从每个超级探针 1'000 个探针降到 100 个。" },
+      { en: "Attack automation thresholds raised: you can now set them anywhere from 100 to 10'000 probes, up from 10 to 1'000.", de: "Die Schwellen der Angriffsautomatik wurden angehoben: sie lassen sich jetzt zwischen 100 und 10'000 Sonden setzen, zuvor zwischen 10 und 1'000.", es: "Se subieron los umbrales de automatización de ataque: ahora se pueden fijar entre 100 y 10.000 sondas, antes entre 10 y 1000.", fr: "Les seuils d'automatisation d'attaque sont relevés : réglables maintenant de 100 à 10 000 sondes, contre 10 à 1 000 auparavant.", tr: "Saldırı otomasyonu eşikleri yükseltildi: artık 100 ile 10.000 sonda arasında herhangi bir değer ayarlanabiliyor, önceden 10 ile 1.000 arasındaydı.", zh: "提高了攻击自动化的阈值上限：现在可以设在 100 到 10'000 个探针之间，此前是 10 到 1'000。" },
+    ],
+  },
+  {
+    date: "2026-07-15",
+    entries: [
+      { en: "New Upgrade panel for planets.", de: "Neues Upgrade-Panel für Planeten.", es: "Nuevo panel de Mejora para planetas.", fr: "Nouveau panneau Amélioration pour les planètes.", tr: "Gezegenler için yeni Yükseltme paneli.", zh: "新增行星的升级面板。" },
+    ],
+  },
+  {
+    date: "2026-07-10",
+    entries: [
+      { en: "Account merging removed.", de: "Kontenzusammenführung entfernt.", es: "Se eliminó la fusión de cuentas.", fr: "La fusion de comptes a été supprimée.", tr: "Hesap birleştirme kaldırıldı.", zh: "移除了账号合并功能。" },
+      { en: "The leaderboard now ranks players and clans by lifetime energy collected, not by planets held.", de: "Die Rangliste ordnet Spieler und Clans jetzt nach insgesamt gesammelter Energie, nicht mehr nach gehaltenen Planeten.", es: "La clasificación ahora ordena a jugadores y clanes por energía total acumulada, no por planetas en propiedad.", fr: "Le classement classe maintenant joueurs et clans par énergie totale accumulée, et non plus par planètes détenues.", tr: "Sıralama artık oyuncuları ve klanları elde tutulan gezegen sayısına göre değil, toplam biriktirilen enerjiye göre sıralıyor.", zh: "排行榜现在按累计收集的能量给玩家和战团排名，不再按持有的行星数排名。" },
+      { en: "Two new swarm animations: V formation and electric scatter.", de: "Zwei neue Schwarm-Animationen: V-Formation und elektrische Streuung.", es: "Dos animaciones de enjambre nuevas: formación en V y dispersión eléctrica.", fr: "Deux nouvelles animations d'essaim : formation en V et dispersion électrique.", tr: "İki yeni sürü animasyonu: V biçimi ve elektrikli saçılma.", zh: "新增两种蜂群动画：V 字队形和电流散射。" },
+      { en: "Attack controls updated.", de: "Angriffssteuerung überarbeitet.", es: "Se actualizaron los controles de ataque.", fr: "Les contrôles d'attaque ont été mis à jour.", tr: "Saldırı kontrolleri güncellendi.", zh: "更新了攻击操作。" },
+    ],
+  },
+  {
+    date: "2026-06-28",
+    entries: [
+      { en: "Black holes added at the centre of every galaxy. Attack one with sun-swarms, and automate the attack.", de: "Schwarze Löcher im Zentrum jeder Galaxie hinzugefügt. Ein Schwarzes Loch wird mit Sonnenschwärmen angegriffen, und der Angriff lässt sich automatisieren.", es: "Se añadieron agujeros negros en el centro de cada galaxia. Atácalos con enjambres de sol y automatiza el ataque.", fr: "Des trous noirs ont été ajoutés au centre de chaque galaxie. Attaquez-en un avec des essaims de soleil, et automatisez l'attaque.", tr: "Her galaksinin merkezine kara delikler eklendi. Bir kara deliğe güneş sürüleriyle saldırılabiliyor ve saldırı otomatikleştirilebiliyor.", zh: "每个星系中心新增了黑洞。用恒星蜂群攻打黑洞，并可以将攻击设为自动化。" },
+      { en: "Neutral planets cost far more to take. Garrison now scales with distance from the core: 1 to 5 probes at the rim, up to 200 to 1'000 probes at the core.", de: "Neutrale Planeten kosten deutlich mehr, um sie einzunehmen. Die Garnison skaliert jetzt mit dem Abstand zum Zentrum: 1 bis 5 Sonden am Rand, bis zu 200 bis 1'000 Sonden im Zentrum.", es: "Los planetas sin dueño cuestan mucho más de tomar. La guarnición ahora depende de la distancia al núcleo: de 1 a 5 sondas en el borde, hasta 200 a 1000 sondas en el núcleo.", fr: "Les planètes neutres coûtent bien plus cher à prendre. La garnison dépend maintenant de la distance au cœur : de 1 à 5 sondes au bord, jusqu'à 200 à 1 000 sondes au cœur.", tr: "Sahipsiz gezegenleri almak artık çok daha fazla sondaya mal oluyor. Garnizon artık çekirdeğe olan uzaklığa göre ölçekleniyor: kenarda 1 ile 5 sonda arası, çekirdekte 200 ile 1.000 sonda arası.", zh: "无主行星的占领成本大幅提高。驻军数量现在随距核心的距离缩放：边缘为 1 到 5 个探针，核心最高达 200 到 1'000 个探针。" },
+      { en: "Winning a galaxy now means holding 100 suns.", de: "Eine Galaxie zu gewinnen bedeutet jetzt, 100 Sonnen zu halten.", es: "Ganar una galaxia ahora significa tener 100 soles.", fr: "Gagner une galaxie signifie maintenant tenir 100 soleils.", tr: "Bir galaksiyi kazanmak artık 100 güneşi elinde tutmak anlamına geliyor.", zh: "赢得一个星系现在意味着持有 100 颗恒星。" },
+      { en: "New players spawn further from the galaxy centre, and galaxies sit further apart.", de: "Neue Spieler starten jetzt weiter vom Galaxiezentrum entfernt, und Galaxien liegen weiter auseinander.", es: "Los jugadores nuevos aparecen más lejos del centro de la galaxia, y las galaxias quedan más separadas entre sí.", fr: "Les nouveaux joueurs apparaissent plus loin du centre de la galaxie, et les galaxies sont plus espacées entre elles.", tr: "Yeni oyuncular galaksi merkezinden daha uzakta doğuyor, galaksiler de birbirinden daha uzakta duruyor.", zh: "新玩家出生位置离星系中心更远，星系之间的间距也更大。" },
+      { en: "Premium features reworked around credits: skins, tech resets and recolouring now cost credits instead of a one-time unlock.", de: "Premium-Funktionen wurden um Credits herum überarbeitet: Skins, das Zurücksetzen von Technologie-Upgrades und Umfärben kosten jetzt Credits statt einer einmaligen Freischaltung.", es: "Las funciones premium se rediseñaron alrededor de los créditos: las skins, los reinicios de tecnología y el recoloreado ahora cuestan créditos en vez de un desbloqueo único.", fr: "Les fonctionnalités premium ont été repensées autour des crédits : skins, réinitialisations technologiques et recolorations coûtent désormais des crédits au lieu d'un déblocage ponctuel.", tr: "Premium özellikler krediler etrafında yeniden düzenlendi: kaplamalar, teknoloji sıfırlamaları ve yeniden renklendirme artık bir kerelik kilit açma yerine kredi tutuyor.", zh: "付费功能围绕点数重做：外观、科技重置和改色现在花点数购买，而不是一次性解锁。" },
+    ],
+  },
+  {
+    date: "2026-06-27",
+    entries: [
+      { en: "You can now send swarms directly at a sun, and automate sun attacks per planet.", de: "Schwärme können jetzt direkt auf eine Sonne geschickt werden, und Sonnenangriffe lassen sich pro Planet automatisieren.", es: "Ahora puedes enviar enjambres directamente a un sol, y automatizar los ataques a soles por planeta.", fr: "Vous pouvez maintenant envoyer des essaims directement sur un soleil, et automatiser les attaques de soleil par planète.", tr: "Artık sürüler doğrudan bir güneşe yollanabiliyor ve güneş saldırıları gezegen başına otomatikleştirilebiliyor.", zh: "现在可以直接派蜂群攻打恒星，并可以按行星设置攻打恒星的自动化。" },
+      { en: "Planets no longer have a probe capacity. A planet holds as many probes as you leave on it.", de: "Planeten haben keine Sondenkapazität mehr. Ein Planet hält so viele Sonden, wie man auf ihm lässt.", es: "Los planetas ya no tienen capacidad de sondas. Un planeta guarda tantas sondas como le dejes.", fr: "Les planètes n'ont plus de capacité de sondes. Une planète garde autant de sondes que vous y laissez.", tr: "Gezegenlerin artık sonda kapasitesi yok. Bir gezegen üzerinde bıraktığın kadar sonda tutuyor.", zh: "行星不再有探针容量上限。留在行星上多少探针，行星就能容纳多少。" },
+      { en: "Select multiple planets at once and command them together.", de: "Mehrere Planeten lassen sich gleichzeitig auswählen und gemeinsam befehligen.", es: "Selecciona varios planetas a la vez y dirígelos juntos.", fr: "Sélectionnez plusieurs planètes à la fois et commandez-les ensemble.", tr: "Birden fazla gezegen aynı anda seçilip birlikte komuta edilebiliyor.", zh: "现在可以同时选中多颗行星并一并指挥。" },
+    ],
+  },
+  {
+    date: "2026-06-26",
+    entries: [
+      { en: "Swarm speed no longer depends on how many probes are in it. Speed is now positional: 0.25x at a galaxy's core, up to 4x at the rim.", de: "Die Geschwindigkeit eines Schwarms hängt nicht mehr von der Anzahl der Sonden darin ab. Sie ist jetzt positionsabhängig: 0.25x im Zentrum einer Galaxie, bis zu 4x am Rand.", es: "La velocidad del enjambre ya no depende de cuántas sondas lleva. Ahora es posicional: 0,25× en el núcleo de una galaxia, hasta 4× en el borde.", fr: "La vitesse d'un essaim ne dépend plus du nombre de sondes qu'il transporte. Elle est maintenant positionnelle : 0,25× au cœur d'une galaxie, jusqu'à 4× au bord.", tr: "Sürü hızı artık içindeki sonda sayısına bağlı değil. Hız artık konuma bağlı: galaksinin çekirdeğinde 0,25x, kenarında 4x'e kadar.", zh: "蜂群速度不再取决于其中有多少探针。速度现在由位置决定：星系核心为 0.25 倍，边缘最高可达 4 倍。" },
+      { en: "Solar surge and solar discharge removed.", de: "Sonnenschub und Sonnenentladung wurden entfernt.", es: "Se eliminaron la oleada solar y la descarga solar.", fr: "La surtension solaire et la décharge solaire ont été supprimées.", tr: "Güneş patlaması ve güneş boşalması kaldırıldı.", zh: "移除了恒星涌浪和恒星放电。" },
+    ],
+  },
+];
+
+/** Escapes text for use inside HTML, since bullets are authored as plain strings. */
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/** Groups with a date strictly after `since` (YYYY-MM-DD), newest first, at most `limit`. */
+export function patchNotesSince(since: string, limit: number): PatchNote[] {
+  return PATCH_NOTES.filter((group) => group.date > since).slice(0, limit);
+}
+
+/** Date heading in one locale, e.g. "20 August 2026". */
+export function patchNoteLabel(date: string, locale: Locale): string {
+  // New Date("YYYY-MM-DD") parses as UTC midnight, which is what the date string means here:
+  // a calendar day, not a moment. Rendering it in UTC keeps that day from shifting under a
+  // server whose own clock sits in another zone.
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString(bcp47(locale), {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** `<h2>` per date plus a `<ul>` of bullets, for the page body. */
+export function patchNotesBody(locale: Locale): string {
+  return PATCH_NOTES.map(
+    (group) => `
+<h2>${patchNoteLabel(group.date, locale)}</h2>
+<ul>
+${group.entries.map((entry) => `<li>${escapeHtml(entry[locale])}</li>`).join("\n")}
+</ul>`,
+  ).join("\n");
+}

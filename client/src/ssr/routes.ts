@@ -22,6 +22,7 @@ export type PageId =
   | { kind: "genre-hub" }
   | { kind: "genre-article"; page: string }
   | { kind: "leaderboard" }
+  | { kind: "patch-notes" }
   | { kind: "not-found" };
 
 /** The path a page is served at in a locale. */
@@ -49,6 +50,9 @@ export function pathFor(locale: Locale, id: PageId): string {
     }
     case "leaderboard":
       return localePath(locale, "/leaderboard");
+    case "patch-notes":
+      // Untranslated, like the wiki slugs: a fixed segment rather than a per-locale one.
+      return localePath(locale, "/patch-notes");
     case "not-found":
       // The 404 has no canonical URL of its own; it points at the locale's home.
       return localePath(locale, "/");
@@ -79,6 +83,7 @@ export function sitemapPages(): Array<{ locale: Locale; id: PageId }> {
   const ids: PageId[] = [
     { kind: "landing" },
     { kind: "leaderboard" },
+    { kind: "patch-notes" },
     { kind: "wiki-hub" },
     ...CONTENT[DEFAULT_LOCALE].wiki.map((p): PageId => ({ kind: "wiki-article", page: p.page })),
     { kind: "genre-hub" },

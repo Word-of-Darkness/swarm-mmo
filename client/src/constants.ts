@@ -393,6 +393,17 @@ export const REFERRAL_CODE_KEY = "swarm_referral_code";
 export const TIPS_HIDDEN_KEY = "swarm_tips_hidden";
 
 /**
+ * localStorage key holding the date (YYYY-MM-DD) of the newest patch note this browser has
+ * been shown.
+ *
+ * Absent means never shown on this browser: PatchNotesPanel falls back to the player's
+ * last-active date from the server, so a brand-new account (last_active = now) always
+ * starts clean. Exported for the same reason as TIPS_HIDDEN_KEY: the Playwright helper
+ * seeds it to keep the modal out of every other spec's way.
+ */
+export const PATCH_NOTES_SEEN_KEY = "swarm_patch_notes_seen";
+
+/**
  * Mirror of the server `sanitize_referral_code`: same alphabet, same length, same
  * case-insensitivity.
  *

@@ -5,7 +5,7 @@
 // traducteur puisse déplacer le lien où le français le demande. Voir la note dans
 // ../../types.ts.
 import { DISCORD_URL } from "../../site.js";
-import type { LeaderboardContent, NotFoundContent, WikiHubContent } from "../../types.js";
+import type { LeaderboardContent, NotFoundContent, PatchNotesContent, WikiHubContent } from "../../types.js";
 
 export const WIKI_HUB: WikiHubContent = {
   title: "Wiki Swarm MMO — Guides, mécaniques et contrôles",
@@ -31,6 +31,14 @@ export const LEADERBOARD: LeaderboardContent = {
   clansHeading: "Meilleurs clans",
   outroHtml:
     'Nouveau ici ? Le <a href="/fr/wiki">wiki de Swarm MMO</a> explique comment fonctionnent l\'énergie, les soleils et les trous noirs.',
+};
+
+export const PATCH_NOTES: PatchNotesContent = {
+  title: "Notes de mise à jour — Swarm MMO",
+  description:
+    "Tous les changements de Swarm MMO qu'un joueur remarquerait, datés, les plus récents en premier : nouvelles mécaniques, changements d'équilibrage et corrections.",
+  heading: "Notes de mise à jour",
+  lead: "Tous les changements de Swarm MMO qu'un joueur remarquerait, les plus récents en premier.",
 };
 
 export const NOT_FOUND: NotFoundContent = {

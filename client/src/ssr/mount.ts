@@ -9,6 +9,7 @@ import express from "express";
 import { createGenreRouter } from "./genre.js";
 import { createLandingRouter } from "./landing.js";
 import { createLeaderboardRouter, type LeaderboardConfig } from "./leaderboard.js";
+import { createPatchNotesRouter } from "./patchNotes.js";
 import { createWikiRouter } from "./wiki.js";
 import { DEFAULT_LOCALE, LOCALES, mountPrefix } from "./i18n/locales.js";
 import { redirectLocaleFor } from "./i18n/negotiate.js";
@@ -102,5 +103,6 @@ export function mountSsrRoutes(app: express.Application, leaderboard: Leaderboar
     app.use(prefix, createWikiRouter(locale));
     app.use(prefix, createGenreRouter(locale));
     app.use(prefix, createLeaderboardRouter(locale, leaderboard));
+    app.use(prefix, createPatchNotesRouter(locale));
   }
 }

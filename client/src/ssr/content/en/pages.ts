@@ -4,7 +4,12 @@
 // Sentences with a link inside them are one HTML string each, so a translator can move the
 // link to wherever their language wants it. See the note in ../../types.ts.
 import { DISCORD_URL } from "../../site.js";
-import type { LeaderboardContent, NotFoundContent, WikiHubContent } from "../../types.js";
+import type {
+  LeaderboardContent,
+  NotFoundContent,
+  PatchNotesContent,
+  WikiHubContent,
+} from "../../types.js";
 
 export const WIKI_HUB: WikiHubContent = {
   title: "Swarm MMO Wiki — Guides, Mechanics & Controls",
@@ -30,6 +35,14 @@ export const LEADERBOARD: LeaderboardContent = {
   clansHeading: "Top Clans",
   outroHtml:
     'New here? Read the <a href="/wiki">Swarm MMO Wiki</a> to learn how energy, suns, and black holes work.',
+};
+
+export const PATCH_NOTES: PatchNotesContent = {
+  title: "Patch Notes — Swarm MMO",
+  description:
+    "Every player-visible change to Swarm MMO, dated, newest first: new mechanics, balance changes, and fixes.",
+  heading: "Patch Notes",
+  lead: "Every change to Swarm MMO a player would notice, newest first.",
 };
 
 export const NOT_FOUND: NotFoundContent = {

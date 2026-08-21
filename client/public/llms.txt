@@ -91,6 +91,7 @@ The world is persistent — your planets keep producing while you are offline.
 - Wiki (how to play): https://www.swarm-mmo.com/wiki
 - Getting started: https://www.swarm-mmo.com/wiki/getting-started
 - Leaderboard: https://www.swarm-mmo.com/leaderboard
+- Patch notes: https://www.swarm-mmo.com/patch-notes
 - Genre and comparisons: https://www.swarm-mmo.com/space-strategy-games
 - Compared to OGame: https://www.swarm-mmo.com/space-strategy-games/like-ogame
 - Compared to Galcon: https://www.swarm-mmo.com/space-strategy-games/like-galcon

@@ -10,6 +10,7 @@ export const messages: Messages = {
     play: "Swarm MMO oyna",
     wiki: "Wiki",
     leaderboard: "Sıralama",
+    patchNotes: "Yama Notları",
     discord: "Discord",
   },
   play: { label: "OYNA", now: "Hemen oyna" },

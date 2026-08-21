@@ -250,6 +250,9 @@ export const zh: Catalog = {
   "chat.tabGlobal": "全服",
   "chat.tabClan": "战团",
   "chat.send": "发送",
+  // ── Patch notes ─────────────────────────────────────────────────────────────
+  "patchNotes.heading": "更新日志",
+  "patchNotes.readAll": "查看全部更新日志",
 
   "tips.heading": "提示",
   "tips.next": "下一条提示",

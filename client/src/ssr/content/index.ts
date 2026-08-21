@@ -20,6 +20,7 @@ import { genreHub as genreHubEs, genrePages as genrePagesEs } from "./es/genre.j
 import { LANDING_CONTENT as LANDING_ES } from "./es/landing.js";
 import {
   LEADERBOARD as LEADERBOARD_ES,
+  PATCH_NOTES as PATCH_NOTES_ES,
   NOT_FOUND as NOT_FOUND_ES,
   WIKI_HUB as WIKI_HUB_ES,
 } from "./es/pages.js";
@@ -28,12 +29,14 @@ import { genreHub as genreHubFr, genrePages as genrePagesFr } from "./fr/genre.j
 import { LANDING_CONTENT as LANDING_FR } from "./fr/landing.js";
 import {
   LEADERBOARD as LEADERBOARD_FR,
+  PATCH_NOTES as PATCH_NOTES_FR,
   NOT_FOUND as NOT_FOUND_FR,
   WIKI_HUB as WIKI_HUB_FR,
 } from "./fr/pages.js";
 import { wikiPages as wikiPagesFr } from "./fr/wiki.js";
 import {
   LEADERBOARD as LEADERBOARD_DE,
+  PATCH_NOTES as PATCH_NOTES_DE,
   NOT_FOUND as NOT_FOUND_DE,
   WIKI_HUB as WIKI_HUB_DE,
 } from "./de/pages.js";
@@ -42,6 +45,7 @@ import { genreHub as genreHubTr, genrePages as genrePagesTr } from "./tr/genre.j
 import { LANDING_CONTENT as LANDING_TR } from "./tr/landing.js";
 import {
   LEADERBOARD as LEADERBOARD_TR,
+  PATCH_NOTES as PATCH_NOTES_TR,
   NOT_FOUND as NOT_FOUND_TR,
   WIKI_HUB as WIKI_HUB_TR,
 } from "./tr/pages.js";
@@ -50,13 +54,14 @@ import { genreHub as genreHubZh, genrePages as genrePagesZh } from "./zh/genre.j
 import { LANDING_CONTENT as LANDING_ZH } from "./zh/landing.js";
 import {
   LEADERBOARD as LEADERBOARD_ZH,
+  PATCH_NOTES as PATCH_NOTES_ZH,
   NOT_FOUND as NOT_FOUND_ZH,
   WIKI_HUB as WIKI_HUB_ZH,
 } from "./zh/pages.js";
 import { wikiPages as wikiPagesZh } from "./zh/wiki.js";
 import { genreHub, genrePages } from "./en/genre.js";
 import { LANDING_CONTENT } from "./en/landing.js";
-import { LEADERBOARD, NOT_FOUND, WIKI_HUB } from "./en/pages.js";
+import { LEADERBOARD, NOT_FOUND, PATCH_NOTES, WIKI_HUB } from "./en/pages.js";
 import { wikiPages } from "./en/wiki.js";
 import { balance } from "./numbers.js";
 import { LOCALES, type Locale } from "../i18n/locales.js";
@@ -66,6 +71,7 @@ import type {
   LandingContent,
   LeaderboardContent,
   NotFoundContent,
+  PatchNotesContent,
   WikiHubContent,
   WikiPage,
 } from "../types.js";
@@ -73,6 +79,7 @@ import type {
 export interface LocaleContent {
   landing: LandingContent;
   wikiHub: WikiHubContent;
+  patchNotes: PatchNotesContent;
   wiki: WikiPage[];
   genreHub: GenreHubContent;
   genre: GenrePage[];
@@ -91,6 +98,7 @@ function build(locale: Locale): LocaleContent {
     return {
       landing: LANDING_DE,
       wikiHub: WIKI_HUB_DE,
+      patchNotes: PATCH_NOTES_DE,
       wiki: wikiPagesDe(b),
       genreHub: genreHubDe(b),
       genre: genrePagesDe(b),
@@ -102,6 +110,7 @@ function build(locale: Locale): LocaleContent {
     return {
       landing: LANDING_ES,
       wikiHub: WIKI_HUB_ES,
+      patchNotes: PATCH_NOTES_ES,
       wiki: wikiPagesEs(b),
       genreHub: genreHubEs(b),
       genre: genrePagesEs(b),
@@ -113,6 +122,7 @@ function build(locale: Locale): LocaleContent {
     return {
       landing: LANDING_FR,
       wikiHub: WIKI_HUB_FR,
+      patchNotes: PATCH_NOTES_FR,
       wiki: wikiPagesFr(b),
       genreHub: genreHubFr(b),
       genre: genrePagesFr(b),
@@ -124,6 +134,7 @@ function build(locale: Locale): LocaleContent {
     return {
       landing: LANDING_TR,
       wikiHub: WIKI_HUB_TR,
+      patchNotes: PATCH_NOTES_TR,
       wiki: wikiPagesTr(b),
       genreHub: genreHubTr(b),
       genre: genrePagesTr(b),
@@ -135,6 +146,7 @@ function build(locale: Locale): LocaleContent {
     return {
       landing: LANDING_ZH,
       wikiHub: WIKI_HUB_ZH,
+      patchNotes: PATCH_NOTES_ZH,
       wiki: wikiPagesZh(b),
       genreHub: genreHubZh(b),
       genre: genrePagesZh(b),
@@ -145,6 +157,7 @@ function build(locale: Locale): LocaleContent {
   return {
     landing: LANDING_CONTENT,
     wikiHub: WIKI_HUB,
+    patchNotes: PATCH_NOTES,
     wiki: wikiPages(b),
     genreHub: genreHub(b),
     genre: genrePages(b),

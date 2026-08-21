@@ -87,6 +87,13 @@ export interface LeaderboardContent {
   outroHtml: string;
 }
 
+export interface PatchNotesContent {
+  title: string;
+  description: string;
+  heading: string;
+  lead: string;
+}
+
 export interface NotFoundContent {
   title: string;
   description: string;

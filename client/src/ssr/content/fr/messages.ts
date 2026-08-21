@@ -10,6 +10,7 @@ export const messages: Messages = {
     play: "Jouer à Swarm MMO",
     wiki: "Wiki",
     leaderboard: "Classement",
+    patchNotes: "Notes de mise à jour",
     discord: "Discord",
   },
   play: { label: "JOUER", now: "Jouer maintenant" },

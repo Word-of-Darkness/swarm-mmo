@@ -253,6 +253,9 @@ export const tr: Catalog = {
   "chat.tabGlobal": "Genel",
   "chat.tabClan": "Klan",
   "chat.send": "Gönder",
+  // ── Patch notes ─────────────────────────────────────────────────────────────
+  "patchNotes.heading": "Yama Notları",
+  "patchNotes.readAll": "Bütün yama notlarını gör",
 
   "tips.heading": "İpucu",
   "tips.next": "Sıradaki ipucu",

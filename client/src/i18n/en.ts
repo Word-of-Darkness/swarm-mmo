@@ -271,6 +271,10 @@ export const en = {
   "chat.placeholderClan": "Message your clan...",
   "chat.placeholderGlobal": "Type a message...",
 
+  // ── Patch notes ─────────────────────────────────────────────────────────────
+  "patchNotes.heading": "Patch Notes",
+  "patchNotes.readAll": "See all patch notes",
+
   // ── Load-time tips ─────────────────────────────────────────────────────────────
   // One of these is drawn at random on each load. The registry in tips.ts decides which
   // apply and feeds each body its figures; nothing here restates a balance number.

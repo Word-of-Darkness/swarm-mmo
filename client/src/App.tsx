@@ -13,6 +13,7 @@ import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import { LandingScreen, LoginScreen } from "./LandingScreen";
 import TopBar from "./TopBar";
 import QuestPanel from "./QuestPanel";
+import PatchNotesPanel from "./PatchNotesPanel";
 import TipsPanel from "./TipsPanel";
 
 // The side panels, one chunk each. At most one is mounted at a time and none is on the
@@ -119,6 +120,10 @@ export default function App() {
   };
   const [conn, setConn] = useState<DbConnection | null>(null);
   const [myIdentity, setMyIdentity] = useState<string>("");
+  // Gates TipsPanel: a returning player should read what changed before the load-time tip,
+  // not underneath it. Starts false and PatchNotesPanel flips it once, whether or not it
+  // had anything to show.
+  const [patchNotesDone, setPatchNotesDone] = useState(false);
   const [connectFailed, setConnectFailed] = useState(false);
   // Which step of the connect is in progress, for the splash to name. Observational only.
   const [connectPhase, setConnectPhase] = useState<ConnectPhase>("connecting");
@@ -510,9 +515,15 @@ export default function App() {
         </div>
       )}
       <QuestPanel conn={conn} myIdentity={myIdentity} />
-      {/* Last, so it mounts over everything, and inside this branch so it can never land
-          on top of the connecting splash. */}
-      <TipsPanel />
+      {/* Last, so they mount over everything, and inside this branch so neither can ever
+          land on top of the connecting splash. Patch notes read before the tip, so the tip
+          is held back until patch notes have had their turn, shown or not. */}
+      <PatchNotesPanel
+        conn={conn}
+        myIdentity={myIdentity}
+        onDone={() => setPatchNotesDone(true)}
+      />
+      {patchNotesDone && <TipsPanel />}
     </div>
   );
 }

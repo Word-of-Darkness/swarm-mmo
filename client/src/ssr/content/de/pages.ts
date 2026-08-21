@@ -3,7 +3,7 @@
 // Sätze mit einem Link darin stehen je als ein HTML-String, damit der Link dort landen
 // kann, wo ihn der deutsche Satzbau braucht. Siehe die Notiz in ../../types.ts.
 import { DISCORD_URL } from "../../site.js";
-import type { LeaderboardContent, NotFoundContent, WikiHubContent } from "../../types.js";
+import type { LeaderboardContent, NotFoundContent, PatchNotesContent, WikiHubContent } from "../../types.js";
 
 export const WIKI_HUB: WikiHubContent = {
   title: "Swarm MMO Wiki — Anleitungen, Mechaniken & Steuerung",
@@ -29,6 +29,14 @@ export const LEADERBOARD: LeaderboardContent = {
   clansHeading: "Beste Clans",
   outroHtml:
     'Neu hier? Im <a href="/de/wiki">Swarm MMO Wiki</a> steht, wie Energie, Sonnen und Schwarze Löcher funktionieren.',
+};
+
+export const PATCH_NOTES: PatchNotesContent = {
+  title: "Patchnotes — Swarm MMO",
+  description:
+    "Alle spürbaren Änderungen an Swarm MMO, mit Datum, neueste zuerst: neue Mechaniken, Balance-Änderungen und Fehlerkorrekturen.",
+  heading: "Patchnotes",
+  lead: "Alle Änderungen an Swarm MMO, die ein Spieler bemerkt, neueste zuerst.",
 };
 
 export const NOT_FOUND: NotFoundContent = {

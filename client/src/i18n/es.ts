@@ -251,6 +251,9 @@ export const es: Catalog = {
   "chat.tabGlobal": "Global",
   "chat.tabClan": "Clan",
   "chat.send": "Enviar",
+  // ── Patch notes ─────────────────────────────────────────────────────────────
+  "patchNotes.heading": "Notas del parche",
+  "patchNotes.readAll": "Ver todas las notas del parche",
 
   "tips.heading": "Consejo",
   "tips.next": "Otro consejo",

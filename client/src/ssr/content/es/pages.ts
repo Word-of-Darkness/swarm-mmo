@@ -4,7 +4,7 @@
 // Las frases que llevan un enlace dentro van como una sola cadena HTML, para que el enlace
 // pueda ir donde lo pida el español. Véase la nota en ../../types.ts.
 import { DISCORD_URL } from "../../site.js";
-import type { LeaderboardContent, NotFoundContent, WikiHubContent } from "../../types.js";
+import type { LeaderboardContent, NotFoundContent, PatchNotesContent, WikiHubContent } from "../../types.js";
 
 export const WIKI_HUB: WikiHubContent = {
   title: "Wiki de Swarm MMO — Guías, mecánicas y controles",
@@ -30,6 +30,14 @@ export const LEADERBOARD: LeaderboardContent = {
   clansHeading: "Mejores clanes",
   outroHtml:
     '¿Acabas de llegar? En el <a href="/es/wiki">wiki de Swarm MMO</a> se explica cómo funcionan la energía, los soles y los agujeros negros.',
+};
+
+export const PATCH_NOTES: PatchNotesContent = {
+  title: "Notas del parche — Swarm MMO",
+  description:
+    "Todos los cambios de Swarm MMO que un jugador notaría, con fecha, los más recientes primero: mecánicas nuevas, cambios de equilibrio y correcciones.",
+  heading: "Notas del parche",
+  lead: "Todos los cambios de Swarm MMO que un jugador notaría, los más recientes primero.",
 };
 
 export const NOT_FOUND: NotFoundContent = {

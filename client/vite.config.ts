@@ -53,6 +53,10 @@ export default defineConfig({
         target: `http://localhost:${expressPort}`,
         changeOrigin: true,
       },
+      '/patch-notes': {
+        target: `http://localhost:${expressPort}`,
+        changeOrigin: true,
+      },
       '/sitemap.xml': {
         target: `http://localhost:${expressPort}`,
         changeOrigin: true,

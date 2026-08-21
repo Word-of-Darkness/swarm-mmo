@@ -251,6 +251,9 @@ export const de: Catalog = {
   "chat.empty": "Noch keine Nachrichten",
   "chat.placeholderClan": "Nachricht an deinen Clan …",
   "chat.placeholderGlobal": "Nachricht schreiben …",
+  // ── Patch notes ─────────────────────────────────────────────────────────────
+  "patchNotes.heading": "Patchnotes",
+  "patchNotes.readAll": "Alle Patchnotes ansehen",
 
   "tips.heading": "Tipp",
   "tips.next": "Nächster Tipp",

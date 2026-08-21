@@ -18,6 +18,7 @@ export const messages = {
     play: "Play Swarm MMO",
     wiki: "Wiki",
     leaderboard: "Leaderboard",
+    patchNotes: "Patch Notes",
     discord: "Discord",
   },
   play: {

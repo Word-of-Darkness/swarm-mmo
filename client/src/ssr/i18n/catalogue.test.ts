@@ -71,6 +71,14 @@ describe("every published locale is actually published", () => {
     for (const slug of slugs) expect(slug).toMatch(/^[a-z0-9-]+$/);
   });
 
+  it.each(LOCALES)("%s has patch notes content", (locale) => {
+    const { title, description, heading, lead } = CONTENT[locale].patchNotes;
+    expect(title).toBeTruthy();
+    expect(description).toBeTruthy();
+    expect(heading).toBeTruthy();
+    expect(lead).toBeTruthy();
+  });
+
   it.each(LOCALES)("%s points its genre pages at wiki pages that exist", (locale) => {
     // wikiLinks name page ids, and a typo would render as nothing rather than as a broken
     // link, so it would never be noticed.

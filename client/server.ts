@@ -7,6 +7,7 @@ import { config } from "dotenv";
 import { Resend } from "resend";
 import { DbConnection } from "./src/generated/index.js";
 import { mountSsrRoutes } from "./src/ssr/mount.js";
+import { PATCH_NOTES, patchNoteLabel, patchNotesSince } from "./src/ssr/content/patchNotes.js";
 import { alternatesFor, sitemapPages, urlFor } from "./src/ssr/routes.js";
 import { render404 } from "./src/ssr/pages/NotFound.js";
 import { logTitle, renderLogDetail } from "./src/logDetail.js";
@@ -1773,6 +1774,35 @@ const SITEMAP_XML = (() => {
 app.get("/sitemap.xml", (_req, res) => {
   res.setHeader("Cache-Control", "public, max-age=86400");
   res.type("application/xml").send(SITEMAP_XML);
+});
+
+/**
+ * The patch notes the in-game modal fetches at login.
+ *
+ * Fetched on every login, like /api/attest/config, so it is deliberately not behind
+ * apiLimiter: that limiter's 30-per-minute bucket is shared across every /api route, and a
+ * modal that fires on every session would starve it for the routes that actually need it.
+ *
+ * The payload is a pure function of (since, lang, build), and both vary in the URL, so it is
+ * cacheable rather than no-store.
+ */
+app.get("/api/patch-notes", (req, res) => {
+  const lang = req.query.lang;
+  const locale: Locale = typeof lang === "string" && isLocale(lang) ? lang : DEFAULT_LOCALE;
+  const since = req.query.since;
+  const notes =
+    typeof since === "string" && /^\d{4}-\d{2}-\d{2}$/.test(since)
+      ? patchNotesSince(since, 10)
+      : [];
+  res.setHeader("Cache-Control", "public, max-age=300");
+  res.json({
+    latest: PATCH_NOTES[0]?.date ?? "",
+    notes: notes.map((group) => ({
+      date: group.date,
+      label: patchNoteLabel(group.date, locale),
+      entries: group.entries.map((entry) => entry[locale]),
+    })),
+  });
 });
 
 // The game. Serves the SPA shell from any /play URL, kept out of the index because

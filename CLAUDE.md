@@ -30,6 +30,26 @@ Before finishing any change, check whether it affects one of these, and edit the
 When a page changes, also check the landing and store pages for the same claim. If a change
 touches none of this, say so instead of silently skipping the wiki.
 
+## Keeping the patch notes up to date
+
+The patch notes (`client/src/ssr/content/patchNotes.ts`) are the dated record of every change
+a player can observe: new mechanics, balance changes, fixes, removals. Like the wiki, an entry
+belongs in the same change as the code, not a follow-up.
+
+- Add a bullet under today's date, in all six locales at once. If today already has a group,
+  append to it rather than starting a second one.
+- Entries are immutable history. Never edit an old entry when a constant is retuned, and never
+  route a figure through `balance()` here: a patch note records the number as it was on the day
+  it shipped, not the number today. This is also why the file sits outside
+  `client/src/ssr/content/<locale>/`, out of reach of `numbers.test.ts`, which exists to catch
+  exactly the hand-typed balance figures a patch note is required to have.
+- A removed or renamed mechanic gets a bullet here even though the wiki rule above says to
+  delete its paragraph. The wiki describes the game as it is; the patch notes describe how it
+  got there.
+- Skip refactors, tooling, tests and internal cleanups. If a change has nothing a player would
+  notice, say so instead of inventing a bullet.
+- The house style below applies here too: plain, factual, no em dashes, no marketing.
+
 ## Writing player-facing text
 
 This covers the wiki (`client/src/ssr/content/<locale>/wiki.ts`), the landing and store pages,

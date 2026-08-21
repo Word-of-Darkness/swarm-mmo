@@ -250,6 +250,9 @@ export const fr: Catalog = {
   "chat.tabGlobal": "Global",
   "chat.tabClan": "Clan",
   "chat.send": "Envoyer",
+  // ── Patch notes ─────────────────────────────────────────────────────────────
+  "patchNotes.heading": "Notes de mise à jour",
+  "patchNotes.readAll": "Voir toutes les notes de mise à jour",
 
   "tips.heading": "Conseil",
   "tips.next": "Conseil suivant",

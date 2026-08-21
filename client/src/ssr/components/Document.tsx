@@ -115,6 +115,7 @@ function SiteFooter() {
       <a href={playHref(locale)}>{t.footer.play}</a> &middot;{" "}
       <a href={pathFor(locale, { kind: "wiki-hub" })}>{t.footer.wiki}</a> &middot;{" "}
       <a href={pathFor(locale, { kind: "leaderboard" })}>{t.footer.leaderboard}</a> &middot;{" "}
+      <a href={pathFor(locale, { kind: "patch-notes" })}>{t.footer.patchNotes}</a> &middot;{" "}
       {/* Site-wide, so the genre hub is linked from every page including "/", and it passes
           that on to its articles. One link rather than four keeps the footer readable. */}
       <a href={pathFor(locale, { kind: "genre-hub" })}>{t.genre.hub}</a> &middot;{" "}

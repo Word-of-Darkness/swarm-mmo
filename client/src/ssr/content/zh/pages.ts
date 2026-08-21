@@ -4,7 +4,7 @@
 // 句子里带链接的，整句作为一条 HTML 字符串，这样链接可以放到中文需要的位置。
 // 见 ../../types.ts 里的说明。
 import { DISCORD_URL } from "../../site.js";
-import type { LeaderboardContent, NotFoundContent, WikiHubContent } from "../../types.js";
+import type { LeaderboardContent, NotFoundContent, PatchNotesContent, WikiHubContent } from "../../types.js";
 
 export const WIKI_HUB: WikiHubContent = {
   title: "Swarm MMO 维基 —— 攻略、机制与操作",
@@ -30,6 +30,14 @@ export const LEADERBOARD: LeaderboardContent = {
   clansHeading: "顶尖战团",
   outroHtml:
     '刚来？<a href="/zh/wiki">Swarm MMO 维基</a>里讲了能量、恒星和黑洞是怎么运作的。',
+};
+
+export const PATCH_NOTES: PatchNotesContent = {
+  title: "更新日志 —— Swarm MMO",
+  description:
+    "Swarm MMO 中玩家能察觉到的每一次改动，按日期排列，最新的在前：新机制、平衡调整和修复。",
+  heading: "更新日志",
+  lead: "玩家能察觉到的每一次 Swarm MMO 改动，最新的在前。",
 };
 
 export const NOT_FOUND: NotFoundContent = {
