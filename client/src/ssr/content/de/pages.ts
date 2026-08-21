@@ -36,7 +36,7 @@ export const PATCH_NOTES: PatchNotesContent = {
   description:
     "Alle spürbaren Änderungen an Swarm MMO, mit Datum, neueste zuerst: neue Mechaniken, Balance-Änderungen und Fehlerkorrekturen.",
   heading: "Patchnotes",
-  lead: "Alle Änderungen an Swarm MMO, die ein Spieler bemerkt, neueste zuerst.",
+  lead: "Was sich in Swarm MMO geändert hat, neueste zuerst.",
 };
 
 export const NOT_FOUND: NotFoundContent = {

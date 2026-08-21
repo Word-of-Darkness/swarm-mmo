@@ -37,7 +37,7 @@ export const PATCH_NOTES: PatchNotesContent = {
   description:
     "Swarm MMO'daki oyuncunun fark edeceği bütün değişiklikler, tarihli, en yeniden en eskiye: yeni mekanikler, denge değişiklikleri ve düzeltmeler.",
   heading: "Yama Notları",
-  lead: "Bir oyuncunun fark edeceği bütün Swarm MMO değişiklikleri, en yeniden en eskiye.",
+  lead: "Swarm MMO'da ne değişti, en yeniden en eskiye.",
 };
 
 export const NOT_FOUND: NotFoundContent = {

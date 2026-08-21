@@ -37,7 +37,7 @@ export const PATCH_NOTES: PatchNotesContent = {
   description:
     "Swarm MMO 中玩家能察觉到的每一次改动，按日期排列，最新的在前：新机制、平衡调整和修复。",
   heading: "更新日志",
-  lead: "玩家能察觉到的每一次 Swarm MMO 改动，最新的在前。",
+  lead: "Swarm MMO 有什么变化，最新的在前。",
 };
 
 export const NOT_FOUND: NotFoundContent = {

@@ -42,7 +42,7 @@ export const PATCH_NOTES: PatchNotesContent = {
   description:
     "Every player-visible change to Swarm MMO, dated, newest first: new mechanics, balance changes, and fixes.",
   heading: "Patch Notes",
-  lead: "Every change to Swarm MMO a player would notice, newest first.",
+  lead: "What changed in Swarm MMO, newest first.",
 };
 
 export const NOT_FOUND: NotFoundContent = {
