@@ -47,6 +47,8 @@ import {
   METEORITE_LIFETIME_MS,
   UNREACHABLE_LOSS_PCT,
   BLACK_HOLE_INSTABILITY_MS,
+  BLACK_HOLE_COLLAPSE_THRESHOLD,
+  BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS,
   GALAXY_GRACE_PERIOD_MS,
   msUntilBlackHoleCollapse,
   type StrategicRelation,
@@ -159,6 +161,26 @@ const BH_ARCS = [
   { radius: 1.8, speed: 0.0006, span: 1.1, alpha: 0.35, width: 2.5 },
 ];
 const BH_OUTER_PX = SUN_BODY_RADIUS_PX * 1.8 + 1.25;
+
+// Shielded (grace period): nothing can reach it yet, so the arcs turn at a fraction of
+// their normal rate and a barrier pulse — a translucent ring expanding out from the
+// horizon and fading — repeats on top, the same "protected" language the halo below
+// gives a garrisoned body.
+const BH_SHIELD_ARC_SPEED_MULT = 0.65;
+const BH_SHIELD_PULSE_MS = 2400;
+// Stable and capturable share this: a healthy black hole breathes the way a healthy sun
+// does. Capturable draws identically — the toll already has its own line under the
+// garrison count, so it needs no separate treatment here.
+const BH_HALO_R = SUN_BODY_RADIUS_PX * 1.22;
+// Unstable: rotation speed and ember frequency both ramp up over three doubling periods
+// of the real consumption curve, then hold at the ceiling. Not a literal readout of the
+// consumption rate (that depends on the garrison too), just a motion tied to the same
+// clock so a black hole an hour from collapsing visibly spins faster than one that just
+// turned unstable.
+const BH_UNSTABLE_RAMP_MS = BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS * 3 * 3_600_000;
+const BH_UNSTABLE_MAX_ARC_SPEED_MULT = 4;
+const BH_EMBER_MAX_INTERVAL_MS = 900;
+const BH_EMBER_MIN_INTERVAL_MS = 220;
 
 // Zoom limits and level-of-detail thresholds live in constants.ts, next to each other and
 // shared with db.ts. Below this one the per-body cosmetic skins stop drawing: their
@@ -551,8 +573,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Black-hole collapse animation (client-only): we don't get a "collapsed"
   // event, so we diff the black_hole table each frame — a black hole that was
   // present last frame and is now gone triggers an implosion at its last spot.
-  const blackHolesSeenRef = useRef<Map<bigint, { x: number; y: number; r: number; color: string }>>(new Map());
-  const collapseAnimsRef = useRef<Array<{ x: number; y: number; r: number; color: string; start: number }>>([]);
+  const blackHolesSeenRef = useRef<Map<bigint, { x: number; y: number; r: number; color: string; probeCount: number }>>(new Map());
+  // `outcome` is decided once, at the moment the black hole vanishes: the garrison it
+  // last carried was either near zero (spent by its own instability, see
+  // `consume_unstable_black_holes`) or at least BLACK_HOLE_COLLAPSE_THRESHOLD (only
+  // reachable by a player calling `collapse_black_hole`, which requires that many).
+  // There is no cheaper signal available to every viewer — the log row the server writes
+  // for the instability case is owner-scoped and most viewers of a given galaxy are not
+  // its owner — so the last known garrison size is what tells the two apart here.
+  const collapseAnimsRef = useRef<Array<{ x: number; y: number; r: number; color: string; start: number; outcome: "loss" | "victory" }>>([]);
   // Arrival shockwaves (client-only, same reasoning as the implosions above): a swarm
   // landing is not an event we receive, it is the swarm row being deleted by the server
   // tick that resolved it. See impacts.ts for how that is told apart from a row merely
@@ -2003,18 +2032,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           : isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
         bhColorByGalaxy?.set(bh.galaxyId, ringColor);
 
-        // Remember it (last known position/color) so we can animate its collapse
-        // once it vanishes from the table. This has to run before the viewport cull
-        // below: culling first would leave a black hole that scrolled off-screen with
-        // a stale entry, and collapsing it would then implode at the wrong place.
+        // Remember it (last known position/color/garrison) so we can animate its
+        // collapse once it vanishes from the table, and tell a self-destruction from a
+        // player's win by the garrison it carried at that last sighting (see
+        // collapseAnimsRef below). This has to run before the viewport cull below:
+        // culling first would leave a black hole that scrolled off-screen with a stale
+        // entry, and collapsing it would then implode at the wrong place.
         // Mutated in place — black_hole is subscribed world-wide, so allocating a
         // fresh object per galaxy per frame is a steady drip of garbage.
         stillPresent.add(bh.galaxyId);
         const prev = seen.get(bh.galaxyId);
         if (prev) {
-          prev.x = px; prev.y = py; prev.r = r; prev.color = ringColor;
+          prev.x = px; prev.y = py; prev.r = r; prev.color = ringColor; prev.probeCount = bh.probeCount;
         } else {
-          seen.set(bh.galaxyId, { x: px, y: py, r, color: ringColor });
+          seen.set(bh.galaxyId, { x: px, y: py, r, color: ringColor, probeCount: bh.probeCount });
         }
 
         // In the galaxy-disk view the black hole is not drawn — its owner colours the
@@ -2026,6 +2057,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Cull against the void gradient, the widest thing the body draws.
         const reach = r * BH_VOID_REACH;
         if (px - reach > right || px + reach < left || py - reach > bottom || py + reach < top) continue;
+
+        // The galaxy's clock, read once and shared by the body's motion below and the
+        // countdown label after it, instead of the label repeating this same lookup on
+        // its own. Shielded during grace, capturable while the border toll has not yet
+        // decayed to zero, unstable once BLACK_HOLE_INSTABILITY_MS has passed, stable in
+        // between — exclusive and exhaustive, so this always lands on exactly one.
+        const galaxy = conn.db.galaxy.galaxyId.find(bh.galaxyId);
+        const ageMs = galaxy ? now - Number(galaxy.createdAt.toMillis()) : 0;
+        const graceLeft = GALAXY_GRACE_PERIOD_MS - ageMs;
+        const crossLossPct = galaxy?.crossLossPct ?? 0;
+        const unstableFor = ageMs - BLACK_HOLE_INSTABILITY_MS;
+        const unstable = graceLeft <= 0 && crossLossPct === 0 && unstableFor >= 0;
+        const phase: "shielded" | "capturable" | "unstable" | "stable" =
+          graceLeft > 0 ? "shielded" : crossLossPct > 0 ? "capturable" : unstable ? "unstable" : "stable";
 
         ctx.save();
         if (isZoomedOut) {
@@ -2056,14 +2101,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.fill();
           ctx.translate(-px, -py);
 
+          // Motion signature per phase: shielded turns slower (nothing is happening
+          // yet), unstable turns faster the longer it has been eating its garrison.
+          // Capturable reads identically to stable — the toll already has its own line
+          // under the garrison count below, so it needs no separate treatment here.
+          const arcSpeedMult = phase === "shielded"
+            ? BH_SHIELD_ARC_SPEED_MULT
+            : phase === "unstable"
+              ? 1 + (BH_UNSTABLE_MAX_ARC_SPEED_MULT - 1) * Math.min(unstableFor / BH_UNSTABLE_RAMP_MS, 1) ** 2
+              : 1;
+          // Unstable bleeds into the same amber the label and the zoomed-out ring
+          // already turn for this phase, instead of staying the owner's colour while
+          // everything else about the body says "danger".
+          const arcColor = phase === "unstable" ? METEORITE_COLOR : ringColor;
+
           // Infalling matter: three broken arcs, the innermost turning fastest.
-          ctx.strokeStyle = ringColor;
+          ctx.strokeStyle = arcColor;
           ctx.lineCap = "round";
           for (const a of BH_ARCS) {
             // Wrapped, not just fed in: `now` is epoch milliseconds, so an unwrapped
             // angle lands near 2.8e9 radians, where the canvas path builder cannot
             // separate `start` from `start + span` and every arc collapses to a dot.
-            const start = (now * a.speed) % (Math.PI * 2);
+            const start = (now * a.speed * arcSpeedMult) % (Math.PI * 2);
             ctx.globalAlpha = a.alpha;
             ctx.lineWidth = a.width;
             ctx.beginPath();
@@ -2073,13 +2132,65 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.globalAlpha = 1;
           ctx.lineCap = "butt";
 
-          // Event horizon (black disk) with owner-colored rim.
+          // Event horizon (black disk) with owner-colored rim. Unstable flickers a
+          // couple of pixels at the edge — only the disk's own radius, never `r` itself,
+          // which the void gradient above needs held constant to keep sharing one
+          // gradient object across every black hole in the frame.
+          const discR = phase === "unstable"
+            ? r + (Math.sin(now * 0.03) + Math.sin(now * 0.017)) * 1.2
+            : r;
           ctx.beginPath();
-          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.arc(px, py, discR, 0, Math.PI * 2);
           ctx.fillStyle = "#000000";
           ctx.fill();
           ctx.lineWidth = 2.5;
+          ctx.strokeStyle = arcColor;
           ctx.stroke();
+
+          if (phase === "shielded") {
+            // A barrier pulse: a translucent ring expands out from the horizon and
+            // fades, repeating. Nothing is happening yet, so the only extra motion
+            // beyond the slowed arcs says "protected", not "busy".
+            const pulse = (now % BH_SHIELD_PULSE_MS) / BH_SHIELD_PULSE_MS;
+            ctx.globalAlpha = 0.5 * (1 - pulse);
+            ctx.strokeStyle = CYAN;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(px, py, r * (1.15 + 1.15 * pulse), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          } else if (phase !== "unstable") {
+            // Stable and capturable both breathe like a healthy sun: the same halo
+            // language for "garrisoned and fine", in whatever colour the body already is.
+            const halo = 0.5 + 0.5 * Math.sin(now * 0.0012);
+            ctx.globalAlpha = 0.14 + 0.08 * halo;
+            ctx.strokeStyle = ringColor;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(px, py, BH_HALO_R, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          } else {
+            // One ember at a time, breaking off and burning out: a garrison tick being
+            // spent. Fully procedural — no per-body particle list to keep alive or clean
+            // up — an emission cycle is picked from elapsed unstable time, and its angle
+            // is hashed from the galaxy id and that cycle index so the same ember holds
+            // its position across frames instead of jumping every tick.
+            const interval = BH_EMBER_MAX_INTERVAL_MS
+              - (BH_EMBER_MAX_INTERVAL_MS - BH_EMBER_MIN_INTERVAL_MS)
+                * Math.min(unstableFor / BH_UNSTABLE_RAMP_MS, 1);
+            const cycle = Math.floor(unstableFor / interval);
+            const emberAge = unstableFor - cycle * interval;
+            const seed = (Number(bh.galaxyId % 104729n) * 9301 + cycle * 49297) % 233280;
+            const angle = (seed / 233280) * Math.PI * 2;
+            const dist = r * (1 + (emberAge / interval) * 2);
+            ctx.globalAlpha = 1 - emberAge / interval;
+            ctx.fillStyle = METEORITE_COLOR;
+            ctx.beginPath();
+            ctx.arc(px + Math.cos(angle) * dist, py + Math.sin(angle) * dist, 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
         }
         ctx.restore();
 
@@ -2092,24 +2203,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.fillText(String(bh.probeCount), px, py);
 
           // One line under the garrison count, the same way a planet's level sits under
-          // its probe count, reading the galaxy's clock at whatever stage it has reached:
-          // the wait for grace to lift, then the falling border toll, then the wait for
-          // instability, then how long the garrison it is eating will last. The last of
-          // those is the only one that is bad news, so it is the only one in amber.
-          const galaxy = conn.db.galaxy.galaxyId.find(bh.galaxyId);
+          // its probe count, reading the galaxy's clock at whatever stage `phase` above
+          // already resolved it to. The last of those is the only one that is bad news,
+          // so it is the only one in amber.
           if (galaxy) {
-            const ageMs = now - Number(galaxy.createdAt.toMillis());
-            const graceLeft = GALAXY_GRACE_PERIOD_MS - ageMs;
-            const unstableFor = ageMs - BLACK_HOLE_INSTABILITY_MS;
-            // The stages are exclusive and exhaustive, so there is always something to say
-            // here: a galaxy is either waiting out grace, paying a toll, waiting to turn
-            // unstable, or being eaten.
-            const unstable = graceLeft <= 0 && galaxy.crossLossPct === 0 && unstableFor >= 0;
             let label: string;
             if (graceLeft > 0) {
               label = formatGraceRemaining(graceLeft);
-            } else if (galaxy.crossLossPct > 0) {
-              label = `${galaxy.crossLossPct}%`;
+            } else if (crossLossPct > 0) {
+              label = `${crossLossPct}%`;
             } else if (unstableFor < 0) {
               label = formatGraceRemaining(-unstableFor);
             } else {
@@ -2133,11 +2235,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
-      // A black hole that was here last frame and is gone now → it collapsed.
-      // Spawn an implosion animation at its last known spot.
+      // A black hole that was here last frame and is gone now → it collapsed. Spawn an
+      // implosion animation at its last known spot. Whether that plays as a win or a
+      // loss is decided here, once, from the garrison it last carried: self-destruction
+      // empties the garrison before removing the galaxy (see
+      // `consume_unstable_black_holes`), so only a player's collapse — which requires
+      // BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes to even attempt — can still show that
+      // many at the moment it vanishes.
       for (const [galaxyId, info] of seen) {
         if (!stillPresent.has(galaxyId)) {
-          collapseAnimsRef.current.push({ ...info, start: now });
+          const { x, y, r, color } = info;
+          collapseAnimsRef.current.push({
+            x, y, r, color, start: now,
+            outcome: info.probeCount >= BLACK_HOLE_COLLAPSE_THRESHOLD ? "victory" : "loss",
+          });
           seen.delete(galaxyId);
         }
       }
@@ -2208,14 +2319,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
           ctx.save();
           if (t < 0.5) {
-            // Implosion: ring collapses inward, black core shrinks to a point.
+            // Implosion: ring collapses inward, black core shrinks to a point. Shared by
+            // both outcomes — the wind-up is identical either way — except a loss draws
+            // it in a flat, desaturated grey instead of the owner's colour: nobody won
+            // this one, so nothing about it should look like a payoff in progress.
             const k = t / 0.5; // 0 → 1
             const ease = k * k;
             const ringR = a.r * (2.4 - 2.4 * ease);
             ctx.globalAlpha = 0.85;
             ctx.beginPath();
             ctx.arc(a.x, a.y, ringR, 0, Math.PI * 2);
-            ctx.strokeStyle = a.color;
+            ctx.strokeStyle = a.outcome === "victory" ? a.color : NEUTRAL_RING;
             ctx.lineWidth = (2 + 6 * ease) / cam.zoom;
             ctx.stroke();
             // Shrinking black core.
@@ -2224,8 +2338,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ctx.arc(a.x, a.y, a.r * (1 - ease), 0, Math.PI * 2);
             ctx.fillStyle = "#000000";
             ctx.fill();
-          } else {
-            // Shockwave: white burst expands outward and fades.
+          } else if (a.outcome === "victory") {
+            // Shockwave: white burst expands outward and fades. The one time a black
+            // hole disappears on purpose, and the only one that pays out, so it is the
+            // only one that gets a flash.
             const k = (t - 0.5) / 0.5; // 0 → 1
             const ease = 1 - (1 - k) * (1 - k);
             const waveR = a.r * 4 * ease;
@@ -2242,6 +2358,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ctx.lineWidth = (5 * (1 - k)) / cam.zoom;
             ctx.stroke();
           }
+          // A self-destruction draws nothing past the implosion: no flash, no
+          // shockwave, just the silence of a galaxy nobody was paid to lose.
           ctx.restore();
         }
       }
