@@ -1484,8 +1484,181 @@
     }
 
     #[test]
+    fn body_grid_removal_agrees_with_a_brute_force_scan() {
+        // Same fixture as `body_grid_agrees_with_a_brute_force_scan`, but with a subset
+        // taken out: the coverage ledger removes a candidate the moment it is covered,
+        // and the remaining candidates still have to resolve exactly as a fresh grid
+        // over what is left would.
+        let items: Vec<(u64, i32, i32)> = vec![
+            (1, 0, 0), (2, 5, 7), (3, -20, 13), (4, 40, 40), (5, -33, -2),
+            (6, 17, -29), (7, 64, 3), (8, -5, 51), (9, 100, -100), (10, 12, 12),
+        ];
+        let mut grid = BodyGrid::build(items.iter().copied());
+        let removed = [2u64, 5, 9];
+        for &(id, x, y) in items.iter().filter(|i| removed.contains(&i.0)) {
+            grid.remove(id, x, y);
+        }
+        let remaining: Vec<_> = items.into_iter().filter(|i| !removed.contains(&i.0)).collect();
+        for &(qx, qy) in &[
+            (0, 0), (10, 10), (-30, 0), (50, 50), (99, -99), (7, -28), (-100, -100), (33, 3),
+        ] {
+            assert_eq!(
+                grid.nearest(qx, qy),
+                nearest_by_scan(&remaining, qx, qy),
+                "grid and scan disagree at ({}, {}) after removal",
+                qx, qy
+            );
+        }
+    }
+
+    #[test]
+    fn body_grid_removal_drains_to_a_reported_empty() {
+        // The point of tracking `live` instead of a build-time `empty` flag: a grid
+        // drained by removal has to answer 0 the same way an empty one built fresh
+        // would, not by walking every ring out to `max_ring` first.
+        let items = vec![(1u64, 0, 0), (2u64, 16, 0), (3u64, -16, 16)];
+        let mut grid = BodyGrid::build(items.iter().copied());
+        assert!(!grid.is_empty());
+        for &(id, x, y) in &items {
+            grid.remove(id, x, y);
+        }
+        assert!(grid.is_empty());
+        assert_eq!(grid.nearest(0, 0), 0);
+    }
+
+    #[test]
+    fn body_grid_removal_preserves_the_lowest_id_tie_break() {
+        // Two candidates equidistant from the query; removing the lower id hands the
+        // answer to the higher one rather than leaving a stale result behind.
+        let items = vec![(4u64, -20, 0), (9u64, 20, 0)];
+        let mut grid = BodyGrid::build(items.iter().copied());
+        assert_eq!(grid.nearest(0, 0), 4);
+        grid.remove(4, -20, 0);
+        assert_eq!(grid.nearest(0, 0), 9);
+    }
+
+    #[test]
+    fn body_grid_removing_an_absent_id_is_a_no_op() {
+        let items = vec![(1u64, 0, 0)];
+        let mut grid = BodyGrid::build(items.iter().copied());
+        grid.remove(99, 0, 0);
+        assert!(!grid.is_empty());
+        assert_eq!(grid.nearest(5, 5), 1);
+        // Coordinates that do not match the id's real cell miss the bucket entirely
+        // and remove nothing either.
+        grid.remove(1, 999, 999);
+        assert_eq!(grid.nearest(5, 5), 1);
+    }
+
+    #[test]
+    fn nearest_sun_entry_agrees_with_nearest_sun_id() {
+        let suns = [(1u64, 30, 40), (2, 45, 0), (3, 45, 0)];
+        assert_eq!(nearest_sun_entry(&suns, 0, 0).map(|e| e.0), Some(nearest_sun_id(&suns, 0, 0)));
+        assert_eq!(nearest_sun_entry(&suns, 0, 0), Some((2, 45, 0)));
+        assert_eq!(nearest_sun_entry(&[], 0, 0), None);
+    }
+
+    #[test]
+    fn remove_body_drops_exactly_the_named_id() {
+        let mut suns = vec![(1u64, 30, 40), (2u64, 45, 0)];
+        remove_body(&mut suns, 1);
+        assert_eq!(suns, vec![(2u64, 45, 0)]);
+        // Removing what is not there changes nothing.
+        remove_body(&mut suns, 99);
+        assert_eq!(suns, vec![(2u64, 45, 0)]);
+        remove_body(&mut suns, 2);
+        assert_eq!(nearest_sun_id(&suns, 0, 0), 0);
+    }
+
+    // ─── Command Center: spreading nearest-unclaimed sends across targets ────────
+
+    #[test]
+    fn units_still_needed_wants_strictly_more_than_the_garrison() {
+        assert_eq!(units_still_needed(8, 0), 9);
+        assert_eq!(units_still_needed(8, 8), 1);
+        assert_eq!(units_still_needed(8, 9), 0);
+        // Saturates rather than wrapping: inbound far past the garrison is still "done",
+        // not a huge negative-turned-positive number.
+        assert_eq!(units_still_needed(8, 1_000), 0);
+        // A garrison already chipped to exactly 0 still needs one arriving unit, matching
+        // `resolve_combat(0, None, 1, ..)`, which does capture at that payload.
+        assert_eq!(units_still_needed(0, 0), 1);
+    }
+
+    #[test]
+    fn coverage_ledger_piles_onto_one_target_instead_of_skipping_it() {
+        // This is the requirement itself: a body still short after one send stays a
+        // candidate for the next source, and only drops out once fully covered.
+        let mut ledger = CoverageLedger::default();
+        assert_eq!(ledger.need_of(1, 0, 0, || units_still_needed(10, 0)), 11);
+        assert_eq!(ledger.debit(1, 4), None);
+        assert_eq!(ledger.need_of(1, 0, 0, || panic!("must not reseed")), 7);
+        assert_eq!(ledger.debit(1, 4), None);
+        assert_eq!(ledger.debit(1, 4), Some((0, 0)));
+    }
+
+    #[test]
+    fn coverage_ledger_never_gives_up_on_a_garrison_it_cannot_yet_cover() {
+        // A body heavier than anything this command alone can deliver stays a live
+        // candidate forever, rather than being abandoned after one try — the pile is
+        // attrition across a whole command (and across continuation slices), not a
+        // single shot.
+        let mut ledger = CoverageLedger::default();
+        ledger.need_of(1, 0, 0, || units_still_needed(1_000, 0));
+        for _ in 0..20 {
+            assert_eq!(ledger.debit(1, 3), None);
+        }
+        assert!(ledger.need_of(1, 0, 0, || panic!("must not reseed")) > 0);
+    }
+
+    #[test]
+    fn coverage_ledger_already_covered_drops_out_without_a_debit() {
+        // Inbound alone already exceeds the garrison, so the very first ask reports it
+        // as taken — no debit needed to reach zero.
+        let mut ledger = CoverageLedger::default();
+        assert_eq!(ledger.need_of(1, 0, 0, || units_still_needed(10, 11)), 0);
+    }
+
+    #[test]
+    fn coverage_ledger_debit_on_an_unseeded_id_is_a_no_op() {
+        // `record_sent` guards every other target kind by never seeding them; a debit
+        // that reaches the ledger anyway (there is nothing to debit) must not panic or
+        // fabricate an entry.
+        let mut ledger = CoverageLedger::default();
+        assert_eq!(ledger.debit(1, 5), None);
+    }
+
+    #[test]
+    fn sent_units_matches_what_the_launch_actually_delivers() {
+        // `sent_units` has to agree with what `do_launch_swarm` converts a payload into,
+        // at loss_pct 0 (the only toll these three actions ever pay): the border toll
+        // and the super-probe conversion both have to cancel out exactly, or the ledger
+        // would debit a different number than what lands.
+        for kind in [LaunchKind::PlanetPlanet, LaunchKind::PlanetSun, LaunchKind::SunSun] {
+            for near in [false, true] {
+                for conversion in [0, 50, 100] {
+                    for payload in [0, 1, 99, 100, 101, 149, 150, 500, 1_999] {
+                        let cost = unit_cost(kind, near, conversion);
+                        let trimmed = loss_free_payload(payload, cost, 0).unwrap_or(0);
+                        let expected = trimmed / cost.max(1);
+                        assert_eq!(
+                            arriving_units(kind, near, conversion, 0, payload),
+                            expected,
+                            "kind {:?} near {} conversion {} payload {}",
+                            kind, near, conversion, payload,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn unclaimed_sends_are_no_ops_without_a_target() {
-        // A galaxy with nothing unclaimed left resolves nearest_target to 0.
+        // A galaxy with nothing unclaimed left resolves nearest_target to 0. Since the
+        // coverage ledger, that also covers a galaxy where everything unclaimed is
+        // already spoken for by swarms in flight — `CandidateCache::nearest` returns 0
+        // there too, so this is the same no-op path either way.
         for action in [
             A_SEND_NEAREST_NEUTRAL_PLANET,
             A_SEND_NEAREST_NEUTRAL_SUN,

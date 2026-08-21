@@ -476,7 +476,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <li><b>Tous les sujets :</b> sélectionner les correspondances sur la carte, ce qui les transmet à la barre de sélection habituelle.</li>
 </ul>
 <p>Les trous noirs n'ont pas d'action groupée. Faire s'effondrer une galaxie reste un clic unique et délibéré.</p>
-<p>Les actions par corps résolvent une cible distincte pour chacun : chaque planète trouve son propre soleil allié le plus proche ou son propre voisin non conquis, et chaque soleil alimente le trou noir de sa propre galaxie. Les trois actions vers une cible non conquise sont celles qui étendent l'empire, et elles coûtent le plus en CPU.</p>
+<p>Les actions par corps résolvent une cible distincte pour chacun : chaque planète trouve son propre soleil allié le plus proche ou son propre voisin non conquis, et chaque soleil alimente le trou noir de sa propre galaxie. Les trois actions vers une cible non conquise sont celles qui étendent l'empire, et elles coûtent le plus en CPU. Envoyer vers le corps non conquis le plus proche laisse de côté celui que des essaims déjà en vol, de qui que ce soit, suffisent à prendre : les sondes s'accumulent sur un voisin lourd jusqu'à ce qu'il tombe, puis passent au suivant.</p>
 <p>Attaquer un joueur nommé fonctionne de la même façon, contre les planètes que ce joueur possède : choisissez-le dans la liste à côté du pourcentage, et chaque planète vise la sienne la plus proche dans sa propre galaxie. Une planète dont la galaxie ne contient aucune planète de ce joueur ne fait rien. Vous ne pouvez pas vous choisir vous-même.</p>
 
 <h2>CPU</h2>
@@ -496,7 +496,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <p>Le pied de page indique <b>correspondances</b>, <b>changeront</b> et <b>ignorées</b>.</p>
 <ul>
 <li><b>Correspondances</b> est le nombre de corps qui passent les filtres.</li>
-<li><b>Changeront</b> exclut ceux sur lesquels l'action n'aurait aucun effet, comme activer l'auto-amélioration sur une planète qui l'a déjà.</li>
+<li><b>Changeront</b> exclut ceux sur lesquels l'action n'aurait aucun effet, comme activer l'auto-amélioration sur une planète qui l'a déjà, ou un voisin non conquis déjà couvert par des essaims en vol.</li>
 <li><b>Ignorées</b> compte les envois trop petits pour livrer quoi que ce soit. Les sondes se convertissent ${b.superProbeCost}:1 en supersondes à un soleil et les supersondes ${b.megaProbeCost}:1 en mégasondes à un trou noir, et une cible dans une autre galaxie relève ces planchers selon son péage de frontière.</li>
 </ul>
 <p>Appliquer est désactivé quand rien ne changerait.</p>

@@ -819,34 +819,47 @@ pub(crate) const BODY_GRID_CELL: i32 = 16;
 /// `nearest_sun_id` does would be O(bodies x planets) over a slice.
 pub(crate) struct BodyGrid {
     cells: HashMap<(i32, i32), Vec<(u64, i32, i32)>>,
-    empty: bool,
+    /// Bodies still in the grid. This used to be an `empty` flag set once in `build`,
+    /// which `remove` would have left stale: a grid drained mid-slice would still walk
+    /// every ring out to `max_ring` on each remaining query, thousands of empty cell
+    /// probes per body, and answer 0 the slow way.
+    live: usize,
 }
 
 impl BodyGrid {
     pub(crate) fn build(items: impl Iterator<Item = (u64, i32, i32)>) -> Self {
         let mut cells: HashMap<(i32, i32), Vec<(u64, i32, i32)>> = HashMap::new();
-        let mut empty = true;
+        let mut live = 0usize;
         for item in items {
-            empty = false;
+            live += 1;
             cells.entry(Self::key(item.1, item.2)).or_default().push(item);
         }
-        BodyGrid { cells, empty }
+        BodyGrid { cells, live }
     }
 
     pub(crate) fn key(x: i32, y: i32) -> (i32, i32) {
         (x.div_euclid(BODY_GRID_CELL), y.div_euclid(BODY_GRID_CELL))
     }
 
+    /// Whether anything is left to find.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.live == 0
+    }
+
+    /// Take one body out of the grid, for good. Its coordinates come in with it because
+    /// the grid is keyed by cell and an id alone does not say which bucket holds it.
+    /// Removing an id that is not there is a no-op, so a double removal cannot corrupt
+    /// `live`.
+    pub(crate) fn remove(&mut self, id: u64, x: i32, y: i32) {
+        let Some(bucket) = self.cells.get_mut(&Self::key(x, y)) else { return };
+        let before = bucket.len();
+        bucket.retain(|b| b.0 != id);
+        self.live -= before - bucket.len();
+    }
+
     /// Id of the body nearest (x, y), or 0 when the grid is empty. Ties go to the lowest
     /// id, as in `nearest_sun_id`, so the answer does not depend on which order the rings
     /// and buckets happened to be walked in.
-    ///
-    /// Rings expand outward from the query cell. A cell at ring `k` is at least
-    /// `(k - 1) * BODY_GRID_CELL` away, so once a candidate at distance `d` is found
-    /// the search only has to reach ring `ceil(d / BODY_GRID_CELL)` before it can
-    /// stop. That makes this exact, not an approximation — and exact for the tie-break
-    /// too: every ring that can hold a body at distance `d` is at most
-    /// `floor(d / BODY_GRID_CELL) + 1`, which the stopping condition always passes.
     pub(crate) fn nearest(&self, x: i32, y: i32) -> u64 {
         self.nearest_excluding(x, y, 0)
     }
@@ -856,11 +869,26 @@ impl BodyGrid {
     /// which would resolve every body to a target `launch_swarm` then refuses. Every other
     /// kind draws from a set the source body cannot be in.
     pub(crate) fn nearest_excluding(&self, x: i32, y: i32, exclude: u64) -> u64 {
-        if self.empty { return 0; }
+        self.nearest_entry(x, y, exclude).map_or(0, |(id, _, _)| id)
+    }
+
+    /// `nearest_excluding`, returning the body's coordinates alongside its id so a caller
+    /// that goes on to `remove` it does not have to look them up again.
+    ///
+    /// Rings expand outward from the query cell. A cell at ring `k` is at least
+    /// `(k - 1) * BODY_GRID_CELL` away, so once a candidate at distance `d` is found
+    /// the search only has to reach ring `ceil(d / BODY_GRID_CELL)` before it can
+    /// stop. That makes this exact, not an approximation — and exact for the tie-break
+    /// too: every ring that can hold a body at distance `d` is at most
+    /// `floor(d / BODY_GRID_CELL) + 1`, which the stopping condition always passes.
+    /// Removing bodies does not weaken either argument: both are about distances, and the
+    /// only bodies the walk can see are the ones still in the grid.
+    pub(crate) fn nearest_entry(&self, x: i32, y: i32, exclude: u64) -> Option<(u64, i32, i32)> {
+        if self.is_empty() { return None; }
         let (cx, cy) = Self::key(x, y);
         // A galaxy spans 2 * GALAXY_RADIUS; past that there is nothing left to find.
         let max_ring = 2 * GALAXY_RADIUS / BODY_GRID_CELL + 2;
-        let mut best: Option<(u64, i64)> = None;
+        let mut best: Option<((u64, i32, i32), i64)> = None;
         let mut ring = 0;
         loop {
             for (gx, gy) in Self::ring_cells(cx, cy, ring) {
@@ -869,8 +897,8 @@ impl BodyGrid {
                     if id == exclude { continue; }
                     let (dx, dy) = ((bx - x) as i64, (by - y) as i64);
                     let d2 = dx * dx + dy * dy;
-                    if best.map_or(true, |(bid, bd)| d2 < bd || (d2 == bd && id < bid)) {
-                        best = Some((id, d2));
+                    if best.map_or(true, |((bid, _, _), bd)| d2 < bd || (d2 == bd && id < bid)) {
+                        best = Some(((id, bx, by), d2));
                     }
                 }
             }
@@ -883,7 +911,7 @@ impl BodyGrid {
             ring += 1;
             if ring > max_ring { break; }
         }
-        best.map_or(0, |(id, _)| id)
+        best.map(|(entry, _)| entry)
     }
 
     /// The cells exactly `ring` steps from (cx, cy) in Chebyshev distance: the square
@@ -925,15 +953,133 @@ pub(crate) fn neutral_planet_grid(ctx: &ReducerContext, galaxy_id: u64) -> BodyG
 ///
 /// Mirrored client-side as `nearestSun` in client/src/commandCenterFacts.ts.
 pub(crate) fn nearest_sun_id(suns: &[(u64, i32, i32)], x: i32, y: i32) -> u64 {
-    let mut best: Option<(u64, i64)> = None;
+    nearest_sun_entry(suns, x, y).map_or(0, |(id, _, _)| id)
+}
+
+/// `nearest_sun_id`, returning the sun's coordinates alongside its id so the coverage
+/// ledger does not have to scan the list a second time to find them. Same tie-break,
+/// same everything — kept as one function rather than two so the rule cannot drift
+/// between the mirrored path and this one.
+pub(crate) fn nearest_sun_entry(suns: &[(u64, i32, i32)], x: i32, y: i32) -> Option<(u64, i32, i32)> {
+    let mut best: Option<((u64, i32, i32), i64)> = None;
     for &(id, sx, sy) in suns {
         let (dx, dy) = ((sx - x) as i64, (sy - y) as i64);
         let d2 = dx * dx + dy * dy;
-        if best.map_or(true, |(bid, bd)| d2 < bd || (d2 == bd && id < bid)) {
-            best = Some((id, d2));
+        if best.map_or(true, |((bid, _, _), bd)| d2 < bd || (d2 == bd && id < bid)) {
+            best = Some(((id, sx, sy), d2));
         }
     }
-    best.map_or(0, |(id, _)| id)
+    best.map(|(entry, _)| entry)
+}
+
+/// Take one body out of a candidate list, in place. The counterpart of `BodyGrid::remove`
+/// for the sun kinds, and the reason `nearest_sun_id` needs no exclusion argument: that
+/// function is mirrored client-side as `nearestSun`, so its signature stays put.
+pub(crate) fn remove_body(bodies: &mut Vec<(u64, i32, i32)>, id: u64) {
+    bodies.retain(|b| b.0 != id);
+}
+
+/// Arriving units still needed to TAKE an unclaimed body: capture needs strictly more
+/// than the garrison, so `garrison + 1`, less whatever is already on its way. 0 means the
+/// swarms in flight will take it without help, and a send aimed there would be wasted.
+pub(crate) fn units_still_needed(garrison: u32, inbound: u32) -> u32 {
+    (garrison + 1).saturating_sub(inbound)
+}
+
+/// How much each unclaimed candidate still needs before it falls, so the three
+/// nearest-unclaimed send actions spread across targets instead of piling every planet in
+/// a cluster onto the one body nearest all of them.
+///
+/// An unclaimed body has no Defence, no Toughness (`resolve_planet_combat` short-circuits
+/// to `resolve_combat` when the defender is nobody) and no production
+/// (`compute_production_with_interval` grows only owned bodies; suns never auto-produce).
+/// So every landing reduces the garrison by exactly the arriving amount, and landings ADD
+/// in any order: with garrison G and arriving amounts a_1..a_n from ANY owners, the least
+/// k with a_1 + .. + a_k > G is the landing that takes it. `sum(inbound) > garrison`
+/// therefore means the body will not still be unclaimed when a later swarm gets there,
+/// whoever ends up holding it, and "send at the nearest unclaimed body" has to look past
+/// it. A body still short stays a candidate, so probes pile onto it until the total in
+/// flight covers it and only then does the next body move outward.
+///
+/// Deliberately order-blind: it reads no `arrival_time` and does not model who wins.
+/// Doing that would mean restating `resolve_planet_combat` and every defender's Defence
+/// level inside the Command Center. The cost is one false negative, a body a rival will
+/// flip that you could have outraced and then held, and those probes go to the
+/// next-nearest candidate rather than being lost.
+///
+/// Pure: garrisons and inbound totals arrive through a closure, so the whole rule is
+/// testable without a `ReducerContext`.
+#[derive(Default)]
+pub(crate) struct CoverageLedger {
+    /// id -> (units still needed, x, y). Coordinates ride along so a candidate that
+    /// reaches zero can be dropped out of the grid without a second lookup.
+    need: HashMap<u64, (u32, i32, i32)>,
+}
+
+impl CoverageLedger {
+    /// Units still needed at `id`, seeding from `seed` the first time it is asked and
+    /// memoizing after. Seeded at most once per body per slice on purpose: re-reading a
+    /// garrison this command has already sent probes against would count those probes
+    /// twice. `seed` is a closure so a memoized hit costs no index probe.
+    pub(crate) fn need_of(&mut self, id: u64, x: i32, y: i32, seed: impl FnOnce() -> u32) -> u32 {
+        self.need.entry(id).or_insert_with(|| (seed(), x, y)).0
+    }
+
+    /// Debit `arriving` units from `id`. Returns its coordinates once nothing more is
+    /// needed, which is the caller's cue to drop it out of the candidate set. `None` for
+    /// a body still short, and for one that was never seeded.
+    pub(crate) fn debit(&mut self, id: u64, arriving: u32) -> Option<(i32, i32)> {
+        let entry = self.need.get_mut(&id)?;
+        entry.0 = entry.0.saturating_sub(arriving);
+        (entry.0 == 0).then_some((entry.1, entry.2))
+    }
+}
+
+/// The garrison of an unclaimed planet, or 0 if the row is gone.
+pub(crate) fn neutral_planet_garrison(ctx: &ReducerContext, planet_id: u64) -> u32 {
+    ctx.db.planet().planet_id().find(planet_id).map_or(0, |p| p.probe_count)
+}
+
+/// The garrison of an unclaimed sun, in super-probes, or 0 if the row is gone.
+pub(crate) fn neutral_sun_garrison(ctx: &ReducerContext, sun_id: u64) -> u32 {
+    ctx.db.sun().sun_id().find(sun_id).map_or(0, |s| s.probe_count)
+}
+
+/// Probes already on their way to this planet, from every owner rather than just the
+/// caller: a body an enemy is about to flip becomes an owned planet with Defence and
+/// Toughness, which is not what "nearest unclaimed" aims at.
+///
+/// `probe_count` is read raw because it is already post-toll — `apply_cross_galaxy_loss`
+/// runs at launch, so a swarm row always carries the count that will arrive. Charging the
+/// toll again here would halve every cross-galaxy swarm twice.
+pub(crate) fn inbound_at_planet(ctx: &ReducerContext, planet_id: u64) -> u32 {
+    ctx.db.swarm().target_planet_id().filter(planet_id)
+        .filter(|s| s.target_sun_id == 0)
+        .fold(0u32, |sum, s| sum.saturating_add(s.probe_count))
+}
+
+/// The sun counterpart, in super-probes, over both tiers that can reach a sun. Probes from
+/// a planet convert on arrival, so they count as what they will become, priced from the
+/// swarm's own source position and owner the way the arrival prices it. `conv` memoizes
+/// that per (source, owner) — the discount depends on both, and nothing changes sun
+/// ownership inside one transaction.
+pub(crate) fn inbound_at_sun(
+    ctx: &ReducerContext,
+    sun_id: u64,
+    conv: &mut HashMap<(i32, i32, Identity), u32>,
+) -> u32 {
+    let from_planets = ctx.db.swarm().target_sun_id().filter(sun_id)
+        .fold(0u32, |sum, s| {
+            let cost = *conv.entry((s.source_x, s.source_y, s.owner_id))
+                .or_insert_with(|| superprobe_conversion_cost(ctx, s.source_x, s.source_y, s.owner_id));
+            sum.saturating_add(s.probe_count / cost.max(1))
+        });
+    // A sun-swarm row with this `target_sun_id` may be a black-hole swarm carrying a
+    // GALAXY id, and galaxy ids come from their own sequence, so one can equal a real sun
+    // id. The flag has to be checked first, as in `sun_under_attack`.
+    ctx.db.sun_swarm().target_sun_id().filter(sun_id)
+        .filter(|s| !s.target_black_hole)
+        .fold(from_planets, |sum, s| sum.saturating_add(s.probe_count))
 }
 
 /// Per-galaxy candidate sets for `nearest_target`, collected at most once per galaxy
@@ -950,6 +1096,12 @@ pub(crate) struct CandidateCache {
     /// is not per galaxy: one pass over their planets fills every galaxy at once, so a
     /// caller spread over three galaxies walks the target's empire once, not three times.
     player_planets_built: bool,
+    /// How much each unclaimed candidate still needs, for `TARGET_KIND_NEUTRAL_PLANET`
+    /// and `TARGET_KIND_NEUTRAL_SUN` only. Untouched by every other kind.
+    coverage: CoverageLedger,
+    /// Per-(source position, owner) super-probe conversion cost, read while pricing a
+    /// neutral sun's inbound planet swarms. See `inbound_at_sun`.
+    conv: HashMap<(i32, i32, Identity), u32>,
 }
 
 impl CandidateCache {
@@ -961,6 +1113,8 @@ impl CandidateCache {
             suns: HashMap::new(),
             planets: HashMap::new(),
             player_planets_built: false,
+            coverage: CoverageLedger::default(),
+            conv: HashMap::new(),
         }
     }
 
@@ -1002,20 +1156,77 @@ impl CandidateCache {
                 nearest_sun_id(suns, x, y)
             }
             TARGET_KIND_NEUTRAL_SUN => {
-                let suns = self.suns.entry(galaxy_id)
-                    .or_insert_with(|| neutral_suns_in_galaxy(ctx, galaxy_id));
-                nearest_sun_id(suns, x, y)
+                if !self.suns.contains_key(&galaxy_id) {
+                    self.suns.insert(galaxy_id, neutral_suns_in_galaxy(ctx, galaxy_id));
+                }
+                // Destructured rather than reached through `self.suns.entry(..)`: the
+                // retry loop below mutates `self.coverage`/`self.conv` while the list is
+                // borrowed, and the borrow checker only splits distinct FIELDS, not a
+                // `self.method()` call, so a plain `self.suns.get_mut` alongside them is
+                // what makes this compile.
+                let CandidateCache { suns, coverage, conv, .. } = self;
+                let suns = suns.get_mut(&galaxy_id).expect("just inserted");
+                loop {
+                    let Some((id, bx, by)) = nearest_sun_entry(suns, x, y) else { return 0 };
+                    let need = coverage.need_of(id, bx, by, || {
+                        units_still_needed(neutral_sun_garrison(ctx, id), inbound_at_sun(ctx, id, conv))
+                    });
+                    if need > 0 { return id; }
+                    remove_body(suns, id);
+                }
             }
             TARGET_KIND_NEUTRAL_PLANET => {
-                let grid = self.planets.entry(galaxy_id)
-                    .or_insert_with(|| neutral_planet_grid(ctx, galaxy_id));
-                grid.nearest(x, y)
+                if !self.planets.contains_key(&galaxy_id) {
+                    self.planets.insert(galaxy_id, neutral_planet_grid(ctx, galaxy_id));
+                }
+                let CandidateCache { planets, coverage, .. } = self;
+                let grid = planets.get_mut(&galaxy_id).expect("just inserted");
+                loop {
+                    let Some((id, bx, by)) = grid.nearest_entry(x, y, 0) else { return 0 };
+                    let need = coverage.need_of(id, bx, by, || {
+                        units_still_needed(neutral_planet_garrison(ctx, id), inbound_at_planet(ctx, id))
+                    });
+                    if need > 0 { return id; }
+                    grid.remove(id, bx, by);
+                }
             }
             // A sun's black-hole target is its own galaxy, when one exists there.
             TARGET_KIND_BLACK_HOLE => {
                 if ctx.db.black_hole().galaxy_id().find(galaxy_id).is_some() { galaxy_id } else { 0 }
             }
             _ => 0,
+        }
+    }
+
+    /// Record that this command just launched `arriving` units at `target_id`, so the
+    /// next body to ask `nearest` sees it. A no-op for every action but the two
+    /// nearest-unclaimed kinds: nothing else builds a `coverage` ledger, and a `target_id`
+    /// of 0 means the body sent nowhere.
+    ///
+    /// Debited only for a send that actually happened: `run_command_slice` calls this
+    /// after `apply_planet_action`/`apply_sun_action` returns `Ok`, and `count_command`
+    /// calls it on `OUTCOME_CHANGE`. A refused body launched nothing, so debiting it
+    /// anyway would hide a target still worth taking from the rest of the batch.
+    pub(crate) fn record_sent(&mut self, galaxy_id: u64, target_id: u64, arriving: u32) {
+        if target_id == 0 || arriving == 0 {
+            return;
+        }
+        match self.kind {
+            TARGET_KIND_NEUTRAL_PLANET => {
+                if let Some((x, y)) = self.coverage.debit(target_id, arriving) {
+                    if let Some(grid) = self.planets.get_mut(&galaxy_id) {
+                        grid.remove(target_id, x, y);
+                    }
+                }
+            }
+            TARGET_KIND_NEUTRAL_SUN => {
+                if self.coverage.debit(target_id, arriving).is_some() {
+                    if let Some(suns) = self.suns.get_mut(&galaxy_id) {
+                        remove_body(suns, target_id);
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -1249,6 +1460,23 @@ impl SliceContext {
             self.conversion_level,
             toll,
         )
+    }
+
+    /// Arriving units this body's send would deliver, for feeding `CandidateCache`'s
+    /// coverage ledger. The same `launch_spec` call `do_launch_swarm` converts a payload
+    /// with, at a toll of 0 — the three nearest-unclaimed actions never cross a galaxy
+    /// border (see `CandidateCache::nearest`), which is what makes one number right for
+    /// both this preview and the launch it previews. 0 when the request launches nothing.
+    pub(crate) fn sent_units(&self, req: &CommandRequest, b: &BodyFacts) -> u32 {
+        self.launch.map_or(0, |kind| {
+            arriving_units(
+                kind,
+                b.near_friendly_sun,
+                self.conversion_level,
+                0,
+                payload_for(req.action_value, b.probes),
+            )
+        })
     }
 }
 
@@ -1503,6 +1731,15 @@ pub(crate) fn run_command_slice(
                     // say) is simply not counted as changed. One body must never
                     // abort the batch.
                     if apply_planet_action(ctx, sender, req, planet, probes, new_tick, &facts, &picked).is_ok() {
+                        // The probes are away, so whatever they were aimed at is that
+                        // much nearer taken. Recording it here, not just on the launch
+                        // reducers, is what makes the next body's `nearest` see it —
+                        // a no-op for every action but the two nearest-unclaimed kinds.
+                        cache.record_sent(
+                            facts.galaxy_id,
+                            action_target_for(req, &facts),
+                            slice.sent_units(req, &facts),
+                        );
                         tally.changed += 1;
                         budget -= unit_cost;
                         spent += unit_cost;
@@ -1524,6 +1761,11 @@ pub(crate) fn run_command_slice(
             match action_outcome(req, &facts) {
                 OUTCOME_CHANGE => {
                     if apply_sun_action(ctx, sender, req, &sun, &facts, &picked).is_ok() {
+                        cache.record_sent(
+                            facts.galaxy_id,
+                            action_target_for(req, &facts),
+                            slice.sent_units(req, &facts),
+                        );
                         tally.changed += 1;
                         budget -= unit_cost;
                         spent += unit_cost;
@@ -2164,7 +2406,17 @@ pub(crate) fn count_command(
         if !all_filters_match(&req.filters, &facts) { continue; }
         tally.matched += 1;
         match action_outcome(req, &facts) {
-            OUTCOME_CHANGE => tally.changed += 1,
+            OUTCOME_CHANGE => {
+                // `run_command_slice` debits on a successful launch; this never launches
+                // anything, so it debits on the outcome that says a launch would happen.
+                // Same cache, same rule, so the preview's "will change" matches Apply's.
+                cache.record_sent(
+                    facts.galaxy_id,
+                    action_target_for(req, &facts),
+                    slice.sent_units(req, &facts),
+                );
+                tally.changed += 1;
+            }
             OUTCOME_UNDER_FLOOR => tally.skipped += 1,
             _ => {}
         }

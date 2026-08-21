@@ -473,7 +473,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <li><b>Alle Arten:</b> die Treffer auf der Karte auswählen, was sie an die gewöhnliche Auswahlleiste übergibt.</li>
 </ul>
 <p>Für Schwarze Löcher gibt es keine Sammelaktion. Eine Galaxie kollabieren zu lassen bleibt ein einzelner bewusster Klick.</p>
-<p>Die Aktionen pro Körper lösen für jeden Körper ein eigenes Ziel auf: jeder Planet findet seine eigene nächste befreundete Sonne oder seinen nächsten neutralen Nachbarn, und jede Sonne speist das Schwarze Loch ihrer eigenen Galaxie. Die drei Aktionen auf neutrale Ziele sind die, mit denen man expandiert, und sie kosten am meisten CPU.</p>
+<p>Die Aktionen pro Körper lösen für jeden Körper ein eigenes Ziel auf: jeder Planet findet seine eigene nächste befreundete Sonne oder seinen nächsten neutralen Nachbarn, und jede Sonne speist das Schwarze Loch ihrer eigenen Galaxie. Die drei Aktionen auf neutrale Ziele sind die, mit denen man expandiert, und sie kosten am meisten CPU. Das Senden auf den nächsten neutralen Körper übergeht einen, den Schwärme, die schon unterwegs sind, von wem auch immer, ohnehin einnehmen: Sonden häufen sich auf einem schweren Nachbarn, bis er fällt, dann geht es zum nächsten weiter.</p>
 <p>Der Angriff auf eine bestimmte Spielerin läuft genauso, nur gegen deren Planeten: neben dem Prozentsatz aus der Liste wählen, dann zielt jeder Planet auf den nächstgelegenen ihrer Planeten in seiner eigenen Galaxie. Ein Planet, in dessen Galaxie sie nichts hält, tut nichts. Sich selbst kann man nicht wählen.</p>
 
 <h2>CPU</h2>
@@ -493,7 +493,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <p>Die Fusszeile nennt <b>passend</b>, <b>ändert sich</b> und <b>übersprungen</b>.</p>
 <ul>
 <li><b>Passend</b> ist, wie viele Körper die Filter bestehen.</li>
-<li><b>Ändert sich</b> lässt die weg, bei denen die Aktion nichts täte, etwa Auto-Upgrade auf einem Planeten, der es schon hat.</li>
+<li><b>Ändert sich</b> lässt die weg, bei denen die Aktion nichts täte, etwa Auto-Upgrade auf einem Planeten, der es schon hat, oder einen neutralen Nachbarn, den Schwärme in der Luft schon abdecken.</li>
 <li><b>Übersprungen</b> zählt Sendungen, die zu klein sind, um etwas zu landen. Sonden werden an einer Sonne im Verhältnis ${b.superProbeCost}:1 zu Supersonden und Supersonden an einem Schwarzen Loch im Verhältnis ${b.megaProbeCost}:1 zu Megasonden, und ein Ziel in einer anderen Galaxie hebt diese Grenzen um ihren Grenzzoll.</li>
 </ul>
 <p>Anwenden ist abgeschaltet, wenn sich nichts ändern würde.</p>

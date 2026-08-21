@@ -472,7 +472,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <li><b>Her özne:</b> eşleşmeleri haritada seç; bu onları olağan seçim araç çubuğuna devreder.</li>
 </ul>
 <p>Kara deliklerin toplu eylemi yoktur. Bir galaksiyi çökertmek tek ve bilinçli bir tıklama olarak kalır.</p>
-<p>Cisim başına eylemler her cisim için hedefi ayrı çözer: her gezegen kendi en yakın dost güneşini ya da en yakın sahipsiz komşusunu bulur, her güneş de kendi galaksisinin kara deliğini besler. Yayılmayı sağlayan üç eylem sahipsiz hedefe yollayanlardır ve en çok CPU'yu onlar tutar.</p>
+<p>Cisim başına eylemler her cisim için hedefi ayrı çözer: her gezegen kendi en yakın dost güneşini ya da en yakın sahipsiz komşusunu bulur, her güneş de kendi galaksisinin kara deliğini besler. Yayılmayı sağlayan üç eylem sahipsiz hedefe yollayanlardır ve en çok CPU'yu onlar tutar. En yakın sahipsiz cisme yollamak, kimden gelirse gelsin yoldaki sürülerin almaya zaten yeteceği bir hedefi atlar: sondalar ağır bir komşunun üzerine, o düşene kadar yığılır, sonra sıradaki komşuya geçilir.</p>
 <p>Belirli bir oyuncuya saldırmak da aynı şekilde, o oyuncunun gezegenlerine karşı işler: yüzdenin yanındaki listeden seç, her gezegen kendi galaksisindeki en yakın gezegenine nişan alsın. Galaksisinde o oyuncunun hiçbir şeyi olmayan gezegen hiçbir şey yapmaz. Kendini seçemezsin.</p>
 
 <h2>CPU</h2>
@@ -492,7 +492,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <p>Alt bilgi <b>eşleşen</b>, <b>değişecek</b> ve <b>atlanan</b> yazar.</p>
 <ul>
 <li><b>Eşleşen</b>, filtrelerden geçen cisim sayısıdır.</li>
-<li><b>Değişecek</b>, eylemin hiçbir şey yapmayacağı olanları dışarıda bırakır; zaten otomatik yükseltmesi olan bir gezegene onu kurmak gibi.</li>
+<li><b>Değişecek</b>, eylemin hiçbir şey yapmayacağı olanları dışarıda bırakır; zaten otomatik yükseltmesi olan bir gezegene onu kurmak gibi, ya da yoldaki sürülerin zaten kapattığı sahipsiz bir komşu gibi.</li>
 <li><b>Atlanan</b>, bir şey indiremeyecek kadar küçük yollamaları sayar. Sondalar bir güneşte ${b.superProbeCost}:1 oranıyla süper sondaya, süper sondalar bir kara delikte ${b.megaProbeCost}:1 oranıyla mega sondaya dönüşür; başka bir galaksideki bir hedef bu tabanları o galaksinin sınır bedeli kadar yükseltir.</li>
 </ul>
 <p>Hiçbir şey değişmeyecekse Uygula devre dışıdır.</p>

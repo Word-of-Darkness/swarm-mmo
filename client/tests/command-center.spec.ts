@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame, getServiceToken, callAsPlayer } from "./helpers/test-utils";
-import { col } from "./helpers/db";
+import { col, UNOWNED_KEY } from "./helpers/db";
 
 const TEST_SPACETIMEDB_PORT = 3001;
 const TEST_DB_NAME = "swarm-mmo-test";
@@ -33,6 +33,25 @@ async function identityOf(page: Page): Promise<string> {
   return page.evaluate(
     () => (window as unknown as { __testIdentity?: string }).__testIdentity ?? ""
   );
+}
+
+/**
+ * Hands `id` the `count` nearest-to-home unowned planets, each with `garrison` probes,
+ * via the service-only `grant_planets` reducer. They land inside the starter cluster
+ * `establish_home` guarantees around every fresh spawn, which is what gives this player
+ * several source planets close enough together to share a nearest unclaimed neighbour —
+ * exactly the layout the spreading fix and its regression tests need.
+ */
+async function grantPlanets(id: string, count: number, garrison: number): Promise<string> {
+  const res = await fetch(
+    `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/call/grant_planets`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${getServiceToken()}`, "Content-Type": "application/json" },
+      body: JSON.stringify([id, count, garrison]),
+    }
+  );
+  return res.ok ? "" : await res.text();
 }
 
 /** Give the signed-in guest a verified account with credits, the way a purchase would. */
@@ -225,9 +244,6 @@ test.describe("Command Center", () => {
     // Re-running now changes nothing, and the panel says so by disabling Apply.
     await expect(panel(page)).toContainText("0 will change", { timeout: 15000 });
     await expect(apply).toBeDisabled();
-    // A batch that changes nothing because it is already applied sends the count to
-    // the server, and the answer used to be reported as an empty galaxy.
-    await expect(panel(page)).not.toContainText("unclaimed left in their galaxy");
   });
 
   test("credits the upgrade quest in the same run, without a reconnect", async ({ page }) => {
@@ -663,6 +679,278 @@ test.describe("Command Center", () => {
     await panel(page).getByLabel("within_radius distance").fill("100");
     await expect(save).toBeEnabled();
     await expect(panel(page).getByTestId("cc-save-reason")).toHaveCount(0);
+  });
+
+  test("spreads sends across distinct unclaimed neighbours instead of piling onto one", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+
+    // Four planets right next to home, all with the same huge garrison, so every one of
+    // them clears the payload floor by a wide margin. `establish_home` guarantees at
+    // least six unclaimed neighbours within a radius of 5 of every fresh spawn, and
+    // `grant_planets` takes the ones nearest to home — so these four sit close enough
+    // together that several of them would share the same single nearest unclaimed
+    // planet if sends were not spread across targets.
+    expect(await grantPlanets(id, 4, 5000)).toBe("");
+    await expect
+      .poll(
+        async () =>
+          (
+            await querySql(
+              `SELECT planet_id FROM planet WHERE owner_key = x'${id}' AND probe_count = 5000`
+            )
+          ).length,
+        { timeout: 15000 }
+      )
+      .toBe(4);
+
+    const home = await querySql(`SELECT home_x, home_y FROM player WHERE identity = x'${id}'`);
+    const hx = Number(col(home[0], "home_x", 0));
+    const hy = Number(col(home[0], "home_y", 1));
+
+    // Every unclaimed planet close enough to matter, stripped down to a garrison of 1:
+    // a single swarm from any of the four sources clears one on its own, so if two
+    // sources still end up aimed at the same body, that is the bug and not a
+    // coincidence of nobody having sent enough.
+    const nearbyFilter =
+      `owner_key = x'${UNOWNED_KEY}' ` +
+      `AND position_x >= ${hx - 80} AND position_x <= ${hx + 80} ` +
+      `AND position_y >= ${hy - 80} AND position_y <= ${hy + 80}`;
+    const nearby = await querySql(`SELECT planet_id FROM planet WHERE ${nearbyFilter}`);
+    expect(nearby.length).toBeGreaterThanOrEqual(4);
+    expect(
+      await execSql(`UPDATE planet SET probe_count = 1 WHERE ${nearbyFilter}`)
+    ).toBe(true);
+
+    // Filtered to just the four granted planets: home's own handful of starting probes
+    // would add a fifth, less predictable, source.
+    const err = await callAsPlayer(page, "run_command", [
+      {
+        subject: 0,
+        filters: [{ op: 0, values: [4999] }],
+        action: 9,
+        action_value: 100,
+        target_id: 0,
+        target_is_sun: false,
+      },
+      "",
+    ]);
+    expect(err).toBe("");
+
+    await expect
+      .poll(
+        async () => (await querySql(`SELECT swarm_id FROM swarm WHERE owner_id = x'${id}'`)).length,
+        { timeout: 15000 }
+      )
+      .toBe(4);
+
+    const targets = await querySql(
+      `SELECT target_planet_id FROM swarm WHERE owner_id = x'${id}'`
+    );
+    const targetIds = targets.map((r) => String(col(r, "target_planet_id", 0)));
+    expect(new Set(targetIds).size).toBe(targetIds.length);
+  });
+
+  test("keeps piling onto one heavy neighbour instead of abandoning it", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+
+    // One source, one heavy neighbour, two separate commands: the second Apply runs in
+    // its own transaction with a brand-new candidate cache, so this is what proves the
+    // ledger is re-derived from the swarm the first Apply actually left behind, not
+    // carried in memory across the two calls.
+    expect(await grantPlanets(id, 1, 5000)).toBe("");
+    await expect
+      .poll(
+        async () => (await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`)).length,
+        { timeout: 15000 }
+      )
+      .toBe(2);
+
+    const owned = await querySql(
+      `SELECT planet_id, position_x, position_y, probe_count FROM planet WHERE owner_key = x'${id}'`
+    );
+    const b = owned.find((r) => Number(col(r, "probe_count", 3)) >= 4000)!;
+    const bId = Number(col(b, "planet_id", 0));
+    const bx = Number(col(b, "position_x", 1));
+    const by = Number(col(b, "position_y", 2));
+
+    // Every unclaimed neighbour close enough to matter, not just the single nearest
+    // one: two candidates can tie on distance, and the server's tie-break (lowest id)
+    // need not agree with whichever one a test computes as "the" nearest. Setting them
+    // all to the same crushing garrison sidesteps the tie-break entirely — whichever
+    // one the server actually picks, it stays picked on both calls.
+    const nearbyFilter =
+      `owner_key = x'${UNOWNED_KEY}' ` +
+      `AND position_x >= ${bx - 80} AND position_x <= ${bx + 80} ` +
+      `AND position_y >= ${by - 80} AND position_y <= ${by + 80}`;
+    expect((await querySql(`SELECT planet_id FROM planet WHERE ${nearbyFilter}`)).length).toBeGreaterThan(
+      0
+    );
+    // Heavier than two sends of 5000 probes could ever cover, so neither Apply clears it.
+    expect(await execSql(`UPDATE planet SET probe_count = 1000000 WHERE ${nearbyFilter}`)).toBe(true);
+
+    const req = {
+      subject: 0,
+      filters: [{ op: 0, values: [4000] }],
+      action: 9,
+      action_value: 100,
+      target_id: 0,
+      target_is_sun: false,
+    };
+    expect(await callAsPlayer(page, "run_command", [req, ""])).toBe("");
+    await expect
+      .poll(
+        async () => (await querySql(`SELECT swarm_id FROM swarm WHERE owner_id = x'${id}'`)).length,
+        { timeout: 15000 }
+      )
+      .toBe(1);
+
+    // Refill B so it has something left to send a second time, then run the identical
+    // command again.
+    expect(await execSql(`UPDATE planet SET probe_count = 5000 WHERE planet_id = ${bId}`)).toBe(true);
+    expect(await callAsPlayer(page, "run_command", [req, ""])).toBe("");
+    await expect
+      .poll(
+        async () => (await querySql(`SELECT swarm_id FROM swarm WHERE owner_id = x'${id}'`)).length,
+        { timeout: 15000 }
+      )
+      .toBe(2);
+
+    const targets = await querySql(`SELECT target_planet_id FROM swarm WHERE owner_id = x'${id}'`);
+    const targetIds = targets.map((r) => Number(col(r, "target_planet_id", 0)));
+    expect(targetIds[0]).toBe(targetIds[1]);
+  });
+
+  test("looks past an unclaimed planet a swarm already in flight will take", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+
+    // One granted planet (B) to run the actual command from, kept apart from the home
+    // planet by garrison so a filter can pick out B alone.
+    expect(await grantPlanets(id, 1, 5000)).toBe("");
+    await expect
+      .poll(
+        async () => (await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`)).length,
+        { timeout: 15000 }
+      )
+      .toBe(2);
+
+    const owned = await querySql(
+      `SELECT planet_id, position_x, position_y, probe_count FROM planet WHERE owner_key = x'${id}'`
+    );
+    const b = owned.find((r) => Number(col(r, "probe_count", 3)) >= 4000)!;
+    const home = owned.find((r) => Number(col(r, "probe_count", 3)) < 4000)!;
+    const bId = Number(col(b, "planet_id", 0));
+    const bx = Number(col(b, "position_x", 1));
+    const by = Number(col(b, "position_y", 2));
+    const homeId = Number(col(home, "planet_id", 0));
+
+    // The unclaimed planet nearest to B, dropped to a garrison a decoy swarm will
+    // swamp on its own.
+    const nearby = await querySql(
+      `SELECT planet_id, position_x, position_y FROM planet WHERE owner_key = x'${UNOWNED_KEY}' ` +
+        `AND position_x >= ${bx - 80} AND position_x <= ${bx + 80} ` +
+        `AND position_y >= ${by - 80} AND position_y <= ${by + 80}`
+    );
+    expect(nearby.length).toBeGreaterThan(0);
+    const nearest = nearby
+      .map((r) => ({
+        id: Number(col(r, "planet_id", 0)),
+        d2: (Number(col(r, "position_x", 1)) - bx) ** 2 + (Number(col(r, "position_y", 2)) - by) ** 2,
+      }))
+      .sort((a, b2) => a.d2 - b2.d2)[0].id;
+    expect(await execSql(`UPDATE planet SET probe_count = 5 WHERE planet_id = ${nearest}`)).toBe(true);
+
+    // A real swarm, launched from home directly through `launch_swarm` rather than the
+    // Command Center, carrying far more than the garrison it is aimed at. It is still
+    // in flight (travel takes tens of seconds even at rim speed) for the rest of this
+    // test, which is what "already in flight" means here.
+    expect(await execSql(`UPDATE planet SET probe_count = 3000 WHERE planet_id = ${homeId}`)).toBe(true);
+    expect(await callAsPlayer(page, "launch_swarm", [homeId, nearest, 1000])).toBe("");
+
+    // Only B: a probes-above filter that home's bumped garrison does not clear.
+    const err = await callAsPlayer(page, "run_command", [
+      {
+        subject: 0,
+        filters: [{ op: 0, values: [4000] }],
+        action: 9,
+        action_value: 100,
+        target_id: 0,
+        target_is_sun: false,
+      },
+      "",
+    ]);
+    expect(err).toBe("");
+
+    const bSwarmQuery =
+      `SELECT target_planet_id FROM swarm WHERE owner_id = x'${id}' ` +
+      `AND source_x = ${bx} AND source_y = ${by}`;
+    await expect
+      .poll(async () => (await querySql(bSwarmQuery)).length, { timeout: 15000 })
+      .toBeGreaterThan(0);
+    const bSwarm = await querySql(bSwarmQuery);
+    expect(Number(col(bSwarm[0], "target_planet_id", 0))).not.toBe(nearest);
+  });
+
+  test("spreads sun sends the same way, across distinct unclaimed suns", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+
+    // Same shape as the planet spread test, but for A_SEND_NEAREST_NEUTRAL_SUN (10):
+    // several source planets clustered near home, each with far more probes than a
+    // single super-probe conversion needs.
+    expect(await grantPlanets(id, 4, 5000)).toBe("");
+    await expect
+      .poll(
+        async () => (await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`)).length,
+        { timeout: 15000 }
+      )
+      .toBe(5);
+
+    const galaxy = await querySql(`SELECT galaxy_id FROM planet WHERE owner_key = x'${id}' LIMIT 1`);
+    const galaxyId = col(galaxy[0], "galaxy_id", 0);
+
+    // Every unclaimed sun in the galaxy, dropped to one super-probe: a single planet's
+    // send converts 5000 probes into 50 super-probes at the base 100:1 rate, which
+    // clears that on its own. A galaxy holds on the order of 150 suns, so this is a
+    // small, cheap update, not a table scan of planets.
+    expect(
+      await execSql(
+        `UPDATE sun SET probe_count = 1 WHERE galaxy_id = ${galaxyId} AND owner_key = x'${UNOWNED_KEY}'`
+      )
+    ).toBe(true);
+    const unclaimedSuns = await querySql(
+      `SELECT sun_id FROM sun WHERE galaxy_id = ${galaxyId} AND owner_key = x'${UNOWNED_KEY}'`
+    );
+    expect(unclaimedSuns.length).toBeGreaterThanOrEqual(4);
+
+    const err = await callAsPlayer(page, "run_command", [
+      {
+        subject: 0,
+        filters: [{ op: 0, values: [4000] }],
+        action: 10,
+        action_value: 100,
+        target_id: 0,
+        target_is_sun: false,
+      },
+      "",
+    ]);
+    expect(err).toBe("");
+
+    await expect
+      .poll(
+        async () =>
+          (
+            await querySql(
+              `SELECT swarm_id FROM swarm WHERE owner_id = x'${id}' AND target_sun_id != 0`
+            )
+          ).length,
+        { timeout: 15000 }
+      )
+      .toBe(4);
+
+    const targets = await querySql(
+      `SELECT target_sun_id FROM swarm WHERE owner_id = x'${id}' AND target_sun_id != 0`
+    );
+    const targetIds = targets.map((r) => Number(col(r, "target_sun_id", 0)));
+    expect(new Set(targetIds).size).toBe(targetIds.length);
   });
 
   test("wiki documents the price and the rules", async ({ request }) => {

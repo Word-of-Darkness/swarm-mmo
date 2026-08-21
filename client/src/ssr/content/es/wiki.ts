@@ -472,7 +472,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <li><b>Todos los tipos:</b> seleccionar en el mapa lo que coincida, lo que se lo pasa a la barra de selección de siempre.</li>
 </ul>
 <p>Los agujeros negros no tienen acción en bloque. Colapsar una galaxia sigue siendo un único clic deliberado.</p>
-<p>Las acciones por cuerpo resuelven un objetivo distinto para cada uno: cada planeta busca su propio sol aliado más cercano o su propio vecino sin dueño, y cada sol alimenta el agujero negro de su propia galaxia. Las tres acciones sobre objetivos sin dueño son las que expanden, y son las que más CPU cuestan.</p>
+<p>Las acciones por cuerpo resuelven un objetivo distinto para cada uno: cada planeta busca su propio sol aliado más cercano o su propio vecino sin dueño, y cada sol alimenta el agujero negro de su propia galaxia. Las tres acciones sobre objetivos sin dueño son las que expanden, y son las que más CPU cuestan. Enviar al cuerpo sin dueño más cercano pasa de largo uno que los enjambres ya en vuelo, de quien sea, bastan para tomar: las sondas se acumulan en un vecino pesado hasta que cae, y entonces se pasa al siguiente.</p>
 <p>Atacar a un jugador concreto funciona igual, contra los planetas de ese jugador: elígelo en la lista junto al porcentaje y cada planeta apunta al más cercano de los suyos dentro de su propia galaxia. Un planeta en cuya galaxia ese jugador no tiene nada no hace nada. No puedes elegirte a ti mismo.</p>
 
 <h2>CPU</h2>
@@ -492,7 +492,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <p>El pie dice <b>coinciden</b>, <b>cambiarán</b> y <b>omitidos</b>.</p>
 <ul>
 <li><b>Coinciden</b> es cuántos cuerpos pasan los filtros.</li>
-<li><b>Cambiarán</b> deja fuera aquellos a los que la acción no les haría nada, como poner la automejora en un planeta que ya la tiene.</li>
+<li><b>Cambiarán</b> deja fuera aquellos a los que la acción no les haría nada, como poner la automejora en un planeta que ya la tiene, o un vecino sin dueño que enjambres en vuelo ya cubren.</li>
 <li><b>Omitidos</b> cuenta los envíos demasiado pequeños para aterrizar algo. Las sondas se convierten ${b.superProbeCost}:1 en supersondas en un sol y las supersondas ${b.megaProbeCost}:1 en megasondas en un agujero negro, y un objetivo en otra galaxia sube esos mínimos según su peaje.</li>
 </ul>
 <p>Aplicar se desactiva cuando no cambiaría nada.</p>

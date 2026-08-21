@@ -471,7 +471,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <li><b>Every subject:</b> select the matches on the map, which hands them to the ordinary selection toolbar.</li>
 </ul>
 <p>Black holes have no bulk action. Collapsing a galaxy stays a single deliberate click.</p>
-<p>Per-body actions resolve a target for each body separately: every planet finds its own nearest friendly sun or unclaimed neighbour, and every sun feeds its own galaxy's black hole. The three unclaimed-target actions are the ones that expand, and they cost the most CPU.</p>
+<p>Per-body actions resolve a target for each body separately: every planet finds its own nearest friendly sun or unclaimed neighbour, and every sun feeds its own galaxy's black hole. The three unclaimed-target actions are the ones that expand, and they cost the most CPU. Sending at the nearest unclaimed body looks past one that swarms already in flight, from anyone, are enough to take: probes pile onto a heavy neighbour until it falls, then move to the next one out.</p>
 <p>Attacking a named player works the same way, against the planets that player owns: pick them from the list beside the percentage, and every planet aims at their nearest one in its own galaxy. A planet whose galaxy holds none of theirs does nothing. You cannot pick yourself.</p>
 
 <h2>CPU</h2>
@@ -491,7 +491,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <p>The footer reads <b>matched</b>, <b>will change</b>, and <b>skipped</b>.</p>
 <ul>
 <li><b>Matched</b> is how many bodies pass the filters.</li>
-<li><b>Will change</b> leaves out the ones the action would do nothing to, such as auto-upgrade on a planet that already has it.</li>
+<li><b>Will change</b> leaves out the ones the action would do nothing to, such as auto-upgrade on a planet that already has it, or an unclaimed neighbour already covered by swarms in flight.</li>
 <li><b>Skipped</b> counts sends too small to land anything. Probes convert ${b.superProbeCost}:1 into super-probes at a sun and super-probes convert ${b.megaProbeCost}:1 into megaprobes at a black hole, and a target in another galaxy raises those floors by its border toll.</li>
 </ul>
 <p>Apply is disabled when nothing would change.</p>
