@@ -1166,7 +1166,12 @@ app.use((_req, res, next) => {
     res.locals.cspNonce = nonce;
 
     const scriptSrc = ["'self'", `'nonce-${nonce}'`, "'unsafe-eval'", ...analyticsScriptSrc, TURNSTILE_ORIGIN].join(" ");
-    const styleSrc = ["'self'", `'nonce-${nonce}'`, "'unsafe-inline'"].join(" ");
+    // No nonce in style-src, deliberately. A nonce makes browsers ignore 'unsafe-inline'
+    // (CSP 2 and later), and inline styles are not optional here: the SSR pages carry their
+    // whole stylesheet in one inline <style>, and the app sets several hundred inline style
+    // attributes, which cannot carry a nonce at all. Adding one here blanked every SSR page.
+    // The nonce that matters is the one in script-src above.
+    const styleSrc = ["'self'", "'unsafe-inline'"].join(" ");
     const connectSrc = ["'self'", "wss:", "ws:", ...spacetimeConnectSrc, ...analyticsConnectSrc, TURNSTILE_ORIGIN].join(" ");
     const imgSrc = ["'self'", "data:", ...analyticsImgSrc].join(" ");
 

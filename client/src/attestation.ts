@@ -59,6 +59,13 @@ let lastFailure = "";
 /** Which identity the live widget's `cData` was rendered with. See `solve`. */
 let renderedForIdentity = "";
 
+interface PendingSolve {
+  resolve: (token: string) => void;
+  reject: (err: Error) => void;
+}
+/** The solve the widget's callbacks report into, or null between solves. See `settleSolve`. */
+let pendingSolve: PendingSolve | null = null;
+
 function testOverride(): string | null {
   if (!TEST_HOOKS || typeof window === "undefined") return null;
   const v = (window as unknown as { __testTurnstile?: string }).__testTurnstile;
@@ -290,6 +297,29 @@ export function lastCheckFailure(): string {
   return lastFailure;
 }
 
+/**
+ * Settle whichever solve is currently waiting on the widget, and close it out.
+ *
+ * Module-level, and that is the whole point. Turnstile takes its callbacks once, at
+ * `render`, and calls those same functions for every later `reset` + `execute`. A callback
+ * that closed over its own solve's `resolve` therefore only ever answered the FIRST solve:
+ * the second token was handed to an already-settled closure and dropped, and the second
+ * `attest()` promise never resolved. Since `spawnAsGuest` awaits that promise with
+ * `checking` set, a player who restarted was parked on "Checking your browser" for good.
+ * Routing every callback through `pendingSolve` means the token reaches the solve that is
+ * actually waiting for it, however many have run before it.
+ */
+function settleSolve(fn: (solve: PendingSolve) => void): void {
+  const solve = pendingSolve;
+  if (!solve) return;
+  pendingSolve = null;
+  // However this ended, the challenge is over: get the overlay out of the way even
+  // if Cloudflare never fires `after-interactive-callback` (it does not on a
+  // timeout), or a failed solve would leave the game behind a dead backdrop.
+  park();
+  fn(solve);
+}
+
 function solve(siteKey: string): Promise<string> {
   return loadScript().then(
     () =>
@@ -299,16 +329,7 @@ function solve(siteKey: string): Promise<string> {
           reject(new Error("Turnstile unavailable"));
           return;
         }
-        let settled = false;
-        const done = (fn: () => void) => {
-          if (settled) return;
-          settled = true;
-          // However this ended, the challenge is over: get the overlay out of the way even
-          // if Cloudflare never fires `after-interactive-callback` (it does not on a
-          // timeout), or a failed solve would leave the game behind a dead backdrop.
-          park();
-          fn();
-        };
+        pendingSolve = { resolve, reject };
 
         // `cData` is fixed at render time, but the identity is not: db.ts reconnects to
         // resolve a device alias onto its account's primary identity, and `startAttestation`
@@ -338,10 +359,12 @@ function solve(siteKey: string): Promise<string> {
             // The two that make an interactive challenge solvable at all.
             "before-interactive-callback": present,
             "after-interactive-callback": park,
-            callback: (t: string) => done(() => resolve(t)),
+            // Registered once and reused by every later execute, so they must not close
+            // over this solve in particular. See `settleSolve`.
+            callback: (t: string) => settleSolve((s) => s.resolve(t)),
             "error-callback": (code?: string) =>
-              done(() => reject(new Error(`Turnstile error${code ? ` ${code}` : ""}`))),
-            "timeout-callback": () => done(() => reject(new Error("Turnstile timeout"))),
+              settleSolve((s) => s.reject(new Error(`Turnstile error${code ? ` ${code}` : ""}`))),
+            "timeout-callback": () => settleSolve((s) => s.reject(new Error("Turnstile timeout"))),
           });
         } else {
           // A token is single-use, so the widget must be reset before it will mint another.
@@ -400,6 +423,10 @@ export function stopAttestation(): void {
     clearTimeout(refreshTimer);
     refreshTimer = null;
   }
+  // The widget is about to go, so nothing will ever answer a solve that is still waiting
+  // on it. Reject rather than leave it hanging: `runAttest` turns that into a `fail`, and
+  // its caller gets an answer instead of a promise that never settles.
+  settleSolve((s) => s.reject(new Error("Turnstile torn down")));
   if (widgetId !== null && window.turnstile) {
     try {
       window.turnstile.remove(widgetId);
