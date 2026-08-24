@@ -186,6 +186,41 @@ test.describe("Unstable black holes", () => {
     expect(before.length).toBeGreaterThan(0);
   });
 
+  test("the galaxy-disk view puts each galaxy's countdown in the middle of its disk", async ({ page }) => {
+    // Zoomed in, the countdown hangs under the black hole's garrison count. Zoomed all the
+    // way out there is no black hole drawn at all, only the disk, so the same line moves to
+    // the disk's centre. Read through `window.__diskLabels`, since canvas text cannot be
+    // located from the DOM.
+    await enterGame(page);
+    const galaxyId = await readyGalaxy();
+
+    // Past the grace period and past the toll, so the label is the wait for instability
+    // rather than either of the two earlier phases.
+    expect(await ageGalaxy(galaxyId, BORDER_TOLL_OPEN_DAYS * DAY_MS + MAINTENANCE_MS)).toBe(true);
+
+    const box = (await page.locator("canvas").boundingBox())!;
+    const diskLabels = () =>
+      page.evaluate(() => (window as unknown as { __diskLabels?: string[] }).__diskLabels ?? []);
+
+    // Nothing at the zoom the game starts at: the disks are not drawn yet.
+    expect(await diskLabels()).toEqual([]);
+
+    // Out to the galaxy-disk view. Each notch is a factor of 0.9 and the view starts below
+    // 0.002, so this takes upwards of sixty of them; the loop stops as soon as the labels
+    // appear rather than guessing the count.
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    let labels: string[] = [];
+    for (let i = 0; i < 70 && labels.length === 0; i++) {
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(30);
+      labels = await diskLabels();
+    }
+
+    expect(labels.length, "no galaxy disk drew a countdown").toBeGreaterThan(0);
+    // Every one of them is a countdown or a toll percentage, never an empty string.
+    for (const label of labels) expect(label).toMatch(/^(\d+d \d+h|\d+h \d+m|\d+m|\d+%)$/);
+  });
+
   test("the migration dates galaxies that predate created_at, and is idempotent", async ({ page }) => {
     await enterGame(page);
     const galaxyId = await readyGalaxy();

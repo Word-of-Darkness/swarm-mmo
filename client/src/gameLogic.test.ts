@@ -5,6 +5,8 @@ import {
   computeTravelTimeMs,
   formatTravelTime,
   formatGraceRemaining,
+  blackHoleClock,
+  blackHoleStatusLabel,
   computeSwarmProgress,
   computeSwarmHeadPosition,
   computeProductionFraction,
@@ -52,6 +54,9 @@ import {
   GALAXY_VIEW_ZOOM,
   GALAXY_DISK_ZOOM,
   GRID_UNIT,
+  GALAXY_GRACE_PERIOD_MS,
+  BLACK_HOLE_INSTABILITY_MS,
+  msUntilBlackHoleCollapse,
 } from "./constants";
 
 describe("computeProbes", () => {
@@ -999,5 +1004,45 @@ describe("focus target", () => {
     // after a capture.
     const target = pickFocusTarget(me, [body({ probes: 0, positionX: 7 })]);
     expect(target?.positionX).toBe(7);
+  });
+});
+
+describe("blackHoleClock / blackHoleStatusLabel", () => {
+  const HOUR = 3600_000;
+
+  it("is shielded and counts down the grace period while the galaxy is young", () => {
+    const ageMs = GALAXY_GRACE_PERIOD_MS - 5 * HOUR;
+    const clock = blackHoleClock(ageMs, 0);
+    expect(clock.phase).toBe("shielded");
+    expect(blackHoleStatusLabel(clock, 0, 10)).toBe("5h 0m");
+  });
+
+  it("shows the border toll while it has not decayed to zero, grace being over", () => {
+    const clock = blackHoleClock(GALAXY_GRACE_PERIOD_MS + HOUR, 42);
+    expect(clock.phase).toBe("capturable");
+    expect(blackHoleStatusLabel(clock, 0, 10)).toBe("42%");
+  });
+
+  it("counts down to instability once the toll is gone", () => {
+    const clock = blackHoleClock(BLACK_HOLE_INSTABILITY_MS - 3 * HOUR, 0);
+    expect(clock.phase).toBe("stable");
+    expect(blackHoleStatusLabel(clock, 0, 10)).toBe("3h 0m");
+  });
+
+  it("counts down to collapse once unstable", () => {
+    const unstableFor = 2 * HOUR;
+    const clock = blackHoleClock(BLACK_HOLE_INSTABILITY_MS + unstableFor, 0);
+    expect(clock.phase).toBe("unstable");
+    expect(blackHoleStatusLabel(clock, 0, 10)).toBe(
+      formatGraceRemaining(msUntilBlackHoleCollapse(0, 10, unstableFor)),
+    );
+  });
+
+  it("keeps the toll ahead of instability, so a taxed galaxy never reads as unstable", () => {
+    // Both conditions hold at once here. The zoomed-in body and the galaxy disk have to
+    // agree on which one wins, or one of them turns amber while the other says 15%.
+    const clock = blackHoleClock(BLACK_HOLE_INSTABILITY_MS + HOUR, 15);
+    expect(clock.phase).toBe("capturable");
+    expect(blackHoleStatusLabel(clock, 0, 10)).toBe("15%");
   });
 });

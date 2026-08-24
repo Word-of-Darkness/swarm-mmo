@@ -50,7 +50,6 @@ import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS,
   GALAXY_GRACE_PERIOD_MS,
-  msUntilBlackHoleCollapse,
   type StrategicRelation,
   SUN_RADIUS,
   withAlpha,
@@ -63,7 +62,8 @@ import {
   computeSendCount,
   computeTravelTimeMs,
   formatTravelTime,
-  formatGraceRemaining,
+  blackHoleClock,
+  blackHoleStatusLabel,
   galaxyCenterFor,
   applyCrossGalaxyLoss,
   crossLossPctFor,
@@ -224,6 +224,12 @@ const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
 // a planet's level sits under its probe count.
 const BLACKHOLE_GRACE_FONT = `${LEVEL_PX(SUN_BODY_RADIUS_PX)}px ${FONT_FAMILY}`;
 const BLACKHOLE_GRACE_DY = PROBE_PX(SUN_BODY_RADIUS_PX) / 2 + LEVEL_PX(SUN_BODY_RADIUS_PX) / 3;
+// In the galaxy-disk view the same line moves into the middle of the disk, the only thing
+// left of the galaxy at that zoom. A fraction of the disk's on-screen radius, so it keeps
+// its proportions as the disks shrink, and hidden below a few pixels where it stops being
+// a number and becomes a smudge.
+const GALAXY_DISK_LABEL_FRAC = 0.3;
+const GALAXY_DISK_LABEL_MIN_PX = 7;
 
 // The level number is the same colour as the probe count, dimmed so the garrison stays
 // the number the eye lands on first.
@@ -2010,10 +2016,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ownerClan = bhClanMap.get(ownerHex);
         return (bhMyClanId !== undefined && ownerClan === bhMyClanId) ? "ally" : "enemy";
       };
-      // Owner colour per galaxy, for the galaxy-disk pass below. Filled from this loop
-      // rather than walked again there: the two want exactly the same colour, including
-      // the strategic-mode recolouring.
-      const bhColorByGalaxy = isDiskView ? new Map<bigint, string>() : null;
+      // Owner colour and garrison per galaxy, for the galaxy-disk pass below. Filled from
+      // this loop rather than walked again there: the two want exactly the same colour,
+      // including the strategic-mode recolouring, and the disk's countdown needs the same
+      // garrison figures the label under a zoomed-in black hole reads.
+      const bhByGalaxy = isDiskView
+        ? new Map<bigint, { color: string; consumed: number; garrison: number }>()
+        : null;
       // Built on the first black hole that draws its void, then shared by the rest.
       let voidGradient: CanvasGradient | null = null;
       for (const bh of conn.db.black_hole.iter()) {
@@ -2030,7 +2039,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ringColor = bhStrategic
           ? (isOwned ? strategicColor(bhRelationOf(ownerHex)) : NEUTRAL_RING)
           : isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
-        bhColorByGalaxy?.set(bh.galaxyId, ringColor);
+        bhByGalaxy?.set(bh.galaxyId, {
+          color: ringColor,
+          consumed: Number(bh.consumedMegaprobes),
+          garrison: bh.probeCount,
+        });
 
         // Remember it (last known position/color/garrison) so we can animate its
         // collapse once it vanishes from the table, and tell a self-destruction from a
@@ -2065,12 +2078,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // between — exclusive and exhaustive, so this always lands on exactly one.
         const galaxy = conn.db.galaxy.galaxyId.find(bh.galaxyId);
         const ageMs = galaxy ? now - Number(galaxy.createdAt.toMillis()) : 0;
-        const graceLeft = GALAXY_GRACE_PERIOD_MS - ageMs;
-        const crossLossPct = galaxy?.crossLossPct ?? 0;
-        const unstableFor = ageMs - BLACK_HOLE_INSTABILITY_MS;
-        const unstable = graceLeft <= 0 && crossLossPct === 0 && unstableFor >= 0;
-        const phase: "shielded" | "capturable" | "unstable" | "stable" =
-          graceLeft > 0 ? "shielded" : crossLossPct > 0 ? "capturable" : unstable ? "unstable" : "stable";
+        const clock = blackHoleClock(ageMs, galaxy?.crossLossPct ?? 0);
+        const { unstableFor, phase } = clock;
+        const unstable = phase === "unstable";
 
         ctx.save();
         if (isZoomedOut) {
@@ -2207,22 +2217,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // already resolved it to. The last of those is the only one that is bad news,
           // so it is the only one in amber.
           if (galaxy) {
-            let label: string;
-            if (graceLeft > 0) {
-              label = formatGraceRemaining(graceLeft);
-            } else if (crossLossPct > 0) {
-              label = `${crossLossPct}%`;
-            } else if (unstableFor < 0) {
-              label = formatGraceRemaining(-unstableFor);
-            } else {
-              label = formatGraceRemaining(
-                msUntilBlackHoleCollapse(
-                  Number(bh.consumedMegaprobes),
-                  bh.probeCount,
-                  unstableFor,
-                ),
-              );
-            }
+            const label = blackHoleStatusLabel(clock, Number(bh.consumedMegaprobes), bh.probeCount);
             // Saved rather than reset by hand: the amber branch changes fillStyle, which
             // the garrison count above and every body after this one still read.
             ctx.save();
@@ -2253,16 +2248,33 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
+      // The countdowns the disk pass below draws, for `window.__diskLabels`: a test hook in
+      // the same style as `__linkDraws` further down, since canvas text is otherwise
+      // unobservable from a Playwright test. Rebuilt every frame, including the frames that
+      // draw no disks at all, so a stale list cannot outlive the view that made it.
+      const drawnDiskLabels: string[] = [];
+
       // Galaxy-disk view: one filled disk per galaxy at the true galaxy radius, in the
       // colour of whoever holds its black hole. A galaxy with no black_hole row has been
       // collapsed and is not drawn at all — an empty patch of grid is what a collapsed
       // galaxy looks like from out here. Drawn before the implosions below so a collapse
       // in progress plays on top of the disk it is destroying.
-      if (bhColorByGalaxy) {
+      if (bhByGalaxy) {
         const diskR = GALAXY_RADIUS * GRID_UNIT;
+        // The countdown in the middle of a disk is the same line a zoomed-in black hole
+        // carries under its garrison count. Sized as a fraction of the disk on screen so
+        // it keeps its proportions as the disks shrink, and dropped entirely once that
+        // lands under a few pixels, where it would be a smudge rather than a number.
+        // Measured in screen pixels and drawn under a counter-scale rather than as a
+        // world-space font: at this zoom the equivalent world size runs into five figures,
+        // past where a browser will still honour a font-size.
+        const diskLabelPx = diskR * cam.zoom * GALAXY_DISK_LABEL_FRAC;
+        const diskLabels = diskLabelPx >= GALAXY_DISK_LABEL_MIN_PX;
+        const diskLabelFont = `${diskLabelPx}px ${FONT_FAMILY}`;
         for (const g of conn.db.galaxy.iter()) {
-          const color = bhColorByGalaxy.get(g.galaxyId);
-          if (!color) continue;
+          const bhInfo = bhByGalaxy.get(g.galaxyId);
+          if (!bhInfo) continue;
+          const color = bhInfo.color;
           const cx = g.centerX * GRID_UNIT;
           const cy = g.centerY * GRID_UNIT;
           if (cx - diskR > right || cx + diskR < left || cy - diskR > bottom || cy + diskR < top) continue;
@@ -2280,6 +2292,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // time, since nothing else draws at this zoom level to say so. Cyan while it is
           // still in its grace period, amber once its black hole has turned unstable.
           const ageMs = now - Number(g.createdAt.toMillis());
+          const clock = blackHoleClock(ageMs, g.crossLossPct);
           const rim = ageMs < GALAXY_GRACE_PERIOD_MS
             ? CYAN
             : ageMs >= BLACK_HOLE_INSTABILITY_MS
@@ -2295,8 +2308,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ctx.stroke();
             ctx.restore();
           }
+
+          // The countdown itself, centred on the disk. The disk is already painted in the
+          // owner's colour, so the text takes the colour of the deadline instead: cyan
+          // while shielded, amber once unstable, white for the toll and the wait before
+          // it.
+          if (diskLabels) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.scale(1 / cam.zoom, 1 / cam.zoom);
+            ctx.font = diskLabelFont;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = clock.phase === "shielded"
+              ? CYAN
+              : clock.phase === "unstable" ? METEORITE_COLOR : "#ffffff";
+            const label = blackHoleStatusLabel(clock, bhInfo.consumed, bhInfo.garrison);
+            ctx.fillText(label, 0, 0);
+            ctx.restore();
+            drawnDiskLabels.push(label);
+          }
         }
       }
+      (window as unknown as { __diskLabels?: string[] }).__diskLabels = drawnDiskLabels;
 
       // Arrival shockwaves expire on a wall clock, so they are pruned at every zoom
       // level: the draw passes below only run zoomed in, and a list that is only

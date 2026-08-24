@@ -1,4 +1,4 @@
-import { productionPerTick, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, UNREACHABLE_LOSS_PCT, GRID_UNIT, PRODUCTION_INTERVAL_MS, FOCUS_SUN_WEIGHT, FOCUS_BLACK_HOLE_WEIGHT } from "./constants";
+import { productionPerTick, GALAXY_GRACE_PERIOD_MS, BLACK_HOLE_INSTABILITY_MS, msUntilBlackHoleCollapse, GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, UNREACHABLE_LOSS_PCT, GRID_UNIT, PRODUCTION_INTERVAL_MS, FOCUS_SUN_WEIGHT, FOCUS_BLACK_HOLE_WEIGHT } from "./constants";
 
 /**
  * Client-side mirror of server apply_production logic.
@@ -567,4 +567,54 @@ export function segmentIntersectsViewport(
     }
   }
   return tEnter <= tExit;
+}
+
+/**
+ * A galaxy's black hole is in exactly one of these at any moment: shielded while the
+ * galaxy is inside its grace period, capturable while the border toll has not yet decayed
+ * to zero, unstable once BLACK_HOLE_INSTABILITY_MS has passed, stable in between.
+ */
+export type BlackHolePhase = "shielded" | "capturable" | "unstable" | "stable";
+
+/** The galaxy clock, read once and shared by everything that draws a black hole or its
+ *  galaxy disk. Both figures are signed: `graceLeft` goes negative once the grace period is
+ *  over, and `unstableFor` is negative until instability arrives. */
+export type BlackHoleClock = {
+  graceLeft: number;
+  crossLossPct: number;
+  unstableFor: number;
+  phase: BlackHolePhase;
+};
+
+export function blackHoleClock(ageMs: number, crossLossPct: number): BlackHoleClock {
+  const graceLeft = GALAXY_GRACE_PERIOD_MS - ageMs;
+  const unstableFor = ageMs - BLACK_HOLE_INSTABILITY_MS;
+  const phase: BlackHolePhase =
+    graceLeft > 0
+      ? "shielded"
+      : crossLossPct > 0
+        ? "capturable"
+        : unstableFor >= 0
+          ? "unstable"
+          : "stable";
+  return { graceLeft, crossLossPct, unstableFor, phase };
+}
+
+/**
+ * The one line a black hole carries under its garrison count, and the same line the
+ * galaxy disk carries in its centre when zoomed out that far: time left in the grace
+ * period, the border toll still owed, time until the black hole turns unstable, or, once
+ * it has, time until it collapses.
+ */
+export function blackHoleStatusLabel(
+  clock: BlackHoleClock,
+  consumedMegaprobes: number,
+  garrison: number,
+): string {
+  if (clock.graceLeft > 0) return formatGraceRemaining(clock.graceLeft);
+  if (clock.crossLossPct > 0) return `${clock.crossLossPct}%`;
+  if (clock.unstableFor < 0) return formatGraceRemaining(-clock.unstableFor);
+  return formatGraceRemaining(
+    msUntilBlackHoleCollapse(consumedMegaprobes, garrison, clock.unstableFor),
+  );
 }
