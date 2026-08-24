@@ -23,6 +23,7 @@ import {
   CLUSTER_CHUNK_SIZE,
   bufferChunksFor,
   tilesForViewport,
+  MAX_TILES,
   tileGridBounds,
   pickFocusTarget,
   type FocusCandidate,
@@ -796,6 +797,117 @@ describe("viewport tiling", () => {
     const zoomedIn = tilesForViewport(0, 0, VIEW_W, VIEW_H, 3).tileChunks;
     const zoomedOut = tilesForViewport(0, 0, VIEW_W, VIEW_H, GALAXY_VIEW_ZOOM + 0.001).tileChunks;
     expect(zoomedOut).toBeGreaterThan(zoomedIn);
+  });
+});
+
+describe("tiling hysteresis", () => {
+  // A size change renumbers the grid, so every tile is dropped and re-sent, and the dropped
+  // rows come back over the wire too. A zoom parked on a size step would pay that on every
+  // wobble, which is what passing the held size back in is for.
+  const ZOOMS = [GALAXY_VIEW_ZOOM + 0.001, 0.05, 0.12, 0.3, 1, 3, MAX_ZOOM];
+  const VIEW_W = 1920;
+  const VIEW_H = 1080;
+
+  function idealAt(zoom: number): number {
+    return tilesForViewport(0, 0, VIEW_W, VIEW_H, zoom).tileChunks;
+  }
+
+  /**
+   * Two zooms a hair either side of one tile-size step, found by bisection rather than
+   * hard-coded: the step falls wherever the viewport span crosses a power of two, which is a
+   * function of CHUNK_SIZE, GRID_UNIT and the view size and moves when any of them do.
+   */
+  function sizeStep(): { zoomIn: number; zoomOut: number } {
+    let zoomIn = 1;
+    let zoomOut = 0.05;
+    for (let i = 0; i < 60; i++) {
+      const mid = (zoomIn + zoomOut) / 2;
+      if (idealAt(mid) === idealAt(zoomIn)) zoomIn = mid;
+      else zoomOut = mid;
+    }
+    return { zoomIn, zoomOut };
+  }
+
+  it("keeps the held tiling when a zoom step would only just renumber the grid", () => {
+    const { zoomIn, zoomOut } = sizeStep();
+    const held = idealAt(zoomIn);
+    // Bisection landed on a single step, so the far side is exactly one doubling away.
+    expect(idealAt(zoomOut)).toBe(held * 2);
+    const kept = tilesForViewport(0, 0, VIEW_W, VIEW_H, zoomOut, held);
+    expect(kept.tileChunks).toBe(held);
+    expect(kept.tiles.length).toBeLessThanOrEqual(MAX_TILES);
+  });
+
+  it("settles instead of churning when the zoom oscillates across a step", () => {
+    // The case this exists for: without the hysteresis every entry in `sizes` alternates,
+    // and each alternation is the whole tile set resent.
+    const { zoomIn, zoomOut } = sizeStep();
+    let held: number | null = null;
+    const sizes: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      for (const zoom of [zoomIn, zoomOut]) {
+        held = tilesForViewport(0, 0, VIEW_W, VIEW_H, zoom, held).tileChunks;
+        sizes.push(held);
+      }
+    }
+    expect(new Set(sizes).size).toBe(1);
+    // And it settles on the smaller of the two, so the stable state holds the least world
+    // that covers the screen rather than the most.
+    expect(sizes[0]).toBe(idealAt(zoomIn));
+  });
+
+  it("re-tiles once the held tiling would need more tiles than the ceiling allows", () => {
+    // Hysteresis is slack, not a licence to keep a tiling forever: a real zoom-out has to
+    // abandon it rather than subscribe a hundred small tiles.
+    const zoomedOut = GALAXY_VIEW_ZOOM + 0.001;
+    const result = tilesForViewport(0, 0, VIEW_W, VIEW_H, zoomedOut, idealAt(3));
+    expect(result.tileChunks).toBe(idealAt(zoomedOut));
+    expect(result.tiles.length).toBeLessThanOrEqual(MAX_TILES);
+  });
+
+  it("never keeps a tiling larger than the viewport needs", () => {
+    // A tile holds four times the world for every doubling of its size, so keeping an
+    // oversized one to save a renumbering would stream far more than the renumbering cost.
+    // It also puts planets on screen that the zoom had just excluded, which is what caught
+    // this: the automation-dash rendering test saw bodies it should not have had.
+    const zoom = 1;
+    const ideal = idealAt(zoom);
+    for (const held of [ideal * 2, ideal * 4, ideal * 16]) {
+      expect(tilesForViewport(0, 0, VIEW_W, VIEW_H, zoom, held).tileChunks).toBe(ideal);
+    }
+  });
+
+  it("covers the viewport within the tile ceiling whatever tiling is held", () => {
+    // The two properties the plain tiling is already pinned on, restated across every held
+    // size: a gap is world that stops rendering, and the ceiling is what the server pays.
+    for (const zoom of ZOOMS) {
+      const ideal = idealAt(zoom);
+      const candidates = [null, 1, 2, 8, ideal / 2, ideal, ideal * 2, ideal * 4];
+      for (const camX of [0, 137, -98765]) {
+        for (const held of candidates) {
+          const { tileChunks, tiles } = tilesForViewport(camX, 0, VIEW_W, VIEW_H, zoom, held);
+          expect(tiles.length).toBeGreaterThan(0);
+          expect(tiles.length).toBeLessThanOrEqual(MAX_TILES);
+          const boxes = tiles.map((t) => tileGridBounds(t, tileChunks));
+          const view = viewportChunkRange(camX, 0, VIEW_W, VIEW_H, zoom);
+          expect(Math.min(...boxes.map((b) => b.minX))).toBeLessThanOrEqual(view.minCX * CHUNK_SIZE);
+          expect(Math.max(...boxes.map((b) => b.maxX))).toBeGreaterThanOrEqual((view.maxCX + 1) * CHUNK_SIZE);
+          expect(Math.min(...boxes.map((b) => b.minY))).toBeLessThanOrEqual(view.minCY * CHUNK_SIZE);
+          expect(Math.max(...boxes.map((b) => b.maxY))).toBeGreaterThanOrEqual((view.maxCY + 1) * CHUNK_SIZE);
+        }
+      }
+    }
+  });
+
+  it("ignores a held size that is not a tile size", () => {
+    // The held size comes from a previous return value, so a bad one means something has
+    // gone wrong upstream. Falling back to the ideal keeps that a wasted snapshot rather
+    // than a grid nothing else agrees with.
+    const zoom = 0.3;
+    const ideal = idealAt(zoom);
+    for (const bogus of [0, -4, 3, 1.5, Number.NaN]) {
+      expect(tilesForViewport(0, 0, VIEW_W, VIEW_H, zoom, bogus).tileChunks).toBe(ideal);
+    }
   });
 });
 

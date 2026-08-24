@@ -433,21 +433,14 @@ function tilePadChunks(tileChunks: number): number {
 }
 
 /**
- * Every tile to hold for a viewport, and the tile size they are on.
- *
- * The caller subscribes tiles that appear in this list and drops ones that leave it. Both
- * the list and the size are needed: a size change renumbers the grid, so the caller must
- * treat it as a different tiling rather than diffing coordinates across it.
+ * Most tiles a viewport may hold. Every tile is a handful of standing queries and the server
+ * matches each one against every committed transaction, so this is the ceiling that keeps a
+ * zoomed-out screen from turning into hundreds of them.
  */
-export function tilesForViewport(
-  camX: number,
-  camY: number,
-  viewWidth: number,
-  viewHeight: number,
-  zoom: number,
-): { tileChunks: number; tiles: Tile[] } {
-  const view = viewportChunkRange(camX, camY, viewWidth, viewHeight, zoom);
-  const tileChunks = tileChunksFor(view);
+export const MAX_TILES = 9;
+
+/** Every tile of the given size that covers the viewport, pad included. */
+function tileRange(view: ChunkBounds, tileChunks: number): Tile[] {
   const pad = tilePadChunks(tileChunks);
 
   const minTX = Math.floor((view.minCX - pad) / tileChunks);
@@ -459,7 +452,61 @@ export function tilesForViewport(
   for (let ty = minTY; ty <= maxTY; ty++) {
     for (let tx = minTX; tx <= maxTX; tx++) tiles.push({ tx, ty });
   }
-  return { tileChunks, tiles };
+  return tiles;
+}
+
+function isTileSize(n: number): boolean {
+  return Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
+}
+
+/**
+ * The tile size to actually use, given the one already subscribed.
+ *
+ * `tileChunksFor` switches size the moment the viewport crosses a power of two, and a size
+ * change renumbers the whole grid: every tile is dropped and re-sent, and the dropped rows
+ * travel too. A zoom parked on a boundary would pay that on every wobble.
+ *
+ * So a size smaller than ideal is kept while it still covers the viewport within `MAX_TILES`
+ * — the ceiling itself rather than an approximation of it, so the answer cannot drift from
+ * what is actually allowed. That is enough to settle an oscillation: zooming back in makes
+ * the kept size the ideal one again, so the grid never renumbers in either direction.
+ *
+ * Only smaller, never larger. Keeping an oversized tiling would hold four times the world per
+ * tile for a screen that has just zoomed in past needing it, which is the cost this is
+ * supposed to be avoiding rather than a way of avoiding it.
+ */
+function tileChunksWithHysteresis(
+  view: ChunkBounds,
+  ideal: number,
+  prevTileChunks: number | null,
+): number {
+  if (prevTileChunks === null || !isTileSize(prevTileChunks) || prevTileChunks >= ideal) {
+    return ideal;
+  }
+  return tileRange(view, prevTileChunks).length <= MAX_TILES ? prevTileChunks : ideal;
+}
+
+/**
+ * Every tile to hold for a viewport, and the tile size they are on.
+ *
+ * The caller subscribes tiles that appear in this list and drops ones that leave it. Both
+ * the list and the size are needed: a size change renumbers the grid, so the caller must
+ * treat it as a different tiling rather than diffing coordinates across it.
+ *
+ * `prevTileChunks` is the size currently subscribed, if any. Passing it keeps a zoom that
+ * hovers on a size boundary from renumbering the grid every time it crosses.
+ */
+export function tilesForViewport(
+  camX: number,
+  camY: number,
+  viewWidth: number,
+  viewHeight: number,
+  zoom: number,
+  prevTileChunks: number | null = null,
+): { tileChunks: number; tiles: Tile[] } {
+  const view = viewportChunkRange(camX, camY, viewWidth, viewHeight, zoom);
+  const tileChunks = tileChunksWithHysteresis(view, tileChunksFor(view), prevTileChunks);
+  return { tileChunks, tiles: tileRange(view, tileChunks) };
 }
 
 /** The half-open grid-unit box a tile covers: `minX <= x < maxX`. */

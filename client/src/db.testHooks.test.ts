@@ -24,7 +24,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DB_TS = readFileSync(resolve(HERE, "db.ts"), "utf-8");
 
 /** The hook names this module owns. Scoped so an unrelated `__proto__` cannot fail a test. */
-const OWNED = /__(testIdentity|testRawIdentity|testFingerprint|spacetimeDbConn|cleanupSpacetimeDb|pinnedSignature)\b/;
+const OWNED = /__(testIdentity|testRawIdentity|testFingerprint|spacetimeDbConn|cleanupSpacetimeDb|pinnedSignature|hiddenDisconnectMs)\b/;
 
 /**
  * Every `typeof window` check that gates a hook, paired with whether it also tests

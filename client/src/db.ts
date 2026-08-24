@@ -113,6 +113,27 @@ export function canGunzip(): boolean {
     typeof Blob.prototype.bytes === "function"
   );
 }
+
+/**
+ * Whether the runtime can read brotli frames. Brotli is ~15-20% smaller than gzip on row
+ * data, and subscription snapshots are the bulk of what this client receives.
+ *
+ * Probed rather than assumed because `withCompression("brotli")` throws synchronously when
+ * the runtime's `DecompressionStream` rejects the format, which would take the whole connect
+ * path down with it. No browser accepts it today (only gzip, deflate and deflate-raw), so
+ * this is a no-op that starts paying the moment one does.
+ */
+export function canBrotli(): boolean {
+  // The SDK decompresses brotli through the same async-iterator and `Blob.bytes()` path as
+  // gzip, so every requirement above applies here too.
+  if (!canGunzip()) return false;
+  try {
+    new DecompressionStream("brotli" as CompressionFormat);
+    return true;
+  } catch {
+    return false;
+  }
+}
 const TOKEN_KEY = "spacetimedb_token";
 
 let conn: DbConnection | null = null;
@@ -137,6 +158,10 @@ let connectPhase: ConnectPhase = "connecting";
 let onConnectPhaseCb: ((p: ConnectPhase) => void) | null = null;
 const INVALID_BOUNDS = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
 let currentBounds = INVALID_BOUNDS;
+// Tile size the planet-scale subscription currently holds, or null when it holds none.
+// Fed back into `tilesForViewport` so a zoom sitting on a size boundary keeps the grid it
+// already has instead of renumbering (and therefore re-sending) every tile on each crossing.
+let currentTileChunks: number | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
@@ -146,6 +171,17 @@ const MAX_RECONNECT_DELAY = 30000;
 // onApplied below), so the watchdog has to stay armed until then. A socket that connects
 // but whose subscriptions never apply is exactly the "stuck at connecting" hang.
 const CONNECT_TIMEOUT = 15000;
+// A hidden tab draws nothing but keeps every subscription streaming, so a tab left in the
+// background is pure traffic for rows nobody looks at. Drop the socket once it has been hidden
+// this long and pick it up again when the player comes back. Five minutes because switching
+// away to read something and coming straight back should never pay for a fresh snapshot,
+// while a tab abandoned for the afternoon stops costing within the first few minutes of it.
+// Client behaviour rather than a balance figure, so it belongs here and not in balance.json.
+const HIDDEN_DISCONNECT_MS = 5 * 60_000;
+let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
+// True between the pause below and the next time the tab is looked at. Distinguishes "no
+// connection because we let it go" from "no connection because something broke".
+let hiddenPaused = false;
 let tokenRetryCount = 0;
 const MAX_TOKEN_RETRIES = 3;
 // True while the token probe below is outstanding, so a burst of failed connects asks the
@@ -221,6 +257,7 @@ function exposeIdentitiesForTests() {
 }
 
 export function connect() {
+  hiddenPaused = false;
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
@@ -276,7 +313,13 @@ export function connect() {
     .withUri(SPACETIMEDB_URL)
     .withDatabaseName(MODULE_NAME)
     .withToken(token)
-    .withCompression(canGunzip() ? "gzip" : "none")
+    .withCompression(canBrotli() ? "brotli" : canGunzip() ? "gzip" : "none")
+    // Skip the reducer metadata the server would otherwise attach to every transaction
+    // caused by another player. Nothing here reads it: no reducer event callbacks are
+    // registered, this client's own calls carry their result on the call itself, and the two
+    // row callbacks that look at `ctx.event` (the swarm deletes behind `isArrivalDelete`)
+    // read only its tag, which the SDK fills in locally.
+    .withLightMode(true)
     .onConnect((_conn, identity, newToken) => {
       if (isStale()) return;
       // Deliberately do NOT clear the watchdog here: the socket is up, but the client is
@@ -294,6 +337,7 @@ export function connect() {
       // and the pinned/galaxy/Command Center slots re-arm on their next render.
       for (const slot of allSubscriptionSlots) slot.reset();
       currentBounds = INVALID_BOUNDS;
+      currentTileChunks = null;
       const selfHex = assertHex(identity.toHexString());
       const wasReconnect = isReconnect;
       // Phase 1: resolve this device's primary identity from identity_link
@@ -579,6 +623,10 @@ export function reconnectWithToken(token: string) {
 // second connect against it would retire the socket we are waiting on.
 function reconnectNow() {
   if (conn) return;
+  // A tab paused for being hidden stays paused until someone looks at it. Without this a
+  // network flap, which fires `online` regardless of visibility, would wake every background
+  // tab and re-subscribe the world behind it.
+  if (hiddenPaused && typeof document !== "undefined" && document.hidden) return;
   reconnectDelay = 1000;
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
@@ -587,10 +635,73 @@ function reconnectNow() {
   connect();
 }
 
-// On mobile, immediately reconnect when page becomes visible again
+/** How long a tab may stay hidden before its socket is dropped. */
+function hiddenDisconnectDelay(): number {
+  // A spec cannot sit through five minutes of real time, so it shortens the wait rather
+  // than faking a clock.
+  if (TEST_HOOKS && typeof window !== "undefined") {
+    const ms = (window as unknown as { __hiddenDisconnectMs?: number }).__hiddenDisconnectMs;
+    if (typeof ms === "number") return ms;
+  }
+  return HIDDEN_DISCONNECT_MS;
+}
+
+/**
+ * Let the connection go because the tab has been hidden long enough.
+ *
+ * Deliberate, so unlike a dropped socket it must not schedule a reconnect: the generation
+ * bump is what makes that so, exactly as in `connect()`. It retires the socket closing below
+ * and any connect still in flight, so both recognise themselves as superseded and leave the
+ * paused state alone. Resuming goes through the ordinary reconnect path when the tab comes
+ * back, which the game screen already handles without saying anything to the player.
+ */
+function pauseForHiddenTab() {
+  hiddenTimer = null;
+  if (!conn && !reconnectTimer) return;
+  connectGeneration++;
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  if (connectTimeoutTimer) {
+    clearTimeout(connectTimeoutTimer);
+    connectTimeoutTimer = null;
+  }
+  // Coming back is not a retry, so it starts from a clean delay rather than inheriting the
+  // backoff of whatever outage happened to be underway when the tab was hidden.
+  reconnectDelay = 1000;
+  try {
+    conn?.disconnect();
+  } catch {
+    // Already closed; nothing to release.
+  }
+  conn = null;
+  subscriptionReady = false;
+  isReconnect = true;
+  hiddenPaused = true;
+  exposeIdentitiesForTests();
+  // Attestation deliberately keeps running: it does not use the socket, it re-solves on
+  // visibility itself, and tearing the widget down here would only make coming back slower.
+}
+
+// Reconnect the moment the tab is looked at again — on mobile the OS has usually killed the
+// socket by then, and after a long hide we dropped it ourselves.
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) reconnectNow();
+    if (document.hidden) {
+      // Nothing to release on a page that has never connected, and nothing to do if the
+      // countdown is already running from an earlier hide.
+      if ((conn || reconnectTimer) && !hiddenTimer) {
+        hiddenTimer = setTimeout(pauseForHiddenTab, hiddenDisconnectDelay());
+      }
+      return;
+    }
+    if (hiddenTimer) {
+      clearTimeout(hiddenTimer);
+      hiddenTimer = null;
+    }
+    hiddenPaused = false;
+    reconnectNow();
   });
 }
 
@@ -1074,6 +1185,7 @@ export function updateChunkSubscriptions(
     tileSubscription.clear();
     clusterSubscription.clear();
     currentBounds = INVALID_BOUNDS;
+    currentTileChunks = null;
     return;
   }
 
@@ -1113,6 +1225,7 @@ export function updateChunkSubscriptions(
     // by the new subscription before the old one is released. Left up, they would be the
     // entire planet stream held for a screen that draws no planets.
     tileSubscription.clear();
+    currentTileChunks = null;
     currentBounds = { ...cluster, valid: true, sunOnly: true };
     return;
   }
@@ -1120,12 +1233,20 @@ export function updateChunkSubscriptions(
   // Planet-scale view: one subscription per world-aligned tile, so a pan pays only for the
   // tiles it brings into range and keeps everything else it already holds. There is no
   // coverage-hysteresis check here on purpose — the tile set is recomputed every call and
-  // `hold` diffs it, so an unchanged set issues no traffic. That IS the hysteresis, and it
-  // cannot fall out of step with what is actually subscribed the way a remembered
-  // bounding box could.
+  // `hold` diffs it, so an unchanged set issues no traffic. That IS the hysteresis for
+  // panning, and it cannot fall out of step with what is actually subscribed the way a
+  // remembered bounding box could.
+  //
+  // Zoom is the one thing that cannot be handled by diffing, because a change of tile size
+  // renumbers the grid and shares no key with the tiling it replaces. Hence the size held is
+  // passed back in: `tilesForViewport` keeps it where it still works, so a zoom resting on a
+  // size boundary stops re-sending every tile each time it crosses.
   const leavingCluster = currentBounds.valid && currentBounds.sunOnly;
   currentBounds = INVALID_BOUNDS;
-  const { tileChunks, tiles } = tilesForViewport(camX, camY, viewWidth, viewHeight, zoom);
+  const { tileChunks, tiles } = tilesForViewport(
+    camX, camY, viewWidth, viewHeight, zoom, currentTileChunks,
+  );
+  currentTileChunks = tileChunks;
   tileSubscription.hold(
     tiles.map((t) => `${tileChunks}:${t.tx},${t.ty}`),
     (key) => {
@@ -1152,6 +1273,10 @@ if (TEST_HOOKS && typeof window !== "undefined") {
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
+    }
+    if (hiddenTimer) {
+      clearTimeout(hiddenTimer);
+      hiddenTimer = null;
     }
     if (conn) {
       conn.disconnect();
