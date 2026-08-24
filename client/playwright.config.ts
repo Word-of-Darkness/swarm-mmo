@@ -23,7 +23,12 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: /mobile-.*\.spec\.ts/,
+      // `repro/` holds standalone reproductions of specific bugs, run by path while one is
+      // being chased. They are not part of the suite: a reproduction is written to fail
+      // until its bug is fixed, and one of them failing to even import took the whole run
+      // down at collection time. The mobile project needs no equivalent, since its
+      // `testMatch` already admits only `mobile-*.spec.ts`.
+      testIgnore: [/mobile-.*\.spec\.ts/, "repro/**"],
     },
     {
       // A phone with `hasTouch`, so `page.touchscreen` fires real touch events. Without a

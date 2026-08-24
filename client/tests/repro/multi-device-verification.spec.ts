@@ -1,4 +1,4 @@
-import { test, expect } from "./helpers/base-test";
+import { test, expect } from "../helpers/base-test";
 import {
   resetModuleState,
   enterGame,
@@ -6,7 +6,7 @@ import {
   mockSendCode,
   verifyEmailViaUi,
   isVerified,
-} from "./helpers/test-utils";
+} from "../helpers/test-utils";
 
 const TEST_EMAIL = `repro-${Date.now()}@swarm-mmo.com`;
 

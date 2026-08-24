@@ -1159,20 +1159,15 @@ app.use(helmet());
 // Per-request CSP nonce generator and header setter. Generates a base64 nonce, makes it
 // available as `res.locals.cspNonce` for downstream code, and writes a CSP header that
 // includes the nonce in `script-src` and `style-src` so inline scripts/styles are allowed.
-app.use((req, res, next) => {
+app.use((_req, res, next) => {
   try {
     const nonce = crypto.randomBytes(16).toString("base64").replace(/=+$/g, "");
     // Expose for sendHtml to inject into the rendered document
-    (res as any).locals = (res as any).locals || {};
-    (res as any).locals.cspNonce = nonce;
-
-    const spacetimeSources = SPACETIMEDB_URL.startsWith("ws")
-      ? [SPACETIMEDB_URL, SPACETIMEDB_URL.replace(/^wss:\/\//i, "https://").replace(/^ws:\/\//i, "http://")]
-      : [];
+    res.locals.cspNonce = nonce;
 
     const scriptSrc = ["'self'", `'nonce-${nonce}'`, "'unsafe-eval'", ...analyticsScriptSrc, TURNSTILE_ORIGIN].join(" ");
     const styleSrc = ["'self'", `'nonce-${nonce}'`, "'unsafe-inline'"].join(" ");
-    const connectSrc = ["'self'", "wss:", "ws:", ...spacetimeSources, ...analyticsConnectSrc, TURNSTILE_ORIGIN].join(" ");
+    const connectSrc = ["'self'", "wss:", "ws:", ...spacetimeConnectSrc, ...analyticsConnectSrc, TURNSTILE_ORIGIN].join(" ");
     const imgSrc = ["'self'", "data:", ...analyticsImgSrc].join(" ");
 
     const directives = [
@@ -1188,7 +1183,7 @@ app.use((req, res, next) => {
     ];
 
     res.setHeader('Content-Security-Policy', directives.join('; '));
-  } catch (err) {
+  } catch {
     // If nonce generation fails for any reason, fall back to a conservative header.
     res.setHeader('Content-Security-Policy', "default-src 'self'");
   }
