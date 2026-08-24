@@ -23,10 +23,10 @@ const SUFFIX = " — Swarm MMO";
 export function genreHub(b: Balance): GenreHubContent {
   return {
     segment: "jeux-de-strategie-spatiale",
-    title: "Jeux de stratégie spatiale en navigateur" + SUFFIX,
+    title: "MMO spatial et jeux de stratégie en navigateur" + SUFFIX,
     description:
-      "Ce que sont les jeux de stratégie spatiale en navigateur, en quoi les constructeurs d'empire au tour par tour diffèrent des jeux de territoire en temps réel, et où se situe Swarm MMO entre les deux.",
-    heading: "Jeux de stratégie spatiale en navigateur",
+      "Ce qu'est un MMO spatial en navigateur, en quoi les constructeurs d'empire au tour par tour diffèrent des jeux de territoire en temps réel, et où se situe Swarm MMO entre les deux.",
+    heading: "MMO spatial et jeux de stratégie en navigateur",
     lead: "Les deux moitiés du genre, les quatre questions qui les séparent, et où se situe Swarm MMO.",
     introHtml: `
 <p>La stratégie spatiale en navigateur recouvre deux types de jeux assez différents, et ce que la plupart des gens entendent par "un jeu comme celui auquel je jouais" revient à savoir duquel des deux ils parlent.</p>
