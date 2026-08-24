@@ -12,6 +12,14 @@ import { enterGame } from "./helpers/test-utils";
  *
  * The counts are raw frame bytes, so they are what the bill is charged for — the wrapper
  * sits on the socket, below the SDK's decompressor, and sees the compressed frames.
+ *
+ * Point it at a populated world. Against the e2e harness's own world the whole initial
+ * subscription is a couple of KiB and the camera phases read as zero, because the saving is
+ * proportional to how many rows a tile holds and there are almost none: measured 2.7 KiB to
+ * connect and under 50 bytes for everything after. That is a property of the fixture, not of
+ * the client. The tile-size behaviour itself is pinned deterministically in the
+ * `tiling hysteresis` block of src/gameLogic.test.ts, which is where to look for a
+ * regression; this spec is for putting a number on a real world.
  */
 const MEASURING = !!process.env.MEASURE;
 
@@ -48,6 +56,10 @@ test.describe("Egress measurement", () => {
     await page.locator("[title='Focus player']").click();
     await page.waitForTimeout(3000);
 
+    // Every wheel event has to land on the canvas, so park the pointer in the middle of it.
+    const box = (await page.locator("canvas").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+
     const phases: Array<[string, number]> = [];
     let mark = await readBytes(page);
     const record = async (label: string) => {
@@ -55,7 +67,7 @@ test.describe("Egress measurement", () => {
       phases.push([label, now - mark]);
       mark = now;
     };
-    await record("connect and settle");
+    phases.push(["connect and settle", mark]);
 
     // Zoom across a tile-size step and back, ten times. Without the tiling hysteresis every
     // crossing renumbers the grid, so this is where that change shows up.
@@ -68,10 +80,12 @@ test.describe("Egress measurement", () => {
     await record("10 zoom oscillations");
 
     // A pan of several tiles out and back: the tiles that leave are re-sent on return.
-    for (let i = 0; i < 40; i++) await page.keyboard.press("d");
-    await page.waitForTimeout(1500);
-    for (let i = 0; i < 40; i++) await page.keyboard.press("a");
-    await page.waitForTimeout(1500);
+    for (const key of ["d", "a"]) {
+      await page.keyboard.down(key);
+      await page.waitForTimeout(4000);
+      await page.keyboard.up(key);
+      await page.waitForTimeout(1500);
+    }
     await record("pan out and back");
 
     // A still camera. This is what a tab left open costs, and what light mode trims.
