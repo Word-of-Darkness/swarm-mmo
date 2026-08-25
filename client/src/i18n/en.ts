@@ -336,6 +336,7 @@ export const en = {
   "tech.assault": "Assault",
   "tech.salvage": "Salvage",
   "tech.navigation": "Navigation",
+  "tech.terraforming": "Terraforming",
   "tech.velocity.desc": (_f: Fmt, x: string) => `${x}x swarm speed`,
   "tech.construction.desc": (_f: Fmt, x: string) => `${x}x production rate`,
   "tech.defense.desc": (_f: Fmt, x: string) => `${x}x defense near suns`,
@@ -344,6 +345,7 @@ export const en = {
   "tech.assault.desc": (_f: Fmt, x: string) => `${x}x attack near suns`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `recover ${pct}% of attack losses`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% less border toll`,
+  "tech.terraforming.desc": (_f: Fmt, pct: string) => `planet levels ${pct}% cheaper`,
   "tech.resetAll": "Reset all upgrades",
 
   "common.confirm": "Confirm",

@@ -3,7 +3,7 @@
 // both paths read the rules from here. A preview that disagrees with the release is
 // worse than no preview at all.
 import { ATTACK, type AttackDescriptor, type SourceKind } from "./attackControls";
-import { MAX_LEVEL, upgradeCost } from "./constants";
+import { MAX_LEVEL } from "./constants";
 
 export type BodyKind = "planet" | "sun" | "blackhole";
 
@@ -83,10 +83,12 @@ export function planetMenuControls(opts: {
   meteorite: boolean;
   level: number;
   probes: number;
+  /** What the next level costs on THIS planet, Terraforming included. */
+  upgradeCost: number;
 }): { showUpgrade: boolean; canUpgrade: boolean } {
   const isMax = opts.level >= MAX_LEVEL;
   return {
     showUpgrade: !opts.meteorite,
-    canUpgrade: !opts.meteorite && !isMax && opts.probes >= upgradeCost(opts.level),
+    canUpgrade: !opts.meteorite && !isMax && opts.probes >= opts.upgradeCost,
   };
 }

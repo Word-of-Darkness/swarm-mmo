@@ -6,14 +6,19 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider, { valueToT, type RadialCommitKey, type RadialSnap } from "./RadialSlider";
 import IconButton from "./IconButton";
-import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, megaprobesDueNextDay, msUntilBlackHoleCollapse, nextBlackHoleBite, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
+import { MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, megaprobesDueNextDay, msUntilBlackHoleCollapse, nextBlackHoleBite, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
 import { computeProbes, countGalaxySunControl, formatGraceRemaining } from "./gameLogic";
 import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import { planetMenuControls } from "./targeting";
 import { percentForDigitKey } from "./attackShortcuts";
 import { canGive } from "./gifting";
 import { hexOfOrNull } from "./identityHex";
-import { buildBodyData, buildPlayerData, effectiveStats } from "./derivedData";
+import {
+  buildBodyData,
+  buildPlayerData,
+  effectiveStats,
+  effectiveUpgradeCost,
+} from "./derivedData";
 import { useDbChange } from "./useDbChange";
 
 /**
@@ -354,15 +359,19 @@ export function PlanetRadialMenu({
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const isMax = planet.level >= MAX_LEVEL;
-  const cost = upgradeCost(planet.level);
+  // One build for both: `derivedFor` walks the body tables, and the price and the
+  // production rate ask it the same question about the same planet.
+  const derived = derivedFor(conn);
+  const cost = effectiveUpgradeCost(derived, planet);
   const elapsedMs = Math.max(0, now - Number(planet.lastUpdateTick.toMillis()));
-  const [effInterval, effRate] = effectiveStats(derivedFor(conn), planet);
+  const [effInterval, effRate] = effectiveStats(derived, planet);
   const probes = computeProbes(planet.probeCount, planet.level, true, elapsedMs, effInterval, effRate);
   // Select stays on the ring for a meteorite: it can still be reinforced and launched from.
   const { showUpgrade, canUpgrade } = planetMenuControls({
     meteorite: isMeteorite(conn, planetId),
     level: planet.level,
     probes,
+    upgradeCost: cost,
   });
 
   const isAutoUpgrade = !!conn.db.upgrade_automation.planetId.find(planetId);

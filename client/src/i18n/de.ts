@@ -311,6 +311,7 @@ export const de: Catalog = {
   "tech.assault": "Angriff",
   "tech.salvage": "Bergung",
   "tech.navigation": "Navigation",
+  "tech.terraforming": "Terraforming",
   "tech.velocity.desc": (_f: Fmt, x: string) => `${x}× Schwarmgeschwindigkeit`,
   "tech.construction.desc": (_f: Fmt, x: string) => `${x}× Produktionsrate`,
   "tech.defense.desc": (_f: Fmt, x: string) => `${x}× Verteidigung nahe Sonnen`,
@@ -319,6 +320,7 @@ export const de: Catalog = {
   "tech.assault.desc": (_f: Fmt, x: string) => `${x}× Angriff nahe Sonnen`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `${pct}% der Angriffsverluste zurück`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% weniger Grenzzoll`,
+  "tech.terraforming.desc": (_f: Fmt, pct: string) => `Planetenstufen ${pct}% günstiger`,
   "tech.resetAll": "Alle Upgrades zurücksetzen",
 
   "common.confirm": "Bestätigen",

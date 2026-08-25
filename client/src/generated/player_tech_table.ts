@@ -20,4 +20,5 @@ export default __t.row({
   assault: __t.u8(),
   salvage: __t.u8(),
   navigation: __t.u8(),
+  terraforming: __t.u8(),
 });

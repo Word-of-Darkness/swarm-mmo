@@ -8,19 +8,20 @@
     #[test]
     fn tech_columns_places_each_type_in_its_own_slot() {
         // The order is the wire order of `upgrade_type`: 0 velocity, 1 construction,
-        // 2 defense, 3 toughness, 4 conversion, 5 assault, 6 salvage, 7 navigation. The client
-        // reads the columns by name, so a transposition here would silently swap two players'
-        // bonuses.
-        let got =
-            tech_columns([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8)].into_iter());
-        assert_eq!(got, [1, 2, 3, 4, 5, 6, 7, 8]);
+        // 2 defense, 3 toughness, 4 conversion, 5 assault, 6 salvage, 7 navigation,
+        // 8 terraforming. The client reads the columns by name, so a transposition here would
+        // silently swap two players' bonuses.
+        let got = tech_columns(
+            [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8), (8, 9)].into_iter(),
+        );
+        assert_eq!(got, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
     }
 
     #[test]
     fn tech_columns_defaults_missing_types_to_zero() {
         // A player who has only ever bought Conversion has no rows for the others.
         let got = tech_columns([(4, 7)].into_iter());
-        assert_eq!(got, [0, 0, 0, 0, 7, 0, 0, 0]);
+        assert_eq!(got, [0, 0, 0, 0, 7, 0, 0, 0, 0]);
         assert_eq!(tech_columns(std::iter::empty()), [0; TECH_COUNT]);
     }
 
@@ -29,14 +30,17 @@
         // A row left behind by a removed upgrade type must not panic the reducer that
         // rebuilds the mirror, nor disturb the types that are still live.
         let got = tech_columns([(0, 3), (99, 100), (200, 1)].into_iter());
-        assert_eq!(got, [3, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(got, [3, 0, 0, 0, 0, 0, 0, 0, 0]);
     }
 
     #[test]
     fn tech_columns_clamps_rather_than_wrapping() {
         // MAX_UPGRADE_LEVEL is 100 so this cannot happen today, but a bare `as u8` would
         // turn level 256 into 0 — a max-level player reading as unupgraded.
-        assert_eq!(tech_columns([(0, 256), (1, 300)].into_iter()), [255, 255, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            tech_columns([(0, 256), (1, 300)].into_iter()),
+            [255, 255, 0, 0, 0, 0, 0, 0, 0]
+        );
     }
 
     #[test]
@@ -2417,6 +2421,42 @@
         assert_eq!(apply_cross_galaxy_loss(u32::MAX, 1), (u32::MAX as u64 * 99 / 100) as u32);
     }
 
+    // ─── Terraforming tests ───────────────────────────────────────────────
+
+    #[test]
+    fn terraforming_halves_a_planet_level_at_max() {
+        // The figure the wiki quotes: a level-1 planet costs 100 probes, and 50 at level 100.
+        assert_eq!(upgrade_cost_at_terraforming(upgrade_cost(1), 0), 100);
+        assert_eq!(upgrade_cost_at_terraforming(upgrade_cost(1), MAX_UPGRADE_LEVEL), 50);
+        // And the whole climb to MAX_LEVEL halves with it.
+        let full: u32 = (1..MAX_LEVEL).map(upgrade_cost).sum();
+        let discounted: u32 = (1..MAX_LEVEL)
+            .map(|l| upgrade_cost_at_terraforming(upgrade_cost(l), MAX_UPGRADE_LEVEL))
+            .sum();
+        assert_eq!(discounted * 2, full);
+    }
+
+    #[test]
+    fn terraforming_never_makes_a_level_free() {
+        // A discount that reached 0 would hand out levels for nothing at the bottom of the
+        // curve, where the price is smallest and the rounding bites hardest.
+        for level in 1..=MAX_LEVEL {
+            for tech in [0, 1, 50, MAX_UPGRADE_LEVEL, u32::MAX] {
+                let cost = upgrade_cost_at_terraforming(upgrade_cost(level), tech);
+                assert!(cost >= 1, "level {level} at Terraforming {tech} cost nothing");
+                assert!(cost <= upgrade_cost(level), "level {level} got dearer at {tech}");
+            }
+        }
+    }
+
+    #[test]
+    fn terraforming_leaves_a_maxed_planet_with_nothing_to_buy() {
+        // `upgrade_cost(0)` is 0 and means "no level to buy", which is how a planet at
+        // MAX_LEVEL reads. The floor above must not turn that into a purchase costing 1.
+        assert_eq!(upgrade_cost_at_terraforming(0, MAX_UPGRADE_LEVEL), 0);
+        assert_eq!(upgrade_cost_at_terraforming(0, 0), 0);
+    }
+
     // ─── Navigation tests ─────────────────────────────────────────────────
 
     #[test]
@@ -2663,7 +2703,7 @@
         // are spelled out on purpose: adding a tech moves TECH_COUNT and this fails, which
         // is the intended prompt to re-check what a prestige level is worth rather than a
         // number to quietly follow.
-        assert_eq!(TECH_COUNT as u64 * tech_cumulative_quadratic(MAX_UPGRADE_LEVEL), 270_680_000);
+        assert_eq!(TECH_COUNT as u64 * tech_cumulative_quadratic(MAX_UPGRADE_LEVEL), 304_515_000);
     }
 
     #[test]

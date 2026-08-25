@@ -8,7 +8,7 @@
 // ally's sun that is off-screen cannot be seen. The server re-derives everything
 // from authoritative state when Apply runs.
 import { DbConnection } from "./generated";
-import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, sunControlMet, tollAtNavigation } from "./constants";
+import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, sunControlMet, tollAtNavigation, upgradeCostAtTerraforming } from "./constants";
 import { computeProbes, countGalaxySunControl, galaxyLossPct, PRODUCTION_INTERVAL_MS, type SunControlInput } from "./gameLogic";
 import { getAllianceHexes } from "./dbHelpers";
 import { hexOf, hexOfOrNull } from "./identityHex";
@@ -230,11 +230,13 @@ function collectPlanets(
   let construction = 0; // shortens the production interval
   let conversion = 0; // sets the super-probe price
   let navigation = 0; // cuts what a crossing costs
+  let terraforming = 0; // cuts what a planet level costs
   for (const t of conn.db.player_tech.iter()) {
     if (hexOf(t.playerId) !== myIdentity) continue;
     construction = t.construction;
     conversion = t.conversion;
     navigation = t.navigation;
+    terraforming = t.terraforming;
     break;
   }
   // Collected once: `isMeteorite` scans the table per call, and this loop runs over
@@ -262,7 +264,14 @@ function collectPlanets(
       galaxyId: p.galaxyId,
       x: p.positionX,
       y: p.positionY,
-      upgradeCost: p.level >= MAX_LEVEL ? 0 : upgradeCost(p.level),
+      // `nearSun` is already resolved above, so the Terraforming discount costs nothing
+      // extra — and the preview has to quote the price Apply will charge.
+      upgradeCost:
+        p.level >= MAX_LEVEL
+          ? 0
+          : nearSun
+            ? upgradeCostAtTerraforming(upgradeCost(p.level), terraforming)
+            : upgradeCost(p.level),
       meteorite: meteorites.has(p.planetId),
       hasUpgradeAuto: upgradeAuto.has(p.planetId),
       hasAttackAuto: auto !== undefined,

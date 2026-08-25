@@ -309,6 +309,7 @@ export const zh: Catalog = {
   "tech.assault": "突击",
   "tech.salvage": "回收",
   "tech.navigation": "导航",
+  "tech.terraforming": "改造",
   "tech.velocity.desc": (_f: Fmt, x: string) => `蜂群速度 ${x}×`,
   "tech.construction.desc": (_f: Fmt, x: string) => `产量 ${x}×`,
   "tech.defense.desc": (_f: Fmt, x: string) => `恒星附近防御 ${x}×`,
@@ -317,6 +318,7 @@ export const zh: Catalog = {
   "tech.assault.desc": (_f: Fmt, x: string) => `恒星附近攻击 ${x}×`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `进攻损失回收 ${pct}%`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `边界过路损失减少 ${pct}%`,
+  "tech.terraforming.desc": (_f: Fmt, pct: string) => `行星升级便宜 ${pct}%`,
   "tech.resetAll": "重置全部升级",
   "tech.max": "MAX",
   "tech.energyBlurb":

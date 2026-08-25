@@ -51,6 +51,7 @@ import {
   TECH_CONSTRUCTION_PER_LEVEL,
   TECH_NAVIGATION_PER_LEVEL,
   TECH_SALVAGE_PER_LEVEL,
+  TECH_TERRAFORMING_PER_LEVEL,
   TECH_CONVERSION_PER_LEVEL,
   TECH_DEFENCE_PER_LEVEL,
   TECH_TOUGHNESS_PER_LEVEL,
@@ -63,6 +64,7 @@ import {
   TIERED_THRESHOLD_MAX,
   TIERED_THRESHOLD_MIN,
   upgradeCost,
+  upgradeCostAtTerraforming,
   UPGRADE_COST_PER_LEVEL,
   UPGRADE_RESET_COST_CREDITS,
 } from "../../constants.js";
@@ -226,6 +228,10 @@ export function balance(locale: Locale) {
     techAssaultPct: n(TECH_ASSAULT_PER_LEVEL * 100),
     techSalvagePct: n(TECH_SALVAGE_PER_LEVEL * 100),
     techNavigationPct: n(TECH_NAVIGATION_PER_LEVEL * 100),
+    techTerraformingPct: n(TECH_TERRAFORMING_PER_LEVEL * 100),
+    upgradeToLevel2AtMaxTerraforming: n(
+      upgradeCostAtTerraforming(upgradeCost(1), MAX_UPGRADE_LEVEL),
+    ),
 
     /** Credits: what things cost and what the free sources pay. */
     commandCentreCredits: n(COMMAND_CENTER_COST_CREDITS),

@@ -313,6 +313,7 @@ export const tr: Catalog = {
   "tech.assault": "Saldırı",
   "tech.salvage": "Kurtarma",
   "tech.navigation": "Seyrüsefer",
+  "tech.terraforming": "Terraform",
   "tech.velocity.desc": (_f: Fmt, x: string) => `${x}× sürü hızı`,
   "tech.construction.desc": (_f: Fmt, x: string) => `${x}× üretim hızı`,
   "tech.defense.desc": (_f: Fmt, x: string) => `güneşlerin yakınında ${x}× savunma`,
@@ -321,6 +322,7 @@ export const tr: Catalog = {
   "tech.assault.desc": (_f: Fmt, x: string) => `güneşlerin yakınında ${x}× saldırı`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `saldırı kayıplarının %${pct} kadarı geri`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `%${pct} daha az sınır bedeli`,
+  "tech.terraforming.desc": (_f: Fmt, pct: string) => `gezegen seviyeleri %${pct} daha ucuz`,
   "tech.resetAll": "Bütün yükseltmeleri sıfırla",
   "tech.max": "MAX",
   "tech.energyBlurb":

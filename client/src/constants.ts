@@ -82,6 +82,7 @@ export {
   TECH_DEFENCE_PER_LEVEL,
   TECH_NAVIGATION_PER_LEVEL,
   TECH_SALVAGE_PER_LEVEL,
+  TECH_TERRAFORMING_PER_LEVEL,
   TECH_TOUGHNESS_PER_LEVEL,
   TECH_VELOCITY_PER_LEVEL,
   TIERED_THRESHOLD_MAX,
@@ -113,6 +114,7 @@ import {
   TECH_CONSTRUCTION_PER_LEVEL,
   TECH_CONVERSION_PER_LEVEL,
   TECH_NAVIGATION_PER_LEVEL,
+  TECH_TERRAFORMING_PER_LEVEL,
   TIERED_THRESHOLD_MIN,
   UNREACHABLE_LOSS_PCT,
   UPGRADE_COST_PER_LEVEL,
@@ -478,6 +480,20 @@ export function minPayloadFor(unitCost: number, lossPct: number): number | null 
 export function tieredThresholdFloor(unitCost: number, lossPct: number): number | null {
   const floor = minPayloadFor(unitCost, lossPct);
   return floor === null ? null : Math.max(TIERED_THRESHOLD_MIN, floor);
+}
+
+/**
+ * A planet level's price after the Terraforming tech, mirror of server
+ * `upgrade_cost_at_terraforming`.
+ *
+ * Floored at one probe so a discount can never make a level free — except at a base of 0,
+ * which is what a planet at MAX_LEVEL reads and means "no level to buy" rather than a free
+ * one.
+ */
+export function upgradeCostAtTerraforming(base: number, level: number): number {
+  if (base === 0) return 0;
+  const l = Math.min(Math.max(level, 0), MAX_UPGRADE_LEVEL);
+  return Math.max(1, Math.round(base * (1 - TECH_TERRAFORMING_PER_LEVEL * l)));
 }
 
 /**

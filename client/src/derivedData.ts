@@ -18,6 +18,8 @@ import {
   constructionInterval,
   productionPerTick,
   tollAtNavigation,
+  upgradeCost,
+  upgradeCostAtTerraforming,
 } from "./constants";
 import { unitCost } from "./launchSpec";
 import { TECH_VELOCITY_PER_LEVEL } from "./balance.generated";
@@ -80,6 +82,7 @@ export interface TechLevels {
   defense: number;
   assault: number;
   navigation: number;
+  terraforming: number;
 }
 
 export function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerData {
@@ -98,6 +101,7 @@ export function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerD
       defense: t.defense,
       assault: t.assault,
       navigation: t.navigation,
+      terraforming: t.terraforming,
     });
   }
 
@@ -278,6 +282,24 @@ export function attackerAssaultLevel(
   const ownerHex = hexOfOrNull(source.ownerId);
   if (!ownerHex || !nearFriendlySun(derived, ownerHex, source.positionX, source.positionY)) return 0;
   return derived.playerUpgrades.get(ownerHex)?.assault ?? 0;
+}
+
+/**
+ * What the next level costs on this planet, mirroring the server's `upgrade_cost_near`.
+ *
+ * The gate is the planet's own position, not the acting player's: a level is bought on the
+ * planet, so it is that planet's sun that discounts it.
+ */
+export function effectiveUpgradeCost(
+  derived: DerivedData,
+  planet: { level: number; positionX: number; positionY: number; ownerId: Identity | null | undefined },
+): number {
+  const base = upgradeCost(planet.level);
+  const ownerHex = hexOfOrNull(planet.ownerId);
+  if (!ownerHex || !nearFriendlySun(derived, ownerHex, planet.positionX, planet.positionY)) {
+    return base;
+  }
+  return upgradeCostAtTerraforming(base, derived.playerUpgrades.get(ownerHex)?.terraforming ?? 0);
 }
 
 /**

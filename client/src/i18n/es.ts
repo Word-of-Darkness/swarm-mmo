@@ -311,6 +311,7 @@ export const es: Catalog = {
   "tech.assault": "Asalto",
   "tech.salvage": "Rescate",
   "tech.navigation": "Navegación",
+  "tech.terraforming": "Terraformación",
   "tech.velocity.desc": (_f: Fmt, x: string) => `${x}× de velocidad de enjambre`,
   "tech.construction.desc": (_f: Fmt, x: string) => `${x}× de producción`,
   "tech.defense.desc": (_f: Fmt, x: string) => `${x}× de defensa cerca de los soles`,
@@ -319,6 +320,7 @@ export const es: Catalog = {
   "tech.assault.desc": (_f: Fmt, x: string) => `${x}× de ataque cerca de los soles`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `recupera el ${pct}% de las pérdidas al atacar`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% menos de peaje fronterizo`,
+  "tech.terraforming.desc": (_f: Fmt, pct: string) => `niveles de planeta un ${pct}% más baratos`,
   "tech.resetAll": "Reiniciar todas las mejoras",
   "tech.max": "MAX",
   "tech.energyBlurb":

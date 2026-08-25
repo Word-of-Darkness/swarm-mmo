@@ -136,6 +136,12 @@ export const TECH_SALVAGE_PER_LEVEL: number = 0.005;
 export const TECH_CONVERSION_PER_LEVEL: number = 0.005;
 
 /**
+ * Share off a planet level's price in probes, per level, so at level 100 a level costs half.
+ * Distinct from PLANET_UPGRADE_COST_PER_LEVEL, which sets the curve this discounts.
+ */
+export const TECH_TERRAFORMING_PER_LEVEL: number = 0.005;
+
+/**
  * Share of a galaxy's border toll a launch stops paying, per level, so at level 100 a crossing
  * costs half what it did. Never applies to a toll of UNREACHABLE_LOSS_PCT: that value means
  * closed, not expensive.

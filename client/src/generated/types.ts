@@ -353,6 +353,7 @@ export const PlayerTech = __t.object("PlayerTech", {
   assault: __t.u8(),
   salvage: __t.u8(),
   navigation: __t.u8(),
+  terraforming: __t.u8(),
 });
 export type PlayerTech = __Infer<typeof PlayerTech>;
 

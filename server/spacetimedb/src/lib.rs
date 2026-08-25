@@ -253,7 +253,7 @@ const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 ///
 /// Not a balance leaf: it is not a number anyone tunes, it is the length of a list that only
 /// changes when code is added to read a new one.
-const TECH_COUNT: usize = 8;
+const TECH_COUNT: usize = 9;
 
 const MAX_UPGRADE_LEVEL: u32 = balance::MAX_UPGRADE_LEVEL;
 const UPGRADE_COST_PER_LEVEL: u64 = balance::UPGRADE_COST_PER_LEVEL;
@@ -1171,8 +1171,8 @@ pub struct Clan {
 }
 
 /// Per-player tech upgrades (0=Velocity, 1=Construction, 2=Defense, 3=Toughness,
-/// 4=Conversion, 5=Assault, 6=Salvage, 7=Navigation). Every upgrade only takes effect for
-/// planets/swarms in the area of a friendly sun.
+/// 4=Conversion, 5=Assault, 6=Salvage, 7=Navigation, 8=Terraforming). Every upgrade only
+/// takes effect for planets/swarms in the area of a friendly sun.
 /// Upgrades are bought and owned by individual players using their own `Player.energy`.
 #[table(accessor = player_upgrade, public)]
 pub struct PlayerUpgrade {
@@ -1218,6 +1218,7 @@ pub struct PlayerTech {
     pub assault: u8,
     pub salvage: u8,
     pub navigation: u8,
+    pub terraforming: u8,
 }
 
 /// Cosmetic items a player owns (bought with credits). Today only skins
@@ -1567,6 +1568,40 @@ fn sun_energy_for_owner(suns: u32, collapse_count: u32) -> u64 {
 /// 100, 400, 900, … but indexed one level apart and priced in energy, not probes.
 fn upgrade_cost(current_level: u32) -> u32 {
     balance::PLANET_UPGRADE_COST_PER_LEVEL * current_level * current_level
+}
+
+/// Pure math: `base` after the Terraforming tech takes `0.5%·level` off it.
+///
+/// Floored at one probe, so a discount can never make a level free — except at a base of 0,
+/// which is `upgrade_cost(0)` and means "no level to buy" rather than "a free one". Turning
+/// that into 1 would invent a purchase.
+fn upgrade_cost_at_terraforming(base: u32, level: u32) -> u32 {
+    if base == 0 {
+        return 0;
+    }
+    let level = level.min(MAX_UPGRADE_LEVEL);
+    (((base as f64) * (1.0 - balance::TECH_TERRAFORMING_PER_LEVEL * level as f64)).round() as u32)
+        .max(1)
+}
+
+/// Probes a level FROM `current_level` costs the owner of a planet with this friendly-sun
+/// proximity.
+///
+/// `near_owner` is passed in rather than resolved, for the reason `interval_and_rate_near`
+/// takes it: every caller already knows it, or is about to loop and would otherwise pay for
+/// the spatial query once per level.
+fn upgrade_cost_near(
+    ctx: &ReducerContext,
+    current_level: u32,
+    near_owner: Option<Identity>,
+) -> u32 {
+    let base = upgrade_cost(current_level);
+    match near_owner {
+        Some(owner) => {
+            upgrade_cost_at_terraforming(base, get_player_upgrade_level(ctx, owner, 8)) // 8 = Terraforming
+        }
+        None => base,
+    }
 }
 
 // ── Tech upgrade pricing ──────────────────────────────────────────────────────
@@ -3120,6 +3155,10 @@ fn resolve_planet_combat(
 /// Pure math: compute the probe threshold at which automation should fire.
 /// Returns None if no automation is active or threshold is unreachable via production.
 #[cfg(test)]
+/// Deliberately undiscounted: this models the threshold for a planet OUTSIDE a friendly
+/// sun's radius, which is the case the priority rule between the two automations is about.
+/// `schedule_automation` applies Terraforming on top, and `z-tech-terraforming.spec.ts` is
+/// where that half is checked, because it needs a real sun.
 fn compute_automation_threshold(level: u32, has_attack: bool, has_upgrade: bool) -> Option<u32> {
     let mut threshold: Option<u32> = None;
     if has_upgrade && level < MAX_LEVEL {
@@ -3405,7 +3444,7 @@ fn tech_columns(upgrades: impl Iterator<Item = (u8, u32)>) -> [u8; TECH_COUNT] {
 fn tech_columns_of(row: &PlayerTech) -> [u8; TECH_COUNT] {
     [
         row.velocity, row.construction, row.defense, row.toughness, row.conversion, row.assault,
-        row.salvage, row.navigation,
+        row.salvage, row.navigation, row.terraforming,
     ]
 }
 
@@ -3423,8 +3462,10 @@ fn put_player_tech(ctx: &ReducerContext, player_id: Identity) {
         ctx.db.player_upgrade().player_id().filter(player_id)
             .map(|u| (u.upgrade_type, u.level)),
     );
-    let [velocity, construction, defense, toughness, conversion, assault, salvage, navigation] =
-        columns;
+    let [
+        velocity, construction, defense, toughness, conversion, assault, salvage, navigation,
+        terraforming,
+    ] = columns;
     let existing = ctx.db.player_tech().player_id().find(player_id);
 
     // A row exists iff the player has at least one non-zero level. Most accounts never
@@ -3440,7 +3481,7 @@ fn put_player_tech(ctx: &ReducerContext, player_id: Identity) {
 
     let row = PlayerTech {
         player_id, velocity, construction, defense, toughness, conversion, assault, salvage,
-        navigation,
+        navigation, terraforming,
     };
     match existing {
         Some(old) => {
@@ -5794,6 +5835,7 @@ fn do_upgrade_planet(
     planet: Planet,
     current_probes: u32,
     new_tick: Timestamp,
+    near_owner: Option<Identity>,
 ) -> Result<(), String> {
     // A meteorite produces nothing and takes its body with it inside the hour, so a level
     // bought on one buys nothing at all: the probes are spent, the production they would
@@ -5805,7 +5847,7 @@ fn do_upgrade_planet(
     if planet.level >= MAX_LEVEL {
         return Err("Planet is already at max level".to_string());
     }
-    let cost = upgrade_cost(planet.level);
+    let cost = upgrade_cost_near(ctx, planet.level, near_owner);
     if current_probes < cost {
         return Err(format!("Not enough probes. Need {} but have {}", cost, current_probes));
     }
@@ -7368,7 +7410,8 @@ fn upgrade_planet_as(
     )?;
     let (up_interval, up_rate) = effective_interval_and_rate(ctx, &planet);
     let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, up_interval, up_rate);
-    do_upgrade_planet(ctx, planet, current_probes, new_tick)?;
+    let near_owner = planet_near_friendly_sun(ctx, &planet);
+    do_upgrade_planet(ctx, planet, current_probes, new_tick, near_owner)?;
     // Level changed — update weighted count and reschedule automation
     recount_planets(ctx, sender);
     reschedule_planet_automation(ctx, planet_id);
@@ -7642,8 +7685,11 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     if let Some(_) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
         let mut probes_left = current_probes;
         let mut new_level = planet.level;
+        // Once for the whole climb: the planet does not move, so its Terraforming discount
+        // is the same at every level it buys.
+        let near_owner = planet_near_friendly_sun(ctx, &planet);
         while new_level < MAX_LEVEL {
-            let cost = upgrade_cost(new_level);
+            let cost = upgrade_cost_near(ctx, new_level, near_owner);
             if probes_left >= cost {
                 probes_left -= cost;
                 new_level += 1;
@@ -7732,9 +7778,11 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
         return; // nothing reachable via production
     }
     // Resolve the planet's friendly-sun proximity once for both threshold and interval.
-    // Threshold = whichever active automation fires first: upgrade at upgrade_cost(level),
-    // attack at the automation's configured threshold.
-    let (interval, rate) = effective_interval_and_rate(ctx, &planet);
+    // Threshold = whichever active automation fires first: upgrade at the planet's own
+    // Terraforming-discounted cost, attack at the automation's configured threshold. The
+    // discount has to be in it, or automation waits for probes the upgrade no longer needs.
+    let near_owner = planet_near_friendly_sun(ctx, &planet);
+    let (interval, rate) = interval_and_rate_near(ctx, &planet, near_owner);
     if rate == 0 {
         // A meteorite produces nothing, so no threshold is ever reached by waiting.
         // Its automations still fire reactively, from the arrival path that calls
@@ -7743,7 +7791,7 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
     }
     let mut threshold: Option<u32> = None;
     if has_upgrade && planet.level < MAX_LEVEL {
-        threshold = Some(upgrade_cost(planet.level));
+        threshold = Some(upgrade_cost_near(ctx, planet.level, near_owner));
     }
     if let Some(attack_threshold) = attack_auto
         .as_ref()
@@ -7995,7 +8043,7 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
     let sender = acting_identity(ctx);
     if !allow_player_action(ctx, sender)? { return Ok(()); }
     if upgrade_type as usize >= TECH_COUNT {
-        return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion, 5=Assault, 6=Salvage, 7=Navigation)".to_string());
+        return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion, 5=Assault, 6=Salvage, 7=Navigation, 8=Terraforming)".to_string());
     }
 
     if ctx.db.player().identity().find(sender).is_none() {

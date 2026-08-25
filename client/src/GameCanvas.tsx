@@ -76,6 +76,7 @@ import {
   buildBodyData,
   attackerAssaultLevel,
   defenderDefenceLevel,
+  effectiveUpgradeCost,
   launchToll,
   effectiveStats,
   launchInputs,
@@ -2655,7 +2656,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Pulsating ring when upgrade is affordable
         if (isMine && planet.level < MAX_LEVEL) {
-          const cost = upgradeCost(planet.level);
+          const cost = effectiveUpgradeCost(derived, planet);
           if (displayProbes >= cost) {
             const pulse = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(now * 0.005));
             const pulseRadius = r + 4 + 3 * (0.5 + 0.5 * Math.sin(now * 0.004));

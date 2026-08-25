@@ -1310,19 +1310,23 @@ pub(crate) fn apply_planet_action(
         A_CLEAR_UPGRADE_AUTO => clear_upgrade_automation_as(ctx, owner, planet_id),
         A_CLEAR_ATTACK_AUTO => clear_attack_automation_as(ctx, owner, planet_id),
         A_UPGRADE_ONCE => {
-            do_upgrade_planet(ctx, planet, probes, new_tick)?;
+            let near_owner = planet_near_friendly_sun(ctx, &planet);
+            do_upgrade_planet(ctx, planet, probes, new_tick, near_owner)?;
             reschedule_planet_automation(ctx, planet_id);
             Ok(())
         }
         A_UPGRADE_MAX => {
             // Each level costs more than the last, so this terminates at MAX_LEVEL
             // or as soon as the remaining probes fall short.
+            // Once for the whole climb: the planet does not move, so its Terraforming
+            // discount is the same at every level it buys.
+            let near_owner = planet_near_friendly_sun(ctx, &planet);
             let mut state = Some((planet, probes, new_tick));
             while let Some((p, have, tick)) = state.take() {
-                if p.level >= MAX_LEVEL || have < upgrade_cost(p.level) {
+                if p.level >= MAX_LEVEL || have < upgrade_cost_near(ctx, p.level, near_owner) {
                     break;
                 }
-                do_upgrade_planet(ctx, p, have, tick)?;
+                do_upgrade_planet(ctx, p, have, tick, near_owner)?;
                 state = ctx.db.planet().planet_id().find(planet_id)
                     .map(|n| (n.probe_count, n.last_update_tick, n))
                     .map(|(pc, lt, n)| (n, pc, lt));
@@ -1586,7 +1590,13 @@ pub(crate) fn planet_facts(
         galaxy_id: planet.galaxy_id,
         x: planet.position_x,
         y: planet.position_y,
-        upgrade_cost: if planet.level >= MAX_LEVEL { 0 } else { upgrade_cost(planet.level) },
+        upgrade_cost: if planet.level >= MAX_LEVEL {
+            0
+        } else {
+            // `near_owner` is already resolved above, so the Terraforming discount costs
+            // nothing extra here — and the preview has to quote the price Apply will charge.
+            upgrade_cost_near(ctx, planet.level, near_owner)
+        },
         // Unconditional, unlike the `FactNeeds` fields: this is one indexed lookup on a
         // table that holds at most METEORITE_MAX_PER_GALAXY rows per galaxy, and every
         // upgrade action reads it.

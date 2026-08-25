@@ -6,7 +6,12 @@ import {
   planetMenuControls,
 } from "./targeting";
 import { ATTACK } from "./attackControls";
-import { MAX_LEVEL, upgradeCost } from "./constants";
+import {
+  MAX_LEVEL,
+  MAX_UPGRADE_LEVEL,
+  upgradeCost,
+  upgradeCostAtTerraforming,
+} from "./constants";
 
 describe("dropVerdict", () => {
   it("accepts a planet swarm at a planet or a sun", () => {
@@ -76,22 +81,35 @@ describe("attackDescriptorFor", () => {
 // planet and hands the numbers here, so the rules are asserted without a canvas.
 describe("planetMenuControls", () => {
   it("offers a live Upgrade to a planet that can afford its next level", () => {
-    expect(planetMenuControls({ meteorite: false, level: 3, probes: upgradeCost(3) })).toEqual({
-      showUpgrade: true,
-      canUpgrade: true,
-    });
+    expect(
+      planetMenuControls({
+        meteorite: false,
+        level: 3,
+        probes: upgradeCost(3),
+        upgradeCost: upgradeCost(3),
+      })
+    ).toEqual({ showUpgrade: true, canUpgrade: true });
   });
 
   it("still draws Upgrade, dead, when the probes are short", () => {
-    expect(planetMenuControls({ meteorite: false, level: 3, probes: upgradeCost(3) - 1 })).toEqual({
-      showUpgrade: true,
-      canUpgrade: false,
-    });
+    expect(
+      planetMenuControls({
+        meteorite: false,
+        level: 3,
+        probes: upgradeCost(3) - 1,
+        upgradeCost: upgradeCost(3),
+      })
+    ).toEqual({ showUpgrade: true, canUpgrade: false });
   });
 
   it("still draws Upgrade, dead, at max level", () => {
     expect(
-      planetMenuControls({ meteorite: false, level: MAX_LEVEL, probes: Number.MAX_SAFE_INTEGER })
+      planetMenuControls({
+        meteorite: false,
+        level: MAX_LEVEL,
+        probes: Number.MAX_SAFE_INTEGER,
+        upgradeCost: 0,
+      })
     ).toEqual({ showUpgrade: true, canUpgrade: false });
   });
 
@@ -99,7 +117,28 @@ describe("planetMenuControls", () => {
     // The server refuses both reducers on a meteorite, so a greyed-out pair would only be
     // two buttons that never do anything.
     expect(
-      planetMenuControls({ meteorite: true, level: 1, probes: Number.MAX_SAFE_INTEGER })
+      planetMenuControls({
+        meteorite: true,
+        level: 1,
+        probes: Number.MAX_SAFE_INTEGER,
+        upgradeCost: upgradeCost(1),
+      })
     ).toEqual({ showUpgrade: false, canUpgrade: false });
+  });
+
+  it("gates on the price it is handed, not on the base curve", () => {
+    // The whole reason the price is a parameter: a planet in a friendly sun's radius pays
+    // its owner's Terraforming-discounted cost, and the menu has to offer Upgrade at that
+    // price rather than at the one the curve alone would name.
+    const discounted = upgradeCostAtTerraforming(upgradeCost(3), MAX_UPGRADE_LEVEL);
+    expect(discounted).toBeLessThan(upgradeCost(3));
+    expect(
+      planetMenuControls({
+        meteorite: false,
+        level: 3,
+        probes: discounted,
+        upgradeCost: discounted,
+      })
+    ).toEqual({ showUpgrade: true, canUpgrade: true });
   });
 });

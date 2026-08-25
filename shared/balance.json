@@ -115,6 +115,11 @@
           "note": "Salvage is Toughness on the attacking side: the share of what the winner lost that comes back to the garrison. Same value, but a separate leaf because the two are not equally strong at it — Toughness pays out only when you are attacked and hold, Salvage on every capture, which is the main loop."
         },
         "TECH_CONVERSION_PER_LEVEL": { "type": "f64", "value": 0.005 },
+        "TECH_TERRAFORMING_PER_LEVEL": {
+          "type": "f64",
+          "value": 0.005,
+          "note": "Share off a planet level's price in probes, per level, so at level 100 a level costs half. Distinct from PLANET_UPGRADE_COST_PER_LEVEL, which sets the curve this discounts."
+        },
         "TECH_NAVIGATION_PER_LEVEL": {
           "type": "f64",
           "value": 0.005,
