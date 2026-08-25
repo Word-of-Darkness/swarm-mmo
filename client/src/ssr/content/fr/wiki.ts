@@ -255,6 +255,15 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>Terraformation (${b.techTerraformingPct}%/niv) :</b> une planète renforcée paie d'autant moins son niveau suivant, si bien qu'au niveau ${b.maxTechLevel} une planète de niveau 1 coûte ${b.upgradeToLevel2AtMaxTerraforming} sondes au lieu de ${b.upgradeToLevel2}. Les automatisations attendent aussi le prix réduit.</li>
 <li><b>Conversion (${b.techConversionPct}%/niv) :</b> convertir des supersondes coûte moins cher quand l'essaim est lancé depuis près d'un soleil allié, si bien qu'au niveau ${b.maxTechLevel} une supersonde coûte ${b.superProbeCostAtMaxConversion} sondes au lieu de ${b.superProbeCost}. Les automatisations paient le prix plein.</li>
 </ul>
+<h2>Les quatre branches</h2>
+<p>Les améliorations tiennent en quatre branches, et chacune place la technologie qui exploite une situation derrière celle qui la crée. Le premier palier d'une branche demande le <b>niveau ${b.techGateFirst}</b> dans la précédente, le second le <b>niveau ${b.techGateSecond}</b>.</p>
+<ul>
+<li><b>Économie :</b> Construction, puis Terraformation, puis Conversion.</li>
+<li><b>Attaque :</b> Assaut, puis Récupération.</li>
+<li><b>Défense :</b> Défense, puis Endurance.</li>
+<li><b>Logistique :</b> Vitesse, puis Navigation.</li>
+</ul>
+<p>Un prérequis décide seulement du moment où une amélioration se débloque. Dès que vous y avez un niveau, elle reste ouverte quoi que vous dépensiez ensuite.</p>
 <h2>Ce que coûte un niveau</h2>
 <p>Un niveau de technologie coûte <b>${b.techCostPerLevel} &times; le carré du niveau acheté</b>, en énergie : ${b.techCostLevel1} pour atteindre le niveau 1, ${b.techCostLevel2} pour le niveau 2, ${b.techCostLevel3} pour le niveau 3, ${b.techCostLevel5} pour le niveau 5, et ${b.techCostMaxLevel} pour le niveau ${b.maxTechLevel}.</p>
 <p>Monter une technologie jusqu'au niveau ${b.maxTechLevel} coûte ${b.techRunTotal} énergie au total, donc la moitié supérieure de l'arbre est un objectif de long terme pour les joueurs qui ont déjà plusieurs effondrements derrière eux. C'est distinct du coût d'amélioration d'une <a href="/fr/wiki/planets">planète</a>, qui se paie en sondes.</p>`,

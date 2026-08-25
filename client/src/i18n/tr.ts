@@ -323,6 +323,11 @@ export const tr: Catalog = {
   "tech.salvage.desc": (_f: Fmt, pct: string) => `saldırı kayıplarının %${pct} kadarı geri`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `%${pct} daha az sınır bedeli`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `gezegen seviyeleri %${pct} daha ucuz`,
+  "tech.branch.economy": "Ekonomi",
+  "tech.branch.offense": "Saldırı",
+  "tech.branch.defense": "Savunma",
+  "tech.branch.logistics": "Lojistik",
+  "tech.requires": (_f: Fmt, name: string, level: number) => `${name} sv ${level} gerekir`,
   "tech.resetAll": "Bütün yükseltmeleri sıfırla",
   "tech.max": "MAX",
   "tech.energyBlurb":

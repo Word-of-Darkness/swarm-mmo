@@ -252,6 +252,15 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>Terraformación (${b.techTerraformingPct}%/nivel):</b> un planeta reforzado paga esa parte menos por su siguiente nivel, así que en el nivel ${b.maxTechLevel} un planeta de nivel 1 cuesta ${b.upgradeToLevel2AtMaxTerraforming} sondas en vez de ${b.upgradeToLevel2}. Las automatizaciones también esperan el precio rebajado.</li>
 <li><b>Conversión (${b.techConversionPct}%/nivel):</b> convertir supersondas cuesta menos cuando el enjambre salió cerca de un sol aliado, así que en el nivel ${b.maxTechLevel} una cuesta ${b.superProbeCostAtMaxConversion} sondas en vez de ${b.superProbeCost}. Las automatizaciones pagan el precio entero.</li>
 </ul>
+<h2>Las cuatro ramas</h2>
+<p>Las mejoras están en cuatro ramas, y cada una pone la tecnología que aprovecha una situación detrás de la que la crea. El primer paso de una rama necesita <b>nivel ${b.techGateFirst}</b> en la anterior; el segundo, <b>nivel ${b.techGateSecond}</b>.</p>
+<ul>
+<li><b>Economía:</b> Construcción, luego Terraformación, luego Conversión.</li>
+<li><b>Ataque:</b> Asalto, luego Rescate.</li>
+<li><b>Defensa:</b> Defensa, luego Resistencia.</li>
+<li><b>Logística:</b> Velocidad, luego Navegación.</li>
+</ul>
+<p>Un requisito solo decide cuándo se desbloquea una mejora. En cuanto tienes un nivel en ella, se queda abierta gastes lo que gastes.</p>
 <h2>Lo que cuesta un nivel</h2>
 <p>Un nivel de tecnología cuesta <b>${b.techCostPerLevel} &times; el cuadrado del nivel que compras</b>, en energía: ${b.techCostLevel1} para el nivel 1, ${b.techCostLevel2} para el 2, ${b.techCostLevel3} para el 3, ${b.techCostLevel5} para el 5 y ${b.techCostMaxLevel} para el ${b.maxTechLevel}.</p>
 <p>Llevar una tecnología hasta el nivel ${b.maxTechLevel} cuesta ${b.techRunTotal} de energía en total, así que la mitad alta del árbol es un objetivo a largo plazo para quien lleva varios colapsos. Es aparte del coste de mejora de un <a href="/es/wiki/planets">planeta</a>, que se paga en sondas.</p>`,

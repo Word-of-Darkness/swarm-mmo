@@ -27,6 +27,7 @@ import {
   TEXT_STRONG,
   TONE_GOLD,
 } from "./PanelUI";
+import { TECH_BRANCHES, unmetPrerequisite } from "./techTree";
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
 
@@ -83,6 +84,9 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
           { type: 7, name: t("tech.navigation"), level: navLevel, desc: t("tech.navigation.desc", percentPerLevel(TECH_NAVIGATION_PER_LEVEL, navLevel)), next: `${percentPerLevel(TECH_NAVIGATION_PER_LEVEL, navLevel + 1)}%` },
           { type: 8, name: t("tech.terraforming"), level: terraLevel, desc: t("tech.terraforming.desc", percentPerLevel(TECH_TERRAFORMING_PER_LEVEL, terraLevel)), next: `${percentPerLevel(TECH_TERRAFORMING_PER_LEVEL, terraLevel + 1)}%` },
         ];
+        // Keyed for the branch sections and for the locked rows, which have to name another
+        // upgrade's level rather than their own.
+        const byType = new Map(upgradeDefs.map((u) => [u.type, u]));
         // Energy a full re-spec returns. Computed once and used by both the button
         // tooltip and the confirmation dialog, which previously derived it separately.
         const resetRefund = upgradeDefs.reduce(
@@ -105,10 +109,17 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                 each sun earns {sunEnergyPerTick(player.collapseCount)} instead of 1
               </div>
             )}
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {upgradeDefs.map((u) => {
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {TECH_BRANCHES.map((branch) => (
+                <div key={branch.key} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div style={{ color: TEXT_GHOST, fontSize: "0.65rem", fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                    {t(`tech.branch.${branch.key}` as Parameters<typeof t>[0])}
+                  </div>
+              {branch.types.map((type) => {
+                const u = byType.get(type)!;
                 const cost = techStepCost(u.level);
-                const canAfford = Number(energy) >= cost;
+                const locked = unmetPrerequisite(u.type, u.level, (needed) => byType.get(needed)?.level ?? 0);
+                const canAfford = Number(energy) >= cost && !locked;
                 const atMax = u.level >= MAX_UPGRADE_LEVEL;
                 return (
                   <PanelBox
@@ -126,10 +137,18 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                       </div>
                       <div style={{ color: TEXT_MUTED, fontSize: "0.7rem" }}>
                         {u.desc}
-                        {!atMax && <span style={{ color: TEXT_GHOST }}>{" -> "}{u.next}</span>}
+                        {!atMax && !locked && <span style={{ color: TEXT_GHOST }}>{" -> "}{u.next}</span>}
                       </div>
                     </div>
-                    {!atMax && (
+                    {/* A locked upgrade names what would open it instead of quoting a price
+                        it cannot be bought at. The requirement is the only actionable thing
+                        about the row, so it takes the place the button would have had. */}
+                    {!atMax && locked && (
+                      <span style={{ color: TEXT_GHOST, fontSize: "0.65rem", textAlign: "right", maxWidth: "9rem" }}>
+                        {t("tech.requires", byType.get(locked.type)?.name ?? "", locked.level)}
+                      </span>
+                    )}
+                    {!atMax && !locked && (
                       <button
                         onClick={() => conn.reducers.upgradePlayerTech({ upgradeType: u.type })}
                         disabled={!canAfford}
@@ -154,6 +173,8 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                   </PanelBox>
                 );
               })}
+                </div>
+              ))}
             </div>
             <div style={{ color: TEXT_GHOST, fontSize: "0.65rem", marginTop: 8 }}>{t("tech.energyBlurb")}</div>
             {(() => {

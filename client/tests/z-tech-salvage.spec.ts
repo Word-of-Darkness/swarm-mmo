@@ -3,8 +3,13 @@
  *
  * The arithmetic is pinned by `planet_combat_salvage_*` in server/spacetimedb/src/tests.rs,
  * including the property that matters most — it never changes who wins. What only shows up
- * end to end is that a real capture, through the friendly-sun gate, leaves the attacker
- * holding more than the plain subtraction would.
+ * end to end is that a real capture, through the friendly-sun gate, refunds part of what it
+ * cost.
+ *
+ * The first test does restate the combat formula, which this suite otherwise avoids. It has
+ * to: the tech tree unlocks Salvage behind Assault, so there is no world in which Salvage
+ * can be observed on its own, and an assertion loose enough to tolerate that would be
+ * satisfied by Assault alone.
  *
  * `z-` prefixed and resetting: it grants suns and moves bodies.
  */
@@ -20,10 +25,15 @@ import {
   planetState,
   planetsOf,
   setTechLevel,
+  techLevels,
   waitForArrival,
   type ParkedSun,
 } from "./helpers/tech";
-import { MAX_UPGRADE_LEVEL, TECH_SALVAGE_PER_LEVEL } from "../src/constants";
+import {
+  MAX_UPGRADE_LEVEL,
+  TECH_ASSAULT_PER_LEVEL,
+  TECH_SALVAGE_PER_LEVEL,
+} from "../src/constants";
 
 interface Seat {
   page: import("@playwright/test").Page;
@@ -84,18 +94,26 @@ test.describe.serial("Salvage", () => {
     const after = await planetState(defender.planetId);
     expect(hex(after.ownerKey), "the capture did not go through").toBe(attacker.id);
 
-    // Neither side is scaled, so the attacker really spent the garrison it broke. Salvage
-    // hands back that share of it.
-    const plain = SEND - GARRISON;
-    const recovered = Math.round(GARRISON * TECH_SALVAGE_PER_LEVEL * MAX_UPGRADE_LEVEL);
+    // The tree unlocks Salvage behind Assault, so a capture can no longer be observed with
+    // Salvage alone: the attacker's probes are scaled and divided back out before the refund
+    // is worked out. Modelled here at the levels actually held, which is the one place this
+    // file restates the server's arithmetic — an inequality would be satisfied by Assault on
+    // its own and would prove nothing about Salvage.
+    const levels = await techLevels(attacker.id);
+    const attMult = 1 + TECH_ASSAULT_PER_LEVEL * levels.assault;
+    const realSurviving = Math.min(
+      Math.round((Math.round(SEND * attMult) - GARRISON) / attMult),
+      SEND
+    );
+    const recovered = Math.round(
+      (SEND - realSurviving) * TECH_SALVAGE_PER_LEVEL * levels.salvage
+    );
+    const expected = realSurviving + recovered;
+    expect(recovered, "Salvage refunded nothing, so the test proves nothing").toBeGreaterThan(0);
     // A window rather than an equality: the defender goes on producing while the swarm
     // flies, so the garrison actually broken is a probe or two above the seeded one.
-    expect(
-      after.probes,
-      `expected about ${plain + recovered} probes, or ${plain} with no refund`
-    ).toBeGreaterThan(plain);
-    expect(after.probes).toBeLessThanOrEqual(plain + recovered);
-    expect(after.probes).toBeGreaterThan(plain + recovered - 10);
+    expect(after.probes, `expected about ${expected} probes`).toBeLessThanOrEqual(expected);
+    expect(after.probes).toBeGreaterThan(expected - 10);
   });
 
   test("pays nothing to a swarm launched away from a friendly sun", async ({ browser }) => {

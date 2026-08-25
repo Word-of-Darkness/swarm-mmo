@@ -11,6 +11,7 @@ import { expect, type Page } from "@playwright/test";
 import { callAsOwner, callAsPlayer, querySql } from "./test-utils";
 import { col, execSql, querySqlAsOwner, UNOWNED_KEY } from "./db";
 import { GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, SUN_RADIUS } from "../../src/constants";
+import { techPrerequisites } from "../../src/techTree";
 
 /** Radius from a galaxy's centre at which the swarm-speed ramp is flat at its rim value. */
 const RIM_RADIUS = GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS;
@@ -70,6 +71,18 @@ export async function setTechLevel(
   level: number
 ): Promise<void> {
   expect(level, "setTechLevel needs a level of at least 1").toBeGreaterThanOrEqual(1);
+  // The tech tree gates the FIRST level of everything but the four branch roots, so a seed
+  // has to walk up to the root before it can buy anything. Depth-first and recursive: a
+  // branch is at most two steps deep, and doing it here keeps every caller from having to
+  // know the shape of the tree.
+  for (const req of techPrerequisites(type)) {
+    // Only when it is actually short. Seeding is a poke to `level - 1` followed by a real
+    // purchase, so re-running it on a parent that is already past the gate would quietly
+    // move that parent DOWN to the gate.
+    if ((await techLevels(identity))[TECH_COLUMN[req.type]] < req.level) {
+      await setTechLevel(page, identity, req.type, req.level);
+    }
+  }
   await grantEnergy(page, identity);
   expect(await callAsPlayer(page, "upgrade_player_tech", [type]), "first tech level").toBe("");
 

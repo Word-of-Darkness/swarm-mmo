@@ -346,6 +346,11 @@ export const en = {
   "tech.salvage.desc": (_f: Fmt, pct: string) => `recover ${pct}% of attack losses`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% less border toll`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `planet levels ${pct}% cheaper`,
+  "tech.branch.economy": "Economy",
+  "tech.branch.offense": "Offense",
+  "tech.branch.defense": "Defense",
+  "tech.branch.logistics": "Logistics",
+  "tech.requires": (_f: Fmt, name: string, level: number) => `Needs ${name} Lv ${level}`,
   "tech.resetAll": "Reset all upgrades",
 
   "common.confirm": "Confirm",

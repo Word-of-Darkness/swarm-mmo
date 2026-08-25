@@ -33,6 +33,7 @@ import {
   productionPerTick,
   constructionInterval,
   upgradeCost,
+  upgradeCostAtTerraforming,
   hueToColor,
   strategicColor,
   MIN_ZOOM,
@@ -76,7 +77,6 @@ import {
   buildBodyData,
   attackerAssaultLevel,
   defenderDefenceLevel,
-  effectiveUpgradeCost,
   launchToll,
   effectiveStats,
   launchInputs,
@@ -2479,13 +2479,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // playerUpgrades and friendly suns come from the cached `derived`
       // aggregates built once per change above (not rebuilt every frame).
 
-      // Production interval for the clock arc. Same friendly-sun gate and same tech
-      // pricing as `effectiveStats`, taking an owner hex and a position rather than a
-      // planet row because the draw pass has already destructured both.
-      const getEffectiveInterval = (ownerHex: string, planetX: number, planetY: number): number =>
-        nearFriendlySun(derived, ownerHex, planetX, planetY)
-          ? constructionInterval(derived.playerUpgrades.get(ownerHex)?.construction ?? 0)
-          : PRODUCTION_INTERVAL_MS;
+      // Both tech-priced numbers the planet pass needs, from ONE friendly-sun lookup: the
+      // production interval behind the clock arc, and the upgrade cost behind the affordable
+      // ring. Same gate and same pricing as `effectiveStats` and `effectiveUpgradeCost`,
+      // taking an owner hex and a position rather than a planet row because the draw pass has
+      // already destructured both. Resolving the gate once matters here more than anywhere:
+      // this runs per owned planet per frame.
+      const getPlanetTechNumbers = (
+        ownerHex: string,
+        planetX: number,
+        planetY: number,
+        level: number,
+      ): { interval: number; upgradeCost: number } => {
+        const base = upgradeCost(level);
+        if (!nearFriendlySun(derived, ownerHex, planetX, planetY)) {
+          return { interval: PRODUCTION_INTERVAL_MS, upgradeCost: base };
+        }
+        const levels = derived.playerUpgrades.get(ownerHex);
+        return {
+          interval: constructionInterval(levels?.construction ?? 0),
+          upgradeCost: upgradeCostAtTerraforming(base, levels?.terraforming ?? 0),
+        };
+      };
 
 
       // Arrival shockwaves, first half: the coloured flare and the expanding rings go
@@ -2618,7 +2633,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Compute client-side lazy production (ownerHex resolved once above). A
         // meteorite produces nothing, so it gets rate 0 and no clock arc.
         const isMeteoritePlanet = derived.meteoriteByPlanetId.has(planet.planetId);
-        const interval = isOwned ? getEffectiveInterval(ownerHex, planet.positionX, planet.positionY) : PRODUCTION_INTERVAL_MS;
+        const techNumbers = isOwned
+          ? getPlanetTechNumbers(ownerHex, planet.positionX, planet.positionY, planet.level)
+          : { interval: PRODUCTION_INTERVAL_MS, upgradeCost: upgradeCost(planet.level) };
+        const interval = techNumbers.interval;
         const rate = isMeteoritePlanet ? 0 : productionPerTick(planet.level);
         const lastTickMs = Number(planet.lastUpdateTick.toMillis());
         const elapsedMs = Math.max(0, now - lastTickMs);
@@ -2656,7 +2674,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Pulsating ring when upgrade is affordable
         if (isMine && planet.level < MAX_LEVEL) {
-          const cost = effectiveUpgradeCost(derived, planet);
+          const cost = techNumbers.upgradeCost;
           if (displayProbes >= cost) {
             const pulse = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(now * 0.005));
             const pulseRadius = r + 4 + 3 * (0.5 + 0.5 * Math.sin(now * 0.004));

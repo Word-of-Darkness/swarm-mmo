@@ -110,6 +110,14 @@ export const MAX_UPGRADE_LEVEL: number = 100;
 
 export const UPGRADE_COST_PER_LEVEL: number = 100;
 
+/**
+ * Level a prerequisite asks for, indexed by how deep the step sits in its branch: the first
+ * step off a root wants 20, the second wants 40. The tree's edges are structure and live in
+ * code on both sides; only these two numbers are tuned. A third depth is a data change here
+ * plus the edge that uses it.
+ */
+export const TECH_GATE_LEVELS: readonly number[] = [20, 40];
+
 export const TECH_VELOCITY_PER_LEVEL: number = 0.01;
 
 export const TECH_CONSTRUCTION_PER_LEVEL: number = 0.005;

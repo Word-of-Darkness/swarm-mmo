@@ -320,6 +320,11 @@ export const fr: Catalog = {
   "tech.salvage.desc": (_f: Fmt, pct: string) => `récupère ${pct}% des pertes à l\u2019attaque`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% de péage frontalier en moins`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `niveaux de planète ${pct}% moins cher`,
+  "tech.branch.economy": "Économie",
+  "tech.branch.offense": "Attaque",
+  "tech.branch.defense": "Défense",
+  "tech.branch.logistics": "Logistique",
+  "tech.requires": (_f: Fmt, name: string, level: number) => `Nécessite ${name} niv ${level}`,
   "tech.resetAll": "Réinitialiser toutes les améliorations",
   "tech.max": "MAX",
   "tech.energyBlurb":

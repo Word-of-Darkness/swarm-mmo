@@ -70,6 +70,11 @@ pub const PROBE_PRODUCTION_INTERVAL_MS: u64 = 60000;
 pub const PLANET_UPGRADE_COST_PER_LEVEL: u32 = 100;
 pub const MAX_UPGRADE_LEVEL: u32 = 100;
 pub const UPGRADE_COST_PER_LEVEL: u64 = 100;
+/// Level a prerequisite asks for, indexed by how deep the step sits in its branch: the first
+/// step off a root wants 20, the second wants 40. The tree's edges are structure and live in
+/// code on both sides; only these two numbers are tuned. A third depth is a data change here
+/// plus the edge that uses it.
+pub const TECH_GATE_LEVELS: [u32; 2] = [20, 40];
 pub const TECH_VELOCITY_PER_LEVEL: f64 = 0.01;
 pub const TECH_CONSTRUCTION_PER_LEVEL: f64 = 0.005;
 pub const TECH_DEFENCE_PER_LEVEL: f64 = 0.01;

@@ -49,6 +49,7 @@ import {
   SET_COLOR_COST_CREDITS,
   TECH_ASSAULT_PER_LEVEL,
   TECH_CONSTRUCTION_PER_LEVEL,
+  TECH_GATE_LEVELS,
   TECH_NAVIGATION_PER_LEVEL,
   TECH_SALVAGE_PER_LEVEL,
   TECH_TERRAFORMING_PER_LEVEL,
@@ -229,6 +230,8 @@ export function balance(locale: Locale) {
     techSalvagePct: n(TECH_SALVAGE_PER_LEVEL * 100),
     techNavigationPct: n(TECH_NAVIGATION_PER_LEVEL * 100),
     techTerraformingPct: n(TECH_TERRAFORMING_PER_LEVEL * 100),
+    techGateFirst: n(TECH_GATE_LEVELS[0]),
+    techGateSecond: n(TECH_GATE_LEVELS[1]),
     upgradeToLevel2AtMaxTerraforming: n(
       upgradeCostAtTerraforming(upgradeCost(1), MAX_UPGRADE_LEVEL),
     ),

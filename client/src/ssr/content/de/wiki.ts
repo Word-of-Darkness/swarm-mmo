@@ -252,6 +252,15 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>Terraforming (${b.techTerraformingPct}%/Stufe):</b> ein verstärkter Planet zahlt so viel weniger für seine nächste Stufe, auf Stufe ${b.maxTechLevel} kostet ein Planet der Stufe 1 also ${b.upgradeToLevel2AtMaxTerraforming} statt ${b.upgradeToLevel2} Sonden. Automatiken warten ebenfalls auf den ermässigten Preis.</li>
 <li><b>Umwandlung (${b.techConversionPct}%/Stufe):</b> Supersonden kosten weniger in der Umwandlung, wenn der Schwarm nahe einer befreundeten Sonne gestartet ist, auf Stufe ${b.maxTechLevel} also ${b.superProbeCostAtMaxConversion} statt ${b.superProbeCost} Sonden. Automatiken zahlen den vollen Preis.</li>
 </ul>
+<h2>Die vier Zweige</h2>
+<p>Die Upgrades liegen in vier Zweigen, und jeder setzt die Technologie, die eine Lage ausnutzt, hinter die, die sie herstellt. Der erste Schritt in einem Zweig braucht <b>Stufe ${b.techGateFirst}</b> im Vorgänger, der zweite <b>Stufe ${b.techGateSecond}</b>.</p>
+<ul>
+<li><b>Wirtschaft:</b> Konstruktion, dann Terraforming, dann Umwandlung.</li>
+<li><b>Angriff:</b> Angriff, dann Bergung.</li>
+<li><b>Verteidigung:</b> Verteidigung, dann Zähigkeit.</li>
+<li><b>Logistik:</b> Geschwindigkeit, dann Navigation.</li>
+</ul>
+<p>Eine Voraussetzung entscheidet nur, wann ein Upgrade freigeschaltet wird. Sobald du eine Stufe darin besitzt, bleibt es offen, was immer du sonst ausgibst.</p>
 <h2>Was eine Stufe kostet</h2>
 <p>Eine Technologiestufe kostet <b>${b.techCostPerLevel} &times; das Quadrat der Stufe, die du kaufst</b>, in Energie: ${b.techCostLevel1} für Stufe 1, ${b.techCostLevel2} für Stufe 2, ${b.techCostLevel3} für Stufe 3, ${b.techCostLevel5} für Stufe 5 und ${b.techCostMaxLevel} für Stufe ${b.maxTechLevel}.</p>
 <p>Eine Technologie ganz auf Stufe ${b.maxTechLevel} zu bringen kostet insgesamt ${b.techRunTotal} Energie, die obere Hälfte des Baums ist also ein Langzeitziel für Spieler mit mehreren Kollapsen. Das ist getrennt von den Upgrade-Kosten eines <a href="/de/wiki/planets">Planeten</a>, die in Sonden bezahlt werden.</p>`,

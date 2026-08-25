@@ -210,6 +210,92 @@
     }
 
     #[test]
+    fn tech_tree_fixture_is_current() {
+        // The tree's edges are structure, not a balance leaf, so they exist twice: once here
+        // and once in the client's mirror. The fixture is what keeps the two honest, the same
+        // way `launch-spec.json` does for the launch rules.
+        let rows: Vec<String> = (0..TECH_COUNT as u8)
+            .map(|t| {
+                let reqs: Vec<String> = tech_prerequisites(t)
+                    .iter()
+                    .map(|&(needed, level)| format!("{{\"type\":{},\"level\":{}}}", needed, level))
+                    .collect();
+                format!(
+                    "  {{\"type\":{},\"name\":\"{}\",\"requires\":[{}]}}",
+                    t,
+                    tech_name(t),
+                    reqs.join(","),
+                )
+            })
+            .collect();
+        check_fixture("tech-tree.json", format!("[\n{}\n]\n", rows.join(",\n")));
+    }
+
+    // ─── tech tree tests ──────────────────────────────────────────────────
+
+    #[test]
+    fn every_tech_reaches_a_root() {
+        // No cycles, no orphans, and nothing pointing at an id that is not a tech. A cycle
+        // here would be a pair of upgrades neither of which could ever be bought, which the
+        // reducer would report as two separate confusing refusals.
+        for t in 0..TECH_COUNT as u8 {
+            let mut seen = vec![t];
+            let mut at = t;
+            while let Some(&(parent, _)) = tech_prerequisites(at).first() {
+                assert!((parent as usize) < TECH_COUNT, "tech {t} requires unknown type {parent}");
+                assert!(!seen.contains(&parent), "tech {t} sits on a prerequisite cycle");
+                seen.push(parent);
+                at = parent;
+            }
+        }
+    }
+
+    #[test]
+    fn the_tree_has_exactly_four_roots() {
+        // One per branch. A fifth would mean a tech nobody has to work toward; a third would
+        // mean a branch had quietly been grafted onto another.
+        let roots: Vec<u8> = (0..TECH_COUNT as u8)
+            .filter(|&t| tech_prerequisites(t).is_empty())
+            .collect();
+        assert_eq!(roots, vec![0, 1, 2, 5], "roots are Velocity, Construction, Defense, Assault");
+    }
+
+    /// How many steps `t` sits below its branch root. 0 for a root itself.
+    fn tech_depth(mut t: u8) -> usize {
+        let mut d = 0;
+        while let Some(&(parent, _)) = tech_prerequisites(t).first() {
+            d += 1;
+            t = parent;
+        }
+        d
+    }
+
+    #[test]
+    fn every_gate_asks_for_the_level_its_depth_calls_for() {
+        // The levels come from `TECH_GATE_LEVELS`, indexed by how deep the step is: the first
+        // step off a root wants [0], the second wants [1]. Written out by hand they would
+        // drift apart one retune at a time and nothing else would notice.
+        for t in 0..TECH_COUNT as u8 {
+            let depth = tech_depth(t);
+            let Some(&(_, level)) = tech_prerequisites(t).first() else {
+                assert_eq!(depth, 0, "tech {t} has no prerequisite but is not a root");
+                continue;
+            };
+            let want = balance::TECH_GATE_LEVELS[depth - 1];
+            assert_eq!(level, want, "tech {t} at depth {depth} asks for {level}, not {want}");
+        }
+    }
+
+    #[test]
+    fn the_two_combat_mirrors_sit_at_matching_depths() {
+        // Assault and Defense both decide who wins; Salvage and Toughness both decide only
+        // what is left over. The tree is meant to say that, so a graft that moved one of a
+        // pair without the other should fail here rather than just read oddly in the panel.
+        assert_eq!(tech_depth(5), tech_depth(2), "Assault and Defense are not at the same depth");
+        assert_eq!(tech_depth(6), tech_depth(3), "Salvage and Toughness are not at the same depth");
+    }
+
+    #[test]
     fn launch_spec_fixture_is_current() {
         let mut rows: Vec<String> = Vec::new();
         for kind in LaunchKind::ALL {

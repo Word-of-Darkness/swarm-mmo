@@ -9,6 +9,10 @@
  * through the friendly-sun gate, on a live world. Every assertion below is therefore about a
  * level changing an outcome the server wrote down, not about the formula that produced it.
  *
+ * The Toughness test is the exception, and has to be. The tech tree unlocks Toughness behind
+ * Defense, so there is no world in which Toughness applies alone, and any assertion loose
+ * enough to tolerate Defense being present would be satisfied by Defense alone.
+ *
  * `z-` prefixed and resetting: it grants suns and moves bodies, which the specs that run
  * after it would otherwise inherit. Each test builds its own players, because tech levels are
  * permanent — there is no reducer that lowers one, so a second test sharing a player would be
@@ -26,6 +30,7 @@ import {
   planetState,
   planetsOf,
   setTechLevel,
+  techLevels,
   waitForArrival,
   type ParkedSun,
 } from "./helpers/tech";
@@ -155,6 +160,7 @@ test.describe.serial("The five tech upgrades", () => {
       ticks * PRODUCTION_INTERVAL_MS
     );
 
+
     await setTechLevel(me.page, me.id, TECH.construction, MAX_UPGRADE_LEVEL);
     expect(await scheduledDelay(), "Construction did not shorten the interval").toBe(
       ticks * constructionInterval(MAX_UPGRADE_LEVEL)
@@ -239,8 +245,22 @@ test.describe.serial("The five tech upgrades", () => {
     const after = await planetState(defender.planetId);
     expect(hex(after.ownerKey), "the defender did not hold").toBe(defender.id);
 
-    const recovered = Math.round(INCOMING * TECH_TOUGHNESS_PER_LEVEL * MAX_UPGRADE_LEVEL);
-    const expected = GARRISON - INCOMING + recovered;
+    // The tree unlocks Toughness behind Defense, so a hold can no longer be observed with
+    // Toughness alone: the garrison goes through the effective-garrison round trip as well as
+    // the refund. Worked through here at the levels actually held, which is the one place
+    // this file models the server's arithmetic rather than just its wiring — the alternative
+    // is an inequality that Defense alone would satisfy, proving nothing about Toughness.
+    const levels = await techLevels(defender.id);
+    const defMult = 1 + TECH_DEFENCE_PER_LEVEL * levels.defense;
+    const realSurviving = Math.min(
+      Math.round((Math.round(GARRISON * defMult) - INCOMING) / defMult),
+      GARRISON
+    );
+    const recovered = Math.round(
+      (GARRISON - realSurviving) * TECH_TOUGHNESS_PER_LEVEL * levels.toughness
+    );
+    const expected = realSurviving + recovered;
+    expect(recovered, "Toughness refunded nothing, so the test proves nothing").toBeGreaterThan(0);
     // A window rather than an equality: the planet goes on producing while the swarm flies,
     // and a level-1 planet makes one probe a minute.
     expect(after.probes, `expected about ${expected} probes after the hold`).toBeGreaterThanOrEqual(

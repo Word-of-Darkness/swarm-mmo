@@ -321,6 +321,11 @@ export const de: Catalog = {
   "tech.salvage.desc": (_f: Fmt, pct: string) => `${pct}% der Angriffsverluste zurück`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% weniger Grenzzoll`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `Planetenstufen ${pct}% günstiger`,
+  "tech.branch.economy": "Wirtschaft",
+  "tech.branch.offense": "Angriff",
+  "tech.branch.defense": "Verteidigung",
+  "tech.branch.logistics": "Logistik",
+  "tech.requires": (_f: Fmt, name: string, level: number) => `Braucht ${name} Stufe ${level}`,
   "tech.resetAll": "Alle Upgrades zurücksetzen",
 
   "common.confirm": "Bestätigen",

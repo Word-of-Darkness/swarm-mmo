@@ -250,6 +250,15 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>改造（每级 ${b.techTerraformingPct}%）：</b>受益行星升下一级少付这么多，所以 ${b.maxTechLevel} 级时 1 级行星只要 ${b.upgradeToLevel2AtMaxTerraforming} 个探针而不是 ${b.upgradeToLevel2} 个。自动化也按折后价等待。</li>
 <li><b>转化（每级 ${b.techConversionPct}%）：</b>蜂群若从友方恒星附近起飞，超级探针的折算成本相应下降，所以 ${b.maxTechLevel} 级时一个只要 ${b.superProbeCostAtMaxConversion} 个探针而不是 ${b.superProbeCost} 个。自动化按全价支付。</li>
 </ul>
+<h2>四条分支</h2>
+<p>升级分成四条分支，每条都把利用某种局面的科技放在制造那种局面的科技之后。分支里的第一步需要前一项达到 <b>${b.techGateFirst} 级</b>，第二步需要 <b>${b.techGateSecond} 级</b>。</p>
+<ul>
+<li><b>经济：</b>建造，然后改造，然后转化。</li>
+<li><b>进攻：</b>突击，然后回收。</li>
+<li><b>防御：</b>防御，然后韧性。</li>
+<li><b>后勤：</b>速度，然后导航。</li>
+</ul>
+<p>前置条件只决定一项升级何时解锁。只要你在它上面有了一级，之后无论怎么花费它都保持开放。</p>
 <h2>一级花多少</h2>
 <p>一级科技的能量花费是<b>你所买等级的平方乘以 100</b>：升到 1 级 ${b.techCostLevel1} 点，2 级 ${b.techCostLevel2} 点，3 级 ${b.techCostLevel3} 点，5 级 ${b.techCostLevel5} 点，${b.maxTechLevel} 级 ${b.techCostMaxLevel} 点。</p>
 <p>把一项科技升到 ${b.maxTechLevel} 级总共要 ${b.techRunTotal} 点能量，所以科技树上半部分是坍缩过好几个星系的玩家的长期目标。这和用探针支付的<a href="/zh/wiki/planets">行星</a>升级费用是两回事。</p>`,

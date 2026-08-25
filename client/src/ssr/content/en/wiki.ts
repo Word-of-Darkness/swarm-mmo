@@ -251,6 +251,15 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>Terraforming (${b.techTerraformingPct}%/lvl):</b> a boosted planet pays that much less for its next level, so at level ${b.maxTechLevel} a level-1 planet costs ${b.upgradeToLevel2AtMaxTerraforming} probes instead of ${b.upgradeToLevel2}. Automations wait for the discounted price too.</li>
 <li><b>Conversion (${b.techConversionPct}%/lvl):</b> super-probes cost less to convert when the swarm launched from near a friendly sun, so at level ${b.maxTechLevel} one costs ${b.superProbeCostAtMaxConversion} probes instead of ${b.superProbeCost}. Automations keep the full price.</li>
 </ul>
+<h2>The four branches</h2>
+<p>The upgrades sit in four branches, and each one gates the tech that exploits a situation behind the tech that creates it. The first step in a branch needs <b>level ${b.techGateFirst}</b> in the one above it; the second needs <b>level ${b.techGateSecond}</b>.</p>
+<ul>
+<li><b>Economy:</b> Construction, then Terraforming, then Conversion.</li>
+<li><b>Offense:</b> Assault, then Salvage.</li>
+<li><b>Defense:</b> Defense, then Toughness.</li>
+<li><b>Logistics:</b> Velocity, then Navigation.</li>
+</ul>
+<p>A requirement only decides when an upgrade unlocks. Once you own a level in it, it stays open whatever else you spend.</p>
 <h2>What a level costs</h2>
 <p>A tech level costs <b>${b.techCostPerLevel} &times; the square of the level you are buying</b>, in energy: ${b.techCostLevel1} to reach level 1, ${b.techCostLevel2} for level 2, ${b.techCostLevel3} for level 3, ${b.techCostLevel5} for level 5, and ${b.techCostMaxLevel} for level ${b.maxTechLevel}.</p>
 <p>Running one tech all the way to level ${b.maxTechLevel} costs ${b.techRunTotal} energy in total, so the upper half of the tree is a long-term goal for players with several collapses behind them. This is separate from the <a href="/wiki/planets">planet</a> upgrade cost, which is paid in probes.</p>`,

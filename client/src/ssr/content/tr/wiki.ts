@@ -253,6 +253,15 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>Terraform (%${b.techTerraformingPct}/sv):</b> güçlendirilmiş bir gezegen bir sonraki seviyesi için o kadar az öder, yani ${b.maxTechLevel}. seviyede 1. seviye bir gezegen ${b.upgradeToLevel2} yerine ${b.upgradeToLevel2AtMaxTerraforming} sondaya gelir. Otomasyonlar da indirimli fiyatı bekler.</li>
 <li><b>Dönüşüm (%${b.techConversionPct}/sv):</b> sürü dost bir güneşin yakınından fırlatıldıysa süper sondaların dönüşüm maliyeti düşer, yani ${b.maxTechLevel}. seviyede bir tanesi ${b.superProbeCost} yerine ${b.superProbeCostAtMaxConversion} sondaya gelir. Otomasyonlar tam fiyatı öder.</li>
 </ul>
+<h2>Dört dal</h2>
+<p>Yükseltmeler dört dala ayrılır ve her dal, bir durumu değerlendiren teknolojiyi o durumu yaratanın arkasına koyar. Bir dalın ilk adımı bir öncekinde <b>${b.techGateFirst}. seviye</b>, ikinci adımı <b>${b.techGateSecond}. seviye</b> ister.</p>
+<ul>
+<li><b>Ekonomi:</b> İnşa, sonra Terraform, sonra Dönüşüm.</li>
+<li><b>Saldırı:</b> Saldırı, sonra Kurtarma.</li>
+<li><b>Savunma:</b> Savunma, sonra Dayanıklılık.</li>
+<li><b>Lojistik:</b> Hız, sonra Seyrüsefer.</li>
+</ul>
+<p>Bir koşul yalnızca bir yükseltmenin ne zaman açılacağını belirler. Onda bir seviyen olduktan sonra, başka ne harcarsan harca açık kalır.</p>
 <h2>Bir seviye ne tutar</h2>
 <p>Bir teknoloji seviyesi, satın aldığın <b>seviyenin karesinin 100 katı</b> enerji tutar: 1. seviye için ${b.techCostLevel1}, 2. seviye için ${b.techCostLevel2}, 3. seviye için ${b.techCostLevel3}, 5. seviye için ${b.techCostLevel5} ve ${b.maxTechLevel}. seviye için ${b.techCostMaxLevel}.</p>
 <p>Tek bir teknolojiyi ${b.maxTechLevel}. seviyeye çıkarmak toplam ${b.techRunTotal} enerji tutar, yani ağacın üst yarısı birkaç çökertmesi olan oyuncular için uzun vadeli bir hedeftir. Bu, sondayla ödenen <a href="/tr/wiki/planets">gezegen</a> yükseltme maliyetinden ayrıdır.</p>`,

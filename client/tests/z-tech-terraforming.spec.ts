@@ -23,10 +23,11 @@ import {
   planetState,
   planetsOf,
   setTechLevel,
+  techLevels,
 } from "./helpers/tech";
 import {
   MAX_UPGRADE_LEVEL,
-  PRODUCTION_INTERVAL_MS,
+  constructionInterval,
   productionPerTick,
   upgradeCost,
   upgradeCostAtTerraforming,
@@ -103,8 +104,11 @@ test.describe.serial("Terraforming", () => {
 
     const discounted = upgradeCostAtTerraforming(upgradeCost(LEVEL), MAX_UPGRADE_LEVEL);
     const ticks = Math.ceil(discounted / productionPerTick(LEVEL));
-    expect(delay, "automation is waiting for the undiscounted price").toBe(
-      ticks * PRODUCTION_INTERVAL_MS
-    );
+    // Against the planet's real interval, not the base one: the tree unlocks Terraforming
+    // behind Construction, so this player necessarily has a level of it and the planet ticks
+    // faster than an unboosted one. Reading the level rather than assuming it keeps the
+    // assertion about Terraforming.
+    const interval = constructionInterval((await techLevels(me)).construction);
+    expect(delay, "automation is waiting for the undiscounted price").toBe(ticks * interval);
   });
 });

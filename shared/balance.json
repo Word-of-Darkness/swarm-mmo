@@ -100,6 +100,11 @@
         },
         "MAX_UPGRADE_LEVEL": { "type": "u32", "value": 100 },
         "UPGRADE_COST_PER_LEVEL": { "type": "u64", "value": 100 },
+        "TECH_GATE_LEVELS": {
+          "type": "u32[]",
+          "value": [20, 40],
+          "note": "Level a prerequisite asks for, indexed by how deep the step sits in its branch: the first step off a root wants 20, the second wants 40. The tree's edges are structure and live in code on both sides; only these two numbers are tuned. A third depth is a data change here plus the edge that uses it."
+        },
         "TECH_VELOCITY_PER_LEVEL": { "type": "f64", "value": 0.01 },
         "TECH_CONSTRUCTION_PER_LEVEL": { "type": "f64", "value": 0.005 },
         "TECH_DEFENCE_PER_LEVEL": { "type": "f64", "value": 0.01 },

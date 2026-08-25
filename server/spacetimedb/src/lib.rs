@@ -3407,6 +3407,82 @@ fn count_galaxy_sun_control(ctx: &ReducerContext, galaxy_id: u64, me: Identity) 
     (friendly, total)
 }
 
+/// The tech tree: what a player must already hold before they may buy the FIRST level of
+/// each upgrade type, indexed by that type.
+///
+/// Four branches, four roots, no shared trunk:
+///
+/// ```text
+///   LOGISTICS      OFFENSE      DEFENSE       ECONOMY
+///   Velocity       Assault      Defense       Construction
+///     |              |             |            |
+///   Navigation     Salvage      Toughness     Terraforming
+///                                               |
+///                                             Conversion
+/// ```
+///
+/// Every branch gates the tech that EXPLOITS a situation behind the one that CREATES it,
+/// which is what puts the combat mirror on the map: Assault creates captures and Salvage
+/// pays out on them, Defense creates holds and Toughness pays out on those, at matching
+/// depths on either side. Economy is the one three-step branch, and Conversion sits at the
+/// bottom of it because it is the strongest tech in the game.
+///
+/// The levels come from `TECH_GATE_LEVELS`, indexed by depth, so a gate is never a
+/// hand-typed number that can drift from its neighbours.
+///
+/// A slice rather than an `Option` because a cross-branch gate is then a data change rather
+/// than a signature change; every branch is a chain today, so each entry holds at most one.
+/// The name an upgrade type goes by, for the one message that has to name another tech.
+///
+/// The client has its own translated names; this is the fallback wording of the refusal, and
+/// it is written out rather than derived so an unknown id cannot produce an empty sentence.
+fn tech_name(upgrade_type: u8) -> &'static str {
+    match upgrade_type {
+        0 => "Velocity",
+        1 => "Construction",
+        2 => "Defense",
+        3 => "Toughness",
+        4 => "Conversion",
+        5 => "Assault",
+        6 => "Salvage",
+        7 => "Navigation",
+        8 => "Terraforming",
+        _ => "an unknown upgrade",
+    }
+}
+
+fn tech_prerequisites(upgrade_type: u8) -> &'static [(u8, u32)] {
+    const FIRST: u32 = balance::TECH_GATE_LEVELS[0];
+    const SECOND: u32 = balance::TECH_GATE_LEVELS[1];
+    match upgrade_type {
+        // Roots.
+        0 | 1 | 2 | 5 => &[],
+        7 => &[(0, FIRST)], // Navigation  <- Velocity
+        6 => &[(5, FIRST)], // Salvage     <- Assault
+        3 => &[(2, FIRST)], // Toughness   <- Defense
+        8 => &[(1, FIRST)], // Terraforming<- Construction
+        4 => &[(8, SECOND)], // Conversion <- Terraforming
+        _ => &[],
+    }
+}
+
+/// The first prerequisite `player_id` does not meet for `upgrade_type`, if any.
+///
+/// Checked ONLY when buying level 0 to 1 — see `upgrade_player_tech`. A prerequisite is an
+/// unlock condition, not a standing requirement, which is what lets the tree ship over live
+/// accounts without freezing anyone mid-branch: a player who already holds levels in a tech
+/// that has since gained a parent keeps buying it.
+fn unmet_tech_prerequisite(
+    ctx: &ReducerContext,
+    player_id: Identity,
+    upgrade_type: u8,
+) -> Option<(u8, u32)> {
+    tech_prerequisites(upgrade_type)
+        .iter()
+        .copied()
+        .find(|&(needed, level)| get_player_upgrade_level(ctx, player_id, needed) < level)
+}
+
 /// Get a player's upgrade level for a given type; see `PlayerUpgrade` for the id list.
 fn get_player_upgrade_level(ctx: &ReducerContext, player_id: Identity, upgrade_type: u8) -> u32 {
     ctx.db.player_upgrade().player_id().filter(player_id)
@@ -8055,6 +8131,19 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
 
     if current_level >= MAX_UPGRADE_LEVEL {
         return Err("Upgrade already at max level".to_string());
+    }
+
+    // The tech tree, and only on the first level. See `unmet_tech_prerequisite`: a
+    // prerequisite unlocks a tech rather than holding it open, so a player who already has
+    // levels in one keeps buying them whatever the tree says today.
+    if current_level == 0 {
+        if let Some((needed, level)) = unmet_tech_prerequisite(ctx, sender, upgrade_type) {
+            return Err(format!(
+                "Requires {} at level {}",
+                tech_name(needed),
+                level
+            ));
+        }
     }
 
     let cost = tech_step_cost(ctx, current_level);

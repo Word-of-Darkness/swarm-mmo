@@ -319,6 +319,11 @@ export const zh: Catalog = {
   "tech.salvage.desc": (_f: Fmt, pct: string) => `进攻损失回收 ${pct}%`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `边界过路损失减少 ${pct}%`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `行星升级便宜 ${pct}%`,
+  "tech.branch.economy": "经济",
+  "tech.branch.offense": "进攻",
+  "tech.branch.defense": "防御",
+  "tech.branch.logistics": "后勤",
+  "tech.requires": (_f: Fmt, name: string, level: number) => `需要${name} ${level} 级`,
   "tech.resetAll": "重置全部升级",
   "tech.max": "MAX",
   "tech.energyBlurb":
