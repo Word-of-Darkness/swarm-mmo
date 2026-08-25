@@ -11,7 +11,14 @@
 import { DbConnection } from "./generated";
 import type { Identity } from "spacetimedb";
 import type { Meteorite } from "./generated/types";
-import { PRODUCTION_INTERVAL_MS, SUN_RADIUS, constructionInterval, productionPerTick } from "./constants";
+import {
+  PRODUCTION_INTERVAL_MS,
+  SUN_RADIUS,
+  UNREACHABLE_LOSS_PCT,
+  constructionInterval,
+  productionPerTick,
+  tollAtNavigation,
+} from "./constants";
 import { unitCost } from "./launchSpec";
 import { TECH_VELOCITY_PER_LEVEL } from "./balance.generated";
 import { hexOf, hexOfOrNull } from "./identityHex";
@@ -72,6 +79,7 @@ export interface TechLevels {
   conversion: number;
   defense: number;
   assault: number;
+  navigation: number;
 }
 
 export function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerData {
@@ -89,6 +97,7 @@ export function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerD
       conversion: t.conversion,
       defense: t.defense,
       assault: t.assault,
+      navigation: t.navigation,
     });
   }
 
@@ -213,8 +222,9 @@ export function effectiveStats(
 }
 
 /**
- * The two circumstantial inputs every `launchSpec` rule takes for a source: whether the
- * launch point sits inside a friendly sun's radius, and its owner's Conversion level.
+ * The circumstantial inputs every `launchSpec` rule takes for a source: whether the launch
+ * point sits inside a friendly sun's radius, and the levels of the two techs that price a
+ * send from it.
  *
  * Resolving them here, once, is what lets the attack menu, the drag preview and the
  * Command Center's fact builder all reach the same floors as the server's launch
@@ -223,14 +233,16 @@ export function effectiveStats(
 export function launchInputs(
   derived: DerivedData,
   body: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
-): { nearFriendlySun: boolean; conversionLevel: number } {
+): { nearFriendlySun: boolean; conversionLevel: number; navigationLevel: number } {
   const ownerHex = hexOfOrNull(body.ownerId);
   if (!ownerHex || !nearFriendlySun(derived, ownerHex, body.positionX, body.positionY)) {
-    return { nearFriendlySun: false, conversionLevel: 0 };
+    return { nearFriendlySun: false, conversionLevel: 0, navigationLevel: 0 };
   }
+  const levels = derived.playerUpgrades.get(ownerHex);
   return {
     nearFriendlySun: true,
-    conversionLevel: derived.playerUpgrades.get(ownerHex)?.conversion ?? 0,
+    conversionLevel: levels?.conversion ?? 0,
+    navigationLevel: levels?.navigation ?? 0,
   };
 }
 
@@ -266,6 +278,32 @@ export function attackerAssaultLevel(
   const ownerHex = hexOfOrNull(source.ownerId);
   if (!ownerHex || !nearFriendlySun(derived, ownerHex, source.positionX, source.positionY)) return 0;
   return derived.playerUpgrades.get(ownerHex)?.assault ?? 0;
+}
+
+/**
+ * The border toll a launch from `source` actually pays, mirroring the server's
+ * `toll_after_navigation`.
+ *
+ * Its own resolver rather than a third field on `launchInputs`, because the gate is not the
+ * same one. `launchInputs` answers a question about CONVERSION, and a sun source is
+ * deliberately excluded from that — it launches super-probes it already holds, so nothing
+ * converts on the way out. A sun crossing a border pays the toll like anything else, and it
+ * sits inside its own radius, so Navigation applies to it.
+ *
+ * `rawToll` comes from `crossLossPctFor`, and an unreachable border comes back unchanged;
+ * see `tollAtNavigation`.
+ */
+export function launchToll(
+  derived: DerivedData,
+  source: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
+  rawToll: number,
+): number {
+  if (rawToll === 0 || rawToll >= UNREACHABLE_LOSS_PCT) return rawToll;
+  const ownerHex = hexOfOrNull(source.ownerId);
+  if (!ownerHex || !nearFriendlySun(derived, ownerHex, source.positionX, source.positionY)) {
+    return rawToll;
+  }
+  return tollAtNavigation(rawToll, derived.playerUpgrades.get(ownerHex)?.navigation ?? 0);
 }
 
 /**

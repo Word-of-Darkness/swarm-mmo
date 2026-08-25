@@ -19,4 +19,5 @@ export default __t.row({
   conversion: __t.u8(),
   assault: __t.u8(),
   salvage: __t.u8(),
+  navigation: __t.u8(),
 });

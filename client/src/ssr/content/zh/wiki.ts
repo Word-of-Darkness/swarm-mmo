@@ -232,13 +232,13 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "能量与科技",
       title: "能量与科技升级" + SUFFIX,
       description:
-        "能量是 Swarm MMO 的研究货币，只来自恒星。把它花在七项科技升级上，强化友方恒星附近的行星和蜂群。",
+        "能量是 Swarm MMO 的研究货币，只来自恒星。把它花在八项科技升级上，强化友方恒星附近的行星和蜂群。",
       heading: "能量与科技升级",
       body: `
 <h2>能量</h2>
 <p>恒星是能量唯一的来源：你名下每颗恒星每分钟给余额加 <b>1 点能量</b>，显示在<b>科技</b>面板里。坍缩星系的<a href="/zh/wiki/black-holes">黑洞</a>不直接给能量，而是永久把这个产率按每颗恒星加一（见<a href="/zh/wiki/prestige">威望</a>）。能量在战团内从不共享。</p>
 <h2>科技升级</h2>
-<p>七项升级，每项都能升到 <b>${b.maxTechLevel} 级</b>。只对归你或战团盟友所有的恒星半径内的行星和蜂群生效，半径之外没有任何加成。</p>
+<p>八项升级，每项都能升到 <b>${b.maxTechLevel} 级</b>。只对归你或战团盟友所有的恒星半径内的行星和蜂群生效，半径之外没有任何加成。</p>
 <ul>
 <li><b>速度（每级 +${b.techVelocityPct}%）：</b>蜂群若从友方恒星附近起飞飞得更快，无论是从行星还是从恒星本身起飞。</li>
 <li><b>建造（每级 +${b.techConstructionPct}%）：</b>受益行星产出探针更快。</li>
@@ -246,6 +246,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>突击（每级 +${b.techAssaultPct}%）：</b>蜂群若从友方恒星附近起飞，探针算得更多。同一个<a href="/zh/wiki/attacking">派遣转盘</a>会读到你的等级并标出降低后的门槛。同级的突击与防御正好相抵。</li>
 <li><b>韧性（每级 ${b.techToughnessPct}%）：</b>受益行星挡下一次攻击时，本该损失的探针有这么大比例活下来。面对一波接一波分开抵达的蜂群，这个效果会叠加。</li>
 <li><b>回收（每级 ${b.techSalvagePct}%）：</b>从友方恒星附近起飞的蜂群攻占行星时，突破驻军所耗探针中的这个比例会并入新驻军。这是进攻方的韧性，每次攻占都会生效，而不是只在你被攻击时。</li>
+<li><b>导航（每级 ${b.techNavigationPct}%）：</b>从友方恒星附近起飞的蜂群，穿越星系边界时损失少这么多。仍处于宽限期的星系是关闭而不是昂贵，任何等级都打不开它。</li>
 <li><b>转化（每级 ${b.techConversionPct}%）：</b>蜂群若从友方恒星附近起飞，超级探针的折算成本相应下降，所以 ${b.maxTechLevel} 级时一个只要 ${b.superProbeCostAtMaxConversion} 个探针而不是 ${b.superProbeCost} 个。自动化按全价支付。</li>
 </ul>
 <h2>一级花多少</h2>

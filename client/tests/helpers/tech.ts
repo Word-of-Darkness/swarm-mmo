@@ -24,6 +24,7 @@ export const TECH = {
   conversion: 4,
   assault: 5,
   salvage: 6,
+  navigation: 7,
 } as const;
 
 /** The `player_tech` column each id is mirrored into, for asserting the seed landed. */
@@ -35,6 +36,7 @@ const TECH_COLUMN: Record<number, string> = {
   4: "conversion",
   5: "assault",
   6: "salvage",
+  7: "navigation",
 };
 
 /** Enough energy to buy any level of anything, without caring what it costs. */

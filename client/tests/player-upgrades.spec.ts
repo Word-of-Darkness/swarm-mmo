@@ -57,6 +57,7 @@ test.describe("Individual energy and tech upgrades", () => {
       "Conversion",
       "Assault",
       "Salvage",
+      "Navigation",
     ]) {
       await expect(panel.getByText(new RegExp(`^${name} Lv 0$`))).toBeVisible();
     }

@@ -84,6 +84,10 @@ pub const TECH_TOUGHNESS_PER_LEVEL: f64 = 0.005;
 /// which is the main loop.
 pub const TECH_SALVAGE_PER_LEVEL: f64 = 0.005;
 pub const TECH_CONVERSION_PER_LEVEL: f64 = 0.005;
+/// Share of a galaxy's border toll a launch stops paying, per level, so at level 100 a crossing
+/// costs half what it did. Never applies to a toll of UNREACHABLE_LOSS_PCT: that value means
+/// closed, not expensive.
+pub const TECH_NAVIGATION_PER_LEVEL: f64 = 0.005;
 pub const SWARM_SPEED_RIM: f64 = 4.0;
 /// Speed at the core is RIM - RANGE, so it is not authored separately.
 pub const SWARM_SPEED_RANGE: f64 = 3.75;

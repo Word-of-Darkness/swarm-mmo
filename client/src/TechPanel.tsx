@@ -12,6 +12,7 @@ import {
   TECH_CONSTRUCTION_PER_LEVEL,
   TECH_CONVERSION_PER_LEVEL,
   TECH_DEFENCE_PER_LEVEL,
+  TECH_NAVIGATION_PER_LEVEL,
   TECH_SALVAGE_PER_LEVEL,
   TECH_TOUGHNESS_PER_LEVEL,
   TECH_VELOCITY_PER_LEVEL,
@@ -68,6 +69,7 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
         const convLevel = tech?.conversion ?? 0;
         const assaultLevel = tech?.assault ?? 0;
         const salvageLevel = tech?.salvage ?? 0;
+        const navLevel = tech?.navigation ?? 0;
         const upgradeDefs = [
           { type: 0, name: t("tech.velocity"), level: velLevel, desc: t("tech.velocity.desc", multiplier(TECH_VELOCITY_PER_LEVEL, velLevel)), next: `${multiplier(TECH_VELOCITY_PER_LEVEL, velLevel + 1)}x` },
           { type: 1, name: t("tech.construction"), level: conLevel, desc: t("tech.construction.desc", multiplier(TECH_CONSTRUCTION_PER_LEVEL, conLevel)), next: `${multiplier(TECH_CONSTRUCTION_PER_LEVEL, conLevel + 1)}x` },
@@ -76,6 +78,7 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
           { type: 4, name: t("tech.conversion"), level: convLevel, desc: t("tech.conversion.desc", percentPerLevel(TECH_CONVERSION_PER_LEVEL, convLevel)), next: `${percentPerLevel(TECH_CONVERSION_PER_LEVEL, convLevel + 1)}%` },
           { type: 5, name: t("tech.assault"), level: assaultLevel, desc: t("tech.assault.desc", multiplier(TECH_ASSAULT_PER_LEVEL, assaultLevel)), next: `${multiplier(TECH_ASSAULT_PER_LEVEL, assaultLevel + 1)}x` },
           { type: 6, name: t("tech.salvage"), level: salvageLevel, desc: t("tech.salvage.desc", percentPerLevel(TECH_SALVAGE_PER_LEVEL, salvageLevel)), next: `${percentPerLevel(TECH_SALVAGE_PER_LEVEL, salvageLevel + 1)}%` },
+          { type: 7, name: t("tech.navigation"), level: navLevel, desc: t("tech.navigation.desc", percentPerLevel(TECH_NAVIGATION_PER_LEVEL, navLevel)), next: `${percentPerLevel(TECH_NAVIGATION_PER_LEVEL, navLevel + 1)}%` },
         ];
         // Energy a full re-spec returns. Computed once and used by both the button
         // tooltip and the confirmation dialog, which previously derived it separately.

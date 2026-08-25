@@ -253,7 +253,7 @@ const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 ///
 /// Not a balance leaf: it is not a number anyone tunes, it is the length of a list that only
 /// changes when code is added to read a new one.
-const TECH_COUNT: usize = 7;
+const TECH_COUNT: usize = 8;
 
 const MAX_UPGRADE_LEVEL: u32 = balance::MAX_UPGRADE_LEVEL;
 const UPGRADE_COST_PER_LEVEL: u64 = balance::UPGRADE_COST_PER_LEVEL;
@@ -1171,8 +1171,8 @@ pub struct Clan {
 }
 
 /// Per-player tech upgrades (0=Velocity, 1=Construction, 2=Defense, 3=Toughness,
-/// 4=Conversion, 5=Assault, 6=Salvage). Every upgrade only takes effect for planets/swarms in
-/// the area of a friendly sun.
+/// 4=Conversion, 5=Assault, 6=Salvage, 7=Navigation). Every upgrade only takes effect for
+/// planets/swarms in the area of a friendly sun.
 /// Upgrades are bought and owned by individual players using their own `Player.energy`.
 #[table(accessor = player_upgrade, public)]
 pub struct PlayerUpgrade {
@@ -1217,6 +1217,7 @@ pub struct PlayerTech {
     pub conversion: u8,
     pub assault: u8,
     pub salvage: u8,
+    pub navigation: u8,
 }
 
 /// Cosmetic items a player owns (bought with credits). Today only skins
@@ -2844,6 +2845,40 @@ const UNREACHABLE_GALAXY_ERR: &str =
 /// a galaxy being collapsed looks like from here. Refusing a launch into a galaxy that is
 /// being deleted beats charging nothing to send a swarm at rows that will not exist when
 /// it lands.
+/// Pure math: the toll left after the Navigation tech, `0.5%·level` off it.
+///
+/// A toll of `UNREACHABLE_LOSS_PCT` is returned untouched, and that guard is the whole
+/// subtlety of this tech. 100 does not mean "expensive", it means CLOSED: it is what a
+/// galaxy inside its spawn grace period reads, and `cross_loss_pct < 100` is the test the
+/// rest of the module uses to decide a galaxy is open at all. Discounting it would let a
+/// fully upgraded player raid galaxies that exist to shelter new players, and would do it by
+/// quietly breaking an invariant nothing else in the toll path can see.
+fn toll_at_navigation(toll: u32, level: u32) -> u32 {
+    if toll >= UNREACHABLE_LOSS_PCT {
+        return toll;
+    }
+    let level = level.min(MAX_UPGRADE_LEVEL);
+    (toll as f64 * (1.0 - balance::TECH_NAVIGATION_PER_LEVEL * level as f64)).round() as u32
+}
+
+/// The toll a launch actually pays, after its owner's Navigation.
+///
+/// `near` is passed in rather than resolved here, for the reason `interval_and_rate_near`
+/// takes it: the launch paths already know it for the conversion price, and
+/// `pos_near_friendly_sun` is a spatial query nobody should pay for twice.
+///
+/// Read only by the paths that LAUNCH. The automation threshold range deliberately stays on
+/// the undiscounted `border_toll`, exactly as it stays on the undiscounted conversion cost
+/// and for the same reason (see `relay_threshold_range`): a standing order outlives the sun
+/// that granted the bonus. The direction is safe — a smaller toll only means more survives,
+/// so a payload that clears the undiscounted threshold always clears the discounted one.
+fn toll_after_navigation(ctx: &ReducerContext, toll: u32, near: bool, owner_id: Identity) -> u32 {
+    if !near || toll == 0 || toll >= UNREACHABLE_LOSS_PCT {
+        return toll;
+    }
+    toll_at_navigation(toll, get_player_upgrade_level(ctx, owner_id, 7)) // 7 = Navigation
+}
+
 fn border_toll(ctx: &ReducerContext, source_galaxy_id: u64, target_galaxy_id: u64) -> u32 {
     if source_galaxy_id == target_galaxy_id {
         return 0;
@@ -3370,7 +3405,7 @@ fn tech_columns(upgrades: impl Iterator<Item = (u8, u32)>) -> [u8; TECH_COUNT] {
 fn tech_columns_of(row: &PlayerTech) -> [u8; TECH_COUNT] {
     [
         row.velocity, row.construction, row.defense, row.toughness, row.conversion, row.assault,
-        row.salvage,
+        row.salvage, row.navigation,
     ]
 }
 
@@ -3388,7 +3423,8 @@ fn put_player_tech(ctx: &ReducerContext, player_id: Identity) {
         ctx.db.player_upgrade().player_id().filter(player_id)
             .map(|u| (u.upgrade_type, u.level)),
     );
-    let [velocity, construction, defense, toughness, conversion, assault, salvage] = columns;
+    let [velocity, construction, defense, toughness, conversion, assault, salvage, navigation] =
+        columns;
     let existing = ctx.db.player_tech().player_id().find(player_id);
 
     // A row exists iff the player has at least one non-zero level. Most accounts never
@@ -3404,6 +3440,7 @@ fn put_player_tech(ctx: &ReducerContext, player_id: Identity) {
 
     let row = PlayerTech {
         player_id, velocity, construction, defense, toughness, conversion, assault, salvage,
+        navigation,
     };
     match existing {
         Some(old) => {
@@ -5816,18 +5853,25 @@ fn do_launch_swarm(
     } else {
         ctx.db.planet().planet_id().find(target_planet_id).map(|p| p.galaxy_id)
     };
-    let toll = target_galaxy_id.map_or(0, |g| border_toll(ctx, source.galaxy_id, g));
+    let raw_toll = target_galaxy_id.map_or(0, |g| border_toll(ctx, source.galaxy_id, g));
+    // One friendly-sun lookup for the two techs that read it, and only when something
+    // actually does: a same-galaxy planet→planet launch pays no toll and converts nothing,
+    // which is the common case and must not start paying for a spatial query.
+    let near = (target_sun_id != 0 || raw_toll > 0)
+        && pos_near_friendly_sun(ctx, source_x, source_y, owner_id);
+    let toll = toll_after_navigation(ctx, raw_toll, near, owner_id);
     // Trim to what arrives whole, before the debit is worked out. Here rather than in the
     // callers so an automated firing is trimmed exactly like a manual one — the relay used
     // to drain its garrison in full and lose the part above the last whole conversion on
-    // every firing, unattended. The cost comes from `superprobe_conversion_cost`, the
-    // function the arrival converts with, so the payload is priced against the conversion
-    // it will actually meet. Inside a galaxy at the same tier nothing moves: one probe
-    // arrives as one probe.
+    // every firing, unattended. The cost is the same `unit_cost` rule
+    // `superprobe_conversion_cost` wraps and the arrival converts with, reading the `near`
+    // already resolved above rather than re-running the spatial query, so the payload is
+    // priced against the conversion it will actually meet. Inside a galaxy at the same tier
+    // nothing moves: one probe arrives as one probe.
     //
     // `None` is a payload nothing survives, which the floor below refuses by name.
     let unit_cost = if target_sun_id != 0 {
-        superprobe_conversion_cost(ctx, source_x, source_y, owner_id)
+        unit_cost(LaunchKind::PlanetSun, near, get_player_upgrade_level(ctx, owner_id, 4)) // 4 = Conversion
     } else {
         1
     };
@@ -5981,7 +6025,9 @@ fn launch_swarm_at_sun_as(
     // it the same way (`process_swarm_sun_arrival`).
     let near = pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender);
     let conversion = get_player_upgrade_level(ctx, sender, 4); // 4 = Conversion
-    let toll = border_toll(ctx, source.galaxy_id, target.galaxy_id);
+    let toll = toll_after_navigation(
+        ctx, border_toll(ctx, source.galaxy_id, target.galaxy_id), near, sender,
+    );
     let Some(floor) = payload_floor(LaunchKind::PlanetSun, near, conversion, toll) else {
         return Err(UNREACHABLE_GALAXY_ERR.to_string());
     };
@@ -6748,7 +6794,12 @@ fn launch_sun_swarm_as(
     // A relay stays in tier, so one super-probe is a whole unit — but the border still
     // takes the target galaxy's toll off it, and anything under the compounded floor
     // arrives as nothing. Refuse it rather than debit the source for a swarm that vanishes.
-    let toll = border_toll(ctx, source.galaxy_id, target.galaxy_id);
+    // A sun sits inside its own radius, so a player launching from one they hold is always
+    // "near a friendly sun" — the same condition every other tech asks for.
+    let near = pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender);
+    let toll = toll_after_navigation(
+        ctx, border_toll(ctx, source.galaxy_id, target.galaxy_id), near, sender,
+    );
     let Some(floor) = payload_floor(LaunchKind::SunSun, false, 0, toll) else {
         return Err(UNREACHABLE_GALAXY_ERR.to_string());
     };
@@ -6846,7 +6897,10 @@ fn launch_sun_swarm_at_black_hole_as(
     // Must field at least one megaprobe; less converts to zero on arrival and is lost
     // outright. The border toll applies before the conversion, so crossing raises the
     // floor in proportion to it (see `min_payload_for`).
-    let toll = border_toll(ctx, source.galaxy_id, target_galaxy_id);
+    let near = pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender);
+    let toll = toll_after_navigation(
+        ctx, border_toll(ctx, source.galaxy_id, target_galaxy_id), near, sender,
+    );
     let Some(floor) = payload_floor(LaunchKind::SunBlackHole, false, 0, toll) else {
         return Err(UNREACHABLE_GALAXY_ERR.to_string());
     };
@@ -7229,14 +7283,24 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     // emptied out to unreachable yields nothing, and the sun holds its garrison rather than
     // burning it against a border nothing crosses; it resumes on its own if the galaxy is
     // settled again.
-    let toll = border_toll(ctx, sun.galaxy_id, target_galaxy_id);
+    //
+    // Two tolls, and the split is deliberate. What the relay WAITS for is priced at the
+    // undiscounted border, the same rule that keeps the Conversion discount out of a
+    // threshold: a standing order outlives the sun that granted the bonus, and a threshold
+    // that moved with it would keep firing payloads the border now destroys. What actually
+    // FLIES pays the owner's Navigation, exactly as a manual launch does. The order is safe
+    // — the discounted toll is never the larger of the two, so a garrison that clears the
+    // threshold always clears the floor the payload is trimmed against.
+    let raw_toll = border_toll(ctx, sun.galaxy_id, target_galaxy_id);
     let kind = if auto.target_black_hole {
         LaunchKind::SunBlackHole
     } else {
         LaunchKind::SunSun
     };
-    let Some(threshold) = relay_firing_threshold(kind, auto.threshold, toll) else { return };
+    let Some(threshold) = relay_firing_threshold(kind, auto.threshold, raw_toll) else { return };
     if sun.probe_count >= threshold {
+        let near = pos_near_friendly_sun(ctx, sun.position_x, sun.position_y, owner_id);
+        let toll = toll_after_navigation(ctx, raw_toll, near, owner_id);
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, tx, ty);
         let arrival_time = compute_arrival_time(ctx, dist_gu, sun.position_x, sun.position_y, sun.galaxy_id, owner_id);
         // Trimmed to what converts, exactly as a manual launch is — a planet relay goes
@@ -7931,7 +7995,7 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
     let sender = acting_identity(ctx);
     if !allow_player_action(ctx, sender)? { return Ok(()); }
     if upgrade_type as usize >= TECH_COUNT {
-        return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion, 5=Assault, 6=Salvage)".to_string());
+        return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion, 5=Assault, 6=Salvage, 7=Navigation)".to_string());
     }
 
     if ctx.db.player().identity().find(sender).is_none() {

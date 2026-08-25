@@ -8,17 +8,19 @@
     #[test]
     fn tech_columns_places_each_type_in_its_own_slot() {
         // The order is the wire order of `upgrade_type`: 0 velocity, 1 construction,
-        // 2 defense, 3 toughness, 4 conversion, 5 assault, 6 salvage. The client reads the
-        // columns by name, so a transposition here would silently swap two players' bonuses.
-        let got = tech_columns([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7)].into_iter());
-        assert_eq!(got, [1, 2, 3, 4, 5, 6, 7]);
+        // 2 defense, 3 toughness, 4 conversion, 5 assault, 6 salvage, 7 navigation. The client
+        // reads the columns by name, so a transposition here would silently swap two players'
+        // bonuses.
+        let got =
+            tech_columns([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8)].into_iter());
+        assert_eq!(got, [1, 2, 3, 4, 5, 6, 7, 8]);
     }
 
     #[test]
     fn tech_columns_defaults_missing_types_to_zero() {
         // A player who has only ever bought Conversion has no rows for the others.
         let got = tech_columns([(4, 7)].into_iter());
-        assert_eq!(got, [0, 0, 0, 0, 7, 0, 0]);
+        assert_eq!(got, [0, 0, 0, 0, 7, 0, 0, 0]);
         assert_eq!(tech_columns(std::iter::empty()), [0; TECH_COUNT]);
     }
 
@@ -27,14 +29,14 @@
         // A row left behind by a removed upgrade type must not panic the reducer that
         // rebuilds the mirror, nor disturb the types that are still live.
         let got = tech_columns([(0, 3), (99, 100), (200, 1)].into_iter());
-        assert_eq!(got, [3, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(got, [3, 0, 0, 0, 0, 0, 0, 0]);
     }
 
     #[test]
     fn tech_columns_clamps_rather_than_wrapping() {
         // MAX_UPGRADE_LEVEL is 100 so this cannot happen today, but a bare `as u8` would
         // turn level 256 into 0 — a max-level player reading as unupgraded.
-        assert_eq!(tech_columns([(0, 256), (1, 300)].into_iter()), [255, 255, 0, 0, 0, 0, 0]);
+        assert_eq!(tech_columns([(0, 256), (1, 300)].into_iter()), [255, 255, 0, 0, 0, 0, 0, 0]);
     }
 
     #[test]
@@ -633,7 +635,9 @@
             request_relay_kind(req),
             near_friendly_sun,
             conversion_level,
-            loss_pct,
+            // Navigation 0: the fixture pins the pairing rules, and a discount on top would
+            // make every row a statement about two techs at once.
+            BorderTolls::of(loss_pct, near_friendly_sun, 0),
         );
         BodyFacts {
             id: 7,
@@ -2413,6 +2417,76 @@
         assert_eq!(apply_cross_galaxy_loss(u32::MAX, 1), (u32::MAX as u64 * 99 / 100) as u32);
     }
 
+    // ─── Navigation tests ─────────────────────────────────────────────────
+
+    #[test]
+    fn navigation_never_touches_an_unreachable_border() {
+        // The guard the whole tech turns on. 100 is not an expensive toll, it is the value a
+        // galaxy inside its spawn grace period carries and the one `cross_loss_pct < 100`
+        // tests for. Discounting it would open galaxies that exist to shelter new players.
+        for level in [0, 1, 50, MAX_UPGRADE_LEVEL, u32::MAX] {
+            assert_eq!(
+                toll_at_navigation(UNREACHABLE_LOSS_PCT, level),
+                UNREACHABLE_LOSS_PCT,
+                "at level {level}"
+            );
+        }
+    }
+
+    #[test]
+    fn navigation_halves_an_open_border_at_max_level() {
+        assert_eq!(toll_at_navigation(90, 0), 90);
+        assert_eq!(toll_at_navigation(90, MAX_UPGRADE_LEVEL), 45);
+        assert_eq!(toll_at_navigation(50, MAX_UPGRADE_LEVEL), 25);
+        // Clamped, so a level past the cap buys nothing further and can never invert the toll.
+        assert_eq!(toll_at_navigation(90, u32::MAX), 45);
+    }
+
+    #[test]
+    fn navigation_never_raises_a_toll_or_makes_one_up() {
+        // Monotone downward in the level, and 0 stays 0: a launch inside one galaxy pays
+        // nothing, and a tech that made that nonzero would refuse sends that work today.
+        for toll in 0..UNREACHABLE_LOSS_PCT {
+            let mut prev = toll_at_navigation(toll, 0);
+            assert_eq!(prev, toll, "level 0 changed a toll of {toll}");
+            for level in 1..=MAX_UPGRADE_LEVEL {
+                let got = toll_at_navigation(toll, level);
+                assert!(got <= prev, "toll {toll} rose from {prev} to {got} at level {level}");
+                assert!(got <= toll, "toll {toll} exceeded itself at level {level}");
+                prev = got;
+            }
+        }
+    }
+
+    #[test]
+    fn navigation_leaves_a_reachable_border_reachable() {
+        // A discounted toll must still let something through, or the tech would refuse
+        // launches it is supposed to make cheaper.
+        for toll in 0..UNREACHABLE_LOSS_PCT {
+            let got = toll_at_navigation(toll, MAX_UPGRADE_LEVEL);
+            assert!(got < UNREACHABLE_LOSS_PCT, "toll {toll} became unreachable");
+        }
+    }
+
+    #[test]
+    fn a_relay_threshold_never_takes_the_navigation_discount() {
+        // The asymmetry `BorderTolls` exists to keep straight, and the twin of
+        // `a_relay_floor_never_takes_the_conversion_discount`. A launch pays the discounted
+        // border; a standing order is held to the real one, because it goes on firing after
+        // the sun that granted the discount changes hands.
+        let tolls = BorderTolls::of(90, true, MAX_UPGRADE_LEVEL);
+        assert_eq!(tolls.launch, 45);
+        assert_eq!(tolls.relay, 90);
+    }
+
+    #[test]
+    fn navigation_prices_nothing_for_a_body_outside_a_friendly_sun() {
+        // Same gate as every other tech: the level is bought, the bonus is withheld.
+        let tolls = BorderTolls::of(90, false, MAX_UPGRADE_LEVEL);
+        assert_eq!(tolls.launch, 90);
+        assert_eq!(tolls.relay, 90);
+    }
+
     // ─── conversion-floor tests ───────────────────────────────────────────
     // The border toll is taken at launch and the tier-up conversion floors on arrival,
     // so the two compound. `min_payload_for` is what keeps a launch that pays the toll
@@ -2589,7 +2663,7 @@
         // are spelled out on purpose: adding a tech moves TECH_COUNT and this fails, which
         // is the intended prompt to re-check what a prestige level is worth rather than a
         // number to quietly follow.
-        assert_eq!(TECH_COUNT as u64 * tech_cumulative_quadratic(MAX_UPGRADE_LEVEL), 236_845_000);
+        assert_eq!(TECH_COUNT as u64 * tech_cumulative_quadratic(MAX_UPGRADE_LEVEL), 270_680_000);
     }
 
     #[test]

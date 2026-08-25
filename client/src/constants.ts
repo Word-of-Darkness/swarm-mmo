@@ -80,6 +80,7 @@ export {
   TECH_CONSTRUCTION_PER_LEVEL,
   TECH_CONVERSION_PER_LEVEL,
   TECH_DEFENCE_PER_LEVEL,
+  TECH_NAVIGATION_PER_LEVEL,
   TECH_SALVAGE_PER_LEVEL,
   TECH_TOUGHNESS_PER_LEVEL,
   TECH_VELOCITY_PER_LEVEL,
@@ -111,6 +112,7 @@ import {
   SUPERPROBE_COST,
   TECH_CONSTRUCTION_PER_LEVEL,
   TECH_CONVERSION_PER_LEVEL,
+  TECH_NAVIGATION_PER_LEVEL,
   TIERED_THRESHOLD_MIN,
   UNREACHABLE_LOSS_PCT,
   UPGRADE_COST_PER_LEVEL,
@@ -476,6 +478,20 @@ export function minPayloadFor(unitCost: number, lossPct: number): number | null 
 export function tieredThresholdFloor(unitCost: number, lossPct: number): number | null {
   const floor = minPayloadFor(unitCost, lossPct);
   return floor === null ? null : Math.max(TIERED_THRESHOLD_MIN, floor);
+}
+
+/**
+ * The border toll left after the Navigation tech, mirror of server `toll_at_navigation`.
+ *
+ * `UNREACHABLE_LOSS_PCT` comes back untouched. That value does not mean "expensive", it
+ * means closed — a galaxy inside its spawn grace period reads it, and everything else tests
+ * `< UNREACHABLE_LOSS_PCT` to decide a galaxy is reachable at all. A preview that discounted
+ * it would draw a send the server is going to refuse.
+ */
+export function tollAtNavigation(toll: number, level: number): number {
+  if (toll >= UNREACHABLE_LOSS_PCT) return toll;
+  const l = Math.min(Math.max(level, 0), MAX_UPGRADE_LEVEL);
+  return Math.round(toll * (1 - TECH_NAVIGATION_PER_LEVEL * l));
 }
 
 /** Friendly suns needed to collapse a galaxy holding `totalSuns` suns, rounded up.

@@ -237,13 +237,13 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Énergie et technologie",
       title: "Énergie et améliorations technologiques" + SUFFIX,
       description:
-        "L'énergie est la monnaie de recherche de Swarm MMO, produite par les soleils. Dépensez-la dans sept améliorations qui renforcent planètes et essaims près des soleils alliés.",
+        "L'énergie est la monnaie de recherche de Swarm MMO, produite par les soleils. Dépensez-la dans huit améliorations qui renforcent planètes et essaims près des soleils alliés.",
       heading: "Énergie et améliorations technologiques",
       body: `
 <h2>Énergie</h2>
 <p>Les soleils sont la seule source d'énergie : chaque soleil que vous possédez ajoute <b>1 énergie par minute</b> à votre solde, affiché dans le panneau <b>Technologie</b>. Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie ne rapporte pas d'énergie directement, il augmente ce taux de façon permanente d'une unité par soleil (voir <a href="/fr/wiki/prestige">Prestige</a>). L'énergie n'est jamais partagée au sein d'un clan.</p>
 <h2>Améliorations technologiques</h2>
-<p>Sept améliorations, chacune montant jusqu'au <b>niveau ${b.maxTechLevel}</b>. Elles n'aident que les planètes et essaims à l'intérieur du rayon d'un soleil détenu par vous ou un allié de clan ; hors de cette zone, rien n'est renforcé.</p>
+<p>Huit améliorations, chacune montant jusqu'au <b>niveau ${b.maxTechLevel}</b>. Elles n'aident que les planètes et essaims à l'intérieur du rayon d'un soleil détenu par vous ou un allié de clan ; hors de cette zone, rien n'est renforcé.</p>
 <ul>
 <li><b>Vélocité (+${b.techVelocityPct}%/niv) :</b> les essaims voyagent plus vite lancés depuis près d'un soleil allié, que ce soit depuis une planète ou depuis le soleil lui-même.</li>
 <li><b>Construction (+${b.techConstructionPct}%/niv) :</b> les planètes renforcées produisent des sondes plus vite.</li>
@@ -251,6 +251,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>Assaut (+${b.techAssaultPct}%/niv) :</b> les sondes comptent pour plus quand l'essaim est lancé depuis près d'un soleil allié. Le même <a href="/fr/wiki/attacking">cadran d'envoi</a> lit votre niveau et marque l'exigence abaissée. Assaut et Défense au même niveau s'annulent exactement.</li>
 <li><b>Endurance (${b.techToughnessPct}%/niv) :</b> quand une planète renforcée résiste à une attaque, cette part des sondes qu'elle aurait perdues survit. Contre une vague d'essaims séparés, l'effet se cumule.</li>
 <li><b>Récupération (${b.techSalvagePct}%/niv) :</b> quand un essaim lancé près d'un soleil allié prend une planète, cette part des sondes dépensées à percer la garnison rejoint la nouvelle. C'est l'Endurance de l'attaquant, et elle joue à chaque prise plutôt qu'uniquement quand on vous attaque.</li>
+<li><b>Navigation (${b.techNavigationPct}%/niv) :</b> un essaim lancé près d'un soleil allié perd d'autant moins à la frontière d'une galaxie. Une galaxie encore dans sa période de grâce est fermée et non pas chère, et aucun niveau ne l'ouvre.</li>
 <li><b>Conversion (${b.techConversionPct}%/niv) :</b> convertir des supersondes coûte moins cher quand l'essaim est lancé depuis près d'un soleil allié, si bien qu'au niveau ${b.maxTechLevel} une supersonde coûte ${b.superProbeCostAtMaxConversion} sondes au lieu de ${b.superProbeCost}. Les automatisations paient le prix plein.</li>
 </ul>
 <h2>Ce que coûte un niveau</h2>

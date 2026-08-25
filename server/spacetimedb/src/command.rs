@@ -1424,6 +1424,10 @@ pub(crate) struct SliceContext {
     /// targeting actions never cross a border (see `nearest_target`), so this is the only
     /// toll a slice can charge.
     picked_galaxy_toll: u32,
+    /// The owner's Navigation level, applied to `picked_galaxy_toll` for the bodies that
+    /// sit in a friendly sun's radius. Per body, not per slice, which is why the level is
+    /// carried rather than the discounted toll.
+    navigation_level: u32,
 }
 
 impl SliceContext {
@@ -1443,6 +1447,7 @@ impl SliceContext {
             picked_galaxy_toll: picked_galaxy
                 .and_then(|g| ctx.db.galaxy().galaxy_id().find(g))
                 .map_or(0, |g| g.cross_loss_pct),
+            navigation_level: get_player_upgrade_level(ctx, owner, 7), // 7 = Navigation
         }
     }
 
@@ -1457,7 +1462,7 @@ impl SliceContext {
             self.relay,
             near_friendly_sun,
             self.conversion_level,
-            toll,
+            BorderTolls::of(toll, near_friendly_sun, self.navigation_level),
         )
     }
 
@@ -1496,17 +1501,45 @@ pub(crate) fn body_floors(
     relay: Option<LaunchKind>,
     near_friendly_sun: bool,
     conversion_level: u32,
-    loss_pct: u32,
+    tolls: BorderTolls,
 ) -> (u32, u32) {
     (
         launch.map_or(0, |k| {
-            payload_floor(k, near_friendly_sun, conversion_level, loss_pct)
+            payload_floor(k, near_friendly_sun, conversion_level, tolls.launch)
                 .unwrap_or(FLOOR_UNREACHABLE)
         }),
         relay.map_or(0, |k| {
-            relay_threshold_range(k, loss_pct).map_or(FLOOR_UNREACHABLE, |(lo, _)| lo)
+            relay_threshold_range(k, tolls.relay).map_or(FLOOR_UNREACHABLE, |(lo, _)| lo)
         }),
     )
+}
+
+/// The two border tolls a body is priced against.
+///
+/// They differ by the owner's Navigation, and a struct rather than two `u32` parameters
+/// because "the toll a launch pays" and "the toll a standing order is held to" are the same
+/// type, adjacent, and disastrous to transpose: swapping them would let a relay be set to a
+/// threshold the border destroys, unattended, on a timer.
+#[derive(Clone, Copy)]
+pub(crate) struct BorderTolls {
+    /// What a launch from this body actually pays, Navigation included.
+    pub(crate) launch: u32,
+    /// What a standing relay is held to. Undiscounted, for the reason
+    /// `relay_threshold_range` gives: the order outlives the sun that granted the bonus.
+    pub(crate) relay: u32,
+}
+
+impl BorderTolls {
+    pub(crate) fn of(toll: u32, near_friendly_sun: bool, navigation_level: u32) -> Self {
+        BorderTolls {
+            launch: if near_friendly_sun {
+                toll_at_navigation(toll, navigation_level)
+            } else {
+                toll
+            },
+            relay: toll,
+        }
+    }
 }
 
 /// The opt-in facts a request actually reads, decided once per request so no body

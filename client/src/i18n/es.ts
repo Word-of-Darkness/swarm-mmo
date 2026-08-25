@@ -310,6 +310,7 @@ export const es: Catalog = {
   "tech.conversion": "Conversión",
   "tech.assault": "Asalto",
   "tech.salvage": "Rescate",
+  "tech.navigation": "Navegación",
   "tech.velocity.desc": (_f: Fmt, x: string) => `${x}× de velocidad de enjambre`,
   "tech.construction.desc": (_f: Fmt, x: string) => `${x}× de producción`,
   "tech.defense.desc": (_f: Fmt, x: string) => `${x}× de defensa cerca de los soles`,
@@ -317,6 +318,7 @@ export const es: Catalog = {
   "tech.conversion.desc": (_f: Fmt, pct: string) => `supersondas un ${pct}% más baratas`,
   "tech.assault.desc": (_f: Fmt, x: string) => `${x}× de ataque cerca de los soles`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `recupera el ${pct}% de las pérdidas al atacar`,
+  "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% menos de peaje fronterizo`,
   "tech.resetAll": "Reiniciar todas las mejoras",
   "tech.max": "MAX",
   "tech.energyBlurb":

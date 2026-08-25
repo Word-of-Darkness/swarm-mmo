@@ -115,6 +115,11 @@
           "note": "Salvage is Toughness on the attacking side: the share of what the winner lost that comes back to the garrison. Same value, but a separate leaf because the two are not equally strong at it — Toughness pays out only when you are attacked and hold, Salvage on every capture, which is the main loop."
         },
         "TECH_CONVERSION_PER_LEVEL": { "type": "f64", "value": 0.005 },
+        "TECH_NAVIGATION_PER_LEVEL": {
+          "type": "f64",
+          "value": 0.005,
+          "note": "Share of a galaxy's border toll a launch stops paying, per level, so at level 100 a crossing costs half what it did. Never applies to a toll of UNREACHABLE_LOSS_PCT: that value means closed, not expensive."
+        },
         "SWARM_SPEED_RIM": { "type": "f64", "value": 4.0 },
         "SWARM_SPEED_RANGE": {
           "type": "f64",

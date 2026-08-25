@@ -76,6 +76,7 @@ import {
   buildBodyData,
   attackerAssaultLevel,
   defenderDefenceLevel,
+  launchToll,
   effectiveStats,
   launchInputs,
   nearFriendlySun,
@@ -992,6 +993,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let sourceY: number;
         let velMult: number;
         let sourceGalaxyId: bigint;
+        // Carried for the Navigation gate, which asks about the launch point's owner and so
+        // applies to a sun source as much as a planet one.
+        let sourceOwnerId: Identity | null | undefined;
         // The two circumstantial inputs every spec rule takes. A sun source has neither:
         // it launches super-probes it already holds, so nothing converts on the way out.
         let near = false;
@@ -1019,6 +1023,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           sourceY = source.positionY;
           velMult = velocityMultiplier(derived, source);
           sourceGalaxyId = source.galaxyId;
+          sourceOwnerId = source.ownerId;
         } else {
           const source = conn.db.sun.sun_id.find(id);
           if (!source) continue;
@@ -1028,6 +1033,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           sourceY = source.positionY;
           velMult = velocityMultiplier(derived, source);
           sourceGalaxyId = source.galaxyId;
+          sourceOwnerId = source.ownerId;
         }
         const dx = target.x - sourceX;
         const dy = target.y - sourceY;
@@ -1038,7 +1044,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // server's launch reducers gate on. A galaxy nobody has settled takes nothing at
         // any payload: Infinity leaves the source permanently out of range, which is the
         // state the rest of the dial already knows how to draw.
-        const lossPct = crossLossPctFor(conn.db.galaxy.iter(), sourceGalaxyId, target.galaxyId);
+        const lossPct = launchToll(
+          derived,
+          { positionX: sourceX, positionY: sourceY, ownerId: sourceOwnerId },
+          crossLossPctFor(conn.db.galaxy.iter(), sourceGalaxyId, target.galaxyId),
+        );
         const floor = payloadFloor(descriptor.key, near, conversion, lossPct) ?? Infinity;
         const { cx, cy } = galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY);
         full.push({
@@ -3682,12 +3692,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // The two spec inputs for the dragged source. A sun source has neither.
         let dragNear = false;
         let dragConversion = 0;
+        // Separate from the two above, because Navigation's gate is not Conversion's: a sun
+        // source converts nothing but still pays a border toll. See `launchToll`.
+        let dragSourceOwnerId: Identity | null | undefined;
         if (activeDrag.sourceSunId != null) {
           const sourceSun = conn.db.sun.sun_id.find(activeDrag.sourceSunId);
           sourceProbes = sourceSun ? sourceSun.probeCount : 0;
           if (sourceSun) {
             srcX = sourceSun.positionX; srcY = sourceSun.positionY; srcGalaxyId = sourceSun.galaxyId;
             velMult = velocityMultiplier(derived, sourceSun);
+            dragSourceOwnerId = sourceSun.ownerId;
           }
         } else if (activeDrag.sourcePlanetId != null) {
           const sourcePlanet = conn.db.planet.planetId.find(activeDrag.sourcePlanetId);
@@ -3700,6 +3714,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             srcGalaxyId = sourcePlanet.galaxyId;
             ({ nearFriendlySun: dragNear, conversionLevel: dragConversion } =
               launchInputs(derived, sourcePlanet));
+            dragSourceOwnerId = sourcePlanet.ownerId;
           }
         }
 
@@ -3729,7 +3744,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           : null;
         const dropTargetInfo = dropTarget && !onSourceBody ? bodyInfoOf(dropTarget.kind, dropTarget.id) : null;
         const dropLossPct = dropDescriptor != null && dropTargetInfo != null && srcGalaxyId != null
-          ? crossLossPctFor(conn.db.galaxy.iter(), srcGalaxyId, dropTargetInfo.galaxyId)
+          ? launchToll(
+              derived,
+              { positionX: srcX, positionY: srcY, ownerId: dragSourceOwnerId },
+              crossLossPctFor(conn.db.galaxy.iter(), srcGalaxyId, dropTargetInfo.galaxyId),
+            )
           : 0;
         // Behind the modifier on purpose: resolving a quote walks the launch spec for the
         // source, and this runs on every frame of the drag.
@@ -4344,7 +4363,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // unreachable galaxy sends the drag to the menu, which explains it.
           const bhLoss = source == null
             ? UNREACHABLE_LOSS_PCT
-            : crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, targetBhGalaxyId);
+            : launchToll(
+                getDerived(),
+                source,
+                crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, targetBhGalaxyId),
+              );
           const bhFloor = payloadFloor(ATTACK.sunBlackHole.key, false, 0, bhLoss) ?? Infinity;
           if (maxProbes >= bhFloor && quickPercent !== undefined) {
             // Trimmed to what converts, so the percentage never pays for super-probes that
@@ -4414,7 +4437,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // A relay stays in tier, so within a galaxy one super-probe is enough; across a
         // border the toll destroys anything under `minPayloadFor(1, toll)` outright, and
         // the server refuses it. The radial menu enforces the same floor via `outOfRange`.
-        const relayLoss = crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, target.galaxyId);
+        const relayLoss = launchToll(
+          getDerived(),
+          source,
+          crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, target.galaxyId),
+        );
         const relayFloor = payloadFloor(ATTACK.sunSun.key, false, 0, relayLoss) ?? Infinity;
         if (maxProbes >= relayFloor && quickPercent !== undefined) {
           // Quick send when number key held — skip slider. Trimmed to what survives the
@@ -4529,7 +4556,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Same tier, so one probe reaches a target in this galaxy; across a border the
           // toll destroys anything under `minPayloadFor(1, toll)` and the server refuses
           // it. Infinity for an unreachable galaxy sends the drag to the menu.
-          const planetLoss = crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, target.galaxyId);
+          const planetLoss = launchToll(
+            getDerived(),
+            source,
+            crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, target.galaxyId),
+          );
           const planetFloor = payloadFloor(
             ATTACK.planetPlanet.key, ...planetSpecInputs(source), planetLoss,
           ) ?? Infinity;

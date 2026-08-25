@@ -135,6 +135,13 @@ export const TECH_SALVAGE_PER_LEVEL: number = 0.005;
 
 export const TECH_CONVERSION_PER_LEVEL: number = 0.005;
 
+/**
+ * Share of a galaxy's border toll a launch stops paying, per level, so at level 100 a crossing
+ * costs half what it did. Never applies to a toll of UNREACHABLE_LOSS_PCT: that value means
+ * closed, not expensive.
+ */
+export const TECH_NAVIGATION_PER_LEVEL: number = 0.005;
+
 export const SWARM_SPEED_RIM: number = 4;
 
 /** Speed at the core is RIM - RANGE, so it is not authored separately. */

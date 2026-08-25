@@ -235,13 +235,13 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Enerji & Teknoloji",
       title: "Enerji & Teknoloji Yükseltmeleri" + SUFFIX,
       description:
-        "Enerji, Swarm MMO'nun güneşlerden kazanılan araştırma parasıdır. Dost güneşlerin yakınındaki gezegenleri ve sürüleri güçlendiren yedi yükseltmeye harca.",
+        "Enerji, Swarm MMO'nun güneşlerden kazanılan araştırma parasıdır. Dost güneşlerin yakınındaki gezegenleri ve sürüleri güçlendiren sekiz yükseltmeye harca.",
       heading: "Enerji & Teknoloji Yükseltmeleri",
       body: `
 <h2>Enerji</h2>
 <p>Enerjinin tek kaynağı güneşlerdir: sahip olduğun her güneş bakiyene <b>dakikada 1 enerji</b> ekler, bakiye <b>Teknoloji</b> panelinde görünür. Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek doğrudan enerji ödemez; bunun yerine o hızı güneş başına kalıcı olarak bir artırır (bkz. <a href="/tr/wiki/prestige">Prestij</a>). Enerji klan içinde hiç paylaşılmaz.</p>
 <h2>Teknoloji yükseltmeleri</h2>
-<p>Yedi yükseltme, her biri <b>${b.maxTechLevel}. seviyeye</b> kadar. Yalnızca sende ya da bir klan müttefikinde olan bir güneşin yarıçapındaki gezegenlere ve sürülere yarar; dışarıda hiçbir şey güçlenmez.</p>
+<p>Sekiz yükseltme, her biri <b>${b.maxTechLevel}. seviyeye</b> kadar. Yalnızca sende ya da bir klan müttefikinde olan bir güneşin yarıçapındaki gezegenlere ve sürülere yarar; dışarıda hiçbir şey güçlenmez.</p>
 <ul>
 <li><b>Hız (+%${b.techVelocityPct}/sv):</b> dost bir güneşin yakınından fırlatılan sürüler, gezegenden veya güneşin kendisinden olsun, daha hızlı gider.</li>
 <li><b>İnşa (+%${b.techConstructionPct}/sv):</b> güçlendirilmiş gezegenler daha hızlı sonda üretir.</li>
@@ -249,6 +249,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>Saldırı (+%${b.techAssaultPct}/sv):</b> sürü dost bir güneşin yakınından fırlatıldığında sondalar daha fazla sayılır. Aynı <a href="/tr/wiki/attacking">yollama kadranı</a> senin seviyeni okuyup düşen eşiği işaretler. Aynı seviyedeki Saldırı ve Savunma birbirini tam olarak götürür.</li>
 <li><b>Dayanıklılık (%${b.techToughnessPct}/sv):</b> güçlendirilmiş bir gezegen bir saldırıyı püskürttüğünde kaybedeceği sondaların o kadarı sağ kalır. Ayrı ayrı gelen bir sürü dalgasına karşı bu birikir.</li>
 <li><b>Kurtarma (%${b.techSalvagePct}/sv):</b> dost bir güneşin yakınından fırlatılan bir sürü bir gezegeni aldığında, garnizonu kırmak için harcadığı sondaların o kadarı yeni garnizona katılır. Saldıranın Dayanıklılığı; sen saldırıya uğradığında değil, her ele geçirmede işler.</li>
+<li><b>Seyrüsefer (%${b.techNavigationPct}/sv):</b> dost bir güneşin yakınından fırlatılan bir sürü galaksi sınırında o kadar az kaybeder. Hoşgörü süresindeki bir galaksi pahalı değil kapalıdır, hiçbir seviye onu açmaz.</li>
 <li><b>Dönüşüm (%${b.techConversionPct}/sv):</b> sürü dost bir güneşin yakınından fırlatıldıysa süper sondaların dönüşüm maliyeti düşer, yani ${b.maxTechLevel}. seviyede bir tanesi ${b.superProbeCost} yerine ${b.superProbeCostAtMaxConversion} sondaya gelir. Otomasyonlar tam fiyatı öder.</li>
 </ul>
 <h2>Bir seviye ne tutar</h2>

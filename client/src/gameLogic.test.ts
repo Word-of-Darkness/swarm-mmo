@@ -44,6 +44,7 @@ import {
   minPayloadFor,
   superProbeCostAtConversion,
   UNREACHABLE_LOSS_PCT,
+  tollAtNavigation,
   SUPERPROBE_COST,
   sunEnergyPerTick,
   techStepCost,
@@ -527,12 +528,25 @@ describe("techCumulativeCost (constants)", () => {
     expect(techCumulativeCost(MAX_UPGRADE_LEVEL)).toBeLessThan(Number.MAX_SAFE_INTEGER);
   });
 
+  it("mirrors the server's Navigation discount, and its unreachable guard", () => {
+    // The guard is the point: 100 means closed, not expensive. A preview that discounted it
+    // would draw a send the server refuses outright.
+    for (const level of [0, 1, 50, MAX_UPGRADE_LEVEL]) {
+      expect(tollAtNavigation(UNREACHABLE_LOSS_PCT, level)).toBe(UNREACHABLE_LOSS_PCT);
+    }
+    expect(tollAtNavigation(90, 0)).toBe(90);
+    expect(tollAtNavigation(90, MAX_UPGRADE_LEVEL)).toBe(45);
+    expect(tollAtNavigation(0, MAX_UPGRADE_LEVEL)).toBe(0);
+    // Clamped, so a level past the cap can never invert a toll.
+    expect(tollAtNavigation(90, 10_000)).toBe(45);
+  });
+
   it("prices the whole tree at the figure the prestige economy is balanced against", () => {
-    // Seven techs at a full run each. The count is written out rather than derived so that
+    // Eight techs at a full run each. The count is written out rather than derived so that
     // adding a tech fails here, which is the prompt to re-check what a prestige level buys.
     // Kept in step with `tech_cumulative_known_values` in the server's tests.rs, which
     // multiplies by TECH_COUNT — so the two only agree while this number is maintained.
-    expect(7 * techCumulativeCost(MAX_UPGRADE_LEVEL)).toBe(236_845_000);
+    expect(8 * techCumulativeCost(MAX_UPGRADE_LEVEL)).toBe(270_680_000);
   });
 });
 

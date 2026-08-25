@@ -8,7 +8,7 @@
 // ally's sun that is off-screen cannot be seen. The server re-derives everything
 // from authoritative state when Apply runs.
 import { DbConnection } from "./generated";
-import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, sunControlMet } from "./constants";
+import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, sunControlMet, tollAtNavigation } from "./constants";
 import { computeProbes, countGalaxySunControl, galaxyLossPct, PRODUCTION_INTERVAL_MS, type SunControlInput } from "./gameLogic";
 import { getAllianceHexes } from "./dbHelpers";
 import { hexOf, hexOfOrNull } from "./identityHex";
@@ -27,19 +27,26 @@ import { payloadFloor, relayThresholdRange } from "./launchSpec";
  * The two floors a body's action is gated on, from the query's pairings and the body's own
  * circumstances. Both come from `launchSpec`, so they are the numbers the server's launch
  * reducer and automation setter will actually use — mirror of `body_floors`.
+ *
+ * The two tolls are separate and must not be collapsed. A launch pays the border after the
+ * owner's Navigation; a standing relay is held to the undiscounted one, because the order
+ * goes on firing after the sun that granted the discount changes hands. Mirror of the
+ * server's `BorderTolls`.
  */
 function bodyFloors(
   q: Query,
   nearFriendlySun: boolean,
   conversionLevel: number,
+  navigationLevel: number,
   lossPct: number,
 ): { payloadFloor: number; thresholdFloor: number } {
   const launch = queryLaunchKind(q);
   const relay = queryRelayKind(q);
+  const launchToll = nearFriendlySun ? tollAtNavigation(lossPct, navigationLevel) : lossPct;
   const relayRange = relay ? relayThresholdRange(relay, lossPct) : null;
   return {
     payloadFloor: launch
-      ? payloadFloor(launch, nearFriendlySun, conversionLevel, lossPct) ?? FLOOR_UNREACHABLE
+      ? payloadFloor(launch, nearFriendlySun, conversionLevel, launchToll) ?? FLOOR_UNREACHABLE
       : 0,
     thresholdFloor: relay ? relayRange?.[0] ?? FLOOR_UNREACHABLE : 0,
   };
@@ -222,10 +229,12 @@ function collectPlanets(
   // sun's radius (mirror of `effective_interval_and_rate`).
   let construction = 0; // shortens the production interval
   let conversion = 0; // sets the super-probe price
+  let navigation = 0; // cuts what a crossing costs
   for (const t of conn.db.player_tech.iter()) {
     if (hexOf(t.playerId) !== myIdentity) continue;
     construction = t.construction;
     conversion = t.conversion;
+    navigation = t.navigation;
     break;
   }
   // Collected once: `isMeteorite` scans the table per call, and this loop runs over
@@ -271,7 +280,7 @@ function collectPlanets(
         : 0n,
       // `nearSun` is already resolved above for the production interval, so pricing the
       // floor from it costs nothing — the same argument the server makes in `planet_facts`.
-      ...bodyFloors(query, nearSun, conversion, tollForBody(picked, p.galaxyId)),
+      ...bodyFloors(query, nearSun, conversion, navigation, tollForBody(picked, p.galaxyId)),
     });
   }
   return out;
@@ -356,7 +365,7 @@ function collectSuns(
       nearestTarget: galaxiesWithBlackHole.has(s.galaxyId) ? s.galaxyId : 0n,
       // A sun launches super-probes it already holds, so nothing converts on the way out
       // and no Conversion level applies.
-      ...bodyFloors(query, false, 0, tollForBody(picked, s.galaxyId)),
+      ...bodyFloors(query, false, 0, 0, tollForBody(picked, s.galaxyId)),
     });
   }
   return out;
