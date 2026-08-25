@@ -655,10 +655,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     flashRef.current = { text, worldX, worldY, until: Date.now() + FLASH_MS };
   }, []);
 
-  // Mirror of the selection set sizes for the top-center header. The selection
+  // Mirror of the selection for the top-center header and its buttons. The selection
   // itself lives in refs (read imperatively by the canvas loop); this state is
   // updated alongside every selection mutation so the header re-renders reactively.
-  const [selCounts, setSelCounts] = useState<{ planets: number; suns: number; blackHoles: number }>({ planets: 0, suns: 0, blackHoles: 0 });
+  // The ids and not just the sizes, because the buttons act on them and reading a ref
+  // during render is exactly the stale read React warns about.
+  const [selection, setSelection] = useState<{ planets: bigint[]; suns: bigint[]; blackHoles: bigint[] }>(
+    { planets: [], suns: [], blackHoles: [] },
+  );
   const [isDragging, setIsDragging] = useState(false);
   const [mapMode, setMapMode] = useState<MapMode>(() => {
     const saved = localStorage.getItem("mapMode");
@@ -766,9 +770,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Select button in a planet/sun radial menu or via Ctrl+drag marquee. Kept in
   // refs so the render loop can draw selection rings without re-subscribing.
   // Planets, suns and black holes are mutually exclusive: selecting one kind
-  // clears the other two. A black hole can end up in this set only via a
-  // marquee box (there is no per-black-hole Select button) and carries no
-  // attack action yet — it only draws a ring and holds a count.
+  // clears the other two. A black hole launches nothing, so its selection carries
+  // only Give; the other two also drive the send dial.
   const selectedPlanetIdsRef = useRef<Set<bigint>>(new Set());
   const selectedSunIdsRef = useRef<Set<bigint>>(new Set());
   const selectedBlackHoleIdsRef = useRef<Set<bigint>>(new Set());
@@ -1273,10 +1276,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   }, [sliderTargetId, sliderTargetKind, refreshPins]);
 
   const syncSelCounts = useCallback(() => {
-    setSelCounts({
-      planets: selectedPlanetIdsRef.current.size,
-      suns: selectedSunIdsRef.current.size,
-      blackHoles: selectedBlackHoleIdsRef.current.size,
+    setSelection({
+      planets: [...selectedPlanetIdsRef.current],
+      suns: [...selectedSunIdsRef.current],
+      blackHoles: [...selectedBlackHoleIdsRef.current],
     });
     refreshPins();
   }, [refreshPins]);
@@ -1310,6 +1313,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       selectedBlackHoleIdsRef.current.clear();
     }
     setSunPopup(null);
+    syncSelCounts();
+  }, [syncSelCounts]);
+
+  // Toggle membership of an own black hole in the multi-selection via the explicit
+  // Select button. Selecting one clears any selected planets/suns, and closes the popup.
+  const handleBlackHoleSelectToggle = useCallback((galaxyId: bigint) => {
+    const s = selectedBlackHoleIdsRef.current;
+    if (s.has(galaxyId)) {
+      s.delete(galaxyId);
+    } else {
+      s.add(galaxyId);
+      selectedPlanetIdsRef.current.clear();
+      selectedSunIdsRef.current.clear();
+    }
+    setBlackHolePopup(null);
     syncSelCounts();
   }, [syncSelCounts]);
 
@@ -3467,9 +3485,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             if (!selectedSunIdsRef.current.has(id)) missingSince.suns.delete(id);
           }
         }
-        // Push the new counts to the header. Every kind, not just planets: a sun-only or
-        // black-hole-only prune used to leave `selCounts` reporting the pre-prune figure until
-        // some unrelated event happened to resync it.
+        // Push the pruned selection to the header. Every kind, not just planets: a sun-only
+        // or black-hole-only prune used to leave the header reporting the pre-prune figure
+        // until some unrelated event happened to resync it.
         if (stalePlanets || staleSuns || staleBlackHoles) syncSelCounts();
         ctx.globalAlpha = 1;
       }
@@ -5001,31 +5019,44 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     forceUpdate((n) => n + 1);
   };
 
-  // Clear any attack automation on the given planets (no-op for planets without it).
-  const handleRemoveAutoAttacks = (planetIds: bigint[]) => {
-    if (planetIds.length === 0) return;
-    // Only the planets that actually carry an automation, so the toast counts what
-    // changed rather than what was selected.
-    const withAuto = planetIds.filter((id) => !!conn.db.attack_automation.sourcePlanetId.find(id));
+  // Whether this body carries an attack automation of its own, whatever it points at. Read
+  // from the table rather than from a cached set: the toolbar's NoAuto has to be right the
+  // moment the dial's Auto sets or clears one, and that path re-renders without touching
+  // the selection. One lookup per selected body, the same shape as the meteorite test above.
+  const hasAttackAuto = (kind: SourceKind, id: bigint) =>
+    kind === "planet"
+      ? !!conn.db.attack_automation.sourcePlanetId.find(id)
+      : !!conn.db.sun_attack_automation.sourceSunId.find(id);
+
+  // Clear any attack automation on the given bodies (no-op for those without one). Planets
+  // and suns take the same path: each kind has one automation table, and a clear does not
+  // read the target half of the pairing, so either descriptor of that source kind will do.
+  const handleRemoveAutoAttacks = (kind: SourceKind, ids: bigint[]) => {
+    if (ids.length === 0) return;
+    const descriptor = kind === "planet" ? ATTACK.planetPlanet : ATTACK.sunSun;
+    // Only the bodies that actually carry an automation, so the toast counts what changed
+    // rather than what was selected.
+    const withAuto = ids.filter((id) => hasAttackAuto(kind, id));
     if (withAuto.length > 0) {
-      // Any planet-source descriptor clears the same table; the target half of the
-      // pairing is not read by a clear.
-      ATTACK.planetPlanet.clearAutomationBulk(conn, withAuto);
+      descriptor.clearAutomationBulk(conn, withAuto);
     }
     const cleared = withAuto.length;
-    showToast(t("toast.autoAttackCleared", cleared, t("noun.planet", cleared)));
+    const noun = kind === "planet" ? t("noun.planet", cleared) : t("noun.sun", cleared);
+    showToast(t("toast.autoAttackCleared", cleared, noun));
     forceUpdate((n) => n + 1);
   };
 
-  // Multi-selection counts for the top-center header come from mirrored state
-  // (selCounts) so we never read the selection refs during render. Only one kind
-  // is ever non-zero (planets, suns and black holes are mutually exclusive).
-  const { planets: selectedPlanetCount, suns: selectedSunCount, blackHoles: selectedBlackHoleCount } = selCounts;
-  // Snapshot the live selection for the header action buttons. Reading the ref here
-  // is safe: this block only renders when selCounts (state) says planets are selected,
-  // and our own actions call forceUpdate so the toggle states stay fresh.
-  const selectedPlanetIds = selectedPlanetCount > 0 ? Array.from(selectedPlanetIdsRef.current) : [];
-  const selectedSunIds = selectedSunCount > 0 ? Array.from(selectedSunIdsRef.current) : [];
+  // The top-center header and its buttons read the mirrored `selection` state rather than
+  // the refs, so nothing here reads a ref during render. Only one kind is ever non-empty
+  // (planets, suns and black holes are mutually exclusive).
+  const {
+    planets: selectedPlanetIds,
+    suns: selectedSunIds,
+    blackHoles: selectedBlackHoleIds,
+  } = selection;
+  const selectedPlanetCount = selectedPlanetIds.length;
+  const selectedSunCount = selectedSunIds.length;
+  const selectedBlackHoleCount = selectedBlackHoleIds.length;
   // `getAllianceHexes` always contains self, so a clanless player reads as 1.
   const hasClanmates = getAllianceHexes(conn, myIdentity).size > 1;
   // Meteorites are excluded from the same set `handleAutoUpgrade` acts on, so the button's
@@ -5034,6 +5065,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const allSelectedAutoUpgrade =
     upgradableSelected.length > 0 && upgradableSelected.every((id) => upgradeAutoRef.current.has(id));
   const anySelectedAutoAttack = selectedPlanetIds.some((id) => attackAutoRef.current.has(id));
+  const anySelectedSunAutoRelay = selectedSunIds.some((id) => hasAttackAuto("sun", id));
   const clearSelection = () => {
     selectedPlanetIdsRef.current.clear();
     selectedSunIdsRef.current.clear();
@@ -5098,8 +5130,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           <OverlayChip style={{ padding: "6px 10px" }}>
             {/* The count keeps its own element: the Command Center test matches this
                 string exactly, and the hint below states the mode the selection puts
-                the map into — every click is now a target. A selected black hole has
-                no attack of its own yet, so it gets a count and no hint. */}
+                the map into — every click is now a target. A black hole launches
+                nothing, so it gets a count and no hint. */}
             <div>
               {selectedPlanetCount > 0
                 ? `${selectedPlanetCount} ${selectedPlanetCount === 1 ? "planet" : "planets"} selected`
@@ -5132,7 +5164,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   label={t("rim.noAuto")}
                   disabled={!anySelectedAutoAttack}
                   title={t("select.removeAutoAttacks")}
-                  onClick={() => handleRemoveAutoAttacks(selectedPlanetIds)}
+                  onClick={() => handleRemoveAutoAttacks("planet", selectedPlanetIds)}
                 />
                 {hasClanmates && (
                   <IconButton
@@ -5144,14 +5176,33 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 )}
               </>
             )}
-            {/* Suns had no action of their own here before Give. Their selection was only
-                ever a source set for the send dial, which is driven by tapping a target. */}
-            {selectedSunCount > 0 && hasClanmates && (
+            {selectedSunCount > 0 && (
+              <>
+                <IconButton
+                  icon={<Ban size={18} />}
+                  label={t("rim.noAuto")}
+                  disabled={!anySelectedSunAutoRelay}
+                  title={t("select.removeAutoAttacks")}
+                  onClick={() => handleRemoveAutoAttacks("sun", selectedSunIds)}
+                />
+                {hasClanmates && (
+                  <IconButton
+                    icon={<Gift size={18} />}
+                    label={t("rim.give")}
+                    title={t("select.give")}
+                    onClick={() => handleGive("sun", selectedSunIds)}
+                  />
+                )}
+              </>
+            )}
+            {/* A black hole neither launches nor upgrades, so Give is the only group action
+                it has. It relays nothing of its own to clear either. */}
+            {selectedBlackHoleCount > 0 && hasClanmates && (
               <IconButton
                 icon={<Gift size={18} />}
                 label={t("rim.give")}
                 title={t("select.give")}
-                onClick={() => handleGive("sun", selectedSunIds)}
+                onClick={() => handleGive("blackhole", selectedBlackHoleIds)}
               />
             )}
             <IconButton
@@ -5300,6 +5351,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onClose={() => setBlackHolePopup(null)}
           onCollapse={handleCollapseBlackHole}
           onGive={(ids) => handleGive("blackhole", ids)}
+          onSelect={handleBlackHoleSelectToggle}
+          selectedBlackHoleIds={selectedBlackHoleIds}
         />
       )}
       {(() => {

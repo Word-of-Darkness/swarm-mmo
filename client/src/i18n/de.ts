@@ -501,7 +501,7 @@ export const de: Catalog = {
   "select.upgrade": "Gewählte Planeten aufwerten (nur die, die es sich leisten können)",
   "select.enableAutoUpgrade": "Auto-Upgrade für gewählte Planeten einschalten",
   "select.disableAutoUpgrade": "Auto-Upgrade für gewählte Planeten ausschalten",
-  "select.removeAutoAttacks": "Auto-Angriffe von gewählten Planeten entfernen",
+  "select.removeAutoAttacks": "Auto-Angriffe aus der Auswahl entfernen",
   "select.give": "Gewählte Körper einem Clanmitglied geben",
 
   // ── Zweiter Durchgang ──────────────────────────────────────────────────────────

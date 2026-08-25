@@ -447,6 +447,42 @@ test.describe("Sun launches", () => {
   });
 
   /**
+   * The selection toolbar's NoAuto, on a selection of suns. It acted on planets only, so a
+   * group of suns had no way to drop its relays short of opening each sun's dial in turn.
+   */
+  test("NoAuto clears the relays of a selected sun", async ({ page }) => {
+    const { suns } = await galaxyLayout();
+    await enterGame(page, { freshIdentity: true });
+    const centre = await canvasCentre(page);
+    const [source, target] = suns;
+
+    // Zoom 1, so the granted sun sits under the canvas centre and can be clicked. Only the
+    // source has to be on screen: the relay is set through the reducer.
+    await ownSunAt(page, source.id, 1, centre);
+    const relays = () =>
+      querySql(`SELECT source_sun_id FROM sun_attack_automation WHERE source_sun_id = ${source.id}`);
+    // Far above the garrison, so the relay stays put instead of firing and emptying the sun
+    // while the test is still driving the toolbar.
+    expect(
+      await callAsPlayer(page, "set_sun_attack_automation", [
+        Number(source.id),
+        Number(target.id),
+        GARRISON * 10,
+      ]),
+    ).toBe("");
+    expect((await relays()).length, "the relay was never set").toBe(1);
+
+    await selectSunAt(page, centre);
+    const noAuto = page.locator('button:has-text("NoAuto")');
+    await expect(noAuto, "a sun selection offered no NoAuto button").toBeEnabled();
+    await noAuto.click();
+
+    await expect
+      .poll(async () => (await relays()).length, { message: "NoAuto left the relay standing" })
+      .toBe(0);
+  });
+
+  /**
    * Aiming a sun by clicking rather than dragging: Select in the sun's own menu, then click
    * the target.
    *

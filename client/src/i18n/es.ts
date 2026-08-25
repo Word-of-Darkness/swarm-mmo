@@ -571,7 +571,7 @@ export const es: Catalog = {
   "select.upgrade": "Subir de nivel los planetas elegidos (solo los que puedan pagarlo)",
   "select.enableAutoUpgrade": "Activar la automejora en los planetas elegidos",
   "select.disableAutoUpgrade": "Desactivar la automejora en los planetas elegidos",
-  "select.removeAutoAttacks": "Quitar los ataques automáticos de los planetas elegidos",
+  "select.removeAutoAttacks": "Quitar los ataques automáticos de la selección",
   "select.give": "Dar los cuerpos elegidos a un miembro del clan",
   "canvas.boxSelectHelp":
     "Selección por marco: arrastra sobre el vacío para elegir tus planetas (B). Mantén Mayús para añadir a la selección.",

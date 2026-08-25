@@ -281,12 +281,12 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Çoklu seçim</h2>
 <p>Gezegenlerinden birkaçını aynı anda yönetebilirsin. Seçim kurmanın iki yolu var:</p>
 <ul>
-<li>Gezegenlerinden ya da güneşlerinden birine tıkla ve <b>Seç</b>'i kullan, sonra başkalarında tekrarla.</li>
+<li>Gezegenlerinden, güneşlerinden ya da kara deliklerinden birine tıkla ve <b>Seç</b>'i kullan, sonra başkalarında tekrarla.</li>
 <li>Sağ alt köşedeki <b>Kutu</b>'yu aç (ya da <b>B</b>'ye bas) ve boş alanda sürükle. Kutu seçimi değiştirir; Shift'i basılı tutarsan ya da Kutu düğmesi <b>ekle</b> konumundaysa seçimi genişletir. <b>Ctrl ile sürüklemek</b> modu açmadan kutu çizer. Kutu birden fazla cisim türünü yakalarsa, gezegenler güneşlerden, güneşler de kara deliklerden önce gelir.</li>
 </ul>
 <p>Üst ortadaki gösterge kaç tanesinin seçili olduğunu gösterir; <b>Temizle</b> seçimi boşaltır, boş alana tıklamak ya da <b>Escape</b>'e basmak da aynısını yapar. Seçim aktifken bir cismin üzerine gelmek, seçili her kaynaktan ona bir çizgi çizer ve neyin varacağını, ne kadar süreceğini yazar.</p>
 <p><b>Bütün</b> seçili gezegenlerden ya da güneşlerden aynı anda saldırmak için bir düşman ya da sahipsiz gezegene, ya da bir güneşe tıkla. Seçtiğin yüzde her birinden yollanır. BOŞLUK tuşunu basılı tutmak ise bütün grup için <b>saldırı otomasyonu</b> kurar. Seçim gönderdikten sonra da kalır, böylece hemen bir sonraki hedefi seçip yeniden saldırabilirsin.</p>
-<p>Göstergenin düğmeleri seçili her gezegen için işler: <b>Yükselt</b> parası yeten her birinin seviyesini artırır, <b>Oto</b> yükseltme otomasyonunu açıp kapatır, <b>OtoYok</b> saldırı otomasyonlarını temizler. <b>Ver</b> seçili gezegen ya da güneşlerin tamamını bir <a href="/tr/wiki/clans">klan arkadaşına</a> verir. Aynı anda yalnızca bir tür seçilidir: bir gezegen, güneş ya da kara delik seçmek diğer ikisini seçimden çıkarır.</p>
+<p>Göstergenin düğmeleri seçimin tamamı için işler. Gezegenler için: <b>Yükselt</b> parası yeten her birinin seviyesini artırır ve <b>Oto</b> yükseltme otomasyonunu açıp kapatır. <b>OtoKapat</b> seçili gezegenlerin saldırı otomasyonlarını ya da seçili güneşlerin aktarmalarını temizler. <b>Ver</b> seçimi, hangi türden olursa olsun, bir <a href="/tr/wiki/clans">klan arkadaşına</a> verir. Aynı anda yalnızca bir tür seçilidir: bir gezegen, güneş ya da kara delik seçmek diğer ikisini seçimden çıkarır.</p>
 <h2>Yakınlaştırma kademeleri</h2>
 <p>Uzaklaştırmak ayrıntıyı üç adımda azaltır. Önce gezegenler ve güneşler kareye döner ve harita düğmeleri belirir. Daha uzakta yalnızca güneşler, kara delikler ve göktaşları çizilir, böylece bir galaksi nokta kümesi gibi okunur. En uzakta bir galaksi, kara deliğini kim tutuyorsa onun renginde tek bir disktir, kara delik hâlâ sahipsizse gri. Çökertilmiş bir galaksi geriye boş bir ızgara parçası bırakır. Kara deliğin geri sayımı diskin ortasına geçer.</p>
 <h2>Bir galaksiyi elde tutmak</h2>
@@ -352,14 +352,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Kadranda: C</td><td><a href="/tr/wiki/attacking">Hedefi almaya</a> tam yetecek kadar yolla</td></tr>
 <tr><td>Kadranda: Enter</td><td>Kadranda ayarlı miktarı yolla</td></tr>
 <tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / ver / seç)</td></tr>
-<tr><td>Menüden Seç</td><td>Gezegeni ya da güneşi seçime ekle</td></tr>
+<tr><td>Menüden Seç</td><td>Gezegeni, güneşi ya da kara deliği seçime ekle</td></tr>
 <tr><td>Kutu düğmesi ya da B</td><td>Kutu seçim modu: seçmek için boş alanda sürükle. B modu açıp kapatır; düğme kapalı, değiştir, ekle arasında döner</td></tr>
 <tr><td>Shift + kutu sürükle</td><td>Kutuyu seçimin yerine koymak yerine ona ekle</td></tr>
 <tr><td>Ctrl / Cmd + sürükle</td><td>Modu açmadan kutuyla seç</td></tr>
 <tr><td>Güneşi sürükle</td><td>Güneş sürüsü fırlat</td></tr>
 <tr><td>Güneşi kara deliğe sürükle</td><td>Kara deliğe saldır (${b.megaProbeCost} süper sonda = 1 mega sonda)</td></tr>
 <tr><td>Kendi güneşine tıkla</td><td>Güneş menüsü (ver / seç)</td></tr>
-<tr><td>Kendi kara deliğine tıkla</td><td>Kara delik menüsü (ver, ya da galaksideki her güneş sende ya da bir müttefikteyken ${b.collapseThreshold} mega sondada çökert)</td></tr>
+<tr><td>Kendi kara deliğine tıkla</td><td>Kara delik menüsü (ver / seç, ya da galaksideki her güneş sende ya da bir müttefikteyken ${b.collapseThreshold} mega sondada çökert)</td></tr>
 <tr><td>Escape</td><td>Açık menüyü kapat; tekrar basınca seçimi temizle</td></tr>
 <tr><td>WASD / Yön tuşları</td><td>Kamerayı kaydır</td></tr>
 <tr><td>Kaydırma / + / -</td><td>Yakınlaştır / uzaklaştır</td></tr>

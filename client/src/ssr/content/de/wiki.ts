@@ -280,12 +280,12 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Mehrfachauswahl</h2>
 <p>Du kannst mehrere deiner Planeten auf einmal befehligen. Eine Auswahl baust du auf zwei Arten auf:</p>
 <ul>
-<li>Klick einen deiner Planeten oder Sonnen an und wähle <b>Wählen</b>, dann dasselbe auf weiteren.</li>
+<li>Klick einen deiner Planeten, Sonnen oder Schwarzen Löcher an und wähle <b>Wählen</b>, dann dasselbe auf weiteren.</li>
 <li>Schalte unten rechts <b>Rahmen</b> ein (oder drück <b>B</b>) und zieh über leeren Raum. Ein Rahmen ersetzt die Auswahl; mit gehaltener Shift-Taste oder mit dem Rahmen-Knopf auf <b>hinzufügen</b> erweitert er sie. <b>Strg-Ziehen</b> zeichnet einen Rahmen, ohne den Modus einzuschalten. Fängt ein Rahmen mehr als eine Art Körper, zählen Planeten vor Sonnen und Sonnen vor Schwarzen Löchern.</li>
 </ul>
 <p>Die Anzeige oben in der Mitte zeigt, wie viele gewählt sind, und <b>Leeren</b> hebt die Auswahl auf; ein Klick auf leeren Raum oder <b>Escape</b> tut dasselbe. Solange eine Auswahl aktiv ist, zieht ein Körper unter dem Zeiger eine Linie von jeder gewählten Quelle, mit dem, was ankäme, und der Dauer.</p>
 <p>Klick einen feindlichen oder neutralen Planeten oder eine Sonne an, um sie von <b>allen</b> gewählten Planeten oder Sonnen aus gleichzeitig anzugreifen. Der gewählte Prozentsatz fliegt von jedem einzelnen. Mit gehaltener LEERTASTE setzt du stattdessen die <b>Angriffsautomatik</b> für die ganze Gruppe. Die Auswahl bleibt nach dem Abschicken bestehen, sodass du gleich das nächste Ziel wählen und wieder angreifen kannst.</p>
-<p>Die Knöpfe der Anzeige wirken auf jeden gewählten Planeten: <b>Aufwerten</b> erhöht die Stufe jedes Planeten, der es sich leisten kann, <b>Auto</b> schaltet die Upgrade-Automatik um, und <b>AutoAus</b> entfernt ihre Angriffsautomatiken. <b>Geben</b> gibt die ganze Auswahl, Planeten oder Sonnen, an ein <a href="/de/wiki/clans">Clanmitglied</a> weiter. Es ist immer nur eine Art gewählt: ein Planet, eine Sonne oder ein Schwarzes Loch löscht die anderen beiden aus der Auswahl.</p>
+<p>Die Knöpfe der Anzeige wirken auf die ganze Auswahl. Bei Planeten erhöht <b>Aufwerten</b> die Stufe jedes Planeten, der es sich leisten kann, und <b>Auto</b> schaltet die Upgrade-Automatik um. <b>AutoAus</b> entfernt die Angriffsautomatiken gewählter Planeten oder die Weiterleitungen gewählter Sonnen. <b>Geben</b> gibt die Auswahl, welche Art auch immer sie enthält, an ein <a href="/de/wiki/clans">Clanmitglied</a> weiter. Es ist immer nur eine Art gewählt: ein Planet, eine Sonne oder ein Schwarzes Loch löscht die anderen beiden aus der Auswahl.</p>
 <h2>Zoomstufen</h2>
 <p>Hinauszoomen nimmt in drei Schritten Details weg. Planeten und Sonnen werden zu Quadraten, und die Kartenknöpfe erscheinen. Weiter draussen werden nur noch Sonnen, Schwarze Löcher und Meteoriten gezeichnet, eine Galaxie liest sich also als Punktwolke. Ganz aussen ist eine Galaxie eine einzelne Scheibe in der Farbe dessen, der ihr Schwarzes Loch hält, grau, solange es neutral ist. Eine kollabierte Galaxie hinterlässt ein leeres Stück Raster. Die Anzeige des Schwarzen Lochs rückt in die Mitte der Scheibe.</p>
 <h2>Eine Galaxie halten</h2>
@@ -351,14 +351,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Am Senderad: C</td><td>Genau so viel schicken, wie <a href="/de/wiki/attacking">das Ziel einnimmt</a></td></tr>
 <tr><td>Am Senderad: Enter</td><td>Die eingestellte Menge schicken</td></tr>
 <tr><td>Eigenen Planeten anklicken</td><td>Planetenmenü (Aufwerten / Auto / Geben / Wählen)</td></tr>
-<tr><td>Wählen im Menü</td><td>Planet oder Sonne zur Auswahl hinzufügen</td></tr>
+<tr><td>Wählen im Menü</td><td>Planet, Sonne oder Schwarzes Loch zur Auswahl hinzufügen</td></tr>
 <tr><td>Rahmen-Knopf, oder B</td><td>Rahmenauswahl: über leeren Raum ziehen. B schaltet den Modus ein und aus; der Knopf schaltet weiter: aus, ersetzen, hinzufügen</td></tr>
 <tr><td>Shift + Rahmen ziehen</td><td>Rahmen zur Auswahl hinzufügen statt sie zu ersetzen</td></tr>
 <tr><td>Strg / Cmd + ziehen</td><td>Rahmenauswahl, ohne den Modus einzuschalten</td></tr>
 <tr><td>Sonne ziehen</td><td>Sonnenschwarm starten</td></tr>
 <tr><td>Sonne &rarr; Schwarzes Loch ziehen</td><td>Schwarzes Loch angreifen (${b.megaProbeCost} Supersonden = 1 Megasonde)</td></tr>
 <tr><td>Eigene Sonne anklicken</td><td>Sonnenmenü (Geben / Wählen)</td></tr>
-<tr><td>Eigenes Schwarzes Loch anklicken</td><td>Menü des Schwarzen Lochs (Geben, oder Kollaps bei ${b.collapseThreshold} Megasonden mit jeder Sonne der Galaxie in deiner oder eines Verbündeten Hand)</td></tr>
+<tr><td>Eigenes Schwarzes Loch anklicken</td><td>Menü des Schwarzen Lochs (Geben / Wählen, oder Kollaps bei ${b.collapseThreshold} Megasonden mit jeder Sonne der Galaxie in deiner oder eines Verbündeten Hand)</td></tr>
 <tr><td>Escape</td><td>Offenes Menü schliessen; nochmals hebt die Auswahl auf</td></tr>
 <tr><td>WASD / Pfeiltasten</td><td>Kamera schwenken</td></tr>
 <tr><td>Scrollen / + / -</td><td>Hinein- / Hinauszoomen</td></tr>

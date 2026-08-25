@@ -574,7 +574,7 @@ export const tr: Catalog = {
   "select.upgrade": "Seçili gezegenleri yükselt (yalnızca gücü yetenleri)",
   "select.enableAutoUpgrade": "Seçili gezegenlerde otomatik yükseltmeyi aç",
   "select.disableAutoUpgrade": "Seçili gezegenlerde otomatik yükseltmeyi kapat",
-  "select.removeAutoAttacks": "Seçili gezegenlerden otomatik saldırıları kaldır",
+  "select.removeAutoAttacks": "Seçimden otomatik saldırıları kaldır",
   "select.give": "Seçili cisimleri bir klan arkadaşına ver",
   "canvas.boxSelectHelp":
     "Kutu seçimi: kendi gezegenlerini seçmek için boşlukta sürükle (B). Seçime eklemek için Shift'i basılı tut.",

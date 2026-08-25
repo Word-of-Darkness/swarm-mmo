@@ -570,7 +570,7 @@ export const fr: Catalog = {
   "select.upgrade": "Améliorer le niveau des planètes sélectionnées (seulement celles qui peuvent se l'offrir)",
   "select.enableAutoUpgrade": "Activer l'auto-amélioration sur les planètes sélectionnées",
   "select.disableAutoUpgrade": "Désactiver l'auto-amélioration sur les planètes sélectionnées",
-  "select.removeAutoAttacks": "Retirer les attaques automatiques des planètes sélectionnées",
+  "select.removeAutoAttacks": "Retirer les attaques automatiques de la sélection",
   "select.give": "Donner les corps sélectionnés à un membre du clan",
   "canvas.boxSelectHelp":
     "Sélection par cadre : traînez l'espace vide pour choisir vos planètes (B). Maintenez Maj pour ajouter à la sélection.",

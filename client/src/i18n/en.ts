@@ -547,7 +547,7 @@ export const en = {
   "select.upgrade": "Upgrade level of selected planets (only those that can afford it)",
   "select.enableAutoUpgrade": "Enable auto-upgrade on selected planets",
   "select.disableAutoUpgrade": "Disable auto-upgrade on selected planets",
-  "select.removeAutoAttacks": "Remove auto attacks from selected planets",
+  "select.removeAutoAttacks": "Remove auto attacks from the selection",
   "select.give": "Give the selected bodies to a clanmate",
 
   // ── Second extraction pass ─────────────────────────────────────────────────────

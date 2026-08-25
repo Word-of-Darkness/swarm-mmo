@@ -563,7 +563,7 @@ export const zh: Catalog = {
   "select.upgrade": "升级所选行星（仅限费用足够的）",
   "select.enableAutoUpgrade": "对所选行星开启自动升级",
   "select.disableAutoUpgrade": "对所选行星关闭自动升级",
-  "select.removeAutoAttacks": "清除所选行星的自动攻击",
+  "select.removeAutoAttacks": "清除选区的自动攻击",
   "select.give": "把所选天体赠予战团成员",
   "canvas.boxSelectHelp": "框选：在空白处拖动以选中自己的行星（B）。按住 Shift 可追加到选择。",
   "canvas.boxSelectAddHelp": "框选（追加）：每个框都会加入当前选择，而不是替换它。",

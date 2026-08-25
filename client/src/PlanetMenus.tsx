@@ -429,6 +429,8 @@ export function BlackHoleRadialMenu({
   onClose,
   onCollapse,
   onGive,
+  onSelect,
+  selectedBlackHoleIds,
 }: {
   conn: DbConnection;
   galaxyId: bigint;
@@ -438,6 +440,8 @@ export function BlackHoleRadialMenu({
   onClose: () => void;
   onCollapse: (galaxyId: bigint) => void;
   onGive: (galaxyIds: bigint[]) => void;
+  onSelect: (galaxyId: bigint) => void;
+  selectedBlackHoleIds: bigint[];
 }) {
   const t = useT();
   // Suns and clan rosters both feed the collapse gate below, so re-render as they
@@ -503,6 +507,7 @@ export function BlackHoleRadialMenu({
   const hasSuns = sunControlMet(friendly, total);
 
   const canCollapse = hasProbes && hasSuns;
+  const isSelected = selectedBlackHoleIds.includes(galaxyId);
 
   const items: RadialMenuItem[] = [
     { icon: <X size={18} />, label: t("radial.close"), action: onClose },
@@ -534,6 +539,12 @@ export function BlackHoleRadialMenu({
           },
         ]
       : []),
+    {
+      icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
+      label: isSelected ? t("radial.selected") : t("radial.select"),
+      action: () => onSelect(galaxyId),
+      active: isSelected,
+    },
   ];
 
   return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel={t("radial.blackHole")} />;
