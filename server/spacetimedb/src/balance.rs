@@ -73,6 +73,10 @@ pub const UPGRADE_COST_PER_LEVEL: u64 = 100;
 pub const TECH_VELOCITY_PER_LEVEL: f64 = 0.01;
 pub const TECH_CONSTRUCTION_PER_LEVEL: f64 = 0.005;
 pub const TECH_DEFENCE_PER_LEVEL: f64 = 0.01;
+/// Deliberately the same as TECH_DEFENCE_PER_LEVEL, not derived from it: Assault multiplies the
+/// attacker where Defence multiplies the defender, so a maxed attacker and a maxed defender
+/// cancel exactly. Two leaves because retuning one side is the whole point of having both.
+pub const TECH_ASSAULT_PER_LEVEL: f64 = 0.01;
 pub const TECH_TOUGHNESS_PER_LEVEL: f64 = 0.005;
 pub const TECH_CONVERSION_PER_LEVEL: f64 = 0.005;
 pub const SWARM_SPEED_RIM: f64 = 4.0;

@@ -103,6 +103,11 @@
         "TECH_VELOCITY_PER_LEVEL": { "type": "f64", "value": 0.01 },
         "TECH_CONSTRUCTION_PER_LEVEL": { "type": "f64", "value": 0.005 },
         "TECH_DEFENCE_PER_LEVEL": { "type": "f64", "value": 0.01 },
+        "TECH_ASSAULT_PER_LEVEL": {
+          "type": "f64",
+          "value": 0.01,
+          "note": "Deliberately the same as TECH_DEFENCE_PER_LEVEL, not derived from it: Assault multiplies the attacker where Defence multiplies the defender, so a maxed attacker and a maxed defender cancel exactly. Two leaves because retuning one side is the whole point of having both."
+        },
         "TECH_TOUGHNESS_PER_LEVEL": { "type": "f64", "value": 0.005 },
         "TECH_CONVERSION_PER_LEVEL": { "type": "f64", "value": 0.005 },
         "SWARM_SPEED_RIM": { "type": "f64", "value": 4.0 },

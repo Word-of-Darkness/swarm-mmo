@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { arrivingToCapture, defenceMultiplier, effectiveDefence } from "./combat";
+import { arrivingToCapture, assaultMultiplier, defenceMultiplier, effectiveDefence } from "./combat";
 
 describe("effectiveDefence", () => {
   it("leaves the garrison alone at level 0", () => {
@@ -42,5 +42,31 @@ describe("arrivingToCapture", () => {
   it("accounts for Defense on a sun-boosted defender", () => {
     expect(arrivingToCapture(100, 100)).toBe(201);
     expect(arrivingToCapture(101, 1)).toBe(103);
+  });
+
+  it("accounts for Assault on a sun-boosted attacker", () => {
+    // 100 defenders, Assault 100: 51 arriving weigh 102, which clears; 50 weigh exactly
+    // 100, which ties and so holds.
+    expect(arrivingToCapture(100, 0, 100)).toBe(51);
+    // Both maxed cancels back to the undefended requirement.
+    expect(arrivingToCapture(100, 100, 100)).toBe(101);
+  });
+
+  it("names a send that really does capture, at every level", () => {
+    // The whole promise of the dial. Both sides round, so the closed form can land a probe
+    // either side of the boundary: this asserts the answer wins and the one below it does
+    // not, which is the property the walk in `arrivingToCapture` exists to guarantee.
+    for (const garrison of [0, 1, 7, 99, 100, 101, 1000]) {
+      for (const assault of [0, 1, 2, 33, 99, 100]) {
+        const need = arrivingToCapture(garrison, 0, assault);
+        const weigh = (n: number) => Math.round(n * assaultMultiplier(assault));
+        expect(weigh(need), `garrison ${garrison}, assault ${assault}`).toBeGreaterThan(garrison);
+        if (need > 1) {
+          expect(weigh(need - 1), `garrison ${garrison}, assault ${assault}`).toBeLessThanOrEqual(
+            garrison,
+          );
+        }
+      }
+    }
   });
 });

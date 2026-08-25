@@ -8,33 +8,33 @@
     #[test]
     fn tech_columns_places_each_type_in_its_own_slot() {
         // The order is the wire order of `upgrade_type`: 0 velocity, 1 construction,
-        // 2 defense, 3 toughness, 4 conversion. The client reads the columns by name, so
-        // a transposition here would silently swap two players' bonuses.
-        let got = tech_columns([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)].into_iter());
-        assert_eq!(got, [1, 2, 3, 4, 5]);
+        // 2 defense, 3 toughness, 4 conversion, 5 assault. The client reads the columns by
+        // name, so a transposition here would silently swap two players' bonuses.
+        let got = tech_columns([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6)].into_iter());
+        assert_eq!(got, [1, 2, 3, 4, 5, 6]);
     }
 
     #[test]
     fn tech_columns_defaults_missing_types_to_zero() {
-        // A player who has only ever bought Conversion has no rows for the other four.
+        // A player who has only ever bought Conversion has no rows for the others.
         let got = tech_columns([(4, 7)].into_iter());
-        assert_eq!(got, [0, 0, 0, 0, 7]);
-        assert_eq!(tech_columns(std::iter::empty()), [0; 5]);
+        assert_eq!(got, [0, 0, 0, 0, 7, 0]);
+        assert_eq!(tech_columns(std::iter::empty()), [0; TECH_COUNT]);
     }
 
     #[test]
     fn tech_columns_ignores_unknown_types() {
         // A row left behind by a removed upgrade type must not panic the reducer that
         // rebuilds the mirror, nor disturb the types that are still live.
-        let got = tech_columns([(0, 3), (9, 100), (200, 1)].into_iter());
-        assert_eq!(got, [3, 0, 0, 0, 0]);
+        let got = tech_columns([(0, 3), (99, 100), (200, 1)].into_iter());
+        assert_eq!(got, [3, 0, 0, 0, 0, 0]);
     }
 
     #[test]
     fn tech_columns_clamps_rather_than_wrapping() {
         // MAX_UPGRADE_LEVEL is 100 so this cannot happen today, but a bare `as u8` would
         // turn level 256 into 0 — a max-level player reading as unupgraded.
-        assert_eq!(tech_columns([(0, 256), (1, 300)].into_iter()), [255, 255, 0, 0, 0]);
+        assert_eq!(tech_columns([(0, 256), (1, 300)].into_iter()), [255, 255, 0, 0, 0, 0]);
     }
 
     #[test]
@@ -2585,8 +2585,11 @@
         assert_eq!(tech_cumulative_quadratic(3), 1_400);
         assert_eq!(tech_cumulative_quadratic(10), 38_500);
         assert_eq!(tech_cumulative_quadratic(MAX_UPGRADE_LEVEL), 33_835_000);
-        // The whole tree, which is what the prestige economy is priced against.
-        assert_eq!(5 * tech_cumulative_quadratic(MAX_UPGRADE_LEVEL), 169_175_000);
+        // The whole tree, which is what the prestige economy is priced against. Both halves
+        // are spelled out on purpose: adding a tech moves TECH_COUNT and this fails, which
+        // is the intended prompt to re-check what a prestige level is worth rather than a
+        // number to quietly follow.
+        assert_eq!(TECH_COUNT as u64 * tech_cumulative_quadratic(MAX_UPGRADE_LEVEL), 203_010_000);
     }
 
     #[test]
@@ -3946,16 +3949,79 @@
         assert_eq!(result_owner, None);
     }
 
-    // ─── resolve_planet_combat (Defense / Toughness) tests ────────────────
+    // ─── resolve_planet_combat (Assault / Defense / Toughness) tests ──────
 
     #[test]
     fn planet_combat_no_upgrades_matches_plain() {
         let attacker = Identity::from_byte_array([2; 32]);
         let defender = Identity::from_byte_array([1; 32]);
-        // No defense/toughness → identical to resolve_combat.
-        let (count, owner) = resolve_planet_combat(10, Some(defender), 4, attacker, false, 0, 0);
+        // No tech at all → identical to resolve_combat.
+        let (count, owner) = resolve_planet_combat(10, Some(defender), 4, attacker, false, 0, 0, 0);
         assert_eq!(count, 6);
         assert_eq!(owner, Some(defender));
+    }
+
+    #[test]
+    fn planet_combat_without_tech_is_a_plain_subtraction() {
+        // The property that makes Assault safe to add: at level 0 both multipliers are 1.0,
+        // so the scaled comparison has to agree with the subtraction it replaced at EVERY
+        // garrison, not just the handful a worked example covers. A rounding step that only
+        // bites at one size in a thousand would otherwise ship unnoticed.
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        for defenders in [0u32, 1, 2, 7, 99, 100, 101, 1000, 12_345] {
+            for arriving in [1u32, 2, 7, 99, 100, 101, 1000, 12_345] {
+                let got = resolve_planet_combat(
+                    defenders, Some(defender), arriving, attacker, false, 0, 0, 0,
+                );
+                let want = resolve_combat(defenders, Some(defender), arriving, attacker, false);
+                assert_eq!(got, want, "at {defenders} defenders vs {arriving} arriving");
+            }
+        }
+    }
+
+    #[test]
+    fn planet_combat_assault_lets_the_attacker_break_through() {
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        // 100 defenders, 60 arriving at Assault 100 → effective 120, which clears the
+        // garrison a plain 60 could not. The survivors divide back out by the same
+        // multiplier: (120 - 100) / 2 = 10 real probes.
+        let (count, owner) = resolve_planet_combat(100, Some(defender), 60, attacker, false, 0, 0, 100);
+        assert_eq!(owner, Some(attacker));
+        assert_eq!(count, 10);
+    }
+
+    #[test]
+    fn planet_combat_assault_never_lands_more_probes_than_were_sent() {
+        // The multiplier is a combat weight, not free probes. Against an empty garrison the
+        // whole swarm survives and not one probe more, however high the level.
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        for arriving in [1u32, 3, 50, 999] {
+            let (count, owner) =
+                resolve_planet_combat(0, Some(defender), arriving, attacker, false, 0, 0, 100);
+            assert_eq!(owner, Some(attacker));
+            assert_eq!(count, arriving, "at {arriving} arriving");
+        }
+    }
+
+    #[test]
+    fn planet_combat_maxed_assault_exactly_cancels_maxed_defense() {
+        // The reason the two coefficients are equal. At matching levels the scaling divides
+        // out of the comparison, so the outcome is whatever it would have been with no tech
+        // on either side.
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        for (defenders, arriving) in [(100u32, 99u32), (100, 100), (100, 101), (1000, 1200)] {
+            let both = resolve_planet_combat(
+                defenders, Some(defender), arriving, attacker, false,
+                MAX_UPGRADE_LEVEL, 0, MAX_UPGRADE_LEVEL,
+            );
+            let neither =
+                resolve_planet_combat(defenders, Some(defender), arriving, attacker, false, 0, 0, 0);
+            assert_eq!(both, neither, "at {defenders} defenders vs {arriving} arriving");
+        }
     }
 
     #[test]
@@ -3964,7 +4030,7 @@
         let defender = Identity::from_byte_array([1; 32]);
         // 100 defenders at Defense 100 → effective 200; a 150-probe attack that would
         // otherwise break through is repelled.
-        let (count, owner) = resolve_planet_combat(100, Some(defender), 150, attacker, false, 100, 0);
+        let (count, owner) = resolve_planet_combat(100, Some(defender), 150, attacker, false, 100, 0, 0);
         assert_eq!(owner, Some(defender));
         // 200 effective - 150 = 50 effective → 50 / 2 = 25 real probes.
         assert_eq!(count, 25);
@@ -3976,7 +4042,7 @@
         let defender = Identity::from_byte_array([1; 32]);
         // 100 defenders at Defense 100 → effective 200; 250 attackers still win but
         // leave only 250 - 200 = 50 behind.
-        let (count, owner) = resolve_planet_combat(100, Some(defender), 250, attacker, false, 100, 0);
+        let (count, owner) = resolve_planet_combat(100, Some(defender), 250, attacker, false, 100, 0, 0);
         assert_eq!(owner, Some(attacker));
         assert_eq!(count, 50);
     }
@@ -3987,7 +4053,7 @@
         let defender = Identity::from_byte_array([1; 32]);
         // No defense, Toughness 100: 100 defenders vs 40 attackers holds at 60, and
         // 50% of the 40 lost (20) are recovered → 80.
-        let (count, owner) = resolve_planet_combat(100, Some(defender), 40, attacker, false, 0, 100);
+        let (count, owner) = resolve_planet_combat(100, Some(defender), 40, attacker, false, 0, 100, 0);
         assert_eq!(owner, Some(defender));
         assert_eq!(count, 80);
     }
@@ -3995,8 +4061,8 @@
     #[test]
     fn planet_combat_no_bonus_on_reinforcement() {
         let owner = Identity::from_byte_array([1; 32]);
-        // Friendly reinforcement ignores defensive upgrades entirely.
-        let (count, result_owner) = resolve_planet_combat(5, Some(owner), 3, owner, false, 100, 100);
+        // Friendly reinforcement ignores every combat upgrade, on both sides.
+        let (count, result_owner) = resolve_planet_combat(5, Some(owner), 3, owner, false, 100, 100, 100);
         assert_eq!(count, 8);
         assert_eq!(result_owner, Some(owner));
     }

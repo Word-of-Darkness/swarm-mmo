@@ -306,11 +306,13 @@ export const zh: Catalog = {
   "tech.defense": "防御",
   "tech.toughness": "韧性",
   "tech.conversion": "转化",
+  "tech.assault": "突击",
   "tech.velocity.desc": (_f: Fmt, x: string) => `蜂群速度 ${x}×`,
   "tech.construction.desc": (_f: Fmt, x: string) => `产量 ${x}×`,
   "tech.defense.desc": (_f: Fmt, x: string) => `恒星附近防御 ${x}×`,
   "tech.toughness.desc": (_f: Fmt, pct: string) => `挽回 ${pct}% 的损失`,
   "tech.conversion.desc": (_f: Fmt, pct: string) => `超级探针便宜 ${pct}%`,
+  "tech.assault.desc": (_f: Fmt, x: string) => `恒星附近攻击 ${x}×`,
   "tech.resetAll": "重置全部升级",
   "tech.max": "MAX",
   "tech.energyBlurb":

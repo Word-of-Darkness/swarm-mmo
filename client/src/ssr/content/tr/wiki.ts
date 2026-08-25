@@ -113,7 +113,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Ele geçirme</h2>
 <p>Sondaların varışta savunanlarla çarpışır. Sonunda daha çok sondan kalırsa gezegen senindir. Beraberlik savunanın lehinedir, yani bir gezegeni almak garnizon artı bir ister. Kendi gezegenlerine ya da bir müttefikinkine yollanan sondalar onları <b>takviye eder</b>.</p>
 <p>Aşman gereken garnizon <b>varış anındaki</b> garnizondur, fırlattığın andaki değil. ${b.maxPlanetLevel}. seviyedeki bir savunan, sürün havadayken dakikada ${b.maxPlanetOutput} sonda ekler ve <a href="/tr/wiki/energy-and-tech">Savunma</a> bir garnizonu iki katına kadar saydırabilir.</p>
-<p>Yollama kadranı bu hesabı senin yerine yapar. Tek bir gezegenden sürüklediğinde, hedefi tam olarak <b>alan</b> yollamayı işaretler; garnizon artışı ve Savunma hesaba katılmıştır. Çentiğin üzerinde bırakırsan tam o kadar sonda gider, ya da sürüklerken <b>C</b> tuşunu basılı tutarsan kadran açılmadan aynı miktar yola çıkar.</p>
+<p>Yollama kadranı bu hesabı senin yerine yapar. Tek bir gezegenden sürüklediğinde, hedefi tam olarak <b>alan</b> yollamayı işaretler; garnizon artışı, Savunma ve kendi Saldırın hesaba katılmıştır. Çentiğin üzerinde bırakırsan tam o kadar sonda gider, ya da sürüklerken <b>C</b> tuşunu basılı tutarsan kadran açılmadan aynı miktar yola çıkar.</p>
 <p>İşaret yalnızca tek kaynak için çizilir. Birkaç sürü ayrı ayrı savaşlar olarak varır ve <a href="/tr/wiki/energy-and-tech">Dayanıklılık</a> her savaştan sonra savunana kaybının bir kısmını geri verir, bu yüzden toplu bir saldırının nişan alınacak tek bir sayısı yoktur.</p>
 <p>Bir varış, saldıranın renginde bir şok dalgası olarak parlar, böylece beklemediğin bir iniş bile haritada görünür.</p>
 <h2>Hız nereden fırlattığına bağlıdır</h2>
@@ -235,17 +235,18 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Enerji & Teknoloji",
       title: "Enerji & Teknoloji Yükseltmeleri" + SUFFIX,
       description:
-        "Enerji, Swarm MMO'nun güneşlerden kazanılan araştırma parasıdır. Dost güneşlerin yakınındaki gezegenleri ve sürüleri güçlendiren beş yükseltmeye harca.",
+        "Enerji, Swarm MMO'nun güneşlerden kazanılan araştırma parasıdır. Dost güneşlerin yakınındaki gezegenleri ve sürüleri güçlendiren altı yükseltmeye harca.",
       heading: "Enerji & Teknoloji Yükseltmeleri",
       body: `
 <h2>Enerji</h2>
 <p>Enerjinin tek kaynağı güneşlerdir: sahip olduğun her güneş bakiyene <b>dakikada 1 enerji</b> ekler, bakiye <b>Teknoloji</b> panelinde görünür. Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek doğrudan enerji ödemez; bunun yerine o hızı güneş başına kalıcı olarak bir artırır (bkz. <a href="/tr/wiki/prestige">Prestij</a>). Enerji klan içinde hiç paylaşılmaz.</p>
 <h2>Teknoloji yükseltmeleri</h2>
-<p>Beş yükseltme, her biri <b>${b.maxTechLevel}. seviyeye</b> kadar. Yalnızca sende ya da bir klan müttefikinde olan bir güneşin yarıçapındaki gezegenlere ve sürülere yarar; dışarıda hiçbir şey güçlenmez.</p>
+<p>Altı yükseltme, her biri <b>${b.maxTechLevel}. seviyeye</b> kadar. Yalnızca sende ya da bir klan müttefikinde olan bir güneşin yarıçapındaki gezegenlere ve sürülere yarar; dışarıda hiçbir şey güçlenmez.</p>
 <ul>
 <li><b>Hız (+%${b.techVelocityPct}/sv):</b> dost bir güneşin yakınından fırlatılan sürüler, gezegenden veya güneşin kendisinden olsun, daha hızlı gider.</li>
 <li><b>İnşa (+%${b.techConstructionPct}/sv):</b> güçlendirilmiş gezegenler daha hızlı sonda üretir.</li>
 <li><b>Savunma (+%${b.techDefencePct}/sv):</b> güçlendirilmiş bir gezegen saldırıya uğradığında garnizonu daha fazla sayılır. Saldıranın <a href="/tr/wiki/attacking">yollama kadranı</a> senin seviyeni okuyup yükselen eşiği işaretler, yani bu sana sürpriz değil sonda kazandırır.</li>
+<li><b>Saldırı (+%${b.techAssaultPct}/sv):</b> sürü dost bir güneşin yakınından fırlatıldığında sondalar daha fazla sayılır. Aynı <a href="/tr/wiki/attacking">yollama kadranı</a> senin seviyeni okuyup düşen eşiği işaretler. Aynı seviyedeki Saldırı ve Savunma birbirini tam olarak götürür.</li>
 <li><b>Dayanıklılık (%${b.techToughnessPct}/sv):</b> güçlendirilmiş bir gezegen bir saldırıyı püskürttüğünde kaybedeceği sondaların o kadarı sağ kalır. Ayrı ayrı gelen bir sürü dalgasına karşı bu birikir.</li>
 <li><b>Dönüşüm (%${b.techConversionPct}/sv):</b> sürü dost bir güneşin yakınından fırlatıldıysa süper sondaların dönüşüm maliyeti düşer, yani ${b.maxTechLevel}. seviyede bir tanesi ${b.superProbeCost} yerine ${b.superProbeCostAtMaxConversion} sondaya gelir. Otomasyonlar tam fiyatı öder.</li>
 </ul>

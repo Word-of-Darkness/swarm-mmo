@@ -26,11 +26,11 @@ import { hexOf, hexOfOrNull } from "./identityHex";
 export interface PlayerData {
   /** player identity hex -> clan id */
   playerClanMap: Map<string, number>;
-  /** player identity hex -> { velocity, construction, conversion, defense } upgrade levels.
-   *  `defense` is read for the DEFENDER of an attack, not for the acting player: the
-   *  attack dial has to know how far a target's garrison counts for before it can say
-   *  what takes it. */
-  playerUpgrades: Map<string, { velocity: number; construction: number; conversion: number; defense: number }>;
+  /** player identity hex -> upgrade levels the previews need.
+   *  `defense` is read for the DEFENDER of an attack and `assault` for the ATTACKER, not
+   *  both for the acting player: the attack dial has to know how far a target's garrison
+   *  counts for, and how far its own send does, before it can say what takes it. */
+  playerUpgrades: Map<string, TechLevels>;
   /** clan id -> set of member identity hexes */
   clanMemberSets: Map<number, Set<string>>;
   /** my identity + clanmates (for sun control indicator) */
@@ -65,20 +65,30 @@ export interface BodyData {
 /** The two sections together, as the draw passes and input handlers consume them. */
 export type DerivedData = PlayerData & BodyData;
 
+/** The tech levels a preview can need for any player, mine or someone else's. */
+export interface TechLevels {
+  velocity: number;
+  construction: number;
+  conversion: number;
+  defense: number;
+  assault: number;
+}
+
 export function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerData {
-  // Per-player upgrade levels: owner hex -> { velocity, construction, conversion, defense }.
-  // One row per player, named columns rather than the five (upgrade_type, level) rows of
-  // `player_upgrade` — that table is still the server's source of truth, but this is the
-  // shape the client subscribes to, because holding it for every player is the point.
+  // Per-player upgrade levels, owner hex -> levels. One row per player, named columns rather
+  // than the row-per-upgrade shape of `player_upgrade` — that table is still the server's
+  // source of truth, but this is the shape the client subscribes to, because holding it for
+  // every player is the point.
   // `toughness` is deliberately not carried: it only changes what a garrison has left
   // after holding, which no preview reports.
-  const playerUpgrades = new Map<string, { velocity: number; construction: number; conversion: number; defense: number }>();
+  const playerUpgrades = new Map<string, TechLevels>();
   for (const t of conn.db.player_tech.iter()) {
     playerUpgrades.set(hexOf(t.playerId), {
       velocity: t.velocity,
       construction: t.construction,
       conversion: t.conversion,
       defense: t.defense,
+      assault: t.assault,
     });
   }
 
@@ -240,6 +250,22 @@ export function defenderDefenceLevel(
   const ownerHex = hexOfOrNull(planet.ownerId);
   if (!ownerHex || !nearFriendlySun(derived, ownerHex, planet.positionX, planet.positionY)) return 0;
   return derived.playerUpgrades.get(ownerHex)?.defense ?? 0;
+}
+
+/**
+ * The ATTACKER's Assault level for a launch, mirroring the server's re-resolve on arrival:
+ * the bonus counts only when the launch point sits inside the radius of a sun its own owner
+ * or an ally holds. The mirror of `defenderDefenceLevel` at the near end of an attack.
+ *
+ * Suns have no equivalent, for the same reason: the server's sun combat reads no tech level.
+ */
+export function attackerAssaultLevel(
+  derived: DerivedData,
+  source: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
+): number {
+  const ownerHex = hexOfOrNull(source.ownerId);
+  if (!ownerHex || !nearFriendlySun(derived, ownerHex, source.positionX, source.positionY)) return 0;
+  return derived.playerUpgrades.get(ownerHex)?.assault ?? 0;
 }
 
 /**

@@ -248,6 +248,13 @@ const SUN_RADIUS: i32 = balance::SUN_RADIUS;
 // effects (production, travel) can never stack.
 const SUN_MIN_SEPARATION: i32 = 2 * SUN_RADIUS + 1;
 const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
+/// How many tech upgrade types exist. The wire ids are `0..TECH_COUNT`, so this is both the
+/// width of the `player_tech` mirror and the bound `upgrade_player_tech` validates against.
+///
+/// Not a balance leaf: it is not a number anyone tunes, it is the length of a list that only
+/// changes when code is added to read a new one.
+const TECH_COUNT: usize = 6;
+
 const MAX_UPGRADE_LEVEL: u32 = balance::MAX_UPGRADE_LEVEL;
 const UPGRADE_COST_PER_LEVEL: u64 = balance::UPGRADE_COST_PER_LEVEL;
 
@@ -1164,7 +1171,7 @@ pub struct Clan {
 }
 
 /// Per-player tech upgrades (0=Velocity, 1=Construction, 2=Defense, 3=Toughness,
-/// 4=Conversion). Every upgrade only takes effect for planets/swarms in the area
+/// 4=Conversion, 5=Assault). Every upgrade only takes effect for planets/swarms in the area
 /// of a friendly sun.
 /// Upgrades are bought and owned by individual players using their own `Player.energy`.
 #[table(accessor = player_upgrade, public)]
@@ -1183,9 +1190,9 @@ pub struct PlayerUpgrade {
 /// Exists purely to shrink what every client holds. Combat and travel previews need OTHER
 /// players' tech levels — a defence level changes what an attack is predicted to do — so
 /// this is the one owner-shaped table a client subscribes to in full. In the
-/// row-per-upgrade shape that is five rows per player, each repeating a 32-byte `Identity`
-/// and paying a row's overhead, for five small integers: ~225 bytes per player, times every
-/// player, on every client, for the whole session. Here it is one ~37-byte row.
+/// row-per-upgrade shape that is a row per level per player, each repeating a 32-byte
+/// `Identity` and paying a row's overhead, for one small integer: ~45 bytes per level, times
+/// every player, on every client, for the whole session. Here it is one row of `u8`s.
 ///
 /// `u8` per level because `MAX_UPGRADE_LEVEL` is 100. Widen the column, not the clamp, if
 /// that ever goes above 255.
@@ -1208,6 +1215,7 @@ pub struct PlayerTech {
     pub defense: u8,
     pub toughness: u8,
     pub conversion: u8,
+    pub assault: u8,
 }
 
 /// Cosmetic items a player owns (bought with credits). Today only skins
@@ -3003,16 +3011,25 @@ fn resolve_combat(
     }
 }
 
-/// Planet combat with the defender's sun-area defensive upgrades applied. Only
-/// meaningful for a hostile attack on an owned planet that sits in the area of a
-/// friendly sun; friendly reinforcement and neutral captures fall through to the
-/// plain `resolve_combat`.
+/// Planet combat with both sides' sun-area upgrades applied. Only meaningful for a hostile
+/// attack on an owned planet; friendly reinforcement and neutral captures fall through to
+/// the plain `resolve_combat`.
 ///
-/// - **Defense** (`defense_level`) multiplies the defender's effective garrison by
-///   `1 + 0.01·level` for the win/loss decision. On a hold, the surviving effective
-///   garrison is converted back to real probes by dividing by the same multiplier.
-/// - **Toughness** (`toughness_level`) returns `0.5%·level` of the probes lost on a
-///   successful hold back to the garrison.
+/// Each side is scaled into "effective" probes, the comparison is made there, and the winner's
+/// survivors are divided back out by their own multiplier. That symmetry is the point: the two
+/// techs are mirrors, and writing them as one scaled comparison rather than two special cases
+/// is what makes a maxed attacker and a maxed defender cancel exactly.
+///
+/// - **Assault** (`assault_level`) multiplies the arriving probes by `1 + 0.01·level`. Read
+///   from the swarm's LAUNCH POINT, not the target: it is the attacker's own sun that grants
+///   it, and the target is by definition not near one of those.
+/// - **Defense** (`defense_level`) multiplies the defender's garrison by the same shape.
+///
+/// On a hold, **Toughness** (`toughness_level`) returns `0.5%·level` of the probes lost back
+/// to the garrison.
+///
+/// At level 0 both multipliers are 1.0 and this reduces to the plain subtraction it replaced,
+/// which `planet_combat_without_tech_is_a_plain_subtraction` pins.
 fn resolve_planet_combat(
     defender_probes: u32,
     defender_owner: Option<Identity>,
@@ -3021,23 +3038,31 @@ fn resolve_planet_combat(
     allied: bool,
     defense_level: u32,
     toughness_level: u32,
+    assault_level: u32,
 ) -> (u32, Option<Identity>) {
-    // Friendly reinforcement / neutral capture: no defensive bonus applies.
+    // Friendly reinforcement / neutral capture: no combat bonus applies to either side.
     if defender_owner == Some(attacker_owner) || allied || defender_owner.is_none() {
         return resolve_combat(defender_probes, defender_owner, arriving_probes, attacker_owner, allied);
     }
 
-    let mult = 1.0 + balance::TECH_DEFENCE_PER_LEVEL * defense_level as f64;
-    let effective_def = (defender_probes as f64 * mult).round() as u32;
+    let def_mult = 1.0 + balance::TECH_DEFENCE_PER_LEVEL * defense_level as f64;
+    let att_mult = 1.0 + balance::TECH_ASSAULT_PER_LEVEL * assault_level as f64;
+    let effective_def = (defender_probes as f64 * def_mult).round() as u32;
+    let effective_att = (arriving_probes as f64 * att_mult).round() as u32;
 
-    if arriving_probes > effective_def {
-        // Attacker breaks through; leftover attacker probes become the new garrison.
-        (arriving_probes - effective_def, Some(attacker_owner))
+    if effective_att > effective_def {
+        // Attacker breaks through. Their surviving effective probes convert back to real
+        // ones the same way a holding defender's do, capped at what actually arrived so a
+        // rounding step can never hand the attacker more probes than they sent.
+        let surviving_effective = effective_att - effective_def;
+        let real_surviving = ((surviving_effective as f64 / att_mult).round() as u32)
+            .min(arriving_probes);
+        (real_surviving, Some(attacker_owner))
     } else {
         // Defender holds. Convert the surviving effective garrison back to real
         // probes, then let Toughness recover part of the loss.
-        let surviving_effective = effective_def - arriving_probes;
-        let real_surviving = ((surviving_effective as f64 / mult).round() as u32).min(defender_probes);
+        let surviving_effective = effective_def - effective_att;
+        let real_surviving = ((surviving_effective as f64 / def_mult).round() as u32).min(defender_probes);
         let lost = defender_probes - real_surviving;
         let recovered =
             (lost as f64 * balance::TECH_TOUGHNESS_PER_LEVEL * toughness_level as f64).round() as u32;
@@ -3296,7 +3321,7 @@ fn count_galaxy_sun_control(ctx: &ReducerContext, galaxy_id: u64, me: Identity) 
     (friendly, total)
 }
 
-/// Get a player's upgrade level for a given type (0=Velocity, 1=Construction).
+/// Get a player's upgrade level for a given type; see `PlayerUpgrade` for the id list.
 fn get_player_upgrade_level(ctx: &ReducerContext, player_id: Identity, upgrade_type: u8) -> u32 {
     ctx.db.player_upgrade().player_id().filter(player_id)
         .find(|u| u.upgrade_type == upgrade_type)
@@ -3313,8 +3338,8 @@ fn get_player_upgrade_level(ctx: &ReducerContext, player_id: Identity, upgrade_t
 /// Levels are clamped, not cast. `MAX_UPGRADE_LEVEL` is 100 so this never binds today, but
 /// a bare `as u8` would wrap a level above 255 to a small number and silently mis-price
 /// every combat preview that reads it.
-fn tech_columns(upgrades: impl Iterator<Item = (u8, u32)>) -> [u8; 5] {
-    let mut levels = [0u32; 5];
+fn tech_columns(upgrades: impl Iterator<Item = (u8, u32)>) -> [u8; TECH_COUNT] {
+    let mut levels = [0u32; TECH_COUNT];
     for (upgrade_type, level) in upgrades {
         if let Some(slot) = levels.get_mut(upgrade_type as usize) {
             *slot = level;
@@ -3323,12 +3348,23 @@ fn tech_columns(upgrades: impl Iterator<Item = (u8, u32)>) -> [u8; 5] {
     levels.map(|l| l.min(u8::MAX as u32) as u8)
 }
 
+/// The same columns, read back off an existing mirror row.
+///
+/// Only `put_player_tech` needs it, to decide whether the row it just rebuilt differs from
+/// the one already stored. Written as an array rather than a field-by-field comparison so
+/// that adding a tech is one line here instead of one line in three places, the third of
+/// which — the inequality chain guarding the write — fails silently when forgotten: the
+/// mirror simply stops updating for that column.
+fn tech_columns_of(row: &PlayerTech) -> [u8; TECH_COUNT] {
+    [row.velocity, row.construction, row.defense, row.toughness, row.conversion, row.assault]
+}
+
 /// Rebuild `player_tech` for one player from `player_upgrade`.
 ///
 /// Call after ANY write to `player_upgrade`. Deliberately a full recompute rather than an
 /// increment: the mirror is then a pure function of the source table, so a caller that
 /// forgets a field, or a future write path that does something unexpected, cannot leave the
-/// two disagreeing. Five rows is nothing to re-read.
+/// two disagreeing. A handful of rows is nothing to re-read.
 ///
 /// Skips the write when nothing changed. This table is subscribed by every client, so an
 /// update fans the row out to all of them — the same reason `write_planet_count` guards.
@@ -3337,31 +3373,28 @@ fn put_player_tech(ctx: &ReducerContext, player_id: Identity) {
         ctx.db.player_upgrade().player_id().filter(player_id)
             .map(|u| (u.upgrade_type, u.level)),
     );
-    let [velocity, construction, defense, toughness, conversion] = columns;
+    let [velocity, construction, defense, toughness, conversion, assault] = columns;
     let existing = ctx.db.player_tech().player_id().find(player_id);
 
     // A row exists iff the player has at least one non-zero level. Most accounts never
     // buy tech, and this table is held in full by every client, so an all-zero row would
     // be pure wire cost for a value every reader already defaults to. Re-speccing back to
     // all zeroes therefore deletes rather than updates.
-    if columns == [0; 5] {
+    if columns == [0; TECH_COUNT] {
         if existing.is_some() {
             ctx.db.player_tech().player_id().delete(player_id);
         }
         return;
     }
 
-    let row = PlayerTech { player_id, velocity, construction, defense, toughness, conversion };
+    let row = PlayerTech {
+        player_id, velocity, construction, defense, toughness, conversion, assault,
+    };
     match existing {
         Some(old) => {
             // Guarded: this table is subscribed by every client, so an update fans the row
             // out to all of them — the same reason `write_planet_count` compares first.
-            if old.velocity != row.velocity
-                || old.construction != row.construction
-                || old.defense != row.defense
-                || old.toughness != row.toughness
-                || old.conversion != row.conversion
-            {
+            if tech_columns_of(&old) != columns {
                 ctx.db.player_tech().player_id().update(row);
             }
         }
@@ -6231,9 +6264,19 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         ),
         None => (0, 0),
     };
+    // Assault is the attacker's, and is resolved from where the swarm LAUNCHED rather than
+    // where it landed — the same re-resolve-on-arrival the sun conversion does a few lines
+    // up, and for the same reason: the bonus belongs to the sun the sender was sitting in,
+    // which is nowhere near the target. A source that lost its sun mid-flight loses the
+    // bonus, which is the behaviour the conversion path already has.
+    let assault_level = if pos_near_friendly_sun(ctx, swarm.source_x, swarm.source_y, swarm.owner_id) {
+        get_player_upgrade_level(ctx, swarm.owner_id, 5) // 5 = Assault
+    } else {
+        0
+    };
     let (new_count, new_owner) = resolve_planet_combat(
         current_probes, target.owner_id, arriving_probes, swarm.owner_id, allied,
-        defense_level, toughness_level,
+        defense_level, toughness_level, assault_level,
     );
     // Preserve partial production/decay progress through combat: `new_tick` only
     // advanced by whole consumed ticks, so the sub-interval remainder carries over
@@ -7868,8 +7911,8 @@ pub fn set_email_unsubscribed(ctx: &ReducerContext, identity_hex: String, unsubs
 pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(), String> {
     let sender = acting_identity(ctx);
     if !allow_player_action(ctx, sender)? { return Ok(()); }
-    if upgrade_type > 4 {
-        return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion)".to_string());
+    if upgrade_type as usize >= TECH_COUNT {
+        return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion, 5=Assault)".to_string());
     }
 
     if ctx.db.player().identity().find(sender).is_none() {

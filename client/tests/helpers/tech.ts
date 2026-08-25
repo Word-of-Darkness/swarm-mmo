@@ -22,6 +22,7 @@ export const TECH = {
   defense: 2,
   toughness: 3,
   conversion: 4,
+  assault: 5,
 } as const;
 
 /** The `player_tech` column each id is mirrored into, for asserting the seed landed. */
@@ -31,6 +32,7 @@ const TECH_COLUMN: Record<number, string> = {
   2: "defense",
   3: "toughness",
   4: "conversion",
+  5: "assault",
 };
 
 /** Enough energy to buy any level of anything, without caring what it costs. */
@@ -84,13 +86,13 @@ export async function setTechLevel(
 
 /** Every tech level a player currently has, read off the mirror. */
 export async function techLevels(identity: string): Promise<Record<string, number>> {
+  const names = Object.keys(TECH) as (keyof typeof TECH)[];
+  const columns = names.map((n) => TECH_COLUMN[TECH[n]]);
   const rows = await querySqlAsOwner(
-    `SELECT velocity, construction, defense, toughness, conversion ` +
-      `FROM player_tech WHERE player_id = x'${identity}'`
+    `SELECT ${columns.join(", ")} FROM player_tech WHERE player_id = x'${identity}'`
   );
-  if (rows.length === 0) return { velocity: 0, construction: 0, defense: 0, toughness: 0, conversion: 0 };
-  const names = ["velocity", "construction", "defense", "toughness", "conversion"];
-  return Object.fromEntries(names.map((n, i) => [n, Number(col(rows[0], n, i))]));
+  if (rows.length === 0) return Object.fromEntries(columns.map((c) => [c, 0]));
+  return Object.fromEntries(columns.map((c, i) => [c, Number(col(rows[0], c, i))]));
 }
 
 /** A sun a test has taken over, and the geometry the tests around it depend on. */
@@ -165,6 +167,27 @@ export async function grantSunIn(
   ).toBeGreaterThan(RIM_RADIUS);
   expect(await callAsOwner("grant_sun", [sun.sunId, identity, probeCount]), "grant_sun").toBe("");
   return sun;
+}
+
+/**
+ * Move a sun, so two players' gates can sit next to each other.
+ *
+ * Generation spaces suns so their radii never overlap, which means two players granted a sun
+ * each are at least a couple of radii apart — far enough that a swarm between them is minutes
+ * in the air. A test that needs both sides inside their OWN gate and still close enough to
+ * shoot at has no other way to get there.
+ *
+ * The overlap this creates cannot happen in a generated galaxy, and nothing in the tech gate
+ * minds: `pos_near_friendly_sun` asks who owns each sun in range, so an enemy sun overhead
+ * grants nothing.
+ */
+export async function moveSunTo(sun: ParkedSun, x: number, y: number): Promise<ParkedSun> {
+  expect(Math.min(x, y), "the SQL endpoint refuses a negative literal in a SET").toBeGreaterThan(0);
+  await execSql(`UPDATE sun SET position_x = ${x}, position_y = ${y} WHERE sun_id = ${sun.sunId}`);
+  // Distance from the galaxy centre moves with it, and that is what sets swarm speed. Held
+  // as the offset from where it was, so a caller parking one sun beside another rim sun
+  // keeps the rim speed the assertions' timeouts assume.
+  return { ...sun, x, y, distFromCentre: sun.distFromCentre + Math.hypot(x - sun.x, y - sun.y) };
 }
 
 /**

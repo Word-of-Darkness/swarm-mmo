@@ -275,7 +275,9 @@ test.describe("Tech guards", () => {
   test("an unknown tech type is refused", async ({ page }) => {
     await enterGame(page);
 
-    expect(await callAsPlayer(page, "upgrade_player_tech", [5])).toContain(
+    // One past the last live id. Move it up whenever a tech is added, or this stops
+    // testing the guard and starts buying a real upgrade.
+    expect(await callAsPlayer(page, "upgrade_player_tech", [6])).toContain(
       "Invalid upgrade type",
     );
   });

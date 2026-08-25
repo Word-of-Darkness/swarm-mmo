@@ -333,11 +333,13 @@ export const en = {
   "tech.defense": "Defense",
   "tech.toughness": "Toughness",
   "tech.conversion": "Conversion",
+  "tech.assault": "Assault",
   "tech.velocity.desc": (_f: Fmt, x: string) => `${x}x swarm speed`,
   "tech.construction.desc": (_f: Fmt, x: string) => `${x}x production rate`,
   "tech.defense.desc": (_f: Fmt, x: string) => `${x}x defense near suns`,
   "tech.toughness.desc": (_f: Fmt, pct: string) => `recover ${pct}% of losses`,
   "tech.conversion.desc": (_f: Fmt, pct: string) => `super-probes ${pct}% cheaper`,
+  "tech.assault.desc": (_f: Fmt, x: string) => `${x}x attack near suns`,
   "tech.resetAll": "Reset all upgrades",
 
   "common.confirm": "Confirm",

@@ -115,7 +115,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Capture</h2>
 <p>Vos sondes affrontent les défenseurs à l'arrivée. Si vous terminez avec plus de sondes que le défenseur, la planète est à vous. L'égalité revient au défenseur, donc prendre une planète demande la garnison plus une. Les sondes envoyées vers vos propres planètes, ou celles d'un allié, les <b>renforcent</b> à la place.</p>
 <p>Ce qu'il faut battre, c'est la garnison <b>à l'arrivée</b>, pas celle affichée sur la planète au moment du lancement. Un défenseur de niveau ${b.maxPlanetLevel} ajoute ${b.maxPlanetOutput} sondes par minute pendant tout le temps où votre essaim est en vol, et <a href="/fr/wiki/energy-and-tech">Défense</a> peut faire compter une garnison jusqu'au double.</p>
-<p>Le cadran d'envoi fait ce calcul pour vous. Faites glisser depuis une seule planète et il marque l'envoi exact qui <b>prend la cible</b>, croissance et Défense comprises. Relâchez sur la marque pour envoyer exactement cette quantité, ou maintenez <b>C</b> pendant le glissement pour envoyer la même quantité sans ouvrir le cadran.</p>
+<p>Le cadran d'envoi fait ce calcul pour vous. Faites glisser depuis une seule planète et il marque l'envoi exact qui <b>prend la cible</b>, croissance, Défense et votre propre Assaut compris. Relâchez sur la marque pour envoyer exactement cette quantité, ou maintenez <b>C</b> pendant le glissement pour envoyer la même quantité sans ouvrir le cadran.</p>
 <p>La marque n'est dessinée que pour une seule source. Plusieurs essaims arrivent comme des batailles distinctes, et <a href="/fr/wiki/energy-and-tech">Endurance</a> rend au défenseur une partie de ses pertes après chacune, donc une attaque groupée n'a pas de chiffre unique à viser.</p>
 <p>Une arrivée clignote comme une onde de choc dans la couleur de l'attaquant, donc un atterrissage que vous ne surveilliez pas reste visible sur la carte.</p>
 <h2>La vitesse dépend d'où vous lancez</h2>
@@ -237,17 +237,18 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Énergie et technologie",
       title: "Énergie et améliorations technologiques" + SUFFIX,
       description:
-        "L'énergie est la monnaie de recherche de Swarm MMO, produite par les soleils. Dépensez-la dans cinq améliorations qui renforcent planètes et essaims près des soleils alliés.",
+        "L'énergie est la monnaie de recherche de Swarm MMO, produite par les soleils. Dépensez-la dans six améliorations qui renforcent planètes et essaims près des soleils alliés.",
       heading: "Énergie et améliorations technologiques",
       body: `
 <h2>Énergie</h2>
 <p>Les soleils sont la seule source d'énergie : chaque soleil que vous possédez ajoute <b>1 énergie par minute</b> à votre solde, affiché dans le panneau <b>Technologie</b>. Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie ne rapporte pas d'énergie directement, il augmente ce taux de façon permanente d'une unité par soleil (voir <a href="/fr/wiki/prestige">Prestige</a>). L'énergie n'est jamais partagée au sein d'un clan.</p>
 <h2>Améliorations technologiques</h2>
-<p>Cinq améliorations, chacune montant jusqu'au <b>niveau ${b.maxTechLevel}</b>. Elles n'aident que les planètes et essaims à l'intérieur du rayon d'un soleil détenu par vous ou un allié de clan ; hors de cette zone, rien n'est renforcé.</p>
+<p>Six améliorations, chacune montant jusqu'au <b>niveau ${b.maxTechLevel}</b>. Elles n'aident que les planètes et essaims à l'intérieur du rayon d'un soleil détenu par vous ou un allié de clan ; hors de cette zone, rien n'est renforcé.</p>
 <ul>
 <li><b>Vélocité (+${b.techVelocityPct}%/niv) :</b> les essaims voyagent plus vite lancés depuis près d'un soleil allié, que ce soit depuis une planète ou depuis le soleil lui-même.</li>
 <li><b>Construction (+${b.techConstructionPct}%/niv) :</b> les planètes renforcées produisent des sondes plus vite.</li>
 <li><b>Défense (+${b.techDefencePct}%/niv) :</b> quand une planète renforcée est attaquée, sa garnison compte pour plus. Le <a href="/fr/wiki/attacking">cadran d'envoi</a> de l'attaquant lit votre niveau et marque l'exigence relevée, donc ceci vous achète des sondes, pas la surprise.</li>
+<li><b>Assaut (+${b.techAssaultPct}%/niv) :</b> les sondes comptent pour plus quand l'essaim est lancé depuis près d'un soleil allié. Le même <a href="/fr/wiki/attacking">cadran d'envoi</a> lit votre niveau et marque l'exigence abaissée. Assaut et Défense au même niveau s'annulent exactement.</li>
 <li><b>Endurance (${b.techToughnessPct}%/niv) :</b> quand une planète renforcée résiste à une attaque, cette part des sondes qu'elle aurait perdues survit. Contre une vague d'essaims séparés, l'effet se cumule.</li>
 <li><b>Conversion (${b.techConversionPct}%/niv) :</b> convertir des supersondes coûte moins cher quand l'essaim est lancé depuis près d'un soleil allié, si bien qu'au niveau ${b.maxTechLevel} une supersonde coûte ${b.superProbeCostAtMaxConversion} sondes au lieu de ${b.superProbeCost}. Les automatisations paient le prix plein.</li>
 </ul>

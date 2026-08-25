@@ -310,11 +310,13 @@ export const tr: Catalog = {
   "tech.defense": "Savunma",
   "tech.toughness": "Dayanıklılık",
   "tech.conversion": "Dönüşüm",
+  "tech.assault": "Saldırı",
   "tech.velocity.desc": (_f: Fmt, x: string) => `${x}× sürü hızı`,
   "tech.construction.desc": (_f: Fmt, x: string) => `${x}× üretim hızı`,
   "tech.defense.desc": (_f: Fmt, x: string) => `güneşlerin yakınında ${x}× savunma`,
   "tech.toughness.desc": (_f: Fmt, pct: string) => `kayıpların %${pct} kadarı geri gelir`,
   "tech.conversion.desc": (_f: Fmt, pct: string) => `süper sondalar %${pct} daha ucuz`,
+  "tech.assault.desc": (_f: Fmt, x: string) => `güneşlerin yakınında ${x}× saldırı`,
   "tech.resetAll": "Bütün yükseltmeleri sıfırla",
   "tech.max": "MAX",
   "tech.energyBlurb":

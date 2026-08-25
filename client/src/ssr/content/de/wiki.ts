@@ -112,7 +112,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Einnahme</h2>
 <p>Deine Sonden kämpfen bei der Ankunft gegen die Verteidiger. Bleiben dir am Ende mehr Sonden, gehört der Planet dir. Gleichstand geht an den Verteidiger, für eine Einnahme braucht es also die Garnison plus eins. Sonden auf eigene Planeten oder die eines Verbündeten <b>verstärken</b> diese stattdessen.</p>
 <p>Zu schlagen ist die Garnison bei der <b>Ankunft</b>, nicht die, die beim Start auf dem Planeten steht. Ein Verteidiger auf Stufe ${b.maxPlanetLevel} legt die ganze Flugzeit über ${b.maxPlanetOutput} Sonden pro Minute nach, und <a href="/de/wiki/energy-and-tech">Verteidigung</a> kann eine Garnison bis zum Doppelten zählen lassen.</p>
-<p>Das Senderad rechnet das für dich aus. Ziehst du von einem einzelnen Planeten, markiert es genau die Menge, die das Ziel <b>einnimmt</b>, Wachstum und Verteidigung eingerechnet. Lass auf der Marke los, und genau so viele Sonden fliegen, oder halte beim Ziehen <b>C</b>, dann fliegt dieselbe Menge, ohne dass sich das Rad öffnet.</p>
+<p>Das Senderad rechnet das für dich aus. Ziehst du von einem einzelnen Planeten, markiert es genau die Menge, die das Ziel <b>einnimmt</b>, Wachstum, Verteidigung und deinen eigenen Angriff eingerechnet. Lass auf der Marke los, und genau so viele Sonden fliegen, oder halte beim Ziehen <b>C</b>, dann fliegt dieselbe Menge, ohne dass sich das Rad öffnet.</p>
 <p>Die Marke gilt nur für eine einzelne Quelle. Mehrere Schwärme kommen als getrennte Gefechte an, und <a href="/de/wiki/energy-and-tech">Zähigkeit</a> gibt dem Verteidiger nach jedem einen Teil seiner Verluste zurück, ein Gruppenangriff hat also keine einzelne Zahl zum Anpeilen.</p>
 <p>Eine Ankunft blitzt als Druckwelle in der Farbe des Angreifers auf, sodass auch eine Landung sichtbar ist, auf die du nicht geachtet hast.</p>
 <h2>Die Geschwindigkeit hängt vom Startort ab</h2>
@@ -234,17 +234,18 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Energie & Technologie",
       title: "Energie & Technologie-Upgrades" + SUFFIX,
       description:
-        "Energie ist die Forschungswährung von Swarm MMO und kommt aus Sonnen. Gib sie für fünf Technologie-Upgrades aus, die Planeten und Schwärme nahe befreundeten Sonnen stärken.",
+        "Energie ist die Forschungswährung von Swarm MMO und kommt aus Sonnen. Gib sie für sechs Technologie-Upgrades aus, die Planeten und Schwärme nahe befreundeten Sonnen stärken.",
       heading: "Energie & Technologie-Upgrades",
       body: `
 <h2>Energie</h2>
 <p>Sonnen sind die einzige Energiequelle: jede Sonne in deinem Besitz bringt <b>1 Energie pro Minute</b> auf dein Guthaben, zu sehen im <b>Technik</b>-Panel. Das <a href="/de/wiki/black-holes">Schwarze Loch</a> einer Galaxie kollabieren zu lassen zahlt keine Energie direkt, es erhöht stattdessen diese Rate dauerhaft um eins pro Sonne (siehe <a href="/de/wiki/prestige">Prestige</a>). Energie wird im Clan nie geteilt.</p>
 <h2>Technologie-Upgrades</h2>
-<p>Fünf Upgrades, jedes bis <b>Stufe ${b.maxTechLevel}</b>. Sie helfen nur Planeten und Schwärmen im Radius einer Sonne, die dir oder einem Clan-Verbündeten gehört; ausserhalb wird nichts verstärkt.</p>
+<p>Sechs Upgrades, jedes bis <b>Stufe ${b.maxTechLevel}</b>. Sie helfen nur Planeten und Schwärmen im Radius einer Sonne, die dir oder einem Clan-Verbündeten gehört; ausserhalb wird nichts verstärkt.</p>
 <ul>
 <li><b>Geschwindigkeit (+${b.techVelocityPct}%/Stufe):</b> Schwärme fliegen schneller, wenn sie nahe einer befreundeten Sonne starten, egal ob von einem Planeten oder von der Sonne selbst.</li>
 <li><b>Konstruktion (+${b.techConstructionPct}%/Stufe):</b> verstärkte Planeten produzieren Sonden schneller.</li>
 <li><b>Verteidigung (+${b.techDefencePct}%/Stufe):</b> wird ein verstärkter Planet angegriffen, zählt seine Garnison mehr. Das <a href="/de/wiki/attacking">Senderad</a> eines Angreifers liest deine Stufe und markiert die höhere Schwelle, das hier kauft dir also Sonden und keine Überraschung.</li>
+<li><b>Angriff (+${b.techAssaultPct}%/Stufe):</b> Sonden zählen mehr, wenn der Schwarm nahe einer befreundeten Sonne gestartet ist. Dasselbe <a href="/de/wiki/attacking">Senderad</a> liest deine Stufe und markiert die niedrigere Schwelle. Angriff und Verteidigung auf gleicher Stufe heben sich genau auf.</li>
 <li><b>Zähigkeit (${b.techToughnessPct}%/Stufe):</b> wehrt ein verstärkter Planet einen Angriff ab, überlebt dieser Anteil der Sonden, die er sonst verloren hätte. Gegen eine Welle einzelner Schwärme summiert sich das.</li>
 <li><b>Umwandlung (${b.techConversionPct}%/Stufe):</b> Supersonden kosten weniger in der Umwandlung, wenn der Schwarm nahe einer befreundeten Sonne gestartet ist, auf Stufe ${b.maxTechLevel} also ${b.superProbeCostAtMaxConversion} statt ${b.superProbeCost} Sonden. Automatiken zahlen den vollen Preis.</li>
 </ul>

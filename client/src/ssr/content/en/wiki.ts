@@ -111,7 +111,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Capture</h2>
 <p>Your probes fight the defenders on arrival. Finish with more probes than the defender and the planet is yours. A tie goes to the defender, so taking a planet needs the garrison plus one. Probes sent to your own planets, or to an ally's, <b>reinforce</b> them instead.</p>
 <p>What you have to beat is the garrison at <b>arrival</b>, not the one on the planet when you launch. A level-${b.maxPlanetLevel} defender adds ${b.maxPlanetOutput} probes a minute the whole time your swarm is in the air, and <a href="/wiki/energy-and-tech">Defense</a> can make a garrison count for up to double.</p>
-<p>The send dial does that arithmetic for you. Drag from a single planet and it marks the exact send that <b>takes it</b>, growth and Defense included. Release on the mark to send that many and no more, or hold <b>C</b> through the drag to send the same amount without opening the dial.</p>
+<p>The send dial does that arithmetic for you. Drag from a single planet and it marks the exact send that <b>takes it</b>, growth, Defense and your own Assault included. Release on the mark to send that many and no more, or hold <b>C</b> through the drag to send the same amount without opening the dial.</p>
 <p>The mark is only drawn for a single source. Several swarms arrive as separate battles, and <a href="/wiki/energy-and-tech">Toughness</a> gives the defender part of its losses back after each one, so a group attack has no single number to aim at.</p>
 <p>An arrival flashes as a shockwave in the attacker's colour, so a landing you were not watching for is still visible on the map.</p>
 <h2>Speed depends on where you launch</h2>
@@ -233,17 +233,18 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
     nav: "Energy & Tech",
     title: "Energy & Tech Upgrades" + SUFFIX,
     description:
-      "Energy is Swarm MMO's research currency, earned from suns. Spend it on five tech upgrades that boost planets and swarms near friendly suns.",
+      "Energy is Swarm MMO's research currency, earned from suns. Spend it on six tech upgrades that boost planets and swarms near friendly suns.",
     heading: "Energy & Tech Upgrades",
     body: `
 <h2>Energy</h2>
 <p>Suns are the only source of energy: every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> pays no energy directly, it permanently raises that rate by one per sun instead (see <a href="/wiki/prestige">Prestige</a>). Energy is never shared inside a clan.</p>
 <h2>Tech upgrades</h2>
-<p>Five upgrades, each running to <b>level ${b.maxTechLevel}</b>. They only help planets and swarms inside the radius of a sun owned by you or a clan ally; outside one, nothing is boosted.</p>
+<p>Six upgrades, each running to <b>level ${b.maxTechLevel}</b>. They only help planets and swarms inside the radius of a sun owned by you or a clan ally; outside one, nothing is boosted.</p>
 <ul>
 <li><b>Velocity (+${b.techVelocityPct}%/lvl):</b> swarms travel faster when launched from near a friendly sun, whether from a planet or the sun itself.</li>
 <li><b>Construction (+${b.techConstructionPct}%/lvl):</b> boosted planets produce probes faster.</li>
 <li><b>Defense (+${b.techDefencePct}%/lvl):</b> when a boosted planet is attacked, its garrison counts for more. An attacker's <a href="/wiki/attacking">send dial</a> reads your level and marks the higher requirement, so this buys you probes rather than surprise.</li>
+<li><b>Assault (+${b.techAssaultPct}%/lvl):</b> probes count for more when the swarm launched from near a friendly sun. The same <a href="/wiki/attacking">send dial</a> reads your level and marks the lower requirement. Assault and Defense at the same level cancel exactly.</li>
 <li><b>Toughness (${b.techToughnessPct}%/lvl):</b> when a boosted planet holds off an attack, that share of the probes it would have lost survive. Against a wave of separate swarms it compounds.</li>
 <li><b>Conversion (${b.techConversionPct}%/lvl):</b> super-probes cost less to convert when the swarm launched from near a friendly sun, so at level ${b.maxTechLevel} one costs ${b.superProbeCostAtMaxConversion} probes instead of ${b.superProbeCost}. Automations keep the full price.</li>
 </ul>

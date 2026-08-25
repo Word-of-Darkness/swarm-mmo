@@ -74,6 +74,7 @@ import {
 import {
   buildPlayerData,
   buildBodyData,
+  attackerAssaultLevel,
   defenderDefenceLevel,
   effectiveStats,
   launchInputs,
@@ -389,6 +390,35 @@ function arrivingUnit(t: TFunc, targetKind: BodyKind, count: number): string {
  * one galaxy. Shared by the hover aggregate and the drag readout so the two cannot
  * describe the same border differently.
  */
+/**
+ * One body a launch could leave from, priced for this particular target.
+ *
+ * Everything circumstantial is resolved once in `collectAttackSources` and carried, rather
+ * than re-derived per consumer: the dial, the drag readout and the capture quote all have to
+ * agree, and each of them re-deriving `unitCost` or `travelMs` is how they stop agreeing.
+ */
+interface AttackSource {
+  id: bigint;
+  max: number;
+  distGU: number;
+  velMult: number;
+  travelMs: number;
+  unitCost: number;
+  floor: number;
+  outOfRange: boolean;
+  lossPct: number;
+  /** The source owner's Assault level, 0 unless the launch point is in their own sun. */
+  assault: number;
+}
+
+/** Where the source sits, which only the drawing passes need. */
+interface AttackSourceGeometry {
+  sourceX: number;
+  sourceY: number;
+  cx: number;
+  cy: number;
+}
+
 function borderTollLine(t: TFunc, lossPct: number): Array<{ text: string; color: string }> {
   if (lossPct <= 0) return [];
   if (lossPct >= UNREACHABLE_LOSS_PCT) return [{ text: t("drag.unreachable"), color: PINK }];
@@ -703,7 +733,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // whose target galaxy is unreachable, which makes it out of range at every payload.
     // `unitCost` is what one ARRIVING unit costs this source: the descriptor's flat
     // floor, except planet→sun, where the Conversion tech discounts it per source.
-    sources: Array<{ id: bigint; max: number; distGU: number; velMult: number; travelMs: number; unitCost: number; floor: number; outOfRange: boolean; lossPct: number }>;
+    sources: AttackSource[];
     targetId: bigint;
     aggMax: number;
     timeLabel: string;
@@ -954,7 +984,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // attack itself); planet→sun / sun→black-hole use disjoint id spaces.
       const selfTargetable = descriptor.sourceKind === descriptor.targetKind;
 
-      const full: Array<{ id: bigint; max: number; distGU: number; velMult: number; travelMs: number; sourceX: number; sourceY: number; cx: number; cy: number; unitCost: number; floor: number; outOfRange: boolean; lossPct: number }> = [];
+      const full: Array<AttackSource & AttackSourceGeometry> = [];
       for (const id of sourceIds) {
         if (selfTargetable && id === target.id) continue;
         let max: number;
@@ -966,11 +996,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // it launches super-probes it already holds, so nothing converts on the way out.
         let near = false;
         let conversion = 0;
+        // Assault is the attacker's own, granted by the sun the swarm leaves from, so it is
+        // resolved per source here alongside the other two. A sun source has none for the
+        // same reason it has no Conversion: the server's sun combat reads no tech level.
+        let assault = 0;
         if (descriptor.sourceKind === "planet") {
           const source = conn.db.planet.planetId.find(id);
           if (!source) continue;
           ({ nearFriendlySun: near, conversionLevel: conversion } =
             launchInputs(derived, source));
+          assault = attackerAssaultLevel(derived, source);
           const [srcInterval, srcRate] = effectiveStats(derived, source);
           max = computeProbes(
             source.probeCount,
@@ -1016,6 +1051,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           floor,
           outOfRange: max < floor,
           lossPct,
+          assault,
         });
       }
       return full;
@@ -1040,7 +1076,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     (
       descriptor: AttackDescriptor,
       targetId: bigint,
-      sources: Array<{ max: number; travelMs: number; unitCost: number; floor: number; outOfRange: boolean; lossPct: number }>,
+      sources: AttackSource[],
     ): CaptureQuote => {
       // A black hole accumulates megaprobes and never changes hands, so there is nothing
       // to mark.
@@ -1077,8 +1113,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
 
       // The requirement stands whether or not this source can meet it, so it is computed
-      // before affordability and reported either way.
-      const arriving = arrivingToCapture(garrison, defenceLevel);
+      // before affordability and reported either way. Both sides' tech enters here: the
+      // target's Defense raises the bar and this source's Assault lowers it.
+      const arriving = arrivingToCapture(garrison, defenceLevel, s.assault);
       const probes = s.outOfRange ? null : payloadToDeliver(arriving, s.unitCost, s.lossPct, s.max);
       // Out of reach, or the payload lands under the launch floor the server gates on.
       if (probes == null || probes < s.floor) return { kind: "tooExpensive", arriving };
@@ -1113,17 +1150,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Preview and send only count sources that can actually field one conversion unit.
       const aggMax = full.reduce((s, x) => s + (x.outOfRange ? 0 : x.max), 0);
       const [tsx, tsy] = worldToScreen(tx * GRID_UNIT, ty * GRID_UNIT);
-      const sources = full.map(({ id, max, distGU, velMult, travelMs, unitCost, floor, outOfRange, lossPct }) => ({ id, max, distGU, velMult, travelMs, unitCost, floor, outOfRange, lossPct }));
+      // Carried whole, geometry included. It used to be copied field by field to drop the
+      // four world coordinates, which cost a list that had to be extended by hand every time
+      // a source gained an input — and world coordinates cannot go stale in state the way
+      // screen ones would.
       setAttackSlider({
         descriptor,
-        sources,
+        sources: full,
         targetId,
         aggMax,
         timeLabel: travelTimeRangeLabel(full),
         screenX: tsx,
         screenY: tsy,
         // The dial only draws a mark it can actually commit, so only a `send` reaches it.
-        capture: captureSent(captureQuote(descriptor, targetId, sources)),
+        capture: captureSent(captureQuote(descriptor, targetId, full)),
       });
     },
     [worldToScreen, resolveTarget, collectAttackSources, captureQuote],

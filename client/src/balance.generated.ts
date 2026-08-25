@@ -116,6 +116,13 @@ export const TECH_CONSTRUCTION_PER_LEVEL: number = 0.005;
 
 export const TECH_DEFENCE_PER_LEVEL: number = 0.01;
 
+/**
+ * Deliberately the same as TECH_DEFENCE_PER_LEVEL, not derived from it: Assault multiplies the
+ * attacker where Defence multiplies the defender, so a maxed attacker and a maxed defender
+ * cancel exactly. Two leaves because retuning one side is the whole point of having both.
+ */
+export const TECH_ASSAULT_PER_LEVEL: number = 0.01;
+
 export const TECH_TOUGHNESS_PER_LEVEL: number = 0.005;
 
 export const TECH_CONVERSION_PER_LEVEL: number = 0.005;

@@ -17,4 +17,5 @@ export default __t.row({
   defense: __t.u8(),
   toughness: __t.u8(),
   conversion: __t.u8(),
+  assault: __t.u8(),
 });

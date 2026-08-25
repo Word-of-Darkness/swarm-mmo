@@ -47,6 +47,7 @@ import {
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   REFERRAL_REWARD_CREDITS,
   SET_COLOR_COST_CREDITS,
+  TECH_ASSAULT_PER_LEVEL,
   TECH_CONSTRUCTION_PER_LEVEL,
   TECH_CONVERSION_PER_LEVEL,
   TECH_DEFENCE_PER_LEVEL,
@@ -211,7 +212,7 @@ export function balance(locale: Locale) {
     ),
 
     /**
-     * What each tech buys per level, as the percentage the prose states it as. The five
+     * What each tech buys per level, as the percentage the prose states it as. The
      * coefficients used to be typed out at each call site, and three of them said 1% where
      * the server said 0.5%.
      */
@@ -220,6 +221,7 @@ export function balance(locale: Locale) {
     techDefencePct: n(TECH_DEFENCE_PER_LEVEL * 100),
     techToughnessPct: n(TECH_TOUGHNESS_PER_LEVEL * 100),
     techConversionPct: n(TECH_CONVERSION_PER_LEVEL * 100),
+    techAssaultPct: n(TECH_ASSAULT_PER_LEVEL * 100),
 
     /** Credits: what things cost and what the free sources pay. */
     commandCentreCredits: n(COMMAND_CENTER_COST_CREDITS),

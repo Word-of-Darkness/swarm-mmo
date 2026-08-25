@@ -350,6 +350,7 @@ export const PlayerTech = __t.object("PlayerTech", {
   defense: __t.u8(),
   toughness: __t.u8(),
   conversion: __t.u8(),
+  assault: __t.u8(),
 });
 export type PlayerTech = __Infer<typeof PlayerTech>;
 

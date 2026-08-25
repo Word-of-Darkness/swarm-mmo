@@ -13,10 +13,10 @@
 // recovering to 700 in between. The dial hides the detent for a multi-source selection
 // rather than pretend otherwise.
 //
-import { TECH_DEFENCE_PER_LEVEL } from "./balance.generated";
+import { TECH_ASSAULT_PER_LEVEL, TECH_DEFENCE_PER_LEVEL } from "./balance.generated";
 
-// Toughness is absent here for the same reason: a single landing either wins or holds, and
-// Toughness only changes the garrison left over after a hold.
+// Toughness and Salvage are absent here for the same reason: a single landing either wins or
+// holds, and both only change what is left over afterwards.
 /**
  * How much the Defense tech multiplies a garrison by for the win/loss decision. Applies
  * only to an owned planet inside the radius of a sun its own owner or their ally holds;
@@ -27,6 +27,14 @@ export function defenceMultiplier(defenseLevel: number): number {
   return 1 + TECH_DEFENCE_PER_LEVEL * defenseLevel;
 }
 
+/**
+ * The attacker's mirror of `defenceMultiplier`. Granted by the sun the swarm LAUNCHED from,
+ * not the one it is flying at, so the level belongs to the source body.
+ */
+export function assaultMultiplier(assaultLevel: number): number {
+  return 1 + TECH_ASSAULT_PER_LEVEL * assaultLevel;
+}
+
 /** The garrison the attacker actually has to out-number. Rust rounds half away from zero;
  *  so does `Math.round` for the non-negative values a garrison can take. */
 export function effectiveDefence(garrison: number, defenseLevel: number): number {
@@ -34,12 +42,25 @@ export function effectiveDefence(garrison: number, defenseLevel: number): number
 }
 
 /**
- * Arriving units needed to take the body. The server captures on a strict `>`, so a send
- * that exactly matches the effective garrison leaves the defender holding with nothing —
- * hence the +1.
+ * Arriving units needed to take the body. The server captures on a strict `>` between the
+ * two scaled sides, so this inverts the attacker's own scaling: the smallest real send whose
+ * effective count clears the effective garrison.
+ *
+ * Walked up from the closed-form candidate rather than trusted, because both sides round.
+ * The division can land a probe either side of the boundary, and the dial's whole promise is
+ * that the number it draws is the number that takes the planet.
  */
-export function arrivingToCapture(garrison: number, defenseLevel: number): number {
-  return effectiveDefence(garrison, defenseLevel) + 1;
+export function arrivingToCapture(
+  garrison: number,
+  defenseLevel: number,
+  assaultLevel = 0
+): number {
+  const target = effectiveDefence(garrison, defenseLevel);
+  const mult = assaultMultiplier(assaultLevel);
+  let arriving = Math.max(1, Math.floor(target / mult));
+  while (Math.round(arriving * mult) <= target) arriving += 1;
+  while (arriving > 1 && Math.round((arriving - 1) * mult) > target) arriving -= 1;
+  return arriving;
 }
 
 // The payload the capture detent pays is `payloadToDeliver` in launchSpec.ts: it is the

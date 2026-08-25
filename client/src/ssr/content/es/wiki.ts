@@ -112,7 +112,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Captura</h2>
 <p>Tus sondas pelean con los defensores al llegar. Si al final te quedan más sondas, el planeta es tuyo. El empate va para el defensor, así que tomar un planeta exige la guarnición más una. Las sondas enviadas a tus propios planetas, o a los de un aliado, los <b>refuerzan</b>.</p>
 <p>Lo que hay que superar es la guarnición <b>al llegar</b>, no la que ves al lanzar. Un defensor de nivel ${b.maxPlanetLevel} suma ${b.maxPlanetOutput} sondas por minuto todo el tiempo que tu enjambre está en vuelo, y <a href="/es/wiki/energy-and-tech">Defensa</a> puede hacer que una guarnición cuente hasta el doble.</p>
-<p>El dial de envío hace esa cuenta por ti. Si arrastras desde un solo planeta, marca el envío exacto que <b>lo conquista</b>, con el crecimiento y la Defensa incluidos. Suelta en la marca para enviar justo eso, o mantén <b>C</b> mientras arrastras para enviar lo mismo sin abrir el dial.</p>
+<p>El dial de envío hace esa cuenta por ti. Si arrastras desde un solo planeta, marca el envío exacto que <b>lo conquista</b>, con el crecimiento, la Defensa y tu propio Asalto incluidos. Suelta en la marca para enviar justo eso, o mantén <b>C</b> mientras arrastras para enviar lo mismo sin abrir el dial.</p>
 <p>La marca solo se dibuja para un origen. Varios enjambres llegan como peleas distintas, y <a href="/es/wiki/energy-and-tech">Resistencia</a> le devuelve al defensor parte de sus pérdidas tras cada una, así que un ataque en grupo no tiene una cifra única a la que apuntar.</p>
 <p>Una llegada destella como una onda de choque en el color del atacante, así que un aterrizaje que no estabas mirando sigue viéndose en el mapa.</p>
 <h2>La velocidad depende de desde dónde lanzas</h2>
@@ -234,17 +234,18 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Energía y tecnología",
       title: "Energía y mejoras tecnológicas" + SUFFIX,
       description:
-        "La energía es la moneda de investigación de Swarm MMO y sale de los soles. Gástala en cinco mejoras que refuerzan planetas y enjambres cerca de soles aliados.",
+        "La energía es la moneda de investigación de Swarm MMO y sale de los soles. Gástala en seis mejoras que refuerzan planetas y enjambres cerca de soles aliados.",
       heading: "Energía y mejoras tecnológicas",
       body: `
 <h2>Energía</h2>
 <p>Los soles son la única fuente de energía: cada sol tuyo suma <b>1 de energía por minuto</b> a tu saldo, que se ve en el panel de <b>Tecnología</b>. Colapsar el <a href="/es/wiki/black-holes">agujero negro</a> de una galaxia no paga energía directamente; lo que hace es subir ese ritmo de forma permanente en uno por sol (véase <a href="/es/wiki/prestige">Prestigio</a>). La energía nunca se comparte dentro de un clan.</p>
 <h2>Mejoras tecnológicas</h2>
-<p>Cinco mejoras, cada una hasta el <b>nivel ${b.maxTechLevel}</b>. Solo ayudan a planetas y enjambres dentro del radio de un sol tuyo o de un aliado de clan; fuera de ahí no hay bono.</p>
+<p>Seis mejoras, cada una hasta el <b>nivel ${b.maxTechLevel}</b>. Solo ayudan a planetas y enjambres dentro del radio de un sol tuyo o de un aliado de clan; fuera de ahí no hay bono.</p>
 <ul>
 <li><b>Velocidad (+${b.techVelocityPct}%/nivel):</b> los enjambres van más rápido cuando salen cerca de un sol aliado, ya sea desde un planeta o desde el propio sol.</li>
 <li><b>Construcción (+${b.techConstructionPct}%/nivel):</b> los planetas reforzados producen sondas más deprisa.</li>
 <li><b>Defensa (+${b.techDefencePct}%/nivel):</b> cuando atacan a un planeta reforzado, su guarnición cuenta más. El <a href="/es/wiki/attacking">dial de envío</a> del atacante lee tu nivel y marca el requisito mayor, así que esto te compra sondas, no sorpresa.</li>
+<li><b>Asalto (+${b.techAssaultPct}%/nivel):</b> las sondas cuentan más cuando el enjambre salió cerca de un sol aliado. El mismo <a href="/es/wiki/attacking">dial de envío</a> lee tu nivel y marca el requisito menor. Asalto y Defensa al mismo nivel se anulan exactamente.</li>
 <li><b>Resistencia (${b.techToughnessPct}%/nivel):</b> cuando un planeta reforzado aguanta un ataque, esa parte de las sondas que habría perdido sobrevive. Contra una oleada de enjambres sueltos se acumula.</li>
 <li><b>Conversión (${b.techConversionPct}%/nivel):</b> convertir supersondas cuesta menos cuando el enjambre salió cerca de un sol aliado, así que en el nivel ${b.maxTechLevel} una cuesta ${b.superProbeCostAtMaxConversion} sondas en vez de ${b.superProbeCost}. Las automatizaciones pagan el precio entero.</li>
 </ul>

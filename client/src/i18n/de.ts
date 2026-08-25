@@ -308,11 +308,13 @@ export const de: Catalog = {
   "tech.defense": "Verteidigung",
   "tech.toughness": "Zähigkeit",
   "tech.conversion": "Umwandlung",
+  "tech.assault": "Angriff",
   "tech.velocity.desc": (_f: Fmt, x: string) => `${x}× Schwarmgeschwindigkeit`,
   "tech.construction.desc": (_f: Fmt, x: string) => `${x}× Produktionsrate`,
   "tech.defense.desc": (_f: Fmt, x: string) => `${x}× Verteidigung nahe Sonnen`,
   "tech.toughness.desc": (_f: Fmt, pct: string) => `${pct}% der Verluste zurückgewinnen`,
   "tech.conversion.desc": (_f: Fmt, pct: string) => `Supersonden ${pct}% günstiger`,
+  "tech.assault.desc": (_f: Fmt, x: string) => `${x}× Angriff nahe Sonnen`,
   "tech.resetAll": "Alle Upgrades zurücksetzen",
 
   "common.confirm": "Bestätigen",

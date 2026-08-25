@@ -46,10 +46,17 @@ test.describe("Individual energy and tech upgrades", () => {
     // A fresh player has no energy, so the balance reads zero.
     await expect(panel.getByText("Energy: 0")).toBeVisible({ timeout: 5000 });
 
-    // All five upgrade types are listed at level 0 (mirrors the server's
-    // upgrade_type ids). Anchored on the "<Name> Lv <n>" row heading so the
-    // match can't drift into the effect description below it.
-    for (const name of ["Velocity", "Construction", "Defense", "Toughness", "Conversion"]) {
+    // Every upgrade type is listed at level 0 (mirrors the server's upgrade_type ids).
+    // Anchored on the "<Name> Lv <n>" row heading so the match can't drift into the
+    // effect description below it.
+    for (const name of [
+      "Velocity",
+      "Construction",
+      "Defense",
+      "Toughness",
+      "Conversion",
+      "Assault",
+    ]) {
       await expect(panel.getByText(new RegExp(`^${name} Lv 0$`))).toBeVisible();
     }
 
