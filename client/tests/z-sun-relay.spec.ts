@@ -1,9 +1,11 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame, execSql, querySql, getServiceToken } from "./helpers/test-utils";
+import { hex, identityOf, UNOWNED_KEY } from "./helpers/db";
 
 /**
  * Sun-sourced launches, driven through the canvas the way a player drives them: press on an
- * owned sun, drag to the target, release, commit on the dial.
+ * owned sun, drag to the target, release, commit on the dial. Clicking a target with a sun
+ * selection live is covered too, since that is the other half of the same gesture.
  *
  * This is the layer that had no coverage, and the gap was expensive. Giving a sun launch the
  * Velocity bonus made the shared source-pricing helper read the derived aggregates for a sun
@@ -78,8 +80,18 @@ async function galaxyLayout() {
   const galaxyId = String(col(gal[0], 0));
   const bh = { x: Number(col(gal[0], 1)), y: Number(col(gal[0], 2)) };
   const suns = (
-    await querySql(`SELECT sun_id, position_x, position_y FROM sun WHERE galaxy_id = ${galaxyId}`)
-  ).map((r) => ({ id: String(col(r, 0)), x: Number(col(r, 1)), y: Number(col(r, 2)) }));
+    await querySql(
+      `SELECT sun_id, position_x, position_y, owner_key FROM sun WHERE galaxy_id = ${galaxyId}`,
+    )
+  ).map((r) => ({
+    id: String(col(r, 0)),
+    x: Number(col(r, 1)),
+    y: Number(col(r, 2)),
+    // Read per run rather than assumed: the tests in this file leave suns owned behind them,
+    // so "neutral" is only true of whatever nobody has taken yet. Through `hex` because the
+    // endpoint prints the unowned identity as the single character "0".
+    neutral: hex(col(r, 3)) === UNOWNED_KEY,
+  }));
   expect(suns.length, "the galaxy has no suns").toBeGreaterThan(1);
   return { galaxyId, bh, suns };
 }
@@ -172,12 +184,11 @@ async function ownSunAt(
   zoom: number,
   centre: { x: number; y: number },
 ): Promise<void> {
-  const hex = await page.evaluate(() => (window as unknown as { __testIdentity?: string }).__testIdentity ?? "");
-  expect(hex, "page never resolved an identity").toBeTruthy();
-  expect(await callService("grant_sun", [Number(sunId), hex, GARRISON])).toBe("");
+  const mine = await identityOf(page);
+  expect(await callService("grant_sun", [Number(sunId), mine, GARRISON])).toBe("");
   expect(
     (await querySql(`SELECT owner_key FROM sun WHERE sun_id = ${sunId}`)).map((r) => String(col(r, 0))).join(),
-  ).toContain(hex);
+  ).toContain(mine);
 
   // `focusPlayer` centres on an owned sun, but it can only see the rows the browser holds,
   // and the grant happened tens of grid units from the spawn the camera is sitting on. The
@@ -301,6 +312,19 @@ async function sunSwarmsAt(targetId: string): Promise<Set<string>> {
   return new Set(rows.map((r) => String(col(r, 0))));
 }
 
+/**
+ * Put the sun at `at` into the map selection through its own radial menu, which is what turns
+ * the next click on a body into a send at it.
+ */
+async function selectSunAt(page: Page, at: { x: number; y: number }) {
+  await page.mouse.click(at.x, at.y);
+  await page.locator('button:has-text("Select")').click();
+  await expect(
+    page.getByText("1 sun selected"),
+    "the sun's radial menu did not put it in the selection",
+  ).toBeVisible();
+}
+
 test.describe("Sun launches", () => {
   // A throw inside a canvas event handler produces no failed assertion and no visible
   // change; without this the regression these tests exist for would still pass.
@@ -374,4 +398,67 @@ test.describe("Sun launches", () => {
     expect(launch.atBlackHole, "the launch was not recorded as a black-hole launch").toBe(true);
     expect(launch.probes, "the launch carried nothing").toBeGreaterThan(0);
   });
+
+  /**
+   * Aiming a sun by clicking rather than dragging: Select in the sun's own menu, then click
+   * the target.
+   *
+   * Both targets below were once unreachable this way. A neutral sun was never recorded as a
+   * click target at all, so pressing one fell through to a pan and released into nothing; an
+   * owned sun always reopened its own radial menu, so it could not become the selection's
+   * target either. Only a sun someone else held responded to a click, which left the drag as
+   * the only way to aim a sun at most of the map.
+   */
+  for (const target of ["a neutral sun", "an owned sun"] as const) {
+    test(`a sun selection sends at ${target} on click`, async ({ page }) => {
+      const neutralTarget = target === "a neutral sun";
+      const { suns } = await galaxyLayout();
+      await enterGame(page, { freshIdentity: true });
+      const viewport = page.viewportSize()!;
+      const centre = await canvasCentre(page);
+
+      // The same geometry search the drag tests use: the dial opens on the target either
+      // way, so a pair that makes a pressable dial for a drop makes one for a click.
+      const plan = planDrag(
+        suns.flatMap((source) =>
+          suns
+            .filter((t) => t.id !== source.id && (!neutralTarget || t.neutral))
+            .map((t) => ({ source, target: t })),
+        ),
+        centre,
+        viewport,
+      );
+      expect(plan, "no two suns in this galaxy share a screen above the grid-view zoom").not.toBeNull();
+      const { source, target: dest, zoom } = plan as {
+        source: (typeof suns)[0];
+        target: (typeof suns)[0];
+        zoom: number;
+      };
+
+      await ownSunAt(page, source.id, zoom, centre);
+      if (neutralTarget) {
+        // Out of reach on purpose, so the ring carries no capture mark and the last detent
+        // is the plain full send `commitFullSend` presses.
+        const outOfReach = GARRISON * 10;
+        expect(await execSql(`UPDATE sun SET probe_count = ${outOfReach} WHERE sun_id = ${dest.id}`)).toBe(true);
+        await waitForCachedSun(page, dest.id, (s) => !s.owned && s.probes === outOfReach);
+      } else {
+        // Granted after `ownSunAt` has already centred the camera, which picks whichever
+        // owned sun it finds first: with both granted up front, that need not be the source.
+        expect(await callService("grant_sun", [Number(dest.id), await identityOf(page), GARRISON])).toBe("");
+        await waitForCachedSun(page, dest.id, (s) => s.owned && s.probes === GARRISON);
+      }
+
+      const before = await sunSwarmsAt(dest.id);
+      await selectSunAt(page, centre);
+      const at = screenOf(dest, source, centre, zoom);
+      await page.mouse.click(at.x, at.y);
+      await commitFullSend(page);
+
+      const launch = await launchedSunSwarm(dest.id, before);
+      expect(launch.probes, "the click-driven send carried nothing").toBeGreaterThan(0);
+      expect(launch.probes, "the send carried more than the sun held").toBeLessThanOrEqual(GARRISON);
+      expect(launch.atBlackHole, "a sun-to-sun relay was recorded as a black-hole launch").toBe(false);
+    });
+  }
 });
