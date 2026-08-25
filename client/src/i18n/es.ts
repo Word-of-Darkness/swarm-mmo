@@ -281,7 +281,7 @@ export const es: Catalog = {
     `El panel Personalizar guarda tu enlace de invitación. Ganas ${f.n(reward)} créditos cuando alguien que lo sigue alcanza ${f.n(energy)} de energía total, y no hay límite de invitaciones pagadas.`,
   "tips.borderToll.title": "Elige tus cruces de frontera",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
-    `Una galaxia es inalcanzable durante sus primeros ${f.n(graceDays)} días. Después el peaje baja ${f.n(decayPerDay)}% al día, hasta llegar a 0 en el día ${f.n(openDays)}.`,
+    `Una galaxia que protege a jugadores nuevos es inalcanzable durante sus primeros ${f.n(graceDays)} días. Después el peaje baja ${f.n(decayPerDay)}% al día, hasta llegar a 0 en el día ${f.n(openDays)}. Siempre hay una galaxia sin frontera alguna.`,
   "tips.instability.title": "Las galaxias no duran para siempre",
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `El agujero negro de una galaxia se vuelve inestable a los ${f.n(instabilityDays)} días de creada y empieza a consumir su propia guarnición, ${f.n(startRate)} megasonda el primer día y el doble cada día siguiente. Si llega a 0 la galaxia colapsa y no paga a nadie.`,

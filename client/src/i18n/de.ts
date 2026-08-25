@@ -281,7 +281,7 @@ export const de: Catalog = {
     `Im Anpassen-Panel liegt dein Einladungslink. Du bekommst ${f.n(reward)} Credits, sobald jemand, der ihm folgt, ${f.n(energy)} Gesamtenergie erreicht, und die Zahl bezahlter Einladungen ist nicht begrenzt.`,
   "tips.borderToll.title": "Grenzübergänge wählen",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
-    `Eine Galaxie ist in den ersten ${f.n(graceDays)} Tagen unerreichbar. Danach sinkt der Zoll um ${f.n(decayPerDay)}% pro Tag und erreicht bis Tag ${f.n(openDays)} 0%.`,
+    `Eine Galaxie, die neue Spieler schützt, ist in den ersten ${f.n(graceDays)} Tagen unerreichbar. Danach sinkt der Zoll um ${f.n(decayPerDay)}% pro Tag und erreicht bis Tag ${f.n(openDays)} 0%. Eine Galaxie hat immer gar keine Grenze.`,
   "tips.instability.title": "Galaxien halten nicht ewig",
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `Das Schwarze Loch einer Galaxie wird mit ${f.n(instabilityDays)} Tagen instabil und beginnt, seine eigene Garnison aufzuzehren, ${f.n(startRate)} Megasonde am ersten Tag und danach jeden Tag doppelt so viel. Erreicht sie 0, kollabiert die Galaxie und zahlt niemandem etwas aus.`,

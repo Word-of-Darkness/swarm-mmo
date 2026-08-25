@@ -155,6 +155,10 @@ export const BORDER_TOLL_OPEN_DAYS = GALAXY_GRACE_PERIOD_DAYS + 100 / BORDER_TOL
 // BORDER_TOLL_DECAY_PCT_PER_DAY points per day, floored at 0. Documentation only — nothing in
 // the game reads this, because a launch reads the target galaxy's resolved toll off
 // `galaxy.crossLossPct`.
+//
+// This is the curve of a galaxy that starts out sheltering the players who spawned into it,
+// which is the one the wiki quotes. The world also keeps one galaxy created with no shield at
+// all so there is always somewhere to attack; that one reads 0 at every age.
 export function borderTollAtAgeDays(ageDays: number): number {
   if (ageDays < GALAXY_GRACE_PERIOD_DAYS) return 100;
   const decayed = BORDER_TOLL_DECAY_PCT_PER_DAY * (ageDays - GALAXY_GRACE_PERIOD_DAYS);

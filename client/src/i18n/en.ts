@@ -304,7 +304,7 @@ export const en = {
     `The Customize panel holds your invite link. You get ${f.n(reward)} credits when somebody who follows it reaches ${f.n(energy)} total energy, and there is no limit on how many invites you are paid for.`,
   "tips.borderToll.title": "Pick Your Border Crossings",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
-    `A galaxy is unreachable for its first ${f.n(graceDays)} days. After that the toll falls ${f.n(decayPerDay)}% a day, reaching 0 by day ${f.n(openDays)}.`,
+    `A galaxy that shelters new players is unreachable for its first ${f.n(graceDays)} days. After that the toll falls ${f.n(decayPerDay)}% a day, reaching 0 by day ${f.n(openDays)}. One galaxy always has no border at all.`,
   "tips.instability.title": "Galaxies Do Not Last",
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `A galaxy's black hole turns unstable at ${f.n(instabilityDays)} days old and starts eating its own garrison, ${f.n(startRate)} megaprobe the first day and twice as much every day after. Let it reach 0 and the galaxy collapses, paying nobody.`,

@@ -258,6 +258,14 @@ export async function enterGame(page: Page, { freshIdentity = false, showTips = 
     (window as unknown as { __testFingerprint?: string }).__testFingerprint = value;
   }, fp);
   if (!showTips) await suppressTips(page);
+  // Before touching the UI, wait until the world can actually take a spawn. A new player
+  // only ever lands in a galaxy whose shield still holds, so a spec that has aged the
+  // shielded galaxy past its grace period leaves nothing accepting spawns until the next
+  // maintenance tick provisions a replacement. Clicking PLAY into that window spends the
+  // retry budget below on a join the server is bound to refuse, and the test then times out
+  // with a screenshot of the landing page. Polling the condition the server gates on costs
+  // one SQL query when the world is already ready, which is the usual case.
+  await waitForSpawnableWorld();
   await page.goto("/");
   if (freshIdentity) {
     await page.evaluate(() => localStorage.clear());
@@ -416,11 +424,30 @@ export async function spawnMeteorite(galaxyId: number | string, lifetimeMs = 0):
 }
 
 /**
+ * The galaxies that will accept a spawn: ready, and still refusing everything from outside.
+ * Mirror of the server's `accepts_spawns`, and the right way for a spec to get hold of "the
+ * galaxy the player is in" when it has no player to read a home planet off.
+ */
+export const SPAWNABLE_GALAXY_SQL =
+  "SELECT galaxy_id FROM galaxy WHERE ready = true AND cross_loss_pct = 100";
+
+/**
+ * The counterpart: a ready galaxy an outsider can reach. The world keeps at least one free,
+ * and it never accepts spawns.
+ */
+export const OPEN_GALAXY_SQL =
+  "SELECT galaxy_id, cross_loss_pct, created_at FROM galaxy WHERE ready = true AND cross_loss_pct < 100";
+
+/**
  * Backdates `galaxyId` so it reads as `ageMs` old, via the service-only `age_galaxy`
  * reducer. Same purpose as `spawnMeteorite`'s lifetime override: a galaxy's clock runs in
  * days (three to the end of grace, thirteen to a zero border toll, fourteen to an unstable
  * black hole) and none of that is reachable inside a test's minute. The reducer refreshes
  * the galaxy's toll as it writes, so the row is consistent the moment this returns.
+ *
+ * Ageing never changes which kind of galaxy this is: the toll goes through the server's
+ * `next_border_toll`, which only ever lowers it, so a galaxy created with no shield stays
+ * open however young this makes it read.
  */
 export async function ageGalaxy(galaxyId: number | string, ageMs: number): Promise<boolean> {
   const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/call/age_galaxy`;
@@ -500,13 +527,20 @@ function killIfStillOurs(pid: number | undefined, expected: RegExp): void {
  *
  * That race is what made the first test in each spec that calls `resetModuleState` flaky.
  * Waiting for the condition the server actually gates on removes it.
+ *
+ * `ready` alone is not that condition. The world also keeps one galaxy created with no
+ * shield so there is always somewhere to attack, and that one never accepts a spawn, so the
+ * query has to mirror the server's `accepts_spawns`. The timeout is a minute rather than
+ * thirty seconds for the same reason: a spec that ages the shielded galaxy past its grace
+ * period leaves the world with nothing accepting spawns until the next
+ * GALAXY_MAINTENANCE_INTERVAL_MS tick provisions a replacement and it finishes generating.
  */
-export async function waitForSpawnableWorld(timeout = 30000): Promise<void> {
+export async function waitForSpawnableWorld(timeout = 60000): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < timeout) {
     // `querySql` resolves to [] while the database is still coming up, which is exactly the
     // keep-waiting case, so no error handling is needed here.
-    const ready = await querySql("SELECT galaxy_id FROM galaxy WHERE ready = true");
+    const ready = await querySql(SPAWNABLE_GALAXY_SQL);
     if (ready.length > 0) return;
     await new Promise((r) => setTimeout(r, 100));
   }

@@ -2013,6 +2013,53 @@
         }
     }
 
+    // ── The clamp that gives the world its second kind of galaxy ──────────────
+    //
+    // `galaxy_border_toll` above is only the CEILING. A galaxy created open
+    // (`GalaxyKind::Open`) is born at 0 and must stay there for life, which is what lets
+    // `Galaxy.cross_loss_pct` say by itself which of the two kinds a galaxy is, with no
+    // second column to keep in step.
+
+    #[test]
+    fn a_galaxy_created_without_a_shield_is_never_given_one() {
+        // A refresh that recomputed straight from age would hand the open galaxy a full
+        // shield on the very next tick — it is younger than the grace period for its first
+        // three days — and the world would have nothing to attack after all.
+        for age in [
+            0,
+            GALAXY_GRACE_PERIOD_MS - 1,
+            GALAXY_GRACE_PERIOD_MS,
+            BORDER_TOLL_OPEN_MS,
+            BLACK_HOLE_INSTABILITY_MS,
+            u64::MAX,
+        ] {
+            assert_eq!(next_border_toll(age, 0), 0, "an open galaxy paid a toll at {age} ms");
+        }
+    }
+
+    #[test]
+    fn an_ordinary_galaxy_keeps_the_toll_curve_it_always_had() {
+        // The clamp written the wrong way round (max instead of min) would un-shield every
+        // galaxy in the live world on deploy, which is the most expensive mistake available
+        // here. Same anchors as the tests above, through the writers' entry point.
+        assert_eq!(next_border_toll(0, UNREACHABLE_LOSS_PCT), 100);
+        assert_eq!(next_border_toll(GALAXY_GRACE_PERIOD_MS, UNREACHABLE_LOSS_PCT), 100);
+        assert_eq!(next_border_toll(GALAXY_GRACE_PERIOD_MS + DAY_MS, UNREACHABLE_LOSS_PCT), 90);
+        assert_eq!(next_border_toll(GALAXY_GRACE_PERIOD_MS + 5 * DAY_MS, 50), 50);
+        assert_eq!(next_border_toll(BORDER_TOLL_OPEN_MS, UNREACHABLE_LOSS_PCT), 0);
+    }
+
+    #[test]
+    fn an_open_galaxy_turns_unstable_on_the_same_clock_as_any_other() {
+        // "No shield" must not be read as "no clock". The instability countdown runs off
+        // `created_at` and knows nothing about the toll, so an open galaxy dies on schedule
+        // like everything else; an implementation that exempted it would leave the world
+        // accumulating immortal galaxies.
+        assert!(black_hole_is_unstable(BLACK_HOLE_INSTABILITY_MS));
+        assert!(!black_hole_is_unstable(BLACK_HOLE_INSTABILITY_MS - 1));
+        assert_eq!(next_border_toll(BLACK_HOLE_INSTABILITY_MS, 0), 0);
+    }
+
     // ── Unstable black holes ──────────────────────────────────────────────────
     //
     // A galaxy's only other end. `BLACK_HOLE_INSTABILITY_MS` after it was created its black
@@ -3192,6 +3239,124 @@
         assert_eq!(readiest_fraction(&[]), None);
         assert_eq!(readiest_fraction(&[0.4, 0.1, 0.25]), Some(0.1));
         assert_eq!(readiest_fraction(&[0.3]), Some(0.3));
+    }
+
+    // ── Sorting galaxies into the two kinds ───────────────────────────────────
+    //
+    // `accepts_spawns` and `is_free_open_galaxy` split the ready galaxies on the toll, and
+    // the maintenance tick keeps one of each around. `spawn_galaxy_fractions` and
+    // `free_open_galaxy_exists` are the DB-bound halves and are covered end-to-end in
+    // client/tests/galaxy-provisioning.spec.ts; the projection is modelled here with the
+    // filter written out, the way the tick composes it.
+
+    /// The spawn side of the tick: `(id, frac)` for the galaxies that still shelter spawns.
+    fn spawn_projection(galaxies: &[(u64, u32, f64)]) -> Vec<(u64, f64)> {
+        galaxies.iter()
+            .filter(|(_, pct, _)| accepts_spawns(*pct))
+            .map(|(id, _, frac)| (*id, *frac))
+            .collect()
+    }
+
+    #[test]
+    fn only_a_galaxy_whose_shield_still_holds_accepts_spawns() {
+        assert!(accepts_spawns(UNREACHABLE_LOSS_PCT));
+        assert!(!accepts_spawns(99));
+        assert!(!accepts_spawns(90));
+        assert!(!accepts_spawns(0));
+    }
+
+    #[test]
+    fn a_shield_that_has_begun_to_decay_no_longer_accepts_spawns() {
+        // One point of decay means the border already lets a swarm through, so the galaxy
+        // has stopped being somewhere it is safe to put a brand-new player. A lenient
+        // "mostly shielded" threshold here would place them in a galaxy invadable at 1%
+        // loss, which is the one thing this rule exists to prevent.
+        assert!(!accepts_spawns(UNREACHABLE_LOSS_PCT - 1));
+        // Complementary by construction: every toll is exactly one of the two.
+        for pct in 0..=UNREACHABLE_LOSS_PCT {
+            assert_ne!(
+                accepts_spawns(pct),
+                is_free_open_galaxy(pct, 0.0),
+                "toll {pct} is both or neither",
+            );
+        }
+    }
+
+    #[test]
+    fn an_unshielded_galaxy_is_never_a_spawn_target_however_empty_it_is() {
+        // The ordering is emptiest-first and a freshly generated open galaxy is always the
+        // emptiest thing in the world, so leaving the toll out of the projection would send
+        // every joining player straight into the galaxy meant to be attacked.
+        let galaxies = [(1u64, 0u32, 0.0), (2, UNREACHABLE_LOSS_PCT, 0.4)];
+        assert_eq!(spawnable_ordered(&spawn_projection(&galaxies)), vec![2]);
+    }
+
+    #[test]
+    fn an_empty_unshielded_galaxy_does_not_hold_the_prep_threshold_down() {
+        // Feeding every ready galaxy to the threshold would pin the readiest fraction at the
+        // open galaxy's 0.0 forever, so the eager pre-provisioning would never fire and the
+        // world would only ever notice it needs a spawn galaxy once joins were already
+        // failing.
+        let galaxies = [(1u64, 0u32, 0.0), (2, UNREACHABLE_LOSS_PCT, 0.4)];
+        let fracs: Vec<f64> = spawn_projection(&galaxies).into_iter().map(|(_, f)| f).collect();
+        assert_eq!(readiest_fraction(&fracs), Some(0.4));
+    }
+
+    #[test]
+    fn an_open_galaxy_whose_core_has_fallen_is_no_longer_free() {
+        // `<` is strict, mirroring `spawnable_ordered`: a galaxy sitting exactly at the cap
+        // is taken. The black hole alone carries a galaxy past it, so one conquest is what
+        // makes the world provision the next target.
+        assert!(!is_free_open_galaxy(0, GALAXY_OCCUPANCY_FULL));
+        assert!(is_free_open_galaxy(0, GALAXY_OCCUPANCY_FULL - 0.01));
+        assert!(is_free_open_galaxy(90, 0.0));
+        // A galaxy still sheltering spawns is never the attack target, empty or not.
+        assert!(!is_free_open_galaxy(UNREACHABLE_LOSS_PCT, 0.0));
+    }
+
+    // ── Which kind the world is short of ──────────────────────────────────────
+
+    #[test]
+    fn a_missing_spawn_galaxy_is_provisioned_before_a_missing_open_one() {
+        // Only one galaxy generates at a time. A world with nothing accepting spawns parks
+        // every joining player on the landing screen for the client's whole retry budget,
+        // while a missing attack target costs an established player one tick.
+        assert_eq!(galaxy_need(None, || false, || false), Some(GalaxyKind::Protected));
+    }
+
+    #[test]
+    fn an_open_galaxy_is_provisioned_once_the_spawn_side_is_satisfied() {
+        // Without this arm the feature ships silently doing nothing.
+        assert_eq!(galaxy_need(Some(0.0), || true, || false), Some(GalaxyKind::Open));
+    }
+
+    #[test]
+    fn a_world_with_a_spawn_galaxy_and_a_free_open_one_provisions_nothing() {
+        // An unconditional create here would add a galaxy every
+        // GALAXY_MAINTENANCE_INTERVAL_MS forever.
+        assert_eq!(galaxy_need(Some(0.0), || true, || true), None);
+    }
+
+    #[test]
+    fn neither_disk_walk_runs_once_the_prep_threshold_has_decided() {
+        // Both probes walk disks. Past the prep threshold the spawn side is already decided
+        // and the open side cannot change the outcome, so neither must be asked — that
+        // laziness is why both are closures rather than bools.
+        let asked = std::cell::Cell::new(0u32);
+        let probe = || {
+            asked.set(asked.get() + 1);
+            true
+        };
+        let open_probe = || {
+            asked.set(asked.get() + 1);
+            true
+        };
+
+        assert_eq!(
+            galaxy_need(Some(GALAXY_PREP_THRESHOLD), probe, open_probe),
+            Some(GalaxyKind::Protected),
+        );
+        assert_eq!(asked.get(), 0, "a disk walk ran even though the threshold already decided");
     }
 
     // ─── meteorite placement tests ────────────────────────────────────────

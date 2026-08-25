@@ -147,10 +147,16 @@ async function captureMeteorite(
   return { meteoriteId, probes };
 }
 
-/** The id of a galaxy that has finished generating, or "" while none has. */
+/**
+ * The id of a shielded galaxy that has finished generating, or "" while none has. Shielded
+ * so the meteorite lands in the galaxy the player is in, not in the open galaxy the world
+ * keeps as an attack target.
+ */
 async function readyGalaxyId(): Promise<string> {
-  const rows = await querySql("SELECT galaxy_id, ready FROM galaxy");
-  const ready = rows.find((r) => col(r, "ready", 1) === true);
+  const rows = await querySql("SELECT galaxy_id, ready, cross_loss_pct FROM galaxy");
+  const ready = rows.find(
+    (r) => col(r, "ready", 1) === true && Number(col(r, "cross_loss_pct", 2)) === 100,
+  );
   return ready ? String(col(ready, "galaxy_id", 0)) : "";
 }
 

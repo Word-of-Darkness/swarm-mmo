@@ -106,7 +106,7 @@ export function genrePages(b: Balance): GenrePage[] {
 
 <h2>What is genuinely different</h2>
 <p>OGame's depth sits in preparation. You decide what to build, in what order, against which neighbour, and a raid is the payoff of a plan laid days earlier. Swarm MMO has none of that machinery. Every planet produces the same thing, every order is the same order, and the decisions are about where and when rather than what.</p>
-<p>The other difference is the clock. A swarm lands in seconds, so a border can move while you watch. The slow clock is elsewhere: technology is bought with energy from suns you hold, runs to level ${b.maxTechLevel}, and a full run costs ${b.techRunTotal} energy, which is a goal measured in days. Crossing a galaxy border costs a share of the swarm that depends on the far side's age, up to all of it against one still in its first ${b.gracePeriodDays} days, so the map has real distance in it even though nothing travels for hours.</p>
+<p>The other difference is the clock. A swarm lands in seconds, so a border can move while you watch. The slow clock is elsewhere: technology is bought with energy from suns you hold, runs to level ${b.maxTechLevel}, and a full run costs ${b.techRunTotal} energy, which is a goal measured in days. Crossing a galaxy border costs a share of the swarm that depends on the far side, up to all of it against a galaxy still in its first ${b.gracePeriodDays} days, so the map has real distance in it even though nothing travels for hours.</p>
 
 <h2>What Swarm MMO does not have</h2>
 <ul>
@@ -236,7 +236,7 @@ export function genrePages(b: Balance): GenrePage[] {
 
 <h2>The prestige layer</h2>
 <p>A collapse is the reset. Hold every sun in a galaxy, capture the black hole at its core, stockpile ${b.collapseThreshold} megaprobes on it and collapse it. The galaxy is destroyed, your planets in it included, and every sun you own afterwards permanently produces more energy. Prestige, energy, technology levels, credits and skins live on the account and survive every collapse.</p>
-<p>The conversion chain is what makes a collapse a project rather than a purchase: probes become super-probes at a sun at ${b.superProbeCost} to 1, super-probes become megaprobes at a black hole at ${b.megaProbeCost} to 1, and anything under one full unit arrives as nothing. Crossing a galaxy border costs a share of the swarm that falls as the target galaxy ages, and raises both floors along with it: everything for its first ${b.gracePeriodDays} days, which is how long the players who spawned into it have before anyone outside can reach them, then ${b.borderTollDecayPctPerDay} per cent less each day until the border is free by day ${b.borderTollOpenDays}.</p>
+<p>The conversion chain is what makes a collapse a project rather than a purchase: probes become super-probes at a sun at ${b.superProbeCost} to 1, super-probes become megaprobes at a black hole at ${b.megaProbeCost} to 1, and anything under one full unit arrives as nothing. Crossing a galaxy border costs a share of the swarm that falls as the target galaxy ages, and raises both floors along with it: everything for a spawn galaxy's first ${b.gracePeriodDays} days, which is how long the players who spawned into it have before anyone outside can reach them, then ${b.borderTollDecayPctPerDay} per cent less each day until the border is free by day ${b.borderTollOpenDays}. One galaxy always has no border at all, so there is somewhere to attack at full strength.</p>
 
 <h2>Where it stops being an idle game</h2>
 <ul>

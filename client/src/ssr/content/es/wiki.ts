@@ -38,7 +38,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Tus primeros movimientos</h2>
 <ol>
 <li><b>Toma los planetas libres.</b> Arrastra desde tu planeta natal hasta uno sin dueño que tengas cerca y envía sondas. Cada planeta que tomas suma a tu producción, así que expándete pronto.</li>
-<li><b>Vigila tus fronteras.</b> Otros jugadores aparecen cerca de ti. Que los planetas cambien de color a tu alrededor significa que alguien se está expandiendo hacia ti. Una galaxia nueva está cerrada a los ataques desde otras galaxias durante sus primeros ${b.gracePeriodDays} días, pero los jugadores que aparecen dentro contigo no lo están.</li>
+<li><b>Vigila tus fronteras.</b> Otros jugadores aparecen cerca de ti. Que los planetas cambien de color a tu alrededor significa que alguien se está expandiendo hacia ti. La galaxia en la que apareces está cerrada a los ataques desde otras galaxias durante sus primeros ${b.gracePeriodDays} días, pero los jugadores que aparecen dentro contigo no lo están.</li>
 <li><b>Mejora.</b> Un planeta de nivel 10 produce diez veces lo que uno de nivel 1. Mejora los planetas que pienses mantener.</li>
 </ol>
 <h2>Misiones</h2>
@@ -118,7 +118,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>La velocidad depende de desde dónde lanzas</h2>
 <p>La velocidad del enjambre depende de <b>desde dónde sale</b>, no de cuántas sondas lleva. Los enjambres lanzados cerca del borde de una galaxia van hasta <b>4&times;</b> la velocidad base, y los que salen del centro a tan solo <b>&frac14;&times;</b>. Un enjambre lento le da más tiempo de reacción al defensor.</p>
 <h2>Atacar otra galaxia</h2>
-<p>Una galaxia recién creada es <b>inalcanzable</b> durante sus primeros ${b.gracePeriodDays} días. Todo lanzamiento hacia ella desde fuera se rechaza, y son las galaxias donde aparecen los jugadores nuevos. Su agujero negro cuenta el tiempo restante, y la galaxia aparece rodeada en el mapa. Después de eso, el mismo lugar muestra el peaje de frontera actual, que baja hacia el 0% conforme la galaxia envejece.</p>
+<p>Una galaxia nueva normalmente es <b>inalcanzable</b> durante sus primeros ${b.gracePeriodDays} días. Todo lanzamiento hacia ella desde fuera se rechaza, y son las galaxias donde aparecen los jugadores nuevos. Su agujero negro cuenta el tiempo restante, y la galaxia aparece rodeada en el mapa. Después de eso, el mismo lugar muestra el peaje de frontera actual, que baja hacia el 0% conforme la galaxia envejece. Una galaxia deja de aceptar jugadores nuevos en cuanto se abre su frontera.</p>
+<p>Siempre hay algo que atacar. Cuando todas las galaxias con sitio libre siguen protegidas, se crea una galaxia sin frontera alguna: sin protección, y sin peaje a ninguna edad, así que un enjambre llega a plena fuerza venga de donde venga. Nadie aparece en ella. Toma su agujero negro y se abre otra galaxia en otro sitio, y la que tomaste conserva su frontera abierta para siempre.</p>
 <p>Después de eso, al cruzar la frontera se destruye parte del enjambre. El peaje empieza en el 100% y baja un ${b.borderTollDecayPctPerDay}% al día conforme la galaxia envejece, hasta llegar al 0% en el día ${b.borderTollOpenDays}.</p>
 <table>
 <thead><tr><th>Edad de la galaxia</th><th>Enjambre perdido en la frontera</th></tr></thead>
@@ -161,7 +162,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       lead: "En el centro de cada galaxia hay un agujero negro. Colapsar uno es el final de partida, y destruye la galaxia que conquistaste para llegar hasta él.",
       body: `
 <p>Un agujero negro se dibuja como un disco negro rodeado de arcos de materia que cae, y se sigue viendo por mucho que te alejes. Empieza sin dueño y tiene una guarnición de <b>megasondas</b>.</p>
-<p>Mientras su galaxia siga dentro de sus primeros ${b.gracePeriodDays} días, el tiempo restante aparece bajo el recuento de la guarnición, y la galaxia aparece rodeada incluso alejándote lo bastante como para que dejen de dibujarse los cuerpos individuales. Hasta que eso se agote no se puede lanzar nada hacia ella desde fuera; después, ese mismo lugar muestra en su lugar el peaje de frontera actual, que baja hasta el 0% conforme la galaxia envejece (ver <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
+<p>Mientras no se pueda lanzar nada hacia su galaxia desde fuera, el tiempo restante aparece bajo el recuento de la guarnición, y la galaxia aparece rodeada incluso alejándote lo bastante como para que dejen de dibujarse los cuerpos individuales. Eso dura ${b.gracePeriodDays} días en una galaxia que nace protegida; después, ese mismo lugar muestra en su lugar el peaje de frontera actual, que baja hasta el 0% conforme la galaxia envejece (ver <a href="/es/wiki/attacking">Ataque y captura</a>). Una galaxia creada sin frontera no tiene ni el anillo ni la cuenta atrás, y su etiqueta empieza directamente en la espera de la inestabilidad.</p>
 <p>En cuanto el peaje llega al 0%, la etiqueta pasa a contar el tiempo que falta para la inestabilidad, y después hasta el momento en que se agota la guarnición. Esa última cuenta aparece en ámbar, y en la vista más alejada una galaxia inestable se ve rodeada en ámbar. Sea cual sea de las tres la que muestre la etiqueta, a ese nivel de zoom también aparece en el centro del disco de la galaxia, donde el agujero negro ya no se dibuja.</p>
 <h2>Atacar</h2>
 <p>Solo los soles pueden atacar un agujero negro. Arrastra desde uno de tus <b>soles</b> y, al llegar, cada <b>${b.megaProbeCost} supersondas se convierten en 1 megasonda</b>, así que un ataque necesita al menos ${b.megaProbeCost} supersondas. Supera la guarnición y el agujero negro es tuyo.</p>
@@ -190,7 +191,8 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 <p>Haz clic en un agujero negro que sea tuyo y el menú indica el tiempo que le queda a la guarnición, las próximas megasondas que se le restan y cuándo, y lo que se lleva el día siguiente, que es la cifra que un suministro tiene que igualar para mantener la guarnición.</p>
 <p>Una galaxia que nadie guarnece desaparece el día ${b.instabilityDays}. Una que se mantiene activamente dura cerca de un mes, y guarnecerla más apenas aporta nada: la tasa se duplica cada día, así que cuadruplicar tu producción solo retrasa el día en que cae unos dos días. Cada planeta del disco al nivel máximo llega al día ${b.fullDiskLifetimeDays}.</p>
 <p>Una reserva de ${b.collapseThreshold} megasondas, como la que exige un colapso con recompensa, aguanta sola cerca de ${b.collapseThresholdDaysAtOnset} días, sin que nada más la alimente.</p>
-<p>Aparecen galaxias nuevas a medida que las existentes se llenan, y una galaxia que termina de cualquiera de las dos formas libera su sitio.</p>`,
+<p>Aparecen galaxias nuevas a medida que las existentes se llenan, y una galaxia que termina de cualquiera de las dos formas libera su sitio.</p>
+<p>Una galaxia creada sin frontera envejece con el mismo reloj que cualquier otra, así que también se vuelve inestable en el día ${b.instabilityDays}. Cuando desaparece, otra galaxia abierta ocupa su lugar.</p>`,
       related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
@@ -288,6 +290,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Alejarse quita detalle en tres pasos. Planetas y soles se vuelven cuadrados y aparecen los botones de mapa. Más lejos solo se dibujan soles, agujeros negros y meteoritos, de modo que una galaxia se lee como un grupo de puntos. En el extremo, una galaxia es un solo disco del color de quien tenga su agujero negro, gris si sigue sin dueño. Una galaxia colapsada deja un trozo de rejilla vacío. La cuenta atrás del agujero negro pasa al centro del disco.</p>
 <h2>Mantener una galaxia</h2>
 <p>Una galaxia que quieras conservar necesita una guarnición en su agujero negro a partir del día ${b.instabilityDays}, la misma reserva que exige un colapso con recompensa (véase <a href="/es/wiki/black-holes">Agujeros negros</a>).</p>
+<p>Siempre hay al menos una galaxia con sitio libre a la que se puede llegar desde fuera, así que un jugador ya establecido nunca tiene que esperar a que se abra una frontera para tener un objetivo (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
 <h2>Mapas</h2>
 <p>Cambia entre los mapas Normal, Táctico y Logístico con los botones de la esquina inferior derecha mientras estás alejado. Los tres son gratuitos.</p>
 <p><b>Mapa táctico:</b> recolorea los objetos según la relación (azul tú, verde aliados, rojo enemigos), dibuja líneas de ataque y hace parpadear cualquier planeta o sol que esté siendo atacado.</p>

@@ -46,6 +46,9 @@ pub fn migration_update(ctx: &ReducerContext) {
     // under a marker that never fires again.
     migrate_legacy_galaxy_creation_dates(ctx);
     migrate_seed_black_hole_consumption(ctx);
+    // No migration for the "always one free galaxy an outsider can reach" invariant: a
+    // deploy converges on it by itself, because `process_galaxy_maintenance` provisions the
+    // open galaxy on its next tick. One added here would race that tick and leave two.
     ensure_world_loops(ctx);
 }
 
@@ -426,7 +429,7 @@ fn migrate_legacy_galaxy_creation_dates(ctx: &ReducerContext) {
     for galaxy in undated {
         ctx.db.galaxy().galaxy_id().update(Galaxy {
             created_at,
-            cross_loss_pct: galaxy_border_toll(age_ms),
+            cross_loss_pct: next_border_toll(age_ms, galaxy.cross_loss_pct),
             ..galaxy
         });
     }

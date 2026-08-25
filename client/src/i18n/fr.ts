@@ -280,7 +280,7 @@ export const fr: Catalog = {
     `Le panneau Personnaliser contient votre lien d'invitation. Vous gagnez ${f.n(reward)} crédits quand quelqu'un qui le suit atteint ${f.n(energy)} d'énergie totale, et il n'y a pas de limite aux invitations payées.`,
   "tips.borderToll.title": "Choisissez vos passages de frontière",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
-    `Une galaxie est inaccessible pendant ses ${f.n(graceDays)} premiers jours. Ensuite le péage baisse de ${f.n(decayPerDay)}% par jour, jusqu'à atteindre 0 au jour ${f.n(openDays)}.`,
+    `Une galaxie qui protège de nouveaux joueurs est inaccessible pendant ses ${f.n(graceDays)} premiers jours. Ensuite le péage baisse de ${f.n(decayPerDay)}% par jour, jusqu'à atteindre 0 au jour ${f.n(openDays)}. Une galaxie n'a toujours aucune frontière.`,
   "tips.instability.title": "Les galaxies ne durent pas éternellement",
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `Le trou noir d'une galaxie devient instable à ${f.n(instabilityDays)} jours et commence à consommer sa propre garnison, ${f.n(startRate)} mégasonde le premier jour puis deux fois plus chaque jour suivant. S'il atteint 0, la galaxie s'effondre et ne paie personne.`,

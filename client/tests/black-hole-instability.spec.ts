@@ -1,5 +1,12 @@
 import { test, expect } from "./helpers/base-test";
-import { enterGame, ageGalaxy, runMigrations, getServiceToken } from "./helpers/test-utils";
+import {
+  enterGame,
+  ageGalaxy,
+  runMigrations,
+  getServiceToken,
+  waitForSpawnableWorld,
+  SPAWNABLE_GALAXY_SQL,
+} from "./helpers/test-utils";
 import {
   BLACK_HOLE_INSTABILITY_MS,
   GALAXY_GRACE_PERIOD_MS,
@@ -63,13 +70,20 @@ async function waitFor<T>(
   return last;
 }
 
-/** A ready galaxy to experiment on, and its black hole's starting state. */
+/**
+ * A ready galaxy to experiment on, and its black hole's starting state.
+ *
+ * Deliberately a shielded one. The world also keeps a galaxy created with no shield so there
+ * is always somewhere to attack, and the toll assertions below would pass against that one
+ * for the wrong reason: it reads 0 from birth, so a test that ages it and then checks the
+ * toll has fallen proves nothing.
+ */
 async function readyGalaxy(): Promise<number> {
   const rows = await waitFor(
-    () => querySql("SELECT galaxy_id FROM galaxy WHERE ready = true"),
+    () => querySql(SPAWNABLE_GALAXY_SQL),
     (r) => r.length > 0,
   );
-  expect(rows.length, "no galaxy ever became ready").toBeGreaterThan(0);
+  expect(rows.length, "no shielded galaxy ever became ready").toBeGreaterThan(0);
   return Number(col(rows[0], 0));
 }
 
@@ -95,7 +109,19 @@ async function blackHole(galaxyId: number) {
 //
 // Timers are compressed with the service-only `age_galaxy` reducer, the way meteorites.spec
 // compresses an hour into two seconds.
+//
+// Every test here ages a galaxy past its grace period, which retires it as a spawn target:
+// only a galaxy whose border still refuses everything accepts new players. The next test to
+// call `enterGame` therefore has to wait for the maintenance tick to provision a replacement
+// and for it to finish generating, which is why the whole file waits for a spawnable world up
+// front and runs on a longer budget than the suite default. Without both, the first test to
+// enter after an ageing one spends `enterGame`'s retry budget and times out.
 test.describe("Unstable black holes", () => {
+  test.beforeEach(async () => {
+    test.setTimeout(150_000);
+    await waitForSpawnableWorld();
+  });
+
   test("the instability clock starts only after the border toll is gone", async ({ page }) => {
     // A rule the whole display rests on: the label shows the toll, then the wait for
     // instability. If instability arrived first, one spot would have two things to say.
@@ -151,7 +177,9 @@ test.describe("Unstable black holes", () => {
     await enterGame(page);
     const galaxyId = await readyGalaxy();
 
-    // Two galaxies, so destroying one leaves a world behind and the run stays usable.
+    // More than one galaxy, so destroying this one leaves a world behind and the run stays
+    // usable. Reliably true now rather than incidentally: the world keeps a shielded galaxy
+    // for spawns and a free open one to attack, so there are always at least two.
     const before = await querySql("SELECT galaxy_id FROM galaxy");
     // Everyone's prestige and credits before, so "nobody was paid" is a measurement rather
     // than a claim. This is the assertion that separates instability from a real collapse.

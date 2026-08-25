@@ -39,7 +39,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>İlk hamlelerin</h2>
 <ol>
 <li><b>Sahipsizleri al.</b> Ana gezegeninden yakındaki sahipsiz bir gezegene sürükle ve sonda yolla. Aldığın her gezegen üretimine eklenir, o yüzden erken büyü.</li>
-<li><b>Sınırlarını izle.</b> Diğer oyuncular senin yakınında doğar. Çevrende renk değiştiren gezegenler, birinin senin yönüne doğru büyüdüğü anlamına gelir. Yeni bir galaksi ilk ${b.gracePeriodDays} günü boyunca diğer galaksilerden gelen saldırılara kapalıdır, ama içinde seninle birlikte doğan oyuncular değildir.</li>
+<li><b>Sınırlarını izle.</b> Diğer oyuncular senin yakınında doğar. Çevrende renk değiştiren gezegenler, birinin senin yönüne doğru büyüdüğü anlamına gelir. İçine doğduğun galaksi ilk ${b.gracePeriodDays} günü boyunca diğer galaksilerden gelen saldırılara kapalıdır, ama içinde seninle birlikte doğan oyuncular değildir.</li>
 <li><b>Yükselt.</b> 10. seviyedeki bir gezegen, 1. seviyedekinin on katını üretir. Elinde tutmayı düşündüğün gezegenleri yükselt.</li>
 </ol>
 <h2>Görevler</h2>
@@ -119,7 +119,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Hız nereden fırlattığına bağlıdır</h2>
 <p>Sürü hızı, sürünün <b>nereden fırlatıldığına</b> bağlıdır, kaç sonda taşıdığına değil. Bir galaksinin kenarına yakın fırlatılan sürüler taban hızın <b>4&times;</b>'ine kadar çıkar, çekirdeğin derinlerinden çıkanlar ise <b>&frac14;&times;</b> kadar yavaş gider. Yavaş bir sürü savunana tepki vermek için daha çok zaman tanır.</p>
 <h2>Başka bir galaksiye saldırmak</h2>
-<p>Yeni oluşturulmuş bir galaksi ilk ${b.gracePeriodDays} günü boyunca <b>ulaşılamazdır</b>. Dışarıdan içeriye yapılan her fırlatma reddedilir, ve yeni oyuncular tam olarak bu galaksilere doğar. Kara deliği kalan zamanı sayar ve galaksi haritada çerçeveli görünür. Bundan sonra aynı yer, galaksi yaşlandıkça %0'a doğru düşen güncel sınır bedelini gösterir.</p>
+<p>Normalde yeni bir galaksi ilk ${b.gracePeriodDays} günü boyunca <b>ulaşılamazdır</b>. Dışarıdan içeriye yapılan her fırlatma reddedilir, ve yeni oyuncular tam olarak bu galaksilere doğar. Kara deliği kalan zamanı sayar ve galaksi haritada çerçeveli görünür. Bundan sonra aynı yer, galaksi yaşlandıkça %0'a doğru düşen güncel sınır bedelini gösterir. Bir galaksi, sınırı açılır açılmaz yeni oyuncu almayı bırakır.</p>
+<p>Saldıracak bir yer her zaman vardır. İçinde hâlâ yer olan bütün galaksiler kalkanlıyken, hiç sınırı olmayan bir galaksi oluşturulur: hiç kalkanı yoktur ve hiçbir yaşta sınır bedeli almaz, yani herhangi bir yerden gelen bir sürü tam güçle varır. Kimse orada doğmaz. Kara deliğini almak başka bir yerde yeni bir açık galaksi doğurur, ve aldığın galaksi açık sınırını kalıcı olarak korur.</p>
 <p>Ondan sonra galaksi sınırını geçerken sürünün bir kısmı yok olur. Bedel %100'den başlar ve galaksi yaşlandıkça günde %${b.borderTollDecayPctPerDay} düşer, ${b.borderTollOpenDays}. günde %0'a ulaşır.</p>
 <table>
 <thead><tr><th>Galaksi yaşı</th><th>Sınırda kaybolan sürü</th></tr></thead>
@@ -162,7 +163,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
       lead: "Her galaksinin merkezinde bir kara delik durur. Birini çökertmek oyun sonudur ve ona ulaşmak için fethettiğin galaksiyi yok eder.",
       body: `
 <p>Kara delik, içine düşen maddenin yaylarıyla çevrili siyah bir disk olarak çizilir ve ne kadar uzaklaştırırsan uzaklaştır görünür kalır. Sahipsiz başlar ve <b>mega sondalardan</b> oluşan bir garnizon tutar.</p>
-<p>Galaksisi ilk ${b.gracePeriodDays} günü içindeyken kalan zaman garnizon sayısının altında görünür ve tek tek gök cisimlerinin çizilmeyi bıraktığı kadar uzaklaştırsan bile galaksi çerçeveli kalır. Bu süre dolana dek dışarıdan içeriye hiçbir şey fırlatılamaz; bundan sonra aynı yer, galaksi yaşlandıkça %0'a düşen güncel sınır bedelini gösterir (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
+<p>Galaksisine dışarıdan hiçbir şey fırlatılamadığı sürece kalan zaman garnizon sayısının altında görünür ve tek tek gök cisimlerinin çizilmeyi bıraktığı kadar uzaklaştırsan bile galaksi çerçeveli kalır. Kalkanla başlayan bir galakside bu ${b.gracePeriodDays} gün sürer; bundan sonra aynı yer, galaksi yaşlandıkça %0'a düşen güncel sınır bedelini gösterir (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>). Sınırsız oluşturulan bir galakside ne çerçeve ne de geri sayım vardır; etiketi baştan dengesizlik beklentisini gösterir.</p>
 <p>Bedel %0'a indiğinde etiket bu kez dengesizliğe kalan süreyi, ardından garnizonun tükeneceği ana kalan süreyi saymaya başlar. Bu son sayaç kehribar rengindedir, ve en uzak yakınlaştırmada dengesiz bir galaksi de kehribar rengiyle çerçevelenir. Etiket üçünden hangisini gösteriyorsa, o yakınlaştırmada aynı bilgi galaksinin diskinin ortasında da durur; kara deliğin kendisi orada artık çizilmez.</p>
 <h2>Saldırı</h2>
 <p>Kara deliğe yalnızca güneşler saldırabilir. <b>Güneşlerinden</b> birinden sürükle; varışta her <b>${b.megaProbeCost} süper sonda 1 mega sondaya dönüşür</b>, yani bir saldırı en az ${b.megaProbeCost} süper sonda ister. Garnizonu aşarsan kara delik senindir.</p>
@@ -191,7 +192,8 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 <p>Sana ait bir kara deliğe tıkladığında menü, garnizonun kalan süresini, sıradaki ne kadar mega sondanın ne zaman düşeceğini ve gelecek günün ne kadar götüreceğini yazar; son sayı, garnizonu yerinde tutmak için beslemenin karşılaması gereken miktardır.</p>
 <p>Kimsenin garnizon koymadığı bir galaksi ${b.instabilityDays}. günde yok olur. Aktif olarak tutulan biri yaklaşık bir ay dayanır, ve daha fazlasını tutmak neredeyse hiçbir şey katmaz: hız her gün ikiye katlandığından üretimini dört katına çıkarmak çöküş gününü yalnızca yaklaşık iki gün geciktirir. Diskteki her gezegen en yüksek seviyedeyken çöküş ${b.fullDiskLifetimeDays}. günde gerçekleşir.</p>
 <p>Ödüllü bir çökertmenin istediği ${b.collapseThreshold} mega sondalık bir stok, başka hiçbir şey beslemese bile tek başına yaklaşık ${b.collapseThresholdDaysAtOnset} gün dayanır.</p>
-<p>Mevcut galaksiler doldukça yenileri doğar, ve hangi şekilde sona ererse ersin bir galaksi kendi yerini boşaltır.</p>`,
+<p>Mevcut galaksiler doldukça yenileri doğar, ve hangi şekilde sona ererse ersin bir galaksi kendi yerini boşaltır.</p>
+<p>Sınırsız oluşturulan bir galaksi de aynı saatle yaşlanır, yani o da ${b.instabilityDays}. günde dengesizleşir. O galaksi bittiğinde yerine başka bir açık galaksi gelir.</p>`,
       related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
@@ -289,6 +291,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Uzaklaştırmak ayrıntıyı üç adımda azaltır. Önce gezegenler ve güneşler kareye döner ve harita düğmeleri belirir. Daha uzakta yalnızca güneşler, kara delikler ve göktaşları çizilir, böylece bir galaksi nokta kümesi gibi okunur. En uzakta bir galaksi, kara deliğini kim tutuyorsa onun renginde tek bir disktir, kara delik hâlâ sahipsizse gri. Çökertilmiş bir galaksi geriye boş bir ızgara parçası bırakır. Kara deliğin geri sayımı diskin ortasına geçer.</p>
 <h2>Bir galaksiyi elde tutmak</h2>
 <p>Elde tutmayı düşündüğün bir galaksi, ${b.instabilityDays}. günden itibaren kara deliğinde bir garnizon ister; bu, ödüllü bir çökertmenin istediği aynı stoktur (bkz. <a href="/tr/wiki/black-holes">Kara Delikler</a>).</p>
+<p>Dışarıdan ulaşabileceğin, içinde hâlâ yer olan en az bir galaksi her zaman vardır, yani yerleşik bir oyuncunun hedef bulmak için bir sınırın açılmasını beklemesi gerekmez (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
 <h2>Haritalar</h2>
 <p>Uzaklaştırılmışken sağ alt köşedeki düğmelerle Varsayılan, Stratejik ve Lojistik haritalar arasında geçiş yap. Üçü de ücretsizdir.</p>
 <p><b>Stratejik harita:</b> cisimleri ilişkiye göre yeniden renklendirir (sen mavi, müttefikler yeşil, düşmanlar kırmızı), saldırı çizgilerini çizer ve saldırı altındaki her gezegeni ya da güneşi yanıp söndürür.</p>

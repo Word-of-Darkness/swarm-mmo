@@ -5,7 +5,11 @@ import { querySql } from "./helpers/test-utils";
 const col = (row: any, i: number) => (Array.isArray(row) ? row[i] : row);
 
 test("scratch: geometry", async () => {
-  const gal = await querySql("SELECT galaxy_id, center_x, center_y FROM galaxy");
+  // Shielded, so the geometry printed here is the galaxy a player is actually in and not
+  // the open galaxy the world keeps as an attack target.
+  const gal = await querySql(
+    "SELECT galaxy_id, center_x, center_y FROM galaxy WHERE cross_loss_pct = 100",
+  );
   console.log("GALAXIES", JSON.stringify(gal));
   const gid = String(col(gal[0], 0));
   const cx = Number(col(gal[0], 1));

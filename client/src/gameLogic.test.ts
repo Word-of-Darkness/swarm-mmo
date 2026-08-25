@@ -1122,11 +1122,30 @@ describe("focus target", () => {
 describe("blackHoleClock / blackHoleStatusLabel", () => {
   const HOUR = 3600_000;
 
-  it("is shielded and counts down the grace period while the galaxy is young", () => {
+  it("is shielded and counts down the grace period while the border still refuses everything", () => {
     const ageMs = GALAXY_GRACE_PERIOD_MS - 5 * HOUR;
-    const clock = blackHoleClock(ageMs, 0);
+    const clock = blackHoleClock(ageMs, UNREACHABLE_LOSS_PCT);
     expect(clock.phase).toBe("shielded");
     expect(blackHoleStatusLabel(clock, 0, 10)).toBe("5h 0m");
+  });
+
+  it("is not shielded at any age when the galaxy was created without a shield", () => {
+    // The world always keeps one galaxy with no shield and no toll so there is somewhere to
+    // attack. It is younger than the grace period for its first three days, so anything that
+    // reads the phase off the age would draw the one galaxy anyone can invade at full
+    // strength as the one nobody can touch, and label it with a countdown it does not have.
+    const clock = blackHoleClock(0, 0);
+    expect(clock.phase).toBe("stable");
+    expect(blackHoleStatusLabel(clock, 0, 10)).toBe(
+      formatGraceRemaining(BLACK_HOLE_INSTABILITY_MS),
+    );
+  });
+
+  it("counts an unshielded young galaxy down to instability on the normal clock", () => {
+    // No shield does not mean no clock: it dies on the same schedule as any other galaxy.
+    const clock = blackHoleClock(BLACK_HOLE_INSTABILITY_MS - 4 * HOUR, 0);
+    expect(clock.phase).toBe("stable");
+    expect(blackHoleStatusLabel(clock, 0, 10)).toBe("4h 0m");
   });
 
   it("shows the border toll while it has not decayed to zero, grace being over", () => {

@@ -46,10 +46,8 @@ import {
   METEORITE_COLOR,
   METEORITE_LIFETIME_MS,
   UNREACHABLE_LOSS_PCT,
-  BLACK_HOLE_INSTABILITY_MS,
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS,
-  GALAXY_GRACE_PERIOD_MS,
   type StrategicRelation,
   SUN_RADIUS,
   withAlpha,
@@ -162,7 +160,7 @@ const BH_ARCS = [
 ];
 const BH_OUTER_PX = SUN_BODY_RADIUS_PX * 1.8 + 1.25;
 
-// Shielded (grace period): nothing can reach it yet, so the arcs turn at a fraction of
+// Shielded (border refuses everything): nothing can reach it yet, so the arcs turn at a fraction of
 // their normal rate and a barrier pulse — a translucent ring expanding out from the
 // horizon and fading — repeats on top, the same "protected" language the halo below
 // gives a garrisoned body.
@@ -2073,12 +2071,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // The galaxy's clock, read once and shared by the body's motion below and the
         // countdown label after it, instead of the label repeating this same lookup on
-        // its own. Shielded during grace, capturable while the border toll has not yet
-        // decayed to zero, unstable once BLACK_HOLE_INSTABILITY_MS has passed, stable in
-        // between — exclusive and exhaustive, so this always lands on exactly one.
+        // its own. Shielded while the border refuses everything, capturable while the border
+        // toll has not yet decayed to zero, unstable once the instability clock has run out,
+        // stable in between — exclusive and exhaustive, so this always lands on exactly one.
+        //
+        // A missing galaxy row fails CLOSED at UNREACHABLE_LOSS_PCT, the same guess
+        // `galaxyLossPct` makes: the client subscribes to the whole table, so this is a row
+        // that has not arrived rather than a galaxy that does not exist, and drawing it as
+        // freely reachable is the worse of the two.
         const galaxy = conn.db.galaxy.galaxyId.find(bh.galaxyId);
         const ageMs = galaxy ? now - Number(galaxy.createdAt.toMillis()) : 0;
-        const clock = blackHoleClock(ageMs, galaxy?.crossLossPct ?? 0);
+        const clock = blackHoleClock(ageMs, galaxy?.crossLossPct ?? UNREACHABLE_LOSS_PCT);
         const { unstableFor, phase } = clock;
         const unstable = phase === "unstable";
 
@@ -2288,14 +2291,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.fill();
           ctx.restore();
 
-          // Mark the rim of a galaxy that is either too young to invade or running out of
-          // time, since nothing else draws at this zoom level to say so. Cyan while it is
-          // still in its grace period, amber once its black hole has turned unstable.
+          // Mark the rim of a galaxy that either cannot be invaded yet or is running out of
+          // time, since nothing else draws at this zoom level to say so. Cyan while its
+          // border still refuses everything, amber once its black hole has turned unstable.
+          //
+          // Off the phase, not the age: the world keeps one galaxy that was created with no
+          // shield, and ringing that one cyan would advertise the single galaxy anyone can
+          // invade at full strength as the one nobody can touch.
           const ageMs = now - Number(g.createdAt.toMillis());
           const clock = blackHoleClock(ageMs, g.crossLossPct);
-          const rim = ageMs < GALAXY_GRACE_PERIOD_MS
+          const rim = clock.phase === "shielded"
             ? CYAN
-            : ageMs >= BLACK_HOLE_INSTABILITY_MS
+            : clock.phase === "unstable"
               ? METEORITE_COLOR
               : null;
           if (rim) {

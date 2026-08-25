@@ -67,6 +67,15 @@ const GALAXY_GRACE_PERIOD_MS: u64 = balance::GALAXY_GRACE_PERIOD_DAYS * 24 * 3_6
 /// How many percentage points the border toll falls per day once grace ends, down to 0.
 /// See `galaxy_border_toll`.
 const BORDER_TOLL_DECAY_PCT_PER_DAY: u32 = balance::BORDER_TOLL_DECAY_PCT_PER_DAY;
+/// The toll at which a galaxy is not merely expensive to reach but closed: `border_toll`
+/// refuses every launch from outside at this value, and `launch_spec` refuses to price one.
+///
+/// Load-bearing beyond the refusal, because it is also how the module tells the two kinds of
+/// galaxy apart without a column: a galaxy carrying exactly this toll is sheltering the
+/// players who spawned into it (`accepts_spawns`), and anything below it is a galaxy an
+/// outsider can reach (`is_free_open_galaxy`). Those two are complements, so every ready
+/// galaxy is exactly one of them.
+const UNREACHABLE_LOSS_PCT: u32 = balance::UNREACHABLE_LOSS_PCT;
 /// Galaxy ages (days) the wiki's border-toll table has a row for. Lives beside the decay
 /// rate rather than in the test module so that retuning it and re-reading what the prose
 /// promises are the same edit; `border_toll_fixture_is_current` turns these into
@@ -891,20 +900,28 @@ pub struct Galaxy {
     pub seed: u64,
     /// Up-front generation finished — players may spawn here.
     pub ready: bool,
-    /// Percentage of a swarm destroyed at this galaxy's border, derived from its age (see
-    /// `galaxy_border_toll`). 100 means unreachable: no launch from outside is accepted at
-    /// all. Held at 100 for `GALAXY_GRACE_PERIOD_MS` after `created_at`, then falls
-    /// `BORDER_TOLL_DECAY_PCT_PER_DAY` per day down to 0 — see `refresh_border_tolls`.
+    /// Percentage of a swarm destroyed at this galaxy's border. `UNREACHABLE_LOSS_PCT` means
+    /// unreachable: no launch from outside is accepted at all.
+    ///
+    /// This is the galaxy's STATE, not a function of its age. Age only sets the ceiling
+    /// (`galaxy_border_toll`): a galaxy created to shelter spawns starts at
+    /// `UNREACHABLE_LOSS_PCT`, holds there for `GALAXY_GRACE_PERIOD_MS` after `created_at`
+    /// and then falls `BORDER_TOLL_DECAY_PCT_PER_DAY` per day to 0, while a galaxy created
+    /// open (`GalaxyKind::Open`) starts at 0 and stays there for life, conquest included,
+    /// because every writer goes through `next_border_toll`. Which of the two a galaxy is is
+    /// read back off this column and nowhere else: `accepts_spawns` and
+    /// `is_free_open_galaxy`.
     ///
     /// The resolved percentage is stored rather than recomputed from `created_at` on every
     /// read, and that is what makes the client able to show it: it already subscribes to
     /// this column in full (`SELECT * FROM galaxy`).
     ///
-    /// Written only by `process_galaxy_maintenance`, so it is at most
-    /// GALAXY_MAINTENANCE_INTERVAL_MS stale. The default is the legacy flat toll, which
-    /// keeps existing rows behaving as they did for the one tick after a deploy; a galaxy
-    /// created after this shipped starts at 100, since a galaxy still being generated has
-    /// no owners.
+    /// Written only by `process_galaxy_maintenance` (plus the service-only `age_galaxy` and
+    /// one migration), so it is at most GALAXY_MAINTENANCE_INTERVAL_MS stale. The default is
+    /// the legacy flat toll, which is harmless under the clamp: rows that predate
+    /// `created_at` are dated past a zero toll by `migrate_legacy_galaxy_creation_dates` and
+    /// land at 0 either way, and any row that has seen one refresh already holds exactly
+    /// what its age implies.
     #[default(90u32)]
     pub cross_loss_pct: u32,
     /// When this galaxy was created (`create_galaxy`), which is what `cross_loss_pct`'s
@@ -1800,9 +1817,40 @@ fn pick_galaxy_center(ctx: &ReducerContext) -> (i32, i32) {
     }
 }
 
+/// The two kinds of galaxy the world provisions, which differ in one thing only: whether the
+/// galaxy gets a border (`Galaxy.cross_loss_pct`) at all.
+///
+/// A `Protected` galaxy is the ordinary one. It is born unreachable, shelters the players who
+/// spawn into it for `GALAXY_GRACE_PERIOD_MS`, and then opens up as it ages.
+///
+/// An `Open` galaxy is born with no shield and no toll, so an established player can invade
+/// it at full strength the moment it has finished generating, and it never accepts a spawn
+/// (`accepts_spawns`). The world keeps one reachable, uncrowded galaxy around so there is
+/// always somewhere to attack; see `galaxy_need`.
+///
+/// Everything else about the two is identical. In particular an `Open` galaxy ages, turns
+/// unstable and dies on the same `BLACK_HOLE_INSTABILITY_MS` clock as any other, because
+/// that clock reads `created_at` and knows nothing about the toll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GalaxyKind {
+    Protected,
+    Open,
+}
+
+impl GalaxyKind {
+    /// The `Galaxy.cross_loss_pct` this kind is born carrying. `next_border_toll` never
+    /// raises it afterwards, so this single value is the whole difference between the two.
+    fn birth_toll(self) -> u32 {
+        match self {
+            GalaxyKind::Protected => UNREACHABLE_LOSS_PCT,
+            GalaxyKind::Open => 0,
+        }
+    }
+}
+
 /// Create a new (not-yet-generated) galaxy: pick a non-overlapping center, seed it, place
 /// its neutral black hole at the center, and kick off batched generation.
-fn create_galaxy(ctx: &ReducerContext) -> u64 {
+fn create_galaxy(ctx: &ReducerContext, kind: GalaxyKind) -> u64 {
     let (cx, cy) = pick_galaxy_center(ctx);
     let seed = ctx.rng().r#gen::<u64>();
     let galaxy = ctx.db.galaxy().insert(Galaxy {
@@ -1811,9 +1859,10 @@ fn create_galaxy(ctx: &ReducerContext) -> u64 {
         center_y: cy,
         seed,
         ready: false,
-        // Held at 100 for GALAXY_GRACE_PERIOD_MS, then `process_galaxy_maintenance` relaxes
-        // it as the galaxy ages (see `refresh_border_tolls`).
-        cross_loss_pct: 100,
+        // A protected galaxy is held at UNREACHABLE_LOSS_PCT for GALAXY_GRACE_PERIOD_MS and
+        // then relaxed as it ages; an open one starts at 0 and `next_border_toll` keeps it
+        // there for life (see `refresh_border_tolls`).
+        cross_loss_pct: kind.birth_toll(),
         created_at: ctx.timestamp,
     });
     ctx.db.black_hole().insert(BlackHole {
@@ -2485,11 +2534,12 @@ fn compute_travel_time_ms(dist_gu: f64, source_x: i32, source_y: i32, cx: i32, c
 /// of the two adjacent whole percents — the toll only ever reads low once it has fully
 /// earned it.
 ///
-/// The result is stored on `Galaxy.cross_loss_pct` and read from there by everything else,
-/// including the client; nothing recomputes this.
+/// The result is the CEILING for `Galaxy.cross_loss_pct`, not the value itself: a galaxy
+/// created without a shield starts below this curve and stays there, so writers go through
+/// `next_border_toll` rather than storing this directly.
 fn galaxy_border_toll(age_ms: u64) -> u32 {
     if age_ms < GALAXY_GRACE_PERIOD_MS {
-        return 100;
+        return UNREACHABLE_LOSS_PCT;
     }
     // `ms_open` is capped before multiplying: age can be an arbitrary u64 (a galaxy older
     // than the server itself), and `100 / BORDER_TOLL_DECAY_PCT_PER_DAY` days of decay
@@ -2500,7 +2550,23 @@ fn galaxy_border_toll(age_ms: u64) -> u32 {
     let ms_to_zero = (100 / BORDER_TOLL_DECAY_PCT_PER_DAY) as u64 * DAY_MS;
     let ms_open = (age_ms - GALAXY_GRACE_PERIOD_MS).min(ms_to_zero);
     let decayed_pct = (BORDER_TOLL_DECAY_PCT_PER_DAY as u64 * ms_open) / DAY_MS;
-    100u32 - decayed_pct.min(100) as u32
+    UNREACHABLE_LOSS_PCT - decayed_pct.min(UNREACHABLE_LOSS_PCT as u64) as u32
+}
+
+/// The toll a galaxy should carry now: what its age implies, never above what it already
+/// carries.
+///
+/// The clamp is invisible to an ordinary galaxy, because `galaxy_border_toll` already only
+/// ever falls with age. What it buys is the other kind of galaxy: one created with a toll of
+/// 0 (`GalaxyKind::Open`) is never re-shielded by a later tick, however young it still is.
+/// That is what lets "has this galaxy got a shield" be answered by `Galaxy.cross_loss_pct`
+/// alone, with no second column to keep in step with it.
+///
+/// Every writer of `cross_loss_pct` goes through here — `refresh_border_tolls`, `age_galaxy`
+/// and `migrate_legacy_galaxy_creation_dates` — so a galaxy's kind cannot be changed by
+/// anything short of creating it.
+fn next_border_toll(age_ms: u64, current_pct: u32) -> u32 {
+    galaxy_border_toll(age_ms).min(current_pct)
 }
 
 /// Fixed-point denominator the consumption rate is carried in. A doubling window's
@@ -2801,7 +2867,8 @@ fn border_toll(ctx: &ReducerContext, source_galaxy_id: u64, target_galaxy_id: u6
     if source_galaxy_id == target_galaxy_id {
         return 0;
     }
-    ctx.db.galaxy().galaxy_id().find(target_galaxy_id).map_or(100, |g| g.cross_loss_pct)
+    ctx.db.galaxy().galaxy_id().find(target_galaxy_id)
+        .map_or(UNREACHABLE_LOSS_PCT, |g| g.cross_loss_pct)
 }
 
 /// The center of the galaxy a body belongs to. Falls back to (0,0) if the galaxy row
@@ -3865,7 +3932,10 @@ fn ensure_world_loops(ctx: &ReducerContext) {
 pub fn init(ctx: &ReducerContext) {
     ensure_world_loops(ctx);
     // Create the first galaxy (centered at the origin); it generates in batched bands.
-    create_galaxy(ctx);
+    // Protected, because a world nobody can spawn into is not a world; the open galaxy the
+    // invariant asks for arrives on the first `process_galaxy_maintenance` tick after this
+    // one has finished generating.
+    create_galaxy(ctx, GalaxyKind::Protected);
 }
 
 /// Generate a unique "Guest-XXXXXXXX" username.
@@ -4600,22 +4670,71 @@ fn galaxy_owned_fraction(ctx: &ReducerContext, galaxy_id: u64) -> f64 {
     )
 }
 
-/// Ready galaxies that are still under `GALAXY_OCCUPANCY_FULL`, ordered by owned-fraction
-/// ascending (emptiest first) so joining players fill the readiest galaxy first.
-fn spawnable_galaxies_by_room(ctx: &ReducerContext) -> Vec<u64> {
-    spawnable_ordered(&ready_galaxy_fractions(ctx))
+/// Whether a ready galaxy will take a spawn.
+///
+/// A galaxy accepts new players for exactly as long as no outsider can reach it: the test is
+/// `== UNREACHABLE_LOSS_PCT` rather than a threshold, because that is the precise value
+/// `border_toll` refuses a crossing at. So nobody is ever placed in a galaxy that is already
+/// invadable at some fraction of full strength, and a galaxy created open (born at 0) is
+/// never a spawn target at any age.
+///
+/// Complement of `is_free_open_galaxy` on the toll, so every ready galaxy is exactly one of
+/// "shelters spawns" and "can be invaded".
+fn accepts_spawns(cross_loss_pct: u32) -> bool {
+    cross_loss_pct == UNREACHABLE_LOSS_PCT
 }
 
-/// `(galaxy_id, owned_fraction)` for every ready galaxy, in `galaxy().iter()` order.
+/// Whether a ready galaxy is the free, unprotected galaxy the world must always have: one an
+/// outsider can reach, with room left in it.
 ///
-/// Computing this walks every planet and sun of every ready galaxy, so callers that need both the
-/// emptiest fraction and the spawnable ordering take it once and derive both from the result
-/// rather than paying for the walk twice.
-fn ready_galaxy_fractions(ctx: &ReducerContext) -> Vec<(u64, f64)> {
+/// `GALAXY_OCCUPANCY_FULL` is the same cap spawning uses. The black hole alone is ~82% of a
+/// galaxy's weight (`owned_fraction_of`), so a single conquest carries a galaxy past it and
+/// the world provisions a fresh target.
+fn is_free_open_galaxy(cross_loss_pct: u32, frac: f64) -> bool {
+    cross_loss_pct < UNREACHABLE_LOSS_PCT && frac < GALAXY_OCCUPANCY_FULL
+}
+
+/// Ready galaxies that accept spawns and are still under `GALAXY_OCCUPANCY_FULL`, ordered by
+/// owned-fraction ascending (emptiest first) so joining players fill the readiest galaxy
+/// first.
+fn spawnable_galaxies_by_room(ctx: &ReducerContext) -> Vec<u64> {
+    spawnable_ordered(&spawn_galaxy_fractions(ctx))
+}
+
+/// `(galaxy_id, cross_loss_pct)` for every ready galaxy, in `galaxy().iter()` order. Two
+/// columns off the row; no disk is walked. This is how the maintenance tick sorts galaxies
+/// into the two kinds before paying for anything.
+fn ready_galaxy_tolls(ctx: &ReducerContext) -> Vec<(u64, u32)> {
     ctx.db.galaxy().iter()
         .filter(|g| g.ready)
-        .map(|g| (g.galaxy_id, galaxy_owned_fraction(ctx, g.galaxy_id)))
+        .map(|g| (g.galaxy_id, g.cross_loss_pct))
         .collect()
+}
+
+/// `(galaxy_id, owned_fraction)` for every ready galaxy that accepts spawns, in
+/// `galaxy().iter()` order — the one input both the spawnable ordering and the prep threshold
+/// are derived from, so the walk is paid for once.
+///
+/// Deliberately walks ONLY the galaxies that can still take a spawn. Nothing reads the owned
+/// fraction of a galaxy whose shield has lapsed except `free_open_galaxy_exists`, which does
+/// its own short-circuiting walk over exactly the galaxies this one skips, and walking a disk
+/// is the most expensive thing the maintenance tick does.
+fn spawn_galaxy_fractions(ctx: &ReducerContext) -> Vec<(u64, f64)> {
+    ready_galaxy_tolls(ctx).into_iter()
+        .filter(|(_, pct)| accepts_spawns(*pct))
+        .map(|(galaxy_id, _)| (galaxy_id, galaxy_owned_fraction(ctx, galaxy_id)))
+        .collect()
+}
+
+/// Whether the world still has a free galaxy an outsider can reach.
+///
+/// Short-circuits on the first one, so the common case is a single disk walk: in a settled
+/// world the oldest galaxy is both reachable and far from full, and it is the first thing
+/// `galaxy().iter()` yields.
+fn free_open_galaxy_exists(ctx: &ReducerContext) -> bool {
+    ready_galaxy_tolls(ctx).into_iter()
+        .filter(|(_, pct)| !accepts_spawns(*pct))
+        .any(|(galaxy_id, pct)| is_free_open_galaxy(pct, galaxy_owned_fraction(ctx, galaxy_id)))
 }
 
 /// Pure core of `spawnable_galaxies_by_room`: drop the galaxies at or over capacity, then
@@ -4653,9 +4772,41 @@ fn needs_new_galaxy(readiest: Option<f64>, spawn_available: impl FnOnce() -> boo
     }
 }
 
+/// Which kind of galaxy, if any, the world is short of.
+///
+/// Two standing invariants: somewhere for a joining player to spawn, and one free galaxy an
+/// outsider can reach so an established player always has something to attack. The second is
+/// usually met by an ordinary galaxy whose shield has lapsed; only when every free galaxy is
+/// still sheltering spawns does the world have to create one open (`GalaxyKind::Open`).
+///
+/// The spawn side wins when both are missing, and the ordering is not arbitrary: only one
+/// galaxy generates at a time, and a world with nothing accepting spawns turns every join
+/// into the client's retry loop (GUEST_MAX_RETRIES x GUEST_RETRY_MS, ~80 s, see
+/// client/src/App.tsx) and parks new players on the landing screen. A missing attack target
+/// costs an established player one maintenance tick.
+///
+/// Both probes are closures for the same reason `needs_new_galaxy`'s already is: each walks
+/// disks, and neither answer can change the outcome once the branch above it has decided.
+fn galaxy_need(
+    readiest: Option<f64>,
+    spawn_available: impl FnOnce() -> bool,
+    open_available: impl FnOnce() -> bool,
+) -> Option<GalaxyKind> {
+    if needs_new_galaxy(readiest, spawn_available) {
+        return Some(GalaxyKind::Protected);
+    }
+    if !open_available() {
+        return Some(GalaxyKind::Open);
+    }
+    None
+}
+
 /// Resolve both the galaxy and the home position a joining player should spawn at: the
-/// emptiest under-capacity galaxy that still has a clear planet inside its spawn ring, and a
-/// random such planet within it. Because spawns are confined to the ring (see
+/// emptiest under-capacity galaxy that still shelters spawns (`accepts_spawns`) and has a
+/// clear planet inside its spawn ring, and a random such planet within it. A galaxy an
+/// outsider can already reach is never offered, so a new or restarting player always lands
+/// somewhere no swarm from another galaxy can follow them into yet. Because spawns are
+/// confined to the ring (see
 /// `find_spawn_planet`), a galaxy whose ring is saturated is skipped even if it is under
 /// capacity. When no galaxy can currently accept a ring spawn, signal the caller to retry —
 /// a fresh galaxy is provisioned out of band by `process_galaxy_maintenance` (which commits;
@@ -4753,18 +4904,22 @@ fn consume_unstable_black_holes(ctx: &ReducerContext) {
     }
 }
 
-/// Bring every ready galaxy's `cross_loss_pct` up to date with its age.
+/// Bring every ready galaxy's `cross_loss_pct` up to date, and it is the only thing that
+/// does in steady state — for both kinds of galaxy. A protected galaxy walks down the age
+/// curve; a galaxy created open is held at 0 by `next_border_toll`, which never raises a
+/// toll, so this is also what keeps it open for life.
 ///
 /// Only writes rows whose toll actually moved. `galaxy` is public and every connected
 /// client subscribes to all of it, so an unconditional update would fan every galaxy row
 /// out to the whole world every GALAXY_MAINTENANCE_INTERVAL_MS for a number that changes a
-/// few times a day — the same reason `write_planet_count` compares before writing.
+/// few times a day — the same reason `write_planet_count` compares before writing. An open
+/// galaxy is already at its floor, so it costs no writes at all after the first tick.
 fn refresh_border_tolls(ctx: &ReducerContext) {
     let ready_ids: Vec<u64> = ctx.db.galaxy().iter().filter(|g| g.ready).map(|g| g.galaxy_id).collect();
     for galaxy_id in ready_ids {
         let Some(galaxy) = ctx.db.galaxy().galaxy_id().find(galaxy_id) else { continue };
         let age_ms = timestamp_ms(ctx.timestamp).saturating_sub(timestamp_ms(galaxy.created_at));
-        let pct = galaxy_border_toll(age_ms);
+        let pct = next_border_toll(age_ms, galaxy.cross_loss_pct);
         if galaxy.cross_loss_pct == pct {
             continue;
         }
@@ -4772,42 +4927,52 @@ fn refresh_border_tolls(ctx: &ReducerContext) {
     }
 }
 
-/// Ensure there is always a galaxy players can spawn into. Galaxy creation lives here — in
-/// a reducer that COMMITS — rather than in `resolve_spawn`, whose Err return would roll back
-/// the creation. Runs on the schedule set up by `schedule_galaxy_maintenance`.
+/// Ensure there is always a galaxy players can spawn into, and always one free galaxy an
+/// outsider can reach. Galaxy creation lives here — in a reducer that COMMITS — rather than
+/// in `resolve_spawn`, whose Err return would roll back the creation. Runs on the schedule
+/// set up by `schedule_galaxy_maintenance`.
 #[reducer]
 pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceSchedule) {
     if !is_scheduler(ctx, "process_galaxy_maintenance") { return; }
-    // FIRST, ahead of the snapshot below. This can remove a galaxy, and `fracs` reaches
-    // `galaxy_has_spawn_room` -> `galaxy_center`, which falls back to (0, 0) for a galaxy
-    // that no longer exists — it would answer the spawn-room question about empty space.
-    // Going first also means the "is any galaxy still generating" guard below sees the
-    // replacement galaxy that `destroy_galaxy`'s last-one-standing backstop may have just
-    // provisioned, so this tick cannot create a second.
+    // FIRST, ahead of everything below. This can remove a galaxy, and the spawn-room check
+    // reaches `galaxy_center`, which falls back to (0, 0) for a galaxy that no longer
+    // exists — it would answer the spawn-room question about empty space. Going first also
+    // means the "is any galaxy still generating" guard below sees the replacement galaxy
+    // that `destroy_galaxy`'s last-one-standing backstop may have just provisioned, so this
+    // tick cannot create a second.
     consume_unstable_black_holes(ctx);
-    // One walk of the planet table, feeding the border tolls below, the emptiest-fraction
-    // check and the spawnable ordering. This runs every GALAXY_MAINTENANCE_INTERVAL_MS
-    // whether or not anyone is online, so it is worth not doing twice.
-    //
-    // Taken OUTSIDE the one-galaxy-at-a-time guard below: the tolls are read by every
-    // launch, and freezing them for as long as a new galaxy takes to generate would price
-    // crossings off stale occupancy.
-    let fracs = ready_galaxy_fractions(ctx);
+    // Ahead of both walks below, because both sort galaxies by `cross_loss_pct`: a galaxy
+    // whose shield lapsed on this tick has to already read below UNREACHABLE_LOSS_PCT, or it
+    // is counted as a spawn target for one more interval and is missed as an attack target
+    // for the same one. Nothing here needs occupancy — the toll is purely a function of age
+    // and what the row already carries.
     refresh_border_tolls(ctx);
-    // Only ever generate one galaxy at a time; wait for the in-flight one to finish.
-    if !ctx.db.galaxy().iter().any(|g| !g.ready) {
-        let readiest = readiest_fraction(&fracs.iter().map(|(_, f)| *f).collect::<Vec<f64>>());
-        // Past the prep threshold we already know a galaxy is needed, and the ring check is by
-        // far the most expensive part of this tick — so only ask when the answer can matter.
-        // A galaxy that can currently accept a ring spawn means "under capacity AND with a
-        // clear planet in its spawn ring": spawns are confined to the ring, so a saturated
-        // ring means no room even below the occupancy cap, mirroring what a joining player
-        // sees.
-        if needs_new_galaxy(readiest, || {
-            spawnable_ordered(&fracs).into_iter().any(|id| galaxy_has_spawn_room(ctx, id))
-        }) {
-            create_galaxy(ctx);
-        }
+    // Only ever generate one galaxy at a time; wait for the in-flight one to finish. Bailing
+    // here rather than wrapping the decision keeps the planet walks off a tick that cannot
+    // act on them, and it is what stops a second open galaxy being created: the one this
+    // tick's predecessor made is still `ready = false`, so it is in neither walk yet.
+    if ctx.db.galaxy().iter().any(|g| !g.ready) {
+        return;
+    }
+    // One walk of the planet table over the galaxies that still accept spawns, feeding both
+    // the emptiest-fraction check and the spawnable ordering. This runs every
+    // GALAXY_MAINTENANCE_INTERVAL_MS whether or not anyone is online, so it is worth not
+    // doing twice.
+    let fracs = spawn_galaxy_fractions(ctx);
+    let readiest = readiest_fraction(&fracs.iter().map(|(_, f)| *f).collect::<Vec<f64>>());
+    // At most one galaxy per tick, so a world short of both kinds serves the spawn side now
+    // and the attack target on the next tick. Both checks are closures because each walks
+    // disks: past the prep threshold we already know a galaxy is needed, and the ring check
+    // is by far the most expensive part of this tick — so only ask when the answer can
+    // matter. A galaxy that can currently accept a ring spawn means "under capacity AND with
+    // a clear planet in its spawn ring": spawns are confined to the ring, so a saturated ring
+    // means no room even below the occupancy cap, mirroring what a joining player sees.
+    if let Some(kind) = galaxy_need(
+        readiest,
+        || spawnable_ordered(&fracs).into_iter().any(|id| galaxy_has_spawn_room(ctx, id)),
+        || free_open_galaxy_exists(ctx),
+    ) {
+        create_galaxy(ctx, kind);
     }
 }
 
@@ -5012,7 +5177,10 @@ pub fn spawn_meteorite(ctx: &ReducerContext, galaxy_id: u64, lifetime_ms: u64) -
 /// `BLACK_HOLE_INSTABILITY_MS` hands it to `consume_unstable_black_holes`.
 ///
 /// The toll is refreshed here rather than left to the next maintenance tick, so the galaxy is
-/// consistent the instant this returns and a caller can assert on it without waiting.
+/// consistent the instant this returns and a caller can assert on it without waiting. It goes
+/// through `next_border_toll` like every other writer, so ageing cannot change which kind of
+/// galaxy this is: a galaxy created open stays open however young this makes it read, and no
+/// amount of ageing hands it back a shield.
 ///
 /// An `age_ms` at or beyond the current unix time writes `Timestamp::UNIX_EPOCH` exactly.
 /// That is the guard against subtracting more than the timestamp holds, and it is also the
@@ -5031,7 +5199,7 @@ pub fn age_galaxy(ctx: &ReducerContext, galaxy_id: u64, age_ms: u64) -> Result<(
     };
     ctx.db.galaxy().galaxy_id().update(Galaxy {
         created_at,
-        cross_loss_pct: galaxy_border_toll(age_ms),
+        cross_loss_pct: next_border_toll(age_ms, galaxy.cross_loss_pct),
         ..galaxy
     });
     log::info!("age_galaxy: galaxy {} now reads {} ms old", galaxy_id, age_ms);
@@ -6339,7 +6507,7 @@ fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
     // one right here. `process_galaxy_maintenance` would eventually do it, but only on its
     // next tick — until then there would be nothing to spawn into or look at.
     if ctx.db.galaxy().iter().next().is_none() {
-        create_galaxy(ctx);
+        create_galaxy(ctx, GalaxyKind::Protected);
     }
 }
 
@@ -6457,7 +6625,7 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     // somehow missing. An already-correct loop keeps its row, so its phase is untouched —
     // harmless here, since the reset leaves nothing for any of them to act on.
     ensure_world_loops(ctx);
-    create_galaxy(ctx);
+    create_galaxy(ctx, GalaxyKind::Protected);
 
     log::info!("World reset by service identity");
     Ok(())

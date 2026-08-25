@@ -1,5 +1,12 @@
 import { test, expect } from "./helpers/base-test";
-import { enterGame, spawnMeteorite, callAsPlayer, getServiceToken, querySql } from "./helpers/test-utils";
+import {
+  enterGame,
+  spawnMeteorite,
+  callAsPlayer,
+  getServiceToken,
+  querySql,
+  SPAWNABLE_GALAXY_SQL,
+} from "./helpers/test-utils";
 
 const TEST_SPACETIMEDB_PORT = 3001;
 const TEST_DB_NAME = "swarm-mmo-test";
@@ -46,7 +53,9 @@ test.describe("Scheduled reducer authorization", () => {
 
   /** Force a meteorite into a ready galaxy and return the planet it landed on. */
   async function spawnAndFind(): Promise<number> {
-    const galaxies = await querySql("SELECT galaxy_id FROM galaxy WHERE ready = true");
+    // The shielded one, so the meteorite lands in the galaxy the entered player is in
+    // rather than in the open galaxy the world keeps as an attack target.
+    const galaxies = await querySql(SPAWNABLE_GALAXY_SQL);
     expect(galaxies.length, "no ready galaxy to spawn into").toBeGreaterThan(0);
     const galaxyId = Number(Array.isArray(galaxies[0]) ? galaxies[0][0] : galaxies[0].galaxy_id);
 

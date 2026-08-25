@@ -35,7 +35,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Your first moves</h2>
 <ol>
 <li><b>Take the neutrals.</b> Drag from your home planet to a neutral one and send probes. Every planet you take adds to your production, so expand early.</li>
-<li><b>Watch your borders.</b> Other players spawn near you. Planets changing colour around you mean someone is expanding in your direction. A new galaxy is closed to attack from other galaxies for its first ${b.gracePeriodDays} days, but the players spawning alongside you inside it are not.</li>
+<li><b>Watch your borders.</b> Other players spawn near you. Planets changing colour around you mean someone is expanding in your direction. The galaxy you spawn in is closed to attack from other galaxies for its first ${b.gracePeriodDays} days, but the players spawning alongside you inside it are not.</li>
 <li><b>Upgrade.</b> A level-10 planet makes ten times what a level-1 planet makes. Upgrade the planets you intend to hold.</li>
 </ol>
 <h2>Quests</h2>
@@ -117,7 +117,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Speed depends on where you launch</h2>
 <p>Swarm speed depends on <b>where the swarm launches from</b>, not on how many probes it carries. Swarms launched near a galaxy's rim move at up to <b>4&times;</b> the base speed, swarms from deep in the core at as little as <b>&frac14;&times;</b>. A slow swarm gives the defender more time to react.</p>
 <h2>Attacking another galaxy</h2>
-<p>A newly created galaxy is <b>unreachable</b> for its first ${b.gracePeriodDays} days. Every launch into it from outside is refused, and those are the galaxies new players spawn into. Its black hole counts down the time remaining, and the galaxy is ringed on the map. After that, the same spot shows the current border toll, falling toward 0% as the galaxy ages.</p>
+<p>A new galaxy is normally <b>unreachable</b> for its first ${b.gracePeriodDays} days. Every launch into it from outside is refused, and those are the galaxies new players spawn into. Its black hole counts down the time remaining, and the galaxy is ringed on the map. After that, the same spot shows the current border toll, falling toward 0% as the galaxy ages. A galaxy stops taking new players the moment its border opens.</p>
+<p>There is always somewhere to attack. When every galaxy with room left in it is still shielded, a galaxy is created with no border at all: no shield, and no toll at any age, so a swarm from anywhere arrives at full strength. Nobody spawns there. Take its black hole and another galaxy opens up elsewhere, and the one you took keeps its open border for good.</p>
 <p>After that, part of a swarm is destroyed crossing the border. The toll starts at 100% and falls ${b.borderTollDecayPctPerDay}% a day as the galaxy ages, reaching 0% by day ${b.borderTollOpenDays}.</p>
 <table>
 <thead><tr><th>Galaxy age</th><th>Swarm lost at the border</th></tr></thead>
@@ -160,7 +161,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
     lead: "At the center of every galaxy sits a black hole. Collapsing one is the endgame, and it destroys the galaxy you conquered to reach it.",
     body: `
 <p>A black hole is drawn as a black disc ringed by arcs of infalling matter, and it stays visible however far you zoom out. It starts neutral and holds a garrison of <b>megaprobes</b>.</p>
-<p>While its galaxy is still within its first ${b.gracePeriodDays} days, the time remaining shows under the garrison count, and the galaxy is ringed even zoomed out far enough that individual bodies stop being drawn. Nothing from outside can be launched into it until that runs out; after that, the same spot shows the current border toll instead, falling to 0% as the galaxy ages (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
+<p>While nothing from outside can be launched into its galaxy, the time remaining shows under the garrison count, and the galaxy is ringed even zoomed out far enough that individual bodies stop being drawn. That lasts ${b.gracePeriodDays} days for a galaxy that starts out shielded; after it, the same spot shows the current border toll instead, falling to 0% as the galaxy ages (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). A galaxy created with no border has neither the ring nor the countdown, and its label starts on the wait for instability.</p>
 <p>Once the toll reaches 0% the label counts down to instability, and after that to the moment the garrison runs out. That last one is amber, and an unstable galaxy is ringed in amber at the most zoomed-out view. Whichever of the three the label is showing, it also sits in the middle of the galaxy's disk at that zoom, where the black hole itself is no longer drawn.</p>
 <h2>Attacking</h2>
 <p>Only suns can attack a black hole. Drag from one of your <b>suns</b> and every <b>${b.megaProbeCost} super-probes becomes 1 megaprobe</b> on arrival, so an attack needs at least ${b.megaProbeCost} super-probes. Beat the garrison and the black hole is yours.</p>
@@ -189,7 +190,8 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 <p>Click a black hole you own and the menu names the time its garrison has left, the next megaprobes to come off it and when, and what the coming day takes, which is what a feed has to match to hold the garrison level.</p>
 <p>A galaxy nobody garrisons is gone at day ${b.instabilityDays}. One that is held lasts about a month, and holding more of it buys very little extra: the rate doubles daily, so quadrupling what you produce moves the day it falls by about two. Every planet in the disk at max level reaches day ${b.fullDiskLifetimeDays}.</p>
 <p>A collapse-ready stockpile of ${b.collapseThreshold} megaprobes buys about ${b.collapseThresholdDaysAtOnset} days of survival on its own, with nothing else feeding it.</p>
-<p>New galaxies spawn as the existing ones fill up, and a galaxy that ends either way frees its space.</p>`,
+<p>New galaxies spawn as the existing ones fill up, and a galaxy that ends either way frees its space.</p>
+<p>A galaxy created with no border ages on the same clock as any other, so it turns unstable at day ${b.instabilityDays} too. When it goes, another open galaxy takes its place.</p>`,
     related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
   },
   {
@@ -287,6 +289,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Zooming out drops detail in three steps. Planets and suns become squares and the map buttons appear. Further out, only suns, black holes and meteorites are drawn, so a galaxy reads as a cluster of dots. Furthest out, a galaxy is a single disk in the colour of whoever holds its black hole, grey if it is still neutral. A collapsed galaxy leaves an empty patch of grid. The black hole's countdown moves to the middle of the disk.</p>
 <h2>Holding a galaxy</h2>
 <p>A galaxy you mean to keep needs a garrison on its black hole from day ${b.instabilityDays}, which is the same stockpile a rewarded collapse needs (see <a href="/wiki/black-holes">Black Holes</a>).</p>
+<p>There is always at least one galaxy with room in it that you can reach from outside, so an established player never has to wait for a border to open to have a target (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
 <h2>Maps</h2>
 <p>Switch between the Default, Strategic and Logistics maps with the buttons in the bottom-right corner while zoomed out. All three are free.</p>
 <p><b>Strategic map:</b> recolors everything by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun under attack.</p>

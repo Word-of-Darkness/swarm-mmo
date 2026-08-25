@@ -56,13 +56,20 @@ async function homeAndSun(page: Page) {
 test.describe("Conversion trim", () => {
   test("a send at a sun leaves as whole super-probes and the rest stays home", async ({ page }) => {
     const { homeId, sunId } = await homeAndSun(page);
+    // Scoped to this player's swarms for the reason the relay test below gives: every test
+    // here spawns into the same world, and since a new player only ever spawns into a galaxy
+    // whose shield still holds, they all land in the SAME galaxy and pick the same sun. An
+    // earlier launch is very likely still in flight at it.
+    const mine = await identityOf(page);
 
     expect(await execSql(`UPDATE planet SET probe_count = ${SOURCE_PROBES} WHERE planet_id = ${homeId}`)).toBe(true);
     // The whole stockpile, which is not a whole number of super-probes.
     expect(await callAsPlayer(page, "launch_swarm_at_sun", [homeId, sunId, SOURCE_PROBES])).toBe("");
 
     const swarms = await waitFor(
-      () => querySql(`SELECT swarm_id, probe_count FROM swarm WHERE target_sun_id = ${sunId}`),
+      () => querySql(
+        `SELECT swarm_id, probe_count FROM swarm WHERE target_sun_id = ${sunId} AND owner_id = x'${mine}'`
+      ),
       (rows) => rows.length > 0
     );
     expect(swarms.length, "the launch never produced a swarm").toBe(1);

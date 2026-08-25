@@ -283,7 +283,7 @@ export const tr: Catalog = {
     `Davet bağlantın Kişiselleştir panelinde. Bağlantını izleyen biri ${f.n(energy)} toplam enerjiye ulaştığında ${f.n(reward)} kredi kazanırsın ve ödeme alacağın davet sayısında sınır yok.`,
   "tips.borderToll.title": "Sınır Geçişlerini Seç",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
-    `Bir galaksi ilk ${f.n(graceDays)} gün boyunca ulaşılamaz. Bundan sonra bedel günde %${f.n(decayPerDay)} düşer ve ${f.n(openDays)}. günde 0'a ulaşır.`,
+    `Yeni oyuncuları koruyan bir galaksiye ilk ${f.n(graceDays)} gün boyunca ulaşılamaz. Bundan sonra bedel günde %${f.n(decayPerDay)} düşer ve ${f.n(openDays)}. günde 0'a ulaşır. Bir galaksinin ise hiç sınırı olmaz.`,
   "tips.instability.title": "Galaksiler Sonsuza Dek Sürmez",
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `Bir galaksinin kara deliği ${f.n(instabilityDays)} gün sonra dengesizleşir ve kendi garnizonunu tüketmeye başlar, ilk gün ${f.n(startRate)} mega sonda ve sonraki her gün iki katı. 0'a ulaşırsa galaksi çöker ve kimseye ödeme yapmaz.`,

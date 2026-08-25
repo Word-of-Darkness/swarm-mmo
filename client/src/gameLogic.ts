@@ -617,9 +617,14 @@ export function segmentIntersectsViewport(
 }
 
 /**
- * A galaxy's black hole is in exactly one of these at any moment: shielded while the
- * galaxy is inside its grace period, capturable while the border toll has not yet decayed
- * to zero, unstable once BLACK_HOLE_INSTABILITY_MS has passed, stable in between.
+ * A galaxy's black hole is in exactly one of these at any moment: shielded while the border
+ * still refuses everything from outside, capturable while the border toll has not yet
+ * decayed to zero, unstable once BLACK_HOLE_INSTABILITY_MS has passed, stable in between.
+ *
+ * "Shielded" is the toll, not the age. Most galaxies are shielded for their first
+ * GALAXY_GRACE_PERIOD_MS and that is where the countdown comes from, but the world also
+ * keeps one galaxy that was created with no shield at all so there is always somewhere to
+ * attack; that one is never in this phase, however young it is.
  */
 export type BlackHolePhase = "shielded" | "capturable" | "unstable" | "stable";
 
@@ -636,8 +641,11 @@ export type BlackHoleClock = {
 export function blackHoleClock(ageMs: number, crossLossPct: number): BlackHoleClock {
   const graceLeft = GALAXY_GRACE_PERIOD_MS - ageMs;
   const unstableFor = ageMs - BLACK_HOLE_INSTABILITY_MS;
+  // Mirror of server `accepts_spawns`: the toll decides, not the age. A galaxy created
+  // without a shield sits at 0 from birth, so it drops straight past "shielded" to the
+  // instability wait even while `graceLeft` is still positive.
   const phase: BlackHolePhase =
-    graceLeft > 0
+    crossLossPct >= UNREACHABLE_LOSS_PCT
       ? "shielded"
       : crossLossPct > 0
         ? "capturable"
@@ -658,10 +666,18 @@ export function blackHoleStatusLabel(
   consumedMegaprobes: number,
   garrison: number,
 ): string {
-  if (clock.graceLeft > 0) return formatGraceRemaining(clock.graceLeft);
-  if (clock.crossLossPct > 0) return `${clock.crossLossPct}%`;
-  if (clock.unstableFor < 0) return formatGraceRemaining(-clock.unstableFor);
-  return formatGraceRemaining(
-    msUntilBlackHoleCollapse(consumedMegaprobes, garrison, clock.unstableFor),
-  );
+  // Driven off the phase rather than re-deriving the same chain, so a galaxy created
+  // without a shield cannot end up showing a grace countdown it does not have.
+  switch (clock.phase) {
+    case "shielded":
+      return formatGraceRemaining(clock.graceLeft);
+    case "capturable":
+      return `${clock.crossLossPct}%`;
+    case "stable":
+      return formatGraceRemaining(-clock.unstableFor);
+    case "unstable":
+      return formatGraceRemaining(
+        msUntilBlackHoleCollapse(consumedMegaprobes, garrison, clock.unstableFor),
+      );
+  }
 }

@@ -41,7 +41,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Vos premiers mouvements</h2>
 <ol>
 <li><b>Prenez les neutres.</b> Faites glisser depuis votre planète natale jusqu'à une planète neutre proche et envoyez des sondes. Chaque planète prise s'ajoute à votre production, donc étendez-vous tôt.</li>
-<li><b>Surveillez vos frontières.</b> D'autres joueurs apparaissent près de vous. Des planètes qui changent de couleur autour de vous signifient que quelqu'un s'étend dans votre direction. Une nouvelle galaxie est fermée aux attaques venant d'autres galaxies pendant ses ${b.gracePeriodDays} premiers jours, mais les joueurs qui apparaissent avec vous à l'intérieur ne le sont pas.</li>
+<li><b>Surveillez vos frontières.</b> D'autres joueurs apparaissent près de vous. Des planètes qui changent de couleur autour de vous signifient que quelqu'un s'étend dans votre direction. La galaxie où vous apparaissez est fermée aux attaques venant d'autres galaxies pendant ses ${b.gracePeriodDays} premiers jours, mais les joueurs qui apparaissent avec vous à l'intérieur ne le sont pas.</li>
 <li><b>Améliorez.</b> Une planète de niveau 10 produit dix fois plus qu'une planète de niveau 1. Améliorez les planètes que vous comptez garder.</li>
 </ol>
 <h2>Quêtes</h2>
@@ -121,7 +121,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>La vitesse dépend d'où vous lancez</h2>
 <p>La vitesse d'un essaim dépend de <b>l'endroit d'où il est lancé</b>, pas du nombre de sondes qu'il transporte. Les essaims lancés près du bord d'une galaxie vont jusqu'à <b>4&times;</b> la vitesse de base, ceux lancés depuis le cœur seulement <b>&frac14;&times;</b>. Un essaim lent laisse plus de temps de réaction au défenseur.</p>
 <h2>Attaquer une autre galaxie</h2>
-<p>Une galaxie nouvellement créée est <b>inaccessible</b> pendant ses ${b.gracePeriodDays} premiers jours, quelle que soit la part qui en est prise pendant ce temps. Tout lancement vers elle depuis l'extérieur est refusé. Son trou noir décompte le temps restant, et la galaxie est entourée d'un anneau sur la carte. Après ça, le même endroit affiche le péage de frontière en vigueur, qui baisse vers 0% à mesure que la galaxie vieillit.</p>
+<p>Une nouvelle galaxie est normalement <b>inaccessible</b> pendant ses ${b.gracePeriodDays} premiers jours, quelle que soit la part qui en est prise pendant ce temps. Tout lancement vers elle depuis l'extérieur est refusé. Son trou noir décompte le temps restant, et la galaxie est entourée d'un anneau sur la carte. Après ça, le même endroit affiche le péage de frontière en vigueur, qui baisse vers 0% à mesure que la galaxie vieillit. Une galaxie cesse d'accueillir de nouveaux joueurs dès que sa frontière s'ouvre.</p>
+<p>Il y a toujours un endroit où attaquer. Quand toutes les galaxies qui ont encore de la place sont encore inaccessibles, une galaxie est créée sans frontière du tout : aucune protection, et aucun péage à aucun âge, si bien qu'un essaim venu de n'importe où arrive à pleine puissance. Personne n'y apparaît. Prenez son trou noir et une autre galaxie s'ouvre ailleurs. Celle que vous avez prise garde sa frontière ouverte définitivement.</p>
 <p>Après ça, une partie de l'essaim est détruite en franchissant une frontière. Le péage démarre à 100% et baisse de ${b.borderTollDecayPctPerDay}% par jour à mesure que la galaxie vieillit, jusqu'à atteindre 0% au jour ${b.borderTollOpenDays}.</p>
 <table>
 <thead><tr><th>Âge de la galaxie</th><th>Essaim perdu à la frontière</th></tr></thead>
@@ -164,7 +165,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
       lead: "Un trou noir occupe le centre de chaque galaxie. Le faire s'effondrer est la fin de partie, et cela détruit la galaxie que vous avez conquise pour y parvenir.",
       body: `
 <p>Un trou noir se dessine comme un disque noir cerclé d'arcs de matière en chute, et reste visible quel que soit le niveau de zoom. Il commence neutre et abrite une garnison de <b>mégasondes</b>.</p>
-<p>Tant que sa galaxie est encore dans ses ${b.gracePeriodDays} premiers jours, le temps restant s'affiche sous le compte de la garnison, et la galaxie reste entourée d'un anneau même en dézoomant assez loin pour que les corps individuels cessent d'être dessinés. Rien ne peut être lancé vers elle depuis l'extérieur tant que ce délai n'est pas écoulé; après ça, le même endroit affiche à la place le péage de frontière en vigueur, qui baisse jusqu'à 0% à mesure que la galaxie vieillit (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
+<p>Tant que rien ne peut être lancé vers sa galaxie depuis l'extérieur, le temps restant s'affiche sous le compte de la garnison, et la galaxie reste entourée d'un anneau même en dézoomant assez loin pour que les corps individuels cessent d'être dessinés. Cela dure ${b.gracePeriodDays} jours pour une galaxie qui commence inaccessible; après ça, le même endroit affiche à la place le péage de frontière en vigueur, qui baisse jusqu'à 0% à mesure que la galaxie vieillit (voir <a href="/fr/wiki/attacking">Attaque et capture</a>). Une galaxie créée sans frontière n'a ni anneau ni compte à rebours, et son étiquette commence directement sur l'attente de l'instabilité.</p>
 <p>Une fois le péage à 0%, l'étiquette compte à rebours jusqu'à l'instabilité, puis jusqu'au moment où la garnison s'épuise. Ce dernier compte à rebours est en ambre, et à la vue la plus dézoomée, une galaxie instable est entourée d'un anneau ambre. Quel que soit celui des trois affiché, il s'inscrit aussi au centre du disque de la galaxie à ce niveau de zoom, là où le trou noir lui-même n'est plus dessiné.</p>
 <h2>Attaquer</h2>
 <p>Seuls des soleils peuvent attaquer un trou noir. Faites glisser depuis un de vos <b>soleils</b> et chaque groupe de <b>${b.megaProbeCost} supersondes devient 1 mégasonde</b> à l'arrivée, donc une attaque demande au moins ${b.megaProbeCost} supersondes. Battez la garnison et le trou noir est à vous.</p>
@@ -193,7 +194,8 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 <p>Cliquez sur un trou noir qui vous appartient et le menu indique le temps qui reste à sa garnison, les prochaines mégasondes retirées et quand, ainsi que ce que prend le jour à venir, le chiffre qu'un ravitaillement doit atteindre pour maintenir la garnison.</p>
 <p>Une galaxie que personne ne garnit disparaît au jour ${b.instabilityDays}. Une galaxie activement tenue dure environ un mois, et en tenir davantage n'apporte presque rien : le rythme double chaque jour, si bien que quadrupler votre production ne recule le jour de la chute que d'environ deux jours. Chaque planète du disque au niveau maximum atteint le jour ${b.fullDiskLifetimeDays}.</p>
 <p>Une réserve de ${b.collapseThreshold} mégasondes, celle qu'exige un effondrement récompensé, tient à elle seule environ ${b.collapseThresholdDaysAtOnset} jours, sans rien d'autre pour la nourrir.</p>
-<p>De nouvelles galaxies apparaissent à mesure que les existantes se remplissent, et une galaxie qui prend fin, de l'une ou l'autre façon, libère son espace.</p>`,
+<p>De nouvelles galaxies apparaissent à mesure que les existantes se remplissent, et une galaxie qui prend fin, de l'une ou l'autre façon, libère son espace.</p>
+<p>Une galaxie créée sans frontière vieillit sur la même horloge que les autres, et devient donc instable elle aussi au jour ${b.instabilityDays}. Quand elle disparaît, une autre galaxie ouverte prend sa place.</p>`,
       related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
@@ -291,6 +293,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Dézoomer réduit le détail en trois étapes. Planètes et soleils deviennent des carrés et les boutons de carte apparaissent. Plus loin, seuls les soleils, trous noirs et météorites sont dessinés, si bien qu'une galaxie se lit comme un amas de points. Encore plus loin, une galaxie devient un simple disque dans la couleur du propriétaire de son trou noir, gris si celui-ci est encore neutre. Une galaxie effondrée laisse une zone de grille vide. Le compte à rebours du trou noir passe au centre du disque.</p>
 <h2>Tenir une galaxie</h2>
 <p>Une galaxie que vous comptez garder a besoin d'une garnison sur son trou noir à partir du jour ${b.instabilityDays}, la même réserve qu'exige un effondrement récompensé (voir <a href="/fr/wiki/black-holes">Trous noirs</a>).</p>
+<p>Il y a toujours au moins une galaxie avec de la place que vous pouvez atteindre depuis l'extérieur, donc un joueur établi n'a jamais à attendre qu'une frontière s'ouvre pour avoir une cible (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
 <h2>Cartes</h2>
 <p>Basculez entre les cartes Défaut, Stratégique et Logistique avec les boutons du coin inférieur droit en dézoomant. Les trois sont gratuites.</p>
 <p><b>Carte stratégique :</b> recolore tout selon la relation (bleu pour vous, vert pour les alliés, rouge pour les ennemis), trace des lignes d'attaque, et fait clignoter toute planète ou soleil sous attaque.</p>

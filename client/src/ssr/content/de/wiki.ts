@@ -38,7 +38,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Deine ersten Züge</h2>
 <ol>
 <li><b>Nimm die Neutralen.</b> Zieh von deinem Heimatplaneten auf einen in der Nähe und schick Sonden. Jeder Planet, den du nimmst, erhöht deine Produktion, also expandiere früh.</li>
-<li><b>Achte auf deine Grenzen.</b> Andere Spieler starten in deiner Nähe. Planeten, die um dich herum die Farbe wechseln, heissen, dass jemand in deine Richtung expandiert. Eine neue Galaxie ist ihre ersten ${b.gracePeriodDays} Tage lang gegen Angriffe aus anderen Galaxien geschlossen, die Spieler, die mit dir darin starten, sind es nicht.</li>
+<li><b>Achte auf deine Grenzen.</b> Andere Spieler starten in deiner Nähe. Planeten, die um dich herum die Farbe wechseln, heissen, dass jemand in deine Richtung expandiert. Die Galaxie, in der du startest, ist ihre ersten ${b.gracePeriodDays} Tage lang gegen Angriffe aus anderen Galaxien geschlossen, die Spieler, die mit dir darin starten, sind es nicht.</li>
 <li><b>Werte auf.</b> Ein Planet auf Stufe 10 produziert zehnmal so viel wie einer auf Stufe 1. Werte die Planeten auf, die du halten willst.</li>
 </ol>
 <h2>Quests</h2>
@@ -118,7 +118,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Die Geschwindigkeit hängt vom Startort ab</h2>
 <p>Die Schwarmgeschwindigkeit hängt davon ab, <b>wo der Schwarm startet</b>, nicht davon, wie viele Sonden er trägt. Schwärme vom Rand einer Galaxie fliegen mit bis zu <b>4&times;</b> der Grundgeschwindigkeit, Schwärme aus dem tiefen Kern mit nur <b>&frac14;&times;</b>. Ein langsamer Schwarm gibt dem Verteidiger mehr Zeit zu reagieren.</p>
 <h2>Eine andere Galaxie angreifen</h2>
-<p>Eine neu erstellte Galaxie ist ihre ersten ${b.gracePeriodDays} Tage lang <b>unerreichbar</b>. Jeder Start von aussen in sie hinein wird abgelehnt, und in solche Galaxien starten neue Spieler. Ihr Schwarzes Loch zählt die verbleibende Zeit herunter, und die Galaxie ist auf der Karte umrandet. Danach zeigt dieselbe Stelle den aktuellen Grenzzoll, der mit zunehmendem Alter der Galaxie gegen 0% sinkt.</p>
+<p>Eine neue Galaxie ist normalerweise ihre ersten ${b.gracePeriodDays} Tage lang <b>unerreichbar</b>. Jeder Start von aussen in sie hinein wird abgelehnt, und in solche Galaxien starten neue Spieler. Ihr Schwarzes Loch zählt die verbleibende Zeit herunter, und die Galaxie ist auf der Karte umrandet. Danach zeigt dieselbe Stelle den aktuellen Grenzzoll, der mit zunehmendem Alter der Galaxie gegen 0% sinkt. Eine Galaxie nimmt keine neuen Spieler mehr auf, sobald ihre Grenze öffnet.</p>
+<p>Es gibt immer irgendwo etwas anzugreifen. Ist jede Galaxie mit noch freiem Platz noch geschützt, entsteht eine Galaxie ganz ohne Grenze: ohne Schutz, und ohne Zoll in jedem Alter, ein Schwarm kommt von überall also mit voller Stärke an. Dort startet niemand. Nimmst du ihr Schwarzes Loch, entsteht anderswo eine neue offene Galaxie, und die eroberte behält ihre offene Grenze für immer.</p>
 <p>Danach wird beim Überqueren einer Galaxiengrenze ein Teil des Schwarms zerstört. Der Zoll beginnt bei 100% und sinkt mit dem Alter der Galaxie um ${b.borderTollDecayPctPerDay}% pro Tag, bis er ab Tag ${b.borderTollOpenDays} bei 0% liegt.</p>
 <table>
 <thead><tr><th>Alter der Galaxie</th><th>An der Grenze verlorener Schwarm</th></tr></thead>
@@ -161,7 +162,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       lead: "Im Zentrum jeder Galaxie sitzt ein Schwarzes Loch. Eines kollabieren zu lassen ist das Endgame, und es zerstört die Galaxie, die du dafür erobert hast.",
       body: `
 <p>Ein Schwarzes Loch wird als schwarze Scheibe mit Bögen einfallender Materie gezeichnet und bleibt sichtbar, egal wie weit du hinauszoomst. Es startet neutral und hält eine Garnison aus <b>Megasonden</b>.</p>
-<p>Solange seine Galaxie noch in ihren ersten ${b.gracePeriodDays} Tagen steht, steht die verbleibende Zeit unter der Garnisonszahl, und die Galaxie ist umrandet, auch wenn du so weit hinauszoomst, dass einzelne Körper nicht mehr gezeichnet werden. Bis das abläuft, lässt sich von aussen nichts hineinschicken; danach zeigt dieselbe Stelle stattdessen den aktuellen Grenzzoll, der mit zunehmendem Alter der Galaxie auf 0% sinkt (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
+<p>Solange sich von aussen nichts in ihre Galaxie hineinschicken lässt, steht die verbleibende Zeit unter der Garnisonszahl, und die Galaxie ist umrandet, auch wenn du so weit hinauszoomst, dass einzelne Körper nicht mehr gezeichnet werden. Das dauert ${b.gracePeriodDays} Tage, wenn eine Galaxie geschützt entsteht; danach zeigt dieselbe Stelle stattdessen den aktuellen Grenzzoll, der mit zunehmendem Alter der Galaxie auf 0% sinkt (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>). Eine ohne Grenze entstandene Galaxie hat weder Umrandung noch Restzeit-Anzeige, und ihre Anzeige beginnt sofort mit dem Warten auf Instabilität.</p>
 <p>Sobald der Zoll bei 0% steht, zählt die Anzeige stattdessen bis zur Instabilität herunter, danach bis zu dem Moment, in dem die Garnison aufgebraucht ist. Diese letzte Anzeige ist bernsteinfarben, und eine instabile Galaxie ist in der am weitesten herausgezoomten Ansicht ebenfalls bernsteinfarben umrandet. Welche der drei Angaben gerade dransteht, steht in dieser Ansicht auch in der Mitte der Galaxienscheibe, wo das Schwarze Loch selbst nicht mehr gezeichnet wird.</p>
 <h2>Angreifen</h2>
 <p>Nur Sonnen können ein Schwarzes Loch angreifen. Zieh von einer deiner <b>Sonnen</b>, dann werden bei der Ankunft je <b>${b.megaProbeCost} Supersonden zu 1 Megasonde</b>, ein Angriff braucht also mindestens ${b.megaProbeCost} Supersonden. Schlägst du die Garnison, gehört das Schwarze Loch dir.</p>
@@ -190,7 +191,8 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 <p>Klickst du ein Schwarzes Loch an, das dir gehört, nennt das Menü die verbleibende Zeit der Garnison, die nächsten Megasonden, die abgezogen werden, und wann, sowie den Verbrauch des kommenden Tages, den eine Zufuhr treffen muss, um die Garnison zu halten.</p>
 <p>Eine Galaxie, die niemand mit einer Garnison versorgt, ist an Tag ${b.instabilityDays} verloren. Eine aktiv gehaltene hält etwa einen Monat durch, und mehr zu halten bringt kaum zusätzlichen Nutzen: Die Rate verdoppelt sich täglich, sodass eine vervierfachte Produktion den Tag des Kollapses nur um etwa zwei verschiebt. Jeder Planet der Scheibe auf Höchststufe kommt auf Tag ${b.fullDiskLifetimeDays}.</p>
 <p>Ein Vorrat von ${b.collapseThreshold} Megasonden, wie ihn ein belohnter Kollaps braucht, hält allein etwa ${b.collapseThresholdDaysAtOnset} Tage durch, ohne dass etwas nachkommt.</p>
-<p>Neue Galaxien entstehen, sobald die bestehenden sich füllen, und eine Galaxie, die auf die eine oder andere Art endet, gibt ihren Platz frei.</p>`,
+<p>Neue Galaxien entstehen, sobald die bestehenden sich füllen, und eine Galaxie, die auf die eine oder andere Art endet, gibt ihren Platz frei.</p>
+<p>Eine ohne Grenze entstandene Galaxie altert nach derselben Uhr wie jede andere, sie wird also ebenfalls an Tag ${b.instabilityDays} instabil. Geht sie unter, tritt anderswo eine neue offene Galaxie an ihre Stelle.</p>`,
       related: ["prestige", "suns", "energy-and-tech", "clans", "notifications"],
     },
     {
@@ -288,6 +290,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Hinauszoomen nimmt in drei Schritten Details weg. Planeten und Sonnen werden zu Quadraten, und die Kartenknöpfe erscheinen. Weiter draussen werden nur noch Sonnen, Schwarze Löcher und Meteoriten gezeichnet, eine Galaxie liest sich also als Punktwolke. Ganz aussen ist eine Galaxie eine einzelne Scheibe in der Farbe dessen, der ihr Schwarzes Loch hält, grau, solange es neutral ist. Eine kollabierte Galaxie hinterlässt ein leeres Stück Raster. Die Anzeige des Schwarzen Lochs rückt in die Mitte der Scheibe.</p>
 <h2>Eine Galaxie halten</h2>
 <p>Eine Galaxie, die du behalten willst, braucht ab Tag ${b.instabilityDays} eine Garnison an ihrem Schwarzen Loch, denselben Vorrat, den ein belohnter Kollaps braucht (siehe <a href="/de/wiki/black-holes">Schwarze Löcher</a>).</p>
+<p>Es gibt immer mindestens eine Galaxie mit freiem Platz, die von aussen erreichbar ist, ein etablierter Spieler muss also nie auf eine öffnende Grenze warten, um ein Ziel zu haben (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
 <h2>Karten</h2>
 <p>Wechsle zwischen Standard-, Strategie- und Logistikkarte mit den Knöpfen unten rechts, solange du herausgezoomt bist. Alle drei sind kostenlos.</p>
 <p><b>Strategiekarte:</b> färbt alles nach Beziehung um (blau für dich, grün für Verbündete, rot für Feinde), zeichnet Angriffslinien und lässt jeden angegriffenen Planeten und jede angegriffene Sonne blinken.</p>

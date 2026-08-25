@@ -279,7 +279,7 @@ export const zh: Catalog = {
     `你的邀请链接在自定义面板里。通过链接进来的玩家累计能量达到 ${f.n(energy)} 时，你会得到 ${f.n(reward)} 点数，而且获得奖励的邀请数量没有上限。`,
   "tips.borderToll.title": "挑选跨界目标",
   "tips.borderToll.body": (f: Fmt, graceDays: number, decayPerDay: number, openDays: number) =>
-    `星系在创建后的头 ${f.n(graceDays)} 天内无法抵达。此后过路费每天下降 ${f.n(decayPerDay)}%，到第 ${f.n(openDays)} 天降为 0。`,
+    `庇护新玩家的星系在创建后的头 ${f.n(graceDays)} 天内无法抵达。此后过路费每天下降 ${f.n(decayPerDay)}%，到第 ${f.n(openDays)} 天降为 0。总有一个星系完全没有边界。`,
   "tips.instability.title": "星系无法永存",
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `星系的黑洞在诞生 ${f.n(instabilityDays)} 天后失稳，开始消耗自己的驻军，第一天消耗 ${f.n(startRate)} 个巨型探测器，此后每天消耗量翻倍。降到 0 时星系坍缩，不会支付给任何人。`,

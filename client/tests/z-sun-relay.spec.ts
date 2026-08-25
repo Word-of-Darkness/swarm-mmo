@@ -68,7 +68,12 @@ async function waitFor<T>(fn: () => Promise<T>, ok: (v: T) => boolean, timeoutMs
 
 /** Every sun in the galaxy the fixture works in, plus that galaxy's black hole. */
 async function galaxyLayout() {
-  const gal = await querySql("SELECT galaxy_id, center_x, center_y FROM galaxy WHERE ready = true");
+  // Shielded, i.e. the galaxy the entered player is in. Picking the open galaxy the world
+  // keeps as an attack target would put the fixture's suns in a different galaxy from the
+  // player and make every relay pay a border toll the spec does not expect.
+  const gal = await querySql(
+    "SELECT galaxy_id, center_x, center_y FROM galaxy WHERE ready = true AND cross_loss_pct = 100",
+  );
   expect(gal.length, "no ready galaxy to work in").toBeGreaterThan(0);
   const galaxyId = String(col(gal[0], 0));
   const bh = { x: Number(col(gal[0], 1)), y: Number(col(gal[0], 2)) };
