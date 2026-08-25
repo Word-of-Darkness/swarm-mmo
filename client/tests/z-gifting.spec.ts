@@ -171,9 +171,11 @@ test.describe.serial("Giving bodies to a clanmate", () => {
     }
 
     // A relay on one of them, for the same reason the planet test sets an upgrade
-    // automation. The third sun is its target; the relay never has to fire.
+    // automation. The third sun is its target; the relay never has to fire, so the
+    // threshold only has to be one the setter accepts. 5000 clears the floor at every
+    // crossable border toll, and these three suns need not share a galaxy.
     expect(
-      await callAsPlayer(giver, "set_sun_attack_automation", [sunA, targetSunId]),
+      await callAsPlayer(giver, "set_sun_attack_automation", [sunA, targetSunId, 5000]),
     ).toBe("");
     await expect
       .poll(async () =>

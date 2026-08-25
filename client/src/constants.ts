@@ -440,9 +440,9 @@ export function superProbeCostAtConversion(level: number): number {
   return Math.max(1, Math.round(SUPERPROBE_COST * (1 - TECH_CONVERSION_PER_LEVEL * l)));
 }
 
-// A sun→sun relay converts nothing, so one super-probe is a whole unit and an automated
-// sun fires as soon as it has one (SUN_ATTACK_AUTO_THRESHOLD); the border correction on top
-// of that lives in `relayThresholdRange`. The planet→planet pair (ATTACK_THRESHOLD_*) and
+// A sun→sun relay converts nothing, so one super-probe is a whole unit and the lowest
+// threshold such a relay may be set to (SUN_ATTACK_AUTO_THRESHOLD); the border correction on
+// top of that lives in `relayThresholdRange`. The planet→planet pair (ATTACK_THRESHOLD_*) and
 // the tier-up pair (TIERED_THRESHOLD_*) are equal today and stay separate constants: the
 // server checks a different one for each, so collapsing them would hide the day one of them
 // is retuned.

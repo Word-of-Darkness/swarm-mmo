@@ -166,6 +166,7 @@ export const en = {
   "cc.action.relay_black_hole": "Automate to the galaxy black hole",
   "cc.action.relay_black_hole.operand": "threshold",
   "cc.action.relay_picked_sun": "Automate at the picked sun",
+  "cc.action.relay_picked_sun.operand": "threshold",
   "cc.action.clear_relay": "Remove super-probe automation",
   "cc.action.send_black_hole": "Send super-probes to the galaxy black hole",
   "cc.action.send_black_hole.operand": "share",
@@ -475,7 +476,6 @@ export const en = {
   "drag.meteoriteTooSoon": "meteorites expire too soon to automate",
   "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
     `fires at ${f.n(threshold)} ${unit}`,
-  "drag.firesWhenFull": "fires as soon as the garrison fills",
   "drag.releaseOnTarget": "release on a target",
   "drag.percentOfUnits": (f: Fmt, pct: number, count: number, unit: string) =>
     `${f.n(pct)}% · ${f.n(count)} ${unit}`,
@@ -500,15 +500,12 @@ export const en = {
   // ── Canvas: toasts and flashes ─────────────────────────────────────────────────
   "toast.autoRelayAt": (f: Fmt, threshold: number) =>
     `Auto-relay set at ${f.n(threshold)} super-probes.`,
-  "toast.autoRelayWhenFull": "Auto-relay set. It fires as soon as the garrison fills.",
   "toast.autoAttackAt": (f: Fmt, threshold: number) =>
     `Auto-attack set at ${f.n(threshold)} probes.`,
   "toast.autoAttackCleared": (f: Fmt, count: number, noun: string) =>
     `Auto-attack cleared on ${f.n(count)} ${noun}.`,
   "toast.autoAttackSetAt": (f: Fmt, count: number, noun: string, threshold: number, unit: string) =>
     `Auto-attack set on ${f.n(count)} ${noun} at ${f.n(threshold)} ${unit}.`,
-  "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
-    `Auto-relay set on ${f.n(count)} ${noun}.`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `Too many actions at once. Actions resume in ${f.n(seconds)}s.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>

@@ -129,16 +129,12 @@ pub(crate) fn relay_threshold_range(kind: LaunchKind, loss_pct: u32) -> Option<(
             )
         }
         LaunchKind::SunSun => (
-            // A sun→sun relay takes no threshold from the player: it fires as soon as its
-            // garrison is worth sending, which is one super-probe within a galaxy and
-            // whatever survives the border across one. That single value is the floor AND
-            // what the setter stores (see `relay_stored_threshold`), so the column reads as
-            // the number the relay is actually waiting for. It used to state the tiered
-            // range here and store its 100 while firing at 1.
+            // A relay converts nothing, so the lowest threshold worth allowing is a garrison
+            // worth sending at all: one super-probe within a galaxy, and whatever survives
+            // the border across one. Picking the floor gives the relay the behaviour it had
+            // when the pairing took no threshold — fire as soon as there is anything to
+            // fire — and everything above it makes the sun bank first.
             SUN_ATTACK_AUTO_THRESHOLD.max(payload_floor(kind, false, 0, loss_pct)?),
-            // The ceiling stays the tiered one. Nothing validates a sun→sun request against
-            // it — there is no request — but a degenerate single-value range would give the
-            // threshold dial a zero-width log scale if the pairing ever became configurable.
             TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
         ),
         LaunchKind::PlanetSun | LaunchKind::SunBlackHole => (
@@ -148,21 +144,21 @@ pub(crate) fn relay_threshold_range(kind: LaunchKind, loss_pct: u32) -> Option<(
     })
 }
 
-/// The threshold value the setter actually WRITES, and so the number the relay fires at.
+/// The garrison a relay of `kind` actually fires at: the threshold stored on its row, raised
+/// to the smallest payload the border currently leaves something of.
 ///
-/// `floor` is this pairing's `relay_threshold_range(..).0`. It is passed in rather than
-/// re-derived for the same reason `BodyFacts` carries a pre-computed floor: the Command
-/// Center's `relay_outcome` has no cross-galaxy flag to derive one from, and a second
-/// derivation is a second thing to drift.
+/// The floor is re-derived from the CURRENT toll rather than trusted from the row, because
+/// the toll moves as the target galaxy fills up or empties out. A relay set when the border
+/// was cheaper would otherwise keep sending a payload the toll now destroys outright.
 ///
-/// A sun→sun relay ignores `requested` — the player never picks one — and stores its floor,
-/// which is what it fires at. Every other pairing stores the request, already validated
-/// against the range by its setter.
-pub(crate) fn relay_stored_threshold(kind: LaunchKind, requested: u32, floor: u32) -> u32 {
-    match kind {
-        LaunchKind::SunSun => floor,
-        _ => requested,
-    }
+/// `None` when the target galaxy is unreachable: nothing crosses that border at any payload,
+/// so there is no garrison the relay could be said to be waiting for, and the firing paths
+/// hold what they have instead of burning it.
+///
+/// All four pairings go through this, so what a relay waits for is decided in one place
+/// rather than once per firing path.
+pub(crate) fn relay_firing_threshold(kind: LaunchKind, stored: u32, loss_pct: u32) -> Option<u32> {
+    Some(stored.max(relay_threshold_range(kind, loss_pct)?.0))
 }
 
 /// Whether an automation of `kind` aims at the tier above its source — a planet at a sun,

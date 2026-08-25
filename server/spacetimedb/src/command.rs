@@ -341,9 +341,6 @@ pub(crate) fn action_value_range(action: u8) -> Option<(u32, u32)> {
     }
     // The widest threshold range any body could accept: the lowest floor and the highest
     // ceiling across both target kinds, in-galaxy (a border only ever raises the floor).
-    // A_RELAY_PICKED_SUN is absent from the relay lookup's threshold-taking set on
-    // purpose: sun→sun relays fire as soon as the garrison is non-empty, so
-    // `set_sun_attack_automation` takes no threshold at all.
     if req_relay_takes_threshold(action) {
         let mut lo = u32::MAX;
         let mut hi = 0;
@@ -361,11 +358,13 @@ pub(crate) fn action_value_range(action: u8) -> Option<(u32, u32)> {
     None
 }
 
-/// Whether the player picks this relay's threshold. A sun→sun relay does not — the setter
-/// writes `relay_stored_threshold` itself — so its `action_value` is unconstrained.
+/// Whether the player picks this relay's threshold. Every relay action does; the send and
+/// clear actions carry a percentage or nothing at all.
 pub(crate) fn req_relay_takes_threshold(action: u8) -> bool {
-    !matches!(action, A_RELAY_PICKED_SUN)
-        && matches!(action, A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET | A_RELAY_BLACK_HOLE)
+    matches!(
+        action,
+        A_RELAY_NEAREST_SUN | A_RELAY_PICKED_TARGET | A_RELAY_BLACK_HOLE | A_RELAY_PICKED_SUN
+    )
 }
 
 /// What kind of map-picked target the action needs: 0 none, 1 a planet or a sun,
@@ -541,9 +540,9 @@ pub(crate) fn relay_outcome(req: &CommandRequest, b: &BodyFacts, kind: LaunchKin
     if same_tier(kind) && target == b.id {
         return OUTCOME_NOOP;
     }
-    // `threshold_floor` is this body's `relay_threshold_range(kind, ..).0`, which is what a
-    // sun→sun relay stores — so the two arguments below are the two the setter will use.
-    let stored = relay_stored_threshold(kind, req.action_value, b.threshold_floor);
+    // `threshold_floor` is this body's `relay_threshold_range(kind, ..).0`, the same bound
+    // the setter checks the request against before storing it verbatim.
+    let stored = req.action_value;
     if b.threshold_floor == FLOOR_UNREACHABLE || stored < b.threshold_floor {
         return OUTCOME_UNDER_FLOOR;
     }
@@ -1387,7 +1386,7 @@ pub(crate) fn apply_sun_action(
         }
         A_RELAY_PICKED_SUN => {
             let t = picked.as_ref().ok_or("Target not found")?;
-            set_sun_attack_automation_as(ctx, owner, sun_id, t.sun_id)
+            set_sun_attack_automation_as(ctx, owner, sun_id, t.sun_id, req.action_value)
         }
         A_SEND_BLACK_HOLE => {
             let payload = payload_for(req.action_value, sun.probe_count);
@@ -2000,9 +1999,6 @@ pub fn launch_swarm_bulk(
 }
 
 /// Point many sources' attack automation at one target in a single call.
-///
-/// `threshold` is ignored for sun→sun, which fires as soon as its garrison is non-empty —
-/// the same asymmetry `set_sun_attack_automation` already has.
 #[reducer]
 pub fn set_relay_bulk(
     ctx: &ReducerContext,
@@ -2026,7 +2022,7 @@ pub fn set_relay_bulk(
             LaunchKind::PlanetSun =>
                 set_planet_sun_attack_automation_as(ctx, sender, source_id, target_id, threshold),
             LaunchKind::SunSun =>
-                set_sun_attack_automation_as(ctx, sender, source_id, target_id),
+                set_sun_attack_automation_as(ctx, sender, source_id, target_id, threshold),
             LaunchKind::SunBlackHole =>
                 set_sun_black_hole_attack_automation_as(ctx, sender, source_id, target_id, threshold),
         };

@@ -147,6 +147,7 @@ export const es: Catalog = {
   "cc.action.relay_black_hole": "Automatizar hacia el agujero negro de la galaxia",
   "cc.action.relay_black_hole.operand": "umbral",
   "cc.action.relay_picked_sun": "Automatizar hacia el sol elegido",
+  "cc.action.relay_picked_sun.operand": "umbral",
   "cc.action.clear_relay": "Quitar automatización de supersondas",
   "cc.action.send_black_hole": "Enviar supersondas al agujero negro de la galaxia",
   "cc.action.send_black_hole.operand": "porcentaje",
@@ -504,7 +505,6 @@ export const es: Catalog = {
   "drag.meteoriteTooSoon": "los meteoritos caducan demasiado pronto para automatizarlos",
   "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
     `dispara a ${f.n(threshold)} ${unit}`,
-  "drag.firesWhenFull": "dispara en cuanto la guarnición se llena",
   "drag.releaseOnTarget": "suelta sobre un objetivo",
   "drag.percentOfUnits": (f: Fmt, pct: number, count: number, unit: string) =>
     `${f.n(pct)}% · ${f.n(count)} ${unit}`,
@@ -525,16 +525,12 @@ export const es: Catalog = {
   // ── Mapa: avisos ───────────────────────────────────────────────────────────────
   "toast.autoRelayAt": (f: Fmt, threshold: number) =>
     `Reenvío automático fijado en ${f.n(threshold)} supersondas.`,
-  "toast.autoRelayWhenFull":
-    "Reenvío automático activado. Dispara en cuanto la guarnición se llena.",
   "toast.autoAttackAt": (f: Fmt, threshold: number) =>
     `Ataque automático fijado en ${f.n(threshold)} sondas.`,
   "toast.autoAttackCleared": (f: Fmt, count: number, noun: string) =>
     `Ataque automático quitado en ${f.n(count)} ${noun}.`,
   "toast.autoAttackSetAt": (f: Fmt, count: number, noun: string, threshold: number, unit: string) =>
     `Ataque automático activado en ${f.n(count)} ${noun} a ${f.n(threshold)} ${unit}.`,
-  "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
-    `Reenvío automático activado en ${f.n(count)} ${noun}.`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `Demasiadas acciones a la vez. Las acciones se reanudan en ${f.n(seconds)}s.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>

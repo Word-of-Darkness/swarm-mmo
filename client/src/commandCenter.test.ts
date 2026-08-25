@@ -51,7 +51,7 @@ import {
   tieredThresholdFloor,
   upgradeCost,
 } from "./constants";
-import { LAUNCH_KINDS, payloadFloor, relayStoredThreshold, relayThresholdRange } from "./launchSpec";
+import { LAUNCH_KINDS, payloadFloor, relayThresholdRange } from "./launchSpec";
 import { nearestSun } from "./commandCenterFacts";
 
 /** A body with no floors, for the filter tests. Any test that exercises a send or a
@@ -504,28 +504,23 @@ describe("action outcomes", () => {
       .toBeLessThan(payloadFloor("planet->sun", false, 0, 0)!);
   });
 
-  it("stores a sun-to-sun relay's threshold as the garrison it fires at", () => {
-    // The player picks no threshold for this pairing, and the column used to hold a flat
-    // TIERED_THRESHOLD_MIN while the relay fired at one super-probe — so the number the
-    // "automation threshold above/below" filters read described nothing. Both ends now come
-    // from `relayThresholdRange`.
+  it("floors a sun-to-sun relay's threshold at a payload the border leaves something of", () => {
+    // The bottom of the dial for this pairing, which is also the setting that keeps the
+    // behaviour it had before it took a threshold at all: forward as soon as there is
+    // anything to forward.
     for (const toll of [0, 50, 90]) {
-      const floor = relayThresholdRange("sun->sun", toll)![0];
-      expect(floor).toBe(payloadFloor("sun->sun", false, 0, toll));
-      // Whatever the panel had in `actionValue` is ignored.
-      expect(relayStoredThreshold("sun->sun", 7777, floor)).toBe(floor);
+      expect(relayThresholdRange("sun->sun", toll)![0])
+        .toBe(payloadFloor("sun->sun", false, 0, toll));
     }
     expect(relayThresholdRange("sun->sun", 0)![0]).toBe(SUN_ATTACK_AUTO_THRESHOLD);
     expect(relayThresholdRange("sun->sun", 90)![0]).toBe(10);
-    // Every other pairing still stores the request.
-    expect(relayStoredThreshold("sun->blackhole", 7777, 100)).toBe(7777);
   });
 
-  it("does not report a sun-to-sun relay as below its own floor", () => {
-    // `relayOutcome` compares the stored threshold against the same floor the setter uses,
-    // and for this pairing they are one number — so the action can never come out as
-    // "skipped", whatever `actionValue` happens to hold.
-    for (const actionValue of [0, 1, 100, 7777]) {
+  it("reports a sun-to-sun relay under its floor as skipped", () => {
+    // The threshold is the player's now, so it is checked against the floor like every
+    // other pairing's. It used to be ignored, and the panel reported a change whatever the
+    // panel happened to hold.
+    const outcomeAt = (actionValue: number) => {
       const q = query({
         subject: "sun",
         action: "relay_picked_sun",
@@ -533,7 +528,11 @@ describe("action outcomes", () => {
         targetId: 42n,
         targetIsSun: true,
       });
-      expect(actionOutcome(q, factsFor(q, { id: 7n }))).toBe("change");
+      return actionOutcome(q, factsFor(q, { id: 7n }));
+    };
+    expect(outcomeAt(0)).toBe("under-floor");
+    for (const actionValue of [SUN_ATTACK_AUTO_THRESHOLD, 100, 7777]) {
+      expect(outcomeAt(actionValue), `threshold ${actionValue}`).toBe("change");
     }
   });
 

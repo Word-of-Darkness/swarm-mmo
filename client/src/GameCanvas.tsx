@@ -3755,9 +3755,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             readout.push({ text: t("drag.meteoriteTooSoon"), color: PINK });
           } else if (dropDescriptor) {
             readout.push({
-              text: dropDescriptor.threshold.configurable
-                ? t("drag.firesAt", QUICK_AUTOMATION_THRESHOLD, dropDescriptor.threshold.unit)
-                : t("drag.firesWhenFull"),
+              text: t("drag.firesAt", QUICK_AUTOMATION_THRESHOLD, dropDescriptor.threshold.unit),
             });
           } else {
             readout.push({ text: t("drag.releaseOnTarget") });
@@ -4320,8 +4318,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // If SPACE is held, set sun attack automation — allowed even when the
         // source has 0 super-probes (the automation fires once probes build up).
         if (keys.has(" ")) {
-          conn.reducers.setSunAttackAutomation({ sourceSunId: drag.sourceSunId, targetSunId });
-          showToast(t("toast.autoRelayWhenFull"));
+          // At the floor, not QUICK_AUTOMATION_THRESHOLD: that is a probe-scale number, and
+          // a relay is a supply line — banking a thousand super-probes before forwarding
+          // any is the opposite of what this gesture does. The Auto dial is where a larger
+          // bank is picked.
+          const srcGalaxy = conn.db.sun.sun_id.find(drag.sourceSunId)?.galaxyId;
+          const tgtGalaxy = conn.db.sun.sun_id.find(targetSunId)?.galaxyId;
+          const range = srcGalaxy === undefined || tgtGalaxy === undefined ? null : relayThresholdRange(
+            ATTACK.sunSun.key,
+            crossLossPctFor(conn.db.galaxy.iter(), srcGalaxy, tgtGalaxy),
+          );
+          if (!range) {
+            showFlash(t("flash.unreachableGalaxy"), wx, wy);
+            return;
+          }
+          conn.reducers.setSunAttackAutomation({
+            sourceSunId: drag.sourceSunId,
+            targetSunId,
+            threshold: range[0],
+          });
+          showToast(t("toast.autoRelayAt", range[0]));
           forceUpdate((n) => n + 1);
           return;
         }
@@ -4887,8 +4903,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // THIS target, clear it for all; otherwise (re)target it for all. Target-aware for
   // every kind, so pressing Set on a source already relaying elsewhere retargets it
   // rather than clearing. Automation is allowed even on sources below the conversion
-  // floor — it fires only once the source accumulates ≥ its threshold (always ≥1000
-  // for tiered relays), so it never wastes. `threshold` is ignored by sun→sun relays.
+  // floor — it fires only once the source accumulates its threshold, and the dial cannot
+  // offer one under that floor, so it never wastes.
   const handleAttackAuto = (threshold: number) => {
     if (!attackSlider) return;
     const { descriptor, targetId, sources } = attackSlider;
@@ -4906,15 +4922,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     showToast(
       allAuto
         ? t("toast.autoAttackCleared", sources.length, noun)
-        : descriptor.threshold.configurable
-          ? t(
-              "toast.autoAttackSetAt",
-              sources.length,
-              noun,
-              threshold,
-              descriptor.threshold.unit,
-            )
-          : t("toast.autoRelaySetOn", sources.length, noun),
+        : t("toast.autoAttackSetAt", sources.length, noun, threshold, descriptor.threshold.unit),
     );
     setAttackSlider(null);
     forceUpdate((n) => n + 1);
@@ -5199,7 +5207,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onAutomate={handleAttackAuto}
           // Automated when every source already relays to THIS target (target-aware).
           isAutomated={attackSlider.sources.every((s) => attackSlider.descriptor.matchAutomation(conn, s.id, attackSlider.targetId) !== undefined)}
-          thresholdAuto={attackSlider.descriptor.threshold.configurable}
           // A relay pays the border toll on EVERY firing, so a threshold below the
           // crossing floor would drain the source forever and deliver nothing. Take the
           // largest floor in the selection: one threshold has to satisfy every source, and

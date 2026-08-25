@@ -52,6 +52,7 @@ import {
   TECH_DEFENCE_PER_LEVEL,
   TECH_TOUGHNESS_PER_LEVEL,
   TECH_VELOCITY_PER_LEVEL,
+  SUN_ATTACK_AUTO_THRESHOLD,
   SUN_RADIUS,
   sunEnergyPerTick,
   SUPERPROBE_COST,
@@ -188,6 +189,9 @@ export function balance(locale: Locale) {
     thresholdMin: n(TIERED_THRESHOLD_MIN),
     thresholdMax: n(TIERED_THRESHOLD_MAX),
     thresholdMinFirstDayOpen: n(tieredThresholdFloor(SUPERPROBE_COST, 90)!),
+    /** The bottom of a sun→sun relay's dial. Nothing converts on that hop, so the lowest
+     *  useful threshold is a single super-probe rather than a full conversion. */
+    sunRelayThresholdMin: n(SUN_ATTACK_AUTO_THRESHOLD),
 
     /*
      * The tech curve. Same shape as the planet upgrade curve, quoted term by term because

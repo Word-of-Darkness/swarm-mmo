@@ -793,7 +793,7 @@ use command::*;
 use clan_ops::*;
 
 use launch_spec::{
-    arriving_units, loss_free_payload, payload_floor, payload_to_deliver, relay_stored_threshold,
+    arriving_units, loss_free_payload, payload_floor, payload_to_deliver, relay_firing_threshold,
     relay_targets_upper_tier, relay_threshold_range, same_tier, unit_cost, LaunchKind,
 };
 
@@ -1420,9 +1420,10 @@ pub struct SunAttackAutomation {
     /// When true the relay targets a galaxy's black hole (target_sun_id holds the
     /// target galaxy_id) and fires at `threshold` super-probes.
     pub target_black_hole: bool,
-    /// Super-probe count at which a black-hole relay fires (player-configurable, within
-    /// TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN..=MAX, currently 100..=10_000). Ignored for
-    /// sun→sun relays (those fire at SUN_ATTACK_AUTO_THRESHOLD).
+    /// Super-probe count at which the relay fires, picked by the player within
+    /// `relay_threshold_range` for its pairing: from a full conversion up for a black-hole
+    /// relay, from a single super-probe up for a sun→sun one, both raised in proportion to
+    /// the border toll when the relay crosses a galaxy border.
     pub threshold: u32,
 }
 
@@ -2731,7 +2732,7 @@ fn ms_until_black_hole_collapse(consumed: u64, garrison: u32, ms_unstable: u64) 
 /// Fewer than `min_payload_for(1, loss_pct)` units crossing therefore arrive as NOTHING.
 /// There used to be a `.max(1)` here to avoid that, and it made the toll optional: a
 /// payload of 1 arrived intact, so anyone sending one unit at a time paid nothing. Reached
-/// without scripting through a sun→sun relay, which fires at SUN_ATTACK_AUTO_THRESHOLD.
+/// without scripting through a sun→sun relay set at its lowest threshold, one super-probe.
 /// The launch paths gate on `min_payload_for` instead, so a swarm that would vanish is
 /// refused rather than silently swallowed.
 fn apply_cross_galaxy_loss(probe_count: u32, loss_pct: u32) -> u32 {
@@ -2812,40 +2813,11 @@ fn effective_planet_attack_threshold(
     // written so the firing path reaches its own "target gone" branch and deletes the row,
     // rather than silently parking an automation that can never resolve.
     let Some(target_galaxy_id) = target_galaxy_id else { return Some(auto.threshold) };
-    let toll = border_toll(ctx, source_galaxy_id, target_galaxy_id);
-    if auto.target_sun_id == 0 {
-        // Planet→planet converts nothing, so the stored threshold stands as written; the
-        // range is consulted only for whether the border can be crossed at all.
-        relay_threshold_range(LaunchKind::PlanetPlanet, toll)?;
-        return Some(auto.threshold);
-    }
-    Some(auto.threshold.max(relay_threshold_range(LaunchKind::PlanetSun, toll)?.0))
-}
-
-/// The `threshold` a sun→sun relay from `source` at a sun in `target_galaxy_id` should hold,
-/// which is also the garrison it fires at.
-///
-/// The player picks no threshold for this pairing, so the column is derived: one super-probe
-/// within a galaxy, or the smallest payload the border leaves something of across one. It
-/// used to be written as a flat TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN (100) purely "to keep
-/// the column in range" while the relay fired at 1, so the number on the row — which the
-/// Command Center's threshold filters read — described nothing.
-///
-/// Shared by `set_sun_attack_automation_as`, which writes it, and
-/// `migrate_sun_relay_thresholds`, which corrects the rows written before it meant anything.
-/// The firing path in `reschedule_sun_automation` reaches the same number through
-/// `relay_stored_threshold` off the target it has already resolved.
-///
-/// `None` when the target galaxy is unreachable: no garrison crosses that border, so there
-/// is no number the relay could be said to be waiting for.
-fn sun_relay_stored_threshold(
-    ctx: &ReducerContext,
-    source: &Sun,
-    target_galaxy_id: u64,
-) -> Option<u32> {
-    let toll = border_toll(ctx, source.galaxy_id, target_galaxy_id);
-    let floor = relay_threshold_range(LaunchKind::SunSun, toll)?.0;
-    Some(relay_stored_threshold(LaunchKind::SunSun, 0, floor))
+    let kind = if auto.target_sun_id == 0 { LaunchKind::PlanetPlanet } else { LaunchKind::PlanetSun };
+    // Planet→planet converts nothing and its setter already refuses anything under the
+    // range's floor, so the raise is a no-op there and the call only decides whether the
+    // border can be crossed at all.
+    relay_firing_threshold(kind, auto.threshold, border_toll(ctx, source_galaxy_id, target_galaxy_id))
 }
 
 /// What every launch path says when `border_toll` comes back at 100. One string rather
@@ -7052,7 +7024,11 @@ pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSched
 // ── Sun Attack Automation ─────────────────────────────────────────────────────
 
 player_reducer!(
-    pub fn set_sun_attack_automation(source_sun_id: u64, target_sun_id: u64) => set_sun_attack_automation_as
+    /// Set a sun to auto-relay its garrison at another sun: once it reaches `threshold`
+    /// super-probes it launches them all. `threshold` is player-configurable from one
+    /// super-probe (more across a border, where the toll destroys a payload that small) up
+    /// to the tiered maximum. One auto-target per sun — replaces any black-hole relay.
+    pub fn set_sun_attack_automation(source_sun_id: u64, target_sun_id: u64, threshold: u32) => set_sun_attack_automation_as
 );
 
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
@@ -7064,6 +7040,7 @@ fn set_sun_attack_automation_as(
     sender: Identity,
     source_sun_id: u64,
     target_sun_id: u64,
+    threshold: u32,
 ) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
@@ -7075,13 +7052,19 @@ fn set_sun_attack_automation_as(
     if source_sun_id == target_sun_id {
         return Err("Cannot target the same sun".to_string());
     }
-    // Upsert. The player picks no threshold for a sun→sun relay, so the column holds the
-    // number it actually fires at: one super-probe within a galaxy, or the smallest payload
-    // the border leaves something of across one. `sun_relay_stored_threshold` is the one
-    // definition, shared with the firing path in `reschedule_sun_automation`.
-    let Some(threshold) = sun_relay_stored_threshold(ctx, &source, target.galaxy_id) else {
+    // A relay converts nothing, so the floor is simply a garrison worth sending: one
+    // super-probe in-galaxy, raised in proportion to the border toll when the relay crosses
+    // and pays it on every firing. Validated exactly as the black-hole setter validates its
+    // own range, so what the row says it waits for is a number the player chose.
+    let Some((floor, ceiling)) = relay_threshold_range(
+        LaunchKind::SunSun,
+        border_toll(ctx, source.galaxy_id, target.galaxy_id),
+    ) else {
         return Err(UNREACHABLE_GALAXY_ERR.to_string());
     };
+    if !(floor..=ceiling).contains(&threshold) {
+        return Err(format!("Threshold must be between {} and {}", floor, ceiling));
+    }
     if ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id).is_some() {
         ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
             source_sun_id,
@@ -7178,36 +7161,19 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     // 4. Try to act: a sun's garrison only changes via combat (no auto-production),
     // so there is no future time to schedule toward. Launch the whole garrison
     // immediately whenever it is at/above the relay threshold; otherwise do nothing
-    // and wait for the next combat event to call this again. A black-hole relay fires at
-    // its player-configured `threshold` (>= MEGAPROBE_COST, so it always converts to at
-    // least one megaprobe); a sun→sun relay fires at SUN_ATTACK_AUTO_THRESHOLD.
-    // A black-hole relay converts 100:1 on arrival, so it must clear the conversion floor
-    // (raised by the border toll across a border) however low its stored threshold was
-    // written. A sun→sun relay converts nothing and fires as soon as it has a garrison —
-    // except across a border, where the toll alone would destroy a garrison that small.
-    // Firing at SUN_ATTACK_AUTO_THRESHOLD there used to deliver one super-probe per firing
-    // whatever the toll said, because the loss was floored at 1; now it would deliver zero,
-    // so the relay waits for a payload the border leaves something of.
-    //
-    // The floor is re-derived from the CURRENT toll on every firing rather than trusted
-    // from the row, because the toll moves as the target galaxy fills up or empties out.
-    // A relay whose target has emptied out to unreachable holds its garrison instead of
+    // and wait for the next combat event to call this again. Both pairings fire at the
+    // `threshold` the player picked, raised by `relay_firing_threshold` to whatever the
+    // border currently makes the smallest worthwhile payload. A target galaxy that has
+    // emptied out to unreachable yields nothing, and the sun holds its garrison rather than
     // burning it against a border nothing crosses; it resumes on its own if the galaxy is
     // settled again.
-    //
-    // Both branches go through `relay_stored_threshold`, the function the setters write
-    // with, so what a row says it waits for is what it waits for. Its sun→sun arm ignores
-    // the column, which is what keeps a row written before that was true — they stored
-    // TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN — firing at 1 instead of suddenly holding out
-    // for 100 super-probes.
     let toll = border_toll(ctx, sun.galaxy_id, target_galaxy_id);
     let kind = if auto.target_black_hole {
         LaunchKind::SunBlackHole
     } else {
         LaunchKind::SunSun
     };
-    let Some((floor, _)) = relay_threshold_range(kind, toll) else { return };
-    let threshold = relay_stored_threshold(kind, auto.threshold.max(floor), floor);
+    let Some(threshold) = relay_firing_threshold(kind, auto.threshold, toll) else { return };
     if sun.probe_count >= threshold {
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, tx, ty);
         let arrival_time = compute_arrival_time(ctx, dist_gu, sun.position_x, sun.position_y, sun.galaxy_id, owner_id);

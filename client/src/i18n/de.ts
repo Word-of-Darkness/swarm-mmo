@@ -148,6 +148,7 @@ export const de: Catalog = {
   "cc.action.relay_black_hole": "Automatik zum Schwarzen Loch der Galaxie",
   "cc.action.relay_black_hole.operand": "Schwelle",
   "cc.action.relay_picked_sun": "Automatik auf die gewählte Sonne",
+  "cc.action.relay_picked_sun.operand": "Schwelle",
   "cc.action.clear_relay": "Supersonden-Automatik entfernen",
   "cc.action.send_black_hole": "Supersonden zum Schwarzen Loch der Galaxie schicken",
   "cc.action.send_black_hole.operand": "Anteil",
@@ -431,7 +432,6 @@ export const de: Catalog = {
   "drag.meteoriteTooSoon": "Meteoriten verfallen zu schnell für eine Automatik",
   "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
     `feuert bei ${f.n(threshold)} ${unit}`,
-  "drag.firesWhenFull": "feuert, sobald die Garnison voll ist",
   "drag.releaseOnTarget": "auf einem Ziel loslassen",
   "drag.percentOfUnits": (f: Fmt, pct: number, count: number, unit: string) =>
     `${f.n(pct)}% · ${f.n(count)} ${unit}`,
@@ -453,16 +453,12 @@ export const de: Catalog = {
   // ── Karte: Meldungen ───────────────────────────────────────────────────────────
   "toast.autoRelayAt": (f: Fmt, threshold: number) =>
     `Auto-Weiterleitung bei ${f.n(threshold)} Supersonden gesetzt.`,
-  "toast.autoRelayWhenFull":
-    "Auto-Weiterleitung gesetzt. Sie feuert, sobald die Garnison voll ist.",
   "toast.autoAttackAt": (f: Fmt, threshold: number) =>
     `Auto-Angriff bei ${f.n(threshold)} Sonden gesetzt.`,
   "toast.autoAttackCleared": (f: Fmt, count: number, noun: string) =>
     `Auto-Angriff auf ${f.n(count)} ${noun} entfernt.`,
   "toast.autoAttackSetAt": (f: Fmt, count: number, noun: string, threshold: number, unit: string) =>
     `Auto-Angriff auf ${f.n(count)} ${noun} bei ${f.n(threshold)} ${unit} gesetzt.`,
-  "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
-    `Auto-Weiterleitung auf ${f.n(count)} ${noun} gesetzt.`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `Zu viele Aktionen auf einmal. Aktionen wieder möglich in ${f.n(seconds)}s.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>

@@ -147,6 +147,7 @@ export const zh: Catalog = {
   "cc.action.relay_black_hole": "自动发往本星系黑洞",
   "cc.action.relay_black_hole.operand": "阈值",
   "cc.action.relay_picked_sun": "自动发往选定恒星",
+  "cc.action.relay_picked_sun.operand": "阈值",
   "cc.action.clear_relay": "清除超级探针自动化",
   "cc.action.send_black_hole": "向本星系黑洞发送超级探针",
   "cc.action.send_black_hole.operand": "比例",
@@ -500,7 +501,6 @@ export const zh: Catalog = {
   "drag.meteoriteTooSoon": "陨石存在时间太短，无法设置自动化",
   "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
     `达到 ${f.n(threshold)} ${unit}时发射`,
-  "drag.firesWhenFull": "驻军一满就发射",
   "drag.releaseOnTarget": "在目标上松手",
   "drag.percentOfUnits": (f: Fmt, pct: number, count: number, unit: string) =>
     `${f.n(pct)}% · ${f.n(count)} ${unit}`,
@@ -520,15 +520,12 @@ export const zh: Catalog = {
   // ── 地图：提示 ─────────────────────────────────────────────────────────────────
   "toast.autoRelayAt": (f: Fmt, threshold: number) =>
     `自动转运已设为 ${f.n(threshold)} 个超级探针。`,
-  "toast.autoRelayWhenFull": "已设置自动转运，驻军一满就发射。",
   "toast.autoAttackAt": (f: Fmt, threshold: number) =>
     `自动攻击已设为 ${f.n(threshold)} 个探针。`,
   "toast.autoAttackCleared": (f: Fmt, count: number, noun: string) =>
     `已清除 ${f.n(count)} 个${noun}上的自动攻击。`,
   "toast.autoAttackSetAt": (f: Fmt, count: number, noun: string, threshold: number, unit: string) =>
     `已在 ${f.n(count)} 个${noun}上设置自动攻击，阈值 ${f.n(threshold)} ${unit}。`,
-  "toast.autoRelaySetOn": (f: Fmt, count: number, noun: string) =>
-    `已在 ${f.n(count)} 个${noun}上设置自动转运。`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `同时操作过多。${f.n(seconds)} 秒后恢复操作。`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>

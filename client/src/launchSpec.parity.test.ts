@@ -13,7 +13,6 @@ import {
   lossFreePayload,
   payloadFloor,
   payloadToDeliver,
-  relayStoredThreshold,
   relayTargetsUpperTier,
   relayThresholdRange,
   sameTier,
@@ -32,7 +31,6 @@ interface SpecRow {
   payloadFloor: number | null;
   thresholdLo: number | null;
   thresholdHi: number | null;
-  storedThreshold: number | null;
   targetsUpperTier: boolean;
   sameTier: boolean;
   arrivingFrom1000: number;
@@ -56,13 +54,6 @@ describe("launchSpec parity with the Rust launch_spec", () => {
         .toBe(r.payloadFloor);
       expect(relayThresholdRange(r.kind, r.loss), `range ${where}`)
         .toEqual(r.thresholdLo === null ? null : [r.thresholdLo, r.thresholdHi]);
-      // The generator passes the row's own floor, so a sun→sun relay's stored threshold is
-      // pinned against the border-corrected figure rather than a flat constant. An
-      // unreachable row has no floor, so there is no stored threshold to compare.
-      if (r.thresholdLo !== null) {
-        expect(relayStoredThreshold(r.kind, 4242, r.thresholdLo), `stored ${where}`)
-          .toBe(r.storedThreshold);
-      }
       expect(relayTargetsUpperTier(r.kind), `upper ${where}`).toBe(r.targetsUpperTier);
       expect(sameTier(r.kind), `sameTier ${where}`).toBe(r.sameTier);
       expect(arrivingUnits(r.kind, r.near, r.conversion, r.loss, 1000), `arriving ${where}`)

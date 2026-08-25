@@ -217,14 +217,13 @@
                         rows.push(format!(
                             "  {{\"kind\":\"{}\",\"loss\":{},\"near\":{},\"conversion\":{},\
                              \"unitCost\":{},\"payloadFloor\":{},\"thresholdLo\":{},\"thresholdHi\":{},\
-                             \"storedThreshold\":{},\"targetsUpperTier\":{},\"sameTier\":{},\
+                             \"targetsUpperTier\":{},\"sameTier\":{},\
                              \"arrivingFrom1000\":{},\"deliver3\":{},\"lossFreeFrom1234\":{}}}",
                             kind.name(), loss, near, conversion,
                             cost,
                             json_opt(payload_floor(kind, near, conversion, loss)),
                             json_opt(range.map(|(lo, _)| lo)),
                             json_opt(range.map(|(_, hi)| hi)),
-                            json_opt(range.map(|(lo, _)| relay_stored_threshold(kind, 4_242, lo))),
                             relay_targets_upper_tier(kind),
                             same_tier(kind),
                             arriving_units(kind, near, conversion, loss, 1_000),
@@ -341,7 +340,11 @@
             ("relay-picked-sun-cross-ok", A_RELAY_PICKED_TARGET, 1_000, TEST_BORDER_TOLL_PCT, false),
             ("relay-picked-sun-unreachable", A_RELAY_PICKED_TARGET, 1_000, 100, false),
             ("relay-black-hole", A_RELAY_BLACK_HOLE, 500, 0, false),
-            ("relay-picked-sun-from-sun", A_RELAY_PICKED_SUN, 0, 0, false),
+            // A sun→sun relay now takes the player's threshold like every other pairing, so
+            // both ends of that are worth pinning: the lowest it accepts, and a request
+            // under the floor, which used to be accepted because nothing read the number.
+            ("relay-picked-sun-from-sun", A_RELAY_PICKED_SUN, SUN_ATTACK_AUTO_THRESHOLD, 0, false),
+            ("relay-picked-sun-from-sun-under", A_RELAY_PICKED_SUN, 0, 0, false),
         ] {
             let mut req = planet_req(action, value, vec![]);
             req.target_is_sun = action != A_RELAY_BLACK_HOLE;
@@ -1252,13 +1255,14 @@
             tiered_threshold_floor(MEGAPROBE_COST, anchor)
                 .map(|lo| (lo, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX)),
         );
-        // A sun→sun relay ignores the requested threshold and stores its own floor, which
-        // is the garrison it fires at.
+        // A sun→sun relay converts nothing, so its range runs from a garrison worth sending
+        // up to the same ceiling every tiered relay stops at. A real span, not one value:
+        // the threshold dial has to have something to pick from.
         for toll in [0, anchor] {
-            let floor = relay_threshold_range(LaunchKind::SunSun, toll).unwrap().0;
-            assert_eq!(relay_stored_threshold(LaunchKind::SunSun, 7_777, floor), floor);
+            let (lo, hi) = relay_threshold_range(LaunchKind::SunSun, toll).unwrap();
+            assert_eq!(hi, TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX);
+            assert!(lo < hi, "toll {} leaves no threshold to choose", toll);
         }
-        assert_eq!(relay_stored_threshold(LaunchKind::PlanetSun, 7_777, 1_000), 7_777);
     }
 
     #[test]
@@ -1271,11 +1275,9 @@
     }
 
     #[test]
-    fn a_sun_relay_stores_the_garrison_it_fires_at() {
-        // The column used to hold a flat TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN while the
-        // relay fired at one super-probe, so the number the Command Center's threshold
-        // filters read described nothing. Both ends now come from
-        // `relay_threshold_range(SunSun, ..)`.
+    fn the_lowest_sun_relay_threshold_is_a_payload_the_border_leaves_something_of() {
+        // The bottom of the dial, and so the setting that keeps the behaviour the pairing
+        // had before it took a threshold at all: fire as soon as there is anything to fire.
         let floor = |toll| relay_threshold_range(LaunchKind::SunSun, toll).unwrap().0;
         assert_eq!(floor(0), SUN_ATTACK_AUTO_THRESHOLD);
         // Across a border the toll is taken before anything arrives, so one super-probe
@@ -1288,31 +1290,33 @@
     }
 
     #[test]
-    fn a_sun_relay_row_written_before_the_column_meant_anything_still_fires_at_its_floor() {
-        // Legacy rows hold TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN. The firing path reads
-        // the floor rather than the column for this pairing, so such a row keeps firing at
-        // one super-probe instead of suddenly holding out for a hundred. This is the
-        // expression `reschedule_sun_automation` evaluates.
-        let legacy = TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN;
-        for toll in [0, TEST_BORDER_TOLL_PCT] {
-            let floor = relay_threshold_range(LaunchKind::SunSun, toll).unwrap().0;
+    fn a_relay_fires_at_its_own_threshold_raised_to_the_current_border_floor() {
+        // The row keeps the player's number; the floor only ever lifts it, which is what
+        // stops a relay set when the border was cheaper from sending a payload the toll now
+        // destroys. Every pairing goes through this, so every pairing is checked.
+        for kind in LaunchKind::ALL {
+            // Picked above the floor: honoured as written, at any crossable toll.
+            assert_eq!(relay_firing_threshold(kind, 5_000, 0), Some(5_000), "{}", kind.name());
             assert_eq!(
-                relay_stored_threshold(LaunchKind::SunSun, legacy.max(floor), floor),
-                floor,
+                relay_firing_threshold(kind, 5_000, TEST_BORDER_TOLL_PCT),
+                Some(5_000),
+                "{}", kind.name(),
             );
+            // Written below what the border now leaves something of: raised to it.
+            let floor = relay_threshold_range(kind, TEST_BORDER_TOLL_PCT).unwrap().0;
+            assert_eq!(
+                relay_firing_threshold(kind, 1, TEST_BORDER_TOLL_PCT),
+                Some(floor),
+                "{}", kind.name(),
+            );
+            // An unreachable target yields no threshold at all, so the firing paths hold.
+            assert_eq!(relay_firing_threshold(kind, 5_000, 100), None, "{}", kind.name());
         }
-        // A black-hole relay is the player's number, so there the column is honoured — and
-        // still raised to the conversion floor if it was written below one.
-        let floor = relay_threshold_range(LaunchKind::SunBlackHole, TEST_BORDER_TOLL_PCT)
-            .unwrap()
-            .0;
-        assert_eq!(
-            relay_stored_threshold(LaunchKind::SunBlackHole, 5_000u32.max(floor), floor),
-            5_000,
-        );
-        assert_eq!(
-            relay_stored_threshold(LaunchKind::SunBlackHole, 100u32.max(floor), floor),
-            floor,
+        // And the raise is a real one for a sun→sun relay: a border makes it wait for more
+        // than the single super-probe it forwards at inside a galaxy.
+        assert!(
+            relay_firing_threshold(LaunchKind::SunSun, SUN_ATTACK_AUTO_THRESHOLD, TEST_BORDER_TOLL_PCT)
+                > Some(SUN_ATTACK_AUTO_THRESHOLD)
         );
     }
 

@@ -16,9 +16,6 @@ export type SourceKind = "planet" | "sun";
 export type TargetKind = "planet" | "sun" | "blackhole";
 
 export interface AttackThresholdConfig {
-  /** Whether the automation threshold is player-configurable (a dial is shown).
-   *  Sun→sun relays fire immediately, so they are not. */
-  configurable: boolean;
   /** Unit shown under the threshold dial (e.g. "probes", "super-probes"). */
   unit: string;
 }
@@ -101,7 +98,7 @@ const planetPlanet: AttackDescriptor = {
   key: "planet->planet",
   sourceKind: "planet",
   targetKind: "planet",
-  threshold: { configurable: true, unit: "probes" },
+  threshold: { unit: "probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSwarm({ sourcePlanetId: sourceId, targetPlanetId: targetId, probeCount: count }),
   matchAutomation: (conn, sourceId, targetId) => {
@@ -118,7 +115,7 @@ const planetSun: AttackDescriptor = {
   key: "planet->sun",
   sourceKind: "planet",
   targetKind: "sun",
-  threshold: { configurable: true, unit: "probes" },
+  threshold: { unit: "probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSwarmAtSun({ sourcePlanetId: sourceId, targetSunId: targetId, probeCount: count }),
   matchAutomation: (conn, sourceId, targetId) => {
@@ -135,17 +132,15 @@ const sunSun: AttackDescriptor = {
   key: "sun->sun",
   sourceKind: "sun",
   targetKind: "sun",
-  // Sun→sun relays fire as soon as the garrison is non-empty, so no configurable dial.
-  threshold: { configurable: false, unit: "super-probes" },
+  threshold: { unit: "super-probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSunSwarm({ sourceSunId: sourceId, targetSunId: targetId, probeCount: count }),
   matchAutomation: (conn, sourceId, targetId) => {
     const a = conn.db.sun_attack_automation.sourceSunId.find(sourceId);
     return a && !a.targetBlackHole && a.targetSunId === targetId ? { threshold: a.threshold } : undefined;
   },
-  // Sun→sun automation ignores the threshold (fires at SUN_ATTACK_AUTO_THRESHOLD server-side).
-  setAutomation: (conn, { sourceId, targetId }) =>
-    conn.reducers.setSunAttackAutomation({ sourceSunId: sourceId, targetSunId: targetId }),
+  setAutomation: (conn, { sourceId, targetId, threshold }) =>
+    conn.reducers.setSunAttackAutomation({ sourceSunId: sourceId, targetSunId: targetId, threshold }),
   clearAutomation: (conn, sourceId) => conn.reducers.clearSunAttackAutomation({ sourceSunId: sourceId }),
   ...bulkCalls("sun->sun"),
 };
@@ -154,7 +149,7 @@ const sunBlackHole: AttackDescriptor = {
   key: "sun->blackhole",
   sourceKind: "sun",
   targetKind: "blackhole",
-  threshold: { configurable: true, unit: "super-probes" },
+  threshold: { unit: "super-probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSunSwarmAtBlackHole({ sourceSunId: sourceId, targetGalaxyId: targetId, probeCount: count }),
   matchAutomation: (conn, sourceId, targetId) => {

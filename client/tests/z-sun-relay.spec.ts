@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, execSql, querySql, getServiceToken } from "./helpers/test-utils";
+import { callAsPlayer, enterGame, execSql, querySql, getServiceToken } from "./helpers/test-utils";
 import { hex, identityOf, UNOWNED_KEY } from "./helpers/db";
 
 /**
@@ -397,6 +397,53 @@ test.describe("Sun launches", () => {
     const launch = await launchedSunSwarm(galaxyId, before);
     expect(launch.atBlackHole, "the launch was not recorded as a black-hole launch").toBe(true);
     expect(launch.probes, "the launch carried nothing").toBeGreaterThan(0);
+  });
+
+  /**
+   * The threshold a sun relay was set at is the garrison it waits for. Driven through the
+   * reducer rather than the dial: what is under test is the standing order, and the dial
+   * only picks the number that goes into it.
+   *
+   * Both suns come from `galaxyLayout`, so they share a galaxy and the relay pays no border
+   * toll. That keeps the floor at one super-probe, which is what makes the low threshold
+   * below a threshold and not a floor the server would have raised anyway.
+   */
+  test("a sun relay holds its garrison until the threshold it was set at", async ({ page }) => {
+    const { suns } = await galaxyLayout();
+    await enterGame(page, { freshIdentity: true });
+    const [source, target] = suns;
+    const relayAt = (threshold: number) =>
+      callAsPlayer(page, "set_sun_attack_automation", [
+        Number(source.id),
+        Number(target.id),
+        threshold,
+      ]);
+
+    expect(await callService("grant_sun", [Number(source.id), await identityOf(page), GARRISON])).toBe("");
+    const before = await sunSwarmsAt(target.id);
+
+    // Below the floor: refused outright, the way every other relay's threshold is.
+    expect(await relayAt(0), "a threshold under the floor was accepted").not.toBe("");
+
+    // Set above what the sun holds, the relay waits. `set_sun_attack_automation` runs the
+    // firing check itself, so if the threshold were ignored the swarm would already be away
+    // by the time this returns.
+    expect(await relayAt(GARRISON * 10)).toBe("");
+    await page.waitForTimeout(1500);
+    expect(
+      [...(await sunSwarmsAt(target.id))].filter((id) => !before.has(id)),
+      "the relay fired below its own threshold",
+    ).toEqual([]);
+    expect(
+      Number(col((await querySql(`SELECT probe_count FROM sun WHERE sun_id = ${source.id}`))[0], 0)),
+      "the source was debited while its relay was still waiting",
+    ).toBe(GARRISON);
+
+    // Set under it, and the garrison it was already holding goes at once.
+    expect(await relayAt(GARRISON / 2)).toBe("");
+    const launch = await launchedSunSwarm(target.id, before);
+    expect(launch.probes, "the relay fired at its threshold but carried nothing").toBe(GARRISON);
+    expect(launch.atBlackHole).toBe(false);
   });
 
   /**

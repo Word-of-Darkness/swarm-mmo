@@ -69,7 +69,6 @@ import {
   SUBJECT_SUN,
 } from "./balance.generated";
 import {
-  relayStoredThreshold,
   relayTargetsUpperTier,
   sameTier,
   type LaunchKind,
@@ -94,6 +93,7 @@ import {
   MAX_PRESET_NAME,
   MAX_PRESETS,
   PREVIEW_SCAN_LIMIT,
+  SUN_ATTACK_AUTO_THRESHOLD,
   TIERED_THRESHOLD_MAX as THRESHOLD_MAX,
   TIERED_THRESHOLD_MIN as THRESHOLD_MIN,
 } from "./balance.generated";
@@ -285,6 +285,14 @@ const threshold: OperandSpec = {
   min: THRESHOLD_MIN,
   max: THRESHOLD_MAX,
   default: 1000,
+};
+// A sun→sun relay converts nothing, so the server takes a threshold as low as one
+// super-probe and the panel has to be able to ask for it. Defaulted there, which is what
+// the pairing did before it took a threshold at all: forward as soon as there is anything.
+const sunRelayThreshold: OperandSpec = {
+  min: SUN_ATTACK_AUTO_THRESHOLD,
+  max: THRESHOLD_MAX,
+  default: SUN_ATTACK_AUTO_THRESHOLD,
 };
 const percent: OperandSpec = { min: COMMAND_PERCENT_MIN, max: COMMAND_PERCENT_MAX, default: 50 };
 
@@ -595,7 +603,7 @@ export const ACTIONS: ActionDef[] = [
     id: "relay_picked_sun",
     op: A_RELAY_PICKED_SUN,
     subjects: ["sun"],
-    // Sun→sun automation fires as soon as the garrison is non-empty, so no threshold.
+    operand: sunRelayThreshold,
     target: "sun",
   },
   {
@@ -878,9 +886,9 @@ function relayOutcome(q: Query, b: BodyFacts, kind: LaunchKind): Outcome {
   if (target === 0n) return "noop";
   // A body aimed at itself would relay into its own garrison forever.
   if (sameTier(kind) && target === b.id) return "noop";
-  // `thresholdFloor` is this body's `relayThresholdRange(kind, ..)[0]`, which is what a
-  // sun→sun relay stores — so the two arguments below are the two the setter will use.
-  const stored = relayStoredThreshold(kind, q.actionValue, b.thresholdFloor);
+  // `thresholdFloor` is this body's `relayThresholdRange(kind, ..)[0]`, the same bound the
+  // setter checks the request against before storing it verbatim.
+  const stored = q.actionValue;
   if (b.thresholdFloor === FLOOR_UNREACHABLE || stored < b.thresholdFloor) return "under-floor";
   return b.hasAttackAuto &&
     b.autoTargetId === target &&

@@ -45,7 +45,6 @@ export function AttackRadialMenu({
   onCancel,
   onAutomate,
   isAutomated,
-  thresholdAuto = false,
   currentThreshold,
   thresholdMin = 10,
   thresholdMax = 1000,
@@ -65,11 +64,8 @@ export function AttackRadialMenu({
   y: number;
   onSend: (percent: number, snapId?: string) => void;
   onCancel: () => void;
-  /** Threshold is honored only when `thresholdAuto` is set (planet automation). */
   onAutomate: (threshold: number) => void;
   isAutomated: boolean;
-  /** When true, the Auto toggle switches the slider into threshold-picking mode. */
-  thresholdAuto?: boolean;
   /** Initial threshold for the slider when re-editing an existing automation. */
   currentThreshold?: number;
   /** Lower/upper bound of the threshold dial. */
@@ -112,12 +108,9 @@ export function AttackRadialMenu({
   capture?: { probes: number; arriving: number };
 }) {
   const t = useT();
-  // When `thresholdAuto`, the Auto toggle flips the dial into threshold-picking
-  // mode; releasing then sets automation. Otherwise Auto is a one-tap toggle
-  // (sun\u2192sun automation has no configurable probe threshold) and the slider only
-  // ever picks a send percentage.
-  const [auto, setAuto] = useState(false);
-  const thresholdMode = thresholdAuto && auto;
+  // The Auto toggle flips the dial into threshold-picking mode; releasing then sets
+  // automation. Every pairing takes a threshold, so there is no second shape to handle.
+  const [thresholdMode, setThresholdMode] = useState(false);
   const mode = thresholdMode ? "threshold" : "percent";
 
   // Detents. Percent mode only: the threshold dial is logarithmic and a lock-on there
@@ -236,11 +229,6 @@ export function AttackRadialMenu({
   };
 
   const handleAutoToggle = () => {
-    if (!thresholdAuto) {
-      // No threshold picking (sun\u2192sun) \u2014 toggle immediately like before.
-      onAutomate(0);
-      return;
-    }
     if (isAutomated) {
       // Already automated \u2192 tapping Auto turns it off (the handler clears when
       // every source is already automated; the threshold arg is ignored).
@@ -248,7 +236,7 @@ export function AttackRadialMenu({
       return;
     }
     // Not automated \u2192 reveal the threshold dial; releasing it sets automation.
-    setAuto((a) => !a);
+    setThresholdMode((on) => !on);
   };
 
   const onCommit = (v: number, snapId?: string) => {
