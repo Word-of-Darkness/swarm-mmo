@@ -1215,9 +1215,20 @@ pub struct PlayerTech {
     pub defense: u8,
     pub toughness: u8,
     pub conversion: u8,
+    /// The four techs added after this table shipped. Declared last, each with a
+    /// `#[default(0)]`, so adding them is a non-breaking migration: SpacetimeDB backfills
+    /// every pre-existing row rather than refusing to publish without `--delete-data`, and 0
+    /// is exactly the level a player who has never bought one should read at.
+    ///
+    /// `migrate_backfill_player_tech` then recomputes the whole row from `player_upgrade`,
+    /// so a player who somehow held a level before the column existed is corrected too.
+    #[default(0)]
     pub assault: u8,
+    #[default(0)]
     pub salvage: u8,
+    #[default(0)]
     pub navigation: u8,
+    #[default(0)]
     pub terraforming: u8,
 }
 
