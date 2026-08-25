@@ -349,6 +349,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Maintenir 0 + glisser</td><td>Envoi rapide de 100%</td></tr>
 <tr><td>Maintenir C + glisser</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a>, sans ouvrir le cadran</td></tr>
 <tr><td>Maintenir ESPACE + glisser</td><td>Régler l'automatisation d'attaque</td></tr>
+<tr><td>Sur le cadran : 1-9, 0</td><td>Envoyer 10% à 90%, ou tout</td></tr>
+<tr><td>Sur le cadran : C</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a></td></tr>
+<tr><td>Sur le cadran : Entrée</td><td>Envoyer la quantité réglée sur le cadran</td></tr>
 <tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / donner / sélectionner)</td></tr>
 <tr><td>Sélectionner dans le menu</td><td>Ajouter la planète ou le soleil à la sélection</td></tr>
 <tr><td>Bouton Cadre, ou B</td><td>Mode sélection au cadre : glisser sur un espace vide pour sélectionner. B l'active et le désactive ; le bouton fait défiler désactivé, remplacer, ajouter</td></tr>

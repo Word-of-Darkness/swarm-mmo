@@ -2,7 +2,7 @@
    `snapT` is this component's own lock-on rule, split out only so it can be tested without
    a DOM, and `valueToT` is the scale callers need to place a detent at a value. Both belong
    next to the dial they describe; a separate module would hide them. */
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import RadialCaption, { CAPTION_LINE_H } from "./RadialCaption";
 import { clampRingCenter } from "./radialPlacement";
 import { TEXT_COLOR, FONT_FAMILY, CYAN } from "./constants";
@@ -26,6 +26,17 @@ const TICK_LEN = 5;
 const TICK_LEN_EMPHASIS = 9;
 
 export type RadialSliderMode = "percent" | "threshold";
+
+/**
+ * A value a single key press commits, given as the position the handle jumps to first. The
+ * dial is modal, so while it is open the keyboard is the same control as the ring: pressing
+ * one of these keys is a release on that position, guards and all.
+ */
+export interface RadialCommitKey {
+  value: number;
+  /** Passed through to `onCommit` exactly as a release on that detent would pass it. */
+  snapId?: string;
+}
 
 /**
  * A position the dial locks onto. Given as an arc fraction rather than a value, because a
@@ -115,6 +126,7 @@ export default function RadialSlider({
   thresholdMin = 10,
   thresholdMax = 1000,
   snaps,
+  commitKeys,
 }: {
   x: number;
   y: number;
@@ -134,6 +146,9 @@ export default function RadialSlider({
   thresholdMax?: number;
   /** Positions the dial locks onto. See `RadialSnap`. */
   snaps?: readonly RadialSnap[];
+  /** Keys that commit a value outright, by `KeyboardEvent.key`. See `RadialCommitKey`.
+   *  Enter needs no entry: it always commits whatever the handle is already on. */
+  commitKeys?: Readonly<Record<string, RadialCommitKey>>;
 }) {
   // Opened at the body's screen position, which near a viewport edge puts part of the arc
   // — and with it part of the grab band — where no finger can reach. Clamped once here so
@@ -218,6 +233,48 @@ export default function RadialSlider({
       onCancel();
     }
   };
+
+  // The keyboard drives the same commit the ring does. Capture phase and
+  // stopImmediatePropagation for the keys taken, the way ConfirmDialog claims Escape and
+  // Enter: the dial is modal, and the canvas behind it records every keydown into its
+  // held-key set, where a digit pressed here would linger as a modifier on the next drag.
+  //
+  // Only the keys actually taken are stopped, so a press the dial has no meaning for still
+  // reaches the canvas, Escape included — backing out stays one handler's job.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // A held key repeats; the first press has already committed.
+      if (e.repeat) return;
+      // Cmd+C is a copy, not a launch. No commit key carries a modifier.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      const take = () => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+
+      if (e.key === "Enter") {
+        take();
+        onCommit(value, snapId);
+        return;
+      }
+      // `hasOwn` rather than a bare lookup: `e.key` is arbitrary text, and a key named
+      // after something on Object.prototype would otherwise resolve to that instead.
+      if (!commitKeys || !Object.hasOwn(commitKeys, e.key)) return;
+      const commit = commitKeys[e.key];
+      take();
+      // Move the handle before committing. A commit the caller refuses (a percentage that
+      // would land nothing) leaves the dial open, and it has to be open on the position
+      // that was pressed — the readout there is the only account of why nothing launched.
+      setT(valueToT(commit.value, mode, thresholdMin, thresholdMax));
+      setSnapId(commit.snapId);
+      onCommit(commit.value, commit.snapId);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [commitKeys, mode, onCommit, snapId, thresholdMax, thresholdMin, value]);
 
   const fillEnd = START_DEG + t * SWEEP_DEG;
   const handle = polar(x, y, radius, fillEnd);

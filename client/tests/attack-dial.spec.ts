@@ -312,6 +312,77 @@ test.describe("Attack dial", () => {
     await expect(readout, "the percentage send cleared the selection").toBeVisible();
   });
 
+  // The same keys the drag modifiers use, on the dial that opened instead. Reaching the
+  // dial and reaching for the keyboard used to be exclusive: once the ring was up, the only
+  // way to commit was a pointer drag on it.
+  //
+  // The counts are asserted as a narrow range rather than an exact figure. A planet keeps
+  // producing while the test drives the browser, so the source garrison the percentage is
+  // taken from is 500 plus however many probes the last minute added; the range is far
+  // tighter than the difference between any two of the sends being told apart.
+  test("a digit on the open dial sends that percentage", async ({ page }) => {
+    const { targetId, source, target } = await setUpDuel(page);
+
+    await openDial(page, source, target);
+    await expect(page.locator("[data-testid='dial-snap']").first()).toBeVisible();
+
+    await page.keyboard.press("5");
+
+    await expect(page.locator("[data-testid='dial-snap']"), "the dial stayed open").toHaveCount(0);
+    const swarms = await waitFor(() => swarmsAt(targetId), (rows) => rows.length > 0, 10000);
+    expect(swarms.length, "the digit launched nothing").toBe(1);
+    const sent = Number(col(swarms[0], "probe_count", 1));
+    expect(sent, "5 did not send half the garrison").toBeGreaterThanOrEqual(SOURCE_PROBES / 2);
+    expect(sent, "5 sent more than half the garrison").toBeLessThan(SOURCE_PROBES / 2 + 10);
+  });
+
+  test("C on the open dial sends exactly enough to take the target", async ({ page }) => {
+    const { targetId, source, target } = await setUpDuel(page);
+
+    await openDial(page, source, target);
+    await expect(page.locator("[data-testid='dial-snap-capture']")).toBeVisible();
+
+    await page.keyboard.press("c");
+
+    await expect(page.locator("[data-testid='dial-snap']"), "the dial stayed open").toHaveCount(0);
+    const swarms = await waitFor(() => swarmsAt(targetId), (rows) => rows.length > 0, 10000);
+    expect(swarms.length, "C launched nothing from the dial").toBe(1);
+    expect(
+      Number(col(swarms[0], "probe_count", 1)),
+      "C sent a rounded percentage instead of the exact requirement"
+    ).toBe(CAPTURE_PROBES);
+  });
+
+  // Enter commits whatever the handle is on, so the handle is moved first: the dial opens
+  // pre-aimed at the capture send, and a test that pressed Enter straight away could not
+  // tell "the value under the handle" from "the capture send" at all.
+  test("Enter sends the amount the dial is set to", async ({ page }) => {
+    const { targetId, source, target } = await setUpDuel(page);
+
+    await openDial(page, source, target);
+    // 25, 50, 75, 100, in that order, plus the separately-named capture mark. The readout
+    // check below is what actually pins which one was grabbed.
+    const snaps = page.locator("[data-testid='dial-snap']");
+    await expect(snaps).toHaveCount(4);
+    const full = (await snaps.last().boundingBox())!;
+
+    // Held, not released: a release would commit on its own and prove nothing about Enter.
+    await page.mouse.move(full.x + full.width / 2, full.y + full.height / 2);
+    await page.mouse.down();
+    await expect(page.getByText("100%").first(), "the handle is not on the 100% mark").toBeVisible();
+
+    await page.keyboard.press("Enter");
+    await page.mouse.up();
+
+    await expect(snaps, "the dial stayed open").toHaveCount(0);
+    const swarms = await waitFor(() => swarmsAt(targetId), (rows) => rows.length > 0, 10000);
+    expect(swarms.length, "Enter launched nothing").toBe(1);
+    const sent = Number(col(swarms[0], "probe_count", 1));
+    expect(sent, "Enter sent the value the dial opened on, not the one it was set to")
+      .toBeGreaterThanOrEqual(SOURCE_PROBES);
+    expect(sent, "Enter sent more than the whole garrison").toBeLessThan(SOURCE_PROBES + 10);
+  });
+
   // Not covered here: holding C at an own or allied body, where the quote is `none` and the
   // drop falls through to the dial as if no modifier were held. Reaching that state needs a
   // second owned planet, and ownership cannot be written from the SQL endpoint — an

@@ -345,6 +345,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Hold 0 + drag</td><td>Quick-send 100%</td></tr>
 <tr><td>Hold C + drag</td><td>Send exactly enough to <a href="/wiki/attacking">take the target</a>, without opening the dial</td></tr>
 <tr><td>Hold SPACE + drag</td><td>Set attack automation</td></tr>
+<tr><td>Send dial: 1-9, 0</td><td>Send 10%-90%, or all of it</td></tr>
+<tr><td>Send dial: C</td><td>Send exactly enough to <a href="/wiki/attacking">take the target</a></td></tr>
+<tr><td>Send dial: Enter</td><td>Send the amount the dial is set to</td></tr>
 <tr><td>Click own planet</td><td>Planet menu (upgrade / auto / give / select)</td></tr>
 <tr><td>Select in menu</td><td>Add planet or sun to selection</td></tr>
 <tr><td>Box button, or B</td><td>Box-select mode: drag empty space to select. B toggles it on and off; the button cycles off, replace, add</td></tr>

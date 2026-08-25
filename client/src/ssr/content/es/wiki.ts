@@ -346,6 +346,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Mantener 0 + arrastrar</td><td>Envío rápido del 100%</td></tr>
 <tr><td>Mantener C + arrastrar</td><td>Enviar justo lo necesario para <a href="/es/wiki/attacking">tomar el objetivo</a>, sin abrir el dial</td></tr>
 <tr><td>Mantener ESPACIO + arrastrar</td><td>Fijar automatización de ataque</td></tr>
+<tr><td>En el dial: 1-9, 0</td><td>Enviar el 10%-90%, o todo</td></tr>
+<tr><td>En el dial: C</td><td>Enviar justo lo necesario para <a href="/es/wiki/attacking">tomar el objetivo</a></td></tr>
+<tr><td>En el dial: Intro</td><td>Enviar la cantidad marcada en el dial</td></tr>
 <tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / dar / seleccionar)</td></tr>
 <tr><td>Seleccionar en el menú</td><td>Añadir planeta o sol a la selección</td></tr>
 <tr><td>Botón Marco, o B</td><td>Modo marco: arrastra sobre el vacío para seleccionar. B lo enciende y lo apaga; el botón recorre apagado, sustituir, sumar</td></tr>

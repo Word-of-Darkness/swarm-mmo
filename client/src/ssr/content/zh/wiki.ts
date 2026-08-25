@@ -344,6 +344,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>按住 0 + 拖动</td><td>快速派遣 100%</td></tr>
 <tr><td>按住 C + 拖动</td><td>不打开转盘，直接派出正好<a href="/zh/wiki/attacking">攻占目标</a>的数量</td></tr>
 <tr><td>按住空格 + 拖动</td><td>设置攻击自动化</td></tr>
+<tr><td>转盘打开时按 1-9、0</td><td>派遣 10%-90%，或者全部</td></tr>
+<tr><td>转盘打开时按 C</td><td>派出正好<a href="/zh/wiki/attacking">攻占目标</a>的数量</td></tr>
+<tr><td>转盘打开时按 Enter</td><td>派出转盘上设定的数量</td></tr>
 <tr><td>点击自己的行星</td><td>行星菜单（升级 / 自动 / 赠送 / 选中）</td></tr>
 <tr><td>菜单里的选中</td><td>把行星或恒星加入选区</td></tr>
 <tr><td>框选按钮，或 B</td><td>框选模式：在空白处拖动来选中。B 开关该模式；按钮依次切换关闭、替换、追加</td></tr>

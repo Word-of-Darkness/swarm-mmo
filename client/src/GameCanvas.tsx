@@ -89,6 +89,7 @@ import GiveBodyDialog from "./GiveBodyDialog";
 import { giftKind } from "./gifting";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
 import { ATTACK, type AttackDescriptor, type BulkLaunchSource, type SourceKind, type TargetKind } from "./attackControls";
+import { heldCapture, heldQuickPercent } from "./attackShortcuts";
 import {
   arrivingUnits,
   baseUnitCost,
@@ -3651,14 +3652,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // modifiers are invisible otherwise, and a swarm sent by accident is not free.
         const dragKeys = keysRef.current;
         const autoMode = dragKeys.has(" ");
-        const captureMode = dragKeys.has("c") || dragKeys.has("C");
-        let dragQuickPercent: number | null = null;
-        for (let d = 0; d <= 9; d++) {
-          if (dragKeys.has(String(d))) {
-            dragQuickPercent = d === 0 ? 100 : d * 10;
-            break;
-          }
-        }
+        const captureMode = heldCapture(dragKeys);
+        const dragQuickPercent = heldQuickPercent(dragKeys);
         // `sendCount` is set below, once the drop target is known: with C held it becomes the
         // capture payload, which depends on the target.
 
@@ -3687,7 +3682,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             : null;
         // Behind the modifier for the same reason as the capture quote above.
         const dragPercentCount =
-          dragQuickPercent !== null && !captureMode && !autoMode && dropDescriptor && dropTarget
+          dragQuickPercent !== undefined && !captureMode && !autoMode && dropDescriptor && dropTarget
             && dragSourceId != null
             ? dragPercentSend(dragSourceId, dropDescriptor, dropTarget.id, dragQuickPercent)
             : undefined;
@@ -3703,7 +3698,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const sendCount =
           dragCapture?.kind === "send"
             ? dragCapture.probes
-            : dragQuickPercent !== null
+            : dragQuickPercent !== undefined
               ? dragPercentCount ?? computeSendCount(sourceProbes, dragQuickPercent, 1)
               : sourceProbes;
         const lineColor = verdict.reason || dropLossPct >= UNREACHABLE_LOSS_PCT ? PINK : autoMode ? CYAN : myColor;
@@ -3786,7 +3781,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             text:
               dragCapture?.kind === "send"
                 ? t("drag.takesWith", sendCount, sourceUnit)
-                : dragQuickPercent !== null
+                : dragQuickPercent !== undefined
                   ? t("drag.percentOfUnits", dragQuickPercent, sendCount, sourceUnit)
                   : t("drag.unitsAvailable", sendCount, sourceUnit),
             color: myColor,
@@ -3808,7 +3803,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               // "arrives as" once the count is settled — which a held C settles as firmly as
               // a held digit — and "up to" while the release would still open the dial.
               text:
-                dragQuickPercent !== null || dragCapture?.kind === "send"
+                dragQuickPercent !== undefined || dragCapture?.kind === "send"
                   ? t("drag.arrivesAs", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving))
                   : t("drag.upTo", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving)),
               color: arriving === 0 ? PINK : undefined,
@@ -3823,7 +3818,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Touch has no keyboard, so it gets its own line rather than none: the dial the
         // release opens carries the same three actions, but its capture detent and its Auto
         // control are otherwise only found by dragging across them.
-        if (launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && !captureMode && dragQuickPercent === null) {
+        if (launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && !captureMode && dragQuickPercent === undefined) {
           readout.push({ text: t(touch ? "drag.legendTouch" : "drag.legend") });
         }
         overlayBlocks.push({ sx: activeDrag.currentScreenX + 16, sy: activeDrag.currentScreenY + 16, lines: readout });
@@ -4251,7 +4246,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Modifier precedence: SPACE (automate) wins, then C (send exactly enough to take
         // the target), then a digit (send that percentage). Each returns before the next is
         // read, so holding two never combines them.
-        const captureMode = keys.has("c") || keys.has("C");
+        const captureMode = heldCapture(keys);
         launchesSeenRef.current++;
 
         // Dropped on a black hole → sun attacks it (super-probes convert
@@ -4286,10 +4281,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (captureMode && tryCaptureSend(drag.sourceSunId, ATTACK.sunBlackHole, targetBhGalaxyId, wx, wy)) return;
           const source = conn.db.sun.sun_id.find(drag.sourceSunId);
           const maxProbes = source?.probeCount ?? 0;
-          let quickPercent: number | null = null;
-          for (let d = 0; d <= 9; d++) {
-            if (keys.has(String(d))) { quickPercent = d === 0 ? 100 : d * 10; break; }
-          }
+          const quickPercent = heldQuickPercent(keys);
           // Crossing a galaxy border costs that galaxy's toll at launch, so the floor
           // there is higher — anything under it converts to zero on arrival and the
           // super-probes are simply gone. Same number the server checks. Infinity for an
@@ -4298,7 +4290,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ? UNREACHABLE_LOSS_PCT
             : crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, targetBhGalaxyId);
           const bhFloor = payloadFloor(ATTACK.sunBlackHole.key, false, 0, bhLoss) ?? Infinity;
-          if (maxProbes >= bhFloor && quickPercent !== null) {
+          if (maxProbes >= bhFloor && quickPercent !== undefined) {
             // Trimmed to what converts, so the percentage never pays for super-probes that
             // arrive as a fraction of a megaprobe and are destroyed.
             const raw = computeSendCount(maxProbes, quickPercent, 1);
@@ -4343,21 +4335,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         const maxProbes = source.probeCount;
 
-        // Check for quick % send via held number key
-        let quickPercent: number | null = null;
-        for (let d = 0; d <= 9; d++) {
-          if (keys.has(String(d))) {
-            quickPercent = d === 0 ? 100 : d * 10;
-            break;
-          }
-        }
+        const quickPercent = heldQuickPercent(keys);
 
         // A relay stays in tier, so within a galaxy one super-probe is enough; across a
         // border the toll destroys anything under `minPayloadFor(1, toll)` outright, and
         // the server refuses it. The radial menu enforces the same floor via `outOfRange`.
         const relayLoss = crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, target.galaxyId);
         const relayFloor = payloadFloor(ATTACK.sunSun.key, false, 0, relayLoss) ?? Infinity;
-        if (maxProbes >= relayFloor && quickPercent !== null) {
+        if (maxProbes >= relayFloor && quickPercent !== undefined) {
           // Quick send when number key held — skip slider. Trimmed to what survives the
           // border whole; inside a galaxy the toll is 0 and nothing moves.
           const raw = computeSendCount(maxProbes, quickPercent, 1);
@@ -4419,17 +4404,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const targetId = findPlanetAt(wx, wy);
         launchesSeenRef.current++;
 
-        // Check for quick % send via held number key
         const keys = keysRef.current;
         // See the sun branch for the precedence: SPACE, then C, then a digit.
-        const captureMode = keys.has("c") || keys.has("C");
-        let quickPercent: number | null = null;
-        for (let d = 0; d <= 9; d++) {
-          if (keys.has(String(d))) {
-            quickPercent = d === 0 ? 100 : d * 10;
-            break;
-          }
-        }
+        const captureMode = heldCapture(keys);
+        const quickPercent = heldQuickPercent(keys);
 
         // Dropped on a planet target.
         if (targetId !== null && targetId !== drag.sourcePlanetId) {
@@ -4482,7 +4460,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ATTACK.planetPlanet.key, ...planetSpecInputs(source), planetLoss,
           ) ?? Infinity;
 
-          if (maxProbes >= planetFloor && quickPercent !== null) {
+          if (maxProbes >= planetFloor && quickPercent !== undefined) {
             // Quick send when number key held — skip slider. Trimmed to what survives the
             // border whole; inside a galaxy the toll is 0 and nothing moves.
             const raw = computeSendCount(maxProbes, quickPercent, 1);
@@ -4552,7 +4530,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const sunFloor = payloadFloor(
             ATTACK.planetSun.key, ...planetSpecInputs(source), sunLoss,
           ) ?? Infinity;
-          if (maxProbes >= sunFloor && quickPercent !== null) {
+          if (maxProbes >= sunFloor && quickPercent !== undefined) {
             // Trimmed to whole super-probes, at this source's own conversion cost — the
             // probes above the last one would be debited and destroyed on arrival.
             const raw = computeSendCount(maxProbes, quickPercent, 1);

@@ -347,6 +347,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>0 basılı + sürükle</td><td>%100 hızlı yollama</td></tr>
 <tr><td>C basılı + sürükle</td><td>Kadranı açmadan, <a href="/tr/wiki/attacking">hedefi almaya</a> tam yetecek kadar yolla</td></tr>
 <tr><td>BOŞLUK basılı + sürükle</td><td>Saldırı otomasyonu kur</td></tr>
+<tr><td>Kadranda: 1-9, 0</td><td>%10-%90 yolla, ya da hepsini</td></tr>
+<tr><td>Kadranda: C</td><td><a href="/tr/wiki/attacking">Hedefi almaya</a> tam yetecek kadar yolla</td></tr>
+<tr><td>Kadranda: Enter</td><td>Kadranda ayarlı miktarı yolla</td></tr>
 <tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / ver / seç)</td></tr>
 <tr><td>Menüden Seç</td><td>Gezegeni ya da güneşi seçime ekle</td></tr>
 <tr><td>Kutu düğmesi ya da B</td><td>Kutu seçim modu: seçmek için boş alanda sürükle. B modu açıp kapatır; düğme kapalı, değiştir, ekle arasında döner</td></tr>

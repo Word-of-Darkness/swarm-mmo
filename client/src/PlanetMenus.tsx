@@ -1,15 +1,16 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useT } from "./i18n";
 import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles, Gift } from "lucide-react";
 import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
-import RadialSlider, { valueToT, type RadialSnap } from "./RadialSlider";
+import RadialSlider, { valueToT, type RadialCommitKey, type RadialSnap } from "./RadialSlider";
 import IconButton from "./IconButton";
 import { upgradeCost, MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, megaprobesDueNextDay, msUntilBlackHoleCollapse, nextBlackHoleBite, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
 import { computeProbes, countGalaxySunControl, formatGraceRemaining } from "./gameLogic";
 import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import { planetMenuControls } from "./targeting";
+import { percentForDigitKey } from "./attackShortcuts";
 import { canGive } from "./gifting";
 import { hexOfOrNull } from "./identityHex";
 import { buildBodyData, buildPlayerData, effectiveStats } from "./derivedData";
@@ -148,6 +149,29 @@ export function AttackRadialMenu({
           : []),
       ];
 
+  // The dial takes the same keys a launch drag does, so a player who opened it rather than
+  // holding a modifier is not shut out of the shortcuts. Percent mode only: a digit means a
+  // share of the garrison and C means the send that takes the target, and neither says
+  // anything about an automation threshold.
+  //
+  // C carries the capture detent's id, so the exact payload is what leaves — the same
+  // reason releasing on the mark carries it. The value beside it only places the handle.
+  const commitKeys: Readonly<Record<string, RadialCommitKey>> | undefined = useMemo(() => {
+    if (thresholdMode) return undefined;
+    const keys: Record<string, RadialCommitKey> = {};
+    for (let d = 0; d <= 9; d++) {
+      const key = String(d);
+      const value = percentForDigitKey(key);
+      if (value !== undefined) keys[key] = { value };
+    }
+    if (captureInitialPercent != null) {
+      const takeIt: RadialCommitKey = { value: captureInitialPercent, snapId: CAPTURE_SNAP };
+      keys.c = takeIt;
+      keys.C = takeIt;
+    }
+    return keys;
+  }, [thresholdMode, captureInitialPercent]);
+
   const centerLabel = (v: number, snapId?: string) => {
     if (thresholdMode) {
       return (
@@ -284,6 +308,7 @@ export function AttackRadialMenu({
       thresholdMax={thresholdMax}
       centerLabel={centerLabel}
       snaps={snaps}
+      commitKeys={commitKeys}
       onCommit={onCommit}
       onCancel={onCancel}
       bottomControls={
