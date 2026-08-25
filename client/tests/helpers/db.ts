@@ -50,6 +50,41 @@ export async function execSql(sql: string): Promise<void> {
   }
 }
 
+/**
+ * Read through the SQL endpoint AS THE OWNER.
+ *
+ * `querySql` in test-utils.ts is unauthenticated, which is all a public table needs. A
+ * private one (`planet_automation_schedule`, `player_private`) is invisible without the
+ * owner token, and an unauthenticated read of it comes back as a rejection that
+ * `querySql` flattens to `[]` — an empty result that reads exactly like "no rows".
+ *
+ * Rows come back positional, same as `querySql`; go through `col`.
+ */
+export async function querySqlAsOwner(sql: string): Promise<unknown[]> {
+  const res = await fetch(SQL_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain", Authorization: `Bearer ${getServiceToken()}` },
+    body: sql,
+  });
+  if (!res.ok) {
+    throw new Error(`query failed (${res.status}) for ${sql}\n${await res.text()}`);
+  }
+  const json = (await res.json()) as { rows: unknown[] }[];
+  return json.flatMap((r) => r.rows ?? []);
+}
+
+/**
+ * A `ScheduleAt` column, in milliseconds.
+ *
+ * One level deeper than a bare `Timestamp`: the value arrives as `[variantTag, [micros]]`
+ * because `ScheduleAt` is an enum of Interval and Time. Reading it with `timestampMs`
+ * directly yields the variant tag, which is a small number that looks like a plausible
+ * epoch offset right up until the assertion is written against it.
+ */
+export function scheduleAtMs(v: unknown): number {
+  return timestampMs(Array.isArray(v) ? v[1] : v);
+}
+
 /** The identity the page resolved, asserted non-empty so a failure names its own cause. */
 export async function identityOf(page: Page): Promise<string> {
   const hex = await page.evaluate(

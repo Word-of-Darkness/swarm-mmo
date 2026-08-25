@@ -1,0 +1,300 @@
+/**
+ * Seeding per-player tech levels, and the sun a tech needs to be near before it does
+ * anything, for end-to-end tests.
+ *
+ * Every tech upgrade is gated on the acting body sitting inside the radius of a sun its
+ * owner or a clan ally holds, so a tech test is really two seeds: the level, and the sun.
+ * Neither can be written directly — `player_upgrade` has no service reducer, and a sun's
+ * `owner_id` is an `Option<Identity>` that SpacetimeDB SQL cannot write at all.
+ */
+import { expect, type Page } from "@playwright/test";
+import { callAsOwner, callAsPlayer, querySql } from "./test-utils";
+import { col, execSql, querySqlAsOwner, UNOWNED_KEY } from "./db";
+import { GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, SUN_RADIUS } from "../../src/constants";
+
+/** Radius from a galaxy's centre at which the swarm-speed ramp is flat at its rim value. */
+const RIM_RADIUS = GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS;
+
+/** `upgrade_type` on the wire. Mirrors the ids in lib.rs's `PlayerUpgrade` doc comment. */
+export const TECH = {
+  velocity: 0,
+  construction: 1,
+  defense: 2,
+  toughness: 3,
+  conversion: 4,
+} as const;
+
+/** The `player_tech` column each id is mirrored into, for asserting the seed landed. */
+const TECH_COLUMN: Record<number, string> = {
+  0: "velocity",
+  1: "construction",
+  2: "defense",
+  3: "toughness",
+  4: "conversion",
+};
+
+/** Enough energy to buy any level of anything, without caring what it costs. */
+const PLENTY = 999_999_999;
+
+/** Top a player's energy up. Nothing in the game grants energy on demand. */
+export async function grantEnergy(page: Page, identity: string, amount = PLENTY): Promise<void> {
+  await execSql(`UPDATE player_private SET energy = ${amount} WHERE identity = x'${identity}'`);
+}
+
+/**
+ * Put a player's tech at exactly `level`.
+ *
+ * There is no reducer that sets a level, and buying 100 of them one at a time is 100 round
+ * trips per tech per test. So: buy the first level for real, which is what creates the
+ * `player_upgrade` row, poke the row to one below the target over SQL, then buy the last
+ * level for real again. That final purchase is the point — it runs `put_player_tech`, so
+ * the narrow `player_tech` mirror every client subscribes to ends up consistent with the
+ * wide table the server reads. Poking the row alone would leave the two disagreeing, and
+ * the UI would then be asserting against a level the server does not believe in.
+ *
+ * The mirror is checked before returning, so a seed that silently failed is reported here
+ * rather than as a confusing failure in whatever the test actually meant to assert.
+ */
+export async function setTechLevel(
+  page: Page,
+  identity: string,
+  type: number,
+  level: number
+): Promise<void> {
+  expect(level, "setTechLevel needs a level of at least 1").toBeGreaterThanOrEqual(1);
+  await grantEnergy(page, identity);
+  expect(await callAsPlayer(page, "upgrade_player_tech", [type]), "first tech level").toBe("");
+
+  if (level > 1) {
+    await execSql(
+      `UPDATE player_upgrade SET level = ${level - 1} ` +
+        `WHERE player_id = x'${identity}' AND upgrade_type = ${type}`
+    );
+    await grantEnergy(page, identity);
+    expect(await callAsPlayer(page, "upgrade_player_tech", [type]), "final tech level").toBe("");
+  }
+
+  const column = TECH_COLUMN[type];
+  const rows = await querySqlAsOwner(
+    `SELECT ${column} FROM player_tech WHERE player_id = x'${identity}'`
+  );
+  expect(rows.length, `player_tech has no row for ${column}`).toBe(1);
+  expect(Number(col(rows[0], column, 0)), `${column} mirror did not follow the seed`).toBe(level);
+}
+
+/** Every tech level a player currently has, read off the mirror. */
+export async function techLevels(identity: string): Promise<Record<string, number>> {
+  const rows = await querySqlAsOwner(
+    `SELECT velocity, construction, defense, toughness, conversion ` +
+      `FROM player_tech WHERE player_id = x'${identity}'`
+  );
+  if (rows.length === 0) return { velocity: 0, construction: 0, defense: 0, toughness: 0, conversion: 0 };
+  const names = ["velocity", "construction", "defense", "toughness", "conversion"];
+  return Object.fromEntries(names.map((n, i) => [n, Number(col(rows[0], n, i))]));
+}
+
+/** A sun a test has taken over, and the geometry the tests around it depend on. */
+export interface ParkedSun {
+  sunId: number;
+  x: number;
+  y: number;
+  /** Grid units from the galaxy centre. Decides how fast swarms launched here fly. */
+  distFromCentre: number;
+}
+
+/**
+ * Hand `identity` a sun in `galaxyId` and return where it is.
+ *
+ * Two constraints narrow which sun, and both matter:
+ *
+ * Positive coordinates, because the SQL endpoint refuses a negative literal in a `SET` and
+ * a planet therefore cannot be moved next to a sun sitting in the negative quadrant, which
+ * roughly three quarters of them are.
+ *
+ * Furthest from the galaxy centre, because swarm speed ramps from 4x across the outer band
+ * down to 0.25x at the core. Parked a couple of grid units apart, two planets at the rim
+ * are half a minute of flight apart and two at the core are eight minutes — which is the
+ * difference between a combat test that fits in the 60 s budget and one that cannot.
+ *
+ * `grant_sun` rather than SQL because a sun's `owner_id` is an `Option<Identity>`: SQL can
+ * write neither it nor the `owner_key` mirror consistently, and the reducer resolves the
+ * capture the way a real conquest does, sun counts and neighbour boosts included.
+ */
+export async function grantSunIn(
+  identity: string,
+  galaxyId: number,
+  probeCount = 5
+): Promise<ParkedSun> {
+  const centres = await querySql(
+    `SELECT center_x, center_y FROM galaxy WHERE galaxy_id = ${galaxyId}`
+  );
+  expect(centres.length, `no galaxy ${galaxyId}`).toBe(1);
+  const cx = Number(col(centres[0], "center_x", 0));
+  const cy = Number(col(centres[0], "center_y", 1));
+
+  // Unowned only. Without this the ranking below is deterministic, so a second call hands
+  // the same sun to a second player — silently taking it off the first, whose tech then
+  // stops applying for a reason nothing in the failing assertion points at.
+  const margin = SUN_RADIUS * 2;
+  const suns = await querySql(
+    `SELECT sun_id, position_x, position_y FROM sun ` +
+      `WHERE galaxy_id = ${galaxyId} AND owner_key = x'${UNOWNED_KEY}' ` +
+      `AND position_x > ${margin} AND position_y > ${margin}`
+  );
+  expect(suns.length, `no unowned positive-quadrant sun in galaxy ${galaxyId}`).toBeGreaterThan(0);
+
+  const ranked = suns
+    .map((r) => {
+      const x = Number(col(r, "position_x", 1));
+      const y = Number(col(r, "position_y", 2));
+      return {
+        sunId: Number(col(r, "sun_id", 0)),
+        x,
+        y,
+        distFromCentre: Math.hypot(x - cx, y - cy),
+      };
+    })
+    .sort((a, b) => b.distFromCentre - a.distFromCentre);
+
+  const sun = ranked[0];
+  // The speed ramp is flat at the rim value from this radius out. Below it every flight in
+  // the spec gets slower, so fail here rather than as a timeout three assertions later.
+  expect(
+    sun.distFromCentre,
+    "no sun far enough out for swarms to fly at rim speed"
+  ).toBeGreaterThan(RIM_RADIUS);
+  expect(await callAsOwner("grant_sun", [sun.sunId, identity, probeCount]), "grant_sun").toBe("");
+  return sun;
+}
+
+/**
+ * Move a planet inside a sun's radius, which is what opens the tech gate for it.
+ *
+ * SQL-driven assertions only. Moving a body drops it out of whatever viewport subscription
+ * the browser is holding, and the client then never sees it again — so a test that parks a
+ * planet must not go on to drive a canvas gesture at it.
+ */
+export async function parkPlanetAtSun(
+  planetId: number,
+  sun: ParkedSun,
+  offset = 2
+): Promise<void> {
+  // Offset off the sun's centre, well inside SUN_RADIUS, and never back across zero. The
+  // caller picks it to set the distance between two parked planets, which is the whole of a
+  // combat test's flight time: one grid unit is fifteen seconds at rim speed.
+  expect(offset, "an offset outside SUN_RADIUS parks the planet out of the gate").toBeLessThan(
+    SUN_RADIUS
+  );
+  await execSql(
+    `UPDATE planet SET position_x = ${sun.x + offset}, position_y = ${sun.y} ` +
+      `WHERE planet_id = ${planetId}`
+  );
+}
+
+/** A swarm in flight, as the assertions need it. */
+export interface SwarmRow {
+  swarmId: number;
+  probes: number;
+  launchMs: number;
+  arrivalMs: number;
+}
+
+/** Milliseconds a swarm spends in the air. The whole Velocity assertion is this number. */
+export function flightMs(s: SwarmRow): number {
+  return s.arrivalMs - s.launchMs;
+}
+
+/**
+ * The swarms a player currently has in the air, newest first.
+ *
+ * `launch_time` and `arrival_time` both come off the row, so a flight time never has to be
+ * measured against the test's own clock — which would fold the round trip and whatever the
+ * scheduler was doing into the number being asserted.
+ */
+export async function swarmsOf(identity: string): Promise<SwarmRow[]> {
+  const rows = await querySql(
+    `SELECT swarm_id, probe_count, launch_time, arrival_time FROM swarm ` +
+      `WHERE owner_id = x'${identity}'`
+  );
+  const micros = (v: unknown) => Number((v as number[])[0]);
+  return rows
+    .map((r) => ({
+      swarmId: Number(col(r, "swarm_id", 0)),
+      probes: Number(col(r, "probe_count", 1)),
+      launchMs: Math.floor(micros(col(r, "launch_time", 2)) / 1000),
+      arrivalMs: Math.floor(micros(col(r, "arrival_time", 3)) / 1000),
+    }))
+    .sort((a, b) => b.launchMs - a.launchMs);
+}
+
+/**
+ * Launch and return the row the server wrote for it.
+ *
+ * The payload is read back rather than assumed: `do_launch_swarm` trims a send to what
+ * arrives whole, so the probes that fly are frequently not the probes that were asked for.
+ */
+export async function launchAndRead(
+  page: Page,
+  identity: string,
+  sourceId: number,
+  targetId: number,
+  probes: number
+): Promise<SwarmRow> {
+  const before = new Set((await swarmsOf(identity)).map((s) => s.swarmId));
+  expect(await callAsPlayer(page, "launch_swarm", [sourceId, targetId, probes]), "launch").toBe("");
+  const after = await swarmsOf(identity);
+  const fresh = after.filter((s) => !before.has(s.swarmId));
+  expect(fresh.length, "the launch produced no swarm").toBe(1);
+  return fresh[0];
+}
+
+/**
+ * Wait for a swarm to land, budgeting from the arrival the server actually scheduled.
+ *
+ * A fixed timeout would either be far longer than most flights need or too short for one
+ * launched near the core, since travel time swings sixteenfold across a galaxy.
+ */
+export async function waitForArrival(swarm: SwarmRow): Promise<void> {
+  const deadline = swarm.arrivalMs + 20_000;
+  for (;;) {
+    const rows = await querySql(`SELECT swarm_id FROM swarm WHERE swarm_id = ${swarm.swarmId}`);
+    if (rows.length === 0) return;
+    if (Date.now() > deadline) {
+      throw new Error(`swarm ${swarm.swarmId} had not landed ${Date.now() - swarm.arrivalMs}ms past its arrival`);
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
+/** The planets a player owns, nearest-first is not guaranteed; ids only. */
+export async function planetsOf(identity: string): Promise<number[]> {
+  const rows = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${identity}'`);
+  return rows.map((r) => Number(col(r, "planet_id", 0)));
+}
+
+/** One planet's mutable state, as the assertions need it. */
+export async function planetState(planetId: number): Promise<{
+  x: number;
+  y: number;
+  probes: number;
+  level: number;
+  galaxyId: number;
+  tickMs: number;
+  ownerKey: string;
+}> {
+  const rows = await querySqlAsOwner(
+    `SELECT position_x, position_y, probe_count, level, galaxy_id, last_update_tick, owner_key ` +
+      `FROM planet WHERE planet_id = ${planetId}`
+  );
+  expect(rows.length, `planet ${planetId} is gone`).toBe(1);
+  const r = rows[0];
+  return {
+    x: Number(col(r, "position_x", 0)),
+    y: Number(col(r, "position_y", 1)),
+    probes: Number(col(r, "probe_count", 2)),
+    level: Number(col(r, "level", 3)),
+    galaxyId: Number(col(r, "galaxy_id", 4)),
+    tickMs: Math.floor(Number((col(r, "last_update_tick", 5) as number[])[0]) / 1000),
+    ownerKey: String(col(r, "owner_key", 6)),
+  };
+}

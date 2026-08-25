@@ -370,6 +370,29 @@ export function getServiceToken(): string {
 }
 
 /**
+ * Call a reducer AS THE SERVICE, using the module owner's token. That identity is registered
+ * as the service identity, so this is what reaches the `require_service` reducers —
+ * `grant_sun`, `grant_planets`, `age_galaxy`, `spawn_meteorite`.
+ *
+ * Same contract as `callAsPlayer`: "" means the module accepted the arguments and ran.
+ *
+ * Several older specs carry their own copy of this. They are left alone deliberately, for
+ * the reason helpers/db.ts states at the top of the file: consolidating them is a change of
+ * its own. New specs use this one.
+ */
+export async function callAsOwner(reducer: string, args: unknown[]): Promise<string> {
+  const res = await fetch(
+    `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/call/${reducer}`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${getServiceToken()}`, "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+    }
+  );
+  return res.ok ? "" : await res.text();
+}
+
+/**
  * Seeds a pending verification code directly via the service-only
  * store_pending_code reducer over the SpacetimeDB HTTP API. This bypasses the
  * Resend email dependency so the verification flow can be tested end-to-end.
