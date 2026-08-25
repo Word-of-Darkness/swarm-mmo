@@ -78,6 +78,11 @@ pub const TECH_DEFENCE_PER_LEVEL: f64 = 0.01;
 /// cancel exactly. Two leaves because retuning one side is the whole point of having both.
 pub const TECH_ASSAULT_PER_LEVEL: f64 = 0.01;
 pub const TECH_TOUGHNESS_PER_LEVEL: f64 = 0.005;
+/// Salvage is Toughness on the attacking side: the share of what the winner lost that comes
+/// back to the garrison. Same value, but a separate leaf because the two are not equally strong
+/// at it — Toughness pays out only when you are attacked and hold, Salvage on every capture,
+/// which is the main loop.
+pub const TECH_SALVAGE_PER_LEVEL: f64 = 0.005;
 pub const TECH_CONVERSION_PER_LEVEL: f64 = 0.005;
 pub const SWARM_SPEED_RIM: f64 = 4.0;
 /// Speed at the core is RIM - RANGE, so it is not authored separately.

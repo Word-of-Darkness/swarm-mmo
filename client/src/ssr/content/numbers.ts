@@ -49,6 +49,7 @@ import {
   SET_COLOR_COST_CREDITS,
   TECH_ASSAULT_PER_LEVEL,
   TECH_CONSTRUCTION_PER_LEVEL,
+  TECH_SALVAGE_PER_LEVEL,
   TECH_CONVERSION_PER_LEVEL,
   TECH_DEFENCE_PER_LEVEL,
   TECH_TOUGHNESS_PER_LEVEL,
@@ -222,6 +223,7 @@ export function balance(locale: Locale) {
     techToughnessPct: n(TECH_TOUGHNESS_PER_LEVEL * 100),
     techConversionPct: n(TECH_CONVERSION_PER_LEVEL * 100),
     techAssaultPct: n(TECH_ASSAULT_PER_LEVEL * 100),
+    techSalvagePct: n(TECH_SALVAGE_PER_LEVEL * 100),
 
     /** Credits: what things cost and what the free sources pay. */
     commandCentreCredits: n(COMMAND_CENTER_COST_CREDITS),

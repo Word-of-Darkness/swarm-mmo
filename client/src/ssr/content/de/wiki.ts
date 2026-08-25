@@ -234,19 +234,20 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Energie & Technologie",
       title: "Energie & Technologie-Upgrades" + SUFFIX,
       description:
-        "Energie ist die Forschungswährung von Swarm MMO und kommt aus Sonnen. Gib sie für sechs Technologie-Upgrades aus, die Planeten und Schwärme nahe befreundeten Sonnen stärken.",
+        "Energie ist die Forschungswährung von Swarm MMO und kommt aus Sonnen. Gib sie für sieben Technologie-Upgrades aus, die Planeten und Schwärme nahe befreundeten Sonnen stärken.",
       heading: "Energie & Technologie-Upgrades",
       body: `
 <h2>Energie</h2>
 <p>Sonnen sind die einzige Energiequelle: jede Sonne in deinem Besitz bringt <b>1 Energie pro Minute</b> auf dein Guthaben, zu sehen im <b>Technik</b>-Panel. Das <a href="/de/wiki/black-holes">Schwarze Loch</a> einer Galaxie kollabieren zu lassen zahlt keine Energie direkt, es erhöht stattdessen diese Rate dauerhaft um eins pro Sonne (siehe <a href="/de/wiki/prestige">Prestige</a>). Energie wird im Clan nie geteilt.</p>
 <h2>Technologie-Upgrades</h2>
-<p>Sechs Upgrades, jedes bis <b>Stufe ${b.maxTechLevel}</b>. Sie helfen nur Planeten und Schwärmen im Radius einer Sonne, die dir oder einem Clan-Verbündeten gehört; ausserhalb wird nichts verstärkt.</p>
+<p>Sieben Upgrades, jedes bis <b>Stufe ${b.maxTechLevel}</b>. Sie helfen nur Planeten und Schwärmen im Radius einer Sonne, die dir oder einem Clan-Verbündeten gehört; ausserhalb wird nichts verstärkt.</p>
 <ul>
 <li><b>Geschwindigkeit (+${b.techVelocityPct}%/Stufe):</b> Schwärme fliegen schneller, wenn sie nahe einer befreundeten Sonne starten, egal ob von einem Planeten oder von der Sonne selbst.</li>
 <li><b>Konstruktion (+${b.techConstructionPct}%/Stufe):</b> verstärkte Planeten produzieren Sonden schneller.</li>
 <li><b>Verteidigung (+${b.techDefencePct}%/Stufe):</b> wird ein verstärkter Planet angegriffen, zählt seine Garnison mehr. Das <a href="/de/wiki/attacking">Senderad</a> eines Angreifers liest deine Stufe und markiert die höhere Schwelle, das hier kauft dir also Sonden und keine Überraschung.</li>
 <li><b>Angriff (+${b.techAssaultPct}%/Stufe):</b> Sonden zählen mehr, wenn der Schwarm nahe einer befreundeten Sonne gestartet ist. Dasselbe <a href="/de/wiki/attacking">Senderad</a> liest deine Stufe und markiert die niedrigere Schwelle. Angriff und Verteidigung auf gleicher Stufe heben sich genau auf.</li>
 <li><b>Zähigkeit (${b.techToughnessPct}%/Stufe):</b> wehrt ein verstärkter Planet einen Angriff ab, überlebt dieser Anteil der Sonden, die er sonst verloren hätte. Gegen eine Welle einzelner Schwärme summiert sich das.</li>
+<li><b>Bergung (${b.techSalvagePct}%/Stufe):</b> nimmt ein nahe einer befreundeten Sonne gestarteter Schwarm einen Planeten ein, kommt dieser Anteil der beim Durchbrechen verbrauchten Sonden der neuen Garnison zugute. Zähigkeit für den Angreifer, und sie greift bei jeder Einnahme statt nur dann, wenn du angegriffen wirst.</li>
 <li><b>Umwandlung (${b.techConversionPct}%/Stufe):</b> Supersonden kosten weniger in der Umwandlung, wenn der Schwarm nahe einer befreundeten Sonne gestartet ist, auf Stufe ${b.maxTechLevel} also ${b.superProbeCostAtMaxConversion} statt ${b.superProbeCost} Sonden. Automatiken zahlen den vollen Preis.</li>
 </ul>
 <h2>Was eine Stufe kostet</h2>

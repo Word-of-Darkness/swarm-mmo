@@ -125,6 +125,14 @@ export const TECH_ASSAULT_PER_LEVEL: number = 0.01;
 
 export const TECH_TOUGHNESS_PER_LEVEL: number = 0.005;
 
+/**
+ * Salvage is Toughness on the attacking side: the share of what the winner lost that comes
+ * back to the garrison. Same value, but a separate leaf because the two are not equally strong
+ * at it — Toughness pays out only when you are attacked and hold, Salvage on every capture,
+ * which is the main loop.
+ */
+export const TECH_SALVAGE_PER_LEVEL: number = 0.005;
+
 export const TECH_CONVERSION_PER_LEVEL: number = 0.005;
 
 export const SWARM_SPEED_RIM: number = 4;

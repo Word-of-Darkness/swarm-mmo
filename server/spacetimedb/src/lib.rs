@@ -253,7 +253,7 @@ const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 ///
 /// Not a balance leaf: it is not a number anyone tunes, it is the length of a list that only
 /// changes when code is added to read a new one.
-const TECH_COUNT: usize = 6;
+const TECH_COUNT: usize = 7;
 
 const MAX_UPGRADE_LEVEL: u32 = balance::MAX_UPGRADE_LEVEL;
 const UPGRADE_COST_PER_LEVEL: u64 = balance::UPGRADE_COST_PER_LEVEL;
@@ -1171,8 +1171,8 @@ pub struct Clan {
 }
 
 /// Per-player tech upgrades (0=Velocity, 1=Construction, 2=Defense, 3=Toughness,
-/// 4=Conversion, 5=Assault). Every upgrade only takes effect for planets/swarms in the area
-/// of a friendly sun.
+/// 4=Conversion, 5=Assault, 6=Salvage). Every upgrade only takes effect for planets/swarms in
+/// the area of a friendly sun.
 /// Upgrades are bought and owned by individual players using their own `Player.energy`.
 #[table(accessor = player_upgrade, public)]
 pub struct PlayerUpgrade {
@@ -1216,6 +1216,7 @@ pub struct PlayerTech {
     pub toughness: u8,
     pub conversion: u8,
     pub assault: u8,
+    pub salvage: u8,
 }
 
 /// Cosmetic items a player owns (bought with credits). Today only skins
@@ -3025,8 +3026,15 @@ fn resolve_combat(
 ///   it, and the target is by definition not near one of those.
 /// - **Defense** (`defense_level`) multiplies the defender's garrison by the same shape.
 ///
-/// On a hold, **Toughness** (`toughness_level`) returns `0.5%·level` of the probes lost back
-/// to the garrison.
+/// Each winner then gets part of what the fight cost it back:
+///
+/// - On a hold, **Toughness** (`toughness_level`) returns `0.5%·level` of the defender's lost
+///   probes to the garrison.
+/// - On a capture, **Salvage** (`salvage_level`) does the same for the attacker, and is read
+///   from the launch point alongside Assault.
+///
+/// Both act on the winner's REAL losses, after the effective probes have been divided back
+/// out, so neither pays out on the scaling.
 ///
 /// At level 0 both multipliers are 1.0 and this reduces to the plain subtraction it replaced,
 /// which `planet_combat_without_tech_is_a_plain_subtraction` pins.
@@ -3039,6 +3047,7 @@ fn resolve_planet_combat(
     defense_level: u32,
     toughness_level: u32,
     assault_level: u32,
+    salvage_level: u32,
 ) -> (u32, Option<Identity>) {
     // Friendly reinforcement / neutral capture: no combat bonus applies to either side.
     if defender_owner == Some(attacker_owner) || allied || defender_owner.is_none() {
@@ -3057,7 +3066,10 @@ fn resolve_planet_combat(
         let surviving_effective = effective_att - effective_def;
         let real_surviving = ((surviving_effective as f64 / att_mult).round() as u32)
             .min(arriving_probes);
-        (real_surviving, Some(attacker_owner))
+        let lost = arriving_probes - real_surviving;
+        let recovered =
+            (lost as f64 * balance::TECH_SALVAGE_PER_LEVEL * salvage_level as f64).round() as u32;
+        (real_surviving + recovered, Some(attacker_owner))
     } else {
         // Defender holds. Convert the surviving effective garrison back to real
         // probes, then let Toughness recover part of the loss.
@@ -3356,7 +3368,10 @@ fn tech_columns(upgrades: impl Iterator<Item = (u8, u32)>) -> [u8; TECH_COUNT] {
 /// which — the inequality chain guarding the write — fails silently when forgotten: the
 /// mirror simply stops updating for that column.
 fn tech_columns_of(row: &PlayerTech) -> [u8; TECH_COUNT] {
-    [row.velocity, row.construction, row.defense, row.toughness, row.conversion, row.assault]
+    [
+        row.velocity, row.construction, row.defense, row.toughness, row.conversion, row.assault,
+        row.salvage,
+    ]
 }
 
 /// Rebuild `player_tech` for one player from `player_upgrade`.
@@ -3373,7 +3388,7 @@ fn put_player_tech(ctx: &ReducerContext, player_id: Identity) {
         ctx.db.player_upgrade().player_id().filter(player_id)
             .map(|u| (u.upgrade_type, u.level)),
     );
-    let [velocity, construction, defense, toughness, conversion, assault] = columns;
+    let [velocity, construction, defense, toughness, conversion, assault, salvage] = columns;
     let existing = ctx.db.player_tech().player_id().find(player_id);
 
     // A row exists iff the player has at least one non-zero level. Most accounts never
@@ -3388,7 +3403,7 @@ fn put_player_tech(ctx: &ReducerContext, player_id: Identity) {
     }
 
     let row = PlayerTech {
-        player_id, velocity, construction, defense, toughness, conversion, assault,
+        player_id, velocity, construction, defense, toughness, conversion, assault, salvage,
     };
     match existing {
         Some(old) => {
@@ -6269,14 +6284,18 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     // up, and for the same reason: the bonus belongs to the sun the sender was sitting in,
     // which is nowhere near the target. A source that lost its sun mid-flight loses the
     // bonus, which is the behaviour the conversion path already has.
-    let assault_level = if pos_near_friendly_sun(ctx, swarm.source_x, swarm.source_y, swarm.owner_id) {
-        get_player_upgrade_level(ctx, swarm.owner_id, 5) // 5 = Assault
-    } else {
-        0
-    };
+    let (assault_level, salvage_level) =
+        if pos_near_friendly_sun(ctx, swarm.source_x, swarm.source_y, swarm.owner_id) {
+            (
+                get_player_upgrade_level(ctx, swarm.owner_id, 5), // 5 = Assault
+                get_player_upgrade_level(ctx, swarm.owner_id, 6), // 6 = Salvage
+            )
+        } else {
+            (0, 0)
+        };
     let (new_count, new_owner) = resolve_planet_combat(
         current_probes, target.owner_id, arriving_probes, swarm.owner_id, allied,
-        defense_level, toughness_level, assault_level,
+        defense_level, toughness_level, assault_level, salvage_level,
     );
     // Preserve partial production/decay progress through combat: `new_tick` only
     // advanced by whole consumed ticks, so the sub-interval remainder carries over
@@ -7912,7 +7931,7 @@ pub fn upgrade_player_tech(ctx: &ReducerContext, upgrade_type: u8) -> Result<(),
     let sender = acting_identity(ctx);
     if !allow_player_action(ctx, sender)? { return Ok(()); }
     if upgrade_type as usize >= TECH_COUNT {
-        return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion, 5=Assault)".to_string());
+        return Err("Invalid upgrade type (0=Velocity, 1=Construction, 2=Defense, 3=Toughness, 4=Conversion, 5=Assault, 6=Salvage)".to_string());
     }
 
     if ctx.db.player().identity().find(sender).is_none() {

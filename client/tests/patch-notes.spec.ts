@@ -81,7 +81,7 @@ test.describe("/api/patch-notes", () => {
 
 test.describe("Patch notes modal", () => {
   test("a fresh guest sees nothing and is stamped up to date", async ({ page, request }) => {
-    await enterGame(page, { freshIdentity: true });
+    await enterGame(page, { freshIdentity: true, showPatchNotes: true });
     await expect(page.getByTestId("patch-notes-panel")).toBeHidden();
 
     // A brand-new account's last_active is now, newer than every note, so nothing shows and
@@ -106,7 +106,7 @@ test.describe("Patch notes modal", () => {
         localStorage.setItem("swarm_patch_notes_seen", "2000-01-01T00:00:00.000Z");
       }
     });
-    await enterGame(page, { freshIdentity: true });
+    await enterGame(page, { freshIdentity: true, showPatchNotes: true });
 
     const panel = page.getByTestId("patch-notes-panel");
     await expect(panel).toBeVisible({ timeout: 10000 });
@@ -134,7 +134,7 @@ test.describe("Patch notes modal", () => {
         localStorage.setItem("swarm_patch_notes_seen", marker);
       }
     }, new Date(Date.parse(probe.latest) - 1000).toISOString());
-    await enterGame(page, { freshIdentity: true });
+    await enterGame(page, { freshIdentity: true, showPatchNotes: true });
 
     const panel = page.getByTestId("patch-notes-panel");
     await expect(panel).toBeVisible({ timeout: 10000 });

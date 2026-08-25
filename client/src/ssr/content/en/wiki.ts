@@ -233,19 +233,20 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
     nav: "Energy & Tech",
     title: "Energy & Tech Upgrades" + SUFFIX,
     description:
-      "Energy is Swarm MMO's research currency, earned from suns. Spend it on six tech upgrades that boost planets and swarms near friendly suns.",
+      "Energy is Swarm MMO's research currency, earned from suns. Spend it on seven tech upgrades that boost planets and swarms near friendly suns.",
     heading: "Energy & Tech Upgrades",
     body: `
 <h2>Energy</h2>
 <p>Suns are the only source of energy: every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> pays no energy directly, it permanently raises that rate by one per sun instead (see <a href="/wiki/prestige">Prestige</a>). Energy is never shared inside a clan.</p>
 <h2>Tech upgrades</h2>
-<p>Six upgrades, each running to <b>level ${b.maxTechLevel}</b>. They only help planets and swarms inside the radius of a sun owned by you or a clan ally; outside one, nothing is boosted.</p>
+<p>Seven upgrades, each running to <b>level ${b.maxTechLevel}</b>. They only help planets and swarms inside the radius of a sun owned by you or a clan ally; outside one, nothing is boosted.</p>
 <ul>
 <li><b>Velocity (+${b.techVelocityPct}%/lvl):</b> swarms travel faster when launched from near a friendly sun, whether from a planet or the sun itself.</li>
 <li><b>Construction (+${b.techConstructionPct}%/lvl):</b> boosted planets produce probes faster.</li>
 <li><b>Defense (+${b.techDefencePct}%/lvl):</b> when a boosted planet is attacked, its garrison counts for more. An attacker's <a href="/wiki/attacking">send dial</a> reads your level and marks the higher requirement, so this buys you probes rather than surprise.</li>
 <li><b>Assault (+${b.techAssaultPct}%/lvl):</b> probes count for more when the swarm launched from near a friendly sun. The same <a href="/wiki/attacking">send dial</a> reads your level and marks the lower requirement. Assault and Defense at the same level cancel exactly.</li>
 <li><b>Toughness (${b.techToughnessPct}%/lvl):</b> when a boosted planet holds off an attack, that share of the probes it would have lost survive. Against a wave of separate swarms it compounds.</li>
+<li><b>Salvage (${b.techSalvagePct}%/lvl):</b> when a swarm launched near a friendly sun takes a planet, that share of the probes it spent breaking the garrison joins the new one. Toughness for the attacker, and it fires on every capture rather than only when you are attacked.</li>
 <li><b>Conversion (${b.techConversionPct}%/lvl):</b> super-probes cost less to convert when the swarm launched from near a friendly sun, so at level ${b.maxTechLevel} one costs ${b.superProbeCostAtMaxConversion} probes instead of ${b.superProbeCost}. Automations keep the full price.</li>
 </ul>
 <h2>What a level costs</h2>

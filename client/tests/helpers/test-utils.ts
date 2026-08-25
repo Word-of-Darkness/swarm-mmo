@@ -244,12 +244,33 @@ export async function suppressTips(page: Page) {
 }
 
 /**
+ * Mark every patch note as already seen, so the login modal does not open.
+ *
+ * Same problem TipsPanel has and the same fix: the modal lays a backdrop over the game and
+ * silently eats `page.mouse.*` and top-bar clicks. Unlike tips it is not a fixed piece of
+ * content — a note added by any change makes it open again, so a spec that clicks the top
+ * bar starts failing for a reason nothing in its own diff explains.
+ *
+ * The marker is a date no real note can be newer than, and it is the production key rather
+ * than a test-only hook, for the reason `suppressTips` gives.
+ */
+export async function suppressPatchNotes(page: Page) {
+  await page.addInitScript(() =>
+    localStorage.setItem("swarm_patch_notes_seen", "2999-01-01T00:00:00.000Z")
+  );
+}
+
+/**
  * Enters the game as a guest player.
  * If freshIdentity is true, clears localStorage to get a new identity.
  * By default, reuses the existing token if available (fewer connections to SpacetimeDB).
- * Set showTips to let the load-time tip through; see suppressTips below.
+ * Set showTips to let the load-time tip through; see suppressTips below. Set showPatchNotes
+ * to let the login modal through, which only the spec that tests the modal itself wants.
  */
-export async function enterGame(page: Page, { freshIdentity = false, showTips = false } = {}) {
+export async function enterGame(
+  page: Page,
+  { freshIdentity = false, showTips = false, showPatchNotes = false } = {}
+) {
   // Give each browser context a unique fingerprint. Without this, every context
   // on the same machine computes the same FingerprintJS visitorId, and the
   // server's one-guest-per-fingerprint cap would reject all but the first guest.
@@ -258,6 +279,7 @@ export async function enterGame(page: Page, { freshIdentity = false, showTips = 
     (window as unknown as { __testFingerprint?: string }).__testFingerprint = value;
   }, fp);
   if (!showTips) await suppressTips(page);
+  if (!showPatchNotes) await suppressPatchNotes(page);
   // Before touching the UI, wait until the world can actually take a spawn. A new player
   // only ever lands in a galaxy whose shield still holds, so a spec that has aged the
   // shielded galaxy past its grace period leaves nothing accepting spawns until the next

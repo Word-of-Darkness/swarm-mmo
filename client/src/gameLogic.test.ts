@@ -528,10 +528,11 @@ describe("techCumulativeCost (constants)", () => {
   });
 
   it("prices the whole tree at the figure the prestige economy is balanced against", () => {
-    // Six techs at a full run each. The count is written out rather than derived so that
+    // Seven techs at a full run each. The count is written out rather than derived so that
     // adding a tech fails here, which is the prompt to re-check what a prestige level buys.
-    // Kept in step with `tech_cumulative_known_values` in the server's tests.rs.
-    expect(6 * techCumulativeCost(MAX_UPGRADE_LEVEL)).toBe(203_010_000);
+    // Kept in step with `tech_cumulative_known_values` in the server's tests.rs, which
+    // multiplies by TECH_COUNT — so the two only agree while this number is maintained.
+    expect(7 * techCumulativeCost(MAX_UPGRADE_LEVEL)).toBe(236_845_000);
   });
 });
 
