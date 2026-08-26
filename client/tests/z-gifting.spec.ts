@@ -226,4 +226,82 @@ test.describe.serial("Giving bodies to a clanmate", () => {
 
     await loner.context().close();
   });
+
+  /**
+   * The picker itself, which had no coverage at all: every gift above reaches `give_bodies`
+   * through `callAsPlayer`, so nothing proved the dialog lists the right people, hands the
+   * right recipient to the confirm step, or that cancelling anywhere along the way leaves
+   * ownership alone.
+   *
+   * This runs last in the serial block deliberately — it moves a planet — and it takes the
+   * receiver's side, since by this point the receiver owns the bodies handed over above.
+   */
+  test("the recipient picker lists only clanmates and hands the pick to the confirm step", async () => {
+    /**
+     * Centre on an owned body and open its ring, retrying the click.
+     *
+     * One click is not enough here the way it is in the test above: this runs after two
+     * gifts have changed who owns what, so `focusPlayer` picks whichever body the cache
+     * yields first and the viewport subscription may still be delivering it when the click
+     * lands. A click on a body that has not arrived yet opens nothing.
+     */
+    const openOwnBodyRing = async (page: Page) => {
+      const box = (await page.locator("canvas").first().boundingBox())!;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        await page.locator("[title='Focus player']").click();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        const give = page.getByTestId("radial-give");
+        if (await give.isVisible({ timeout: 1500 }).catch(() => false)) return give;
+        await page.keyboard.press("Escape");
+      }
+      throw new Error("could not open a ring with a Give button on an owned body");
+    };
+
+    await (await openOwnBodyRing(receiver)).click();
+
+    const dialog = receiver.getByTestId("give-dialog");
+    await expect(dialog, "the Give button opened no picker").toBeVisible({ timeout: 10000 });
+
+    // One clanmate, and it is the giver — not the receiver themselves. A picker that listed
+    // the current player would offer a gift that goes nowhere.
+    const rows = receiver.getByTestId("give-recipient");
+    await expect(rows).toHaveCount(1);
+    const giverName = String(
+      col(
+        (await querySql(`SELECT username FROM player WHERE identity = x'${giverId}'`))[0],
+        "username",
+        0,
+      ),
+    );
+    await expect(rows.first()).toContainText(giverName);
+
+    // Picking a recipient closes the picker and opens the confirm step naming that person.
+    await rows.first().click();
+    await expect(dialog).toHaveCount(0);
+    await expect(receiver.getByText(new RegExp(`to ${giverName}\\.`))).toBeVisible({ timeout: 10000 });
+
+    /**
+     * Planets AND suns. By this point in the serial block the receiver holds both, and
+     * `focusPlayer` centres whichever the cache yields first, so the ring above may belong
+     * to either. Counting only planets made the final assertion depend on which kind the
+     * camera happened to land on — that is exactly how this test first went flaky.
+     */
+    const bodyCount = async () =>
+      (await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${receiverId}'`)).length +
+      (await querySql(`SELECT sun_id FROM sun WHERE owner_key = x'${receiverId}'`)).length;
+
+    // Cancel first: the confirm step is the last point at which nothing has moved yet.
+    const before = await bodyCount();
+    expect(before, "the receiver owns no body to give").toBeGreaterThan(0);
+    await receiver.getByRole("button", { name: "Cancel" }).click();
+    await receiver.waitForTimeout(1500);
+    expect(await bodyCount(), "cancelling the confirm still gave a body away").toBe(before);
+
+    // Now go through with it, so the dialog's own path to the reducer is proven end to end.
+    await (await openOwnBodyRing(receiver)).click();
+    await receiver.getByTestId("give-recipient").first().click();
+    await receiver.getByRole("button", { name: "Give", exact: true }).click();
+
+    await expect.poll(bodyCount, { timeout: 15000 }).toBe(before - 1);
+  });
 });

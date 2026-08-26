@@ -5,7 +5,13 @@ import net from "net";
 import os from "os";
 import fs from "fs";
 import { config } from "dotenv";
-import { waitForSpawnableWorld } from "./helpers/test-utils";
+import {
+  waitForSpawnableWorld,
+  E2E_STRIPE_SECRET_KEY,
+  E2E_STRIPE_WEBHOOK_SECRET,
+  E2E_VAPID_PUBLIC_KEY,
+  E2E_VAPID_PRIVATE_KEY,
+} from "./helpers/test-utils";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -152,6 +158,29 @@ async function globalSetup() {
       STRIPE_PRICE_ID_100: process.env.STRIPE_PRICE_ID_100 || "price_test_100",
       STRIPE_PRICE_ID_200: process.env.STRIPE_PRICE_ID_200 || "price_test_200",
       STRIPE_PRICE_ID_500: process.env.STRIPE_PRICE_ID_500 || "price_test_500",
+      // Placeholders, but load-bearing ones: both endpoints bail out with "Stripe not
+      // configured" before any of their own logic when these are unset, so without them the
+      // purchase path — the one that mints premium currency — has no reachable code at all.
+      //
+      // Neither value reaches Stripe. The SDK constructor does not validate the key, and
+      // `constructEvent` is local HMAC verification, so stripe-purchase.spec.ts signs its own
+      // payloads with the webhook secret below and drives the grant end to end offline. A
+      // real checkout still cannot be tested here, because creating a session is a network
+      // call; the tests cover validation, signature handling and the grant.
+      //
+      // These deliberately do NOT fall back to `process.env`, unlike every other entry here.
+      // The repo's .env holds live Stripe credentials and dotenv has already loaded it by
+      // this point, so deferring to it would (a) hand the test server a real secret key and
+      // (b) leave the webhook verifying against a secret the tests cannot know, which is
+      // exactly how the signature tests failed when this was first written. See the matching
+      // block in helpers/test-utils.ts `restartExpress`; the two must agree.
+      STRIPE_SECRET_KEY: E2E_STRIPE_SECRET_KEY,
+      STRIPE_WEBHOOK_SECRET: E2E_STRIPE_WEBHOOK_SECRET,
+      // Fixed like the Stripe values above, and for the same two reasons: every push endpoint
+      // is a 503 without a public key, and the repo's .env holds live ones.
+      VAPID_PUBLIC_KEY: E2E_VAPID_PUBLIC_KEY,
+      VAPID_PRIVATE_KEY: E2E_VAPID_PRIVATE_KEY,
+      VAPID_SUBJECT: "mailto:e2e@test.swarm.game",
     },
   });
   expressProcess.stdout?.on("data", (d) => process.stdout.write(`[express] ${d}`));

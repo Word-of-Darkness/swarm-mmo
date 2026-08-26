@@ -254,6 +254,78 @@ test.describe("Attack dial", () => {
     await expect(page.locator("[data-testid='dial-snap-capture']")).toHaveCount(0);
   });
 
+  // The digit modifier held THROUGH a drag, which is a different path from a digit pressed
+  // on an already-open dial (that one is `commitKeys` in RadialSlider and is covered above).
+  // Here the percentage is read at the drop and the dial never opens at all.
+  test("holding a digit through the drag sends that percentage without opening the dial", async ({ page }) => {
+    const { targetId, source, target } = await setUpDuel(page);
+
+    await dragToTarget(page, source, target, "5");
+
+    const swarms = await waitFor(() => swarmsAt(targetId), (rows) => rows.length > 0, 10000);
+    expect(swarms.length, "the held digit launched nothing").toBe(1);
+    const sent = Number(col(swarms[0], "probe_count", 1));
+    // Same tolerance as the dial's digit test: the source keeps producing while the browser
+    // is driven, so the half is taken from 500 plus whatever the last minute added.
+    expect(sent, "the held 5 did not send half the garrison").toBeGreaterThanOrEqual(SOURCE_PROBES / 2);
+    expect(sent, "the held 5 sent more than half the garrison").toBeLessThan(SOURCE_PROBES / 2 + 10);
+    await expect(page.locator("[data-testid='dial-snap']")).toHaveCount(0);
+  });
+
+  // SPACE swaps the launch for an automation. Nothing else in the suite drives this gesture:
+  // every other automation fixture writes the row through the reducer directly, which leaves
+  // the modifier itself — the part a player actually uses — unverified.
+  test("holding SPACE through the drag sets an automation instead of launching", async ({ page }) => {
+    const { homeId, targetId, source, target } = await setUpDuel(page);
+    const hex = await identityOf(page);
+
+    await dragToTarget(page, source, target, " ");
+
+    const autos = await waitFor(
+      () =>
+        querySql(
+          `SELECT source_planet_id, target_planet_id FROM attack_automation ` +
+            `WHERE owner_id = x'${hex}'`,
+        ),
+      (rows) => rows.length > 0,
+      10000,
+    );
+    expect(autos.length, "SPACE+drag set no automation").toBe(1);
+    expect(String(col(autos[0], "source_planet_id", 0)), "the automation has the wrong source")
+      .toBe(String(homeId));
+    expect(String(col(autos[0], "target_planet_id", 1)), "the automation has the wrong target")
+      .toBe(String(targetId));
+    // An automation instead of a launch: no swarm, and no dial to pick a payload on.
+    expect(await swarmsAt(targetId), "SPACE+drag launched a swarm as well").toEqual([]);
+    await expect(page.locator("[data-testid='dial-snap']")).toHaveCount(0);
+  });
+
+  /**
+   * Losing focus mid-gesture must clear the held keys. Without the `blur` handler a key
+   * pressed on the canvas and released somewhere that swallows the keyup stays "held", and
+   * the next drag silently sends a percentage — or sets an automation — that the player
+   * never asked for. The bug is invisible: nothing on screen says a modifier is stuck.
+   */
+  test("a blur between drags clears a held modifier, so the next drag sends everything", async ({ page }) => {
+    const { targetId, source, target } = await setUpDuel(page);
+
+    // Press the digit and never release it; the blur is what has to undo it.
+    await page.keyboard.down("5");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.mouse.move(source.x, source.y);
+    await page.mouse.down();
+    await page.mouse.move(target.x, target.y, { steps: 8 });
+    await page.mouse.up();
+
+    // With the modifier cleared the drop opens the dial, exactly as an unmodified drag does.
+    await expect(
+      page.locator("[data-testid='dial-snap']").first(),
+      "a stuck modifier launched instead of opening the dial",
+    ).toBeVisible({ timeout: 10000 });
+    expect(await swarmsAt(targetId), "a stuck modifier launched a swarm").toEqual([]);
+    await page.keyboard.up("5");
+  });
+
   test("holding C launches nothing against a garrison out of reach", async ({ page }) => {
     const { homeId, targetId, source, target } = await setUpDuel(page);
 

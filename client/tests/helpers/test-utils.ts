@@ -12,12 +12,44 @@ const __dirname = dirname(__filename);
 const TEST_SPACETIMEDB_PORT = 3001;
 const TEST_EXPRESS_PORT = 8081;
 const TEST_DB_NAME = "swarm-mmo-test";
+
 const SPACETIME_BIN = resolve(os.homedir(), ".local/bin/spacetime");
 const WASM_PATH = resolve(__dirname, "../../../server/spacetimedb/target/wasm32-unknown-unknown/release/server.wasm");
 const PID_FILE = resolve(__dirname, "../.e2e-pids.json");
 const SERVICE_TOKEN_FILE = resolve(__dirname, "../.e2e-service-token");
 const TEST_DATA_DIR = resolve(os.tmpdir(), "spacetimedb-e2e-test");
 const SPACETIMEDB_LOG = resolve(__dirname, "../.e2e-spacetimedb.log");
+
+/**
+ * Stripe credentials for the test server, fixed rather than read from the environment.
+ *
+ * Both endpoints refuse everything with "Stripe not configured" when these are unset, so the
+ * purchase path needs *some* value to be reachable at all. They must not come from
+ * `process.env`: the repo's .env holds live credentials, dotenv loads it before the test
+ * server is spawned, and inheriting from it would point the suite at a real Stripe account
+ * and leave the webhook verifying against a secret the tests cannot sign with.
+ *
+ * Neither value ever reaches Stripe. The SDK constructor does not validate a key, and
+ * webhook verification is local HMAC, which is what lets stripe-purchase.spec.ts sign its own
+ * deliveries with `E2E_STRIPE_WEBHOOK_SECRET` and drive the grant offline.
+ */
+export const E2E_STRIPE_SECRET_KEY = "sk_test_e2e_placeholder";
+export const E2E_STRIPE_WEBHOOK_SECRET = "whsec_e2e_placeholder";
+
+/**
+ * VAPID keypair for the test server, fixed for the same reasons as the Stripe values above:
+ * every push endpoint answers 503 while `VAPID_PUBLIC_KEY` is unset, so the whole push path
+ * is unreachable without one, and inheriting the repo's .env would both point the suite at
+ * live credentials and make coverage depend on whether the machine happens to have them.
+ *
+ * A real pair, generated once with `webpush.generateVAPIDKeys()`, because
+ * `webpush.setVapidDetails` validates the encoding at boot and Express exits if it fails.
+ * Nothing is ever sent: the tests register and unregister subscriptions and assert the rows,
+ * they never ask the server to deliver a notification.
+ */
+export const E2E_VAPID_PUBLIC_KEY =
+  "BLFDAG5FGNwYIQtPq5MYsLnMT0Dg4lP3t6K59-1BBL_wpWgFLriOifv4gBv9gLtqOEZVEYuncUv6J1hMc5QrsLk";
+export const E2E_VAPID_PRIVATE_KEY = "bdHJB5oohIGsTuOGBZT8zcPnYMR1KFTDXeMkwGmOwqk";
 
 /**
  * stdio for a long-lived process spawned from inside a Playwright worker: the log file
@@ -205,6 +237,16 @@ async function restartExpress(pids: { express?: number; [k: string]: unknown }, 
       STRIPE_PRICE_ID_100: process.env.STRIPE_PRICE_ID_100 || "price_test_100",
       STRIPE_PRICE_ID_200: process.env.STRIPE_PRICE_ID_200 || "price_test_200",
       STRIPE_PRICE_ID_500: process.env.STRIPE_PRICE_ID_500 || "price_test_500",
+      // Also mirrors global-setup, and for the same reason must not read the environment:
+      // a spec that resets module state gets a new Express, and it has to come back holding
+      // the same webhook secret the signature tests sign with.
+      STRIPE_SECRET_KEY: E2E_STRIPE_SECRET_KEY,
+      STRIPE_WEBHOOK_SECRET: E2E_STRIPE_WEBHOOK_SECRET,
+      // Fixed like the Stripe values above, and for the same two reasons: every push endpoint
+      // is a 503 without a public key, and the repo's .env holds live ones.
+      VAPID_PUBLIC_KEY: E2E_VAPID_PUBLIC_KEY,
+      VAPID_PRIVATE_KEY: E2E_VAPID_PRIVATE_KEY,
+      VAPID_SUBJECT: "mailto:e2e@test.swarm.game",
     },
   });
   expressProcess.unref();

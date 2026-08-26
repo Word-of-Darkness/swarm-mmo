@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame } from "./helpers/test-utils";
+import { enterGame, querySql } from "./helpers/test-utils";
+import { col, identityOf } from "./helpers/db";
 
 /**
  * The phone project. Runs only under the `mobile` Playwright project (see
@@ -183,5 +184,96 @@ test.describe("phone layout", () => {
     // was dropped rather than resumed.
     await page.touchscreen.tap(cx, cy);
     await expect(page.getByTestId("radial-menu")).toBeVisible();
+  });
+
+  /**
+   * A completed one-finger drag, which is the only way to launch a swarm on a phone: there
+   * is no keyboard to hold a modifier with, and no wheel, so this gesture is the whole
+   * offensive interface. The tests above start a drag and cancel it, or tap without moving;
+   * none of them lets a drag finish, so the touch path's `touchend` branch — the one that
+   * commits — had no coverage.
+   *
+   * A synthesised `TouchEvent` sequence rather than `page.touchscreen`, which can only tap.
+   */
+  test("a one-finger drag onto a neighbour opens the send dial", async ({ page }) => {
+    await enterGame(page);
+    await page.getByTestId("btn-focus").tap();
+
+    const box = (await page.locator("canvas").boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+
+    const dragTo = (dx: number, dy: number) =>
+      page.evaluate(
+        ({ cx, cy, dx, dy }) => {
+          const canvas = document.querySelector("canvas")!;
+          const touch = (x: number, y: number) =>
+            new Touch({ identifier: 1, target: canvas, clientX: x, clientY: y });
+          const fire = (type: string, touches: Touch[]) =>
+            canvas.dispatchEvent(
+              new TouchEvent(type, {
+                touches,
+                targetTouches: touches,
+                changedTouches: touches,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          fire("touchstart", [touch(cx, cy)]);
+          // Several moves, as a finger produces: one jump can read as a tap.
+          for (let i = 1; i <= 6; i++) {
+            fire("touchmove", [touch(cx + (dx * i) / 6, cy + (dy * i) / 6)]);
+          }
+          // `touchend` carries no remaining touches, and the last position rides in
+          // changedTouches — which is where the drop point is read from.
+          canvas.dispatchEvent(
+            new TouchEvent("touchend", {
+              touches: [],
+              targetTouches: [],
+              changedTouches: [touch(cx + dx, cy + dy)],
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        },
+        { cx, cy, dx, dy },
+      );
+
+    // Where the neighbour actually is, rather than guessing a direction. `btn-focus` pins
+    // the camera on the home planet at zoom 1, so one world cell is GRID_UNIT screen pixels
+    // and a body's offset in cells is its offset on screen. Mirrors the arithmetic in
+    // attack-dial.spec.ts, which does the same thing for the mouse path.
+    const GRID_UNIT = 120;
+    const me = await identityOf(page);
+    const home = await querySql(
+      `SELECT planet_id, position_x, position_y FROM planet WHERE owner_key = x'${me}'`,
+    );
+    expect(home.length, "the player owns no planet to drag from").toBeGreaterThan(0);
+    const homeId = String(col(home[0], "planet_id", 0));
+    const hx = Number(col(home[0], "position_x", 1));
+    const hy = Number(col(home[0], "position_y", 2));
+
+    const near = await querySql(
+      `SELECT planet_id, position_x, position_y FROM planet ` +
+        `WHERE position_x >= ${hx - 2} AND position_x <= ${hx + 2} ` +
+        `AND position_y >= ${hy - 2} AND position_y <= ${hy + 2}`,
+    );
+    const neighbour = near
+      .filter((r) => String(col(r, "planet_id", 0)) !== homeId)
+      .map((r) => ({
+        dx: Number(col(r, "position_x", 1)) - hx,
+        dy: Number(col(r, "position_y", 2)) - hy,
+      }))
+      .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy))[0];
+    expect(neighbour, "no planet within two cells of home to drag onto").toBeTruthy();
+
+    await dragTo(neighbour.dx * GRID_UNIT, neighbour.dy * GRID_UNIT);
+
+    // Either outcome proves the gesture committed: a neutral or hostile target opens the
+    // send dial, an owned one opens its ring. What must not happen is nothing.
+    await expect(
+      page.getByTestId("radial-menu").or(page.locator("[data-testid='dial-snap']")).first(),
+      "a finished one-finger drag opened neither a dial nor a menu",
+    ).toBeVisible({ timeout: 10000 });
   });
 });

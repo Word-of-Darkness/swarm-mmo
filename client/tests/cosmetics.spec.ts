@@ -1,0 +1,208 @@
+/**
+ * The Cosmetics panel: the skins list, the credit-pack row and the verification gate.
+ *
+ * The colour slider and its confirm dialog are covered in panel-hardening.spec.ts, and the
+ * invite link in z-referral.spec.ts. What was missing is everything to do with skins: buying
+ * one, equipping it, and the gate that stops an unverified account spending. Those reducers
+ * were reached only by `callAsPlayer("buy_skin", ...)` in reducer-guards.spec.ts, which
+ * bypasses the panel entirely, so no test clicked any of these buttons.
+ *
+ * Credits are granted through the Stripe webhook rather than by writing the column, so the
+ * balance the panel reads arrives the way a real one does. `SET credits = ...` over the SQL
+ * endpoint would work too, but the webhook path is already proven in stripe-purchase.spec.ts
+ * and it keeps this file honest about how a player actually gets a balance.
+ */
+import { test, expect, type Page } from "./helpers/base-test";
+import crypto from "crypto";
+import {
+  enterGame,
+  resetModuleState,
+  querySql,
+  mockSendCode,
+  verifyEmailViaUi,
+  readIdentities,
+  E2E_STRIPE_WEBHOOK_SECRET,
+} from "./helpers/test-utils";
+import { col } from "./helpers/db";
+import { SKIN_PRICE_CREDITS } from "../src/balance.generated";
+
+const EXPRESS = "http://127.0.0.1:8081";
+// Firefly. Cheap enough that a 500-credit grant covers it twice over, which is what the
+// "buy then equip" test needs.
+const FIREFLY = { id: 1, label: "Firefly", price: SKIN_PRICE_CREDITS[1] };
+
+test.beforeAll(async () => { await resetModuleState(); });
+
+const openCosmetics = (page: Page) => page.getByTestId("btn-skins").click();
+
+async function creditsOf(identity: string): Promise<number> {
+  const rows = await querySql(`SELECT credits FROM player_private WHERE identity = x'${identity}'`);
+  expect(rows.length, "no player_private row").toBe(1);
+  return Number(col(rows[0], "credits", 0));
+}
+
+async function unlockedSkins(identity: string): Promise<number[]> {
+  const rows = await querySql(
+    `SELECT item_id FROM player_unlock WHERE player_id = x'${identity}' AND item_kind = 0`,
+  );
+  return rows.map((r) => Number(col(r, "item_id", 0))).sort();
+}
+
+async function equippedSkin(identity: string): Promise<number> {
+  const rows = await querySql(`SELECT animation FROM player WHERE identity = x'${identity}'`);
+  expect(rows.length, "no player row").toBe(1);
+  return Number(col(rows[0], "animation", 0));
+}
+
+/** Pay `amount` credits in through the webhook, the way a real purchase arrives. */
+async function grantCredits(identity: string, amount: number, sessionId: string) {
+  const payload = JSON.stringify({
+    id: `evt_${sessionId}`,
+    object: "event",
+    type: "checkout.session.completed",
+    data: {
+      object: {
+        id: sessionId,
+        object: "checkout_session",
+        payment_status: "paid",
+        metadata: { identity_hex: identity, credits: String(amount) },
+      },
+    },
+  });
+  const timestamp = Math.floor(Date.now() / 1000);
+  const sig = crypto
+    .createHmac("sha256", E2E_STRIPE_WEBHOOK_SECRET)
+    .update(`${timestamp}.${payload}`)
+    .digest("hex");
+  const res = await fetch(`${EXPRESS}/api/stripe-webhook`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Stripe-Signature": `t=${timestamp},v1=${sig}` },
+    body: payload,
+  });
+  expect(res.status, await res.text()).toBe(200);
+  await expect.poll(() => creditsOf(identity), { timeout: 15000 }).toBeGreaterThanOrEqual(amount);
+}
+
+/** A verified account, which is what spending requires. */
+async function enterVerified(page: Page, email: string): Promise<string> {
+  await enterGame(page, { freshIdentity: true });
+  await mockSendCode(page);
+  await page.locator("[title='User menu']").click();
+  await page.getByRole("button", { name: "Link Email" }).click();
+  await verifyEmailViaUi(page, email);
+  await expect(page.getByRole("button", { name: "Change Email" })).toBeVisible({ timeout: 15000 });
+  await page.locator(".side-panel button:has-text('✕')").click();
+  const { primary } = await readIdentities(page);
+  expect(primary).toBeTruthy();
+  return primary;
+}
+
+test.describe("Skins", () => {
+  test("buying a skin spends the credits and unlocks it, then Equip wears it", async ({ page }) => {
+    const identity = await enterVerified(page, "skins@test.swarm.game");
+    await grantCredits(identity, 500, "cs_skins_buy");
+    expect(await unlockedSkins(identity), "the account already owns a skin").toEqual([]);
+
+    await openCosmetics(page);
+    const row = page.locator(".side-panel").filter({ hasText: FIREFLY.label });
+    await expect(row.first()).toBeVisible({ timeout: 10000 });
+
+    const before = await creditsOf(identity);
+    await page.getByRole("button", { name: `Buy · ${FIREFLY.price}` }).click();
+    // Spending always goes through the confirm dialog.
+    await page.getByRole("button", { name: "Confirm" }).click();
+
+    await expect.poll(() => unlockedSkins(identity), { timeout: 15000 }).toEqual([FIREFLY.id]);
+    expect(await creditsOf(identity), "the skin was not paid for").toBe(before - FIREFLY.price);
+
+    // Owned, so the row now offers Equip instead of Buy.
+    const equip = page.getByRole("button", { name: "Equip", exact: true });
+    await expect(equip, "an owned skin still shows Buy").toBeVisible({ timeout: 10000 });
+    await equip.click();
+
+    await expect.poll(() => equippedSkin(identity), { timeout: 15000 }).toBe(FIREFLY.id);
+    // And the button settles on the state that says so, with no second Equip to press.
+    await expect(page.getByRole("button", { name: "Equipped" })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("button", { name: "Equipped" })).toBeDisabled();
+  });
+
+  test("cancelling the confirm dialog buys nothing", async ({ page }) => {
+    const identity = await enterVerified(page, "skincancel@test.swarm.game");
+    await grantCredits(identity, 500, "cs_skins_cancel");
+    const before = await creditsOf(identity);
+
+    await openCosmetics(page);
+    await page.getByRole("button", { name: `Buy · ${FIREFLY.price}` }).click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+
+    await page.waitForTimeout(1500);
+    expect(await unlockedSkins(identity), "cancelling still unlocked the skin").toEqual([]);
+    expect(await creditsOf(identity), "cancelling still spent credits").toBe(before);
+  });
+
+  test("a skin costing more than the balance cannot be bought", async ({ page }) => {
+    const identity = await enterVerified(page, "skinpoor@test.swarm.game");
+    // Deliberately just short of the cheapest skin.
+    await grantCredits(identity, FIREFLY.price - 1, "cs_skins_poor");
+
+    await openCosmetics(page);
+    const buy = page.getByRole("button", { name: `Buy · ${FIREFLY.price}` });
+    await expect(buy, "an unaffordable skin was still offered").toBeDisabled();
+
+    // And the server refuses it too, so the disabled attribute is not the only thing
+    // standing between the player and a free skin.
+    await buy.click({ force: true }).catch(() => {});
+    await page.waitForTimeout(1500);
+    expect(await unlockedSkins(identity)).toEqual([]);
+  });
+});
+
+test.describe("The verification gate", () => {
+  test("a guest is told to verify, and the credit packs are inert", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const { primary: identity } = await readIdentities(page);
+
+    await openCosmetics(page);
+    // The gate copy is the panel's own explanation of why nothing here can be pressed.
+    await expect(page.getByText(/verify/i).first()).toBeVisible({ timeout: 10000 });
+
+    // The pack row is behind `pointer-events: none`, so a real click cannot reach it. A
+    // forced one proves the same thing from the other side: no checkout is even attempted.
+    let checkoutCalls = 0;
+    await page.route("**/api/create-checkout-session", (route) => {
+      checkoutCalls++;
+      return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
+    await page.getByRole("button", { name: "+100" }).click({ force: true, timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1000);
+    expect(checkoutCalls, "an unverified account started a checkout").toBe(0);
+
+    // Nothing was bought either.
+    expect(await unlockedSkins(identity)).toEqual([]);
+  });
+
+  test("a verified account can start a checkout from a credit pack", async ({ page }) => {
+    await enterVerified(page, "packs@test.swarm.game");
+
+    // The real endpoint would have to call Stripe, which e2e cannot do, so the response is
+    // stubbed. What is under test is the panel: that the pack button is live once verified
+    // and that it asks for the pack it displays.
+    const bodies: unknown[] = [];
+    await page.route("**/api/create-checkout-session", async (route) => {
+      bodies.push(JSON.parse(route.request().postData() || "{}"));
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ url: "https://checkout.stripe.test/session" }),
+      });
+    });
+
+    await openCosmetics(page);
+    await page.getByRole("button", { name: "+200" }).click();
+
+    await expect.poll(() => bodies.length, { timeout: 10000 }).toBe(1);
+    const sent = bodies[0] as { pack?: number; token?: string };
+    expect(sent.pack, "the button asked for a different pack than it shows").toBe(200);
+    expect(sent.token, "the checkout went out unauthenticated").toBeTruthy();
+  });
+});

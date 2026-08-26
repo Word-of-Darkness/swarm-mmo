@@ -1156,4 +1156,106 @@ test.describe("Command Center", () => {
     const sitemap = await request.get(`${EXPRESS}/sitemap.xml`);
     expect(await sitemap.text()).toContain("/wiki/command-center");
   });
+
+  /**
+   * Controls the panel offers that nothing clicked: the per-filter remove button, the
+   * results-list rows, and the map-selection route to a picked target. Every earlier test
+   * here builds a query and applies it; these are the parts of the builder a player uses to
+   * change their mind, and the one action family whose target comes off the map rather than
+   * out of a dropdown.
+   */
+  test("the X on a filter removes just that filter", async ({ page }) => {
+    await enterWithSubscription(page);
+
+    await panel(page).getByRole("button", { name: "Add filter" }).click();
+    await panel(page).getByLabel("Choose a filter").selectOption("level_gt");
+    await panel(page).getByRole("button", { name: "Add filter" }).click();
+    await panel(page).getByLabel("Choose a filter").selectOption("probes_gt");
+    await expect(panel(page).getByLabel("level_gt above")).toBeVisible();
+    await expect(panel(page).getByLabel("probes_gt more than")).toBeVisible();
+
+    // The remove control is labelled with the filter it belongs to, which is what makes
+    // "just that filter" assertable rather than "one fewer filter".
+    await panel(page).getByRole("button", { name: /^Remove .*level/i }).click();
+
+    await expect(panel(page).getByLabel("level_gt above"), "the wrong filter survived")
+      .toHaveCount(0);
+    await expect(panel(page).getByLabel("probes_gt more than"), "removing one dropped both")
+      .toBeVisible();
+
+    // And the last one can go too, back to an unfiltered query over everything owned.
+    await panel(page).getByRole("button", { name: /^Remove .*probes/i }).click();
+    await expect(panel(page).getByLabel("probes_gt more than")).toHaveCount(0);
+    await expect(panel(page).getByRole("button", { name: "Apply" })).toBeEnabled();
+  });
+
+  test("the results list names the bodies the query matched", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    await grantPlanets(id, 3, 500);
+
+    const owned = await querySql(
+      `SELECT planet_id, level, probe_count FROM planet WHERE owner_key = x'${id}'`,
+    );
+    expect(owned.length, "the fixture granted no planets").toBeGreaterThan(1);
+
+    const rows = panel(page).locator("button", { hasText: /^#\d+/ });
+    await expect(rows.first(), "the query produced no result rows").toBeVisible({ timeout: 15000 });
+    await expect(rows).toHaveCount(owned.length);
+
+    // Every row is one of the player's own planets, listed with its id and level. The rows
+    // were rendered but never asserted before, so a list showing somebody else's bodies —
+    // or the right count of wrong ones — would have gone unnoticed.
+    const listed = (await rows.allTextContents()).map((text) => text.match(/#(\d+)/)?.[1]).sort();
+    const expectedIds = owned.map((r) => String(col(r, "planet_id", 0))).sort();
+    expect(listed).toEqual(expectedIds);
+
+    for (const row of owned) {
+      const rowId = String(col(row, "planet_id", 0));
+      const level = Number(col(row, "level", 1));
+      await expect(
+        rows.filter({ hasText: `#${rowId}` }),
+        `the row for planet ${rowId} does not show its level`,
+      ).toContainText(`L${level}`);
+    }
+
+    // What a row does when clicked — `focusPlanet`, which recentres the camera — is not
+    // asserted here. The camera is deliberately not exposed to tests (see the same note in
+    // mobile-layout.spec.ts), and the only proxy for it, the viewport tile subscriptions,
+    // cannot separate this move from its own buffering: every body the rows name sits in the
+    // starter cluster, inside the tiles already held.
+  });
+
+  test("Use map selection sets the picked target the action fires at", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    await grantPlanets(id, 3, 500);
+
+    // A picked-target action is the only family whose target is not chosen in the panel, so
+    // selecting it is what makes the map control appear at all.
+    await panel(page).getByLabel("Action").selectOption("send_picked_target");
+    const pick = panel(page).getByRole("button", { name: "Use map selection" });
+    await expect(pick, "the picked-target action offers no map control").toBeVisible();
+    await expect(panel(page), "a fresh query should have no target yet").toContainText("no target");
+
+    // Nothing selected on the map yet, so the panel still has nothing to aim at and refuses
+    // to run rather than firing at whatever it last held.
+    await pick.click();
+    await expect(panel(page)).toContainText("no target");
+    await expect(panel(page).getByRole("button", { name: "Apply" })).toBeDisabled();
+
+    // Select a body on the map, then pick it up. `focusPlayer` centres an owned planet, and
+    // a click on it selects it.
+    await page.locator("[title='Focus player']").click();
+    const box = (await page.locator("canvas").boundingBox())!;
+    await page.keyboard.down("Control");
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.keyboard.up("Control");
+    await expect(page.getByText("1 planet selected")).toBeVisible({ timeout: 10000 });
+
+    await pick.click();
+
+    // The panel now names the body it will fire at, by id, instead of "no target".
+    await expect(panel(page), "the map selection did not become the target")
+      .toContainText(/planet #\d+/, { timeout: 10000 });
+    await expect(panel(page)).not.toContainText("no target");
+  });
 });

@@ -1,68 +1,135 @@
-import { test, expect } from "./helpers/base-test";
-import { enterGame, resetModuleState } from "./helpers/test-utils";
+/**
+ * The User panel: identity, the rename control, the tips preference and logging out.
+ *
+ * The rename tests need a VERIFIED account, not a guest. `UserPanel` gates both the pencil
+ * button and the name input on `playerEmail`, so a guest has no way to reach them — the
+ * earlier version of this file drove them as a guest behind an `isVisible().catch()` guard,
+ * which meant the whole rename assertion was skipped on every run and the test still
+ * reported success. Verifying an address first is what makes the control exist.
+ */
+import { test, expect, type Page } from "./helpers/base-test";
+import {
+  enterGame,
+  resetModuleState,
+  querySql,
+  mockSendCode,
+  verifyEmailViaUi,
+} from "./helpers/test-utils";
+import { col, identityOf } from "./helpers/db";
 
 test.beforeAll(async () => { await resetModuleState(); });
 
-test.describe("User Account Management", () => {
-  test("user panel shows guest status and settings", async ({ page }) => {
+const openUserPanel = (page: Page) => page.locator("[title='User menu']").click();
+
+async function usernameInDb(identity: string): Promise<string> {
+  const rows = await querySql(`SELECT username FROM player WHERE identity = x'${identity}'`);
+  expect(rows.length, "no player row for this identity").toBe(1);
+  return String(col(rows[0], "username", 0));
+}
+
+/** Enter, open the panel, and link an address so the account is verified. */
+async function enterVerified(page: Page, email: string): Promise<string> {
+  await enterGame(page, { freshIdentity: true });
+  await mockSendCode(page);
+  await openUserPanel(page);
+  await page.getByRole("button", { name: "Link Email" }).click();
+  await verifyEmailViaUi(page, email);
+  // The panel title flips from "Guest" to the account title once the email lands.
+  await expect(page.getByRole("button", { name: "Change Email" })).toBeVisible({ timeout: 15000 });
+  return identityOf(page);
+}
+
+test.describe("User panel as a guest", () => {
+  test("shows guest status, the impermanence warning and Link Email", async ({ page }) => {
     await enterGame(page);
+    await openUserPanel(page);
 
-    // Open user panel
-    await page.locator("[title='User menu']").click();
-
-    // Should see "Guest" text
-    await expect(page.getByText("Guest", { exact: true })).toBeVisible({ timeout: 5000 });
-
-    // Should see guest warning
-    await expect(page.getByText(/Guest accounts are not permanent/i)).toBeVisible({ timeout: 5000 });
-
-    // Should have Link Email button
-    await expect(page.getByRole("button", { name: "Link Email" })).toBeVisible({ timeout: 3000 });
-
-    // Color slider should be visible
-    const colorSlider = page.locator("input[type='range']");
-    if (await colorSlider.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await colorSlider.fill("180");
-      await page.waitForTimeout(500);
-      await expect(colorSlider).toBeVisible();
-    }
+    await expect(page.getByText("Guest", { exact: true })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/Guest accounts are not permanent/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Link Email" })).toBeVisible();
+    // A guest cannot rename: the control is gated on a verified address.
+    await expect(page.locator("[title='Edit username']")).toHaveCount(0);
   });
 
-  test("can change username", async ({ page }) => {
-    await enterGame(page);
-    await page.locator("[title='User menu']").click();
-    await expect(page.getByText("Guest", { exact: true })).toBeVisible({ timeout: 5000 });
+  // The tips toggle is not tested here: tips.spec.ts already drives the whole round trip
+  // (hide for good, re-enable from this panel, uncheck again) with the modal on screen,
+  // which is the only state where the preference is observable.
+});
 
-    // Click the edit button (pencil/SVG) to start editing username
-    const editBtn = page.locator(".side-panel svg").first();
-    if (await editBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await editBtn.click();
-      await page.waitForTimeout(300);
-    }
+test.describe("User panel rename, verified", () => {
+  test("a new username reaches the server and shows in the panel", async ({ page }) => {
+    const id = await enterVerified(page, "rename@test.swarm.game");
+    const before = await usernameInDb(id);
 
-    const nameInput = page.getByPlaceholder("username");
-    if (await nameInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await nameInput.fill("TestPlayer42");
-      await nameInput.press("Enter");
-      await expect(page.getByText("TestPlayer42")).toBeVisible({ timeout: 5000 });
-    }
+    await page.locator("[title='Edit username']").click();
+    const input = page.getByPlaceholder("username");
+    await expect(input).toBeVisible();
+    await input.fill("RenamedPlayer");
+    await page.getByRole("button", { name: "OK" }).click();
+
+    await expect.poll(() => usernameInDb(id), { timeout: 10000 }).toBe("RenamedPlayer");
+    expect(before, "the fixture already had the target name").not.toBe("RenamedPlayer");
+    await expect(page.getByText("RenamedPlayer")).toBeVisible({ timeout: 10000 });
   });
 
-  test("logout returns to landing screen", async ({ page }) => {
+  test("Enter commits the rename, Escape abandons it", async ({ page }) => {
+    const id = await enterVerified(page, "keys@test.swarm.game");
+
+    await page.locator("[title='Edit username']").click();
+    await page.getByPlaceholder("username").fill("EnterName");
+    await page.getByPlaceholder("username").press("Enter");
+    await expect.poll(() => usernameInDb(id), { timeout: 10000 }).toBe("EnterName");
+
+    // Escape closes the editor without sending anything.
+    await page.locator("[title='Edit username']").click();
+    await page.getByPlaceholder("username").fill("EscapedName");
+    await page.getByPlaceholder("username").press("Escape");
+    await expect(page.getByPlaceholder("username")).toHaveCount(0);
+    expect(await usernameInDb(id), "Escape still saved the name").toBe("EnterName");
+  });
+
+  test("an empty username is refused in the form and nothing is sent", async ({ page }) => {
+    const id = await enterVerified(page, "empty@test.swarm.game");
+    const before = await usernameInDb(id);
+
+    await page.locator("[title='Edit username']").click();
+    // Whitespace only: `handleSaveName` trims first, so this is the client-side guard.
+    await page.getByPlaceholder("username").fill("   ");
+    await page.getByRole("button", { name: "OK" }).click();
+
+    await expect(page.getByText("Username must be 1-24 characters")).toBeVisible();
+    expect(await usernameInDb(id), "an empty name was saved").toBe(before);
+  });
+});
+
+test.describe("Logging out", () => {
+  test("a guest is warned, and cancelling keeps the session", async ({ page }) => {
     await enterGame(page);
-    await page.locator("[title='User menu']").click();
+    await openUserPanel(page);
 
-    const logoutBtn = page.getByRole("button", { name: /Log out/i });
-    if (await logoutBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await logoutBtn.click();
-      // A guest is asked first: the token is the only way back to the account, so dropping
-      // it ends the account (see auth-flows.spec.ts for that side of it).
-      await page.getByRole("button", { name: /^Confirm$/i }).click();
-      await expect(page.getByRole("button", { name: "PLAY" })).toBeVisible({ timeout: 10000 });
+    await page.getByRole("button", { name: /Log out/i }).click();
+    // The warning is the point: a guest token is the only route back to the account.
+    await expect(page.getByText(/no way back into it without an email/i)).toBeVisible({ timeout: 5000 });
+    await page.getByRole("button", { name: /^Cancel$/i }).click();
 
-      // Token should be cleared
-      const token = await page.evaluate(() => localStorage.getItem("spacetimedb_token"));
-      expect(token).toBeFalsy();
-    }
+    expect(
+      await page.evaluate(() => localStorage.getItem("spacetimedb_token")),
+      "cancelling dropped the token anyway",
+    ).toBeTruthy();
+    await expect(page.locator("canvas")).toBeVisible();
+  });
+
+  test("confirming clears the token and returns to the landing page", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    await openUserPanel(page);
+
+    await page.getByRole("button", { name: /Log out/i }).click();
+    await page.getByRole("button", { name: /^Confirm$/i }).click();
+
+    await expect(page.getByTestId("play")).toBeVisible({ timeout: 15000 });
+    expect(
+      await page.evaluate(() => localStorage.getItem("spacetimedb_token")),
+      "the token outlived the log out",
+    ).toBeFalsy();
   });
 });
