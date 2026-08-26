@@ -259,7 +259,7 @@ export function genrePages(b: Balance): GenrePage[] {
         },
         {
           question: "Que peut-on automatiser ?",
-          answer: `Les améliorations de planètes, et l'envoi de sondes à un seuil entre ${b.thresholdMin} et ${b.thresholdMax} vers le soleil allié le plus proche ou une cible choisie. Les soleils peuvent nourrir leur trou noir de la même façon. Prendre quelque chose qui n'appartient à personne exige une cible choisie à la main, ou le <a href="/fr/wiki/command-center">Centre de commandement</a>, qui peut pointer tout un empire vers ses voisins non revendiqués les plus proches en une seule action.`,
+          answer: `Les améliorations de planètes, et l'envoi de sondes à un seuil entre ${b.thresholdMin} et ${b.thresholdMax} vers le soleil allié le plus proche ou une cible choisie. Les soleils peuvent nourrir leur trou noir de la même façon. Prendre quelque chose qui n'appartient à personne exige une cible choisie à la main, ou le <a href="/fr/wiki/command-center">Centre de commandement</a>, qui peut pointer tout un empire vers ses voisins non revendiqués les plus proches en une seule action. Une requête enregistrée du Centre de commandement peut aussi s'exécuter selon un planning.`,
         },
         {
           question: "Est-ce que je perds ma progression si j'arrête de jouer ?",

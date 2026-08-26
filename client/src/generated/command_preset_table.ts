@@ -22,4 +22,9 @@ export default __t.row({
     return CommandRequest;
   },
   targetPlayer: __t.identity().name("target_player"),
+  intervalMinutes: __t.u32().name("interval_minutes"),
+  nextRunMs: __t.u64().name("next_run_ms"),
+  lastRunMs: __t.u64().name("last_run_ms"),
+  lastRunStatus: __t.u8().name("last_run_status"),
+  lastRunChanged: __t.u32().name("last_run_changed"),
 });

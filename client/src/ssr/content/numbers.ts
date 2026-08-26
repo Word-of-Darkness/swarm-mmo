@@ -69,7 +69,14 @@ import {
   UPGRADE_COST_PER_LEVEL,
   UPGRADE_RESET_COST_CREDITS,
 } from "../../constants.js";
-import { ACTION_CPU_COST, CPU_MAX, CPU_REGEN_PER_MIN, MAX_PRESETS } from "../../commandCenter.js";
+import {
+  ACTION_CPU_COST,
+  CPU_MAX,
+  CPU_REGEN_PER_MIN,
+  MAX_PRESETS,
+  SCHEDULE_MAX_MINUTES,
+  SCHEDULE_MIN_MINUTES,
+} from "../../commandCenter.js";
 import { bcp47, type Locale } from "../i18n/locales.js";
 
 /** The send the trimming example walks through. Not a constant: an illustrative number,
@@ -249,6 +256,11 @@ export function balance(locale: Locale) {
 
     /** Saved Command Center queries one player may keep. */
     commandPresets: n(MAX_PRESETS),
+
+    /** How often a scheduled preset may run: the shortest gap in minutes, the longest in hours. */
+    commandScheduleMinMinutes: n(SCHEDULE_MIN_MINUTES),
+    commandScheduleMaxMinutes: n(SCHEDULE_MAX_MINUTES),
+    commandScheduleMaxHours: n(SCHEDULE_MAX_MINUTES / 60),
 
     /** Command Center CPU: the pool, how fast it refills, and what actions cost. */
     cpuMax: n(CPU_MAX),

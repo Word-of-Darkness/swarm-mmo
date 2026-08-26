@@ -258,7 +258,7 @@ export function genrePages(b: Balance): GenrePage[] {
         },
         {
           question: "Ne kadarı otomatikleştirilebilir?",
-          answer: `Gezegen yükseltmeleri ve sondaları ${b.thresholdMin} ile ${b.thresholdMax} arasında bir eşikte en yakın dost güneşe ya da seçilmiş bir hedefe yollamak. Güneşler kendi kara deliklerini aynı yolla besleyebilir. Kimsenin sahip olmadığı bir şeyi almak elle seçilmiş bir hedef ister, ya da bütün bir imparatorluğu tek eylemle en yakın sahipsiz komşularına yöneltebilen <a href="/tr/wiki/command-center">Komuta Merkezi</a>'ni.`,
+          answer: `Gezegen yükseltmeleri ve sondaları ${b.thresholdMin} ile ${b.thresholdMax} arasında bir eşikte en yakın dost güneşe ya da seçilmiş bir hedefe yollamak. Güneşler kendi kara deliklerini aynı yolla besleyebilir. Kimsenin sahip olmadığı bir şeyi almak elle seçilmiş bir hedef ister, ya da bütün bir imparatorluğu tek eylemle en yakın sahipsiz komşularına yöneltebilen <a href="/tr/wiki/command-center">Komuta Merkezi</a>'ni. Kaydedilmiş bir Komuta Merkezi sorgusu zamanlanarak da çalışabilir.`,
         },
         {
           question: "Oynamayı bıraktığımda ilerlememi kaybeder miyim?",

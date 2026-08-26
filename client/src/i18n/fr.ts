@@ -221,6 +221,24 @@ export const fr: Catalog = {
   "cc.preset.delete": (_f: Fmt, name: string) => `Supprimer ${name}`,
   "cc.preset.full": (f: Fmt, max: number) =>
     `${f.n(max)} préréglages enregistrés. Supprimez-en un ou enregistrez sur un nom existant.`,
+  "cc.preset.every": (f: Fmt, minutes: number) => `Toutes les ${f.n(minutes)} min`,
+  "cc.preset.nextRun": (f: Fmt, ms: number) => `prochaine dans ${f.duration(ms)}`,
+  "cc.preset.minutesUnit": "min",
+  "cc.preset.schedule": "Planifier",
+  "cc.preset.scheduleFor": (_f: Fmt, name: string) => `Planifier ${name}`,
+  "cc.preset.scheduleMinutes": (_f: Fmt, name: string) => `Minutes entre les exécutions de ${name}`,
+  "cc.preset.stop": "Arrêter",
+  "cc.preset.stopFor": (_f: Fmt, name: string) => `Arrêter la planification de ${name}`,
+  "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `Impossible de planifier « ${name} ».`,
+  "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
+    `Dernière exécution ${f.ago(at)} : ${f.n(changed)} modifiés.`,
+  "cc.preset.status.noCpu": (f: Fmt, at: number) => `Dernière exécution ${f.ago(at)} : ignorée, pas assez de CPU.`,
+  "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
+    `Dernière exécution ${f.ago(at)} : ignorée, l'abonnement a expiré. Elle reprend après renouvellement.`,
+  "cc.preset.status.busy": (f: Fmt, at: number) =>
+    `Dernière exécution ${f.ago(at)} : ignorée, la précédente était encore en cours.`,
+  "cc.preset.status.invalid": (f: Fmt, at: number) =>
+    `Planification arrêtée ${f.ago(at)} : cette requête ne peut plus être exécutée.`,
 
   // La liste de correspondances et ce qui s'affiche à côté de la cible choisie sur la carte.
   "cc.matches": "Correspondances",

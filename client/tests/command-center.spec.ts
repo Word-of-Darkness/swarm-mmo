@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, getServiceToken, callAsPlayer } from "./helpers/test-utils";
-import { col, UNOWNED_KEY } from "./helpers/db";
+import { enterGame, getServiceToken, callAsPlayer, callAsOwner } from "./helpers/test-utils";
+import { col, UNOWNED_KEY, querySqlAsOwner, scheduleAtMs } from "./helpers/db";
 
 const TEST_SPACETIMEDB_PORT = 3001;
 const TEST_DB_NAME = "swarm-mmo-test";
@@ -953,6 +953,175 @@ test.describe("Command Center", () => {
     expect(new Set(targetIds).size).toBe(targetIds.length);
   });
 
+  // ── Schedules ──
+
+  /** Save the query on screen under `name` and return the preset's id once it has landed. */
+  async function savePresetNamed(page: Page, id: string, name: string): Promise<number> {
+    await panel(page).getByLabel("Preset name").fill(name);
+    await panel(page).getByRole("button", { name: "Save", exact: true }).click();
+    let presetId = 0;
+    await expect
+      .poll(
+        async () => {
+          const rows = await querySql(`SELECT preset_id, name FROM command_preset WHERE owner_id = x'${id}'`);
+          const row = rows.find((r) => col(r, "name", 1) === name);
+          presetId = row ? Number(col(row, "preset_id", 0)) : 0;
+          return presetId;
+        },
+        { timeout: 15000 }
+      )
+      .toBeGreaterThan(0);
+    return presetId;
+  }
+
+  /** The timer rows behind one preset. Private table, so the owner token reads it. */
+  async function timersOf(presetId: number): Promise<unknown[]> {
+    return querySqlAsOwner(`SELECT scheduled_at FROM command_schedule WHERE preset_id = ${presetId}`);
+  }
+
+  async function presetRow(id: string, presetId: number) {
+    const rows = await querySql(
+      `SELECT interval_minutes, last_run_status, last_run_changed FROM command_preset WHERE preset_id = ${presetId} AND owner_id = x'${id}'`
+    );
+    expect(rows).toHaveLength(1);
+    return {
+      interval: Number(col(rows[0], "interval_minutes", 0)),
+      status: Number(col(rows[0], "last_run_status", 1)),
+      changed: Number(col(rows[0], "last_run_changed", 2)),
+    };
+  }
+
+  const scheduleLine = (page: Page) => panel(page).getByTestId("cc-preset-schedule");
+
+  /** Schedule the default query (set auto-upgrade, no filters) every 15 minutes. */
+  async function scheduleDefault(page: Page, id: string): Promise<number> {
+    const presetId = await savePresetNamed(page, id, "Nightly");
+    await expect(scheduleLine(page)).toHaveAttribute("data-interval", "0", { timeout: 15000 });
+    await panel(page).getByLabel("Minutes between runs of Nightly").fill("15");
+    await panel(page).getByRole("button", { name: "Schedule Nightly" }).click();
+    await expect(scheduleLine(page)).toHaveAttribute("data-interval", "15", { timeout: 15000 });
+    return presetId;
+  }
+
+  test("runs a scheduled preset on the server and charges it like Apply", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    const owned = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`);
+    expect(owned.length).toBeGreaterThan(0);
+
+    const presetId = await scheduleDefault(page, id);
+    await expect(scheduleLine(page)).toContainText("Every 15 min");
+
+    // One timer, fifteen minutes long, and arming it ran nothing: the first run is one
+    // interval out.
+    const timers = await timersOf(presetId);
+    expect(timers).toHaveLength(1);
+    expect(scheduleAtMs(col(timers[0], "scheduled_at", 0))).toBe(15 * 60_000);
+    expect(
+      (await querySql(`SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${id}'`)).length
+    ).toBe(0);
+
+    // Fire it the way the scheduler would.
+    expect(await callAsOwner("fire_command_schedule", [presetId])).toBe("");
+    await expect
+      .poll(
+        async () =>
+          (await querySql(`SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${id}'`)).length,
+        { timeout: 15000 }
+      )
+      .toBe(owned.length);
+    await expect(scheduleLine(page)).toHaveAttribute("data-status", "1", { timeout: 15000 });
+    await expect(panel(page).getByTestId("cc-preset-schedule-status")).toContainText(
+      `${owned.length} changed`
+    );
+
+    // Priced per changed planet, the same 1 CPU each Apply charges, and logged the same way.
+    const cpu = await querySql(`SELECT cpu FROM player_private WHERE identity = x'${id}'`);
+    expect(Number(col(cpu[0], "cpu", 0))).toBe(6000 - owned.length);
+    const logs = await querySql(`SELECT log_type FROM game_log WHERE player_id = x'${id}'`);
+    expect(logs.filter((r) => col(r, "log_type", 0) === "command")).toHaveLength(1);
+
+    // The timer survives the run.
+    expect(await timersOf(presetId)).toHaveLength(1);
+  });
+
+  test("skips a scheduled run the pool cannot cover, and one without a subscription", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    const presetId = await scheduleDefault(page, id);
+
+    // Empty pool: the run is skipped whole rather than shortened, and the timer stays.
+    expect(
+      await execSql(`UPDATE player_private SET cpu = 0, cpu_tick_ms = ${Date.now()} WHERE identity = x'${id}'`)
+    ).toBe(true);
+    expect(await callAsOwner("fire_command_schedule", [presetId])).toBe("");
+    await expect(scheduleLine(page)).toHaveAttribute("data-status", "2", { timeout: 15000 });
+    await expect(panel(page).getByTestId("cc-preset-schedule-status")).toContainText("not enough CPU");
+    expect(
+      (await querySql(`SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${id}'`)).length
+    ).toBe(0);
+    expect(await timersOf(presetId)).toHaveLength(1);
+
+    // Lapsed rent: skipped as well, and the schedule is kept so it resumes on renewal.
+    // The panel hides its presets while unrented, so the row is read from the server.
+    expect(await execSql(`DELETE FROM feature_subscription WHERE player_id = x'${id}'`)).toBe(true);
+    expect(await callAsOwner("fire_command_schedule", [presetId])).toBe("");
+    await expect.poll(async () => (await presetRow(id, presetId)).status, { timeout: 15000 }).toBe(3);
+    expect((await presetRow(id, presetId)).interval).toBe(15);
+    expect(await timersOf(presetId)).toHaveLength(1);
+  });
+
+  test("stopping, deleting or replacing a scheduled preset ends its timer", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    const presetId = await scheduleDefault(page, id);
+
+    await panel(page).getByRole("button", { name: "Stop the schedule of Nightly" }).click();
+    await expect(scheduleLine(page)).toHaveAttribute("data-interval", "0", { timeout: 15000 });
+    await expect.poll(async () => (await timersOf(presetId)).length, { timeout: 15000 }).toBe(0);
+
+    // Re-arm, then overwrite the preset with a browser-only action: the timer goes and
+    // the row offers no schedule at all.
+    await panel(page).getByLabel("Minutes between runs of Nightly").fill("60");
+    await panel(page).getByRole("button", { name: "Schedule Nightly" }).click();
+    await expect(scheduleLine(page)).toHaveAttribute("data-interval", "60", { timeout: 15000 });
+    await panel(page).getByLabel("Action").selectOption("select_on_map");
+    await panel(page).getByLabel("Preset name").fill("Nightly");
+    await panel(page).getByRole("button", { name: "Save", exact: true }).click();
+    await expect(scheduleLine(page)).toHaveCount(0, { timeout: 15000 });
+    await expect.poll(async () => (await timersOf(presetId)).length, { timeout: 15000 }).toBe(0);
+    expect((await presetRow(id, presetId)).interval).toBe(0);
+
+    // A browser-only preset cannot be scheduled by hand either.
+    const err = await callAsPlayer(page, "schedule_command_preset", [presetId, 15]);
+    expect(err).toContain("browser");
+
+    // Back to a runnable action, arm it, delete it: the timer goes with the preset.
+    // Saving clears the name field, so it is filled again.
+    await panel(page).getByLabel("Action").selectOption("set_upgrade_auto");
+    await panel(page).getByLabel("Preset name").fill("Nightly");
+    await panel(page).getByRole("button", { name: "Save", exact: true }).click();
+    await expect(scheduleLine(page)).toHaveAttribute("data-interval", "0", { timeout: 15000 });
+    await panel(page).getByLabel("Minutes between runs of Nightly").fill("15");
+    await panel(page).getByRole("button", { name: "Schedule Nightly" }).click();
+    await expect(scheduleLine(page)).toHaveAttribute("data-interval", "15", { timeout: 15000 });
+    await panel(page).getByRole("button", { name: "Delete Nightly" }).click();
+    await expect(scheduleLine(page)).toHaveCount(0, { timeout: 15000 });
+    await expect.poll(async () => (await timersOf(presetId)).length, { timeout: 15000 }).toBe(0);
+  });
+
+  test("refuses an interval outside the bounds, and a fire from anyone but the service", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    const presetId = await savePresetNamed(page, id, "Bounds");
+
+    expect(await callAsPlayer(page, "schedule_command_preset", [presetId, 14])).toContain("between");
+    expect(await callAsPlayer(page, "schedule_command_preset", [presetId, 1441])).toContain("between");
+    expect(await timersOf(presetId)).toHaveLength(0);
+
+    // Nothing to fire until it is scheduled, and only the service may fire it at all.
+    expect(await callAsOwner("fire_command_schedule", [presetId])).toContain("not scheduled");
+    expect(await callAsPlayer(page, "schedule_command_preset", [presetId, 1440])).toBe("");
+    await expect.poll(async () => (await timersOf(presetId)).length, { timeout: 15000 }).toBe(1);
+    expect(await callAsPlayer(page, "fire_command_schedule", [presetId])).toContain("Not authorized");
+  });
+
   test("wiki documents the price and the rules", async ({ request }) => {
     const res = await request.get(`${EXPRESS}/wiki/command-center`);
     expect(res.status()).toBe(200);
@@ -971,6 +1140,11 @@ test.describe("Command Center", () => {
     expect(html).toContain("50 per minute");
     expect(html).toContain("120 minutes");
     expect(html).toContain("30 CPU");
+
+    // Schedules: the interval bounds.
+    expect(html).toContain("Schedules");
+    expect(html).toMatch(/15 minutes/);
+    expect(html).toMatch(/24 hours/);
 
     // The hub and the sitemap must both list it.
     const hub = await request.get(`${EXPRESS}/wiki`);

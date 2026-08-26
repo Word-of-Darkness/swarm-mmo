@@ -117,6 +117,16 @@ pub(crate) const COMMAND_PERCENT_MAX: u32 = balance::COMMAND_PERCENT_MAX;
 /// Saved queries one player may keep.
 pub(crate) const MAX_COMMAND_PRESETS: usize = balance::MAX_COMMAND_PRESETS;
 pub(crate) const MAX_PRESET_NAME_LENGTH: usize = balance::MAX_PRESET_NAME_LENGTH;
+/// Bounds on how often a scheduled preset may run, in minutes.
+pub(crate) const COMMAND_SCHEDULE_MIN_MINUTES: u32 = balance::COMMAND_SCHEDULE_MIN_MINUTES;
+pub(crate) const COMMAND_SCHEDULE_MAX_MINUTES: u32 = balance::COMMAND_SCHEDULE_MAX_MINUTES;
+/// What the last fire of a schedule did, stored on the preset row for the panel.
+pub(crate) const SCHEDULE_STATUS_NEVER: u8 = balance::SCHEDULE_STATUS_NEVER;
+pub(crate) const SCHEDULE_STATUS_RAN: u8 = balance::SCHEDULE_STATUS_RAN;
+pub(crate) const SCHEDULE_STATUS_NO_CPU: u8 = balance::SCHEDULE_STATUS_NO_CPU;
+pub(crate) const SCHEDULE_STATUS_RENT_LAPSED: u8 = balance::SCHEDULE_STATUS_RENT_LAPSED;
+pub(crate) const SCHEDULE_STATUS_BUSY: u8 = balance::SCHEDULE_STATUS_BUSY;
+pub(crate) const SCHEDULE_STATUS_INVALID: u8 = balance::SCHEDULE_STATUS_INVALID;
 
 #[derive(SpacetimeType, Clone, Debug, PartialEq)]
 pub struct CommandFilter {
@@ -738,6 +748,11 @@ pub struct CommandContinuationSchedule {
     /// reasoning as `Planet.owner_key`.
     #[default(Identity::ZERO)]
     pub target_player: Identity,
+    /// The preset a scheduled run came from, so its final tally can be written back onto
+    /// that row when the last slice finishes; zero for a run started from Apply. Another
+    /// additive last column, for the reason `target_player` gives.
+    #[default(0u64)]
+    pub preset_id: u64,
 }
 
 /// One Command Center query the player saved under a name, so a sweep they run every
@@ -757,6 +772,41 @@ pub struct CommandPreset {
     /// The player a player-targeting action aims at; `Identity::ZERO` for every other
     /// action.
     pub target_player: Identity,
+    /// Minutes between automatic runs; zero when the preset is not scheduled. The timer
+    /// itself is the matching `command_schedule` row, this is what the panel reads.
+    #[default(0u32)]
+    pub interval_minutes: u32,
+    /// Millis since the epoch of the next automatic run; zero when not scheduled.
+    #[default(0u64)]
+    pub next_run_ms: u64,
+    /// Millis since the epoch of the last fire; zero before the first.
+    #[default(0u64)]
+    pub last_run_ms: u64,
+    /// What the last fire did, one of the `SCHEDULE_STATUS_*` codes.
+    #[default(0u8)]
+    pub last_run_status: u8,
+    /// Bodies the last automatic run changed. Written when the run's final slice finishes,
+    /// so over a large empire it lands a moment after `last_run_status` does.
+    #[default(0u32)]
+    pub last_run_changed: u32,
+}
+
+/// The timer behind a scheduled preset: one `ScheduleAt::Interval` row per preset that has
+/// an interval set. An interval row is re-fired by the scheduler without being rewritten,
+/// the same reason the world loops in `lib.rs` use one; deleting the row is the only way
+/// to stop it, which `clear_preset_schedule` does on every path that ends a schedule.
+///
+/// `preset_id` is indexed rather than unique: a unique-violation on insert panics the
+/// reducer, and `clear_preset_schedule` before insert keeps the row single anyway.
+#[table(accessor = command_schedule, scheduled(process_command_schedule))]
+pub struct CommandSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    #[index(btree)]
+    pub preset_id: u64,
+    pub owner_id: Identity,
 }
 
 /// Trim a preset name and strip control characters, or `None` when nothing usable is
@@ -769,6 +819,33 @@ pub(crate) fn sanitize_preset_name(name: &str) -> Option<String> {
         return None;
     }
     Some(trimmed.to_string())
+}
+
+/// Whether `minutes` is an interval a preset may be scheduled at.
+pub(crate) fn schedule_interval_valid(minutes: u32) -> Result<(), String> {
+    if !(COMMAND_SCHEDULE_MIN_MINUTES..=COMMAND_SCHEDULE_MAX_MINUTES).contains(&minutes) {
+        return Err(format!(
+            "Interval must be between {} and {} minutes",
+            COMMAND_SCHEDULE_MIN_MINUTES, COMMAND_SCHEDULE_MAX_MINUTES
+        ));
+    }
+    Ok(())
+}
+
+/// The period of a schedule row for a preset that runs every `minutes`.
+pub(crate) fn schedule_interval_ms(minutes: u32) -> u64 {
+    minutes as u64 * 60_000
+}
+
+/// Whether the server can run `action` at all. The one op `request_valid` accepts that has
+/// nothing to run is `A_SELECT_ON_MAP`: the selection lives in the caller's browser. It is
+/// accepted there so a preset can hold it, and refused here so nothing pretends to have
+/// swept an empire, whether Apply or a schedule asks.
+pub(crate) fn action_schedulable(action: u8) -> Result<(), String> {
+    if action == A_SELECT_ON_MAP {
+        return Err("Selecting on the map happens in your browser".to_string());
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -1882,6 +1959,7 @@ pub(crate) fn finish_or_continue(
     target_player: Identity,
     tally: CommandTally,
     next_cursor: Option<u64>,
+    preset_id: u64,
 ) {
     match next_cursor {
         Some(cursor) => {
@@ -1897,12 +1975,68 @@ pub(crate) fn finish_or_continue(
                 changed_so_far: tally.changed,
                 skipped_so_far: tally.skipped,
                 target_player,
+                preset_id,
             });
         }
         None => {
             insert_log(ctx, sender, LOG_TYPE_COMMAND, 0, 0, 0, command_summary(req, tally));
+            record_scheduled_result(ctx, preset_id, tally.changed);
         }
     }
+}
+
+/// Write the final count of a scheduled run onto its preset. A no-op for a run Apply
+/// started (`preset_id` zero) or a preset deleted while the run was still slicing.
+fn record_scheduled_result(ctx: &ReducerContext, preset_id: u64, changed: u32) {
+    if preset_id == 0 {
+        return;
+    }
+    if let Some(preset) = ctx.db.command_preset().preset_id().find(preset_id) {
+        ctx.db.command_preset().preset_id().update(CommandPreset {
+            last_run_changed: changed,
+            ..preset
+        });
+    }
+}
+
+/// What a command would cost against what `sender` can spend, when it does not fit:
+/// `Some((cost, available))`, or `None` when the pool covers it.
+///
+/// Priced before any of it runs. A batch that ran until the pool dried up would leave an
+/// empire half-swept, and for a send that means probes already in flight from an arbitrary
+/// prefix of it, so a command the player cannot pay for runs none of it.
+///
+/// `count_command` truncates over `COMMAND_PREVIEW_SCAN_LIMIT` bodies, which makes the
+/// price a lower bound for empires past that size. Gating on the lower bound is
+/// deliberate: the alternative is refusing the largest empires outright. The running
+/// check in `run_command_slice` stops the tail if it outruns the pool.
+pub(crate) fn command_cpu_shortfall(
+    ctx: &ReducerContext,
+    sender: Identity,
+    req: &CommandRequest,
+    target_player: Identity,
+) -> Option<(u32, u32)> {
+    let unit_cost = action_cpu_cost(req.action);
+    let available = player_cpu(ctx, sender);
+    // One change past what the pool covers is enough to refuse; counting further would
+    // only produce a bigger number for the same answer.
+    let cap = available / unit_cost.max(1) + 1;
+    let (projected, _truncated) = count_command(ctx, sender, req, target_player, Some(cap));
+    let cost = unit_cost.saturating_mul(projected.changed);
+    (cost > available).then_some((cost, available))
+}
+
+/// Run the first slice of a command the caller has already validated and priced, and
+/// queue the rest. `preset_id` names the schedule the run came from, zero for Apply.
+pub(crate) fn start_command(
+    ctx: &ReducerContext,
+    sender: Identity,
+    req: &CommandRequest,
+    target_player: Identity,
+    preset_id: u64,
+) {
+    let (tally, next_cursor) = run_command_slice(ctx, sender, req, target_player, 0);
+    finish_or_continue(ctx, sender, req, target_player, tally, next_cursor, preset_id);
 }
 
 /// CPU the caller can spend right now, without materializing it.
@@ -2271,35 +2405,13 @@ pub fn run_command(
     let target_player = parse_target_player(&target_player_hex)?;
     request_valid(&req, target_player)?;
     target_player_exists(ctx, &req, target_player)?;
-    // The one op `request_valid` accepts that has nothing to run: the selection lives in
-    // the caller's browser. It is accepted there so a preset can hold it, and refused
-    // here so nothing pretends to have swept an empire.
-    if req.action == A_SELECT_ON_MAP {
-        return Err("Selecting on the map happens in your browser".to_string());
-    }
+    action_schedulable(req.action)?;
 
-    // Price the whole command before running any of it. A batch that ran until the pool
-    // dried up would leave an empire half-swept, and for a send that means probes already
-    // in flight from an arbitrary prefix of it — so a command the player cannot pay for
-    // runs none of it and says so.
-    //
-    // `count_command` truncates over `COMMAND_PREVIEW_SCAN_LIMIT` bodies, which makes the
-    // price a lower bound for empires past that size. Gating on the lower bound is
-    // deliberate: the alternative is refusing the largest empires outright. The running
-    // check in `run_command_slice` stops the tail if it outruns the pool.
-    let unit_cost = action_cpu_cost(req.action);
-    let available = player_cpu(ctx, sender);
-    // One change past what the pool covers is enough to refuse; counting further would
-    // only produce a bigger number for the same answer.
-    let cap = available / unit_cost.max(1) + 1;
-    let (projected, _truncated) = count_command(ctx, sender, &req, target_player, Some(cap));
-    let cost = unit_cost.saturating_mul(projected.changed);
-    if cost > available {
+    if let Some((cost, available)) = command_cpu_shortfall(ctx, sender, &req, target_player) {
         return Err(format!("Not enough CPU: {} needed, {} available", cost, available));
     }
 
-    let (tally, next_cursor) = run_command_slice(ctx, sender, &req, target_player, 0);
-    finish_or_continue(ctx, sender, &req, target_player, tally, next_cursor);
+    start_command(ctx, sender, &req, target_player, 0);
     touch_active(ctx, sender);
     Ok(())
 }
@@ -2335,10 +2447,23 @@ pub fn save_command_preset(
     let existing = ctx.db.command_preset().owner_id().filter(sender)
         .find(|p| p.name.to_lowercase() == name_lower);
     if let Some(existing) = existing {
+        // The schedule stays with the name: a player retuning a saved sweep expects it to
+        // keep running on the new query. Unless the new query is one the server cannot
+        // run, in which case the timer goes with the old one. The last-run columns
+        // describe the old query either way, so they reset.
+        let keeps_schedule = action_schedulable(req.action).is_ok();
+        if !keeps_schedule {
+            clear_preset_schedule(ctx, existing.preset_id);
+        }
         ctx.db.command_preset().preset_id().update(CommandPreset {
             name,
             request: req,
             target_player,
+            interval_minutes: if keeps_schedule { existing.interval_minutes } else { 0 },
+            next_run_ms: if keeps_schedule { existing.next_run_ms } else { 0 },
+            last_run_ms: 0,
+            last_run_status: SCHEDULE_STATUS_NEVER,
+            last_run_changed: 0,
             ..existing
         });
         return Ok(());
@@ -2353,6 +2478,11 @@ pub fn save_command_preset(
         name,
         request: req,
         target_player,
+        interval_minutes: 0,
+        next_run_ms: 0,
+        last_run_ms: 0,
+        last_run_status: SCHEDULE_STATUS_NEVER,
+        last_run_changed: 0,
     });
     Ok(())
 }
@@ -2369,7 +2499,161 @@ pub fn delete_command_preset(ctx: &ReducerContext, preset_id: u64) -> Result<(),
     if preset.owner_id != sender {
         return Err("Not your preset".to_string());
     }
+    clear_preset_schedule(ctx, preset_id);
     ctx.db.command_preset().preset_id().delete(preset_id);
+    Ok(())
+}
+
+// ── Scheduling a preset ───────────────────────────────────────────────────────
+//
+// A scheduled run is Apply without the click: the same rent check, the same CPU gate and
+// price, the same slices and continuation, the same log line. What it does not do is
+// count against the burst throttle or mark the player active, both of which are about
+// a person at the keyboard.
+
+/// End a preset's schedule: delete its timer rows and zero the columns the panel reads.
+/// Safe to call for a preset that was never scheduled, or that no longer exists.
+pub(crate) fn clear_preset_schedule(ctx: &ReducerContext, preset_id: u64) {
+    let rows: Vec<u64> = ctx.db.command_schedule().preset_id().filter(preset_id)
+        .map(|s| s.scheduled_id)
+        .collect();
+    for id in rows {
+        ctx.db.command_schedule().scheduled_id().delete(id);
+    }
+    if let Some(preset) = ctx.db.command_preset().preset_id().find(preset_id) {
+        if preset.interval_minutes != 0 || preset.next_run_ms != 0 {
+            ctx.db.command_preset().preset_id().update(CommandPreset {
+                interval_minutes: 0,
+                next_run_ms: 0,
+                ..preset
+            });
+        }
+    }
+}
+
+/// Stamp a fire onto the preset row. `last_run_changed` resets because it describes the
+/// run this fire starts (or did not); `start_command` fills it in when that run ends.
+fn record_schedule_fire(ctx: &ReducerContext, preset_id: u64, status: u8, now_ms: u64, next_run_ms: u64) {
+    if let Some(preset) = ctx.db.command_preset().preset_id().find(preset_id) {
+        ctx.db.command_preset().preset_id().update(CommandPreset {
+            last_run_status: status,
+            last_run_ms: now_ms,
+            next_run_ms,
+            last_run_changed: 0,
+            ..preset
+        });
+    }
+}
+
+/// Set or clear the timer on one of the caller's presets. Zero minutes clears it, which
+/// needs neither the rent nor an action token, for the reason `delete_command_preset`
+/// gives; anything else needs both, the same as saving the preset did.
+#[reducer]
+pub fn schedule_command_preset(ctx: &ReducerContext, preset_id: u64, interval_minutes: u32) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    let preset = ctx.db.command_preset().preset_id().find(preset_id)
+        .ok_or("Preset not found")?;
+    if preset.owner_id != sender {
+        return Err("Not your preset".to_string());
+    }
+    if interval_minutes == 0 {
+        clear_preset_schedule(ctx, preset_id);
+        return Ok(());
+    }
+    if !allow_player_action(ctx, sender)? { return Ok(()); }
+    require_feature(ctx, sender, FEATURE_COMMAND_CENTER)?;
+    action_schedulable(preset.request.action)?;
+    schedule_interval_valid(interval_minutes)?;
+
+    // Re-arming replaces the old timer rather than adding a second one.
+    clear_preset_schedule(ctx, preset_id);
+    let interval_ms = schedule_interval_ms(interval_minutes);
+    ctx.db.command_schedule().insert(CommandSchedule {
+        scheduled_id: 0,
+        scheduled_at: every_ms(interval_ms),
+        preset_id,
+        owner_id: sender,
+    });
+    // The first run is one interval out: arming the timer is not a run, Apply is.
+    ctx.db.command_preset().preset_id().update(CommandPreset {
+        interval_minutes,
+        next_run_ms: timestamp_ms(ctx.timestamp) + interval_ms,
+        last_run_ms: 0,
+        last_run_status: SCHEDULE_STATUS_NEVER,
+        last_run_changed: 0,
+        ..preset
+    });
+    Ok(())
+}
+
+/// One fire of a preset's timer. Shared by the scheduler and the service hook below.
+fn fire_preset_schedule(ctx: &ReducerContext, preset_id: u64) {
+    let Some(preset) = ctx.db.command_preset().preset_id().find(preset_id) else {
+        // The preset went without its timer; every path that deletes one clears the other,
+        // so this is a repair rather than a rule, but a stray row must not fire forever.
+        clear_preset_schedule(ctx, preset_id);
+        return;
+    };
+    if preset.interval_minutes == 0 {
+        clear_preset_schedule(ctx, preset_id);
+        return;
+    }
+    let owner = preset.owner_id;
+    let now_ms = timestamp_ms(ctx.timestamp);
+    // The interval row fires again whatever happens below, so every outcome that keeps
+    // the schedule writes when that will be.
+    let next_run_ms = now_ms + schedule_interval_ms(preset.interval_minutes);
+
+    // A lapsed subscription pauses the schedule rather than ending it: renewing the rent
+    // is enough to have it pick up again.
+    if require_feature(ctx, owner, FEATURE_COMMAND_CENTER).is_err() {
+        record_schedule_fire(ctx, preset_id, SCHEDULE_STATUS_RENT_LAPSED, now_ms, next_run_ms);
+        return;
+    }
+    // A query that can no longer run will not start running again on its own: the
+    // catalogue changed under it, or the player it aimed at is gone. The timer ends.
+    let runnable = action_schedulable(preset.request.action)
+        .and_then(|_| request_valid(&preset.request, preset.target_player))
+        .and_then(|_| target_player_exists(ctx, &preset.request, preset.target_player));
+    if runnable.is_err() {
+        clear_preset_schedule(ctx, preset_id);
+        record_schedule_fire(ctx, preset_id, SCHEDULE_STATUS_INVALID, now_ms, 0);
+        return;
+    }
+    // The previous run over this empire is still slicing, from this timer or from Apply.
+    // Starting another would price the same bodies twice; this fire is skipped instead.
+    if ctx.db.command_continuation_schedule().iter().any(|j| j.owner_id == owner) {
+        record_schedule_fire(ctx, preset_id, SCHEDULE_STATUS_BUSY, now_ms, next_run_ms);
+        return;
+    }
+    if command_cpu_shortfall(ctx, owner, &preset.request, preset.target_player).is_some() {
+        record_schedule_fire(ctx, preset_id, SCHEDULE_STATUS_NO_CPU, now_ms, next_run_ms);
+        return;
+    }
+    record_schedule_fire(ctx, preset_id, SCHEDULE_STATUS_RAN, now_ms, next_run_ms);
+    start_command(ctx, owner, &preset.request, preset.target_player, preset_id);
+}
+
+#[reducer]
+pub(crate) fn process_command_schedule(ctx: &ReducerContext, job: CommandSchedule) {
+    if !is_scheduler(ctx, "process_command_schedule") { return; }
+    fire_preset_schedule(ctx, job.preset_id);
+}
+
+/// Service-only: fire a preset's timer now, as if its interval had just elapsed.
+///
+/// Exists for the same reason `age_galaxy` does. The shortest interval is
+/// `COMMAND_SCHEDULE_MIN_MINUTES`, well past what an end-to-end test can wait, and the
+/// timer cannot be moved from outside: SQL writes neither a `ScheduleAt` nor a
+/// `Timestamp` literal. Refuses a preset with no timer, so a test exercises the real
+/// schedule state rather than a bare run.
+#[reducer]
+pub fn fire_command_schedule(ctx: &ReducerContext, preset_id: u64) -> Result<(), String> {
+    require_service(ctx)?;
+    if ctx.db.command_schedule().preset_id().filter(preset_id).next().is_none() {
+        return Err("Preset is not scheduled".to_string());
+    }
+    fire_preset_schedule(ctx, preset_id);
     Ok(())
 }
 
@@ -2524,5 +2808,5 @@ pub(crate) fn process_command_continuation(ctx: &ReducerContext, job: CommandCon
     let (slice, next_cursor) =
         run_command_slice(ctx, job.owner_id, &job.request, job.target_player, job.cursor);
     tally.add(slice);
-    finish_or_continue(ctx, job.owner_id, &job.request, job.target_player, tally, next_cursor);
+    finish_or_continue(ctx, job.owner_id, &job.request, job.target_player, tally, next_cursor, job.preset_id);
 }

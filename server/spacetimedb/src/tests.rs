@@ -3730,6 +3730,34 @@
         assert!(name.len() > MAX_PRESET_NAME_LENGTH);
     }
 
+    // ─── command schedule tests ───────────────────────────────────────────
+
+    #[test]
+    fn schedule_interval_bounds_are_inclusive() {
+        assert!(schedule_interval_valid(COMMAND_SCHEDULE_MIN_MINUTES - 1).is_err());
+        assert!(schedule_interval_valid(COMMAND_SCHEDULE_MIN_MINUTES).is_ok());
+        assert!(schedule_interval_valid(COMMAND_SCHEDULE_MAX_MINUTES).is_ok());
+        assert!(schedule_interval_valid(COMMAND_SCHEDULE_MAX_MINUTES + 1).is_err());
+        // Zero means "clear" to the reducer and never reaches this check, but if it did it
+        // must not read as a valid period.
+        assert!(schedule_interval_valid(0).is_err());
+        assert!(COMMAND_SCHEDULE_MIN_MINUTES < COMMAND_SCHEDULE_MAX_MINUTES);
+    }
+
+    #[test]
+    fn schedule_interval_is_whole_minutes_of_millis() {
+        assert_eq!(schedule_interval_ms(1), 60_000);
+        assert_eq!(schedule_interval_ms(COMMAND_SCHEDULE_MAX_MINUTES), 24 * 60 * 60_000);
+    }
+
+    #[test]
+    fn select_on_map_is_the_one_action_the_server_never_runs() {
+        assert!(action_schedulable(A_SELECT_ON_MAP).is_err());
+        for (_, op, _) in balance::ACTION_CPU_COSTS.iter() {
+            assert!(action_schedulable(*op).is_ok(), "priced op {op} must be runnable");
+        }
+    }
+
     // ─── browser attestation tests ────────────────────────────────────────
 
     #[test]

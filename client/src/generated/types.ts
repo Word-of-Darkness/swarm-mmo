@@ -112,6 +112,7 @@ export const CommandContinuationSchedule = __t.object("CommandContinuationSchedu
   changedSoFar: __t.u32(),
   skippedSoFar: __t.u32(),
   targetPlayer: __t.identity(),
+  presetId: __t.u64(),
 });
 export type CommandContinuationSchedule = __Infer<typeof CommandContinuationSchedule>;
 
@@ -129,6 +130,11 @@ export const CommandPreset = __t.object("CommandPreset", {
     return CommandRequest;
   },
   targetPlayer: __t.identity(),
+  intervalMinutes: __t.u32(),
+  nextRunMs: __t.u64(),
+  lastRunMs: __t.u64(),
+  lastRunStatus: __t.u8(),
+  lastRunChanged: __t.u32(),
 });
 export type CommandPreset = __Infer<typeof CommandPreset>;
 
@@ -151,6 +157,14 @@ export const CommandRequest = __t.object("CommandRequest", {
   targetIsSun: __t.bool(),
 });
 export type CommandRequest = __Infer<typeof CommandRequest>;
+
+export const CommandSchedule = __t.object("CommandSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  presetId: __t.u64(),
+  ownerId: __t.identity(),
+});
+export type CommandSchedule = __Infer<typeof CommandSchedule>;
 
 export const FeatureSubscription = __t.object("FeatureSubscription", {
   subscriptionId: __t.u64(),

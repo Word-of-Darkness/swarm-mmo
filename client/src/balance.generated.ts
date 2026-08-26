@@ -263,6 +263,15 @@ export const COMMAND_BATCH_SIZE: number = 200;
  */
 export const BULK_MAX_BODIES: number = 200;
 
+/**
+ * Shortest interval a preset may run on. Every fire walks the owner's bodies to price the
+ * command, so this bounds how often a large empire is scanned.
+ */
+export const SCHEDULE_MIN_MINUTES: number = 15;
+
+/** One day. */
+export const SCHEDULE_MAX_MINUTES: number = 1440;
+
 // ── social ─────────────────────────────────────────────────────────────────────
 
 /** Log retention, chat length and clan size. */
@@ -274,6 +283,20 @@ export const MAX_CHAT_MESSAGE_LENGTH: number = 200;
 export const MAX_CLAN_NAME_LENGTH: number = 20;
 
 export const MAX_CLAN_MEMBERS: number = 10;
+
+// ── scheduleStatus ─────────────────────────────────────────────────────────────────────
+
+/**
+ * What the last fire of a scheduled Command Center preset did. Written by the server onto the
+ * preset row and read back by the panel. Wire format: never renumber, only append.
+ */
+
+export const SCHEDULE_STATUS_NEVER: number = 0;
+export const SCHEDULE_STATUS_RAN: number = 1;
+export const SCHEDULE_STATUS_NO_CPU: number = 2;
+export const SCHEDULE_STATUS_RENT_LAPSED: number = 3;
+export const SCHEDULE_STATUS_BUSY: number = 4;
+export const SCHEDULE_STATUS_INVALID: number = 5;
 
 // ── subject ─────────────────────────────────────────────────────────────────────
 

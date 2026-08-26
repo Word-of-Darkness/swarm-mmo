@@ -244,6 +244,24 @@ export const en = {
   "cc.preset.delete": (_f: Fmt, name: string) => `Delete ${name}`,
   "cc.preset.full": (f: Fmt, max: number) =>
     `${f.n(max)} presets saved. Delete one, or save over a name you already have.`,
+  "cc.preset.every": (f: Fmt, minutes: number) => `Every ${f.n(minutes)} min`,
+  "cc.preset.nextRun": (f: Fmt, ms: number) => `next in ${f.duration(ms)}`,
+  "cc.preset.minutesUnit": "min",
+  "cc.preset.schedule": "Schedule",
+  "cc.preset.scheduleFor": (_f: Fmt, name: string) => `Schedule ${name}`,
+  "cc.preset.scheduleMinutes": (_f: Fmt, name: string) => `Minutes between runs of ${name}`,
+  "cc.preset.stop": "Stop",
+  "cc.preset.stopFor": (_f: Fmt, name: string) => `Stop the schedule of ${name}`,
+  "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `Could not schedule "${name}".`,
+  "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
+    `Last run ${f.ago(at)}: ${f.n(changed)} changed.`,
+  "cc.preset.status.noCpu": (f: Fmt, at: number) => `Last run ${f.ago(at)}: skipped, not enough CPU.`,
+  "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
+    `Last run ${f.ago(at)}: skipped, the subscription has lapsed. Runs resume once it is renewed.`,
+  "cc.preset.status.busy": (f: Fmt, at: number) =>
+    `Last run ${f.ago(at)}: skipped, the previous run was still going.`,
+  "cc.preset.status.invalid": (f: Fmt, at: number) =>
+    `Schedule stopped ${f.ago(at)}: this query can no longer run.`,
 
   // The match list, and the readout beside the map-picked target.
   "cc.matches": "Matches",

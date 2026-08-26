@@ -256,7 +256,7 @@ export function genrePages(b: Balance): GenrePage[] {
         },
         {
           question: "有多少能自动化？",
-          answer: `行星升级，以及以 ${b.thresholdMin} 到 ${b.thresholdMax} 之间的阈值把探针发往最近的友方恒星或选定目标。恒星可以用同样的方式喂自己的黑洞。拿下无人占有的东西需要手动指定目标，或者交给<a href="/zh/wiki/command-center">指挥中心</a>，它能用一个操作让整个帝国指向各自最近的无主邻居。`,
+          answer: `行星升级，以及以 ${b.thresholdMin} 到 ${b.thresholdMax} 之间的阈值把探针发往最近的友方恒星或选定目标。恒星可以用同样的方式喂自己的黑洞。拿下无人占有的东西需要手动指定目标，或者交给<a href="/zh/wiki/command-center">指挥中心</a>，它能用一个操作让整个帝国指向各自最近的无主邻居。保存的指挥中心查询也可以定时运行。`,
         },
         {
           question: "不玩了会丢进度吗？",

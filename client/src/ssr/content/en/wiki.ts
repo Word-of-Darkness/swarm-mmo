@@ -319,6 +319,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
     heading: "Automation",
     body: `
 <p>Automations run on the server, so they keep working while the game is closed.</p>
+<p>A saved <a href="/wiki/command-center">Command Center</a> query can also run on its own on a timer.</p>
 <h2>Attack automation</h2>
 <p>A planet keeps sending its stockpile to a target whenever it builds up to a threshold you choose, anywhere from <b>${b.thresholdMin} to ${b.thresholdMax} probes</b>. Set one up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold.</p>
 <p>Pointed at a sun, the probes convert to super-probes on arrival like any other send. Pointed across a galaxy border, the relay pays the toll every time it fires, which raises its floor to up to <b>${b.thresholdMinFirstDayOpen}</b> right after the border opens.</p>
@@ -505,7 +506,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <li><b>${b.cpuCostNeutralSun} CPU:</b> sending at the nearest unclaimed sun.</li>
 <li><b>${b.cpuCostPlayerPlanet} CPU:</b> sending at the nearest planet of a chosen player, double the unclaimed price. A full pool takes ${b.cpuPlayerPlanetsPerPool} of them.</li>
 </ul>
-<p>Bodies the action leaves alone cost nothing, so running "set auto-upgrade" over an empire a second time is free. Apply runs all of a command or none of it, and a command bigger than a full pool has to be narrowed with a filter.</p>
+<p>Bodies the action leaves alone cost nothing, so running "set auto-upgrade" over an empire a second time is free. Apply runs all of a command or none of it, and a command bigger than a full pool has to be narrowed with a filter. A scheduled run draws from the same pool and is skipped when it cannot cover the whole command.</p>
 
 <h2>Counts before you apply</h2>
 <p>The footer reads <b>matched</b>, <b>will change</b>, and <b>skipped</b>.</p>
@@ -519,6 +520,11 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <h2>Presets</h2>
 <p>A query you have built can be saved under a name and loaded again later, up to ${b.commandPresets} of them. A preset stores the subject, the filters, the action and its value, along with the target picked on the map or the player chosen from the list. Saving a name you already have overwrites it.</p>
 <p>Only a query the panel would let you apply can be saved, so an action that needs a target needs one picked first. If the target is gone by the time you load the preset again, everything else comes back and Apply asks you for a new one.</p>
+
+<h2>Schedules</h2>
+<p>Each preset has a minutes field and a Schedule button, from <b>${b.commandScheduleMinMinutes} minutes</b> to <b>${b.commandScheduleMaxHours} hours</b>. Scheduling only arms the timer, so the first run happens one interval later; Apply still runs the preset immediately. A scheduled preset shows how often it runs, when the next run is due, the result of the last one, and a Stop button.</p>
+<p>A scheduled run is Apply without the click: same rent requirement, same CPU price per body it changes, and it runs all of the command or none of it. The run is skipped, not shortened, when the pool cannot cover the whole command, when the previous run over your empire is still going, or while the Command Center subscription has lapsed; the preset says so, and a lapsed schedule resumes on its own once the rent is renewed. This differs from the planet and sun automations set up through the panel, which keep running through a lapse.</p>
+<p>If the saved query can no longer run, for example because the player it targets is gone, the schedule stops and the preset says so. The action that selects the matches on the map cannot be scheduled, since it runs in your browser rather than on the server. Deleting a preset ends its schedule; saving over one with the same name keeps it. Each run writes the same log line Apply does.</p>
 
 <h2>Large empires</h2>
 <p>A command runs in slices of up to ${b.commandBatchSize} changes and continues until it reaches the end of your bodies, re-checking the filters against live probe counts as it goes. One line lands in your log when the run finishes. Pressing Apply counts as one action against the burst throttle on the <a href="/wiki/automation">automation</a> page, however many bodies it goes on to touch.</p>`,

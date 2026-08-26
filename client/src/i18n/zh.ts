@@ -221,6 +221,24 @@ export const zh: Catalog = {
   "cc.preset.delete": (_f: Fmt, name: string) => `删除 ${name}`,
   "cc.preset.full": (f: Fmt, max: number) =>
     `已保存 ${f.n(max)} 个预设。删除一个，或覆盖已有的名称。`,
+  "cc.preset.every": (f: Fmt, minutes: number) => `每 ${f.n(minutes)} 分钟`,
+  "cc.preset.nextRun": (f: Fmt, ms: number) => `下次在 ${f.duration(ms)} 后`,
+  "cc.preset.minutesUnit": "分钟",
+  "cc.preset.schedule": "定时",
+  "cc.preset.scheduleFor": (_f: Fmt, name: string) => `为 ${name} 设置定时`,
+  "cc.preset.scheduleMinutes": (_f: Fmt, name: string) => `${name} 每次运行之间的分钟数`,
+  "cc.preset.stop": "停止",
+  "cc.preset.stopFor": (_f: Fmt, name: string) => `停止 ${name} 的定时`,
+  "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `无法为「${name}」设置定时。`,
+  "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
+    `上次运行 ${f.ago(at)}：${f.n(changed)} 个已更改。`,
+  "cc.preset.status.noCpu": (f: Fmt, at: number) => `上次运行 ${f.ago(at)}：已跳过，CPU 不足。`,
+  "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
+    `上次运行 ${f.ago(at)}：已跳过，订阅已到期。续订后会继续运行。`,
+  "cc.preset.status.busy": (f: Fmt, at: number) =>
+    `上次运行 ${f.ago(at)}：已跳过，上一次运行尚未结束。`,
+  "cc.preset.status.invalid": (f: Fmt, at: number) =>
+    `定时已停止 ${f.ago(at)}：此查询已无法运行。`,
 
   // 匹配列表，以及地图上所选目标旁的读数。
   "cc.matches": "匹配",

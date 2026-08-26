@@ -93,11 +93,40 @@ import {
   MAX_PRESET_NAME,
   MAX_PRESETS,
   PREVIEW_SCAN_LIMIT,
+  SCHEDULE_MAX_MINUTES,
+  SCHEDULE_MIN_MINUTES,
+  SCHEDULE_STATUS_BUSY,
+  SCHEDULE_STATUS_INVALID,
+  SCHEDULE_STATUS_NEVER,
+  SCHEDULE_STATUS_NO_CPU,
+  SCHEDULE_STATUS_RAN,
+  SCHEDULE_STATUS_RENT_LAPSED,
   SUN_ATTACK_AUTO_THRESHOLD,
   TIERED_THRESHOLD_MAX as THRESHOLD_MAX,
   TIERED_THRESHOLD_MIN as THRESHOLD_MIN,
 } from "./balance.generated";
 export { MAX_FILTERS, MAX_PRESET_NAME, MAX_PRESETS, PREVIEW_SCAN_LIMIT, THRESHOLD_MAX, THRESHOLD_MIN };
+
+// ── Schedules ─────────────────────────────────────────────────────────────────
+//
+// A saved preset can run on its own every so many minutes. The bounds and the codes the
+// server stamps on the preset row after each fire come from the generated file, so the
+// panel and the reducer agree on both without a second copy.
+export {
+  SCHEDULE_MAX_MINUTES,
+  SCHEDULE_MIN_MINUTES,
+  SCHEDULE_STATUS_BUSY,
+  SCHEDULE_STATUS_INVALID,
+  SCHEDULE_STATUS_NEVER,
+  SCHEDULE_STATUS_NO_CPU,
+  SCHEDULE_STATUS_RAN,
+  SCHEDULE_STATUS_RENT_LAPSED,
+};
+
+/** Whether `minutes` is an interval the server would accept for a schedule. */
+export function scheduleIntervalValid(minutes: number): boolean {
+  return Number.isInteger(minutes) && minutes >= SCHEDULE_MIN_MINUTES && minutes <= SCHEDULE_MAX_MINUTES;
+}
 
 // ── CPU ───────────────────────────────────────────────────────────────────────
 //

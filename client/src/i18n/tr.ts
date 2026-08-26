@@ -224,6 +224,24 @@ export const tr: Catalog = {
   "cc.preset.delete": (_f: Fmt, name: string) => `${name} sil`,
   "cc.preset.full": (f: Fmt, max: number) =>
     `${f.n(max)} hazır ayar kayıtlı. Birini sil, ya da var olan bir adın üzerine kaydet.`,
+  "cc.preset.every": (f: Fmt, minutes: number) => `Her ${f.n(minutes)} dk`,
+  "cc.preset.nextRun": (f: Fmt, ms: number) => `sonraki ${f.duration(ms)} içinde`,
+  "cc.preset.minutesUnit": "dk",
+  "cc.preset.schedule": "Zamanla",
+  "cc.preset.scheduleFor": (_f: Fmt, name: string) => `${name} zamanla`,
+  "cc.preset.scheduleMinutes": (_f: Fmt, name: string) => `${name} çalıştırmaları arasındaki dakika`,
+  "cc.preset.stop": "Durdur",
+  "cc.preset.stopFor": (_f: Fmt, name: string) => `${name} zamanlamasını durdur`,
+  "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `"${name}" zamanlanamadı.`,
+  "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
+    `Son çalıştırma ${f.ago(at)}: ${f.n(changed)} değişti.`,
+  "cc.preset.status.noCpu": (f: Fmt, at: number) => `Son çalıştırma ${f.ago(at)}: atlandı, yeterli CPU yok.`,
+  "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
+    `Son çalıştırma ${f.ago(at)}: atlandı, abonelik sona erdi. Yenilenince devam eder.`,
+  "cc.preset.status.busy": (f: Fmt, at: number) =>
+    `Son çalıştırma ${f.ago(at)}: atlandı, önceki çalıştırma hâlâ sürüyordu.`,
+  "cc.preset.status.invalid": (f: Fmt, at: number) =>
+    `Zamanlama durduruldu ${f.ago(at)}: bu sorgu artık çalıştırılamıyor.`,
 
   // Eşleşme listesi ve haritada seçilen hedefin yanındaki okuma.
   "cc.matches": "Eşleşmeler",

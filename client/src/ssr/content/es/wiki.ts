@@ -320,6 +320,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Automatización",
       body: `
 <p>Las automatizaciones corren en el servidor, así que siguen trabajando con el juego cerrado.</p>
+<p>Una consulta guardada del <a href="/es/wiki/command-center">Centro de mando</a> también puede ejecutarse sola según una programación.</p>
 <h2>Automatización de ataque</h2>
 <p>Un planeta manda lo que tiene contra un objetivo cada vez que llega a un umbral que tú eliges, entre <b>${b.thresholdMin} y ${b.thresholdMax} sondas</b>. Se monta manteniendo ESPACIO mientras arrastras, o desde el menú radial: activa <b>Auto</b> y arrastra el disco para elegir el umbral.</p>
 <p>Apuntada a un sol, las sondas se convierten en supersondas al llegar como en cualquier envío. Cruzando una frontera, el reparto paga el peaje cada vez que dispara, lo que sube su mínimo hasta <b>${b.thresholdMinFirstDayOpen}</b> justo cuando se abre la frontera.</p>
@@ -506,7 +507,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <li><b>${b.cpuCostNeutralSun} CPU:</b> enviar al sol sin dueño más cercano.</li>
 <li><b>${b.cpuCostPlayerPlanet} CPU:</b> enviar al planeta más cercano de un jugador elegido, el doble que sin dueño. Una reserva llena da para ${b.cpuPlayerPlanetsPerPool}.</li>
 </ul>
-<p>Los cuerpos que la acción deja en paz no cuestan nada, así que pasar "poner la automejora" por un imperio una segunda vez sale gratis. Aplicar ejecuta todo o nada, y un comando más grande que una reserva llena hay que acotarlo con un filtro.</p>
+<p>Los cuerpos que la acción deja en paz no cuestan nada, así que pasar "poner la automejora" por un imperio una segunda vez sale gratis. Aplicar ejecuta todo o nada, y un comando más grande que una reserva llena hay que acotarlo con un filtro. Una ejecución programada toma de la misma reserva y se omite cuando no puede cubrir todo el comando.</p>
 
 <h2>Cifras antes de aplicar</h2>
 <p>El pie dice <b>coinciden</b>, <b>cambiarán</b> y <b>omitidos</b>.</p>
@@ -520,6 +521,11 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <h2>Preajustes</h2>
 <p>Una consulta ya construida se puede guardar con un nombre y volver a cargarla más tarde, hasta ${b.commandPresets} de ellas. Un preajuste guarda el sujeto, los filtros, la acción y su valor, junto con el objetivo elegido en el mapa o el jugador elegido de la lista. Guardar con un nombre que ya tienes lo sobrescribe.</p>
 <p>Solo se puede guardar una consulta que el panel te dejaría aplicar, así que una acción que necesita objetivo necesita uno elegido antes. Si el objetivo ya no existe cuando vuelves a cargar el preajuste, lo demás regresa y Aplicar te pide uno nuevo.</p>
+
+<h2>Programaciones</h2>
+<p>Cada preajuste tiene un campo de minutos y un botón Programar, de <b>${b.commandScheduleMinMinutes} minutos</b> a <b>${b.commandScheduleMaxHours} horas</b>. Programarlo solo arma el temporizador, así que la primera ejecución llega un intervalo después; Aplicar sigue ejecutando el preajuste al instante. Un preajuste programado muestra cada cuánto se ejecuta, cuándo toca la próxima vez, el resultado de la última y un botón Detener.</p>
+<p>Una ejecución programada es Aplicar sin el clic: la misma renta exigida, el mismo precio de CPU por cuerpo que cambia, y ejecuta todo el comando o nada de él. La ejecución se omite, no se acorta, cuando la reserva no cubre el comando entero, cuando la ejecución anterior sobre tu imperio sigue en marcha, o mientras la suscripción del Centro de mando ha caducado; el preajuste lo indica, y una programación caducada se reanuda sola en cuanto se renueva la renta. Esto es distinto de las automatizaciones de planetas y soles montadas con el panel, que siguen funcionando aunque caduque la suscripción.</p>
+<p>Si la consulta guardada ya no puede ejecutarse, por ejemplo porque el jugador al que apunta ha desaparecido, la programación se detiene y el preajuste lo indica. La acción que selecciona los que coinciden en el mapa no se puede programar, porque ocurre en tu navegador y no en el servidor. Borrar un preajuste acaba con su programación; guardar otro con el mismo nombre encima la conserva. Cada ejecución escribe la misma línea en tu registro que Aplicar.</p>
 
 <h2>Imperios grandes</h2>
 <p>Una orden se ejecuta en tandas de hasta ${b.commandBatchSize} cambios y sigue sola hasta llegar al final de tus cuerpos, volviendo a comprobar los filtros contra el número de sondas del momento. Cuando la pasada termina, cae una línea en tu registro. Pulsar Aplicar cuenta como una acción contra el límite de ráfagas que describe la página de <a href="/es/wiki/automation">automatización</a>, por muchos cuerpos que la orden acabe tocando.</p>`,

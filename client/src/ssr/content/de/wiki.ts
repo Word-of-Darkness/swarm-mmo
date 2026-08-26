@@ -320,6 +320,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Automatisierung",
       body: `
 <p>Automatiken laufen auf dem Server, sie arbeiten also weiter, während das Spiel geschlossen ist.</p>
+<p>Eine gespeicherte Abfrage der <a href="/de/wiki/command-center">Kommandozentrale</a> kann auch von selbst nach Zeitplan laufen.</p>
 <h2>Angriffsautomatik</h2>
 <p>Ein Planet schickt seinen Vorrat immer dann an ein Ziel, wenn er eine Schwelle deiner Wahl erreicht, irgendwo zwischen <b>${b.thresholdMin} und ${b.thresholdMax} Sonden</b>. Richte sie ein, indem du beim Ziehen die LEERTASTE hältst, oder über das Radialmenü: <b>Auto</b> umschalten, dann am Rad die Schwelle wählen.</p>
 <p>Auf eine Sonne gerichtet werden die Sonden bei der Ankunft zu Supersonden wie bei jedem anderen Versand. Über eine Galaxiengrenze zahlt die Weiterleitung bei jedem Feuern den Zoll, was ihre Untergrenze direkt nachdem die Grenze öffnet auf bis zu <b>${b.thresholdMinFirstDayOpen}</b> hebt.</p>
@@ -507,7 +508,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <li><b>${b.cpuCostNeutralSun} CPU:</b> auf die nächste neutrale Sonne schicken.</li>
 <li><b>${b.cpuCostPlayerPlanet} CPU:</b> auf den nächsten Planeten einer gewählten Spielerin schicken, das Doppelte des neutralen Preises. Ein voller Vorrat nimmt ${b.cpuPlayerPlanetsPerPool} davon.</li>
 </ul>
-<p>Körper, die die Aktion in Ruhe lässt, kosten nichts, ein zweiter Durchlauf von "Auto-Upgrade setzen" über dasselbe Reich ist also gratis. Anwenden läuft ganz oder gar nicht, und ein Befehl, der grösser ist als ein voller Vorrat, muss per Filter eingeschränkt werden.</p>
+<p>Körper, die die Aktion in Ruhe lässt, kosten nichts, ein zweiter Durchlauf von "Auto-Upgrade setzen" über dasselbe Reich ist also gratis. Anwenden läuft ganz oder gar nicht, und ein Befehl, der grösser ist als ein voller Vorrat, muss per Filter eingeschränkt werden. Ein geplanter Durchlauf greift auf denselben Vorrat zu und wird übersprungen, wenn er den ganzen Befehl nicht decken kann.</p>
 
 <h2>Zahlen vor dem Anwenden</h2>
 <p>Die Fusszeile nennt <b>passend</b>, <b>ändert sich</b> und <b>übersprungen</b>.</p>
@@ -521,6 +522,11 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <h2>Vorlagen</h2>
 <p>Eine fertig gebaute Abfrage lässt sich unter einem Namen speichern und später wieder laden, bis zu ${b.commandPresets} Stück. Eine Vorlage hält das Subjekt, die Filter, die Aktion und ihren Wert fest, dazu das auf der Karte gewählte Ziel oder den aus der Liste gewählten Spieler. Ein Name, den es schon gibt, wird überschrieben.</p>
 <p>Speichern lässt sich nur eine Abfrage, die das Panel auch anwenden würde; eine Aktion mit Ziel braucht also vorher ein gewähltes Ziel. Ist das Ziel beim nächsten Laden verschwunden, kommt alles andere zurück und Anwenden fragt nach einem neuen.</p>
+
+<h2>Zeitpläne</h2>
+<p>Jede Vorlage hat ein Minutenfeld und eine Schaltfläche „Planen“, von <b>${b.commandScheduleMinMinutes} Minuten</b> bis <b>${b.commandScheduleMaxHours} Stunden</b>. Ein Zeitplan spannt nur den Timer, der erste Durchlauf folgt also erst ein Intervall später; Anwenden führt die Vorlage weiterhin sofort aus. Eine geplante Vorlage zeigt, wie oft sie läuft, wann der nächste Durchlauf ansteht, das Ergebnis des letzten und eine Schaltfläche „Stopp“.</p>
+<p>Ein geplanter Durchlauf ist Anwenden ohne den Klick: dieselbe Mietpflicht, derselbe CPU-Preis pro geändertem Körper, und er läuft ganz oder gar nicht. Der Durchlauf wird übersprungen, nicht verkürzt, wenn der Vorrat den ganzen Befehl nicht deckt, wenn der vorige Durchlauf über dein Reich noch läuft, oder solange die Miete der Kommandozentrale abgelaufen ist; die Vorlage zeigt das an, und ein abgelaufener Zeitplan läuft von selbst weiter, sobald die Miete erneuert ist. Das unterscheidet sich von den Planeten- und Sonnenautomatiken, die über das Panel eingerichtet werden und über eine abgelaufene Miete hinweg weiterlaufen.</p>
+<p>Kann die gespeicherte Abfrage nicht mehr laufen, etwa weil die Spielerin, auf die sie zielt, verschwunden ist, stoppt der Zeitplan und die Vorlage zeigt das an. Die Aktion, die Treffer auf der Karte auswählt, lässt sich nicht planen, da sie im Browser stattfindet statt auf dem Server. Eine Vorlage zu löschen beendet ihren Zeitplan; sie unter demselben Namen zu überschreiben behält ihn. Jeder Durchlauf schreibt dieselbe Zeile in deine Ereignisse wie Anwenden.</p>
 
 <h2>Grosse Reiche</h2>
 <p>Ein Befehl läuft in Scheiben von bis zu ${b.commandBatchSize} Änderungen und setzt fort, bis er das Ende deiner Körper erreicht, wobei er die Filter unterwegs gegen die aktuellen Sondenzahlen neu prüft. Ist der Durchlauf fertig, landet eine Zeile in deinen Ereignissen. Auf Anwenden zu drücken zählt als eine Aktion gegen die Schubbremse auf der Seite <a href="/de/wiki/automation">Automatisierung</a>, egal wie viele Körper der Befehl danach anfasst.</p>`,

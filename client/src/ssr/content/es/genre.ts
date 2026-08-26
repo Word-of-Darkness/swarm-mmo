@@ -263,7 +263,7 @@ export function genrePages(b: Balance): GenrePage[] {
         },
         {
           question: "¿Cuánto se puede automatizar?",
-          answer: `Las mejoras de planeta, y el envío de sondas al llegar a un umbral entre ${b.thresholdMin} y ${b.thresholdMax} al sol aliado más cercano o a un objetivo elegido. Los soles pueden alimentar su agujero negro igual. Tomar algo que no es de nadie exige marcar el objetivo a mano, o el <a href="/es/wiki/command-center">Centro de mando</a>, que puede apuntar un imperio entero a sus vecinos sin dueño más cercanos en una sola acción.`,
+          answer: `Las mejoras de planeta, y el envío de sondas al llegar a un umbral entre ${b.thresholdMin} y ${b.thresholdMax} al sol aliado más cercano o a un objetivo elegido. Los soles pueden alimentar su agujero negro igual. Tomar algo que no es de nadie exige marcar el objetivo a mano, o el <a href="/es/wiki/command-center">Centro de mando</a>, que puede apuntar un imperio entero a sus vecinos sin dueño más cercanos en una sola acción. Una consulta guardada del Centro de mando también puede ejecutarse según una programación.`,
         },
         {
           question: "¿Pierdo progreso si dejo de jugar?",

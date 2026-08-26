@@ -321,6 +321,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Otomasyon",
       body: `
 <p>Otomasyonlar sunucuda çalışır, yani oyun kapalıyken de iş görürler.</p>
+<p>Kaydedilmiş bir <a href="/tr/wiki/command-center">Komuta Merkezi</a> sorgusu da zamanlanarak kendi kendine çalışabilir.</p>
 <h2>Saldırı otomasyonu</h2>
 <p>Bir gezegen, seçtiğin bir eşiğe her ulaştığında stoğunu bir hedefe yollar; eşik <b>${b.thresholdMin} ila ${b.thresholdMax} sonda</b> arasındadır. Sürüklerken BOŞLUK tuşunu basılı tutarak ya da radyal menüden kur: <b>Oto</b>'yu aç, sonra eşiği seçmek için kadranı sürükle.</p>
 <p>Bir güneşe yöneltildiğinde sondalar, her yollamada olduğu gibi varışta süper sondaya dönüşür. Galaksi sınırını geçtiğinde aktarım her tetiklemede bedeli öder; bu, tabanı sınırın açıldığı ilk günde <b>${b.thresholdMinFirstDayOpen}</b>'a kadar çıkarır.</p>
@@ -506,7 +507,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <li><b>${b.cpuCostNeutralSun} CPU:</b> en yakın sahipsiz güneşe yollamak.</li>
 <li><b>${b.cpuCostPlayerPlanet} CPU:</b> seçilen bir oyuncunun en yakın gezegenine yollamak, sahipsizin iki katı. Dolu bir havuz bunlardan ${b.cpuPlayerPlanetsPerPool} tane alır.</li>
 </ul>
-<p>Eylemin dokunmadığı cisimler bir şey tutmaz, yani bir imparatorlukta "otomatik yükseltmeyi aç"ı ikinci kez çalıştırmak bedavadır. Uygula ya hepsini çalıştırır ya hiçbirini; dolu bir havuzdan büyük bir komutu bir filtreyle daraltmak gerekir.</p>
+<p>Eylemin dokunmadığı cisimler bir şey tutmaz, yani bir imparatorlukta "otomatik yükseltmeyi aç"ı ikinci kez çalıştırmak bedavadır. Uygula ya hepsini çalıştırır ya hiçbirini; dolu bir havuzdan büyük bir komutu bir filtreyle daraltmak gerekir. Zamanlanmış bir çalıştırma aynı havuzdan harcar ve komutun tamamını karşılayamıyorsa atlanır.</p>
 
 <h2>Uygulamadan önceki sayılar</h2>
 <p>Alt bilgi <b>eşleşen</b>, <b>değişecek</b> ve <b>atlanan</b> yazar.</p>
@@ -520,6 +521,11 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <h2>Hazır ayarlar</h2>
 <p>Kurduğun bir sorgu bir adla kaydedilip sonra yeniden yüklenebilir, en fazla ${b.commandPresets} tane. Bir hazır ayar özneyi, filtreleri, eylemi ve değerini tutar; yanında haritadan seçilen hedefi ya da listeden seçilen oyuncuyu da tutar. Var olan bir adla kaydetmek onu üzerine yazar.</p>
 <p>Yalnızca panelin uygulamana izin vereceği bir sorgu kaydedilebilir, yani hedef isteyen bir eylem için hedefin önceden seçilmiş olması gerekir. Hazır ayarı yeniden yüklediğinde hedef ortadan kalkmışsa geri kalan her şey geri gelir ve Uygula senden yeni bir hedef ister.</p>
+
+<h2>Zamanlamalar</h2>
+<p>Her hazır ayarın bir dakika alanı ve bir Zamanla düğmesi vardır, <b>${b.commandScheduleMinMinutes} dakika</b> ile <b>${b.commandScheduleMaxHours} saat</b> arasında. Zamanlamak yalnızca sayacı kurar, yani ilk çalıştırma bir aralık sonra gerçekleşir; Uygula hazır ayarı yine de hemen çalıştırır. Zamanlanmış bir hazır ayar ne sıklıkla çalıştığını, bir sonraki çalıştırmanın ne zaman olduğunu, son çalıştırmanın sonucunu ve bir Durdur düğmesini gösterir.</p>
+<p>Zamanlanmış bir çalıştırma, tıklamasız bir Uygula'dır: aynı kira zorunluluğu, değiştirdiği her cisim için aynı CPU fiyatı, ve komutun tamamını çalıştırır ya da hiçbirini. Havuz komutun tamamını karşılayamıyorsa, imparatorluğun üzerindeki önceki çalıştırma hâlâ sürüyorsa ya da Komuta Merkezi aboneliğinin süresi dolmuşsa çalıştırma kısaltılmaz, doğrudan atlanır; hazır ayar bunu belirtir ve süresi dolmuş bir zamanlama, kira yenilenir yenilenmez kendiliğinden devam eder. Bu, panel üzerinden kurulan ve abonelik süresi dolsa da çalışmayı sürdüren gezegen ve güneş otomasyonlarından farklıdır.</p>
+<p>Kaydedilen sorgu artık çalışamıyorsa, örneğin hedeflediği oyuncu ortadan kalktıysa, zamanlama durur ve hazır ayar bunu belirtir. Eşleşmeleri haritada seçen eylem zamanlanamaz, çünkü sunucuda değil tarayıcında gerçekleşir. Bir hazır ayarı silmek zamanlamasını sona erdirir; aynı adla üzerine kaydetmek zamanlamayı korur. Her çalıştırma, Uygula'nın yazdığı satırın aynısını kaydına yazar.</p>
 
 <h2>Büyük imparatorluklar</h2>
 <p>Bir komut en fazla ${b.commandBatchSize} değişiklikten oluşan dilimler hâlinde çalışır ve cisimlerinin sonuna varana kadar sürer; filtreler yol boyunca canlı sonda sayılarına göre yeniden denetlenir. Çalıştırma bittiğinde kaydına tek bir satır düşer. Uygula'ya basmak, komut sonrasında kaç cisme dokunursa dokunsun, <a href="/tr/wiki/automation">otomasyon</a> sayfasında anlatılan patlama kısıtına karşı tek bir eylem sayılır.</p>`,

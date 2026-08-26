@@ -67,6 +67,14 @@ import {
   type CommandProblem,
   type Query,
   type Subject,
+  SCHEDULE_MAX_MINUTES,
+  SCHEDULE_MIN_MINUTES,
+  SCHEDULE_STATUS_BUSY,
+  SCHEDULE_STATUS_INVALID,
+  SCHEDULE_STATUS_NO_CPU,
+  SCHEDULE_STATUS_RAN,
+  SCHEDULE_STATUS_RENT_LAPSED,
+  scheduleIntervalValid,
 } from "./commandCenter";
 import { hasKey, useT } from "./i18n";
 import type { Key } from "./i18n";
@@ -104,6 +112,20 @@ interface PreviewCounts {
 interface PendingApply {
   detail: string;
   run: () => void;
+}
+
+/** One saved query as the panel lists it, with its schedule as the server last wrote it. */
+interface PresetRow {
+  id: bigint;
+  name: string;
+  query: Query;
+  schedulable: boolean;
+  /** Zero when not scheduled. */
+  intervalMinutes: number;
+  nextRunMs: number;
+  lastRunMs: number;
+  lastRunStatus: number;
+  lastRunChanged: number;
 }
 
 export default function CommandCenterPanel({
@@ -419,14 +441,61 @@ export default function CommandCenterPanel({
   // a newer client would otherwise load as a query missing whichever half is unknown here.
   const presets = useMemo(() => {
     void version;
-    const out: { id: bigint; name: string; query: Query }[] = [];
+    const out: PresetRow[] = [];
     for (const p of conn.db.command_preset.iter()) {
       if (hexOf(p.ownerId) !== myIdentity) continue;
       const q = decode(p.request, hexOf(p.targetPlayer));
-      if (q) out.push({ id: p.presetId, name: p.name, query: q });
+      if (!q) continue;
+      out.push({
+        id: p.presetId,
+        name: p.name,
+        query: q,
+        // A browser-only action has nothing for the server to run on a timer.
+        schedulable: !getAction(q.action)?.clientOnly,
+        intervalMinutes: p.intervalMinutes,
+        nextRunMs: Number(p.nextRunMs),
+        lastRunMs: Number(p.lastRunMs),
+        lastRunStatus: p.lastRunStatus,
+        lastRunChanged: p.lastRunChanged,
+      });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }, [conn, myIdentity, version]);
+
+  // ── Schedules ──
+  //
+  // The minutes typed per preset before Schedule is pressed. Keyed by preset id so a
+  // half-typed value on one row survives another row updating.
+  const [scheduleDraft, setScheduleDraft] = useState<Record<string, string>>({});
+
+  function scheduleDraftFor(preset: PresetRow): number {
+    const raw = scheduleDraft[preset.id.toString()];
+    return raw === undefined ? SCHEDULE_MIN_MINUTES : Number(raw);
+  }
+
+  function schedulePreset(preset: PresetRow, intervalMinutes: number) {
+    conn.reducers
+      .scheduleCommandPreset({ presetId: preset.id, intervalMinutes })
+      .catch(() => setNotice(t("cc.preset.scheduleFailed", preset.name)));
+  }
+
+  /** What the last fire of a schedule did, or null before the first. */
+  function scheduleStatusText(preset: PresetRow): string | null {
+    switch (preset.lastRunStatus) {
+      case SCHEDULE_STATUS_RAN:
+        return t("cc.preset.status.ran", preset.lastRunChanged, preset.lastRunMs);
+      case SCHEDULE_STATUS_NO_CPU:
+        return t("cc.preset.status.noCpu", preset.lastRunMs);
+      case SCHEDULE_STATUS_RENT_LAPSED:
+        return t("cc.preset.status.rentLapsed", preset.lastRunMs);
+      case SCHEDULE_STATUS_BUSY:
+        return t("cc.preset.status.busy", preset.lastRunMs);
+      case SCHEDULE_STATUS_INVALID:
+        return t("cc.preset.status.invalid", preset.lastRunMs);
+      default:
+        return null;
+    }
+  }
 
   const trimmedName = presetName.trim();
   const overwrites = presets.some((p) => p.name.toLowerCase() === trimmedName.toLowerCase());
@@ -460,7 +529,7 @@ export default function CommandCenterPanel({
     setPresetName("");
   }
 
-  function loadPreset(preset: { name: string; query: Query }) {
+  function loadPreset(preset: PresetRow) {
     // Through `retargetQuery` rather than straight into state, so a filter or action this
     // build no longer offers for that subject is dropped instead of sticking around.
     setQuery(retargetQuery(preset.query, preset.query.subject));
@@ -647,35 +716,101 @@ export default function CommandCenterPanel({
           {presets.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 8 }}>
               {presets.map((p) => (
-                <div key={p.id.toString()} style={{ alignItems: "center", display: "flex", gap: 6 }}>
-                  <button
-                    onClick={() => loadPreset(p)}
-                    data-user-content
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: TEXT_COLOR,
-                      cursor: "pointer",
-                      flex: 1,
-                      fontSize: "0.72rem",
-                      overflow: "hidden",
-                      padding: "2px 0",
-                      textAlign: "left",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {p.name}
-                  </button>
-                  <button
-                    aria-label={t("cc.preset.delete", p.name)}
-                    onClick={() =>
-                      conn.reducers.deleteCommandPreset({ presetId: p.id }).catch(() => {})
-                    }
-                    style={{ background: "none", border: "none", color: TEXT_FAINT, cursor: "pointer", padding: 2 }}
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                <div key={p.id.toString()} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <div style={{ alignItems: "center", display: "flex", gap: 6 }}>
+                    <button
+                      onClick={() => loadPreset(p)}
+                      data-user-content
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: TEXT_COLOR,
+                        cursor: "pointer",
+                        flex: 1,
+                        fontSize: "0.72rem",
+                        overflow: "hidden",
+                        padding: "2px 0",
+                        textAlign: "left",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {p.name}
+                    </button>
+                    <button
+                      aria-label={t("cc.preset.delete", p.name)}
+                      onClick={() =>
+                        conn.reducers.deleteCommandPreset({ presetId: p.id }).catch(() => {})
+                      }
+                      style={{ background: "none", border: "none", color: TEXT_FAINT, cursor: "pointer", padding: 2 }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                  {/* The timer line. `data-interval` and `data-status` carry the state as
+                      strings, for the same reason the log switches do: a test reads them
+                      back without parsing the sentence. */}
+                  {p.schedulable && (
+                    <div
+                      data-testid="cc-preset-schedule"
+                      data-preset={p.name}
+                      data-interval={p.intervalMinutes}
+                      data-status={p.lastRunStatus}
+                      style={{
+                        alignItems: "center",
+                        color: TEXT_FAINT,
+                        display: "flex",
+                        flexWrap: "wrap",
+                        fontSize: "0.7rem",
+                        gap: 6,
+                        paddingLeft: 8,
+                      }}
+                    >
+                      {p.intervalMinutes > 0 ? (
+                        <>
+                          <span>{t("cc.preset.every", p.intervalMinutes)}</span>
+                          <span style={{ color: TEXT_GHOST }}>
+                            {t("cc.preset.nextRun", Math.max(0, p.nextRunMs - now))}
+                          </span>
+                          <button
+                            aria-label={t("cc.preset.stopFor", p.name)}
+                            style={panelButtonStyle({ enabled: true, tone: "neutral", size: "sm" })}
+                            onClick={() => schedulePreset(p, 0)}
+                          >{t("cc.preset.stop")}</button>
+                        </>
+                      ) : (
+                        <>
+                          <input
+                            type="number"
+                            aria-label={t("cc.preset.scheduleMinutes", p.name)}
+                            min={SCHEDULE_MIN_MINUTES}
+                            max={SCHEDULE_MAX_MINUTES}
+                            value={scheduleDraft[p.id.toString()] ?? String(SCHEDULE_MIN_MINUTES)}
+                            onChange={(e) =>
+                              setScheduleDraft((d) => ({ ...d, [p.id.toString()]: e.target.value }))
+                            }
+                            style={{ ...panelInputStyle, width: 60 }}
+                          />
+                          <span>{t("cc.preset.minutesUnit")}</span>
+                          <button
+                            aria-label={t("cc.preset.scheduleFor", p.name)}
+                            style={panelButtonStyle({
+                              enabled: scheduleIntervalValid(scheduleDraftFor(p)),
+                              tone: "neutral",
+                              size: "sm",
+                            })}
+                            disabled={!scheduleIntervalValid(scheduleDraftFor(p))}
+                            onClick={() => schedulePreset(p, scheduleDraftFor(p))}
+                          >{t("cc.preset.schedule")}</button>
+                        </>
+                      )}
+                      {scheduleStatusText(p) && (
+                        <span style={{ flexBasis: "100%" }} data-testid="cc-preset-schedule-status">
+                          {scheduleStatusText(p)}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

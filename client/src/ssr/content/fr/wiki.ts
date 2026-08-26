@@ -323,6 +323,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Automatisation",
       body: `
 <p>Les automatisations tournent sur le serveur, donc elles continuent de fonctionner même quand le jeu est fermé.</p>
+<p>Une requête <a href="/fr/wiki/command-center">Centre de commandement</a> enregistrée peut aussi s'exécuter seule selon un planning.</p>
 <h2>Automatisation d'attaque</h2>
 <p>Une planète continue d'envoyer son stock vers une cible chaque fois qu'il atteint un seuil que vous choisissez, entre <b>${b.thresholdMin} et ${b.thresholdMax} sondes</b>. Réglez-la en maintenant ESPACE pendant le glissement, ou depuis le menu radial : activez <b>Auto</b>, puis faites glisser le cadran pour choisir le seuil.</p>
 <p>Pointée vers un soleil, les sondes se convertissent en supersondes à l'arrivée comme n'importe quel envoi. Pointée au-delà d'une frontière de galaxie, le relais paie le péage à chaque déclenchement, ce qui relève son plancher jusqu'à <b>${b.thresholdMinFirstDayOpen}</b> juste après l'ouverture de la frontière.</p>
@@ -510,7 +511,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <li><b>${b.cpuCostNeutralSun} CPU :</b> envoyer vers le soleil non conquis le plus proche.</li>
 <li><b>${b.cpuCostPlayerPlanet} CPU :</b> envoyer vers la planète la plus proche d'un joueur choisi, le double du prix non conquis. Une réserve pleine en couvre ${b.cpuPlayerPlanetsPerPool}.</li>
 </ul>
-<p>Les corps que l'action laisse inchangés ne coûtent rien, donc relancer « activer l'auto-amélioration » sur un empire une deuxième fois est gratuit. Appliquer exécute la commande en entier ou pas du tout, et une commande plus grande qu'une réserve pleine doit être restreinte par un filtre.</p>
+<p>Les corps que l'action laisse inchangés ne coûtent rien, donc relancer « activer l'auto-amélioration » sur un empire une deuxième fois est gratuit. Appliquer exécute la commande en entier ou pas du tout, et une commande plus grande qu'une réserve pleine doit être restreinte par un filtre. Une exécution planifiée puise dans la même réserve et est ignorée si elle ne peut pas couvrir la commande entière.</p>
 
 <h2>Décomptes avant d'appliquer</h2>
 <p>Le pied de page indique <b>correspondances</b>, <b>changeront</b> et <b>ignorées</b>.</p>
@@ -524,6 +525,11 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <h2>Préréglages</h2>
 <p>Une requête déjà construite peut être enregistrée sous un nom et rechargée plus tard, jusqu'à ${b.commandPresets} d'entre elles. Un préréglage garde le sujet, les filtres, l'action et sa valeur, ainsi que la cible choisie sur la carte ou le joueur choisi dans la liste. Enregistrer sous un nom déjà utilisé l'écrase.</p>
 <p>Seule une requête que le panneau vous laisserait appliquer peut être enregistrée, donc une action qui a besoin d'une cible en a besoin d'une choisie d'abord. Si la cible a disparu au moment de recharger le préréglage, tout le reste revient et Appliquer vous en demande une nouvelle.</p>
+
+<h2>Planifications</h2>
+<p>Chaque préréglage a un champ de minutes et un bouton Planifier, de <b>${b.commandScheduleMinMinutes} minutes</b> à <b>${b.commandScheduleMaxHours} heures</b>. Planifier arme seulement la minuterie, donc la première exécution a lieu un intervalle plus tard ; Appliquer exécute toujours le préréglage tout de suite. Un préréglage planifié affiche la fréquence d'exécution, l'heure de la prochaine, le résultat de la dernière, et un bouton Arrêter.</p>
+<p>Une exécution planifiée, c'est Appliquer sans le clic : même exigence de loyer, même prix en CPU par corps modifié, et elle exécute la commande en entier ou pas du tout. L'exécution est ignorée, pas raccourcie, quand la réserve ne couvre pas la commande entière, quand l'exécution précédente sur votre empire tourne encore, ou tant que l'abonnement du Centre de commandement a expiré ; le préréglage l'indique, et une planification expirée reprend d'elle-même dès que l'abonnement est renouvelé. Cela diffère des automatisations de planètes et de soleils mises en place via le panneau, qui continuent de tourner même après expiration.</p>
+<p>Si la requête enregistrée ne peut plus s'exécuter, par exemple parce que le joueur qu'elle vise a disparu, la planification s'arrête et le préréglage l'indique. L'action qui sélectionne les correspondances sur la carte ne peut pas être planifiée, puisqu'elle se produit dans votre navigateur plutôt que sur le serveur. Supprimer un préréglage met fin à sa planification ; l'écraser en enregistrant sous le même nom la conserve. Chaque exécution écrit la même ligne dans votre journal qu'Appliquer.</p>
 
 <h2>Grands empires</h2>
 <p>Une commande s'exécute par tranches d'au plus ${b.commandBatchSize} changements et continue jusqu'à atteindre la fin de vos corps, en revérifiant les filtres contre les comptes de sondes en temps réel au fil de l'exécution. Une ligne arrive dans votre journal quand l'exécution se termine. Appuyer sur Appliquer compte comme une seule action face à la limite de rafale décrite sur la page <a href="/fr/wiki/automation">automatisation</a>, quel que soit le nombre de corps que la commande finit par toucher.</p>`,

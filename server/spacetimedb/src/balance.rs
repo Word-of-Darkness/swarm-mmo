@@ -167,6 +167,11 @@ pub const COMMAND_BATCH_SIZE: u32 = 200;
 /// Bodies one bulk reducer call may carry. Matches COMMAND_BATCH_SIZE, the write budget a
 /// Command Center slice already runs at.
 pub const BULK_MAX_BODIES: usize = 200;
+/// Shortest interval a preset may run on. Every fire walks the owner's bodies to price the
+/// command, so this bounds how often a large empire is scanned.
+pub const COMMAND_SCHEDULE_MIN_MINUTES: u32 = 15;
+/// One day.
+pub const COMMAND_SCHEDULE_MAX_MINUTES: u32 = 1440;
 
 // ── social ────────────────────────────────────────────────────────────────
 //
@@ -176,6 +181,18 @@ pub const MAX_LOGS_PER_PLAYER: usize = 50;
 pub const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
 pub const MAX_CLAN_NAME_LENGTH: usize = 20;
 pub const MAX_CLAN_MEMBERS: usize = 10;
+
+// ── scheduleStatus ────────────────────────────────────────────────────────
+//
+// What the last fire of a scheduled Command Center preset did. Written by the server onto the
+// preset row and read back by the panel. Wire format: never renumber, only append.
+
+pub const SCHEDULE_STATUS_NEVER: u8 = 0;
+pub const SCHEDULE_STATUS_RAN: u8 = 1;
+pub const SCHEDULE_STATUS_NO_CPU: u8 = 2;
+pub const SCHEDULE_STATUS_RENT_LAPSED: u8 = 3;
+pub const SCHEDULE_STATUS_BUSY: u8 = 4;
+pub const SCHEDULE_STATUS_INVALID: u8 = 5;
 
 // ── subject ───────────────────────────────────────────────────────────────
 //

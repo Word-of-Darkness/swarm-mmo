@@ -222,6 +222,24 @@ export const es: Catalog = {
   "cc.preset.delete": (_f: Fmt, name: string) => `Eliminar ${name}`,
   "cc.preset.full": (f: Fmt, max: number) =>
     `${f.n(max)} preajustes guardados. Elimina uno, o guarda sobre un nombre que ya tengas.`,
+  "cc.preset.every": (f: Fmt, minutes: number) => `Cada ${f.n(minutes)} min`,
+  "cc.preset.nextRun": (f: Fmt, ms: number) => `siguiente en ${f.duration(ms)}`,
+  "cc.preset.minutesUnit": "min",
+  "cc.preset.schedule": "Programar",
+  "cc.preset.scheduleFor": (_f: Fmt, name: string) => `Programar ${name}`,
+  "cc.preset.scheduleMinutes": (_f: Fmt, name: string) => `Minutos entre ejecuciones de ${name}`,
+  "cc.preset.stop": "Detener",
+  "cc.preset.stopFor": (_f: Fmt, name: string) => `Detener la programación de ${name}`,
+  "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `No se pudo programar «${name}».`,
+  "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
+    `Última ejecución ${f.ago(at)}: ${f.n(changed)} cambiados.`,
+  "cc.preset.status.noCpu": (f: Fmt, at: number) => `Última ejecución ${f.ago(at)}: omitida, CPU insuficiente.`,
+  "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
+    `Última ejecución ${f.ago(at)}: omitida, la suscripción ha vencido. Se reanuda al renovarla.`,
+  "cc.preset.status.busy": (f: Fmt, at: number) =>
+    `Última ejecución ${f.ago(at)}: omitida, la anterior aún estaba en curso.`,
+  "cc.preset.status.invalid": (f: Fmt, at: number) =>
+    `Programación detenida ${f.ago(at)}: esta consulta ya no puede ejecutarse.`,
 
   // La lista de coincidencias y lo que se lee junto al objetivo elegido en el mapa.
   "cc.matches": "Coincidencias",

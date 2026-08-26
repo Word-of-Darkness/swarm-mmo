@@ -4599,6 +4599,7 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
         .map(|p| p.preset_id)
         .collect();
     for id in stale_presets {
+        command::clear_preset_schedule(ctx, id);
         ctx.db.command_preset().preset_id().delete(id);
     }
 

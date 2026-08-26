@@ -233,6 +233,18 @@
           "type": "usize",
           "value": 200,
           "note": "Bodies one bulk reducer call may carry. Matches COMMAND_BATCH_SIZE, the write budget a Command Center slice already runs at."
+        },
+        "COMMAND_SCHEDULE_MIN_MINUTES": {
+          "type": "u32",
+          "value": 15,
+          "ts": "SCHEDULE_MIN_MINUTES",
+          "note": "Shortest interval a preset may run on. Every fire walks the owner's bodies to price the command, so this bounds how often a large empire is scanned."
+        },
+        "COMMAND_SCHEDULE_MAX_MINUTES": {
+          "type": "u32",
+          "value": 1440,
+          "ts": "SCHEDULE_MAX_MINUTES",
+          "note": "One day."
         }
       }
     },
@@ -249,6 +261,19 @@
   },
 
   "enums": {
+    "scheduleStatus": {
+      "doc": "What the last fire of a scheduled Command Center preset did. Written by the server onto the preset row and read back by the panel. Wire format: never renumber, only append.",
+      "type": "u8",
+      "prefix": "SCHEDULE_STATUS_",
+      "members": {
+        "never": { "value": 0, "note": "Scheduled, has not fired yet." },
+        "ran": { "value": 1 },
+        "no_cpu": { "value": 2, "note": "Skipped: the pool could not cover the whole command." },
+        "rent_lapsed": { "value": 3, "note": "Skipped: no Command Center subscription. The schedule stays and resumes when the rent is renewed." },
+        "busy": { "value": 4, "note": "Skipped: the previous run over this empire was still slicing." },
+        "invalid": { "value": 5, "note": "Dropped: the saved query can no longer run, for example the player it aimed at is gone." }
+      }
+    },
     "subject": {
       "doc": "What a Command Center query runs over.",
       "type": "u8",

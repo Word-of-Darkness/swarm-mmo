@@ -225,6 +225,24 @@ export const de: Catalog = {
   "cc.preset.delete": (_f: Fmt, name: string) => `${name} löschen`,
   "cc.preset.full": (f: Fmt, max: number) =>
     `${f.n(max)} Vorlagen gespeichert. Lösche eine, oder überschreibe einen vorhandenen Namen.`,
+  "cc.preset.every": (f: Fmt, minutes: number) => `Alle ${f.n(minutes)} Min.`,
+  "cc.preset.nextRun": (f: Fmt, ms: number) => `nächster Lauf in ${f.duration(ms)}`,
+  "cc.preset.minutesUnit": "Min.",
+  "cc.preset.schedule": "Planen",
+  "cc.preset.scheduleFor": (_f: Fmt, name: string) => `${name} planen`,
+  "cc.preset.scheduleMinutes": (_f: Fmt, name: string) => `Minuten zwischen den Läufen von ${name}`,
+  "cc.preset.stop": "Stopp",
+  "cc.preset.stopFor": (_f: Fmt, name: string) => `Zeitplan von ${name} beenden`,
+  "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `«${name}» konnte nicht geplant werden.`,
+  "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
+    `Letzter Lauf ${f.ago(at)}: ${f.n(changed)} geändert.`,
+  "cc.preset.status.noCpu": (f: Fmt, at: number) => `Letzter Lauf ${f.ago(at)}: übersprungen, zu wenig CPU.`,
+  "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
+    `Letzter Lauf ${f.ago(at)}: übersprungen, das Abo ist abgelaufen. Nach der Verlängerung geht es weiter.`,
+  "cc.preset.status.busy": (f: Fmt, at: number) =>
+    `Letzter Lauf ${f.ago(at)}: übersprungen, der vorherige Lauf war noch nicht fertig.`,
+  "cc.preset.status.invalid": (f: Fmt, at: number) =>
+    `Zeitplan beendet ${f.ago(at)}: diese Abfrage kann nicht mehr ausgeführt werden.`,
 
   // Die Trefferliste und die Anzeige neben dem auf der Karte gewählten Ziel.
   "cc.matches": "Treffer",

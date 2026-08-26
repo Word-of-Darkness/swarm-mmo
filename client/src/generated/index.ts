@@ -48,6 +48,7 @@ import DeleteCommandPresetReducer from "./delete_command_preset_reducer";
 import DeletePendingCodeReducer from "./delete_pending_code_reducer";
 import DisbandClanReducer from "./disband_clan_reducer";
 import EnsureReferralCodeReducer from "./ensure_referral_code_reducer";
+import FireCommandScheduleReducer from "./fire_command_schedule_reducer";
 import GiveBodiesReducer from "./give_bodies_reducer";
 import GrantCreditsReducer from "./grant_credits_reducer";
 import GrantPlanetsReducer from "./grant_planets_reducer";
@@ -76,6 +77,7 @@ import ResetWorldReducer from "./reset_world_reducer";
 import RestartPlayerReducer from "./restart_player_reducer";
 import RunCommandReducer from "./run_command_reducer";
 import SaveCommandPresetReducer from "./save_command_preset_reducer";
+import ScheduleCommandPresetReducer from "./schedule_command_preset_reducer";
 import SendChatMessageReducer from "./send_chat_message_reducer";
 import SendClanChatMessageReducer from "./send_clan_chat_message_reducer";
 import SetAnimationReducer from "./set_animation_reducer";
@@ -639,6 +641,7 @@ const reducersSchema = __reducers(
   __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
   __reducerSchema("disband_clan", DisbandClanReducer),
   __reducerSchema("ensure_referral_code", EnsureReferralCodeReducer),
+  __reducerSchema("fire_command_schedule", FireCommandScheduleReducer),
   __reducerSchema("give_bodies", GiveBodiesReducer),
   __reducerSchema("grant_credits", GrantCreditsReducer),
   __reducerSchema("grant_planets", GrantPlanetsReducer),
@@ -667,6 +670,7 @@ const reducersSchema = __reducers(
   __reducerSchema("restart_player", RestartPlayerReducer),
   __reducerSchema("run_command", RunCommandReducer),
   __reducerSchema("save_command_preset", SaveCommandPresetReducer),
+  __reducerSchema("schedule_command_preset", ScheduleCommandPresetReducer),
   __reducerSchema("send_chat_message", SendChatMessageReducer),
   __reducerSchema("send_clan_chat_message", SendClanChatMessageReducer),
   __reducerSchema("set_animation", SetAnimationReducer),
