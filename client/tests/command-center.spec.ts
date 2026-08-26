@@ -1010,6 +1010,10 @@ test.describe("Command Center", () => {
 
     const presetId = await scheduleDefault(page, id);
     await expect(scheduleLine(page)).toContainText("Every 15 min");
+    // The countdown to the next run ticks by the second rather than sitting still.
+    const countdown = scheduleLine(page).getByText(/next in/);
+    const before = await countdown.textContent();
+    await expect(countdown).not.toHaveText(before ?? "", { timeout: 5000 });
 
     // One timer, fifteen minutes long, and arming it ran nothing: the first run is one
     // interval out.

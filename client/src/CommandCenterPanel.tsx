@@ -86,6 +86,7 @@ const CLOCK_INTERVAL_MS = 30_000;
 // The CPU bar needs its own, faster clock. The pool gains a point every 1.2 s and the
 // number it is charged against decides whether Apply is on, so the 30 s clock would leave
 // the bar looking stuck and Apply greyed out for half a minute after the pool caught up.
+// A schedule's "next in m:ss" countdown reads this clock too, for the same reason.
 const CPU_CLOCK_INTERVAL_MS = 1_000;
 // Settle time before a `serverPreview` action asks the server to count. Long enough
 // that dragging the percentage input is one call rather than one per keystroke.
@@ -770,7 +771,7 @@ export default function CommandCenterPanel({
                         <>
                           <span>{t("cc.preset.every", p.intervalMinutes)}</span>
                           <span style={{ color: TEXT_GHOST }}>
-                            {t("cc.preset.nextRun", Math.max(0, p.nextRunMs - now))}
+                            {t("cc.preset.nextRun", Math.max(0, p.nextRunMs - cpuNow))}
                           </span>
                           <button
                             aria-label={t("cc.preset.stopFor", p.name)}
