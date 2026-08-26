@@ -30,6 +30,8 @@ import {
   payloadFor,
   FLOOR_UNREACHABLE,
   retargetQuery,
+  sortMatches,
+  DEFAULT_MATCH_SORT,
   tally,
   targetPlayerFor,
   validate,
@@ -744,6 +746,48 @@ describe("tally", () => {
       factsFor(q, { id: 3n, probes: 5000, nearestTarget: 0n }), // nowhere to send
     ];
     expect(tally(q, bodies).tally).toEqual({ matched: 3, changed: 1, skipped: 1 });
+  });
+});
+
+describe("sortMatches", () => {
+  const rows = [
+    facts({ id: 10n, level: 4, probes: 300 }),
+    facts({ id: 9n, level: 7, probes: 300 }),
+    facts({ id: 100n, level: 1, probes: 900 }),
+  ];
+
+  it("orders by probes, biggest first, by default", () => {
+    expect(DEFAULT_MATCH_SORT).toEqual({ key: "probes", dir: "desc" });
+    expect(sortMatches(rows, DEFAULT_MATCH_SORT).map((m) => m.id)).toEqual([100n, 9n, 10n]);
+  });
+
+  it("reverses on direction", () => {
+    expect(sortMatches(rows, { key: "probes", dir: "asc" }).map((m) => m.probes)).toEqual([
+      300, 300, 900,
+    ]);
+    expect(sortMatches(rows, { key: "level", dir: "desc" }).map((m) => m.level)).toEqual([7, 4, 1]);
+    expect(sortMatches(rows, { key: "level", dir: "asc" }).map((m) => m.level)).toEqual([1, 4, 7]);
+  });
+
+  it("compares ids as numbers, not as text", () => {
+    // The ids are bigint, so "100" sorting before "9" is the mistake a string compare or a
+    // subtraction into Number would make.
+    expect(sortMatches(rows, { key: "id", dir: "asc" }).map((m) => m.id)).toEqual([9n, 10n, 100n]);
+    expect(sortMatches(rows, { key: "id", dir: "desc" }).map((m) => m.id)).toEqual([100n, 10n, 9n]);
+  });
+
+  it("breaks ties on the id, ascending, whichever way the column runs", () => {
+    // Probe counts and levels tie constantly. Without the tie-break the rows under one
+    // would keep the cache order, which moves on its own as the cache is written.
+    const tied = [facts({ id: 3n, probes: 300 }), facts({ id: 1n, probes: 300 })];
+    expect(sortMatches(tied, { key: "probes", dir: "desc" }).map((m) => m.id)).toEqual([1n, 3n]);
+    expect(sortMatches(tied, { key: "probes", dir: "asc" }).map((m) => m.id)).toEqual([1n, 3n]);
+  });
+
+  it("leaves the input alone", () => {
+    const before = rows.map((m) => m.id);
+    sortMatches(rows, { key: "id", dir: "desc" });
+    expect(rows.map((m) => m.id)).toEqual(before);
   });
 });
 

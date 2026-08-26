@@ -352,3 +352,54 @@ export function PanelEmpty({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+
+/**
+ * Page back and forward through a long list. Hides itself when there is only one page,
+ * so a caller can render it unconditionally.
+ *
+ * `page` is zero-based; the readout shows it one-based, the way a reader counts.
+ */
+export function PanelPager({
+  page,
+  totalPages,
+  onPage,
+}: {
+  page: number;
+  totalPages: number;
+  onPage: (page: number) => void;
+}) {
+  if (totalPages <= 1) return null;
+  const atStart = page === 0;
+  const atEnd = page >= totalPages - 1;
+  const arrowStyle = (spent: boolean): React.CSSProperties => ({
+    background: "none",
+    border: "none",
+    color: spent ? TEXT_DISABLED : CYAN,
+    cursor: spent ? "default" : "pointer",
+    fontSize: "0.85rem",
+    fontWeight: "bold",
+  });
+  return (
+    <div
+      style={{ display: "flex", justifyContent: "center", gap: 12, alignItems: "center", marginTop: 4 }}
+    >
+      <button
+        onClick={() => onPage(Math.max(0, page - 1))}
+        disabled={atStart}
+        style={arrowStyle(atStart)}
+      >
+        &lsaquo;
+      </button>
+      <span style={{ color: TEXT_FAINT, fontSize: "0.75rem" }}>
+        {page + 1} / {totalPages}
+      </span>
+      <button
+        onClick={() => onPage(Math.min(totalPages - 1, page + 1))}
+        disabled={atEnd}
+        style={arrowStyle(atEnd)}
+      >
+        &rsaquo;
+      </button>
+    </div>
+  );
+}

@@ -518,6 +518,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <li><b>Übersprungen</b> zählt Sendungen, die zu klein sind, um etwas zu landen. Sonden werden an einer Sonne im Verhältnis ${b.superProbeCost}:1 zu Supersonden und Supersonden an einem Schwarzen Loch im Verhältnis ${b.megaProbeCost}:1 zu Megasonden, und ein Ziel in einer anderen Galaxie hebt diese Grenzen um ihren Grenzzoll.</li>
 </ul>
 <p>Anwenden ist abgeschaltet, wenn sich nichts ändern würde.</p>
+<p>Unter den Zahlen steht die Liste der Treffer, eine Zeile pro Körper: ID, Sondenzahl und, bei einem Planeten, seine Stufe. Ein Klick auf eine Zeile zentriert die Kamera auf diesen Körper. Ein Klick auf eine Spaltenüberschrift ordnet die Liste nach dieser Spalte, ein weiterer Klick auf dieselbe Überschrift kehrt die Reihenfolge um; beim Öffnen ist sie nach Sonden geordnet, die höchste zuerst. Die Liste ist in Seiten aufgeteilt, sodass eine Abfrage mit mehr Treffern, als auf eine Seite passen, trotzdem alle auflistet.</p>
 
 <h2>Vorlagen</h2>
 <p>Eine fertig gebaute Abfrage lässt sich unter einem Namen speichern und später wieder laden, bis zu ${b.commandPresets} Stück. Eine Vorlage hält das Subjekt, die Filter, die Aktion und ihren Wert fest, dazu das auf der Karte gewählte Ziel oder den aus der Liste gewählten Spieler. Ein Name, den es schon gibt, wird überschrieben.</p>

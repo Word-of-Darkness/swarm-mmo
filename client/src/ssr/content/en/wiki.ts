@@ -516,6 +516,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <li><b>Skipped</b> counts sends too small to land anything. Probes convert ${b.superProbeCost}:1 into super-probes at a sun and super-probes convert ${b.megaProbeCost}:1 into megaprobes at a black hole, and a target in another galaxy raises those floors by its border toll.</li>
 </ul>
 <p>Apply is disabled when nothing would change.</p>
+<p>Under the counts is the list of matches, one row per body, showing its id and probe count, and its level for a planet. Clicking a row centres the camera on that body. A column header orders the list by that column, and clicking the same header again reverses it; it opens on probes, highest first. The list is paged, so a query matching more bodies than fit on a page still lists all of them.</p>
 
 <h2>Presets</h2>
 <p>A query you have built can be saved under a name and loaded again later, up to ${b.commandPresets} of them. A preset stores the subject, the filters, the action and its value, along with the target picked on the map or the player chosen from the list. Saving a name you already have overwrites it.</p>

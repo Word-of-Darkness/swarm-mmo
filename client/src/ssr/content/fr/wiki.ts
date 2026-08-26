@@ -521,6 +521,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <li><b>Ignorées</b> compte les envois trop petits pour livrer quoi que ce soit. Les sondes se convertissent ${b.superProbeCost}:1 en supersondes à un soleil et les supersondes ${b.megaProbeCost}:1 en mégasondes à un trou noir, et une cible dans une autre galaxie relève ces planchers selon son péage de frontière.</li>
 </ul>
 <p>Appliquer est désactivé quand rien ne changerait.</p>
+<p>Sous les décomptes se trouve la liste des correspondances, une ligne par corps : son id, son nombre de sondes, et son niveau pour une planète. Cliquer sur une ligne centre la caméra sur ce corps. Cliquer sur l'en-tête d'une colonne trie la liste selon cette colonne, et cliquer à nouveau sur le même en-tête inverse l'ordre ; elle s'ouvre triée par sondes, la plus élevée en premier. La liste est paginée, donc même une requête avec plus de correspondances qu'une page ne peut en afficher les liste toutes.</p>
 
 <h2>Préréglages</h2>
 <p>Une requête déjà construite peut être enregistrée sous un nom et rechargée plus tard, jusqu'à ${b.commandPresets} d'entre elles. Un préréglage garde le sujet, les filtres, l'action et sa valeur, ainsi que la cible choisie sur la carte ou le joueur choisi dans la liste. Enregistrer sous un nom déjà utilisé l'écrase.</p>

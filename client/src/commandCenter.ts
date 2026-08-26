@@ -1141,3 +1141,39 @@ export function tally(q: Query, bodies: BodyFacts[]): { tally: Tally; matches: B
   }
   return { tally: counts, matches };
 }
+
+// ── Match ordering ──────────────────────────────────────────────────────────────
+//
+// `tally` returns matches in the order the bodies arrived, which is the SpacetimeDB client
+// cache's iteration order: arbitrary, and not stable across the in-place mutations that
+// keep it up to date. The panel's list picks its own order instead.
+
+/** The columns the match list can be ordered by. */
+export type MatchSortKey = "id" | "level" | "probes";
+
+export interface MatchSort {
+  key: MatchSortKey;
+  dir: "asc" | "desc";
+}
+
+/** Biggest garrison first: the one order that answers a question on its own. */
+export const DEFAULT_MATCH_SORT: MatchSort = { key: "probes", dir: "desc" };
+
+/**
+ * The match rows in the panel's chosen order. Returns a new array; the input is untouched,
+ * so the tally's own order stays what the evaluator produced.
+ *
+ * Ties always break on ascending id. Levels and probe counts tie constantly, and without
+ * the tie-break the rows under one would fall back to cache order, which reshuffles under
+ * the player as the cache is written.
+ */
+export function sortMatches(matches: BodyFacts[], sort: MatchSort): BodyFacts[] {
+  // ids are bigint, so they are compared rather than subtracted: the result of a
+  // subtraction is a bigint, which is not the number a comparator has to return.
+  const byId = (a: BodyFacts, b: BodyFacts) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const flip = sort.dir === "desc" ? -1 : 1;
+  return [...matches].sort((a, b) => {
+    const primary = sort.key === "id" ? byId(a, b) : a[sort.key] - b[sort.key];
+    return primary !== 0 ? primary * flip : byId(a, b);
+  });
+}

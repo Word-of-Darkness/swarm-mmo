@@ -244,9 +244,11 @@ export const tr: Catalog = {
     `Zamanlama durduruldu ${f.ago(at)}: bu sorgu artık çalıştırılamıyor.`,
 
   // Eşleşme listesi ve haritada seçilen hedefin yanındaki okuma.
-  "cc.matches": "Eşleşmeler",
-  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
-    `Eşleşmeler (${f.n(total)} içinden ${f.n(shown)} gösteriliyor)`,
+  "cc.matchesCount": (f: Fmt, total: number) => `Eşleşmeler (${f.n(total)})`,
+  "cc.col.id": "ID",
+  "cc.col.level": "Seviye",
+  "cc.col.probes": "Sonda",
+  "cc.sortBy": (_f: Fmt, column: string) => `${column} ölçütüne göre sırala`,
   "cc.noTarget": "hedef yok",
   "cc.targetPlanet": (f: Fmt, id: number) => `gezegen #${f.n(id)}`,
   "cc.targetSun": (f: Fmt, id: number) => `güneş #${f.n(id)}`,

@@ -242,9 +242,11 @@ export const es: Catalog = {
     `Programación detenida ${f.ago(at)}: esta consulta ya no puede ejecutarse.`,
 
   // La lista de coincidencias y lo que se lee junto al objetivo elegido en el mapa.
-  "cc.matches": "Coincidencias",
-  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
-    `Coincidencias (${f.n(shown)} de ${f.n(total)})`,
+  "cc.matchesCount": (f: Fmt, total: number) => `Coincidencias (${f.n(total)})`,
+  "cc.col.id": "ID",
+  "cc.col.level": "Nivel",
+  "cc.col.probes": "Sondas",
+  "cc.sortBy": (_f: Fmt, column: string) => `Ordenar por ${column}`,
   "cc.noTarget": "sin objetivo",
   "cc.targetPlanet": (f: Fmt, id: number) => `planeta n.º ${f.n(id)}`,
   "cc.targetSun": (f: Fmt, id: number) => `sol n.º ${f.n(id)}`,

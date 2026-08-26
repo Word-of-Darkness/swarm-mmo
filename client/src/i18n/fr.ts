@@ -241,9 +241,11 @@ export const fr: Catalog = {
     `Planification arrêtée ${f.ago(at)} : cette requête ne peut plus être exécutée.`,
 
   // La liste de correspondances et ce qui s'affiche à côté de la cible choisie sur la carte.
-  "cc.matches": "Correspondances",
-  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
-    `Correspondances (${f.n(shown)} sur ${f.n(total)})`,
+  "cc.matchesCount": (f: Fmt, total: number) => `Correspondances (${f.n(total)})`,
+  "cc.col.id": "ID",
+  "cc.col.level": "Niveau",
+  "cc.col.probes": "Sondes",
+  "cc.sortBy": (_f: Fmt, column: string) => `Trier par ${column}`,
   "cc.noTarget": "pas de cible",
   "cc.targetPlanet": (f: Fmt, id: number) => `planète n° ${f.n(id)}`,
   "cc.targetSun": (f: Fmt, id: number) => `soleil n° ${f.n(id)}`,

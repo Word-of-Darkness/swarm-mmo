@@ -517,6 +517,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <li><b>Omitidos</b> cuenta los envíos demasiado pequeños para aterrizar algo. Las sondas se convierten ${b.superProbeCost}:1 en supersondas en un sol y las supersondas ${b.megaProbeCost}:1 en megasondas en un agujero negro, y un objetivo en otra galaxia sube esos mínimos según su peaje.</li>
 </ul>
 <p>Aplicar se desactiva cuando no cambiaría nada.</p>
+<p>Bajo las cifras hay una lista de los que coinciden, una fila por cuerpo: su id, su número de sondas y, si es un planeta, su nivel. Pulsar una fila centra la cámara en ese cuerpo. Pulsar el encabezado de una columna ordena la lista por esa columna, y pulsarlo otra vez invierte el orden; se abre ordenada por sondas, de mayor a menor. La lista está paginada, así que una consulta con más coincidencias de las que caben en una página las lista todas igual.</p>
 
 <h2>Preajustes</h2>
 <p>Una consulta ya construida se puede guardar con un nombre y volver a cargarla más tarde, hasta ${b.commandPresets} de ellas. Un preajuste guarda el sujeto, los filtros, la acción y su valor, junto con el objetivo elegido en el mapa o el jugador elegido de la lista. Guardar con un nombre que ya tienes lo sobrescribe.</p>

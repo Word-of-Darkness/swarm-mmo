@@ -264,9 +264,11 @@ export const en = {
     `Schedule stopped ${f.ago(at)}: this query can no longer run.`,
 
   // The match list, and the readout beside the map-picked target.
-  "cc.matches": "Matches",
-  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
-    `Matches (showing ${f.n(shown)} of ${f.n(total)})`,
+  "cc.matchesCount": (f: Fmt, total: number) => `Matches (${f.n(total)})`,
+  "cc.col.id": "ID",
+  "cc.col.level": "Level",
+  "cc.col.probes": "Probes",
+  "cc.sortBy": (_f: Fmt, column: string) => `Sort by ${column}`,
   "cc.noTarget": "no target",
   "cc.targetPlanet": (f: Fmt, id: number) => `planet #${f.n(id)}`,
   "cc.targetSun": (f: Fmt, id: number) => `sun #${f.n(id)}`,

@@ -245,9 +245,11 @@ export const de: Catalog = {
     `Zeitplan beendet ${f.ago(at)}: diese Abfrage kann nicht mehr ausgeführt werden.`,
 
   // Die Trefferliste und die Anzeige neben dem auf der Karte gewählten Ziel.
-  "cc.matches": "Treffer",
-  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
-    `Treffer (${f.n(shown)} von ${f.n(total)} gezeigt)`,
+  "cc.matchesCount": (f: Fmt, total: number) => `Treffer (${f.n(total)})`,
+  "cc.col.id": "ID",
+  "cc.col.level": "Stufe",
+  "cc.col.probes": "Sonden",
+  "cc.sortBy": (_f: Fmt, column: string) => `Nach ${column} sortieren`,
   "cc.noTarget": "kein Ziel",
   "cc.targetPlanet": (f: Fmt, id: number) => `Planet #${f.n(id)}`,
   "cc.targetSun": (f: Fmt, id: number) => `Sonne #${f.n(id)}`,

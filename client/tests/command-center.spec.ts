@@ -65,6 +65,18 @@ async function makePayingPlayer(page: Page): Promise<string> {
 
 const panel = (page: Page) => page.locator(".side-panel", { hasText: "Command Center" });
 
+/** Mirrors `MATCH_PAGE_SIZE` in CommandCenterPanel.tsx. */
+const MATCH_PAGE_SIZE = 20;
+
+/** The match list's rows, in the order the panel put them in. */
+const matchRows = (page: Page) => panel(page).getByTestId("cc-match-row");
+
+/** The ids the match list is showing, top row first. */
+async function listedIds(page: Page): Promise<number[]> {
+  const texts = await matchRows(page).allTextContents();
+  return texts.map((text) => Number(text.match(/#(\d+)/)?.[1]));
+}
+
 async function openPanel(page: Page) {
   await page.locator("[title='Command Center']").click();
   await expect(panel(page)).toBeVisible({ timeout: 5000 });
@@ -1198,8 +1210,10 @@ test.describe("Command Center", () => {
     );
     expect(owned.length, "the fixture granted no planets").toBeGreaterThan(1);
 
-    const rows = panel(page).locator("button", { hasText: /^#\d+/ });
+    const rows = matchRows(page);
     await expect(rows.first(), "the query produced no result rows").toBeVisible({ timeout: 15000 });
+    // Few enough planets to sit on one page, so the whole set is on screen at once.
+    expect(owned.length).toBeLessThanOrEqual(MATCH_PAGE_SIZE);
     await expect(rows).toHaveCount(owned.length);
 
     // Every row is one of the player's own planets, listed with its id and level. The rows
@@ -1223,6 +1237,107 @@ test.describe("Command Center", () => {
     // mobile-layout.spec.ts), and the only proxy for it, the viewport tile subscriptions,
     // cannot separate this move from its own buffering: every body the rows name sits in the
     // starter cluster, inside the tiles already held.
+  });
+
+  test("the results list sorts by the column header that was clicked", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    await grantPlanets(id, 3, 500);
+
+    // Distinct garrisons, far enough apart that the growth between writing them and reading
+    // the rows cannot reorder them.
+    const owned = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`);
+    const ids = owned.map((r) => Number(col(r, "planet_id", 0))).sort((a, b) => a - b);
+    expect(ids.length, "the fixture granted no planets").toBeGreaterThan(2);
+    // Probes descend as the ids ascend, so no assertion below can pass on both orders.
+    for (const [i, planetId] of ids.entries()) {
+      expect(
+        await execSql(
+          `UPDATE planet SET probe_count = ${100000 - i * 10000} WHERE planet_id = ${planetId}`,
+        ),
+      ).toBe(true);
+    }
+
+    const rows = matchRows(page);
+    await expect(rows.first(), "the query produced no result rows").toBeVisible({ timeout: 15000 });
+    await expect(rows).toHaveCount(ids.length);
+    await expect(
+      panel(page).getByTestId("cc-sort-probes"),
+      "the list does not open ordered by probes",
+    ).toHaveAttribute("data-sort-dir", "desc");
+    // Biggest garrison first, which is the descending-probes order and so the ascending-id one.
+    await expect
+      .poll(() => listedIds(page), { message: "the rows are not in probes-descending order" })
+      .toEqual(ids);
+
+    // Clicking a fresh column opens it ascending for ids, which here is unchanged...
+    await panel(page).getByTestId("cc-sort-id").click();
+    await expect(panel(page).getByTestId("cc-sort-id")).toHaveAttribute("data-sort-dir", "asc");
+    await expect(panel(page).getByTestId("cc-sort-probes")).not.toHaveAttribute("data-sort-dir", /.*/);
+    expect(await listedIds(page)).toEqual(ids);
+
+    // ...and clicking it again reverses it.
+    await panel(page).getByTestId("cc-sort-id").click();
+    await expect(panel(page).getByTestId("cc-sort-id")).toHaveAttribute("data-sort-dir", "desc");
+    expect(await listedIds(page)).toEqual([...ids].reverse());
+
+    // Level orders too, and every row still names one of the player's own planets.
+    await panel(page).getByTestId("cc-sort-level").click();
+    await expect(panel(page).getByTestId("cc-sort-level")).toHaveAttribute("data-sort-dir", "desc");
+    expect((await listedIds(page)).slice().sort((a, b) => a - b)).toEqual(ids);
+  });
+
+  test("the results list pages through every match", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    // More than one page of them, so the matches past the first page are only reachable
+    // through the pager.
+    await grantPlanets(id, MATCH_PAGE_SIZE + 5, 500);
+
+    const owned = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`);
+    const expectedIds = owned.map((r) => Number(col(r, "planet_id", 0))).sort((a, b) => a - b);
+    expect(expectedIds.length).toBeGreaterThan(MATCH_PAGE_SIZE);
+
+    const rows = matchRows(page);
+    await expect(rows.first(), "the query produced no result rows").toBeVisible({ timeout: 15000 });
+    // The label counts every match, not the page.
+    await expect(panel(page).getByText(`Matches (${expectedIds.length})`)).toBeVisible();
+
+    const pages = Math.ceil(expectedIds.length / MATCH_PAGE_SIZE);
+    await expect(panel(page).getByText(`1 / ${pages}`, { exact: true })).toBeVisible();
+    await expect(rows).toHaveCount(MATCH_PAGE_SIZE);
+
+    // Every match is reachable by paging, and no body is listed twice on the way.
+    const seen: number[] = [...(await listedIds(page))];
+    for (let p = 2; p <= pages; p++) {
+      await panel(page).getByRole("button", { name: "\u203a" }).click();
+      await expect(panel(page).getByText(`${p} / ${pages}`, { exact: true })).toBeVisible();
+      seen.push(...(await listedIds(page)));
+    }
+    expect(new Set(seen).size, "a body was listed on two pages").toBe(seen.length);
+    expect(seen.slice().sort((a, b) => a - b)).toEqual(expectedIds);
+
+    // A different query puts the reader back on the first page rather than on a page its
+    // result set may not even have. This filter keeps every planet, so the page count is
+    // unchanged and only the page itself can move.
+    await expect(panel(page).getByText(`${pages} / ${pages}`, { exact: true })).toBeVisible();
+    await panel(page).getByRole("button", { name: "Add filter" }).click();
+    await panel(page).getByLabel("Choose a filter").selectOption("probes_gt");
+    await panel(page).getByLabel("probes_gt more than").fill("1");
+    await expect(panel(page).getByText(`1 / ${pages}`, { exact: true })).toBeVisible();
+  });
+
+  test("the level column belongs to planets alone", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    await grantPlanets(id, 3, 500);
+    await expect(matchRows(page).first()).toBeVisible({ timeout: 15000 });
+    await expect(panel(page).getByTestId("cc-sort-level")).toBeVisible();
+
+    // A black hole has no level, so the column it would be sorted by is not offered. Every
+    // black hole in the world matches, so there are rows to show without granting anything.
+    await panel(page).getByRole("button", { name: "Black holes", exact: true }).click();
+    await expect(matchRows(page).first()).toBeVisible({ timeout: 15000 });
+    await expect(panel(page).getByTestId("cc-sort-id")).toBeVisible();
+    await expect(panel(page).getByTestId("cc-sort-level")).toHaveCount(0);
+    await expect(panel(page).getByTestId("cc-sort-probes")).toHaveAttribute("data-sort-dir", "desc");
   });
 
   test("Use map selection sets the picked target the action fires at", async ({ page }) => {

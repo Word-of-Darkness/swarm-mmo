@@ -5,9 +5,9 @@ import SidePanel from "./SidePanel";
 import { CYAN } from "./constants";
 import {
   PanelEmpty,
+  PanelPager,
   PANEL_ROW_ACTIVE,
   panelTabStyle,
-  TEXT_DISABLED,
   TEXT_FAINT,
   TEXT_GHOST,
   TEXT_MUTED,
@@ -108,41 +108,7 @@ export default function LeaderboardPanel({
         <PanelEmpty>{tab === "players" ? t("ranks.noPlayers") : t("ranks.noClans")}</PanelEmpty>
       )}
 
-      {totalPages > 1 && (
-        <div style={{ display: "flex", justifyContent: "center", gap: 12, alignItems: "center", marginTop: 4 }}>
-          <button
-            onClick={() => setPage(Math.max(0, clamped - 1))}
-            disabled={clamped === 0}
-            style={{
-              background: "none",
-              border: "none",
-              color: clamped === 0 ? TEXT_DISABLED : CYAN,
-              cursor: clamped === 0 ? "default" : "pointer",
-              fontSize: "0.85rem",
-              fontWeight: "bold",
-            }}
-          >
-            &lsaquo;
-          </button>
-          <span style={{ color: TEXT_FAINT, fontSize: "0.75rem" }}>
-            {clamped + 1} / {totalPages}
-          </span>
-          <button
-            onClick={() => setPage(Math.min(totalPages - 1, clamped + 1))}
-            disabled={clamped >= totalPages - 1}
-            style={{
-              background: "none",
-              border: "none",
-              color: clamped >= totalPages - 1 ? TEXT_DISABLED : CYAN,
-              cursor: clamped >= totalPages - 1 ? "default" : "pointer",
-              fontSize: "0.85rem",
-              fontWeight: "bold",
-            }}
-          >
-            &rsaquo;
-          </button>
-        </div>
-      )}
+      <PanelPager page={clamped} totalPages={totalPages} onPage={setPage} />
     </SidePanel>
   );
 }

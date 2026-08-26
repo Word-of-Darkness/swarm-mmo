@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
-import { Crosshair, Plus, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Crosshair, Plus, Trash2, X } from "lucide-react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
@@ -18,6 +18,7 @@ import {
 import {
   MeterBar,
   PanelBox,
+  PanelPager,
   SectionLabel,
   panelButtonStyle,
   panelInputStyle,
@@ -41,6 +42,7 @@ import {
   SUBJECTS,
   actionCpuCost,
   actionsFor,
+  DEFAULT_MATCH_SORT,
   commandCpuCost,
   computeCpu,
   cpuWaitMs,
@@ -61,10 +63,13 @@ import {
   PREVIEW_SCAN_LIMIT,
   retargetQuery,
   subjectLabelKey,
+  sortMatches,
   tally as runTally,
   targetPlayerFor,
   validate,
   type CommandProblem,
+  type MatchSort,
+  type MatchSortKey,
   type Query,
   type Subject,
   SCHEDULE_MAX_MINUTES,
@@ -79,7 +84,9 @@ import {
 import { hasKey, useT } from "./i18n";
 import type { Key } from "./i18n";
 
-const MAX_RESULT_ROWS = 100;
+// The match list pages rather than truncating: before it did, a query over a large empire
+// hid every match past the hundredth. 20 to a page, the same as the leaderboard.
+const MATCH_PAGE_SIZE = 20;
 // How often the panel re-reads the wall clock: often enough that probe counts and
 // "days left" stay honest, rarely enough to be free.
 const CLOCK_INTERVAL_MS = 30_000;
@@ -113,6 +120,49 @@ interface PreviewCounts {
 interface PendingApply {
   detail: string;
   run: () => void;
+}
+
+/** One column header in the match list. Carries the arrow on the column the list is
+ *  ordered by, and nothing on the others. */
+function MatchHeader({
+  column,
+  label,
+  sort,
+  onSort,
+  align,
+}: {
+  column: MatchSortKey;
+  label: string;
+  sort: MatchSort;
+  onSort: (key: MatchSortKey) => void;
+  align: "left" | "right";
+}) {
+  const t = useT();
+  const active = sort.key === column;
+  const Arrow = sort.dir === "asc" ? ChevronUp : ChevronDown;
+  return (
+    <button
+      onClick={() => onSort(column)}
+      aria-label={t("cc.sortBy", label)}
+      data-testid={`cc-sort-${column}`}
+      data-sort-dir={active ? sort.dir : undefined}
+      style={{
+        alignItems: "center",
+        background: "none",
+        border: "none",
+        color: active ? TEXT_DIM : TEXT_GHOST,
+        cursor: "pointer",
+        display: "flex",
+        fontSize: "0.7rem",
+        gap: 2,
+        justifyContent: align === "right" ? "flex-end" : "flex-start",
+        padding: 0,
+      }}
+    >
+      {label}
+      {active && <Arrow size={10} />}
+    </button>
+  );
 }
 
 /** One saved query as the panel lists it, with its schedule as the server last wrote it. */
@@ -292,6 +342,49 @@ export default function CommandCenterPanel({
   );
   const [preview, setPreview] = useState<{ key: string; counts: PreviewCounts | null } | null>(null);
 
+  // ── The match list's order and page ──
+  //
+  // `tally` hands the matches back in the order the bodies arrived, which is the client
+  // cache's iteration order: arbitrary, and it reshuffles as the cache is written. The list
+  // picks its own order instead, and pages over it.
+  const [sort, setSort] = useState<MatchSort>(DEFAULT_MATCH_SORT);
+  // The page is stored with the query it belongs to, the same way `preview` is above: a
+  // different query is a different result set, so it opens at the first page rather than
+  // wherever the last one was being read. Comparison rather than an effect, so no render
+  // is spent resetting it.
+  const [matchPage, setMatchPage] = useState({ key: queryKey, page: 0 });
+  const openPage = matchPage.key === queryKey ? matchPage.page : 0;
+  const goToPage = (page: number) => setMatchPage({ key: queryKey, page });
+  // Suns and black holes have no level, so that column is neither shown nor sorted by for
+  // them. Derived rather than written back into state, so switching the subject to suns and
+  // back returns the list to the order the player chose.
+  const showLevelColumn = query.subject === "planet";
+  // Fixed widths rather than `auto`: the header and the rows are separate grids, so a
+  // content-sized column would be as wide as its own longest cell and the two would not
+  // line up. The id column takes the slack.
+  const matchColumns = showLevelColumn ? "1fr 3.5rem 5.5rem" : "1fr 5.5rem";
+  const effectiveSort = !showLevelColumn && sort.key === "level" ? DEFAULT_MATCH_SORT : sort;
+  // Sorted before the page is cut, so page one holds the top of every match rather than the
+  // top of an arbitrary slice.
+  const sortedMatches = useMemo(() => sortMatches(matches, effectiveSort), [matches, effectiveSort]);
+  const matchPages = Math.max(1, Math.ceil(sortedMatches.length / MATCH_PAGE_SIZE));
+  // Absorbs a list shrinking underneath the player, as live probe counts move a body out of
+  // the filter while a later page is open.
+  const shownPage = Math.min(openPage, matchPages - 1);
+  const pageMatches = sortedMatches.slice(shownPage * MATCH_PAGE_SIZE, (shownPage + 1) * MATCH_PAGE_SIZE);
+
+  function sortMatchesBy(key: MatchSortKey) {
+    setSort((s) =>
+      s.key === key
+        ? { key, dir: s.dir === "asc" ? "desc" : "asc" }
+        : // A fresh column opens the way it is most useful to read: biggest garrison and
+          // highest level first, but ids counting up.
+          { key, dir: key === "id" ? "asc" : "desc" }
+    );
+    // A reordered list is read from the top.
+    goToPage(0);
+  }
+
   useEffect(() => {
     if (!open || !wantsServerCount) return;
     let live = true;
@@ -427,8 +520,9 @@ export default function CommandCenterPanel({
   function selectMatchesOnMap() {
     if (query.subject === "blackhole") {
       // Black holes are not part of the map's selection model; focus the first
-      // match instead, which is the useful thing to do with one.
-      const first = matches[0];
+      // match instead, which is the useful thing to do with one. The list's own order,
+      // so this is the row the player can see at the top of it.
+      const first = sortedMatches[0];
       if (first) canvasRef.current?.focusPlanet(first.x, first.y);
       return;
     }
@@ -1200,37 +1294,62 @@ export default function CommandCenterPanel({
       </PanelBox>
 
       {/* ── RESULTS ── */}
-      {matches.length > 0 && (
+      {sortedMatches.length > 0 && (
         <PanelBox>
-          <SectionLabel>
-            {matches.length > MAX_RESULT_ROWS
-              ? t("cc.matchesShowing", MAX_RESULT_ROWS, matches.length)
-              : t("cc.matches")}
-          </SectionLabel>
+          <SectionLabel>{t("cc.matchesCount", sortedMatches.length)}</SectionLabel>
+          {/* Header and rows share one column template, or the labels would sit over
+              nothing. */}
+          <div style={{ display: "grid", gap: 8, gridTemplateColumns: matchColumns, marginBottom: 2 }}>
+            <MatchHeader
+              column="id"
+              label={t("cc.col.id")}
+              sort={effectiveSort}
+              onSort={sortMatchesBy}
+              align="left"
+            />
+            {showLevelColumn && (
+              <MatchHeader
+                column="level"
+                label={t("cc.col.level")}
+                sort={effectiveSort}
+                onSort={sortMatchesBy}
+                align="right"
+              />
+            )}
+            <MatchHeader
+              column="probes"
+              label={t("cc.col.probes")}
+              sort={effectiveSort}
+              onSort={sortMatchesBy}
+              align="right"
+            />
+          </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            {matches.slice(0, MAX_RESULT_ROWS).map((m) => (
+            {pageMatches.map((m) => (
               <button
                 key={m.id.toString()}
+                data-testid="cc-match-row"
                 onClick={() => canvasRef.current?.focusPlanet(m.x, m.y)}
                 style={{
                   background: "none",
                   border: "none",
                   color: TEXT_COLOR,
                   cursor: "pointer",
-                  display: "flex",
+                  display: "grid",
                   fontSize: "0.7rem",
                   gap: 8,
-                  justifyContent: "space-between",
+                  gridTemplateColumns: matchColumns,
                   padding: "2px 0",
                   textAlign: "left",
                 }}
               >
                 <span style={{ color: TEXT_FAINT }}>#{m.id.toString()}</span>
-                {query.subject === "planet" && <span>L{m.level}</span>}
-                <span>{m.probes.toLocaleString()}</span>
+                {showLevelColumn && <span style={{ textAlign: "right" }}>L{m.level}</span>}
+                <span style={{ textAlign: "right" }}>{m.probes.toLocaleString()}</span>
               </button>
             ))}
           </div>
+          <PanelPager page={shownPage} totalPages={matchPages} onPage={goToPage} />
         </PanelBox>
       )}
 

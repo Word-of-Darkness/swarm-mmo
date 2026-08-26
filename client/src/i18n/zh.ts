@@ -241,9 +241,11 @@ export const zh: Catalog = {
     `定时已停止 ${f.ago(at)}：此查询已无法运行。`,
 
   // 匹配列表，以及地图上所选目标旁的读数。
-  "cc.matches": "匹配",
-  "cc.matchesShowing": (f: Fmt, shown: number, total: number) =>
-    `匹配（共 ${f.n(total)} 个，显示 ${f.n(shown)} 个）`,
+  "cc.matchesCount": (f: Fmt, total: number) => `匹配（${f.n(total)} 个）`,
+  "cc.col.id": "编号",
+  "cc.col.level": "等级",
+  "cc.col.probes": "探针",
+  "cc.sortBy": (_f: Fmt, column: string) => `按${column}排序`,
   "cc.noTarget": "无目标",
   "cc.targetPlanet": (f: Fmt, id: number) => `行星 #${f.n(id)}`,
   "cc.targetSun": (f: Fmt, id: number) => `恒星 #${f.n(id)}`,

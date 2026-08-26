@@ -517,6 +517,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <li><b>Atlanan</b>, bir şey indiremeyecek kadar küçük yollamaları sayar. Sondalar bir güneşte ${b.superProbeCost}:1 oranıyla süper sondaya, süper sondalar bir kara delikte ${b.megaProbeCost}:1 oranıyla mega sondaya dönüşür; başka bir galaksideki bir hedef bu tabanları o galaksinin sınır bedeli kadar yükseltir.</li>
 </ul>
 <p>Hiçbir şey değişmeyecekse Uygula devre dışıdır.</p>
+<p>Sayıların altında eşleşmelerin listesi vardır, her cisim için bir satır: kimliği, sonda sayısı ve bir gezegen için seviyesi. Bir satıra tıklamak kamerayı o cisme ortalar. Bir sütun başlığına tıklamak listeyi o sütuna göre sıralar, aynı başlığa tekrar tıklamak sırayı ters çevirir; liste sondaya göre, en yüksekten başlayarak açılır. Liste sayfalara bölünmüştür, bu yüzden bir sayfaya sığandan daha çok eşleşme bulan bir sorgu bile hepsini listeler.</p>
 
 <h2>Hazır ayarlar</h2>
 <p>Kurduğun bir sorgu bir adla kaydedilip sonra yeniden yüklenebilir, en fazla ${b.commandPresets} tane. Bir hazır ayar özneyi, filtreleri, eylemi ve değerini tutar; yanında haritadan seçilen hedefi ya da listeden seçilen oyuncuyu da tutar. Var olan bir adla kaydetmek onu üzerine yazar.</p>
