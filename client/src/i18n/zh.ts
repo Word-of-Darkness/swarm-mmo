@@ -335,7 +335,7 @@ export const zh: Catalog = {
   "tech.conversion.desc": (_f: Fmt, pct: string) => `超级探针便宜 ${pct}%`,
   "tech.assault.desc": (_f: Fmt, x: string) => `恒星附近攻击 ${x}×`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `进攻损失回收 ${pct}%`,
-  "tech.navigation.desc": (_f: Fmt, pct: string) => `边界过路损失减少 ${pct}%`,
+  "tech.navigation.desc": (_f: Fmt, pct: string) => `跨星系损失减少 ${pct}%`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `行星升级便宜 ${pct}%`,
   "tech.branch.economy": "经济",
   "tech.branch.offense": "进攻",

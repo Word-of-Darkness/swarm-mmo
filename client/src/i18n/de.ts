@@ -337,7 +337,7 @@ export const de: Catalog = {
   "tech.conversion.desc": (_f: Fmt, pct: string) => `Supersonden ${pct}% günstiger`,
   "tech.assault.desc": (_f: Fmt, x: string) => `${x}× Angriff nahe Sonnen`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `${pct}% der Angriffsverluste zurück`,
-  "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% weniger Grenzzoll`,
+  "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% weniger Verlust zwischen Galaxien`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `Planetenstufen ${pct}% günstiger`,
   "tech.branch.economy": "Wirtschaft",
   "tech.branch.offense": "Angriff",

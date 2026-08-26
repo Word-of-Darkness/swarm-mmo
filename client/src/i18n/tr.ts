@@ -339,7 +339,7 @@ export const tr: Catalog = {
   "tech.conversion.desc": (_f: Fmt, pct: string) => `süper sondalar %${pct} daha ucuz`,
   "tech.assault.desc": (_f: Fmt, x: string) => `güneşlerin yakınında ${x}× saldırı`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `saldırı kayıplarının %${pct} kadarı geri`,
-  "tech.navigation.desc": (_f: Fmt, pct: string) => `%${pct} daha az sınır bedeli`,
+  "tech.navigation.desc": (_f: Fmt, pct: string) => `galaksiler arası %${pct} daha az kayıp`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `gezegen seviyeleri %${pct} daha ucuz`,
   "tech.branch.economy": "Ekonomi",
   "tech.branch.offense": "Saldırı",

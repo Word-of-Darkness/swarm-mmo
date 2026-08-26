@@ -246,7 +246,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>突击（每级 +${b.techAssaultPct}%）：</b>蜂群若从友方恒星附近起飞，探针算得更多。同一个<a href="/zh/wiki/attacking">派遣转盘</a>会读到你的等级并标出降低后的门槛。同级的突击与防御正好相抵。</li>
 <li><b>韧性（每级 ${b.techToughnessPct}%）：</b>受益行星挡下一次攻击时，本该损失的探针有这么大比例活下来。面对一波接一波分开抵达的蜂群，这个效果会叠加。</li>
 <li><b>回收（每级 ${b.techSalvagePct}%）：</b>从友方恒星附近起飞的蜂群攻占行星时，突破驻军所耗探针中的这个比例会并入新驻军。这是进攻方的韧性，每次攻占都会生效，而不是只在你被攻击时。</li>
-<li><b>导航（每级 ${b.techNavigationPct}%）：</b>从友方恒星附近起飞的蜂群，穿越星系边界时损失少这么多。仍处于宽限期的星系是关闭而不是昂贵，任何等级都打不开它。</li>
+<li><b>导航（每级 ${b.techNavigationPct}%）：</b>从友方恒星附近起飞的蜂群，跨入其他星系时损失少这么多。仍处于宽限期的星系是关闭而不是昂贵，任何等级都打不开它。</li>
 <li><b>改造（每级 ${b.techTerraformingPct}%）：</b>受益行星升下一级少付这么多，所以 ${b.maxTechLevel} 级时 1 级行星只要 ${b.upgradeToLevel2AtMaxTerraforming} 个探针而不是 ${b.upgradeToLevel2} 个。自动化也按折后价等待。</li>
 <li><b>转化（每级 ${b.techConversionPct}%）：</b>蜂群若从友方恒星附近起飞，超级探针的折算成本相应下降，所以 ${b.maxTechLevel} 级时一个只要 ${b.superProbeCostAtMaxConversion} 个探针而不是 ${b.superProbeCost} 个。自动化按全价支付。</li>
 </ul>

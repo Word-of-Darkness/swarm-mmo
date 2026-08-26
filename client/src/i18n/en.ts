@@ -362,7 +362,7 @@ export const en = {
   "tech.conversion.desc": (_f: Fmt, pct: string) => `super-probes ${pct}% cheaper`,
   "tech.assault.desc": (_f: Fmt, x: string) => `${x}x attack near suns`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `recover ${pct}% of attack losses`,
-  "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% less border toll`,
+  "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% less lost crossing galaxies`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `planet levels ${pct}% cheaper`,
   "tech.branch.economy": "Economy",
   "tech.branch.offense": "Offense",

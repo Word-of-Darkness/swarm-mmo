@@ -337,7 +337,7 @@ export const es: Catalog = {
   "tech.conversion.desc": (_f: Fmt, pct: string) => `supersondas un ${pct}% más baratas`,
   "tech.assault.desc": (_f: Fmt, x: string) => `${x}× de ataque cerca de los soles`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `recupera el ${pct}% de las pérdidas al atacar`,
-  "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% menos de peaje fronterizo`,
+  "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% menos pérdidas entre galaxias`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `niveles de planeta un ${pct}% más baratos`,
   "tech.branch.economy": "Economía",
   "tech.branch.offense": "Ataque",
