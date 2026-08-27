@@ -632,6 +632,8 @@ export const en = {
   "user.confirmRestart": "Confirm Restart",
   "user.restartWarning": "This will eliminate you and restart you on a fresh planet.",
   "user.restartCheckboxLabel": "I understand this cannot be undone.",
+  "user.restarting": "Restarting…",
+  "user.restartFailed": "Restart failed. Try again.",
 
   // Entry screen.
   "landing.tagline": "Free online space strategy MMO — conquer the galaxy in your browser",

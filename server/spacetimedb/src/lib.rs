@@ -5866,31 +5866,27 @@ fn play_as_guest_inner(
     Ok(())
 }
 
-/// Voluntarily restart: eliminate the player so they can respawn fresh.
+/// Voluntarily restart: release everything the player holds and respawn them on a fresh
+/// home, in one transaction.
+///
+/// This used to eliminate the player and leave the respawn to the next `play_as_guest`,
+/// which dropped them on the entry screen with a PLAY button. Players read that as being
+/// logged out. `respawn_player` is the same release plus the new home, so the player never
+/// exists in an eliminated state and never leaves the game screen. A "being generated"
+/// refusal from `resolve_spawn` rolls the whole thing back, holdings included, and the
+/// client retries it the way entry does.
+///
+/// The meter row itself is untouched by a restart on purpose (see `PlayerActionMeter`).
 #[reducer]
-pub fn restart_player(ctx: &ReducerContext) {
+pub fn restart_player(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
-    // Returns `()`, so a bare `return` is the whole refusal. The meter row itself is
-    // untouched by a restart on purpose (see `PlayerActionMeter`).
-    if !allow_action(ctx, sender) { return; }
-    let Some(player) = ctx.db.player().identity().find(sender) else {
-        return;
-    };
-    if player.eliminated {
-        return;
+    if !allow_action(ctx, sender) {
+        return Err("Too many actions in a row. Wait a moment and try again.".to_string());
     }
-    release_player_assets(ctx, sender);
-    // Re-read before writing: `release_player_assets` recounts planets and suns, so the row
-    // captured above is already stale. Spreading it would restore the pre-restart
-    // planet_count/sun_count and undo the recount. `process_guest_decay` re-reads here for
-    // exactly this reason.
     let Some(player) = ctx.db.player().identity().find(sender) else {
-        return;
+        return Err("Player not found".to_string());
     };
-    ctx.db.player().identity().update(Player {
-        eliminated: true,
-        ..player
-    });
+    respawn_player(ctx, player)
 }
 
 #[reducer(client_disconnected)]

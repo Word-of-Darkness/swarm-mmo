@@ -31,6 +31,7 @@ export default function ConfirmDialog({
   detail,
   confirmLabel = "Confirm",
   checkboxLabel,
+  busy = false,
   onConfirm,
   onCancel,
 }: {
@@ -41,12 +42,16 @@ export default function ConfirmDialog({
   /** When set, renders a checkbox the player must tick before Confirm does anything.
    * For a step destructive enough that a click alone isn't enough friction. */
   checkboxLabel?: string;
+  /** The confirmed action is in flight: both buttons and both keys are held until it
+   * settles, so it cannot be fired twice or abandoned half-way. The caller keeps the
+   * dialog open and says what is happening through `confirmLabel`. */
+  busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   const t = useT();
   const [checked, setChecked] = useState(false);
-  const canConfirm = !checkboxLabel || checked;
+  const canConfirm = (!checkboxLabel || checked) && !busy;
 
   // Callers keep this mounted and toggle `open` rather than remounting it, so the
   // checkbox needs its own reset on every open, or a previous confirm leaves it ticked.
@@ -78,17 +83,19 @@ export default function ConfirmDialog({
       e.preventDefault();
       e.stopImmediatePropagation();
 
-      if (e.key === "Escape") onCancel();
+      if (e.key === "Escape") { if (!busy) onCancel(); }
       else if (canConfirm) onConfirm();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, onConfirm, onCancel, canConfirm]);
+  }, [open, onConfirm, onCancel, canConfirm, busy]);
 
   if (!open) return null;
 
+  const dismiss = () => { if (!busy) onCancel(); };
+
   return createPortal(
-    <ModalOverlay onDismiss={onCancel} zIndex={2000} width={320}>
+    <ModalOverlay onDismiss={dismiss} zIndex={2000} width={320}>
       <div style={{ color: TEXT_STRONG, fontSize: "0.95rem", fontWeight: 700 }}>{title}</div>
       {detail && (
         <div style={{ color: TEXT_MUTED, fontSize: "0.82rem", lineHeight: 1.5 }}>{detail}</div>
@@ -98,6 +105,7 @@ export default function ConfirmDialog({
           <input
             type="checkbox"
             checked={checked}
+            disabled={busy}
             onChange={(e) => setChecked(e.target.checked)}
             style={{ accentColor: CYAN }}
           />
@@ -105,7 +113,7 @@ export default function ConfirmDialog({
         </label>
       )}
       <div style={modalActionsRowStyle}>
-        <button onClick={onCancel} style={modalActionButtonStyle({ tone: "neutral", size: "lg" })}>
+        <button onClick={dismiss} disabled={busy} style={modalActionButtonStyle({ tone: "neutral", size: "lg" })}>
           <X size={15} />{t("common.cancel")}</button>
         {/* The one solid button in the app. This is the last step before a credit
             spend, so it reads louder than a panel action. */}

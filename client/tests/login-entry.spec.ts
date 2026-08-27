@@ -87,7 +87,7 @@ test.describe("Entering after a code is accepted", () => {
     await page.locator("canvas").waitFor({ state: "visible", timeout: 30000 });
   });
 
-  test("restart, then log in with a code, reaches the game without waiting on the browser check", async ({ page }) => {
+  test("logging back into an existing account reaches the game without waiting on the browser check", async ({ page }) => {
     await withFingerprint(page);
     await installSilentTurnstile(page);
     await waitForSpawnableWorld();
@@ -96,29 +96,33 @@ test.describe("Entering after a code is accepted", () => {
     await page.getByPlaceholder("email@example.com").waitFor({ state: "visible", timeout: 20000 });
 
     // The account: registered before the first spawn, so it is verified from the start.
-    const email = `restart-login-${Date.now()}@swarm-mmo.com`;
+    const email = `relogin-${Date.now()}@swarm-mmo.com`;
     await verifyEmailViaUi(page, email);
     await page.locator("canvas").waitFor({ state: "visible", timeout: 30000 });
     const { primary } = await readIdentities(page);
 
-    // The reported sequence: Restart, land on the entry screen, choose Login, enter the
-    // code for the same address.
+    // The reported sequence began with a Restart. It now respawns in place, so the player
+    // is still in the game afterwards and is not eliminated.
     await page.locator("[title='User menu']").click();
     await page.getByRole("button", { name: "Restart" }).click();
     await page.getByLabel("I understand this cannot be undone.").check();
     await page.getByRole("button", { name: "Confirm Restart" }).click();
-    await expect(page.getByTestId("play")).toBeVisible({ timeout: 15000 });
-    await expect.poll(() => isEliminated(primary), { timeout: 10000 }).toBe(true);
+    await expect(page.getByRole("button", { name: "Confirm Restart" })).toHaveCount(0, { timeout: 20000 });
+    await expect(page.locator("canvas")).toBeVisible();
+    expect(await isEliminated(primary)).toBe(false);
 
-    await page.getByText("Login", { exact: true }).click();
+    // Then the login itself, as a device that has lost its session: the stored token goes,
+    // and the address is entered on the login screen.
+    await page.evaluate(() => localStorage.removeItem("spacetimedb_token"));
+    await page.goto("/play?login=1");
     await page.getByPlaceholder("email@example.com").waitFor({ state: "visible", timeout: 20000 });
     const started = Date.now();
     await verifyEmailViaUi(page, email);
 
-    // An existing account is respawned without a solve, so this is a connect and a
-    // reducer call, not the ATTEST_ENTRY_TIMEOUT_MS wait the new account above sat through.
+    // An existing account is entered without a solve, so this is a connect and a reducer
+    // call, not the ATTEST_ENTRY_TIMEOUT_MS wait the new account above sat through.
     await page.locator("canvas").waitFor({ state: "visible", timeout: 30000 });
     expect(Date.now() - started, "an existing account waited on the browser check").toBeLessThan(9000);
-    expect(await isEliminated(primary), "the restart did not respawn the account").toBe(false);
+    expect((await readIdentities(page)).primary, "the login did not land on the account").toBe(primary);
   });
 });

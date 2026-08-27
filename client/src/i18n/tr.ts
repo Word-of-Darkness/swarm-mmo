@@ -416,6 +416,8 @@ export const tr: Catalog = {
   "user.confirmRestart": "Onayla",
   "user.restartWarning": "Bu seni oyundan çıkarır ve yeni bir gezegende baştan başlatır.",
   "user.restartCheckboxLabel": "Bunun geri alınamayacağını anlıyorum.",
+  "user.restarting": "Yeniden başlatılıyor…",
+  "user.restartFailed": "Yeniden başlatma başarısız. Yeniden dene.",
 
   // ── E-posta doğrulama ──────────────────────────────────────────────────────────
   "verify.sending": "Gönderiliyor…",

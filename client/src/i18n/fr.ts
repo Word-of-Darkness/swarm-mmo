@@ -413,6 +413,8 @@ export const fr: Catalog = {
   "user.confirmRestart": "Confirmer",
   "user.restartWarning": "Cela vous éliminera et vous fera redémarrer sur une nouvelle planète.",
   "user.restartCheckboxLabel": "Je comprends que cette action est irréversible.",
+  "user.restarting": "Redémarrage…",
+  "user.restartFailed": "Le redémarrage a échoué. Réessayez.",
 
   // ── Vérification par email ───────────────────────────────────────────────────────
   "verify.sending": "Envoi en cours…",

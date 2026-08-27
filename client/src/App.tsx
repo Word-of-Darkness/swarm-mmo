@@ -35,17 +35,11 @@ import { initPushIfEnabled } from "./pushNotifications";
 import { isValidReferralCode, PLAY_PATH, REFERRAL_CODE_KEY } from "./constants";
 import { hexOf } from "./identityHex";
 import { settleWithin, TimeoutError, withTimeout } from "./timeout";
+import { isWorldGenerating, SPAWN_MAX_RETRIES, SPAWN_RETRY_MS } from "./spawnRetry";
 
 type Screen = "landing" | "login" | "game";
 type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | null;
 
-// Substring of the server's transient "world is being generated" error. When the world is
-// full the server provisions a fresh galaxy out of band (its maintenance loop), so this is
-// not a real failure — we just retry until the new galaxy is ready.
-const GENERATING_MSG = "being generated";
-const GUEST_RETRY_MS = 2000;
-// ~80s of retries: a fresh galaxy generates in a few seconds, this is generous headroom.
-const GUEST_MAX_RETRIES = 40;
 // How long a brand-new account waits for the browser check before spawning anyway. The
 // server decides whether the check was needed, so a slow or broken solve costs a refusal
 // with a message rather than a splash that never moves. An invisible solve takes well
@@ -249,7 +243,12 @@ export default function App() {
     return () => window.removeEventListener(HUMAN_CHECK_EVENT, onFailed);
   }, []);
 
-  // Auto-focus player when entering the game screen (spawn / respawn).
+  // Bumped by a Restart, which respawns in place without leaving the game screen, so the
+  // camera still gets sent to the new home. See the focus effect below.
+  const [homeChanged, setHomeChanged] = useState(0);
+
+  // Auto-focus player when entering the game screen (spawn / respawn), and again after a
+  // Restart has moved the home.
   //
   // The player's rows arrive over the subscription, not with the screen change, so a single
   // delayed shot lands on nothing whenever the world is slow and leaves the camera parked at
@@ -265,7 +264,7 @@ export default function App() {
       }
     }, FOCUS_RETRY_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [screen]);
+  }, [screen, homeChanged]);
 
   useEffect(() => {
     onConnectPhase(setConnectPhase);
@@ -368,12 +367,12 @@ export default function App() {
           : err instanceof Error ? err.message : tDefault("landing.guestFailed");
         // The world is full and the server is provisioning a fresh galaxy — not a real
         // failure. Show a "generating" state and retry until the new galaxy is ready.
-        if (msg.includes(GENERATING_MSG) && attempt < GUEST_MAX_RETRIES) {
+        if (isWorldGenerating(msg) && attempt < SPAWN_MAX_RETRIES) {
           setGuestError(null);
           setGenerating(true);
           retryTimerRef.current = window.setTimeout(
             () => spawnAsGuest(c, fromLogin, attempt + 1),
-            GUEST_RETRY_MS,
+            SPAWN_RETRY_MS,
           );
           return;
         }
@@ -386,7 +385,7 @@ export default function App() {
         }
         setGenerating(false);
         setGuestError(
-          msg.includes(GENERATING_MSG)
+          isWorldGenerating(msg)
             ? tDefault("landing.worldGenerating")
             // `guestError` is rendered verbatim, so a server refusal code has to be
             // translated here or the player reads the token itself.
@@ -546,7 +545,7 @@ export default function App() {
         {activePopup === "logs" && <LogsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} />}
         {activePopup === "chat" && <ChatPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
         {activePopup === "clan" && <ClanPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onViewPlayer={openPlayerPanel} />}
-        {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onRestart={() => { setActivePopup(null); setScreen("landing"); }} />}
+        {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onRestart={() => { setActivePopup(null); setHomeChanged((n) => n + 1); }} />}
         {activePopup === "cosmetics" && <CosmeticsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
         {activePopup === "tech" && <TechPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
         {activePopup === "command" && <CommandCenterPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}

@@ -137,10 +137,11 @@ test.describe("Ownership integrity", () => {
     expect(seen.size, "some planets are in no owner_key bucket at all").toBe(all.size);
   });
 
-  test("releasing every holding clears the mirror", async ({ page }) => {
-    // `restart_player` eliminates the player, releasing every planet through
-    // release_player_assets -> put_planet. The mirror must follow ownership down to zero,
-    // or an index-based recount would keep attributing planets to a player who holds none.
+  test("restarting clears the mirror of every old holding", async ({ page }) => {
+    // `restart_player` releases every planet through release_player_assets -> put_planet
+    // and then respawns the player on a fresh home. The mirror must follow ownership down
+    // to that one planet, or an index-based recount would keep attributing planets to a
+    // player who no longer holds them.
     await enterGame(page);
     await page.waitForTimeout(3000);
     const hex = await identityOf(page);
@@ -151,13 +152,17 @@ test.describe("Ownership integrity", () => {
 
     await restart(page);
 
-    expect((await ownedPlanetIds(hex)).size, "planets still attributed after release").toBe(0);
+    const after = await ownedPlanetIds(hex);
+    expect(after.size, "the mirror holds more than the new home").toBe(1);
+    for (const id of before) {
+      expect(after.has(id), `planet ${id} still attributed after release`).toBe(false);
+    }
   });
 
-  test("releasing every holding also zeroes planet_count", async ({ page }) => {
+  test("restarting also recounts planet_count", async ({ page }) => {
     // `release_player_assets` recounts planets as well as suns, so the cached count and the
-    // ownership tables agree even while the player sits eliminated. Before that, a voluntary
-    // restart left `planet_count` frozen at its pre-restart value.
+    // ownership tables agree after the respawn. Before that, a voluntary restart left
+    // `planet_count` frozen at its pre-restart value.
     await enterGame(page);
     await page.waitForTimeout(3000);
     const hex = await identityOf(page);
@@ -165,7 +170,7 @@ test.describe("Ownership integrity", () => {
 
     await restart(page);
 
-    expect(await reportedPlanetCount(hex)).toBe(0);
+    expect(await reportedPlanetCount(hex)).toBe(1);
   });
 });
 

@@ -580,6 +580,8 @@ export const de: Catalog = {
   "user.confirmRestart": "Neustart bestätigen",
   "user.restartWarning": "Damit scheidest du aus und beginnst auf einem frischen Planeten neu.",
   "user.restartCheckboxLabel": "Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann.",
+  "user.restarting": "Neustart…",
+  "user.restartFailed": "Neustart fehlgeschlagen. Versuch es noch einmal.",
 
   // Startbildschirm.
   "landing.tagline": "Kostenloses Weltraumstrategie-MMO — erobere die Galaxie im Browser",

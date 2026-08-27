@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import {
-  callAsPlayer,
   mockSendCode,
   querySql,
   readIdentities,
@@ -8,7 +7,7 @@ import {
   suppressTips,
   verifyEmailViaUi,
 } from "./helpers/test-utils";
-import { col } from "./helpers/db";
+import { col, execSql } from "./helpers/db";
 
 /**
  * When a device does not get a guest, and what it is told.
@@ -114,7 +113,9 @@ test.describe("A device that gets no guest", () => {
     await pressPlay(page);
     await page.locator("canvas").waitFor({ state: "visible", timeout: 25000 });
     const { primary } = await readIdentities(page);
-    expect(await callAsPlayer(page, "restart_player", [])).toBe("");
+    // Written directly: Restart respawns in place now, so nothing a player does leaves them
+    // eliminated. The gate reads the flag, not how it got set.
+    await execSql(`UPDATE player SET eliminated = true WHERE identity = x'${primary}'`);
     await expect.poll(async () => col((await playerRows(primary))[0], "eliminated", 3), { timeout: 15000 })
       .toBe(true);
 

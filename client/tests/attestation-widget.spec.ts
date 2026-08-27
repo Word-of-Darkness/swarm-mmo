@@ -111,26 +111,14 @@ test.describe("Browser check widget", () => {
     expect(counters.renders, "the widget was re-rendered instead of reset").toBe(1);
 
     // A restart is a respawn of an account the server already knows, so it is not gated
-    // on a solve and must not add one.
+    // on a solve and must not add one. It happens in place: the game screen stays up.
     await page.locator("[title='User menu']").click();
     await page.getByRole("button", { name: "Restart" }).click();
     await page.getByLabel("I understand this cannot be undone.").check();
     await page.getByRole("button", { name: "Confirm Restart" }).click();
-
-    // Back on the landing screen with the PLAY button, since `setScreen` clears `entering`.
-    const play = page.getByTestId("play");
-    await expect(play).toBeVisible({ timeout: 15000 });
-    await play.click();
-
-    const entered = await page
-      .locator("canvas")
-      .waitFor({ state: "visible", timeout: 20000 })
-      .then(() => true)
-      .catch(() => false);
-    const status = (
-      (await page.getByTestId("connect-status").textContent().catch(() => null)) ?? ""
-    ).trim();
-    expect(entered, `stuck on "${status}" after restarting`).toBe(true);
+    await expect(page.getByRole("button", { name: "Confirm Restart" })).toHaveCount(0, { timeout: 20000 });
+    await expect(page.locator("canvas")).toBeVisible();
+    await expect(page.getByTestId("play")).toHaveCount(0);
     expect(attestPosts, "a returning account was made to solve again").toBe(2);
   });
 });

@@ -1,13 +1,13 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import {
   mockSendCode,
-  querySqlAsOwner,
   readIdentities,
   resetModuleState,
   suppressTips,
   verifyEmailViaUi,
   waitForSpawnableWorld,
 } from "./helpers/test-utils";
+import { querySqlAsOwner } from "./helpers/db";
 
 /**
  * Who gets fingerprinted: guests, and nobody else.

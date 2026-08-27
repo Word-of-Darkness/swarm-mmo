@@ -414,6 +414,8 @@ export const es: Catalog = {
   "user.confirmRestart": "Confirmar",
   "user.restartWarning": "Esto te elimina y te hace empezar de nuevo en un planeta nuevo.",
   "user.restartCheckboxLabel": "Entiendo que esto no se puede deshacer.",
+  "user.restarting": "Reiniciando…",
+  "user.restartFailed": "El reinicio ha fallado. Inténtalo de nuevo.",
 
   // ── Verificación por correo ────────────────────────────────────────────────────
   "verify.sending": "Enviando…",

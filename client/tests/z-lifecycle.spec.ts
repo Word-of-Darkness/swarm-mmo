@@ -141,31 +141,36 @@ test.describe.serial("Restarting", () => {
     expect((await playerRow(leaverId)).planetCount).toBeGreaterThan(0);
   });
 
-  test("restarting releases every planet, swarm and automation the player held", async () => {
+  test("restarting releases every planet, swarm and automation the player held, and respawns them", async () => {
     // Captured right before the release, because the upgrade relay set up in the
     // previous test already spent part of the seeded garrison levelling the planet, and
     // the launch before it sent part away too — the exact number left is neither
     // SEEDED_PROBES nor worth recomputing by hand.
     homeProbesBeforeRestart = (await planetRow(homeId)).probes;
 
-    // `restart_player` returns nothing, so an empty body only says the call was accepted.
-    // The tables are the assertion.
+    // `restart_player` releases and respawns in one transaction; an empty body says it
+    // committed. The tables are the assertion.
     expect(await callAsPlayer(leaver, "restart_player", [])).toBe("");
 
-    expect(await holdingsOf(leaverId)).toEqual({
-      planets: 0,
+    // Everything the player held is gone, and the one planet they hold now is a home
+    // that did not exist in their hands before: the restart never leaves them eliminated.
+    const after = await holdingsOf(leaverId);
+    expect(after).toEqual({
+      planets: 1,
       suns: 0,
       swarms: 0,
       attackRelays: 0,
       upgradeRelays: 0,
     });
+    const newHome = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${leaverId}'`);
+    expect(Number(col(newHome[0], "planet_id", 0)), "the old home was kept").not.toBe(homeId);
 
     const player = await playerRow(leaverId);
-    expect(player.eliminated).toBe(true);
+    expect(player.eliminated).toBe(false);
     // The cached counts are a separate write from the ownership rows themselves, and a
     // voluntary restart used to leave planet_count frozen at its pre-restart value while
     // the planets were already neutral. That is the one place the two could disagree.
-    expect(player.planetCount).toBe(0);
+    expect(player.planetCount).toBe(1);
     expect(player.sunCount).toBe(0);
   });
 
@@ -182,15 +187,18 @@ test.describe.serial("Restarting", () => {
   });
 
   test("an eliminated player cannot chat", async () => {
+    // Elimination is no longer something a player can do to themselves (Restart respawns
+    // in place), so it is written directly: the chat guard reads the flag, not how it got set.
+    await execSql(`UPDATE player SET eliminated = true WHERE identity = x'${leaverId}'`);
     expect(await callAsPlayer(leaver, "send_chat_message", ["still here"])).toContain(
       "Eliminated players cannot chat",
     );
   });
 
-  test("an eliminated player's old home no longer blocks a spawn", async ({ browser }) => {
-    // The regression this exists for: elimination left the ex-home counted as an occupied
+  test("a released home no longer blocks a spawn", async ({ browser }) => {
+    // The regression this exists for: a release left the ex-home counted as an occupied
     // home for spawn spacing, so the tile — and the clearance around it — was reserved for
-    // a player who no longer existed. Over a round that walls off the ring.
+    // a player who no longer held it. Over a round that walls off the ring.
     const newcomer = await (await browser.newContext()).newPage();
     try {
       await enterGame(newcomer, { freshIdentity: true });

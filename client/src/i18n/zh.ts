@@ -411,6 +411,8 @@ export const zh: Catalog = {
   "user.confirmRestart": "确认重新开始",
   "user.restartWarning": "这会让你出局，并在一颗新行星上重新开始。",
   "user.restartCheckboxLabel": "我知道这个操作无法撤销。",
+  "user.restarting": "正在重新开始…",
+  "user.restartFailed": "重新开始失败，请再试一次。",
 
   // ── 邮箱验证 ───────────────────────────────────────────────────────────────────
   "verify.sending": "正在发送…",
