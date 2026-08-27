@@ -11,6 +11,7 @@ import { computeProbes, countGalaxySunControl, formatGraceRemaining } from "./ga
 import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import { planetMenuControls } from "./targeting";
 import { percentForDigitKey } from "./attackShortcuts";
+import { EXACT_SNAP, type ExactSendReason } from "./attackControls";
 import { canGive } from "./gifting";
 import { hexOfOrNull } from "./identityHex";
 import {
@@ -37,10 +38,6 @@ function derivedFor(conn: DbConnection) {
   return { ...players, ...buildBodyData(conn, players) };
 }
 
-/** Identifies the capture detent on the send dial. `onCommit` receiving this means the
- *  player released on the mark, so the exact payload is sent instead of the percentage. */
-export const CAPTURE_SNAP = "capture";
-
 export function AttackRadialMenu({
   max,
   timeLabel,
@@ -61,7 +58,7 @@ export function AttackRadialMenu({
   crossLossPct = 0,
   arrivingAt,
   sentAt,
-  capture,
+  exact,
 }: {
   max: number;
   timeLabel?: string;
@@ -105,12 +102,13 @@ export function AttackRadialMenu({
    *  the border would have destroyed part of the payload, which is the one number the dial
    *  cannot show as a percentage. Falls back to the raw percentage when omitted. */
   sentAt?: (percent: number) => number;
-  /** The send that exactly takes the target, when there is one. `probes` is what the
-   *  single source pays and `arriving` what lands; the dial commits `probes` verbatim
-   *  rather than the percentage under the handle, because the percent scale is integer and
-   *  the exact send almost never falls on one. Absent for a target that cannot be taken,
-   *  for a selection with more than one source, and when the source cannot afford it. */
-  capture?: { probes: number; arriving: number };
+  /** The exact send, when there is one: the payload that takes the target, or the one that
+   *  buys a friendly planet its next level. `probes` is what the single source pays and
+   *  `arriving` what lands; the dial commits `probes` verbatim rather than the percentage
+   *  under the handle, because the percent scale is integer and the exact send almost never
+   *  falls on one. Absent for a target that is neither takeable nor levellable, for a
+   *  selection with more than one source, and when the source cannot afford it. */
+  exact?: { probes: number; arriving: number; reason: ExactSendReason };
 }) {
   const t = useT();
   // The Auto toggle flips the dial into threshold-picking mode; releasing then sets
@@ -121,8 +119,8 @@ export function AttackRadialMenu({
   // Detents. Percent mode only: the threshold dial is logarithmic and a lock-on there
   // would mean something else entirely.
   //
-  // The capture detent sits at the exact fraction of the stockpile it costs, not at a
-  // rounded percentage, and carries `CAPTURE_SNAP` so `onCommit` can send that exact count.
+  // The exact-send detent sits at the exact fraction of the stockpile it costs, not at a
+  // rounded percentage, and carries its reason's id so `onCommit` can send that exact count.
   // The quarters are deduped against it — two ticks at the same angle read as one thick
   // tick rather than as an emphasised one.
   //
@@ -130,29 +128,31 @@ export function AttackRadialMenu({
   // percentage is trimmed to what converts before it leaves, 100% included, so a mark
   // there would commit the launch the 100% detent already makes. What the player cannot
   // read off a percentage is the count, and that is what `sentAt` puts in the readout.
-  const captureT = capture && max > 0 ? Math.min(1, capture.probes / max) : undefined;
-  // Open the dial pre-aimed at the send that takes the target, so a player who just wants
-  // that outcome can accept the default instead of hunting for the detent. Falls back to the
-  // old 50% starting point when there is nothing to capture (no `capture`, threshold mode).
-  const captureInitialPercent = captureT != null ? Math.max(1, Math.round(captureT * 100)) : undefined;
+  const exactT = exact && max > 0 ? Math.min(1, exact.probes / max) : undefined;
+  // The word drawn on the detent and repeated in the readout, so both name the same outcome.
+  const exactLabel = exact?.reason === "levelUp" ? t("radial.levelsUp") : t("radial.takesIt");
+  // Open the dial pre-aimed at the exact send, so a player who just wants that outcome can
+  // accept the default instead of hunting for the detent. Falls back to the old 50% starting
+  // point when there is no exact send (no `exact`, threshold mode).
+  const exactInitialPercent = exactT != null ? Math.max(1, Math.round(exactT * 100)) : undefined;
   const snaps: RadialSnap[] | undefined = thresholdMode
     ? undefined
     : [
         ...[25, 50, 75, 100]
           .map((v) => valueToT(v, "percent", thresholdMin, thresholdMax))
-          .filter((tv) => captureT == null || Math.abs(tv - captureT) > 0.02)
+          .filter((tv) => exactT == null || Math.abs(tv - exactT) > 0.02)
           .map((tv) => ({ t: tv })),
-        ...(captureT != null
-          ? [{ t: captureT, id: CAPTURE_SNAP, label: t("radial.takesIt"), emphasis: true }]
+        ...(exactT != null && exact != null
+          ? [{ t: exactT, id: EXACT_SNAP[exact.reason], label: exactLabel, emphasis: true }]
           : []),
       ];
 
   // The dial takes the same keys a launch drag does, so a player who opened it rather than
   // holding a modifier is not shut out of the shortcuts. Percent mode only: a digit means a
-  // share of the garrison and C means the send that takes the target, and neither says
-  // anything about an automation threshold.
+  // share of the garrison and C means the exact send, and neither says anything about an
+  // automation threshold.
   //
-  // C carries the capture detent's id, so the exact payload is what leaves — the same
+  // C carries the exact-send detent's id, so the exact payload is what leaves — the same
   // reason releasing on the mark carries it. The value beside it only places the handle.
   const commitKeys: Readonly<Record<string, RadialCommitKey>> | undefined = useMemo(() => {
     if (thresholdMode) return undefined;
@@ -162,13 +162,13 @@ export function AttackRadialMenu({
       const value = percentForDigitKey(key);
       if (value !== undefined) keys[key] = { value };
     }
-    if (captureInitialPercent != null) {
-      const takeIt: RadialCommitKey = { value: captureInitialPercent, snapId: CAPTURE_SNAP };
+    if (exactInitialPercent != null && exact != null) {
+      const takeIt: RadialCommitKey = { value: exactInitialPercent, snapId: EXACT_SNAP[exact.reason] };
       keys.c = takeIt;
       keys.C = takeIt;
     }
     return keys;
-  }, [thresholdMode, captureInitialPercent]);
+  }, [thresholdMode, exactInitialPercent, exact]);
 
   const centerLabel = (v: number, snapId?: string) => {
     if (thresholdMode) {
@@ -190,15 +190,15 @@ export function AttackRadialMenu({
         </>
       );
     }
-    // Sitting on the capture detent, the handle's percentage is not what gets sent — the
+    // Sitting on the exact-send detent, the handle's percentage is not what gets sent — the
     // exact count is. Report that count and name the detent, otherwise the readout
     // contradicts the launch. The word is also the only feedback visible under a thumb.
-    if (snapId === CAPTURE_SNAP && capture) {
+    if (exact && snapId === EXACT_SNAP[exact.reason]) {
       return (
         <>
-          {capture.probes.toLocaleString()}
+          {exact.probes.toLocaleString()}
           <br />
-          <span style={{ fontSize: 11, fontWeight: 700, color: CYAN }}>{t("radial.takesIt")}</span>
+          <span style={{ fontSize: 11, fontWeight: 700, color: CYAN }}>{exactLabel}</span>
         </>
       );
     }
@@ -250,10 +250,10 @@ export function AttackRadialMenu({
       return;
     }
     if (sendDisabled) return;
-    // Released on the capture mark: hand the id along so the sender pays the exact count
+    // Released on the exact-send mark: hand the id along so the sender pays the exact count
     // rather than the percentage the handle happens to round to. The no-op guard below
     // does not apply — this payload lands by construction.
-    if (snapId === CAPTURE_SNAP && capture) {
+    if (exact && snapId === EXACT_SNAP[exact.reason]) {
       onSend(v, snapId);
       return;
     }
@@ -296,7 +296,7 @@ export function AttackRadialMenu({
       x={x}
       y={y}
       mode={mode}
-      initialValue={thresholdMode ? currentThreshold ?? 1000 : captureInitialPercent ?? 50}
+      initialValue={thresholdMode ? currentThreshold ?? 1000 : exactInitialPercent ?? 50}
       thresholdMin={thresholdMin}
       thresholdMax={thresholdMax}
       centerLabel={centerLabel}

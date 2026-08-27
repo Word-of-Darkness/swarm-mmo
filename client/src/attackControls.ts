@@ -15,6 +15,30 @@ import { bulkKind, chunkBodies, type LaunchKind } from "./launchSpec";
 export type SourceKind = "planet" | "sun";
 export type TargetKind = "planet" | "sun" | "blackhole";
 
+/**
+ * Why the send dial has an exact-send detent: the payload takes the target off its owner, or
+ * it buys a friendly planet its next level. The arithmetic behind the two is the same from
+ * "how many units must arrive" onwards, so one detent carries both and only the copy differs.
+ */
+export type ExactSendReason = "capture" | "levelUp";
+
+/**
+ * Identifies the exact-send detent to the dial's `onCommit` and `centerLabel`. Receiving one
+ * means the player released on the mark, so the exact payload is sent instead of the
+ * percentage under the handle.
+ *
+ * Two ids for one detent. A target is either takeable or friendly, never both, so only ever
+ * one of them is drawn — but the id reaches the DOM as a `data-testid`, and the two outcomes
+ * are worth telling apart there.
+ *
+ * Here rather than beside the dial in PlanetMenus.tsx: that file exports components, where an
+ * exported object breaks fast refresh (`react-refresh/only-export-components`).
+ */
+export const EXACT_SNAP: Record<ExactSendReason, string> = {
+  capture: "capture",
+  levelUp: "level-up",
+};
+
 export interface AttackThresholdConfig {
   /** Unit shown under the threshold dial (e.g. "probes", "super-probes"). */
   unit: string;

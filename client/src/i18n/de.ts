@@ -447,6 +447,7 @@ export const de: Catalog = {
     "Ein Meteorit verfällt innerhalb einer Stunde und lässt sich nicht automatisieren",
   "rim.give": "Geben",
   "radial.takesIt": "nimmt es ein",
+  "radial.levelsUp": "stuft es auf",
 
   // ── Startbildschirm ────────────────────────────────────────────────────────────
   "landing.play": "SPIELEN",
@@ -475,11 +476,14 @@ export const de: Catalog = {
   "drag.upTo": (f: Fmt, count: number, unit: string) => `bis zu ${f.n(count)} ${unit}`,
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · nimmt es ein`,
+  /** Held C on a friendly planet: the exact payload that buys it its next level. */
+  "drag.levelsUpWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · stuft es auf`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `INTERGALAKTISCH - ${f.n(pct)}% gehen unterwegs verloren`,
   "drag.unreachable": "UNERREICHBAR - diese Galaxie ist noch in ihrer Schutzfrist",
-  "drag.legend": "0-9 halten schickt diesen %-Anteil, C nimmt es ein, LEERTASTE automatisiert",
-  "drag.legendTouch": "loslassen, um die Menge zu wählen; das Rad hat eine Einnahme-Marke und Auto",
+  "drag.legend": "0-9 halten schickt diesen %-Anteil, C nimmt es ein oder stuft es auf, LEERTASTE automatisiert",
+  "drag.legendTouch": "loslassen, um die Menge zu wählen; das Rad markiert die Menge, die einnimmt oder aufstuft, und hat Auto",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} von ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
 
@@ -521,6 +525,10 @@ export const de: Catalog = {
     "Diese Galaxie ist noch in ihrer Schutzfrist. Ihre Grenze vernichtet alles, was du schickst.",
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `braucht ${f.n(count)} ${unit} zum Einnehmen`,
+  /** Held C on a friendly planet this source cannot fund a level for. Doubles as the
+   *  drag readout line, so the release refuses with the wording the preview showed. */
+  "flash.cannotLevelUp": (f: Fmt, count: number, unit: string) =>
+    `braucht ${f.n(count)} ${unit} für die nächste Stufe`,
   "flash.sunSwarmsTargets": "Sonnenschwärme erreichen nur Sonnen und Schwarze Löcher.",
   "flash.meteoriteNoAuto":
     "Meteoriten verfallen innerhalb einer Stunde und lassen sich nicht automatisieren.",

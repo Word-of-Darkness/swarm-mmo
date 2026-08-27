@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heldCapture, heldQuickPercent, isCaptureKey, percentForDigitKey } from "./attackShortcuts";
+import { heldExactSend, heldQuickPercent, isExactSendKey, percentForDigitKey } from "./attackShortcuts";
 
 describe("percentForDigitKey", () => {
   it("maps 1-9 to tens of percent", () => {
@@ -37,21 +37,21 @@ describe("heldQuickPercent", () => {
   });
 });
 
-describe("isCaptureKey", () => {
+describe("isExactSendKey", () => {
   it("takes C in either case", () => {
-    expect(isCaptureKey("c")).toBe(true);
-    expect(isCaptureKey("C")).toBe(true);
+    expect(isExactSendKey("c")).toBe(true);
+    expect(isExactSendKey("C")).toBe(true);
   });
 
   it("takes nothing else", () => {
-    for (const key of ["v", "0", "Control", "Enter", ""]) expect(isCaptureKey(key)).toBe(false);
+    for (const key of ["v", "0", "Control", "Enter", ""]) expect(isExactSendKey(key)).toBe(false);
   });
 });
 
-describe("heldCapture", () => {
+describe("heldExactSend", () => {
   it("finds C among the held keys, in either case", () => {
-    expect(heldCapture(new Set(["Shift", "c"]))).toBe(true);
-    expect(heldCapture(new Set(["C"]))).toBe(true);
-    expect(heldCapture(new Set(["5", " "]))).toBe(false);
+    expect(heldExactSend(new Set(["Shift", "c"]))).toBe(true);
+    expect(heldExactSend(new Set(["C"]))).toBe(true);
+    expect(heldExactSend(new Set(["5", " "]))).toBe(false);
   });
 });

@@ -499,6 +499,7 @@ export const tr: Catalog = {
     "Bir göktaşı bir saat içinde kaybolur, otomatiğe bağlanamaz",
   "rim.give": "Ver",
   "radial.takesIt": "ele geçirir",
+  "radial.levelsUp": "seviye atlatır",
 
   // ── Giriş ekranı ───────────────────────────────────────────────────────────────
   "landing.play": "OYNA",
@@ -550,11 +551,14 @@ export const tr: Catalog = {
   "drag.upTo": (f: Fmt, count: number, unit: string) => `en çok ${f.n(count)} ${unit}`,
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · ele geçirir`,
+  /** Held C on a friendly planet: the exact payload that buys it its next level. */
+  "drag.levelsUpWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · seviye atlatır`,
   "drag.intergalactic": (f: Fmt, pct: number) =>
     `GALAKSİLER ARASI - yolda %${f.n(pct)} kaybolur`,
   "drag.unreachable": "ULAŞILAMAZ - o galaksi hâlâ koruma süresinde",
-  "drag.legend": "o oranı göndermek için 0-9, ele geçirmek için C, otomatik için BOŞLUK",
-  "drag.legendTouch": "kaç tane gideceğini seçmek için bırak; kadranda ele geçirme işareti ve Oto var",
+  "drag.legend": "o oranı göndermek için 0-9, ele geçirmek veya seviye atlatmak için C, otomatik için BOŞLUK",
+  "drag.legendTouch": "kaç tane gideceğini seçmek için bırak; kadran ele geçiren ya da seviye atlatan miktarı işaretler, Oto da var",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(total)} ${noun} içinden ${f.n(eligible)}${time ? ` · ${time}` : ""}`,
 
@@ -596,6 +600,10 @@ export const tr: Catalog = {
     "O galaksi hâlâ koruma süresinde. Sınırı gönderdiğin her şeyi yok eder.",
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `ele geçirmek için ${f.n(count)} ${unit} gerekir`,
+  /** Held C on a friendly planet this source cannot fund a level for. Doubles as the
+   *  drag readout line, so the release refuses with the wording the preview showed. */
+  "flash.cannotLevelUp": (f: Fmt, count: number, unit: string) =>
+    `sonraki seviye için ${f.n(count)} ${unit} gerekir`,
   "flash.sunSwarmsTargets": "Güneş sürüleri yalnızca güneşlere ve kara deliklere ulaşır.",
   "flash.meteoriteNoAuto":
     "Göktaşları bir saat içinde kaybolur, otomatiğe bağlanamaz.",

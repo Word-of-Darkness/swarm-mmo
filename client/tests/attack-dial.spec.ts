@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, execSql, querySql } from "./helpers/test-utils";
+import { callAsOwner, callAsPlayer, enterGame, execSql, querySql } from "./helpers/test-utils";
 
 // One grid cell in world pixels. `focusPlayer` pins the camera at zoom 1, so a cell is also
 // 120 screen pixels — that is what makes a neighbour's position computable from the canvas
@@ -53,7 +53,7 @@ async function cachedPlanet(page: Page, planetId: string) {
     const conn = (window as unknown as { __spacetimeDbConn?: any }).__spacetimeDbConn;
     if (!conn) return null;
     const p = [...conn.db.planet.iter()].find((r: any) => String(r.planetId) === id);
-    return p ? { x: p.positionX, y: p.positionY, probes: p.probeCount } : null;
+    return p ? { x: p.positionX, y: p.positionY, probes: p.probeCount, level: p.level } : null;
     /* eslint-enable @typescript-eslint/no-explicit-any */
   }, planetId);
 }
@@ -177,6 +177,134 @@ const openDial = (page: Page, source: { x: number; y: number }, target: { x: num
 /** Swarm rows currently flying at `targetId`. */
 async function swarmsAt(targetId: string) {
   return querySql(`SELECT swarm_id, probe_count FROM swarm WHERE target_planet_id = ${targetId}`);
+}
+
+// ── Level-up send fixture ────────────────────────────────────────────────────────────────
+// A planet of your own, short of its next level, with a source rich enough that the exact
+// deficit is unmistakably not "the whole garrison".
+const TARGET_LEVEL = 3;
+/** What level 3 costs: 100 · level², the planet upgrade curve in shared/balance.json. */
+const LEVEL_COST = 900;
+const TARGET_PROBES = 400;
+/** The level a maxed planet sits at, where there is no next level to fund. */
+const MAX_LEVEL = 10;
+/**
+ * Far more than the deficit, so the tolerance band `expectDeficit` allows cannot possibly be
+ * satisfied by a 100% send. That is the whole point of the count assertion: what leaves is
+ * the requirement, not the garrison.
+ */
+const RICH_SOURCE_PROBES = 7777;
+
+/**
+ * A fresh player, their home planet loaded up, and a second planet of their own a hop away
+ * sitting below its next level with upgrade automation running.
+ *
+ * The second planet comes from the service-only `grant_planets`, which is also why it
+ * arrives with `last_update_tick` set to now: the deficit is priced off the garrison at
+ * ARRIVAL, so a stale tick would have the client projecting in production the test never
+ * accounted for. Ownership cannot be written from the SQL endpoint at all — `owner_id` is an
+ * `Option<Identity>`, which is why the `owner_key` mirror exists — so the grant is the only
+ * way to reach a friendly target without winning one in combat first.
+ *
+ * Same ordering discipline as `setUpDuel`: the camera moves and both bodies land in the
+ * cache BEFORE anything is written, because a viewport swap holds two subscriptions at once
+ * and can put a pre-write copy of a row back after the write.
+ */
+async function setUpLevelUp(
+  page: Page,
+  opts: { level?: number; probes?: number; automate?: boolean } = {},
+) {
+  const level = opts.level ?? TARGET_LEVEL;
+  const probes = opts.probes ?? TARGET_PROBES;
+  const automate = opts.automate ?? true;
+
+  await enterGame(page, { freshIdentity: true });
+  const hex = await identityOf(page);
+
+  const home = await waitFor(
+    () => querySql(`SELECT planet_id, position_x, position_y FROM planet WHERE owner_key = x'${hex}'`),
+    (r) => r.length > 0
+  );
+  expect(home.length, "a fresh player should hold exactly their home planet").toBe(1);
+  const homeId = String(col(home[0], "planet_id", 0));
+  const hx = Number(col(home[0], "position_x", 1));
+  const hy = Number(col(home[0], "position_y", 2));
+
+  // The nearest unowned planet to home, handed over EMPTY. The garrison comes later on
+  // purpose: `Focus player` centres on the largest holding, and a granted planet that
+  // already outweighed home's ten starting probes would take the camera with it — which
+  // silently invalidates every screen position computed from the canvas centre below.
+  expect(await callAsOwner("grant_planets", [hex, 1, 0]), "grant_planets refused").toBe("");
+  const owned = await waitFor(
+    () => querySql(`SELECT planet_id, position_x, position_y FROM planet WHERE owner_key = x'${hex}'`),
+    (r) => r.length === 2,
+    15000
+  );
+  expect(owned.length, "the grant never landed").toBe(2);
+  const granted = owned.find((r) => String(col(r, "planet_id", 0)) !== homeId)!;
+  const targetId = String(col(granted, "planet_id", 0));
+  const dx = Number(col(granted, "position_x", 1)) - hx;
+  const dy = Number(col(granted, "position_y", 2)) - hy;
+  // A grant in home's own cell would make the drag a click on the source, which cancels.
+  // Fail saying so rather than through a launch that never happened.
+  expect(Math.abs(dx) + Math.abs(dy), "the granted planet landed in home's own cell").toBeGreaterThan(0);
+
+  await page.locator("[title='Focus player']").click();
+  const present = await waitFor(
+    async () => ({
+      source: await cachedPlanet(page, homeId),
+      target: await cachedPlanet(page, targetId),
+    }),
+    (v) => v.source !== null && v.target !== null,
+    15000
+  );
+  expect(present.source, "the browser never cached the source planet").not.toBeNull();
+  expect(present.target, "the browser never cached the target planet").not.toBeNull();
+
+  expect(await execSql(`UPDATE planet SET level = ${level}, probe_count = ${probes} WHERE planet_id = ${targetId}`)).toBe(true);
+  expect(await execSql(`UPDATE planet SET probe_count = ${RICH_SOURCE_PROBES} WHERE planet_id = ${homeId}`)).toBe(true);
+  // After the level is written, never before: `set_upgrade_automation` books the next
+  // wake-up at the cost of the level the planet holds when it runs.
+  if (automate) {
+    expect(await callAsPlayer(page, "set_upgrade_automation", [Number(targetId)]), "automation refused").toBe("");
+  }
+
+  const cached = await waitFor(
+    async () => ({
+      source: await cachedPlanet(page, homeId),
+      target: await cachedPlanet(page, targetId),
+    }),
+    (v) => v.source?.probes === RICH_SOURCE_PROBES && v.target?.level === level && v.target?.probes === probes,
+    15000
+  );
+  expect(cached.source?.probes, "the browser never saw the source garrison").toBe(RICH_SOURCE_PROBES);
+  expect(cached.target?.level, "the browser never saw the target level").toBe(level);
+  expect(cached.target?.probes, "the browser never saw the target garrison").toBe(probes);
+
+  const box = (await page.locator("canvas").boundingBox())!;
+  const source = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const target = { x: source.x + dx * GRID_UNIT, y: source.y + dy * GRID_UNIT };
+  return { homeId, targetId, source, target };
+}
+
+/** What the target still needs, read off the cache the quote itself is priced from. */
+async function deficitNow(page: Page, targetId: string): Promise<number> {
+  const t = (await cachedPlanet(page, targetId))!;
+  return LEVEL_COST - t.probes;
+}
+
+/**
+ * The launched count against the deficit computed a moment earlier. Not exact: the target
+ * keeps producing while the browser is driven, and the quote prices the garrison at ARRIVAL,
+ * so a production tick falling inside the drag or the flight shaves its level off the
+ * requirement. Four ticks of a level-3 planet is the whole tolerance, which still leaves the
+ * band nowhere near RICH_SOURCE_PROBES — the point of the assertion is that the exact
+ * requirement left, not the whole garrison.
+ */
+function expectDeficit(sent: number, expected: number) {
+  expect(sent, "the send was more than the deficit").toBeLessThanOrEqual(expected);
+  expect(sent, "the send fell further below the deficit than production explains")
+    .toBeGreaterThanOrEqual(expected - 4 * TARGET_LEVEL);
 }
 
 // The dial's detents, and the one that matters: a mark at the send that exactly takes the
@@ -454,11 +582,104 @@ test.describe("Attack dial", () => {
       .toBeGreaterThanOrEqual(SOURCE_PROBES);
     expect(sent, "Enter sent more than the whole garrison").toBeLessThan(SOURCE_PROBES + 10);
   });
+});
 
-  // Not covered here: holding C at an own or allied body, where the quote is `none` and the
-  // drop falls through to the dial as if no modifier were held. Reaching that state needs a
-  // second owned planet, and ownership cannot be written from the SQL endpoint — an
-  // `Option<Identity>` column is why the `owner_key` mirror exists at all. Capturing one
-  // first would put a swarm's real travel time inside the test's 60 s budget. The branch is
-  // a single `return false` in `tryCaptureSend`.
+// The same mark and the same key over a planet you already own, where there is nothing to
+// capture but a level to buy. The arithmetic is unit-tested (src/upgradeFunding.test.ts pins
+// the projection and the deficit; src/launchSpec.test.ts pins the payload inverse). What only
+// an end-to-end run can show is that the mark reads "levels up" rather than "takes it", that
+// the exact deficit is what leaves, and that one press buys exactly one level.
+//
+// Not covered here: a meteorite, where the quote is `none` for the same reason max level is.
+// `spawn_meteorite` picks its own planet anywhere in the galaxy, so putting one within a
+// swarm hop of home would mean moving a body by SQL, which drops it out of the viewport
+// subscription it was delivered under (see the ordering note in `setUpLevelUp`). The branch
+// is one `meteoriteByPlanetId` check ahead of the projection.
+test.describe("Level-up send", () => {
+  test("marks the send that buys the friendly target its next level, and launches exactly that many", async ({ page }) => {
+    const { targetId, source, target } = await setUpLevelUp(page);
+
+    await openDial(page, source, target);
+
+    // The level-up mark, and NOT the capture mark: a planet of your own cannot be taken.
+    const mark = page.locator("[data-testid='dial-snap-level-up']");
+    await expect(mark, "no level-up mark on an own planet short of its next level").toBeVisible();
+    await expect(page.locator("[data-testid='dial-snap-capture']")).toHaveCount(0);
+    await expect(page.getByText("levels up").first()).toBeVisible();
+
+    // Press the tick a few pixels off centre, as the capture test does: the readout naming
+    // the detent means the handle locked on rather than reporting wherever the pointer was.
+    //
+    // The count is asserted on the swarm below rather than in the readout. Unlike the
+    // neutral target the capture test uses, an owned planet keeps producing and the dial
+    // re-prices itself every second, so the rendered number is not a fixed string.
+    const expected = await deficitNow(page, targetId);
+    const tick = (await mark.boundingBox())!;
+    await page.mouse.move(tick.x + tick.width / 2 + 3, tick.y + tick.height / 2);
+    await page.mouse.down();
+    await expect(page.getByText("levels up").first(), "the handle did not lock onto the mark").toBeVisible();
+    await page.mouse.up();
+
+    const swarms = await waitFor(() => swarmsAt(targetId), (rows) => rows.length > 0, 10000);
+    expect(swarms.length, "releasing on the level-up mark launched nothing").toBe(1);
+    expectDeficit(Number(col(swarms[0], "probe_count", 1)), expected);
+  });
+
+  test("holding C over a friendly planet sends exactly the deficit without opening the dial", async ({ page }) => {
+    const { targetId, source, target } = await setUpLevelUp(page);
+
+    const expected = await deficitNow(page, targetId);
+    await dragToTarget(page, source, target, "c");
+
+    const swarms = await waitFor(() => swarmsAt(targetId), (rows) => rows.length > 0, 10000);
+    expect(swarms.length, "the C modifier launched nothing").toBe(1);
+    expectDeficit(Number(col(swarms[0], "probe_count", 1)), expected);
+    // The dial is what the modifier exists to skip.
+    await expect(page.locator("[data-testid='dial-snap']")).toHaveCount(0);
+    await expect(page.locator("[data-testid='dial-snap-level-up']")).toHaveCount(0);
+  });
+
+  test("the landing buys one level and no more", async ({ page }) => {
+    // A swarm's real travel time is in this one: the rim rate is a tile per 15 s, and the
+    // granted planet is the nearest unowned one to home.
+    test.setTimeout(120_000);
+    const { targetId, source, target } = await setUpLevelUp(page);
+
+    await dragToTarget(page, source, target, "c");
+    await waitFor(() => swarmsAt(targetId), (rows) => rows.length > 0, 10000);
+
+    // Exactly one level. `resolve_planet_combat` adds the payload and the arrival path then
+    // calls `reschedule_planet_automation`, whose greedy climb spends what it can — so a
+    // payload that overshot would show up here as two levels rather than one.
+    const after = await waitFor(
+      () => querySql(`SELECT level, probe_count FROM planet WHERE planet_id = ${targetId}`),
+      (rows) => rows.length > 0 && Number(col(rows[0], "level", 0)) > TARGET_LEVEL,
+      90000
+    );
+    expect(Number(col(after[0], "level", 0)), "the top-up did not buy exactly one level")
+      .toBe(TARGET_LEVEL + 1);
+  });
+
+  test("a friendly planet that already covers its next level opens the dial instead", async ({ page }) => {
+    // No automation, so the surplus is not spent and the deficit really is zero. With
+    // automation running this state is unreachable, which is the point: the projection buys
+    // every level the planet can afford, so a positive deficit is structural.
+    const { targetId, source, target } = await setUpLevelUp(page, { probes: LEVEL_COST, automate: false });
+
+    await dragToTarget(page, source, target, "c");
+
+    await expect(page.locator("[data-testid='dial-snap']").first(), "C did not fall through to the dial").toBeVisible();
+    await expect(page.locator("[data-testid='dial-snap-level-up']")).toHaveCount(0);
+    expect((await swarmsAt(targetId)).length, "C launched at a planet with nothing to fund").toBe(0);
+  });
+
+  test("a friendly planet at max level opens the dial instead", async ({ page }) => {
+    const { targetId, source, target } = await setUpLevelUp(page, { level: MAX_LEVEL, automate: false });
+
+    await dragToTarget(page, source, target, "c");
+
+    await expect(page.locator("[data-testid='dial-snap']").first(), "C did not fall through to the dial").toBeVisible();
+    await expect(page.locator("[data-testid='dial-snap-level-up']")).toHaveCount(0);
+    expect((await swarmsAt(targetId)).length, "C launched at a planet with no level left").toBe(0);
+  });
 });

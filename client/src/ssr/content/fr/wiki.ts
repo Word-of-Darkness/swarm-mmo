@@ -78,7 +78,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li>${b.upgradeToLevel4} sondes pour le niveau 4, et ainsi de suite jusqu'au niveau ${b.maxPlanetLevel}</li>
 </ul>
 <p>Une amélioration ajoute 1 sonde par minute, donc elle est rentabilisée en autant de minutes qu'elle a coûté de sondes : ${b.upgradeToLevel2} minutes pour le niveau 2, ${b.upgradeToLevel4} pour le niveau 4. Améliorez les planètes que vous comptez garder, et dépensez le reste dans l'expansion.</p>
-<p>Activez <b>Auto</b> dans le menu de la planète et elle s'améliore d'elle-même dès qu'elle en a les moyens (voir <a href="/fr/wiki/automation">Automatisation</a>).</p>
+<p>Activez <b>Auto</b> dans le menu de la planète et elle s'améliore d'elle-même dès qu'elle en a les moyens (voir <a href="/fr/wiki/automation">Automatisation</a>). Faire glisser depuis une autre de vos planètes en maintenant <b>C</b> envoie exactement les sondes qu'il lui manque pour son prochain niveau ; avec Auto activé, l'amélioration se déclenche dès que l'essaim atterrit.</p>
 <p>Un <a href="/fr/wiki/meteorites">météorite</a> fait exception. Il ne produit rien et ne peut pas être amélioré.</p>`,
       related: ["getting-started", "attacking", "meteorites", "automation", "notifications"],
     },
@@ -115,7 +115,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Capture</h2>
 <p>Vos sondes affrontent les défenseurs à l'arrivée. Si vous terminez avec plus de sondes que le défenseur, la planète est à vous. L'égalité revient au défenseur, donc prendre une planète demande la garnison plus une. Les sondes envoyées vers vos propres planètes, ou celles d'un allié, les <b>renforcent</b> à la place.</p>
 <p>Ce qu'il faut battre, c'est la garnison <b>à l'arrivée</b>, pas celle affichée sur la planète au moment du lancement. Un défenseur de niveau ${b.maxPlanetLevel} ajoute ${b.maxPlanetOutput} sondes par minute pendant tout le temps où votre essaim est en vol, et <a href="/fr/wiki/energy-and-tech">Défense</a> peut faire compter une garnison jusqu'au double.</p>
-<p>Le cadran d'envoi fait ce calcul pour vous. Faites glisser depuis une seule planète et il marque l'envoi exact qui <b>prend la cible</b>, croissance, Défense et votre propre Assaut compris. Relâchez sur la marque pour envoyer exactement cette quantité, ou maintenez <b>C</b> pendant le glissement pour envoyer la même quantité sans ouvrir le cadran.</p>
+<p>Le cadran d'envoi fait ce calcul pour vous. Faites glisser depuis une seule planète et il marque l'envoi exact qui <b>prend la cible</b>, croissance, Défense et votre propre Assaut compris. Relâchez sur la marque pour envoyer exactement cette quantité, ou maintenez <b>C</b> pendant le glissement pour envoyer la même quantité sans ouvrir le cadran. Sur une planète qui vous appartient, ou à un allié, il n'y a rien à capturer, donc la même marque et la même touche envoient exactement ce qu'il faut pour son prochain niveau.</p>
 <p>La marque n'est dessinée que pour une seule source. Plusieurs essaims arrivent comme des batailles distinctes, et <a href="/fr/wiki/energy-and-tech">Endurance</a> rend au défenseur une partie de ses pertes après chacune, donc une attaque groupée n'a pas de chiffre unique à viser.</p>
 <p>Une arrivée clignote comme une onde de choc dans la couleur de l'attaquant, donc un atterrissage que vous ne surveilliez pas reste visible sur la carte.</p>
 <h2>La vitesse dépend d'où vous lancez</h2>
@@ -331,7 +331,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Un soleil transfère sa garnison dès qu'elle atteint un seuil que vous choisissez, vers un autre soleil ou vers un trou noir. Pointé vers un soleil, le cadran va de <b>${b.sunRelayThresholdMin} à ${b.thresholdMax} supersondes</b>. Au bas du cadran, le soleil transfère dès qu'il en a, ce qui permet de garder des renforts en mouvement vers un front ; plus haut, il accumule la garnison et l'envoie d'un seul coup. Pointé vers un trou noir, le cadran part plutôt de ${b.thresholdMin}, car les supersondes se convertissent en mégasondes à l'arrivée.</p>
 <p>Maintenir ESPACE en faisant glisser depuis un soleil règle le seuil le plus bas qu'il puisse prendre. Utilisez l'<b>Auto</b> du cadran pour en choisir un plus élevé.</p>
 <h2>Automatisation d'amélioration</h2>
-<p>Une planète s'améliore d'elle-même dès qu'elle a assez de sondes, donc votre empire continue de grandir en votre absence. Elle ne peut pas être réglée sur un météorite, qui ne peut jamais être amélioré.</p>
+<p>Une planète s'améliore d'elle-même dès qu'elle a assez de sondes, donc votre empire continue de grandir en votre absence. Elle ne peut pas être réglée sur un météorite, qui ne peut jamais être amélioré. Une planète en Auto peut être complétée jusqu'à son prochain niveau en un seul glissement en maintenant <b>C</b>, et l'amélioration se déclenche à l'arrivée plutôt que d'attendre que la planète produise le reste.</p>
 <p>Une automatisation est supprimée quand un corps change de mains, que ce soit par conquête ou par cession à un <a href="/fr/wiki/clans">membre de clan</a>. Le nouveau propriétaire règle la sienne.</p>
 <h2>Les rafales d'actions sont limitées</h2>
 <p>Le serveur limite le nombre d'actions qu'un compte peut déclencher en rafale. Jouer normalement n'atteint jamais la limite ; le trafic scripté, si. Une fois déclenchée, les actions sont refusées pendant quelques secondes, avec un compte à rebours en bas de la carte.</p>
@@ -357,14 +357,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <thead><tr><th>Entrée</th><th>Action</th></tr></thead>
 <tbody>
 <tr><td>Glisser une planète</td><td>Lancer un essaim</td></tr>
-<tr><td>Cadran d'envoi</td><td>Se cale sur 25%, 50%, 75%, 100%, et depuis une seule planète, sur l'envoi qui <a href="/fr/wiki/attacking">prend la cible</a></td></tr>
+<tr><td>Cadran d'envoi</td><td>Se cale sur 25%, 50%, 75%, 100%, et depuis une seule planète, sur l'envoi qui <a href="/fr/wiki/attacking">prend la cible</a>, ou sur une planète qui vous appartient, sur l'envoi pour son prochain niveau</td></tr>
 <tr><td>Glisser planète &rarr; soleil</td><td>Attaquer un soleil (${b.superProbeCost} sondes = 1 supersonde)</td></tr>
 <tr><td>Maintenir 1-9 + glisser</td><td>Envoi rapide de 10% à 90%</td></tr>
 <tr><td>Maintenir 0 + glisser</td><td>Envoi rapide de 100%</td></tr>
-<tr><td>Maintenir C + glisser</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a>, sans ouvrir le cadran</td></tr>
+<tr><td>Maintenir C + glisser</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a>, ou sur une planète qui vous appartient, juste assez pour son prochain niveau, sans ouvrir le cadran</td></tr>
 <tr><td>Maintenir ESPACE + glisser</td><td>Régler l'automatisation d'attaque</td></tr>
 <tr><td>Sur le cadran : 1-9, 0</td><td>Envoyer 10% à 90%, ou tout</td></tr>
-<tr><td>Sur le cadran : C</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a></td></tr>
+<tr><td>Sur le cadran : C</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a>, ou sur une planète qui vous appartient, juste assez pour son prochain niveau</td></tr>
 <tr><td>Sur le cadran : Entrée</td><td>Envoyer la quantité réglée sur le cadran</td></tr>
 <tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / donner / sélectionner)</td></tr>
 <tr><td>Sélectionner dans le menu</td><td>Ajouter la planète, le soleil ou le trou noir à la sélection</td></tr>
@@ -396,7 +396,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <tr><td>Glisser depuis sa planète</td><td>Lancer un essaim ; relâchez sur la cible pour ouvrir le cadran</td></tr>
 <tr><td>Glisser un espace vide</td><td>Déplacer la caméra</td></tr>
 <tr><td>Pincer</td><td>Zoomer, ancré entre les doigts</td></tr>
-<tr><td>Marque <b>prend la cible</b> du cadran</td><td>Envoyer juste assez pour prendre la cible (ce que fait maintenir C)</td></tr>
+<tr><td>Marque <b>prend la cible</b> / <b>la fait monter</b> du cadran</td><td>Envoyer juste assez pour prendre la cible, ou sur une planète qui vous appartient, juste assez pour son prochain niveau (ce que fait maintenir C)</td></tr>
 <tr><td>Bouton <b>Auto</b> du cadran</td><td>Régler l'automatisation d'attaque, puis glisser le cadran pour le seuil (ce que fait maintenir ESPACE)</td></tr>
 <tr><td>Bouton Cadre</td><td>Toucher pour faire défiler désactivé, remplacer, ajouter. <b>Ajouter</b> est le rôle de Maj sur un clavier</td></tr>
 </tbody>

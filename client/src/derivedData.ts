@@ -285,21 +285,38 @@ export function attackerAssaultLevel(
 }
 
 /**
- * What the next level costs on this planet, mirroring the server's `upgrade_cost_near`.
+ * What each level costs on this planet, as a function of the level being left, mirroring the
+ * server's `upgrade_cost_near`.
  *
  * The gate is the planet's own position, not the acting player's: a level is bought on the
- * planet, so it is that planet's sun that discounts it.
+ * planet, so it is that planet's sun that discounts it. Both circumstantial inputs are
+ * resolved once and closed over, which is what makes the returned ladder valid for every
+ * level this planet will ever buy: a planet does not move, so neither its proximity to a
+ * friendly sun nor its owner's Terraforming level changes as it climbs. The server's own
+ * climb hoists `planet_near_friendly_sun` out of its `while` for the same reason.
+ *
+ * The ladder is a function and not a number because the PRICE still moves with the level:
+ * Terraforming takes a share off a base of 100 · level², so a discount that is
+ * constant in percent is not constant in probes.
  */
+export function upgradeCostLadder(
+  derived: DerivedData,
+  planet: { positionX: number; positionY: number; ownerId: Identity | null | undefined },
+): (level: number) => number {
+  const ownerHex = hexOfOrNull(planet.ownerId);
+  if (!ownerHex || !nearFriendlySun(derived, ownerHex, planet.positionX, planet.positionY)) {
+    return (level) => upgradeCost(level);
+  }
+  const terraforming = derived.playerUpgrades.get(ownerHex)?.terraforming ?? 0;
+  return (level) => upgradeCostAtTerraforming(upgradeCost(level), terraforming);
+}
+
+/** What the NEXT level costs on this planet. One rung of `upgradeCostLadder`. */
 export function effectiveUpgradeCost(
   derived: DerivedData,
   planet: { level: number; positionX: number; positionY: number; ownerId: Identity | null | undefined },
 ): number {
-  const base = upgradeCost(planet.level);
-  const ownerHex = hexOfOrNull(planet.ownerId);
-  if (!ownerHex || !nearFriendlySun(derived, ownerHex, planet.positionX, planet.positionY)) {
-    return base;
-  }
-  return upgradeCostAtTerraforming(base, derived.playerUpgrades.get(ownerHex)?.terraforming ?? 0);
+  return upgradeCostLadder(derived, planet)(planet.level);
 }
 
 /**

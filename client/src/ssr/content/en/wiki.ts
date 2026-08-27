@@ -72,7 +72,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li>${b.upgradeToLevel4} probes for level 4, and so on up to level ${b.maxPlanetLevel}</li>
 </ul>
 <p>An upgrade adds 1 probe a minute, so it takes as many minutes to earn back as it cost probes: ${b.upgradeToLevel2} minutes for level 2, ${b.upgradeToLevel4} for level 4. Upgrade the planets you expect to hold, and spend the rest on expansion.</p>
-<p>Turn on <b>Auto</b> in the planet menu and a planet upgrades itself whenever it can afford to (see <a href="/wiki/automation">Automation</a>).</p>
+<p>Turn on <b>Auto</b> in the planet menu and a planet upgrades itself whenever it can afford to (see <a href="/wiki/automation">Automation</a>). Dragging from another of your planets with <b>C</b> held sends exactly the probes this one still needs for its next level; with Auto on, the upgrade fires the moment the swarm lands.</p>
 <p>A <a href="/wiki/meteorites">meteorite</a> is the exception. It produces nothing and cannot be upgraded.</p>`,
     related: ["getting-started", "attacking", "meteorites", "automation", "notifications"],
   },
@@ -111,7 +111,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Capture</h2>
 <p>Your probes fight the defenders on arrival. Finish with more probes than the defender and the planet is yours. A tie goes to the defender, so taking a planet needs the garrison plus one. Probes sent to your own planets, or to an ally's, <b>reinforce</b> them instead.</p>
 <p>What you have to beat is the garrison at <b>arrival</b>, not the one on the planet when you launch. A level-${b.maxPlanetLevel} defender adds ${b.maxPlanetOutput} probes a minute the whole time your swarm is in the air, and <a href="/wiki/energy-and-tech">Defense</a> can make a garrison count for up to double.</p>
-<p>The send dial does that arithmetic for you. Drag from a single planet and it marks the exact send that <b>takes it</b>, growth, Defense and your own Assault included. Release on the mark to send that many and no more, or hold <b>C</b> through the drag to send the same amount without opening the dial.</p>
+<p>The send dial does that arithmetic for you. Drag from a single planet and it marks the exact send that <b>takes it</b>, growth, Defense and your own Assault included. Release on the mark to send that many and no more, or hold <b>C</b> through the drag to send the same amount without opening the dial. On a planet of your own, or an ally's, there is nothing to capture, so the same mark and the same key send exactly what it needs for its next level instead.</p>
 <p>The mark is only drawn for a single source. Several swarms arrive as separate battles, and <a href="/wiki/energy-and-tech">Toughness</a> gives the defender part of its losses back after each one, so a group attack has no single number to aim at.</p>
 <p>An arrival flashes as a shockwave in the attacker's colour, so a landing you were not watching for is still visible on the map.</p>
 <h2>Speed depends on where you launch</h2>
@@ -327,7 +327,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>A sun forwards its garrison once it reaches a threshold you pick, to another sun or to a black hole. Aimed at a sun the dial runs from <b>${b.sunRelayThresholdMin} to ${b.thresholdMax} super-probes</b>. At the bottom of it the sun forwards as soon as it has anything, which is how you keep reinforcements moving toward a front; higher up it banks the garrison and sends it in one piece. Aimed at a black hole the dial starts at ${b.thresholdMin} instead, because super-probes convert to megaprobes on arrival.</p>
 <p>Holding SPACE while dragging from a sun sets the lowest threshold it can take. Use the dial's <b>Auto</b> to pick a higher one.</p>
 <h2>Upgrade automation</h2>
-<p>A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away. It cannot be set on a meteorite, which can never be upgraded.</p>
+<p>A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away. It cannot be set on a meteorite, which can never be upgraded. A planet on Auto can be topped up to its next level in one drag with <b>C</b> held, and the upgrade fires on arrival rather than waiting for the planet to produce the rest.</p>
 <p>Automation is cleared when a body changes hands, whether it was conquered or given to a <a href="/wiki/clans">clanmate</a>. The new owner sets their own.</p>
 <h2>Action bursts are throttled</h2>
 <p>The server limits how many actions one account may fire in quick succession. Playing normally never reaches the limit; scripted traffic does. Trip it and actions are refused for a few seconds, with a countdown at the bottom of the map.</p>
@@ -353,14 +353,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <thead><tr><th>Input</th><th>Action</th></tr></thead>
 <tbody>
 <tr><td>Drag planet</td><td>Launch swarm</td></tr>
-<tr><td>Send dial</td><td>Locks on at 25%, 50%, 75%, 100%, and from one planet at the send that <a href="/wiki/attacking">takes the target</a></td></tr>
+<tr><td>Send dial</td><td>Locks on at 25%, 50%, 75%, 100%, and from one planet at the send that <a href="/wiki/attacking">takes the target</a>, or on a planet of your own, the send for its next level</td></tr>
 <tr><td>Drag planet &rarr; sun</td><td>Attack sun (${b.superProbeCost} probes = 1 super-probe)</td></tr>
 <tr><td>Hold 1-9 + drag</td><td>Quick-send 10%-90%</td></tr>
 <tr><td>Hold 0 + drag</td><td>Quick-send 100%</td></tr>
-<tr><td>Hold C + drag</td><td>Send exactly enough to <a href="/wiki/attacking">take the target</a>, without opening the dial</td></tr>
+<tr><td>Hold C + drag</td><td>Send exactly enough to <a href="/wiki/attacking">take the target</a>, or on a planet of your own, exactly enough for its next level, without opening the dial</td></tr>
 <tr><td>Hold SPACE + drag</td><td>Set attack automation</td></tr>
 <tr><td>Send dial: 1-9, 0</td><td>Send 10%-90%, or all of it</td></tr>
-<tr><td>Send dial: C</td><td>Send exactly enough to <a href="/wiki/attacking">take the target</a></td></tr>
+<tr><td>Send dial: C</td><td>Send exactly enough to <a href="/wiki/attacking">take the target</a>, or on a planet of your own, exactly enough for its next level</td></tr>
 <tr><td>Send dial: Enter</td><td>Send the amount the dial is set to</td></tr>
 <tr><td>Click own planet</td><td>Planet menu (upgrade / auto / give / select)</td></tr>
 <tr><td>Select in menu</td><td>Add planet, sun or black hole to selection</td></tr>
@@ -391,7 +391,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <tr><td>Drag from your planet</td><td>Launch swarm; release on the target to open the dial</td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>
 <tr><td>Pinch</td><td>Zoom, anchored between your fingers</td></tr>
-<tr><td>Dial <b>takes it</b> mark</td><td>Send exactly enough to take the target (what holding C does)</td></tr>
+<tr><td>Dial <b>takes it</b> / <b>levels up</b> mark</td><td>Send exactly enough to take the target, or on a planet of your own, exactly enough for its next level (what holding C does)</td></tr>
 <tr><td>Dial <b>Auto</b> button</td><td>Set attack automation, then drag the dial for the threshold (what holding SPACE does)</td></tr>
 <tr><td>Box button</td><td>Tap to cycle off, replace, add. <b>Add</b> is Shift's job on a keyboard</td></tr>
 </tbody>

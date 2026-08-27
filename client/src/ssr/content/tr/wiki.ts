@@ -76,7 +76,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li>4. seviye için ${b.upgradeToLevel4} sonda, ve bu böyle ${b.maxPlanetLevel}. seviyeye kadar gider</li>
 </ul>
 <p>Bir yükseltme dakikada 1 sonda ekler, yani kendini kaç sondaya mal olduysa o kadar dakikada amorti eder: 2. seviye için ${b.upgradeToLevel2} dakika, 4. seviye için ${b.upgradeToLevel4}. Elinde tutmayı beklediğin gezegenleri yükselt, kalanı büyümeye harca.</p>
-<p>Gezegen menüsünde <b>Oto</b>'yu aç, gezegen parası yeter yetmez kendini yükseltsin (bkz. <a href="/tr/wiki/automation">Otomasyon</a>).</p>
+<p>Gezegen menüsünde <b>Oto</b>'yu aç, gezegen parası yeter yetmez kendini yükseltsin (bkz. <a href="/tr/wiki/automation">Otomasyon</a>). Başka bir gezegeninden <b>C</b> tuşunu basılı tutarak sürüklemek, bunun bir sonraki seviyesi için hâlâ ihtiyaç duyduğu sondaları tam olarak yollar; Oto açıkken yükseltme, sürü varır varmaz gerçekleşir.</p>
 <p>İstisna <a href="/tr/wiki/meteorites">göktaşıdır</a>. Hiç üretmez ve yükseltilemez.</p>`,
       related: ["getting-started", "attacking", "meteorites", "automation", "notifications"],
     },
@@ -113,7 +113,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Ele geçirme</h2>
 <p>Sondaların varışta savunanlarla çarpışır. Sonunda daha çok sondan kalırsa gezegen senindir. Beraberlik savunanın lehinedir, yani bir gezegeni almak garnizon artı bir ister. Kendi gezegenlerine ya da bir müttefikinkine yollanan sondalar onları <b>takviye eder</b>.</p>
 <p>Aşman gereken garnizon <b>varış anındaki</b> garnizondur, fırlattığın andaki değil. ${b.maxPlanetLevel}. seviyedeki bir savunan, sürün havadayken dakikada ${b.maxPlanetOutput} sonda ekler ve <a href="/tr/wiki/energy-and-tech">Savunma</a> bir garnizonu iki katına kadar saydırabilir.</p>
-<p>Yollama kadranı bu hesabı senin yerine yapar. Tek bir gezegenden sürüklediğinde, hedefi tam olarak <b>alan</b> yollamayı işaretler; garnizon artışı, Savunma ve kendi Saldırın hesaba katılmıştır. Çentiğin üzerinde bırakırsan tam o kadar sonda gider, ya da sürüklerken <b>C</b> tuşunu basılı tutarsan kadran açılmadan aynı miktar yola çıkar.</p>
+<p>Yollama kadranı bu hesabı senin yerine yapar. Tek bir gezegenden sürüklediğinde, hedefi tam olarak <b>alan</b> yollamayı işaretler; garnizon artışı, Savunma ve kendi Saldırın hesaba katılmıştır. Çentiğin üzerinde bırakırsan tam o kadar sonda gider, ya da sürüklerken <b>C</b> tuşunu basılı tutarsan kadran açılmadan aynı miktar yola çıkar. Kendi gezegeninde, ya da bir müttefikinkinde, ele geçirilecek bir şey yoktur; aynı işaret ve aynı tuş bunun yerine bir sonraki seviyesi için tam olarak gerekeni yollar.</p>
 <p>İşaret yalnızca tek kaynak için çizilir. Birkaç sürü ayrı ayrı savaşlar olarak varır ve <a href="/tr/wiki/energy-and-tech">Dayanıklılık</a> her savaştan sonra savunana kaybının bir kısmını geri verir, bu yüzden toplu bir saldırının nişan alınacak tek bir sayısı yoktur.</p>
 <p>Bir varış, saldıranın renginde bir şok dalgası olarak parlar, böylece beklemediğin bir iniş bile haritada görünür.</p>
 <h2>Hız nereden fırlattığına bağlıdır</h2>
@@ -329,7 +329,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Bir güneş, seçtiğin bir eşiğe ulaştığında garnizonunu başka bir güneşe ya da bir kara deliğe iletir. Bir güneşe yöneltildiğinde kadran <b>${b.sunRelayThresholdMin} ila ${b.thresholdMax} süper sonda</b> arasında çalışır. Kadranın altında güneş, eline bir şey geçer geçmez iletir; takviyeyi cepheye böyle akıtırsın. Yukarısında ise garnizonu biriktirir ve tek seferde yollar. Bir kara deliğe yöneltildiğinde kadran bunun yerine ${b.thresholdMin}'den başlar, çünkü süper sondalar varışta mega sondaya dönüşür.</p>
 <p>Bir güneşten sürüklerken BOŞLUK tuşunu basılı tutmak, alabileceği en düşük eşiği ayarlar. Daha yükseğini seçmek için kadranın <b>Oto</b>'sunu kullan.</p>
 <h2>Yükseltme otomasyonu</h2>
-<p>Bir gezegen yeterli sondası olur olmaz kendini yükseltir, böylece sen yokken de imparatorluğun büyümeye devam eder. Hiçbir zaman yükseltilemeyen bir göktaşında ayarlanamaz.</p>
+<p>Bir gezegen yeterli sondası olur olmaz kendini yükseltir, böylece sen yokken de imparatorluğun büyümeye devam eder. Hiçbir zaman yükseltilemeyen bir göktaşında ayarlanamaz. Oto açık bir gezegen, <b>C</b> tuşu basılı tek bir sürüklemeyle bir sonraki seviyesine tamamlanabilir; yükseltme, gezegenin kalanını üretmesini beklemek yerine varışta gerçekleşir.</p>
 <p>Bir cisim sahip değiştirdiğinde, bu ele geçirme yoluyla mı yoksa bir <a href="/tr/wiki/clans">klan arkadaşına</a> verilerek mi olduğuna bakılmaksızın, üzerindeki otomasyon temizlenir. Yeni sahip kendi otomasyonunu kurar.</p>
 <h2>Eylem patlamaları kısıtlanır</h2>
 <p>Sunucu, bir hesabın kısa aralıkla kaç eylem gönderebileceğini sınırlar. Normal oynayış sınıra hiç ulaşmaz, betikle üretilen trafik ulaşır. Sınırı aşarsan eylemler birkaç saniye reddedilir ve haritanın altında bir geri sayım belirir.</p>
@@ -355,14 +355,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <thead><tr><th>Girdi</th><th>Eylem</th></tr></thead>
 <tbody>
 <tr><td>Gezegeni sürükle</td><td>Sürü fırlat</td></tr>
-<tr><td>Yollama kadranı</td><td>%25, %50, %75, %100'de ve tek gezegenden <a href="/tr/wiki/attacking">hedefi alan</a> yollamada kilitlenir</td></tr>
+<tr><td>Yollama kadranı</td><td>%25, %50, %75, %100'de ve tek gezegenden <a href="/tr/wiki/attacking">hedefi alan</a> yollamada, ya da kendi gezegeninde bir sonraki seviyesi için gereken yollamada kilitlenir</td></tr>
 <tr><td>Gezegeni güneşe sürükle</td><td>Güneşe saldır (${b.superProbeCost} sonda = 1 süper sonda)</td></tr>
 <tr><td>1-9 basılı + sürükle</td><td>%10-%90 hızlı yollama</td></tr>
 <tr><td>0 basılı + sürükle</td><td>%100 hızlı yollama</td></tr>
-<tr><td>C basılı + sürükle</td><td>Kadranı açmadan, <a href="/tr/wiki/attacking">hedefi almaya</a> tam yetecek kadar yolla</td></tr>
+<tr><td>C basılı + sürükle</td><td>Kadranı açmadan, <a href="/tr/wiki/attacking">hedefi almaya</a> tam yetecek kadar, ya da kendi gezegeninde bir sonraki seviyesine tam yetecek kadar yolla</td></tr>
 <tr><td>BOŞLUK basılı + sürükle</td><td>Saldırı otomasyonu kur</td></tr>
 <tr><td>Kadranda: 1-9, 0</td><td>%10-%90 yolla, ya da hepsini</td></tr>
-<tr><td>Kadranda: C</td><td><a href="/tr/wiki/attacking">Hedefi almaya</a> tam yetecek kadar yolla</td></tr>
+<tr><td>Kadranda: C</td><td><a href="/tr/wiki/attacking">Hedefi almaya</a> tam yetecek kadar, ya da kendi gezegeninde bir sonraki seviyesine tam yetecek kadar yolla</td></tr>
 <tr><td>Kadranda: Enter</td><td>Kadranda ayarlı miktarı yolla</td></tr>
 <tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / ver / seç)</td></tr>
 <tr><td>Menüden Seç</td><td>Gezegeni, güneşi ya da kara deliği seçime ekle</td></tr>
@@ -393,7 +393,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <tr><td>Kendi gezegeninden sürükle</td><td>Sürü fırlat; hedefte bırakmak kadranı açar</td></tr>
 <tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
 <tr><td>İki parmakla sıkıştır</td><td>Yakınlaştırma, parmakların arasına sabitli</td></tr>
-<tr><td><b>Ele geçirir</b> işareti</td><td>Hedefi almaya tam yetecek kadar yolla (C basılı tutmanın yaptığı)</td></tr>
+<tr><td><b>Ele geçirir</b> / <b>seviye atlatır</b> işareti</td><td>Hedefi almaya tam yetecek kadar, ya da kendi gezegeninde bir sonraki seviyesine tam yetecek kadar yolla (C basılı tutmanın yaptığı)</td></tr>
 <tr><td><b>Oto</b> düğmesi</td><td>Saldırı otomasyonu kur, sonra eşik için kadranı sürükle (BOŞLUK basılı tutmanın yaptığı)</td></tr>
 <tr><td>Kutu düğmesi</td><td>Dokunarak kapalı, değiştir, ekle arasında dön. <b>Ekle</b> klavyede Shift'in işidir</td></tr>
 </tbody>

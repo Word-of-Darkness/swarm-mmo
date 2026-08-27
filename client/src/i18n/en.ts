@@ -481,10 +481,12 @@ export const en = {
   /** Keyed `rim.` rather than `radial.` so LENGTH_LIMITS actually checks it: the budget
    *  is keyed on the prefix, and the older `radial.*` labels predate the check. */
   "rim.give": "Give",
-  // Marks the detent on the send dial that sends exactly enough to capture the target, and
-  // names it again in the readout while the dial sits on it. Keep it short: it is drawn
-  // just outside the ring.
+  // The two words the send dial's exact-send detent can carry: enough to capture the target,
+  // or enough to buy a planet of your own its next level. The detent is labelled with one of
+  // them and the readout names it again while the dial sits on it. Keep both short: they are
+  // drawn just outside the ring.
   "radial.takesIt": "takes it",
+  "radial.levelsUp": "levels up",
 
   // ── Entry screen ───────────────────────────────────────────────────────────────
   "landing.play": "PLAY",
@@ -519,13 +521,16 @@ export const en = {
   /** Held C: the exact payload that takes the target, which is what will be sent. */
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · takes it`,
+  /** Held C on a friendly planet: the exact payload that buys it its next level. */
+  "drag.levelsUpWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · levels it up`,
   "drag.intergalactic": (f: Fmt, pct: number) => `INTERGALACTIC - ${f.n(pct)}% lost in transit`,
   "drag.unreachable": "UNREACHABLE - still within its grace period",
-  "drag.legend": "hold 0-9 to send that %, C to take it, SPACE to automate",
+  "drag.legend": "hold 0-9 to send that %, C to take it or level it up, SPACE to automate",
   /** The same job as `drag.legend` on a touchscreen, where no key can be held: it names
-   *  what the dial offers instead, since the capture detent and the Auto control are
+   *  what the dial offers instead, since its exact-send mark and the Auto control are
    *  otherwise only found by dragging across them. */
-  "drag.legendTouch": "release to pick how many; the dial has a takes-it mark and Auto",
+  "drag.legendTouch": "release to pick how many; the dial marks the send that takes it or levels it up, and has Auto",
   /** Multi-source preview: how many sources are in range, and the travel time spread. */
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(eligible)} of ${f.n(total)} ${noun}${time ? ` · ${time}` : ""}`,
@@ -569,6 +574,10 @@ export const en = {
    *  readout's line, so the release refuses with the wording the preview already showed. */
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `needs ${f.n(count)} ${unit} to take it`,
+  /** Held C on a friendly planet this source cannot fund a level for. Doubles as the
+   *  drag readout line, so the release refuses with the wording the preview showed. */
+  "flash.cannotLevelUp": (f: Fmt, count: number, unit: string) =>
+    `needs ${f.n(count)} ${unit} for its next level`,
   "flash.sunSwarmsTargets": "Sun swarms only reach suns and black holes.",
   "flash.meteoriteNoAuto": "Meteorites expire within the hour and cannot be automated.",
   "flash.planetsCannotReachBlackHole": "Planets cannot reach a black hole. Send from a sun.",

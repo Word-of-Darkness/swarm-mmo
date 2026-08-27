@@ -75,7 +75,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li>${b.upgradeToLevel4} Sonden für Stufe 4, und so weiter bis Stufe ${b.maxPlanetLevel}</li>
 </ul>
 <p>Ein Upgrade bringt eine Sonde pro Minute mehr, es braucht also so viele Minuten, wie es Sonden gekostet hat: ${b.upgradeToLevel2} Minuten für Stufe 2, ${b.upgradeToLevel4} für Stufe 4. Werte die Planeten auf, die du voraussichtlich hältst, und steck den Rest in Expansion.</p>
-<p>Schalt im Planetenmenü <b>Auto</b> ein, und ein Planet wertet sich selbst auf, sobald er es sich leisten kann (siehe <a href="/de/wiki/automation">Automatisierung</a>).</p>
+<p>Schalt im Planetenmenü <b>Auto</b> ein, und ein Planet wertet sich selbst auf, sobald er es sich leisten kann (siehe <a href="/de/wiki/automation">Automatisierung</a>). Ziehst du von einem anderen deiner Planeten mit gehaltenem <b>C</b>, schickt das genau die Sonden, die dieser noch für die nächste Stufe braucht; mit eingeschaltetem Auto erfolgt das Upgrade, sobald der Schwarm landet.</p>
 <p>Die Ausnahme ist ein <a href="/de/wiki/meteorites">Meteorit</a>. Er produziert nichts und lässt sich nicht aufwerten.</p>`,
       related: ["getting-started", "attacking", "meteorites", "automation", "notifications"],
     },
@@ -112,7 +112,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Einnahme</h2>
 <p>Deine Sonden kämpfen bei der Ankunft gegen die Verteidiger. Bleiben dir am Ende mehr Sonden, gehört der Planet dir. Gleichstand geht an den Verteidiger, für eine Einnahme braucht es also die Garnison plus eins. Sonden auf eigene Planeten oder die eines Verbündeten <b>verstärken</b> diese stattdessen.</p>
 <p>Zu schlagen ist die Garnison bei der <b>Ankunft</b>, nicht die, die beim Start auf dem Planeten steht. Ein Verteidiger auf Stufe ${b.maxPlanetLevel} legt die ganze Flugzeit über ${b.maxPlanetOutput} Sonden pro Minute nach, und <a href="/de/wiki/energy-and-tech">Verteidigung</a> kann eine Garnison bis zum Doppelten zählen lassen.</p>
-<p>Das Senderad rechnet das für dich aus. Ziehst du von einem einzelnen Planeten, markiert es genau die Menge, die das Ziel <b>einnimmt</b>, Wachstum, Verteidigung und deinen eigenen Angriff eingerechnet. Lass auf der Marke los, und genau so viele Sonden fliegen, oder halte beim Ziehen <b>C</b>, dann fliegt dieselbe Menge, ohne dass sich das Rad öffnet.</p>
+<p>Das Senderad rechnet das für dich aus. Ziehst du von einem einzelnen Planeten, markiert es genau die Menge, die das Ziel <b>einnimmt</b>, Wachstum, Verteidigung und deinen eigenen Angriff eingerechnet. Lass auf der Marke los, und genau so viele Sonden fliegen, oder halte beim Ziehen <b>C</b>, dann fliegt dieselbe Menge, ohne dass sich das Rad öffnet. Bei einem eigenen Planeten oder dem eines Verbündeten gibt es nichts einzunehmen; dieselbe Marke und dieselbe Taste schicken dann stattdessen genau das, was er für die nächste Stufe braucht.</p>
 <p>Die Marke gilt nur für eine einzelne Quelle. Mehrere Schwärme kommen als getrennte Gefechte an, und <a href="/de/wiki/energy-and-tech">Zähigkeit</a> gibt dem Verteidiger nach jedem einen Teil seiner Verluste zurück, ein Gruppenangriff hat also keine einzelne Zahl zum Anpeilen.</p>
 <p>Eine Ankunft blitzt als Druckwelle in der Farbe des Angreifers auf, sodass auch eine Landung sichtbar ist, auf die du nicht geachtet hast.</p>
 <h2>Die Geschwindigkeit hängt vom Startort ab</h2>
@@ -328,7 +328,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Eine Sonne leitet ihre Garnison weiter, sobald sie eine Schwelle deiner Wahl erreicht, an eine andere Sonne oder an ein Schwarzes Loch. Auf eine Sonne gerichtet reicht das Rad von <b>${b.sunRelayThresholdMin} bis ${b.thresholdMax} Supersonden</b>. Am unteren Ende leitet die Sonne weiter, sobald sie überhaupt welche hat; so hältst du Nachschub in Richtung Front in Bewegung. Weiter oben sammelt sie die Garnison und schickt sie auf einmal los. Auf ein Schwarzes Loch gerichtet beginnt das Rad stattdessen bei ${b.thresholdMin}, weil Supersonden bei der Ankunft zu Megasonden werden.</p>
 <p>Hältst du beim Ziehen von einer Sonne die LEERTASTE, setzt du sie auf die niedrigste Schwelle, die möglich ist. Über <b>Auto</b> am Rad wählst du eine höhere.</p>
 <h2>Upgrade-Automatik</h2>
-<p>Ein Planet wertet sich selbst auf, sobald er genug Sonden hat, dein Reich wächst also weiter, während du weg bist. Auf einem Meteoriten lässt sie sich nicht setzen, der nie aufgewertet werden kann.</p>
+<p>Ein Planet wertet sich selbst auf, sobald er genug Sonden hat, dein Reich wächst also weiter, während du weg bist. Auf einem Meteoriten lässt sie sich nicht setzen, der nie aufgewertet werden kann. Ein Planet mit Auto lässt sich mit gehaltenem <b>C</b> in einem Zug auf die nächste Stufe auffüllen, das Upgrade feuert dann bei der Ankunft, statt zu warten, bis der Planet den Rest selbst produziert.</p>
 <p>Eine Automatik wird gelöscht, wenn ein Körper den Besitzer wechselt, ob durch Eroberung oder durch Übergabe an ein <a href="/de/wiki/clans">Clanmitglied</a>. Der neue Besitzer legt seine eigene fest.</p>
 <h2>Aktionsschübe werden gebremst</h2>
 <p>Der Server begrenzt, wie viele Aktionen ein Konto kurz hintereinander abfeuern darf. Normales Spielen erreicht die Grenze nie, gescriptete Zugriffe schon. Wer sie auslöst, dessen Aktionen werden ein paar Sekunden abgewiesen, mit einem Countdown unten auf der Karte.</p>
@@ -354,14 +354,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <thead><tr><th>Eingabe</th><th>Aktion</th></tr></thead>
 <tbody>
 <tr><td>Planet ziehen</td><td>Schwarm starten</td></tr>
-<tr><td>Senderad</td><td>Rastet bei 25%, 50%, 75%, 100% ein, von einem einzelnen Planeten auch bei der Menge, die <a href="/de/wiki/attacking">das Ziel einnimmt</a></td></tr>
+<tr><td>Senderad</td><td>Rastet bei 25%, 50%, 75%, 100% ein, von einem einzelnen Planeten auch bei der Menge, die <a href="/de/wiki/attacking">das Ziel einnimmt</a>, oder bei einem eigenen Planeten bei der Menge für dessen nächste Stufe</td></tr>
 <tr><td>Planet &rarr; Sonne ziehen</td><td>Sonne angreifen (${b.superProbeCost} Sonden = 1 Supersonde)</td></tr>
 <tr><td>1-9 halten + ziehen</td><td>Schnellsenden 10%-90%</td></tr>
 <tr><td>0 halten + ziehen</td><td>Schnellsenden 100%</td></tr>
-<tr><td>C halten + ziehen</td><td>Genau so viel schicken, wie <a href="/de/wiki/attacking">das Ziel einnimmt</a>, ohne das Rad zu öffnen</td></tr>
+<tr><td>C halten + ziehen</td><td>Genau so viel schicken, wie <a href="/de/wiki/attacking">das Ziel einnimmt</a>, oder bei einem eigenen Planeten genau so viel wie für dessen nächste Stufe, ohne das Rad zu öffnen</td></tr>
 <tr><td>LEERTASTE halten + ziehen</td><td>Angriffsautomatik setzen</td></tr>
 <tr><td>Am Senderad: 1-9, 0</td><td>10%-90% schicken, oder alles</td></tr>
-<tr><td>Am Senderad: C</td><td>Genau so viel schicken, wie <a href="/de/wiki/attacking">das Ziel einnimmt</a></td></tr>
+<tr><td>Am Senderad: C</td><td>Genau so viel schicken, wie <a href="/de/wiki/attacking">das Ziel einnimmt</a>, oder bei einem eigenen Planeten genau so viel wie für dessen nächste Stufe</td></tr>
 <tr><td>Am Senderad: Enter</td><td>Die eingestellte Menge schicken</td></tr>
 <tr><td>Eigenen Planeten anklicken</td><td>Planetenmenü (Aufwerten / Auto / Geben / Wählen)</td></tr>
 <tr><td>Wählen im Menü</td><td>Planet, Sonne oder Schwarzes Loch zur Auswahl hinzufügen</td></tr>
@@ -393,7 +393,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <tr><td>Von eigenem Planeten ziehen</td><td>Schwarm starten; auf dem Ziel loslassen öffnet das Rad</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
 <tr><td>Zwei Finger spreizen</td><td>Zoomen, verankert zwischen den Fingern</td></tr>
-<tr><td>Marke <b>Nimmt es ein</b></td><td>Genau so viel senden, wie das Ziel erobert (was C halten tut)</td></tr>
+<tr><td>Marke <b>Nimmt es ein</b> / <b>Stuft es auf</b></td><td>Genau so viel senden, wie das Ziel erobert, oder bei einem eigenen Planeten genau so viel wie für dessen nächste Stufe (was C halten tut)</td></tr>
 <tr><td>Knopf <b>Auto</b></td><td>Angriffsautomatik setzen, dann am Rad die Schwelle ziehen (was LEERTASTE halten tut)</td></tr>
 <tr><td>Rahmen-Knopf</td><td>Antippen schaltet weiter: aus, ersetzen, hinzufügen. <b>Hinzufügen</b> ist am Keyboard Shifts Aufgabe</td></tr>
 </tbody>

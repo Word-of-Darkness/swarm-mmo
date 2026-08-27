@@ -493,6 +493,7 @@ export const zh: Catalog = {
   "radial.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化",
   "rim.give": "赠送",
   "radial.takesIt": "可攻占",
+  "radial.levelsUp": "可升级",
 
   // ── 进入界面 ───────────────────────────────────────────────────────────────────
   "landing.play": "开始游戏",
@@ -543,10 +544,13 @@ export const zh: Catalog = {
   "drag.upTo": (f: Fmt, count: number, unit: string) => `最多 ${f.n(count)} ${unit}`,
   "drag.takesWith": (f: Fmt, count: number, unit: string) =>
     `${f.n(count)} ${unit} · 可攻占`,
+  /** Held C on a friendly planet: the exact payload that buys it its next level. */
+  "drag.levelsUpWith": (f: Fmt, count: number, unit: string) =>
+    `${f.n(count)} ${unit} · 可升级`,
   "drag.intergalactic": (f: Fmt, pct: number) => `跨星系 - 途中损失 ${f.n(pct)}%`,
   "drag.unreachable": "无法抵达 - 那个星系仍在保护期内",
-  "drag.legend": "按住 0-9 发送对应比例，C 恰好攻占，空格设为自动",
-  "drag.legendTouch": "松手即可选择数量；转盘上有攻占标记和自动按钮",
+  "drag.legend": "按住 0-9 发送对应比例，C 恰好攻占或升级，空格设为自动",
+  "drag.legendTouch": "松手即可选择数量；转盘会标出恰好攻占或升级的数量，还有自动按钮",
   "drag.sourcesInRange": (f: Fmt, eligible: number, total: number, noun: string, time: string) =>
     `${f.n(total)} 个${noun}中的 ${f.n(eligible)} 个${time ? ` · ${time}` : ""}`,
 
@@ -587,6 +591,10 @@ export const zh: Catalog = {
   "flash.unreachableGalaxy": "那个星系仍在保护期内，它的边界会摧毁你送去的一切。",
   "flash.cannotTake": (f: Fmt, count: number, unit: string) =>
     `需要 ${f.n(count)} ${unit} 才能攻占`,
+  /** Held C on a friendly planet this source cannot fund a level for. Doubles as the
+   *  drag readout line, so the release refuses with the wording the preview showed. */
+  "flash.cannotLevelUp": (f: Fmt, count: number, unit: string) =>
+    `下一级还需要 ${f.n(count)} ${unit}`,
   "flash.sunSwarmsTargets": "恒星蜂群只能抵达恒星和黑洞。",
   "flash.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化。",
   "flash.planetsCannotReachBlackHole": "行星够不到黑洞，请从恒星发送。",

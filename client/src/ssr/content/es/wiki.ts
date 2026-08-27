@@ -75,7 +75,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li>${b.upgradeToLevel4} sondas para el nivel 4, y así hasta el nivel ${b.maxPlanetLevel}</li>
 </ul>
 <p>Una mejora suma 1 sonda por minuto, así que tarda en amortizarse tantos minutos como sondas costó: ${b.upgradeToLevel2} minutos para el nivel 2, ${b.upgradeToLevel4} para el nivel 4. Mejora los planetas que esperes mantener y gasta el resto en expandirte.</p>
-<p>Activa <b>Auto</b> en el menú del planeta y se mejorará solo en cuanto pueda pagarlo (véase <a href="/es/wiki/automation">Automatización</a>).</p>
+<p>Activa <b>Auto</b> en el menú del planeta y se mejorará solo en cuanto pueda pagarlo (véase <a href="/es/wiki/automation">Automatización</a>). Arrastrar desde otro de tus planetas con <b>C</b> pulsado envía justo las sondas que a este le faltan para su próximo nivel; con Auto activado, la mejora se aplica en cuanto aterriza el enjambre.</p>
 <p>La excepción es un <a href="/es/wiki/meteorites">meteorito</a>. No produce nada y no se puede mejorar.</p>`,
       related: ["getting-started", "attacking", "meteorites", "automation", "notifications"],
     },
@@ -112,7 +112,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Captura</h2>
 <p>Tus sondas pelean con los defensores al llegar. Si al final te quedan más sondas, el planeta es tuyo. El empate va para el defensor, así que tomar un planeta exige la guarnición más una. Las sondas enviadas a tus propios planetas, o a los de un aliado, los <b>refuerzan</b>.</p>
 <p>Lo que hay que superar es la guarnición <b>al llegar</b>, no la que ves al lanzar. Un defensor de nivel ${b.maxPlanetLevel} suma ${b.maxPlanetOutput} sondas por minuto todo el tiempo que tu enjambre está en vuelo, y <a href="/es/wiki/energy-and-tech">Defensa</a> puede hacer que una guarnición cuente hasta el doble.</p>
-<p>El dial de envío hace esa cuenta por ti. Si arrastras desde un solo planeta, marca el envío exacto que <b>lo conquista</b>, con el crecimiento, la Defensa y tu propio Asalto incluidos. Suelta en la marca para enviar justo eso, o mantén <b>C</b> mientras arrastras para enviar lo mismo sin abrir el dial.</p>
+<p>El dial de envío hace esa cuenta por ti. Si arrastras desde un solo planeta, marca el envío exacto que <b>lo conquista</b>, con el crecimiento, la Defensa y tu propio Asalto incluidos. Suelta en la marca para enviar justo eso, o mantén <b>C</b> mientras arrastras para enviar lo mismo sin abrir el dial. En un planeta propio, o en uno de un aliado, no hay nada que conquistar, así que la misma marca y la misma tecla envían justo lo que le falta para su próximo nivel.</p>
 <p>La marca solo se dibuja para un origen. Varios enjambres llegan como peleas distintas, y <a href="/es/wiki/energy-and-tech">Resistencia</a> le devuelve al defensor parte de sus pérdidas tras cada una, así que un ataque en grupo no tiene una cifra única a la que apuntar.</p>
 <p>Una llegada destella como una onda de choque en el color del atacante, así que un aterrizaje que no estabas mirando sigue viéndose en el mapa.</p>
 <h2>La velocidad depende de desde dónde lanzas</h2>
@@ -328,7 +328,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Un sol pasa su guarnición en cuanto llega a un umbral que tú eliges, a otro sol o a un agujero negro. Apuntado a un sol, el disco va de <b>${b.sunRelayThresholdMin} a ${b.thresholdMax} supersondas</b>. En la parte baja el sol la pasa en cuanto tiene algo, que es como se mantienen los refuerzos yendo hacia el frente; más arriba la acumula y la manda de una vez. Apuntado a un agujero negro, el disco empieza en ${b.thresholdMin}, porque las supersondas se convierten en megasondas al llegar.</p>
 <p>Mantener ESPACIO mientras arrastras desde un sol pone el umbral más bajo que puede tomar. Usa el <b>Auto</b> del disco para elegir uno más alto.</p>
 <h2>Automatización de mejora</h2>
-<p>Un planeta se mejora solo en cuanto tiene sondas de sobra, así que tu imperio sigue creciendo mientras no estás. No se puede poner en un meteorito, que nunca se puede mejorar.</p>
+<p>Un planeta se mejora solo en cuanto tiene sondas de sobra, así que tu imperio sigue creciendo mientras no estás. No se puede poner en un meteorito, que nunca se puede mejorar. Un planeta con Auto se puede completar hasta su próximo nivel en un solo arrastre con <b>C</b> pulsado, y la mejora se aplica al llegar en vez de esperar a que el planeta produzca el resto.</p>
 <p>Una automatización se borra cuando un cuerpo cambia de dueño, ya sea por conquista o por darlo a un <a href="/es/wiki/clans">compañero de clan</a>. El nuevo dueño pone la suya.</p>
 <h2>Las ráfagas de acciones están limitadas</h2>
 <p>El servidor limita cuántas acciones puede lanzar una cuenta en poco tiempo. Jugando normal nunca se llega al límite; el tráfico automatizado sí. Al saltar, las acciones se rechazan unos segundos, con una cuenta atrás abajo en el mapa.</p>
@@ -354,14 +354,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <thead><tr><th>Entrada</th><th>Acción</th></tr></thead>
 <tbody>
 <tr><td>Arrastrar planeta</td><td>Lanzar enjambre</td></tr>
-<tr><td>Dial de envío</td><td>Se engancha al 25%, 50%, 75%, 100%, y desde un solo planeta también en el envío que <a href="/es/wiki/attacking">conquista el objetivo</a></td></tr>
+<tr><td>Dial de envío</td><td>Se engancha al 25%, 50%, 75%, 100%, y desde un solo planeta también en el envío que <a href="/es/wiki/attacking">conquista el objetivo</a>, o en un planeta propio, en el envío para su próximo nivel</td></tr>
 <tr><td>Arrastrar planeta &rarr; sol</td><td>Atacar sol (${b.superProbeCost} sondas = 1 supersonda)</td></tr>
 <tr><td>Mantener 1-9 + arrastrar</td><td>Envío rápido del 10%-90%</td></tr>
 <tr><td>Mantener 0 + arrastrar</td><td>Envío rápido del 100%</td></tr>
-<tr><td>Mantener C + arrastrar</td><td>Enviar justo lo necesario para <a href="/es/wiki/attacking">tomar el objetivo</a>, sin abrir el dial</td></tr>
+<tr><td>Mantener C + arrastrar</td><td>Enviar justo lo necesario para <a href="/es/wiki/attacking">tomar el objetivo</a>, o en un planeta propio, justo lo necesario para su próximo nivel, sin abrir el dial</td></tr>
 <tr><td>Mantener ESPACIO + arrastrar</td><td>Fijar automatización de ataque</td></tr>
 <tr><td>En el dial: 1-9, 0</td><td>Enviar el 10%-90%, o todo</td></tr>
-<tr><td>En el dial: C</td><td>Enviar justo lo necesario para <a href="/es/wiki/attacking">tomar el objetivo</a></td></tr>
+<tr><td>En el dial: C</td><td>Enviar justo lo necesario para <a href="/es/wiki/attacking">tomar el objetivo</a>, o en un planeta propio, justo lo necesario para su próximo nivel</td></tr>
 <tr><td>En el dial: Intro</td><td>Enviar la cantidad marcada en el dial</td></tr>
 <tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / dar / seleccionar)</td></tr>
 <tr><td>Seleccionar en el menú</td><td>Añadir planeta, sol o agujero negro a la selección</td></tr>
@@ -392,7 +392,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <tr><td>Arrastrar desde tu planeta</td><td>Lanzar enjambre; suelta en el objetivo para abrir el dial</td></tr>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
 <tr><td>Pinza con dos dedos</td><td>Zoom, anclado entre los dedos</td></tr>
-<tr><td>Marca <b>lo conquista</b></td><td>Enviar justo lo necesario para tomar el objetivo (lo que hace mantener C)</td></tr>
+<tr><td>Marca <b>lo conquista</b> / <b>lo mejora</b></td><td>Enviar justo lo necesario para tomar el objetivo, o en un planeta propio, justo lo necesario para su próximo nivel (lo que hace mantener C)</td></tr>
 <tr><td>Botón <b>Auto</b></td><td>Fijar automatización de ataque y arrastrar el dial para el umbral (lo que hace mantener ESPACIO)</td></tr>
 <tr><td>Botón Marco</td><td>Tócalo para recorrer apagado, sustituir, sumar. <b>Sumar</b> es el trabajo de Mayús en un teclado</td></tr>
 </tbody>

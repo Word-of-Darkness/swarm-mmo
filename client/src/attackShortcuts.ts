@@ -1,6 +1,7 @@
 /**
  * The keys that stand in for a turn of the send dial: a digit for a share of the garrison,
- * C for the send that exactly takes the target.
+ * C for the exact send — the one that takes a target off its owner, or that buys a friendly
+ * planet its next level.
  *
  * Held during a launch drag they decide the drop without ever opening the dial; pressed
  * while the dial is open they commit it. Both readings have to agree on what `0` means, so
@@ -34,12 +35,12 @@ export function heldQuickPercent(keys: ReadonlySet<string>): number | undefined 
   return undefined;
 }
 
-/** Whether a key is the capture modifier, in either case. */
-export function isCaptureKey(key: string): boolean {
+/** Whether a key is the exact-send modifier, in either case. */
+export function isExactSendKey(key: string): boolean {
   return key === "c" || key === "C";
 }
 
-/** Whether the capture modifier is among a set of held keys. */
-export function heldCapture(keys: ReadonlySet<string>): boolean {
+/** Whether the exact-send modifier is among a set of held keys. */
+export function heldExactSend(keys: ReadonlySet<string>): boolean {
   return keys.has("c") || keys.has("C");
 }
