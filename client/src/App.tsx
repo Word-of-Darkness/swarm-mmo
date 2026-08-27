@@ -294,7 +294,11 @@ export default function App() {
         return;
       }
       try {
-        const fingerprint = await getFingerprint();
+        // The fingerprint exists to cap guest creation per device, so it is computed only
+        // when a guest is about to be created: an identity with no account yet. An account
+        // that already exists (a respawn) is entered without it, and a verified one is never
+        // fingerprinted at all; the server records it for guests alone.
+        const fingerprint = hasAccount(c, id) ? "" : await getFingerprint();
         // Without a fingerprint the server cannot apply the one-guest-per-device cap, so it
         // refuses (`guest_entry` in the module). Answering here saves the round trip and
         // still works against a server that predates the rule. Two exemptions, both of which

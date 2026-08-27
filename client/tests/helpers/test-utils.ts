@@ -659,6 +659,27 @@ export async function querySql(sql: string): Promise<any[]> {
 }
 
 /**
+ * `querySql`, as the module owner. Private tables (`guest_fingerprint`, `player_email`)
+ * are only readable by the owner, and the owner is the service identity in this suite.
+ * Same contract as `querySql`: `[]` when the query is rejected, so check the row count.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- SQL rows are dynamically shaped
+export async function querySqlAsOwner(sql: string): Promise<any[]> {
+  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/sql`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain", Authorization: `Bearer ${getServiceToken()}` },
+    body: sql,
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
+    return data[0].rows;
+  }
+  return [];
+}
+
+/**
  * Run a statement that writes, as the service identity, and report whether it was accepted.
  *
  * `querySql` above is unauthenticated and so can only read. Setting up a board state by hand

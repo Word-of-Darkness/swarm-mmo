@@ -4296,10 +4296,17 @@ const GUEST_DEVICE_TAKEN_ERR: &str =
 
 /// Upsert the fingerprint -> guest-identity mapping used by the per-device cap.
 ///
+/// Guests only. The fingerprint exists for one purpose, capping guest creation per device,
+/// and a verified address is the proof of identity that makes the cap unnecessary. So a
+/// verified account never holds a fingerprint: none is recorded for it here (every caller
+/// checks), and the rows a guest held are dropped the moment it verifies or logs into an
+/// account (`forget_guest_fingerprints`). The cost is that a verified player whose token is
+/// gone arrives as a free device and is given a guest rather than told to log in; logging
+/// in from the User panel then discards that guest and recovers the account.
+///
 /// A mapping that points at a different identity whose player row still exists is left
 /// alone. Overwriting it would let a colliding device take the first owner's slot, and the
-/// slot is the whole cap: the first account on a device keeps it until that account is gone
-/// (see `discard_guest_account`, which clears the row).
+/// slot is the whole cap: the first guest on a device keeps it until that guest is gone.
 fn record_guest_fingerprint(ctx: &ReducerContext, fingerprint: &str, identity: Identity) {
     match ctx.db.guest_fingerprint().fingerprint().find(&fingerprint.to_string()) {
         Some(row) => {
@@ -4318,6 +4325,18 @@ fn record_guest_fingerprint(ctx: &ReducerContext, fingerprint: &str, identity: I
                 identity,
             });
         }
+    }
+}
+
+/// Drop every fingerprint row pointing at `identity`. Called when a guest stops being one:
+/// it verified an address, or it logged into an account and was discarded.
+pub(crate) fn forget_guest_fingerprints(ctx: &ReducerContext, identity: Identity) {
+    let rows: Vec<String> = ctx.db.guest_fingerprint().iter()
+        .filter(|gf| gf.identity == identity)
+        .map(|gf| gf.fingerprint)
+        .collect();
+    for fingerprint in rows {
+        ctx.db.guest_fingerprint().fingerprint().delete(&fingerprint);
     }
 }
 
@@ -4632,22 +4651,11 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
         ctx.db.command_preset().preset_id().delete(id);
     }
 
-    // Hand any guest-fingerprint mapping to the account this one is merging into, rather
-    // than deleting it. The device is not free afterwards: it belongs to `into`, and the
-    // mapping is what says so. Deleting it left the device spoken for by nobody, so the
-    // next time it arrived without a stored token `guest_entry` saw an unclaimed
-    // fingerprint and created a brand-new empty guest instead of asking for the address
-    // that owns the account — the same device, silently in a different world.
-    let carried_fingerprints: Vec<String> = ctx.db.guest_fingerprint().iter()
-        .filter(|gf| gf.identity == identity)
-        .map(|gf| gf.fingerprint)
-        .collect();
-    for fingerprint in carried_fingerprints {
-        ctx.db.guest_fingerprint().fingerprint().update(GuestFingerprint {
-            fingerprint,
-            identity: into,
-        });
-    }
+    // The guest's fingerprint rows go with it. `into` is a verified account, and verified
+    // accounts hold no fingerprint (see `record_guest_fingerprint`), so the rows are
+    // dropped rather than re-pointed. The device is free afterwards: without its token it
+    // gets a guest, and logging in from the panel brings it back here.
+    forget_guest_fingerprints(ctx, identity);
 
     // Remove this player's individual tech upgrades, and the mirror row derived from them.
     let player_upgrades: Vec<u64> = ctx.db.player_upgrade().player_id().filter(identity)
@@ -5767,16 +5775,20 @@ fn play_as_guest_inner(
         fp_owned_by_other,
     ) {
         GuestEntry::Resume => {
-            // Keep this device's mapping fresh so the cap also protects accounts
-            // that were created before fingerprinting existed.
-            if let Some(ref fp) = fp {
-                record_guest_fingerprint(ctx, fp, sender);
+            // Keep this device's mapping fresh so the cap also protects guests that were
+            // created before fingerprinting existed. Guests only: see `record_guest_fingerprint`.
+            if let (Some(fp), Some(p)) = (&fp, &player) {
+                if !p.verified {
+                    record_guest_fingerprint(ctx, fp, sender);
+                }
             }
             return Ok(());
         }
         GuestEntry::Respawn => {
-            if let Some(ref fp) = fp {
-                record_guest_fingerprint(ctx, fp, sender);
+            if let (Some(fp), Some(p)) = (&fp, &player) {
+                if !p.verified {
+                    record_guest_fingerprint(ctx, fp, sender);
+                }
             }
             // Unreachable: `Respawn` is only returned when the row exists. An `Err` rather
             // than an unwrap, because a panic takes the whole WASM instance down.
@@ -5837,9 +5849,13 @@ fn play_as_guest_inner(
     establish_home(ctx, &home_pos, sender, galaxy_id);
     recount_planets(ctx, sender);
 
-    // Record this device's fingerprint so future guest creations are capped.
+    // Record this device's fingerprint so future guest creations are capped. Only for a
+    // guest: an account created with a verified address (login before play) is not one,
+    // and verified accounts hold no fingerprint (see `record_guest_fingerprint`).
     if let Some(ref fp) = fp {
-        record_guest_fingerprint(ctx, fp, sender);
+        if !already_verified {
+            record_guest_fingerprint(ctx, fp, sender);
+        }
     }
 
     // Attribution happens only here, in the brand-new-account branch. Every other outcome of

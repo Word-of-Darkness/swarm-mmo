@@ -23,16 +23,14 @@ import {
  *  - A token that WORKS must not be thrown away because the network was briefly down. Only
  *    SpacetimeDB's explicit token-verification rejection may revoke this credential; a
  *    timeout or failed token exchange says nothing about its validity.
- *  - A device that logged in by email must not be handed a brand-new empty account when its
- *    token goes. `verify_email` -> `discard_guest_account` deletes the guest_fingerprint row
- *    of the guest it discards, and only `play_as_guest`'s Resume branch rewrites one — which
- *    a returning player never reaches, because the client early-returns at `hasPlayer`. So
- *    the linked device's fingerprint is spoken for by nobody, `guest_entry` returns `Create`
- *    instead of `DeviceTaken`, and the player lands in an empty galaxy instead of being told
- *    to log in.
+ *  - A device that logged in by email is a free device once its token goes. Verified
+ *    accounts are not fingerprinted (see `record_guest_fingerprint` in the module): the
+ *    guest's row is dropped when it logs in, and nothing records one for the account. So
+ *    the gate sees an unclaimed fingerprint and hands out a guest, and the way back is the
+ *    same as on any new device, the email form in the User panel, which discards that
+ *    guest and aliases the device onto the account again. What must hold is that this
+ *    round trip works and leaves no second account behind.
  *
- * Both cases end at the same place for the player (the email form), which is why the report
- * describes one symptom; they are separate defects.
  */
 
 test.beforeAll(async () => { await resetModuleState(); });
@@ -142,7 +140,7 @@ test.describe("A stored token that still works", () => {
 });
 
 test.describe("A device that logged in by email", () => {
-  test("is refused, not given a new account, when its token goes", async ({ page, browser }) => {
+  test("gets a guest when its token goes, and logging in again recovers the account", async ({ page, browser }) => {
     test.setTimeout(120_000);
     const email = `linked-${Date.now()}@swarm-mmo.com`;
 
@@ -155,7 +153,7 @@ test.describe("A device that logged in by email", () => {
     }, { timeout: 10_000 }).toBe(true);
 
     // Device B logs into the same account. Its own guest is discarded and its device
-    // identity is aliased to A's primary, which is the state the report starts from.
+    // identity is aliased to A's primary.
     const ctx = await browser.newContext();
     const pageB = await ctx.newPage();
     try {
@@ -165,7 +163,7 @@ test.describe("A device that logged in by email", () => {
         .toBe(account);
 
       // A reload, the way a player returns to the game. It resumes through the link and
-      // never calls play_as_guest, so nothing re-records this device's fingerprint.
+      // never calls play_as_guest.
       await pageB.reload();
       await pageB.locator("canvas").waitFor({ state: "visible", timeout: 25_000 });
       expect((await readIdentities(pageB)).primary).toBe(account);
@@ -176,22 +174,21 @@ test.describe("A device that logged in by email", () => {
       await pageB.goto("/");
       await pageB.getByTestId("play").click();
 
-      // Let the entry flow settle either way — refused, or in a world — before asking which
-      // it was, so a failure here names the account that should not exist rather than only
-      // reporting a missing element.
-      await expect(pageB.getByTestId("guest-blocked").or(pageB.locator("canvas")))
-        .toBeVisible({ timeout: 25_000 });
+      // A verified account holds no fingerprint, so this is a free device: it gets a guest
+      // of its own rather than the account, which it has not proved it owns.
+      await pageB.locator("canvas").waitFor({ state: "visible", timeout: 25_000 });
+      const { raw: guestRaw, primary: guestPrimary } = await readIdentities(pageB);
+      expect(guestPrimary, "the device was handed an account it did not prove it owns").not.toBe(account);
+      expect((await playerRows(guestRaw)).length, "no guest was created for the free device").toBe(1);
 
-      // The device is spoken for by a live account, so the gate must refuse it and ask for
-      // the address that proves it — the same answer device A gets. Instead the fingerprint
-      // row was deleted when B logged in and never rewritten, so the gate sees a free device
-      // and creates a second, empty account.
-      const { raw, primary } = await readIdentities(pageB);
-      expect(primary, "the device is acting as an account it did not prove it owns").not.toBe(account);
-      expect((await playerRows(raw)).length, "a second account was created for this device").toBe(0);
-      await expect(pageB.getByTestId("guest-blocked"), "a linked device was not asked for its email")
-        .toBeVisible();
-      await expect(pageB.locator("canvas")).toHaveCount(0);
+      // The way back: the same address, from the panel. The guest is discarded and the
+      // device is aliased onto the account again, leaving no second account behind.
+      await linkEmailFromPanel(pageB, email);
+      await expect.poll(async () => (await readIdentities(pageB)).primary, { timeout: 25_000 })
+        .toBe(account);
+      await expect.poll(async () => (await playerRows(guestRaw)).length, { timeout: 10_000 })
+        .toBe(0);
+      expect((await playerRows(account)).length, "the account itself was lost").toBe(1);
     } finally {
       await pageB.evaluate(() => {
         const cleanup = (window as unknown as { __cleanupSpacetimeDb?: () => void }).__cleanupSpacetimeDb;

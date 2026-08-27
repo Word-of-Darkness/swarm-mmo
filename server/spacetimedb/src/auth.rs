@@ -326,6 +326,8 @@ pub fn verify_email(
                 });
             }
         }
+        // No longer a guest, so no longer fingerprinted (see `record_guest_fingerprint`).
+        crate::forget_guest_fingerprints(ctx, account);
     }
 
     Ok(())
