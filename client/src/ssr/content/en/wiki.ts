@@ -84,7 +84,7 @@ export function wikiPages(b: Balance): WikiPage[] {
     // that used to be here was escaped again and showed up as literal "&amp;" in the tab.
     title: "Meteorites & Free Credits" + SUFFIX,
     description:
-      "Meteorites are temporary planets in Swarm MMO. Hold one for the hour it lasts and it pays 1 credit, one of four ways to earn credits without buying them.",
+      "Meteorites are temporary planets in Swarm MMO. Hold one for the hour it lasts and it pays 1 credit, one of three ways to earn credits without buying them.",
     heading: "Meteorites",
     lead: "Temporary planets that pay a credit to whoever holds them at the end.",
     body: `
@@ -174,7 +174,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 </ul>
 <p>Once both hold, click the black hole and choose <b>Collapse</b>.</p>
 <h2>What a collapse pays</h2>
-<p>Collapsing pays no energy. It grants a permanent <b>prestige</b> level, which adds one energy per minute to every sun you own anywhere in the universe, and <b>${b.collapseReward} credits</b>. Only the player who collapses the black hole gets either. See <a href="/wiki/prestige">Prestige</a>.</p>
+<p>Collapsing pays no energy and no credits. It grants a permanent <b>prestige</b> level, which adds one energy per minute to every sun you own anywhere in the universe. The player who collapses the black hole gets a level, and so does every clan ally who holds a sun in the galaxy: one level each, however many suns they held. See <a href="/wiki/prestige">Prestige</a>.</p>
 <p>A collapse also wipes the entire galaxy, including every planet and sun <em>you</em> hold there. Since you had to conquer the galaxy to qualify, most of what is destroyed is your own, and your income drops until you have rebuilt.</p>
 <h2>Instability</h2>
 <p>${b.instabilityDays} days after a galaxy is created, its black hole turns <b>unstable</b> and starts eating its own garrison: ${b.consumptionStartPerDay} megaprobe a day at first, doubling every day after that.</p>
@@ -185,7 +185,7 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 </tbody>
 </table>
 <p>One megaprobe is ${b.probesPerMegaprobe} probes, two conversions deep, so the probes column is the one that compares against what your planets make.</p>
-<p>If the garrison reaches 0, the galaxy collapses exactly as a player-triggered collapse does, every planet and sun in it destroyed, except nobody is paid: no prestige level, no credits.</p>
+<p>If the garrison reaches 0, the galaxy collapses exactly as a player-triggered collapse does, every planet and sun in it destroyed, except nobody gains a prestige level.</p>
 <p>The black hole has to be yours to feed: a hostile arrival subtracts from the garrison instead of adding to it. Holding a galaxy means holding its black hole.</p>
 <p>Click a black hole you own and the menu names the time its garrison has left, the next megaprobes to come off it and when, and what the coming day takes, which is what a feed has to match to hold the garrison level.</p>
 <p>A galaxy nobody garrisons is gone at day ${b.instabilityDays}. One that is held lasts about a month, and holding more of it buys very little extra: the rate doubles daily, so quadrupling what you produce moves the day it falls by about two. Every planet in the disk at max level reaches day ${b.fullDiskLifetimeDays}.</p>
@@ -200,20 +200,19 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
     nav: "Prestige",
     title: "Prestige" + SUFFIX,
     description:
-      `Prestige is permanent progression in Swarm MMO. Every galaxy you collapse adds 1 energy per minute to every sun you own, anywhere in the universe, and pays ${b.collapseReward} credits.`,
+      "Prestige is permanent progression in Swarm MMO. Every galaxy your clan collapses adds 1 energy per minute to every sun you own, anywhere in the universe.",
     heading: "Prestige",
-    lead: "Prestige is the lasting half of what a galaxy collapse pays. It raises the energy every sun you own produces, permanently and everywhere.",
+    lead: "Prestige is everything a galaxy collapse pays. It raises the energy every sun you own produces, permanently and everywhere.",
     body: `
-<p>You gain one prestige level each time you collapse a <a href="/wiki/black-holes">black hole</a>. A sun then produces <b>1 + your prestige level</b> energy per minute for you: 1 before your first collapse, 2 after it, 3 after the second. There is no cap, and the bonus covers every sun you hold, not only the ones in the galaxy you collapsed.</p>
+<p>You gain one prestige level each time you collapse a <a href="/wiki/black-holes">black hole</a>, or a clan ally collapses one in a galaxy where you hold a sun. A sun then produces <b>1 + your prestige level</b> energy per minute for you: 1 before your first collapse, 2 after it, 3 after the second. There is no cap, and the bonus covers every sun you hold, not only the ones in the galaxy that collapsed.</p>
 <table>
 <thead><tr><th>Prestige</th><th>Energy per sun per minute</th><th>Income from ${b.prestigeSampleSuns} suns</th></tr></thead>
 <tbody>
 ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td><td>${row.income} / min</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>The same collapse pays <b>${b.collapseReward} credits</b>, which buy cosmetics and the Command Center (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>).</p>
 <h2>Earning a level</h2>
-<p>A collapse needs you to own the black hole with <b>${b.collapseThreshold} megaprobes</b> garrisoned there, and every sun in the galaxy held by you or a clan ally. <a href="/wiki/black-holes">Black Holes</a> has the full path.</p>
+<p>A collapse needs you to own the black hole with <b>${b.collapseThreshold} megaprobes</b> garrisoned there, and every sun in the galaxy held by you or a clan ally. <a href="/wiki/black-holes">Black Holes</a> has the full path. You gain the level whether or not you owned a sun there yourself, since the black hole was yours.</p>
 <h2>What a collapse costs</h2>
 <p>The collapse deletes the galaxy: every planet and sun in it, yours included, along with their automations. Holdings in other galaxies are untouched, and nobody is removed from the game. If it leaves you with nothing at all, rebuild from what you hold elsewhere or use <b>Restart</b> in the account panel for a fresh home system.</p>
 <p>A galaxy can also collapse on its own: ${b.instabilityDays} days after it is created, its black hole turns unstable and starts eating its own garrison. If that garrison runs out, the galaxy collapses the same way, but nobody is paid. Holding a galaxy past day ${b.instabilityDays} means feeding its black hole (see <a href="/wiki/black-holes">Black Holes</a>).</p>
@@ -222,7 +221,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Why later levels are still worth it</h2>
 <p>Each level adds the same flat 1 energy per sun, so the first collapse doubles your rate and the tenth adds 10%. What keeps the later ones worth taking is the tech tree: a single upgrade run to level ${b.maxTechLevel} costs ${b.techRunTotal} energy (see <a href="/wiki/energy-and-tech">Energy &amp; Tech</a>).</p>
 <h2>Prestige in a clan</h2>
-<p>Allied suns count toward the sun requirement, so a <a href="/wiki/clans">clan</a> can conquer a galaxy together, but the prestige level goes to the single player who collapses the black hole. Clans usually rotate who holds the black hole across collapses.</p>
+<p>Allied suns count toward the sun requirement, so a <a href="/wiki/clans">clan</a> can conquer a galaxy together, and the level is paid out the same way: everyone who holds a sun in the galaxy when it collapses gains one, plus whoever owned the black hole. A member who held nothing there gains nothing. Spreading the clan's suns across the galaxy is therefore worth more than concentrating them.</p>
 <h2>Where you see it</h2>
 <p>Your own level and the rate it gives you are in the <b>Tech</b> panel next to your energy balance. Another player's card shows <b>Galaxies collapsed</b> once they have one. The collapse confirmation spells out the before and after rate.</p>`,
     related: ["black-holes", "energy-and-tech", "clans", "suns"],
@@ -271,13 +270,13 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
     nav: "Clans",
     title: "Clans & Alliances" + SUFFIX,
     description:
-      "Form or join a clan in Swarm MMO. Clan members are allies whose planets you reinforce instead of attack, and their suns count toward a galaxy collapse.",
+      "Form or join a clan in Swarm MMO. Clan members are allies whose planets you reinforce instead of attack, and their suns both count toward a galaxy collapse and earn them prestige when it happens.",
     heading: "Clans",
     body: `
 <p>Start a clan from the clan panel, or accept an invite from another player. Clan members count as <b>allies</b>, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members.</p>
 <p>You can hand any planet, sun or black hole you own to a clanmate. It changes hands at once and keeps its probes and level; any automation on it is cleared, and only they can give it back. <a href="/wiki/meteorites">Meteorites</a> cannot be given away.</p>
 <p>Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> requires holding <b>every sun</b> in it, and suns held by your clanmates count toward that. A clan takes a galaxy much faster than a solo player, and a contested galaxy is hard to take any other way.</p>
-<p>The <a href="/wiki/prestige">prestige</a> level a collapse grants goes only to the member who collapses the black hole, not to the whole clan. Clans usually take turns: whoever holds the black hole banks the level, and someone else takes the next galaxy.</p>`,
+<p>The <a href="/wiki/prestige">prestige</a> level a collapse grants goes to every member who holds a sun in that galaxy, and to the member who owned the black hole. A member who holds nothing there gains nothing, so it is worth each member taking a sun of their own rather than letting one of them hold all of them.</p>`,
     related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
   },
   {
@@ -443,12 +442,11 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns and black holes by condition and apply one action to all of them (${b.commandCentreCredits} credits for ${b.commandCentreDays} days, or ${b.commandCentreDayCredits} for a single day).</li>
 </ul>
 <h2>Where they come from</h2>
-<p>You can buy them in the Customize panel (the palette icon), or earn them four ways:</p>
+<p>You can buy them in the Customize panel (the palette icon), or earn them three ways:</p>
 <ul>
 <li>Hold a <a href="/wiki/meteorites">meteorite</a> for its hour: ${b.meteoriteReward} credit.</li>
 <li>Finish each of the three <a href="/wiki/getting-started">quests</a>: ${b.questReward} credits apiece, once.</li>
 <li>Invite a player who reaches ${b.referralQualifyEnergy} total energy: ${b.referralReward} credits.</li>
-<li>Collapse a <a href="/wiki/black-holes">black hole</a>: ${b.collapseReward} credits.</li>
 </ul>
 <p>Earning works on a guest account, and credits you earn as a guest follow you into the account you sign into. Spending them needs a verified email.</p>
 <h2>Invite links</h2>

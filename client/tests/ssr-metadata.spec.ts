@@ -13,7 +13,6 @@ import {
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   BORDER_TOLL_DECAY_PCT_PER_DAY,
   BORDER_TOLL_OPEN_DAYS,
-  COLLAPSE_REWARD_CREDITS,
   COMMAND_CENTER_COST_CREDITS,
   METEORITE_SPAWN_INTERVAL_MS,
   REFERRAL_REWARD_CREDITS,
@@ -281,7 +280,6 @@ test.describe("Wiki and code agree on the numbers", () => {
       expect(b.borderTollOpenDays).toBe(String(BORDER_TOLL_OPEN_DAYS));
       expect(b.commandCentreCredits).toBe(String(COMMAND_CENTER_COST_CREDITS));
       expect(b.referralReward).toBe(String(REFERRAL_REWARD_CREDITS));
-      expect(b.collapseReward).toBe(String(COLLAPSE_REWARD_CREDITS));
       expect(b.meteoriteSpawnMinutes).toBe(String(METEORITE_SPAWN_INTERVAL_MS / 60_000));
       expect(b.maxPlanetLevel).toBe(String(MAX_LEVEL));
       expect(b.logsKept).toBe(String(MAX_LOGS_PER_PLAYER));
@@ -301,10 +299,7 @@ test.describe("Wiki and code agree on the numbers", () => {
         }
       };
 
-      await quotes({ kind: "wiki-article", page: "black-holes" }, [
-        b.collapseThreshold,
-        b.collapseReward,
-      ]);
+      await quotes({ kind: "wiki-article", page: "black-holes" }, [b.collapseThreshold]);
       await quotes({ kind: "wiki-article", page: "meteorites" }, [b.meteoriteSpawnMinutes]);
       await quotes({ kind: "wiki-article", page: "notifications" }, [b.logsKept]);
       // The border toll falls with age rather than one bold figure, so what every locale
@@ -327,7 +322,6 @@ test.describe("Wiki and code agree on the numbers", () => {
         b.commandCentreDays,
         b.referralQualifyEnergy,
         b.referralReward,
-        b.collapseReward,
         b.setColourCredits,
       ]);
       // The upgrade curve is spelled out term by term, so check the terms, not the formula.

@@ -49,8 +49,8 @@ pub fn grant_credits(
     let target_identity = primary_identity(ctx, device_identity);
     // A PURCHASE only ever lands on a verified account: a guest has no way to prove the
     // identity is theirs on the next device, so paying into one would strand the money.
-    // (The in-world payouts do reach guests — see `process_meteorite_expiry` and
-    // `collapse_galaxy` — because they are earned in-world, not paid for.)
+    // (The in-world payouts do reach guests — see `process_meteorite_expiry` — because
+    // they are earned in-world, not paid for.)
     require_verified_player(ctx, target_identity)?;
     // Record the session in the same (transactional) reducer as the grant, so the
     // two can never diverge — if the grant rolls back, so does the record.

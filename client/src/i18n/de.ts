@@ -307,8 +307,8 @@ export const de: Catalog = {
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `Das Schwarze Loch einer Galaxie wird mit ${f.n(instabilityDays)} Tagen instabil und beginnt, seine eigene Garnison aufzuzehren, ${f.n(startRate)} Megasonde am ersten Tag und danach jeden Tag doppelt so viel. Erreicht sie 0, kollabiert die Galaxie und zahlt niemandem etwas aus.`,
   "tips.collapse.title": "Eine Galaxie kollabieren",
-  "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
-    `Ein Kollaps braucht ${f.n(megaprobes)} Megasonden am Schwarzen Loch und jede Sonne der Galaxie in deiner Hand oder in der eines Clan-Verbündeten. Er zahlt ${f.n(reward)} Credits und gibt jeder Sonne, die du irgendwo besitzt, dauerhaft 1 Energie pro Minute mehr.`,
+  "tips.collapse.body": (f: Fmt, megaprobes: number) =>
+    `Ein Kollaps braucht ${f.n(megaprobes)} Megasonden am Schwarzen Loch und jede Sonne der Galaxie in deiner Hand oder in der eines Clan-Verbündeten. Er gibt jeder Sonne, die du irgendwo besitzt, dauerhaft 1 Energie pro Minute mehr, und jedes Clanmitglied mit einer Sonne in der Galaxie bekommt das ebenfalls.`,
 
   "quest.heading": "Quests",
   "quest.show": "Quests einblenden",
@@ -734,6 +734,8 @@ export const de: Catalog = {
     `Zehrt seine Garnison auf. Noch ${f.n(+hours)} ${f.plural(+hours, "Stunde", "Stunden")} bei aktueller Rate`,
   "log.blackHoleCollapsed":
     "Garnison aufgebraucht. Die Galaxie ist kollabiert und hat niemandem etwas ausgezahlt",
+  "log.collapsePrestige": (f: Fmt, rate: string) =>
+    `+1 Prestige. Jede Sonne in deinem Besitz bringt jetzt ${f.n(+rate)} Energie pro Minute`,
   "log.sunConqueredFrom": (_f: Fmt, name: string) =>
     `Mit Supersonden von ${name} erobert`,
   "log.sunLostTo": (_f: Fmt, name: string) => `An Supersonden-Angriff von ${name} verloren`,

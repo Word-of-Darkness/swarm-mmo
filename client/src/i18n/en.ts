@@ -330,8 +330,8 @@ export const en = {
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `A galaxy's black hole turns unstable at ${f.n(instabilityDays)} days old and starts eating its own garrison, ${f.n(startRate)} megaprobe the first day and twice as much every day after. Let it reach 0 and the galaxy collapses, paying nobody.`,
   "tips.collapse.title": "Collapsing a Galaxy",
-  "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
-    `Collapsing a black hole needs ${f.n(megaprobes)} megaprobes garrisoned and every sun in the galaxy held by you or a clan ally. It pays ${f.n(reward)} credits and permanently adds 1 energy per minute to every sun you own, anywhere.`,
+  "tips.collapse.body": (f: Fmt, megaprobes: number) =>
+    `Collapsing a black hole needs ${f.n(megaprobes)} megaprobes garrisoned and every sun in the galaxy held by you or a clan ally. It permanently adds 1 energy per minute to every sun you own, anywhere, and every clanmate holding a sun in the galaxy gains that too.`,
 
   "quest.heading": "Quests",
   "quest.show": "Show quests",
@@ -800,6 +800,8 @@ export const en = {
   "log.blackHoleUnstable": (f: Fmt, hours: string) =>
     `Consuming its garrison. ${f.n(+hours)} ${f.plural(+hours, "hour", "hours")} left at the current rate`,
   "log.blackHoleCollapsed": "Garrison ran out. The galaxy collapsed and paid nobody",
+  "log.collapsePrestige": (f: Fmt, rate: string) =>
+    `+1 prestige. Every sun you own now earns ${f.n(+rate)} energy per minute`,
   "log.sunConqueredFrom": (_f: Fmt, name: string) => `Conquered by super-probes from ${name}`,
   "log.sunLostTo": (_f: Fmt, name: string) => `Lost to super-probe attack from ${name}`,
 

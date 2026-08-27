@@ -86,7 +86,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Göktaşları",
       title: "Göktaşları & Bedava Kredi" + SUFFIX,
       description:
-        "Göktaşları Swarm MMO'daki geçici gezegenlerdir. Bir saatlik ömrü boyunca elinde tutarsan 1 kredi öder; kredi kazanmanın satın almadan işleyen dört yolundan biri.",
+        "Göktaşları Swarm MMO'daki geçici gezegenlerdir. Bir saatlik ömrü boyunca elinde tutarsan 1 kredi öder; kredi kazanmanın satın almadan işleyen üç yolundan biri.",
       heading: "Göktaşları",
       lead: "Süresi dolduğunda kimin elindeyse ona bir kredi ödeyen geçici gezegenler.",
       body: `
@@ -176,7 +176,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
 </ul>
 <p>İkisi de sağlandığında kara deliğe tıkla ve <b>Çökert</b>'i seç.</p>
 <h2>Çökertme ne öder</h2>
-<p>Çökertme enerji ödemez. Kalıcı bir <b>prestij</b> seviyesi verir; bu seviye, evrenin neresinde olursa olsun sahip olduğun her güneşe dakikada bir enerji ekler, ayrıca <b>${b.collapseReward} kredi</b> öder. İkisini de yalnızca kara deliği çökerten oyuncu kazanır. Bkz. <a href="/tr/wiki/prestige">Prestij</a>.</p>
+<p>Çökertme ne enerji ne kredi öder. Kalıcı bir <b>prestij</b> seviyesi verir; bu seviye, evrenin neresinde olursa olsun sahip olduğun her güneşe dakikada bir enerji ekler. Kara deliği çökerten oyuncu bir seviye kazanır, galaksideki bir güneşi tutan her klan müttefiki de kazanır: kaç güneş tuttuğuna bakılmaksızın kişi başı bir seviye. Bkz. <a href="/tr/wiki/prestige">Prestij</a>.</p>
 <p>Çökertme ayrıca <em>senin</em> orada tuttuğun her gezegen ve güneş dâhil bütün galaksiyi siler. Hak kazanmak için galaksiyi fethetmen gerektiğinden yok olanın çoğu kendi malındır ve yeniden kurana kadar gelirin düşer.</p>
 <h2>Dengesizlik</h2>
 <p>Bir galaksi oluşturulduktan ${b.instabilityDays} gün sonra kara deliği <b>dengesizleşir</b> ve kendi garnizonunu yemeye başlar: başlangıçta günde ${b.consumptionStartPerDay} mega sonda, sonra her gün ikiye katlanan bir hızla.</p>
@@ -187,7 +187,7 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 </tbody>
 </table>
 <p>Bir mega sonda ${b.probesPerMegaprobe} sondadır, iki dönüşüm derinliğinde, bu yüzden günde sonda sütunu gezegenlerinin ürettiğiyle karşılaştırılan sütundur.</p>
-<p>Garnizon 0'a inerse galaksi, bir oyuncunun tetiklediği çökertmedeki gibi çöker, içindeki her gezegen ve güneş yok olur; tek fark kimseye ödeme yapılmamasıdır: ne prestij seviyesi, ne kredi.</p>
+<p>Garnizon 0'a inerse galaksi, bir oyuncunun tetiklediği çökertmedeki gibi çöker, içindeki her gezegen ve güneş yok olur; tek fark kimsenin prestij seviyesi kazanmamasıdır.</p>
 <p>Kara deliği beslemek için onun sana ait olması gerekir: düşman bir varış garnizona eklemek yerine ondan düşer. Bir galaksiyi elinde tutmak, onun kara deliğini elinde tutmak demektir.</p>
 <p>Sana ait bir kara deliğe tıkladığında menü, garnizonun kalan süresini, sıradaki ne kadar mega sondanın ne zaman düşeceğini ve gelecek günün ne kadar götüreceğini yazar; son sayı, garnizonu yerinde tutmak için beslemenin karşılaması gereken miktardır.</p>
 <p>Kimsenin garnizon koymadığı bir galaksi ${b.instabilityDays}. günde yok olur. Aktif olarak tutulan biri yaklaşık bir ay dayanır, ve daha fazlasını tutmak neredeyse hiçbir şey katmaz: hız her gün ikiye katlandığından üretimini dört katına çıkarmak çöküş gününü yalnızca yaklaşık iki gün geciktirir. Diskteki her gezegen en yüksek seviyedeyken çöküş ${b.fullDiskLifetimeDays}. günde gerçekleşir.</p>
@@ -202,20 +202,19 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
       nav: "Prestij",
       title: "Prestij" + SUFFIX,
       description:
-        `Prestij, Swarm MMO'daki kalıcı ilerlemedir. Çökerttiğin her galaksi, evrenin neresinde olursa olsun sahip olduğun her güneşe dakikada 1 enerji ekler ve ${b.collapseReward} kredi öder.`,
+        `Prestij, Swarm MMO'daki kalıcı ilerlemedir. Klanının çökerttiği her galaksi, evrenin neresinde olursa olsun sahip olduğun her güneşe dakikada 1 enerji ekler.`,
       heading: "Prestij",
-      lead: "Prestij, bir galaksi çökertmesinin ödediğinin kalıcı yarısıdır. Sahip olduğun her güneşin ürettiği enerjiyi kalıcı olarak ve her yerde yükseltir.",
+      lead: "Prestij, bir galaksi çökertmesinin ödediği her şeydir. Sahip olduğun her güneşin ürettiği enerjiyi kalıcı olarak ve her yerde yükseltir.",
       body: `
-<p>Bir <a href="/tr/wiki/black-holes">kara deliği</a> her çökerttiğinde bir prestij seviyesi kazanırsın. Bir güneş bundan sonra senin için dakikada <b>1 + prestij seviyen</b> enerji üretir: ilk çökertmeden önce 1, sonra 2, ikincisinden sonra 3. Seviye sayısında bir üst sınır yoktur ve bonus yalnızca çökerttiğin galaksideki güneşlere değil, elindeki her güneşe uygulanır.</p>
+<p>Bir <a href="/tr/wiki/black-holes">kara deliği</a> her çökerttiğinde, ya da bir klan müttefikin senin de bir güneş tuttuğun bir galakside kara delik çökerttiğinde, bir prestij seviyesi kazanırsın. Bir güneş bundan sonra senin için dakikada <b>1 + prestij seviyen</b> enerji üretir: ilk çökertmeden önce 1, sonra 2, ikincisinden sonra 3. Seviye sayısında bir üst sınır yoktur ve bonus yalnızca çöken galaksideki güneşlere değil, elindeki her güneşe uygulanır.</p>
 <table>
 <thead><tr><th>Prestij</th><th>Güneş başına dakikada enerji</th><th>${b.prestigeSampleSuns} güneşten gelir</th></tr></thead>
 <tbody>
 ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td><td>${row.income} / dk</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>Aynı çökertme <b>${b.collapseReward} kredi</b> öder; krediler kozmetikleri ve Komuta Merkezi'ni alır (bkz. <a href="/tr/wiki/cosmetics">Krediler &amp; Kozmetikler</a>).</p>
 <h2>Bir seviye kazanmak</h2>
-<p>Çökertme, kara deliğin sende ve orada <b>${b.collapseThreshold} mega sonda</b> garnizonda olmasını, galaksideki her güneşin de sende ya da bir klan müttefikinde olmasını ister. Yolun tamamı <a href="/tr/wiki/black-holes">Kara Delikler</a> sayfasındadır.</p>
+<p>Çökertme, kara deliğin sende ve orada <b>${b.collapseThreshold} mega sonda</b> garnizonda olmasını, galaksideki her güneşin de sende ya da bir klan müttefikinde olmasını ister. Yolun tamamı <a href="/tr/wiki/black-holes">Kara Delikler</a> sayfasındadır. Kara delik sana ait olduğu için, orada kendi güneşin olsun ya da olmasın seviyeyi kazanırsın.</p>
 <h2>Bir çökertme neye mal olur</h2>
 <p>Çökertme galaksiyi siler: içindeki her gezegen ve güneş, seninkiler dâhil, otomasyonlarıyla birlikte gider. Diğer galaksilerdeki mülklerine dokunulmaz ve kimse oyundan çıkarılmaz. Seni tamamen boşta bırakırsa başka yerde tuttuklarından yeniden kurabilir ya da yeni bir ana sistem için hesap panelindeki <b>Yeniden Başlat</b>'ı kullanabilirsin.</p>
 <p>Bir galaksi kendiliğinden de çökebilir: oluşturulduktan ${b.instabilityDays} gün sonra kara deliği dengesizleşir ve kendi garnizonunu yemeye başlar. Bu garnizon biterse galaksi aynı şekilde çöker, ama kimseye ödeme yapılmaz. Bir galaksiyi ${b.instabilityDays}. günden sonra da tutmak, kara deliğini beslemek demektir (bkz. <a href="/tr/wiki/black-holes">Kara Delikler</a>).</p>
@@ -224,7 +223,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Sonraki seviyeler neden yine de değer</h2>
 <p>Her seviye güneş başına aynı sabit 1 enerjiyi ekler, yani ilk çökertme hızını ikiye katlar, onuncusu %10 ekler. Sonrakileri almaya değer kılan şey teknoloji ağacıdır: tek bir dalı ${b.maxTechLevel}. seviyeye çıkarmak ${b.techRunTotal} enerji tutar (bkz. <a href="/tr/wiki/energy-and-tech">Enerji &amp; Teknoloji</a>).</p>
 <h2>Klanda prestij</h2>
-<p>Müttefik güneşler güneş koşuluna sayılır, yani bir <a href="/tr/wiki/clans">klan</a> bir galaksiyi birlikte fethedebilir, ama prestij seviyesi kara deliği çökerten tek oyuncuya gider. Klanlar genellikle çökertmeler arasında kara deliği kimin tutacağını sırayla değiştirir.</p>
+<p>Müttefik güneşler güneş koşuluna sayılır, yani bir <a href="/tr/wiki/clans">klan</a> bir galaksiyi birlikte fethedebilir; seviye de aynı şekilde dağıtılır: galaksi çöktüğünde orada bir güneş tutan herkes bir seviye kazanır, kara deliği elinde tutan da kazanır. Orada hiçbir şeyi olmayan bir üye hiçbir şey kazanmaz. Bu yüzden klanın güneşlerini galaksiye yaymak, tek elde toplamaktan daha değerlidir.</p>
 <h2>Nerede görünür</h2>
 <p>Kendi seviyen ve ondan çıkan hız, <b>Teknoloji</b> panelinde enerji bakiyenin yanındadır. Başka bir oyuncunun kartında bir tane olduğunda <b>Çökertilen galaksiler</b> yazar. Çökertme onayı, önceki ve sonraki hızı açıkça yazar.</p>`,
       related: ["black-holes", "energy-and-tech", "clans", "suns"],
@@ -273,13 +272,13 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Klanlar",
       title: "Klanlar & İttifaklar" + SUFFIX,
       description:
-        "Swarm MMO'da bir klan kur ya da bir klana katıl. Klan üyeleri müttefiktir; gezegenlerine saldırmak yerine takviye edersin ve güneşleri galaksi çökertmesine sayılır.",
+        "Swarm MMO'da bir klan kur ya da bir klana katıl. Klan üyeleri müttefiktir; gezegenlerine saldırmak yerine takviye edersin, güneşleri hem galaksi çökertmesine sayılır hem de çöktüğünde onlara prestij kazandırır.",
       heading: "Klanlar",
       body: `
 <p>Klan panelinden bir klan kur ya da başka bir oyuncunun davetini kabul et. Klan üyeleri <b>müttefik</b> sayılır, yani gezegenlerine yollanan sürüler saldırmak yerine takviye eder. Davetleri klan lideri yönetir ve üyeleri atabilir.</p>
 <p>Sahip olduğun herhangi bir gezegeni, güneşi ya da kara deliği bir klan arkadaşına verebilirsin. Sahiplik hemen değişir; sondaları ve seviyesi olduğu gibi kalır, üzerindeki otomasyon temizlenir ve onu sana yalnızca o geri verebilir. <a href="/tr/wiki/meteorites">Göktaşları</a> verilemez.</p>
 <p>Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek içindeki <b>her güneşi</b> tutmayı gerektirir ve klan arkadaşlarının tuttuğu güneşler de buna sayılır. Bir klan bir galaksiyi tek oyuncudan çok daha hızlı alabilir; çekişmeli bir galaksiyi başka türlü almak zordur.</p>
-<p>Bir çökertmenin verdiği <a href="/tr/wiki/prestige">prestij</a> seviyesi klanın tamamına değil, yalnızca kara deliği çökerten üyeye gider. Klanlar genellikle sırayla ilerler: kara deliği kim tutuyorsa seviyeyi o alır, sonraki galaksiyi bir başkası alır.</p>`,
+<p>Bir çökertmenin verdiği <a href="/tr/wiki/prestige">prestij</a> seviyesi, o galakside güneşi olan her üyeye gider, ayrıca kara deliği elinde tutan üyeye de gider. Orada hiçbir şeyi olmayan bir üye hiçbir şey kazanmaz, bu yüzden hepsinin güneşlerini tek bir üyede toplamak yerine kendi güneşini almaya değer.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
@@ -433,7 +432,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
       nav: "Krediler & Kozmetikler",
       title: "Krediler & Kozmetikler" + SUFFIX,
       description:
-        "Krediler Swarm MMO'nun kaplamalar ve renkler için isteğe bağlı parasıdır. Satın al, göktaşlarından, görevlerden ve çökertmelerden kazan ya da oyuncu davet ederek elde et.",
+        "Krediler Swarm MMO'nun kaplamalar ve renkler için isteğe bağlı parasıdır. Satın al, göktaşlarından ve görevlerden kazan ya da oyuncu davet ederek elde et.",
       heading: "Krediler & Kozmetikler",
       body: `
 <p>Krediler kozmetikleri ve hâlihazırda sahip olduğun bir imparatorluğu yönetme araçlarını alır. Asla sonda, üretim ya da savaş gücü vermez.</p>
@@ -445,12 +444,11 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <li><b><a href="/tr/wiki/command-center">Komuta Merkezi:</a></b> gezegenleri, güneşleri ve kara delikleri koşula göre seç ve hepsine tek bir eylem uygula (${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi, ya da tek bir gün için ${b.commandCentreDayCredits} kredi).</li>
 </ul>
 <h2>Nereden gelir</h2>
-<p>Kişiselleştir panelinden (palet simgesi) satın alınır ya da dört yolla kazanılır:</p>
+<p>Kişiselleştir panelinden (palet simgesi) satın alınır ya da üç yolla kazanılır:</p>
 <ul>
 <li>Bir <a href="/tr/wiki/meteorites">göktaşını</a> bir saati boyunca tutmak: ${b.meteoriteReward} kredi.</li>
 <li>Üç <a href="/tr/wiki/getting-started">görevin</a> her birini bitirmek: bir kereye mahsus, her biri ${b.questReward} kredi.</li>
 <li>${b.referralQualifyEnergy} toplam enerjiye ulaşan bir oyuncuyu davet etmek: ${b.referralReward} kredi.</li>
-<li>Bir <a href="/tr/wiki/black-holes">kara deliği</a> çökertmek: ${b.collapseReward} kredi.</li>
 </ul>
 <p>Kazanmak misafir hesapta da işler ve misafirken kazandığın krediler giriş yaptığın hesaba taşınır. Harcamak için doğrulanmış bir e-posta gerekir.</p>
 <h2>Davet bağlantıları</h2>

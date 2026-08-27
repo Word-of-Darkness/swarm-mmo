@@ -307,8 +307,8 @@ export const es: Catalog = {
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `El agujero negro de una galaxia se vuelve inestable a los ${f.n(instabilityDays)} días de creada y empieza a consumir su propia guarnición, ${f.n(startRate)} megasonda el primer día y el doble cada día siguiente. Si llega a 0 la galaxia colapsa y no paga a nadie.`,
   "tips.collapse.title": "Colapsar una galaxia",
-  "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
-    `Colapsar un agujero negro exige ${f.n(megaprobes)} megasondas de guarnición y que todos los soles de la galaxia estén en tus manos o en las de un aliado de clan. Paga ${f.n(reward)} créditos y añade para siempre 1 de energía por minuto a cada sol que tengas, donde sea.`,
+  "tips.collapse.body": (f: Fmt, megaprobes: number) =>
+    `Colapsar un agujero negro exige ${f.n(megaprobes)} megasondas de guarnición y que todos los soles de la galaxia estén en tus manos o en las de un aliado de clan. Añade para siempre 1 de energía por minuto a cada sol que tengas, donde sea, y cada compañero de clan con un sol en la galaxia también lo recibe.`,
 
   "quest.heading": "Misiones",
   "quest.show": "Mostrar misiones",
@@ -710,6 +710,8 @@ export const es: Catalog = {
   "log.blackHoleUnstable": (f: Fmt, hours: string) =>
     `Está consumiendo su guarnición. Quedan ${f.n(+hours)} ${f.plural(+hours, "hora", "horas")} al ritmo actual`,
   "log.blackHoleCollapsed": "Se acabó la guarnición. La galaxia colapsó y no pagó a nadie",
+  "log.collapsePrestige": (f: Fmt, rate: string) =>
+    `+1 de prestigio. Cada sol que tengas produce ahora ${f.n(+rate)} de energía por minuto`,
   "log.sunConqueredFrom": (_f: Fmt, name: string) => `Conquistado con supersondas a ${name}`,
   "log.sunLostTo": (_f: Fmt, name: string) => `Perdido ante un ataque de supersondas de ${name}`,
 

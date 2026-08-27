@@ -89,10 +89,9 @@ test.describe("Collapse prestige", () => {
     // The two requirements.
     expect(html).toContain("1,000 megaprobes");
     expect(html).toContain("Every sun in the galaxy");
-    // The reward: a prestige level, credits, and the fact that neither is energy.
+    // The reward: a prestige level, and the fact that it is neither energy nor credits.
     expect(html).toContain("prestige");
-    expect(html).toContain("Collapsing pays no energy");
-    expect(html).toContain("100 credits");
+    expect(html).toContain("Collapsing pays no energy and no credits");
     // The old flat prize must be gone everywhere it used to be stated.
     expect(html).not.toContain("10,000 megaprobes");
     expect(html).not.toContain("10,000 energy");
@@ -106,7 +105,7 @@ test.describe("Collapse prestige", () => {
     expect(html).toContain("pays no energy directly");
   });
 
-  test("wiki clans page describes prestige going to the collapser alone", async ({ request }) => {
+  test("wiki clans page describes prestige going to every sun holder", async ({ request }) => {
     const res = await request.get(`${EXPRESS}/wiki/clans`);
     expect(res.status()).toBe(200);
     const html = await res.text();
@@ -114,7 +113,9 @@ test.describe("Collapse prestige", () => {
     // Assert the two rules, not the prose around them — an earlier version of this
     // test pinned the phrase "taking turns" and broke on a harmless copy edit.
     expect(html).toContain("every sun");
-    expect(html).toContain("not to the whole clan");
+    expect(html).toContain("holds a sun");
+    // The rule this replaced, so the page cannot drift back to it.
+    expect(html).not.toContain("not to the whole clan");
   });
 
   test("wiki has a prestige page stating the per-sun rate", async ({ request }) => {

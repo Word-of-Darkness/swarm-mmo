@@ -2896,13 +2896,6 @@
     }
 
     #[test]
-    fn collapse_pays_100_credits() {
-        // Same tripwire as above: the wiki and the collapse confirmation both quote this
-        // figure from client/src/constants.ts, which mirrors it by hand.
-        assert_eq!(COLLAPSE_REWARD_CREDITS, 100);
-    }
-
-    #[test]
     fn required_friendly_suns_rounds_up() {
         // Exercises the tunable independently of whatever the constant is set to now.
         assert_eq!(required_friendly_suns_at_pct(11, 90), 10); // 9.9 -> 10
@@ -2962,6 +2955,110 @@
         // missing — the latter would leak the garrison of a black hole they don't hold.
         let err = collapse_eligibility(false, 0, 0, 145).unwrap_err();
         assert!(err.contains("own"), "unexpected message: {err}");
+    }
+
+    // ─── sun_control_of / collapse_prestige_recipients tests ──────────────
+
+    // Four players, so a galaxy's suns can be split between a clan and an outsider.
+    // Byte-ordered on purpose: `friendly_owners` and the recipient list are both sorted,
+    // and `me()` sorting first is what would hide a missing sort.
+    fn me() -> Identity { Identity::from_byte_array([1; 32]) }
+    fn ally() -> Identity { Identity::from_byte_array([2; 32]) }
+    fn ally2() -> Identity { Identity::from_byte_array([3; 32]) }
+    fn enemy() -> Identity { Identity::from_byte_array([4; 32]) }
+
+    /// The clan group as `galaxy_sun_control` resolves it: always including the caller.
+    fn clan(members: &[Identity]) -> HashSet<Identity> {
+        members.iter().copied().collect()
+    }
+
+    #[test]
+    fn sun_control_counts_neutrals_and_enemies_toward_total_only() {
+        let suns = [Some(me()), Some(enemy()), None];
+        let got = sun_control_of(&clan(&[me()]), &suns);
+        assert_eq!((got.friendly, got.total), (1, 3));
+        assert_eq!(got.friendly_owners, vec![me()]);
+    }
+
+    #[test]
+    fn sun_control_counts_allied_suns_as_friendly() {
+        // The gate's whole point: a clan that jointly holds every sun can collapse.
+        let suns = [Some(me()), Some(ally()), Some(ally2())];
+        let got = sun_control_of(&clan(&[me(), ally(), ally2()]), &suns);
+        assert_eq!((got.friendly, got.total), (3, 3));
+        assert_eq!(got.friendly_owners, vec![me(), ally(), ally2()]);
+    }
+
+    #[test]
+    fn a_friendly_owner_is_listed_once_however_many_suns_they_hold() {
+        // `friendly` is a sun tally, `friendly_owners` a recipient list. Conflating them
+        // would pay an ally one prestige level per sun.
+        let suns = [Some(ally()), Some(ally()), Some(ally())];
+        let got = sun_control_of(&clan(&[me(), ally()]), &suns);
+        assert_eq!(got.friendly, 3);
+        assert_eq!(got.friendly_owners, vec![ally()]);
+    }
+
+    #[test]
+    fn friendly_owners_come_out_sorted() {
+        // The suns arrive in table order, and the recipients are logged in list order.
+        let suns = [Some(ally2()), Some(me()), Some(ally())];
+        let got = sun_control_of(&clan(&[me(), ally(), ally2()]), &suns);
+        assert_eq!(got.friendly_owners, vec![me(), ally(), ally2()]);
+    }
+
+    #[test]
+    fn an_empty_galaxy_is_fully_controlled_by_nobody() {
+        // `required_friendly_suns(0) == 0`, so this passes the gate with no owners at all
+        // (see `collapse_with_no_suns_is_allowed`).
+        let got = sun_control_of(&clan(&[me()]), &[]);
+        assert_eq!((got.friendly, got.total), (0, 0));
+        assert!(got.friendly_owners.is_empty());
+    }
+
+    #[test]
+    fn a_clanless_collapser_is_paid_alone() {
+        let suns = [Some(me()), Some(me())];
+        let got = sun_control_of(&clan(&[me()]), &suns);
+        assert_eq!(collapse_prestige_recipients(me(), &got.friendly_owners), vec![me()]);
+    }
+
+    #[test]
+    fn every_ally_holding_a_sun_is_paid() {
+        let suns = [Some(me()), Some(ally()), Some(ally2()), Some(enemy()), None];
+        let got = sun_control_of(&clan(&[me(), ally(), ally2()]), &suns);
+        assert_eq!(
+            collapse_prestige_recipients(me(), &got.friendly_owners),
+            vec![me(), ally(), ally2()],
+        );
+    }
+
+    #[test]
+    fn the_collapser_is_paid_even_holding_no_sun() {
+        // They own the black hole, which is the part the gate cannot be met without. A
+        // clan can hold every sun for a member who holds none.
+        let suns = [Some(ally())];
+        let got = sun_control_of(&clan(&[me(), ally()]), &suns);
+        assert_eq!(collapse_prestige_recipients(me(), &got.friendly_owners), vec![me(), ally()]);
+        // And in an empty galaxy, where nobody holds anything.
+        assert_eq!(collapse_prestige_recipients(me(), &[]), vec![me()]);
+    }
+
+    #[test]
+    fn the_collapser_is_never_paid_twice() {
+        // They are in their own clan group, so they are already in `friendly_owners`
+        // whenever they hold a sun.
+        assert_eq!(collapse_prestige_recipients(me(), &[me()]), vec![me()]);
+    }
+
+    #[test]
+    fn a_recipient_list_is_sorted_wherever_the_collapser_belongs() {
+        // The collapser is inserted in place, not appended: the list is a log-insertion
+        // order, and `enemy()` sorting last must stay last.
+        assert_eq!(
+            collapse_prestige_recipients(ally2(), &[ally(), enemy()]),
+            vec![ally(), ally2(), enemy()],
+        );
     }
 
     // ─── gift_eligibility tests ───────────────────────────────────────────

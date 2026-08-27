@@ -306,8 +306,8 @@ export const fr: Catalog = {
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `Le trou noir d'une galaxie devient instable à ${f.n(instabilityDays)} jours et commence à consommer sa propre garnison, ${f.n(startRate)} mégasonde le premier jour puis deux fois plus chaque jour suivant. S'il atteint 0, la galaxie s'effondre et ne paie personne.`,
   "tips.collapse.title": "Effondrer une galaxie",
-  "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
-    `Effondrer un trou noir exige ${f.n(megaprobes)} mégasondes en garnison et que vous ou un allié de clan possédiez tous les soleils de la galaxie. Il rapporte ${f.n(reward)} crédits et ajoute en permanence 1 énergie par minute à chaque soleil que vous possédez, partout.`,
+  "tips.collapse.body": (f: Fmt, megaprobes: number) =>
+    `Effondrer un trou noir exige ${f.n(megaprobes)} mégasondes en garnison et que vous ou un allié de clan possédiez tous les soleils de la galaxie. Il ajoute en permanence 1 énergie par minute à chaque soleil que vous possédez, partout, et chaque membre de clan possédant un soleil dans la galaxie le reçoit aussi.`,
 
   "quest.heading": "Quêtes",
   "quest.show": "Afficher les quêtes",
@@ -710,6 +710,8 @@ export const fr: Catalog = {
   "log.blackHoleUnstable": (f: Fmt, hours: string) =>
     `Consomme sa garnison. Il reste ${f.n(+hours)} ${f.plural(+hours, "heure", "heures")} au rythme actuel`,
   "log.blackHoleCollapsed": "La garnison est épuisée. La galaxie s'est effondrée et n'a payé personne",
+  "log.collapsePrestige": (f: Fmt, rate: string) =>
+    `+1 prestige. Chaque soleil que vous possédez rapporte maintenant ${f.n(+rate)} énergie par minute`,
   "log.sunConqueredFrom": (_f: Fmt, name: string) => `Conquis par des super-sondes de ${name}`,
   "log.sunLostTo": (_f: Fmt, name: string) => `Perdu face à une attaque de super-sondes de ${name}`,
 

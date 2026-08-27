@@ -88,7 +88,7 @@ export function nearestGalaxyId(conn: DbConnection, x: number, y: number): bigin
  * or just the player themselves when they have no clan. Always includes `myIdentity`.
  *
  * Client mirror of the server's `get_alliance_group`, which the server feeds into
- * `are_allied` / `count_galaxy_sun_control`. Keep the two in step — anything gating UI
+ * `are_allied` / `galaxy_sun_control`. Keep the two in step — anything gating UI
  * on ownership needs the same notion of "friendly" the server uses.
  */
 export function getAllianceHexes(conn: DbConnection, myIdentity: string): Set<string> {

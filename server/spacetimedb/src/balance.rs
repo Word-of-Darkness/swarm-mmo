@@ -115,7 +115,6 @@ pub const TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 100;
 pub const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10000;
 pub const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
 pub const COLLAPSE_SUN_CONTROL_PCT: u32 = 100;
-pub const COLLAPSE_REWARD_CREDITS: u64 = 100;
 
 // ── credits ───────────────────────────────────────────────────────────────
 //

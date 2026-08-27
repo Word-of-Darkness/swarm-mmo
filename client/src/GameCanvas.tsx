@@ -43,7 +43,6 @@ import {
   GALAXY_DISK_ZOOM,
   GALAXY_RADIUS,
   sunEnergyPerTick,
-  COLLAPSE_REWARD_CREDITS,
   METEORITE_COLOR,
   METEORITE_LIFETIME_MS,
   UNREACHABLE_LOSS_PCT,
@@ -5447,9 +5446,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       )}
       {(() => {
         if (confirmCollapse === null) return null;
-        // Spell out both halves of the trade. The collapse is an immediate net loss —
-        // it destroys the empire that qualified you for it — and the prestige only pays
-        // back over the rebuild, so the player needs the numbers before committing.
+        // Spell out both halves of the trade. The collapse is an immediate net loss, since
+        // it destroys the empire that qualified you for it, and the prestige only pays back
+        // over the rebuild, so the player needs the numbers before committing. The
+        // clanmates' share is stated as a rule rather than a count: the server derives the
+        // recipients from the galaxy's suns, and this client's sun subscription is not
+        // guaranteed to hold all of them (see `countGalaxySunControl` in gameLogic.ts).
         // Look up by the resolved `myIdentity`, not `conn.identity`: on a linked
         // secondary device those differ, and the account row lives under the primary.
         const me = [...conn.db.player.iter()].find(
@@ -5463,10 +5465,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             open
             title={t("canvas.collapseBlackHole")}
             detail={
-              `This destroys the entire galaxy — every planet and sun in it, including your own. ` +
+              `This destroys the entire galaxy, every planet and sun in it, including your own. ` +
               `You gain a prestige level: each sun you own will earn ${after} energy per minute ` +
-              `instead of ${before}, permanently and everywhere. It also pays ` +
-              `${COLLAPSE_REWARD_CREDITS} credits. This cannot be undone.`
+              `instead of ${before}, permanently and everywhere. Every clanmate holding a sun in ` +
+              `this galaxy gains a level too. This cannot be undone.`
             }
             confirmLabel="Collapse"
             onConfirm={() => {

@@ -88,7 +88,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Météorites",
       title: "Météorites et crédits gratuits" + SUFFIX,
       description:
-        "Les météorites sont des planètes temporaires dans Swarm MMO. Tenez-en une pendant l'heure qu'elle dure et elle rapporte 1 crédit, l'un des quatre moyens de gagner des crédits sans les acheter.",
+        "Les météorites sont des planètes temporaires dans Swarm MMO. Tenez-en une pendant l'heure qu'elle dure et elle rapporte 1 crédit, l'un des trois moyens de gagner des crédits sans les acheter.",
       heading: "Météorites",
       lead: "Des planètes temporaires qui versent un crédit à qui les détient à la fin.",
       body: `
@@ -178,7 +178,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
 </ul>
 <p>Une fois les deux conditions remplies, cliquez sur le trou noir et choisissez <b>Effondrer</b>.</p>
 <h2>Ce que rapporte un effondrement</h2>
-<p>L'effondrement ne rapporte aucune énergie. Il accorde un niveau de <b>prestige</b> permanent, qui ajoute une énergie par minute à chaque soleil que vous possédez, où que ce soit dans l'univers, et <b>${b.collapseReward} crédits</b>. Seul le joueur qui provoque l'effondrement du trou noir touche l'un ou l'autre. Voir <a href="/fr/wiki/prestige">Prestige</a>.</p>
+<p>L'effondrement ne rapporte ni énergie ni crédits. Il accorde un niveau de <b>prestige</b> permanent, qui ajoute une énergie par minute à chaque soleil que vous possédez, où que ce soit dans l'univers. Le joueur qui provoque l'effondrement du trou noir gagne un niveau, tout comme chaque allié de clan qui détient un soleil dans la galaxie : un niveau chacun, quel que soit le nombre de soleils détenus. Voir <a href="/fr/wiki/prestige">Prestige</a>.</p>
 <p>Un effondrement efface aussi toute la galaxie, y compris chaque planète et soleil que <em>vous</em> y déteniez. Puisqu'il fallait conquérir la galaxie pour y prétendre, l'essentiel de ce qui est détruit vous appartient, et vos revenus chutent le temps de reconstruire.</p>
 <h2>Instabilité</h2>
 <p>${b.instabilityDays} jours après la création d'une galaxie, son trou noir devient <b>instable</b> et commence à consommer sa propre garnison : ${b.consumptionStartPerDay} mégasonde par jour au début, un rythme qui double chaque jour ensuite.</p>
@@ -189,7 +189,7 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 </tbody>
 </table>
 <p>Une mégasonde vaut ${b.probesPerMegaprobe} sondes, deux conversions plus loin, donc la colonne des sondes par jour est celle qui se compare à ce que produisent vos planètes.</p>
-<p>Si la garnison tombe à 0, la galaxie s'effondre exactement comme un effondrement déclenché par un joueur, chaque planète et soleil détruits, sauf que personne n'est payé : ni niveau de prestige, ni crédits.</p>
+<p>Si la garnison tombe à 0, la galaxie s'effondre exactement comme un effondrement déclenché par un joueur, chaque planète et soleil détruits, sauf que personne ne gagne de niveau de prestige.</p>
 <p>Le trou noir doit vous appartenir pour que vous puissiez le nourrir : une arrivée hostile retire de la garnison au lieu d'y ajouter. Posséder une galaxie, c'est posséder son trou noir.</p>
 <p>Cliquez sur un trou noir qui vous appartient et le menu indique le temps qui reste à sa garnison, les prochaines mégasondes retirées et quand, ainsi que ce que prend le jour à venir, le chiffre qu'un ravitaillement doit atteindre pour maintenir la garnison.</p>
 <p>Une galaxie que personne ne garnit disparaît au jour ${b.instabilityDays}. Une galaxie activement tenue dure environ un mois, et en tenir davantage n'apporte presque rien : le rythme double chaque jour, si bien que quadrupler votre production ne recule le jour de la chute que d'environ deux jours. Chaque planète du disque au niveau maximum atteint le jour ${b.fullDiskLifetimeDays}.</p>
@@ -204,20 +204,19 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
       nav: "Prestige",
       title: "Prestige" + SUFFIX,
       description:
-        `Le prestige est la progression permanente de Swarm MMO. Chaque galaxie que vous faites s'effondrer ajoute 1 énergie par minute à chaque soleil que vous possédez, où que ce soit dans l'univers, et rapporte ${b.collapseReward} crédits.`,
+        "Le prestige est la progression permanente de Swarm MMO. Chaque galaxie que votre clan fait s'effondrer ajoute 1 énergie par minute à chaque soleil que vous possédez, où que ce soit dans l'univers.",
       heading: "Prestige",
-      lead: "Le prestige est la moitié durable de ce que rapporte l'effondrement d'une galaxie. Il augmente l'énergie que produit chaque soleil que vous possédez, de façon permanente et partout.",
+      lead: "Le prestige est tout ce que rapporte l'effondrement d'une galaxie. Il augmente l'énergie que produit chaque soleil que vous possédez, de façon permanente et partout.",
       body: `
-<p>Vous gagnez un niveau de prestige à chaque effondrement d'un <a href="/fr/wiki/black-holes">trou noir</a>. Un soleil vous produit alors <b>1 + votre niveau de prestige</b> énergie par minute : 1 avant votre premier effondrement, 2 après, 3 après le deuxième. Il n'y a pas de plafond, et le bonus couvre tous les soleils que vous détenez, pas seulement ceux de la galaxie effondrée.</p>
+<p>Vous gagnez un niveau de prestige à chaque effondrement d'un <a href="/fr/wiki/black-holes">trou noir</a>, ou quand un allié de clan en fait s'effondrer un dans une galaxie où vous détenez un soleil. Un soleil vous produit alors <b>1 + votre niveau de prestige</b> énergie par minute : 1 avant votre premier effondrement, 2 après, 3 après le deuxième. Il n'y a pas de plafond, et le bonus couvre tous les soleils que vous détenez, pas seulement ceux de la galaxie qui s'est effondrée.</p>
 <table>
 <thead><tr><th>Prestige</th><th>Énergie par soleil et par minute</th><th>Revenu pour ${b.prestigeSampleSuns} soleils</th></tr></thead>
 <tbody>
 ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td><td>${row.income} / min</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>Ce même effondrement rapporte <b>${b.collapseReward} crédits</b>, qui achètent des cosmétiques et le Centre de commandement (voir <a href="/fr/wiki/cosmetics">Crédits et cosmétiques</a>).</p>
 <h2>Gagner un niveau</h2>
-<p>Un effondrement exige que vous possédiez le trou noir avec <b>${b.collapseThreshold} mégasondes</b> en garnison, et que tous les soleils de la galaxie soient détenus par vous ou un allié de clan. <a href="/fr/wiki/black-holes">Trous noirs</a> détaille le chemin complet.</p>
+<p>Un effondrement exige que vous possédiez le trou noir avec <b>${b.collapseThreshold} mégasondes</b> en garnison, et que tous les soleils de la galaxie soient détenus par vous ou un allié de clan. <a href="/fr/wiki/black-holes">Trous noirs</a> détaille le chemin complet. Vous gagnez le niveau que vous ayez ou non détenu un soleil sur place, puisque le trou noir était à vous.</p>
 <h2>Ce que coûte un effondrement</h2>
 <p>L'effondrement supprime la galaxie : chaque planète et soleil qu'elle contient, les vôtres compris, avec leurs automatisations. Ce que vous possédez dans d'autres galaxies reste intact, et personne n'est retiré du jeu. S'il ne vous reste plus rien du tout, reconstruisez à partir de ce que vous détenez ailleurs, ou utilisez <b>Recommencer</b> dans le panneau de compte pour un système natal tout neuf.</p>
 <p>Une galaxie peut aussi s'effondrer d'elle-même : ${b.instabilityDays} jours après sa création, son trou noir devient instable et commence à consommer sa propre garnison. Si cette garnison s'épuise, la galaxie s'effondre de la même façon, mais personne n'est payé. Tenir une galaxie au-delà du jour ${b.instabilityDays} veut dire nourrir son trou noir (voir <a href="/fr/wiki/black-holes">Trous noirs</a>).</p>
@@ -226,7 +225,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Pourquoi les niveaux suivants restent utiles</h2>
 <p>Chaque niveau ajoute le même bonus fixe d'1 énergie par soleil, donc le premier effondrement double votre taux et le dixième n'ajoute que 10%. Ce qui garde les niveaux suivants intéressants, c'est l'arbre technologique : monter une seule technologie jusqu'au niveau ${b.maxTechLevel} coûte ${b.techRunTotal} énergie (voir <a href="/fr/wiki/energy-and-tech">Énergie et technologie</a>).</p>
 <h2>Le prestige en clan</h2>
-<p>Les soleils alliés comptent pour la condition requise, donc un <a href="/fr/wiki/clans">clan</a> peut conquérir une galaxie ensemble, mais le niveau de prestige revient au seul joueur qui provoque l'effondrement du trou noir. Les clans font généralement tourner qui tient le trou noir d'un effondrement à l'autre.</p>
+<p>Les soleils alliés comptent pour la condition requise, donc un <a href="/fr/wiki/clans">clan</a> peut conquérir une galaxie ensemble, et le niveau se répartit de la même façon : quiconque détient un soleil dans la galaxie au moment de l'effondrement en gagne un, tout comme celui qui possédait le trou noir. Un membre qui ne détenait rien sur place n'en gagne aucun. Répartir les soleils du clan sur toute la galaxie vaut donc mieux que les concentrer.</p>
 <h2>Où le voir</h2>
 <p>Votre niveau et le taux qu'il vous donne se trouvent dans le panneau <b>Technologie</b>, à côté de votre solde d'énergie. La fiche d'un autre joueur affiche <b>Galaxies effondrées</b> dès qu'il en a une à son actif. La confirmation d'effondrement indique clairement le taux avant et après.</p>`,
       related: ["black-holes", "energy-and-tech", "clans", "suns"],
@@ -275,13 +274,13 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Clans",
       title: "Clans et alliances" + SUFFIX,
       description:
-        "Formez ou rejoignez un clan dans Swarm MMO. Les membres d'un clan sont des alliés dont vous renforcez les planètes au lieu de les attaquer, et leurs soleils comptent pour l'effondrement d'une galaxie.",
+        "Formez ou rejoignez un clan dans Swarm MMO. Les membres d'un clan sont des alliés dont vous renforcez les planètes au lieu de les attaquer, et leurs soleils comptent pour l'effondrement d'une galaxie et leur rapportent du prestige quand elle a lieu.",
       heading: "Clans",
       body: `
 <p>Créez un clan depuis le panneau des clans, ou acceptez l'invitation d'un autre joueur. Les membres d'un clan comptent comme des <b>alliés</b>, donc les essaims envoyés vers leurs planètes les renforcent au lieu de les attaquer. Le chef de clan gère les invitations et peut exclure des membres.</p>
 <p>Vous pouvez céder une planète, un soleil ou un trou noir que vous possédez à un membre de votre clan. Il change de mains immédiatement et garde ses sondes et son niveau ; toute automatisation dessus est supprimée, et seul ce membre peut vous le rendre. Les <a href="/fr/wiki/meteorites">météorites</a> ne peuvent pas être cédées.</p>
 <p>Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie exige de détenir <b>tous ses soleils</b>, et les soleils détenus par vos alliés de clan comptent pour ça. Un clan prend une galaxie bien plus vite qu'un joueur solo, et une galaxie disputée est difficile à prendre autrement.</p>
-<p>Le niveau de <a href="/fr/wiki/prestige">prestige</a> accordé par un effondrement ne revient qu'au membre qui fait s'effondrer le trou noir, pas à tout le clan. Les clans tournent généralement : celui qui tient le trou noir engrange le niveau, et quelqu'un d'autre prend la galaxie suivante.</p>`,
+<p>Le niveau de <a href="/fr/wiki/prestige">prestige</a> accordé par un effondrement revient à chaque membre qui détient un soleil dans cette galaxie, ainsi qu'au membre qui possédait le trou noir. Un membre qui n'y détient rien n'en gagne aucun, donc il vaut mieux que chaque membre prenne un soleil à son nom plutôt que d'en laisser un seul les détenir tous.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
@@ -448,12 +447,11 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <li><b><a href="/fr/wiki/command-center">Centre de commandement :</a></b> sélectionnez planètes, soleils et trous noirs selon une condition et appliquez une action à tous (${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours, ou ${b.commandCentreDayCredits} pour un seul jour).</li>
 </ul>
 <h2>D'où ils viennent</h2>
-<p>Vous pouvez les acheter dans le panneau Personnaliser (l'icône de palette), ou les gagner de quatre façons :</p>
+<p>Vous pouvez les acheter dans le panneau Personnaliser (l'icône de palette), ou les gagner de trois façons :</p>
 <ul>
 <li>Tenir un <a href="/fr/wiki/meteorites">météorite</a> pendant son heure : ${b.meteoriteReward} crédit.</li>
 <li>Terminer chacune des trois <a href="/fr/wiki/getting-started">quêtes</a> : ${b.questReward} crédits chacune, une seule fois.</li>
 <li>Parrainer un joueur qui atteint ${b.referralQualifyEnergy} énergie totale : ${b.referralReward} crédits.</li>
-<li>Faire s'effondrer un <a href="/fr/wiki/black-holes">trou noir</a> : ${b.collapseReward} crédits.</li>
 </ul>
 <p>Les gagner fonctionne avec un compte invité, et les crédits gagnés en tant qu'invité vous suivent dans le compte auquel vous vous connectez ensuite. Les dépenser demande un e-mail vérifié.</p>
 <h2>Liens de parrainage</h2>

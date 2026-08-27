@@ -305,8 +305,8 @@ export const zh: Catalog = {
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `星系的黑洞在诞生 ${f.n(instabilityDays)} 天后失稳，开始消耗自己的驻军，第一天消耗 ${f.n(startRate)} 个巨型探测器，此后每天消耗量翻倍。降到 0 时星系坍缩，不会支付给任何人。`,
   "tips.collapse.title": "让星系坍缩",
-  "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
-    `坍缩黑洞需要 ${f.n(megaprobes)} 个巨型探测器驻守，且星系内每颗恒星都归你或你的部落盟友所有。它会支付 ${f.n(reward)} 点数，并让你在任何地方拥有的每颗恒星永久每分钟多产 1 点能量。`,
+  "tips.collapse.body": (f: Fmt, megaprobes: number) =>
+    `坍缩黑洞需要 ${f.n(megaprobes)} 个巨型探测器驻守，且星系内每颗恒星都归你或你的部落盟友所有。它让你在任何地方拥有的每颗恒星永久每分钟多产 1 点能量，在该星系持有恒星的每位部落成员同样获得这一提升。`,
 
   "quest.heading": "任务",
   "quest.show": "展开任务",
@@ -693,6 +693,8 @@ export const zh: Catalog = {
   "log.blackHoleUnstable": (f: Fmt, hours: string) =>
     `正在消耗驻军，按当前速率还剩 ${f.n(+hours)} 小时`,
   "log.blackHoleCollapsed": "驻军耗尽，星系坍缩，没有支付给任何人",
+  "log.collapsePrestige": (f: Fmt, rate: string) =>
+    `威望 +1。你名下的每颗恒星现在每分钟产出 ${f.n(+rate)} 点能量`,
   "log.sunConqueredFrom": (_f: Fmt, name: string) => `用超级探针从 ${name} 手中夺得`,
   "log.sunLostTo": (_f: Fmt, name: string) => `在 ${name} 的超级探针攻势下失守`,
 

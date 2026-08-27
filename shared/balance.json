@@ -172,8 +172,7 @@
           "ts": "TIERED_THRESHOLD_MAX"
         },
         "BLACK_HOLE_COLLAPSE_THRESHOLD": { "type": "u32", "value": 1000 },
-        "COLLAPSE_SUN_CONTROL_PCT": { "type": "u32", "value": 100 },
-        "COLLAPSE_REWARD_CREDITS": { "type": "u64", "value": 100 }
+        "COLLAPSE_SUN_CONTROL_PCT": { "type": "u32", "value": 100 }
       }
     },
 

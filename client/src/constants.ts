@@ -16,7 +16,6 @@ export {
   BLACK_HOLE_INSTABILITY_WIKI_DAYS,
   BORDER_TOLL_DECAY_PCT_PER_DAY,
   BORDER_TOLL_WIKI_DAYS,
-  COLLAPSE_REWARD_CREDITS,
   COLLAPSE_SUN_CONTROL_PCT,
   COMMAND_BATCH_SIZE,
   COMMAND_CENTER_COST_CREDITS,
@@ -522,7 +521,7 @@ export function requiredFriendlySuns(totalSuns: number): number {
  * The one gate every client-side collapse indicator goes through.
  *
  * `total === 0` is refused rather than trivially satisfied, which is the part that has no
- * server counterpart. `count_galaxy_sun_control` always sees every sun row; a client counts
+ * server counterpart. `galaxy_sun_control` always sees every sun row; a client counts
  * only what it has subscribed, so a galaxy whose suns have not streamed in yet reports 0 and
  * `requiredFriendlySuns(0)` is 0 — the gate would open on an empty cache and the server would
  * reject the click. See "a partial sun cache can open the collapse gate early" in

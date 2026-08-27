@@ -260,8 +260,9 @@ export interface SunControlInput {
  * `total` but never toward `friendly`, so an unconquered neutral blocks a collapse
  * exactly like an enemy-held sun does.
  *
- * Mirror of server `count_galaxy_sun_control`. `allyHexes` must already include the
- * player's own identity — build it the way the server's `get_alliance_group` does
+ * Mirror of the friendly/total half of the server's `galaxy_sun_control`; its
+ * recipient list for the collapse reward has no client counterpart. `allyHexes` must
+ * already include the player's own identity — build it the way the server's `get_alliance_group` does
  * (the clan roster, or just the player when they have no clan).
  *
  * The result is only as complete as the caller's sun cache. Callers gating UI on this

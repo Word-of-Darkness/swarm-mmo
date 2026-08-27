@@ -85,7 +85,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Meteoriten",
       title: "Meteoriten & Gratis-Credits" + SUFFIX,
       description:
-        "Meteoriten sind zeitlich begrenzte Planeten in Swarm MMO. Halte einen die Stunde lang, die er besteht, und er zahlt 1 Credit, eine von vier Arten, Credits ohne Kauf zu verdienen.",
+        "Meteoriten sind zeitlich begrenzte Planeten in Swarm MMO. Halte einen die Stunde lang, die er besteht, und er zahlt 1 Credit, eine von drei Arten, Credits ohne Kauf zu verdienen.",
       heading: "Meteoriten",
       lead: "Zeitlich begrenzte Planeten, die dem einen Credit zahlen, der sie am Ende hält.",
       body: `
@@ -175,7 +175,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 </ul>
 <p>Sobald beides gilt, klick das Schwarze Loch an und wähle <b>Kollabieren</b>.</p>
 <h2>Was ein Kollaps zahlt</h2>
-<p>Ein Kollaps zahlt keine Energie. Er bringt eine dauerhafte <b>Prestige</b>-Stufe, die jeder Sonne in deinem Besitz überall im Universum eine Energie pro Minute mehr gibt, dazu <b>${b.collapseReward} Credits</b>. Beides bekommt nur der Spieler, der das Schwarze Loch kollabieren lässt. Siehe <a href="/de/wiki/prestige">Prestige</a>.</p>
+<p>Ein Kollaps zahlt weder Energie noch Credits. Er bringt eine dauerhafte <b>Prestige</b>-Stufe, die jeder Sonne in deinem Besitz überall im Universum eine Energie pro Minute mehr gibt. Der Spieler, der das Schwarze Loch kollabieren lässt, bekommt eine Stufe, ebenso jeder Clan-Verbündete, der eine Sonne in der Galaxie hält: je eine Stufe, egal wie viele Sonnen er dort hielt. Siehe <a href="/de/wiki/prestige">Prestige</a>.</p>
 <p>Ein Kollaps löscht ausserdem die ganze Galaxie, samt jedem Planeten und jeder Sonne, die <em>du</em> dort hältst. Da du die Galaxie erobern musstest, um so weit zu kommen, ist das meiste davon dein eigenes, und dein Einkommen sinkt, bis du wieder aufgebaut hast.</p>
 <h2>Instabilität</h2>
 <p>${b.instabilityDays} Tage nach der Entstehung einer Galaxie wird ihr Schwarzes Loch <b>instabil</b> und beginnt, seine eigene Garnison aufzuzehren: zuerst ${b.consumptionStartPerDay} Megasonde pro Tag, danach verdoppelt sich die Rate jeden Tag.</p>
@@ -186,7 +186,7 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 </tbody>
 </table>
 <p>Eine Megasonde sind ${b.probesPerMegaprobe} Sonden, zwei Umwandlungsstufen tief, weshalb die Spalte Sonden pro Tag diejenige ist, die du der Produktion deiner Planeten gegenüberstellst.</p>
-<p>Erreicht die Garnison 0, kollabiert die Galaxie genau wie bei einem Kollaps durch einen Spieler, jeder Planet und jede Sonne darin zerstört, nur dass niemand ausgezahlt wird: keine Prestige-Stufe, keine Credits.</p>
+<p>Erreicht die Garnison 0, kollabiert die Galaxie genau wie bei einem Kollaps durch einen Spieler, jeder Planet und jede Sonne darin zerstört, nur dass niemand eine Prestige-Stufe erhält.</p>
 <p>Das Schwarze Loch muss dir gehören, damit du es füttern kannst: Ein feindlicher Angriff zieht von der Garnison ab, statt sie aufzufüllen. Eine Galaxie zu halten heisst, ihr Schwarzes Loch zu halten.</p>
 <p>Klickst du ein Schwarzes Loch an, das dir gehört, nennt das Menü die verbleibende Zeit der Garnison, die nächsten Megasonden, die abgezogen werden, und wann, sowie den Verbrauch des kommenden Tages, den eine Zufuhr treffen muss, um die Garnison zu halten.</p>
 <p>Eine Galaxie, die niemand mit einer Garnison versorgt, ist an Tag ${b.instabilityDays} verloren. Eine aktiv gehaltene hält etwa einen Monat durch, und mehr zu halten bringt kaum zusätzlichen Nutzen: Die Rate verdoppelt sich täglich, sodass eine vervierfachte Produktion den Tag des Kollapses nur um etwa zwei verschiebt. Jeder Planet der Scheibe auf Höchststufe kommt auf Tag ${b.fullDiskLifetimeDays}.</p>
@@ -201,20 +201,19 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
       nav: "Prestige",
       title: "Prestige" + SUFFIX,
       description:
-        `Prestige ist der dauerhafte Fortschritt in Swarm MMO. Jede Galaxie, die du kollabieren lässt, bringt jeder Sonne in deinem Besitz 1 Energie pro Minute mehr, überall im Universum, und zahlt ${b.collapseReward} Credits.`,
+        "Prestige ist der dauerhafte Fortschritt in Swarm MMO. Jede Galaxie, die dein Clan kollabieren lässt, bringt jeder Sonne in deinem Besitz 1 Energie pro Minute mehr, überall im Universum.",
       heading: "Prestige",
-      lead: "Prestige ist die dauerhafte Hälfte dessen, was ein Galaxienkollaps zahlt. Es erhöht die Energie, die jede Sonne in deinem Besitz produziert, dauerhaft und überall.",
+      lead: "Prestige ist alles, was ein Galaxienkollaps zahlt. Es erhöht die Energie, die jede Sonne in deinem Besitz produziert, dauerhaft und überall.",
       body: `
-<p>Du bekommst eine Prestige-Stufe, jedes Mal wenn du ein <a href="/de/wiki/black-holes">Schwarzes Loch</a> kollabieren lässt. Eine Sonne produziert dann <b>1 + deine Prestige-Stufe</b> Energie pro Minute für dich: 1 vor deinem ersten Kollaps, 2 danach, 3 nach dem zweiten. Die Zahl der Stufen ist nicht gedeckelt, und der Bonus gilt für jede Sonne, die du hältst, nicht nur für die in der kollabierten Galaxie.</p>
+<p>Du bekommst eine Prestige-Stufe, jedes Mal wenn du ein <a href="/de/wiki/black-holes">Schwarzes Loch</a> kollabieren lässt, und auch dann, wenn ein Clan-Verbündeter eines in einer Galaxie kollabieren lässt, in der du eine Sonne hältst. Eine Sonne produziert dann <b>1 + deine Prestige-Stufe</b> Energie pro Minute für dich: 1 vor deinem ersten Kollaps, 2 danach, 3 nach dem zweiten. Die Zahl der Stufen ist nicht gedeckelt, und der Bonus gilt für jede Sonne, die du hältst, nicht nur für die in der kollabierten Galaxie.</p>
 <table>
 <thead><tr><th>Prestige</th><th>Energie pro Sonne und Minute</th><th>Einkommen aus ${b.prestigeSampleSuns} Sonnen</th></tr></thead>
 <tbody>
 ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td><td>${row.income} / Min.</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>Derselbe Kollaps zahlt <b>${b.collapseReward} Credits</b>, die Kosmetik und die Kommandozentrale kaufen (siehe <a href="/de/wiki/cosmetics">Credits &amp; Skins</a>).</p>
 <h2>Eine Stufe verdienen</h2>
-<p>Ein Kollaps verlangt, dass dir das Schwarze Loch mit <b>${b.collapseThreshold} Megasonden</b> Garnison gehört und jede Sonne der Galaxie dir oder einem Clan-Verbündeten. Den ganzen Weg beschreibt <a href="/de/wiki/black-holes">Schwarze Löcher</a>.</p>
+<p>Ein Kollaps verlangt, dass dir das Schwarze Loch mit <b>${b.collapseThreshold} Megasonden</b> Garnison gehört und jede Sonne der Galaxie dir oder einem Clan-Verbündeten. Den ganzen Weg beschreibt <a href="/de/wiki/black-holes">Schwarze Löcher</a>. Du bekommst die Stufe unabhängig davon, ob du selbst eine Sonne dort besessen hast, da dir das Schwarze Loch gehörte.</p>
 <h2>Was ein Kollaps kostet</h2>
 <p>Der Kollaps löscht die Galaxie: jeden Planeten und jede Sonne darin, deine eingeschlossen, samt ihren Automatiken. Besitz in anderen Galaxien bleibt unberührt, und niemand fliegt aus dem Spiel. Bleibt dir gar nichts, bau von dem wieder auf, was du anderswo hältst, oder wähle im Kontopanel <b>Neustart</b> für ein frisches Heimatsystem.</p>
 <p>Eine Galaxie kann auch von selbst kollabieren: ${b.instabilityDays} Tage nach ihrer Entstehung wird ihr Schwarzes Loch instabil und beginnt, seine eigene Garnison aufzuzehren. Läuft diese Garnison leer, kollabiert die Galaxie auf die gleiche Weise, nur wird niemand ausgezahlt. Eine Galaxie über Tag ${b.instabilityDays} hinaus zu halten heisst, ihr Schwarzes Loch zu füttern (siehe <a href="/de/wiki/black-holes">Schwarze Löcher</a>).</p>
@@ -223,7 +222,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Warum spätere Stufen sich lohnen</h2>
 <p>Jede Stufe bringt dieselbe eine Energie pro Sonne, der erste Kollaps verdoppelt deine Rate und der zehnte legt 10% darauf. Was die späteren trotzdem lohnend macht, ist der Technologiebaum: ein einzelner Ausbau auf Stufe ${b.maxTechLevel} kostet ${b.techRunTotal} Energie (siehe <a href="/de/wiki/energy-and-tech">Energie &amp; Technologie</a>).</p>
 <h2>Prestige im Clan</h2>
-<p>Verbündete Sonnen zählen zur Sonnenbedingung, ein <a href="/de/wiki/clans">Clan</a> kann eine Galaxie also gemeinsam erobern, aber die Prestige-Stufe geht an den einen Spieler, der das Schwarze Loch kollabieren lässt. Clans wechseln sich meist ab, wer über die Kollapse hinweg das Schwarze Loch hält.</p>
+<p>Verbündete Sonnen zählen zur Sonnenbedingung, ein <a href="/de/wiki/clans">Clan</a> kann eine Galaxie also gemeinsam erobern, und die Stufe wird auf dieselbe Weise ausgezahlt: Jeder, der beim Kollaps eine Sonne in der Galaxie hält, bekommt eine, dazu wer das Schwarze Loch besass. Ein Mitglied, das dort nichts hielt, bekommt nichts. Die Sonnen des Clans über die Galaxie zu verteilen lohnt sich deshalb mehr, als sie zu konzentrieren.</p>
 <h2>Wo du es siehst</h2>
 <p>Deine eigene Stufe und die Rate, die sie dir gibt, stehen im <b>Technik</b>-Panel neben deinem Energieguthaben. Die Karte eines anderen Spielers zeigt <b>Kollabierte Galaxien</b>, sobald er eine hat. Die Kollaps-Bestätigung nennt die Rate vorher und nachher.</p>`,
       related: ["black-holes", "energy-and-tech", "clans", "suns"],
@@ -272,13 +271,13 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Clans",
       title: "Clans & Bündnisse" + SUFFIX,
       description:
-        "Gründe einen Clan in Swarm MMO oder tritt einem bei. Clanmitglieder sind Verbündete, deren Planeten du verstärkst statt angreifst, und ihre Sonnen zählen für einen Galaxienkollaps.",
+        "Gründe einen Clan in Swarm MMO oder tritt einem bei. Clanmitglieder sind Verbündete, deren Planeten du verstärkst statt angreifst, und ihre Sonnen zählen für einen Galaxienkollaps und bringen ihnen dabei Prestige ein.",
       heading: "Clans",
       body: `
 <p>Gründe einen Clan im Clan-Panel, oder nimm die Einladung eines anderen Spielers an. Clanmitglieder gelten als <b>Verbündete</b>, Schwärme auf ihre Planeten verstärken diese also, statt sie anzugreifen. Der Clan-Anführer verwaltet die Einladungen und kann Mitglieder entfernen.</p>
 <p>Du kannst jeden Planeten, jede Sonne oder jedes Schwarze Loch, das dir gehört, einem Clanmitglied übergeben. Der Besitz wechselt sofort, Sonden und Stufe bleiben erhalten; eine Automatik darauf wird gelöscht, und nur das Clanmitglied kann dir den Körper zurückgeben. <a href="/de/wiki/meteorites">Meteoriten</a> lassen sich nicht verschenken.</p>
 <p>Das <a href="/de/wiki/black-holes">Schwarze Loch</a> einer Galaxie kollabieren zu lassen verlangt, <b>jede Sonne</b> darin zu halten, und Sonnen deiner Clankameraden zählen dafür mit. Ein Clan nimmt eine Galaxie viel schneller als ein Einzelspieler, und eine umkämpfte Galaxie ist anders kaum zu nehmen.</p>
-<p>Die <a href="/de/wiki/prestige">Prestige</a>-Stufe aus einem Kollaps geht nur an das Mitglied, das das Schwarze Loch kollabieren lässt, nicht an den ganzen Clan. Clans wechseln sich meist ab: wer das Schwarze Loch hält, verbucht die Stufe, und jemand anderes nimmt die nächste Galaxie.</p>`,
+<p>Die <a href="/de/wiki/prestige">Prestige</a>-Stufe aus einem Kollaps geht an jedes Mitglied, das eine Sonne in dieser Galaxie hält, sowie an das Mitglied, dem das Schwarze Loch gehörte. Ein Mitglied, das dort nichts hält, bekommt nichts, es lohnt sich also, dass jedes Mitglied eine eigene Sonne nimmt, statt eines alle halten zu lassen.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
@@ -433,7 +432,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
       nav: "Credits & Skins",
       title: "Credits & Skins" + SUFFIX,
       description:
-        "Credits sind die optionale Premiumwährung von Swarm MMO für Skins und Farben. Kauf sie, gewinn sie aus Meteoriten, Quests und Kollapsen, oder verdien sie mit Einladungen.",
+        "Credits sind die optionale Premiumwährung von Swarm MMO für Skins und Farben. Kauf sie, gewinn sie aus Meteoriten und Quests, oder verdien sie mit Einladungen.",
       heading: "Credits & Skins",
       body: `
 <p>Credits kaufen Kosmetik und Werkzeuge, um ein Reich zu verwalten, das du schon hast. Sie bringen nie Sonden, Produktion oder Kampfkraft.</p>
@@ -445,12 +444,11 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <li><b><a href="/de/wiki/command-center">Kommandozentrale:</a></b> Planeten, Sonnen und Schwarze Löcher nach Bedingung auswählen und eine Aktion auf alle anwenden (${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage, oder ${b.commandCentreDayCredits} für einen einzelnen Tag).</li>
 </ul>
 <h2>Woher sie kommen</h2>
-<p>Du kaufst sie im Anpassen-Panel (das Palettensymbol) oder verdienst sie auf vier Arten:</p>
+<p>Du kaufst sie im Anpassen-Panel (das Palettensymbol) oder verdienst sie auf drei Arten:</p>
 <ul>
 <li>Einen <a href="/de/wiki/meteorites">Meteoriten</a> seine Stunde lang halten: ${b.meteoriteReward} Credit.</li>
 <li>Jede der drei <a href="/de/wiki/getting-started">Quests</a> abschliessen: je ${b.questReward} Credits, einmalig.</li>
 <li>Einen Spieler einladen, der ${b.referralQualifyEnergy} Energie insgesamt erreicht: ${b.referralReward} Credits.</li>
-<li>Ein <a href="/de/wiki/black-holes">Schwarzes Loch</a> kollabieren lassen: ${b.collapseReward} Credits.</li>
 </ul>
 <p>Verdienen funktioniert auf einem Gastkonto, und als Gast verdiente Credits wandern mit in das Konto, in das du dich einloggst. Zum Ausgeben braucht es eine bestätigte E-Mail.</p>
 <h2>Einladungslinks</h2>

@@ -220,11 +220,10 @@ const GUEST_DECAY_CHECK_INTERVAL_MS: u64 = 3_600_000; // 1 hour
 
 // ── Meteorites ────────────────────────────────────────────────────────────────
 // A meteorite is a temporary planet that pays whoever holds it when it expires. It is
-// one of four in-world credit sources, alongside the tutorial quests
-// (QUEST_REWARD_CREDITS), referrals (REFERRAL_REWARD_CREDITS) and galaxy collapses
-// (COLLAPSE_REWARD_CREDITS). Placement is uniform over the whole disk and the garrison
-// comes from `initial_neutral_probe_count`, so a rim meteorite costs 1-5 probes and a
-// core one up to 1000.
+// one of three in-world credit sources, alongside the tutorial quests
+// (QUEST_REWARD_CREDITS) and referrals (REFERRAL_REWARD_CREDITS). Placement is uniform
+// over the whole disk and the garrison comes from `initial_neutral_probe_count`, so a rim
+// meteorite costs 1-5 probes and a core one up to 1000.
 const METEORITE_SPAWN_INTERVAL_MS: u64 = balance::METEORITE_SPAWN_INTERVAL_MINUTES * 60 * 1000;
 const METEORITE_LIFETIME_MS: u64 = balance::METEORITE_LIFETIME_MINUTES * 60 * 1000;
 const METEORITE_REWARD_CREDITS: u64 = balance::METEORITE_REWARD_CREDITS;
@@ -233,13 +232,6 @@ const METEORITE_MAX_PER_GALAXY: usize = 6;
 /// Placement is rejection-sampled against occupied cells. A galaxy is mostly empty
 /// space, so this many tries effectively never runs out.
 const METEORITE_PLACEMENT_ATTEMPTS: u32 = 32;
-
-/// Credits paid to the player who collapses a galaxy. Collapsing still pays no energy;
-/// the income reward is prestige (`Player.collapse_count`, which permanently raises the
-/// collapser's per-sun income, see `sun_energy_per_tick` / `grant_collapse_prestige`).
-/// This is the credit half of the same prize, and the largest in-world credit source.
-/// Mirrored client-side as COLLAPSE_REWARD_CREDITS in client/src/constants.ts.
-const COLLAPSE_REWARD_CREDITS: u64 = balance::COLLAPSE_REWARD_CREDITS;
 
 // Sun constants
 const SUN_RADIUS: i32 = balance::SUN_RADIUS;
@@ -3396,26 +3388,63 @@ fn get_alliance_group(ctx: &ReducerContext, player_id: Identity) -> Vec<Identity
         .collect()
 }
 
-/// Count `(friendly, total)` suns in a galaxy from `me`'s point of view. Friendly means
-/// owned by `me` or by a clan ally; unowned/neutral suns count toward `total` but never
-/// toward `friendly`. Feeds `collapse_eligibility`.
+/// A galaxy's suns as the collapse gate and its reward both need them.
+struct GalaxySunControl {
+    /// Suns held by `me` or a clan ally.
+    friendly: u32,
+    /// Every sun in the galaxy, neutrals and enemies included.
+    total: u32,
+    /// The distinct allies holding at least one of the friendly suns, sorted by identity.
+    /// One entry per player however many suns they hold, which is what makes it a
+    /// recipient list rather than a tally.
+    friendly_owners: Vec<Identity>,
+}
+
+/// Pure core of `galaxy_sun_control`: the gate's counts and the reward's recipients from
+/// one pass over the galaxy's sun owners.
+///
+/// Both come out of the same scan on purpose. The gate lets a clan collapse a galaxy its
+/// members jointly hold, and the reward pays exactly those members, so two separate passes
+/// could disagree about who counts as friendly.
+fn sun_control_of(allies: &HashSet<Identity>, sun_owners: &[Option<Identity>]) -> GalaxySunControl {
+    let mut friendly = 0u32;
+    let mut owners: Vec<Identity> = Vec::new();
+    for owner in sun_owners {
+        if let Some(o) = owner.filter(|o| allies.contains(o)) {
+            friendly += 1;
+            owners.push(o);
+        }
+    }
+    owners.sort();
+    owners.dedup();
+    GalaxySunControl { friendly, total: sun_owners.len() as u32, friendly_owners: owners }
+}
+
+/// A galaxy's sun control from `me`'s point of view. Friendly means owned by `me` or by a
+/// clan ally; unowned/neutral suns count toward `total` but never toward `friendly`. Feeds
+/// `collapse_eligibility` and, through `friendly_owners`, `collapse_prestige_recipients`.
 ///
 /// Resolves the clan group ONCE via `get_alliance_group` instead of calling `are_allied`
 /// per sun — the latter rescans `clan_member` twice for every sun in the galaxy, and a
 /// galaxy holds ~145 of them. `get_alliance_group` returns `vec![me]` for a clanless
 /// player, so self-ownership works exactly like `are_allied`'s reflexive short-circuit.
-/// Mirrored client-side as `countGalaxySunControl` in client/src/gameLogic.ts.
-fn count_galaxy_sun_control(ctx: &ReducerContext, galaxy_id: u64, me: Identity) -> (u32, u32) {
+/// Its members come from `clan_member.player_id`, so every `friendly_owners` entry is
+/// already an account identity and needs no `primary_identity` resolution.
+///
+/// The friendly/total half is mirrored client-side as `countGalaxySunControl` in
+/// client/src/gameLogic.ts. `friendly_owners` deliberately is not: no UI predicts who a
+/// collapse pays, and the client's sun subscription cannot be trusted to be complete
+/// enough to try.
+fn galaxy_sun_control(ctx: &ReducerContext, galaxy_id: u64, me: Identity) -> GalaxySunControl {
     let allies: HashSet<Identity> = get_alliance_group(ctx, me).into_iter().collect();
-    let mut friendly = 0u32;
-    let mut total = 0u32;
-    for sun in ctx.db.sun().galaxy_id().filter(galaxy_id) {
-        total += 1;
-        if sun.owner_id.is_some_and(|o| allies.contains(&o)) {
-            friendly += 1;
-        }
-    }
-    (friendly, total)
+    let sun_owners: Vec<Option<Identity>> = ctx
+        .db
+        .sun()
+        .galaxy_id()
+        .filter(galaxy_id)
+        .map(|s| s.owner_id)
+        .collect();
+    sun_control_of(&allies, &sun_owners)
 }
 
 /// The tech tree: what a player must already hold before they may buy the FIRST level of
@@ -6566,44 +6595,77 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
 
 /// Record a galaxy collapse as prestige: +1 `collapse_count`, which permanently raises
 /// this player's per-sun energy income to `1 + collapse_count` per production tick (see
-/// `sun_energy_per_tick`). This is the whole *income* half of the reward — no energy is
-/// granted, so nothing lands in `total_energy` or `player_private.energy` here. The other
-/// half is COLLAPSE_REWARD_CREDITS, paid alongside this in `collapse_galaxy`.
+/// `sun_energy_per_tick`). Returns the new count, or `None` when there is no player row to
+/// raise.
 ///
-/// Deliberately NOT clan-wide, unlike the flat energy prize it replaces. Allied suns
-/// count toward the collapse requirement (`count_galaxy_sun_control`), so a clan can
-/// jointly conquer a galaxy — but a *permanent income multiplier* shared across up to
-/// `MAX_CLAN_MEMBERS` would let a clan farm prestige an order of magnitude faster than a
-/// solo player, and no other knob can compensate for that. Clans spread prestige by
-/// rotating which member holds the black hole across successive collapses.
-fn grant_collapse_prestige(ctx: &ReducerContext, player_id: Identity) {
-    if let Some(p) = ctx.db.player().identity().find(player_id) {
-        ctx.db.player().identity().update(Player {
-            collapse_count: p.collapse_count.saturating_add(1),
-            ..p
-        });
-    }
+/// This is the entire reward for a collapse. No energy is granted, so nothing lands in
+/// `total_energy` or `player_private.energy` here, and no credits are paid either.
+///
+/// Clan-wide, for the members who earned it: allied suns count toward the collapse
+/// requirement (`galaxy_sun_control`), so taking a galaxy is a joint effort, and
+/// `collapse_prestige_recipients` pays every ally holding one of those suns rather than
+/// only whoever owns the black hole.
+fn grant_collapse_prestige(ctx: &ReducerContext, player_id: Identity) -> Option<u32> {
+    let p = ctx.db.player().identity().find(player_id)?;
+    let collapse_count = p.collapse_count.saturating_add(1);
+    ctx.db.player().identity().update(Player { collapse_count, ..p });
+    Some(collapse_count)
 }
 
-/// Pay `collapser` for a galaxy they earned, then remove it (`destroy_galaxy`).
-fn collapse_galaxy(ctx: &ReducerContext, galaxy_id: u64, collapser: Identity) {
-    // Reward the collapser: a prestige level and a flat credit prize. Must happen before
-    // the deletions below: both read rows that survive the collapse, but keeping them
-    // first also means any future reward that inspects the doomed galaxy sees it intact.
-    // `collapser` comes from `acting_identity`, so it is already an account identity and
-    // needs no `primary_identity` resolution. Deliberately not gated on a verified email,
-    // matching `process_meteorite_expiry`: a guest can win, and gating the prize would
-    // drop it silently. They can hold the credits, and every spend reducer still checks.
-    grant_collapse_prestige(ctx, collapser);
-    add_credits(ctx, collapser, COLLAPSE_REWARD_CREDITS);
+/// Everyone a collapse pays: the collapser plus every clan ally holding a sun in the
+/// galaxy (`GalaxySunControl::friendly_owners`, already sorted and deduped).
+///
+/// The collapser is always included, even holding no sun at all. A galaxy with no suns is
+/// collapsible (`collapse_with_no_suns_is_allowed`), and the black hole is theirs either
+/// way.
+///
+/// Sorted, because the caller writes a log row per recipient: auto-inc ids and
+/// `MAX_LOGS_PER_PLAYER` pruning both depend on insertion order, and the ally set arrives
+/// from a `HashSet` whose iteration order is not stable.
+fn collapse_prestige_recipients(collapser: Identity, friendly_owners: &[Identity]) -> Vec<Identity> {
+    let mut out = friendly_owners.to_vec();
+    if let Err(at) = out.binary_search(&collapser) {
+        out.insert(at, collapser);
+    }
+    out
+}
+
+/// Pay everyone who earned this galaxy, then remove it (`destroy_galaxy`).
+fn collapse_galaxy(
+    ctx: &ReducerContext,
+    galaxy_id: u64,
+    collapser: Identity,
+    friendly_owners: &[Identity],
+    black_hole_x: i32,
+    black_hole_y: i32,
+) {
+    // Reward first. Must happen before the deletions below: both read rows that survive the
+    // collapse, but keeping them first also means any future reward that inspects the doomed
+    // galaxy sees it intact — and `friendly_owners` was read off suns this is about to
+    // delete. Deliberately not gated on a verified email, matching
+    // `process_meteorite_expiry`: a guest can win, and gating the prize would drop it
+    // silently. `collapser` comes from `acting_identity` and the ally identities from
+    // `clan_member`, so both are account identities already and need no
+    // `primary_identity` resolution.
+    for recipient in collapse_prestige_recipients(collapser, friendly_owners) {
+        let Some(level) = grant_collapse_prestige(ctx, recipient) else { continue };
+        // Allies did not click anything, so the log row is the only place they learn their
+        // income went up. LOG_TYPE_BH_COLLAPSED rather than a new type: the title is
+        // already "Galaxy Collapsed" in every locale, and only the sentence differs from
+        // the unpaid instability collapse.
+        insert_log(
+            ctx, recipient, LOG_TYPE_BH_COLLAPSED, 0, black_hole_x, black_hole_y,
+            log_detail("log.collapsePrestige", &[&sun_energy_per_tick(level).to_string()]),
+        );
+    }
     destroy_galaxy(ctx, galaxy_id);
 }
 
 /// The removal half of a collapse, with no reward attached.
 ///
 /// Split out from `collapse_galaxy` because a galaxy has two ways to end and only one of
-/// them pays. A player who meets `collapse_eligibility` gets the prestige level and the
-/// credits; a galaxy whose black hole starves on its own instability
+/// them pays. A player who meets `collapse_eligibility`, and every clan ally holding a sun
+/// there, gets a prestige level; a galaxy whose black hole starves on its own instability
 /// (`consume_unstable_black_holes`) is removed by exactly the same code and nobody is paid,
 /// which is the whole difference between winning a galaxy and losing one to the clock.
 ///
@@ -6737,9 +6799,9 @@ pub fn collapse_black_hole(ctx: &ReducerContext, galaxy_id: u64) -> Result<(), S
     if !allow_player_action(ctx, sender)? { return Ok(()); }
     let bh = ctx.db.black_hole().galaxy_id().find(galaxy_id)
         .ok_or("Black hole not found")?;
-    let (friendly_suns, total_suns) = count_galaxy_sun_control(ctx, galaxy_id, sender);
-    collapse_eligibility(bh.owner_id == Some(sender), bh.probe_count, friendly_suns, total_suns)?;
-    collapse_galaxy(ctx, galaxy_id, sender);
+    let control = galaxy_sun_control(ctx, galaxy_id, sender);
+    collapse_eligibility(bh.owner_id == Some(sender), bh.probe_count, control.friendly, control.total)?;
+    collapse_galaxy(ctx, galaxy_id, sender, &control.friendly_owners, bh.position_x, bh.position_y);
     Ok(())
 }
 

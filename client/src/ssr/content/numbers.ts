@@ -20,7 +20,6 @@ import {
   BORDER_TOLL_OPEN_DAYS,
   BORDER_TOLL_ROWS,
   COMMAND_BATCH_SIZE,
-  COLLAPSE_REWARD_CREDITS,
   COLLAPSE_SUN_CONTROL_PCT,
   COMMAND_CENTER_COST_CREDITS,
   COMMAND_CENTER_PERIOD_DAYS,
@@ -97,8 +96,6 @@ export function balance(locale: Locale) {
     collapseThreshold: n(BLACK_HOLE_COLLAPSE_THRESHOLD),
     /** Share of a galaxy's suns needed before its black hole can be taken. */
     collapseSunControlPct: n(COLLAPSE_SUN_CONTROL_PCT),
-    /** Credits a collapse pays, on top of the prestige level. */
-    collapseReward: n(COLLAPSE_REWARD_CREDITS),
     /**
      * The border toll, as a table of galaxy age (days) → lost%.
      *

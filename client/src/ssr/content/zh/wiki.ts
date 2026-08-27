@@ -83,7 +83,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "陨石",
       title: "陨石与免费点数" + SUFFIX,
       description:
-        "陨石是 Swarm MMO 里的临时行星。守住它一个小时就能拿到 1 点数，这是四种不花钱赚点数的途径之一。",
+        "陨石是 Swarm MMO 里的临时行星。守住它一个小时就能拿到 1 点数，这是三种不花钱赚点数的途径之一。",
       heading: "陨石",
       lead: "时限到期时归谁所有，就给谁一点数的临时行星。",
       body: `
@@ -173,7 +173,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}天</td><td>${row.loss}%</td></tr
 </ul>
 <p>两条都满足后，点击黑洞并选择<b>坍缩</b>。</p>
 <h2>坍缩给什么</h2>
-<p>坍缩不给能量。它授予一级永久<b>威望</b>，让宇宙中你名下每颗恒星每分钟多产一点能量，还给 <b>${b.collapseReward} 点数</b>。两样都只有执行坍缩的那名玩家能拿到。见<a href="/zh/wiki/prestige">威望</a>。</p>
+<p>坍缩不给能量，也不给点数。它授予一级永久<b>威望</b>，让宇宙中你名下每颗恒星每分钟多产一点能量。执行坍缩的玩家会得到一级威望，星系里持有恒星的每个战团盟友同样各得一级，不论他们持有多少颗恒星。见<a href="/zh/wiki/prestige">威望</a>。</p>
 <p>坍缩还会抹掉整个星系，包括<em>你自己</em>在那里的每颗行星和恒星。既然你必须先征服这个星系才有资格，被毁掉的大半就是你自己的东西，收入会一直低到重建为止。</p>
 <h2>失稳</h2>
 <p>星系创建 ${b.instabilityDays} 天后，它的黑洞会<b>失稳</b>，开始吞噬自己的驻军：起初每天 ${b.consumptionStartPerDay} 个巨型探针，此后每天翻倍。</p>
@@ -184,7 +184,7 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 </tbody>
 </table>
 <p>1 个巨型探针等于 ${b.probesPerMegaprobe} 个探针，两层折算，所以真正该拿来和行星产量比较的是每天消耗的探针这一列。</p>
-<p>驻军归零时，星系会像玩家主动坍缩那样坍缩，里面的每颗行星和恒星都被摧毁，只是没有人能拿到回报：没有威望等级，也没有点数。</p>
+<p>驻军归零时，星系会像玩家主动坍缩那样坍缩，里面的每颗行星和恒星都被摧毁，只是没有人能获得威望等级。</p>
 <p>黑洞必须归你才能喂养它：敌对势力抵达时是从驻军里扣除，而不是增加。占有一个星系，就意味着占有它的黑洞。</p>
 <p>点击归你所有的黑洞，菜单会写出驻军还剩多少时间、下一次会扣掉多少个巨型探针以及何时扣、以及接下来一天会消耗多少；最后这个数字就是补给要达到的量，才能让驻军不再减少。</p>
 <p>没人驻守的星系会在第 ${b.instabilityDays} 天消失。被积极守住的星系能撑大约一个月，多囤驻军带来的延长非常有限：消耗速率每天翻倍，所以把产量提高到四倍也只能把坍缩的那天推迟大约两天。盘面上每颗行星都满级时，能撑到第 ${b.fullDiskLifetimeDays} 天。</p>
@@ -199,20 +199,19 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
       nav: "威望",
       title: "威望" + SUFFIX,
       description:
-        `威望是 Swarm MMO 的永久成长。每坍缩一个星系，宇宙中你名下的每颗恒星就每分钟多产 1 点能量，并给 ${b.collapseReward} 点数。`,
+        `威望是 Swarm MMO 的永久成长。你的战团每坍缩一个星系，宇宙中你名下的每颗恒星就每分钟多产 1 点能量。`,
       heading: "威望",
-      lead: "威望是坍缩星系回报中长久的那一半。它永久提高你名下每颗恒星的能量产出，无论那颗恒星在哪里。",
+      lead: "威望是坍缩星系带来的全部回报。它永久提高你名下每颗恒星的能量产出，无论那颗恒星在哪里。",
       body: `
-<p>每坍缩一个<a href="/zh/wiki/black-holes">黑洞</a>，你就获得一级威望。此后一颗恒星每分钟为你产出 <b>1 + 你的威望等级</b> 点能量：首次坍缩前是 1，之后是 2，第二次之后是 3。等级数没有上限，加成适用于你持有的每颗恒星，而不只是你坍缩的那个星系里的。</p>
+<p>每坍缩一个<a href="/zh/wiki/black-holes">黑洞</a>，或者战团盟友在你持有恒星的星系里坍缩黑洞，你就获得一级威望。此后一颗恒星每分钟为你产出 <b>1 + 你的威望等级</b> 点能量：首次坍缩前是 1，之后是 2，第二次之后是 3。等级数没有上限，加成适用于你持有的每颗恒星，而不只是坍缩的那个星系里的。</p>
 <table>
 <thead><tr><th>威望</th><th>每颗恒星每分钟能量</th><th>${b.prestigeSampleSuns} 颗恒星的收入</th></tr></thead>
 <tbody>
 ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td><td>${row.income} / 分钟</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>同一次坍缩还给 <b>${b.collapseReward} 点数</b>，可以用来买外观和指挥中心（见<a href="/zh/wiki/cosmetics">点数与外观</a>）。</p>
 <h2>怎样拿到一级</h2>
-<p>坍缩要求黑洞在你手里、上面驻有 <b>${b.collapseThreshold} 个巨型探针</b>，并且星系里的每颗恒星都归你或战团盟友所有。完整路线见<a href="/zh/wiki/black-holes">黑洞</a>。</p>
+<p>坍缩要求黑洞在你手里、上面驻有 <b>${b.collapseThreshold} 个巨型探针</b>，并且星系里的每颗恒星都归你或战团盟友所有。完整路线见<a href="/zh/wiki/black-holes">黑洞</a>。即使你自己在那个星系里没有恒星，你依然会获得这一级威望，因为黑洞是你的。</p>
 <h2>坍缩要付出什么</h2>
 <p>坍缩会删除这个星系：里面的每颗行星和恒星，连同你自己的和它们的自动化，一并消失。其他星系里的家当不受影响，也没有人会被踢出游戏。如果坍缩后你一无所有，可以靠别处的家底重建，或在账号面板里用<b>重新开始</b>换一个新的母星系。</p>
 <p>星系也可能自行坍缩：创建 ${b.instabilityDays} 天后，它的黑洞会失稳并开始吞噬自己的驻军。驻军耗尽时星系会照样坍缩，只是没有人能拿到回报。把一个星系守过第 ${b.instabilityDays} 天，就意味着要喂养它的黑洞（见<a href="/zh/wiki/black-holes">黑洞</a>）。</p>
@@ -221,7 +220,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>为什么后面的等级仍然值得</h2>
 <p>每一级给每颗恒星加的都是固定的 1 点能量，所以第一次坍缩让产率翻倍，第十次只加 10%。让后面的等级仍然值得拿的是科技树：单条科技升满到 ${b.maxTechLevel} 级要 ${b.techRunTotal} 点能量（见<a href="/zh/wiki/energy-and-tech">能量与科技</a>）。</p>
 <h2>战团中的威望</h2>
-<p>盟友的恒星计入恒星条件，所以一个<a href="/zh/wiki/clans">战团</a>可以合力征服一个星系，但威望等级只归执行坍缩的那一名玩家。战团通常轮流来：每次坍缩换一个人持有黑洞。</p>
+<p>盟友的恒星计入恒星条件，所以一个<a href="/zh/wiki/clans">战团</a>可以合力征服一个星系，威望等级的分配方式也是一样：星系坍缩时持有恒星的每个人各得一级，黑洞的所有者也得一级。星系里什么都没占到的成员什么都拿不到。因此把战团的恒星分散持有，比集中在一人手里更划算。</p>
 <h2>在哪里看到它</h2>
 <p>你自己的等级和由此得出的产率，在<b>科技</b>面板里挨着能量余额。别人的名片在有过一次之后会显示<b>已坍缩星系</b>。坍缩确认框会把前后产率写清楚。</p>`,
       related: ["black-holes", "energy-and-tech", "clans", "suns"],
@@ -270,13 +269,13 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "战团",
       title: "战团与同盟" + SUFFIX,
       description:
-        "在 Swarm MMO 里组建或加入战团。战团成员互为盟友，派往他们行星的蜂群是增援而非攻击，他们的恒星也计入星系坍缩条件。",
+        "在 Swarm MMO 里组建或加入战团。战团成员互为盟友，派往他们行星的蜂群是增援而非攻击，他们的恒星既计入星系坍缩条件，坍缩发生时也能为他们赚到威望。",
       heading: "战团",
       body: `
 <p>在战团面板里建一个战团，或者接受别人的邀请。战团成员算作<b>盟友</b>，所以派往他们行星的蜂群是增援而不是攻击。邀请由团长处理，团长也可以踢人。</p>
 <p>你可以把自己名下的行星、恒星或黑洞赠予一名战团成员。所有权立刻转移，探针数和等级保留；上面的自动化会被清空，而且只有对方能把它还给你。<a href="/zh/wiki/meteorites">陨石</a>不能赠送。</p>
 <p>坍缩一个星系的<a href="/zh/wiki/black-holes">黑洞</a>要求持有里面的<b>每一颗恒星</b>，而团友持有的恒星同样算数。战团拿下一个星系比单人快得多；争夺激烈的星系，用别的方式几乎拿不下来。</p>
-<p>坍缩授予的<a href="/zh/wiki/prestige">威望</a>等级只归执行坍缩的那名成员，不归整个战团。战团通常轮着来：这次谁持有黑洞谁攒到等级，下一个星系换人。</p>`,
+<p>坍缩授予的<a href="/zh/wiki/prestige">威望</a>等级，归星系里持有恒星的每个成员所有，也归持有黑洞的那名成员所有。什么都没占到的成员什么都拿不到，所以每个成员各自占一颗恒星，比让一个人占下全部更划算。</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
@@ -430,7 +429,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "点数与外观",
       title: "点数与外观" + SUFFIX,
       description:
-        "点数是 Swarm MMO 中用于外观和改色的可选付费货币。可以购买，也可以从陨石、任务和坍缩里赚，或者靠邀请玩家获得。",
+        "点数是 Swarm MMO 中用于外观和改色的可选付费货币。可以购买，也可以从陨石和任务里赚，或者靠邀请玩家获得。",
       heading: "点数与外观",
       body: `
 <p>点数买的是外观，以及管理一个你已经拥有的帝国的工具。它们从不提供探针、产量或战斗力。</p>
@@ -442,12 +441,11 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b><a href="/zh/wiki/command-center">指挥中心：</a></b>按条件选出行星、恒星和黑洞，对全部匹配项施加同一个操作（${b.commandCentreCredits} 点数管 ${b.commandCentreDays} 天，或 ${b.commandCentreDayCredits} 点数管 1 天）。</li>
 </ul>
 <h2>点数从哪来</h2>
-<p>可以在个性化面板（调色板图标）里购买，也可以靠四种方式赚到：</p>
+<p>可以在个性化面板（调色板图标）里购买，也可以靠三种方式赚到：</p>
 <ul>
 <li>守住一颗<a href="/zh/wiki/meteorites">陨石</a>一小时：${b.meteoriteReward} 点数。</li>
 <li>完成三个<a href="/zh/wiki/getting-started">任务</a>各一次：每个 ${b.questReward} 点数。</li>
 <li>邀请一名玩家累计能量达到 ${b.referralQualifyEnergy}：${b.referralReward} 点数。</li>
-<li>坍缩一个<a href="/zh/wiki/black-holes">黑洞</a>：${b.collapseReward} 点数。</li>
 </ul>
 <p>赚取在访客账号上同样有效，以访客身份赚到的点数会跟着你进入登录后的账号。花掉点数需要通过邮箱验证。</p>
 <h2>邀请链接</h2>

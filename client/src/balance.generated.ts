@@ -183,8 +183,6 @@ export const BLACK_HOLE_COLLAPSE_THRESHOLD: number = 1000;
 
 export const COLLAPSE_SUN_CONTROL_PCT: number = 100;
 
-export const COLLAPSE_REWARD_CREDITS: number = 100;
-
 // ── credits ─────────────────────────────────────────────────────────────────────
 
 /** What things cost in credits, and what the in-world sources pay. */

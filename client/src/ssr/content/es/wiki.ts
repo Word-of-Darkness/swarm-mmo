@@ -85,7 +85,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Meteoritos",
       title: "Meteoritos y créditos gratis" + SUFFIX,
       description:
-        "Los meteoritos son planetas temporales en Swarm MMO. Mantén uno durante la hora que dura y paga 1 crédito, una de las cuatro formas de ganar créditos sin comprarlos.",
+        "Los meteoritos son planetas temporales en Swarm MMO. Mantén uno durante la hora que dura y paga 1 crédito, una de las tres formas de ganar créditos sin comprarlos.",
       heading: "Meteoritos",
       lead: "Planetas temporales que pagan un crédito a quien los tenga al final.",
       body: `
@@ -175,7 +175,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 </ul>
 <p>Cuando se cumplen las dos, haz clic en el agujero negro y elige <b>Colapsar</b>.</p>
 <h2>Lo que paga un colapso</h2>
-<p>Colapsar no paga energía. Da un nivel de <b>prestigio</b> permanente, que suma una energía por minuto a cada sol tuyo en cualquier punto del universo, y <b>${b.collapseReward} créditos</b>. Las dos cosas se las lleva solo el jugador que colapsa el agujero negro. Véase <a href="/es/wiki/prestige">Prestigio</a>.</p>
+<p>Colapsar no paga energía ni créditos. Da un nivel de <b>prestigio</b> permanente, que suma una energía por minuto a cada sol tuyo en cualquier punto del universo. El jugador que colapsa el agujero negro se lleva un nivel, y también cada aliado de clan que tenga un sol en la galaxia: un nivel cada uno, sin importar cuántos soles tuviera. Véase <a href="/es/wiki/prestige">Prestigio</a>.</p>
 <p>El colapso también borra la galaxia entera, incluidos todos los planetas y soles que tengas <em>tú</em> allí. Como hacía falta conquistar la galaxia para poder llegar, la mayor parte de lo destruido es tuyo, y tu renta baja hasta que reconstruyas.</p>
 <h2>Inestabilidad</h2>
 <p>${b.instabilityDays} días después de crearse una galaxia, su agujero negro se vuelve <b>inestable</b> y empieza a consumir su propia guarnición: ${b.consumptionStartPerDay} megasonda al día al principio, duplicándose cada día.</p>
@@ -186,7 +186,7 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
 </tbody>
 </table>
 <p>Una megasonda son ${b.probesPerMegaprobe} sondas, dos conversiones de profundidad, así que la columna de sondas por día es la que se compara con lo que producen tus planetas.</p>
-<p>Si la guarnición llega a 0, la galaxia colapsa igual que en un colapso provocado por un jugador, con cada planeta y sol destruido, salvo que a nadie se le paga: ni nivel de prestigio ni créditos.</p>
+<p>Si la guarnición llega a 0, la galaxia colapsa igual que en un colapso provocado por un jugador, con cada planeta y sol destruido, salvo que a nadie se le da un nivel de prestigio.</p>
 <p>El agujero negro tiene que ser tuyo para alimentarlo: una llegada hostil resta de la guarnición en vez de sumar. Tener una galaxia significa tener su agujero negro.</p>
 <p>Haz clic en un agujero negro que sea tuyo y el menú indica el tiempo que le queda a la guarnición, las próximas megasondas que se le restan y cuándo, y lo que se lleva el día siguiente, que es la cifra que un suministro tiene que igualar para mantener la guarnición.</p>
 <p>Una galaxia que nadie guarnece desaparece el día ${b.instabilityDays}. Una que se mantiene activamente dura cerca de un mes, y guarnecerla más apenas aporta nada: la tasa se duplica cada día, así que cuadruplicar tu producción solo retrasa el día en que cae unos dos días. Cada planeta del disco al nivel máximo llega al día ${b.fullDiskLifetimeDays}.</p>
@@ -201,20 +201,19 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
       nav: "Prestigio",
       title: "Prestigio" + SUFFIX,
       description:
-        `El prestigio es el progreso permanente de Swarm MMO. Cada galaxia que colapsas suma 1 energía por minuto a cada sol que tengas, en cualquier punto del universo, y paga ${b.collapseReward} créditos.`,
+        "El prestigio es el progreso permanente de Swarm MMO. Cada galaxia que colapsa tu clan suma 1 energía por minuto a cada sol que tengas, en cualquier punto del universo.",
       heading: "Prestigio",
-      lead: "El prestigio es la mitad duradera de lo que paga un colapso de galaxia. Sube la energía que produce cada sol tuyo, de forma permanente y en todas partes.",
+      lead: "El prestigio es todo lo que paga un colapso de galaxia. Sube la energía que produce cada sol tuyo, de forma permanente y en todas partes.",
       body: `
-<p>Ganas un nivel de prestigio cada vez que colapsas un <a href="/es/wiki/black-holes">agujero negro</a>. Un sol pasa entonces a producirte <b>1 + tu nivel de prestigio</b> de energía por minuto: 1 antes del primer colapso, 2 después, 3 tras el segundo. No hay tope de niveles, y el bono se aplica a todos los soles que tengas, no solo a los de la galaxia que colapsaste.</p>
+<p>Ganas un nivel de prestigio cada vez que colapsas un <a href="/es/wiki/black-holes">agujero negro</a>, o cuando un aliado de clan colapsa uno en una galaxia donde tengas un sol. Un sol pasa entonces a producirte <b>1 + tu nivel de prestigio</b> de energía por minuto: 1 antes del primer colapso, 2 después, 3 tras el segundo. No hay tope de niveles, y el bono se aplica a todos los soles que tengas, no solo a los de la galaxia que colapsó.</p>
 <table>
 <thead><tr><th>Prestigio</th><th>Energía por sol y minuto</th><th>Renta con ${b.prestigeSampleSuns} soles</th></tr></thead>
 <tbody>
 ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td><td>${row.income} / min</td></tr>`).join("\n")}
 </tbody>
 </table>
-<p>Ese mismo colapso paga <b>${b.collapseReward} créditos</b>, que compran cosmética y el Centro de mando (véase <a href="/es/wiki/cosmetics">Créditos y skins</a>).</p>
 <h2>Conseguir un nivel</h2>
-<p>Un colapso exige que el agujero negro sea tuyo con <b>${b.collapseThreshold} megasondas</b> de guarnición, y que todos los soles de la galaxia sean tuyos o de un aliado de clan. El camino completo está en <a href="/es/wiki/black-holes">Agujeros negros</a>.</p>
+<p>Un colapso exige que el agujero negro sea tuyo con <b>${b.collapseThreshold} megasondas</b> de guarnición, y que todos los soles de la galaxia sean tuyos o de un aliado de clan. El camino completo está en <a href="/es/wiki/black-holes">Agujeros negros</a>. Ganas el nivel aunque no tuvieras ningún sol allí, porque el agujero negro era tuyo.</p>
 <h2>Lo que cuesta un colapso</h2>
 <p>El colapso borra la galaxia: todos sus planetas y soles, los tuyos incluidos, junto con sus automatizaciones. Lo que tengas en otras galaxias queda intacto, y nadie sale del juego. Si te deja sin nada, reconstruye desde lo que tengas en otra parte o usa <b>Empezar de nuevo</b> en el panel de cuenta para un sistema natal nuevo.</p>
 <p>Una galaxia también puede colapsar sola: ${b.instabilityDays} días después de crearse, su agujero negro se vuelve inestable y empieza a consumir su propia guarnición. Si esa guarnición se agota, la galaxia colapsa igual, pero sin pagar a nadie. Mantener una galaxia más allá del día ${b.instabilityDays} significa alimentar su agujero negro (véase <a href="/es/wiki/black-holes">Agujeros negros</a>).</p>
@@ -223,7 +222,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Por qué siguen valiendo los niveles altos</h2>
 <p>Cada nivel suma la misma energía por sol, así que el primer colapso duplica tu ritmo y el décimo añade un 10%. Lo que mantiene interesantes los niveles altos es el árbol tecnológico: subir una sola tecnología hasta el nivel ${b.maxTechLevel} cuesta ${b.techRunTotal} de energía (véase <a href="/es/wiki/energy-and-tech">Energía y tecnología</a>).</p>
 <h2>Prestigio en un clan</h2>
-<p>Los soles aliados cuentan para el requisito, así que un <a href="/es/wiki/clans">clan</a> puede conquistar una galaxia entre todos, pero el nivel de prestigio va al único jugador que colapsa el agujero negro. Los clanes suelen turnarse quién tiene el agujero negro entre un colapso y el siguiente.</p>
+<p>Los soles aliados cuentan para el requisito, así que un <a href="/es/wiki/clans">clan</a> puede conquistar una galaxia entre todos, y el nivel se reparte igual: todo el que tenga un sol en la galaxia cuando colapsa gana uno, además de quien fuera dueño del agujero negro. Un miembro que no tuviera nada allí no gana nada. Por eso repartir los soles del clan por la galaxia vale más que concentrarlos.</p>
 <h2>Dónde se ve</h2>
 <p>Tu nivel y el ritmo que sale de él están en el panel de <b>Tecnología</b>, al lado de tu saldo de energía. La ficha de otro jugador muestra <b>Galaxias colapsadas</b> en cuanto tiene una. La confirmación del colapso te dice el ritmo antes y después.</p>`,
       related: ["black-holes", "energy-and-tech", "clans", "suns"],
@@ -272,13 +271,13 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Clanes",
       title: "Clanes y alianzas" + SUFFIX,
       description:
-        "Crea un clan en Swarm MMO o únete a uno. Los miembros son aliados cuyos planetas refuerzas en vez de atacar, y sus soles cuentan para colapsar una galaxia.",
+        "Crea un clan en Swarm MMO o únete a uno. Los miembros son aliados cuyos planetas refuerzas en vez de atacar, y sus soles cuentan para colapsar una galaxia y les dan prestigio cuando ocurre.",
       heading: "Clanes",
       body: `
 <p>Crea un clan desde el panel de clan, o acepta la invitación de otro jugador. Los miembros del clan cuentan como <b>aliados</b>, así que los enjambres enviados a sus planetas los refuerzan en vez de atacarlos. El líder del clan lleva las invitaciones y puede expulsar a miembros.</p>
 <p>Puedes dar cualquier planeta, sol o agujero negro que poseas a un compañero de clan. Cambia de dueño al instante y conserva sus sondas y su nivel; cualquier automatización que tuviera se borra, y solo esa persona puede devolvértelo. Los <a href="/es/wiki/meteorites">meteoritos</a> no se pueden dar.</p>
 <p>Colapsar el <a href="/es/wiki/black-holes">agujero negro</a> de una galaxia exige tener <b>todos sus soles</b>, y los soles de tus compañeros de clan cuentan para eso. Un clan toma una galaxia mucho más deprisa que alguien en solitario, y una galaxia disputada es difícil de tomar de otro modo.</p>
-<p>El nivel de <a href="/es/wiki/prestige">prestigio</a> que da un colapso va solo al miembro que colapsa el agujero negro, no al clan entero. Los clanes suelen turnarse: quien tiene el agujero negro se apunta el nivel, y otra persona toma la galaxia siguiente.</p>`,
+<p>El nivel de <a href="/es/wiki/prestige">prestigio</a> que da un colapso va a cada miembro que tenga un sol en esa galaxia, y al miembro que fuera dueño del agujero negro. Un miembro que no tenga nada allí no gana nada, así que compensa que cada miembro tome un sol propio en vez de dejar que uno solo los tenga todos.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
@@ -432,7 +431,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
       nav: "Créditos y skins",
       title: "Créditos y skins" + SUFFIX,
       description:
-        "Los créditos son la moneda premium opcional de Swarm MMO para skins y colores. Cómpralos, gánalos con meteoritos, misiones y colapsos, o consíguelos invitando a otros jugadores.",
+        "Los créditos son la moneda premium opcional de Swarm MMO para skins y colores. Cómpralos, gánalos con meteoritos y misiones, o consíguelos invitando a otros jugadores.",
       heading: "Créditos y skins",
       body: `
 <p>Los créditos compran cosmética y herramientas para llevar un imperio que ya tienes. Nunca dan sondas, producción ni fuerza de combate.</p>
@@ -444,12 +443,11 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <li><b><a href="/es/wiki/command-center">Centro de mando:</a></b> selecciona planetas, soles y agujeros negros por condición y aplica una acción a todos (${b.commandCentreCredits} créditos por ${b.commandCentreDays} días, o ${b.commandCentreDayCredits} por un solo día).</li>
 </ul>
 <h2>De dónde salen</h2>
-<p>Se compran en el panel Personalizar (el icono de la paleta) o se ganan de cuatro formas:</p>
+<p>Se compran en el panel Personalizar (el icono de la paleta) o se ganan de tres formas:</p>
 <ul>
 <li>Mantener un <a href="/es/wiki/meteorites">meteorito</a> durante su hora: ${b.meteoriteReward} crédito.</li>
 <li>Terminar cada una de las tres <a href="/es/wiki/getting-started">misiones</a>: ${b.questReward} créditos cada una, una sola vez.</li>
 <li>Invitar a un jugador que alcance ${b.referralQualifyEnergy} de energía total: ${b.referralReward} créditos.</li>
-<li>Colapsar un <a href="/es/wiki/black-holes">agujero negro</a>: ${b.collapseReward} créditos.</li>
 </ul>
 <p>Ganarlos funciona con una cuenta de invitado, y los que ganas como invitado te acompañan a la cuenta con la que entres. Gastarlos exige un correo verificado.</p>
 <h2>Enlaces de invitación</h2>

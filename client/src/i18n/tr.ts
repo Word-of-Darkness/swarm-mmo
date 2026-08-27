@@ -309,8 +309,8 @@ export const tr: Catalog = {
   "tips.instability.body": (f: Fmt, instabilityDays: number, startRate: number) =>
     `Bir galaksinin kara deliği ${f.n(instabilityDays)} gün sonra dengesizleşir ve kendi garnizonunu tüketmeye başlar, ilk gün ${f.n(startRate)} mega sonda ve sonraki her gün iki katı. 0'a ulaşırsa galaksi çöker ve kimseye ödeme yapmaz.`,
   "tips.collapse.title": "Bir Galaksiyi Çökertmek",
-  "tips.collapse.body": (f: Fmt, megaprobes: number, reward: number) =>
-    `Bir kara deliği çökertmek için ${f.n(megaprobes)} mega sondanın orada olması ve galaksideki her güneşin sende ya da bir klan müttefikinde olması gerekir. ${f.n(reward)} kredi öder ve nerede olursa olsun sahip olduğun her güneşe kalıcı olarak dakikada 1 enerji ekler.`,
+  "tips.collapse.body": (f: Fmt, megaprobes: number) =>
+    `Bir kara deliği çökertmek için ${f.n(megaprobes)} mega sondanın orada olması ve galaksideki her güneşin sende ya da bir klan müttefikinde olması gerekir. Nerede olursa olsun sahip olduğun her güneşe kalıcı olarak dakikada 1 enerji ekler ve galakside bir güneş tutan her klan arkadaşı da bunu kazanır.`,
 
   "quest.heading": "Görevler",
   "quest.show": "Görevleri göster",
@@ -709,6 +709,8 @@ export const tr: Catalog = {
   "log.blackHoleUnstable": (f: Fmt, hours: string) =>
     `Garnizonunu tüketiyor. Mevcut hızda ${f.n(+hours)} saat kaldı`,
   "log.blackHoleCollapsed": "Garnizon tükendi. Galaksi çöktü ve kimseye ödeme yapmadı",
+  "log.collapsePrestige": (f: Fmt, rate: string) =>
+    `+1 prestij. Sahip olduğun her güneş artık dakikada ${f.n(+rate)} enerji kazandırıyor`,
   "log.sunConqueredFrom": (_f: Fmt, name: string) =>
     `${name} elinden süper sondalarla alındı`,
   "log.sunLostTo": (_f: Fmt, name: string) =>
