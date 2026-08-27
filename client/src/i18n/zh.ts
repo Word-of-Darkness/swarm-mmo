@@ -439,6 +439,7 @@ export const zh: Catalog = {
   "api.verify.tooManyAttempts": "尝试次数过多。请重新获取验证码。",
   "api.verify.unavailable": "服务暂不可用，请稍后再试。",
   "api.verify.failed": "验证失败",
+  "api.verify.emailTaken": "该邮箱已属于另一个账户。",
 
   // ── 事务邮件 ───────────────────────────────────────────────────────────────────
   "email.newGalaxy.subject": "SWARM - 新星系已经诞生！",
@@ -514,6 +515,7 @@ export const zh: Catalog = {
   "landing.login": "登录",
   "landing.skipAsGuest": "以访客身份游玩",
   "landing.guestFailed": "无法开始访客会话。",
+  "landing.spawnTimedOut": "服务器没有响应，请再试一次。",
   "landing.guestNeedsAccount": "此浏览器阻止了访客游玩所需的设备校验。请用邮箱创建账号后游玩。",
   "landing.guestDeviceTaken": "此设备上已有一个访客账号。请用邮箱创建账号后游玩。",
   "landing.worldGenerating": "世界还在生成中，请稍后再试。",

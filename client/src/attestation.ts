@@ -22,6 +22,14 @@ const REFRESH_LEAD_MS = 5 * 60 * 1000;
 /** Backoff bounds for a failed solve, mirroring the connect backoff in db.ts. */
 const RETRY_BASE_MS = 1000;
 const RETRY_MAX_MS = 30_000;
+/**
+ * How long one solve may run before it is counted as failed. Turnstile reports its own
+ * errors and interactive timeouts through the callbacks below, but a widget that an
+ * extension has half-broken can simply never call back, and a solve with no deadline was a
+ * promise that never settled for everything awaiting it. Long enough for a real interactive
+ * challenge; the entry path applies a shorter bound of its own on top (see `spawnAsGuest`).
+ */
+const SOLVE_TIMEOUT_MS = 30_000;
 
 /**
  * Test hooks are a scripting API, so they fold away in a production build exactly as the
@@ -65,6 +73,8 @@ interface PendingSolve {
 }
 /** The solve the widget's callbacks report into, or null between solves. See `settleSolve`. */
 let pendingSolve: PendingSolve | null = null;
+/** The deadline on `pendingSolve`; cleared by whichever of the callbacks or the timer wins. */
+let solveTimer: ReturnType<typeof setTimeout> | null = null;
 
 function testOverride(): string | null {
   if (!TEST_HOOKS || typeof window === "undefined") return null;
@@ -313,6 +323,10 @@ function settleSolve(fn: (solve: PendingSolve) => void): void {
   const solve = pendingSolve;
   if (!solve) return;
   pendingSolve = null;
+  if (solveTimer) {
+    clearTimeout(solveTimer);
+    solveTimer = null;
+  }
   // However this ended, the challenge is over: get the overlay out of the way even
   // if Cloudflare never fires `after-interactive-callback` (it does not on a
   // timeout), or a failed solve would leave the game behind a dead backdrop.
@@ -371,6 +385,12 @@ function solve(siteKey: string): Promise<string> {
           api.reset(widgetId);
         }
         api.execute(widgetId);
+        // Armed after `execute`, and only settled through `settleSolve`, so a late callback
+        // from the widget after this fires finds no solve waiting and is dropped.
+        solveTimer = setTimeout(
+          () => settleSolve((s) => s.reject(new Error("Turnstile solve timed out"))),
+          SOLVE_TIMEOUT_MS,
+        );
       }),
   );
 }

@@ -442,6 +442,7 @@ export const es: Catalog = {
   "api.verify.tooManyAttempts": "Demasiados intentos. Pide un código nuevo.",
   "api.verify.unavailable": "Servicio no disponible. Inténtalo más tarde.",
   "api.verify.failed": "La verificación ha fallado",
+  "api.verify.emailTaken": "Ese correo ya pertenece a otra cuenta.",
 
   // ── Correo transaccional ───────────────────────────────────────────────────────
   "email.newGalaxy.subject": "SWARM - ¡Ha aparecido una galaxia nueva!",
@@ -518,6 +519,7 @@ export const es: Catalog = {
   "landing.login": "Entrar",
   "landing.skipAsGuest": "Jugar como invitado",
   "landing.guestFailed": "No se ha podido empezar una sesión de invitado.",
+  "landing.spawnTimedOut": "El servidor no ha respondido. Inténtalo de nuevo.",
   "landing.guestNeedsAccount": "Este navegador bloquea la comprobación del dispositivo que necesita el modo invitado. Crea una cuenta con tu correo para jugar.",
   "landing.guestDeviceTaken": "Este dispositivo ya tiene una cuenta de invitado. Crea una cuenta con tu correo para jugar.",
   "landing.worldGenerating": "El mundo todavía se está generando. Inténtalo dentro de un momento.",

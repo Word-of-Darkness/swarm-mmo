@@ -428,6 +428,7 @@ export const en = {
   "api.verify.tooManyAttempts": "Too many attempts. Request a new code.",
   "api.verify.unavailable": "Service unavailable. Try again later.",
   "api.verify.failed": "Verification failed",
+  "api.verify.emailTaken": "That email already belongs to another account.",
 
   // ── Transactional email ────────────────────────────────────────────────────────
   // Sent from Node, with no browser in scope: the language comes from the locale stored
@@ -645,6 +646,7 @@ export const en = {
   "landing.login": "Login",
   "landing.skipAsGuest": "Play as guest instead",
   "landing.guestFailed": "Could not start a guest session.",
+  "landing.spawnTimedOut": "The server did not answer. Try again.",
   "landing.guestNeedsAccount": "This browser blocks the device check that guest play needs. Create an account with your email to play.",
   "landing.guestDeviceTaken": "This device already has a guest account. Create an account with your email to play.",
   "landing.worldGenerating": "The world is still being generated. Please try again in a moment.",

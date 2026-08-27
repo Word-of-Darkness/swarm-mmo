@@ -6,6 +6,8 @@ import { fileURLToPath } from "url";
 import { config } from "dotenv";
 import { Resend } from "resend";
 import { DbConnection } from "./src/generated/index.js";
+import { SenderError } from "spacetimedb";
+import { TimeoutError, withTimeout } from "./src/timeout.js";
 import { mountSsrRoutes } from "./src/ssr/mount.js";
 import {
   PATCH_NOTES,
@@ -25,7 +27,7 @@ import { createServer } from "http";
 import type { Socket } from "net";
 import Stripe from "stripe";
 import crypto from "crypto";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import helmet from "helmet";
 import webpush from "web-push";
 
@@ -544,6 +546,45 @@ interface EmailAccountRow {
   identity: string;
 }
 
+/**
+ * How long a reducer call on the service connection may go unanswered.
+ *
+ * The SDK settles a reducer promise only when the result message arrives, and never
+ * rejects one whose socket has died quietly. A half-open service connection therefore
+ * left every request awaiting one of these hanging, and the player at "Verifying…" until
+ * the browser gave up. Ten seconds is far beyond any real round trip; when this fires the
+ * connection is presumed gone and the caller answers 503 so the player can retry.
+ */
+const SERVICE_CALL_TIMEOUT_MS = 10_000;
+
+/** A reducer call on the service connection, bounded. See `SERVICE_CALL_TIMEOUT_MS`. */
+function serviceCall<T>(label: string, call: Promise<T>): Promise<T> {
+  return withTimeout(call, SERVICE_CALL_TIMEOUT_MS, label);
+}
+
+/**
+ * The status and body for a failed verification request, from what went wrong.
+ *
+ * Three causes, three answers: a bounded call that never came back is a 503 the player
+ * should retry; a refusal the reducer itself returned (`SenderError`) is a 400 in the
+ * reducer's own words, since "already in use by another account" is an answer and not a
+ * malfunction; everything else is the generic 500 it always was. Before this every one of
+ * them was "Verification failed".
+ */
+function verifyFailureResponse(err: unknown, fallbackCode: string, fallbackText: string): {
+  status: number;
+  body: { code: string; error: string };
+} {
+  if (err instanceof TimeoutError) {
+    return { status: 503, body: { code: "api.verify.unavailable", error: "Service unavailable. Try again later." } };
+  }
+  if (err instanceof SenderError) {
+    const code = err.message.includes("already in use") ? "api.verify.emailTaken" : fallbackCode;
+    return { status: 400, body: { code, error: err.message } };
+  }
+  return { status: 500, body: { code: fallbackCode, error: fallbackText } };
+}
+
 /** Store a verification code in SpacetimeDB via reducer. */
 async function storePendingCode(identityHex: string, email: string, code: string): Promise<void> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) throw new Error("Invalid identity hex");
@@ -551,7 +592,10 @@ async function storePendingCode(identityHex: string, email: string, code: string
   const expiresAtMs = Date.now() + CODE_EXPIRY_MS;
   // SpacetimeDB Timestamp is microseconds since epoch
   const expiresAtUs = BigInt(expiresAtMs) * BigInt(1000);
-  await serviceConn.reducers.storePendingCode({ identityHex, email, code, expiresAtUs });
+  await serviceCall(
+    "store_pending_code",
+    serviceConn.reducers.storePendingCode({ identityHex, email, code, expiresAtUs }),
+  );
 }
 
 /** Fetch a pending verification code from SpacetimeDB. */
@@ -586,14 +630,17 @@ async function fetchPendingCode(identityHex: string): Promise<PendingCode | null
 async function incrementPendingAttempts(identityHex: string): Promise<void> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) return;
   if (!serviceConn) return;
-  await serviceConn.reducers.incrementPendingAttempts({ identityHex });
+  await serviceCall(
+    "increment_pending_attempts",
+    serviceConn.reducers.incrementPendingAttempts({ identityHex }),
+  );
 }
 
 /** Delete a pending verification code from SpacetimeDB. */
 async function deletePendingCode(identityHex: string): Promise<void> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) return;
   if (!serviceConn) return;
-  await serviceConn.reducers.deletePendingCode({ identityHex });
+  await serviceCall("delete_pending_code", serviceConn.reducers.deletePendingCode({ identityHex }));
 }
 
 /**
@@ -1209,13 +1256,35 @@ app.use((req, res, next) => {
   next();
 });
 
-// Rate limiting: verification emails (most abuse-prone)
+// Rate limiting: verification emails (most abuse-prone). Two limiters, because they bound
+// different things. The per-identity one is the real cap on how often one account may have
+// a code sent: five in fifteen minutes is plenty for a mistyped address and a resend. The
+// per-IP one is the ceiling on what one address can push at Resend, and it is looser than
+// the identity cap so that one household, or one player who cleared their storage and is
+// now a new identity, is not locked out by the retries of the last attempt.
+const EMAIL_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const emailLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // 5 requests per IP per window
+  windowMs: EMAIL_LIMIT_WINDOW_MS,
+  max: 12, // per IP per window
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many requests. Try again later." },
+});
+const emailIdentityLimiter = rateLimit({
+  windowMs: EMAIL_LIMIT_WINDOW_MS,
+  max: 5, // per token (device identity) per window
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests. Try again later." },
+  // Keyed by a digest of the token rather than the token, so the limiter's store never
+  // holds a credential. A request with no token falls back to the address; it is refused
+  // by the handler anyway.
+  keyGenerator: (req) => {
+    const token = req.body?.token;
+    return typeof token === "string" && token
+      ? crypto.createHash("sha256").update(token).digest("hex")
+      : ipKeyGenerator(req.ip ?? "");
+  },
 });
 
 // Rate limiting: general API calls
@@ -1367,7 +1436,7 @@ app.post("/api/attest", attestLimiter, async (req, res) => {
 });
 
 // API endpoint
-app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
+app.post("/api/send-verification-email", emailLimiter, emailIdentityLimiter, async (req, res) => {
   const { email, token } = req.body;
 
   if (!email || typeof email !== "string" || !email.includes("@")) {
@@ -1423,7 +1492,8 @@ app.post("/api/send-verification-email", emailLimiter, async (req, res) => {
     // Log the cause, don't return it: the underlying message can carry service-identity
     // details and Resend rejections that a caller has no business seeing.
     console.error("Verification email error:", err);
-    res.status(500).json({ code: "api.verify.sendFailed", error: "Failed to send verification email" });
+    const { status, body } = verifyFailureResponse(err, "api.verify.sendFailed", "Failed to send verification email");
+    res.status(status).json(body);
   }
 });
 
@@ -1482,7 +1552,10 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
     // verify_email creates an identity_link aliasing this device to that
     // primary account (instead of swapping or migrating identities). This
     // device keeps its own SpacetimeDB identity but acts as the primary.
-    await serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email });
+    await serviceCall(
+      "verify_email",
+      serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email }),
+    );
     await deletePendingCode(identity);
 
     // Signal the client to reconnect so it re-resolves its primary identity
@@ -1490,7 +1563,8 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
     res.json({ success: true, linked: otherAccounts.length > 0 });
   } catch (err: unknown) {
     console.error("Verify code error:", err);
-    res.status(500).json({ code: "api.verify.failed", error: "Verification failed" });
+    const { status, body } = verifyFailureResponse(err, "api.verify.failed", "Verification failed");
+    res.status(status).json(body);
   }
 });
 

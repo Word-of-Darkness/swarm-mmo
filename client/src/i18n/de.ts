@@ -400,6 +400,7 @@ export const de: Catalog = {
   "api.verify.tooManyAttempts": "Zu viele Versuche. Fordere einen neuen Code an.",
   "api.verify.unavailable": "Dienst nicht verfügbar. Versuch es später noch einmal.",
   "api.verify.failed": "Bestätigung fehlgeschlagen",
+  "api.verify.emailTaken": "Diese E-Mail-Adresse gehört bereits zu einem anderen Konto.",
 
   // ── Transaktions-E-Mail ────────────────────────────────────────────────────────
   "email.newGalaxy.subject": "SWARM - Eine neue Galaxie ist entstanden!",
@@ -593,6 +594,7 @@ export const de: Catalog = {
   "landing.login": "Anmelden",
   "landing.skipAsGuest": "Stattdessen als Gast spielen",
   "landing.guestFailed": "Gastsitzung konnte nicht gestartet werden.",
+  "landing.spawnTimedOut": "Der Server hat nicht geantwortet. Versuch es noch einmal.",
   "landing.guestNeedsAccount": "Dieser Browser blockiert die Geräteprüfung, die das Spielen als Gast benötigt. Erstelle ein Konto mit deiner E-Mail-Adresse, um zu spielen.",
   "landing.guestDeviceTaken": "Auf diesem Gerät gibt es schon ein Gastkonto. Erstelle ein Konto mit deiner E-Mail-Adresse, um zu spielen.",
   "landing.worldGenerating": "Die Welt wird noch erzeugt. Versuch es gleich noch einmal.",

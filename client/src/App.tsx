@@ -34,6 +34,7 @@ const ClanPanel = lazy(() => import("./ClanPanel"));
 import { initPushIfEnabled } from "./pushNotifications";
 import { isValidReferralCode, PLAY_PATH, REFERRAL_CODE_KEY } from "./constants";
 import { hexOf } from "./identityHex";
+import { settleWithin, TimeoutError, withTimeout } from "./timeout";
 
 type Screen = "landing" | "login" | "game";
 type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | null;
@@ -45,6 +46,18 @@ const GENERATING_MSG = "being generated";
 const GUEST_RETRY_MS = 2000;
 // ~80s of retries: a fresh galaxy generates in a few seconds, this is generous headroom.
 const GUEST_MAX_RETRIES = 40;
+// How long a brand-new account waits for the browser check before spawning anyway. The
+// server decides whether the check was needed, so a slow or broken solve costs a refusal
+// with a message rather than a splash that never moves. An invisible solve takes well
+// under a second; this only ever fires for a challenge that is not completing.
+const ATTEST_ENTRY_TIMEOUT_MS = 10_000;
+// How long the spawn call may go unanswered. The SDK never rejects a pending reducer call
+// when its socket dies quietly, so without this a half-open connection during entry was a
+// spinner for good. Well above any real answer time, including a "being generated" refusal.
+const SPAWN_CALL_TIMEOUT_MS = 20_000;
+// How many unanswered spawn calls are retried over a fresh connection before giving up
+// with an error the player can act on.
+const SPAWN_MAX_TIMEOUTS = 3;
 // How often the entry auto-focus re-asks for a body to centre on, and for how long. 2s
 // covers a slow first subscription without leaving a timer running behind a player who
 // really does hold nothing.
@@ -142,6 +155,8 @@ export default function App() {
   // tells a script blocker apart from an allowlist mistake in a player's bug report.
   const [checkBlocked, setCheckBlocked] = useState<string | null>(null);
   const retryTimerRef = useRef<number | null>(null);
+  // Unanswered spawn calls in the current entry attempt; see SPAWN_MAX_TIMEOUTS.
+  const spawnTimeoutsRef = useRef(0);
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
   const connectingRef = useRef(false);
@@ -294,14 +309,40 @@ export default function App() {
         // already finished. A false here means the check is switched off, could not load,
         // or failed; go ahead and call anyway and let the server decide, so a Cloudflare
         // hiccup can never be the reason a new player cannot start.
-        setChecking(true);
-        try {
-          await attest(id);
-        } finally {
-          setChecking(false);
+        //
+        // Only for a brand-new account. Resume and respawn are not attested server-side
+        // (`require_attested` guards account creation alone), so a returning player is
+        // never made to wait on the widget: a solve an extension has broken must not stand
+        // between somebody and the account they already own. And even a new account waits
+        // a bounded time, for the same reason.
+        if (!hasAccount(c, id)) {
+          setChecking(true);
+          try {
+            await settleWithin(attest(id), ATTEST_ENTRY_TIMEOUT_MS, false);
+          } finally {
+            setChecking(false);
+          }
         }
         const referralCode = localStorage.getItem(REFERRAL_CODE_KEY) ?? "";
-        await c.reducers.playAsGuestReferred({ fingerprint, referralCode });
+        try {
+          await withTimeout(
+            c.reducers.playAsGuestReferred({ fingerprint, referralCode }),
+            SPAWN_CALL_TIMEOUT_MS,
+            "spawn",
+          );
+        } catch (err) {
+          // No answer at all, which the SDK never turns into a rejection on its own. The
+          // socket is presumed half-open: rebuild it, and the connected callback re-runs
+          // this flow (awaitingEntryRef is still set). If the call did land server-side,
+          // the re-run finds the player and simply enters.
+          if (err instanceof TimeoutError && spawnTimeoutsRef.current < SPAWN_MAX_TIMEOUTS) {
+            spawnTimeoutsRef.current += 1;
+            console.warn(`Spawn call unanswered (${spawnTimeoutsRef.current}), reconnecting...`);
+            reconnectToResolveIdentity();
+            return;
+          }
+          throw err;
+        }
         // One-shot, and cleared only once the call has landed so the retry path below
         // keeps it. The server honours it for a brand-new account only, so leaving it
         // would attach this invite to whatever account is created next in this browser.
@@ -318,7 +359,9 @@ export default function App() {
         clearGuestBlock();
         setScreen("game");
       } catch (err) {
-        const msg = err instanceof Error ? err.message : tDefault("landing.guestFailed");
+        const msg = err instanceof TimeoutError
+          ? tDefault("landing.spawnTimedOut")
+          : err instanceof Error ? err.message : tDefault("landing.guestFailed");
         // The world is full and the server is provisioning a fresh galaxy — not a real
         // failure. Show a "generating" state and retry until the new galaxy is ready.
         if (msg.includes(GENERATING_MSG) && attempt < GUEST_MAX_RETRIES) {
@@ -363,7 +406,30 @@ export default function App() {
     }
     setConnectFailed(false);
     setGuestError(null);
+    spawnTimeoutsRef.current = 0;
     doConnect((c) => spawnAsGuest(c, false));
+  };
+
+  // Entry from the login screen, whether by a verified code or by "play as guest instead".
+  //
+  // Hands the wait to the landing splash rather than leaving the form on screen: the form
+  // has nothing to show for the connect, the browser check or a world still generating, and
+  // a player who had just pressed Verify saw the button come back and nothing else. The
+  // landing screen in its `entering` state already renders every one of those, and a
+  // terminal failure lands there anyway (see `spawnAsGuest`), so the flow now starts where
+  // it would have ended.
+  const enterFromLogin = () => {
+    // Reset connecting state so doConnect re-evaluates after a potential token swap.
+    connectingRef.current = false;
+    setGuestError(null);
+    spawnTimeoutsRef.current = 0;
+    // Not `setScreen`: that would clear `entering`, and this screen is the splash, not
+    // the button. `app_screen` is dropped so a reload mid-entry resumes instead of
+    // asking for the code again.
+    sessionStorage.removeItem("app_screen");
+    setEntering(true);
+    setScreenRaw("landing");
+    doConnect((c) => spawnAsGuest(c, true));
   };
 
   const handleRetry = () => {
@@ -451,12 +517,7 @@ export default function App() {
   }
 
   if (screen === "login") {
-    return <LoginScreen blocked={blocked} onDone={() => {
-      // Reset connecting state so doConnect re-evaluates after potential token swap
-      connectingRef.current = false;
-      setGuestError(null);
-      doConnect((c) => spawnAsGuest(c, true));
-    }} />;
+    return <LoginScreen blocked={blocked} onDone={enterFromLogin} />;
   }
 
   if (!conn) return null;

@@ -444,6 +444,7 @@ export const tr: Catalog = {
   "api.verify.tooManyAttempts": "Çok fazla deneme. Yeni bir kod iste.",
   "api.verify.unavailable": "Hizmet şu an yok. Biraz sonra dene.",
   "api.verify.failed": "Doğrulama başarısız",
+  "api.verify.emailTaken": "Bu e-posta zaten başka bir hesaba ait.",
 
   // ── İşlem e-postaları ──────────────────────────────────────────────────────────
   "email.newGalaxy.subject": "SWARM - Yeni bir galaksi doğdu!",
@@ -520,6 +521,7 @@ export const tr: Catalog = {
   "landing.login": "Giriş",
   "landing.skipAsGuest": "Misafir olarak oyna",
   "landing.guestFailed": "Misafir oturumu başlatılamadı.",
+  "landing.spawnTimedOut": "Sunucu yanıt vermedi. Yeniden dene.",
   "landing.guestNeedsAccount": "Bu tarayıcı, misafir oyun için gereken cihaz kontrolünü engelliyor. Oynamak için e-postanla bir hesap oluştur.",
   "landing.guestDeviceTaken": "Bu cihazda zaten bir misafir hesabı var. Oynamak için e-postanla bir hesap oluştur.",
   "landing.worldGenerating": "Dünya hâlâ oluşturuluyor. Birazdan tekrar dene.",

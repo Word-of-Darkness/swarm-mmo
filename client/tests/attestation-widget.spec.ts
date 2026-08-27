@@ -9,13 +9,16 @@ import { enterGame } from "./helpers/test-utils";
  * `reset` + `execute` calls those same functions again. That detail is the whole test.
  * `solve()` used to close each callback over its own invocation's `settled` flag, so the
  * second solve's token arrived at the first solve's already-settled closure, was dropped,
- * and the second `attest()` promise never resolved. `spawnAsGuest` awaits that promise
+ * and the second `attest()` promise never resolved. `spawnAsGuest` awaited that promise
  * between `setChecking(true)` and `setChecking(false)`, which left a player who restarted
  * parked on "Checking your browser" with no error and no way out.
  *
- * Entry alone never caught it: `startAttestation` and `spawnAsGuest` both run during the
- * connect and join the same single-flight solve. Restarting is the first thing that asks
- * for a second solve in one page session, which is why that is what players reported.
+ * Restarting no longer asks for a solve at all: an existing account is not attested
+ * server-side, so the client stopped waiting on the widget for it (see `spawnAsGuest`).
+ * The second solve in one page session now comes from the refresh timer, so that is what
+ * drives it here: the fake `/api/attest` answers with an expiry just past the refresh lead,
+ * and the timer re-solves within a couple of seconds. The restart is kept as well, to pin
+ * that it enters the game without adding a solve.
  */
 
 const TTL_MS = 30 * 60 * 1000;
@@ -69,15 +72,20 @@ async function installFakeTurnstile(page: import("@playwright/test").Page) {
 test.use({ serviceWorkers: "block" });
 
 test.describe("Browser check widget", () => {
-  test("re-solves after a restart instead of parking on the check", async ({ page }) => {
+  test("re-solves on the refresh timer, and a restart does not wait on the check", async ({ page }) => {
     let attestPosts = 0;
     let configFetches = 0;
 
     // Anchored regexes rather than globs, so the two endpoints cannot answer for each
     // other: config switching the check off would leave nothing to test.
+    //
+    // The first answer's expiry is REFRESH_LEAD_MS (five minutes, see attestation.ts) plus
+    // a moment from now, so `nextRefreshDelay` comes out at that moment and the second
+    // solve follows. Later answers carry the full TTL, or the timer would keep firing.
     await page.route(/\/api\/attest$/, async (route) => {
       attestPosts += 1;
-      await route.fulfill({ json: { ok: true, expiresAt: Date.now() + TTL_MS } });
+      const expiresAt = Date.now() + (attestPosts === 1 ? 5 * 60 * 1000 + 1500 : TTL_MS);
+      await route.fulfill({ json: { ok: true, expiresAt } });
     });
     await page.route(/\/api\/attest\/config$/, async (route) => {
       configFetches += 1;
@@ -86,9 +94,24 @@ test.describe("Browser check widget", () => {
     await installFakeTurnstile(page);
 
     await enterGame(page, { freshIdentity: true });
-    expect(configFetches, "the client never asked whether the check is on").toBeGreaterThan(0);
+    expect(configFetches, "the client never asked whether the check is on").toBe(1);
     expect(attestPosts, "entry should have attested exactly once").toBe(1);
 
+    // The refresh timer's solve. Read the counters before asserting, so a regression names
+    // the symptom: the widget is executed a second time and mints a second token, and it
+    // was that token that used to go nowhere.
+    await expect
+      .poll(() => attestPosts, { timeout: 15000, message: "the refresh never re-solved" })
+      .toBe(2);
+    const counters = await page.evaluate(
+      () => (window as unknown as { __fakeTurnstile: FakeCounters }).__fakeTurnstile,
+    );
+    expect(counters.executes, "the widget was not executed a second time").toBe(2);
+    expect(counters.issued, "the widget did not mint a second token").toBe(2);
+    expect(counters.renders, "the widget was re-rendered instead of reset").toBe(1);
+
+    // A restart is a respawn of an account the server already knows, so it is not gated
+    // on a solve and must not add one.
     await page.locator("[title='User menu']").click();
     await page.getByRole("button", { name: "Restart" }).click();
     await page.getByLabel("I understand this cannot be undone.").check();
@@ -104,23 +127,10 @@ test.describe("Browser check widget", () => {
       .waitFor({ state: "visible", timeout: 20000 })
       .then(() => true)
       .catch(() => false);
-
-    // Read before asserting, so a regression names the symptom rather than just
-    // "canvas not visible": the widget is executed a second time and mints a second
-    // token, and it was that token that used to go nowhere.
-    const counters = await page.evaluate(
-      () => (window as unknown as { __fakeTurnstile: FakeCounters }).__fakeTurnstile,
-    );
     const status = (
       (await page.getByTestId("connect-status").textContent().catch(() => null)) ?? ""
     ).trim();
-
-    expect(
-      entered,
-      `stuck on "${status}" after restarting: the widget was executed ${counters.executes}x and minted ${counters.issued} tokens, but only ${attestPosts} reached /api/attest`,
-    ).toBe(true);
-    // The respawn is gated on a solve of its own, and the token it produced has to be the
-    // one the server is told about.
-    expect(attestPosts, "the second solve's token never reached the server").toBe(2);
+    expect(entered, `stuck on "${status}" after restarting`).toBe(true);
+    expect(attestPosts, "a returning account was made to solve again").toBe(2);
   });
 });
