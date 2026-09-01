@@ -2,6 +2,7 @@
 FROM rust:slim AS server-build
 RUN rustup target add wasm32-unknown-unknown
 RUN apt-get update && apt-get install -y curl ca-certificates && \
+    SPACETIME_DOWNLOAD_ROOT=https://github.com/clockworklabs/SpacetimeDB/releases/download/v2.8.3 \
     curl -fsSL https://install.spacetimedb.com | sh -s -- -y && \
     apt-get remove -y curl && rm -rf /var/lib/apt/lists/*
 ENV PATH="/root/.local/bin:$PATH"
