@@ -2347,6 +2347,47 @@
         assert!(!should_warn_unstable(1, 2));
     }
 
+    /// `consume_unstable_black_holes` runs every GALAXY_MAINTENANCE_INTERVAL_MS, but
+    /// `megaprobes_consumed_by` moves only on whole hours, so almost every tick owes nothing
+    /// and must leave the row alone. `black_hole` is the one body table every client holds
+    /// unfiltered, so a row written back unchanged is a broadcast to all of them and a
+    /// commitlog entry for a value nobody changed.
+    ///
+    /// Replays the same fortnight `the_unstable_warning_fires_exactly_once` does, counting the
+    /// ticks that reach the update instead of the ones that warn.
+    #[test]
+    fn an_unstable_black_hole_is_written_hourly_not_every_tick() {
+        let ticks = 14 * DAY_MS / GALAXY_MAINTENANCE_INTERVAL_MS;
+        // Two a minute for a fortnight. Before the guard, every one of these wrote.
+        assert_eq!(ticks, 40_320);
+
+        let mut consumed = 0u64;
+        let mut writes = 0u64;
+        for tick in 0..ticks {
+            let owed = megaprobes_consumed_by(tick * GALAXY_MAINTENANCE_INTERVAL_MS);
+            // The same delta `consume_unstable_black_holes` gates its write on. `consumed`
+            // advances only when the write happens, exactly as the stored row does.
+            if black_hole_consumption_delta(consumed, owed) != 0 {
+                writes += 1;
+                consumed = owed;
+            }
+        }
+
+        // The curve is quantized to the hour, so a fortnight cannot move it more often than
+        // there are hours in one — and it stops moving at BLACK_HOLE_CONSUMPTION_MAX_HOURS.
+        let hours = 14 * 24;
+        assert!(
+            writes <= hours,
+            "wrote {writes} times across {hours} hours of instability",
+        );
+        // The reduction itself, stated as a property rather than a fixed number: whatever the
+        // curve is retuned to, a 30 s loop over an hourly figure must not write per tick.
+        assert!(
+            writes * 100 < ticks,
+            "{writes} writes against {ticks} ticks is not the reduction this guard exists for",
+        );
+    }
+
     /// The two figures the design rests on, and the reason
     /// `BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS` is 24 rather than anything else.
     ///

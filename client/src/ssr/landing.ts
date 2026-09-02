@@ -9,6 +9,7 @@ import { wikiCards } from "./wiki.js";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales.js";
 import { isValidReferralCode } from "../constants.js";
 import { sendHtml } from "./http.js";
+import { createRenderCache } from "./renderCache.js";
 
 /**
  * Referral links are `swarm-mmo.com/?ref=CODE` and the code is read by the SPA, which now
@@ -24,11 +25,19 @@ function referralCode(ref: unknown): string | undefined {
 /** Express router serving the landing page at "/" for one locale. */
 export function createLandingRouter(locale: Locale): express.Router {
   const router = express.Router();
+  const cached = createRenderCache();
 
   router.get("/", (req, res) => {
-    // Rendered per request only because of the referral code; there is nothing else
-    // dynamic on the page, so it is cheap either way.
-    sendHtml(res, renderLanding(locale, wikiCards(locale), referralCode(req.query.ref)));
+    // The referral code is the only dynamic thing on the page, and it is on a minority of
+    // visits, so the plain page is memoized and an invite link renders fresh. Caching by
+    // code instead would let a link generator grow the map without bound.
+    const ref = referralCode(req.query.ref);
+    sendHtml(
+      res,
+      ref === undefined
+        ? cached("landing", () => renderLanding(locale, wikiCards(locale)))
+        : renderLanding(locale, wikiCards(locale), ref),
+    );
   });
 
   return router;

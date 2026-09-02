@@ -1,6 +1,7 @@
 import express from "express";
 import compression from "compression";
-import { resolve, dirname } from "path";
+import { resolve, dirname, join, extname } from "path";
+import { readdirSync, type Dirent } from "fs";
 import { fileURLToPath } from "url";
 
 import { config } from "dotenv";
@@ -1961,6 +1962,99 @@ app.use(
 // served from here at all; PLAY_PATH sends it explicitly with `no-cache` above, which it
 // needs because it names the hashed bundles.
 const dist = resolve(__dirname, "dist");
+
+// Hand over the twin `scripts/precompress.mjs` wrote at build time, when the client takes
+// that encoding.
+//
+// `compression` above would otherwise brotli the main bundle on every uncached load at its
+// default quality 4, which on this bundle measures the same as gzip; the build writes quality
+// 11 once instead, about 15% smaller, and pays that cost at build time rather than per
+// request. Setting `Content-Encoding` here is also what makes `compression` step aside, so
+// the body is never compressed twice.
+//
+// The index is built once at boot rather than stat-ing the disk per request, the same way
+// the sitemap is. A file with no twin — the JPEG and PNGs, anything under the size floor —
+// is simply absent from the map and falls through to `express.static` untouched.
+const PRECOMPRESSED_TYPES: Record<string, string> = {
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".json": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml",
+  ".map": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json",
+};
+
+/** URL path -> which twins exist and what the ORIGINAL file's content type is. Serving the
+ *  `.br` through `express.static` would otherwise type it `application/octet-stream`. */
+function indexPrecompressed(root: string): Map<string, { br: boolean; gz: boolean; type: string }> {
+  const out = new Map<string, { br: boolean; gz: boolean; type: string }>();
+  const walk = (dir: string, urlPrefix: string) => {
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      // No build output (dev, or a partial image). Nothing to index; static serving and
+      // the runtime compressor both still work.
+      return;
+    }
+    for (const entry of entries) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(path, `${urlPrefix}${entry.name}/`);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const ext = entry.name.endsWith(".br") ? ".br" : entry.name.endsWith(".gz") ? ".gz" : null;
+      if (!ext) continue;
+      const originalName = entry.name.slice(0, -ext.length);
+      const type = PRECOMPRESSED_TYPES[extname(originalName)];
+      // A twin for something outside the table would be served with the wrong type.
+      if (!type) continue;
+      const urlPath = `${urlPrefix}${originalName}`;
+      const existing = out.get(urlPath) ?? { br: false, gz: false, type };
+      if (ext === ".br") existing.br = true;
+      else existing.gz = true;
+      out.set(urlPath, existing);
+    }
+  };
+  walk(root, "/");
+  return out;
+}
+
+const precompressed = indexPrecompressed(dist);
+console.log(`Precompressed static files: ${precompressed.size}`);
+
+app.use((req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+  const twins = precompressed.get(req.path);
+  if (!twins) return next();
+  // Set regardless of which branch wins below: the same URL now has more than one possible
+  // body, so a shared cache must key on the encoding. `compression` normally does this
+  // itself, and it is about to be skipped.
+  //
+  // res.vary() appends, for the reason spelled out in `preferBrowserLanguage`: setHeader
+  // would drop whatever else had already claimed Vary.
+  res.vary("Accept-Encoding");
+  const accepted = req.headers["accept-encoding"];
+  const header = Array.isArray(accepted) ? accepted.join(",") : (accepted ?? "");
+  const encoding = twins.br && /\bbr\b/.test(header)
+    ? "br"
+    : twins.gz && /\bgzip\b/.test(header)
+      ? "gzip"
+      : null;
+  if (!encoding) return next();
+  res.setHeader("Content-Encoding", encoding);
+  res.setHeader("Content-Type", twins.type);
+  // `express.static` reads `req.url`, and the query string is meaningless for a file on
+  // disk (the og-image's `?v=3` cache-buster is the only one in play).
+  req.url = `${req.path}.${encoding === "br" ? "br" : "gz"}`;
+  next();
+});
+
 app.use(
   "/assets",
   express.static(resolve(dist, "assets"), {

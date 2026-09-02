@@ -9,6 +9,7 @@ import { DEFAULT_LOCALE, type Locale } from "./i18n/locales.js";
 import { pathFor } from "./routes.js";
 import type { Card, WikiPage } from "./types.js";
 import { sendHtml } from "./http.js";
+import { createRenderCache } from "./renderCache.js";
 
 /** All wiki URL paths in the default locale, hub first. */
 export const WIKI_PATHS: string[] = [
@@ -38,18 +39,22 @@ export function createWikiRouter(locale: Locale): express.Router {
   // `related` names stable page ids, not slugs, so a locale that translates its slugs keeps
   // its cross-links pointing at the right pages.
   const byPage = new Map<string, WikiPage>(pages.map((p) => [p.page, p]));
+  // Keyed by slug, and only ever reached with one `bySlug` already resolved below.
+  const cached = createRenderCache();
 
   router.get("/wiki", (_req, res) => {
-    sendHtml(res, renderWikiHub(locale, wikiCards(locale)));
+    sendHtml(res, cached("hub", () => renderWikiHub(locale, wikiCards(locale))));
   });
 
   router.get("/wiki/:slug", (req, res, next) => {
     const page = bySlug.get(req.params.slug);
     if (!page) return next(); // unknown slug → falls through to the 404 handler
-    const related = (page.related ?? [])
-      .map((id) => byPage.get(id))
-      .filter((p): p is WikiPage => Boolean(p));
-    sendHtml(res, renderWikiArticle(locale, page, related));
+    sendHtml(res, cached(`article:${page.slug}`, () => {
+      const related = (page.related ?? [])
+        .map((id) => byPage.get(id))
+        .filter((p): p is WikiPage => Boolean(p));
+      return renderWikiArticle(locale, page, related);
+    }));
   });
 
   return router;

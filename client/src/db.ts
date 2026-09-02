@@ -171,14 +171,26 @@ const MAX_RECONNECT_DELAY = 30000;
 // onApplied below), so the watchdog has to stay armed until then. A socket that connects
 // but whose subscriptions never apply is exactly the "stuck at connecting" hang.
 const CONNECT_TIMEOUT = 15000;
-// A hidden tab draws nothing but keeps every subscription streaming, so a tab left in the
-// background is pure traffic for rows nobody looks at. Drop the socket once it has been hidden
-// this long and pick it up again when the player comes back. Five minutes because switching
-// away to read something and coming straight back should never pay for a fresh snapshot,
-// while a tab abandoned for the afternoon stops costing within the first few minutes of it.
-// Client behaviour rather than a balance figure, so it belongs here and not in balance.json.
+// A hidden tab draws nothing but goes on streaming, so a tab left in the background is pure
+// traffic for rows nobody looks at. It is given up in two stages, because the two cost very
+// different amounts to get back.
+//
+// Stage two: drop the socket, and pick it up again when the player comes back. Five minutes,
+// because reconnecting re-snapshots every global and panel-scoped subscription as well, so
+// this wants to be sure the tab really has been abandoned. Client behaviour rather than a
+// balance figure, so both live here and not in balance.json.
 const HIDDEN_DISCONNECT_MS = 5 * 60_000;
 let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
+// Stage one: release the viewport, which is the churniest thing a client holds — every swarm
+// launched or arriving on screen is an insert and a delete, every planet in view is rewritten
+// as it changes hands. Coming back costs only a tile snapshot, which the render loop asks for
+// by itself, so this can happen long before the socket goes.
+//
+// Not zero, because that snapshot is not free and a glance at another tab must stay free too
+// (`keeps the viewport through a glance at another tab` pins it). Fifteen seconds is past
+// every accidental switch and far short of the streaming a real tab-away would run up.
+const HIDDEN_VIEWPORT_RELEASE_MS = 15_000;
+let hiddenViewportTimer: ReturnType<typeof setTimeout> | null = null;
 // True between the pause below and the next time the tab is looked at. Distinguishes "no
 // connection because we let it go" from "no connection because something broke".
 let hiddenPaused = false;
@@ -646,6 +658,37 @@ function hiddenDisconnectDelay(): number {
   return HIDDEN_DISCONNECT_MS;
 }
 
+/** How long a tab may stay hidden before its viewport subscriptions are released. */
+function hiddenViewportReleaseDelay(): number {
+  // Same reason as `hiddenDisconnectDelay`: a spec shortens the wait rather than faking a
+  // clock. Read when the timer is armed, so a spec can set it after the game is up.
+  if (TEST_HOOKS && typeof window !== "undefined") {
+    const ms = (window as unknown as { __hiddenViewportReleaseMs?: number })
+      .__hiddenViewportReleaseMs;
+    if (typeof ms === "number") return ms;
+  }
+  return HIDDEN_VIEWPORT_RELEASE_MS;
+}
+
+/**
+ * Release the camera-driven subscriptions of a tab that has been hidden a while. Stage one of
+ * the two `HIDDEN_VIEWPORT_RELEASE_MS` describes.
+ *
+ * These two slots and no others, because the render loop is what rebuilds them: it recomputes
+ * the tile set every 500ms and `hold` diffs it, and `clusterSubscription`'s clear hook
+ * invalidates `currentBounds` so the cluster path re-subscribes rather than trusting its
+ * hysteresis. The panel-scoped slots are driven by a panel being open, not by the camera, so
+ * releasing one here would leave it dead until the player toggled that panel.
+ *
+ * `currentTileChunks` is deliberately kept: it is the tile SIZE, not the tile set, so holding
+ * it means coming back re-subscribes the grid that was already there instead of renumbering.
+ */
+function releaseViewportForHiddenTab() {
+  hiddenViewportTimer = null;
+  tileSubscription.clear();
+  clusterSubscription.clear();
+}
+
 /**
  * Let the connection go because the tab has been hidden long enough.
  *
@@ -657,6 +700,12 @@ function hiddenDisconnectDelay(): number {
  */
 function pauseForHiddenTab() {
   hiddenTimer = null;
+  // Normally already fired, since its delay is the shorter of the two. Cleared anyway so a
+  // spec that overrides only one of them cannot leave a timer running past the disconnect.
+  if (hiddenViewportTimer) {
+    clearTimeout(hiddenViewportTimer);
+    hiddenViewportTimer = null;
+  }
   if (!conn && !reconnectTimer) return;
   connectGeneration++;
   if (reconnectTimer) {
@@ -692,6 +741,12 @@ if (typeof document !== "undefined") {
       // Nothing to release on a page that has never connected, and nothing to do if the
       // countdown is already running from an earlier hide.
       if ((conn || reconnectTimer) && !hiddenTimer) {
+        // Two stages, because they cost different things to undo. The viewport goes first
+        // and cheaply: the render loop rebuilds it on the way back. The socket goes much
+        // later, because reconnecting re-snapshots everything else as well.
+        hiddenViewportTimer = setTimeout(
+          releaseViewportForHiddenTab, hiddenViewportReleaseDelay(),
+        );
         hiddenTimer = setTimeout(pauseForHiddenTab, hiddenDisconnectDelay());
       }
       return;
@@ -699,6 +754,10 @@ if (typeof document !== "undefined") {
     if (hiddenTimer) {
       clearTimeout(hiddenTimer);
       hiddenTimer = null;
+    }
+    if (hiddenViewportTimer) {
+      clearTimeout(hiddenViewportTimer);
+      hiddenViewportTimer = null;
     }
     hiddenPaused = false;
     reconnectNow();

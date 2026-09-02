@@ -6,6 +6,7 @@ import { renderPatchNotes } from "./pages/PatchNotes.js";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales.js";
 import { pathFor } from "./routes.js";
 import { sendHtml } from "./http.js";
+import { createRenderCache } from "./renderCache.js";
 
 /** The patch notes URL path in the default locale. */
 export const PATCH_NOTES_PATH: string = pathFor(DEFAULT_LOCALE, { kind: "patch-notes" });
@@ -13,9 +14,11 @@ export const PATCH_NOTES_PATH: string = pathFor(DEFAULT_LOCALE, { kind: "patch-n
 /** Express router serving the patch notes page for one locale. */
 export function createPatchNotesRouter(locale: Locale): express.Router {
   const router = express.Router();
+  // The longest render on the site: every entry ever written, laid out on one page.
+  const cached = createRenderCache();
 
   router.get("/patch-notes", (_req, res) => {
-    sendHtml(res, renderPatchNotes(locale));
+    sendHtml(res, cached("patch-notes", () => renderPatchNotes(locale)));
   });
 
   return router;

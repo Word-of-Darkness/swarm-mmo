@@ -13,6 +13,10 @@ function readConnection(page: Page) {
   });
 }
 
+/** The tile subscription's live key set, published by `TiledSubscription.publishForTests`. */
+const tileKeys = (page: Page): Promise<string[]> =>
+  page.evaluate(() => (window as unknown as { __tileKeys?: string[] }).__tileKeys ?? []);
+
 /**
  * Put the page into the visibility state a backgrounded tab is in. Playwright has no API for
  * this (a page it owns is always visible), so the properties db.ts reads are redefined and
@@ -77,5 +81,50 @@ test.describe("Hidden tab", () => {
     const after = await readConnection(page);
     expect(after.active).toBe(true);
     expect(after.identity).toBe(before.identity);
+  });
+
+  test("releases the viewport while hidden and refills it on return", async ({ page }) => {
+    await enterGame(page);
+    await expect.poll(async () => (await readConnection(page)).active, { timeout: 20000 }).toBe(true);
+    // The tiles are what the tab was streaming for nothing: swarms inserting and deleting
+    // across the visible region, planets rewritten as they change hands.
+    await expect.poll(async () => (await tileKeys(page)).length, { timeout: 20000 }).toBeGreaterThan(0);
+
+    await page.evaluate(() => {
+      const w = window as unknown as { __hiddenViewportReleaseMs?: number; __hiddenDisconnectMs?: number };
+      w.__hiddenViewportReleaseMs = 500;
+      // Long, so this test pins the viewport release on its own rather than the socket drop
+      // that would empty the tiles as a side effect.
+      w.__hiddenDisconnectMs = 120000;
+    });
+
+    await setHidden(page, true);
+    await expect.poll(async () => (await tileKeys(page)).length, { timeout: 10000 }).toBe(0);
+    // The half of it that makes this worth doing at all: the socket stays up, so coming back
+    // costs a tile snapshot and not a fresh snapshot of every global subscription too.
+    expect((await readConnection(page)).active).toBe(true);
+
+    await setHidden(page, false);
+    await expect.poll(async () => (await tileKeys(page)).length, { timeout: 20000 }).toBeGreaterThan(0);
+    await expect(page.locator("canvas")).toBeVisible();
+  });
+
+  test("keeps the viewport through a glance at another tab", async ({ page }) => {
+    await enterGame(page);
+    await expect.poll(async () => (await tileKeys(page)).length, { timeout: 20000 }).toBeGreaterThan(0);
+    const before = await tileKeys(page);
+
+    // The release waits rather than firing on the visibility change, so a switch away and
+    // straight back does not pay for a tile snapshot it did not need. Same reasoning as the
+    // socket-level test above, one stage earlier.
+    await page.evaluate(() => {
+      (window as unknown as { __hiddenViewportReleaseMs?: number }).__hiddenViewportReleaseMs = 60000;
+    });
+
+    await setHidden(page, true);
+    await page.waitForTimeout(1500);
+    await setHidden(page, false);
+
+    expect(await tileKeys(page)).toEqual(before);
   });
 });

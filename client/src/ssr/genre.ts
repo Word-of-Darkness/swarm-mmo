@@ -13,6 +13,7 @@ import { DEFAULT_LOCALE, type Locale } from "./i18n/locales.js";
 import { pathFor } from "./routes.js";
 import type { Card, GenrePage } from "./types.js";
 import { sendHtml } from "./http.js";
+import { createRenderCache } from "./renderCache.js";
 
 /** All genre URL paths in the default locale, hub first. */
 export const GENRE_PATHS: string[] = [
@@ -37,16 +38,20 @@ export function createGenreRouter(locale: Locale): express.Router {
   const pages = CONTENT[locale].genre;
   const { segment } = CONTENT[locale].genreHub;
   const bySlug = new Map<string, GenrePage>(pages.map((p) => [p.slug, p]));
+  // Keyed by slug, and only ever reached with one `bySlug` already resolved below.
+  const cached = createRenderCache();
 
   router.get(`/${segment}`, (_req, res) => {
-    sendHtml(res, renderGenreHub(locale, genreCards(locale), wikiCards(locale)));
+    sendHtml(res, cached("hub", () => renderGenreHub(locale, genreCards(locale), wikiCards(locale))));
   });
 
   router.get(`/${segment}/:slug`, (req, res, next) => {
     const page = bySlug.get(req.params.slug);
     if (!page) return next(); // unknown slug → falls through to the 404 handler
-    const siblings = pages.filter((p) => p.page !== page.page);
-    sendHtml(res, renderGenreArticle(locale, page, siblings));
+    sendHtml(res, cached(`article:${page.slug}`, () => {
+      const siblings = pages.filter((p) => p.page !== page.page);
+      return renderGenreArticle(locale, page, siblings);
+    }));
   });
 
   return router;

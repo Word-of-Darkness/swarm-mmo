@@ -2733,6 +2733,23 @@ fn should_warn_unstable(consumed: u64, owed: u64) -> bool {
     owed > 0 && consumed == 0
 }
 
+/// Pure math: megaprobes this tick owes, given the running total already stored and what the
+/// curve owes by now. Zero means the black hole's row would be written back exactly as it
+/// stands, and so must not be written at all.
+///
+/// `consume_unstable_black_holes` runs every GALAXY_MAINTENANCE_INTERVAL_MS while
+/// `megaprobes_consumed_by` moves only on whole hours, so 119 ticks out of every 120 come back
+/// zero here. Writing on those anyway stored a byte-identical row and fanned it out to every
+/// connected client, which holds `black_hole` unfiltered — the same waste
+/// `refresh_border_tolls` and `write_planet_count` guard against.
+///
+/// `owed` is monotonic in the galaxy's age, so "owes nothing" and "the row would not change"
+/// are the same condition: `probe_count` falls by exactly this much.
+/// `an_unstable_black_hole_is_written_hourly_not_every_tick` pins the reduction.
+fn black_hole_consumption_delta(consumed: u64, owed: u64) -> u64 {
+    owed.saturating_sub(consumed)
+}
+
 /// Pure math: milliseconds until an unstable black hole's garrison reaches 0, given what its
 /// instability has eaten so far and how long it has been unstable. 0 means the garrison is
 /// already spent, which is the tick that destroys the galaxy.
@@ -5077,13 +5094,21 @@ fn consume_unstable_black_holes(ctx: &ReducerContext) {
         let Some(bh) = ctx.db.black_hole().galaxy_id().find(galaxy_id) else { continue };
         let ms_unstable = age_ms - BLACK_HOLE_INSTABILITY_MS;
         let owed = megaprobes_consumed_by(ms_unstable);
-        let delta = owed.saturating_sub(bh.consumed_megaprobes);
+        let delta = black_hole_consumption_delta(bh.consumed_megaprobes, owed);
 
         if delta >= bh.probe_count as u64 {
             // The garrison is spent. Take the first such galaxy and leave the rest queued.
             if doomed.is_none() {
                 doomed = Some(galaxy_id);
             }
+            continue;
+        }
+
+        // Nothing owed since the last look, so the update below would write the row back
+        // exactly as it stands. Cannot swallow the warning that follows:
+        // `should_warn_unstable` wants `owed > 0` against nothing consumed yet, which is a
+        // non-zero delta by construction.
+        if delta == 0 {
             continue;
         }
 
