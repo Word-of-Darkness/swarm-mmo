@@ -92,3 +92,33 @@ export function planetMenuControls(opts: {
     canUpgrade: !opts.meteorite && !isMax && opts.probes >= opts.upgradeCost,
   };
 }
+
+/** The drag fields `groupPreviewAnchor` needs. A structural subset of GameCanvas's
+ *  internal `DragState`, kept local so this file stays free of a React-side import. */
+export interface PreviewDrag {
+  type: "pan" | "launch" | "selectRect";
+  /** Undefined while the gesture could still turn out to be a click/tap — see DragState. */
+  movedAt?: number;
+  currentScreenX: number;
+  currentScreenY: number;
+}
+
+/**
+ * Where the group-launch preview should aim, or null to draw nothing.
+ *
+ * A mouse hovers a point with no drag live, so the hover position anchors it. A touch has
+ * no hover — `endTouchGesture` nulls it on lift — so while a press is still a tap
+ * candidate (`movedAt` undefined: the gesture has not yet crossed the click/tap slop) the
+ * press point stands in for it, which is also how the preview disappears the instant a
+ * touch turns into a real drag or a marquee: neither case reaches this branch.
+ */
+export function groupPreviewAnchor(
+  hover: { x: number; y: number } | null,
+  drag: PreviewDrag | null,
+): { x: number; y: number } | null {
+  if (!drag) return hover;
+  if (drag.type !== "selectRect" && drag.movedAt === undefined) {
+    return { x: drag.currentScreenX, y: drag.currentScreenY };
+  }
+  return null;
+}

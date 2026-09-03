@@ -31,7 +31,7 @@ export function wikiPages(b: Balance): WikiPage[] {
     heading: "Getting Started",
     lead: "A short overview of the game for new players.",
     body: `
-<p>Press <a href="${PLAY_PATH}">Play</a> and you spawn with one home planet surrounded by neutral ones. Every planet you own makes probes over time, and probes are how you take more planets.</p>
+<p>Press <a href="${PLAY_PATH}">Play</a> and you spawn with one home planet surrounded by neutral ones. Every planet you own makes probes over time, and probes are how you take more planets. Production runs on the server, so it continues, and your planets stay attackable, whether or not your browser is connected.</p>
 <h2>Your first moves</h2>
 <ol>
 <li><b>Take the neutrals.</b> Drag from your home planet to a neutral one and send probes. Every planet you take adds to your production, so expand early.</li>
@@ -373,7 +373,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Click own black hole</td><td>Black hole menu (give / select, or collapse at ${b.collapseThreshold} megaprobes with every sun in the galaxy held by you or an ally)</td></tr>
 <tr><td>Escape</td><td>Close the open menu; again to clear the selection</td></tr>
 <tr><td>WASD / Arrows</td><td>Pan camera</td></tr>
-<tr><td>Scroll / + / -</td><td>Zoom in / out</td></tr>
+<tr><td>Scroll / + / - / zoom buttons</td><td>Zoom in / out</td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>
 <tr><td>Edge of screen</td><td>Pan while dragging a swarm</td></tr>
 <tr><td>Focus button</td><td>Centre the camera on your largest holding: a black hole before a sun, a sun before a planet, and otherwise the one with the most probes</td></tr>
@@ -388,12 +388,15 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <thead><tr><th>Gesture</th><th>Action</th></tr></thead>
 <tbody>
 <tr><td>Tap a body</td><td>Its menu, or the target of a group send when you have a selection</td></tr>
+<tr><td>Press and hold a target</td><td>With a selection live, shows which of your bodies would fire at it and how much would arrive, before you let go</td></tr>
 <tr><td>Drag from your planet</td><td>Launch swarm; release on the target to open the dial</td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>
 <tr><td>Pinch</td><td>Zoom, anchored between your fingers</td></tr>
+<tr><td>Zoom buttons</td><td>Zoom in or out; hold to keep zooming</td></tr>
 <tr><td>Dial <b>takes it</b> / <b>levels up</b> mark</td><td>Send exactly enough to take the target, or on a planet of your own, exactly enough for its next level (what holding C does)</td></tr>
 <tr><td>Dial <b>Auto</b> button</td><td>Set attack automation, then drag the dial for the threshold (what holding SPACE does)</td></tr>
 <tr><td>Box button</td><td>Tap to cycle off, replace, add. <b>Add</b> is Shift's job on a keyboard</td></tr>
+<tr><td>Top bar</td><td>Scrolls sideways when the buttons do not all fit</td></tr>
 </tbody>
 </table>`,
     related: ["strategy", "automation", "getting-started", "notifications"],

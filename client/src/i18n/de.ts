@@ -680,6 +680,10 @@ export const de: Catalog = {
   "canvas.boxSelectAddHelp":
     "Rahmenauswahl, hinzufügend: jeder Rahmen erweitert die Auswahl, statt sie zu ersetzen.",
   "canvas.tapTargetToSend": "Ziel antippen zum Senden",
+  "rim.zoomIn": "Rein",
+  "rim.zoomOut": "Raus",
+  "canvas.zoomInHelp": "Vergrössern. Gedrückt halten, um weiter zu zoomen.",
+  "canvas.zoomOutHelp": "Verkleinern. Gedrückt halten, um weiter zu zoomen.",
   "canvas.collapseBlackHole": "Schwarzes Loch kollabieren lassen",
   "canvas.collapseWarning":
     "Das zerstört die ganze Galaxie — jeden Planeten und jede Sonne darin, deine eigenen eingeschlossen.",
@@ -688,6 +692,12 @@ export const de: Catalog = {
   "install.iosHelp":
     "Tippe auf Teilen in der Browserleiste und dann auf Zum Home-Bildschirm.",
 
+  // Verbindungsstatus, im Spiel angezeigt, während der Socket unten ist. Nicht auf dem
+  // Startbildschirm, der eine eigene Statuszeile direkt anhand von ConnectPhase hat.
+  "conn.reconnecting":
+    "Verbindung wird wiederhergestellt. Was du siehst, ist der Stand vor dem Abbruch, und nichts, was du tust, wird gesendet.",
+  "conn.offline":
+    "Keine Verbindung. Was du siehst, ist der Stand vor dem Abbruch, und nichts, was du tust, wird gesendet.",
   // ── Relative Zeit ──────────────────────────────────────────────────────────────
   "time.justNow": "gerade eben",
   "time.minutesAgo": (f: Fmt, n: number) => `vor ${f.n(n)} Min.`,

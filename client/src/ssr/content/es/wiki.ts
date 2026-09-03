@@ -34,7 +34,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       heading: "Primeros pasos",
       lead: "Un repaso corto del juego para quien acaba de llegar.",
       body: `
-<p>Dale a <a href="${PLAY_PATH}?lang=es">Jugar</a> y apareces con un planeta natal rodeado de planetas sin dueño. Cada planeta que tienes produce sondas con el tiempo, y las sondas son lo que usas para tomar más planetas.</p>
+<p>Dale a <a href="${PLAY_PATH}?lang=es">Jugar</a> y apareces con un planeta natal rodeado de planetas sin dueño. Cada planeta que tienes produce sondas con el tiempo, y las sondas son lo que usas para tomar más planetas. La producción corre en el servidor, así que continúa, y tus planetas siguen siendo atacables, esté o no conectado tu navegador.</p>
 <h2>Tus primeros movimientos</h2>
 <ol>
 <li><b>Toma los planetas libres.</b> Arrastra desde tu planeta natal hasta uno sin dueño que tengas cerca y envía sondas. Cada planeta que tomas suma a tu producción, así que expándete pronto.</li>
@@ -374,7 +374,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Clic en agujero negro propio</td><td>Menú de agujero negro (dar / seleccionar, o colapsar con ${b.collapseThreshold} megasondas y todos los soles de la galaxia en tus manos o las de un aliado)</td></tr>
 <tr><td>Escape</td><td>Cerrar el menú abierto; otra vez, vaciar la selección</td></tr>
 <tr><td>WASD / flechas</td><td>Mover la cámara</td></tr>
-<tr><td>Rueda / + / -</td><td>Acercar / alejar</td></tr>
+<tr><td>Rueda / + / - / botones de zoom</td><td>Acercar / alejar</td></tr>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
 <tr><td>Borde de la pantalla</td><td>Mover la cámara mientras arrastras un enjambre</td></tr>
 <tr><td>Botón Enfocar</td><td>Centrar la cámara en tu mayor posesión: un agujero negro antes que un sol, un sol antes que un planeta y, si no, el que tenga más sondas</td></tr>
@@ -389,12 +389,15 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <thead><tr><th>Gesto</th><th>Acción</th></tr></thead>
 <tbody>
 <tr><td>Tocar un cuerpo</td><td>Su menú, o el objetivo de un envío en grupo si tienes una selección</td></tr>
+<tr><td>Mantener pulsado un objetivo</td><td>Con una selección activa, muestra antes de soltar qué cuerpos dispararían y cuánto llegaría</td></tr>
 <tr><td>Arrastrar desde tu planeta</td><td>Lanzar enjambre; suelta en el objetivo para abrir el dial</td></tr>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
 <tr><td>Pinza con dos dedos</td><td>Zoom, anclado entre los dedos</td></tr>
+<tr><td>Botones de zoom</td><td>Acercar o alejar; mantén pulsado para seguir haciendo zoom</td></tr>
 <tr><td>Marca <b>lo conquista</b> / <b>lo mejora</b></td><td>Enviar justo lo necesario para tomar el objetivo, o en un planeta propio, justo lo necesario para su próximo nivel (lo que hace mantener C)</td></tr>
 <tr><td>Botón <b>Auto</b></td><td>Fijar automatización de ataque y arrastrar el dial para el umbral (lo que hace mantener ESPACIO)</td></tr>
 <tr><td>Botón Marco</td><td>Tócalo para recorrer apagado, sustituir, sumar. <b>Sumar</b> es el trabajo de Mayús en un teclado</td></tr>
+<tr><td>Barra superior</td><td>Se desplaza hacia el lado si no caben todos los botones</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

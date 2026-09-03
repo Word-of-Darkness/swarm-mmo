@@ -1,19 +1,53 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useT } from "./i18n";
 import { Download } from "lucide-react";
 import IconButton from "./IconButton";
 import { useInstallPrompt } from "./installPrompt";
 import { CYAN, FONT_FAMILY } from "./constants";
 
+// Clear of the popover's own width (220) plus a margin, so it never runs off the right
+// edge on a narrow screen.
+const POPOVER_WIDTH = 220;
+const POPOVER_MARGIN = 8;
+
 export default function InstallButton() {
   const t = useT();
   const { canInstall, needsIosInstructions, install } = useInstallPrompt();
   const [showIosHelp, setShowIosHelp] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
+
+  // Portalled to document.body, and measured rather than `position: absolute` inside the
+  // button's own wrapper — that wrapper sits in TopBar's `.nav-scroll` row, which is
+  // `overflowY: hidden` and exactly one button tall, so an in-place popover was clipped to
+  // nothing on real hardware (Playwright's `toBeVisible()` does not check ancestor
+  // clipping, which is why install-button.spec.ts never caught it).
+  useLayoutEffect(() => {
+    // No cleanup of `popoverPos` needed on close: it is only ever read from the JSX guard
+    // below, which already requires `showIosHelp`.
+    if (!showIosHelp) return;
+    const place = () => {
+      const rect = anchorRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const left = Math.min(rect.left, window.innerWidth - POPOVER_WIDTH - POPOVER_MARGIN);
+      setPopoverPos({ top: rect.bottom + 8, left: Math.max(POPOVER_MARGIN, left) });
+    };
+    place();
+    // A device rotation invalidates the measured position; close rather than let a
+    // fixed-position popover drift from its anchor. (Not re-measured on scroll: the row
+    // it anchors to is the only thing that scrolls under it, and Playwright's own
+    // click-then-scrollIntoView on the button already fires one scroll event per open,
+    // which a scroll-based close would race.)
+    const close = () => setShowIosHelp(false);
+    window.addEventListener("resize", close);
+    return () => window.removeEventListener("resize", close);
+  }, [showIosHelp]);
 
   if (!canInstall && !needsIosInstructions) return null;
 
   return (
-    <div style={{ position: "relative", flexShrink: 0 }}>
+    <div ref={anchorRef} style={{ position: "relative", flexShrink: 0 }}>
       <IconButton
         icon={<Download size={18} />}
         label={t("install.label")}
@@ -24,13 +58,14 @@ export default function InstallButton() {
         }}
         title={t("install.title")}
       />
-      {showIosHelp && (
+      {showIosHelp && popoverPos && createPortal(
         <div
+          data-testid="install-ios-popover"
           style={{
-            position: "absolute",
-            top: 60,
-            left: 0,
-            width: 220,
+            position: "fixed",
+            top: popoverPos.top,
+            left: popoverPos.left,
+            width: POPOVER_WIDTH,
             zIndex: 1001,
             background: "rgba(10, 10, 20, 0.97)",
             border: `1px solid ${CYAN}33`,
@@ -63,7 +98,8 @@ export default function InstallButton() {
           >
             x
           </button>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

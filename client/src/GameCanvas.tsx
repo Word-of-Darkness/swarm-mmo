@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useCallback, useState, memo, forwardRef, useImperativeHandle } from "react";
 import { useT, type TFunc } from "./i18n";
-import { Ban, ChevronsUp, Gift, Globe, Repeat, Route, SquareDashedMousePointer, Swords, X } from "lucide-react";
+import { bottomNoticeSlot } from "./bottomNotice";
+import { Ban, ChevronsUp, Gift, Globe, Repeat, Route, SquareDashedMousePointer, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import OverlayChip from "./OverlayChip";
@@ -12,6 +13,7 @@ import {
   updatePinnedSubscriptions,
   updateGalaxySunSubscription,
   updateClanAutomationSubscription,
+  isConnectionLive,
 } from "./db";
 import { AttackRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
 import { isTouchDevice, useViewport } from "./useViewport";
@@ -38,6 +40,7 @@ import {
   strategicColor,
   MIN_ZOOM,
   MAX_ZOOM,
+  clampZoom,
   ZOOMED_OUT_GRID_THRESHOLD,
   GALAXY_VIEW_ZOOM,
   GALAXY_DISK_ZOOM,
@@ -112,7 +115,7 @@ import {
   relayThresholdRange,
   unitCost as unitCostFor,
 } from "./launchSpec";
-import { attackDescriptorFor, dropVerdict, groupTargetAllowed, type BodyKind } from "./targeting";
+import { attackDescriptorFor, dropVerdict, groupPreviewAnchor, groupTargetAllowed, type BodyKind } from "./targeting";
 import { useActionLockout } from "./useActionLockout";
 import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import {
@@ -287,27 +290,20 @@ const DRAG_LEGEND_LAUNCHES = 6;
 // zoom of the moment (see `hitSlopRef`). Roughly the difference between the point a finger
 // reports and the point its owner meant.
 const TOUCH_HIT_SLOP_PX = 12;
-
-/**
- * Horizontal placement for the toast and the rate-limit notice.
- *
- * On a wide screen they are centred and capped, which keeps them clear of the map controls
- * in the bottom-right corner. That cap cannot be widened on a phone: centred, anything wide
- * enough to be worth reading runs under the controls column. So a phone anchors them to
- * both margins instead, ending short of the column, which is wider than the centred version
- * could ever be. `bottom` is the caller's, since the two notices stack.
- */
-function bottomNoticeSlot(phone: boolean): React.CSSProperties {
-  if (!phone) {
-    return { left: "50%", transform: "translateX(-50%)", maxWidth: "calc(100vw - 160px)" };
-  }
-  return {
-    left: "calc(16px + env(safe-area-inset-left))",
-    // 52px control button + its 16px margin + a 16px gap.
-    right: "calc(84px + env(safe-area-inset-right))",
-    textAlign: "center",
-  };
-}
+// The `+`/`-` keys' per-press step. Left as it was; changing the keyboard's feel is a
+// separate player-visible change from adding on-screen buttons.
+const KEY_ZOOM_STEP = 1.1;
+// The on-screen zoom buttons' per-tap step: 10 taps crosses the map's default zoom (1)
+// down to the zoomed-out grid threshold (0.12). Coarser than KEY_ZOOM_STEP, whose 1.1
+// would take 46 taps to do the same and reads as broken on a button rather than a key.
+const BUTTON_ZOOM_STEP = 1.25;
+// How long a zoom button must be held before it starts ramping, roughly matching OS key
+// repeat, so a plain tap never triggers the ramp.
+const ZOOM_HOLD_DELAY_MS = 300;
+// Ramp rate for a held zoom button, in zoom-factor-per-millisecond (applied as
+// `exp(dir * rate * dt)` so it compounds correctly): the full MIN_ZOOM..MAX_ZOOM span in
+// about 4 seconds of holding.
+const ZOOM_RAMP_PER_MS = Math.log(MAX_ZOOM / MIN_ZOOM) / 4000;
 
 /**
  * Start an arrival shockwave, and count it.
@@ -326,12 +322,16 @@ function spawnImpact(list: Impact[], impact: Impact): void {
 /** A screen-space text block drawn over the map. The drag readout, the hover preview and
  *  the failure notice all use it, so map feedback reads as one thing. */
 interface OverlayBlock {
-  /** Top-left corner, clamped into the viewport at draw time. */
+  /** Top-left corner, clamped into the viewport at draw time. Or, with `above` set,
+   *  bottom-left — see `drawOverlayBlock`. */
   sx: number;
   sy: number;
   lines: Array<{ text: string; color?: string }>;
   /** Whole-block opacity, for the notice that fades as it expires. */
   alpha?: number;
+  /** Draw the block above `sy` instead of below it. The group-launch preview during a
+   *  touch anchors on the fingertip, which the block would otherwise sit under and hide. */
+  above?: boolean;
 }
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -355,8 +355,9 @@ function drawOverlayBlock(ctx: CanvasRenderingContext2D, block: OverlayBlock, vi
   for (const line of block.lines) textW = Math.max(textW, ctx.measureText(line.text).width);
   const w = textW + 16;
   const h = block.lines.length * OVERLAY_LINE_H + 10;
+  const rawY = block.above ? block.sy - h : block.sy;
   const x = Math.min(Math.max(8, block.sx), Math.max(8, viewW - w - 8));
-  const y = Math.min(Math.max(8, block.sy), Math.max(8, viewH - h - 8));
+  const y = Math.min(Math.max(8, rawY), Math.max(8, viewH - h - 8));
   roundRectPath(ctx, x, y, w, h, 6);
   ctx.fillStyle = "rgba(8, 8, 15, 0.82)";
   ctx.fill();
@@ -574,6 +575,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
+  // Every place zoom changes — the wheel, the +/- keys, pinch, and the two on-screen
+  // buttons below — goes through this rather than writing `cameraRef.current.zoom`
+  // directly, so the clamp is applied once.
+  const zoomBy = useCallback((factor: number) => {
+    const cam = cameraRef.current;
+    cam.zoom = clampZoom(cam.zoom * factor);
+  }, []);
+  // While a zoom button is held: which direction, and since when. Read by the render
+  // loop's ramp, which is time-based rather than per-frame so it does not run at half
+  // speed on the `MIN_FRAME_MS`-capped phone path it exists for.
+  const zoomHoldRef = useRef<{ dir: 1 | -1; since: number } | null>(null);
+  // Whether the hold above actually ramped the zoom, so releasing a long hold does not
+  // also apply the button's ordinary per-tap step on top of it.
+  const zoomRampedRef = useRef(false);
   const dragRef = useRef<DragState | null>(null);
   // Source of an in-progress drag-launch, pinned alongside the selection so it
   // stays subscribed if the camera pans/zooms out mid-drag (see refreshPins).
@@ -700,6 +715,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       toastTimerRef.current = null;
     }, TOAST_MS);
   }, []);
+  // Guard for the handlers below that follow a reducer call with a toast asserting it
+  // worked: without a socket that toast would be a lie, since the SDK queues the call on
+  // a connection that is about to be discarded rather than rejecting it (see the
+  // `SPAWN_CALL_TIMEOUT_MS` comment in App.tsx). Most reducer calls in this file rely on
+  // the connection notice instead of an individual guard — this is only for the handlers
+  // whose only feedback IS a claimed success.
+  const requireConnection = useCallback(() => {
+    if (isConnectionLive()) return true;
+    showToast(t("conn.reconnecting"));
+    return false;
+  }, [showToast, t]);
   useEffect(() => () => {
     if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
   }, []);
@@ -1954,6 +1980,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // Throttle to ~30 FPS on mobile to save battery/CPU
     const MIN_FRAME_MS = touch ? 33 : 0;
     let lastFrameTime = 0;
+    // Time of the last zoom-hold ramp tick, or 0 between holds (see below).
+    let lastZoomRampAt = 0;
 
     const render = () => {
       // Skip rendering when tab is hidden
@@ -1980,6 +2008,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         cameraRef.current.y -= PAN_SPEED / cameraRef.current.zoom;
       if (keys.has("ArrowDown") || keys.has("s"))
         cameraRef.current.y += PAN_SPEED / cameraRef.current.zoom;
+
+      // Hold-to-zoom ramp for the on-screen zoom buttons. Time-based, not per-frame:
+      // MIN_FRAME_MS caps this loop to ~30fps on touch, and a per-frame factor would
+      // ramp at half the speed on exactly the phones the buttons are for.
+      const zoomHold = zoomHoldRef.current;
+      if (zoomHold && performance.now() - zoomHold.since > ZOOM_HOLD_DELAY_MS) {
+        const nowMs = performance.now();
+        // Capped, so a tab that stalls mid-hold does not resume with one huge jump.
+        const dt = Math.min(100, lastZoomRampAt ? nowMs - lastZoomRampAt : 0);
+        lastZoomRampAt = nowMs;
+        if (dt > 0) {
+          zoomBy(Math.exp(zoomHold.dir * ZOOM_RAMP_PER_MS * dt));
+          zoomRampedRef.current = true;
+        }
+      } else {
+        lastZoomRampAt = 0;
+      }
 
       // Edge-of-screen auto-pan during launch drag
       const drag = dragRef.current;
@@ -3684,18 +3729,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // selected source at it — a mode change with nothing on screen to announce it. Draw
       // it as lines converging on the body under the cursor, so it can be seen before the
       // click rather than read off the result.
-      const hoverPos = hoverRef.current;
+      //
+      // A touch has no hover — `endTouchGesture` nulls it on lift — so `groupPreviewAnchor`
+      // stands in the still-a-tap press point instead. Whether that happened is what
+      // `groupPreviewDrawn` records below, so the drag readout further down can skip
+      // itself rather than draw a contradicting single-source line on the same press.
+      const previewPos = groupPreviewAnchor(hoverRef.current, dragRef.current);
+      const previewFromDrag = dragRef.current !== null;
       const selectionKind: SourceKind | null =
         selectedPlanetIdsRef.current.size > 0 ? "planet"
           : selectedSunIdsRef.current.size > 0 ? "sun" : null;
+      let groupPreviewDrawn = false;
       // Not while a menu or the dial is open: the pointer is busy with that, so the
-      // hover position is stale and the lines would sit frozen under the dial.
-      if (hoverPos && selectionKind && !dragRef.current && !isZoomedOut && !menuOpenRef.current) {
-        const body = bodyUnder(hoverPos.x, hoverPos.y, false);
+      // anchor is stale and the lines would sit frozen under the dial.
+      if (previewPos && selectionKind && !isZoomedOut && !menuOpenRef.current) {
+        const body = bodyUnder(previewPos.x, previewPos.y, false);
         const allowed = body != null && groupTargetAllowed(selectionKind, { kind: body.kind });
         const descriptor = body && allowed ? attackDescriptorFor(selectionKind, body.kind) : null;
         const target = body && descriptor ? bodyInfoOf(body.kind, body.id) : null;
         if (body && descriptor && target) {
+          groupPreviewDrawn = true;
           const sourceIds = selectionKind === "planet" ? selectedPlanetIdsRef.current : selectedSunIdsRef.current;
           const tx = target.x * GRID_UNIT;
           const ty = target.y * GRID_UNIT;
@@ -3754,8 +3807,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             hoverAggRef.current = agg;
           }
           overlayBlocks.push({
-            sx: hoverPos.x + 16,
-            sy: hoverPos.y + 16,
+            sx: previewPos.x + 16,
+            // A drag-anchored preview (a touch press) sits above the fingertip instead of
+            // below it — below is exactly where the finger and the body it is pointing at
+            // already are.
+            sy: previewFromDrag ? previewPos.y - 16 : previewPos.y + 16,
+            above: previewFromDrag,
             lines: [
               { text: agg.lines[0], color: myColor },
               { text: agg.lines[1] },
@@ -3767,7 +3824,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Drag line, drop verdict and readout.
       const activeDrag = dragRef.current;
-      if (activeDrag && activeDrag.type === "launch" && activeDrag.sourceWorldX !== undefined) {
+      // `!groupPreviewDrawn`: a still-a-tap press on your own body with a selection live
+      // is both a launch drag (sourceWorldX is set at press-down, before any movement) and
+      // a group-preview candidate. The group preview already covers it — the single-source
+      // readout below would draw a second, contradicting number for the same press, and
+      // releasing in place fires the group launch, not this one.
+      if (activeDrag && activeDrag.type === "launch" && activeDrag.sourceWorldX !== undefined && !groupPreviewDrawn) {
         const [mx, my] = screenToWorld(activeDrag.currentScreenX, activeDrag.currentScreenY);
         const dxDrag = mx - activeDrag.sourceWorldX;
         const dyDrag = my - activeDrag.sourceWorldY!;
@@ -4018,7 +4080,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (resizeRaf) cancelAnimationFrame(resizeRaf);
       window.removeEventListener("resize", onResize);
     };
-  }, [conn, myIdentity, screenToWorld, worldToScreen, getDerived, findBodyAt, resolveTarget, collectAttackSources]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, getDerived, findBodyAt, resolveTarget, collectAttackSources, zoomBy]);
 
   // Input handlers
   useEffect(() => {
@@ -4757,7 +4819,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         : e.deltaY > 0
           ? 0.9
           : 1.1;
-      cam.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cam.zoom * factor));
+      cam.zoom = clampZoom(cam.zoom * factor);
 
       // Re-anchor: shift the camera so (wx, wy) maps back to the cursor.
       const lw = window.innerWidth;
@@ -4804,9 +4866,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return;
       }
       if (e.key === "=" || e.key === "+") {
-        cameraRef.current.zoom = Math.min(MAX_ZOOM, cameraRef.current.zoom * 1.1);
+        zoomBy(KEY_ZOOM_STEP);
       } else if (e.key === "-") {
-        cameraRef.current.zoom = Math.max(MIN_ZOOM, cameraRef.current.zoom * 0.9);
+        zoomBy(1 / KEY_ZOOM_STEP);
       }
     };
 
@@ -4878,7 +4940,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       pinched = false;
       lastTouchDist = 0;
       // A finger has no hover: drop the position the touch fed through handleMouseMove,
-      // or the preview would stay on screen after the finger is lifted.
+      // or the preview would stay on screen after the finger is lifted. While the touch was
+      // live, the group-launch preview anchored on `dragRef` instead of this (see
+      // `groupPreviewAnchor`) — `dragRef` is cleared separately by the mouse-up path this
+      // calls into, so nulling only `hoverRef` here is enough.
       hoverRef.current = null;
     };
 
@@ -4928,7 +4993,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         cam.y -= (center.y - lastTouchCenter.y) / cam.zoom;
         if (lastTouchDist > 0) {
           const [wx, wy] = screenToWorld(center.x, center.y);
-          cam.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cam.zoom * (dist / lastTouchDist)));
+          cam.zoom = clampZoom(cam.zoom * (dist / lastTouchDist));
           cam.x = wx - (center.x - window.innerWidth / 2) / cam.zoom;
           cam.y = wy - (center.y - window.innerHeight / 2) / cam.zoom;
         }
@@ -4992,7 +5057,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       window.removeEventListener("touchend", handleTouchEnd);
       window.removeEventListener("touchcancel", handleTouchCancel);
     };
-  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openAttackMenu, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle, getDerived, showToast, showFlash]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openAttackMenu, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle, getDerived, showToast, showFlash, zoomBy]);
 
   // Apply the chosen percentage to each source individually and launch via the
   // descriptor. Sources below the conversion floor (`outOfRange`) are skipped, as is any
@@ -5070,6 +5135,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Meteorites are dropped rather than sent: the reducer refuses them, and a box-select
   // over a patch of the map can easily include one.
   const handleUpgrade = (planetIds: bigint[]) => {
+    if (!requireConnection()) return;
     const ids = planetIds.filter((id) => !isMeteorite(conn, id));
     for (const chunk of chunkBodies(ids)) {
       conn.reducers.upgradePlanetsBulk({ planetIds: chunk });
@@ -5139,6 +5205,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const runGive = ({ kind, ids, toHex, toName }: {
     kind: BodyKind; ids: bigint[]; toHex: string; toName: string;
   }) => {
+    if (!requireConnection()) return;
     for (const chunk of chunkBodies(ids)) {
       conn.reducers.giveBodies({ kind: giftKind(kind), toHex, bodyIds: chunk });
     }
@@ -5161,6 +5228,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // matters: a meteorite can never carry the automation, so leaving one in the list would
   // read as "not all automated" and turn a clear into a set for the whole selection.
   const handleAutoUpgrade = (ids: bigint[]) => {
+    if (!requireConnection()) return;
     const planetIds = ids.filter((id) => !isMeteorite(conn, id));
     if (planetIds.length === 0) return;
     const allAuto = planetIds.every((id) => !!conn.db.upgrade_automation.planetId.find(id));
@@ -5193,6 +5261,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // read the target half of the pairing, so either descriptor of that source kind will do.
   const handleRemoveAutoAttacks = (kind: SourceKind, ids: bigint[]) => {
     if (ids.length === 0) return;
+    if (!requireConnection()) return;
     const descriptor = kind === "planet" ? ATTACK.planetPlanet : ATTACK.sunSun;
     // Only the bodies that actually carry an automation, so the toast counts what changed
     // rather than what was selected.
@@ -5406,6 +5475,45 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           title={boxMode === "add" ? t("canvas.boxSelectAddHelp") : t("canvas.boxSelectHelp")}
           onClick={() => setBoxMode((m) => (m === "off" ? "replace" : m === "replace" ? "add" : "off"))}
         />
+        {/* Always shown, not just on touch: `+`/`-` and the wheel have no on-screen twin
+            otherwise, and a 25,000x zoom range is slow to cross by repeated pinching. Tap
+            for one BUTTON_ZOOM_STEP; hold to ramp (see the render loop). Pointer capture
+            is what still delivers pointerup/pointercancel to a finger that slides off the
+            button mid-hold. */}
+        <IconButton
+          icon={<ZoomIn size={18} />}
+          label={t("rim.zoomIn")}
+          data-testid="btn-zoom-in"
+          title={t("canvas.zoomInHelp")}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            zoomRampedRef.current = false;
+            zoomHoldRef.current = { dir: 1, since: performance.now() };
+          }}
+          onPointerUp={() => { zoomHoldRef.current = null; }}
+          onPointerCancel={() => { zoomHoldRef.current = null; }}
+          onLostPointerCapture={() => { zoomHoldRef.current = null; }}
+          onClick={() => {
+            if (!zoomRampedRef.current) zoomBy(BUTTON_ZOOM_STEP);
+          }}
+        />
+        <IconButton
+          icon={<ZoomOut size={18} />}
+          label={t("rim.zoomOut")}
+          data-testid="btn-zoom-out"
+          title={t("canvas.zoomOutHelp")}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            zoomRampedRef.current = false;
+            zoomHoldRef.current = { dir: -1, since: performance.now() };
+          }}
+          onPointerUp={() => { zoomHoldRef.current = null; }}
+          onPointerCancel={() => { zoomHoldRef.current = null; }}
+          onLostPointerCapture={() => { zoomHoldRef.current = null; }}
+          onClick={() => {
+            if (!zoomRampedRef.current) zoomBy(1 / BUTTON_ZOOM_STEP);
+          }}
+        />
       </div>
       {attackSlider && (
         <AttackRadialMenu
@@ -5543,6 +5651,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             }
             confirmLabel="Collapse"
             onConfirm={() => {
+              // Irreversible, so a lost connection refuses rather than silently closing
+              // the dialog as though the galaxy had already collapsed.
+              if (!requireConnection()) return;
               conn.reducers.collapseBlackHole({ galaxyId: confirmCollapse });
               setConfirmCollapse(null);
             }}

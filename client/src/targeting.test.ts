@@ -4,6 +4,8 @@ import {
   groupTargetAllowed,
   attackDescriptorFor,
   planetMenuControls,
+  groupPreviewAnchor,
+  type PreviewDrag,
 } from "./targeting";
 import { ATTACK } from "./attackControls";
 import {
@@ -140,5 +142,60 @@ describe("planetMenuControls", () => {
         upgradeCost: discounted,
       })
     ).toEqual({ showUpgrade: true, canUpgrade: true });
+  });
+});
+
+describe("groupPreviewAnchor", () => {
+  const HOVER = { x: 10, y: 20 };
+
+  it("anchors on the hover point when nothing is dragging", () => {
+    expect(groupPreviewAnchor(HOVER, null)).toEqual(HOVER);
+  });
+
+  it("is null with no hover and no drag", () => {
+    expect(groupPreviewAnchor(null, null)).toBeNull();
+  });
+
+  it("anchors on the press point while a launch drag is still a tap candidate", () => {
+    const drag: PreviewDrag = {
+      type: "launch",
+      currentScreenX: 100,
+      currentScreenY: 200,
+      // movedAt undefined: has not crossed the click/tap slop yet.
+    };
+    expect(groupPreviewAnchor(HOVER, drag)).toEqual({ x: 100, y: 200 });
+    // The drag anchor wins over a stale hover point once a drag exists.
+    expect(groupPreviewAnchor(null, drag)).toEqual({ x: 100, y: 200 });
+  });
+
+  it("is null once the drag has moved past the click/tap slop", () => {
+    const drag: PreviewDrag = {
+      type: "launch",
+      currentScreenX: 100,
+      currentScreenY: 200,
+      movedAt: 12345,
+    };
+    expect(groupPreviewAnchor(HOVER, drag)).toBeNull();
+  });
+
+  it("is null for a marquee, even before it has moved", () => {
+    const drag: PreviewDrag = {
+      type: "selectRect",
+      currentScreenX: 100,
+      currentScreenY: 200,
+    };
+    expect(groupPreviewAnchor(HOVER, drag)).toBeNull();
+  });
+
+  it("anchors on the press point for a pan drag that has not yet moved", () => {
+    // A pan also starts from a press over a non-owned sun (see handleMouseDown), which is
+    // exactly a valid group-launch target — an enemy or neutral sun. Only a marquee is
+    // excluded; every other drag kind still gets the preview while it is still a tap.
+    const drag: PreviewDrag = {
+      type: "pan",
+      currentScreenX: 100,
+      currentScreenY: 200,
+    };
+    expect(groupPreviewAnchor(HOVER, drag)).toEqual({ x: 100, y: 200 });
   });
 });

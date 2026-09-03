@@ -75,7 +75,24 @@ test.describe("Install button on iOS", () => {
 
     await expect(page.getByText(/Add to Home Screen/i)).toHaveCount(0);
     await button.click();
+    const popover = page.getByTestId("install-ios-popover");
+    await expect(popover).toBeVisible();
     await expect(page.getByText(/Add to Home Screen/i)).toBeVisible();
+
+    // `toBeVisible()` alone does not prove the popover is unclipped: it is portalled out
+    // of the top bar's row precisely because that row is `overflowY: hidden` and one
+    // button tall, and Playwright's actionability check does not look at an ancestor's
+    // overflow. Confirm a real pixel of it hit-tests to the popover itself, which fails
+    // if it ever moves back inside a clipping ancestor.
+    const box = (await popover.boundingBox())!;
+    const hit = await page.evaluate(
+      ({ x, y }) => {
+        const el = document.elementFromPoint(x, y);
+        return el?.closest('[data-testid="install-ios-popover"]') != null;
+      },
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    );
+    expect(hit, "the popover's own centre point should hit-test to the popover").toBe(true);
 
     // Toggling closes it again.
     await button.click();

@@ -32,7 +32,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       heading: "新手入门",
       lead: "给新玩家的简短说明。",
       body: `
-<p>按下<a href="${PLAY_PATH}">开始游戏</a>，你会带着一颗母星出生，四周是无主行星。你占有的每颗行星都会持续产出探针，而探针就是你拿下更多行星的手段。</p>
+<p>按下<a href="${PLAY_PATH}">开始游戏</a>，你会带着一颗母星出生，四周是无主行星。你占有的每颗行星都会持续产出探针，而探针就是你拿下更多行星的手段。生产在服务器上进行，因此不管浏览器是否连接，行星都会继续产出，也始终可以被攻击。</p>
 <h2>最初几步</h2>
 <ol>
 <li><b>占下无主行星。</b>从母星拖到附近一颗无主行星上，派出探针。每多一颗行星，产量就多一分，所以要尽早扩张。</li>
@@ -372,7 +372,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>点击自己的黑洞</td><td>黑洞菜单（赠送 / 选中，或者星系里每颗恒星都归你或盟友、且有 ${b.collapseThreshold} 个巨型探针时可坍缩）</td></tr>
 <tr><td>Escape</td><td>关闭打开的菜单；再按一次清空选区</td></tr>
 <tr><td>WASD / 方向键</td><td>平移镜头</td></tr>
-<tr><td>滚轮 / + / -</td><td>放大 / 缩小</td></tr>
+<tr><td>滚轮 / + / - / 缩放按钮</td><td>放大 / 缩小</td></tr>
 <tr><td>拖动空白处</td><td>平移镜头</td></tr>
 <tr><td>屏幕边缘</td><td>拖动蜂群时平移</td></tr>
 <tr><td>定位按钮</td><td>把镜头对准你最大的产业：黑洞优先于恒星，恒星优先于行星，其余则取探针最多的那个</td></tr>
@@ -387,12 +387,15 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <thead><tr><th>手势</th><th>操作</th></tr></thead>
 <tbody>
 <tr><td>点一个天体</td><td>它的菜单；若已有选区，则作为群体派遣的目标</td></tr>
+<tr><td>按住一个目标</td><td>选区不为空时，在松手前显示哪些己方天体会发射、能到达多少</td></tr>
 <tr><td>从自己的行星拖动</td><td>派出蜂群；在目标上松手会打开转盘</td></tr>
 <tr><td>拖动空白处</td><td>平移镜头</td></tr>
 <tr><td>双指捏合</td><td>缩放，以两指之间的点为锚</td></tr>
+<tr><td>缩放按钮</td><td>放大或缩小；按住可持续缩放</td></tr>
 <tr><td>转盘<b>恰好攻占</b> / <b>恰好升级</b>标记</td><td>派出正好够攻占目标的数量，对自己的行星则是升到下一级正好所需的数量（相当于按住 C）</td></tr>
 <tr><td>转盘<b>自动</b>按钮</td><td>设置攻击自动化，再拖转盘选阈值（相当于按住空格）</td></tr>
 <tr><td>框选按钮</td><td>点击依次切换关闭、替换、追加。<b>追加</b>在键盘上是 Shift 的活</td></tr>
+<tr><td>顶部栏</td><td>按钮放不下时可左右滑动</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

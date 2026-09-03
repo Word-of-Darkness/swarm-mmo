@@ -362,6 +362,12 @@ export const tr: Catalog = {
   "install.iosHelp":
     "Tarayıcı çubuğundaki Paylaş düğmesine, ardından Ana Ekrana Ekle'ye dokun.",
 
+  // Bağlantı durumu, soket kesikken oyun içinde gösterilir. Doğrudan ConnectPhase'ten
+  // kendi durum satırı olan giriş ekranında gösterilmez.
+  "conn.reconnecting":
+    "Yeniden bağlanıyor. Gördüğün, bağlantı kopmadan önceki hâl; yaptığın hiçbir şey gönderilmiyor.",
+  "conn.offline":
+    "Bağlantı yok. Gördüğün, bağlantı kopmadan önceki hâl; yaptığın hiçbir şey gönderilmiyor.",
   // ── Klan ───────────────────────────────────────────────────────────────────────
   "panel.clan": "Klan",
   "clan.notInAClan": "Hiçbir klanda değilsin.",
@@ -626,6 +632,10 @@ export const tr: Catalog = {
   "canvas.boxSelectAddHelp":
     "Kutu seçimi, ekleyerek: her kutu seçimi değiştirmek yerine ona ekler.",
   "canvas.tapTargetToSend": "göndermek için bir hedefe dokun",
+  "rim.zoomIn": "Yakınlaş",
+  "rim.zoomOut": "Uzaklaş",
+  "canvas.zoomInHelp": "Yakınlaştır. Yakınlaşmaya devam etmek için basılı tut.",
+  "canvas.zoomOutHelp": "Uzaklaştır. Uzaklaşmaya devam etmek için basılı tut.",
   "canvas.collapseBlackHole": "Kara deliği çökert",
   "canvas.collapseWarning":
     "Bu bütün galaksiyi yok eder — içindeki her gezegen ve güneş, seninkiler dahil.",

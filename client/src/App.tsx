@@ -1,6 +1,10 @@
 import { useEffect, useState, useRef, useCallback, lazy, Suspense } from "react";
 import { getLocale, tDefault } from "./i18n";
 import { connect, onConnected, onConnectFailed, onConnectPhase, onTokenInvalid, hasToken, getConnectedIdentity, getFingerprint, reconnectToResolveIdentity, needsIdentityResolve, type ConnectPhase } from "./db";
+import { useConnectionNotice } from "./useConnectionNotice";
+import { useViewport } from "./useViewport";
+import OverlayChip from "./OverlayChip";
+import { bottomNoticeSlot } from "./bottomNotice";
 import { DbConnection } from "./generated";
 import {
   attest,
@@ -32,7 +36,7 @@ const PlayerPanel = lazy(() => import("./PlayerPanel"));
 const ChatPanel = lazy(() => import("./ChatPanel"));
 const ClanPanel = lazy(() => import("./ClanPanel"));
 import { initPushIfEnabled } from "./pushNotifications";
-import { isValidReferralCode, PLAY_PATH, REFERRAL_CODE_KEY } from "./constants";
+import { isValidReferralCode, PLAY_PATH, PINK, REFERRAL_CODE_KEY } from "./constants";
 import { hexOf } from "./identityHex";
 import { settleWithin, TimeoutError, withTimeout } from "./timeout";
 import { isWorldGenerating, SPAWN_MAX_RETRIES, SPAWN_RETRY_MS } from "./spawnRetry";
@@ -515,6 +519,11 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Called unconditionally, above every early return below, per the rules of hooks — the
+  // notice itself only renders once the game screen is reached.
+  const connNotice = useConnectionNotice(connectPhase);
+  const { phone } = useViewport();
+
   if (screen === "landing") {
     return <LandingScreen onPlay={handlePlay} onLogin={handleLogin} connectFailed={connectFailed} onRetry={handleRetry} guestError={guestError} generating={generating} checking={checking} entering={entering} phase={connectPhase} />;
   }
@@ -551,6 +560,27 @@ export default function App() {
         {activePopup === "command" && <CommandCenterPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
         {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
       </Suspense>
+      {connNotice !== "ok" && (
+        // zIndex 1200: above every side panel (SidePanel is 1100, and goes full-width on a
+        // phone), since a player with a panel open is exactly who most needs to be told a
+        // reducer call will not land. Below ConfirmDialog's 2000. Offsets sit one rung
+        // above the lockout notice (64 / 120px+inset) and the toast (24 / 80px+inset), so
+        // all three stack without overlapping.
+        <OverlayChip
+          testId="connection-notice"
+          style={{
+            position: "absolute",
+            bottom: phone ? "calc(160px + env(safe-area-inset-bottom))" : 104,
+            ...bottomNoticeSlot(phone),
+            padding: "6px 12px",
+            pointerEvents: "none",
+            zIndex: 1200,
+            color: PINK,
+          }}
+        >
+          {tDefault(connNotice === "offline" ? "conn.offline" : "conn.reconnecting")}
+        </OverlayChip>
+      )}
       {checkBlocked && (
         <div
           role="status"

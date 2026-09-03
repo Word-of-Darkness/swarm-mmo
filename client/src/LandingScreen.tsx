@@ -12,6 +12,9 @@ const PHASE_STATUS: Record<ConnectPhase, Key> = {
   loading: "landing.statusGalaxy",
   // Subscribed and usable, so what is left is the guest spawn this screen is waiting on.
   ready: "landing.statusEntering",
+  // A connect attempt failing here is already covered by `connectFailed` (see the render
+  // branch below); this only labels an in-flight retry between attempts.
+  offline: "landing.statusConnecting",
 };
 
 /**

@@ -359,6 +359,12 @@ export const fr: Catalog = {
   "install.iosHelp":
     "Appuyez sur le bouton Partager de la barre du navigateur, puis sur Ajouter à l'écran d'accueil.",
 
+  // État de la connexion, affiché en jeu tant que le socket est coupé. Pas sur l'écran
+  // d'accueil, qui a sa propre ligne de statut directement à partir de ConnectPhase.
+  "conn.reconnecting":
+    "Reconnexion en cours. Ce que vous voyez date d'avant la coupure, et rien de ce que vous faites n'est envoyé.",
+  "conn.offline":
+    "Aucune connexion. Ce que vous voyez date d'avant la coupure, et rien de ce que vous faites n'est envoyé.",
   // ── Clan ────────────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "Vous n'êtes dans aucun clan.",
@@ -622,6 +628,10 @@ export const fr: Catalog = {
   "canvas.boxSelectAddHelp":
     "Sélection par cadre, en ajoutant : chaque cadre s'ajoute à la sélection au lieu de la remplacer.",
   "canvas.tapTargetToSend": "appuyez sur une cible pour envoyer",
+  "rim.zoomIn": "Zoom+",
+  "rim.zoomOut": "Zoom-",
+  "canvas.zoomInHelp": "Zoom avant. Maintenez pour continuer à zoomer.",
+  "canvas.zoomOutHelp": "Zoom arrière. Maintenez pour continuer à zoomer.",
   "canvas.collapseBlackHole": "Effondrer le trou noir",
   "canvas.collapseWarning":
     "Cela détruit toute la galaxie — chaque planète et soleil, y compris les vôtres.",

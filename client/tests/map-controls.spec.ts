@@ -93,4 +93,25 @@ test.describe("Map controls", () => {
     await page.keyboard.press("Escape");
     await expect(boxButton).toHaveAttribute("aria-pressed", "false");
   });
+
+  test("the zoom buttons move the camera on a mouse too", async ({ page }) => {
+    await enterGame(page);
+    // Settle past the entry screen's auto-focus retries (App.tsx re-centres and resets
+    // zoom to 1 every 100ms until the home body is found), or an early click here races
+    // one of those resets and only some of the clicks below end up counting.
+    await page.locator("[title='Focus player']").click();
+    await page.waitForTimeout(600);
+
+    // Same black-box proof as the touch spec: the default-map button only renders once
+    // the camera crosses the zoomed-out grid threshold.
+    const defaultMapButton = page.locator('[title="Default map"]');
+    await expect(defaultMapButton).toHaveCount(0);
+    const zoomOut = page.locator("[title^='Zoom out']");
+    for (let i = 0; i < 10; i++) await zoomOut.click();
+    await expect(defaultMapButton).toBeVisible();
+
+    const zoomIn = page.locator("[title^='Zoom in']");
+    for (let i = 0; i < 10; i++) await zoomIn.click();
+    await expect(defaultMapButton).toHaveCount(0);
+  });
 });

@@ -37,7 +37,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       heading: "Premiers pas",
       lead: "Un aperçu rapide du jeu pour les nouveaux joueurs.",
       body: `
-<p>Cliquez sur <a href="${PLAY_PATH}?lang=fr">Jouer</a> et vous apparaissez avec une planète natale entourée de planètes neutres. Chaque planète que vous possédez produit des sondes avec le temps, et les sondes servent à prendre d'autres planètes.</p>
+<p>Cliquez sur <a href="${PLAY_PATH}?lang=fr">Jouer</a> et vous apparaissez avec une planète natale entourée de planètes neutres. Chaque planète que vous possédez produit des sondes avec le temps, et les sondes servent à prendre d'autres planètes. La production tourne sur le serveur, donc elle continue, et vos planètes restent attaquables, que votre navigateur soit connecté ou non.</p>
 <h2>Vos premiers mouvements</h2>
 <ol>
 <li><b>Prenez les neutres.</b> Faites glisser depuis votre planète natale jusqu'à une planète neutre proche et envoyez des sondes. Chaque planète prise s'ajoute à votre production, donc étendez-vous tôt.</li>
@@ -377,7 +377,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Cliquer sur son propre trou noir</td><td>Menu de trou noir (donner / sélectionner, ou effondrer à ${b.collapseThreshold} mégasondes avec tous les soleils de la galaxie tenus par vous ou un allié)</td></tr>
 <tr><td>Échap</td><td>Ferme le menu ouvert ; une nouvelle fois, vide la sélection</td></tr>
 <tr><td>WASD / Flèches</td><td>Déplacer la caméra</td></tr>
-<tr><td>Molette / + / -</td><td>Zoomer / dézoomer</td></tr>
+<tr><td>Molette / + / - / boutons de zoom</td><td>Zoomer / dézoomer</td></tr>
 <tr><td>Glisser un espace vide</td><td>Déplacer la caméra</td></tr>
 <tr><td>Bord de l'écran</td><td>Déplacer la caméra en glissant un essaim</td></tr>
 <tr><td>Bouton Centrer</td><td>Centre la caméra sur votre plus grande possession : un trou noir avant un soleil, un soleil avant une planète, et sinon celle qui a le plus de sondes</td></tr>
@@ -393,12 +393,15 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <thead><tr><th>Geste</th><th>Action</th></tr></thead>
 <tbody>
 <tr><td>Toucher un corps</td><td>Son menu, ou la cible d'un envoi groupé si une sélection est active</td></tr>
+<tr><td>Maintenir une cible</td><td>Avec une sélection active, montre avant de relâcher lesquels de vos corps tireraient et combien arriverait</td></tr>
 <tr><td>Glisser depuis sa planète</td><td>Lancer un essaim ; relâchez sur la cible pour ouvrir le cadran</td></tr>
 <tr><td>Glisser un espace vide</td><td>Déplacer la caméra</td></tr>
 <tr><td>Pincer</td><td>Zoomer, ancré entre les doigts</td></tr>
+<tr><td>Boutons de zoom</td><td>Zoomer ou dézoomer ; maintenir pour continuer</td></tr>
 <tr><td>Marque <b>prend la cible</b> / <b>la fait monter</b> du cadran</td><td>Envoyer juste assez pour prendre la cible, ou sur une planète qui vous appartient, juste assez pour son prochain niveau (ce que fait maintenir C)</td></tr>
 <tr><td>Bouton <b>Auto</b> du cadran</td><td>Régler l'automatisation d'attaque, puis glisser le cadran pour le seuil (ce que fait maintenir ESPACE)</td></tr>
 <tr><td>Bouton Cadre</td><td>Toucher pour faire défiler désactivé, remplacer, ajouter. <b>Ajouter</b> est le rôle de Maj sur un clavier</td></tr>
+<tr><td>Barre du haut</td><td>Défile latéralement quand tous les boutons ne tiennent pas</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

@@ -146,14 +146,19 @@ let onTokenInvalidCb: (() => void) | null = null;
 /**
  * How far along the current connect is. Purely observational — the entry screen names the
  * step it is waiting on instead of saying "connecting" for all of it. Nothing here gates
- * or times anything.
+ * or times anything except the in-game connection notice (see `connectionNotice.ts`), which
+ * treats anything other than `ready` as "not usable" after its own hysteresis.
  *
  *  - `connecting`   socket handshake
  *  - `identity`     handshake done, resolving which account this device acts as (phase 1)
  *  - `loading`      subscribing the world and the player's own rows (phase 2)
  *  - `ready`        usable; `onConnected` has fired
+ *  - `offline`      no socket; a reconnect is scheduled but not yet underway. Deliberately
+ *                   NOT set while a hidden tab is paused (`pauseForHiddenTab`) — that pause
+ *                   is intentional, not a fault, and the in-game notice must not be pre-armed
+ *                   by it (see the comment there).
  */
-export type ConnectPhase = "connecting" | "identity" | "loading" | "ready";
+export type ConnectPhase = "connecting" | "identity" | "loading" | "ready" | "offline";
 let connectPhase: ConnectPhase = "connecting";
 let onConnectPhaseCb: ((p: ConnectPhase) => void) | null = null;
 const INVALID_BOUNDS = { minCX: 0, maxCX: 0, minCY: 0, maxCY: 0, valid: false, sunOnly: false };
@@ -236,6 +241,13 @@ function setConnectPhase(p: ConnectPhase) {
   if (onConnectPhaseCb) onConnectPhaseCb(p);
 }
 
+/** Whether a reducer call made right now has a socket to go out on. Used to guard the
+ *  handlers that assert success to the player (see `connectionNotice.ts` and its callers) —
+ *  everything else relies on the in-game notice rather than being blocked individually. */
+export function isConnectionLive(): boolean {
+  return !!conn && subscriptionReady;
+}
+
 // The raw identity assigned to this device/connection by SpacetimeDB.
 let rawIdentity: string = "";
 // The canonical "primary" identity this device acts as. For unlinked devices
@@ -299,6 +311,7 @@ export function connect() {
     if (isStale()) return;
     connectTimeoutTimer = null;
     console.warn("Connection timed out, retrying...");
+    setConnectPhase("offline");
     if (onConnectFailedCb) onConnectFailedCb();
     scheduleReconnect();
   }, CONNECT_TIMEOUT);
@@ -315,6 +328,7 @@ export function connect() {
     }
     console.error(`${label} subscription failed to apply, retrying connection...`);
     subscriptionReady = false;
+    setConnectPhase("offline");
     if (onConnectFailedCb) onConnectFailedCb();
     scheduleReconnect();
   };
@@ -481,6 +495,7 @@ export function connect() {
       conn = null;
       subscriptionReady = false;
       isReconnect = true;
+      setConnectPhase("offline");
       scheduleReconnect();
     })
     .onConnectError((_conn, err) => {
@@ -490,6 +505,7 @@ export function connect() {
         connectTimeoutTimer = null;
       }
       console.error("Connection error:", err);
+      setConnectPhase("offline");
       if (onConnectFailedCb) onConnectFailedCb();
       // The token exchange did not hand back a socket ticket. This error names no cause:
       // the SDK raises the same "Failed to verify token" for every non-OK answer from
@@ -665,6 +681,22 @@ function hiddenViewportReleaseDelay(): number {
     if (typeof ms === "number") return ms;
   }
   return HIDDEN_VIEWPORT_RELEASE_MS;
+}
+
+/** How long the phase must stay off `ready` before `useConnectionNotice` shows anything.
+ *  Past the first reconnect attempt (`reconnectDelay` starts at 1s) plus a healthy
+ *  handshake and two subscription applies, so a flap that fixes itself never flashes a
+ *  banner; far short of `CONNECT_TIMEOUT`, so a real outage is announced quickly. */
+const CONNECTION_NOTICE_DELAY_MS = 2000;
+
+/** Same reason and same pattern as `hiddenViewportReleaseDelay`: read when the caller's
+ *  timer is armed, so a spec can shorten it after the game is up. */
+export function connectionNoticeDelay(): number {
+  if (TEST_HOOKS && typeof window !== "undefined") {
+    const ms = (window as unknown as { __connectionNoticeMs?: number }).__connectionNoticeMs;
+    if (typeof ms === "number") return ms;
+  }
+  return CONNECTION_NOTICE_DELAY_MS;
 }
 
 /**

@@ -34,7 +34,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       heading: "Einstieg",
       lead: "Ein kurzer Überblick über das Spiel für neue Spieler.",
       body: `
-<p>Drück auf <a href="${PLAY_PATH}?lang=de">Spielen</a>, und du startest mit einem Heimatplaneten, umgeben von neutralen Planeten. Jeder Planet in deinem Besitz produziert mit der Zeit Sonden, und mit Sonden nimmst du weitere Planeten ein.</p>
+<p>Drück auf <a href="${PLAY_PATH}?lang=de">Spielen</a>, und du startest mit einem Heimatplaneten, umgeben von neutralen Planeten. Jeder Planet in deinem Besitz produziert mit der Zeit Sonden, und mit Sonden nimmst du weitere Planeten ein. Die Produktion läuft auf dem Server, läuft also weiter, und deine Planeten bleiben angreifbar, egal ob dein Browser verbunden ist.</p>
 <h2>Deine ersten Züge</h2>
 <ol>
 <li><b>Nimm die Neutralen.</b> Zieh von deinem Heimatplaneten auf einen in der Nähe und schick Sonden. Jeder Planet, den du nimmst, erhöht deine Produktion, also expandiere früh.</li>
@@ -374,7 +374,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Eigenes Schwarzes Loch anklicken</td><td>Menü des Schwarzen Lochs (Geben / Wählen, oder Kollaps bei ${b.collapseThreshold} Megasonden mit jeder Sonne der Galaxie in deiner oder eines Verbündeten Hand)</td></tr>
 <tr><td>Escape</td><td>Offenes Menü schliessen; nochmals hebt die Auswahl auf</td></tr>
 <tr><td>WASD / Pfeiltasten</td><td>Kamera schwenken</td></tr>
-<tr><td>Scrollen / + / -</td><td>Hinein- / Hinauszoomen</td></tr>
+<tr><td>Scrollen / + / - / Zoom-Buttons</td><td>Hinein- / Hinauszoomen</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
 <tr><td>Bildschirmrand</td><td>Schwenken, während ein Schwarm gezogen wird</td></tr>
 <tr><td>Schaltfläche Fokus</td><td>Kamera auf deinen grössten Besitz zentrieren: ein Schwarzes Loch vor einer Sonne, eine Sonne vor einem Planeten, sonst das Objekt mit den meisten Sonden</td></tr>
@@ -390,12 +390,15 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <thead><tr><th>Geste</th><th>Aktion</th></tr></thead>
 <tbody>
 <tr><td>Körper antippen</td><td>Dessen Menü, oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
+<tr><td>Ziel gedrückt halten</td><td>Zeigt bei aktiver Auswahl schon vor dem Loslassen, welche deiner Körper feuern würden und wie viel ankäme</td></tr>
 <tr><td>Von eigenem Planeten ziehen</td><td>Schwarm starten; auf dem Ziel loslassen öffnet das Rad</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
 <tr><td>Zwei Finger spreizen</td><td>Zoomen, verankert zwischen den Fingern</td></tr>
+<tr><td>Zoom-Buttons</td><td>Rein- oder rauszoomen; gedrückt halten zoomt weiter</td></tr>
 <tr><td>Marke <b>Nimmt es ein</b> / <b>Stuft es auf</b></td><td>Genau so viel senden, wie das Ziel erobert, oder bei einem eigenen Planeten genau so viel wie für dessen nächste Stufe (was C halten tut)</td></tr>
 <tr><td>Knopf <b>Auto</b></td><td>Angriffsautomatik setzen, dann am Rad die Schwelle ziehen (was LEERTASTE halten tut)</td></tr>
 <tr><td>Rahmen-Knopf</td><td>Antippen schaltet weiter: aus, ersetzen, hinzufügen. <b>Hinzufügen</b> ist am Keyboard Shifts Aufgabe</td></tr>
+<tr><td>Obere Leiste</td><td>Scrollt seitwärts, wenn nicht alle Schaltflächen Platz haben</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

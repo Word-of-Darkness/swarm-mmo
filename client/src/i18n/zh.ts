@@ -357,6 +357,9 @@ export const zh: Catalog = {
   "install.cta": "安装 SWARM",
   "install.iosHelp": "点按浏览器工具栏中的分享按钮，然后选择添加到主屏幕。",
 
+  // 连接状态，在连接断开期间于游戏内显示。登录界面不显示，它有自己直接读取 ConnectPhase 的状态行。
+  "conn.reconnecting": "正在重新连接。当前画面是断线前的状态，你的操作不会被发送。",
+  "conn.offline": "无连接。当前画面是断线前的状态，你的操作不会被发送。",
   // ── 战团 ───────────────────────────────────────────────────────────────────────
   "panel.clan": "战团",
   "clan.notInAClan": "你还没有加入任何战团。",
@@ -613,6 +616,10 @@ export const zh: Catalog = {
   "canvas.boxSelectHelp": "框选：在空白处拖动以选中自己的行星（B）。按住 Shift 可追加到选择。",
   "canvas.boxSelectAddHelp": "框选（追加）：每个框都会加入当前选择，而不是替换它。",
   "canvas.tapTargetToSend": "点一个目标即可发送",
+  "rim.zoomIn": "放大",
+  "rim.zoomOut": "缩小",
+  "canvas.zoomInHelp": "放大。按住可持续放大。",
+  "canvas.zoomOutHelp": "缩小。按住可持续缩小。",
   "canvas.collapseBlackHole": "使黑洞坍缩",
   "canvas.collapseWarning": "这会摧毁整个星系 —— 其中每一颗行星和恒星，包括你自己的。",
 

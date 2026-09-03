@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HelpCircle, Crosshair, Trophy, Users, Bell, MessageSquare, CircleUser, Palette, FlaskConical, SlidersHorizontal } from "lucide-react";
 import { sitePath, useLocale, useT } from "./i18n";
 import { DbConnection } from "./generated";
@@ -7,6 +8,7 @@ import { CYAN } from "./constants";
 import { useDbChange } from "./useDbChange";
 import { findPlayerByHex, findPlayerPrivateByHex, getMyClanMembership } from "./dbHelpers";
 import { hexOf } from "./identityHex";
+import { edgeFadeState, edgeFadeMask } from "./edgeFade";
 
 type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | null;
 
@@ -119,8 +121,50 @@ export default function TopBar({
   const locale = useLocale();
   const toggle = (p: ActivePopup) => setActivePopup(activePopup === p ? null : p);
 
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ left: false, right: false });
+
+  // Scroll to the end once on mount, so the corner keeps its desktop meaning (the account
+  // button, UserMenu, lands there) and the fade sits on the left at rest — the row is
+  // right-aligned and starts at scrollLeft 0, which on a narrow screen hides the *later*
+  // buttons (skins, logs, chat, account) rather than the earlier ones.
+  const scrolledToEndRef = useRef(false);
+  useLayoutEffect(() => {
+    if (scrolledToEndRef.current) return;
+    const el = rowRef.current;
+    if (!el) return;
+    scrolledToEndRef.current = true;
+    el.scrollLeft = el.scrollWidth;
+  }, []);
+
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    let left = false;
+    let right = false;
+    const update = () => {
+      const next = edgeFadeState(el.scrollLeft, el.scrollWidth, el.clientWidth);
+      if (next.left === left && next.right === right) return;
+      left = next.left;
+      right = next.right;
+      setFade(next);
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    // Rotation, or InstallButton mounting on desktop where the row is not width-clamped
+    // (on a phone the row is already clamped at maxWidth, so a new child cannot change
+    // whether the right edge overflows).
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, []);
+
   return (
     <div
+      ref={rowRef}
       className="nav-scroll"
       style={{
         position: "absolute",
@@ -132,11 +176,15 @@ export default function TopBar({
         gap: 8,
         alignItems: "flex-start",
         // Never grow past the viewport; scroll horizontally when the buttons
-        // don't all fit (narrow / mobile screens).
+        // don't all fit (narrow / mobile screens). The scrollbar itself is hidden by the
+        // .nav-scroll rule in index.html — the mask below is what marks the row as
+        // scrollable in its place.
         maxWidth: "calc(100vw - 24px)",
         overflowX: "auto",
         overflowY: "hidden",
         WebkitOverflowScrolling: "touch",
+        maskImage: edgeFadeMask(fade.left, fade.right),
+        WebkitMaskImage: edgeFadeMask(fade.left, fade.right),
       }}
     >
       <InstallButton />

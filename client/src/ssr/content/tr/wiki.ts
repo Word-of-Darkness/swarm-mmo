@@ -35,7 +35,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       heading: "Başlangıç",
       lead: "Yeni oyuncular için oyunun kısa bir özeti.",
       body: `
-<p><a href="${PLAY_PATH}">Oyna</a>'ya bas, sahipsiz gezegenlerle çevrili bir ana gezegenle doğarsın. Sahip olduğun her gezegen zamanla sonda üretir ve daha fazla gezegeni sondalarla alırsın.</p>
+<p><a href="${PLAY_PATH}">Oyna</a>'ya bas, sahipsiz gezegenlerle çevrili bir ana gezegenle doğarsın. Sahip olduğun her gezegen zamanla sonda üretir ve daha fazla gezegeni sondalarla alırsın. Üretim sunucuda çalışır, yani devam eder; gezegenlerin, tarayıcın bağlı olsun ya da olmasın saldırıya açık kalır.</p>
 <h2>İlk hamlelerin</h2>
 <ol>
 <li><b>Sahipsizleri al.</b> Ana gezegeninden yakındaki sahipsiz bir gezegene sürükle ve sonda yolla. Aldığın her gezegen üretimine eklenir, o yüzden erken büyü.</li>
@@ -375,7 +375,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Kendi kara deliğine tıkla</td><td>Kara delik menüsü (ver / seç, ya da galaksideki her güneş sende ya da bir müttefikteyken ${b.collapseThreshold} mega sondada çökert)</td></tr>
 <tr><td>Escape</td><td>Açık menüyü kapat; tekrar basınca seçimi temizle</td></tr>
 <tr><td>WASD / Yön tuşları</td><td>Kamerayı kaydır</td></tr>
-<tr><td>Kaydırma / + / -</td><td>Yakınlaştır / uzaklaştır</td></tr>
+<tr><td>Kaydırma / + / - / yakınlaştırma düğmeleri</td><td>Yakınlaştır / uzaklaştır</td></tr>
 <tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
 <tr><td>Ekranın kenarı</td><td>Sürü sürüklerken kaydır</td></tr>
 <tr><td>Odak düğmesi</td><td>Kamerayı en büyük varlığına ortala: güneşten önce kara delik, gezegenden önce güneş, aksi hâlde en çok sondası olan</td></tr>
@@ -390,12 +390,15 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <thead><tr><th>Hareket</th><th>Eylem</th></tr></thead>
 <tbody>
 <tr><td>Bir gövdeye dokun</td><td>Menüsü, ya da seçimin varsa grup yollamasının hedefi</td></tr>
+<tr><td>Bir hedefi basılı tut</td><td>Seçim açıkken, bırakmadan önce hangi gövdelerinin ateşleyeceğini ve ne kadarının ulaşacağını gösterir</td></tr>
 <tr><td>Kendi gezegeninden sürükle</td><td>Sürü fırlat; hedefte bırakmak kadranı açar</td></tr>
 <tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
 <tr><td>İki parmakla sıkıştır</td><td>Yakınlaştırma, parmakların arasına sabitli</td></tr>
+<tr><td>Yakınlaştırma düğmeleri</td><td>Yakınlaştır ya da uzaklaştır; devam etmek için basılı tut</td></tr>
 <tr><td><b>Ele geçirir</b> / <b>seviye atlatır</b> işareti</td><td>Hedefi almaya tam yetecek kadar, ya da kendi gezegeninde bir sonraki seviyesine tam yetecek kadar yolla (C basılı tutmanın yaptığı)</td></tr>
 <tr><td><b>Oto</b> düğmesi</td><td>Saldırı otomasyonu kur, sonra eşik için kadranı sürükle (BOŞLUK basılı tutmanın yaptığı)</td></tr>
 <tr><td>Kutu düğmesi</td><td>Dokunarak kapalı, değiştir, ekle arasında dön. <b>Ekle</b> klavyede Shift'in işidir</td></tr>
+<tr><td>Üst çubuk</td><td>Düğmelerin hepsi sığmadığında yana kayar</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

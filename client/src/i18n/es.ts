@@ -360,6 +360,12 @@ export const es: Catalog = {
   "install.iosHelp":
     "Pulsa el botón Compartir en la barra del navegador y luego Añadir a pantalla de inicio.",
 
+  // Estado de la conexión, mostrado en el juego mientras el socket está caído. No en la
+  // pantalla de inicio, que tiene su propia línea de estado directamente sobre ConnectPhase.
+  "conn.reconnecting":
+    "Reconectando. Lo que ves es de antes de perder la conexión, y nada de lo que hagas se está enviando.",
+  "conn.offline":
+    "Sin conexión. Lo que ves es de antes de que se perdiera, y nada de lo que hagas se está enviando.",
   // ── Clan ───────────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "No estás en ningún clan.",
@@ -623,6 +629,10 @@ export const es: Catalog = {
   "canvas.boxSelectAddHelp":
     "Selección por marco, añadiendo: cada marco se suma a la selección en vez de reemplazarla.",
   "canvas.tapTargetToSend": "toca un objetivo para enviar",
+  "rim.zoomIn": "Acercar",
+  "rim.zoomOut": "Alejar",
+  "canvas.zoomInHelp": "Acercar. Mantén pulsado para seguir acercando.",
+  "canvas.zoomOutHelp": "Alejar. Mantén pulsado para seguir alejando.",
   "canvas.collapseBlackHole": "Colapsar el agujero negro",
   "canvas.collapseWarning":
     "Esto destruye la galaxia entera — todos sus planetas y soles, incluidos los tuyos.",

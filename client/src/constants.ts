@@ -135,6 +135,11 @@ import {
 // in lock-step: what is not drawn at a level is not streamed either.
 export const MIN_ZOOM = 0.0002;
 export const MAX_ZOOM = 5;
+/** Every place the camera's zoom changes clamps through this, rather than repeating the
+ *  two-sided `Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z))` at each call site. */
+export function clampZoom(z: number): number {
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+}
 export const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 // Galaxy-cluster view: the whole world of galaxies is visible at once, so planets (far
 // too many and sub-pixel at this scale) are neither drawn nor streamed — only suns and

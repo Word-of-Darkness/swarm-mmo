@@ -1,6 +1,7 @@
-import { test, expect, type Page } from "./helpers/base-test";
+import { test, expect } from "./helpers/base-test";
 import { enterGame, querySql } from "./helpers/test-utils";
 import { col, identityOf } from "./helpers/db";
+import { expectInsideViewport, overlaps } from "./helpers/layout";
 
 /**
  * The phone project. Runs only under the `mobile` Playwright project (see
@@ -13,23 +14,13 @@ import { col, identityOf } from "./helpers/db";
  * keyboard reaches with a modifier.
  */
 
-/** Every rect the element occupies must be inside the viewport. */
-async function expectInsideViewport(page: Page, locator: ReturnType<Page["locator"]>, what: string) {
-  const size = page.viewportSize()!;
-  const box = (await locator.boundingBox())!;
-  expect(box, `${what} has no box`).toBeTruthy();
-  expect(box.x, `${what} runs off the left edge`).toBeGreaterThanOrEqual(0);
-  expect(box.y, `${what} runs off the top edge`).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width, `${what} runs off the right edge`).toBeLessThanOrEqual(size.width);
-  expect(box.y + box.height, `${what} runs off the bottom edge`).toBeLessThanOrEqual(size.height);
-}
-
-function overlaps(
-  a: { x: number; y: number; width: number; height: number },
-  b: { x: number; y: number; width: number; height: number },
-) {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-}
+// WebKit's Touch/TouchEvent constructors exist (`typeof Touch === "function"`) but
+// cannot be called directly by script — `new Touch(...)` throws "Illegal constructor",
+// confirmed against the `ios` project. The three tests below that build synthetic touch
+// events by hand each take `browserName` as a fixture and open with
+// `test.skip(browserName === "webkit", ...)` for that reason. Every other test in this
+// file drives touch through `page.touchscreen`/`locator.tap()` instead, which WebKit
+// handles fine.
 
 test.describe("phone layout", () => {
   test("the top bar is reachable by scrolling when it doesn't fit", async ({ page }) => {
@@ -49,6 +40,33 @@ test.describe("phone layout", () => {
     await page.getByTestId("btn-ranks").scrollIntoViewIfNeeded();
     await page.getByTestId("btn-ranks").tap();
     await expect(page.locator(".side-panel")).toBeVisible();
+  });
+
+  test("the top bar rests scrolled to its end, faded on the left", async ({ page }) => {
+    await enterGame(page);
+    const bar = page.locator(".nav-scroll");
+
+    // TopBar scrolls itself to the end on mount, so the corner keeps its desktop meaning
+    // (the account button) and the buttons hidden at rest are the earlier ones, not the
+    // account/chat/logs/skins group a player reaches for constantly.
+    await expect(page.getByTestId("btn-account")).toBeInViewport();
+    await expect(page.getByTestId("btn-help")).not.toBeInViewport();
+
+    // A mask-image is painted only on the side(s) that overflow; at rest that is the left
+    // edge only (edgeFade.ts, exercised end to end here rather than only at the unit
+    // level, since this is CSS the unit tests cannot see applied).
+    // getComputedStyle normalises the keyword colours edgeFadeMask writes ("transparent",
+    // "black") to their rgb()/rgba() form and appends units to bare zeroes, so the
+    // patterns below match that normalised shape rather than the source string.
+    const mask = await bar.evaluate((el) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage);
+    expect(mask, "the left edge should be faded at rest").toMatch(/^linear-gradient\(to right, rgba\(0, 0, 0, 0\) 0px/);
+    expect(mask, "the right edge should not be faded at rest").toMatch(/rgb\(0, 0, 0\) 100%\)$/);
+
+    // Scrolling back to the start flips which edge is faded.
+    await bar.evaluate((el) => { el.scrollLeft = 0; });
+    await expect.poll(async () =>
+      bar.evaluate((el) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage),
+    ).toMatch(/rgb\(0, 0, 0\) calc\(100% - \d+px\), rgba\(0, 0, 0, 0\) 100%\)$/);
   });
 
   test("a tap on your own planet opens its menu, fully on screen", async ({ page }) => {
@@ -77,12 +95,45 @@ test.describe("phone layout", () => {
     const boxButton = page.getByTestId("btn-box");
     await expect(boxButton).toBeVisible();
 
+    const zoomIn = page.getByTestId("btn-zoom-in");
+    const zoomOut = page.getByTestId("btn-zoom-out");
+    await expect(zoomIn).toBeVisible();
+    await expect(zoomOut).toBeVisible();
+
     if (await quests.isVisible()) {
       const a = (await quests.boundingBox())!;
       const b = (await boxButton.boundingBox())!;
+      const c = (await zoomIn.boundingBox())!;
+      const d = (await zoomOut.boundingBox())!;
       expect(overlaps(a, b), "the quest chip overlaps the map controls").toBe(false);
+      expect(overlaps(a, c), "the quest chip overlaps the zoom-in button").toBe(false);
+      expect(overlaps(a, d), "the quest chip overlaps the zoom-out button").toBe(false);
     }
     await expectInsideViewport(page, boxButton, "the box-select button");
+    await expectInsideViewport(page, zoomIn, "the zoom-in button");
+    await expectInsideViewport(page, zoomOut, "the zoom-out button");
+  });
+
+  test("the zoom buttons move the camera", async ({ page }) => {
+    await enterGame(page);
+    // Settle past the entry screen's auto-focus retries (App.tsx re-centres and resets
+    // zoom to 1 every 100ms until the home body is found), or an early tap here races
+    // one of those resets and only some of the taps below end up counting.
+    await page.getByTestId("btn-focus").tap();
+    await page.waitForTimeout(600);
+    const zoomOut = page.getByTestId("btn-zoom-out");
+    const zoomIn = page.getByTestId("btn-zoom-in");
+
+    // The map-mode buttons render only once the camera is zoomed out past the grid
+    // threshold, so their appearance is a black-box proof the tap actually moved the
+    // camera rather than testing an internal zoom value.
+    const defaultMapButton = page.locator('[title="Default map"]');
+    await expect(defaultMapButton).toHaveCount(0);
+    for (let i = 0; i < 10; i++) await zoomOut.tap();
+    await expect(defaultMapButton).toBeVisible();
+
+    for (let i = 0; i < 10; i++) await zoomIn.tap();
+    await expect(defaultMapButton).toHaveCount(0);
   });
 
   test("the box button cycles off, replace, then add", async ({ page }) => {
@@ -124,7 +175,8 @@ test.describe("phone layout", () => {
     await expect(panel).toHaveCount(0);
   });
 
-  test("pinch-zoom keeps the point between the fingers put", async ({ page }) => {
+  test("pinch-zoom keeps the point between the fingers put", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", "WebKit refuses `new Touch(...)`; see the file-level comment above.");
     await enterGame(page);
     await page.getByTestId("btn-focus").tap();
 
@@ -156,7 +208,8 @@ test.describe("phone layout", () => {
     await expect(page.getByTestId("radial-menu")).toBeVisible();
   });
 
-  test("a cancelled touch leaves no drag behind", async ({ page }) => {
+  test("a cancelled touch leaves no drag behind", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", "WebKit refuses `new Touch(...)`; see the file-level comment above.");
     await enterGame(page);
     await page.getByTestId("btn-focus").tap();
 
@@ -195,7 +248,8 @@ test.describe("phone layout", () => {
    *
    * A synthesised `TouchEvent` sequence rather than `page.touchscreen`, which can only tap.
    */
-  test("a one-finger drag onto a neighbour opens the send dial", async ({ page }) => {
+  test("a one-finger drag onto a neighbour opens the send dial", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", "WebKit refuses `new Touch(...)`; see the file-level comment above.");
     await enterGame(page);
     await page.getByTestId("btn-focus").tap();
 
@@ -274,6 +328,66 @@ test.describe("phone layout", () => {
     await expect(
       page.getByTestId("radial-menu").or(page.locator("[data-testid='dial-snap']")).first(),
       "a finished one-finger drag opened neither a dial nor a menu",
+    ).toBeVisible({ timeout: 10000 });
+  });
+
+  /**
+   * The group-launch preview (drawn on the canvas, not the DOM — the rule that decides its
+   * anchor is `groupPreviewAnchor`, covered by targeting.test.ts) has a touch path: a still
+   * a tap press anchors it on the finger instead of the absent hover. This only proves the
+   * commit that press leads to still fires correctly with the new anchor logic in place,
+   * not that the preview is drawn.
+   */
+  test("a tap on a neighbour with a selection live opens the send dial", async ({ page }) => {
+    await enterGame(page);
+    await page.getByTestId("btn-focus").tap();
+
+    const box = (await page.locator("canvas").boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+
+    // Select the home planet: tap it open, then its ring's Select button.
+    await page.touchscreen.tap(cx, cy);
+    const menu = page.getByTestId("radial-menu");
+    await expect(menu).toBeVisible();
+    await menu.locator('button:has-text("Select")').click();
+    await expect(page.getByText("1 planet selected")).toBeVisible();
+
+    // Same neighbour lookup as the drag test above: `btn-focus` pins the camera on the
+    // home planet at zoom 1, so a body's cell offset is its screen offset.
+    const GRID_UNIT = 120;
+    const me = await identityOf(page);
+    const home = await querySql(
+      `SELECT planet_id, position_x, position_y FROM planet WHERE owner_key = x'${me}'`,
+    );
+    expect(home.length, "the player owns no planet to select").toBeGreaterThan(0);
+    const homeId = String(col(home[0], "planet_id", 0));
+    const hx = Number(col(home[0], "position_x", 1));
+    const hy = Number(col(home[0], "position_y", 2));
+    const near = await querySql(
+      `SELECT planet_id, position_x, position_y FROM planet ` +
+        `WHERE position_x >= ${hx - 2} AND position_x <= ${hx + 2} ` +
+        `AND position_y >= ${hy - 2} AND position_y <= ${hy + 2}`,
+    );
+    const neighbour = near
+      .filter((r) => String(col(r, "planet_id", 0)) !== homeId)
+      .map((r) => ({
+        dx: Number(col(r, "position_x", 1)) - hx,
+        dy: Number(col(r, "position_y", 2)) - hy,
+      }))
+      .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy))[0];
+    expect(neighbour, "no planet within two cells of home to tap").toBeTruthy();
+
+    // A plain tap, no movement: still a tap candidate the whole way, which is exactly the
+    // gesture `groupPreviewAnchor` anchors the preview from.
+    await page.touchscreen.tap(cx + neighbour.dx * GRID_UNIT, cy + neighbour.dy * GRID_UNIT);
+
+    // The send dial (AttackRadialMenu) carries a `dial-snap` testid, not `radial-menu` —
+    // matched loosely, the same way the drag test above does, since what matters here is
+    // that the tap committed to something rather than which ring it was.
+    await expect(
+      page.getByTestId("radial-menu").or(page.locator("[data-testid='dial-snap']")).first(),
+      "tapping a neighbour with a selection live should open the group-send dial",
     ).toBeVisible({ timeout: 10000 });
   });
 });

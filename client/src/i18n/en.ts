@@ -739,12 +739,23 @@ export const en = {
   "canvas.boxSelectAddHelp":
     "Box select, adding: each box adds to the selection instead of replacing it.",
   "canvas.tapTargetToSend": "tap a target to send",
+  "rim.zoomIn": "In",
+  "rim.zoomOut": "Out",
+  "canvas.zoomInHelp": "Zoom in. Hold to keep zooming.",
+  "canvas.zoomOutHelp": "Zoom out. Hold to keep zooming.",
   "canvas.collapseBlackHole": "Collapse black hole",
   "canvas.collapseWarning":
     "This destroys the entire galaxy — every planet and sun in it, including your own.",
   "common.cancel": "Cancel",
   "common.close": "Close",
   "install.iosHelp": "Tap the Share button in the browser toolbar, then Add to Home Screen.",
+
+  // Connection state, shown in-game while the socket is down. Not on the landing screen,
+  // which has its own status line off ConnectPhase directly.
+  "conn.reconnecting":
+    "Reconnecting. What you see is from before the connection dropped, and nothing you do is being sent.",
+  "conn.offline":
+    "No connection. What you see is from before it dropped, and nothing you do is being sent.",
 
   // ── Relative time ──────────────────────────────────────────────────────────────
   // The thresholds live in makeFmt and are the same everywhere; only the wording is here.
