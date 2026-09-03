@@ -96,7 +96,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Il est marqué en ambre, avec un anneau qui se vide au fil de l'heure et le temps restant écrit en dessous.</p>
 <h2>En prendre un</h2>
 <p>Un météorite commence neutre et se capture comme n'importe quelle autre planète (voir <a href="/fr/wiki/attacking">Attaque et capture</a>). Ce qu'il coûte dépend de l'endroit où il est tombé : les météorites de la moitié extérieure d'une galaxie tiennent <b>${b.neutralProbeRimMin} à ${b.neutralProbeRimMax} sondes</b>, et la garnison grimpe vers le centre, jusqu'à <b>${b.neutralProbeCoreMin} à ${b.neutralProbeCoreMax} sondes</b> au cœur. La plupart tombent dans la moitié extérieure.</p>
-<p>Il reste une planète de niveau 1 pendant son heure et ne produit <b>aucune sonde</b>, donc sa garnison ne change que quand des essaims arrivent ou repartent. Vous ne pouvez pas l'améliorer, ni y pointer une <a href="/fr/wiki/automation">automatisation</a>, ni le céder à un membre de votre clan, puisqu'il aurait disparu avant l'heure. Prenez-le à la main.</p>
+<p>Il reste une planète de niveau 1 pendant son heure et ne produit <b>aucune sonde</b>, donc sa garnison ne change que quand des essaims arrivent ou repartent. Vous ne pouvez pas l'améliorer, ni y pointer une <a href="/fr/wiki/automation">automatisation</a>, puisqu'il aurait disparu avant l'heure. Prenez-le à la main.</p>
 <h2>Le versement</h2>
 <p>Celui qui possède le météorite quand l'heure se termine touche le crédit, et la planète disparaît. Un météorite que personne n'a pris, ou qui est retombé neutre, ne paie rien. Les sondes posées dessus sont perdues avec lui, tout comme les essaims encore en chemin.</p>
 <p>Les météorites sont le moyen régulier de gagner des crédits sans les acheter, et ils fonctionnent avec un compte invité. <a href="/fr/wiki/cosmetics">Crédits et cosmétiques</a> liste les autres sources gratuites.</p>`,
@@ -278,7 +278,6 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Clans",
       body: `
 <p>Créez un clan depuis le panneau des clans, ou acceptez l'invitation d'un autre joueur. Les membres d'un clan comptent comme des <b>alliés</b>, donc les essaims envoyés vers leurs planètes les renforcent au lieu de les attaquer. Le chef de clan gère les invitations et peut exclure des membres.</p>
-<p>Vous pouvez céder une planète, un soleil ou un trou noir que vous possédez à un membre de votre clan. Il change de mains immédiatement et garde ses sondes et son niveau ; toute automatisation dessus est supprimée, et seul ce membre peut vous le rendre. Les <a href="/fr/wiki/meteorites">météorites</a> ne peuvent pas être cédées.</p>
 <p>Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie exige de détenir <b>tous ses soleils</b>, et les soleils détenus par vos alliés de clan comptent pour ça. Un clan prend une galaxie bien plus vite qu'un joueur solo, et une galaxie disputée est difficile à prendre autrement.</p>
 <p>Le niveau de <a href="/fr/wiki/prestige">prestige</a> accordé par un effondrement revient à chaque membre qui détient un soleil dans cette galaxie, ainsi qu'au membre qui possédait le trou noir. Un membre qui n'y détient rien n'en gagne aucun, donc il vaut mieux que chaque membre prenne un soleil à son nom plutôt que d'en laisser un seul les détenir tous.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
@@ -300,7 +299,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 </ul>
 <p>L'affichage en haut au centre indique combien de corps sont sélectionnés, et <b>Effacer</b> vide la sélection ; cliquer sur un espace vide ou appuyer sur <b>Échap</b> fait la même chose. Tant qu'une sélection est active, survoler un corps trace une ligne vers lui depuis chaque source sélectionnée, avec ce qui arriverait et le temps que ça prendrait.</p>
 <p>Cliquez sur une planète ennemie ou neutre, ou sur un soleil, pour l'attaquer depuis <b>toutes</b> les planètes ou soleils sélectionnés à la fois. Le pourcentage choisi est envoyé depuis chacun. Maintenir ESPACE fixe l'<b>automatisation d'attaque</b> pour tout le groupe à la place. La sélection reste active après l'envoi, donc vous pouvez choisir la cible suivante et attaquer à nouveau tout de suite.</p>
-<p>Les boutons de l'affichage agissent sur toute la sélection. Pour les planètes : <b>Améliorer</b> augmente le niveau de chacune de celles qui peuvent se le permettre, et <b>Auto</b> bascule l'auto-amélioration. <b>SansAuto</b> supprime les automatisations d'attaque des planètes sélectionnées ou les relais des soleils sélectionnés. <b>Donner</b> transfère la sélection, quel que soit son type, à un <a href="/fr/wiki/clans">membre de clan</a>. Un seul type est sélectionné à la fois : sélectionner une planète, un soleil ou un trou noir efface la sélection des deux autres.</p>
+<p>Les boutons de l'affichage agissent sur toute la sélection. Pour les planètes : <b>Améliorer</b> augmente le niveau de chacune de celles qui peuvent se le permettre, et <b>Auto</b> bascule l'auto-amélioration. <b>SansAuto</b> supprime les automatisations d'attaque des planètes sélectionnées ou les relais des soleils sélectionnés. Un seul type est sélectionné à la fois : sélectionner une planète, un soleil ou un trou noir efface la sélection des deux autres.</p>
 <h2>Niveaux de zoom</h2>
 <p>Dézoomer réduit le détail en trois étapes. Planètes et soleils deviennent des carrés et les boutons de carte apparaissent. Plus loin, seuls les soleils, trous noirs et météorites sont dessinés, si bien qu'une galaxie se lit comme un amas de points. Encore plus loin, une galaxie devient un simple disque dans la couleur du propriétaire de son trou noir, gris si celui-ci est encore neutre. Une galaxie effondrée laisse une zone de grille vide. Le compte à rebours du trou noir passe au centre du disque.</p>
 <h2>Tenir une galaxie</h2>
@@ -332,7 +331,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Maintenir ESPACE en faisant glisser depuis un soleil règle le seuil le plus bas qu'il puisse prendre. Utilisez l'<b>Auto</b> du cadran pour en choisir un plus élevé.</p>
 <h2>Automatisation d'amélioration</h2>
 <p>Une planète s'améliore d'elle-même dès qu'elle a assez de sondes, donc votre empire continue de grandir en votre absence. Elle ne peut pas être réglée sur un météorite, qui ne peut jamais être amélioré. Une planète en Auto peut être complétée jusqu'à son prochain niveau en un seul glissement en maintenant <b>C</b>, et l'amélioration se déclenche à l'arrivée plutôt que d'attendre que la planète produise le reste.</p>
-<p>Une automatisation est supprimée quand un corps change de mains, que ce soit par conquête ou par cession à un <a href="/fr/wiki/clans">membre de clan</a>. Le nouveau propriétaire règle la sienne.</p>
+<p>Une automatisation est supprimée quand un corps change de mains par conquête. Le nouveau propriétaire règle la sienne.</p>
 <h2>Les rafales d'actions sont limitées</h2>
 <p>Le serveur limite le nombre d'actions qu'un compte peut déclencher en rafale. Jouer normalement n'atteint jamais la limite ; le trafic scripté, si. Une fois déclenchée, les actions sont refusées pendant quelques secondes, avec un compte à rebours en bas de la carte.</p>
 <p>Sélectionner un groupe et agir dessus compte comme une seule action, pas une par corps, donc une sélection au cadre sur cent planètes coûte la même chose qu'un simple clic. Les automatisations ne coûtent rien du tout.</p>
@@ -366,15 +365,15 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Sur le cadran : 1-9, 0</td><td>Envoyer 10% à 90%, ou tout</td></tr>
 <tr><td>Sur le cadran : C</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a>, ou sur une planète qui vous appartient, juste assez pour son prochain niveau</td></tr>
 <tr><td>Sur le cadran : Entrée</td><td>Envoyer la quantité réglée sur le cadran</td></tr>
-<tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / donner / sélectionner)</td></tr>
+<tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / sélectionner)</td></tr>
 <tr><td>Sélectionner dans le menu</td><td>Ajouter la planète, le soleil ou le trou noir à la sélection</td></tr>
 <tr><td>Bouton Cadre, ou B</td><td>Mode sélection au cadre : glisser sur un espace vide pour sélectionner. B l'active et le désactive ; le bouton fait défiler désactivé, remplacer, ajouter</td></tr>
 <tr><td>Maj + glisser un cadre</td><td>Ajouter le cadre à la sélection au lieu de la remplacer</td></tr>
 <tr><td>Ctrl / Cmd + glisser</td><td>Sélection au cadre sans activer le mode</td></tr>
 <tr><td>Glisser un soleil</td><td>Lancer un essaim solaire</td></tr>
 <tr><td>Glisser soleil &rarr; trou noir</td><td>Attaquer un trou noir (${b.megaProbeCost} supersondes = 1 mégasonde)</td></tr>
-<tr><td>Cliquer sur son propre soleil</td><td>Menu de soleil (donner / sélectionner)</td></tr>
-<tr><td>Cliquer sur son propre trou noir</td><td>Menu de trou noir (donner / sélectionner, ou effondrer à ${b.collapseThreshold} mégasondes avec tous les soleils de la galaxie tenus par vous ou un allié)</td></tr>
+<tr><td>Cliquer sur son propre soleil</td><td>Menu de soleil (sélectionner)</td></tr>
+<tr><td>Cliquer sur son propre trou noir</td><td>Menu de trou noir (sélectionner, ou effondrer à ${b.collapseThreshold} mégasondes avec tous les soleils de la galaxie tenus par vous ou un allié)</td></tr>
 <tr><td>Échap</td><td>Ferme le menu ouvert ; une nouvelle fois, vide la sélection</td></tr>
 <tr><td>WASD / Flèches</td><td>Déplacer la caméra</td></tr>
 <tr><td>Molette / + / - / boutons de zoom</td><td>Zoomer / dézoomer</td></tr>
@@ -423,7 +422,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <li><b>Planètes :</b> attaquée, conquise, perdue, renforcée, et un lancement entrant visant l'une des vôtres.</li>
 <li><b>Soleils :</b> les cinq mêmes pour les <a href="/fr/wiki/suns">soleils</a>.</li>
 <li><b>Trous noirs :</b> encore les cinq mêmes, plus <b>Trou noir instable</b> quand le vôtre commence à consommer sa propre garnison, en indiquant combien d'heures elle tiendra encore, et <b>Galaxie effondrée</b> si cette garnison s'épuise ; séparés parce qu'en perdre un vous fait perdre la galaxie.</li>
-<li><b>Clan :</b> invitations, adhésion, exclusion, et un corps cédé à ou reçu d'un membre de clan (voir <a href="/fr/wiki/clans">Clans</a>).</li>
+<li><b>Clan :</b> invitations, adhésion et exclusion (voir <a href="/fr/wiki/clans">Clans</a>).</li>
 <li><b>Autres :</b> un <a href="/fr/wiki/meteorites">météorite</a> qui rapporte, une invitation qui rapporte, et une ligne par exécution du <a href="/fr/wiki/command-center">Centre de commandement</a>.</li>
 </ul>
 <p>Chaque groupe a un interrupteur qui coupe ou rétablit tout son contenu d'un coup. Ouvrez un groupe pour régler ses entrées une par une.</p>

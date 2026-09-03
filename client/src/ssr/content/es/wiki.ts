@@ -93,7 +93,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Va marcado en ámbar, con un anillo que se vacía mientras corre su hora y el tiempo restante escrito debajo.</p>
 <h2>Tomar uno</h2>
 <p>Un meteorito empieza sin dueño y se toma como cualquier otro planeta (véase <a href="/es/wiki/attacking">Ataque y captura</a>). Lo que cuesta depende de dónde haya caído: los de la mitad exterior de una galaxia tienen <b>de ${b.neutralProbeRimMin} a ${b.neutralProbeRimMax} sondas</b>, y la guarnición sube hacia el centro, hasta <b>${b.neutralProbeCoreMin} a ${b.neutralProbeCoreMax} sondas</b> en el núcleo. La mayoría cae en la mitad exterior.</p>
-<p>Durante su hora es un planeta de nivel 1 y no produce <b>ninguna sonda</b>, así que su guarnición solo cambia cuando llegan o salen enjambres. No se puede mejorar, una <a href="/es/wiki/automation">automatización</a> no puede apuntarle, y no se lo puedes dar a un compañero de clan, porque desaparecería antes de la hora. Toma los meteoritos a mano.</p>
+<p>Durante su hora es un planeta de nivel 1 y no produce <b>ninguna sonda</b>, así que su guarnición solo cambia cuando llegan o salen enjambres. No se puede mejorar, y una <a href="/es/wiki/automation">automatización</a> no puede apuntarle, porque desaparecería antes de la hora. Toma los meteoritos a mano.</p>
 <h2>El pago</h2>
 <p>Quien tenga el meteorito al acabar la hora cobra el crédito, y el planeta desaparece. Uno que nadie tomó, o que volvió a quedarse sin dueño, no paga nada. Las sondas que tenga encima se pierden con él, y los enjambres que sigan de camino también.</p>
 <p>Los meteoritos son la forma constante de conseguir créditos sin comprarlos, y funcionan con una cuenta de invitado. Las demás fuentes gratuitas están en <a href="/es/wiki/cosmetics">Créditos y skins</a>.</p>`,
@@ -275,7 +275,6 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Clanes",
       body: `
 <p>Crea un clan desde el panel de clan, o acepta la invitación de otro jugador. Los miembros del clan cuentan como <b>aliados</b>, así que los enjambres enviados a sus planetas los refuerzan en vez de atacarlos. El líder del clan lleva las invitaciones y puede expulsar a miembros.</p>
-<p>Puedes dar cualquier planeta, sol o agujero negro que poseas a un compañero de clan. Cambia de dueño al instante y conserva sus sondas y su nivel; cualquier automatización que tuviera se borra, y solo esa persona puede devolvértelo. Los <a href="/es/wiki/meteorites">meteoritos</a> no se pueden dar.</p>
 <p>Colapsar el <a href="/es/wiki/black-holes">agujero negro</a> de una galaxia exige tener <b>todos sus soles</b>, y los soles de tus compañeros de clan cuentan para eso. Un clan toma una galaxia mucho más deprisa que alguien en solitario, y una galaxia disputada es difícil de tomar de otro modo.</p>
 <p>El nivel de <a href="/es/wiki/prestige">prestigio</a> que da un colapso va a cada miembro que tenga un sol en esa galaxia, y al miembro que fuera dueño del agujero negro. Un miembro que no tenga nada allí no gana nada, así que compensa que cada miembro tome un sol propio en vez de dejar que uno solo los tenga todos.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
@@ -297,7 +296,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 </ul>
 <p>El indicador de arriba en el centro dice cuántos hay seleccionados, y <b>Limpiar</b> vacía la selección; hacer clic en el vacío o pulsar <b>Escape</b> hace lo mismo. Mientras hay una selección activa, poner el cursor sobre un cuerpo dibuja una línea hacia él desde cada origen seleccionado, con lo que llegaría y cuánto tardaría.</p>
 <p>Haz clic en un planeta enemigo o sin dueño, o en un sol, para atacarlo desde <b>todos</b> los planetas o soles seleccionados a la vez. El porcentaje que elijas se envía desde cada uno. Mantener ESPACIO fija en su lugar la <b>automatización de ataque</b> para todo el grupo. La selección se mantiene después de enviar, así que puedes elegir el siguiente objetivo y atacar de nuevo enseguida.</p>
-<p>Los botones del indicador actúan sobre toda la selección. Para planetas: <b>Mejorar</b> sube el nivel de todos los que puedan pagarlo, y <b>Auto</b> alterna la automejora. <b>SinAuto</b> borra las automatizaciones de ataque de los planetas seleccionados o las automatizaciones de supersondas de los soles seleccionados. <b>Dar</b> entrega la selección, sea del tipo que sea, a un <a href="/es/wiki/clans">compañero de clan</a>. Solo un tipo está seleccionado a la vez: elegir un planeta, un sol o un agujero negro borra la selección de los otros dos.</p>
+<p>Los botones del indicador actúan sobre toda la selección. Para planetas: <b>Mejorar</b> sube el nivel de todos los que puedan pagarlo, y <b>Auto</b> alterna la automejora. <b>SinAuto</b> borra las automatizaciones de ataque de los planetas seleccionados o las automatizaciones de supersondas de los soles seleccionados. Solo un tipo está seleccionado a la vez: elegir un planeta, un sol o un agujero negro borra la selección de los otros dos.</p>
 <h2>Niveles de zoom</h2>
 <p>Alejarse quita detalle en tres pasos. Planetas y soles se vuelven cuadrados y aparecen los botones de mapa. Más lejos solo se dibujan soles, agujeros negros y meteoritos, de modo que una galaxia se lee como un grupo de puntos. En el extremo, una galaxia es un solo disco del color de quien tenga su agujero negro, gris si sigue sin dueño. Una galaxia colapsada deja un trozo de rejilla vacío. La cuenta atrás del agujero negro pasa al centro del disco.</p>
 <h2>Mantener una galaxia</h2>
@@ -329,7 +328,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Mantener ESPACIO mientras arrastras desde un sol pone el umbral más bajo que puede tomar. Usa el <b>Auto</b> del disco para elegir uno más alto.</p>
 <h2>Automatización de mejora</h2>
 <p>Un planeta se mejora solo en cuanto tiene sondas de sobra, así que tu imperio sigue creciendo mientras no estás. No se puede poner en un meteorito, que nunca se puede mejorar. Un planeta con Auto se puede completar hasta su próximo nivel en un solo arrastre con <b>C</b> pulsado, y la mejora se aplica al llegar en vez de esperar a que el planeta produzca el resto.</p>
-<p>Una automatización se borra cuando un cuerpo cambia de dueño, ya sea por conquista o por darlo a un <a href="/es/wiki/clans">compañero de clan</a>. El nuevo dueño pone la suya.</p>
+<p>Una automatización se borra cuando un cuerpo es conquistado. El nuevo dueño pone la suya.</p>
 <h2>Las ráfagas de acciones están limitadas</h2>
 <p>El servidor limita cuántas acciones puede lanzar una cuenta en poco tiempo. Jugando normal nunca se llega al límite; el tráfico automatizado sí. Al saltar, las acciones se rechazan unos segundos, con una cuenta atrás abajo en el mapa.</p>
 <p>Seleccionar un grupo y actuar sobre él cuenta como una acción, no una por cuerpo, así que un recuadro sobre cien planetas cuesta lo mismo que un solo clic. Las automatizaciones no cuestan nada.</p>
@@ -363,15 +362,15 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>En el dial: 1-9, 0</td><td>Enviar el 10%-90%, o todo</td></tr>
 <tr><td>En el dial: C</td><td>Enviar justo lo necesario para <a href="/es/wiki/attacking">tomar el objetivo</a>, o en un planeta propio, justo lo necesario para su próximo nivel</td></tr>
 <tr><td>En el dial: Intro</td><td>Enviar la cantidad marcada en el dial</td></tr>
-<tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / dar / seleccionar)</td></tr>
+<tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / seleccionar)</td></tr>
 <tr><td>Seleccionar en el menú</td><td>Añadir planeta, sol o agujero negro a la selección</td></tr>
 <tr><td>Botón Marco, o B</td><td>Modo marco: arrastra sobre el vacío para seleccionar. B lo enciende y lo apaga; el botón recorre apagado, sustituir, sumar</td></tr>
 <tr><td>Mayús + arrastrar marco</td><td>Sumar el marco a la selección en vez de sustituirla</td></tr>
 <tr><td>Ctrl / Cmd + arrastrar</td><td>Marco sin activar el modo</td></tr>
 <tr><td>Arrastrar sol</td><td>Lanzar enjambre de sol</td></tr>
 <tr><td>Arrastrar sol &rarr; agujero negro</td><td>Atacar agujero negro (${b.megaProbeCost} supersondas = 1 megasonda)</td></tr>
-<tr><td>Clic en sol propio</td><td>Menú de sol (dar / seleccionar)</td></tr>
-<tr><td>Clic en agujero negro propio</td><td>Menú de agujero negro (dar / seleccionar, o colapsar con ${b.collapseThreshold} megasondas y todos los soles de la galaxia en tus manos o las de un aliado)</td></tr>
+<tr><td>Clic en sol propio</td><td>Menú de sol (seleccionar)</td></tr>
+<tr><td>Clic en agujero negro propio</td><td>Menú de agujero negro (seleccionar, o colapsar con ${b.collapseThreshold} megasondas y todos los soles de la galaxia en tus manos o las de un aliado)</td></tr>
 <tr><td>Escape</td><td>Cerrar el menú abierto; otra vez, vaciar la selección</td></tr>
 <tr><td>WASD / flechas</td><td>Mover la cámara</td></tr>
 <tr><td>Rueda / + / - / botones de zoom</td><td>Acercar / alejar</td></tr>
@@ -419,7 +418,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <li><b>Planetas:</b> atacado, conquistado, perdido, reforzado y un ataque en camino hacia uno de los tuyos.</li>
 <li><b>Soles:</b> los mismos cinco para los <a href="/es/wiki/suns">soles</a>.</li>
 <li><b>Agujeros negros:</b> otra vez los mismos cinco, más <b>Agujero negro inestable</b> cuando el tuyo empieza a consumir su propia guarnición, indicando cuántas horas le quedan, y <b>Galaxia colapsada</b> si esa guarnición se agota; aparte porque perder uno te cuesta la galaxia.</li>
-<li><b>Clan:</b> invitaciones, entrar, ser expulsado, y un cuerpo dado o recibido de un compañero de clan (ver <a href="/es/wiki/clans">Clanes</a>).</li>
+<li><b>Clan:</b> invitaciones, entrar, y ser expulsado (ver <a href="/es/wiki/clans">Clanes</a>).</li>
 <li><b>Otros:</b> un <a href="/es/wiki/meteorites">meteorito</a> que paga, una invitación que paga y una línea por cada tirada del <a href="/es/wiki/command-center">Centro de mando</a>.</li>
 </ul>
 <p>Cada grupo tiene un interruptor que silencia o devuelve todo lo suyo de una vez. Abre un grupo para ajustar sus entradas una por una.</p>

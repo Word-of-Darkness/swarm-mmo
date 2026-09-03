@@ -320,7 +320,22 @@ test.describe("Argument parsing", () => {
   });
 });
 
-test.describe("Give guards", () => {
+test.describe("Gifting disabled", () => {
+  test("give_bodies is disabled", async ({ page }) => {
+    await enterGame(page);
+    const { home } = await bodies(page);
+    const id = await identityOf(page);
+
+    expect(await callAsPlayer(page, "give_bodies", [0, id, [home.id]])).toContain(
+      "Gifting is currently disabled",
+    );
+  });
+});
+
+// Gifting is temporarily disabled (see `GIFTING_ENABLED` in client/src/gifting.ts and
+// server/spacetimedb/src/command.rs), so `give_bodies` now rejects every call before
+// reaching any of the validation this block pins. Re-enable when the flags flip back.
+test.describe.skip("Give guards", () => {
   // `give_bodies(kind, to_hex, body_ids)`. The recipient guards abort the whole call,
   // where a bad body is skipped, so both halves need pinning: a widened recipient check
   // hands bodies to strangers, and an aborting body check turns a box-select containing

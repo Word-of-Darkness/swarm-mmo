@@ -92,7 +92,7 @@ import {
 import { getAnimation } from "./animations";
 import ConfirmDialog from "./ConfirmDialog";
 import GiveBodyDialog from "./GiveBodyDialog";
-import { giftKind } from "./gifting";
+import { giftKind, GIFTING_ENABLED } from "./gifting";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
 import {
   ATTACK,
@@ -5395,7 +5395,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   title={t("select.removeAutoAttacks")}
                   onClick={() => handleRemoveAutoAttacks("planet", selectedPlanetIds)}
                 />
-                {hasClanmates && (
+                {GIFTING_ENABLED && hasClanmates && (
                   <IconButton
                     icon={<Gift size={18} />}
                     label={t("rim.give")}
@@ -5414,7 +5414,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   title={t("select.removeAutoAttacks")}
                   onClick={() => handleRemoveAutoAttacks("sun", selectedSunIds)}
                 />
-                {hasClanmates && (
+                {GIFTING_ENABLED && hasClanmates && (
                   <IconButton
                     icon={<Gift size={18} />}
                     label={t("rim.give")}
@@ -5426,7 +5426,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             )}
             {/* A black hole neither launches nor upgrades, so Give is the only group action
                 it has. It relays nothing of its own to clear either. */}
-            {selectedBlackHoleCount > 0 && hasClanmates && (
+            {GIFTING_ENABLED && selectedBlackHoleCount > 0 && hasClanmates && (
               <IconButton
                 icon={<Gift size={18} />}
                 label={t("rim.give")}

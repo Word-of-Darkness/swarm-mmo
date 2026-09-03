@@ -12,7 +12,7 @@ import { getAllianceHexes, isMeteorite } from "./dbHelpers";
 import { planetMenuControls } from "./targeting";
 import { percentForDigitKey } from "./attackShortcuts";
 import { EXACT_SNAP, type ExactSendReason } from "./attackControls";
-import { canGive } from "./gifting";
+import { canGive, GIFTING_ENABLED } from "./gifting";
 import { hexOfOrNull } from "./identityHex";
 import {
   buildBodyData,
@@ -379,7 +379,7 @@ export function PlanetRadialMenu({
   // Absent from the ring rather than disabled when there is nobody to give to. The ring
   // holds a handful of items, and a permanently dead entry for every clanless player
   // costs more than it explains. `getAllianceHexes` always contains self.
-  const showGive = canGive({
+  const showGive = GIFTING_ENABLED && canGive({
     isMine,
     meteorite: isMeteorite(conn, planetId),
     hasClanmates: getAllianceHexes(conn, myIdentity).size > 1,
@@ -538,7 +538,7 @@ export function BlackHoleRadialMenu({
       disabled: !canCollapse,
     },
     // A black hole is never a meteorite, so only the clanmate half of the gate applies.
-    ...(canGive({ isMine: true, meteorite: false, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
+    ...(GIFTING_ENABLED && canGive({ isMine: true, meteorite: false, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
       ? [
           {
             icon: <Gift size={18} />,
@@ -591,7 +591,7 @@ export function SunRadialMenu({
 
   const items: RadialMenuItem[] = [
     { icon: <X size={18} />, label: t("radial.close"), action: onClose },
-    ...(canGive({ isMine, meteorite: false, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
+    ...(GIFTING_ENABLED && canGive({ isMine, meteorite: false, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
       ? [
           {
             icon: <Gift size={18} />,

@@ -9,6 +9,14 @@ import { GIFT_KIND_BLACK_HOLE, GIFT_KIND_PLANET, GIFT_KIND_SUN } from "./balance
 import type { BodyKind } from "./targeting";
 
 /**
+ * Master switch for the whole mechanic. Server-side, `give_bodies` rejects every call
+ * regardless of this constant; this just keeps the client from offering a control that
+ * would fail. Flip back to `true` (and the matching `GIFTING_ENABLED` in
+ * `command.rs`) to bring gifting back.
+ */
+export const GIFTING_ENABLED = false;
+
+/**
  * The `kind` byte `give_bodies` takes. Kept beside the gate rather than in
  * `launchSpec.ts`: that file is about (source, target) pairings for a launch, and a gift
  * has no target body.
