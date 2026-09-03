@@ -9,8 +9,8 @@
  * `z-` prefixed and resetting: it grants suns and moves bodies.
  */
 import { test, expect } from "./helpers/base-test";
-import { enterGame, resetModuleState } from "./helpers/test-utils";
-import { execSql, hex, identityOf } from "./helpers/db";
+import { enterGame, querySql, resetModuleState } from "./helpers/test-utils";
+import { col, execSql, hex, identityOf, UNOWNED_KEY } from "./helpers/db";
 import {
   TECH,
   grantSunIn,
@@ -44,6 +44,24 @@ async function seat(browser: import("@playwright/test").Browser): Promise<Seat> 
   const sun = await grantSunIn(id, galaxyId);
   await parkPlanetAtSun(planetId, sun);
   return { page, id, planetId, galaxyId, sun };
+}
+
+/**
+ * An unowned planet parked beside `sun`, to be shot at. Parked rather than found where it
+ * already sits: a neutral planet's own distance from the sun would set the flight time this
+ * test's timeout budgets around.
+ */
+async function neutralNear(sun: ParkedSun, galaxyId: number, probes: number): Promise<number> {
+  const rows = await querySql(
+    `SELECT planet_id FROM planet WHERE galaxy_id = ${galaxyId} AND owner_key = x'${UNOWNED_KEY}'`
+  );
+  expect(rows.length, "no neutral planet in the galaxy").toBeGreaterThan(0);
+  const planetId = Number(col(rows[0], "planet_id", 0));
+  await execSql(
+    `UPDATE planet SET position_x = ${sun.x + 3}, position_y = ${sun.y}, ` +
+      `probe_count = ${probes}, level = 1 WHERE planet_id = ${planetId}`
+  );
+  return planetId;
 }
 
 test.describe.serial("Assault", () => {
@@ -121,6 +139,53 @@ test.describe.serial("Assault", () => {
     expect(hex(after.ownerKey), "Assault did not carry the same send through").toBe(attacker.id);
     // The survivors divide back out by the attacker's own multiplier, so a captured planet
     // never holds more probes than were actually sent.
+    expect(after.probes, "Assault landed more probes than were sent").toBeLessThanOrEqual(SEND);
+  });
+
+  test("applies to a swarm taking a neutral planet, not only one another player holds", async ({
+    browser,
+  }) => {
+    // `resolve_planet_combat` used to fall through to the plain, unscaled comparison whenever
+    // the target had no owner at all, so a neutral capture never saw the attacker's own
+    // Assault — even though the wiki promises it unconditionally ("probes count for more when
+    // the swarm launched from near a friendly sun"). This is the regression test for that.
+    test.setTimeout(120_000);
+    const GARRISON = 1000;
+    const SEND = 600;
+
+    const attacker = await seat(browser);
+    const target = await neutralNear(attacker.sun, attacker.galaxyId, GARRISON);
+    await execSql(
+      `UPDATE planet SET probe_count = 10000, level = 1 WHERE planet_id = ${attacker.planetId}`
+    );
+
+    // Without Assault the send bounces off a neutral exactly as it would off an owned garrison.
+    const bounced = await launchAndRead(attacker.page, attacker.id, attacker.planetId, target, SEND);
+    await waitForArrival(bounced);
+    expect(
+      hex((await planetState(target)).ownerKey),
+      "a send under the garrison took the neutral planet"
+    ).not.toBe(attacker.id);
+
+    await setTechLevel(attacker.page, attacker.id, TECH.assault, MAX_UPGRADE_LEVEL);
+    await execSql(`UPDATE planet SET probe_count = 10000 WHERE planet_id = ${attacker.planetId}`);
+    // The failed send left the neutral short of its seeded garrison; put it back before the
+    // real attempt, same as the owned-target test does for the defender.
+    await execSql(`UPDATE planet SET probe_count = ${GARRISON} WHERE planet_id = ${target}`);
+
+    const multiplier = 1 + TECH_ASSAULT_PER_LEVEL * MAX_UPGRADE_LEVEL;
+    expect(SEND * multiplier, "the send has to clear the garrison once weighted").toBeGreaterThan(
+      GARRISON
+    );
+
+    const taken = await launchAndRead(attacker.page, attacker.id, attacker.planetId, target, SEND);
+    await waitForArrival(taken);
+
+    const after = await planetState(target);
+    expect(
+      hex(after.ownerKey),
+      "Assault did not carry the same send through against a neutral planet"
+    ).toBe(attacker.id);
     expect(after.probes, "Assault landed more probes than were sent").toBeLessThanOrEqual(SEND);
   });
 

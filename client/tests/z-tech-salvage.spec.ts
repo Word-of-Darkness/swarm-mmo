@@ -14,8 +14,8 @@
  * `z-` prefixed and resetting: it grants suns and moves bodies.
  */
 import { test, expect } from "./helpers/base-test";
-import { enterGame, resetModuleState } from "./helpers/test-utils";
-import { execSql, hex, identityOf } from "./helpers/db";
+import { enterGame, querySql, resetModuleState } from "./helpers/test-utils";
+import { col, execSql, hex, identityOf, UNOWNED_KEY } from "./helpers/db";
 import {
   TECH,
   grantSunIn,
@@ -54,6 +54,24 @@ async function seat(browser: import("@playwright/test").Browser): Promise<Seat> 
   const sun = await grantSunIn(id, galaxyId);
   await parkPlanetAtSun(planetId, sun);
   return { page, id, planetId, galaxyId, sun };
+}
+
+/**
+ * An unowned planet parked beside `sun`, to be shot at. Parked rather than found where it
+ * already sits: a neutral planet's own distance from the sun would set the flight time this
+ * test's timeout budgets around.
+ */
+async function neutralNear(sun: ParkedSun, galaxyId: number, probes: number): Promise<number> {
+  const rows = await querySql(
+    `SELECT planet_id FROM planet WHERE galaxy_id = ${galaxyId} AND owner_key = x'${UNOWNED_KEY}'`
+  );
+  expect(rows.length, "no neutral planet in the galaxy").toBeGreaterThan(0);
+  const planetId = Number(col(rows[0], "planet_id", 0));
+  await execSql(
+    `UPDATE planet SET position_x = ${sun.x + 3}, position_y = ${sun.y}, ` +
+      `probe_count = ${probes}, level = 1 WHERE planet_id = ${planetId}`
+  );
+  return planetId;
 }
 
 test.describe.serial("Salvage", () => {
@@ -114,6 +132,46 @@ test.describe.serial("Salvage", () => {
     // flies, so the garrison actually broken is a probe or two above the seeded one.
     expect(after.probes, `expected about ${expected} probes`).toBeLessThanOrEqual(expected);
     expect(after.probes).toBeGreaterThan(expected - 10);
+  });
+
+  test("returns part of what a capture cost, taking a neutral planet", async ({ browser }) => {
+    // The same regression the Assault suite covers: the wiki says Salvage "fires on every
+    // capture rather than only when you are attacked", but `resolve_planet_combat` used to
+    // skip every combat tech, on both sides, whenever the target had no owner at all.
+    test.setTimeout(120_000);
+    const GARRISON = 1000;
+    const SEND = 3000;
+
+    const attacker = await seat(browser);
+    const target = await neutralNear(attacker.sun, attacker.galaxyId, GARRISON);
+
+    await setTechLevel(attacker.page, attacker.id, TECH.salvage, MAX_UPGRADE_LEVEL);
+    await execSql(
+      `UPDATE planet SET probe_count = ${SEND}, level = 1 WHERE planet_id = ${attacker.planetId}`
+    );
+
+    const swarm = await launchAndRead(attacker.page, attacker.id, attacker.planetId, target, SEND);
+    await waitForArrival(swarm);
+
+    const after = await planetState(target);
+    expect(hex(after.ownerKey), "the capture did not go through").toBe(attacker.id);
+
+    // Same restatement as the owned-target test above, for the same reason: Salvage cannot
+    // be observed alone once the tree gates it behind Assault.
+    const levels = await techLevels(attacker.id);
+    const attMult = 1 + TECH_ASSAULT_PER_LEVEL * levels.assault;
+    const realSurviving = Math.min(
+      Math.round((Math.round(SEND * attMult) - GARRISON) / attMult),
+      SEND
+    );
+    const recovered = Math.round(
+      (SEND - realSurviving) * TECH_SALVAGE_PER_LEVEL * levels.salvage
+    );
+    const expected = realSurviving + recovered;
+    expect(recovered, "Salvage refunded nothing, so the test proves nothing").toBeGreaterThan(0);
+    // An equality rather than a window: unlike an owned defender, a neutral produces
+    // nothing, so the garrison does not drift while the swarm is in the air.
+    expect(after.probes, `expected exactly ${expected} probes`).toBe(expected);
   });
 
   test("pays nothing to a swarm launched away from a friendly sun", async ({ browser }) => {

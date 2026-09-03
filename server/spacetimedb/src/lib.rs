@@ -3100,8 +3100,15 @@ fn resolve_combat(
 }
 
 /// Planet combat with both sides' sun-area upgrades applied. Only meaningful for a hostile
-/// attack on an owned planet; friendly reinforcement and neutral captures fall through to
-/// the plain `resolve_combat`.
+/// attack; friendly reinforcement falls through to the plain `resolve_combat`. A neutral
+/// capture (`defender_owner` is `None`) still runs the scaled comparison below rather than
+/// falling through: the attacker's own Assault and Salvage are properties of their probes,
+/// not of the fight, and the wiki promises them unconditionally ("probes count for more when
+/// the swarm launched from near a friendly sun", "fires on every capture rather than only
+/// when you are attacked"). Defense and Toughness are forced to level 0 for a neutral target
+/// regardless of what the caller passes — there is no owner to hold them — which leaves
+/// `def_mult` at 1.0 and the comparison equivalent to a plain subtraction on the defending
+/// side.
 ///
 /// Each side is scaled into "effective" probes, the comparison is made there, and the winner's
 /// survivors are divided back out by their own multiplier. That symmetry is the point: the two
@@ -3136,10 +3143,22 @@ fn resolve_planet_combat(
     assault_level: u32,
     salvage_level: u32,
 ) -> (u32, Option<Identity>) {
-    // Friendly reinforcement / neutral capture: no combat bonus applies to either side.
-    if defender_owner == Some(attacker_owner) || allied || defender_owner.is_none() {
+    // Friendly reinforcement: no combat bonus applies to either side. A neutral capture is
+    // NOT included here — see the doc comment above.
+    if defender_owner == Some(attacker_owner) || allied {
         return resolve_combat(defender_probes, defender_owner, arriving_probes, attacker_owner, allied);
     }
+
+    // A neutral has no owner to hold Defense or Toughness, so neither ever applies to one —
+    // enforced here rather than trusted to every caller. `process_swarm_arrival` already
+    // resolves both to 0 for a neutral target via `planet_near_friendly_sun`, but that is a
+    // caller-side convention; pinning it inside the pure function is what makes it a rule
+    // rather than something a future call site could get wrong.
+    let (defense_level, toughness_level) = if defender_owner.is_none() {
+        (0, 0)
+    } else {
+        (defense_level, toughness_level)
+    };
 
     let def_mult = 1.0 + balance::TECH_DEFENCE_PER_LEVEL * defense_level as f64;
     let att_mult = 1.0 + balance::TECH_ASSAULT_PER_LEVEL * assault_level as f64;

@@ -1069,22 +1069,28 @@ pub(crate) fn units_still_needed(garrison: u32, inbound: u32) -> u32 {
 /// nearest-unclaimed send actions spread across targets instead of piling every planet in
 /// a cluster onto the one body nearest all of them.
 ///
-/// An unclaimed body has no Defence, no Toughness (`resolve_planet_combat` short-circuits
-/// to `resolve_combat` when the defender is nobody) and no production
-/// (`compute_production_with_interval` grows only owned bodies; suns never auto-produce).
-/// So every landing reduces the garrison by exactly the arriving amount, and landings ADD
-/// in any order: with garrison G and arriving amounts a_1..a_n from ANY owners, the least
-/// k with a_1 + .. + a_k > G is the landing that takes it. `sum(inbound) > garrison`
-/// therefore means the body will not still be unclaimed when a later swarm gets there,
-/// whoever ends up holding it, and "send at the nearest unclaimed body" has to look past
-/// it. A body still short stays a candidate, so probes pile onto it until the total in
-/// flight covers it and only then does the next body move outward.
+/// An unclaimed body has no owner, so it has no Defence and no Toughness, and no production
+/// either (`compute_production_with_interval` grows only owned bodies; suns never
+/// auto-produce). This ledger works entirely in RAW arriving amounts, though, so it is
+/// deliberately blind to Assault and Salvage too: `resolve_planet_combat` scales a neutral
+/// capture by the attacker's own Assault (see its doc comment), which means a real landing
+/// can take a body with fewer raw probes than this ledger credits it for, or return more
+/// survivors than it spent. Under that simplification every landing reduces the tracked need
+/// by exactly the arriving amount, and landings ADD in any order: with garrison G and raw
+/// arriving amounts a_1..a_n from ANY owners, the least k with a_1 + .. + a_k > G is no later
+/// than the real landing that takes it. `sum(inbound) > garrison` therefore means the body
+/// will not still be unclaimed when a later swarm gets there, whoever ends up holding it,
+/// and "send at the nearest unclaimed body" has to look past it. A body still short stays a
+/// candidate, so probes pile onto it until the tracked total covers it and only then does the
+/// next body move outward — which, thanks to Assault, may be after the body has actually
+/// already fallen.
 ///
-/// Deliberately order-blind: it reads no `arrival_time` and does not model who wins.
-/// Doing that would mean restating `resolve_planet_combat` and every defender's Defence
-/// level inside the Command Center. The cost is one false negative, a body a rival will
-/// flip that you could have outraced and then held, and those probes go to the
-/// next-nearest candidate rather than being lost.
+/// Deliberately order- and tech-blind: it reads no `arrival_time` and does not model who
+/// wins or by how much. Doing that precisely would mean restating `resolve_planet_combat`
+/// and every attacker's Assault level inside the Command Center. The cost is a false
+/// negative — a body a rival will flip that you could have outraced and held, or a body an
+/// Assault-boosted swarm already secured while this ledger still marks it short — and those
+/// extra probes go to the next-nearest candidate rather than being lost outright.
 ///
 /// Pure: garrisons and inbound totals arrive through a closure, so the whole rule is
 /// testable without a `ReducerContext`.

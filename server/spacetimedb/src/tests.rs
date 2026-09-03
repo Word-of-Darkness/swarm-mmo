@@ -4508,6 +4508,51 @@
         assert_eq!(result_owner, Some(owner));
     }
 
+    #[test]
+    fn planet_combat_assault_lets_attacker_take_a_neutral() {
+        // The wiki promises Assault unconditionally ("probes count for more when the swarm
+        // launched from near a friendly sun"), not only against another player's garrison.
+        // 100 defenders, 60 arriving at Assault 100 → effective 120, same as the owned-target
+        // case in `planet_combat_assault_lets_the_attacker_break_through`, and a plain 60
+        // would bounce off a neutral (60 <= 100).
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, owner) = resolve_planet_combat(100, None, 60, attacker, false, 0, 0, 100, 0);
+        assert_eq!(owner, Some(attacker));
+        assert_eq!(count, 10);
+    }
+
+    #[test]
+    fn planet_combat_salvage_applies_to_a_neutral_capture() {
+        // The wiki is explicit: Salvage "fires on every capture rather than only when you are
+        // attacked". 100 defenders, 300 arriving: 200 survive, 100 were spent, Salvage 100
+        // hands half of that back, same numbers as the owned-target case.
+        let attacker = Identity::from_byte_array([2; 32]);
+        let (count, owner) = resolve_planet_combat(100, None, 300, attacker, false, 0, 0, 0, 100);
+        assert_eq!(owner, Some(attacker));
+        assert_eq!(count, 250);
+    }
+
+    #[test]
+    fn planet_combat_defense_and_toughness_never_apply_to_a_neutral() {
+        // A neutral has no owner to hold Defense or Toughness. Passing non-zero levels for
+        // either (as a bogus caller might) must not change the outcome: they are forced to 0
+        // regardless, so the fight reduces to a plain subtraction on the defending side.
+        let attacker = Identity::from_byte_array([2; 32]);
+        for defenders in [0u32, 1, 50, 100, 1000] {
+            for arriving in [1u32, 50, 99, 100, 101, 1000] {
+                let with_bogus_defense = resolve_planet_combat(
+                    defenders, None, arriving, attacker, false,
+                    MAX_UPGRADE_LEVEL, MAX_UPGRADE_LEVEL, 0, 0,
+                );
+                let plain = resolve_combat(defenders, None, arriving, attacker, false);
+                assert_eq!(
+                    with_bogus_defense, plain,
+                    "at {defenders} defenders vs {arriving} arriving"
+                );
+            }
+        }
+    }
+
     // ─── Multi-level upgrade automation tests ─────────────────────────────
 
     /// Simulate the upgrade loop logic from reschedule_planet_automation
