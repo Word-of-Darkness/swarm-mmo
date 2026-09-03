@@ -4019,6 +4019,54 @@
         assert_eq!(guest_entry(false, false, true, true, true), GuestEntry::Create);
     }
 
+    // ─── plan_guest_clan_purge tests ────────────────────────────────────────
+
+    use crate::clan_ops::{plan_guest_clan_purge, GuestClanPurge};
+
+    #[test]
+    fn a_guest_led_clan_is_disbanded_whole() {
+        // clan 1: guest leader (member 10), verified member (member 11).
+        let clans = [(1u64, false)];
+        let members = [(10u64, 1u64, false), (11u64, 1u64, true)];
+        let plan = plan_guest_clan_purge(&clans, &members);
+        assert_eq!(plan, GuestClanPurge { disband: vec![1], drop_members: vec![] });
+    }
+
+    #[test]
+    fn a_verified_led_clan_only_loses_its_guest_members() {
+        // clan 2: verified leader (member 20), guest member (member 21), verified
+        // member (member 22).
+        let clans = [(2u64, true)];
+        let members = [(20u64, 2u64, true), (21u64, 2u64, false), (22u64, 2u64, true)];
+        let plan = plan_guest_clan_purge(&clans, &members);
+        assert_eq!(plan, GuestClanPurge { disband: vec![], drop_members: vec![21] });
+    }
+
+    #[test]
+    fn an_all_verified_clan_is_untouched() {
+        let clans = [(3u64, true)];
+        let members = [(30u64, 3u64, true), (31u64, 3u64, true)];
+        let plan = plan_guest_clan_purge(&clans, &members);
+        assert_eq!(plan, GuestClanPurge { disband: vec![], drop_members: vec![] });
+    }
+
+    #[test]
+    fn a_guest_member_of_a_disbanded_clan_is_not_dropped_twice() {
+        // Every member of a guest-led clan disappears with the clan itself, so none of
+        // them should also show up in `drop_members`.
+        let clans = [(1u64, false)];
+        let members = [(10u64, 1u64, false), (11u64, 1u64, true), (12u64, 1u64, false)];
+        let plan = plan_guest_clan_purge(&clans, &members);
+        assert_eq!(plan.disband, vec![1]);
+        assert!(plan.drop_members.is_empty());
+    }
+
+    #[test]
+    fn an_empty_world_is_a_no_op() {
+        let plan = plan_guest_clan_purge(&[], &[]);
+        assert_eq!(plan, GuestClanPurge { disband: vec![], drop_members: vec![] });
+    }
+
     // ─── compute_production tests ─────────────────────────────────────────
 
     #[test]

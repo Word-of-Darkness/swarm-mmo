@@ -377,6 +377,7 @@ export const zh: Catalog = {
   // ── 战团 ───────────────────────────────────────────────────────────────────────
   "panel.clan": "战团",
   "clan.notInAClan": "你还没有加入任何战团。",
+  "clan.verifyToJoin": "验证邮箱后才能创建或加入战团。",
   "clan.namePlaceholder": "战团名称",
   "clan.usernamePlaceholder": "用户名",
   "clan.unknownClan": "未知战团",
@@ -389,6 +390,7 @@ export const zh: Catalog = {
   "clan.demoteToMember": "降为普通成员",
   "clan.error.emptyName": "名称不能为空",
   "clan.error.playerNotFound": "找不到该玩家",
+  "clan.error.playerNotVerified": "该玩家尚未验证邮箱",
   "clan.create": "创建战团",
   "clan.disband": "解散战团",
   "clan.leave": "退出战团",

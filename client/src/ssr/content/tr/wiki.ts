@@ -275,7 +275,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
         "Swarm MMO'da bir klan kur ya da bir klana katıl. Klan üyeleri müttefiktir; gezegenlerine saldırmak yerine takviye edersin, güneşleri hem galaksi çökertmesine sayılır hem de çöktüğünde onlara prestij kazandırır.",
       heading: "Klanlar",
       body: `
-<p>Klan panelinden bir klan kur ya da başka bir oyuncunun davetini kabul et. Klan üyeleri <b>müttefik</b> sayılır, yani gezegenlerine yollanan sürüler saldırmak yerine takviye eder. Davetleri klan lideri yönetir ve üyeleri atabilir.</p>
+<p>Klan panelinden bir klan kur ya da başka bir oyuncunun davetini kabul et. Klan kurmak ya da bir klana katılmak doğrulanmış bir e-posta gerektirir; misafir hesabı yetmez. Klan üyeleri <b>müttefik</b> sayılır, yani gezegenlerine yollanan sürüler saldırmak yerine takviye eder. Davetleri klan lideri yönetir ve üyeleri atabilir.</p>
 <p>Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek içindeki <b>her güneşi</b> tutmayı gerektirir ve klan arkadaşlarının tuttuğu güneşler de buna sayılır. Bir klan bir galaksiyi tek oyuncudan çok daha hızlı alabilir; çekişmeli bir galaksiyi başka türlü almak zordur.</p>
 <p>Bir çökertmenin verdiği <a href="/tr/wiki/prestige">prestij</a> seviyesi, o galakside güneşi olan her üyeye gider, ayrıca kara deliği elinde tutan üyeye de gider. Orada hiçbir şeyi olmayan bir üye hiçbir şey kazanmaz, bu yüzden hepsinin güneşlerini tek bir üyede toplamak yerine kendi güneşini almaya değer.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],

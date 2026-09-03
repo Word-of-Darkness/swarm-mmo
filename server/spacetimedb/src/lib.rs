@@ -4475,6 +4475,17 @@ fn require_verified_player(ctx: &ReducerContext, id: Identity) -> Result<Player,
     Ok(player)
 }
 
+/// Is this identity a signed-up account rather than a guest?
+///
+/// A missing player counts as unverified: the caller is deciding whether to grant
+/// something, and nothing is the right answer for an identity with no player behind it.
+/// Split out of `require_verified_player` so gates that are not about premium value —
+/// clans, see `clan_ops::require_verified_for_clan` — can reuse the predicate without
+/// inheriting its message.
+pub(crate) fn player_is_verified(ctx: &ReducerContext, id: Identity) -> bool {
+    ctx.db.player().identity().find(id).is_some_and(|p| p.verified)
+}
+
 /// The active subscription row for `feature_id`, if any — expired or not.
 /// One row per (player, feature) is the invariant `buy_*` maintains.
 fn find_subscription(ctx: &ReducerContext, id: Identity, feature_id: u32) -> Option<FeatureSubscription> {
@@ -4636,19 +4647,7 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
         match ctx.db.clan2().clan_id().find(clan_id) {
             Some(clan) if clan.leader == identity => {
                 // Disband the clan this identity led.
-                let member_rows: Vec<u64> = ctx.db.clan_member2().clan_id().filter(clan_id)
-                    .map(|m| m.member_id)
-                    .collect();
-                for id in member_rows {
-                    ctx.db.clan_member2().member_id().delete(id);
-                }
-                let invite_rows: Vec<u64> = ctx.db.clan_invite2().clan_id().filter(clan_id)
-                    .map(|inv| inv.invite_id)
-                    .collect();
-                for id in invite_rows {
-                    ctx.db.clan_invite2().invite_id().delete(id);
-                }
-                ctx.db.clan2().clan_id().delete(clan_id);
+                clan_ops::disband_clan_rows(ctx, clan_id);
             }
             _ => {
                 ctx.db.clan_member2().member_id().delete(membership.member_id);

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, resetModuleState } from "./helpers/test-utils";
+import { enterGame, enterGameVerified, resetModuleState } from "./helpers/test-utils";
 
 test.beforeAll(async () => { await resetModuleState(); });
 
@@ -60,7 +60,8 @@ test.describe("Clan Chat", () => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
 
-    await enterGame(page);
+    // Founding a clan requires a verified account; see CLAUDE.md's guest-account rules.
+    await enterGameVerified(page);
     await createClan(page, "ChatClan");
     const panel = await openClanChat(page);
 
@@ -77,7 +78,8 @@ test.describe("Clan Chat", () => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
 
-    await enterGame(page);
+    // Founding a clan requires a verified account; see CLAUDE.md's guest-account rules.
+    await enterGameVerified(page);
     await createClan(page, "SecretClan");
     const panel = await openClanChat(page);
 

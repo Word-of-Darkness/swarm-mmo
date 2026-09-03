@@ -19,6 +19,7 @@ pub fn create_clan(ctx: &ReducerContext, name: String) -> Result<(), String> {
     if !allow_player_action(ctx, sender)? { return Ok(()); }
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
+    require_verified_for_clan(ctx, sender)?;
 
     // Validate name
     let trimmed = name.trim().to_string();
@@ -76,6 +77,16 @@ pub(crate) fn is_clan_manager(ctx: &ReducerContext, clan_id: u64, sender: Identi
     false
 }
 
+/// Clans are for signed-up accounts. A guest holds no durable state (see
+/// `require_verified_player`'s doc comment on `lib.rs`), so it can neither found a clan
+/// nor be invited into one.
+fn require_verified_for_clan(ctx: &ReducerContext, id: Identity) -> Result<(), String> {
+    if !player_is_verified(ctx, id) {
+        return Err("Verify your email to join a clan".to_string());
+    }
+    Ok(())
+}
+
 #[reducer]
 pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
@@ -88,6 +99,12 @@ pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
 
     let _target_player = ctx.db.player().identity().find(target)
         .ok_or("Target player not found")?;
+    // The sender check is redundant once the guest-clan migration has run — a guest
+    // cannot hold a clan membership at all past that point — but publish and
+    // `migration_update` are separate transactions with a live gap between them.
+    require_verified_for_clan(ctx, sender)?;
+    require_verified_for_clan(ctx, target)
+        .map_err(|_| "That player has not verified their email".to_string())?;
 
     // Sender must be in a clan and be the owner or a leader
     let membership = ctx.db.clan_member2().player_id().filter(sender).next()
@@ -139,6 +156,7 @@ pub fn invite_to_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
 pub fn accept_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), String> {
     let sender = acting_identity(ctx);
     if !allow_player_action(ctx, sender)? { return Ok(()); }
+    require_verified_for_clan(ctx, sender)?;
     let invite = ctx.db.clan_invite2().invite_id().find(invite_id)
         .ok_or("Clan invite not found")?;
     if invite.to_player != sender {
@@ -348,8 +366,20 @@ pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
         return Err("Only the clan leader can disband the clan".to_string());
     }
 
-    let clan_id = clan.clan_id;
+    disband_clan_rows(ctx, clan.clan_id);
+    touch_active(ctx, sender);
+    Ok(())
+}
 
+/// Delete a clan's members, its pending invites and the clan row itself, and recompute
+/// sun ownership for every former member.
+///
+/// Shared by `disband_clan`, `discard_guest_account` (a guest disbands the clan it led on
+/// login) and the guest-clan purge migration (a clan led by a guest is disbanded
+/// outright) so the three sites cannot drift apart on which rows a disband has to take
+/// with it — orphaned rows outliving the thing that owned them are the most-repeated bug
+/// in this codebase's history.
+pub(crate) fn disband_clan_rows(ctx: &ReducerContext, clan_id: u64) {
     // Collect all member identities for sun recalculation
     let member_ids: Vec<Identity> = ctx.db.clan_member2().clan_id().filter(clan_id)
         .map(|m| m.player_id)
@@ -380,7 +410,41 @@ pub fn disband_clan(ctx: &ReducerContext) -> Result<(), String> {
             check_suns_for_alliance_change(ctx, member_ids[0], member_ids[i]);
         }
     }
+}
 
-    touch_active(ctx, sender);
-    Ok(())
+// ── Guest-clan purge (migration support) ────────────────────────────────────────
+
+/// What a guest-clan purge should do to the current world: disband every clan whose
+/// leader is unverified, and drop every unverified member from the clans that survive.
+///
+/// A pure planner over a snapshot so the decision can be unit-tested without a
+/// `ReducerContext` — see `migrations::migrate_purge_guest_clans` for the caller that
+/// reads the tables and applies this.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct GuestClanPurge {
+    /// clan_id of every clan to disband outright (its leader is a guest).
+    pub disband: Vec<u64>,
+    /// member_id of every row to delete from a clan that survives (a guest member of a
+    /// clan whose leader is verified).
+    pub drop_members: Vec<u64>,
+}
+
+/// `clans`: one `(clan_id, leader_verified)` per clan. `members`: one
+/// `(member_id, clan_id, player_verified)` per membership row, including the leader's own
+/// membership row.
+pub(crate) fn plan_guest_clan_purge(
+    clans: &[(u64, bool)],
+    members: &[(u64, u64, bool)],
+) -> GuestClanPurge {
+    let disband: Vec<u64> = clans.iter()
+        .filter(|(_, leader_verified)| !leader_verified)
+        .map(|(clan_id, _)| *clan_id)
+        .collect();
+
+    let drop_members: Vec<u64> = members.iter()
+        .filter(|(_, clan_id, player_verified)| !player_verified && !disband.contains(clan_id))
+        .map(|(member_id, _, _)| *member_id)
+        .collect();
+
+    GuestClanPurge { disband, drop_members }
 }

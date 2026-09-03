@@ -14,7 +14,7 @@
  * specs would otherwise rank against.
  */
 import { test, expect, type Page } from "./helpers/base-test";
-import { callAsPlayer, enterGame, querySql, resetModuleState } from "./helpers/test-utils";
+import { callAsPlayer, enterGame, enterGameVerified, querySql, resetModuleState } from "./helpers/test-utils";
 // The throwing `execSql`, not test-utils' boolean-returning one: a seed that fails silently
 // leaves the test asserting against a world it never built.
 import { execSql, identityOf } from "./helpers/db";
@@ -55,7 +55,8 @@ test.describe("Leaderboard tabs", () => {
   });
 
   test("a clan appears on the Clans tab with its member count and energy", async ({ page }) => {
-    await enterGame(page, { freshIdentity: true });
+    // Founding a clan requires a verified account; see CLAUDE.md's guest-account rules.
+    await enterGameVerified(page);
     const me = await identityOf(page);
 
     expect(await callAsPlayer(page, "create_clan", ["Rankers"])).toBe("");

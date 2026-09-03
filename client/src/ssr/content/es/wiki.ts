@@ -274,7 +274,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
         "Crea un clan en Swarm MMO o únete a uno. Los miembros son aliados cuyos planetas refuerzas en vez de atacar, y sus soles cuentan para colapsar una galaxia y les dan prestigio cuando ocurre.",
       heading: "Clanes",
       body: `
-<p>Crea un clan desde el panel de clan, o acepta la invitación de otro jugador. Los miembros del clan cuentan como <b>aliados</b>, así que los enjambres enviados a sus planetas los refuerzan en vez de atacarlos. El líder del clan lleva las invitaciones y puede expulsar a miembros.</p>
+<p>Crea un clan desde el panel de clan, o acepta la invitación de otro jugador. Para fundar o unirte a un clan hace falta un correo verificado; una cuenta de invitado no basta. Los miembros del clan cuentan como <b>aliados</b>, así que los enjambres enviados a sus planetas los refuerzan en vez de atacarlos. El líder del clan lleva las invitaciones y puede expulsar a miembros.</p>
 <p>Colapsar el <a href="/es/wiki/black-holes">agujero negro</a> de una galaxia exige tener <b>todos sus soles</b>, y los soles de tus compañeros de clan cuentan para eso. Un clan toma una galaxia mucho más deprisa que alguien en solitario, y una galaxia disputada es difícil de tomar de otro modo.</p>
 <p>El nivel de <a href="/es/wiki/prestige">prestigio</a> que da un colapso va a cada miembro que tenga un sol en esa galaxia, y al miembro que fuera dueño del agujero negro. Un miembro que no tenga nada allí no gana nada, así que compensa que cada miembro tome un sol propio en vez de dejar que uno solo los tenga todos.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],

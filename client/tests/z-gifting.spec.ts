@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./helpers/base-test";
 import {
   callAsPlayer,
   enterGame,
+  enterGameVerified,
   focusPlayer,
   getServiceToken,
   querySql,
@@ -85,8 +86,10 @@ test.describe.skip("Giving bodies to a clanmate", () => {
     // player cannot be their own clanmate.
     giver = await (await browser.newContext()).newPage();
     receiver = await (await browser.newContext()).newPage();
-    await enterGame(giver, { freshIdentity: true });
-    await enterGame(receiver, { freshIdentity: true });
+    // Founding and joining a clan require a verified account; see CLAUDE.md's
+    // guest-account rules. `loner` below stays a guest: it never touches a clan.
+    await enterGameVerified(giver);
+    await enterGameVerified(receiver);
     giverId = await identityOf(giver);
     receiverId = await identityOf(receiver);
     expect(giverId).not.toBe(receiverId);

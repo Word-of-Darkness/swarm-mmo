@@ -395,6 +395,7 @@ export const en = {
   // ── Clan panel ─────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "You are not in a clan.",
+  "clan.verifyToJoin": "Verify your email to found or join a clan.",
   "clan.namePlaceholder": "Clan name",
   "clan.usernamePlaceholder": "Username",
   "clan.unknownClan": "Unknown Clan",
@@ -407,6 +408,7 @@ export const en = {
   "clan.demoteToMember": "Demote to member",
   "clan.error.emptyName": "Name cannot be empty",
   "clan.error.playerNotFound": "Player not found",
+  "clan.error.playerNotVerified": "That player has not verified their email",
 
   // ── Account ────────────────────────────────────────────────────────────────────
   "panel.account": "Account",

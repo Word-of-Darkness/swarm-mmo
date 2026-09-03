@@ -55,6 +55,7 @@ pub fn migration_update(ctx: &ReducerContext) {
     // Deliberately last of the tech-touching migrations: it derives from
     // `player_upgrade`, which `migrate_tech_quadratic_reset` above may have just zeroed.
     migrate_backfill_player_tech(ctx);
+    migrate_purge_guest_clans(ctx);
     migrate_backfill_chat_head(ctx);
     // In this order: the second reads `created_at`, which the first is what fixes. Swapped,
     // every undated galaxy would still look epoch-old and get its whole backlog forgiven
@@ -124,6 +125,71 @@ fn migrate_backfill_player_tech(ctx: &ReducerContext) {
             before, after, owners.len()
         );
     }
+}
+
+/// Guests are barred from clans going forward (`clan_ops::require_verified_for_clan`).
+/// This purges the guests already sitting inside one: a clan a guest leads is disbanded
+/// outright, and a guest member of a clan whose leader is verified is simply dropped from
+/// it. Every pending invite to or from a guest is deleted either way.
+///
+/// Neither marker-guarded nor self-draining, and deliberately so, same reasoning as
+/// `migrate_backfill_player_tech` above: the decision (`clan_ops::plan_guest_clan_purge`)
+/// is a pure recompute from `player.verified`, so a second run over an already-clean
+/// world finds nothing to do. That makes this a permanent repair pass rather than a
+/// one-time migration — the reducer gate can (and should) be trusted to keep new guests
+/// out, but this keeps converging the world if it is ever wrong.
+fn migrate_purge_guest_clans(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let clan_rows: Vec<Clan> = ctx.db.clan2().iter().collect();
+    let member_rows: Vec<ClanMember> = ctx.db.clan_member2().iter().collect();
+
+    let clans: Vec<(u64, bool)> = clan_rows.iter()
+        .map(|c| (c.clan_id, player_is_verified(ctx, c.leader)))
+        .collect();
+    let members: Vec<(u64, u64, bool)> = member_rows.iter()
+        .map(|m| (m.member_id, m.clan_id, player_is_verified(ctx, m.player_id)))
+        .collect();
+
+    let plan = clan_ops::plan_guest_clan_purge(&clans, &members);
+    if plan.disband.is_empty() && plan.drop_members.is_empty() {
+        return;
+    }
+
+    // Look up the leader for sun-ownership recalculation before any row is deleted.
+    let leader_by_clan: HashMap<u64, Identity> = clan_rows.iter()
+        .map(|c| (c.clan_id, c.leader))
+        .collect();
+
+    for clan_id in &plan.disband {
+        clan_ops::disband_clan_rows(ctx, *clan_id);
+    }
+
+    // A dropped member's clan is, by construction, one that survives (see
+    // `plan_guest_clan_purge`), so the leader lookup below always finds a row.
+    let member_by_id: HashMap<u64, &ClanMember> = member_rows.iter()
+        .map(|m| (m.member_id, m))
+        .collect();
+    for member_id in &plan.drop_members {
+        let member = member_by_id[member_id];
+        let (guest_id, leader_id) = (member.player_id, leader_by_clan[&member.clan_id]);
+        ctx.db.clan_member2().member_id().delete(*member_id);
+        check_suns_for_alliance_change(ctx, guest_id, leader_id);
+    }
+
+    // Every invite to or from a guest, regardless of whether its clan survived.
+    let stale_invites: Vec<u64> = ctx.db.clan_invite2().iter()
+        .filter(|inv| !player_is_verified(ctx, inv.to_player) || !player_is_verified(ctx, inv.from_player))
+        .map(|inv| inv.invite_id)
+        .collect();
+    let invite_count = stale_invites.len();
+    for id in stale_invites {
+        ctx.db.clan_invite2().invite_id().delete(id);
+    }
+
+    log::info!(
+        "migration_update: guest-clan purge disbanded {} clans, dropped {} guest members, removed {} stale invites",
+        plan.disband.len(), plan.drop_members.len(), invite_count
+    );
 }
 
 /// Lifetime energy moved off the public `player` row onto `PlayerScore`. Copy every

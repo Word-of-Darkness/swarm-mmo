@@ -385,6 +385,7 @@ export const tr: Catalog = {
   // ── Klan ───────────────────────────────────────────────────────────────────────
   "panel.clan": "Klan",
   "clan.notInAClan": "Hiçbir klanda değilsin.",
+  "clan.verifyToJoin": "Klan kurmak veya bir klana katılmak için e-postanı doğrula.",
   "clan.namePlaceholder": "Klan adı",
   "clan.usernamePlaceholder": "Kullanıcı adı",
   "clan.unknownClan": "Bilinmeyen klan",
@@ -397,6 +398,7 @@ export const tr: Catalog = {
   "clan.demoteToMember": "Üyeliğe düşür",
   "clan.error.emptyName": "Ad boş olamaz",
   "clan.error.playerNotFound": "Oyuncu bulunamadı",
+  "clan.error.playerNotVerified": "Bu oyuncu e-postasını doğrulamamış",
   "clan.create": "Klan kur",
   "clan.disband": "Klanı dağıt",
   "clan.leave": "Klandan ayrıl",

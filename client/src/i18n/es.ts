@@ -383,6 +383,7 @@ export const es: Catalog = {
   // ── Clan ───────────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "No estás en ningún clan.",
+  "clan.verifyToJoin": "Verifica tu correo electrónico para fundar o unirte a un clan.",
   "clan.namePlaceholder": "Nombre del clan",
   "clan.usernamePlaceholder": "Nombre de usuario",
   "clan.unknownClan": "Clan desconocido",
@@ -395,6 +396,7 @@ export const es: Catalog = {
   "clan.demoteToMember": "Degradar a miembro",
   "clan.error.emptyName": "El nombre no puede estar vacío",
   "clan.error.playerNotFound": "Jugador no encontrado",
+  "clan.error.playerNotVerified": "Ese jugador no ha verificado su correo electrónico",
   "clan.create": "Crear clan",
   "clan.disband": "Disolver clan",
   "clan.leave": "Salir del clan",

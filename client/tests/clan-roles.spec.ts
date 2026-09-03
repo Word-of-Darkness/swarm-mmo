@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import type { Browser } from "@playwright/test";
-import { enterGame, resetModuleState } from "./helpers/test-utils";
+import { enterGame, enterGameVerified, resetModuleState } from "./helpers/test-utils";
 
 test.beforeAll(async () => { await resetModuleState(); });
 
@@ -9,7 +9,8 @@ test.describe("Clan Roles", () => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
 
-    await enterGame(page);
+    // Clans require a verified account; see CLAUDE.md's guest-account rules.
+    await enterGameVerified(page);
     await page.waitForTimeout(2000);
 
     await page.locator("[title='Clan']").click();
@@ -30,8 +31,9 @@ test.describe("Clan Roles", () => {
     const page1 = await ctx1.newPage();
     const page2 = await ctx2.newPage();
 
-    await enterGame(page1);
-    await enterGame(page2);
+    // Clans require a verified account; see CLAUDE.md's guest-account rules.
+    await enterGameVerified(page1);
+    await enterGameVerified(page2);
     await page1.waitForTimeout(3000);
 
     // Get player 2's name
@@ -154,8 +156,10 @@ test.describe.serial("Clan invite visibility", () => {
     invitee = await ctxInvitee.newPage();
     bystander = await ctxBystander.newPage();
 
-    await enterGame(inviter);
-    await enterGame(invitee);
+    // Clans require a verified account; see CLAUDE.md's guest-account rules. The
+    // bystander only ever observes its own (empty) invite set, so it stays a guest.
+    await enterGameVerified(inviter);
+    await enterGameVerified(invitee);
     await enterGame(bystander);
     await inviter.waitForTimeout(3000);
 

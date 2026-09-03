@@ -16,7 +16,7 @@
  */
 import { test, expect, type Page } from "./helpers/base-test";
 import type { Browser, BrowserContext } from "@playwright/test";
-import { enterGame, resetModuleState, querySql } from "./helpers/test-utils";
+import { enterGameVerified, resetModuleState, querySql } from "./helpers/test-utils";
 import { col, hex, identityOf } from "./helpers/db";
 
 test.beforeAll(async () => { await resetModuleState(); });
@@ -80,7 +80,10 @@ async function inviteByUsername(page: Page, username: string, clanId: number) {
   await expect.poll(() => inviteCount(clanId), { timeout: 10000 }).toBe(before + 1);
 }
 
-/** Two guests in their own contexts, both in the game. */
+/**
+ * Two players in their own contexts, both in the game and verified: founding, inviting
+ * and accepting all require it now (see CLAUDE.md's guest-account rules).
+ */
 async function twoPlayers(browser: Browser): Promise<{
   ctxA: BrowserContext; ctxB: BrowserContext; a: Page; b: Page;
 }> {
@@ -88,8 +91,8 @@ async function twoPlayers(browser: Browser): Promise<{
   const ctxB = await browser.newContext();
   const a = await ctxA.newPage();
   const b = await ctxB.newPage();
-  await enterGame(a);
-  await enterGame(b);
+  await enterGameVerified(a);
+  await enterGameVerified(b);
   return { ctxA, ctxB, a, b };
 }
 
@@ -97,7 +100,7 @@ test.describe("Clan panel: creation and its own invite field", () => {
   test("creating a clan writes the clan and enrols the creator", async ({ browser }) => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
-    await enterGame(page);
+    await enterGameVerified(page);
 
     const me = await identityOf(page);
     const clanId = await createClan(page, "FoundedClan");
@@ -113,7 +116,7 @@ test.describe("Clan panel: creation and its own invite field", () => {
   test("an empty name is refused in the form, and no clan is created", async ({ browser }) => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
-    await enterGame(page);
+    await enterGameVerified(page);
 
     const before = (await querySql("SELECT clan_id FROM clan2")).length;
     await openClanPanel(page);
@@ -133,7 +136,7 @@ test.describe("Clan panel: creation and its own invite field", () => {
   test("an unknown username is refused without sending an invite", async ({ browser }) => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
-    await enterGame(page);
+    await enterGameVerified(page);
 
     const clanId = await createClan(page, "TypoClan");
     await page.getByPlaceholder("Username").fill("NoSuchPlayer9999");

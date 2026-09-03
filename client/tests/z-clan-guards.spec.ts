@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, callAsPlayer, querySql, resetModuleState } from "./helpers/test-utils";
+import { enterGameVerified, callAsPlayer, querySql, resetModuleState } from "./helpers/test-utils";
 import { col, identityOf } from "./helpers/db";
 
 /**
@@ -24,9 +24,14 @@ import { col, identityOf } from "./helpers/db";
 
 const MAX_CLAN_NAME_LENGTH = 20;
 
-/** A fresh browser context already in the game, with its identity resolved. */
+/**
+ * A fresh browser context already in the game, with its identity resolved.
+ *
+ * Verified rather than a guest: every actor here calls clan reducers, and clans now
+ * refuse a guest outright (see CLAUDE.md's guest-account rules).
+ */
 async function joinAs(page: Page): Promise<string> {
-  await enterGame(page, { freshIdentity: true });
+  await enterGameVerified(page);
   return identityOf(page);
 }
 

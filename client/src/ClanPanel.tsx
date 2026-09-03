@@ -18,7 +18,7 @@ import {
   TONE_INFO,
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
-import { getMyClan } from "./dbHelpers";
+import { getMyClan, isVerifiedHex } from "./dbHelpers";
 import { hexOf } from "./identityHex";
 
 interface Props {
@@ -43,6 +43,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
   );
   const myMembership = myClanInfo?.membership;
   const myClan = myClanInfo?.clan ?? null;
+  const isVerified = isVerifiedHex(conn, myIdentity);
 
   const isOwner = (myClan ? hexOf(myClan.leader) : null) === myIdentity;
   const myRole = myMembership?.role ?? 0;
@@ -119,6 +120,10 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
       setError(t("clan.error.playerNotFound"));
       return;
     }
+    if (!target.verified) {
+      setError(t("clan.error.playerNotVerified"));
+      return;
+    }
     conn.reducers.inviteToClan({ targetHex: hexOf(target.identity) });
     setInviteUsername("");
   };
@@ -136,8 +141,10 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
 
   return (
     <SidePanel title={t("panel.clan")} open={open} onClose={onClose}>
-      {/* Pending invites */}
-      {pendingInvites.length > 0 && (
+      {/* Pending invites. A guest can never hold one — invites require the target to
+          be verified, and the guest-clan purge migration removes any that predate the
+          gate — so this only ever renders for a verified account. */}
+      {isVerified && pendingInvites.length > 0 && (
         <div style={{ marginBottom: 12 }}>
           <SectionLabel>{t("clan.pendingInvites")}</SectionLabel>
           {pendingInvites.map((inv) => {
@@ -169,8 +176,13 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
         </div>
       )}
 
-      {/* No clan — create form */}
-      {!myClan && (
+      {/* No clan — create form, or a guest's reason it is hidden */}
+      {!myClan && !isVerified && (
+        <PanelBox style={{ color: TEXT_MUTED, fontSize: "0.8rem", padding: "8px 10px" }}>
+          {t("clan.verifyToJoin")}
+        </PanelBox>
+      )}
+      {!myClan && isVerified && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ color: TEXT_MUTED, fontSize: "0.8rem" }}>{t("clan.notInAClan")}</div>
           <input

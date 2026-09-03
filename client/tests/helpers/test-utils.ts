@@ -397,6 +397,42 @@ export async function enterGame(
 }
 
 /**
+ * Enters the game as a guest with a fresh identity, then immediately links a unique email
+ * so the account is verified rather than a guest one — several features (clans among them,
+ * see CLAUDE.md's guest-account rules) refuse a guest outright.
+ *
+ * Drives the same UI path a player takes (User panel > Link Email > the verification form)
+ * rather than the API, so the account ends up in the state a spec that goes on to open
+ * other panels expects. Promoted out of `user-account.spec.ts`'s local `enterVerified`,
+ * which callers needing the same thing had started copying.
+ *
+ * `email` defaults to a value unique to this call so concurrent contexts never collide on
+ * the server's email uniqueness constraint. Returns the identity hex.
+ *
+ * Closes the User panel before returning, leaving the page in the same "nothing open"
+ * state `enterGame` does. The side panel is a 400px-wide overlay docked to the right edge
+ * (`SidePanel`'s `position: absolute; right: 0`, above the top bar's `zIndex`), which
+ * covers several of the top bar's own buttons while it is open — leaving it open self-
+ * defeats a caller's very next `[title='...']` click on a different button. A caller that
+ * needs to read something from this panel (a username, say) reopens it itself afterwards.
+ */
+export async function enterGameVerified(
+  page: Page,
+  email = `test-${Date.now()}-${Math.random().toString(36).slice(2)}@swarm-mmo.com`,
+): Promise<string> {
+  await enterGame(page, { freshIdentity: true });
+  await mockSendCode(page);
+  await page.locator("[title='User menu']").click();
+  await page.getByRole("button", { name: "Link Email" }).click();
+  await verifyEmailViaUi(page, email);
+  // The panel title flips from "Guest" to the account title once the email lands.
+  await page.getByRole("button", { name: "Change Email" }).waitFor({ state: "visible", timeout: 15000 });
+  const identity = await readIdentities(page).then((ids) => ids.primary);
+  await page.locator(".side-panel button:has-text('✕')").click();
+  return identity;
+}
+
+/**
  * Gets the SpacetimeDB auth token stored in the browser.
  */
 export async function getToken(page: Page): Promise<string> {

@@ -13,6 +13,14 @@ export function findPlayerByHex(conn: DbConnection, identityHex: string) {
 }
 
 /**
+ * Whether the given player has a verified (signed-up) account rather than a guest one.
+ * A missing player row counts as unverified.
+ */
+export function isVerifiedHex(conn: DbConnection, identityHex: string) {
+  return findPlayerByHex(conn, identityHex)?.verified ?? false;
+}
+
+/**
  * The owner-only companion row (energy, credits, unread markers) for an identity.
  */
 export function findPlayerPrivateByHex(conn: DbConnection, identityHex: string) {

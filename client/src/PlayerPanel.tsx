@@ -10,7 +10,7 @@ import {
   TONE_SUCCESS,
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
-import { findPlayerByHex } from "./dbHelpers";
+import { findPlayerByHex, isVerifiedHex } from "./dbHelpers";
 import { hexOf } from "./identityHex";
 
 interface Props {
@@ -169,8 +169,9 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
             </div>
           )}
 
-          {/* Not in same clan + I can manage the clan + they're not in any clan: invite */}
-          {!inSameClan && isManager && !viewedClan && !pendingInvite && (
+          {/* Not in same clan + I can manage the clan + they're not in any clan +
+              they're verified (a guest can't be invited): invite */}
+          {!inSameClan && isManager && !viewedClan && !pendingInvite && isVerifiedHex(conn, viewedIdentity) && (
             <button onClick={handleInvite} style={panelButtonStyle({ size: "lg", block: true })}>{t("player.inviteToClan")}</button>
           )}
 
