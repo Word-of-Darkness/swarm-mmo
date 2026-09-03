@@ -62,7 +62,7 @@ async function sunCountOf(identity: string): Promise<number> {
 
 async function logCount(identity: string, logType: string): Promise<number> {
   const rows = await querySql(
-    `SELECT log_id FROM game_log WHERE player_id = x'${identity}' AND log_type = '${logType}'`,
+    `SELECT log_id FROM game_log2 WHERE player_id = x'${identity}' AND log_type = '${logType}'`,
   );
   return rows.length;
 }
@@ -88,16 +88,16 @@ test.describe.serial("Giving bodies to a clanmate", () => {
     expect(giverId).not.toBe(receiverId);
 
     expect(await callAsPlayer(giver, "create_clan", [CLAN])).toBe("");
-    const clan = await querySql(`SELECT clan_id FROM clan WHERE name = '${CLAN}'`);
+    const clan = await querySql(`SELECT clan_id FROM clan2 WHERE name = '${CLAN}'`);
     const clanId = Number(col(clan[0], "clan_id", 0));
     expect(await callAsPlayer(giver, "invite_to_clan", [receiverId])).toBe("");
     const invites = await querySql(
-      `SELECT invite_id FROM clan_invite WHERE clan_id = ${clanId}`,
+      `SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`,
     );
     expect(await callAsPlayer(receiver, "accept_clan_invite", [Number(col(invites[0], "invite_id", 0))])).toBe("");
     await expect
       .poll(async () =>
-        (await querySql(`SELECT member_id FROM clan_member WHERE clan_id = ${clanId}`)).length,
+        (await querySql(`SELECT member_id FROM clan_member2 WHERE clan_id = ${clanId}`)).length,
       )
       .toBe(2);
   });
@@ -161,13 +161,13 @@ test.describe.serial("Giving bodies to a clanmate", () => {
     // Two suns in one call, because the summary log is only observable above one body.
     // One row per body would blow past MAX_LOGS_PER_PLAYER on a full selection and fan
     // out as one push notification each, which is the regression this pins.
-    const suns = await querySql("SELECT sun_id FROM sun LIMIT 3");
+    const suns = await querySql("SELECT sun_id FROM sun2 LIMIT 3");
     expect(suns.length, "the world has fewer than three suns").toBeGreaterThanOrEqual(3);
     const [sunA, sunB, targetSunId] = suns.map((r) => Number(col(r, "sun_id", 0)));
 
     for (const id of [sunA, sunB]) {
       expect(await callAsOwner("grant_sun", [id, giverId, 5000])).toBe("");
-      await expect.poll(() => ownerKeyOf("sun", "sun_id", id)).toBe(giverId);
+      await expect.poll(() => ownerKeyOf("sun2", "sun_id", id)).toBe(giverId);
     }
 
     // A relay on one of them, for the same reason the planet test sets an upgrade
@@ -192,8 +192,8 @@ test.describe.serial("Giving bodies to a clanmate", () => {
       await callAsPlayer(giver, "give_bodies", [GIFT_KIND_SUN, receiverId, [sunA, sunB]]),
     ).toBe("");
 
-    await expect.poll(() => ownerKeyOf("sun", "sun_id", sunA)).toBe(receiverId);
-    await expect.poll(() => ownerKeyOf("sun", "sun_id", sunB)).toBe(receiverId);
+    await expect.poll(() => ownerKeyOf("sun2", "sun_id", sunA)).toBe(receiverId);
+    await expect.poll(() => ownerKeyOf("sun2", "sun_id", sunB)).toBe(receiverId);
     await expect.poll(() => sunCountOf(giverId)).toBe(giverBefore - 2);
     await expect.poll(() => sunCountOf(receiverId)).toBe(receiverBefore + 2);
     expect(
@@ -288,7 +288,7 @@ test.describe.serial("Giving bodies to a clanmate", () => {
      */
     const bodyCount = async () =>
       (await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${receiverId}'`)).length +
-      (await querySql(`SELECT sun_id FROM sun WHERE owner_key = x'${receiverId}'`)).length;
+      (await querySql(`SELECT sun_id FROM sun2 WHERE owner_key = x'${receiverId}'`)).length;
 
     // Cancel first: the confirm step is the last point at which nothing has moved yet.
     const before = await bodyCount();

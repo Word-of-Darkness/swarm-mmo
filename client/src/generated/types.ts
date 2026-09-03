@@ -68,7 +68,6 @@ export const Clan = __t.object("Clan", {
   name: __t.string(),
   nameLower: __t.string(),
   leader: __t.identity(),
-  timestamp: __t.timestamp(),
 });
 export type Clan = __Infer<typeof Clan>;
 
@@ -87,18 +86,43 @@ export const ClanInvite = __t.object("ClanInvite", {
   clanId: __t.u64(),
   toPlayer: __t.identity(),
   fromPlayer: __t.identity(),
-  timestamp: __t.timestamp(),
 });
 export type ClanInvite = __Infer<typeof ClanInvite>;
 
+export const ClanInviteRetired = __t.object("ClanInviteRetired", {
+  inviteId: __t.u64(),
+  clanId: __t.u64(),
+  toPlayer: __t.identity(),
+  fromPlayer: __t.identity(),
+  timestamp: __t.timestamp(),
+});
+export type ClanInviteRetired = __Infer<typeof ClanInviteRetired>;
+
 export const ClanMember = __t.object("ClanMember", {
+  memberId: __t.u64(),
+  clanId: __t.u64(),
+  playerId: __t.identity(),
+  role: __t.u8(),
+});
+export type ClanMember = __Infer<typeof ClanMember>;
+
+export const ClanMemberRetired = __t.object("ClanMemberRetired", {
   memberId: __t.u64(),
   clanId: __t.u64(),
   playerId: __t.identity(),
   timestamp: __t.timestamp(),
   role: __t.u8(),
 });
-export type ClanMember = __Infer<typeof ClanMember>;
+export type ClanMemberRetired = __Infer<typeof ClanMemberRetired>;
+
+export const ClanRetired = __t.object("ClanRetired", {
+  clanId: __t.u64(),
+  name: __t.string(),
+  nameLower: __t.string(),
+  leader: __t.identity(),
+  timestamp: __t.timestamp(),
+});
+export type ClanRetired = __Infer<typeof ClanRetired>;
 
 export const CommandContinuationSchedule = __t.object("CommandContinuationSchedule", {
   scheduledId: __t.u64(),
@@ -162,9 +186,16 @@ export const CommandSchedule = __t.object("CommandSchedule", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
   presetId: __t.u64(),
-  ownerId: __t.identity(),
 });
 export type CommandSchedule = __Infer<typeof CommandSchedule>;
+
+export const CommandScheduleRetired = __t.object("CommandScheduleRetired", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  presetId: __t.u64(),
+  ownerId: __t.identity(),
+});
+export type CommandScheduleRetired = __Infer<typeof CommandScheduleRetired>;
 
 export const FeatureSubscription = __t.object("FeatureSubscription", {
   subscriptionId: __t.u64(),
@@ -203,13 +234,24 @@ export const GameLog = __t.object("GameLog", {
   logId: __t.u64(),
   playerId: __t.identity(),
   logType: __t.string(),
-  planetId: __t.u64(),
   planetX: __t.i32(),
   planetY: __t.i32(),
   timestamp: __t.timestamp(),
   detail: __t.string(),
 });
 export type GameLog = __Infer<typeof GameLog>;
+
+export const GameLogRetired = __t.object("GameLogRetired", {
+  logId: __t.u64(),
+  playerId: __t.identity(),
+  logType: __t.string(),
+  planetId: __t.u64(),
+  planetX: __t.i32(),
+  planetY: __t.i32(),
+  timestamp: __t.timestamp(),
+  detail: __t.string(),
+});
+export type GameLogRetired = __Infer<typeof GameLogRetired>;
 
 export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
   scheduledId: __t.u64(),
@@ -226,9 +268,15 @@ export type GuestFingerprint = __Infer<typeof GuestFingerprint>;
 export const HumanAttestation = __t.object("HumanAttestation", {
   identity: __t.identity(),
   expiresAt: __t.timestamp(),
-  verifiedAt: __t.timestamp(),
 });
 export type HumanAttestation = __Infer<typeof HumanAttestation>;
+
+export const HumanAttestationRetired = __t.object("HumanAttestationRetired", {
+  identity: __t.identity(),
+  expiresAt: __t.timestamp(),
+  verifiedAt: __t.timestamp(),
+});
+export type HumanAttestationRetired = __Infer<typeof HumanAttestationRetired>;
 
 export const IdentityLink = __t.object("IdentityLink", {
   identity: __t.identity(),
@@ -323,9 +371,15 @@ export type PlayerActionMeter = __Infer<typeof PlayerActionMeter>;
 export const PlayerEmail = __t.object("PlayerEmail", {
   identity: __t.identity(),
   email: __t.string(),
-  token: __t.option(__t.string()),
 });
 export type PlayerEmail = __Infer<typeof PlayerEmail>;
+
+export const PlayerEmailRetired = __t.object("PlayerEmailRetired", {
+  identity: __t.identity(),
+  email: __t.string(),
+  token: __t.option(__t.string()),
+});
+export type PlayerEmailRetired = __Infer<typeof PlayerEmailRetired>;
 
 export const PlayerPrivate = __t.object("PlayerPrivate", {
   identity: __t.identity(),
@@ -347,9 +401,16 @@ export const PlayerQuest = __t.object("PlayerQuest", {
   questRowId: __t.u64(),
   playerId: __t.identity(),
   questKind: __t.u8(),
-  completedAt: __t.timestamp(),
 });
 export type PlayerQuest = __Infer<typeof PlayerQuest>;
+
+export const PlayerQuestRetired = __t.object("PlayerQuestRetired", {
+  questRowId: __t.u64(),
+  playerId: __t.identity(),
+  questKind: __t.u8(),
+  completedAt: __t.timestamp(),
+});
+export type PlayerQuestRetired = __Infer<typeof PlayerQuestRetired>;
 
 export const PlayerScore = __t.object("PlayerScore", {
   identity: __t.identity(),
@@ -405,7 +466,6 @@ export type PushSubscription = __Infer<typeof PushSubscription>;
 export const Referral = __t.object("Referral", {
   invitee: __t.identity(),
   referrer: __t.identity(),
-  createdAt: __t.timestamp(),
   paid: __t.bool(),
 });
 export type Referral = __Infer<typeof Referral>;
@@ -419,9 +479,23 @@ export type ReferralCheckSchedule = __Infer<typeof ReferralCheckSchedule>;
 export const ReferralCode = __t.object("ReferralCode", {
   code: __t.string(),
   identity: __t.identity(),
-  createdAt: __t.timestamp(),
 });
 export type ReferralCode = __Infer<typeof ReferralCode>;
+
+export const ReferralCodeRetired = __t.object("ReferralCodeRetired", {
+  code: __t.string(),
+  identity: __t.identity(),
+  createdAt: __t.timestamp(),
+});
+export type ReferralCodeRetired = __Infer<typeof ReferralCodeRetired>;
+
+export const ReferralRetired = __t.object("ReferralRetired", {
+  invitee: __t.identity(),
+  referrer: __t.identity(),
+  createdAt: __t.timestamp(),
+  paid: __t.bool(),
+});
+export type ReferralRetired = __Infer<typeof ReferralRetired>;
 
 export const ServiceConfig = __t.object("ServiceConfig", {
   key: __t.string(),
@@ -435,7 +509,6 @@ export const Sun = __t.object("Sun", {
   positionY: __t.i32(),
   ownerId: __t.option(__t.identity()),
   probeCount: __t.u32(),
-  lastUpdateTick: __t.timestamp(),
   galaxyId: __t.u64(),
   ownerKey: __t.identity(),
 });
@@ -450,24 +523,34 @@ export const SunAttackAutomation = __t.object("SunAttackAutomation", {
 });
 export type SunAttackAutomation = __Infer<typeof SunAttackAutomation>;
 
-export const SunAutomationSchedule = __t.object("SunAutomationSchedule", {
-  scheduledId: __t.u64(),
-  scheduledAt: __t.scheduleAt(),
-  sunId: __t.u64(),
-});
-export type SunAutomationSchedule = __Infer<typeof SunAutomationSchedule>;
-
 export const SunProductionSchedule = __t.object("SunProductionSchedule", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
-  sunId: __t.u64(),
 });
 export type SunProductionSchedule = __Infer<typeof SunProductionSchedule>;
+
+export const SunProductionScheduleRetired = __t.object("SunProductionScheduleRetired", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  sunId: __t.u64(),
+});
+export type SunProductionScheduleRetired = __Infer<typeof SunProductionScheduleRetired>;
+
+export const SunRetired = __t.object("SunRetired", {
+  sunId: __t.u64(),
+  positionX: __t.i32(),
+  positionY: __t.i32(),
+  ownerId: __t.option(__t.identity()),
+  probeCount: __t.u32(),
+  lastUpdateTick: __t.timestamp(),
+  galaxyId: __t.u64(),
+  ownerKey: __t.identity(),
+});
+export type SunRetired = __Infer<typeof SunRetired>;
 
 export const SunSwarm = __t.object("SunSwarm", {
   swarmId: __t.u64(),
   ownerId: __t.identity(),
-  sourceSunId: __t.u64(),
   sourceX: __t.i32(),
   sourceY: __t.i32(),
   targetX: __t.i32(),
@@ -486,6 +569,22 @@ export const SunSwarmArrivalSchedule = __t.object("SunSwarmArrivalSchedule", {
   swarmId: __t.u64(),
 });
 export type SunSwarmArrivalSchedule = __Infer<typeof SunSwarmArrivalSchedule>;
+
+export const SunSwarmRetired = __t.object("SunSwarmRetired", {
+  swarmId: __t.u64(),
+  ownerId: __t.identity(),
+  sourceSunId: __t.u64(),
+  sourceX: __t.i32(),
+  sourceY: __t.i32(),
+  targetX: __t.i32(),
+  targetY: __t.i32(),
+  targetSunId: __t.u64(),
+  probeCount: __t.u32(),
+  launchTime: __t.timestamp(),
+  arrivalTime: __t.timestamp(),
+  targetBlackHole: __t.bool(),
+});
+export type SunSwarmRetired = __Infer<typeof SunSwarmRetired>;
 
 export const Swarm = __t.object("Swarm", {
   swarmId: __t.u64(),

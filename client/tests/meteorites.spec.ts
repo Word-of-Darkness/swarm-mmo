@@ -225,7 +225,7 @@ test.describe("Meteorites", () => {
     );
     expect(sameCell.length).toBe(1);
     const suns = await querySql(
-      `SELECT sun_id FROM sun WHERE position_x = ${mx} AND position_y = ${my}`
+      `SELECT sun_id FROM sun2 WHERE position_x = ${mx} AND position_y = ${my}`
     );
     expect(suns.length).toBe(0);
 

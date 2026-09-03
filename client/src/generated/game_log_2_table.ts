@@ -14,7 +14,6 @@ export default __t.row({
   logId: __t.u64().primaryKey().name("log_id"),
   playerId: __t.identity().name("player_id"),
   logType: __t.string().name("log_type"),
-  planetId: __t.u64().name("planet_id"),
   planetX: __t.i32().name("planet_x"),
   planetY: __t.i32().name("planet_y"),
   timestamp: __t.timestamp(),

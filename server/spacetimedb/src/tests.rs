@@ -5,6 +5,38 @@
     /// `galaxy_border_toll` reads a galaxy's age, not a fixed anchor.
     const TEST_BORDER_TOLL_PCT: u32 = 90;
 
+    /// The sun renumbering in `migrate_sun_split` rewrites every stored `target_sun_id`
+    /// through this. All three of its cases were bugs at some point in writing it, so each
+    /// is pinned here.
+    #[test]
+    fn a_black_hole_target_is_never_renumbered() {
+        // `target_sun_id` carries the target GALAXY id when `target_black_hole` is set, and
+        // a galaxy id can be numerically equal to a sun id — galaxy 1 and sun 1 both exist.
+        // Mapping it would point a black-hole strike at whatever sun 1 became.
+        let map = HashMap::from([(1u64, 42u64)]);
+        assert_eq!(crate::migrations::remapped_target_sun(true, 1, &map), Some(1));
+    }
+
+    #[test]
+    fn a_live_sun_target_follows_its_new_id() {
+        // Old ids need not be contiguous: suns deleted with a collapsed galaxy leave gaps,
+        // and the survivors compress into 1..N.
+        let map = HashMap::from([(7u64, 1u64), (900u64, 2u64)]);
+        assert_eq!(crate::migrations::remapped_target_sun(false, 7, &map), Some(1));
+        assert_eq!(crate::migrations::remapped_target_sun(false, 900, &map), Some(2));
+    }
+
+    #[test]
+    fn a_target_sun_that_is_gone_drops_the_row_rather_than_aliasing_a_live_one() {
+        // The regression this exists for. Sun 2 was deleted, so nothing maps it; the
+        // surviving suns renumbered into 1..2, which means the stale id 2 now NAMES a live
+        // sun. Carrying it verbatim — which was harmless while ids never moved — would
+        // retarget a doomed swarm onto somebody's real sun. `None` tells the caller to
+        // delete the row, which is what its own arrival code would have done anyway.
+        let map = HashMap::from([(5u64, 1u64), (9u64, 2u64)]);
+        assert_eq!(crate::migrations::remapped_target_sun(false, 2, &map), None);
+    }
+
     #[test]
     fn tech_columns_places_each_type_in_its_own_slot() {
         // The order is the wire order of `upgrade_type`: 0 velocity, 1 construction,

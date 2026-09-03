@@ -276,7 +276,7 @@ test.describe.serial("The five tech upgrades", () => {
 
     // Another sun in the same galaxy to shoot at, so no border toll enters the price.
     const targets = await querySql(
-      `SELECT sun_id FROM sun WHERE galaxy_id = ${me.galaxyId} AND sun_id != ${me.sun.sunId}`
+      `SELECT sun_id FROM sun2 WHERE galaxy_id = ${me.galaxyId} AND sun_id != ${me.sun.sunId}`
     );
     expect(targets.length, "the galaxy has only one sun").toBeGreaterThan(0);
     const targetSun = Number(col(targets[0], "sun_id", 0));

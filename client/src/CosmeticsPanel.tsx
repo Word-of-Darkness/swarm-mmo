@@ -53,7 +53,7 @@ export default function CosmeticsPanel({
   onClose: () => void;
 }) {
   const t = useT();
-  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock, conn.db.referral, conn.db.referral_code]);
+  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock, conn.db.referral2, conn.db.referral_code2]);
 
   const player = [...conn.db.player.iter()].find(
     (p) => hexOf(p.identity) === myIdentity
@@ -144,12 +144,12 @@ export default function CosmeticsPanel({
 
   // --- Invite link ---
   // The code row is created lazily, so most players have none until this panel opens.
-  const myCode = [...conn.db.referral_code.iter()].find(
+  const myCode = [...conn.db.referral_code2.iter()].find(
     (r) => hexOf(r.identity) === myIdentity
   )?.code;
   const inviteLink = myCode ? referralLink(window.location.origin, myCode) : "";
   const inviteCounts = referralCounts(
-    [...conn.db.referral.iter()].filter((r) => hexOf(r.referrer) === myIdentity)
+    [...conn.db.referral2.iter()].filter((r) => hexOf(r.referrer) === myIdentity)
   );
   const [copied, setCopied] = useState(false);
 

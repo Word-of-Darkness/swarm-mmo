@@ -47,7 +47,7 @@ const QUESTS: Quest[] = [
 
 export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; myIdentity: string }) {
   const t = useT();
-  useDbChange([conn.db.player_quest]);
+  useDbChange([conn.db.player_quest2]);
   const { phone } = useViewport();
   // Expanded, the checklist takes most of the lower half of a phone screen and sits on top
   // of the map. So a phone starts it collapsed — but only as the default: once the player
@@ -61,7 +61,7 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
   // cache: that cache only holds the current viewport, so a derived check flips back to
   // "not done" whenever the camera moves away from the player's own planets.
   const done = new Set(
-    [...conn.db.player_quest.iter()]
+    [...conn.db.player_quest2.iter()]
       .filter((q) => hexOf(q.playerId) === myIdentity)
       .map((q) => q.questKind)
   );

@@ -42,17 +42,17 @@ async function usernameOf(page: Page): Promise<string> {
 }
 
 async function clanIdNamed(name: string): Promise<number | null> {
-  const rows = await querySql(`SELECT clan_id FROM clan WHERE name = '${name}'`);
+  const rows = await querySql(`SELECT clan_id FROM clan2 WHERE name = '${name}'`);
   return rows.length === 0 ? null : Number(col(rows[0], "clan_id", 0));
 }
 
 async function memberIdentities(clanId: number): Promise<string[]> {
-  const rows = await querySql(`SELECT player_id FROM clan_member WHERE clan_id = ${clanId}`);
+  const rows = await querySql(`SELECT player_id FROM clan_member2 WHERE clan_id = ${clanId}`);
   return rows.map((r) => hex(col(r, "player_id", 0))).sort();
 }
 
 async function inviteCount(clanId: number): Promise<number> {
-  return (await querySql(`SELECT invite_id FROM clan_invite WHERE clan_id = ${clanId}`)).length;
+  return (await querySql(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`)).length;
 }
 
 /** Create a clan through the panel and return its id, asserting the row landed. */
@@ -102,7 +102,7 @@ test.describe("Clan panel: creation and its own invite field", () => {
     const me = await identityOf(page);
     const clanId = await createClan(page, "FoundedClan");
 
-    const rows = await querySql(`SELECT clan_id, leader FROM clan WHERE clan_id = ${clanId}`);
+    const rows = await querySql(`SELECT clan_id, leader FROM clan2 WHERE clan_id = ${clanId}`);
     expect(rows.length, "the clan row is missing").toBe(1);
     expect(hex(col(rows[0], "leader", 1)), "the creator is not the leader").toBe(hex(me));
     expect(await memberIdentities(clanId), "the creator was not enrolled").toEqual([hex(me)]);
@@ -115,7 +115,7 @@ test.describe("Clan panel: creation and its own invite field", () => {
     const page = await ctx.newPage();
     await enterGame(page);
 
-    const before = (await querySql("SELECT clan_id FROM clan")).length;
+    const before = (await querySql("SELECT clan_id FROM clan2")).length;
     await openClanPanel(page);
     // Whitespace only: `handleCreate` trims before checking, so this exercises the
     // client-side guard rather than the server's own empty-name refusal.
@@ -125,7 +125,7 @@ test.describe("Clan panel: creation and its own invite field", () => {
     await expect(page.getByText("Name cannot be empty")).toBeVisible();
     // Still on the create form, and the world gained no clan.
     await expect(page.getByRole("button", { name: "Create Clan" })).toBeVisible();
-    expect((await querySql("SELECT clan_id FROM clan")).length).toBe(before);
+    expect((await querySql("SELECT clan_id FROM clan2")).length).toBe(before);
 
     await ctx.close();
   });
@@ -153,7 +153,7 @@ test.describe("Clan panel: creation and its own invite field", () => {
     const clanId = await createClan(a, "NamedInviteClan");
     await inviteByUsername(a, bName, clanId);
 
-    const rows = await querySql(`SELECT to_player FROM clan_invite WHERE clan_id = ${clanId}`);
+    const rows = await querySql(`SELECT to_player FROM clan_invite2 WHERE clan_id = ${clanId}`);
     expect(rows.length).toBe(1);
     expect(hex(col(rows[0], "to_player", 0)), "the invite went to the wrong player").toBe(hex(bId));
 

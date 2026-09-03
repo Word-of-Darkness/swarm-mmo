@@ -11,9 +11,6 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  inviteId: __t.u64().primaryKey().name("invite_id"),
-  clanId: __t.u64().name("clan_id"),
-  toPlayer: __t.identity().name("to_player"),
-  fromPlayer: __t.identity().name("from_player"),
-  timestamp: __t.timestamp(),
+  code: __t.string().primaryKey(),
+  identity: __t.identity(),
 });

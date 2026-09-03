@@ -194,10 +194,10 @@ export default function CommandCenterPanel({
 }) {
   const version = useDbChange([
     conn.db.planet,
-    conn.db.sun,
+    conn.db.sun2,
     conn.db.black_hole,
     conn.db.swarm,
-    conn.db.sun_swarm,
+    conn.db.sun_swarm2,
     conn.db.upgrade_automation,
     conn.db.attack_automation,
     conn.db.sun_attack_automation,
@@ -269,7 +269,7 @@ export default function CommandCenterPanel({
     void version;
     if (query.targetId === 0n) return null;
     const body = query.targetIsSun
-      ? conn.db.sun.sun_id.find(query.targetId)
+      ? conn.db.sun2.sun_id.find(query.targetId)
       : conn.db.planet.planetId.find(query.targetId);
     return body?.galaxyId ?? null;
   }, [conn, query.targetId, query.targetIsSun, version]);
@@ -449,7 +449,7 @@ export default function CommandCenterPanel({
     if (kind === "point") return [at.x, at.y];
     if (picked) {
       const body = picked.isSun
-        ? conn.db.sun.sun_id.find(picked.id)
+        ? conn.db.sun2.sun_id.find(picked.id)
         : conn.db.planet.planetId.find(picked.id);
       return body ? [Number(body.galaxyId)] : null;
     }

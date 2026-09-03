@@ -47,7 +47,6 @@ pub(crate) fn insert_log(
     ctx: &ReducerContext,
     player_id: Identity,
     log_type: &str,
-    planet_id: u64,
     planet_x: i32,
     planet_y: i32,
     detail: String,
@@ -60,11 +59,10 @@ pub(crate) fn insert_log(
         }
     }
 
-    ctx.db.game_log().insert(GameLog {
+    ctx.db.game_log2().insert(GameLog {
         log_id: 0,
         player_id,
         log_type: log_type.to_string(),
-        planet_id,
         planet_x,
         planet_y,
         timestamp: ctx.timestamp,
@@ -72,14 +70,14 @@ pub(crate) fn insert_log(
     });
 
     // Prune oldest logs beyond the cap
-    let mut logs: Vec<u64> = ctx.db.game_log().player_id().filter(player_id)
+    let mut logs: Vec<u64> = ctx.db.game_log2().player_id().filter(player_id)
         .map(|l| l.log_id)
         .collect();
     if logs.len() > MAX_LOGS_PER_PLAYER {
         logs.sort_unstable();
         let to_remove = logs.len() - MAX_LOGS_PER_PLAYER;
         for &id in &logs[..to_remove] {
-            ctx.db.game_log().log_id().delete(id);
+            ctx.db.game_log2().log_id().delete(id);
         }
     }
 }
@@ -98,7 +96,7 @@ pub fn mark_logs_seen(ctx: &ReducerContext) -> Result<(), String> {
     }
 
     // Find the highest log_id for this player
-    let max_log_id = ctx.db.game_log().player_id().filter(sender)
+    let max_log_id = ctx.db.game_log2().player_id().filter(sender)
         .map(|l| l.log_id)
         .max()
         .unwrap_or(0);
@@ -211,7 +209,7 @@ pub fn send_clan_chat_message(ctx: &ReducerContext, content: String) -> Result<(
         return Err("Eliminated players cannot chat".to_string());
     }
 
-    let membership = ctx.db.clan_member().player_id().filter(sender).next()
+    let membership = ctx.db.clan_member2().player_id().filter(sender).next()
         .ok_or("You are not in a clan")?;
     let clan_id = membership.clan_id;
 
@@ -256,7 +254,7 @@ pub fn mark_clan_chat_seen(ctx: &ReducerContext) -> Result<(), String> {
         return Err("Player not found".to_string());
     }
 
-    let membership = ctx.db.clan_member().player_id().filter(sender).next();
+    let membership = ctx.db.clan_member2().player_id().filter(sender).next();
     let max_message_id = match membership {
         Some(m) => ctx.db.clan_chat_message().clan_id().filter(m.clan_id)
             .map(|msg| msg.message_id)

@@ -31,14 +31,14 @@ describe("buildPinnedQueries", () => {
     const { queries } = buildPinnedQueries(true, ME, [ME, MATE], null);
     expect(queries).toEqual([
       `SELECT * FROM planet WHERE owner_key = x'${ME}'`,
-      `SELECT * FROM sun WHERE owner_key = x'${ME}' OR owner_key = x'${MATE}'`,
+      `SELECT * FROM sun2 WHERE owner_key = x'${ME}' OR owner_key = x'${MATE}'`,
     ]);
   });
 
   it("includes self in the sun scope even when the caller leaves it out", () => {
     // A clanless player's alliance is just themselves, and their own suns grant the bonus.
     const { queries } = buildPinnedQueries(true, ME, [], null);
-    expect(queries[1]).toBe(`SELECT * FROM sun WHERE owner_key = x'${ME}'`);
+    expect(queries[1]).toBe(`SELECT * FROM sun2 WHERE owner_key = x'${ME}'`);
   });
 
   it("costs the same query text for one selected body as for a thousand", () => {
@@ -74,7 +74,7 @@ describe("buildPinnedQueries", () => {
     const { queries } = buildPinnedQueries(true, ME, [ME], { x: 100, y: -40 });
     expect(queries).toHaveLength(3);
     expect(queries[2]).toBe(
-      `SELECT * FROM sun WHERE position_x >= ${100 - SUN_RADIUS} AND position_x <= ${100 + SUN_RADIUS}`
+      `SELECT * FROM sun2 WHERE position_x >= ${100 - SUN_RADIUS} AND position_x <= ${100 + SUN_RADIUS}`
       + ` AND position_y >= ${-40 - SUN_RADIUS} AND position_y <= ${-40 + SUN_RADIUS}`,
     );
   });

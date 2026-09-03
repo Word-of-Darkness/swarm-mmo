@@ -31,7 +31,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
   // coalesces the same events into one render per 200 ms. It also registers update
   // callbacks for the clan tables, which the hand-rolled version never did (while
   // still removing `player.removeOnUpdate`).
-  useDbChange([conn.db.player, conn.db.clan, conn.db.clan_member, conn.db.clan_invite]);
+  useDbChange([conn.db.player, conn.db.clan2, conn.db.clan_member2, conn.db.clan_invite2]);
 
   if (!viewedIdentity) return null;
 
@@ -43,11 +43,11 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
   const username = player.username || "Guest";
 
   // My clan info
-  const myMembership = [...conn.db.clan_member.iter()].find(
+  const myMembership = [...conn.db.clan_member2.iter()].find(
     (m) => hexOf(m.playerId) === myIdentity
   );
   const myClan = myMembership
-    ? [...conn.db.clan.iter()].find((c) => Number(c.clanId) === Number(myMembership.clanId))
+    ? [...conn.db.clan2.iter()].find((c) => Number(c.clanId) === Number(myMembership.clanId))
     : null;
   // Owner (Clan.leader) — the only one who can kick / manage roles.
   const isOwner = (myClan ? hexOf(myClan.leader) : null) === myIdentity;
@@ -56,25 +56,25 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
   const isManager = isOwner || (myMembership?.role ?? 0) === 1;
 
   // Viewed player's clan info
-  const viewedMembership = [...conn.db.clan_member.iter()].find(
+  const viewedMembership = [...conn.db.clan_member2.iter()].find(
     (m) => hexOf(m.playerId) === viewedIdentity
   );
   const viewedClan = viewedMembership
-    ? [...conn.db.clan.iter()].find((c) => Number(c.clanId) === Number(viewedMembership.clanId))
+    ? [...conn.db.clan2.iter()].find((c) => Number(c.clanId) === Number(viewedMembership.clanId))
     : null;
 
   const inSameClan = myClan && viewedClan && Number(myClan.clanId) === Number(viewedClan.clanId);
 
   // Pending invite from my clan to this player
   const pendingInvite = myClan
-    ? [...conn.db.clan_invite.iter()].find(
+    ? [...conn.db.clan_invite2.iter()].find(
         (inv) => Number(inv.clanId) === Number(myClan.clanId) && hexOf(inv.toPlayer) === viewedIdentity
       )
     : null;
 
   // Pending invite from their clan to me
   const incomingInvite = viewedClan
-    ? [...conn.db.clan_invite.iter()].find(
+    ? [...conn.db.clan_invite2.iter()].find(
         (inv) => Number(inv.clanId) === Number(viewedClan.clanId) && hexOf(inv.toPlayer) === myIdentity
       )
     : null;

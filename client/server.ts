@@ -389,7 +389,7 @@ let maxSeenLogId = 0n;
  * when someone enables or disables notifications.
  */
 const SCOPED_LOG_QUERY =
-  "SELECT game_log.* FROM game_log JOIN push_subscription ON game_log.player_id = push_subscription.identity";
+  "SELECT game_log2.* FROM game_log2 JOIN push_subscription ON game_log2.player_id = push_subscription.identity";
 
 /**
  * Subscribe to the logs that can produce a notification.
@@ -397,7 +397,7 @@ const SCOPED_LOG_QUERY =
  * `push_subscription` is a `private` table, and whether the server accepts one inside a
  * subscription join is not something this process can know ahead of time. If it is
  * rejected there is deliberately no fallback: the only unscoped alternative is
- * `SELECT * FROM game_log`, which streams every player's log into this process for as long
+ * `SELECT * FROM game_log2`, which streams every player's log into this process for as long
  * as it runs, and keeps doing so after every reconnect. That is an unbounded amount of
  * traffic to keep one optional feature alive, so a rejection disables push notifications
  * loudly instead.
@@ -426,7 +426,7 @@ function setupLogNotifications(conn: DbConnection) {
   // is the event tag's job, not the watermark's — the snapshot re-primes it on arrival.
   maxSeenLogId = 0n;
 
-  conn.db.game_log.onInsert((ctx, log) => {
+  conn.db.game_log2.onInsert((ctx, log) => {
     // Raise the watermark for every row, including ones we won't notify on, so the
     // checks below know what counts as new. Must happen before any early return.
     const isNew = log.logId > maxSeenLogId;
@@ -703,7 +703,7 @@ async function resolvePrimaryIdentity(identityHex: string): Promise<string> {
 async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> {
   let data: unknown;
   try {
-    data = await sqlQuery(`SELECT identity FROM player_email WHERE email = '${email.replace(/'/g, "''")}'`);
+    data = await sqlQuery(`SELECT identity FROM player_email2 WHERE email = '${email.replace(/'/g, "''")}'`);
   } catch (err) {
     console.error(`[auth] email-account lookup failed: ${describeConnectError(err)}`);
     return [];
@@ -746,7 +746,7 @@ async function fetchPlayerEmailRecipients(): Promise<Array<{ email: string; loca
     // email_unsubscribed now lives on player_private (the frozen player-row
     // column is stale after the split), so join it for the unsubscribe check.
     return parseEmailRows(await sqlQuery(
-      "SELECT pe.email, pp.locale FROM player_email pe JOIN player p ON pe.identity = p.identity JOIN player_private pp ON pe.identity = pp.identity WHERE p.verified = true AND pp.email_unsubscribed = false",
+      "SELECT pe.email, pp.locale FROM player_email2 pe JOIN player p ON pe.identity = p.identity JOIN player_private pp ON pe.identity = pp.identity WHERE p.verified = true AND pp.email_unsubscribed = false",
     ));
   } catch (err) {
     console.error(`[email] Failed to fetch recipients: ${describeConnectError(err)}`);

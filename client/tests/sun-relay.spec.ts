@@ -15,7 +15,7 @@ test("scratch: geometry", async () => {
   const cx = Number(col(gal[0], 1));
   const cy = Number(col(gal[0], 2));
 
-  const suns = (await querySql(`SELECT sun_id, position_x, position_y FROM sun WHERE galaxy_id = ${gid}`)).map(
+  const suns = (await querySql(`SELECT sun_id, position_x, position_y FROM sun2 WHERE galaxy_id = ${gid}`)).map(
     (r) => ({ id: String(col(r, 0)), x: Number(col(r, 1)), y: Number(col(r, 2)) }),
   );
   const byCentre = [...suns].sort(

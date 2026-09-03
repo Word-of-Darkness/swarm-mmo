@@ -939,7 +939,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const findSunAt = useCallback(
     (wx: number, wy: number): bigint | null => {
       let closest: { id: bigint; dist: number } | null = null;
-      for (const sun of conn.db.sun.iter()) {
+      for (const sun of conn.db.sun2.iter()) {
         const sx = sun.positionX * GRID_UNIT;
         const sy = sun.positionY * GRID_UNIT;
         const dx = sx - wx;
@@ -985,7 +985,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return t ? { x: t.positionX, y: t.positionY, galaxyId: t.galaxyId } : null;
       }
       if (kind === "sun") {
-        const t = conn.db.sun.sun_id.find(targetId);
+        const t = conn.db.sun2.sun_id.find(targetId);
         return t ? { x: t.positionX, y: t.positionY, galaxyId: t.galaxyId } : null;
       }
       const t = conn.db.black_hole.galaxyId.find(targetId);
@@ -1054,7 +1054,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           sourceGalaxyId = source.galaxyId;
           sourceOwnerId = source.ownerId;
         } else {
-          const source = conn.db.sun.sun_id.find(id);
+          const source = conn.db.sun2.sun_id.find(id);
           if (!source) continue;
           // The sun garrison is authoritative (fed only by combat); no materialization.
           max = source.probeCount;
@@ -1140,7 +1140,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       };
 
       if (descriptor.targetKind === "sun") {
-        const sun = conn.db.sun.sun_id.find(targetId);
+        const sun = conn.db.sun2.sun_id.find(targetId);
         if (!sun) return { kind: "none" };
         // Reinforcement, not capture — and a sun has no level to fund either, so unlike a
         // friendly planet there is nothing exact to offer here.
@@ -1595,7 +1595,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // planet swarm-paths index above).
   useEffect(() => {
     const paths = new Set<string>();
-    for (const s of conn.db.sun_swarm.iter()) {
+    for (const s of conn.db.sun_swarm2.iter()) {
       paths.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
     }
     activeSunSwarmPathsRef.current = paths;
@@ -1625,13 +1625,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       });
     };
     const onUpdate = () => { maxSunSwarmProbesDirtyRef.current = true; };
-    conn.db.sun_swarm.onInsert(onInsert);
-    conn.db.sun_swarm.onDelete(onDelete);
-    conn.db.sun_swarm.onUpdate?.(onUpdate);
+    conn.db.sun_swarm2.onInsert(onInsert);
+    conn.db.sun_swarm2.onDelete(onDelete);
+    conn.db.sun_swarm2.onUpdate?.(onUpdate);
     return () => {
-      conn.db.sun_swarm.removeOnInsert(onInsert);
-      conn.db.sun_swarm.removeOnDelete(onDelete);
-      conn.db.sun_swarm.removeOnUpdate?.(onUpdate);
+      conn.db.sun_swarm2.removeOnInsert(onInsert);
+      conn.db.sun_swarm2.removeOnDelete(onDelete);
+      conn.db.sun_swarm2.removeOnUpdate?.(onUpdate);
     };
   }, [conn]);
 
@@ -1693,12 +1693,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // something worth depending on here.
     const refreshClanAutomationPin = () => {
       let myClanId: bigint | undefined;
-      for (const m of conn.db.clan_member.iter()) {
+      for (const m of conn.db.clan_member2.iter()) {
         if (hexOf(m.playerId) === myIdentity) { myClanId = m.clanId; break; }
       }
       const others: string[] = [];
       if (myClanId !== undefined) {
-        for (const m of conn.db.clan_member.iter()) {
+        for (const m of conn.db.clan_member2.iter()) {
           if (m.clanId === myClanId && hexOf(m.playerId) !== myIdentity) {
             others.push(hexOf(m.playerId));
           }
@@ -1711,13 +1711,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       refreshPins();
     };
     refreshClanAutomationPin();
-    conn.db.clan_member.onInsert(refreshClanAutomationPin);
-    conn.db.clan_member.onDelete(refreshClanAutomationPin);
-    conn.db.clan_member.onUpdate(refreshClanAutomationPin);
+    conn.db.clan_member2.onInsert(refreshClanAutomationPin);
+    conn.db.clan_member2.onDelete(refreshClanAutomationPin);
+    conn.db.clan_member2.onUpdate(refreshClanAutomationPin);
     return () => {
-      conn.db.clan_member.removeOnInsert(refreshClanAutomationPin);
-      conn.db.clan_member.removeOnDelete(refreshClanAutomationPin);
-      conn.db.clan_member.removeOnUpdate(refreshClanAutomationPin);
+      conn.db.clan_member2.removeOnInsert(refreshClanAutomationPin);
+      conn.db.clan_member2.removeOnDelete(refreshClanAutomationPin);
+      conn.db.clan_member2.removeOnUpdate(refreshClanAutomationPin);
     };
   }, [conn, myIdentity, refreshPins]);
 
@@ -1737,15 +1737,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     conn.db.planet.onInsert(markBodies);
     conn.db.planet.onUpdate(markBodies);
     conn.db.planet.onDelete(markBodies);
-    conn.db.sun.onInsert(markBodies);
-    conn.db.sun.onUpdate(markBodies);
-    conn.db.sun.onDelete(markBodies);
+    conn.db.sun2.onInsert(markBodies);
+    conn.db.sun2.onUpdate(markBodies);
+    conn.db.sun2.onDelete(markBodies);
     conn.db.meteorite.onInsert(markBodies);
     conn.db.meteorite.onUpdate(markBodies);
     conn.db.meteorite.onDelete(markBodies);
-    conn.db.clan_member.onInsert(markBoth);
-    conn.db.clan_member.onUpdate(markBoth);
-    conn.db.clan_member.onDelete(markBoth);
+    conn.db.clan_member2.onInsert(markBoth);
+    conn.db.clan_member2.onUpdate(markBoth);
+    conn.db.clan_member2.onDelete(markBoth);
     conn.db.player_tech.onInsert(markPlayers);
     conn.db.player_tech.onUpdate(markPlayers);
     conn.db.player_tech.onDelete(markPlayers);
@@ -1753,15 +1753,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.planet.removeOnInsert(markBodies);
       conn.db.planet.removeOnUpdate(markBodies);
       conn.db.planet.removeOnDelete(markBodies);
-      conn.db.sun.removeOnInsert(markBodies);
-      conn.db.sun.removeOnUpdate(markBodies);
-      conn.db.sun.removeOnDelete(markBodies);
+      conn.db.sun2.removeOnInsert(markBodies);
+      conn.db.sun2.removeOnUpdate(markBodies);
+      conn.db.sun2.removeOnDelete(markBodies);
       conn.db.meteorite.removeOnInsert(markBodies);
       conn.db.meteorite.removeOnUpdate(markBodies);
       conn.db.meteorite.removeOnDelete(markBodies);
-      conn.db.clan_member.removeOnInsert(markBoth);
-      conn.db.clan_member.removeOnUpdate(markBoth);
-      conn.db.clan_member.removeOnDelete(markBoth);
+      conn.db.clan_member2.removeOnInsert(markBoth);
+      conn.db.clan_member2.removeOnUpdate(markBoth);
+      conn.db.clan_member2.removeOnDelete(markBoth);
       conn.db.player_tech.removeOnInsert(markPlayers);
       conn.db.player_tech.removeOnUpdate(markPlayers);
       conn.db.player_tech.removeOnDelete(markPlayers);
@@ -1795,7 +1795,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         probes: computeProbes(planet.probeCount, planet.level, true, elapsed, interval, rate),
       };
     }
-    for (const sun of conn.db.sun.iter()) {
+    for (const sun of conn.db.sun2.iter()) {
       yield {
         kind: "sun",
         ownerHex: hexOfOrNull(sun.ownerId),
@@ -1869,7 +1869,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
       if (suns.size === 1 && planets.size === 0) {
         const id = [...suns][0];
-        const s = conn.db.sun.sunId.find(id);
+        const s = conn.db.sun2.sunId.find(id);
         return s ? { id, isSun: true, x: s.positionX, y: s.positionY } : null;
       }
       return null;
@@ -2111,7 +2111,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }> = [];
       if (!isZoomedOut) {
         const radiusPx = SUN_RADIUS * GRID_UNIT;
-        for (const sun of conn.db.sun.iter()) {
+        for (const sun of conn.db.sun2.iter()) {
           const px = sun.positionX * GRID_UNIT;
           const py = sun.positionY * GRID_UNIT;
 
@@ -3078,7 +3078,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
 
       // Draw sun swarms
-      for (const swarm of conn.db.sun_swarm.iter()) {
+      for (const swarm of conn.db.sun_swarm2.iter()) {
         drawSwarm(
           swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
           swarm.launchTime.toMillis(), swarm.arrivalTime.toMillis(),
@@ -3144,7 +3144,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             attackedPlanets.add(targetKey);
           }
         }
-        for (const swarm of conn.db.sun_swarm.iter()) {
+        for (const swarm of conn.db.sun_swarm2.iter()) {
           const targetKey = `${swarm.targetX},${swarm.targetY}`;
           const targetOwnerHex = sunOwnerHexByPos.get(targetKey);
           if (!targetOwnerHex) continue;
@@ -3352,7 +3352,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const sunSquares = makeBatcher();
       const sunBlinkers: Blinker[] = [];
       if (!isDiskView)
-      for (const sun of conn.db.sun.iter()) {
+      for (const sun of conn.db.sun2.iter()) {
         const px = sun.positionX * GRID_UNIT;
         const py = sun.positionY * GRID_UNIT;
 
@@ -3394,7 +3394,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // lowered the maximum, not on every frame.
         if (maxSunSwarmProbesDirtyRef.current) {
           let max = 1;
-          for (const sw of conn.db.sun_swarm.iter()) {
+          for (const sw of conn.db.sun_swarm2.iter()) {
             if (sw.probeCount > max) max = sw.probeCount;
           }
           maxSunSwarmProbesRef.current = max;
@@ -3446,7 +3446,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               strategicColor(senderRel), false, blink,
               planetLineIntensity(swarm.probeCount, swarm.sourceX, swarm.sourceY));
           }
-          for (const swarm of conn.db.sun_swarm.iter()) {
+          for (const swarm of conn.db.sun_swarm2.iter()) {
             const senderRel = strategicRelationOf(hexOf(swarm.ownerId));
             const targetRel = strategicRelationOf(sunOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null);
             const blink = senderRel === "enemy" && isFriendly(targetRel);
@@ -3463,7 +3463,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               senderColor(hexOf(swarm.ownerId)), false, false,
               planetLineIntensity(swarm.probeCount, swarm.sourceX, swarm.sourceY));
           }
-          for (const swarm of conn.db.sun_swarm.iter()) {
+          for (const swarm of conn.db.sun_swarm2.iter()) {
             if (!isFriendly(strategicRelationOf(hexOf(swarm.ownerId)))) continue;
             if (!isFriendly(strategicRelationOf(sunOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null))) continue;
             drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
@@ -3789,7 +3789,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // source converts nothing but still pays a border toll. See `launchToll`.
         let dragSourceOwnerId: Identity | null | undefined;
         if (activeDrag.sourceSunId != null) {
-          const sourceSun = conn.db.sun.sun_id.find(activeDrag.sourceSunId);
+          const sourceSun = conn.db.sun2.sun_id.find(activeDrag.sourceSunId);
           sourceProbes = sourceSun ? sourceSun.probeCount : 0;
           if (sourceSun) {
             srcX = sourceSun.positionX; srcY = sourceSun.positionY; srcGalaxyId = sourceSun.galaxyId;
@@ -4076,7 +4076,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (!isZoomedOut) {
         const sunId = findSunAt(wx, wy);
         if (sunId !== null) {
-          const sun = conn.db.sun.sun_id.find(sunId);
+          const sun = conn.db.sun2.sun_id.find(sunId);
           if (sun && hexOfOrNull(sun.ownerId) === myIdentity) {
             dragRef.current = {
               type: "launch",
@@ -4222,7 +4222,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (!isZoomedOut) {
             const sunId = findSunAt(cx, cy);
             if (sunId !== null) {
-              const sun = conn.db.sun.sun_id.find(sunId);
+              const sun = conn.db.sun2.sun_id.find(sunId);
               if (sun && hexOfOrNull(sun.ownerId) === myIdentity) {
                 handleSunSelectToggle(sunId);
               }
@@ -4265,7 +4265,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           return;
         }
         const boxedSunIds: bigint[] = [];
-        for (const sun of conn.db.sun.iter()) {
+        for (const sun of conn.db.sun2.iter()) {
           if (hexOfOrNull(sun.ownerId) !== myIdentity) continue;
           const sx = sun.positionX * GRID_UNIT;
           const sy = sun.positionY * GRID_UNIT;
@@ -4352,7 +4352,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             openAttackMenu([...selectedPlanetIdsRef.current], ATTACK.planetSun, drag.sourceSunId);
             return;
           }
-          const sun = conn.db.sun.sun_id.find(drag.sourceSunId);
+          const sun = conn.db.sun2.sun_id.find(drag.sourceSunId);
           if (sun?.ownerId && onPlayerSelect) {
             onPlayerSelect(hexOf(sun.ownerId));
           }
@@ -4396,7 +4396,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             openAttackMenu([...selectedSunIdsRef.current], ATTACK.sunSun, drag.sourceSunId);
             return;
           }
-          const sun = conn.db.sun.sun_id.find(drag.sourceSunId);
+          const sun = conn.db.sun2.sun_id.find(drag.sourceSunId);
           if (sun) {
             const [sx, sy] = worldToScreen(sun.positionX * GRID_UNIT, sun.positionY * GRID_UNIT);
             setPlanetPopup(null);
@@ -4424,7 +4424,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             // sun would drain into a border that converts the payload to zero, forever.
             // No range at all means the target galaxy takes nothing, so there is no relay
             // to set — say so rather than send one the server refuses.
-            const srcGalaxy = conn.db.sun.sun_id.find(drag.sourceSunId)?.galaxyId;
+            const srcGalaxy = conn.db.sun2.sun_id.find(drag.sourceSunId)?.galaxyId;
             const range = srcGalaxy === undefined ? null : relayThresholdRange(
               ATTACK.sunBlackHole.key,
               crossLossPctFor(conn.db.galaxy.iter(), srcGalaxy, targetBhGalaxyId),
@@ -4443,7 +4443,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // falls straight through. Kept for symmetry with the other three pairings rather
           // than special-cased.
           if (exactMode && trySendExact(drag.sourceSunId, ATTACK.sunBlackHole, targetBhGalaxyId, wx, wy)) return;
-          const source = conn.db.sun.sun_id.find(drag.sourceSunId);
+          const source = conn.db.sun2.sun_id.find(drag.sourceSunId);
           const maxProbes = source?.probeCount ?? 0;
           const quickPercent = heldQuickPercent(keys);
           // Crossing a galaxy border costs that galaxy's toll at launch, so the floor
@@ -4492,8 +4492,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // a relay is a supply line — banking a thousand super-probes before forwarding
           // any is the opposite of what this gesture does. The Auto dial is where a larger
           // bank is picked.
-          const srcGalaxy = conn.db.sun.sun_id.find(drag.sourceSunId)?.galaxyId;
-          const tgtGalaxy = conn.db.sun.sun_id.find(targetSunId)?.galaxyId;
+          const srcGalaxy = conn.db.sun2.sun_id.find(drag.sourceSunId)?.galaxyId;
+          const tgtGalaxy = conn.db.sun2.sun_id.find(targetSunId)?.galaxyId;
           const range = srcGalaxy === undefined || tgtGalaxy === undefined ? null : relayThresholdRange(
             ATTACK.sunSun.key,
             crossLossPctFor(conn.db.galaxy.iter(), srcGalaxy, tgtGalaxy),
@@ -4514,9 +4514,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         if (exactMode && trySendExact(drag.sourceSunId, ATTACK.sunSun, targetSunId, wx, wy)) return;
 
-        const source = conn.db.sun.sun_id.find(drag.sourceSunId);
+        const source = conn.db.sun2.sun_id.find(drag.sourceSunId);
         if (!source) return;
-        const target = conn.db.sun.sun_id.find(targetSunId);
+        const target = conn.db.sun2.sun_id.find(targetSunId);
         if (!target) return;
 
         const maxProbes = source.probeCount;
@@ -4690,7 +4690,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             // Raised to the crossing floor when the relay leaves its galaxy: below it the
             // planet would drain into a border that converts the payload to zero, forever.
             const srcGalaxyId = conn.db.planet.planetId.find(drag.sourcePlanetId)?.galaxyId;
-            const tgtGalaxyId = conn.db.sun.sun_id.find(targetSunId)?.galaxyId;
+            const tgtGalaxyId = conn.db.sun2.sun_id.find(targetSunId)?.galaxyId;
             const psRange = srcGalaxyId === undefined || tgtGalaxyId === undefined
               ? null
               : relayThresholdRange(
@@ -4717,7 +4717,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // there is higher — anything under it converts to zero on arrival and the probes
           // are simply gone. Same number the server checks. Infinity for an unreachable
           // galaxy sends the drag to the menu, which explains it.
-          const sunGalaxyId = conn.db.sun.sun_id.find(targetSunId)?.galaxyId;
+          const sunGalaxyId = conn.db.sun2.sun_id.find(targetSunId)?.galaxyId;
           const sunLoss = sunGalaxyId === undefined
             ? UNREACHABLE_LOSS_PCT
             : crossLossPctFor(conn.db.galaxy.iter(), source.galaxyId, sunGalaxyId);

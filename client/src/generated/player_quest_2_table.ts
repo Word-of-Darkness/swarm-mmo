@@ -11,9 +11,7 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  clanId: __t.u64().primaryKey().name("clan_id"),
-  name: __t.string(),
-  nameLower: __t.string().name("name_lower"),
-  leader: __t.identity(),
-  timestamp: __t.timestamp(),
+  questRowId: __t.u64().primaryKey().name("quest_row_id"),
+  playerId: __t.identity().name("player_id"),
+  questKind: __t.u8().name("quest_kind"),
 });

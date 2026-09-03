@@ -158,7 +158,7 @@ export async function grantSunIn(
   // stops applying for a reason nothing in the failing assertion points at.
   const margin = SUN_RADIUS * 2;
   const suns = await querySql(
-    `SELECT sun_id, position_x, position_y FROM sun ` +
+    `SELECT sun_id, position_x, position_y FROM sun2 ` +
       `WHERE galaxy_id = ${galaxyId} AND owner_key = x'${UNOWNED_KEY}' ` +
       `AND position_x > ${margin} AND position_y > ${margin}`
   );
@@ -202,7 +202,7 @@ export async function grantSunIn(
  */
 export async function moveSunTo(sun: ParkedSun, x: number, y: number): Promise<ParkedSun> {
   expect(Math.min(x, y), "the SQL endpoint refuses a negative literal in a SET").toBeGreaterThan(0);
-  await execSql(`UPDATE sun SET position_x = ${x}, position_y = ${y} WHERE sun_id = ${sun.sunId}`);
+  await execSql(`UPDATE sun2 SET position_x = ${x}, position_y = ${y} WHERE sun_id = ${sun.sunId}`);
   // Distance from the galaxy centre moves with it, and that is what sets swarm speed. Held
   // as the offset from where it was, so a caller parking one sun beside another rim sun
   // keeps the rim speed the assertions' timeouts assume.

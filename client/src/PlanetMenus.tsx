@@ -455,7 +455,7 @@ export function BlackHoleRadialMenu({
   const t = useT();
   // Suns and clan rosters both feed the collapse gate below, so re-render as they
   // stream in — the galaxy-wide sun subscription lands a moment after the menu opens.
-  useDbChange([conn.db.black_hole, conn.db.sun, conn.db.clan_member, conn.db.galaxy]);
+  useDbChange([conn.db.black_hole, conn.db.sun2, conn.db.clan_member2, conn.db.galaxy]);
   // One reading of the wall clock, taken when the menu opens, for the instability deadline
   // below. Not a running clock: a radial menu is open for seconds and the deadline it
   // reports is coarse ("3d 4h"), so ticking would buy a digit nobody is watching. Up here
@@ -498,7 +498,7 @@ export function BlackHoleRadialMenu({
     );
   }
 
-  const suns = [...conn.db.sun.iter()].map((s) => ({
+  const suns = [...conn.db.sun2.iter()].map((s) => ({
     galaxyId: s.galaxyId,
     ownerHex: hexOfOrNull(s.ownerId),
   }));
@@ -581,7 +581,7 @@ export function SunRadialMenu({
   selectedSunIds: bigint[];
 }) {
   const t = useT();
-  const sun = conn.db.sun.sun_id.find(sunId);
+  const sun = conn.db.sun2.sun_id.find(sunId);
   if (!sun) return null;
 
   const isMine = hexOfOrNull(sun.ownerId) === myIdentity;

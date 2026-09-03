@@ -99,7 +99,7 @@ test.describe("Ownership integrity", () => {
     await page.waitForTimeout(3000);
     const hex = await identityOf(page);
 
-    const owned = idSet(await querySql(`SELECT sun_id FROM sun WHERE owner_key = x'${hex}'`), "sun_id");
+    const owned = idSet(await querySql(`SELECT sun_id FROM sun2 WHERE owner_key = x'${hex}'`), "sun_id");
     const rows = await querySql(`SELECT sun_count FROM player WHERE identity = x'${hex}'`);
     expect(rows.length).toBe(1);
     expect(Number(col(rows[0], "sun_count", 0))).toBe(owned.size);

@@ -8,7 +8,7 @@ test.describe("Suns", () => {
     await page.waitForTimeout(3000);
 
     // Query the sun table — there should be at least one sun after a player spawns
-    const suns = await querySql("SELECT sun_id, position_x, position_y, owner_id FROM sun");
+    const suns = await querySql("SELECT sun_id, position_x, position_y, owner_id FROM sun2");
     expect(suns.length).toBeGreaterThanOrEqual(0); // Suns may or may not be in 10-radius scan
 
     // Canvas should still render without crash
@@ -33,7 +33,7 @@ test.describe("Suns", () => {
     await page.waitForTimeout(3000);
 
     // Query suns — they may be owned if a player controls >50% planets in radius
-    const suns = await querySql("SELECT sun_id, position_x, position_y FROM sun");
+    const suns = await querySql("SELECT sun_id, position_x, position_y FROM sun2");
     if (suns.length > 0) {
       // Each sun should have valid coordinates
       for (const row of suns) {
@@ -52,7 +52,7 @@ test.describe("Suns", () => {
     await page.waitForTimeout(2000);
 
     // Verify the sun_swarm table exists (query should not error)
-    const swarms = await querySql("SELECT swarm_id FROM sun_swarm");
+    const swarms = await querySql("SELECT swarm_id FROM sun_swarm2");
     // Should be empty initially (no sun swarms launched)
     expect(swarms.length).toBe(0);
 
@@ -106,7 +106,7 @@ test.describe("Suns", () => {
     await enterGame(page3);
     await page1.waitForTimeout(4000);
 
-    const suns = await querySql("SELECT position_x, position_y FROM sun");
+    const suns = await querySql("SELECT position_x, position_y FROM sun2");
     const positions = suns.map((row) => {
       const x = Number(Array.isArray(row) ? row[0] : row.position_x);
       const y = Number(Array.isArray(row) ? row[1] : row.position_y);
@@ -142,7 +142,7 @@ test.describe("Suns", () => {
     await enterGame(page3);
     await page1.waitForTimeout(4000);
 
-    const suns = await querySql("SELECT position_x, position_y FROM sun");
+    const suns = await querySql("SELECT position_x, position_y FROM sun2");
     const sunCells = new Set(
       suns.map((row) => {
         const x = Number(Array.isArray(row) ? row[0] : row.position_x);

@@ -122,8 +122,8 @@ async function fetchLeaderboardData(config: LeaderboardConfig): Promise<Leaderbo
     // returned, so reading it back would be a column of one repeated value.
     query("SELECT identity, username, total_energy FROM player WHERE eliminated = false"),
     query("SELECT identity, total_energy FROM player_score"),
-    query("SELECT clan_id, name FROM clan"),
-    query("SELECT clan_id, player_id FROM clan_member"),
+    query("SELECT clan_id, name FROM clan2"),
+    query("SELECT clan_id, player_id FROM clan_member2"),
   ]);
 
   // Lifetime energy lives on `player_score`; `player.total_energy` is the retired

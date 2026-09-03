@@ -108,7 +108,7 @@ export function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerD
   // Player -> clan id, and clan id -> member set
   const playerClanMap = new Map<string, number>();
   const clanMemberSets = new Map<number, Set<string>>();
-  for (const m of conn.db.clan_member.iter()) {
+  for (const m of conn.db.clan_member2.iter()) {
     const hex = hexOf(m.playerId);
     const cid = Number(m.clanId);
     playerClanMap.set(hex, cid);
@@ -135,7 +135,7 @@ export function buildBodyData(conn: DbConnection, players: PlayerData): BodyData
   const soloSuns = new Map<string, Array<{ x: number; y: number }>>();
   const sunOwnerHexByPos = new Map<string, string | null>();
   const sunById = new Map<bigint, { x: number; y: number; ownerHex: string | null; galaxyId: bigint }>();
-  for (const sun of conn.db.sun.iter()) {
+  for (const sun of conn.db.sun2.iter()) {
     const sunOwnerHex = hexOfOrNull(sun.ownerId);
     sunOwnerHexByPos.set(`${sun.positionX},${sun.positionY}`, sunOwnerHex);
     sunById.set(sun.sunId, { x: sun.positionX, y: sun.positionY, ownerHex: sunOwnerHex, galaxyId: sun.galaxyId });

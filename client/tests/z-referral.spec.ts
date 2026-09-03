@@ -67,8 +67,8 @@ test.describe("Referral links", () => {
   test("schema ships: referral tables are queryable", async () => {
     // Doubles as a smoke test. `querySql` throws on a non-2xx, so a missing table or a
     // renamed column fails here rather than silently returning no rows.
-    await querySql("SELECT code, identity, created_at FROM referral_code");
-    await querySql("SELECT invitee, referrer, created_at, paid FROM referral");
+    await querySql("SELECT code, identity FROM referral_code2");
+    await querySql("SELECT invitee, referrer, paid FROM referral2");
   });
 
   test("a ?ref= code is captured and stripped from the URL", async ({ page }) => {
@@ -109,7 +109,7 @@ test.describe("Referral links", () => {
     await expect(link).toHaveValue(/\/\?ref=[A-HJ-NP-Z2-9]{6}$/, { timeout: 10000 });
 
     const identity = await identityOf(page);
-    const rows = await querySql(`SELECT code FROM referral_code WHERE identity = x'${identity}'`);
+    const rows = await querySql(`SELECT code FROM referral_code2 WHERE identity = x'${identity}'`);
     expect(rows.length).toBe(1);
   });
 
@@ -123,7 +123,7 @@ test.describe("Referral links", () => {
       const referrer = await identityOf(referrerPage);
 
       const codeRows = await querySql(
-        `SELECT code FROM referral_code WHERE identity = x'${referrer}'`
+        `SELECT code FROM referral_code2 WHERE identity = x'${referrer}'`
       );
       expect(codeRows.length).toBe(1);
       const code = String(col(codeRows[0], "code", 0));
@@ -139,7 +139,7 @@ test.describe("Referral links", () => {
       expect(invitee).not.toBe(referrer);
 
       const rows = await querySql(
-        `SELECT referrer, paid FROM referral WHERE invitee = x'${invitee}'`
+        `SELECT referrer, paid FROM referral2 WHERE invitee = x'${invitee}'`
       );
       expect(rows.length).toBe(1);
       expect(hex(col(rows[0], "referrer", 0))).toBe(hex(referrer));
@@ -161,7 +161,7 @@ test.describe("Referral links", () => {
       await inviteePage.waitForTimeout(1000);
 
       const after = await querySql(
-        `SELECT referrer, paid FROM referral WHERE invitee = x'${invitee}'`
+        `SELECT referrer, paid FROM referral2 WHERE invitee = x'${invitee}'`
       );
       expect(after.length).toBe(1);
       expect(hex(col(after[0], "referrer", 0))).toBe(hex(referrer));
@@ -175,7 +175,7 @@ test.describe("Referral links", () => {
     // Invariant sweep over whatever the suite has produced by now. `referrer == invitee`
     // would let one account pay itself, and several cleanup paths could create it by
     // re-pointing a row onto its own invitee.
-    const rows = await querySql("SELECT invitee FROM referral WHERE invitee = referrer");
+    const rows = await querySql("SELECT invitee FROM referral2 WHERE invitee = referrer");
     expect(rows.length).toBe(0);
   });
 

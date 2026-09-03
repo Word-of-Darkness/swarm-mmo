@@ -91,12 +91,11 @@ pub fn record_attestation(
     let row = HumanAttestation {
         identity: target,
         expires_at,
-        verified_at: ctx.timestamp,
     };
-    if ctx.db.human_attestation().identity().find(target).is_some() {
-        ctx.db.human_attestation().identity().update(row);
+    if ctx.db.human_attestation2().identity().find(target).is_some() {
+        ctx.db.human_attestation2().identity().update(row);
     } else {
-        ctx.db.human_attestation().insert(row);
+        ctx.db.human_attestation2().insert(row);
     }
     Ok(())
 }
@@ -197,7 +196,7 @@ pub fn verify_email(
     // discard its guest). The only value a guest can hold is credits (meteorites and
     // referral rewards) and the invites it has outstanding; `discard_guest_account`
     // carries both over, so nothing is lost either way.
-    let existing_owner = ctx.db.player_email().iter().find(|pe| {
+    let existing_owner = ctx.db.player_email2().iter().find(|pe| {
         pe.identity != target && pe.email == email
     });
 
@@ -302,19 +301,17 @@ pub fn verify_email(
         // belongs under the primary. Drop any row mistakenly stored under the
         // device (self-heals data written before this resolution existed).
         if account != target {
-            ctx.db.player_email().identity().delete(target);
+            ctx.db.player_email2().identity().delete(target);
         }
-        if ctx.db.player_email().identity().find(account).is_some() {
-            ctx.db.player_email().identity().update(PlayerEmail {
+        if ctx.db.player_email2().identity().find(account).is_some() {
+            ctx.db.player_email2().identity().update(PlayerEmail {
                 identity: account,
                 email,
-                token: None,
             });
         } else {
-            ctx.db.player_email().insert(PlayerEmail {
+            ctx.db.player_email2().insert(PlayerEmail {
                 identity: account,
                 email,
-                token: None,
             });
         }
         // Player may not exist yet (login-before-play flow); mark verified if present.

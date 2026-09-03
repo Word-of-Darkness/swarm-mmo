@@ -43,7 +43,7 @@ async function holdingsOf(identity: string): Promise<Holdings> {
   const count = async (sql: string) => (await querySql(sql)).length;
   return {
     planets: await count(`SELECT planet_id FROM planet WHERE owner_key = x'${identity}'`),
-    suns: await count(`SELECT sun_id FROM sun WHERE owner_key = x'${identity}'`),
+    suns: await count(`SELECT sun_id FROM sun2 WHERE owner_key = x'${identity}'`),
     swarms: await count(`SELECT swarm_id FROM swarm WHERE owner_id = x'${identity}'`),
     attackRelays: await count(
       `SELECT source_planet_id FROM attack_automation WHERE owner_id = x'${identity}'`,

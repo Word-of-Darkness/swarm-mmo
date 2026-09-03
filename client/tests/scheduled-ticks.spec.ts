@@ -57,8 +57,8 @@ test.describe("Scheduled ticks", () => {
     const me = await identityOf(page);
 
     // `grant_sun` stages the same ownership flip a capture does, which is what puts this
-    // player into `process_sun_production`'s tally.
-    const suns = await querySql("SELECT sun_id FROM sun LIMIT 1");
+    // player into `process_sun_production_v2`'s tally.
+    const suns = await querySql("SELECT sun_id FROM sun2 LIMIT 1");
     expect(suns.length, "the world generated no sun").toBe(1);
     const sunId = Number(col(suns[0], "sun_id", 0));
     expect(await callAsOwner("grant_sun", [sunId, me, 5000])).toBe("");
@@ -92,13 +92,13 @@ test.describe("Scheduled ticks", () => {
     await expect
       .poll(
         async () =>
-          (await querySql(`SELECT code FROM referral_code WHERE identity = x'${referrer}'`)).length,
+          (await querySql(`SELECT code FROM referral_code2 WHERE identity = x'${referrer}'`)).length,
         { timeout: 15_000 },
       )
       .toBe(1);
     const code = String(
       col(
-        (await querySql(`SELECT code FROM referral_code WHERE identity = x'${referrer}'`))[0],
+        (await querySql(`SELECT code FROM referral_code2 WHERE identity = x'${referrer}'`))[0],
         "code",
         0,
       ),
@@ -115,7 +115,7 @@ test.describe("Scheduled ticks", () => {
     expect(invitee).not.toBe(referrer);
 
     const referral = await querySql(
-      `SELECT paid FROM referral WHERE invitee = x'${invitee}'`,
+      `SELECT paid FROM referral2 WHERE invitee = x'${invitee}'`,
     );
     expect(referral.length, "joining with a code wrote no referral row").toBe(1);
     expect(col(referral[0], "paid", 0), "the referral was paid before qualifying").toBe(false);
@@ -143,7 +143,7 @@ test.describe("Scheduled ticks", () => {
     await expect
       .poll(
         async () => {
-          const rows = await querySql(`SELECT paid FROM referral WHERE invitee = x'${invitee}'`);
+          const rows = await querySql(`SELECT paid FROM referral2 WHERE invitee = x'${invitee}'`);
           return rows.length === 1 ? col(rows[0], "paid", 0) : null;
         },
         { timeout: TICK_WAIT_MS, intervals: [5_000] },

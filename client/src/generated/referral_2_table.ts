@@ -11,7 +11,7 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  identity: __t.identity().primaryKey(),
-  expiresAt: __t.timestamp().name("expires_at"),
-  verifiedAt: __t.timestamp().name("verified_at"),
+  invitee: __t.identity().primaryKey(),
+  referrer: __t.identity(),
+  paid: __t.bool(),
 });

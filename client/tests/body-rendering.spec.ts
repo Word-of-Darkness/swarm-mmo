@@ -228,7 +228,7 @@ test.describe("Body rendering", () => {
 
     const home = await homeOf(page);
     expect(home).not.toBeNull();
-    const suns = await querySql("SELECT position_x, position_y FROM sun");
+    const suns = await querySql("SELECT position_x, position_y FROM sun2");
     test.skip(suns.length === 0, "no sun in this world");
 
     const targets = suns.map((r) => ({
@@ -512,7 +512,7 @@ test.describe("Automation links", () => {
 
     const home = await homePlanet(page);
     const suns = await querySql(
-      `SELECT sun_id, position_x, position_y FROM sun WHERE galaxy_id = ${home.galaxyId}`,
+      `SELECT sun_id, position_x, position_y FROM sun2 WHERE galaxy_id = ${home.galaxyId}`,
     );
     test.skip(suns.length === 0, "no sun in this galaxy");
     const targets = suns

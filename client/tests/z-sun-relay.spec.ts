@@ -81,7 +81,7 @@ async function galaxyLayout() {
   const bh = { x: Number(col(gal[0], 1)), y: Number(col(gal[0], 2)) };
   const suns = (
     await querySql(
-      `SELECT sun_id, position_x, position_y, owner_key FROM sun WHERE galaxy_id = ${galaxyId}`,
+      `SELECT sun_id, position_x, position_y, owner_key FROM sun2 WHERE galaxy_id = ${galaxyId}`,
     )
   ).map((r) => ({
     id: String(col(r, 0)),
@@ -187,7 +187,7 @@ async function ownSunAt(
   const mine = await identityOf(page);
   expect(await callService("grant_sun", [Number(sunId), mine, GARRISON])).toBe("");
   expect(
-    (await querySql(`SELECT owner_key FROM sun WHERE sun_id = ${sunId}`)).map((r) => String(col(r, 0))).join(),
+    (await querySql(`SELECT owner_key FROM sun2 WHERE sun_id = ${sunId}`)).map((r) => String(col(r, 0))).join(),
   ).toContain(mine);
 
   // `focusPlayer` centres on an owned sun, but it can only see the rows the browser holds,
@@ -237,7 +237,7 @@ async function waitForCachedSun(
       page.evaluate((id) => {
         /* eslint-disable @typescript-eslint/no-explicit-any -- generated row types */
         const conn = (window as unknown as { __spacetimeDbConn?: any }).__spacetimeDbConn;
-        const s = conn && [...conn.db.sun.iter()].find((r: any) => String(r.sunId) === id);
+        const s = conn && [...conn.db.sun2.iter()].find((r: any) => String(r.sunId) === id);
         return s ? { probes: s.probeCount as number, owned: !!s.ownerId } : null;
         /* eslint-enable @typescript-eslint/no-explicit-any */
       }, sunId),
@@ -297,7 +297,7 @@ async function launchedSunSwarm(targetId: string, before: Set<string>) {
   const rows = await waitFor(
     () =>
       querySql(
-        `SELECT swarm_id, probe_count, target_black_hole FROM sun_swarm WHERE target_sun_id = ${targetId}`,
+        `SELECT swarm_id, probe_count, target_black_hole FROM sun_swarm2 WHERE target_sun_id = ${targetId}`,
       ),
     (r) => r.some((row) => !before.has(String(col(row, 0)))),
   );
@@ -308,7 +308,7 @@ async function launchedSunSwarm(targetId: string, before: Set<string>) {
 
 /** The swarm ids already flying at `targetId`, for `launchedSunSwarm` to diff against. */
 async function sunSwarmsAt(targetId: string): Promise<Set<string>> {
-  const rows = await querySql(`SELECT swarm_id FROM sun_swarm WHERE target_sun_id = ${targetId}`);
+  const rows = await querySql(`SELECT swarm_id FROM sun_swarm2 WHERE target_sun_id = ${targetId}`);
   return new Set(rows.map((r) => String(col(r, 0))));
 }
 
@@ -370,7 +370,7 @@ test.describe("Sun launches", () => {
     expect(launch.probes, "the launch carried nothing").toBeGreaterThan(0);
     expect(launch.probes, "the launch carried more than the sun held").toBeLessThanOrEqual(GARRISON);
     expect(launch.atBlackHole, "a sun-to-sun relay was recorded as a black-hole launch").toBe(false);
-    const left = await querySql(`SELECT probe_count FROM sun WHERE sun_id = ${source.id}`);
+    const left = await querySql(`SELECT probe_count FROM sun2 WHERE sun_id = ${source.id}`);
     expect(Number(col(left[0], 0)), "the source sun was not debited").toBe(GARRISON - launch.probes);
   });
 
@@ -435,7 +435,7 @@ test.describe("Sun launches", () => {
       "the relay fired below its own threshold",
     ).toEqual([]);
     expect(
-      Number(col((await querySql(`SELECT probe_count FROM sun WHERE sun_id = ${source.id}`))[0], 0)),
+      Number(col((await querySql(`SELECT probe_count FROM sun2 WHERE sun_id = ${source.id}`))[0], 0)),
       "the source was debited while its relay was still waiting",
     ).toBe(GARRISON);
 

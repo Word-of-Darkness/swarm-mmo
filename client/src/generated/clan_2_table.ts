@@ -11,8 +11,8 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  invitee: __t.identity().primaryKey(),
-  referrer: __t.identity(),
-  createdAt: __t.timestamp().name("created_at"),
-  paid: __t.bool(),
+  clanId: __t.u64().primaryKey().name("clan_id"),
+  name: __t.string(),
+  nameLower: __t.string().name("name_lower"),
+  leader: __t.identity(),
 });

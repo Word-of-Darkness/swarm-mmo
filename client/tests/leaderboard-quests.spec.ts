@@ -121,7 +121,7 @@ test.describe("Quest System", () => {
     expect(await callAsPlayer(page, "upgrade_planet", [Number(planetId)])).toBe("");
 
     const quests = await waitFor(
-      () => querySql(`SELECT quest_kind FROM player_quest WHERE player_id = x'${hex}'`),
+      () => querySql(`SELECT quest_kind FROM player_quest2 WHERE player_id = x'${hex}'`),
       (r) => r.length > 0
     );
     expect(quests.map((r) => Number(col(r, "quest_kind", 0)))).toContain(QUEST_UPGRADE_PLANET);
@@ -137,7 +137,7 @@ test.describe("Quest System", () => {
     await page.waitForTimeout(1000);
     const after = await credits();
     expect(Number(col(after[0], "credits", 0))).toBe(QUEST_REWARD_CREDITS);
-    const questRows = await querySql(`SELECT quest_kind FROM player_quest WHERE player_id = x'${hex}'`);
+    const questRows = await querySql(`SELECT quest_kind FROM player_quest2 WHERE player_id = x'${hex}'`);
     expect(questRows.filter((r) => Number(col(r, "quest_kind", 0)) === QUEST_UPGRADE_PLANET)).toHaveLength(1);
 
     // And the panel reflects it without a reload.

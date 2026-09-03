@@ -48,7 +48,7 @@ async function homeAndSun(page: Page) {
   const homeId = Number(col(mine[0], "planet_id", 0));
   const galaxyId = Number(col(mine[0], "galaxy_id", 1));
 
-  const suns = await querySql(`SELECT sun_id FROM sun WHERE galaxy_id = ${galaxyId}`);
+  const suns = await querySql(`SELECT sun_id FROM sun2 WHERE galaxy_id = ${galaxyId}`);
   expect(suns.length, "the home galaxy has no sun to attack").toBeGreaterThan(0);
   return { homeId, sunId: Number(col(suns[0], "sun_id", 0)) };
 }

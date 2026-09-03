@@ -13,7 +13,6 @@ import {
 export default __t.row({
   swarmId: __t.u64().primaryKey().name("swarm_id"),
   ownerId: __t.identity().name("owner_id"),
-  sourceSunId: __t.u64().name("source_sun_id"),
   sourceX: __t.i32().name("source_x"),
   sourceY: __t.i32().name("source_y"),
   targetX: __t.i32().name("target_x"),

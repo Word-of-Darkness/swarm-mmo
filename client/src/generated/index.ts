@@ -112,15 +112,14 @@ import AttackAutomationRow from "./attack_automation_table";
 import BlackHoleRow from "./black_hole_table";
 import ChatHeadRow from "./chat_head_table";
 import ChatMessageRow from "./chat_message_table";
-import ClanRow from "./clan_table";
+import Clan2Row from "./clan_2_table";
 import ClanChatMessageRow from "./clan_chat_message_table";
-import ClanInviteRow from "./clan_invite_table";
-import ClanMemberRow from "./clan_member_table";
+import ClanInvite2Row from "./clan_invite_2_table";
+import ClanMember2Row from "./clan_member_2_table";
 import CommandPresetRow from "./command_preset_table";
 import FeatureSubscriptionRow from "./feature_subscription_table";
 import GalaxyRow from "./galaxy_table";
-import GameLogRow from "./game_log_table";
-import HumanAttestationRow from "./human_attestation_table";
+import GameLog2Row from "./game_log_2_table";
 import IdentityLinkRow from "./identity_link_table";
 import LogPreferenceRow from "./log_preference_table";
 import MeteoriteRow from "./meteorite_table";
@@ -128,16 +127,16 @@ import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import PlayerActionMeterRow from "./player_action_meter_table";
 import PlayerPrivateRow from "./player_private_table";
-import PlayerQuestRow from "./player_quest_table";
+import PlayerQuest2Row from "./player_quest_2_table";
 import PlayerScoreRow from "./player_score_table";
 import PlayerTechRow from "./player_tech_table";
 import PlayerUnlockRow from "./player_unlock_table";
 import PlayerUpgradeRow from "./player_upgrade_table";
-import ReferralRow from "./referral_table";
-import ReferralCodeRow from "./referral_code_table";
-import SunRow from "./sun_table";
+import Referral2Row from "./referral_2_table";
+import ReferralCode2Row from "./referral_code_2_table";
+import Sun2Row from "./sun_2_table";
 import SunAttackAutomationRow from "./sun_attack_automation_table";
-import SunSwarmRow from "./sun_swarm_table";
+import SunSwarm2Row from "./sun_swarm_2_table";
 import SwarmRow from "./swarm_table";
 import UpgradeAutomationRow from "./upgrade_automation_table";
 
@@ -195,20 +194,20 @@ const tablesSchema = __schema({
       { name: 'chat_message_message_id_key', constraint: 'unique', columns: ['messageId'] },
     ],
   }, ChatMessageRow),
-  clan: __table({
-    name: 'clan',
+  clan2: __table({
+    name: 'clan2',
     indexes: [
-      { accessor: 'clan_id', name: 'clan_clan_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'clan_id', name: 'clan2_clan_id_idx_btree', algorithm: 'btree', columns: [
         'clanId',
       ] },
-      { accessor: 'name_lower', name: 'clan_name_lower_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'name_lower', name: 'clan2_name_lower_idx_btree', algorithm: 'btree', columns: [
         'nameLower',
       ] },
     ],
     constraints: [
-      { name: 'clan_clan_id_key', constraint: 'unique', columns: ['clanId'] },
+      { name: 'clan2_clan_id_key', constraint: 'unique', columns: ['clanId'] },
     ],
-  }, ClanRow),
+  }, Clan2Row),
   clanChatMessage: __table({
     name: 'clan_chat_message',
     indexes: [
@@ -226,40 +225,40 @@ const tablesSchema = __schema({
       { name: 'clan_chat_message_message_id_key', constraint: 'unique', columns: ['messageId'] },
     ],
   }, ClanChatMessageRow),
-  clanInvite: __table({
-    name: 'clan_invite',
+  clanInvite2: __table({
+    name: 'clan_invite2',
     indexes: [
-      { accessor: 'clan_id', name: 'clan_invite_clan_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'clan_id', name: 'clan_invite2_clan_id_idx_btree', algorithm: 'btree', columns: [
         'clanId',
       ] },
-      { accessor: 'invite_id', name: 'clan_invite_invite_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'invite_id', name: 'clan_invite2_invite_id_idx_btree', algorithm: 'btree', columns: [
         'inviteId',
       ] },
-      { accessor: 'to_player', name: 'clan_invite_to_player_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'to_player', name: 'clan_invite2_to_player_idx_btree', algorithm: 'btree', columns: [
         'toPlayer',
       ] },
     ],
     constraints: [
-      { name: 'clan_invite_invite_id_key', constraint: 'unique', columns: ['inviteId'] },
+      { name: 'clan_invite2_invite_id_key', constraint: 'unique', columns: ['inviteId'] },
     ],
-  }, ClanInviteRow),
-  clanMember: __table({
-    name: 'clan_member',
+  }, ClanInvite2Row),
+  clanMember2: __table({
+    name: 'clan_member2',
     indexes: [
-      { accessor: 'clan_id', name: 'clan_member_clan_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'clan_id', name: 'clan_member2_clan_id_idx_btree', algorithm: 'btree', columns: [
         'clanId',
       ] },
-      { accessor: 'member_id', name: 'clan_member_member_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'member_id', name: 'clan_member2_member_id_idx_btree', algorithm: 'btree', columns: [
         'memberId',
       ] },
-      { accessor: 'player_id', name: 'clan_member_player_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'player_id', name: 'clan_member2_player_id_idx_btree', algorithm: 'btree', columns: [
         'playerId',
       ] },
     ],
     constraints: [
-      { name: 'clan_member_member_id_key', constraint: 'unique', columns: ['memberId'] },
+      { name: 'clan_member2_member_id_key', constraint: 'unique', columns: ['memberId'] },
     ],
-  }, ClanMemberRow),
+  }, ClanMember2Row),
   commandPreset: __table({
     name: 'command_preset',
     indexes: [
@@ -299,31 +298,20 @@ const tablesSchema = __schema({
       { name: 'galaxy_galaxy_id_key', constraint: 'unique', columns: ['galaxyId'] },
     ],
   }, GalaxyRow),
-  gameLog: __table({
-    name: 'game_log',
+  gameLog2: __table({
+    name: 'game_log2',
     indexes: [
-      { accessor: 'log_id', name: 'game_log_log_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'log_id', name: 'game_log2_log_id_idx_btree', algorithm: 'btree', columns: [
         'logId',
       ] },
-      { accessor: 'player_id', name: 'game_log_player_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'player_id', name: 'game_log2_player_id_idx_btree', algorithm: 'btree', columns: [
         'playerId',
       ] },
     ],
     constraints: [
-      { name: 'game_log_log_id_key', constraint: 'unique', columns: ['logId'] },
+      { name: 'game_log2_log_id_key', constraint: 'unique', columns: ['logId'] },
     ],
-  }, GameLogRow),
-  humanAttestation: __table({
-    name: 'human_attestation',
-    indexes: [
-      { accessor: 'identity', name: 'human_attestation_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
-      ] },
-    ],
-    constraints: [
-      { name: 'human_attestation_identity_key', constraint: 'unique', columns: ['identity'] },
-    ],
-  }, HumanAttestationRow),
+  }, GameLog2Row),
   identityLink: __table({
     name: 'identity_link',
     indexes: [
@@ -426,20 +414,20 @@ const tablesSchema = __schema({
       { name: 'player_private_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
   }, PlayerPrivateRow),
-  playerQuest: __table({
-    name: 'player_quest',
+  playerQuest2: __table({
+    name: 'player_quest2',
     indexes: [
-      { accessor: 'player_id', name: 'player_quest_player_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'player_id', name: 'player_quest2_player_id_idx_btree', algorithm: 'btree', columns: [
         'playerId',
       ] },
-      { accessor: 'quest_row_id', name: 'player_quest_quest_row_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'quest_row_id', name: 'player_quest2_quest_row_id_idx_btree', algorithm: 'btree', columns: [
         'questRowId',
       ] },
     ],
     constraints: [
-      { name: 'player_quest_quest_row_id_key', constraint: 'unique', columns: ['questRowId'] },
+      { name: 'player_quest2_quest_row_id_key', constraint: 'unique', columns: ['questRowId'] },
     ],
-  }, PlayerQuestRow),
+  }, PlayerQuest2Row),
   playerScore: __table({
     name: 'player_score',
     indexes: [
@@ -490,58 +478,58 @@ const tablesSchema = __schema({
       { name: 'player_upgrade_upgrade_id_key', constraint: 'unique', columns: ['upgradeId'] },
     ],
   }, PlayerUpgradeRow),
-  referral: __table({
-    name: 'referral',
+  referral2: __table({
+    name: 'referral2',
     indexes: [
-      { accessor: 'invitee', name: 'referral_invitee_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'invitee', name: 'referral2_invitee_idx_btree', algorithm: 'btree', columns: [
         'invitee',
       ] },
-      { accessor: 'paid', name: 'referral_paid_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'paid', name: 'referral2_paid_idx_btree', algorithm: 'btree', columns: [
         'paid',
       ] },
-      { accessor: 'referrer', name: 'referral_referrer_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'referrer', name: 'referral2_referrer_idx_btree', algorithm: 'btree', columns: [
         'referrer',
       ] },
     ],
     constraints: [
-      { name: 'referral_invitee_key', constraint: 'unique', columns: ['invitee'] },
+      { name: 'referral2_invitee_key', constraint: 'unique', columns: ['invitee'] },
     ],
-  }, ReferralRow),
-  referralCode: __table({
-    name: 'referral_code',
+  }, Referral2Row),
+  referralCode2: __table({
+    name: 'referral_code2',
     indexes: [
-      { accessor: 'code', name: 'referral_code_code_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'code', name: 'referral_code2_code_idx_btree', algorithm: 'btree', columns: [
         'code',
       ] },
-      { accessor: 'identity', name: 'referral_code_identity_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'identity', name: 'referral_code2_identity_idx_btree', algorithm: 'btree', columns: [
         'identity',
       ] },
     ],
     constraints: [
-      { name: 'referral_code_code_key', constraint: 'unique', columns: ['code'] },
+      { name: 'referral_code2_code_key', constraint: 'unique', columns: ['code'] },
     ],
-  }, ReferralCodeRow),
-  sun: __table({
-    name: 'sun',
+  }, ReferralCode2Row),
+  sun2: __table({
+    name: 'sun2',
     indexes: [
-      { accessor: 'galaxy_id', name: 'sun_galaxy_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'galaxy_id', name: 'sun2_galaxy_id_idx_btree', algorithm: 'btree', columns: [
         'galaxyId',
       ] },
-      { accessor: 'owner_key', name: 'sun_owner_key_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'owner_key', name: 'sun2_owner_key_idx_btree', algorithm: 'btree', columns: [
         'ownerKey',
       ] },
-      { accessor: 'sun_pos', name: 'sun_position_x_position_y_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'sun_pos', name: 'sun2_position_x_position_y_idx_btree', algorithm: 'btree', columns: [
         'positionX',
         'positionY',
       ] },
-      { accessor: 'sun_id', name: 'sun_sun_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'sun_id', name: 'sun2_sun_id_idx_btree', algorithm: 'btree', columns: [
         'sunId',
       ] },
     ],
     constraints: [
-      { name: 'sun_sun_id_key', constraint: 'unique', columns: ['sunId'] },
+      { name: 'sun2_sun_id_key', constraint: 'unique', columns: ['sunId'] },
     ],
-  }, SunRow),
+  }, Sun2Row),
   sunAttackAutomation: __table({
     name: 'sun_attack_automation',
     indexes: [
@@ -556,31 +544,31 @@ const tablesSchema = __schema({
       { name: 'sun_attack_automation_source_sun_id_key', constraint: 'unique', columns: ['sourceSunId'] },
     ],
   }, SunAttackAutomationRow),
-  sunSwarm: __table({
-    name: 'sun_swarm',
+  sunSwarm2: __table({
+    name: 'sun_swarm2',
     indexes: [
-      { accessor: 'owner_id', name: 'sun_swarm_owner_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'owner_id', name: 'sun_swarm2_owner_id_idx_btree', algorithm: 'btree', columns: [
         'ownerId',
       ] },
-      { accessor: 'sun_swarm_source', name: 'sun_swarm_source_x_source_y_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'sun_swarm_source', name: 'sun_swarm2_source_x_source_y_idx_btree', algorithm: 'btree', columns: [
         'sourceX',
         'sourceY',
       ] },
-      { accessor: 'swarm_id', name: 'sun_swarm_swarm_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'swarm_id', name: 'sun_swarm2_swarm_id_idx_btree', algorithm: 'btree', columns: [
         'swarmId',
       ] },
-      { accessor: 'target_sun_id', name: 'sun_swarm_target_sun_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'target_sun_id', name: 'sun_swarm2_target_sun_id_idx_btree', algorithm: 'btree', columns: [
         'targetSunId',
       ] },
-      { accessor: 'sun_swarm_target', name: 'sun_swarm_target_x_target_y_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'sun_swarm_target', name: 'sun_swarm2_target_x_target_y_idx_btree', algorithm: 'btree', columns: [
         'targetX',
         'targetY',
       ] },
     ],
     constraints: [
-      { name: 'sun_swarm_swarm_id_key', constraint: 'unique', columns: ['swarmId'] },
+      { name: 'sun_swarm2_swarm_id_key', constraint: 'unique', columns: ['swarmId'] },
     ],
-  }, SunSwarmRow),
+  }, SunSwarm2Row),
   swarm: __table({
     name: 'swarm',
     indexes: [
@@ -715,18 +703,16 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "chat_message": Omit<typeof tablesSchema.schemaType.tables["chatMessage"], "accessorName"> & { readonly accessorName: "chat_message" };
     /** @deprecated Use `clanChatMessage` instead. This alias will be removed in the next major version. */
     readonly "clan_chat_message": Omit<typeof tablesSchema.schemaType.tables["clanChatMessage"], "accessorName"> & { readonly accessorName: "clan_chat_message" };
-    /** @deprecated Use `clanInvite` instead. This alias will be removed in the next major version. */
-    readonly "clan_invite": Omit<typeof tablesSchema.schemaType.tables["clanInvite"], "accessorName"> & { readonly accessorName: "clan_invite" };
-    /** @deprecated Use `clanMember` instead. This alias will be removed in the next major version. */
-    readonly "clan_member": Omit<typeof tablesSchema.schemaType.tables["clanMember"], "accessorName"> & { readonly accessorName: "clan_member" };
+    /** @deprecated Use `clanInvite2` instead. This alias will be removed in the next major version. */
+    readonly "clan_invite2": Omit<typeof tablesSchema.schemaType.tables["clanInvite2"], "accessorName"> & { readonly accessorName: "clan_invite2" };
+    /** @deprecated Use `clanMember2` instead. This alias will be removed in the next major version. */
+    readonly "clan_member2": Omit<typeof tablesSchema.schemaType.tables["clanMember2"], "accessorName"> & { readonly accessorName: "clan_member2" };
     /** @deprecated Use `commandPreset` instead. This alias will be removed in the next major version. */
     readonly "command_preset": Omit<typeof tablesSchema.schemaType.tables["commandPreset"], "accessorName"> & { readonly accessorName: "command_preset" };
     /** @deprecated Use `featureSubscription` instead. This alias will be removed in the next major version. */
     readonly "feature_subscription": Omit<typeof tablesSchema.schemaType.tables["featureSubscription"], "accessorName"> & { readonly accessorName: "feature_subscription" };
-    /** @deprecated Use `gameLog` instead. This alias will be removed in the next major version. */
-    readonly "game_log": Omit<typeof tablesSchema.schemaType.tables["gameLog"], "accessorName"> & { readonly accessorName: "game_log" };
-    /** @deprecated Use `humanAttestation` instead. This alias will be removed in the next major version. */
-    readonly "human_attestation": Omit<typeof tablesSchema.schemaType.tables["humanAttestation"], "accessorName"> & { readonly accessorName: "human_attestation" };
+    /** @deprecated Use `gameLog2` instead. This alias will be removed in the next major version. */
+    readonly "game_log2": Omit<typeof tablesSchema.schemaType.tables["gameLog2"], "accessorName"> & { readonly accessorName: "game_log2" };
     /** @deprecated Use `identityLink` instead. This alias will be removed in the next major version. */
     readonly "identity_link": Omit<typeof tablesSchema.schemaType.tables["identityLink"], "accessorName"> & { readonly accessorName: "identity_link" };
     /** @deprecated Use `logPreference` instead. This alias will be removed in the next major version. */
@@ -735,8 +721,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "player_action_meter": Omit<typeof tablesSchema.schemaType.tables["playerActionMeter"], "accessorName"> & { readonly accessorName: "player_action_meter" };
     /** @deprecated Use `playerPrivate` instead. This alias will be removed in the next major version. */
     readonly "player_private": Omit<typeof tablesSchema.schemaType.tables["playerPrivate"], "accessorName"> & { readonly accessorName: "player_private" };
-    /** @deprecated Use `playerQuest` instead. This alias will be removed in the next major version. */
-    readonly "player_quest": Omit<typeof tablesSchema.schemaType.tables["playerQuest"], "accessorName"> & { readonly accessorName: "player_quest" };
+    /** @deprecated Use `playerQuest2` instead. This alias will be removed in the next major version. */
+    readonly "player_quest2": Omit<typeof tablesSchema.schemaType.tables["playerQuest2"], "accessorName"> & { readonly accessorName: "player_quest2" };
     /** @deprecated Use `playerScore` instead. This alias will be removed in the next major version. */
     readonly "player_score": Omit<typeof tablesSchema.schemaType.tables["playerScore"], "accessorName"> & { readonly accessorName: "player_score" };
     /** @deprecated Use `playerTech` instead. This alias will be removed in the next major version. */
@@ -745,12 +731,12 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "player_unlock": Omit<typeof tablesSchema.schemaType.tables["playerUnlock"], "accessorName"> & { readonly accessorName: "player_unlock" };
     /** @deprecated Use `playerUpgrade` instead. This alias will be removed in the next major version. */
     readonly "player_upgrade": Omit<typeof tablesSchema.schemaType.tables["playerUpgrade"], "accessorName"> & { readonly accessorName: "player_upgrade" };
-    /** @deprecated Use `referralCode` instead. This alias will be removed in the next major version. */
-    readonly "referral_code": Omit<typeof tablesSchema.schemaType.tables["referralCode"], "accessorName"> & { readonly accessorName: "referral_code" };
+    /** @deprecated Use `referralCode2` instead. This alias will be removed in the next major version. */
+    readonly "referral_code2": Omit<typeof tablesSchema.schemaType.tables["referralCode2"], "accessorName"> & { readonly accessorName: "referral_code2" };
     /** @deprecated Use `sunAttackAutomation` instead. This alias will be removed in the next major version. */
     readonly "sun_attack_automation": Omit<typeof tablesSchema.schemaType.tables["sunAttackAutomation"], "accessorName"> & { readonly accessorName: "sun_attack_automation" };
-    /** @deprecated Use `sunSwarm` instead. This alias will be removed in the next major version. */
-    readonly "sun_swarm": Omit<typeof tablesSchema.schemaType.tables["sunSwarm"], "accessorName"> & { readonly accessorName: "sun_swarm" };
+    /** @deprecated Use `sunSwarm2` instead. This alias will be removed in the next major version. */
+    readonly "sun_swarm2": Omit<typeof tablesSchema.schemaType.tables["sunSwarm2"], "accessorName"> & { readonly accessorName: "sun_swarm2" };
     /** @deprecated Use `upgradeAutomation` instead. This alias will be removed in the next major version. */
     readonly "upgrade_automation": Omit<typeof tablesSchema.schemaType.tables["upgradeAutomation"], "accessorName"> & { readonly accessorName: "upgrade_automation" };
   };
@@ -776,24 +762,23 @@ const tableAccessorAliases = {
   "chat_head": "chatHead",
   "chat_message": "chatMessage",
   "clan_chat_message": "clanChatMessage",
-  "clan_invite": "clanInvite",
-  "clan_member": "clanMember",
+  "clan_invite2": "clanInvite2",
+  "clan_member2": "clanMember2",
   "command_preset": "commandPreset",
   "feature_subscription": "featureSubscription",
-  "game_log": "gameLog",
-  "human_attestation": "humanAttestation",
+  "game_log2": "gameLog2",
   "identity_link": "identityLink",
   "log_preference": "logPreference",
   "player_action_meter": "playerActionMeter",
   "player_private": "playerPrivate",
-  "player_quest": "playerQuest",
+  "player_quest2": "playerQuest2",
   "player_score": "playerScore",
   "player_tech": "playerTech",
   "player_unlock": "playerUnlock",
   "player_upgrade": "playerUpgrade",
-  "referral_code": "referralCode",
+  "referral_code2": "referralCode2",
   "sun_attack_automation": "sunAttackAutomation",
-  "sun_swarm": "sunSwarm",
+  "sun_swarm2": "sunSwarm2",
   "upgrade_automation": "upgradeAutomation",
 } as const;
 
@@ -825,18 +810,16 @@ export type DbView = __DbViewBase & {
   readonly "chat_message": __DbViewBase["chatMessage"];
   /** @deprecated Use `clanChatMessage` instead. This alias will be removed in the next major version. */
   readonly "clan_chat_message": __DbViewBase["clanChatMessage"];
-  /** @deprecated Use `clanInvite` instead. This alias will be removed in the next major version. */
-  readonly "clan_invite": __DbViewBase["clanInvite"];
-  /** @deprecated Use `clanMember` instead. This alias will be removed in the next major version. */
-  readonly "clan_member": __DbViewBase["clanMember"];
+  /** @deprecated Use `clanInvite2` instead. This alias will be removed in the next major version. */
+  readonly "clan_invite2": __DbViewBase["clanInvite2"];
+  /** @deprecated Use `clanMember2` instead. This alias will be removed in the next major version. */
+  readonly "clan_member2": __DbViewBase["clanMember2"];
   /** @deprecated Use `commandPreset` instead. This alias will be removed in the next major version. */
   readonly "command_preset": __DbViewBase["commandPreset"];
   /** @deprecated Use `featureSubscription` instead. This alias will be removed in the next major version. */
   readonly "feature_subscription": __DbViewBase["featureSubscription"];
-  /** @deprecated Use `gameLog` instead. This alias will be removed in the next major version. */
-  readonly "game_log": __DbViewBase["gameLog"];
-  /** @deprecated Use `humanAttestation` instead. This alias will be removed in the next major version. */
-  readonly "human_attestation": __DbViewBase["humanAttestation"];
+  /** @deprecated Use `gameLog2` instead. This alias will be removed in the next major version. */
+  readonly "game_log2": __DbViewBase["gameLog2"];
   /** @deprecated Use `identityLink` instead. This alias will be removed in the next major version. */
   readonly "identity_link": __DbViewBase["identityLink"];
   /** @deprecated Use `logPreference` instead. This alias will be removed in the next major version. */
@@ -845,8 +828,8 @@ export type DbView = __DbViewBase & {
   readonly "player_action_meter": __DbViewBase["playerActionMeter"];
   /** @deprecated Use `playerPrivate` instead. This alias will be removed in the next major version. */
   readonly "player_private": __DbViewBase["playerPrivate"];
-  /** @deprecated Use `playerQuest` instead. This alias will be removed in the next major version. */
-  readonly "player_quest": __DbViewBase["playerQuest"];
+  /** @deprecated Use `playerQuest2` instead. This alias will be removed in the next major version. */
+  readonly "player_quest2": __DbViewBase["playerQuest2"];
   /** @deprecated Use `playerScore` instead. This alias will be removed in the next major version. */
   readonly "player_score": __DbViewBase["playerScore"];
   /** @deprecated Use `playerTech` instead. This alias will be removed in the next major version. */
@@ -855,12 +838,12 @@ export type DbView = __DbViewBase & {
   readonly "player_unlock": __DbViewBase["playerUnlock"];
   /** @deprecated Use `playerUpgrade` instead. This alias will be removed in the next major version. */
   readonly "player_upgrade": __DbViewBase["playerUpgrade"];
-  /** @deprecated Use `referralCode` instead. This alias will be removed in the next major version. */
-  readonly "referral_code": __DbViewBase["referralCode"];
+  /** @deprecated Use `referralCode2` instead. This alias will be removed in the next major version. */
+  readonly "referral_code2": __DbViewBase["referralCode2"];
   /** @deprecated Use `sunAttackAutomation` instead. This alias will be removed in the next major version. */
   readonly "sun_attack_automation": __DbViewBase["sunAttackAutomation"];
-  /** @deprecated Use `sunSwarm` instead. This alias will be removed in the next major version. */
-  readonly "sun_swarm": __DbViewBase["sunSwarm"];
+  /** @deprecated Use `sunSwarm2` instead. This alias will be removed in the next major version. */
+  readonly "sun_swarm2": __DbViewBase["sunSwarm2"];
   /** @deprecated Use `upgradeAutomation` instead. This alias will be removed in the next major version. */
   readonly "upgrade_automation": __DbViewBase["upgradeAutomation"];
 };
@@ -877,18 +860,16 @@ export type Tables = __TablesBase & {
   readonly "chat_message": __TablesBase["chatMessage"];
   /** @deprecated Use `clanChatMessage` instead. This alias will be removed in the next major version. */
   readonly "clan_chat_message": __TablesBase["clanChatMessage"];
-  /** @deprecated Use `clanInvite` instead. This alias will be removed in the next major version. */
-  readonly "clan_invite": __TablesBase["clanInvite"];
-  /** @deprecated Use `clanMember` instead. This alias will be removed in the next major version. */
-  readonly "clan_member": __TablesBase["clanMember"];
+  /** @deprecated Use `clanInvite2` instead. This alias will be removed in the next major version. */
+  readonly "clan_invite2": __TablesBase["clanInvite2"];
+  /** @deprecated Use `clanMember2` instead. This alias will be removed in the next major version. */
+  readonly "clan_member2": __TablesBase["clanMember2"];
   /** @deprecated Use `commandPreset` instead. This alias will be removed in the next major version. */
   readonly "command_preset": __TablesBase["commandPreset"];
   /** @deprecated Use `featureSubscription` instead. This alias will be removed in the next major version. */
   readonly "feature_subscription": __TablesBase["featureSubscription"];
-  /** @deprecated Use `gameLog` instead. This alias will be removed in the next major version. */
-  readonly "game_log": __TablesBase["gameLog"];
-  /** @deprecated Use `humanAttestation` instead. This alias will be removed in the next major version. */
-  readonly "human_attestation": __TablesBase["humanAttestation"];
+  /** @deprecated Use `gameLog2` instead. This alias will be removed in the next major version. */
+  readonly "game_log2": __TablesBase["gameLog2"];
   /** @deprecated Use `identityLink` instead. This alias will be removed in the next major version. */
   readonly "identity_link": __TablesBase["identityLink"];
   /** @deprecated Use `logPreference` instead. This alias will be removed in the next major version. */
@@ -897,8 +878,8 @@ export type Tables = __TablesBase & {
   readonly "player_action_meter": __TablesBase["playerActionMeter"];
   /** @deprecated Use `playerPrivate` instead. This alias will be removed in the next major version. */
   readonly "player_private": __TablesBase["playerPrivate"];
-  /** @deprecated Use `playerQuest` instead. This alias will be removed in the next major version. */
-  readonly "player_quest": __TablesBase["playerQuest"];
+  /** @deprecated Use `playerQuest2` instead. This alias will be removed in the next major version. */
+  readonly "player_quest2": __TablesBase["playerQuest2"];
   /** @deprecated Use `playerScore` instead. This alias will be removed in the next major version. */
   readonly "player_score": __TablesBase["playerScore"];
   /** @deprecated Use `playerTech` instead. This alias will be removed in the next major version. */
@@ -907,12 +888,12 @@ export type Tables = __TablesBase & {
   readonly "player_unlock": __TablesBase["playerUnlock"];
   /** @deprecated Use `playerUpgrade` instead. This alias will be removed in the next major version. */
   readonly "player_upgrade": __TablesBase["playerUpgrade"];
-  /** @deprecated Use `referralCode` instead. This alias will be removed in the next major version. */
-  readonly "referral_code": __TablesBase["referralCode"];
+  /** @deprecated Use `referralCode2` instead. This alias will be removed in the next major version. */
+  readonly "referral_code2": __TablesBase["referralCode2"];
   /** @deprecated Use `sunAttackAutomation` instead. This alias will be removed in the next major version. */
   readonly "sun_attack_automation": __TablesBase["sunAttackAutomation"];
-  /** @deprecated Use `sunSwarm` instead. This alias will be removed in the next major version. */
-  readonly "sun_swarm": __TablesBase["sunSwarm"];
+  /** @deprecated Use `sunSwarm2` instead. This alias will be removed in the next major version. */
+  readonly "sun_swarm2": __TablesBase["sunSwarm2"];
   /** @deprecated Use `upgradeAutomation` instead. This alias will be removed in the next major version. */
   readonly "upgrade_automation": __TablesBase["upgradeAutomation"];
 };

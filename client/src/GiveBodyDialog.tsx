@@ -56,7 +56,7 @@ export default function GiveBodyDialog({
     for (const p of conn.db.player.iter()) {
       nameByHex.set(hexOf(p.identity), { username: p.username || "Guest", color: p.color });
     }
-    return [...conn.db.clan_member.iter()]
+    return [...conn.db.clan_member2.iter()]
       .filter((m) => m.clanId === membership.clanId)
       .map((m) => hexOf(m.playerId))
       .filter((hex) => hex !== myIdentity)

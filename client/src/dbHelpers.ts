@@ -28,7 +28,7 @@ export function findPlayerPrivateByHex(conn: DbConnection, identityHex: string) 
  * previously duplicated across several panels and the game canvas.
  */
 export function getMyClanMembership(conn: DbConnection, myIdentity: string) {
-  for (const m of conn.db.clan_member.iter()) {
+  for (const m of conn.db.clan_member2.iter()) {
     if (hexOf(m.playerId) === myIdentity) return m;
   }
   return undefined;
@@ -41,7 +41,7 @@ export function getMyClanMembership(conn: DbConnection, myIdentity: string) {
 export function getMyClan(conn: DbConnection, myIdentity: string) {
   const membership = getMyClanMembership(conn, myIdentity);
   if (!membership) return null;
-  for (const c of conn.db.clan.iter()) {
+  for (const c of conn.db.clan2.iter()) {
     if (Number(c.clanId) === Number(membership.clanId)) {
       return { membership, clan: c };
     }
@@ -95,7 +95,7 @@ export function getAllianceHexes(conn: DbConnection, myIdentity: string): Set<st
   const membership = getMyClanMembership(conn, myIdentity);
   if (!membership) return new Set([myIdentity]);
   const hexes = new Set<string>([myIdentity]);
-  for (const m of conn.db.clan_member.iter()) {
+  for (const m of conn.db.clan_member2.iter()) {
     if (m.clanId === membership.clanId) hexes.add(hexOf(m.playerId));
   }
   return hexes;

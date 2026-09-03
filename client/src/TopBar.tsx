@@ -48,12 +48,12 @@ function UserMenu({ conn, myIdentity, open, setOpen }: { conn: DbConnection; myI
 
 function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
   const t = useT();
-  useDbChange([conn.db.game_log, conn.db.player_private]);
+  useDbChange([conn.db.game_log2, conn.db.player_private]);
 
   const priv = findPlayerPrivateByHex(conn, myIdentity);
   const lastSeen = priv ? Number(priv.lastSeenLogId) : 0;
   let hasUnread = false;
-  for (const l of conn.db.game_log.iter()) {
+  for (const l of conn.db.game_log2.iter()) {
     if (hexOf(l.playerId) === myIdentity && Number(l.logId) > lastSeen) { hasUnread = true; break; }
   }
 
@@ -67,7 +67,7 @@ function LogsButton({ conn, myIdentity, active, onClick }: { conn: DbConnection;
 
 function ChatButton({ conn, myIdentity, active, onClick }: { conn: DbConnection; myIdentity: string; active: boolean; onClick: () => void }) {
   const t = useT();
-  useDbChange([conn.db.chat_head, conn.db.clan_chat_message, conn.db.player_private, conn.db.clan_member]);
+  useDbChange([conn.db.chat_head, conn.db.clan_chat_message, conn.db.player_private, conn.db.clan_member2]);
 
   const priv = findPlayerPrivateByHex(conn, myIdentity);
   const lastSeenChat = priv ? Number(priv.lastSeenChatId) : 0;

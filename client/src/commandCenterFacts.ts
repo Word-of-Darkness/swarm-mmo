@@ -147,7 +147,7 @@ export function collectBodies(
   // Suns owned by the player or a clan-mate, which is what "friendly" means for
   // both the proximity bonus and the relay target.
   const friendlySuns: SunPoint[] = [];
-  for (const sun of conn.db.sun.iter()) {
+  for (const sun of conn.db.sun2.iter()) {
     const hex = hexOfOrNull(sun.ownerId);
     if (!hex || !allyHexes.has(hex)) continue;
     friendlySuns.push({ id: sun.sunId, x: sun.positionX, y: sun.positionY, galaxyId: sun.galaxyId });
@@ -313,7 +313,7 @@ function collectSuns(
       if (allyHexes.has(hexOf(s.ownerId))) continue;
       attacked.add(s.targetSunId);
     }
-    for (const s of conn.db.sun_swarm.iter()) {
+    for (const s of conn.db.sun_swarm2.iter()) {
       if (s.targetBlackHole) continue;
       if (allyHexes.has(hexOf(s.ownerId))) continue;
       attacked.add(s.targetSunId);
@@ -340,7 +340,7 @@ function collectSuns(
   for (const bh of conn.db.black_hole.iter()) galaxiesWithBlackHole.add(bh.galaxyId);
 
   const out: BodyFacts[] = [];
-  for (const s of conn.db.sun.iter()) {
+  for (const s of conn.db.sun2.iter()) {
     if (hexOfOrNull(s.ownerId) !== myIdentity) continue;
     const relay = relays.get(s.sunId);
     out.push({
@@ -395,7 +395,7 @@ function collectBlackHoles(
   // given, so passing the full list once per black hole made this O(galaxies x suns).
   const sunsByGalaxy = new Map<bigint, SunControlInput[]>();
   if (needs.sunControl) {
-    for (const s of conn.db.sun.iter()) {
+    for (const s of conn.db.sun2.iter()) {
       let arr = sunsByGalaxy.get(s.galaxyId);
       if (!arr) { arr = []; sunsByGalaxy.set(s.galaxyId, arr); }
       arr.push({ galaxyId: s.galaxyId, ownerHex: hexOfOrNull(s.ownerId) });

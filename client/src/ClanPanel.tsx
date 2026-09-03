@@ -34,7 +34,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
   const [clanName, setClanName] = useState("");
   const [inviteUsername, setInviteUsername] = useState("");
   const [error, setError] = useState("");
-  const dbVersion = useDbChange([conn.db.clan, conn.db.clan_member, conn.db.clan_invite, conn.db.player]);
+  const dbVersion = useDbChange([conn.db.clan2, conn.db.clan_member2, conn.db.clan_invite2, conn.db.player]);
 
   const myClanInfo = useMemo(
     () => getMyClan(conn, myIdentity),
@@ -51,7 +51,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
 
   // Pending invites for me
   const pendingInvites = useMemo(
-    () => [...conn.db.clan_invite.iter()].filter((inv) => hexOf(inv.toPlayer) === myIdentity),
+    () => [...conn.db.clan_invite2.iter()].filter((inv) => hexOf(inv.toPlayer) === myIdentity),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [conn, myIdentity, dbVersion]
   );
@@ -64,7 +64,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
       playerByHex.set(hexOf(p.identity), { username: p.username || "Guest", color: p.color });
     }
     const leaderHex = hexOf(myClan.leader);
-    return [...conn.db.clan_member.iter()]
+    return [...conn.db.clan_member2.iter()]
       .filter((m) => Number(m.clanId) === Number(myClan.clanId))
       .map((m) => {
         const hex = hexOf(m.playerId);
@@ -129,7 +129,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
 
   // Outgoing invites from my clan
   const outgoingInvites = myClan
-    ? [...conn.db.clan_invite.iter()].filter(
+    ? [...conn.db.clan_invite2.iter()].filter(
         (inv) => Number(inv.clanId) === Number(myClan.clanId)
       )
     : [];
@@ -141,7 +141,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
         <div style={{ marginBottom: 12 }}>
           <SectionLabel>{t("clan.pendingInvites")}</SectionLabel>
           {pendingInvites.map((inv) => {
-            const clan = [...conn.db.clan.iter()].find(
+            const clan = [...conn.db.clan2.iter()].find(
               (c) => Number(c.clanId) === Number(inv.clanId)
             );
             return (

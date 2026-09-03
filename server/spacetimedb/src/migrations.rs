@@ -15,8 +15,9 @@ use crate::*;
 ///
 /// Reference — previous migrations (all since removed) copied clan-owned energy/upgrades
 /// onto individual players and then zeroed the source; refunded a removed upgrade type;
-/// cleared removed schedules; adopted a pre-multi-galaxy world into "galaxy 0"; and
-/// backfilled `player_private` from the mirror columns that used to sit on `player`.
+/// cleared removed schedules; adopted a pre-multi-galaxy world into "galaxy 0";
+/// backfilled `player_private` from the mirror columns that used to sit on `player`; and
+/// blanked the retired `player_email.token` column (the table split below then dropped it).
 ///
 /// NOTE ON AUTHORIZATION: this reducer is deliberately not gated on `require_service`.
 /// The publish scripts call it as the CLI owner identity, whereas the registered service
@@ -32,9 +33,24 @@ use crate::*;
 #[reducer]
 #[allow(unused_variables)]
 pub fn migration_update(ctx: &ReducerContext) {
+    // ── Dead-column table splits ──────────────────────────────────────────────
+    // SpacetimeDB cannot drop a column in place, so each table that carried a dead
+    // column was renamed to `<x>2` and its rows are copied over here; see the note
+    // above the retired definitions at the bottom of this file. These run before
+    // everything else so the older migrations below, which read the live accessors,
+    // see the copied rows on any replay.
+    migrate_sun_split(ctx);
+    migrate_game_log_split(ctx);
+    migrate_clan_split(ctx);
+    migrate_referral_split(ctx);
+    migrate_player_quest_split(ctx);
+    migrate_human_attestation_split(ctx);
+    migrate_player_email_split(ctx);
+    migrate_command_schedule_split(ctx);
+    migrate_drain_sun_production_schedule(ctx);
+
     migrate_tech_quadratic_reset(ctx);
     migrate_backfill_owner_key(ctx);
-    migrate_clear_email_tokens(ctx);
     migrate_player_score_split(ctx);
     // Deliberately last of the tech-touching migrations: it derives from
     // `player_upgrade`, which `migrate_tech_quadratic_reset` above may have just zeroed.
@@ -153,31 +169,6 @@ fn migrate_player_score_split(ctx: &ReducerContext) {
         "{}: carried {} lifetime energy across {} players",
         MIGRATION_PLAYER_SCORE_SPLIT, carried, copied
     );
-}
-
-/// Blank the retired `player_email.token` column.
-///
-/// It used to hold a device's SpacetimeDB auth token so another device signing in with the
-/// same email could recover a valid one. Multi-device login moved to `identity_link`
-/// aliasing, which took the last reader with it, and the writers have now gone too. What is
-/// left is a table of live credentials at rest that nothing consumes, so clear it.
-///
-/// Self-draining rather than marker-guarded: with no writer left, the first run empties the
-/// column and every later run finds nothing to do.
-fn migrate_clear_email_tokens(ctx: &ReducerContext) {
-    // Snapshot before mutating: never write a table while iterating it.
-    let stale: Vec<PlayerEmail> = ctx.db.player_email().iter()
-        .filter(|pe| pe.token.is_some())
-        .collect();
-    if stale.is_empty() {
-        return;
-    }
-
-    let cleared = stale.len();
-    for row in stale {
-        ctx.db.player_email().identity().update(PlayerEmail { token: None, ..row });
-    }
-    log::info!("migration_update: cleared {} stored email tokens", cleared);
 }
 
 /// Tech upgrade costs moved from linear `100·(L+1)` to quadratic `100·(L+1)²`
@@ -326,7 +317,7 @@ fn migrate_backfill_owner_key(ctx: &ReducerContext) {
         planets_fixed += 1;
     }
 
-    let suns: Vec<Sun> = ctx.db.sun().iter().collect();
+    let suns: Vec<Sun> = ctx.db.sun2().iter().collect();
     let mut suns_fixed = 0usize;
     for sun in suns {
         let expected = owner_key_of(sun.owner_id);
@@ -442,4 +433,789 @@ fn migrate_seed_black_hole_consumption(ctx: &ReducerContext) {
         "{}: forgave the consumption backlog of {} already-unstable black holes",
         MIGRATION_BLACK_HOLE_INSTABILITY, seeded
     );
+}
+
+// ── Dead-column table splits ──────────────────────────────────────────────────
+//
+// SpacetimeDB refuses to drop a column in place — the only publish that gets past it is
+// `--delete-data`, a wipe. It does, however, drop a REMOVED table automatically when the
+// table is empty at publish time, and a table's identity across publishes is its canonical
+// name (`name = "..."`), with the Rust accessor a renamable alias. So each table that
+// carried a dead column was renamed: the old definition lives on below under a
+// `<x>_retired` accessor with its original canonical name pinned, and the live definition
+// in lib.rs / command.rs is the `<x>2` table. The live table cannot reuse the original
+// accessor yet — accessors and canonical names share one namespace, and `<x>` is still
+// taken by the retired table's pinned name — which is why code says `ctx.db.<x>2()`.
+// The migrations here copy every row across and drain the retired tables; the deploy
+// after this one deletes the retired definitions, and the then-empty tables with them
+// (and may then rename the `<x>2` accessors back to `<x>`, name staying `<x>2`).
+//
+// Renumbering is not optional. An auto_inc sequence is only consumed by inserting the 0
+// placeholder — an explicit-id insert does not fast-forward it — and a populated table can
+// never gain `#[auto_inc]` later (the AddSequence precheck refuses a non-empty id range).
+// Copying rows with their old ids would therefore leave the fresh sequence handing out
+// ids that collide with the copied rows. Instead rows are copied in ascending old-id
+// order with `id: 0` (preserving relative order), and every stored cross-reference is
+// rewritten through the old→new map in the same transaction.
+//
+// All of these are self-draining: the drain is what makes a re-run a no-op, and it is
+// also exactly what empties the retired tables for the next deploy's publish-time
+// emptiness check. Rows written into a fresh v2 table between the publish and this call
+// are protected by skip-if-exists guards where a key collision is possible.
+//
+// The retired definitions keep their original column names, types and order (anything
+// else is a refused schema change) but lose `public`, `#[auto_inc]` and every secondary
+// index — all auto-migratable removals — because nothing subscribes to, inserts into or
+// probes a retired table: each is scanned once and drained.
+//
+// The two retired SCHEDULED tables are the exception: they KEEP their `scheduled(...)`
+// clause, and it keeps naming the reducer it always named. 2.8.3 cannot take a schedule
+// off a live table ("Removing schedules is not yet implemented"), and pointing one at a
+// different reducer is a remove-then-add that is refused the same way. So the original
+// reducer name stays bound to the retired row type as a stub below, and the live table's
+// real logic moved to a `..._v2` name — permanently, for that same reason. Dropping a
+// scheduled table wholesale is fine once it is empty, which is how the next deploy
+// removes these and how this one removed `sun_automation_schedule`.
+
+#[table(accessor = sun_retired, name = "sun")]
+pub struct SunRetired {
+    #[primary_key]
+    pub sun_id: u64,
+    pub position_x: i32,
+    pub position_y: i32,
+    pub owner_id: Option<Identity>,
+    pub probe_count: u32,
+    pub last_update_tick: Timestamp,
+    pub galaxy_id: u64,
+    #[default(Identity::ZERO)]
+    pub owner_key: Identity,
+}
+
+#[table(accessor = sun_swarm_retired, name = "sun_swarm")]
+pub struct SunSwarmRetired {
+    #[primary_key]
+    pub swarm_id: u64,
+    pub owner_id: Identity,
+    pub source_sun_id: u64,
+    pub source_x: i32,
+    pub source_y: i32,
+    pub target_x: i32,
+    pub target_y: i32,
+    pub target_sun_id: u64,
+    pub probe_count: u32,
+    pub launch_time: Timestamp,
+    pub arrival_time: Timestamp,
+    pub target_black_hole: bool,
+}
+
+#[table(accessor = game_log_retired, name = "game_log")]
+pub struct GameLogRetired {
+    #[primary_key]
+    pub log_id: u64,
+    pub player_id: Identity,
+    pub log_type: String,
+    pub planet_id: u64,
+    pub planet_x: i32,
+    pub planet_y: i32,
+    pub timestamp: Timestamp,
+    pub detail: String,
+}
+
+#[table(accessor = clan_retired, name = "clan")]
+pub struct ClanRetired {
+    #[primary_key]
+    pub clan_id: u64,
+    pub name: String,
+    pub name_lower: String,
+    pub leader: Identity,
+    pub timestamp: Timestamp,
+}
+
+#[table(accessor = clan_member_retired, name = "clan_member")]
+pub struct ClanMemberRetired {
+    #[primary_key]
+    pub member_id: u64,
+    pub clan_id: u64,
+    pub player_id: Identity,
+    pub timestamp: Timestamp,
+    pub role: u8,
+}
+
+#[table(accessor = clan_invite_retired, name = "clan_invite")]
+pub struct ClanInviteRetired {
+    #[primary_key]
+    pub invite_id: u64,
+    pub clan_id: u64,
+    pub to_player: Identity,
+    pub from_player: Identity,
+    pub timestamp: Timestamp,
+}
+
+#[table(accessor = referral_retired, name = "referral")]
+pub struct ReferralRetired {
+    #[primary_key]
+    pub invitee: Identity,
+    pub referrer: Identity,
+    pub created_at: Timestamp,
+    pub paid: bool,
+}
+
+#[table(accessor = referral_code_retired, name = "referral_code")]
+pub struct ReferralCodeRetired {
+    #[primary_key]
+    pub code: String,
+    pub identity: Identity,
+    pub created_at: Timestamp,
+}
+
+#[table(accessor = player_quest_retired, name = "player_quest")]
+pub struct PlayerQuestRetired {
+    #[primary_key]
+    pub quest_row_id: u64,
+    pub player_id: Identity,
+    pub quest_kind: u8,
+    pub completed_at: Timestamp,
+}
+
+#[table(accessor = human_attestation_retired, name = "human_attestation")]
+pub struct HumanAttestationRetired {
+    #[primary_key]
+    pub identity: Identity,
+    pub expires_at: Timestamp,
+    pub verified_at: Timestamp,
+}
+
+#[table(accessor = player_email_retired, name = "player_email")]
+pub struct PlayerEmailRetired {
+    #[primary_key]
+    pub identity: Identity,
+    pub email: String,
+    pub token: Option<String>,
+}
+
+#[table(accessor = sun_production_schedule_retired, name = "sun_production_schedule", scheduled(process_sun_production))]
+pub struct SunProductionScheduleRetired {
+    #[primary_key]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub sun_id: u64,
+}
+
+#[table(accessor = command_schedule_retired, name = "command_schedule", scheduled(process_command_schedule))]
+pub struct CommandScheduleRetired {
+    #[primary_key]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub preset_id: u64,
+    pub owner_id: Identity,
+}
+
+/// Consumers for the two retired SCHEDULED tables. They exist only because 2.8.3 cannot
+/// take a `scheduled(...)` clause off a live table: the publish is refused outright with
+/// "Removing schedules is not yet implemented", so a retired schedule table has to keep
+/// both its clause and a reducer of its own (one reducer cannot take two row types).
+///
+/// Both are deliberately empty. Their rows live for the seconds between the publish and
+/// `migration_update`'s drain, so at worst a sun payout tick and one preset fire are
+/// skipped in that window; the migration re-arms the live loop and every scheduled preset
+/// straight after. They go with their tables in the next deploy.
+#[reducer]
+pub fn process_sun_production(_ctx: &ReducerContext, _job: SunProductionScheduleRetired) {}
+
+#[reducer]
+pub fn process_command_schedule(_ctx: &ReducerContext, _job: CommandScheduleRetired) {}
+
+/// Delete every row `<x>_retired` still holds, returning how many went.
+macro_rules! drain_retired {
+    ($ctx:expr, $table:ident, $pk:ident) => {{
+        let ids: Vec<_> = $ctx.db.$table().iter().map(|r| r.$pk.clone()).collect();
+        let n = ids.len();
+        for id in ids {
+            $ctx.db.$table().$pk().delete(id);
+        }
+        n
+    }};
+}
+
+/// Where a `target_sun_id` column points after the sun renumbering: `None` means the row
+/// holding it must be dropped.
+///
+/// Three cases, and each is load-bearing:
+/// - `black_hole` set: the column holds a GALAXY id, not a sun id, so it passes through
+///   untouched. Every reader of that column checks the flag first, and a galaxy id can
+///   collide numerically with a sun id, so mapping it would silently retarget the row.
+/// - in the map: an ordinary reference, rewritten to the sun's new id.
+/// - absent: the reference pointed at a sun that no longer exists. It has to be DROPPED,
+///   not carried. Carrying it was safe while ids never moved, because a dangling id stayed
+///   dangling; renumbering compresses the surviving suns into 1..N, so a stale id below N
+///   now names a live sun and the row would attack somebody real. Everything dropped this
+///   way was already dead: an arrival that cannot find its target deletes its swarm, and
+///   both reschedulers delete an automation whose target is gone.
+pub(crate) fn remapped_target_sun(
+    black_hole: bool,
+    target: u64,
+    map: &HashMap<u64, u64>,
+) -> Option<u64> {
+    if black_hole {
+        return Some(target);
+    }
+    map.get(&target).copied()
+}
+
+/// Copy suns and in-flight sun swarms to their renamed tables and rewrite every stored
+/// sun/swarm id. One function because it is one unit: the transaction boundary is what
+/// makes a half-rewritten world impossible.
+///
+/// Window notes (publish → this call, seconds): nothing can own or reference a v2 sun
+/// while the v2 table is empty (capturing a sun requires owning one), so the maps only
+/// ever rewrite values drawn from retired rows. A pending arrival that fired in the
+/// window found no swarm and was consumed; the re-arm pass at the bottom gives every
+/// copied swarm that lost its timer a new one at its original arrival time (a past time
+/// fires immediately).
+fn migrate_sun_split(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let mut suns: Vec<SunRetired> = ctx.db.sun_retired().iter().collect();
+    let mut swarms: Vec<SunSwarmRetired> = ctx.db.sun_swarm_retired().iter().collect();
+    if suns.is_empty() && swarms.is_empty() {
+        return;
+    }
+    // Ascending old id: a fresh sequence hands out 1..N monotonically, so relative order
+    // survives the renumbering.
+    suns.sort_unstable_by_key(|s| s.sun_id);
+    swarms.sort_unstable_by_key(|s| s.swarm_id);
+    let (sun_count, swarm_count) = (suns.len(), swarms.len());
+
+    let mut sun_map: HashMap<u64, u64> = HashMap::new();
+    for old in suns {
+        let new = insert_sun(ctx, Sun {
+            sun_id: 0,
+            position_x: old.position_x,
+            position_y: old.position_y,
+            owner_id: old.owner_id,
+            probe_count: old.probe_count,
+            galaxy_id: old.galaxy_id,
+            owner_key: Identity::ZERO, // recomputed by insert_sun
+        });
+        sun_map.insert(old.sun_id, new.sun_id);
+    }
+
+    // Every id the retired table answered to, taken before the copy. What it separates is
+    // the two reasons an arrival row can name an id this pass did not rewrite: a swarm
+    // dropped just below (id is in here, so delete the arrival) versus a swarm launched in
+    // the window between the publish and this call (id is not, so leave it alone). Testing
+    // `sun_swarm2` for the id instead would confuse the two whenever a dropped id happens
+    // to equal one of the new ones.
+    let retired_swarm_ids: HashSet<u64> = swarms.iter().map(|s| s.swarm_id).collect();
+
+    let mut swarm_map: HashMap<u64, u64> = HashMap::new();
+    let mut dropped_swarms = 0usize;
+    for old in swarms {
+        // A swarm whose target sun is already gone is not copied; its pending arrival is
+        // cleared below, since nothing will consume it.
+        let Some(target_sun_id) = remapped_target_sun(old.target_black_hole, old.target_sun_id, &sun_map)
+        else {
+            dropped_swarms += 1;
+            continue;
+        };
+        let new = ctx.db.sun_swarm2().insert(SunSwarm {
+            swarm_id: 0,
+            owner_id: old.owner_id,
+            source_x: old.source_x,
+            source_y: old.source_y,
+            target_x: old.target_x,
+            target_y: old.target_y,
+            target_sun_id,
+            probe_count: old.probe_count,
+            launch_time: old.launch_time,
+            arrival_time: old.arrival_time,
+            target_black_hole: old.target_black_hole,
+        });
+        swarm_map.insert(old.swarm_id, new.swarm_id);
+    }
+
+    // Pending arrivals follow their swarm to its new id. An arrival naming an OLD id that
+    // is not in the map belonged to a swarm dropped just above (or to one that already
+    // landed), so it is deleted rather than left pointing into the renumbered table, where
+    // its stale id could name a different swarm.
+    let arrivals: Vec<SunSwarmArrivalSchedule> = ctx.db.sun_swarm_arrival_schedule().iter().collect();
+    for a in arrivals {
+        if let Some(&new_id) = swarm_map.get(&a.swarm_id) {
+            ctx.db.sun_swarm_arrival_schedule().scheduled_id()
+                .update(SunSwarmArrivalSchedule { swarm_id: new_id, ..a });
+        } else if retired_swarm_ids.contains(&a.swarm_id) {
+            ctx.db.sun_swarm_arrival_schedule().scheduled_id().delete(a.scheduled_id);
+        }
+    }
+    // Re-arm copied swarms whose timer fired into the empty v2 table during the window.
+    let timed: HashSet<u64> = ctx.db.sun_swarm_arrival_schedule().iter().map(|a| a.swarm_id).collect();
+    let mut rearmed = 0usize;
+    let orphans: Vec<SunSwarm> = ctx.db.sun_swarm2().iter()
+        .filter(|s| swarm_map.values().any(|v| *v == s.swarm_id) && !timed.contains(&s.swarm_id))
+        .collect();
+    for s in orphans {
+        ctx.db.sun_swarm_arrival_schedule().insert(SunSwarmArrivalSchedule {
+            scheduled_id: 0,
+            scheduled_at: ScheduleAt::Time(s.arrival_time),
+            swarm_id: s.swarm_id,
+        });
+        rearmed += 1;
+    }
+
+    // Planet→sun swarms in flight; 0 is the "targets a planet" sentinel. A target that is
+    // not in the map is a sun that no longer exists, so the swarm is deleted with its
+    // arrival rather than left holding an id that now names a live sun.
+    let planet_swarms: Vec<Swarm> = ctx.db.swarm().iter().filter(|s| s.target_sun_id != 0).collect();
+    let mut dropped_planet_swarms = 0usize;
+    for s in planet_swarms {
+        match sun_map.get(&s.target_sun_id) {
+            Some(&new_id) => {
+                ctx.db.swarm().swarm_id().update(Swarm { target_sun_id: new_id, ..s });
+            }
+            None => {
+                let jobs: Vec<u64> = ctx.db.swarm_arrival_schedule().iter()
+                    .filter(|j| j.swarm_id == s.swarm_id)
+                    .map(|j| j.scheduled_id)
+                    .collect();
+                for id in jobs {
+                    ctx.db.swarm_arrival_schedule().scheduled_id().delete(id);
+                }
+                ctx.db.swarm().swarm_id().delete(s.swarm_id);
+                dropped_planet_swarms += 1;
+            }
+        }
+    }
+    // Planet relays aimed at a sun; same sentinel, same reasoning — a relay whose target
+    // sun is gone is deleted, which is what `destroy_galaxy` already does when it takes
+    // the target away.
+    let planet_relays: Vec<AttackAutomation> = ctx.db.attack_automation().iter()
+        .filter(|a| a.target_sun_id != 0)
+        .collect();
+    let mut dropped_relays = 0usize;
+    for a in planet_relays {
+        match sun_map.get(&a.target_sun_id) {
+            Some(&new_id) => {
+                ctx.db.attack_automation().source_planet_id()
+                    .update(AttackAutomation { target_sun_id: new_id, ..a });
+            }
+            None => {
+                ctx.db.attack_automation().source_planet_id().delete(a.source_planet_id);
+                dropped_relays += 1;
+            }
+        }
+    }
+    // Sun relays: the mapped value IS the primary key, and a new id can equal another
+    // relay's not-yet-rewritten old id, so this must be delete-all-then-insert-all —
+    // interleaving would collide.
+    let relays: Vec<SunAttackAutomation> = ctx.db.sun_attack_automation().iter()
+        .filter(|r| sun_map.contains_key(&r.source_sun_id))
+        .collect();
+    for r in &relays {
+        ctx.db.sun_attack_automation().source_sun_id().delete(r.source_sun_id);
+    }
+    let mut relay_count = 0usize;
+    for r in relays {
+        // A sun relay whose target sun is gone is simply not reinserted.
+        let Some(target_sun_id) = remapped_target_sun(r.target_black_hole, r.target_sun_id, &sun_map) else {
+            dropped_relays += 1;
+            continue;
+        };
+        ctx.db.sun_attack_automation().insert(SunAttackAutomation {
+            source_sun_id: sun_map[&r.source_sun_id],
+            target_sun_id,
+            ..r
+        });
+        relay_count += 1;
+    }
+
+    let drained = drain_retired!(ctx, sun_retired, sun_id)
+        + drain_retired!(ctx, sun_swarm_retired, swarm_id);
+    if dropped_swarms + dropped_planet_swarms + dropped_relays > 0 {
+        log::warn!(
+            "migration_update: dropped {} sun swarms, {} planet swarms and {} automations \
+             aimed at suns that no longer exist",
+            dropped_swarms, dropped_planet_swarms, dropped_relays
+        );
+    }
+    log::info!(
+        "migration_update: sun split copied {} suns and {} swarms, rewrote {} relays, \
+         re-armed {} arrivals, drained {} retired rows",
+        sun_count, swarm_count, relay_count, rearmed, drained
+    );
+}
+
+/// How many logs one `migration_update` copies. Every split here shares a single
+/// transaction, and `game_log` is the one table with no upper bound on its size: the
+/// others are capped by the world (a few hundred suns a galaxy, one row per clan or
+/// account), while this one holds `MAX_LOGS_PER_PLAYER` for every account that ever acted.
+///
+/// Chosen to sit inside the scale this module already rewrites in one transaction —
+/// `migrate_backfill_owner_key` rewalks the whole `planet` table, tens of thousands of
+/// rows a galaxy — rather than from a measured limit. It matters because a transaction
+/// that blows its budget is rolled back whole, and the live tables would then still be
+/// empty while the retired ones still hold everything: an empty-looking world until a
+/// later run succeeds. Copying in bounded slices turns that failure into a partial
+/// backlog instead, and the caller finishes it by calling `migration_update` again.
+const MIGRATION_LOG_BUDGET: usize = 20_000;
+
+/// Copy the per-player event log and carry each player's read pointer across.
+///
+/// The pointer remap keeps the unread set identical: renumbering preserves order, so the
+/// new id of the largest old id at-or-below the stored value marks exactly the same rows
+/// as seen. Logs written into the fresh table during the window sit below the copied
+/// backlog and may briefly render out of order or pre-seen; pruning retires them.
+///
+/// Copies at most `MIGRATION_LOG_BUDGET` rows per call and drains exactly what it copied,
+/// so a backlog larger than that is finished by running `migration_update` again — the
+/// slice boundary is safe because a log row references nothing and nothing references it
+/// except its own player's read pointer, which is remapped in the same slice.
+fn migrate_game_log_split(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let mut logs: Vec<GameLogRetired> = ctx.db.game_log_retired().iter().collect();
+    if logs.is_empty() {
+        return;
+    }
+    logs.sort_unstable_by_key(|l| l.log_id);
+    let total = logs.len();
+
+    // Grouped by player, and the budget is spent in WHOLE players. The read pointer is
+    // what forces that: it is remapped by looking its stored value up among the player's
+    // old ids, so a player left half-copied would have a pointer already rewritten to a
+    // new id, and the next run would compare that new id against old ones and land
+    // anywhere. A player holds at most `MAX_LOGS_PER_PLAYER` rows, so whole players
+    // always fit.
+    let mut per_player: HashMap<Identity, Vec<GameLogRetired>> = HashMap::new();
+    for old in logs {
+        per_player.entry(old.player_id).or_default().push(old);
+    }
+    // Sorted so a sliced run takes the same players in the same order every time, rather
+    // than following `HashMap` iteration order.
+    let mut players: Vec<Identity> = per_player.keys().copied().collect();
+    players.sort();
+
+    let mut copied = 0usize;
+    let mut remapped = 0usize;
+    let mut drained = 0usize;
+    for player_id in players {
+        let rows = per_player.remove(&player_id).unwrap_or_default();
+        if copied > 0 && copied + rows.len() > MIGRATION_LOG_BUDGET {
+            break; // Finish this player's backlog on the next run.
+        }
+
+        let mut id_map: HashMap<u64, u64> = HashMap::new();
+        let mut old_ids: Vec<u64> = Vec::with_capacity(rows.len());
+        for old in rows {
+            old_ids.push(old.log_id);
+            let new = ctx.db.game_log2().insert(GameLog {
+                log_id: 0,
+                player_id: old.player_id,
+                log_type: old.log_type,
+                planet_x: old.planet_x,
+                planet_y: old.planet_y,
+                timestamp: old.timestamp,
+                detail: old.detail,
+            });
+            id_map.insert(old.log_id, new.log_id);
+        }
+        copied += old_ids.len();
+
+        if let Some(pp) = ctx.db.player_private().identity().find(player_id) {
+            if pp.last_seen_log_id != 0 {
+                let seen = old_ids.iter().rev().find(|&&id| id <= pp.last_seen_log_id);
+                let new_seen = seen.and_then(|id| id_map.get(id)).copied().unwrap_or(0);
+                update_private(ctx, player_id, |pp| pp.last_seen_log_id = new_seen);
+                remapped += 1;
+            }
+        }
+
+        // Drain only what this slice copied, so an interrupted run leaves the rest intact.
+        for id in old_ids {
+            ctx.db.game_log_retired().log_id().delete(id);
+            drained += 1;
+        }
+    }
+
+    if copied < total {
+        log::warn!(
+            "migration_update: game_log split copied {} of {} logs (budget {}); \
+             call migration_update again to continue",
+            copied, total, MIGRATION_LOG_BUDGET
+        );
+    }
+    log::info!(
+        "migration_update: game_log split copied {} logs, remapped {} read pointers, \
+         drained {} retired rows",
+        copied, remapped, drained
+    );
+}
+
+/// Copy clans, memberships and invites, and re-point clan chat at the new clan ids.
+///
+/// A member or invite whose clan is missing from the map referenced a clan that no longer
+/// existed; those rows were dead weight and are dropped with a log line.
+///
+/// Chat rows keep their own ids — only their `clan_id` column moves — but the three ways
+/// one can name a clan this pass did not copy have to be told apart, because disbanding a
+/// clan deletes its members and invites and leaves its MESSAGES behind (see
+/// `disband_clan`). Those orphans were harmless while ids never moved; across a
+/// renumbering a stale id can name a live clan, which would drop a dead clan's history
+/// into a real clan's chat panel. So: an id in the map is rewritten, an id belonging to a
+/// clan created in the publish window is left alone, and anything else is an orphan of a
+/// disbanded clan and is deleted.
+fn migrate_clan_split(ctx: &ReducerContext) {
+    // Clans that already exist in the renamed table were created between the publish and
+    // this call. Captured before the copy, so their ids cannot be confused with the ones
+    // the copy is about to hand out.
+    let window_clans: HashSet<u64> = ctx.db.clan2().iter().map(|c| c.clan_id).collect();
+    // Snapshot before mutating: never write a table while iterating it.
+    let mut clans: Vec<ClanRetired> = ctx.db.clan_retired().iter().collect();
+    let mut members: Vec<ClanMemberRetired> = ctx.db.clan_member_retired().iter().collect();
+    let mut invites: Vec<ClanInviteRetired> = ctx.db.clan_invite_retired().iter().collect();
+    if clans.is_empty() && members.is_empty() && invites.is_empty() {
+        return;
+    }
+    clans.sort_unstable_by_key(|c| c.clan_id);
+    members.sort_unstable_by_key(|m| m.member_id);
+    invites.sort_unstable_by_key(|i| i.invite_id);
+    let (clan_count, member_count, invite_count) = (clans.len(), members.len(), invites.len());
+
+    let mut clan_map: HashMap<u64, u64> = HashMap::new();
+    for old in clans {
+        let new = ctx.db.clan2().insert(Clan {
+            clan_id: 0,
+            name: old.name,
+            name_lower: old.name_lower,
+            leader: old.leader,
+        });
+        clan_map.insert(old.clan_id, new.clan_id);
+    }
+
+    let mut orphans = 0usize;
+    for old in members {
+        let Some(&clan_id) = clan_map.get(&old.clan_id) else { orphans += 1; continue };
+        ctx.db.clan_member2().insert(ClanMember {
+            member_id: 0,
+            clan_id,
+            player_id: old.player_id,
+            role: old.role,
+        });
+    }
+    for old in invites {
+        let Some(&clan_id) = clan_map.get(&old.clan_id) else { orphans += 1; continue };
+        ctx.db.clan_invite2().insert(ClanInvite {
+            invite_id: 0,
+            clan_id,
+            to_player: old.to_player,
+            from_player: old.from_player,
+        });
+    }
+
+    let chats: Vec<ClanChatMessage> = ctx.db.clan_chat_message().iter().collect();
+    let mut orphan_chats = 0usize;
+    for c in chats {
+        match clan_map.get(&c.clan_id) {
+            Some(&clan_id) => {
+                ctx.db.clan_chat_message().message_id().update(ClanChatMessage { clan_id, ..c });
+            }
+            None if window_clans.contains(&c.clan_id) => {}
+            None => {
+                ctx.db.clan_chat_message().message_id().delete(c.message_id);
+                orphan_chats += 1;
+            }
+        }
+    }
+
+    let drained = drain_retired!(ctx, clan_retired, clan_id)
+        + drain_retired!(ctx, clan_member_retired, member_id)
+        + drain_retired!(ctx, clan_invite_retired, invite_id);
+    if orphans > 0 {
+        log::warn!("migration_update: clan split dropped {} rows of already-deleted clans", orphans);
+    }
+    if orphan_chats > 0 {
+        log::warn!(
+            "migration_update: clan split deleted {} chat messages left behind by disbanded clans",
+            orphan_chats
+        );
+    }
+    log::info!(
+        "migration_update: clan split copied {} clans, {} members, {} invites, drained {} retired rows",
+        clan_count, member_count, invite_count, drained
+    );
+}
+
+/// Straight identity-keyed copies. Skip-if-exists on the primary key (and, for codes, on
+/// the owner) protects rows created in the window between the publish and this call.
+fn migrate_referral_split(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let referrals: Vec<ReferralRetired> = ctx.db.referral_retired().iter().collect();
+    let codes: Vec<ReferralCodeRetired> = ctx.db.referral_code_retired().iter().collect();
+    if referrals.is_empty() && codes.is_empty() {
+        return;
+    }
+    let mut copied = 0usize;
+    for old in referrals {
+        if ctx.db.referral2().invitee().find(old.invitee).is_some() {
+            continue;
+        }
+        ctx.db.referral2().insert(Referral {
+            invitee: old.invitee,
+            referrer: old.referrer,
+            paid: old.paid,
+        });
+        copied += 1;
+    }
+    for old in codes {
+        // A code regenerated in the window means the owner already has a live row; a
+        // second one would make the by-identity lookup ambiguous, so the old code loses.
+        if ctx.db.referral_code2().code().find(&old.code).is_some()
+            || ctx.db.referral_code2().identity().filter(old.identity).next().is_some()
+        {
+            continue;
+        }
+        ctx.db.referral_code2().insert(ReferralCode {
+            code: old.code,
+            identity: old.identity,
+        });
+        copied += 1;
+    }
+    let drained = drain_retired!(ctx, referral_retired, invitee)
+        + drain_retired!(ctx, referral_code_retired, code);
+    log::info!(
+        "migration_update: referral split copied {} rows, drained {} retired rows",
+        copied, drained
+    );
+}
+
+/// Quest completions, deduped on (player, quest_kind): each pays once per account, so a
+/// quest re-completed in the window must not be copied on top of its fresh row.
+fn migrate_player_quest_split(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let mut quests: Vec<PlayerQuestRetired> = ctx.db.player_quest_retired().iter().collect();
+    if quests.is_empty() {
+        return;
+    }
+    quests.sort_unstable_by_key(|q| q.quest_row_id);
+    let mut copied = 0usize;
+    for old in quests {
+        let exists = ctx.db.player_quest2().player_id().filter(old.player_id)
+            .any(|q| q.quest_kind == old.quest_kind);
+        if exists {
+            continue;
+        }
+        ctx.db.player_quest2().insert(PlayerQuest {
+            quest_row_id: 0,
+            player_id: old.player_id,
+            quest_kind: old.quest_kind,
+        });
+        copied += 1;
+    }
+    let drained = drain_retired!(ctx, player_quest_retired, quest_row_id);
+    log::info!(
+        "migration_update: player_quest split copied {} rows, drained {} retired rows",
+        copied, drained
+    );
+}
+
+/// A row re-attested in the window carries a fresher expiry than its retired copy; keep it.
+fn migrate_human_attestation_split(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let rows: Vec<HumanAttestationRetired> = ctx.db.human_attestation_retired().iter().collect();
+    if rows.is_empty() {
+        return;
+    }
+    let mut copied = 0usize;
+    for old in rows {
+        if ctx.db.human_attestation2().identity().find(old.identity).is_some() {
+            continue;
+        }
+        ctx.db.human_attestation2().insert(HumanAttestation {
+            identity: old.identity,
+            expires_at: old.expires_at,
+        });
+        copied += 1;
+    }
+    let drained = drain_retired!(ctx, human_attestation_retired, identity);
+    log::info!(
+        "migration_update: human_attestation split copied {} rows, drained {} retired rows",
+        copied, drained
+    );
+}
+
+/// An email registered in the window is newer than the retired copy; keep it.
+fn migrate_player_email_split(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let rows: Vec<PlayerEmailRetired> = ctx.db.player_email_retired().iter().collect();
+    if rows.is_empty() {
+        return;
+    }
+    let mut copied = 0usize;
+    for old in rows {
+        if ctx.db.player_email2().identity().find(old.identity).is_some() {
+            continue;
+        }
+        ctx.db.player_email2().insert(PlayerEmail {
+            identity: old.identity,
+            email: old.email,
+        });
+        copied += 1;
+    }
+    let drained = drain_retired!(ctx, player_email_retired, identity);
+    log::info!(
+        "migration_update: player_email split copied {} rows, drained {} retired rows",
+        copied, drained
+    );
+}
+
+/// Re-create each scheduled preset's timer in the renamed table, keeping its interval.
+///
+/// The scheduler starts a fresh interval from now, so `next_run_ms` is restamped to
+/// match what the panel should show; nobody's cadence shifts by more than one interval.
+/// A preset re-scheduled in the window already has a live timer and is skipped; a timer
+/// whose preset is gone (or no longer marked as scheduled) is dropped, which is exactly
+/// what `fire_preset_schedule` would have done with it on its next fire.
+fn migrate_command_schedule_split(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let rows: Vec<CommandScheduleRetired> = ctx.db.command_schedule_retired().iter().collect();
+    if rows.is_empty() {
+        return;
+    }
+    let mut copied = 0usize;
+    let mut dropped = 0usize;
+    for old in rows {
+        if ctx.db.command_schedule2().preset_id().filter(old.preset_id).next().is_some() {
+            continue;
+        }
+        let Some(preset) = ctx.db.command_preset().preset_id().find(old.preset_id) else {
+            dropped += 1;
+            continue;
+        };
+        if preset.interval_minutes == 0 {
+            dropped += 1;
+            continue;
+        }
+        ctx.db.command_schedule2().insert(CommandSchedule {
+            scheduled_id: 0,
+            scheduled_at: old.scheduled_at,
+            preset_id: old.preset_id,
+        });
+        ctx.db.command_preset().preset_id().update(CommandPreset {
+            next_run_ms: timestamp_ms(ctx.timestamp) + schedule_interval_ms(preset.interval_minutes),
+            ..preset
+        });
+        copied += 1;
+    }
+    let drained = drain_retired!(ctx, command_schedule_retired, scheduled_id);
+    log::info!(
+        "migration_update: command_schedule split re-armed {} timers, dropped {} stale, \
+         drained {} retired rows",
+        copied, dropped, drained
+    );
+}
+
+/// The world loop needs no copy — `ensure_world_loops` at the end of `migration_update`
+/// arms the renamed table — so the retired row is just drained.
+fn migrate_drain_sun_production_schedule(ctx: &ReducerContext) {
+    let n = drain_retired!(ctx, sun_production_schedule_retired, scheduled_id);
+    if n > 0 {
+        log::info!("migration_update: drained {} retired sun_production_schedule rows", n);
+    }
 }

@@ -38,7 +38,7 @@ test.describe("Leaderboard tabs", () => {
   test("with no clans in the world, the Clans tab says so", async ({ page }) => {
     await enterGame(page);
     // Nothing has created a clan yet in this freshly reset world.
-    expect((await querySql("SELECT clan_id FROM clan")).length).toBe(0);
+    expect((await querySql("SELECT clan_id FROM clan2")).length).toBe(0);
 
     await openLeaderboard(page);
     // The Players tab is the default and has at least this player in it.
@@ -60,7 +60,7 @@ test.describe("Leaderboard tabs", () => {
 
     expect(await callAsPlayer(page, "create_clan", ["Rankers"])).toBe("");
     await expect
-      .poll(async () => (await querySql("SELECT clan_id FROM clan WHERE name = 'Rankers'")).length,
+      .poll(async () => (await querySql("SELECT clan_id FROM clan2 WHERE name = 'Rankers'")).length,
         { timeout: 10000 })
       .toBe(1);
 

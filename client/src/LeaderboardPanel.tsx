@@ -41,8 +41,8 @@ export default function LeaderboardPanel({
   const dbVersion = useDbChange([
     conn.db.player,
     conn.db.player_score,
-    conn.db.clan,
-    conn.db.clan_member,
+    conn.db.clan2,
+    conn.db.clan_member2,
   ]);
 
   // Lifetime energy is only streamed while this panel is open, because it is rewritten
@@ -69,11 +69,11 @@ export default function LeaderboardPanel({
       totalEnergy: scoreByPlayer.get(hexOf(p.identity)) ?? Number(p.totalEnergy),
       eliminated: p.eliminated,
     }));
-    const clanInputs = [...conn.db.clan.iter()].map((c) => ({
+    const clanInputs = [...conn.db.clan2.iter()].map((c) => ({
       id: Number(c.clanId),
       name: c.name,
     }));
-    const memberInputs = [...conn.db.clan_member.iter()].map((m) => ({
+    const memberInputs = [...conn.db.clan_member2.iter()].map((m) => ({
       clanId: Number(m.clanId),
       playerId: hexOf(m.playerId),
     }));

@@ -132,11 +132,11 @@ test.describe.serial("Clan invite visibility", () => {
       if (!conn) return { total: -1, toMe: -1, forMyClan: -1 };
       const me = w.__testIdentity || "";
       const myClans = new Set(
-        [...conn.db.clan_member.iter()]
+        [...conn.db.clan_member2.iter()]
           .filter((m: any) => m.playerId.toHexString() === me)
           .map((m: any) => String(m.clanId))
       );
-      const rows = [...conn.db.clan_invite.iter()];
+      const rows = [...conn.db.clan_invite2.iter()];
       return {
         total: rows.length,
         toMe: rows.filter((i: any) => i.toPlayer.toHexString() === me).length,
@@ -214,7 +214,7 @@ test.describe.serial("Clan invite visibility", () => {
   test("an uninvolved player receives no invite rows at all", async () => {
     // The subscription is scoped to invites addressed to me plus my clan's own, so a player
     // with no relationship to this invite never receives the row. Before that every client
-    // subscribed `SELECT * FROM clan_invite` and cached invites between two other parties.
+    // subscribed `SELECT * FROM clan_invite2` and cached invites between two other parties.
     const seen = await invitesOn(bystander);
     expect(seen.total).toBe(0);
   });

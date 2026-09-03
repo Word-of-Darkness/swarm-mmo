@@ -31,17 +31,17 @@ async function joinAs(page: Page): Promise<string> {
 }
 
 async function clanIdOf(name: string): Promise<number> {
-  const rows = await querySql(`SELECT clan_id FROM clan WHERE name = '${name}'`);
+  const rows = await querySql(`SELECT clan_id FROM clan2 WHERE name = '${name}'`);
   expect(rows.length, `clan ${name} does not exist`).toBe(1);
   return Number(col(rows[0], "clan_id", 0));
 }
 
 async function memberCount(clanId: number): Promise<number> {
-  return (await querySql(`SELECT member_id FROM clan_member WHERE clan_id = ${clanId}`)).length;
+  return (await querySql(`SELECT member_id FROM clan_member2 WHERE clan_id = ${clanId}`)).length;
 }
 
 async function inviteIds(clanId: number): Promise<number[]> {
-  const rows = await querySql(`SELECT invite_id FROM clan_invite WHERE clan_id = ${clanId}`);
+  const rows = await querySql(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`);
   return rows.map((r) => Number(col(r, "invite_id", 0)));
 }
 
@@ -163,7 +163,7 @@ test.describe.serial("Clan guards", () => {
     );
 
     // The clan still has its owner.
-    const rows = await querySql(`SELECT leader FROM clan WHERE clan_id = ${clanId}`);
+    const rows = await querySql(`SELECT leader FROM clan2 WHERE clan_id = ${clanId}`);
     expect(rows.length).toBe(1);
   });
 
@@ -208,7 +208,7 @@ test.describe.serial("Clan guards", () => {
     // The clan, its members and its invites go together. An invite surviving its clan
     // points at a clan_id nothing resolves, which is the shape of every orphaned-row bug
     // this codebase has had.
-    expect(await querySql(`SELECT clan_id FROM clan WHERE clan_id = ${clanId}`)).toHaveLength(0);
+    expect(await querySql(`SELECT clan_id FROM clan2 WHERE clan_id = ${clanId}`)).toHaveLength(0);
     expect(await memberCount(clanId)).toBe(0);
     expect(await inviteIds(clanId)).toHaveLength(0);
 

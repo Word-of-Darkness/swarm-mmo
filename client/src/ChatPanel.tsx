@@ -36,7 +36,7 @@ export default function ChatPanel({
   onClose: () => void;
 }) {
   const t = useT();
-  const dbVersion = useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player, conn.db.clan_member]);
+  const dbVersion = useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player, conn.db.clan_member2]);
 
   // Hold the global backlog only while this panel is up. Deliberately not gated on the
   // active tab: switching to clan and back would drop and refetch a hundred rows, and the

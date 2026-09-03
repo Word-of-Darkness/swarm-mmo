@@ -798,7 +798,11 @@ pub struct CommandPreset {
 ///
 /// `preset_id` is indexed rather than unique: a unique-violation on insert panics the
 /// reducer, and `clear_preset_schedule` before insert keeps the row single anyway.
-#[table(accessor = command_schedule, scheduled(process_command_schedule))]
+///
+/// Canonical name `command_schedule2`: renamed to drop a dead `owner_id` column
+/// (`fire_preset_schedule` re-derives the owner from the preset row); see the note in
+/// `migrations.rs`.
+#[table(accessor = command_schedule2, name = "command_schedule2", scheduled(process_command_schedule_v2))]
 pub struct CommandSchedule {
     #[primary_key]
     #[auto_inc]
@@ -806,7 +810,6 @@ pub struct CommandSchedule {
     pub scheduled_at: ScheduleAt,
     #[index(btree)]
     pub preset_id: u64,
-    pub owner_id: Identity,
 }
 
 /// Trim a preset name and strip control characters, or `None` when nothing usable is
@@ -866,7 +869,7 @@ impl CommandTally {
 /// Suns in `galaxy_id` owned by `owner` or one of their allies, as (id, x, y).
 /// Collected once per galaxy per slice — a per-body scan would be quadratic.
 pub(crate) fn friendly_suns_in_galaxy(ctx: &ReducerContext, owner: Identity, galaxy_id: u64) -> Vec<(u64, i32, i32)> {
-    ctx.db.sun().galaxy_id().filter(galaxy_id)
+    ctx.db.sun2().galaxy_id().filter(galaxy_id)
         .filter(|s| match s.owner_id {
             Some(o) => o == owner || are_allied(ctx, o, owner),
             None => false,
@@ -880,7 +883,7 @@ pub(crate) fn friendly_suns_in_galaxy(ctx: &ReducerContext, owner: Identity, gal
 /// the order of 150 suns (`SUN_MIN_SEPARATION` thins them), so the linear
 /// `nearest_sun_id` over this list is cheap enough to keep.
 pub(crate) fn neutral_suns_in_galaxy(ctx: &ReducerContext, galaxy_id: u64) -> Vec<(u64, i32, i32)> {
-    ctx.db.sun().galaxy_id().filter(galaxy_id)
+    ctx.db.sun2().galaxy_id().filter(galaxy_id)
         .filter(|s| s.owner_id.is_none())
         .map(|s| (s.sun_id, s.position_x, s.position_y))
         .collect()
@@ -1118,7 +1121,7 @@ pub(crate) fn neutral_planet_garrison(ctx: &ReducerContext, planet_id: u64) -> u
 
 /// The garrison of an unclaimed sun, in super-probes, or 0 if the row is gone.
 pub(crate) fn neutral_sun_garrison(ctx: &ReducerContext, sun_id: u64) -> u32 {
-    ctx.db.sun().sun_id().find(sun_id).map_or(0, |s| s.probe_count)
+    ctx.db.sun2().sun_id().find(sun_id).map_or(0, |s| s.probe_count)
 }
 
 /// Probes already on their way to this planet, from every owner rather than just the
@@ -1153,7 +1156,7 @@ pub(crate) fn inbound_at_sun(
     // A sun-swarm row with this `target_sun_id` may be a black-hole swarm carrying a
     // GALAXY id, and galaxy ids come from their own sequence, so one can equal a real sun
     // id. The flag has to be checked first, as in `sun_under_attack`.
-    ctx.db.sun_swarm().target_sun_id().filter(sun_id)
+    ctx.db.sun_swarm2().target_sun_id().filter(sun_id)
         .filter(|s| !s.target_black_hole)
         .fold(from_planets, |sum, s| sum.saturating_add(s.probe_count))
 }
@@ -1319,7 +1322,7 @@ pub(crate) fn sun_under_attack(ctx: &ReducerContext, sun_id: u64, owner: Identit
     ctx.db.swarm().target_sun_id().filter(sun_id).any(|s| hostile(s.owner_id))
         // A sun-swarm row with this `target_sun_id` may be a black-hole swarm
         // carrying a galaxy id, so the flag has to be checked first.
-        || ctx.db.sun_swarm().target_sun_id().filter(sun_id)
+        || ctx.db.sun_swarm2().target_sun_id().filter(sun_id)
             .any(|s| !s.target_black_hole && hostile(s.owner_id))
 }
 
@@ -1339,7 +1342,7 @@ pub(crate) fn resolve_picked_target(ctx: &ReducerContext, req: &CommandRequest) 
         return None;
     }
     if req.target_is_sun {
-        let s = ctx.db.sun().sun_id().find(req.target_id)?;
+        let s = ctx.db.sun2().sun_id().find(req.target_id)?;
         Some(PickedTarget { planet_id: 0, sun_id: s.sun_id, galaxy_id: s.galaxy_id })
     } else {
         let p = ctx.db.planet().planet_id().find(req.target_id)?;
@@ -1870,7 +1873,7 @@ pub(crate) fn run_command_slice(
                 _ => {}
             }
         } else {
-            let Some(sun) = ctx.db.sun().sun_id().find(id) else { continue };
+            let Some(sun) = ctx.db.sun2().sun_id().find(id) else { continue };
             if sun.owner_id != Some(sender) { continue; }
 
             let facts = sun_facts(ctx, &sun, sender, &slice, &mut cache);
@@ -1979,7 +1982,7 @@ pub(crate) fn finish_or_continue(
             });
         }
         None => {
-            insert_log(ctx, sender, LOG_TYPE_COMMAND, 0, 0, 0, command_summary(req, tally));
+            insert_log(ctx, sender, LOG_TYPE_COMMAND, 0, 0, command_summary(req, tally));
             record_scheduled_result(ctx, preset_id, tally.changed);
         }
     }
@@ -2341,7 +2344,7 @@ pub fn give_bodies(
     // entry points at the first body that actually moved, so clicking it still pans
     // somewhere real.
     let mut moved = 0u32;
-    let mut anchor: Option<(u64, i32, i32)> = None;
+    let mut anchor: Option<(i32, i32)> = None;
     for id in body_ids {
         let result = match kind {
             GIFT_KIND_PLANET => give_planet_as(ctx, sender, to, id),
@@ -2352,10 +2355,7 @@ pub fn give_bodies(
             Ok((x, y)) => {
                 moved += 1;
                 if anchor.is_none() {
-                    // A black hole has no entity id of its own, so its logs carry 0 and
-                    // navigate by position alone, as everything else about them does.
-                    let log_id = if kind == GIFT_KIND_BLACK_HOLE { 0 } else { id };
-                    anchor = Some((log_id, x, y));
+                    anchor = Some((x, y));
                 }
             }
             Err(e) => {
@@ -2366,7 +2366,7 @@ pub fn give_bodies(
     }
     log_bulk_skips("give_bodies", attempted, skipped, last_error);
 
-    if let Some((log_id, x, y)) = anchor {
+    if let Some((x, y)) = anchor {
         let (gave_key, received_key) = match kind {
             GIFT_KIND_PLANET => ("log.gavePlanet", "log.receivedPlanet"),
             GIFT_KIND_SUN => ("log.gaveSun", "log.receivedSun"),
@@ -2374,11 +2374,11 @@ pub fn give_bodies(
         };
         let count = moved.to_string();
         insert_log(
-            ctx, sender, LOG_TYPE_GAVE, log_id, x, y,
+            ctx, sender, LOG_TYPE_GAVE, x, y,
             log_detail(gave_key, &[&count, &username_for_identity(ctx, to)]),
         );
         insert_log(
-            ctx, to, LOG_TYPE_RECEIVED, log_id, x, y,
+            ctx, to, LOG_TYPE_RECEIVED, x, y,
             log_detail(received_key, &[&count, &username_for_identity(ctx, sender)]),
         );
     }
@@ -2514,11 +2514,11 @@ pub fn delete_command_preset(ctx: &ReducerContext, preset_id: u64) -> Result<(),
 /// End a preset's schedule: delete its timer rows and zero the columns the panel reads.
 /// Safe to call for a preset that was never scheduled, or that no longer exists.
 pub(crate) fn clear_preset_schedule(ctx: &ReducerContext, preset_id: u64) {
-    let rows: Vec<u64> = ctx.db.command_schedule().preset_id().filter(preset_id)
+    let rows: Vec<u64> = ctx.db.command_schedule2().preset_id().filter(preset_id)
         .map(|s| s.scheduled_id)
         .collect();
     for id in rows {
-        ctx.db.command_schedule().scheduled_id().delete(id);
+        ctx.db.command_schedule2().scheduled_id().delete(id);
     }
     if let Some(preset) = ctx.db.command_preset().preset_id().find(preset_id) {
         if preset.interval_minutes != 0 || preset.next_run_ms != 0 {
@@ -2568,11 +2568,10 @@ pub fn schedule_command_preset(ctx: &ReducerContext, preset_id: u64, interval_mi
     // Re-arming replaces the old timer rather than adding a second one.
     clear_preset_schedule(ctx, preset_id);
     let interval_ms = schedule_interval_ms(interval_minutes);
-    ctx.db.command_schedule().insert(CommandSchedule {
+    ctx.db.command_schedule2().insert(CommandSchedule {
         scheduled_id: 0,
         scheduled_at: every_ms(interval_ms),
         preset_id,
-        owner_id: sender,
     });
     // The first run is one interval out: arming the timer is not a run, Apply is.
     ctx.db.command_preset().preset_id().update(CommandPreset {
@@ -2635,7 +2634,7 @@ fn fire_preset_schedule(ctx: &ReducerContext, preset_id: u64) {
 }
 
 #[reducer]
-pub(crate) fn process_command_schedule(ctx: &ReducerContext, job: CommandSchedule) {
+pub(crate) fn process_command_schedule_v2(ctx: &ReducerContext, job: CommandSchedule) {
     if !is_scheduler(ctx, "process_command_schedule") { return; }
     fire_preset_schedule(ctx, job.preset_id);
 }
@@ -2650,7 +2649,7 @@ pub(crate) fn process_command_schedule(ctx: &ReducerContext, job: CommandSchedul
 #[reducer]
 pub fn fire_command_schedule(ctx: &ReducerContext, preset_id: u64) -> Result<(), String> {
     require_service(ctx)?;
-    if ctx.db.command_schedule().preset_id().filter(preset_id).next().is_none() {
+    if ctx.db.command_schedule2().preset_id().filter(preset_id).next().is_none() {
         return Err("Preset is not scheduled".to_string());
     }
     fire_preset_schedule(ctx, preset_id);
@@ -2721,7 +2720,7 @@ pub(crate) fn count_command(
             if planet.owner_id != Some(sender) { continue; }
             planet_facts(ctx, &planet, sender, &slice, &mut cache).0
         } else {
-            let Some(sun) = ctx.db.sun().sun_id().find(id) else { continue };
+            let Some(sun) = ctx.db.sun2().sun_id().find(id) else { continue };
             if sun.owner_id != Some(sender) { continue; }
             sun_facts(ctx, &sun, sender, &slice, &mut cache)
         };

@@ -38,7 +38,7 @@ export default function LogsPanel({
   onClose: () => void;
   onFocusPlanet: (x: number, y: number) => void;
 }) {
-  const dbVersion = useDbChange([conn.db.game_log, conn.db.log_preference]);
+  const dbVersion = useDbChange([conn.db.game_log2, conn.db.log_preference]);
   const t = useT();
   const f = useFmt();
 
@@ -70,7 +70,7 @@ export default function LogsPanel({
   // debounced db version so it only re-runs when the log rows actually changed.
   const logs = useMemo(() => {
     const rows = [];
-    for (const l of conn.db.game_log.iter()) {
+    for (const l of conn.db.game_log2.iter()) {
       if (hexOf(l.playerId) === myIdentity && !disabled.has(l.logType)) rows.push(l);
     }
     return rows.sort((a, b) => Number(b.logId) - Number(a.logId));

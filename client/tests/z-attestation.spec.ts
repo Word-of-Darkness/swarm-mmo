@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { enterGame, getServiceToken, callAsPlayer, querySql } from "./helpers/test-utils";
+import { enterGame, getServiceToken, callAsPlayer } from "./helpers/test-utils";
+import { querySqlAsOwner } from "./helpers/db";
 
 /**
  * The browser check, tested at the layer an abuser actually uses: raw reducer calls over
@@ -97,7 +98,7 @@ test.describe("Browser check", () => {
     expect(await callAsPlayer(page, GATED, [0])).toContain("human_check_required");
 
     expect(await attestIdentity(identity, 10 * 60 * 1000)).toBe("");
-    const rows = await querySql(`SELECT * FROM human_attestation WHERE identity = x'${identity}'`);
+    const rows = await querySqlAsOwner(`SELECT * FROM human_attestation2 WHERE identity = x'${identity}'`);
     expect(rows.length).toBe(1);
 
     expect(await callAsPlayer(page, GATED, [0])).not.toContain("human_check_required");

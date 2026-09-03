@@ -395,9 +395,6 @@ export function connect() {
               // The burst-rate meter, so the UI can say why an action stopped landing.
               // Owner-scoped for the same reason: nobody else's rate is any of our business.
               `SELECT * FROM player_action_meter WHERE identity = x'${primaryHex}'`,
-              // Our own browser-check row, so the refresh timer can read the server's
-              // expiry rather than trusting a locally remembered one.
-              `SELECT * FROM human_attestation WHERE identity = x'${primaryHex}'`,
               `SELECT * FROM attack_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM upgrade_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM sun_attack_automation WHERE owner_id = x'${primaryHex}'`,
@@ -411,27 +408,27 @@ export function connect() {
               // exclusive target columns are zeroed to, so they join nothing.
               `SELECT planet.* FROM planet JOIN attack_automation ON planet.planet_id = attack_automation.source_planet_id WHERE attack_automation.owner_id = x'${primaryHex}'`,
               `SELECT planet.* FROM planet JOIN attack_automation ON planet.planet_id = attack_automation.target_planet_id WHERE attack_automation.owner_id = x'${primaryHex}'`,
-              `SELECT sun.* FROM sun JOIN attack_automation ON sun.sun_id = attack_automation.target_sun_id WHERE attack_automation.owner_id = x'${primaryHex}'`,
-              `SELECT sun.* FROM sun JOIN sun_attack_automation ON sun.sun_id = sun_attack_automation.source_sun_id WHERE sun_attack_automation.owner_id = x'${primaryHex}'`,
+              `SELECT sun2.* FROM sun2 JOIN attack_automation ON sun2.sun_id = attack_automation.target_sun_id WHERE attack_automation.owner_id = x'${primaryHex}'`,
+              `SELECT sun2.* FROM sun2 JOIN sun_attack_automation ON sun2.sun_id = sun_attack_automation.source_sun_id WHERE sun_attack_automation.owner_id = x'${primaryHex}'`,
               // Excludes black-hole relays: their `target_sun_id` holds a galaxy id, not
               // a sun id, and `black_hole` is already subscribed globally.
-              `SELECT sun.* FROM sun JOIN sun_attack_automation ON sun.sun_id = sun_attack_automation.target_sun_id WHERE sun_attack_automation.owner_id = x'${primaryHex}' AND sun_attack_automation.target_black_hole = false`,
-              `SELECT * FROM game_log WHERE player_id = x'${primaryHex}'`,
+              `SELECT sun2.* FROM sun2 JOIN sun_attack_automation ON sun2.sun_id = sun_attack_automation.target_sun_id WHERE sun_attack_automation.owner_id = x'${primaryHex}' AND sun_attack_automation.target_black_hole = false`,
+              `SELECT * FROM game_log2 WHERE player_id = x'${primaryHex}'`,
               `SELECT * FROM log_preference WHERE identity = x'${primaryHex}'`,
-              "SELECT * FROM clan",
-              "SELECT * FROM clan_member",
+              "SELECT * FROM clan2",
+              "SELECT * FROM clan_member2",
               // Invites addressed to me, plus every invite my clan has sent. The join is
               // re-evaluated as `clan_member` changes, so creating or joining a clan mid-session
               // pulls in that clan's outgoing invites — a `clan_id = ...` literal baked in here
               // would be frozen at whatever clan I was in when this subscription was built,
               // which for a new account is none at all.
-              `SELECT * FROM clan_invite WHERE to_player = x'${primaryHex}'`,
-              `SELECT clan_invite.* FROM clan_invite JOIN clan_member ON clan_invite.clan_id = clan_member.clan_id WHERE clan_member.player_id = x'${primaryHex}'`,
+              `SELECT * FROM clan_invite2 WHERE to_player = x'${primaryHex}'`,
+              `SELECT clan_invite2.* FROM clan_invite2 JOIN clan_member2 ON clan_invite2.clan_id = clan_member2.clan_id WHERE clan_member2.player_id = x'${primaryHex}'`,
               // Clan members who haven't spawned into the current world are
               // `eliminated = true`, so the player subscription above excludes
               // them. Pull in their player rows (username/color) so they still
               // show up in the clan overview before they re-join the world.
-              "SELECT player.* FROM player JOIN clan_member ON player.identity = clan_member.player_id",
+              "SELECT player.* FROM player JOIN clan_member2 ON player.identity = clan_member2.player_id",
               // Everyone's tech levels, because a combat or travel preview against another
               // player has to know their Defense and Velocity. `player_tech` is the narrow
               // mirror of `player_upgrade`: one row per player instead of five, which is
@@ -441,7 +438,7 @@ export function connect() {
               // Completed tutorial quests. Deliberately here and not derived from the planet
               // cache: that cache is a viewport window, so a client-side check would report a
               // quest as undone the moment the camera leaves the player's own planets.
-              `SELECT * FROM player_quest WHERE player_id = x'${primaryHex}'`,
+              `SELECT * FROM player_quest2 WHERE player_id = x'${primaryHex}'`,
               // Rented features. One tiny row, but it gates panel UI and shows the
               // days remaining, so it is worth having before any panel is opened.
               `SELECT * FROM feature_subscription WHERE player_id = x'${primaryHex}'`,
@@ -452,8 +449,8 @@ export function connect() {
               // This player's own invite code and the accounts it brought in. Scoped to
               // self: nobody needs to see who invited anyone else. Deliberately not
               // `WHERE invitee = ...` either — the UI never shows who invited you.
-              `SELECT * FROM referral_code WHERE identity = x'${primaryHex}'`,
-              `SELECT * FROM referral WHERE referrer = x'${primaryHex}'`,
+              `SELECT * FROM referral_code2 WHERE identity = x'${primaryHex}'`,
+              `SELECT * FROM referral2 WHERE referrer = x'${primaryHex}'`,
               // Galaxies and their black holes are global (the win objective is always
               // visible, even zoomed out).
               "SELECT * FROM galaxy",
@@ -468,7 +465,7 @@ export function connect() {
               // needs. The backlog itself streams only while the chat panel is open
               // (`setChatSubscription`).
               "SELECT * FROM chat_head",
-              `SELECT clan_chat_message.* FROM clan_chat_message JOIN clan_member ON clan_chat_message.clan_id = clan_member.clan_id WHERE clan_member.player_id = x'${primaryHex}'`,
+              `SELECT clan_chat_message.* FROM clan_chat_message JOIN clan_member2 ON clan_chat_message.clan_id = clan_member2.clan_id WHERE clan_member2.player_id = x'${primaryHex}'`,
             ]);
         })
         .onError(() => failInitialSubscription("Identity-link"))
@@ -1016,7 +1013,7 @@ export function buildPinnedQueries(
     // widening it would stream an ally's whole empire for nothing.
     queries.push(`SELECT * FROM planet WHERE owner_key = x'${myHex}'`);
     queries.push(
-      `SELECT * FROM sun WHERE ${owners.map((hex) => `owner_key = x'${hex}'`).join(" OR ")}`,
+      `SELECT * FROM sun2 WHERE ${owners.map((hex) => `owner_key = x'${hex}'`).join(" OR ")}`,
     );
   }
   if (targetArea) {
@@ -1024,7 +1021,7 @@ export function buildPinnedQueries(
     // circular test, so the corners cost a few extra rows and change no answer.
     const { x, y } = targetArea;
     queries.push(
-      `SELECT * FROM sun WHERE position_x >= ${x - SUN_RADIUS} AND position_x <= ${x + SUN_RADIUS}`
+      `SELECT * FROM sun2 WHERE position_x >= ${x - SUN_RADIUS} AND position_x <= ${x + SUN_RADIUS}`
       + ` AND position_y >= ${y - SUN_RADIUS} AND position_y <= ${y + SUN_RADIUS}`,
     );
   }
@@ -1096,7 +1093,7 @@ export function updatePinnedSubscriptions(
 export function updateGalaxySunSubscription(galaxyId: bigint | null) {
   galaxySunSubscription.swap(
     galaxyId === null ? "" : `g:${galaxyId}`,
-    galaxyId === null ? [] : [`SELECT * FROM sun WHERE galaxy_id = ${galaxyId}`],
+    galaxyId === null ? [] : [`SELECT * FROM sun2 WHERE galaxy_id = ${galaxyId}`],
   );
 }
 
@@ -1125,9 +1122,9 @@ export function updateClanAutomationSubscription(memberHexes: string[]) {
     `SELECT * FROM sun_attack_automation WHERE ${ownerIn("owner_id")}`,
     `SELECT planet.* FROM planet JOIN attack_automation ON planet.planet_id = attack_automation.source_planet_id WHERE ${ownerIn("attack_automation.owner_id")}`,
     `SELECT planet.* FROM planet JOIN attack_automation ON planet.planet_id = attack_automation.target_planet_id WHERE ${ownerIn("attack_automation.owner_id")}`,
-    `SELECT sun.* FROM sun JOIN attack_automation ON sun.sun_id = attack_automation.target_sun_id WHERE ${ownerIn("attack_automation.owner_id")}`,
-    `SELECT sun.* FROM sun JOIN sun_attack_automation ON sun.sun_id = sun_attack_automation.source_sun_id WHERE ${ownerIn("sun_attack_automation.owner_id")}`,
-    `SELECT sun.* FROM sun JOIN sun_attack_automation ON sun.sun_id = sun_attack_automation.target_sun_id WHERE (${ownerIn("sun_attack_automation.owner_id")}) AND sun_attack_automation.target_black_hole = false`,
+    `SELECT sun2.* FROM sun2 JOIN attack_automation ON sun2.sun_id = attack_automation.target_sun_id WHERE ${ownerIn("attack_automation.owner_id")}`,
+    `SELECT sun2.* FROM sun2 JOIN sun_attack_automation ON sun2.sun_id = sun_attack_automation.source_sun_id WHERE ${ownerIn("sun_attack_automation.owner_id")}`,
+    `SELECT sun2.* FROM sun2 JOIN sun_attack_automation ON sun2.sun_id = sun_attack_automation.target_sun_id WHERE (${ownerIn("sun_attack_automation.owner_id")}) AND sun_attack_automation.target_black_hole = false`,
   ]);
 }
 
@@ -1159,9 +1156,9 @@ export function setCommandCenterSubscription(enabled: boolean, allSuns = false) 
     // collapse gate is a percentage of a galaxy's TOTAL suns. Suns are rare
     // (~150 per galaxy), and the cluster-zoom path already subscribes the whole
     // table, so this is a cost the client is known to bear.
-    allSuns ? "SELECT * FROM sun" : `SELECT * FROM sun WHERE owner_key = x'${hex}'`,
+    allSuns ? "SELECT * FROM sun2" : `SELECT * FROM sun2 WHERE owner_key = x'${hex}'`,
     `SELECT swarm.* FROM swarm JOIN planet ON swarm.target_planet_id = planet.planet_id WHERE planet.owner_key = x'${hex}'`,
-    `SELECT sun_swarm.* FROM sun_swarm JOIN sun ON sun_swarm.target_sun_id = sun.sun_id WHERE sun.owner_key = x'${hex}'`,
+    `SELECT sun_swarm2.* FROM sun_swarm2 JOIN sun2 ON sun_swarm2.target_sun_id = sun2.sun_id WHERE sun2.owner_key = x'${hex}'`,
   ]);
 }
 
@@ -1217,9 +1214,9 @@ function bodyQueriesForBox(minX: number, maxX: number, minY: number, maxY: numbe
     // its source or its target is the part that is on screen.
     `SELECT * FROM swarm WHERE source_x >= ${minX} AND source_x < ${maxX} AND source_y >= ${minY} AND source_y < ${maxY}`,
     `SELECT * FROM swarm WHERE target_x >= ${minX} AND target_x < ${maxX} AND target_y >= ${minY} AND target_y < ${maxY}`,
-    `SELECT * FROM sun WHERE position_x >= ${minX} AND position_x < ${maxX} AND position_y >= ${minY} AND position_y < ${maxY}`,
-    `SELECT * FROM sun_swarm WHERE source_x >= ${minX} AND source_x < ${maxX} AND source_y >= ${minY} AND source_y < ${maxY}`,
-    `SELECT * FROM sun_swarm WHERE target_x >= ${minX} AND target_x < ${maxX} AND target_y >= ${minY} AND target_y < ${maxY}`,
+    `SELECT * FROM sun2 WHERE position_x >= ${minX} AND position_x < ${maxX} AND position_y >= ${minY} AND position_y < ${maxY}`,
+    `SELECT * FROM sun_swarm2 WHERE source_x >= ${minX} AND source_x < ${maxX} AND source_y >= ${minY} AND source_y < ${maxY}`,
+    `SELECT * FROM sun_swarm2 WHERE target_x >= ${minX} AND target_x < ${maxX} AND target_y >= ${minY} AND target_y < ${maxY}`,
   ];
 }
 
@@ -1253,7 +1250,7 @@ export function updateChunkSubscriptions(
   // and sun-swarms. Galaxies and black holes are already globally subscribed.
   //
   // Bounded by viewport at CLUSTER_CHUNK_SIZE rather than fetching the whole table: a world
-  // holds ~137 suns per galaxy and grows a galaxy at a time, so `SELECT * FROM sun` streams
+  // holds ~137 suns per galaxy and grows a galaxy at a time, so `SELECT * FROM sun2` streams
   // steadily more of what is off-screen as the world fills. The cluster chunk is ~one galaxy
   // of empty space, and the buffer scales with the viewport, so panning still rarely
   // re-subscribes.
@@ -1274,11 +1271,11 @@ export function updateChunkSubscriptions(
     const cMinY = assertInt(cluster.minCY * CLUSTER_CHUNK_SIZE);
     const cMaxY = assertInt((cluster.maxCY + 1) * CLUSTER_CHUNK_SIZE);
     clusterSubscription.swap(`cluster:${cMinX},${cMinY},${cMaxX},${cMaxY}`, [
-      `SELECT * FROM sun WHERE position_x >= ${cMinX} AND position_x < ${cMaxX} AND position_y >= ${cMinY} AND position_y < ${cMaxY}`,
+      `SELECT * FROM sun2 WHERE position_x >= ${cMinX} AND position_x < ${cMaxX} AND position_y >= ${cMinY} AND position_y < ${cMaxY}`,
       // Both endpoints, mirroring the planet-scale path: a swarm is drawn as a line, so it
       // has to arrive whether its source or its target is the part that is on screen.
-      `SELECT * FROM sun_swarm WHERE source_x >= ${cMinX} AND source_x < ${cMaxX} AND source_y >= ${cMinY} AND source_y < ${cMaxY}`,
-      `SELECT * FROM sun_swarm WHERE target_x >= ${cMinX} AND target_x < ${cMaxX} AND target_y >= ${cMinY} AND target_y < ${cMaxY}`,
+      `SELECT * FROM sun_swarm2 WHERE source_x >= ${cMinX} AND source_x < ${cMaxX} AND source_y >= ${cMinY} AND source_y < ${cMaxY}`,
+      `SELECT * FROM sun_swarm2 WHERE target_x >= ${cMinX} AND target_x < ${cMaxX} AND target_y >= ${cMinY} AND target_y < ${cMaxY}`,
     ]);
     // Only now drop the planet-scale tiles, so the sun rows both views want are covered
     // by the new subscription before the old one is released. Left up, they would be the

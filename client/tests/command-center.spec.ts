@@ -250,7 +250,7 @@ test.describe("Command Center", () => {
       )
       .toBe(owned.length);
 
-    const logs = await querySql(`SELECT log_type FROM game_log WHERE player_id = x'${id}'`);
+    const logs = await querySql(`SELECT log_type FROM game_log2 WHERE player_id = x'${id}'`);
     expect(logs.length).toBeGreaterThan(0);
 
     // Re-running now changes nothing, and the panel says so by disabling Apply.
@@ -265,7 +265,7 @@ test.describe("Command Center", () => {
     // `recount_planets` — it is O(planets owned) and a batch would be quadratic — so the
     // quest evaluation that hangs off it is hoisted to once per slice instead. Before
     // that hoist this landed only on the player's next connect.
-    const before = await querySql(`SELECT quest_kind FROM player_quest WHERE player_id = x'${id}'`);
+    const before = await querySql(`SELECT quest_kind FROM player_quest2 WHERE player_id = x'${id}'`);
     expect(before.flat()).not.toContain(1); // QUEST_UPGRADE_PLANET
 
     // Level 1 -> 2 costs 100 probes; a fresh home planet starts with 10.
@@ -290,7 +290,7 @@ test.describe("Command Center", () => {
     await expect
       .poll(
         async () =>
-          (await querySql(`SELECT quest_kind FROM player_quest WHERE player_id = x'${id}'`)).flat(),
+          (await querySql(`SELECT quest_kind FROM player_quest2 WHERE player_id = x'${id}'`)).flat(),
         { timeout: 15000 }
       )
       .toContain(1);
@@ -925,11 +925,11 @@ test.describe("Command Center", () => {
     // small, cheap update, not a table scan of planets.
     expect(
       await execSql(
-        `UPDATE sun SET probe_count = 1 WHERE galaxy_id = ${galaxyId} AND owner_key = x'${UNOWNED_KEY}'`
+        `UPDATE sun2 SET probe_count = 1 WHERE galaxy_id = ${galaxyId} AND owner_key = x'${UNOWNED_KEY}'`
       )
     ).toBe(true);
     const unclaimedSuns = await querySql(
-      `SELECT sun_id FROM sun WHERE galaxy_id = ${galaxyId} AND owner_key = x'${UNOWNED_KEY}'`
+      `SELECT sun_id FROM sun2 WHERE galaxy_id = ${galaxyId} AND owner_key = x'${UNOWNED_KEY}'`
     );
     expect(unclaimedSuns.length).toBeGreaterThanOrEqual(4);
 
@@ -988,7 +988,7 @@ test.describe("Command Center", () => {
 
   /** The timer rows behind one preset. Private table, so the owner token reads it. */
   async function timersOf(presetId: number): Promise<unknown[]> {
-    return querySqlAsOwner(`SELECT scheduled_at FROM command_schedule WHERE preset_id = ${presetId}`);
+    return querySqlAsOwner(`SELECT scheduled_at FROM command_schedule2 WHERE preset_id = ${presetId}`);
   }
 
   async function presetRow(id: string, presetId: number) {
@@ -1053,7 +1053,7 @@ test.describe("Command Center", () => {
     // Priced per changed planet, the same 1 CPU each Apply charges, and logged the same way.
     const cpu = await querySql(`SELECT cpu FROM player_private WHERE identity = x'${id}'`);
     expect(Number(col(cpu[0], "cpu", 0))).toBe(6000 - owned.length);
-    const logs = await querySql(`SELECT log_type FROM game_log WHERE player_id = x'${id}'`);
+    const logs = await querySql(`SELECT log_type FROM game_log2 WHERE player_id = x'${id}'`);
     expect(logs.filter((r) => col(r, "log_type", 0) === "command")).toHaveLength(1);
 
     // The timer survives the run.

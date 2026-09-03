@@ -460,9 +460,10 @@ pub struct Player {
 
     /// Retired. Lifetime energy now lives on `PlayerScore`, because writing it here
     /// rewrote a row every client is subscribed to, once a minute per sun owner. This
-    /// column keeps whatever it last held: dropping a column is a data-destroying schema
-    /// change and the publish scripts deliberately never pass `--delete-data`, the same
-    /// reason `SunProductionSchedule.sun_id` is still here.
+    /// column keeps whatever it last held: dropping it in place is a schema change
+    /// SpacetimeDB refuses, and replacing `player` — the most central public table —
+    /// for one dead scalar is not worth the copy (the smaller tables that could afford
+    /// it were renamed and rebuilt instead; see `migrations.rs`).
     ///
     /// Still READ, in one place: `total_energy_of` falls back to it when a player has no
     /// `player_score` row yet, which is every pre-split player until `migration_update`
@@ -611,18 +612,15 @@ pub struct PlayerActionMeter {
     pub last_trip_ms: u64,
 }
 
-#[table(accessor = player_email, private)]
+/// Canonical name `player_email2`: the original `player_email` carried a retired `token`
+/// column, and dropping a column in place is a schema change SpacetimeDB refuses without
+/// `--delete-data`. The rows were copied over by `migrate_player_email_split`; see
+/// `migrations.rs` for the retired source table until the deploy after that removes it.
+#[table(accessor = player_email2, name = "player_email2", private)]
 pub struct PlayerEmail {
     #[primary_key]
     pub identity: Identity,
     pub email: String,
-    /// Retired. This once held a device's auth token so a second device could recover a
-    /// valid one, but multi-device login moved to `identity_link` aliasing and the last
-    /// reader went with it. Nothing writes anything but `None` now, and
-    /// `migrate_clear_email_tokens` blanks the rows that predate that. The column itself
-    /// stays until the next wipe: dropping a column is a data-destroying schema change and
-    /// the publish scripts deliberately never pass `--delete-data`.
-    pub token: Option<String>,
 }
 
 #[table(accessor = pending_verification, private)]
@@ -1021,13 +1019,15 @@ pub struct MeteoriteExpirySchedule {
 ///
 /// `public` so the owner can read their own code; the client subscribes
 /// `WHERE identity = <self>`, the owner-scoped pattern `player_private` uses.
-#[table(accessor = referral_code, public)]
+///
+/// Canonical name `referral_code2`: renamed to drop a dead `created_at` column; see the
+/// note in `migrations.rs`.
+#[table(accessor = referral_code2, name = "referral_code2", public)]
 pub struct ReferralCode {
     #[primary_key]
     pub code: String,
     #[index(btree)]
     pub identity: Identity,
-    pub created_at: Timestamp,
 }
 
 /// One row per invited player, written by the brand-new-account branch of
@@ -1044,13 +1044,15 @@ pub struct ReferralCode {
 ///
 /// `public` so a referrer can count their own invites; the client subscribes
 /// `WHERE referrer = <self>`.
-#[table(accessor = referral, public)]
+///
+/// Canonical name `referral2`: renamed to drop a dead `created_at` column; see the note
+/// in `migrations.rs`.
+#[table(accessor = referral2, name = "referral2", public)]
 pub struct Referral {
     #[primary_key]
     pub invitee: Identity,
     #[index(btree)]
     pub referrer: Identity,
-    pub created_at: Timestamp,
     #[index(btree)]
     pub paid: bool,
 }
@@ -1135,7 +1137,9 @@ pub struct ClanChatMessage {
     pub timestamp: Timestamp,
 }
 
-#[table(accessor = game_log, public)]
+/// Canonical name `game_log2`: renamed to drop a dead `planet_id` column (the client
+/// focuses a log entry via `planet_x`/`planet_y`); see the note in `migrations.rs`.
+#[table(accessor = game_log2, name = "game_log2", public)]
 pub struct GameLog {
     #[primary_key]
     #[auto_inc]
@@ -1143,14 +1147,15 @@ pub struct GameLog {
     #[index(btree)]
     pub player_id: Identity,
     pub log_type: String,
-    pub planet_id: u64,
     pub planet_x: i32,
     pub planet_y: i32,
     pub timestamp: Timestamp,
     pub detail: String,
 }
 
-#[table(accessor = clan, public)]
+/// Canonical name `clan2`: renamed to drop a dead `timestamp` column; see the note in
+/// `migrations.rs`.
+#[table(accessor = clan2, name = "clan2", public)]
 pub struct Clan {
     #[primary_key]
     #[auto_inc]
@@ -1159,7 +1164,6 @@ pub struct Clan {
     #[index(btree)]
     pub name_lower: String,
     pub leader: Identity,
-    pub timestamp: Timestamp,
 }
 
 /// Per-player tech upgrades (0=Velocity, 1=Construction, 2=Defense, 3=Toughness,
@@ -1247,7 +1251,10 @@ pub struct PlayerUnlock {
 /// planets. Rows are only ever inserted, never deleted — each quest pays
 /// `QUEST_REWARD_CREDITS` once per account, so `restart_player` and `reset_world` leave them
 /// alone, the same way they leave credits and tech alone.
-#[table(accessor = player_quest, public)]
+///
+/// Canonical name `player_quest2`: renamed to drop a dead `completed_at` column; see the
+/// note in `migrations.rs`.
+#[table(accessor = player_quest2, name = "player_quest2", public)]
 pub struct PlayerQuest {
     #[primary_key]
     #[auto_inc]
@@ -1256,7 +1263,6 @@ pub struct PlayerQuest {
     pub player_id: Identity,
     /// See the `QUEST_*` constants: 0 = conquer a planet, 1 = upgrade a planet, 2 = conquer a sun.
     pub quest_kind: u8,
-    pub completed_at: Timestamp,
 }
 
 /// Time-limited feature access bought with credits. One row per (player, feature);
@@ -1285,22 +1291,21 @@ pub struct FeatureSubscription {
 /// attested into its own row would write somewhere nothing reads — the same bug
 /// `grant_credits` and the push-subscription cache both carry comments about.
 ///
-/// Public so the owner's client can subscribe to its own row and refresh before it lapses.
-/// It holds no secret: that an account passed a browser check at some point is not usable
-/// by anyone else.
+/// Private: the client learns its attestation state over HTTP from Express (which verifies
+/// the Turnstile token in the first place), so nothing subscribes to this table.
 ///
 /// Expiry is lazy, compared against `ctx.timestamp` at the gate. There is no expiry job,
 /// for the same reason `FeatureSubscription` has none: a row that has run out is
 /// indistinguishable from one that was never written, so nothing has to collect it.
-#[table(accessor = human_attestation, public)]
+///
+/// Canonical name `human_attestation2`: renamed to drop a dead `verified_at` column; see
+/// the note in `migrations.rs`.
+#[table(accessor = human_attestation2, name = "human_attestation2", private)]
 pub struct HumanAttestation {
     #[primary_key]
     pub identity: Identity,
     /// Interactive actions are allowed while this is strictly in the future.
     pub expires_at: Timestamp,
-    /// When the most recent check passed. Stored alongside `expires_at` so shortening the
-    /// TTL in a later publish cannot leave an old row looking fresh.
-    pub verified_at: Timestamp,
 }
 
 /// Whether the browser check is enforced, as one row keyed `"attestation"`.
@@ -1321,7 +1326,9 @@ pub struct AttestationConfig {
     pub enforce: bool,
 }
 
-#[table(accessor = clan_member, public)]
+/// Canonical name `clan_member2`: renamed to drop a dead `timestamp` column; see the note
+/// in `migrations.rs`.
+#[table(accessor = clan_member2, name = "clan_member2", public)]
 pub struct ClanMember {
     #[primary_key]
     #[auto_inc]
@@ -1330,13 +1337,14 @@ pub struct ClanMember {
     pub clan_id: u64,
     #[index(btree)]
     pub player_id: Identity,
-    pub timestamp: Timestamp,
     /// Member rank within the clan: 0 = member, 1 = leader. The clan owner is
     /// identified by `Clan.leader` and is not represented here.
     pub role: u8,
 }
 
-#[table(accessor = clan_invite, public)]
+/// Canonical name `clan_invite2`: renamed to drop a dead `timestamp` column; see the note
+/// in `migrations.rs`.
+#[table(accessor = clan_invite2, name = "clan_invite2", public)]
 pub struct ClanInvite {
     #[primary_key]
     #[auto_inc]
@@ -1346,12 +1354,15 @@ pub struct ClanInvite {
     #[index(btree)]
     pub to_player: Identity,
     pub from_player: Identity,
-    pub timestamp: Timestamp,
 }
 
 // ── Sun tables ────────────────────────────────────────────────────────────────
 
-#[table(accessor = sun, public, index(accessor = sun_pos, btree(columns = [position_x, position_y])))]
+/// Canonical name `sun2`: renamed to drop a dead `last_update_tick` column (the sun
+/// garrison is fed only by combat; there is no production timer to materialize); see the
+/// note in `migrations.rs`. Rows were renumbered by `migrate_sun_split`, which also
+/// rewrote every stored `sun_id` reference.
+#[table(accessor = sun2, name = "sun2", public, index(accessor = sun_pos, btree(columns = [position_x, position_y])))]
 pub struct Sun {
     #[primary_key]
     #[auto_inc]
@@ -1361,7 +1372,6 @@ pub struct Sun {
     pub position_y: i32,
     pub owner_id: Option<Identity>,
     pub probe_count: u32,
-    pub last_update_tick: Timestamp,
     /// Galaxy this sun belongs to.
     #[index(btree)]
     pub galaxy_id: u64,
@@ -1372,14 +1382,16 @@ pub struct Sun {
     pub owner_key: Identity,
 }
 
-#[table(accessor = sun_swarm, public, index(accessor = sun_swarm_source, btree(columns = [source_x, source_y])), index(accessor = sun_swarm_target, btree(columns = [target_x, target_y])))]
+/// Canonical name `sun_swarm2`: renamed to drop a dead `source_sun_id` column (arrival
+/// resolves by target, and the client draws from `source_x`/`source_y`); see the note in
+/// `migrations.rs`.
+#[table(accessor = sun_swarm2, name = "sun_swarm2", public, index(accessor = sun_swarm_source, btree(columns = [source_x, source_y])), index(accessor = sun_swarm_target, btree(columns = [target_x, target_y])))]
 pub struct SunSwarm {
     #[primary_key]
     #[auto_inc]
     pub swarm_id: u64,
     #[index(btree)]
     pub owner_id: Identity,
-    pub source_sun_id: u64,
     /// Endpoints are indexed by the `sun_swarm_source` / `sun_swarm_target` composites
     /// above, not per column; see `Planet.position_x`.
     pub source_x: i32,
@@ -1409,19 +1421,15 @@ pub struct SunSwarmArrivalSchedule {
 
 /// Drives the sun energy payout. A single repeating row at SUN_PRODUCTION_INTERVAL_MS,
 /// armed by `ensure_world_loops`; each tick pays every sun owner once.
-#[table(accessor = sun_production_schedule, scheduled(process_sun_production))]
+///
+/// Canonical name `sun_production_schedule2`: renamed to drop the retired `sun_id` column
+/// (this table used to hold one row per owned sun); see the note in `migrations.rs`.
+#[table(accessor = sun_production_schedule2, name = "sun_production_schedule2", scheduled(process_sun_production_v2))]
 pub struct SunProductionSchedule {
     #[primary_key]
     #[auto_inc]
     pub scheduled_id: u64,
     pub scheduled_at: ScheduleAt,
-    /// Retired. This table used to hold one row per owned sun, each firing on its own
-    /// phase, and this named the sun being paid. `process_sun_production` now tallies
-    /// every owner in one pass, so there is nothing to name and the column is always 0.
-    /// It stays until the next wipe: dropping a column is a data-destroying schema change
-    /// and the publish scripts deliberately never pass `--delete-data`. (The btree index
-    /// went with the readers; on a one-row table it indexed nothing.)
-    pub sun_id: u64,
 }
 
 #[table(accessor = sun_attack_automation, public)]
@@ -1439,16 +1447,6 @@ pub struct SunAttackAutomation {
     /// relay, from a single super-probe up for a sun→sun one, both raised in proportion to
     /// the border toll when the relay crosses a galaxy border.
     pub threshold: u32,
-}
-
-#[table(accessor = sun_automation_schedule, scheduled(process_sun_automation))]
-pub struct SunAutomationSchedule {
-    #[primary_key]
-    #[auto_inc]
-    pub scheduled_id: u64,
-    pub scheduled_at: ScheduleAt,
-    #[index(btree)]
-    pub sun_id: u64,
 }
 
 /// Stand-in for `None` in the `owner_key` mirror columns. The all-zero identity is not
@@ -1480,14 +1478,14 @@ fn insert_planet(ctx: &ReducerContext, planet: Planet) -> Planet {
 }
 
 fn put_sun(ctx: &ReducerContext, sun: Sun) {
-    ctx.db.sun().sun_id().update(Sun {
+    ctx.db.sun2().sun_id().update(Sun {
         owner_key: owner_key_of(sun.owner_id),
         ..sun
     });
 }
 
 fn insert_sun(ctx: &ReducerContext, sun: Sun) -> Sun {
-    ctx.db.sun().insert(Sun {
+    ctx.db.sun2().insert(Sun {
         owner_key: owner_key_of(sun.owner_id),
         ..sun
     })
@@ -1524,7 +1522,7 @@ fn require_own_sun(
     not_found: &str,
     not_owned: &str,
 ) -> Result<Sun, String> {
-    let sun = ctx.db.sun().sun_id().find(sun_id)
+    let sun = ctx.db.sun2().sun_id().find(sun_id)
         .ok_or_else(|| not_found.to_string())?;
     if sun.owner_id != Some(sender) {
         return Err(not_owned.to_string());
@@ -1985,7 +1983,6 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
                     position_y: ay,
                     owner_id: None,
                     probe_count: initial_neutral_probe_count(ctx, ax, ay, cx, cy),
-                    last_update_tick: ctx.timestamp,
                     galaxy_id: galaxy.galaxy_id,
                 });
             } else if position_hash(lx, ly, seed) < density {
@@ -2319,7 +2316,7 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
         .map(|p| (p.position_x, p.position_y))
         .collect();
     // Never drop a starter planet on a sun's cell.
-    for s in ctx.db.sun().sun_pos().filter(x_min..=x_max).filter(|s| (s.position_y - pos.y).abs() <= r) {
+    for s in ctx.db.sun2().sun_pos().filter(x_min..=x_max).filter(|s| (s.position_y - pos.y).abs() <= r) {
         occupied.insert((s.position_x, s.position_y));
     }
     // Meteorites count as occupied above (nothing may be dropped on one) but not as
@@ -2870,7 +2867,7 @@ fn effective_planet_attack_threshold(
     source_galaxy_id: u64,
 ) -> Option<u32> {
     let target_galaxy_id = if auto.target_sun_id != 0 {
-        ctx.db.sun().sun_id().find(auto.target_sun_id).map(|s| s.galaxy_id)
+        ctx.db.sun2().sun_id().find(auto.target_sun_id).map(|s| s.galaxy_id)
     } else {
         ctx.db.planet().planet_id().find(auto.target_planet_id).map(|p| p.galaxy_id)
     };
@@ -2979,8 +2976,8 @@ fn compute_arrival_time(
 /// Check if two players are in the same clan.
 fn are_allied(ctx: &ReducerContext, a: Identity, b: Identity) -> bool {
     if a == b { return true; }
-    let a_membership = ctx.db.clan_member().player_id().filter(a).next();
-    let b_membership = ctx.db.clan_member().player_id().filter(b).next();
+    let a_membership = ctx.db.clan_member2().player_id().filter(a).next();
+    let b_membership = ctx.db.clan_member2().player_id().filter(b).next();
     match (a_membership, b_membership) {
         (Some(am), Some(bm)) => am.clan_id == bm.clan_id,
         _ => false,
@@ -3312,10 +3309,10 @@ fn owned_planets(ctx: &ReducerContext, player_id: Identity) -> Vec<Planet> {
 /// Sun ids owned by `player_id`. Mirrors `owned_planet_ids`, including the backfill fallback.
 fn owned_sun_ids(ctx: &ReducerContext, player_id: Identity) -> Box<dyn Iterator<Item = u64> + '_> {
     if migration_done(ctx, MIGRATION_OWNER_KEY_BACKFILL) {
-        Box::new(ctx.db.sun().owner_key().filter(player_id).map(|s| s.sun_id))
+        Box::new(ctx.db.sun2().owner_key().filter(player_id).map(|s| s.sun_id))
     } else {
         Box::new(
-            ctx.db.sun().iter()
+            ctx.db.sun2().iter()
                 .filter(move |s| s.owner_id == Some(player_id))
                 .map(|s| s.sun_id),
         )
@@ -3324,7 +3321,7 @@ fn owned_sun_ids(ctx: &ReducerContext, player_id: Identity) -> Box<dyn Iterator<
 
 /// Quest kinds `player_id` has already completed.
 fn completed_quest_kinds(ctx: &ReducerContext, player_id: Identity) -> HashSet<u8> {
-    ctx.db.player_quest().player_id().filter(player_id)
+    ctx.db.player_quest2().player_id().filter(player_id)
         .map(|q| q.quest_kind)
         .collect()
 }
@@ -3334,14 +3331,13 @@ fn completed_quest_kinds(ctx: &ReducerContext, player_id: Identity) -> HashSet<u
 /// Idempotent: a kind the player already holds is a no-op, so no quest can pay twice however
 /// often the evaluators run.
 fn complete_quest(ctx: &ReducerContext, player_id: Identity, kind: u8) {
-    if ctx.db.player_quest().player_id().filter(player_id).any(|q| q.quest_kind == kind) {
+    if ctx.db.player_quest2().player_id().filter(player_id).any(|q| q.quest_kind == kind) {
         return;
     }
-    ctx.db.player_quest().insert(PlayerQuest {
+    ctx.db.player_quest2().insert(PlayerQuest {
         quest_row_id: 0,
         player_id,
         quest_kind: kind,
-        completed_at: ctx.timestamp,
     });
     add_credits(ctx, player_id, QUEST_REWARD_CREDITS);
 }
@@ -3397,10 +3393,10 @@ fn evaluate_quests(ctx: &ReducerContext, player_id: Identity) {
 
 /// Get the clan group (player + all clan members).
 fn get_alliance_group(ctx: &ReducerContext, player_id: Identity) -> Vec<Identity> {
-    let Some(membership) = ctx.db.clan_member().player_id().filter(player_id).next() else {
+    let Some(membership) = ctx.db.clan_member2().player_id().filter(player_id).next() else {
         return vec![player_id];
     };
-    ctx.db.clan_member().clan_id().filter(membership.clan_id)
+    ctx.db.clan_member2().clan_id().filter(membership.clan_id)
         .map(|m| m.player_id)
         .collect()
 }
@@ -3456,7 +3452,7 @@ fn galaxy_sun_control(ctx: &ReducerContext, galaxy_id: u64, me: Identity) -> Gal
     let allies: HashSet<Identity> = get_alliance_group(ctx, me).into_iter().collect();
     let sun_owners: Vec<Option<Identity>> = ctx
         .db
-        .sun()
+        .sun2()
         .galaxy_id()
         .filter(galaxy_id)
         .map(|s| s.owner_id)
@@ -3693,7 +3689,7 @@ fn tech_cumulative(ctx: &ReducerContext, level: u32) -> u64 {
 /// by the exact circular distance. Centralizes the spatial-query idiom that was
 /// previously copy-pasted across the module.
 fn suns_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Sun> {
-    ctx.db.sun().sun_pos()
+    ctx.db.sun2().sun_pos()
         .filter((cx - SUN_RADIUS)..=(cx + SUN_RADIUS))
         .filter(|s| s.position_y >= cy - SUN_RADIUS && s.position_y <= cy + SUN_RADIUS)
         .filter(|s| distance_grid_units(s.position_x, s.position_y, cx, cy) <= SUN_RADIUS as f64)
@@ -3703,7 +3699,7 @@ fn suns_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Sun> {
 /// Whether any sun already exists strictly within `dist` grid units of (cx, cy).
 /// Used during generation to keep suns spaced so their influence radii never overlap.
 fn sun_exists_within(ctx: &ReducerContext, cx: i32, cy: i32, dist: i32) -> bool {
-    ctx.db.sun().sun_pos()
+    ctx.db.sun2().sun_pos()
         .filter((cx - dist)..=(cx + dist))
         .filter(|s| (s.position_y - cy).abs() <= dist)
         .any(|s| distance_grid_units(s.position_x, s.position_y, cx, cy) < dist as f64)
@@ -4111,9 +4107,9 @@ const HOME_PLANET_START_PROBES: u32 = 10;
 // the tick itself did. The commitlog is what the database's resident footprint tracks,
 // and these loops run whether or not anyone is online, so it was pure idle cost.
 //
-// Per-body schedules (`planet_automation_schedule`, `swarm_arrival_schedule`,
-// `sun_automation_schedule`, …) stay one-shot: they fire at a computed moment, not on a
-// period, and they are created and cancelled as bodies change hands.
+// Per-body schedules (`planet_automation_schedule`, `swarm_arrival_schedule`, …) stay
+// one-shot: they fire at a computed moment, not on a period, and they are created and
+// cancelled as bodies change hands.
 
 /// The repeating `ScheduleAt` for a world loop that ticks every `ms`.
 fn every_ms(ms: u64) -> ScheduleAt {
@@ -4156,7 +4152,7 @@ fn ensure_world_loops(ctx: &ReducerContext) {
     ensure_loop!(ctx, galaxy_maintenance_schedule, GalaxyMaintenanceSchedule, every_ms(GALAXY_MAINTENANCE_INTERVAL_MS));
     ensure_loop!(ctx, meteorite_spawn_schedule, MeteoriteSpawnSchedule, every_ms(METEORITE_SPAWN_INTERVAL_MS));
     ensure_loop!(ctx, referral_check_schedule, ReferralCheckSchedule, every_ms(REFERRAL_CHECK_INTERVAL_MS));
-    ensure_loop!(ctx, sun_production_schedule, SunProductionSchedule, every_ms(SUN_PRODUCTION_INTERVAL_MS), sun_id: 0);
+    ensure_loop!(ctx, sun_production_schedule2, SunProductionSchedule, every_ms(SUN_PRODUCTION_INTERVAL_MS));
 }
 
 #[reducer(init)]
@@ -4513,7 +4509,7 @@ fn require_attested(ctx: &ReducerContext, id: Identity) -> Result<(), String> {
     if !attestation_enforced(ctx) {
         return Ok(());
     }
-    let fresh = ctx.db.human_attestation().identity().find(id)
+    let fresh = ctx.db.human_attestation2().identity().find(id)
         .is_some_and(|a| attestation_fresh(a.expires_at, ctx.timestamp));
     if fresh {
         return Ok(());
@@ -4616,45 +4612,45 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
     release_player_assets(ctx, identity);
 
     // Clean up clan membership / leadership.
-    if let Some(membership) = ctx.db.clan_member().player_id().filter(identity).next() {
+    if let Some(membership) = ctx.db.clan_member2().player_id().filter(identity).next() {
         let clan_id = membership.clan_id;
-        match ctx.db.clan().clan_id().find(clan_id) {
+        match ctx.db.clan2().clan_id().find(clan_id) {
             Some(clan) if clan.leader == identity => {
                 // Disband the clan this identity led.
-                let member_rows: Vec<u64> = ctx.db.clan_member().clan_id().filter(clan_id)
+                let member_rows: Vec<u64> = ctx.db.clan_member2().clan_id().filter(clan_id)
                     .map(|m| m.member_id)
                     .collect();
                 for id in member_rows {
-                    ctx.db.clan_member().member_id().delete(id);
+                    ctx.db.clan_member2().member_id().delete(id);
                 }
-                let invite_rows: Vec<u64> = ctx.db.clan_invite().clan_id().filter(clan_id)
+                let invite_rows: Vec<u64> = ctx.db.clan_invite2().clan_id().filter(clan_id)
                     .map(|inv| inv.invite_id)
                     .collect();
                 for id in invite_rows {
-                    ctx.db.clan_invite().invite_id().delete(id);
+                    ctx.db.clan_invite2().invite_id().delete(id);
                 }
-                ctx.db.clan().clan_id().delete(clan_id);
+                ctx.db.clan2().clan_id().delete(clan_id);
             }
             _ => {
-                ctx.db.clan_member().member_id().delete(membership.member_id);
+                ctx.db.clan_member2().member_id().delete(membership.member_id);
             }
         }
     }
 
     // Remove any invites addressed to or sent by this identity.
-    let invites: Vec<u64> = ctx.db.clan_invite().iter()
+    let invites: Vec<u64> = ctx.db.clan_invite2().iter()
         .filter(|inv| inv.to_player == identity || inv.from_player == identity)
         .map(|inv| inv.invite_id)
         .collect();
     for id in invites {
-        ctx.db.clan_invite().invite_id().delete(id);
+        ctx.db.clan_invite2().invite_id().delete(id);
     }
 
     // Remove private account rows for this device identity. `log_preference` is keyed by
     // identity like the other two and is never rewritten once set, so a row left here
     // would outlive its player forever, and a later account that somehow reused the
     // identity would inherit its mutes.
-    ctx.db.player_email().identity().delete(identity);
+    ctx.db.player_email2().identity().delete(identity);
     ctx.db.pending_verification().identity().delete(identity);
     ctx.db.log_preference().identity().delete(identity);
 
@@ -4697,17 +4693,17 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
     // across above, so a quest deleted here would be re-earned and paid a second time the
     // next time `evaluate_quests` runs. Kinds `into` already holds are dropped instead.
     if identity != into {
-        let quest_rows: Vec<(u64, u8)> = ctx.db.player_quest().player_id().filter(identity)
+        let quest_rows: Vec<(u64, u8)> = ctx.db.player_quest2().player_id().filter(identity)
             .map(|q| (q.quest_row_id, q.quest_kind))
             .collect();
         let target_kinds = completed_quest_kinds(ctx, into);
         for (row_id, kind) in quest_rows {
-            match ctx.db.player_quest().quest_row_id().find(row_id) {
+            match ctx.db.player_quest2().quest_row_id().find(row_id) {
                 Some(q) if !target_kinds.contains(&kind) => {
-                    ctx.db.player_quest().quest_row_id().update(PlayerQuest { player_id: into, ..q });
+                    ctx.db.player_quest2().quest_row_id().update(PlayerQuest { player_id: into, ..q });
                 }
                 _ => {
-                    ctx.db.player_quest().quest_row_id().delete(row_id);
+                    ctx.db.player_quest2().quest_row_id().delete(row_id);
                 }
             }
         }
@@ -4728,31 +4724,31 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
     // Re-pointing can produce a self-referral — A invites B, then A logs into B's account
     // — so drop those rows rather than create one. Every other referral invariant assumes
     // `referrer != invitee`.
-    let as_referrer: Vec<Referral> = ctx.db.referral().referrer().filter(identity).collect();
+    let as_referrer: Vec<Referral> = ctx.db.referral2().referrer().filter(identity).collect();
     for r in as_referrer {
         if r.invitee == into {
-            ctx.db.referral().invitee().delete(r.invitee);
+            ctx.db.referral2().invitee().delete(r.invitee);
         } else {
-            ctx.db.referral().invitee().update(Referral { referrer: into, ..r });
+            ctx.db.referral2().invitee().update(Referral { referrer: into, ..r });
         }
     }
 
     // Void an unpaid invite naming this identity as the *invitee*. Somebody who owns
     // another account was not a new player, so it must not pay out. A paid row is kept:
     // deleting it would make the payout re-triggerable if the row were ever recreated.
-    if let Some(r) = ctx.db.referral().invitee().find(identity) {
+    if let Some(r) = ctx.db.referral2().invitee().find(identity) {
         if !r.paid {
-            ctx.db.referral().invitee().delete(identity);
+            ctx.db.referral2().invitee().delete(identity);
         }
     }
 
     // A code issued to this identity dies with it. Any link already shared stops
     // resolving, which is correct — the account behind it is gone.
-    let codes: Vec<String> = ctx.db.referral_code().identity().filter(identity)
+    let codes: Vec<String> = ctx.db.referral_code2().identity().filter(identity)
         .map(|c| c.code)
         .collect();
     for code in codes {
-        ctx.db.referral_code().code().delete(code);
+        ctx.db.referral_code2().code().delete(code);
     }
 
     // Finally remove the player row and its owner-only companion.
@@ -4791,7 +4787,7 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity) {
     // Release suns: set owner_id to None, keeping their probe_count intact.
     let old_suns: Vec<u64> = owned_sun_ids(ctx, player_id).collect();
     for sid in old_suns {
-        if let Some(sun) = ctx.db.sun().sun_id().find(sid) {
+        if let Some(sun) = ctx.db.sun2().sun_id().find(sid) {
             put_sun(ctx, Sun {
                 owner_id: None,
                 ..sun
@@ -4831,11 +4827,11 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity) {
     recount_planets(ctx, player_id);
     recount_suns(ctx, player_id);
     // Delete sun swarms owned by the player
-    let old_sun_swarms: Vec<u64> = ctx.db.sun_swarm().owner_id().filter(player_id)
+    let old_sun_swarms: Vec<u64> = ctx.db.sun_swarm2().owner_id().filter(player_id)
         .map(|s| s.swarm_id)
         .collect();
     for sid in old_sun_swarms {
-        ctx.db.sun_swarm().swarm_id().delete(sid);
+        ctx.db.sun_swarm2().swarm_id().delete(sid);
     }
     // Delete sun attack automations owned by the player
     let old_sun_attacks: Vec<u64> = ctx.db.sun_attack_automation().owner_id().filter(player_id)
@@ -4893,7 +4889,7 @@ fn galaxy_owned_fraction(ctx: &ReducerContext, galaxy_id: u64) -> f64 {
     }
     let mut total_suns = 0u64;
     let mut owned_suns = 0u64;
-    for s in ctx.db.sun().galaxy_id().filter(galaxy_id) {
+    for s in ctx.db.sun2().galaxy_id().filter(galaxy_id) {
         total_suns += 1;
         if s.owner_id.is_some() { owned_suns += 1; }
     }
@@ -5125,7 +5121,7 @@ fn consume_unstable_black_holes(ctx: &ReducerContext) {
                 let hours_left =
                     ms_until_black_hole_collapse(owed, remaining, ms_unstable) / 3_600_000;
                 insert_log(
-                    ctx, owner, LOG_TYPE_BH_UNSTABLE, 0, bh.position_x, bh.position_y,
+                    ctx, owner, LOG_TYPE_BH_UNSTABLE, bh.position_x, bh.position_y,
                     log_detail("log.blackHoleUnstable", &[&hours_left.to_string()]),
                 );
             }
@@ -5142,7 +5138,7 @@ fn consume_unstable_black_holes(ctx: &ReducerContext) {
         if let Some(bh) = ctx.db.black_hole().galaxy_id().find(galaxy_id) {
             if let Some(owner) = bh.owner_id {
                 insert_log(
-                    ctx, owner, LOG_TYPE_BH_COLLAPSED, 0, bh.position_x, bh.position_y,
+                    ctx, owner, LOG_TYPE_BH_COLLAPSED, bh.position_x, bh.position_y,
                     log_detail("log.blackHoleCollapsed", &[]),
                 );
             }
@@ -5249,7 +5245,7 @@ fn disk_offset_from_rolls(u1: f64, u2: f64, radius: i32) -> (i32, i32) {
 /// in the key, so nothing is filtered in Rust.
 fn cell_occupied(ctx: &ReducerContext, x: i32, y: i32) -> bool {
     ctx.db.planet().planet_pos().filter((x, y)).next().is_some()
-        || ctx.db.sun().sun_pos().filter((x, y)).next().is_some()
+        || ctx.db.sun2().sun_pos().filter((x, y)).next().is_some()
 }
 
 /// Place one meteorite on a free cell of `galaxy`, alive for `lifetime_ms`, and arm its
@@ -5392,7 +5388,7 @@ pub fn process_meteorite_expiry(ctx: &ReducerContext, job: MeteoriteExpirySchedu
             add_credits(ctx, account, METEORITE_REWARD_CREDITS);
             insert_log(
                 ctx, account, LOG_TYPE_METEORITE,
-                meteorite.planet_id, meteorite.position_x, meteorite.position_y,
+                meteorite.position_x, meteorite.position_y,
                 log_detail("log.meteorite", &[&METEORITE_REWARD_CREDITS.to_string()]),
             );
         }
@@ -5475,7 +5471,7 @@ pub fn grant_sun(
 ) -> Result<(), String> {
     require_service(ctx)?;
     let owner = primary_identity(ctx, parse_identity(&owner_hex)?);
-    let sun = ctx.db.sun().sun_id().find(sun_id).ok_or("No such sun")?;
+    let sun = ctx.db.sun2().sun_id().find(sun_id).ok_or("No such sun")?;
     apply_sun_combat(
         ctx,
         Sun { probe_count: 0, owner_id: None, ..sun },
@@ -5574,7 +5570,7 @@ fn generate_referral_code(ctx: &ReducerContext) -> Option<String> {
             .map(|_| ctx.rng().gen_range(0..REFERRAL_CODE_ALPHABET.len()))
             .collect();
         let code = referral_code_from_indices(&indices);
-        if ctx.db.referral_code().code().find(&code).is_none() {
+        if ctx.db.referral_code2().code().find(&code).is_none() {
             return Some(code);
         }
     }
@@ -5594,14 +5590,13 @@ pub fn ensure_referral_code(ctx: &ReducerContext) -> Result<(), String> {
     if ctx.db.player().identity().find(sender).is_none() {
         return Err("Player not found".to_string());
     }
-    if ctx.db.referral_code().identity().filter(sender).next().is_some() {
+    if ctx.db.referral_code2().identity().filter(sender).next().is_some() {
         return Ok(());
     }
     let code = generate_referral_code(ctx).ok_or("Could not allocate an invite code")?;
-    ctx.db.referral_code().insert(ReferralCode {
+    ctx.db.referral_code2().insert(ReferralCode {
         code,
         identity: sender,
-        created_at: ctx.timestamp,
     });
     Ok(())
 }
@@ -5612,7 +5607,7 @@ pub fn ensure_referral_code(ctx: &ReducerContext) -> Result<(), String> {
 /// mistyped or self-referring link must never stop somebody from entering the game.
 fn record_referral(ctx: &ReducerContext, invitee: Identity, code: &str) {
     let Some(code) = sanitize_referral_code(code) else { return; };
-    let Some(row) = ctx.db.referral_code().code().find(&code) else { return; };
+    let Some(row) = ctx.db.referral_code2().code().find(&code) else { return; };
     // The code row records whichever identity owned it at issue time. Resolve it the way
     // every other cross-account path does, so an owner who has since logged in on another
     // device is still the one credited.
@@ -5625,13 +5620,12 @@ fn record_referral(ctx: &ReducerContext, invitee: Identity, code: &str) {
     }
     // The invitee is brand new, so a row can only exist if two calls raced; the primary
     // key would reject the second insert anyway.
-    if ctx.db.referral().invitee().find(invitee).is_some() {
+    if ctx.db.referral2().invitee().find(invitee).is_some() {
         return;
     }
-    ctx.db.referral().insert(Referral {
+    ctx.db.referral2().insert(Referral {
         invitee,
         referrer,
-        created_at: ctx.timestamp,
         paid: false,
     });
 }
@@ -5661,7 +5655,7 @@ fn settle_referral(ctx: &ReducerContext, row: Referral) {
 
     // Mark first: a row that pays twice is worse than one that pays late, and both writes
     // land in the same transaction anyway.
-    ctx.db.referral().invitee().update(Referral { paid: true, ..row });
+    ctx.db.referral2().invitee().update(Referral { paid: true, ..row });
     add_credits(ctx, referrer, REFERRAL_REWARD_CREDITS);
 
     // The forensic record. `game_log` prunes to MAX_LOGS_PER_PLAYER, so it is not an
@@ -5683,7 +5677,7 @@ fn settle_referral(ctx: &ReducerContext, row: Referral) {
         .unwrap_or((0, 0));
     insert_log(
         ctx, referrer, LOG_TYPE_REFERRAL,
-        0, referrer_home.0, referrer_home.1,
+        referrer_home.0, referrer_home.1,
         log_detail(
             "log.referral",
             &[
@@ -5707,7 +5701,7 @@ fn settle_referral(ctx: &ReducerContext, row: Referral) {
 pub fn process_referral_rewards(ctx: &ReducerContext, _job: ReferralCheckSchedule) {
     if !is_scheduler(ctx, "process_referral_rewards") { return; }
     // Snapshot before mutating: never write a table while iterating it.
-    let pending: Vec<Referral> = ctx.db.referral().paid().filter(false).collect();
+    let pending: Vec<Referral> = ctx.db.referral2().paid().filter(false).collect();
     for row in pending {
         settle_referral(ctx, row);
     }
@@ -5782,7 +5776,7 @@ fn play_as_guest_inner(
     let fp = sanitize_fingerprint(&fingerprint);
     let player = ctx.db.player().identity().find(sender);
     // Doubles as the verified flag on the row created below, for the login-before-play case.
-    let already_verified = ctx.db.player_email().identity().find(sender).is_some();
+    let already_verified = ctx.db.player_email2().identity().find(sender).is_some();
     // Whether the device fingerprint is spoken for by another account that still exists.
     let fp_owned_by_other = fp.as_ref().is_some_and(|fp| {
         ctx.db.guest_fingerprint().fingerprint().find(&fp.to_string())
@@ -6045,7 +6039,7 @@ fn do_launch_swarm(
     // planet is still debited the full `probe_count`; only `launched` ever reaches the
     // target.
     let target_galaxy_id = if target_sun_id != 0 {
-        ctx.db.sun().sun_id().find(target_sun_id).map(|s| s.galaxy_id)
+        ctx.db.sun2().sun_id().find(target_sun_id).map(|s| s.galaxy_id)
     } else {
         ctx.db.planet().planet_id().find(target_planet_id).map(|p| p.galaxy_id)
     };
@@ -6121,13 +6115,13 @@ fn do_launch_swarm(
     if target_sun_id != 0 {
         // Sun attack: log "incoming" for the sun's defender if hostile. Probes
         // convert to super-probes on arrival (handled in process_swarm_arrival).
-        if let Some(target_sun) = ctx.db.sun().sun_id().find(target_sun_id) {
+        if let Some(target_sun) = ctx.db.sun2().sun_id().find(target_sun_id) {
             if let Some(defender_id) = target_sun.owner_id {
                 if defender_id != owner_id && !are_allied(ctx, owner_id, defender_id) {
                     let attacker_name = username_for_identity(ctx, owner_id);
                     insert_log(
                         ctx, defender_id, LOG_TYPE_SUN_INCOMING,
-                        target_sun_id, target_x, target_y,
+                        target_x, target_y,
                         log_detail("log.sunIncoming", &[&attacker_name, &launched.to_string()]),
                     );
                 }
@@ -6140,7 +6134,7 @@ fn do_launch_swarm(
                 let attacker_name = username_for_identity(ctx, owner_id);
                 insert_log(
                     ctx, defender_id, LOG_TYPE_INCOMING,
-                    target_planet_id, target_x, target_y,
+                    target_x, target_y,
                     log_detail("log.incoming", &[&attacker_name, &launched.to_string()]),
                 );
             }
@@ -6210,7 +6204,7 @@ fn launch_swarm_at_sun_as(
     let source = require_own_planet(
         ctx, sender, source_planet_id, "Source planet not found", "You don't own the source planet",
     )?;
-    let target = ctx.db.sun().sun_id().find(target_sun_id)
+    let target = ctx.db.sun2().sun_id().find(target_sun_id)
         .ok_or("Target sun not found")?;
     // A sun attack must field at least one super-probe; anything less converts to zero on
     // arrival and is lost outright. Across a galaxy border the toll is taken FIRST, so the
@@ -6337,7 +6331,6 @@ fn give_sun_as(
     let pos_y = sun.position_y;
     put_sun(ctx, Sun {
         owner_id: Some(to),
-        last_update_tick: ctx.timestamp,
         ..sun
     });
 
@@ -6346,7 +6339,7 @@ fn give_sun_as(
     // Who holds the sun decides which nearby planets see a *friendly* one, and thus which
     // get the Construction production boost. Re-read the row first, as `apply_sun_combat`
     // does, so the reschedule runs against the new owner.
-    if let Some(updated) = ctx.db.sun().sun_id().find(sun_id) {
+    if let Some(updated) = ctx.db.sun2().sun_id().find(sun_id) {
         reschedule_planets_near_sun(ctx, &updated);
     }
     reschedule_sun_automation(ctx, sun_id);
@@ -6408,7 +6401,7 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
         if let Some(defender_id) = old_owner {
             let supporter_name = username_for_identity(ctx, attacker);
             insert_log(
-                ctx, defender_id, LOG_TYPE_SUN_SUPPORTED, sun_id, pos_x, pos_y,
+                ctx, defender_id, LOG_TYPE_SUN_SUPPORTED, pos_x, pos_y,
                 log_detail("log.sentSuperProbes", &[&supporter_name, &arriving.to_string()]),
             );
         }
@@ -6416,7 +6409,7 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
         if attacker != defender_id {
             let attacker_name = username_for_identity(ctx, attacker);
             insert_log(
-                ctx, defender_id, LOG_TYPE_SUN_ATTACKED, sun_id, pos_x, pos_y,
+                ctx, defender_id, LOG_TYPE_SUN_ATTACKED, pos_x, pos_y,
                 log_detail("log.sentSuperProbes", &[&attacker_name, &arriving.to_string()]),
             );
         }
@@ -6425,7 +6418,6 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
     put_sun(ctx, Sun {
         probe_count: new_count,
         owner_id: new_owner,
-        last_update_tick: ctx.timestamp,
         ..sun
     });
 
@@ -6440,11 +6432,11 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
             } else {
                 log_detail("log.capturedNeutralSun", &[])
             };
-            insert_log(ctx, new_id, LOG_TYPE_SUN_CONQUERED, sun_id, pos_x, pos_y, detail);
+            insert_log(ctx, new_id, LOG_TYPE_SUN_CONQUERED, pos_x, pos_y, detail);
         }
         if let Some(prev_id) = old_owner {
             let detail = log_detail("log.sunLostTo", &[&username_for_identity(ctx, attacker)]);
-            insert_log(ctx, prev_id, LOG_TYPE_SUN_LOST, sun_id, pos_x, pos_y, detail);
+            insert_log(ctx, prev_id, LOG_TYPE_SUN_LOST, pos_x, pos_y, detail);
         }
         if let Some(old) = old_owner {
             recount_suns(ctx, old);
@@ -6458,7 +6450,7 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
         //
         // Ownership decides which nearby planets see a *friendly* sun (and thus get the
         // Construction production boost), so refresh their automation timing.
-        if let Some(updated) = ctx.db.sun().sun_id().find(sun_id) {
+        if let Some(updated) = ctx.db.sun2().sun_id().find(sun_id) {
             reschedule_planets_near_sun(ctx, &updated);
         }
     }
@@ -6472,7 +6464,7 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
 /// garrison via the shared `apply_sun_combat`. Sun ownership can flip on a win.
 fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
     let owner_id = swarm.owner_id;
-    let Some(target) = ctx.db.sun().sun_id().find(swarm.target_sun_id) else {
+    let Some(target) = ctx.db.sun2().sun_id().find(swarm.target_sun_id) else {
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
         return;
     };
@@ -6561,7 +6553,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
             let attacker_name = username_for_identity(ctx, swarm.owner_id);
             insert_log(
                 ctx, defender_id, LOG_TYPE_ATTACKED,
-                swarm.target_planet_id, target.position_x, target.position_y,
+                target.position_x, target.position_y,
                 log_detail("log.sentProbes", &[&attacker_name, &arriving_probes.to_string()]),
             );
         }
@@ -6571,7 +6563,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
             let supporter_name = username_for_identity(ctx, swarm.owner_id);
             insert_log(
                 ctx, defender_id, LOG_TYPE_SUPPORTED,
-                swarm.target_planet_id, target.position_x, target.position_y,
+                target.position_x, target.position_y,
                 log_detail("log.sentProbes", &[&supporter_name, &arriving_probes.to_string()]),
             );
         }
@@ -6586,7 +6578,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
             };
             insert_log(
                 ctx, new_id, LOG_TYPE_CONQUERED,
-                swarm.target_planet_id, target.position_x, target.position_y,
+                target.position_x, target.position_y,
                 detail,
             );
         }
@@ -6595,7 +6587,7 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
             let attacker_name = username_for_identity(ctx, swarm.owner_id);
             insert_log(
                 ctx, prev_id, LOG_TYPE_LOST,
-                swarm.target_planet_id, target.position_x, target.position_y,
+                target.position_x, target.position_y,
                 log_detail("log.lostTo", &[&attacker_name]),
             );
         }
@@ -6691,7 +6683,7 @@ fn collapse_galaxy(
         // already "Galaxy Collapsed" in every locale, and only the sentence differs from
         // the unpaid instability collapse.
         insert_log(
-            ctx, recipient, LOG_TYPE_BH_COLLAPSED, 0, black_hole_x, black_hole_y,
+            ctx, recipient, LOG_TYPE_BH_COLLAPSED, black_hole_x, black_hole_y,
             log_detail("log.collapsePrestige", &[&sun_energy_per_tick(level).to_string()]),
         );
     }
@@ -6741,15 +6733,13 @@ fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
 
     // Delete this galaxy's suns + their automations and pending relay ticks. The energy
     // payout needs nothing dropped here: it is one world loop that reads live sun rows.
-    let sun_ids: Vec<u64> = ctx.db.sun().galaxy_id().filter(galaxy_id).map(|s| s.sun_id).collect();
+    let sun_ids: Vec<u64> = ctx.db.sun2().galaxy_id().filter(galaxy_id).map(|s| s.sun_id).collect();
     for &sid in &sun_ids {
-        if let Some(s) = ctx.db.sun().sun_id().find(sid) {
+        if let Some(s) = ctx.db.sun2().sun_id().find(sid) {
             if let Some(o) = s.owner_id { affected.insert(o); }
         }
         ctx.db.sun_attack_automation().source_sun_id().delete(sid);
-        let asch: Vec<u64> = ctx.db.sun_automation_schedule().sun_id().filter(sid).map(|s| s.scheduled_id).collect();
-        for id in asch { ctx.db.sun_automation_schedule().scheduled_id().delete(id); }
-        ctx.db.sun().sun_id().delete(sid);
+        ctx.db.sun2().sun_id().delete(sid);
     }
 
     // Delete the black hole, pending generation bands, and the galaxy row.
@@ -6884,16 +6874,14 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
 
     // Suns and their automations / swarm schedules. The energy payout loop is a world
     // fixture, left to `ensure_world_loops` below with the other four.
-    let ids: Vec<u64> = ctx.db.sun_automation_schedule().iter().map(|s| s.scheduled_id).collect();
-    for id in ids { ctx.db.sun_automation_schedule().scheduled_id().delete(id); }
     let ids: Vec<u64> = ctx.db.sun_attack_automation().iter().map(|a| a.source_sun_id).collect();
     for id in ids { ctx.db.sun_attack_automation().source_sun_id().delete(id); }
     let ids: Vec<u64> = ctx.db.sun_swarm_arrival_schedule().iter().map(|s| s.scheduled_id).collect();
     for id in ids { ctx.db.sun_swarm_arrival_schedule().scheduled_id().delete(id); }
-    let ids: Vec<u64> = ctx.db.sun_swarm().iter().map(|s| s.swarm_id).collect();
-    for id in ids { ctx.db.sun_swarm().swarm_id().delete(id); }
-    let ids: Vec<u64> = ctx.db.sun().iter().map(|s| s.sun_id).collect();
-    for id in ids { ctx.db.sun().sun_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.sun_swarm2().iter().map(|s| s.swarm_id).collect();
+    for id in ids { ctx.db.sun_swarm2().swarm_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.sun2().iter().map(|s| s.sun_id).collect();
+    for id in ids { ctx.db.sun2().sun_id().delete(id); }
 
     // Galaxies, their black holes, and any pending generation bands.
     let ids: Vec<u64> = ctx.db.galaxy_gen_schedule().iter().map(|s| s.scheduled_id).collect();
@@ -6904,8 +6892,8 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     for id in ids { ctx.db.galaxy().galaxy_id().delete(id); }
 
     // Game logs (chat history is preserved).
-    let ids: Vec<u64> = ctx.db.game_log().iter().map(|l| l.log_id).collect();
-    for id in ids { ctx.db.game_log().log_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.game_log2().iter().map(|l| l.log_id).collect();
+    for id in ids { ctx.db.game_log2().log_id().delete(id); }
 
     // ── Reset every player to a fresh, un-homed state ────────────────────────
     // Keep account identity, name, energy, tech, credits/verified and chat
@@ -6956,13 +6944,13 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
 /// minute rather than on the minute it was captured, so its first interval is short and
 /// its last is unpaid, exactly as with a per-sun timer.
 #[reducer]
-pub fn process_sun_production(ctx: &ReducerContext, _job: SunProductionSchedule) {
+pub fn process_sun_production_v2(ctx: &ReducerContext, _job: SunProductionSchedule) {
     if !is_scheduler(ctx, "process_sun_production") { return; }
 
     // Tally in one pass over the suns, then pay each owner once. Sorted before paying so
     // the write order does not depend on `HashMap` iteration order.
     let mut owned: HashMap<Identity, u32> = HashMap::new();
-    for sun in ctx.db.sun().iter() {
+    for sun in ctx.db.sun2().iter() {
         if let Some(owner_id) = sun.owner_id {
             *owned.entry(owner_id).or_insert(0) += 1;
         }
@@ -7009,15 +6997,11 @@ fn launch_sun_swarm_as(
         ctx, sender, source_sun_id, "Source sun not found", "You don't own the source sun",
     )?;
 
-    // The sun's garrison is fed only by combat (no auto-production), so the stored
-    // count is authoritative — no materialization needed.
-    let materialized_tick = source.last_update_tick;
-
     if probe_count == 0 || probe_count > source.probe_count {
         return Err("Not enough super-probes".to_string());
     }
 
-    let target = ctx.db.sun().sun_id().find(target_sun_id)
+    let target = ctx.db.sun2().sun_id().find(target_sun_id)
         .ok_or("Target sun not found")?;
 
     // A relay stays in tier, so one super-probe is a whole unit — but the border still
@@ -7047,18 +7031,14 @@ fn launch_sun_swarm_as(
     let launched = apply_cross_galaxy_loss(probe_count, toll);
     let arrival_time = compute_arrival_time(ctx, dist_gu, source.position_x, source.position_y, source.galaxy_id, sender);
 
-    // Preserve partial production/decay progress: `materialized_tick` only advanced
-    // by whole consumed ticks. Launching probes must not reset the production timer.
     put_sun(ctx, Sun {
         probe_count: remaining,
-        last_update_tick: materialized_tick,
         ..source
     });
 
-    let swarm = ctx.db.sun_swarm().insert(SunSwarm {
+    let swarm = ctx.db.sun_swarm2().insert(SunSwarm {
         swarm_id: 0,
         owner_id: sender,
-        source_sun_id,
         source_x: source.position_x,
         source_y: source.position_y,
         target_x: target.position_x,
@@ -7082,7 +7062,7 @@ fn launch_sun_swarm_as(
             let attacker_name = username_for_identity(ctx, sender);
             insert_log(
                 ctx, defender_id, LOG_TYPE_SUN_INCOMING,
-                target_sun_id, target.position_x, target.position_y,
+                target.position_x, target.position_y,
                 log_detail("log.incoming", &[&attacker_name, &launched.to_string()]),
             );
         }
@@ -7143,7 +7123,6 @@ fn launch_sun_swarm_at_black_hole_as(
     // and the remainder is destroyed, so the sun keeps it. Never `None` above the floor.
     let probe_count = loss_free_payload(probe_count, MEGAPROBE_COST, toll).unwrap_or(probe_count);
 
-    let materialized_tick = source.last_update_tick;
     let dist_gu = distance_grid_units(source.position_x, source.position_y, target.position_x, target.position_y);
     let remaining = source.probe_count - probe_count;
     // Border toll: attacking another galaxy's black hole costs that galaxy's toll off the
@@ -7153,14 +7132,12 @@ fn launch_sun_swarm_at_black_hole_as(
 
     put_sun(ctx, Sun {
         probe_count: remaining,
-        last_update_tick: materialized_tick,
         ..source
     });
 
-    let swarm = ctx.db.sun_swarm().insert(SunSwarm {
+    let swarm = ctx.db.sun_swarm2().insert(SunSwarm {
         swarm_id: 0,
         owner_id: sender,
-        source_sun_id,
         source_x: source.position_x,
         source_y: source.position_y,
         target_x: target.position_x,
@@ -7180,14 +7157,12 @@ fn launch_sun_swarm_at_black_hole_as(
     if let Some(defender_id) = target.owner_id {
         if defender_id != sender && !are_allied(ctx, sender, defender_id) {
             let attacker_name = username_for_identity(ctx, sender);
-            // No planet/sun entity at a black hole — pass id 0; the log navigates by the
-            // (planet_x, planet_y) coords, which already point at the black hole's center.
             // Its own type, not the sun one it used to borrow: they are separate lines in
             // the Logs panel's subscription list, and a player who muted sun attacks was
             // silently muting warnings about their black hole too.
             insert_log(
                 ctx, defender_id, LOG_TYPE_BH_INCOMING,
-                0, target.position_x, target.position_y,
+                target.position_x, target.position_y,
                 log_detail("log.bhIncoming", &[&attacker_name, &launched.to_string()]),
             );
         }
@@ -7276,10 +7251,10 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
     let owner_id = swarm.owner_id;
     let galaxy_id = swarm.target_sun_id; // black-hole swarms carry the galaxy id here
     let Some(target) = ctx.db.black_hole().galaxy_id().find(galaxy_id) else {
-        ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
+        ctx.db.sun_swarm2().swarm_id().delete(swarm.swarm_id);
         return;
     };
-    ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
+    ctx.db.sun_swarm2().swarm_id().delete(swarm.swarm_id);
 
     // Convert super-probes into megaprobes; any sub-MEGAPROBE_COST remainder is lost.
     let arriving = swarm.probe_count / MEGAPROBE_COST;
@@ -7300,7 +7275,7 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
         if let Some(defender_id) = old_owner {
             let supporter_name = username_for_identity(ctx, owner_id);
             insert_log(
-                ctx, defender_id, LOG_TYPE_BH_SUPPORTED, 0, pos_x, pos_y,
+                ctx, defender_id, LOG_TYPE_BH_SUPPORTED, pos_x, pos_y,
                 log_detail("log.sentMegaprobes", &[&supporter_name, &arriving.to_string()]),
             );
         }
@@ -7308,7 +7283,7 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
         if owner_id != defender_id {
             let attacker_name = username_for_identity(ctx, owner_id);
             insert_log(
-                ctx, defender_id, LOG_TYPE_BH_ATTACKED, 0, pos_x, pos_y,
+                ctx, defender_id, LOG_TYPE_BH_ATTACKED, pos_x, pos_y,
                 log_detail("log.sentMegaprobes", &[&attacker_name, &arriving.to_string()]),
             );
         }
@@ -7331,12 +7306,12 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
             } else {
                 log_detail("log.capturedNeutralBlackHole", &[])
             };
-            insert_log(ctx, new_id, LOG_TYPE_BH_CONQUERED, 0, pos_x, pos_y, detail);
+            insert_log(ctx, new_id, LOG_TYPE_BH_CONQUERED, pos_x, pos_y, detail);
         }
         if let Some(prev_id) = old_owner {
             let attacker_name = username_for_identity(ctx, owner_id);
             insert_log(
-                ctx, prev_id, LOG_TYPE_BH_LOST, 0, pos_x, pos_y,
+                ctx, prev_id, LOG_TYPE_BH_LOST, pos_x, pos_y,
                 log_detail("log.lostTo", &[&attacker_name]),
             );
         }
@@ -7346,18 +7321,18 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
 #[reducer]
 pub fn process_sun_swarm_arrival(ctx: &ReducerContext, job: SunSwarmArrivalSchedule) {
     if !is_scheduler(ctx, "process_sun_swarm_arrival") { return; }
-    let Some(swarm) = ctx.db.sun_swarm().swarm_id().find(job.swarm_id) else { return; };
+    let Some(swarm) = ctx.db.sun_swarm2().swarm_id().find(job.swarm_id) else { return; };
     if swarm.target_black_hole {
         process_sun_swarm_black_hole_arrival(ctx, swarm);
         return;
     }
-    let Some(target) = ctx.db.sun().sun_id().find(swarm.target_sun_id) else {
-        ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
+    let Some(target) = ctx.db.sun2().sun_id().find(swarm.target_sun_id) else {
+        ctx.db.sun_swarm2().swarm_id().delete(swarm.swarm_id);
         return;
     };
 
     let arriving_probes = swarm.probe_count;
-    ctx.db.sun_swarm().swarm_id().delete(swarm.swarm_id);
+    ctx.db.sun_swarm2().swarm_id().delete(swarm.swarm_id);
 
     if arriving_probes == 0 { return; }
 
@@ -7392,7 +7367,7 @@ fn set_sun_attack_automation_as(
     let source = require_own_sun(
         ctx, sender, source_sun_id, "Source sun not found", "You don't own the source sun",
     )?;
-    let target = ctx.db.sun().sun_id().find(target_sun_id)
+    let target = ctx.db.sun2().sun_id().find(target_sun_id)
         .ok_or("Target sun not found")?;
     if source_sun_id == target_sun_id {
         return Err("Cannot target the same sun".to_string());
@@ -7454,28 +7429,15 @@ fn clear_sun_attack_automation_as(
     Ok(())
 }
 
-#[reducer]
-pub fn process_sun_automation(ctx: &ReducerContext, _job: SunAutomationSchedule) {
-    if !is_scheduler(ctx, "process_sun_automation") { return; }
-    reschedule_sun_automation(ctx, _job.sun_id);
-}
-
-/// Reschedule sun automation: try to launch if at capacity, otherwise schedule for later.
+/// Evaluate a sun's relay: launch the garrison if it is at/above threshold, clean the
+/// automation up if its owner or target is gone. Runs on combat events and explicit
+/// set/clear — a sun has no production timer, so there is nothing to schedule toward.
 fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
-    // 1. Clear existing schedules
-    let existing: Vec<u64> = ctx.db.sun_automation_schedule().sun_id()
-        .filter(sun_id)
-        .map(|s| s.scheduled_id)
-        .collect();
-    for id in existing {
-        ctx.db.sun_automation_schedule().scheduled_id().delete(id);
-    }
-
-    // 2. Validate
-    let Some(sun) = ctx.db.sun().sun_id().find(sun_id) else { return };
+    // 1. Validate
+    let Some(sun) = ctx.db.sun2().sun_id().find(sun_id) else { return };
     let Some(owner_id) = sun.owner_id else { return };
 
-    // 3. Clean stale automation
+    // 2. Clean stale automation
     if let Some(auto) = ctx.db.sun_attack_automation().source_sun_id().find(sun_id) {
         if auto.owner_id != owner_id {
             ctx.db.sun_attack_automation().source_sun_id().delete(sun_id);
@@ -7487,7 +7449,7 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
 
     let auto = ctx.db.sun_attack_automation().source_sun_id().find(sun_id).unwrap();
 
-    // 3b. Resolve the target (a sun, or a galaxy's black hole) *before* the threshold
+    // 2b. Resolve the target (a sun, or a galaxy's black hole) *before* the threshold
     // gate below. A sun has no production timer — this function only runs on a combat
     // event or an explicit set/clear — so validating the target only on the firing path
     // would let a relay aimed at a deleted sun or a collapsed galaxy's black hole dangle
@@ -7495,7 +7457,7 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     let target_pos = if auto.target_black_hole {
         ctx.db.black_hole().galaxy_id().find(auto.target_sun_id).map(|b| (b.position_x, b.position_y, b.galaxy_id))
     } else {
-        ctx.db.sun().sun_id().find(auto.target_sun_id).map(|s| (s.position_x, s.position_y, s.galaxy_id))
+        ctx.db.sun2().sun_id().find(auto.target_sun_id).map(|s| (s.position_x, s.position_y, s.galaxy_id))
     };
     let Some((tx, ty, target_galaxy_id)) = target_pos else {
         // Target gone — remove stale automation
@@ -7503,7 +7465,7 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
         return;
     };
 
-    // 4. Try to act: a sun's garrison only changes via combat (no auto-production),
+    // 3. Try to act: a sun's garrison only changes via combat (no auto-production),
     // so there is no future time to schedule toward. Launch the whole garrison
     // immediately whenever it is at/above the relay threshold; otherwise do nothing
     // and wait for the next combat event to call this again. Both pairings fire at the
@@ -7547,13 +7509,11 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
         let launched = apply_cross_galaxy_loss(payload, toll);
         put_sun(ctx, Sun {
             probe_count: sun.probe_count - payload,
-            last_update_tick: ctx.timestamp,
             ..sun
         });
-        let swarm = ctx.db.sun_swarm().insert(SunSwarm {
+        let swarm = ctx.db.sun_swarm2().insert(SunSwarm {
             swarm_id: 0,
             owner_id: owner_id,
-            source_sun_id: sun_id,
             source_x: sun.position_x,
             source_y: sun.position_y,
             target_x: tx,
@@ -7689,7 +7649,7 @@ fn set_planet_sun_attack_automation_as(
     let source = require_own_planet(
         ctx, sender, source_planet_id, "Source planet not found", "You don't own the source planet",
     )?;
-    let target = ctx.db.sun().sun_id().find(target_sun_id)
+    let target = ctx.db.sun2().sun_id().find(target_sun_id)
         .ok_or("Target sun not found")?;
     // Planet→sun probes convert 100:1 into super-probes on arrival, so the threshold uses
     // the higher "tiered" range (>= one full conversion). A relay across a galaxy border
@@ -7859,7 +7819,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         // firing path below clears it the next time we look at this planet, instead of
         // only once it next reaches its threshold.
         let target_gone = if auto.target_sun_id != 0 {
-            ctx.db.sun().sun_id().find(auto.target_sun_id).is_none()
+            ctx.db.sun2().sun_id().find(auto.target_sun_id).is_none()
         } else {
             ctx.db.planet().planet_id().find(auto.target_planet_id).is_none()
         };
@@ -7917,7 +7877,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
             if attack_auto.target_sun_id != 0 {
                 // Auto-attack a sun: launch all probes (they convert 100:1 to
                 // super-probes on arrival).
-                if let Some(sun) = ctx.db.sun().sun_id().find(attack_auto.target_sun_id) {
+                if let Some(sun) = ctx.db.sun2().sun_id().find(attack_auto.target_sun_id) {
                     let result = do_launch_swarm(
                         ctx, owner_id, planet,
                         0, attack_auto.target_sun_id, sun.position_x, sun.position_y,
