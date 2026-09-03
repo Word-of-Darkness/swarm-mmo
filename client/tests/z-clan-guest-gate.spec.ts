@@ -206,4 +206,53 @@ test.describe.serial("Guests cannot use clans", () => {
     await guestMemberCtx.close();
     await verifiedMemberCtx.close();
   });
+
+  test("an orphaned clan_member row does not abort the migration for every other clan", async ({ browser }) => {
+    // Regression test: `migrate_purge_guest_clans` used to look up a dropped member's
+    // clan with `leader_by_clan[&member.clan_id]`, a HashMap index that panics on a
+    // missing key. A `clan_member2` row that outlived its clan — orphaned rows are, per
+    // this codebase's own history, the most-repeated bug it has had — hit exactly that,
+    // and a panic aborts the WHOLE `migration_update` transaction: every disband and
+    // drop this pass had already made in the same call rolled back too, not just the
+    // orphaned row. This seeds one alongside a plain guest-led clan and asserts both are
+    // gone afterwards, and that the call itself still reports success.
+    const orphanCtx = await browser.newContext();
+    const guestOwnerCtx = await browser.newContext();
+    const orphan = await orphanCtx.newPage();
+    const guestOwner = await guestOwnerCtx.newPage();
+
+    await enterGame(orphan);
+    await enterGame(guestOwner);
+    const orphanId = await identityOf(orphan);
+    const guestOwnerId = await identityOf(guestOwner);
+
+    const bogusClanId = 999999999;
+    expect(
+      await execSql(
+        `INSERT INTO clan_member2 (member_id, clan_id, player_id, role) ` +
+          `VALUES (0, ${bogusClanId}, x'${orphanId}', 0)`,
+      ),
+    ).toBe(true);
+
+    expect(
+      await execSql(
+        `INSERT INTO clan2 (clan_id, name, name_lower, leader) ` +
+          `VALUES (0, 'OrphanNeighbour', 'orphanneighbour', x'${guestOwnerId}')`,
+      ),
+    ).toBe(true);
+    const neighbourId = await clanIdOf("OrphanNeighbour");
+    expect(neighbourId).not.toBeNull();
+    await execSql(
+      `INSERT INTO clan_member2 (member_id, clan_id, player_id, role) ` +
+        `VALUES (0, ${neighbourId}, x'${guestOwnerId}', 0)`,
+    );
+
+    expect(await runMigrations()).toBe(true);
+
+    expect(await querySql(`SELECT member_id FROM clan_member2 WHERE clan_id = ${bogusClanId}`)).toHaveLength(0);
+    expect(await clanIdOf("OrphanNeighbour")).toBeNull();
+
+    await orphanCtx.close();
+    await guestOwnerCtx.close();
+  });
 });

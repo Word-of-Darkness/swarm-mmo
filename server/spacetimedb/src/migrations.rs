@@ -164,16 +164,29 @@ fn migrate_purge_guest_clans(ctx: &ReducerContext) {
         clan_ops::disband_clan_rows(ctx, *clan_id);
     }
 
-    // A dropped member's clan is, by construction, one that survives (see
-    // `plan_guest_clan_purge`), so the leader lookup below always finds a row.
+    // Every member_id in `plan.drop_members` came from `members`, which was built 1:1 from
+    // `member_rows`, so this lookup always finds a row.
     let member_by_id: HashMap<u64, &ClanMember> = member_rows.iter()
         .map(|m| (m.member_id, m))
         .collect();
     for member_id in &plan.drop_members {
         let member = member_by_id[member_id];
-        let (guest_id, leader_id) = (member.player_id, leader_by_clan[&member.clan_id]);
         ctx.db.clan_member2().member_id().delete(*member_id);
-        check_suns_for_alliance_change(ctx, guest_id, leader_id);
+        // The clan this member belongs to is, by construction, one that survives (see
+        // `plan_guest_clan_purge`) — UNLESS the row was already orphaned before this ran,
+        // pointing at a clan_id nothing resolves. That is exactly the shape of state this
+        // pass exists to clean up, so the row still gets deleted above; only the sun-
+        // ownership recompute, which needs a real leader to compare against, is skipped.
+        // Indexing `leader_by_clan` directly here previously panicked on such a row,
+        // which aborts the whole `migration_update` transaction — rolling back every
+        // disband and drop this pass had already made, not just this one.
+        match leader_by_clan.get(&member.clan_id) {
+            Some(&leader_id) => check_suns_for_alliance_change(ctx, member.player_id, leader_id),
+            None => log::warn!(
+                "migrate_purge_guest_clans: clan_member2 {} pointed at missing clan {}, dropped without a sun recompute",
+                member_id, member.clan_id
+            ),
+        }
     }
 
     // Every invite to or from a guest, regardless of whether its clan survived.
