@@ -145,6 +145,18 @@ export const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 // too many and sub-pixel at this scale) are neither drawn nor streamed — only suns and
 // black holes are.
 export const GALAXY_VIEW_ZOOM = 0.03;
+// In the galaxy-cluster view, suns/black holes are floored to this many *screen* pixels
+// (dividing by zoom) so each galaxy still reads as a cluster of dots when zoomed far out.
+export const GALAXY_ENTITY_MIN_PX = 3;
+/** World-space edge of the square a sun or black hole draws as in the zoomed-out map
+ *  (`ZOOMED_OUT_GRID_THRESHOLD` and below). Hit-testing reads it too, at
+ *  `findSunAt`/`findBlackHoleAt`, so the clickable area matches the drawn one at every
+ *  zoom — a sun or black hole is never visible without also being clickable. */
+export function zoomedOutBodySize(zoom: number): number {
+  return zoom < GALAXY_VIEW_ZOOM
+    ? Math.max(GRID_UNIT * 0.92, GALAXY_ENTITY_MIN_PX / zoom)
+    : GRID_UNIT * 0.92;
+}
 // Galaxy-disk view: a galaxy is 512 grid units across, which at this zoom is about 120
 // screen pixels, and the ~9 px between neighbouring suns is close enough to their 3 px
 // floor that the cluster stops reading as separate dots. Below it each galaxy draws as a

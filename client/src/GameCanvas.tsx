@@ -54,6 +54,8 @@ import {
   type StrategicRelation,
   SUN_RADIUS,
   withAlpha,
+  GALAXY_ENTITY_MIN_PX,
+  zoomedOutBodySize,
 } from "./constants";
 import {
   computeProbes,
@@ -209,9 +211,6 @@ const COSMETIC_LOD_ZOOM = 0.4;
 // budget for decoration and may be tuned for frame time, this one falls out of the tick
 // geometry and is about whether a number can still be read.
 const PLANET_GAUGE_LOD_ZOOM = 0.33;
-// In the galaxy-cluster view, suns/black holes are floored to this many *screen* pixels
-// (dividing by zoom) so each galaxy still reads as a cluster of dots when zoomed far out.
-const GALAXY_ENTITY_MIN_PX = 3;
 
 // Precomputed canvas fonts. Every planet is drawn at PLANET_RADIUS and every sun at
 // SUN_BODY_RADIUS_PX, so these are constants — building the template string (and forcing
@@ -304,6 +303,32 @@ const ZOOM_HOLD_DELAY_MS = 300;
 // `exp(dir * rate * dt)` so it compounds correctly): the full MIN_ZOOM..MAX_ZOOM span in
 // about 4 seconds of holding.
 const ZOOM_RAMP_PER_MS = Math.log(MAX_ZOOM / MIN_ZOOM) / 4000;
+
+/**
+ * The id of the nearest row within radius `r` (world units) of a world point, or null.
+ * Shared by findSunAt/findBlackHoleAt, which differ only in the table, id accessor and
+ * radius — ties break toward whichever row is closest to the point, not table order.
+ */
+function nearestWithin<T>(
+  rows: Iterable<T>,
+  wx: number,
+  wy: number,
+  r: number,
+  getPos: (row: T) => [number, number],
+  getId: (row: T) => bigint,
+): bigint | null {
+  let closest: { id: bigint; dist: number } | null = null;
+  for (const row of rows) {
+    const [px, py] = getPos(row);
+    const dx = px - wx;
+    const dy = py - wy;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist <= r && (!closest || dist < closest.dist)) {
+      closest = { id: getId(row), dist };
+    }
+  }
+  return closest?.id ?? null;
+}
 
 /**
  * Start an arrival shockwave, and count it.
@@ -944,19 +969,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Find the black hole (by galaxy id) under the cursor.
   const findBlackHoleAt = useCallback(
     (wx: number, wy: number): bigint | null => {
-      let closest: { id: bigint; dist: number } | null = null;
-      const r = SUN_BODY_RADIUS_PX * 1.4 + hitSlopRef.current;
-      for (const bh of conn.db.black_hole.iter()) {
-        const bx = bh.positionX * GRID_UNIT;
-        const by = bh.positionY * GRID_UNIT;
-        const dx = bx - wx;
-        const dy = by - wy;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist <= r && (!closest || dist < closest.dist)) {
-          closest = { id: bh.galaxyId, dist };
-        }
-      }
-      return closest?.id ?? null;
+      // Below the zoomed-out threshold a black hole is drawn as the same square as a
+      // sun (see sunSquareSize) rather than at SUN_BODY_RADIUS_PX, so the hit radius
+      // has to switch with it or the click area goes stale relative to what's on screen.
+      const zoom = cameraRef.current.zoom;
+      const r = (zoom < ZOOMED_OUT_GRID_THRESHOLD ? zoomedOutBodySize(zoom) / 2 : SUN_BODY_RADIUS_PX * 1.4)
+        + hitSlopRef.current;
+      return nearestWithin(
+        conn.db.black_hole.iter(), wx, wy, r,
+        (bh) => [bh.positionX * GRID_UNIT, bh.positionY * GRID_UNIT],
+        (bh) => bh.galaxyId,
+      );
     },
     [conn]
   );
@@ -964,19 +987,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Find sun under cursor
   const findSunAt = useCallback(
     (wx: number, wy: number): bigint | null => {
-      let closest: { id: bigint; dist: number } | null = null;
-      for (const sun of conn.db.sun2.iter()) {
-        const sx = sun.positionX * GRID_UNIT;
-        const sy = sun.positionY * GRID_UNIT;
-        const dx = sx - wx;
-        const dy = sy - wy;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const r = SUN_BODY_RADIUS_PX + hitSlopRef.current;
-        if (dist <= r && (!closest || dist < closest.dist)) {
-          closest = { id: sun.sunId, dist };
-        }
-      }
-      return closest?.id ?? null;
+      // Below the zoomed-out threshold a sun is drawn as the sunSquareSize square, not
+      // at SUN_BODY_RADIUS_PX, so the hit radius has to switch with it — otherwise a sun
+      // that's clearly visible on the minimap falls outside its own click area.
+      const zoom = cameraRef.current.zoom;
+      const r = (zoom < ZOOMED_OUT_GRID_THRESHOLD ? zoomedOutBodySize(zoom) / 2 : SUN_BODY_RADIUS_PX)
+        + hitSlopRef.current;
+      return nearestWithin(
+        conn.db.sun2.iter(), wx, wy, r,
+        (sun) => [sun.positionX * GRID_UNIT, sun.positionY * GRID_UNIT],
+        (sun) => sun.sunId,
+      );
     },
     [conn]
   );
@@ -1279,6 +1300,38 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   );
 
   /**
+   * If `sourceIds` (one selection set) is non-empty and can reach `targetKind`, send it at
+   * `targetId` and report true. `groupTargetAllowed`/`attackDescriptorFor` are the same
+   * rules the drag preview draws from, so a pairing that isn't previewed can't fire here
+   * either. False (no send) when the set is empty or the pairing has no attack, so the
+   * caller falls through to its single-body behaviour.
+   */
+  const trySendGroup = useCallback(
+    (sourceKind: SourceKind, sourceIds: Set<bigint>, targetKind: BodyKind, targetId: bigint): boolean => {
+      if (sourceIds.size === 0) return false;
+      if (!groupTargetAllowed(sourceKind, { kind: targetKind })) return false;
+      const descriptor = attackDescriptorFor(sourceKind, targetKind);
+      if (!descriptor) return false;
+      openAttackMenu([...sourceIds], descriptor, targetId);
+      return true;
+    },
+    [openAttackMenu],
+  );
+
+  /**
+   * Send the live multi-selection at a clicked body that is not itself part of it (a
+   * non-owned sun/planet, or a black hole). The three selection sets are mutually
+   * exclusive, so trying sun before planet costs nothing when both are checked; the target
+   * kind rules out the wrong one anyway (a sun selection never reaches a planet).
+   */
+  const sendSelectionAt = useCallback(
+    (targetKind: BodyKind, targetId: bigint): boolean =>
+      trySendGroup("sun", selectedSunIdsRef.current, targetKind, targetId) ||
+      trySendGroup("planet", selectedPlanetIdsRef.current, targetKind, targetId),
+    [trySendGroup],
+  );
+
+  /**
    * The exact-send quote for one dragged source at a target, resolved exactly the way the
    * dial resolves it — so the drag readout, the flash and the launch all quote one number.
    */
@@ -1435,52 +1488,50 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     refreshPins();
   }, [refreshPins]);
 
-  // Toggle membership of an own planet in the multi-selection via the explicit
-  // Select button. Selecting a planet clears any selected suns/black holes, and
-  // closes the popup. forceUpdate so the header and any open menu re-render.
-  const handlePlanetSelectToggle = useCallback((planetId: bigint) => {
-    const s = selectedPlanetIdsRef.current;
-    if (s.has(planetId)) {
-      s.delete(planetId);
-    } else {
-      s.add(planetId);
-      selectedSunIdsRef.current.clear();
-      selectedBlackHoleIdsRef.current.clear();
-    }
+  // Drop the whole multi-selection: click on empty space, Escape, the toolbar's X, a box
+  // drawn around nothing, and starting a single-source drag-launch all land here. The
+  // popups are closed too since any of these can happen with one open, and closing one
+  // that's already shut is a no-op.
+  const clearSelection = useCallback(() => {
+    selectedPlanetIdsRef.current.clear();
+    selectedSunIdsRef.current.clear();
+    selectedBlackHoleIdsRef.current.clear();
     setPlanetPopup(null);
-    syncSelCounts();
-  }, [syncSelCounts]);
-
-  // Toggle membership of an own sun in the multi-selection via the explicit
-  // Select button. Selecting a sun clears any selected planets/black holes, and
-  // closes the popup.
-  const handleSunSelectToggle = useCallback((sunId: bigint) => {
-    const s = selectedSunIdsRef.current;
-    if (s.has(sunId)) {
-      s.delete(sunId);
-    } else {
-      s.add(sunId);
-      selectedPlanetIdsRef.current.clear();
-      selectedBlackHoleIdsRef.current.clear();
-    }
     setSunPopup(null);
     syncSelCounts();
   }, [syncSelCounts]);
 
-  // Toggle membership of an own black hole in the multi-selection via the explicit
-  // Select button. Selecting one clears any selected planets/suns, and closes the popup.
-  const handleBlackHoleSelectToggle = useCallback((galaxyId: bigint) => {
-    const s = selectedBlackHoleIdsRef.current;
-    if (s.has(galaxyId)) {
-      s.delete(galaxyId);
+  // Toggle membership of an own body in the multi-selection via the explicit Select
+  // button. Selecting one clears the other two kinds (the three sets are mutually
+  // exclusive) and closes that kind's popup. forceUpdate so the header and any open
+  // menu re-render.
+  const toggleSelection = useCallback((kind: BodyKind, id: bigint) => {
+    const refs: Record<BodyKind, React.RefObject<Set<bigint>>> = {
+      planet: selectedPlanetIdsRef,
+      sun: selectedSunIdsRef,
+      blackhole: selectedBlackHoleIdsRef,
+    };
+    const s = refs[kind].current;
+    if (s.has(id)) {
+      s.delete(id);
     } else {
-      s.add(galaxyId);
-      selectedPlanetIdsRef.current.clear();
-      selectedSunIdsRef.current.clear();
+      s.add(id);
+      for (const other of ["planet", "sun", "blackhole"] as const) {
+        if (other !== kind) refs[other].current.clear();
+      }
     }
-    setBlackHolePopup(null);
+    if (kind === "planet") setPlanetPopup(null);
+    else if (kind === "sun") setSunPopup(null);
+    else setBlackHolePopup(null);
     syncSelCounts();
   }, [syncSelCounts]);
+
+  const handlePlanetSelectToggle = useCallback(
+    (planetId: bigint) => toggleSelection("planet", planetId), [toggleSelection]);
+  const handleSunSelectToggle = useCallback(
+    (sunId: bigint) => toggleSelection("sun", sunId), [toggleSelection]);
+  const handleBlackHoleSelectToggle = useCallback(
+    (galaxyId: bigint) => toggleSelection("blackhole", galaxyId), [toggleSelection]);
 
   // Center camera on home (only on first load)
   useEffect(() => {
@@ -2179,12 +2230,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
-      // Square size for suns (and black holes) in the zoomed-out map. In cluster view,
-      // floor to a minimum screen size so each galaxy still reads as a cluster of dots.
-      // Declared here because the black-hole pass below matches it.
-      const sunSquareSize = isGalaxyView
-        ? Math.max(GRID_UNIT * 0.92, GALAXY_ENTITY_MIN_PX / cam.zoom)
-        : GRID_UNIT * 0.92;
+      // Square size for suns (and black holes) in the zoomed-out map. Shared with
+      // hit-testing (findSunAt/findBlackHoleAt) so the clickable area matches the drawn
+      // one. Declared here because the black-hole pass below matches it.
+      const sunSquareSize = zoomedOutBodySize(cam.zoom);
 
       // Black holes: one at each galaxy center — the contested top-tier garrison and
       // the win objective (collapse at BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes).
@@ -4118,55 +4167,60 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const isZoomedOut = cameraRef.current.zoom < ZOOMED_OUT_GRID_THRESHOLD;
 
       // Black hole click → record it so mouseup can open its collapse menu (it sits
-      // at a galaxy center where no sun/planet is, so it can be tested first).
-      if (!isZoomedOut) {
-        const bhGalaxyId = findBlackHoleAt(wx, wy);
-        if (bhGalaxyId !== null) {
+      // at a galaxy center where no sun/planet is, so it can be tested first). Hit-tested
+      // at every zoom: findBlackHoleAt matches its drawn radius (see zoomedOutBodySize),
+      // so a black hole visible on the minimap stays a click target there too.
+      const bhGalaxyId = findBlackHoleAt(wx, wy);
+      if (bhGalaxyId !== null) {
+        dragRef.current = {
+          type: "pan",
+          startScreenX: e.clientX,
+          startScreenY: e.clientY,
+          sourceBlackHoleGalaxyId: bhGalaxyId,
+          currentScreenX: e.clientX,
+          currentScreenY: e.clientY,
+        };
+        return;
+      }
+
+      // Check if clicking on an owned sun first (suns take priority). Hit-tested at
+      // every zoom for the same reason as the black hole above.
+      const sunId = findSunAt(wx, wy);
+      if (sunId !== null) {
+        const sun = conn.db.sun2.sun_id.find(sunId);
+        // Launch-dragging from an owned sun stays a zoomed-in gesture, matching the
+        // planet launch-drag guard below: zoomed out the pointer moves much further per
+        // screen pixel, so a launch drag there would double as an imprecise pan and the
+        // radial menu it can open reads too small to use. It still falls through to the
+        // non-owned branch just below, which records it as a click/pan target for the
+        // group selection, same as any other sun at that zoom.
+        if (!isZoomedOut && sun && hexOfOrNull(sun.ownerId) === myIdentity) {
+          dragRef.current = {
+            type: "launch",
+            startScreenX: e.clientX,
+            startScreenY: e.clientY,
+            sourceSunId: sunId,
+            sourceWorldX: sun.positionX * GRID_UNIT,
+            sourceWorldY: sun.positionY * GRID_UNIT,
+            currentScreenX: e.clientX,
+            currentScreenY: e.clientY,
+          };
+          dragPinRef.current = { sunId };
+          refreshPins();
+          return;
+        }
+        // Non-owned sun (enemy, clanmate or neutral), or an owned one zoomed out: treat
+        // as pan but record the sun for click detection, same as a non-owned planet below.
+        if (sun) {
           dragRef.current = {
             type: "pan",
             startScreenX: e.clientX,
             startScreenY: e.clientY,
-            sourceBlackHoleGalaxyId: bhGalaxyId,
+            sourceSunId: sunId,
             currentScreenX: e.clientX,
             currentScreenY: e.clientY,
           };
           return;
-        }
-      }
-
-      // Check if clicking on an owned sun first (suns take priority)
-      if (!isZoomedOut) {
-        const sunId = findSunAt(wx, wy);
-        if (sunId !== null) {
-          const sun = conn.db.sun2.sun_id.find(sunId);
-          if (sun && hexOfOrNull(sun.ownerId) === myIdentity) {
-            dragRef.current = {
-              type: "launch",
-              startScreenX: e.clientX,
-              startScreenY: e.clientY,
-              sourceSunId: sunId,
-              sourceWorldX: sun.positionX * GRID_UNIT,
-              sourceWorldY: sun.positionY * GRID_UNIT,
-              currentScreenX: e.clientX,
-              currentScreenY: e.clientY,
-            };
-            dragPinRef.current = { sunId };
-            refreshPins();
-            return;
-          }
-          // Non-owned sun (enemy, clanmate or neutral): treat as pan but record the
-          // sun for click detection, same as a non-owned planet below.
-          if (sun) {
-            dragRef.current = {
-              type: "pan",
-              startScreenX: e.clientX,
-              startScreenY: e.clientY,
-              sourceSunId: sunId,
-              currentScreenX: e.clientX,
-              currentScreenY: e.clientY,
-            };
-            return;
-          }
         }
       }
 
@@ -4254,15 +4308,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       if (!drag) return;
 
+      // How far the pointer travelled since mousedown, in screen px. The same drag and
+      // event serve every branch below, so this is computed once rather than per branch.
+      const movedDist = Math.hypot(e.clientX - drag.startScreenX, e.clientY - drag.startScreenY);
+
       // Rectangle (marquee) selection: add every owned planet, sun or black hole
       // whose center falls inside the dragged box to the selection. A box can
       // span more than one kind; ties break planets, then suns, then black
       // holes, whichever kind the box actually contains first in that order.
       if (drag.type === "selectRect") {
-        const movedDist = Math.hypot(
-          e.clientX - drag.startScreenX,
-          e.clientY - drag.startScreenY
-        );
         // A box-mode marquee only ever starts on empty space, so a click here is a click
         // on nothing: clear the selection, the way clicking empty space does with the
         // mode off. Gated on `fromBoxMode` so the Ctrl/Cmd path below is untouched —
@@ -4271,25 +4325,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Not in `add` mode: there a box only ever adds, so a tap on nothing that wiped
         // the selection would undo the work the mode exists to make possible.
         if (movedDist < clickThreshold && drag.fromBoxMode && !drag.boxAdds) {
-          selectedPlanetIdsRef.current.clear();
-          selectedSunIdsRef.current.clear();
-          selectedBlackHoleIdsRef.current.clear();
-          syncSelCounts();
+          clearSelection();
           return;
         }
-        // Ctrl/Cmd + click (no drag) on an owned entity toggles its selection.
+        // Ctrl/Cmd + click (no drag) on an owned entity toggles its selection. The sun
+        // test is hit-tested at every zoom, matching findSunAt/findBlackHoleAt in
+        // handleMouseDown, so an owned sun stays toggleable on the minimap.
         if (movedDist < clickThreshold) {
           const [cx, cy] = screenToWorld(e.clientX, e.clientY);
           const isZoomedOut = cameraRef.current.zoom < ZOOMED_OUT_GRID_THRESHOLD;
-          if (!isZoomedOut) {
-            const sunId = findSunAt(cx, cy);
-            if (sunId !== null) {
-              const sun = conn.db.sun2.sun_id.find(sunId);
-              if (sun && hexOfOrNull(sun.ownerId) === myIdentity) {
-                handleSunSelectToggle(sunId);
-              }
-              return;
+          const sunId = findSunAt(cx, cy);
+          if (sunId !== null) {
+            const sun = conn.db.sun2.sun_id.find(sunId);
+            if (sun && hexOfOrNull(sun.ownerId) === myIdentity) {
+              handleSunSelectToggle(sunId);
             }
+            return;
           }
           const planetId = isZoomedOut ? findPlanetInGridCell(cx, cy) : findPlanetAt(cx, cy);
           if (planetId !== null) {
@@ -4312,13 +4363,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           selectedSunIdsRef.current.clear();
           selectedBlackHoleIdsRef.current.clear();
         }
-        const boxedPlanetIds: bigint[] = [];
-        for (const planet of conn.db.planet.iter()) {
-          if (hexOfOrNull(planet.ownerId) !== myIdentity) continue;
-          const px = planet.positionX * GRID_UNIT;
-          const py = planet.positionY * GRID_UNIT;
-          if (px >= minX && px <= maxX && py >= minY && py <= maxY) boxedPlanetIds.push(planet.planetId);
-        }
+        // Every owned row of one kind whose world position falls in the dragged box.
+        // Shared by the three kinds below; only the row accessors differ.
+        const boxedOwnIds = <T,>(
+          rows: Iterable<T>,
+          getOwner: (row: T) => Identity | null | undefined,
+          getPos: (row: T) => [number, number],
+          getId: (row: T) => bigint,
+        ): bigint[] => {
+          const ids: bigint[] = [];
+          for (const row of rows) {
+            if (hexOfOrNull(getOwner(row)) !== myIdentity) continue;
+            const [px, py] = getPos(row);
+            if (px >= minX && px <= maxX && py >= minY && py <= maxY) ids.push(getId(row));
+          }
+          return ids;
+        };
+
+        const boxedPlanetIds = boxedOwnIds(
+          conn.db.planet.iter(),
+          (p) => p.ownerId,
+          (p) => [p.positionX * GRID_UNIT, p.positionY * GRID_UNIT],
+          (p) => p.planetId,
+        );
         if (boxedPlanetIds.length > 0) {
           for (const id of boxedPlanetIds) selectedPlanetIdsRef.current.add(id);
           selectedSunIdsRef.current.clear();
@@ -4326,13 +4393,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           syncSelCounts();
           return;
         }
-        const boxedSunIds: bigint[] = [];
-        for (const sun of conn.db.sun2.iter()) {
-          if (hexOfOrNull(sun.ownerId) !== myIdentity) continue;
-          const sx = sun.positionX * GRID_UNIT;
-          const sy = sun.positionY * GRID_UNIT;
-          if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) boxedSunIds.push(sun.sunId);
-        }
+        const boxedSunIds = boxedOwnIds(
+          conn.db.sun2.iter(),
+          (s) => s.ownerId,
+          (s) => [s.positionX * GRID_UNIT, s.positionY * GRID_UNIT],
+          (s) => s.sunId,
+        );
         if (boxedSunIds.length > 0) {
           for (const id of boxedSunIds) selectedSunIdsRef.current.add(id);
           selectedPlanetIdsRef.current.clear();
@@ -4340,13 +4406,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           syncSelCounts();
           return;
         }
-        const boxedBlackHoleIds: bigint[] = [];
-        for (const bh of conn.db.black_hole.iter()) {
-          if (hexOfOrNull(bh.ownerId) !== myIdentity) continue;
-          const bx = bh.positionX * GRID_UNIT;
-          const by = bh.positionY * GRID_UNIT;
-          if (bx >= minX && bx <= maxX && by >= minY && by <= maxY) boxedBlackHoleIds.push(bh.galaxyId);
-        }
+        const boxedBlackHoleIds = boxedOwnIds(
+          conn.db.black_hole.iter(),
+          (bh) => bh.ownerId,
+          (bh) => [bh.positionX * GRID_UNIT, bh.positionY * GRID_UNIT],
+          (bh) => bh.galaxyId,
+        );
         if (boxedBlackHoleIds.length > 0) {
           for (const id of boxedBlackHoleIds) selectedBlackHoleIdsRef.current.add(id);
           selectedPlanetIdsRef.current.clear();
@@ -4358,17 +4423,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Click on a black hole → open its radial (collapse) menu.
       if (drag.type === "pan" && drag.sourceBlackHoleGalaxyId !== undefined) {
-        const movedDist = Math.hypot(
-          e.clientX - drag.startScreenX,
-          e.clientY - drag.startScreenY
-        );
         if (movedDist < clickThreshold) {
-          // If suns are selected, this click is the group sun→black-hole attack target
-          // (mirrors group sun→sun / planet→sun); otherwise open the collapse menu.
-          if (selectedSunIdsRef.current.size > 0) {
-            openAttackMenu([...selectedSunIdsRef.current], ATTACK.sunBlackHole, drag.sourceBlackHoleGalaxyId);
-            return;
-          }
+          // With a selection live, this click is its group attack target (mirrors group
+          // sun→sun / planet→sun); otherwise open the collapse menu.
+          if (sendSelectionAt("blackhole", drag.sourceBlackHoleGalaxyId)) return;
           const bh = conn.db.black_hole.galaxyId.find(drag.sourceBlackHoleGalaxyId);
           if (bh) {
             const [sx, sy] = worldToScreen(bh.positionX * GRID_UNIT, bh.positionY * GRID_UNIT);
@@ -4382,38 +4440,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Click on empty space (no entity under cursor) clears any selection.
       if (drag.type === "pan" && drag.sourceSunId === undefined && drag.sourcePlanetId === undefined) {
-        const movedDist = Math.hypot(
-          e.clientX - drag.startScreenX,
-          e.clientY - drag.startScreenY
-        );
         if (movedDist < clickThreshold) {
-          selectedPlanetIdsRef.current.clear();
-          selectedSunIdsRef.current.clear();
-          selectedBlackHoleIdsRef.current.clear();
-          setPlanetPopup(null);
-          setSunPopup(null);
-          syncSelCounts();
+          clearSelection();
         }
         return;
       }
 
       // Detect click on non-owned sun (pan with no movement)
       if (drag.type === "pan" && drag.sourceSunId !== undefined) {
-        const movedDist = Math.hypot(
-          e.clientX - drag.startScreenX,
-          e.clientY - drag.startScreenY
-        );
         if (movedDist < clickThreshold) {
-          // If suns are selected, this click is the sun→sun attack target for all.
-          if (selectedSunIdsRef.current.size > 0) {
-            openAttackMenu([...selectedSunIdsRef.current], ATTACK.sunSun, drag.sourceSunId);
-            return;
-          }
-          // If planets are selected, this click is the planet→sun attack target for all.
-          if (selectedPlanetIdsRef.current.size > 0) {
-            openAttackMenu([...selectedPlanetIdsRef.current], ATTACK.planetSun, drag.sourceSunId);
-            return;
-          }
+          // With a selection live, this click is its group attack target (sun→sun or
+          // planet→sun, whichever is selected — never both, the sets are exclusive).
+          if (sendSelectionAt("sun", drag.sourceSunId)) return;
           const sun = conn.db.sun2.sun_id.find(drag.sourceSunId);
           if (sun?.ownerId && onPlayerSelect) {
             onPlayerSelect(hexOf(sun.ownerId));
@@ -4424,14 +4462,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Detect click on non-owned planet (pan with no movement)
       if (drag.type === "pan" && drag.sourcePlanetId !== undefined) {
-        const movedDist = Math.hypot(
-          e.clientX - drag.startScreenX,
-          e.clientY - drag.startScreenY
-        );
         if (movedDist < clickThreshold) {
-          // If planets are selected, this click is the attack target for all.
-          if (selectedPlanetIdsRef.current.size > 0) {
-            openAttackMenu([...selectedPlanetIdsRef.current], ATTACK.planetPlanet, drag.sourcePlanetId);
+          // With planets selected, this click is the group attack target for all of them.
+          if (sendSelectionAt("planet", drag.sourcePlanetId)) {
             setPlanetPopup(null);
             return;
           }
@@ -4445,19 +4478,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Sun-to-sun launch
       if (drag.type === "launch" && drag.sourceSunId !== undefined) {
-        const movedDist = Math.hypot(
-          e.clientX - drag.startScreenX,
-          e.clientY - drag.startScreenY
-        );
         if (movedDist < clickThreshold) {
           // With a multi-selection of suns active, a click designates this sun as the
           // send target (reinforce, since it's your own) — same as clicking any other
           // sun. Otherwise open its management radial menu (the Select button there
           // starts/extends a selection).
-          if (selectedSunIdsRef.current.size > 0) {
-            openAttackMenu([...selectedSunIdsRef.current], ATTACK.sunSun, drag.sourceSunId);
-            return;
-          }
+          if (trySendGroup("sun", selectedSunIdsRef.current, "sun", drag.sourceSunId)) return;
           const sun = conn.db.sun2.sun_id.find(drag.sourceSunId);
           if (sun) {
             const [sx, sy] = worldToScreen(sun.positionX * GRID_UNIT, sun.positionY * GRID_UNIT);
@@ -4612,20 +4638,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // If it was a launch drag, check if it was actually a click (no movement)
       if (drag.type === "launch" && drag.sourcePlanetId !== undefined) {
-        const movedDist = Math.hypot(
-          e.clientX - drag.startScreenX,
-          e.clientY - drag.startScreenY
-        );
-
         if (movedDist < clickThreshold) {
           // With a multi-selection active, a click designates this planet as the
           // send target (reinforce, since it's your own) — same as clicking any
           // other planet. Otherwise open its management radial menu (the Select
           // button there starts/extends a selection).
-          if (selectedPlanetIdsRef.current.size > 0) {
-            openAttackMenu([...selectedPlanetIdsRef.current], ATTACK.planetPlanet, drag.sourcePlanetId);
-            return;
-          }
+          if (trySendGroup("planet", selectedPlanetIdsRef.current, "planet", drag.sourcePlanetId)) return;
           const sourcePlanet = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (sourcePlanet) {
             const [sx, sy] = worldToScreen(sourcePlanet.positionX * GRID_UNIT, sourcePlanet.positionY * GRID_UNIT);
@@ -4646,10 +4664,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           selectedSunIdsRef.current.size > 0 ||
           selectedBlackHoleIdsRef.current.size > 0
         ) {
-          selectedPlanetIdsRef.current.clear();
-          selectedSunIdsRef.current.clear();
-          selectedBlackHoleIdsRef.current.clear();
-          syncSelCounts();
+          clearSelection();
         }
 
         const [wx, wy] = screenToWorld(e.clientX, e.clientY);
@@ -4846,10 +4861,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           selectedSunIdsRef.current.size > 0 ||
           selectedBlackHoleIdsRef.current.size > 0
         ) {
-          selectedPlanetIdsRef.current.clear();
-          selectedSunIdsRef.current.clear();
-          selectedBlackHoleIdsRef.current.clear();
-          syncSelCounts();
+          clearSelection();
         } else {
           setBoxMode("off");
         }
@@ -5057,7 +5069,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       window.removeEventListener("touchend", handleTouchEnd);
       window.removeEventListener("touchcancel", handleTouchCancel);
     };
-  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, openAttackMenu, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle, getDerived, showToast, showFlash, zoomBy]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, findBlackHoleAt, openAttackMenu, sendSelectionAt, trySendGroup, clearSelection, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle, getDerived, showToast, showFlash, zoomBy]);
 
   // Apply the chosen percentage to each source individually and launch via the
   // descriptor. Sources below the conversion floor (`outOfRange`) are skipped, as is any
@@ -5295,14 +5307,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     upgradableSelected.length > 0 && upgradableSelected.every((id) => upgradeAutoRef.current.has(id));
   const anySelectedAutoAttack = selectedPlanetIds.some((id) => attackAutoRef.current.has(id));
   const anySelectedSunAutoRelay = selectedSunIds.some((id) => hasAttackAuto("sun", id));
-  const clearSelection = () => {
-    selectedPlanetIdsRef.current.clear();
-    selectedSunIdsRef.current.clear();
-    selectedBlackHoleIdsRef.current.clear();
-    setPlanetPopup(null);
-    setSunPopup(null);
-    syncSelCounts();
-  };
 
   return (
     <>
