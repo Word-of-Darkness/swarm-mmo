@@ -43,7 +43,7 @@ export const tr: Catalog = {
 
   // ── Aynı düğmelerin ipuçları ───────────────────────────────────────────────────
   "topbar.help": "Nasıl oynanır",
-  "topbar.focus": "Kendi gezegenlerine odaklan",
+  "topbar.focus": "Odak",
   "topbar.ranks": "Sıralama",
   "topbar.clan": "Klan",
   "topbar.tech": "Teknoloji yükseltmeleri",
@@ -64,6 +64,20 @@ export const tr: Catalog = {
   "logs.group.blackHoles": "Kara delikler",
   "logs.group.clan": "Klan",
   "logs.group.other": "Diğer",
+
+  // ── Odak paneli ────────────────────────────────────────────────────────────────
+  "panel.focus": "Odak",
+  "focus.quickFocus": "Hızlı odak",
+  "focus.section.bodies": "Cisimlerim",
+  "focus.section.movements": "Hareketler",
+  "focus.bodies.empty": "Henüz cisim yok",
+  "focus.movements.empty": "Henüz yolda bir şey yok",
+  "focus.col.eta": "Varış",
+  "focus.movement.attack": "Saldırılar",
+  "focus.movement.move": "Hareket",
+  "focus.movement.support": "Takviye",
+  "focus.movement.incomingSupport": "Gelen takviye",
+  "focus.movement.incomingAttack": "Gelen saldırılar",
 
   // ── Komuta Merkezi ─────────────────────────────────────────────────────────────
   "cc.subject.planet": "Gezegenler",

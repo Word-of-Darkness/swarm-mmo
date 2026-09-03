@@ -1341,8 +1341,24 @@ test.describe("Command Center", () => {
   });
 
   test("Use map selection sets the picked target the action fires at", async ({ page }) => {
-    const id = await enterWithSubscription(page);
+    // Inlines `enterWithSubscription` rather than calling it, so the granted planets exist
+    // — and the Focus panel detour below can centre on one of them — before the Command
+    // Center opens. Only one panel is open at a time, so doing the detour after would close
+    // this one and lose the query built up through the test.
+    await enterGame(page, { freshIdentity: true });
+    const id = await makePayingPlayer(page);
     await grantPlanets(id, 3, 500);
+
+    // Centre the camera on the largest holding, now one of the granted planets, via the
+    // Focus panel's quick focus rather than the button directly: the button opens a panel.
+    await page.locator("[title='Focus']").click();
+    await page.getByRole("button", { name: "Quick focus" }).click();
+    await page.locator(".side-panel button:has-text('✕')").click();
+
+    await openPanel(page);
+    await panel(page).getByRole("button", { name: /Rent · 100 credits/ }).click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(panel(page).getByRole("button", { name: "Planets" })).toBeVisible({ timeout: 10000 });
 
     // A picked-target action is the only family whose target is not chosen in the panel, so
     // selecting it is what makes the map control appear at all.
@@ -1357,9 +1373,7 @@ test.describe("Command Center", () => {
     await expect(panel(page)).toContainText("no target");
     await expect(panel(page).getByRole("button", { name: "Apply" })).toBeDisabled();
 
-    // Select a body on the map, then pick it up. `focusPlayer` centres an owned planet, and
-    // a click on it selects it.
-    await page.locator("[title='Focus player']").click();
+    // A click on the already-centred planet selects it.
     const box = (await page.locator("canvas").boundingBox())!;
     await page.keyboard.down("Control");
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

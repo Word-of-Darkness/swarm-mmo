@@ -306,7 +306,10 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Haritalar</h2>
 <p>Uzaklaştırılmışken sağ alt köşedeki düğmelerle Varsayılan, Stratejik ve Lojistik haritalar arasında geçiş yap. Üçü de ücretsizdir.</p>
 <p><b>Stratejik harita:</b> cisimleri ilişkiye göre yeniden renklendirir (sen mavi, müttefikler yeşil, düşmanlar kırmızı), saldırı çizgilerini çizer ve saldırı altındaki her gezegeni ya da güneşi yanıp söndürür.</p>
-<p><b>Lojistik harita:</b> ikmal hatlarını çizer ve otomasyonu eksik gezegenlerini yanıp söndürür, böylece boşluklar göze çarpar.</p>`,
+<p><b>Lojistik harita:</b> ikmal hatlarını çizer ve otomasyonu eksik gezegenlerini yanıp söndürür, böylece boşluklar göze çarpar.</p>
+<h2>Odak paneli</h2>
+<p>Odak düğmesi, kamerayı doğrudan ortalamak yerine bir panel açar. <b>Hızlı odak</b>, düğmenin şimdiye kadar yaptığını yapar: en büyük varlığına ortala, güneşten önce kara delik, gezegenden önce güneş, aksi hâlde en çok sondası olan.</p>
+<p>Altında, sekmeler sahip olduğun her gezegeni, güneşi ve kara deliği, ve içinde bulunduğun her sonda hareketini listeler: gönderdiğin saldırılar ve takviyeler, kendi gezegenlerin arasında hareket eden sondalar, ve başkasından gelen destek ya da saldırılar. Bir cisme tıklamak kamerayı onun üzerine ortalar; bir harekete tıklamak, sondaları yol üzerinde nerede olurlarsa olsunlar, o anki konumlarına ortalar.</p>`,
       related: ["controls", "automation", "attacking"],
     },
     {
@@ -377,7 +380,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Kaydırma / + / - / yakınlaştırma düğmeleri</td><td>Yakınlaştır / uzaklaştır</td></tr>
 <tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
 <tr><td>Ekranın kenarı</td><td>Sürü sürüklerken kaydır</td></tr>
-<tr><td>Odak düğmesi</td><td>Kamerayı en büyük varlığına ortala: güneşten önce kara delik, gezegenden önce güneş, aksi hâlde en çok sondası olan</td></tr>
+<tr><td>Odak düğmesi</td><td><a href="/tr/wiki/strategy">Odak panelini</a> açar: en büyük varlığına hızlı sıçra, ya da gezegenlerinden, güneşlerinden, kara deliklerinden ve uçuştaki sonda hareketlerinden herhangi birine göz at ve sıçra</td></tr>
 </tbody>
 </table>
 

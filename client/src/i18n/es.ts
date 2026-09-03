@@ -41,7 +41,7 @@ export const es: Catalog = {
 
   // ── Descripciones de esos mismos botones ───────────────────────────────────────
   "topbar.help": "Cómo se juega",
-  "topbar.focus": "Centrar en tus planetas",
+  "topbar.focus": "Enfoque",
   "topbar.ranks": "Clasificación",
   "topbar.clan": "Clan",
   "topbar.tech": "Mejoras tecnológicas",
@@ -62,6 +62,20 @@ export const es: Catalog = {
   "logs.group.blackHoles": "Agujeros negros",
   "logs.group.clan": "Clan",
   "logs.group.other": "Otros",
+
+  // ── Panel de enfoque ───────────────────────────────────────────────────────────
+  "panel.focus": "Enfoque",
+  "focus.quickFocus": "Enfoque rápido",
+  "focus.section.bodies": "Mis cuerpos",
+  "focus.section.movements": "Movimientos",
+  "focus.bodies.empty": "Todavía no hay cuerpos",
+  "focus.movements.empty": "Todavía no hay nada en camino",
+  "focus.col.eta": "Llegada",
+  "focus.movement.attack": "Ataques",
+  "focus.movement.move": "Movimiento",
+  "focus.movement.support": "Refuerzo",
+  "focus.movement.incomingSupport": "Refuerzo entrante",
+  "focus.movement.incomingAttack": "Ataques entrantes",
 
   // ── Centro de mando ────────────────────────────────────────────────────────────
   "cc.subject.planet": "Planetas",

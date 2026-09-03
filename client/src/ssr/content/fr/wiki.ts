@@ -308,7 +308,10 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Cartes</h2>
 <p>Basculez entre les cartes Défaut, Stratégique et Logistique avec les boutons du coin inférieur droit en dézoomant. Les trois sont gratuites.</p>
 <p><b>Carte stratégique :</b> recolore tout selon la relation (bleu pour vous, vert pour les alliés, rouge pour les ennemis), trace des lignes d'attaque, et fait clignoter toute planète ou soleil sous attaque.</p>
-<p><b>Carte logistique :</b> trace vos lignes d'approvisionnement et fait clignoter vos planètes dépourvues d'automatisation, pour que les lacunes de votre couverture ressortent.</p>`,
+<p><b>Carte logistique :</b> trace vos lignes d'approvisionnement et fait clignoter vos planètes dépourvues d'automatisation, pour que les lacunes de votre couverture ressortent.</p>
+<h2>Panneau de focus</h2>
+<p>Le bouton Focus ouvre un panneau au lieu de déplacer directement la caméra. <b>Focus rapide</b> fait ce que le bouton faisait jusque-là : centrer la caméra sur votre plus grande possession, un trou noir avant un soleil, un soleil avant une planète, et sinon celle qui a le plus de sondes.</p>
+<p>En dessous, des onglets listent chaque planète, soleil et trou noir que vous possédez, ainsi que chaque déplacement de sondes auquel vous participez : attaques et renforts que vous avez envoyés, sondes en mouvement entre vos propres planètes, et soutien ou attaques arrivant de quelqu'un d'autre. Cliquer sur un corps centre la caméra dessus ; cliquer sur un déplacement centre la caméra sur les sondes, à leur position actuelle, où qu'elles se trouvent sur le trajet.</p>`,
       related: ["controls", "automation", "attacking"],
     },
     {
@@ -379,7 +382,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Molette / + / - / boutons de zoom</td><td>Zoomer / dézoomer</td></tr>
 <tr><td>Glisser un espace vide</td><td>Déplacer la caméra</td></tr>
 <tr><td>Bord de l'écran</td><td>Déplacer la caméra en glissant un essaim</td></tr>
-<tr><td>Bouton Centrer</td><td>Centre la caméra sur votre plus grande possession : un trou noir avant un soleil, un soleil avant une planète, et sinon celle qui a le plus de sondes</td></tr>
+<tr><td>Bouton Focus</td><td>Ouvre le <a href="/fr/wiki/strategy">panneau de focus</a> : saut rapide vers votre plus grande possession, ou parcourez et sautez vers n'importe laquelle de vos planètes, soleils, trous noirs et déplacements de sondes en cours</td></tr>
 </tbody>
 </table>
 

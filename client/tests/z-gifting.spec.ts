@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./helpers/base-test";
 import {
   callAsPlayer,
   enterGame,
+  focusPlayer,
   getServiceToken,
   querySql,
   resetModuleState,
@@ -251,7 +252,7 @@ test.describe.skip("Giving bodies to a clanmate", () => {
     const openOwnBodyRing = async (page: Page) => {
       const box = (await page.locator("canvas").first().boundingBox())!;
       for (let attempt = 0; attempt < 10; attempt++) {
-        await page.locator("[title='Focus player']").click();
+        await focusPlayer(page);
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         const give = page.getByTestId("radial-give");
         if (await give.isVisible({ timeout: 1500 }).catch(() => false)) return give;

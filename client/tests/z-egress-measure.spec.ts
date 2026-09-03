@@ -1,5 +1,5 @@
 import { test, type Page } from "./helpers/base-test";
-import { enterGame } from "./helpers/test-utils";
+import { enterGame, focusPlayer } from "./helpers/test-utils";
 
 /**
  * How many bytes the server sends this client, per scenario.
@@ -53,7 +53,7 @@ test.describe("Egress measurement", () => {
     test.setTimeout(180000);
     await countBytes(page);
     await enterGame(page);
-    await page.locator("[title='Focus player']").click();
+    await focusPlayer(page);
     await page.waitForTimeout(3000);
 
     // Every wheel event has to land on the canvas, so park the pointer in the middle of it.

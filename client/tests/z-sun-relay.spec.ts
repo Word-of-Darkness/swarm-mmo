@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { callAsPlayer, enterGame, execSql, querySql, getServiceToken } from "./helpers/test-utils";
+import { callAsPlayer, enterGame, execSql, focusPlayer, querySql, getServiceToken } from "./helpers/test-utils";
 import { hex, identityOf, UNOWNED_KEY } from "./helpers/db";
 
 /**
@@ -200,7 +200,7 @@ async function ownSunAt(
 
   // Back to the sun at zoom 1, then out to where the target fits. The pointer stays at the
   // centre, which is where the sun is, so it does not drift while zooming.
-  await page.locator("[title='Focus player']").click();
+  await focusPlayer(page);
   await zoomOut(page, centre, zoom);
 }
 

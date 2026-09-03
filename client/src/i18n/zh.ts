@@ -41,7 +41,7 @@ export const zh: Catalog = {
 
   // ── 同一批按钮的提示 ───────────────────────────────────────────────────────────
   "topbar.help": "玩法说明",
-  "topbar.focus": "定位到自己的行星",
+  "topbar.focus": "定位",
   "topbar.ranks": "排行榜",
   "topbar.clan": "战团",
   "topbar.tech": "科技升级",
@@ -62,6 +62,20 @@ export const zh: Catalog = {
   "logs.group.blackHoles": "黑洞",
   "logs.group.clan": "战团",
   "logs.group.other": "其他",
+
+  // ── 定位面板 ───────────────────────────────────────────────────────────────────
+  "panel.focus": "定位",
+  "focus.quickFocus": "快速定位",
+  "focus.section.bodies": "我的天体",
+  "focus.section.movements": "探针动向",
+  "focus.bodies.empty": "暂无天体",
+  "focus.movements.empty": "暂无飞行中的探针",
+  "focus.col.eta": "到达",
+  "focus.movement.attack": "攻击",
+  "focus.movement.move": "移动",
+  "focus.movement.support": "增援",
+  "focus.movement.incomingSupport": "友军增援",
+  "focus.movement.incomingAttack": "敌方来袭",
 
   // ── 指挥中心 ───────────────────────────────────────────────────────────────────
   "cc.subject.planet": "行星",

@@ -47,7 +47,7 @@ export const en = {
   // ── Tooltips on the same buttons ───────────────────────────────────────────────
   // Not length-constrained, so they can say more than the rim label does.
   "topbar.help": "How to play",
-  "topbar.focus": "Focus player",
+  "topbar.focus": "Focus",
   "topbar.ranks": "Leaderboard",
   "topbar.clan": "Clan",
   "topbar.tech": "Tech upgrades",
@@ -70,6 +70,20 @@ export const en = {
   "logs.group.blackHoles": "Black holes",
   "logs.group.clan": "Clan",
   "logs.group.other": "Other",
+
+  // ── Focus panel ─────────────────────────────────────────────────────────────────
+  "panel.focus": "Focus",
+  "focus.quickFocus": "Quick focus",
+  "focus.section.bodies": "My bodies",
+  "focus.section.movements": "Movements",
+  "focus.bodies.empty": "Nothing here yet",
+  "focus.movements.empty": "Nothing in flight",
+  "focus.col.eta": "ETA",
+  "focus.movement.attack": "Attacks",
+  "focus.movement.move": "Movement",
+  "focus.movement.support": "Support",
+  "focus.movement.incomingSupport": "Incoming support",
+  "focus.movement.incomingAttack": "Incoming attacks",
 
   // ── Command Center ─────────────────────────────────────────────────────────────
   // The filter/action registry in commandCenter.ts is a table of wire ids and rules with

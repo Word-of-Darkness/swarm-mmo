@@ -304,7 +304,10 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Maps</h2>
 <p>Switch between the Default, Strategic and Logistics maps with the buttons in the bottom-right corner while zoomed out. All three are free.</p>
 <p><b>Strategic map:</b> recolors everything by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun under attack.</p>
-<p><b>Logistics map:</b> draws your supply lines and blinks your planets that are missing automations, so gaps in your coverage stand out.</p>`,
+<p><b>Logistics map:</b> draws your supply lines and blinks your planets that are missing automations, so gaps in your coverage stand out.</p>
+<h2>Focus panel</h2>
+<p>The Focus button opens a panel rather than jumping the camera directly. <b>Quick focus</b> does what the button used to: centre on your largest holding, a black hole before a sun, a sun before a planet, and otherwise whichever has the most probes.</p>
+<p>Below it, tabs list every planet, sun and black hole you own, and every probe movement you are part of: attacks and reinforcements you sent, probes moving between your own planets, and support or attacks arriving from someone else. Clicking a body centres the camera on it; clicking a movement centres on the probes at their current position, wherever they are along the line.</p>`,
     related: ["controls", "automation", "attacking"],
   },
   {
@@ -375,7 +378,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Scroll / + / - / zoom buttons</td><td>Zoom in / out</td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>
 <tr><td>Edge of screen</td><td>Pan while dragging a swarm</td></tr>
-<tr><td>Focus button</td><td>Centre the camera on your largest holding: a black hole before a sun, a sun before a planet, and otherwise the one with the most probes</td></tr>
+<tr><td>Focus button</td><td>Open the <a href="/wiki/strategy">Focus panel</a>: quick-jump to your largest holding, or browse and jump to any of your planets, suns, black holes, and probe movements in flight</td></tr>
 </tbody>
 </table>
 

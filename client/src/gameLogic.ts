@@ -28,9 +28,14 @@ export function computeProbes(
 
 /** One body the focus button could jump to. `probes` is the garrison as the player sees
  *  it, so a planet's is already projected forward by `computeProbes` before it gets here;
- *  suns and black holes have no production and pass their stored count straight through. */
+ *  suns and black holes have no production and pass their stored count straight through.
+ *  `id` is the body's own primary key: `planetId` / `sunId` / `galaxyId` (a black hole is
+ *  keyed by its galaxy), so a caller can list bodies without re-deriving an identity.
+ *  `level` is 0 for a sun or black hole, neither of which has one. */
 export type FocusCandidate = {
   kind: "planet" | "sun" | "blackHole";
+  id: bigint;
+  level: number;
   ownerHex: string | null;
   positionX: number;
   positionY: number;

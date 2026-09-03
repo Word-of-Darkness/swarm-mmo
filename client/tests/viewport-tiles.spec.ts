@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, querySql } from "./helpers/test-utils";
+import { enterGame, focusPlayer, querySql } from "./helpers/test-utils";
 import { col, identityOf } from "./helpers/db";
 
 /**
@@ -41,7 +41,7 @@ const tileKeys = (page: Page): Promise<string[]> =>
 
 /** Focus the player's home so the camera starts somewhere with planets around it. */
 async function focusHome(page: Page) {
-  await page.locator("[title='Focus player']").click();
+  await focusPlayer(page);
   await page.waitForTimeout(600);
 }
 

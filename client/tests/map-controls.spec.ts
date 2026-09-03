@@ -1,5 +1,5 @@
 import { test, expect } from "./helpers/base-test";
-import { enterGame } from "./helpers/test-utils";
+import { enterGame, focusPlayer } from "./helpers/test-utils";
 
 // Map-control feedback: Escape backing out of menus and the selection, the confirmation
 // line a group action leaves behind, and box-select mode. The pointer feedback drawn
@@ -14,7 +14,7 @@ const BOX = "[title^='Box select']";
 
 /** Centre the camera on the player's home body and open its radial menu. */
 async function openHomeMenu(page: import("@playwright/test").Page) {
-  await page.locator("[title='Focus player']").click();
+  await focusPlayer(page);
   await page.waitForTimeout(500);
   const box = (await page.locator("canvas").boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -67,7 +67,7 @@ test.describe("Map controls", () => {
 
   test("box select mode picks up planets from a drag over empty space", async ({ page }) => {
     await enterGame(page);
-    await page.locator("[title='Focus player']").click();
+    await focusPlayer(page);
     await page.waitForTimeout(500);
 
     const boxButton = page.locator(BOX);
@@ -99,7 +99,7 @@ test.describe("Map controls", () => {
     // Settle past the entry screen's auto-focus retries (App.tsx re-centres and resets
     // zoom to 1 every 100ms until the home body is found), or an early click here races
     // one of those resets and only some of the clicks below end up counting.
-    await page.locator("[title='Focus player']").click();
+    await focusPlayer(page);
     await page.waitForTimeout(600);
 
     // Same black-box proof as the touch spec: the default-map button only renders once

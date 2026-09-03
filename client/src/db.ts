@@ -984,6 +984,10 @@ const galaxySunSubscription = new SubscriptionSlot("Galaxy sun");
 // The player's whole empire plus anything inbound at it, while the Command Center panel
 // is open (see `setCommandCenterSubscription`).
 const commandCenterSubscription = new SubscriptionSlot("Command Center");
+// The player's whole empire, their outgoing swarms and anything inbound at them (plus the
+// owners of every one of those targets, to classify each), while the Focus panel is open
+// (see `setFocusSubscription`).
+const focusSubscription = new SubscriptionSlot("Focus");
 // Every player's lifetime energy, while the leaderboard panel is open (see
 // `setLeaderboardSubscription`).
 const leaderboardSubscription = new SubscriptionSlot("Leaderboard");
@@ -1000,6 +1004,7 @@ const allSubscriptionSlots = [
   pinnedSubscription,
   galaxySunSubscription,
   commandCenterSubscription,
+  focusSubscription,
   leaderboardSubscription,
   chatSubscription,
   clanAutomationSubscription,
@@ -1191,6 +1196,45 @@ export function setCommandCenterSubscription(enabled: boolean, allSuns = false) 
     allSuns ? "SELECT * FROM sun2" : `SELECT * FROM sun2 WHERE owner_key = x'${hex}'`,
     `SELECT swarm.* FROM swarm JOIN planet ON swarm.target_planet_id = planet.planet_id WHERE planet.owner_key = x'${hex}'`,
     `SELECT sun_swarm2.* FROM sun_swarm2 JOIN sun2 ON sun_swarm2.target_sun_id = sun2.sun_id WHERE sun2.owner_key = x'${hex}'`,
+  ]);
+}
+
+/**
+ * Subscribe to everything the Focus panel needs, for as long as it is open.
+ *
+ * Swarms are otherwise only streamed per viewport (see `bodyQueriesForBox`), so a swarm
+ * whose source and target are both off-screen is simply not in the cache. This fills that
+ * gap the same way `setCommandCenterSubscription` does for bodies, and adds the swarm
+ * rows themselves plus, for the player's own launches, the target body's row — needed to
+ * read who owns it and so tell an attack from a reinforcement (`classifyMovement`).
+ *
+ * `target_sun_id` on `sun_swarm2` carries a galaxy id instead of a sun id when
+ * `target_black_hole` is set (see the field's comment on the table), so every join against
+ * `sun2` on that column excludes it — a black hole's owner comes from the `black_hole`
+ * table instead, which is already subscribed unconditionally.
+ */
+export function setFocusSubscription(enabled: boolean) {
+  if (!enabled || !primaryIdentity) {
+    focusSubscription.swap("", []);
+    return;
+  }
+
+  const hex = assertHex(primaryIdentity);
+  focusSubscription.swap("focus", [
+    `SELECT * FROM planet WHERE owner_key = x'${hex}'`,
+    `SELECT * FROM sun2 WHERE owner_key = x'${hex}'`,
+    // The player's own launches, whichever tier.
+    `SELECT * FROM swarm WHERE owner_id = x'${hex}'`,
+    `SELECT * FROM sun_swarm2 WHERE owner_id = x'${hex}'`,
+    // Anything landing on a body the player owns.
+    `SELECT swarm.* FROM swarm JOIN planet ON swarm.target_planet_id = planet.planet_id WHERE planet.owner_key = x'${hex}'`,
+    `SELECT swarm.* FROM swarm JOIN sun2 ON swarm.target_sun_id = sun2.sun_id WHERE sun2.owner_key = x'${hex}'`,
+    `SELECT sun_swarm2.* FROM sun_swarm2 JOIN sun2 ON sun_swarm2.target_sun_id = sun2.sun_id WHERE sun2.owner_key = x'${hex}' AND sun_swarm2.target_black_hole = false`,
+    // The target body's row for each of the player's own launches, so its owner can be
+    // read back to classify the launch.
+    `SELECT planet.* FROM planet JOIN swarm ON planet.planet_id = swarm.target_planet_id WHERE swarm.owner_id = x'${hex}'`,
+    `SELECT sun2.* FROM sun2 JOIN swarm ON sun2.sun_id = swarm.target_sun_id WHERE swarm.owner_id = x'${hex}'`,
+    `SELECT sun2.* FROM sun2 JOIN sun_swarm2 ON sun2.sun_id = sun_swarm2.target_sun_id WHERE sun_swarm2.owner_id = x'${hex}' AND sun_swarm2.target_black_hole = false`,
   ]);
 }
 

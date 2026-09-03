@@ -577,6 +577,10 @@ export interface GameCanvasHandle {
   focusPlayer: () => boolean;
   focusIdentity: (identity: string) => boolean;
   focusPlanet: (x: number, y: number) => void;
+  /** Every planet, sun and black hole this player owns, for the Focus panel's body
+   *  list. Same enumeration `focusPlayer` ranks over, just returned instead of reduced
+   *  to a single winner. */
+  listOwnedBodies: () => FocusCandidate[];
   /** Replace the map selection with these ids, pinning them so off-screen ones stay
    *  subscribed. This is how a Command Center query result reaches the existing
    *  selection toolbar. */
@@ -1866,6 +1870,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const elapsed = Math.max(0, now - Number(planet.lastUpdateTick.toMillis()));
       yield {
         kind: "planet",
+        id: planet.planetId,
+        level: planet.level,
         ownerHex,
         positionX: planet.positionX,
         positionY: planet.positionY,
@@ -1873,18 +1879,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       };
     }
     for (const sun of conn.db.sun2.iter()) {
+      const ownerHex = hexOfOrNull(sun.ownerId);
+      if (ownerHex !== identity) continue;
       yield {
         kind: "sun",
-        ownerHex: hexOfOrNull(sun.ownerId),
+        id: sun.sunId,
+        level: 0,
+        ownerHex,
         positionX: sun.positionX,
         positionY: sun.positionY,
         probes: sun.probeCount,
       };
     }
     for (const bh of conn.db.black_hole.iter()) {
+      const ownerHex = hexOfOrNull(bh.ownerId);
+      if (ownerHex !== identity) continue;
       yield {
         kind: "blackHole",
-        ownerHex: hexOfOrNull(bh.ownerId),
+        id: bh.galaxyId,
+        level: 0,
+        ownerHex,
         positionX: bh.positionX,
         positionY: bh.positionY,
         probes: bh.probeCount,
@@ -1927,6 +1941,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       cameraRef.current.y = y * GRID_UNIT;
       cameraRef.current.zoom = 1;
     },
+    listOwnedBodies() {
+      return [...focusCandidates(myIdentity)];
+    },
     selectBodies(kind: "planet" | "sun", ids: bigint[]) {
       // Planets and suns are mutually exclusive selections, so setting one clears
       // the other — same rule the click and marquee paths follow.
@@ -1959,7 +1976,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         y: Math.round(cameraRef.current.y / GRID_UNIT),
       };
     },
-  }), [conn, myIdentity, syncSelCounts, focusIdentity]);
+  }), [conn, myIdentity, syncSelCounts, focusIdentity, focusCandidates]);
 
   // Render loop
   useEffect(() => {

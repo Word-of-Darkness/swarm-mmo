@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, querySql, execSql, getServiceToken } from "./helpers/test-utils";
+import { enterGame, focusPlayer, querySql, execSql, getServiceToken } from "./helpers/test-utils";
 import { hex as normalizeHex, identityOf, UNOWNED_KEY } from "./helpers/db";
 
 /**
@@ -187,7 +187,7 @@ test.describe("Zoomed-out map targeting", () => {
       )
       .toBeGreaterThanOrEqual(5000);
 
-    await page.locator("[title='Focus player']").click();
+    await focusPlayer(page);
     const centre = await canvasCentre(page);
     const viewport = page.viewportSize()!;
     const zoom = planBelowThreshold({ dx: sun.x - hx, dy: sun.y - hy }, centre, viewport);
@@ -284,8 +284,7 @@ test.describe("Zoomed-out map targeting", () => {
 
     // Resets zoom to 1, centred on the now-cached owned sun. The pointer stays at centre,
     // which is where the sun now sits, so it does not drift while zooming below.
-    await page.locator("[title='Focus player']").click();
-
+    await focusPlayer(page);
     const zoom = planBelowThreshold({ dx: bh.x - sun.x, dy: bh.y - sun.y }, centre, viewport);
     expect(zoom, "no zoom below the threshold puts this black hole on a pressable screen").not.toBeNull();
     const z = zoom as number;
@@ -315,7 +314,7 @@ test.describe("Zoomed-out map targeting", () => {
   test("clicking empty space on the minimap still clears the selection", async ({ page }) => {
     await enterGame(page, { freshIdentity: true });
 
-    await page.locator("[title='Focus player']").click();
+    await focusPlayer(page);
     const centre = await canvasCentre(page);
     await page.mouse.click(centre.x, centre.y);
     await page.locator('button:has-text("Select")').click();

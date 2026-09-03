@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, querySql, getServiceToken, resetModuleState } from "./helpers/test-utils";
+import { enterGame, focusPlayer, querySql, getServiceToken, resetModuleState } from "./helpers/test-utils";
 
 /**
  * A large multi-selection has to survive the camera leaving it.
@@ -206,7 +206,7 @@ test.describe.serial("a large selection survives the camera leaving it", () => {
   });
 
   test("the selection outlives a zoom past the planet-streaming band", async () => {
-    await page.locator("[title='Focus player']").click();
+    await focusPlayer(page);
     const centre = await canvasBox(page).then((b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }));
     await zoomOut(page, centre, MARQUEE_ZOOM);
 
@@ -238,14 +238,14 @@ test.describe.serial("a large selection survives the camera leaving it", () => {
   });
 
   test("a send from the whole selection launches one swarm per selected planet", async () => {
-    // Still holding the selection from the previous test. Focus player puts the camera back on
-    // one owned planet at zoom 1, whose viewport is a few grid units across, so all but a
+    // Still holding the selection from the previous test. `focusPlayer` puts the camera back
+    // on one owned planet at zoom 1, whose viewport is a few grid units across, so all but a
     // handful of the selected planets are evicted again, this time by the tiling rather than
     // by leaving the band.
     const before = await selectedPlanets(page);
     expect(before, "the selection was gone before this test started").toBeGreaterThanOrEqual(MIN_SELECTED);
 
-    await page.locator("[title='Focus player']").click();
+    await focusPlayer(page);
     await page.waitForTimeout(PRUNE_GRACE_MS + 2000);
     expect(await selectedPlanets(page), "zooming back in cost the selection planets").toBe(before);
 

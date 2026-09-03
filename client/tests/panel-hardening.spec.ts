@@ -32,6 +32,7 @@ const PANELS = [
   "Clan",
   "Tech upgrades",
   "Command Center",
+  "Focus",
   "Customize",
   "Logs",
   "Chat",

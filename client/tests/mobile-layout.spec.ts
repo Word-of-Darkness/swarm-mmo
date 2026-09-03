@@ -73,6 +73,7 @@ test.describe("phone layout", () => {
     await enterGame(page);
     // Centres the camera on an owned planet at zoom 1, so it renders at the canvas centre.
     await page.getByTestId("btn-focus").tap();
+    await page.getByTestId("btn-quick-focus").tap();
 
     const box = (await page.locator("canvas").boundingBox())!;
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -120,6 +121,7 @@ test.describe("phone layout", () => {
     // zoom to 1 every 100ms until the home body is found), or an early tap here races
     // one of those resets and only some of the taps below end up counting.
     await page.getByTestId("btn-focus").tap();
+    await page.getByTestId("btn-quick-focus").tap();
     await page.waitForTimeout(600);
     const zoomOut = page.getByTestId("btn-zoom-out");
     const zoomIn = page.getByTestId("btn-zoom-in");
@@ -179,6 +181,7 @@ test.describe("phone layout", () => {
     test.skip(browserName === "webkit", "WebKit refuses `new Touch(...)`; see the file-level comment above.");
     await enterGame(page);
     await page.getByTestId("btn-focus").tap();
+    await page.getByTestId("btn-quick-focus").tap();
 
     // The camera is not exposed to tests, so this asserts the observable part rather than the
     // zoom factor: a pinch must leave no drag behind. A tap straight afterwards has to still
@@ -212,6 +215,7 @@ test.describe("phone layout", () => {
     test.skip(browserName === "webkit", "WebKit refuses `new Touch(...)`; see the file-level comment above.");
     await enterGame(page);
     await page.getByTestId("btn-focus").tap();
+    await page.getByTestId("btn-quick-focus").tap();
 
     const box = (await page.locator("canvas").boundingBox())!;
     const cx = box.x + box.width / 2;
@@ -252,6 +256,7 @@ test.describe("phone layout", () => {
     test.skip(browserName === "webkit", "WebKit refuses `new Touch(...)`; see the file-level comment above.");
     await enterGame(page);
     await page.getByTestId("btn-focus").tap();
+    await page.getByTestId("btn-quick-focus").tap();
 
     const box = (await page.locator("canvas").boundingBox())!;
     const cx = box.x + box.width / 2;
@@ -293,9 +298,9 @@ test.describe("phone layout", () => {
         { cx, cy, dx, dy },
       );
 
-    // Where the neighbour actually is, rather than guessing a direction. `btn-focus` pins
-    // the camera on the home planet at zoom 1, so one world cell is GRID_UNIT screen pixels
-    // and a body's offset in cells is its offset on screen. Mirrors the arithmetic in
+    // Where the neighbour actually is, rather than guessing a direction. `btn-quick-focus`
+    // pins the camera on the home planet at zoom 1, so one world cell is GRID_UNIT screen
+    // pixels and a body's offset in cells is its offset on screen. Mirrors the arithmetic in
     // attack-dial.spec.ts, which does the same thing for the mouse path.
     const GRID_UNIT = 120;
     const me = await identityOf(page);
@@ -341,6 +346,7 @@ test.describe("phone layout", () => {
   test("a tap on a neighbour with a selection live opens the send dial", async ({ page }) => {
     await enterGame(page);
     await page.getByTestId("btn-focus").tap();
+    await page.getByTestId("btn-quick-focus").tap();
 
     const box = (await page.locator("canvas").boundingBox())!;
     const cx = box.x + box.width / 2;
@@ -353,8 +359,8 @@ test.describe("phone layout", () => {
     await menu.locator('button:has-text("Select")').click();
     await expect(page.getByText("1 planet selected")).toBeVisible();
 
-    // Same neighbour lookup as the drag test above: `btn-focus` pins the camera on the
-    // home planet at zoom 1, so a body's cell offset is its screen offset.
+    // Same neighbour lookup as the drag test above: `btn-quick-focus` pins the camera on
+    // the home planet at zoom 1, so a body's cell offset is its screen offset.
     const GRID_UNIT = 120;
     const me = await identityOf(page);
     const home = await querySql(

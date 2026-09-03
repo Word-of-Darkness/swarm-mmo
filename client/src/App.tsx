@@ -32,6 +32,7 @@ const UserPanel = lazy(() => import("./UserPanel"));
 const CosmeticsPanel = lazy(() => import("./CosmeticsPanel"));
 const TechPanel = lazy(() => import("./TechPanel"));
 const CommandCenterPanel = lazy(() => import("./CommandCenterPanel"));
+const FocusPanel = lazy(() => import("./FocusPanel"));
 const PlayerPanel = lazy(() => import("./PlayerPanel"));
 const ChatPanel = lazy(() => import("./ChatPanel"));
 const ClanPanel = lazy(() => import("./ClanPanel"));
@@ -42,7 +43,7 @@ import { settleWithin, TimeoutError, withTimeout } from "./timeout";
 import { isWorldGenerating, SPAWN_MAX_RETRIES, SPAWN_RETRY_MS } from "./spawnRetry";
 
 type Screen = "landing" | "login" | "game";
-type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | null;
+type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | "focus" | null;
 
 // How long a brand-new account waits for the browser check before spawning anyway. The
 // server decides whether the check was needed, so a slow or broken solve costs a refusal
@@ -543,7 +544,6 @@ export default function App() {
       <TopBar
         conn={conn}
         myIdentity={myIdentity}
-        onFocusPlayer={() => gameRef.current?.focusPlayer()}
         activePopup={activePopup}
         setActivePopup={setActivePopup}
       />
@@ -558,6 +558,7 @@ export default function App() {
         {activePopup === "cosmetics" && <CosmeticsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
         {activePopup === "tech" && <TechPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
         {activePopup === "command" && <CommandCenterPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
+        {activePopup === "focus" && <FocusPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
         {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(null)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); }} />}
       </Suspense>
       {connNotice !== "ok" && (

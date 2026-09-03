@@ -42,7 +42,7 @@ export const de: Catalog = {
   // ── Tooltips auf denselben Knöpfen ─────────────────────────────────────────────
   // Nicht längenbeschränkt, dürfen also mehr sagen als der Rand.
   "topbar.help": "Spielanleitung",
-  "topbar.focus": "Auf eigene Planeten zentrieren",
+  "topbar.focus": "Fokus",
   "topbar.ranks": "Rangliste",
   "topbar.clan": "Clan",
   "topbar.tech": "Technologie-Upgrades",
@@ -63,6 +63,20 @@ export const de: Catalog = {
   "logs.group.blackHoles": "Schwarze Löcher",
   "logs.group.clan": "Clan",
   "logs.group.other": "Sonstiges",
+
+  // ── Fokus-Panel ──────────────────────────────────────────────────────────────
+  "panel.focus": "Fokus",
+  "focus.quickFocus": "Schnellfokus",
+  "focus.section.bodies": "Meine Körper",
+  "focus.section.movements": "Bewegungen",
+  "focus.bodies.empty": "Noch keine Körper",
+  "focus.movements.empty": "Noch nichts unterwegs",
+  "focus.col.eta": "Ankunft",
+  "focus.movement.attack": "Angriffe",
+  "focus.movement.move": "Bewegung",
+  "focus.movement.support": "Unterstützung",
+  "focus.movement.incomingSupport": "Eingehende Unterstützung",
+  "focus.movement.incomingAttack": "Eingehende Angriffe",
 
   // ── Kommandozentrale ───────────────────────────────────────────────────────────
   "cc.subject.planet": "Planeten",

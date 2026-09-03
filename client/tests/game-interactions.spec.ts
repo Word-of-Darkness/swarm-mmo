@@ -16,7 +16,7 @@
  * keeps a marquee from being interrupted by a context menu.
  */
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame } from "./helpers/test-utils";
+import { enterGame, focusPlayer } from "./helpers/test-utils";
 
 // Same locator convention as map-controls.spec.ts: the toolbar buttons are round
 // IconButtons whose visible text is a curved rim label, so everything goes via the title.
@@ -24,7 +24,7 @@ const BOX = "[title^='Box select']";
 const STRATEGIC = '[title="Strategic map"]';
 
 async function centreOnHome(page: Page): Promise<{ x: number; y: number }> {
-  await page.locator("[title='Focus player']").click();
+  await focusPlayer(page);
   const box = (await page.locator("canvas").boundingBox())!;
   const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.mouse.move(centre.x, centre.y);

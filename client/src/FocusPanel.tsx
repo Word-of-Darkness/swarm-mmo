@@ -1,0 +1,270 @@
+import { useEffect, useMemo, useState, type RefObject } from "react";
+import { DbConnection } from "./generated";
+import SidePanel from "./SidePanel";
+import { setFocusSubscription } from "./db";
+import { useDbChange } from "./useDbChange";
+import { useViewport } from "./useViewport";
+import type { GameCanvasHandle } from "./GameCanvas";
+import { formatTravelTime, type FocusCandidate } from "./gameLogic";
+import { collectMovements, movementPosition, type MovementKind } from "./movements";
+import {
+  PanelBox,
+  PanelEmpty,
+  PanelPager,
+  SectionLabel,
+  panelButtonStyle,
+  panelTabStyle,
+  TEXT_FAINT,
+  TEXT_GHOST,
+} from "./PanelUI";
+import { STRATEGIC_ALLY_COLOR, STRATEGIC_ENEMY_COLOR, STRATEGIC_SELF_COLOR, TEXT_COLOR } from "./constants";
+import { useT } from "./i18n";
+import type { Key } from "./i18n";
+
+// Rows page rather than truncate, same page size as the Command Center's match list and
+// the leaderboard.
+const PAGE_SIZE = 20;
+// How often the ETA column re-reads the wall clock. `useDbChange` alone would leave a
+// countdown frozen between row changes, which for a movement in flight can be minutes.
+const CLOCK_INTERVAL_MS = 1_000;
+
+type BodyKind = FocusCandidate["kind"];
+
+const BODY_TABS: { kind: BodyKind; labelKey: Key; testId: string }[] = [
+  // Reuses the Command Center's subject labels: it is the same three kinds of body,
+  // named the same way.
+  { kind: "planet", labelKey: "cc.subject.planet", testId: "focus-body-tab-planet" },
+  { kind: "sun", labelKey: "cc.subject.sun", testId: "focus-body-tab-sun" },
+  { kind: "blackHole", labelKey: "cc.subject.blackhole", testId: "focus-body-tab-blackhole" },
+];
+
+const MOVEMENT_TABS: { kind: MovementKind; labelKey: Key; testId: string; color: string }[] = [
+  { kind: "attack", labelKey: "focus.movement.attack", testId: "focus-movement-tab-attack", color: STRATEGIC_ENEMY_COLOR },
+  { kind: "move", labelKey: "focus.movement.move", testId: "focus-movement-tab-move", color: STRATEGIC_SELF_COLOR },
+  { kind: "support", labelKey: "focus.movement.support", testId: "focus-movement-tab-support", color: STRATEGIC_ALLY_COLOR },
+  { kind: "incomingSupport", labelKey: "focus.movement.incomingSupport", testId: "focus-movement-tab-incoming-support", color: STRATEGIC_ALLY_COLOR },
+  { kind: "incomingAttack", labelKey: "focus.movement.incomingAttack", testId: "focus-movement-tab-incoming-attack", color: STRATEGIC_ENEMY_COLOR },
+];
+
+const bodyColumns = (kind: BodyKind) => (kind === "planet" ? "1fr 3.5rem 5.5rem" : "1fr 5.5rem");
+const movementColumns = "14px 1fr 4.5rem";
+
+export default function FocusPanel({
+  conn,
+  myIdentity,
+  open,
+  onClose,
+  canvasRef,
+}: {
+  conn: DbConnection;
+  myIdentity: string;
+  open: boolean;
+  onClose: () => void;
+  canvasRef: RefObject<GameCanvasHandle | null>;
+}) {
+  const t = useT();
+  const { phone } = useViewport();
+
+  // Off-screen bodies and swarms are not normally cached (both are streamed per
+  // viewport) — this is what backfills the player's whole empire and everything moving
+  // to or from it while the panel is open, and drops the rows again once it closes.
+  useEffect(() => {
+    setFocusSubscription(open);
+    return () => setFocusSubscription(false);
+  }, [open]);
+
+  const dbVersion = useDbChange([
+    conn.db.planet,
+    conn.db.sun2,
+    conn.db.black_hole,
+    conn.db.swarm,
+    conn.db.sun_swarm2,
+    conn.db.clan_member2,
+  ]);
+
+  // A movement's ETA and current position are read off the wall clock rather than off a
+  // db row, so a plain interval ticks `now` forward instead of the panel calling
+  // `Date.now()` during render — reading it fresh on every render would not be idempotent.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!open) return;
+    const id = setInterval(() => setNow(Date.now()), CLOCK_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [open]);
+
+  const [bodyTab, setBodyTab] = useState<BodyKind>("planet");
+  const [bodyPage, setBodyPage] = useState(0);
+  const [movementTab, setMovementTab] = useState<MovementKind>("attack");
+  const [movementPage, setMovementPage] = useState(0);
+
+  // `listOwnedBodies` reads the canvas ref, which — like `Date.now` above — has to happen
+  // outside render: an effect that runs after render commits, rather than a `useMemo`
+  // computed during it.
+  const [bodies, setBodies] = useState<FocusCandidate[]>([]);
+  useEffect(() => {
+    setBodies(open ? canvasRef.current?.listOwnedBodies() ?? [] : []);
+  }, [open, dbVersion, canvasRef]);
+
+  const bodiesOfKind = useMemo(() => {
+    // Highest garrison first, same ranking quick focus uses; ties break on ascending id
+    // so the order does not wander as the row cache's own iteration order shifts.
+    return bodies
+      .filter((b) => b.kind === bodyTab)
+      .sort((a, b) => b.probes - a.probes || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }, [bodies, bodyTab]);
+
+  const bodyPages = Math.max(1, Math.ceil(bodiesOfKind.length / PAGE_SIZE));
+  const shownBodyPage = Math.min(bodyPage, bodyPages - 1);
+  const pageBodies = bodiesOfKind.slice(shownBodyPage * PAGE_SIZE, (shownBodyPage + 1) * PAGE_SIZE);
+
+  const movements = useMemo(() => {
+    void dbVersion;
+    if (!open) return [];
+    return collectMovements(conn, myIdentity);
+  }, [conn, myIdentity, open, dbVersion]);
+
+  const movementsOfKind = useMemo(() => {
+    // Soonest arrival first: what lands next is what the player most needs to see.
+    return movements.filter((m) => m.kind === movementTab).sort((a, b) => a.arrivalMs - b.arrivalMs);
+  }, [movements, movementTab]);
+
+  const movementPages = Math.max(1, Math.ceil(movementsOfKind.length / PAGE_SIZE));
+  const shownMovementPage = Math.min(movementPage, movementPages - 1);
+  const pageMovements = movementsOfKind.slice(shownMovementPage * PAGE_SIZE, (shownMovementPage + 1) * PAGE_SIZE);
+
+  // The drawer is full-width on a phone, so it covers the very thing a click just
+  // centred the camera on; closing it there is what the Focus button was already doing.
+  // On desktop the panel stays open, like the Command Center.
+  const focusAndMaybeClose = (x: number, y: number) => {
+    canvasRef.current?.focusPlanet(x, y);
+    if (phone) onClose();
+  };
+
+  return (
+    <SidePanel title={t("panel.focus")} open={open} onClose={onClose}>
+      <button
+        data-testid="btn-quick-focus"
+        onClick={() => {
+          canvasRef.current?.focusPlayer();
+          if (phone) onClose();
+        }}
+        style={panelButtonStyle({ size: "lg", block: true })}
+      >
+        {t("focus.quickFocus")}
+      </button>
+
+      <PanelBox>
+        <SectionLabel>{t("focus.section.bodies")}</SectionLabel>
+        <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+          {BODY_TABS.map((tab) => (
+            <button
+              key={tab.kind}
+              data-testid={tab.testId}
+              style={panelTabStyle(bodyTab === tab.kind)}
+              onClick={() => { setBodyTab(tab.kind); setBodyPage(0); }}
+            >
+              {t(tab.labelKey)}
+            </button>
+          ))}
+        </div>
+        {pageBodies.length > 0 ? (
+          <>
+            <div style={{ display: "grid", gap: 8, gridTemplateColumns: bodyColumns(bodyTab), marginBottom: 2 }}>
+              <span style={{ color: TEXT_GHOST, fontSize: "0.7rem" }}>{t("cc.col.id")}</span>
+              {bodyTab === "planet" && (
+                <span style={{ color: TEXT_GHOST, fontSize: "0.7rem", textAlign: "right" }}>{t("cc.col.level")}</span>
+              )}
+              <span style={{ color: TEXT_GHOST, fontSize: "0.7rem", textAlign: "right" }}>{t("cc.col.probes")}</span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              {pageBodies.map((b) => (
+                <button
+                  key={b.id.toString()}
+                  data-testid="focus-body-row"
+                  onClick={() => focusAndMaybeClose(b.positionX, b.positionY)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: TEXT_COLOR,
+                    cursor: "pointer",
+                    display: "grid",
+                    fontSize: "0.7rem",
+                    gap: 8,
+                    gridTemplateColumns: bodyColumns(bodyTab),
+                    padding: "2px 0",
+                    textAlign: "left",
+                  }}
+                >
+                  <span style={{ color: TEXT_FAINT }}>#{b.id.toString()}</span>
+                  {bodyTab === "planet" && <span style={{ textAlign: "right" }}>L{b.level}</span>}
+                  <span style={{ textAlign: "right" }}>{b.probes.toLocaleString()}</span>
+                </button>
+              ))}
+            </div>
+            <PanelPager page={shownBodyPage} totalPages={bodyPages} onPage={setBodyPage} />
+          </>
+        ) : (
+          <PanelEmpty>{t("focus.bodies.empty")}</PanelEmpty>
+        )}
+      </PanelBox>
+
+      <PanelBox>
+        <SectionLabel>{t("focus.section.movements")}</SectionLabel>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+          {MOVEMENT_TABS.map((tab) => (
+            <button
+              key={tab.kind}
+              data-testid={tab.testId}
+              style={{ ...panelTabStyle(movementTab === tab.kind), flex: "1 0 auto" }}
+              onClick={() => { setMovementTab(tab.kind); setMovementPage(0); }}
+            >
+              {t(tab.labelKey)}
+            </button>
+          ))}
+        </div>
+        {pageMovements.length > 0 ? (
+          <>
+            <div style={{ display: "grid", gap: 8, gridTemplateColumns: movementColumns, marginBottom: 2 }}>
+              <span />
+              <span style={{ color: TEXT_GHOST, fontSize: "0.7rem", textAlign: "right" }}>{t("cc.col.probes")}</span>
+              <span style={{ color: TEXT_GHOST, fontSize: "0.7rem", textAlign: "right" }}>{t("focus.col.eta")}</span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              {pageMovements.map((m) => {
+                const color = MOVEMENT_TABS.find((tab) => tab.kind === m.kind)?.color ?? TEXT_FAINT;
+                const pos = movementPosition(m, now);
+                return (
+                  <button
+                    key={`${m.table}-${m.swarmId}`}
+                    data-testid="focus-movement-row"
+                    onClick={() => focusAndMaybeClose(pos.x, pos.y)}
+                    style={{
+                      alignItems: "center",
+                      background: "none",
+                      border: "none",
+                      color: TEXT_COLOR,
+                      cursor: "pointer",
+                      display: "grid",
+                      fontSize: "0.7rem",
+                      gap: 8,
+                      gridTemplateColumns: movementColumns,
+                      padding: "2px 0",
+                      textAlign: "left",
+                    }}
+                  >
+                    <span style={{ background: color, borderRadius: "50%", height: 8, width: 8 }} />
+                    <span style={{ textAlign: "right" }}>{m.probes.toLocaleString()}</span>
+                    <span style={{ textAlign: "right" }}>{formatTravelTime(Math.max(0, m.arrivalMs - now))}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <PanelPager page={shownMovementPage} totalPages={movementPages} onPage={setMovementPage} />
+          </>
+        ) : (
+          <PanelEmpty>{t("focus.movements.empty")}</PanelEmpty>
+        )}
+      </PanelBox>
+    </SidePanel>
+  );
+}

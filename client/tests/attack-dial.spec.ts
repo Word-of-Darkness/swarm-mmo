@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { callAsOwner, callAsPlayer, enterGame, execSql, querySql } from "./helpers/test-utils";
+import { callAsOwner, callAsPlayer, enterGame, execSql, focusPlayer, querySql } from "./helpers/test-utils";
 
 // One grid cell in world pixels. `focusPlayer` pins the camera at zoom 1, so a cell is also
 // 120 screen pixels — that is what makes a neighbour's position computable from the canvas
@@ -111,7 +111,7 @@ async function setUpDuel(page: Page) {
   // it is not the last reference, and it emits no callback for it, so the pre-write
   // garrison could reappear and simply stay there. The wait below then spent its whole
   // budget watching a number the database had moved past several seconds earlier.
-  await page.locator("[title='Focus player']").click();
+  await focusPlayer(page);
   const present = await waitFor(
     async () => ({
       source: await cachedPlanet(page, homeId),
@@ -231,7 +231,7 @@ async function setUpLevelUp(
   const hy = Number(col(home[0], "position_y", 2));
 
   // The nearest unowned planet to home, handed over EMPTY. The garrison comes later on
-  // purpose: `Focus player` centres on the largest holding, and a granted planet that
+  // purpose: `focusPlayer` centres on the largest holding, and a granted planet that
   // already outweighed home's ten starting probes would take the camera with it — which
   // silently invalidates every screen position computed from the canvas centre below.
   expect(await callAsOwner("grant_planets", [hex, 1, 0]), "grant_planets refused").toBe("");
@@ -249,7 +249,7 @@ async function setUpLevelUp(
   // Fail saying so rather than through a launch that never happened.
   expect(Math.abs(dx) + Math.abs(dy), "the granted planet landed in home's own cell").toBeGreaterThan(0);
 
-  await page.locator("[title='Focus player']").click();
+  await focusPlayer(page);
   const present = await waitFor(
     async () => ({
       source: await cachedPlanet(page, homeId),

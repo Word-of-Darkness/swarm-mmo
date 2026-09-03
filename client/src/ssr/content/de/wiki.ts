@@ -305,7 +305,10 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Karten</h2>
 <p>Wechsle zwischen Standard-, Strategie- und Logistikkarte mit den Knöpfen unten rechts, solange du herausgezoomt bist. Alle drei sind kostenlos.</p>
 <p><b>Strategiekarte:</b> färbt alles nach Beziehung um (blau für dich, grün für Verbündete, rot für Feinde), zeichnet Angriffslinien und lässt jeden angegriffenen Planeten und jede angegriffene Sonne blinken.</p>
-<p><b>Logistikkarte:</b> zeichnet deine Versorgungslinien und lässt deine Planeten ohne Automatik blinken, sodass Lücken auffallen.</p>`,
+<p><b>Logistikkarte:</b> zeichnet deine Versorgungslinien und lässt deine Planeten ohne Automatik blinken, sodass Lücken auffallen.</p>
+<h2>Fokus-Panel</h2>
+<p>Die Fokus-Taste öffnet ein Panel, statt die Kamera direkt zu zentrieren. <b>Schnellfokus</b> macht, was die Taste bisher tat: auf deinen grössten Besitz zentrieren, ein Schwarzes Loch vor einer Sonne, eine Sonne vor einem Planeten, sonst das Objekt mit den meisten Sonden.</p>
+<p>Darunter listen Reiter jeden Planeten, jede Sonne und jedes Schwarze Loch, das dir gehört, sowie jede Sondenbewegung, an der du beteiligt bist: Angriffe und Verstärkungen, die du geschickt hast, Sonden, die zwischen deinen eigenen Planeten unterwegs sind, und Unterstützung oder Angriffe, die von jemand anderem eintreffen. Ein Klick auf einen Körper zentriert die Kamera darauf; ein Klick auf eine Bewegung zentriert auf die Sonden an ihrer aktuellen Position, wo auch immer sie sich gerade auf der Strecke befinden.</p>`,
       related: ["controls", "automation", "attacking"],
     },
     {
@@ -376,7 +379,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Scrollen / + / - / Zoom-Buttons</td><td>Hinein- / Hinauszoomen</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
 <tr><td>Bildschirmrand</td><td>Schwenken, während ein Schwarm gezogen wird</td></tr>
-<tr><td>Schaltfläche Fokus</td><td>Kamera auf deinen grössten Besitz zentrieren: ein Schwarzes Loch vor einer Sonne, eine Sonne vor einem Planeten, sonst das Objekt mit den meisten Sonden</td></tr>
+<tr><td>Schaltfläche Fokus</td><td>Öffnet das <a href="/de/wiki/strategy">Fokus-Panel</a>: Schnellsprung zu deinem grössten Besitz, oder blättere zu jedem deiner Planeten, Sonnen, Schwarzen Löcher und Sondenbewegungen im Flug</td></tr>
 </tbody>
 </table>
 

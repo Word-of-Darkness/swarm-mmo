@@ -305,7 +305,10 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Mapas</h2>
 <p>Cambia entre los mapas Normal, Táctico y Logístico con los botones de la esquina inferior derecha mientras estás alejado. Los tres son gratuitos.</p>
 <p><b>Mapa táctico:</b> recolorea los objetos según la relación (azul tú, verde aliados, rojo enemigos), dibuja líneas de ataque y hace parpadear cualquier planeta o sol que esté siendo atacado.</p>
-<p><b>Mapa logístico:</b> dibuja tus líneas de suministro y hace parpadear tus planetas sin automatización, para que se vean los huecos.</p>`,
+<p><b>Mapa logístico:</b> dibuja tus líneas de suministro y hace parpadear tus planetas sin automatización, para que se vean los huecos.</p>
+<h2>Panel de enfoque</h2>
+<p>El botón Enfocar abre un panel en lugar de mover la cámara directamente. <b>Enfoque rápido</b> hace lo que hacía antes el botón: centrar la cámara en tu mayor posesión, un agujero negro antes que un sol, un sol antes que un planeta y, si no, el que tenga más sondas.</p>
+<p>Debajo, unas pestañas listan cada planeta, sol y agujero negro que posees, y cada movimiento de sondas en el que participas: ataques y refuerzos que enviaste, sondas que se mueven entre tus propios planetas, y apoyo o ataques que llegan de alguien más. Hacer clic en un cuerpo centra la cámara en él; hacer clic en un movimiento centra la cámara en las sondas, en su posición actual, estén donde estén en el trayecto.</p>`,
       related: ["controls", "automation", "attacking"],
     },
     {
@@ -376,7 +379,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Rueda / + / - / botones de zoom</td><td>Acercar / alejar</td></tr>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
 <tr><td>Borde de la pantalla</td><td>Mover la cámara mientras arrastras un enjambre</td></tr>
-<tr><td>Botón Enfocar</td><td>Centrar la cámara en tu mayor posesión: un agujero negro antes que un sol, un sol antes que un planeta y, si no, el que tenga más sondas</td></tr>
+<tr><td>Botón Enfocar</td><td>Abre el <a href="/es/wiki/strategy">panel de enfoque</a>: salto rápido a tu mayor posesión, o explora y salta a cualquiera de tus planetas, soles, agujeros negros y movimientos de sondas en curso</td></tr>
 </tbody>
 </table>
 

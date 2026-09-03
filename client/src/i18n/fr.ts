@@ -40,7 +40,7 @@ export const fr: Catalog = {
 
   // ── Infobulle de ces mêmes boutons ─────────────────────────────────────────────
   "topbar.help": "Comment jouer",
-  "topbar.focus": "Centrer sur vos planètes",
+  "topbar.focus": "Focus",
   "topbar.ranks": "Classement",
   "topbar.clan": "Clan",
   "topbar.tech": "Améliorations technologiques",
@@ -61,6 +61,20 @@ export const fr: Catalog = {
   "logs.group.blackHoles": "Trous noirs",
   "logs.group.clan": "Clan",
   "logs.group.other": "Autres",
+
+  // ── Panneau de focus ───────────────────────────────────────────────────────────
+  "panel.focus": "Focus",
+  "focus.quickFocus": "Focus rapide",
+  "focus.section.bodies": "Mes corps",
+  "focus.section.movements": "Déplacements",
+  "focus.bodies.empty": "Aucun corps pour l'instant",
+  "focus.movements.empty": "Rien en route pour l'instant",
+  "focus.col.eta": "Arrivée",
+  "focus.movement.attack": "Attaques",
+  "focus.movement.move": "Déplacement",
+  "focus.movement.support": "Soutien",
+  "focus.movement.incomingSupport": "Soutien entrant",
+  "focus.movement.incomingAttack": "Attaques entrantes",
 
   // ── Centre de commandement ─────────────────────────────────────────────────────
   "cc.subject.planet": "Planètes",

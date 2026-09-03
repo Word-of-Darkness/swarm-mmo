@@ -1080,6 +1080,8 @@ describe("focus target", () => {
   const them = "bb22";
   const body = (over: Partial<FocusCandidate>): FocusCandidate => ({
     kind: "planet",
+    id: 0n,
+    level: 1,
     ownerHex: me,
     positionX: 0,
     positionY: 0,

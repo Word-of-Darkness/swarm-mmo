@@ -303,6 +303,25 @@ export async function suppressPatchNotes(page: Page) {
 }
 
 /**
+ * Centre the camera on the player's largest holding — a black hole before a sun, a sun
+ * before a planet, and otherwise whichever has the most probes — the way a spec used to do
+ * with one click on the top bar's Focus button before that button started opening the Focus
+ * panel instead of jumping the camera directly.
+ *
+ * Closes the panel again where it does not close itself: on a phone-width viewport quick
+ * focus already closes it (the drawer would otherwise cover the map it just centred), so
+ * there is nothing left to close there.
+ */
+export async function focusPlayer(page: Page): Promise<void> {
+  await page.locator("[title='Focus']").click();
+  await page.getByRole("button", { name: "Quick focus" }).click();
+  const panel = page.locator(".side-panel");
+  if (await panel.isVisible().catch(() => false)) {
+    await panel.locator("button:has-text('✕')").click();
+  }
+}
+
+/**
  * Enters the game as a guest player.
  * If freshIdentity is true, clears localStorage to get a new identity.
  * By default, reuses the existing token if available (fewer connections to SpacetimeDB).
