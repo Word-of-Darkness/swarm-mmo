@@ -210,6 +210,17 @@ describe("computeSwarmProgress", () => {
   it("returns 1 for zero-duration swarm", () => {
     expect(computeSwarmProgress(1000, 1000, 1000)).toBe(1);
   });
+
+  it("goes negative when now precedes launch time", () => {
+    // Deliberately undefended: this is what a caller reading an uncorrected `Date.now()`
+    // against a server `launch_time` produces, and it is what makes
+    // `computeSwarmHeadPosition` extrapolate backwards past the source planet — the
+    // reported bug. The fix is that every caller reads `serverNow()` (see
+    // `serverClock.ts`), which cannot run behind the server's own clock and so never
+    // passes a `now` before `launchMs` for a swarm whose row has already arrived. This
+    // function itself stays a plain, unclamped lerp; that contract is documented on it.
+    expect(computeSwarmProgress(1000, 2000, 500)).toBe(-0.5);
+  });
 });
 
 describe("computeSwarmHeadPosition", () => {

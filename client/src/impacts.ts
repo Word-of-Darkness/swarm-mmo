@@ -32,10 +32,12 @@ export const MAX_IMPACTS = 24;
 /**
  * How far before its arrival timestamp a vanished swarm still counts as arrived.
  *
- * The client compares server timestamps against its own Date.now(), so a clock a few
- * hundred ms behind the server would otherwise swallow the flash on every landing.
- * Kept small: the wider this is, the more swarms that merely scrolled out of view
- * during a pan would flash as if they had landed.
+ * `isArrivalDelete` is called with `serverNow()` (see `serverClock.ts`), not `Date.now()`,
+ * so this no longer covers clock skew between the browser and the module host. What is
+ * left is delivery and frame jitter: the row-delete message and the render loop that reads
+ * it do not land in the same instant `serverNow()` crosses the arrival time. Kept small:
+ * the wider this is, the more swarms that merely scrolled out of view during a pan would
+ * flash as if they had landed.
  */
 export const ARRIVAL_SLACK_MS = 400;
 

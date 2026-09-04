@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { DbConnection } from "./generated";
 import { hexOf } from "./identityHex";
+import { serverNow, sampleFromEvent } from "./serverClock";
 
 /**
  * Seconds left on the server's burst-rate lockout, or 0 when there is none.
@@ -20,7 +21,8 @@ export function useActionLockout(conn: DbConnection, myIdentity: string): number
   useEffect(() => {
     // Row updates and the countdown share one recompute: the meter row changes when a
     // lockout starts or escalates, and the clock is what expires it.
-    const recompute = () => {
+    const recompute = (ctx?: unknown) => {
+      if (ctx !== undefined) sampleFromEvent(ctx);
       // The subscription is scoped to this account, so the table holds at most our own
       // row; the same `iter().find()` idiom every other owner-scoped read here uses,
       // because `myIdentity` is a hex string rather than an `Identity`.
@@ -28,7 +30,7 @@ export function useActionLockout(conn: DbConnection, myIdentity: string): number
         (m) => hexOf(m.identity) === myIdentity,
       );
       const until = meter ? Number(meter.lockedUntilMs) : 0;
-      setSecondsLeft(Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+      setSecondsLeft(Math.max(0, Math.ceil((until - serverNow()) / 1000)));
     };
 
     recompute();

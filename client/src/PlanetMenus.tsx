@@ -14,6 +14,7 @@ import { percentForDigitKey } from "./attackShortcuts";
 import { EXACT_SNAP, type ExactSendReason } from "./attackControls";
 import { canGive, GIFTING_ENABLED } from "./gifting";
 import { hexOfOrNull } from "./identityHex";
+import { serverNow } from "./serverClock";
 import {
   buildBodyData,
   buildPlayerData,
@@ -356,8 +357,7 @@ export function PlanetRadialMenu({
 
   // Upgrade / Auto act on the clicked planet only. (Group actions go through the
   // attack/send menu now; this management menu is per-planet.)
-  // eslint-disable-next-line react-hooks/purity
-  const now = Date.now();
+  const now = serverNow();
   const isMax = planet.level >= MAX_LEVEL;
   // One build for both: `derivedFor` walks the body tables, and the price and the
   // production rate ask it the same question about the same planet.

@@ -92,6 +92,7 @@ import {
   type PlayerData,
 } from "./derivedData";
 import { getAnimation } from "./animations";
+import { serverNow, sampleFromEvent } from "./serverClock";
 import ConfirmDialog from "./ConfirmDialog";
 import GiveBodyDialog from "./GiveBodyDialog";
 import { giftKind, GIFTING_ENABLED } from "./gifting";
@@ -1095,7 +1096,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             source.probeCount,
             source.level,
             source.ownerId != null,
-            Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())),
+            Math.max(0, serverNow() - Number(source.lastUpdateTick.toMillis())),
             srcInterval,
             srcRate,
           );
@@ -1206,7 +1207,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (!planet) return { kind: "none" };
       const ownerHex = hexOfOrNull(planet.ownerId);
       const elapsed =
-        Math.max(0, Date.now() - Number(planet.lastUpdateTick.toMillis())) + s.travelMs;
+        Math.max(0, serverNow() - Number(planet.lastUpdateTick.toMillis())) + s.travelMs;
 
       if (ownerHex && derived.myGroup.has(ownerHex)) {
         // A friendly planet cannot be taken, but it can be levelled up: send exactly what
@@ -1580,13 +1581,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // The map is mutated in place rather than replaced. It is read through a ref by the
     // render loop, never by React, so identity does not matter and the copy would be pure
     // cost.
-    const onUpsert = (_ctx: unknown, p: PlayerRow) => {
+    const onUpsert = (ctx: unknown, p: PlayerRow) => {
+      sampleFromEvent(ctx);
       const hex = hexOf(p.identity);
       playerColorsRef.current.set(hex, infoOf(p));
       if (hex === myIdentity) myPlayerRef.current ??= {};
     };
-    const onUpdate = (_ctx: unknown, _old: PlayerRow, p: PlayerRow) => onUpsert(_ctx, p);
-    const onDelete = (_ctx: unknown, p: PlayerRow) => {
+    const onUpdate = (ctx: unknown, _old: PlayerRow, p: PlayerRow) => onUpsert(ctx, p);
+    const onDelete = (ctx: unknown, p: PlayerRow) => {
+      sampleFromEvent(ctx);
       const hex = hexOf(p.identity);
       playerColorsRef.current.delete(hex);
       if (hex === myIdentity) myPlayerRef.current = null;
@@ -1610,17 +1613,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     }
     planetGridRef.current = grid;
 
-    const onInsert = (_ctx: unknown, p: { planetId: bigint; positionX: number; positionY: number; level: number }) => {
+    const onInsert = (ctx: unknown, p: { planetId: bigint; positionX: number; positionY: number; level: number }) => {
+      sampleFromEvent(ctx);
       const key = `${p.positionX},${p.positionY}`;
       planetGridRef.current.set(key, { id: p.planetId, x: p.positionX, y: p.positionY, level: p.level });
     };
-    const onUpdate = (_ctx: unknown, old: { positionX: number; positionY: number }, p: { planetId: bigint; positionX: number; positionY: number; level: number }) => {
+    const onUpdate = (ctx: unknown, old: { positionX: number; positionY: number }, p: { planetId: bigint; positionX: number; positionY: number; level: number }) => {
+      sampleFromEvent(ctx);
       const oldKey = `${old.positionX},${old.positionY}`;
       const newKey = `${p.positionX},${p.positionY}`;
       if (oldKey !== newKey) planetGridRef.current.delete(oldKey);
       planetGridRef.current.set(newKey, { id: p.planetId, x: p.positionX, y: p.positionY, level: p.level });
     };
-    const onDelete = (_ctx: unknown, p: { positionX: number; positionY: number }) => {
+    const onDelete = (ctx: unknown, p: { positionX: number; positionY: number }) => {
+      sampleFromEvent(ctx);
       planetGridRef.current.delete(`${p.positionX},${p.positionY}`);
     };
     conn.db.planet.onInsert(onInsert);
@@ -1641,7 +1647,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     }
     activeSwarmPathsRef.current = paths;
 
-    const onInsert = (_ctx: unknown, s: { sourceX: number; sourceY: number; targetX: number; targetY: number }) => {
+    const onInsert = (ctx: unknown, s: { sourceX: number; sourceY: number; targetX: number; targetY: number }) => {
+      sampleFromEvent(ctx);
       activeSwarmPathsRef.current.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
     };
     const onDelete = (
@@ -1651,11 +1658,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         targetSunId: bigint; arrivalTime: { toMillis(): bigint | number }; ownerId: Identity;
       },
     ) => {
+      sampleFromEvent(ctx);
       activeSwarmPathsRef.current.delete(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
       // The row going away IS the landing, so this is where the shockwave starts. A sun
       // target keeps the sun's radius; every planet is drawn at one radius, so a planet
       // target needs no lookup at all.
-      if (!isArrivalDelete(ctx.event?.tag ?? "", Number(s.arrivalTime.toMillis()), Date.now())) return;
+      if (!isArrivalDelete(ctx.event?.tag ?? "", Number(s.arrivalTime.toMillis()), serverNow())) return;
       spawnImpact(impactsRef.current, {
         x: s.targetX * GRID_UNIT,
         y: s.targetY * GRID_UNIT,
@@ -1686,17 +1694,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       sourceX: number; sourceY: number; targetX: number; targetY: number; probeCount: number;
       arrivalTime: { toMillis(): bigint | number }; ownerId: Identity;
     };
-    const onInsert = (_ctx: unknown, s: SunSwarmRow) => {
+    const onInsert = (ctx: unknown, s: SunSwarmRow) => {
+      sampleFromEvent(ctx);
       activeSunSwarmPathsRef.current.add(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
       // A new swarm can only raise the maximum, so no rescan is needed.
       if (s.probeCount > maxSunSwarmProbesRef.current) maxSunSwarmProbesRef.current = s.probeCount;
     };
     const onDelete = (ctx: { event?: { tag?: string } }, s: SunSwarmRow) => {
+      sampleFromEvent(ctx);
       activeSunSwarmPathsRef.current.delete(`${s.sourceX},${s.sourceY}->${s.targetX},${s.targetY}`);
       // Removing the row that held the maximum lowers it; the next reader rescans.
       if (s.probeCount >= maxSunSwarmProbesRef.current) maxSunSwarmProbesDirtyRef.current = true;
       // Super-probes land on a sun or a black hole, and both are drawn at sun size.
-      if (!isArrivalDelete(ctx.event?.tag ?? "", Number(s.arrivalTime.toMillis()), Date.now())) return;
+      if (!isArrivalDelete(ctx.event?.tag ?? "", Number(s.arrivalTime.toMillis()), serverNow())) return;
       spawnImpact(impactsRef.current, {
         x: s.targetX * GRID_UNIT,
         y: s.targetY * GRID_UNIT,
@@ -1705,7 +1715,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         start: Date.now(),
       });
     };
-    const onUpdate = () => { maxSunSwarmProbesDirtyRef.current = true; };
+    const onUpdate = (ctx: unknown) => {
+      sampleFromEvent(ctx);
+      maxSunSwarmProbesDirtyRef.current = true;
+    };
     conn.db.sun_swarm2.onInsert(onInsert);
     conn.db.sun_swarm2.onDelete(onDelete);
     conn.db.sun_swarm2.onUpdate?.(onUpdate);
@@ -1862,7 +1875,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // black hole's probe count moves through combat alone and is read as stored.
   const focusCandidates = useCallback(function* (identity: string): Generator<FocusCandidate> {
     const derived = getDerived();
-    const now = Date.now();
+    const now = serverNow();
     for (const planet of conn.db.planet.iter()) {
       const ownerHex = hexOfOrNull(planet.ownerId);
       if (ownerHex !== identity) continue;
@@ -2121,6 +2134,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const lw = w / dpr;
       const lh = h / dpr;
       const now = Date.now();
+      // Server-corrected clock: everything compared against a server `Timestamp` (swarm
+      // progress, production projection, arrival countdowns) reads this instead of `now`.
+      // `now` itself stays the clock for animation phase (impacts, cosmetics, halos).
+      const serverTime = serverNow();
 
       // Throttled chunk subscription update (~2/sec)
       if (!lastChunkUpdate || now - lastChunkUpdate > 500) {
@@ -2335,7 +2352,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // that has not arrived rather than a galaxy that does not exist, and drawing it as
         // freely reachable is the worse of the two.
         const galaxy = conn.db.galaxy.galaxyId.find(bh.galaxyId);
-        const ageMs = galaxy ? now - Number(galaxy.createdAt.toMillis()) : 0;
+        const ageMs = galaxy ? serverTime - Number(galaxy.createdAt.toMillis()) : 0;
         const clock = blackHoleClock(ageMs, galaxy?.crossLossPct ?? UNREACHABLE_LOSS_PCT);
         const { unstableFor, phase } = clock;
         const unstable = phase === "unstable";
@@ -2553,7 +2570,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Off the phase, not the age: the world keeps one galaxy that was created with no
           // shield, and ringing that one cyan would advertise the single galaxy anyone can
           // invade at full strength as the one nobody can touch.
-          const ageMs = now - Number(g.createdAt.toMillis());
+          const ageMs = serverTime - Number(g.createdAt.toMillis());
           const clock = blackHoleClock(ageMs, g.crossLossPct);
           const rim = clock.phase === "shielded"
             ? CYAN
@@ -2824,7 +2841,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const interval = techNumbers.interval;
         const rate = isMeteoritePlanet ? 0 : productionPerTick(planet.level);
         const lastTickMs = Number(planet.lastUpdateTick.toMillis());
-        const elapsedMs = Math.max(0, now - lastTickMs);
+        const elapsedMs = Math.max(0, serverTime - lastTickMs);
         const displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs, interval, rate);
 
         // Production clock arc (owned planets always produce now — no capacity).
@@ -2906,7 +2923,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // how close the next probe is, the other how long the credit is still winnable.
         const meteorite = derived.meteoriteByPlanetId.get(planet.planetId);
         if (meteorite) {
-          const remainingMs = Math.max(0, Number(meteorite.expiresAt.toMillis()) - now);
+          const remainingMs = Math.max(0, Number(meteorite.expiresAt.toMillis()) - serverTime);
           const remainingFrac = Math.min(1, remainingMs / METEORITE_LIFETIME_MS);
           ctx.save();
           ctx.beginPath();
@@ -2953,6 +2970,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // swarm pass for this frame has had a chance to count into it.
       let linkDashDraws = 0;
       let linkSwarmDraws = 0;
+      // Test hook: the smallest progress fed to a swarm head this frame. A negative value
+      // is the head sitting on the far side of its source planet — see serverClock.ts.
+      let minSwarmProgress = Infinity;
 
       // Attack-automation dashes and sun-relay dashes: their own pass, not folded into
       // the planet/sun loops above. A link has to stay drawn as long as EITHER endpoint
@@ -3062,7 +3082,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         const launchMs = Number(launchTime);
         const arrivalMs = Number(arrivalTime);
-        const progress = computeSwarmProgress(launchMs, arrivalMs, now);
+        const progress = computeSwarmProgress(launchMs, arrivalMs, serverTime);
+        if (progress < minSwarmProgress) minSwarmProgress = progress;
 
         const color =
           ownerId === myIdentity
@@ -3199,6 +3220,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       (window as unknown as { __linkDraws?: { dashes: number; swarms: number } }).__linkDraws =
         { dashes: linkDashDraws, swarms: linkSwarmDraws };
+      // __serverClockOffsetMs is published by serverClock.ts itself, on every sample.
+      (window as unknown as { __minSwarmProgress?: number | null }).__minSwarmProgress =
+        linkSwarmDraws > 0 ? minSwarmProgress : null;
 
       // Arrival shockwaves, second half: the sparks thrown off the hit, over the body
       // and over the swarm that is still drawn behind them for a frame or two.
@@ -3928,7 +3952,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const sourcePlanet = conn.db.planet.planetId.find(activeDrag.sourcePlanetId);
           if (sourcePlanet) {
             const [spInterval, spCap] = effectiveStats(derived, sourcePlanet);
-            const spElapsed = Math.max(0, now - Number(sourcePlanet.lastUpdateTick.toMillis()));
+            const spElapsed = Math.max(0, serverTime - Number(sourcePlanet.lastUpdateTick.toMillis()));
             sourceProbes = computeProbes(sourcePlanet.probeCount, sourcePlanet.level, sourcePlanet.ownerId != null, spElapsed, spInterval, spCap);
             velMult = velocityMultiplier(derived, sourcePlanet);
             srcX = sourcePlanet.positionX; srcY = sourcePlanet.positionY;
@@ -4735,7 +4759,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const target = conn.db.planet.planetId.find(targetId);
           if (!target) return;
           const [srcInterval, srcRate] = effectiveStats(getDerived(), source);
-          const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
+          const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, serverNow() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
           // Same tier, so one probe reaches a target in this galaxy; across a border the
           // toll destroys anything under `minPayloadFor(1, toll)` and the server refuses
           // it. Infinity for an unreachable galaxy sends the drag to the menu.
@@ -4806,7 +4830,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const source = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (!source) return;
           const [srcInterval, srcRate] = effectiveStats(getDerived(), source);
-          const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, Date.now() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
+          const maxProbes = computeProbes(source.probeCount, source.level, source.ownerId != null, Math.max(0, serverNow() - Number(source.lastUpdateTick.toMillis())), srcInterval, srcRate);
           // Crossing a galaxy border costs that galaxy's toll at launch, so the floor
           // there is higher — anything under it converts to zero on arrival and the probes
           // are simply gone. Same number the server checks. Infinity for an unreachable

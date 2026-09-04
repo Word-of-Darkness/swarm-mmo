@@ -54,4 +54,12 @@ describe("movementPosition", () => {
   it("interpolates linearly mid-flight", () => {
     expect(movementPosition(base, 1500)).toEqual({ x: 50, y: 0 });
   });
+
+  it("extrapolates past the source when now precedes launch", () => {
+    // `now` here has to be `serverNow()` (see serverClock.ts), not `Date.now()` — the
+    // Focus panel and FocusPanel.tsx's clock both already switched. This documents what
+    // happens if a caller does not: the position runs backwards past the source, which is
+    // the bug this file's `computeSwarmProgress` counterpart names explicitly.
+    expect(movementPosition(base, 500)).toEqual({ x: -50, y: 0 });
+  });
 });

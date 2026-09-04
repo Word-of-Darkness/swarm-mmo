@@ -119,6 +119,7 @@ import {
   UNREACHABLE_LOSS_PCT,
   UPGRADE_COST_PER_LEVEL,
 } from "./balance.generated";
+import { serverNow } from "./serverClock";
 // Camera zoom limits and the thresholds between the map's levels of detail, ordered
 // from closest to furthest out:
 //
@@ -642,9 +643,12 @@ export function constructionInterval(constructionLevel: number): number {
   );
 }
 
-/** Format a past timestamp (ms since epoch) as a short relative string. */
+/**
+ * Format a past timestamp (ms since epoch) as a short relative string. `ms` is a server
+ * timestamp, so this reads `serverNow()` rather than `Date.now()` — see `serverClock.ts`.
+ */
 export function formatTimeAgo(ms: number): string {
-  const now = Date.now();
+  const now = serverNow();
   const diff = Math.max(0, now - ms);
   const seconds = Math.floor(diff / 1000);
   if (seconds < 60) return "just now";

@@ -34,6 +34,7 @@ import type { GameCanvasHandle } from "./GameCanvas";
 import { collectBodies } from "./commandCenterFacts";
 import { findPlayerByHex, findPlayerPrivateByHex, isMeteorite, nearestGalaxyId } from "./dbHelpers";
 import { hexOf } from "./identityHex";
+import { serverNow } from "./serverClock";
 import {
   CPU_MAX,
   CPU_REGEN_PER_MIN,
@@ -217,19 +218,19 @@ export default function CommandCenterPanel({
   // during render: probe counts are extrapolated from the last materialized tick,
   // and a lapsed subscription writes nothing to the database, so no table change
   // would ever re-render the panel to re-lock it.
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
     if (!open) return;
-    const t = setInterval(() => setNow(Date.now()), CLOCK_INTERVAL_MS);
+    const t = setInterval(() => setNow(serverNow()), CLOCK_INTERVAL_MS);
     return () => clearInterval(t);
   }, [open]);
 
   // The CPU pool is stored as a value and the tick it was stamped at, so like probes it is
   // extrapolated rather than ticked. It moves every 1.2 s, hence its own clock.
-  const [cpuNow, setCpuNow] = useState(() => Date.now());
+  const [cpuNow, setCpuNow] = useState(() => serverNow());
   useEffect(() => {
     if (!open) return;
-    const t = setInterval(() => setCpuNow(Date.now()), CPU_CLOCK_INTERVAL_MS);
+    const t = setInterval(() => setCpuNow(serverNow()), CPU_CLOCK_INTERVAL_MS);
     return () => clearInterval(t);
   }, [open]);
 

@@ -7,6 +7,7 @@ import { useViewport } from "./useViewport";
 import type { GameCanvasHandle } from "./GameCanvas";
 import { formatTravelTime, type FocusCandidate } from "./gameLogic";
 import { collectMovements, movementPosition, type MovementKind } from "./movements";
+import { serverNow } from "./serverClock";
 import {
   PanelBox,
   PanelEmpty,
@@ -82,13 +83,13 @@ export default function FocusPanel({
     conn.db.clan_member2,
   ]);
 
-  // A movement's ETA and current position are read off the wall clock rather than off a
-  // db row, so a plain interval ticks `now` forward instead of the panel calling
-  // `Date.now()` during render — reading it fresh on every render would not be idempotent.
-  const [now, setNow] = useState(() => Date.now());
+  // A movement's ETA and current position are read against the server's clock rather than
+  // off a db row, so a plain interval ticks `now` forward instead of the panel calling
+  // `serverNow()` during render — reading it fresh on every render would not be idempotent.
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
     if (!open) return;
-    const id = setInterval(() => setNow(Date.now()), CLOCK_INTERVAL_MS);
+    const id = setInterval(() => setNow(serverNow()), CLOCK_INTERVAL_MS);
     return () => clearInterval(id);
   }, [open]);
 

@@ -212,6 +212,15 @@ export function formatGraceRemaining(ms: number): string {
 
 /**
  * Compute travel progress [0, 1] for a swarm based on launch/arrival timestamps.
+ *
+ * `launchMs`/`arrivalMs` are server timestamps; `now` must be `serverNow()`
+ * (`serverClock.ts`), never `Date.now()`. There is no lower clamp here on purpose: with an
+ * uncorrected `now` behind `launchMs`, progress goes negative and the caller's lerp
+ * extrapolates backwards past the source — that was the bug (a swarm appearing to launch
+ * from behind its source planet). `serverNow()` cannot read behind the server's own clock
+ * by construction, so a caller that follows the rule above never sees a negative result;
+ * this function stays a plain lerp rather than papering over a clock a caller forgot to
+ * correct.
  */
 export function computeSwarmProgress(launchMs: number, arrivalMs: number, now: number): number {
   const totalMs = arrivalMs - launchMs;
