@@ -15,7 +15,7 @@ import {
   updateClanAutomationSubscription,
   isConnectionLive,
 } from "./db";
-import { AttackRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
+import { AttackRadialMenu, BaseRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
 import { isTouchDevice, useViewport } from "./useViewport";
 import { arrivingToCapture } from "./combat";
 import {
@@ -542,6 +542,7 @@ interface DragState {
   sourceSunId?: bigint;
   // The galaxy whose black hole was clicked (for opening its collapse menu).
   sourceBlackHoleGalaxyId?: bigint;
+  sourceBaseId?: bigint;
   sourceWorldX?: number;
   sourceWorldY?: number;
   currentScreenX: number;
@@ -849,6 +850,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     screenY: number;
   } | null>(null);
 
+  const [basePopup, setBasePopup] = useState<{
+    baseId: bigint;
+    screenX: number;
+    screenY: number;
+  } | null>(null);
+
   const [blackHolePopup, setBlackHolePopup] = useState<{
     galaxyId: bigint;
     screenX: number;
@@ -875,10 +882,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const menuOpenRef = useRef(false);
   useEffect(() => {
     menuOpenRef.current =
-      planetPopup !== null || sunPopup !== null || blackHolePopup !== null ||
+      planetPopup !== null || sunPopup !== null || basePopup !== null || blackHolePopup !== null ||
       attackSlider !== null || confirmCollapse !== null ||
       givePicker !== null || confirmGive !== null;
-  }, [planetPopup, sunPopup, blackHolePopup, attackSlider, confirmCollapse, givePicker, confirmGive]);
+  }, [planetPopup, sunPopup, basePopup, blackHolePopup, attackSlider, confirmCollapse, givePicker, confirmGive]);
 
   // While a black-hole menu is open, subscribe to every sun in that galaxy. The
   // collapse gate counts galaxy-wide sun control, but the viewport chunk subscription
@@ -4388,6 +4395,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
       }
 
+      // A base. Never a launch source — it cannot send anything — so this is always a pan
+      // that records the base for click detection. Clicking your own opens its ring;
+      // clicking anyone else's, or a neutral one, is a group-attack target.
+      const baseId = findBaseAt(wx, wy);
+      if (baseId !== null) {
+        dragRef.current = {
+          type: "pan",
+          startScreenX: e.clientX,
+          startScreenY: e.clientY,
+          sourceBaseId: baseId,
+          currentScreenX: e.clientX,
+          currentScreenY: e.clientY,
+        };
+        return;
+      }
+
       const planetId = isZoomedOut ? findPlanetInGridCell(wx, wy) : findPlanetAt(wx, wy);
 
       if (planetId !== null && !isZoomedOut) {
@@ -4602,8 +4625,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return;
       }
 
+      // Click on a base: your own opens its ring, anyone else's is a group-attack target.
+      if (drag.type === "pan" && drag.sourceBaseId !== undefined) {
+        if (movedDist < clickThreshold) {
+          if (sendSelectionAt("base", drag.sourceBaseId)) return;
+          const base = conn.db.base.baseId.find(drag.sourceBaseId);
+          if (base && hexOfOrNull(base.ownerId) === myIdentity) {
+            setBasePopup({ baseId: drag.sourceBaseId, screenX: e.clientX, screenY: e.clientY });
+          } else if (base?.ownerId && onPlayerSelect) {
+            onPlayerSelect(hexOf(base.ownerId));
+          }
+        }
+        return;
+      }
+
       // Click on empty space (no entity under cursor) clears any selection.
-      if (drag.type === "pan" && drag.sourceSunId === undefined && drag.sourcePlanetId === undefined) {
+      if (drag.type === "pan" && drag.sourceSunId === undefined && drag.sourcePlanetId === undefined
+          && drag.sourceBaseId === undefined) {
         if (movedDist < clickThreshold) {
           clearSelection();
         }
@@ -5798,6 +5836,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // See note above: selection lives in a ref read by the canvas loop.
           // eslint-disable-next-line react-hooks/refs
           selectedSunIds={[...selectedSunIdsRef.current]}
+        />
+      )}
+      {basePopup && (
+        <BaseRadialMenu
+          conn={conn}
+          baseId={basePopup.baseId}
+          screenX={basePopup.screenX}
+          screenY={basePopup.screenY}
+          myIdentity={myIdentity}
+          onClose={() => setBasePopup(null)}
+          onUpgrade={(baseId) => {
+            if (!requireConnection()) return;
+            conn.reducers.upgradeBase({ baseId });
+            setBasePopup(null);
+          }}
+          onGive={(ids) => handleGive("base", ids)}
         />
       )}
       {blackHolePopup && (

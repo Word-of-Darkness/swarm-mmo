@@ -161,6 +161,9 @@ const GALAXY_PREP_THRESHOLD: f64 = 0.35;
 /// Ordinary play never reaches that path: GALAXY_PREP_THRESHOLD provisions the next galaxy
 /// at 35% occupancy, long before any ring saturates.
 const GALAXY_MAINTENANCE_INTERVAL_MS: u64 = 30_000;
+/// How often every base is settled. Shorter than a production interval, so a base is paid
+/// and removed within a tick of becoming due rather than a tick after.
+const BASE_MAINTENANCE_INTERVAL_MS: u64 = 30_000;
 const PLAYER_SPAWN_SPACING: i32 = 24; // grid units
 // A new player must not spawn within this many grid units of any planet already
 // owned by another player. The home-spacing check above only guards a player's
@@ -894,6 +897,22 @@ pub struct GuestDecaySchedule {
 
 /// Drives the periodic galaxy-capacity check (`process_galaxy_maintenance`). A single
 /// repeating row at GALAXY_MAINTENANCE_INTERVAL_MS, armed by `ensure_world_loops`.
+/// Drives the base sweep. A single repeating row at BASE_MAINTENANCE_INTERVAL_MS.
+///
+/// Deliberately its OWN loop rather than a few lines inside `process_galaxy_maintenance`.
+/// That reducer already walks every planet of every ready galaxy, and the number of bases is
+/// player-driven and unbounded; bolting an uncapped second scan onto it would put both under
+/// one execution budget, and a reducer that runs out rolls back its whole transaction. The
+/// border tolls, the black-hole consumption and galaxy creation all live in that tick, and
+/// none of them should be able to stop because somebody raised too many bases.
+#[table(accessor = base_maintenance_schedule, scheduled(process_base_maintenance))]
+pub struct BaseMaintenanceSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+}
+
 #[table(accessor = galaxy_maintenance_schedule, scheduled(process_galaxy_maintenance))]
 pub struct GalaxyMaintenanceSchedule {
     #[primary_key]
@@ -4305,6 +4324,7 @@ macro_rules! ensure_loop {
 fn ensure_world_loops(ctx: &ReducerContext) {
     ensure_loop!(ctx, guest_decay_schedule, GuestDecaySchedule, every_ms(GUEST_DECAY_CHECK_INTERVAL_MS));
     ensure_loop!(ctx, galaxy_maintenance_schedule, GalaxyMaintenanceSchedule, every_ms(GALAXY_MAINTENANCE_INTERVAL_MS));
+    ensure_loop!(ctx, base_maintenance_schedule, BaseMaintenanceSchedule, every_ms(BASE_MAINTENANCE_INTERVAL_MS));
     ensure_loop!(ctx, meteorite_spawn_schedule, MeteoriteSpawnSchedule, every_ms(METEORITE_SPAWN_INTERVAL_MS));
     ensure_loop!(ctx, referral_check_schedule, ReferralCheckSchedule, every_ms(REFERRAL_CHECK_INTERVAL_MS));
     ensure_loop!(ctx, sun_production_schedule2, SunProductionSchedule, every_ms(SUN_PRODUCTION_INTERVAL_MS));
@@ -5340,6 +5360,18 @@ fn refresh_border_tolls(ctx: &ReducerContext) {
 /// in `resolve_spawn`, whose Err return would roll back the creation. Runs on the schedule
 /// set up by `schedule_galaxy_maintenance`.
 #[reducer]
+pub fn process_base_maintenance(ctx: &ReducerContext, _job: BaseMaintenanceSchedule) {
+    if !is_scheduler(ctx, "process_base_maintenance") { return; }
+    // Settling is what PAYS a base, not just what cleans one up, so this loop is
+    // load-bearing for the economy rather than housekeeping. Ids are collected first
+    // because `settle_base` may delete the row it is looking at.
+    let base_ids: Vec<u64> = ctx.db.base().iter().map(|b| b.base_id).collect();
+    for base_id in base_ids {
+        settle_base(ctx, base_id);
+    }
+}
+
+#[reducer]
 pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceSchedule) {
     if !is_scheduler(ctx, "process_galaxy_maintenance") { return; }
     // FIRST, ahead of everything below. This can remove a galaxy, and the spawn-room check
@@ -5349,14 +5381,6 @@ pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceS
     // that `destroy_galaxy`'s last-one-standing backstop may have just provisioned, so this
     // tick cannot create a second.
     consume_unstable_black_holes(ctx);
-    // Settle every base: this is what PAYS an idle finished one, not just cleanup, so it is
-    // load-bearing for the economy. A per-base one-shot schedule would be exact but would
-    // need re-arming wherever a garrison or level changes, and one missed re-arm leaves a
-    // base immortal and unpaid.
-    let base_ids: Vec<u64> = ctx.db.base().iter().map(|b| b.base_id).collect();
-    for base_id in base_ids {
-        settle_base(ctx, base_id);
-    }
     // Ahead of both walks below, because both sort galaxies by `cross_loss_pct`: a galaxy
     // whose shield lapsed on this tick has to already read below UNREACHABLE_LOSS_PCT, or it
     // is counted as a spawn target for one more interval and is missed as an attack target

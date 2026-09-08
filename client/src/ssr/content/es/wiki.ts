@@ -133,6 +133,33 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
+      page: "bases",
+      slug: "bases",
+      nav: "Bases",
+      title: "Bases" + SUFFIX,
+      description:
+        "Las bases son el único cuerpo que se construye en Swarm MMO. Funcionan con supersondas, pagan energía, no pertenecen a ninguna galaxia y sobreviven a un colapso.",
+      heading: "Bases",
+      lead: "Una base es el único cuerpo que se construye en vez de encontrarse. Convierte supersondas en energía, no pertenece a ninguna galaxia y sigue en pie cuando la galaxia que la rodea es destruida.",
+      body: `
+<h2>Alzar una</h2>
+<p>Arrastra desde uno de tus planetas hasta una casilla vacía. Eso alza una base <b>neutral</b> con ${b.baseNeutralGarrison} supersondas de guarnición. Alzarla no cuesta nada y no envía nada, y la base no es tuya: no pertenece a nadie hasta que alguien la toma.</p>
+<p>Tomarla es un ataque normal. Envía más que su guarnición y lo que sobre se convierte en tu guarnición, que con la conversión fija son unas <b>${b.baseCaptureProbes} sondas</b>. Cualquiera puede hacerlo, incluido un jugador que no la alzó, así que una base alzada al alcance de un enemigo es una base que quizás le estés regalando.</p>
+<p>Solo puedes tener una base sin reclamar a la vez. Toma la que alzaste, o piérdela ante otro, antes de alzar otra.</p>
+<h2>Mantenimiento y energía</h2>
+<p>Una base consume <b>tantas supersondas por minuto como su nivel</b> y paga <b>la misma cantidad en energía</b>: una supersonda entra, una energía sale. Una base de nivel 1 gasta 1 y paga 1; una de nivel ${b.maxPlanetLevel} gasta ${b.maxPlanetLevel} y paga ${b.maxPlanetLevel}.</p>
+<p>La tecnología no afecta nada de una base. Ninguna mejora cambia lo que consume, lo que paga, lo que cuesta un nivel, ni cómo pelea.</p>
+<h2>Mejorar</h2>
+<p>Un nivel cuesta <b>100 &times; nivel&sup2; supersondas</b>, sacadas de la guarnición propia de la base: ${b.baseUpgradeFirstStep} para el primero, ${b.baseUpgradeLastStep} para el último, ${b.baseUpgradeTotal} para toda la subida. Eso es poco comparado con las ${b.baseNeutralGarrison} que cuesta tomarla en primer lugar, por lo que llevar una base al nivel ${b.maxPlanetLevel} es la energía más barata que hay: la parte difícil ya está pagada.</p>
+<p>En total, una base terminada cuesta unas <b>${b.baseFinishedProbes} sondas</b>.</p>
+<h2>Agotarse</h2>
+<p>Una base se vacía tenga dueño o no. Cuando sus supersondas llegan a cero, desaparece y la casilla vuelve a quedar libre, y <b>todo refuerzo que vaya de camino hacia ella se pierde con ella</b>. Una base sin reclamar también se agota, así que un sitio que nadie toma acaba despejándose solo.</p>
+<h2>Alimentar una</h2>
+<p>Envíale sondas desde un planeta, igual que refuerzas cualquier otra cosa; se convierten a ${b.superProbeCost} sondas por supersonda al llegar. Una base no lleva automatización propia, pero es un objetivo válido para la automatización de sondas: apunta hacia ella la automatización de sondas de un planeta y ese planeta la mantendrá abastecida.</p>
+<p>Una base no puede lanzar nada. Su guarnición solo sale por el mantenimiento o al perder una pelea.</p>`,
+      related: ["planets", "suns", "attacking", "energy-and-tech", "automation"],
+    },
+    {
       page: "suns",
       slug: "suns",
       nav: "Soles",
@@ -237,7 +264,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Energía y mejoras tecnológicas",
       body: `
 <h2>Energía</h2>
-<p>Los soles son la única fuente de energía: cada sol tuyo suma <b>1 de energía por minuto</b> a tu saldo, que se ve en el panel de <b>Tecnología</b>. Colapsar el <a href="/es/wiki/black-holes">agujero negro</a> de una galaxia no paga energía directamente; lo que hace es subir ese ritmo de forma permanente en uno por sol (véase <a href="/es/wiki/prestige">Prestigio</a>). La energía nunca se comparte dentro de un clan.</p>
+<p>Los soles son la principal fuente de energía: cada sol tuyo suma <b>1 de energía por minuto</b> a tu saldo, que se ve en el panel de <b>Tecnología</b>. Colapsar el <a href="/es/wiki/black-holes">agujero negro</a> de una galaxia no paga energía directamente; lo que hace es subir ese ritmo de forma permanente en uno por sol (véase <a href="/es/wiki/prestige">Prestigio</a>). La energía nunca se comparte dentro de un clan.</p>
+<p>Una <a href="/es/wiki/bases">base</a> es la otra fuente de energía: paga desde su propio mantenimiento en supersondas, no desde una tasa de prestigio. Ninguna tecnología afecta nada de una base, queda al margen de todas las mejoras de arriba.</p>
 <h2>Mejoras tecnológicas</h2>
 <p>Nueve mejoras, cada una hasta el <b>nivel ${b.maxTechLevel}</b>. Solo ayudan a planetas y enjambres dentro del radio de un sol tuyo o de un aliado de clan; fuera de ahí no hay bono.</p>
 <ul>
@@ -326,6 +354,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Un planeta manda lo que tiene contra un objetivo cada vez que llega a un umbral que tú eliges, entre <b>${b.thresholdMin} y ${b.thresholdMax} sondas</b>. Se monta manteniendo ESPACIO mientras arrastras, o desde el menú radial: activa <b>Auto</b> y arrastra el disco para elegir el umbral.</p>
 <p>Apuntada a un sol, las sondas se convierten en supersondas al llegar como en cualquier envío. Cruzando una frontera, el reparto paga el peaje cada vez que dispara, lo que sube su mínimo hasta <b>${b.thresholdMinFirstDayOpen}</b> justo cuando se abre la frontera.</p>
 <p>Un <a href="/es/wiki/meteorites">meteorito</a> no puede ser objetivo de una automatización, porque caduca en menos de una hora.</p>
+<p>Una <a href="/es/wiki/bases">base</a> no lleva automatización propia, pero es un objetivo válido para la automatización de sondas de un planeta, así es como la mantienes abastecida.</p>
 <h2>Automatización de sol</h2>
 <p>Un sol pasa su guarnición en cuanto llega a un umbral que tú eliges, a otro sol o a un agujero negro. Apuntado a un sol, el disco va de <b>${b.sunRelayThresholdMin} a ${b.thresholdMax} supersondas</b>. En la parte baja el sol la pasa en cuanto tiene algo, que es como se mantienen los refuerzos yendo hacia el frente; más arriba la acumula y la manda de una vez. Apuntado a un agujero negro, el disco empieza en ${b.thresholdMin}, porque las supersondas se convierten en megasondas al llegar.</p>
 <p>Mantener ESPACIO mientras arrastras desde un sol pone el umbral más bajo que puede tomar. Usa el <b>Auto</b> del disco para elegir uno más alto.</p>
@@ -358,6 +387,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Arrastrar planeta</td><td>Lanzar enjambre</td></tr>
 <tr><td>Dial de envío</td><td>Se engancha al 25%, 50%, 75%, 100%, y desde un solo planeta también en el envío que <a href="/es/wiki/attacking">conquista el objetivo</a>, o en un planeta propio, en el envío para su próximo nivel</td></tr>
 <tr><td>Arrastrar planeta &rarr; sol</td><td>Atacar sol (${b.superProbeCost} sondas = 1 supersonda)</td></tr>
+<tr><td>Arrastrar planeta &rarr; casilla vacía</td><td>Alzar una <a href="/es/wiki/bases">base neutral</a></td></tr>
 <tr><td>Mantener 1-9 + arrastrar</td><td>Envío rápido del 10%-90%</td></tr>
 <tr><td>Mantener 0 + arrastrar</td><td>Envío rápido del 100%</td></tr>
 <tr><td>Mantener C + arrastrar</td><td>Enviar justo lo necesario para <a href="/es/wiki/attacking">tomar el objetivo</a>, o en un planeta propio, justo lo necesario para su próximo nivel, sin abrir el dial</td></tr>

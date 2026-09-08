@@ -759,6 +759,8 @@ export const en = {
   "rim.zoomOut": "Out",
   "canvas.zoomInHelp": "Zoom in. Hold to keep zooming.",
   "canvas.zoomOutHelp": "Zoom out. Hold to keep zooming.",
+  "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
+    `${f.n(held)} / ${f.n(cost)} super-probes`,
   "canvas.baseUnclaimed": "unclaimed",
   "canvas.raiseBaseTitle": "Raise a base?",
   "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>

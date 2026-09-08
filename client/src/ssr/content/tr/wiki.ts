@@ -134,6 +134,33 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
+      page: "bases",
+      slug: "bases",
+      nav: "Üsler",
+      title: "Üsler" + SUFFIX,
+      description:
+        "Üsler, Swarm MMO'da inşa ettiğin tek gök cismidir. Süper sondayla çalışır, enerji öder, hiçbir galaksiye ait değildir ve bir çöküşten sağ çıkar.",
+      heading: "Üsler",
+      lead: "Üs, bulmak yerine inşa ettiğin tek gök cismidir. Süper sondaları enerjiye dönüştürür, hiçbir galaksiye ait değildir ve çevresindeki galaksi yok edildiğinde ayakta kalmaya devam eder.",
+      body: `
+<h2>Kurmak</h2>
+<p>Gezegenlerinden birinden boş bir kareye sürükle. Bu, ${b.baseNeutralGarrison} süper sonda tutan <b>sahipsiz</b> bir üs kurar. Kurmak hiçbir şeye mal olmaz ve hiçbir şey yollamaz; üs de senin değildir, birisi onu alana kadar kimsenin değildir.</p>
+<p>Onu almak sıradan bir saldırıdır. Garnizonundan fazlasını yolla, kalanı senin garnizonun olur; bu da sabit dönüşüm oranında yaklaşık <b>${b.baseCaptureProbes} sonda</b> demektir. Bunu herkes yapabilir, kurmayan bir oyuncu dâhil, yani bir düşmanın erişimindeki bir yerde kurulan bir üs, ona teslim ediyor olabileceğin bir üstür.</p>
+<p>Aynı anda yalnızca bir sahipsiz üsün olabilir. Bir başkasını kurmadan önce kurduğunu al, ya da başkasına kaptır.</p>
+<h2>Bakım ve enerji</h2>
+<p>Bir üs her dakika <b>seviyesi kadar süper sonda yakar</b> ve <b>aynı sayıda enerji öder</b>: bir süper sonda girer, bir enerji çıkar. 1. seviye bir üs 1 yer ve 1 öder; ${b.maxPlanetLevel}. seviye bir üs ${b.maxPlanetLevel} yer ve ${b.maxPlanetLevel} öder.</p>
+<p>Bir üsü hiçbir teknoloji etkilemez. Hiçbir yükseltme onun ne yaktığını, ne ödediğini, bir seviyenin neye mal olduğunu ya da nasıl savaştığını değiştirmez.</p>
+<h2>Yükseltme</h2>
+<p>Bir seviye <b>100 &times; seviye&sup2; süper sonda</b> tutar, üsün kendi garnizonundan alınır: ilki için ${b.baseUpgradeFirstStep}, sonuncusu için ${b.baseUpgradeLastStep}, tüm tırmanış için ${b.baseUpgradeTotal}. Bu, bir tanesini ele geçirmenin baştan mal olduğu ${b.baseNeutralGarrison}'ın yanında küçük kalır, bu yüzden bir üsü ${b.maxPlanetLevel}. seviyeye çıkarmak var olan en ucuz enerjidir: zor kısmı zaten ödenmiştir.</p>
+<p>Toptan, tamamlanmış bir üs yaklaşık <b>${b.baseFinishedProbes} sondaya</b> mal olur.</p>
+<h2>Tükenme</h2>
+<p>Bir üs, kimsenin elinde olsun olmasın azalır. Süper sondaları sıfıra indiğinde yok olur ve kare yeniden boşalır, <b>yolda olan her takviye de onunla birlikte kaybolur</b>. Sahipsiz bir üs de azalır, yani kimsenin almadığı bir yer sonunda kendiliğinden temizlenir.</p>
+<h2>Beslemek</h2>
+<p>Başka her şeyi takviye ettiğin gibi bir gezegenden sonda yolla; varışta her ${b.superProbeCost} sonda 1 süper sondaya dönüşür. Bir üs kendi otomasyonunu taşımaz, ama geçerli bir otomasyon hedefidir: bir gezegenin otomasyonunu ona yönelt, o gezegen onu beslemeye devam eder.</p>
+<p>Bir üs hiçbir şey fırlatamaz. Garnizonu yalnızca bakımla ya da bir savaşı kaybederek eksilir.</p>`,
+      related: ["planets", "suns", "attacking", "energy-and-tech", "automation"],
+    },
+    {
       page: "suns",
       slug: "suns",
       nav: "Güneşler",
@@ -238,7 +265,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Enerji & Teknoloji Yükseltmeleri",
       body: `
 <h2>Enerji</h2>
-<p>Enerjinin tek kaynağı güneşlerdir: sahip olduğun her güneş bakiyene <b>dakikada 1 enerji</b> ekler, bakiye <b>Teknoloji</b> panelinde görünür. Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek doğrudan enerji ödemez; bunun yerine o hızı güneş başına kalıcı olarak bir artırır (bkz. <a href="/tr/wiki/prestige">Prestij</a>). Enerji klan içinde hiç paylaşılmaz.</p>
+<p>Enerjinin başlıca kaynağı güneşlerdir: sahip olduğun her güneş bakiyene <b>dakikada 1 enerji</b> ekler, bakiye <b>Teknoloji</b> panelinde görünür. Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek doğrudan enerji ödemez; bunun yerine o hızı güneş başına kalıcı olarak bir artırır (bkz. <a href="/tr/wiki/prestige">Prestij</a>). Enerji klan içinde hiç paylaşılmaz.</p>
+<p>Bir <a href="/tr/wiki/bases">üs</a> enerjinin diğer kaynağıdır: bir prestij oranından değil, kendi süper sonda bakımından öder. Hiçbir teknoloji bir üsü etkilemez; yukarıdaki yükseltmelerin hiçbirinden etkilenmez.</p>
 <h2>Teknoloji yükseltmeleri</h2>
 <p>Dokuz yükseltme, her biri <b>${b.maxTechLevel}. seviyeye</b> kadar. Yalnızca sende ya da bir klan müttefikinde olan bir güneşin yarıçapındaki gezegenlere ve sürülere yarar; dışarıda hiçbir şey güçlenmez.</p>
 <ul>
@@ -327,6 +355,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Bir gezegen, seçtiğin bir eşiğe her ulaştığında stoğunu bir hedefe yollar; eşik <b>${b.thresholdMin} ila ${b.thresholdMax} sonda</b> arasındadır. Sürüklerken BOŞLUK tuşunu basılı tutarak ya da radyal menüden kur: <b>Oto</b>'yu aç, sonra eşiği seçmek için kadranı sürükle.</p>
 <p>Bir güneşe yöneltildiğinde sondalar, her yollamada olduğu gibi varışta süper sondaya dönüşür. Galaksi sınırını geçtiğinde aktarım her tetiklemede bedeli öder; bu, tabanı sınırın açıldığı ilk günde <b>${b.thresholdMinFirstDayOpen}</b>'a kadar çıkarır.</p>
 <p>Bir <a href="/tr/wiki/meteorites">göktaşı</a> otomasyon hedefi olamaz, çünkü bir saat içinde süresi dolar.</p>
+<p>Bir <a href="/tr/wiki/bases">üs</a> kendi otomasyonunu taşımaz, ama geçerli bir otomasyon hedefidir; onu beslemenin yolu budur.</p>
 <h2>Güneş otomasyonu</h2>
 <p>Bir güneş, seçtiğin bir eşiğe ulaştığında garnizonunu başka bir güneşe ya da bir kara deliğe iletir. Bir güneşe yöneltildiğinde kadran <b>${b.sunRelayThresholdMin} ila ${b.thresholdMax} süper sonda</b> arasında çalışır. Kadranın altında güneş, eline bir şey geçer geçmez iletir; takviyeyi cepheye böyle akıtırsın. Yukarısında ise garnizonu biriktirir ve tek seferde yollar. Bir kara deliğe yöneltildiğinde kadran bunun yerine ${b.thresholdMin}'den başlar, çünkü süper sondalar varışta mega sondaya dönüşür.</p>
 <p>Bir güneşten sürüklerken BOŞLUK tuşunu basılı tutmak, alabileceği en düşük eşiği ayarlar. Daha yükseğini seçmek için kadranın <b>Oto</b>'sunu kullan.</p>
@@ -359,6 +388,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Gezegeni sürükle</td><td>Sürü fırlat</td></tr>
 <tr><td>Yollama kadranı</td><td>%25, %50, %75, %100'de ve tek gezegenden <a href="/tr/wiki/attacking">hedefi alan</a> yollamada, ya da kendi gezegeninde bir sonraki seviyesi için gereken yollamada kilitlenir</td></tr>
 <tr><td>Gezegeni güneşe sürükle</td><td>Güneşe saldır (${b.superProbeCost} sonda = 1 süper sonda)</td></tr>
+<tr><td>Gezegeni boş bir kareye sürükle</td><td>Sahipsiz <a href="/tr/wiki/bases">üs</a> kur</td></tr>
 <tr><td>1-9 basılı + sürükle</td><td>%10-%90 hızlı yollama</td></tr>
 <tr><td>0 basılı + sürükle</td><td>%100 hızlı yollama</td></tr>
 <tr><td>C basılı + sürükle</td><td>Kadranı açmadan, <a href="/tr/wiki/attacking">hedefi almaya</a> tam yetecek kadar, ya da kendi gezegeninde bir sonraki seviyesine tam yetecek kadar yolla</td></tr>

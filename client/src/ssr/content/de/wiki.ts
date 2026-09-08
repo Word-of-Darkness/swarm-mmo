@@ -133,6 +133,33 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
+      page: "bases",
+      slug: "bases",
+      nav: "Basen",
+      title: "Basen" + SUFFIX,
+      description:
+        "Basen sind der einzige Körper, den du in Swarm MMO baust. Sie laufen mit Supersonden, zahlen Energie, gehören zu keiner Galaxie und überstehen einen Kollaps.",
+      heading: "Basen",
+      lead: "Eine Basis ist der einzige Körper, den du baust statt findest. Sie verarbeitet Supersonden zu Energie, gehört zu keiner Galaxie und bleibt stehen, wenn die Galaxie um sie herum zerstört wird.",
+      body: `
+<h2>Errichten</h2>
+<p>Zieh von einem deiner Planeten auf eine leere Zelle. Damit entsteht eine <b>neutrale</b> Basis mit ${b.baseNeutralGarrison} Supersonden. Das Errichten kostet nichts und schickt nichts, und die Basis gehört dir nicht: Sie gehört niemandem, bis sie jemand einnimmt.</p>
+<p>Sie einzunehmen ist ein gewöhnlicher Angriff. Schickst du mehr als ihre Garnison, wird der Rest deine Garnison, was bei der festen Umrechnung etwa <b>${b.baseCaptureProbes} Sonden</b> bedeutet. Das kann jede Person, auch wer sie nicht errichtet hat: Eine Basis, die in Reichweite eines Feindes errichtet wird, ist also eine, die du ihm möglicherweise überlässt.</p>
+<p>Du kannst immer nur eine herrenlose Basis gleichzeitig haben. Nimm die ein, die du errichtet hast, oder verlier sie an jemand anderen, bevor du eine weitere errichtest.</p>
+<h2>Unterhalt und Energie</h2>
+<p>Eine Basis verzehrt <b>pro Minute so viele Supersonden, wie sie Stufen hat</b>, und zahlt <b>dieselbe Zahl in Energie</b>: eine Supersonde rein, eine Energie raus. Eine Basis auf Stufe 1 verbraucht 1 und zahlt 1, eine auf Stufe ${b.maxPlanetLevel} verbraucht ${b.maxPlanetLevel} und zahlt ${b.maxPlanetLevel}.</p>
+<p>Technologie hat auf eine Basis keinen Einfluss. Kein Upgrade ändert, was sie verzehrt, was sie zahlt, was eine Stufe kostet, oder wie sie kämpft.</p>
+<h2>Aufwerten</h2>
+<p>Eine Stufe kostet <b>100 &times; Stufe&sup2; Supersonden</b>, aus der eigenen Garnison der Basis: ${b.baseUpgradeFirstStep} für die erste, ${b.baseUpgradeLastStep} für die letzte, ${b.baseUpgradeTotal} für den ganzen Aufstieg. Das ist wenig neben den ${b.baseNeutralGarrison}, die es überhaupt erst kostet, eine einzunehmen, weshalb eine Basis auf Stufe ${b.maxPlanetLevel} zu bringen die günstigste Energie überhaupt ist: Der schwierige Teil ist schon bezahlt.</p>
+<p>Insgesamt kostet eine fertige Basis etwa <b>${b.baseFinishedProbes} Sonden</b>.</p>
+<h2>Ausgehen</h2>
+<p>Eine Basis leert sich, ob sie jemandem gehört oder nicht. Erreichen ihre Supersonden null, verschwindet sie und die Zelle wird wieder frei, und <b>jeder Nachschub, der noch zu ihr unterwegs ist, geht mit ihr verloren</b>. Auch eine herrenlose Basis leert sich, ein Feld, das niemand einnimmt, räumt sich also irgendwann von selbst.</p>
+<h2>Versorgen</h2>
+<p>Schick Sonden von einem Planeten auf sie, genauso wie du sonst auch verstärkst; sie werden bei der Ankunft im Verhältnis ${b.superProbeCost} Sonden pro Supersonde umgewandelt. Eine Basis hat keine eigene Automatik, ist aber ein gültiges Weiterleitungsziel: Richte die Weiterleitung eines Planeten auf sie, und dieser Planet versorgt sie weiter.</p>
+<p>Eine Basis kann nichts losschicken. Ihre Garnison verlässt sie nur durch den Unterhalt oder durch ein verlorenes Gefecht.</p>`,
+      related: ["planets", "suns", "attacking", "energy-and-tech", "automation"],
+    },
+    {
       page: "suns",
       slug: "suns",
       nav: "Sonnen",
@@ -237,7 +264,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Energie & Technologie-Upgrades",
       body: `
 <h2>Energie</h2>
-<p>Sonnen sind die einzige Energiequelle: jede Sonne in deinem Besitz bringt <b>1 Energie pro Minute</b> auf dein Guthaben, zu sehen im <b>Technik</b>-Panel. Das <a href="/de/wiki/black-holes">Schwarze Loch</a> einer Galaxie kollabieren zu lassen zahlt keine Energie direkt, es erhöht stattdessen diese Rate dauerhaft um eins pro Sonne (siehe <a href="/de/wiki/prestige">Prestige</a>). Energie wird im Clan nie geteilt.</p>
+<p>Sonnen sind die wichtigste Energiequelle: jede Sonne in deinem Besitz bringt <b>1 Energie pro Minute</b> auf dein Guthaben, zu sehen im <b>Technik</b>-Panel. Das <a href="/de/wiki/black-holes">Schwarze Loch</a> einer Galaxie kollabieren zu lassen zahlt keine Energie direkt, es erhöht stattdessen diese Rate dauerhaft um eins pro Sonne (siehe <a href="/de/wiki/prestige">Prestige</a>). Energie wird im Clan nie geteilt.</p>
+<p>Eine <a href="/de/wiki/bases">Basis</a> ist die andere Energiequelle: Sie zahlt aus ihrem eigenen Supersonden-Unterhalt statt aus einer Prestige-Rate. Technologie hat auf eine Basis keinen Einfluss, sie bleibt von jedem Upgrade oben unberührt.</p>
 <h2>Technologie-Upgrades</h2>
 <p>Neun Upgrades, jedes bis <b>Stufe ${b.maxTechLevel}</b>. Sie helfen nur Planeten und Schwärmen im Radius einer Sonne, die dir oder einem Clan-Verbündeten gehört; ausserhalb wird nichts verstärkt.</p>
 <ul>
@@ -326,6 +354,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Ein Planet schickt seinen Vorrat immer dann an ein Ziel, wenn er eine Schwelle deiner Wahl erreicht, irgendwo zwischen <b>${b.thresholdMin} und ${b.thresholdMax} Sonden</b>. Richte sie ein, indem du beim Ziehen die LEERTASTE hältst, oder über das Radialmenü: <b>Auto</b> umschalten, dann am Rad die Schwelle wählen.</p>
 <p>Auf eine Sonne gerichtet werden die Sonden bei der Ankunft zu Supersonden wie bei jedem anderen Versand. Über eine Galaxiengrenze zahlt die Weiterleitung bei jedem Feuern den Zoll, was ihre Untergrenze direkt nachdem die Grenze öffnet auf bis zu <b>${b.thresholdMinFirstDayOpen}</b> hebt.</p>
 <p>Ein <a href="/de/wiki/meteorites">Meteorit</a> kann kein Automatikziel sein, weil er innerhalb der Stunde verfällt.</p>
+<p>Eine <a href="/de/wiki/bases">Basis</a> hat keine eigene Automatik, ist aber ein gültiges Weiterleitungsziel, so hältst du sie versorgt.</p>
 <h2>Sonnenautomatik</h2>
 <p>Eine Sonne leitet ihre Garnison weiter, sobald sie eine Schwelle deiner Wahl erreicht, an eine andere Sonne oder an ein Schwarzes Loch. Auf eine Sonne gerichtet reicht das Rad von <b>${b.sunRelayThresholdMin} bis ${b.thresholdMax} Supersonden</b>. Am unteren Ende leitet die Sonne weiter, sobald sie überhaupt welche hat; so hältst du Nachschub in Richtung Front in Bewegung. Weiter oben sammelt sie die Garnison und schickt sie auf einmal los. Auf ein Schwarzes Loch gerichtet beginnt das Rad stattdessen bei ${b.thresholdMin}, weil Supersonden bei der Ankunft zu Megasonden werden.</p>
 <p>Hältst du beim Ziehen von einer Sonne die LEERTASTE, setzt du sie auf die niedrigste Schwelle, die möglich ist. Über <b>Auto</b> am Rad wählst du eine höhere.</p>
@@ -358,6 +387,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Planet ziehen</td><td>Schwarm starten</td></tr>
 <tr><td>Senderad</td><td>Rastet bei 25%, 50%, 75%, 100% ein, von einem einzelnen Planeten auch bei der Menge, die <a href="/de/wiki/attacking">das Ziel einnimmt</a>, oder bei einem eigenen Planeten bei der Menge für dessen nächste Stufe</td></tr>
 <tr><td>Planet &rarr; Sonne ziehen</td><td>Sonne angreifen (${b.superProbeCost} Sonden = 1 Supersonde)</td></tr>
+<tr><td>Planet &rarr; leere Zelle ziehen</td><td>Neutrale <a href="/de/wiki/bases">Basis</a> errichten</td></tr>
 <tr><td>1-9 halten + ziehen</td><td>Schnellsenden 10%-90%</td></tr>
 <tr><td>0 halten + ziehen</td><td>Schnellsenden 100%</td></tr>
 <tr><td>C halten + ziehen</td><td>Genau so viel schicken, wie <a href="/de/wiki/attacking">das Ziel einnimmt</a>, oder bei einem eigenen Planeten genau so viel wie für dessen nächste Stufe, ohne das Rad zu öffnen</td></tr>

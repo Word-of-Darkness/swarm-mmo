@@ -652,6 +652,8 @@ export const tr: Catalog = {
   "rim.zoomOut": "Uzaklaş",
   "canvas.zoomInHelp": "Yakınlaştır. Yakınlaşmaya devam etmek için basılı tut.",
   "canvas.zoomOutHelp": "Uzaklaştır. Uzaklaşmaya devam etmek için basılı tut.",
+  "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
+    `${f.n(held)} / ${f.n(cost)} süper sonda`,
   "canvas.baseUnclaimed": "sahipsiz",
   "canvas.raiseBaseTitle": "Üs kurulsun mu?",
   "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>

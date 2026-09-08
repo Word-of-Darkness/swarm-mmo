@@ -131,6 +131,33 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}天</td><td>${row.loss}%</td></tr
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
+      page: "bases",
+      slug: "bases",
+      nav: "基地",
+      title: "基地" + SUFFIX,
+      description:
+        "基地是 Swarm MMO 中唯一由玩家建造而非占领的天体。它们靠超级探针运转，支付能量，不属于任何星系，能在坍缩中幸存。",
+      heading: "基地",
+      lead: "基地是你建造出来的天体，而不是占下现成的。它把超级探针提炼成能量，不属于任何星系，四周的星系被摧毁时它仍然立着。",
+      body: `
+<h2>建造</h2>
+<p>从你的一颗行星拖到一格空地上，就能建起一个<b>无主</b>基地，驻有 ${b.baseNeutralGarrison} 个超级探针。建造不花费也不派出任何东西，基地也不属于你：在有人拿下它之前，它谁都不属于。</p>
+<p>拿下它和普通攻击一样。派出的探针只要超过驻军，剩下的就成为你的驻军，按固定折算比例算下来大约要 <b>${b.baseCaptureProbes} 个探针</b>。任何人都能这么做，包括没有建造它的玩家，所以在敌人够得着的地方建基地，可能是在把它拱手让人。</p>
+<p>同一时间你只能有一个无主基地。要先拿下自己建的那个，或者眼看它被别人夺走，才能再建一个。</p>
+<h2>维护与能量</h2>
+<p>基地每分钟按<b>等级消耗同等数量的超级探针</b>，并<b>按同样的数目支付能量</b>：进 1 个超级探针，出 1 点能量。1 级基地每分钟耗 1 个、付 1 点；${b.maxPlanetLevel} 级基地每分钟耗 ${b.maxPlanetLevel} 个、付 ${b.maxPlanetLevel} 点。</p>
+<p>科技对基地没有任何影响。没有任何升级会改变它的消耗、支付、升级花费，或者它的战斗方式。</p>
+<h2>升级</h2>
+<p>升一级要花 <b>100 &times; 等级&sup2; 个超级探针</b>，从基地自己的驻军里扣：第一级要 ${b.baseUpgradeFirstStep} 个，最后一级要 ${b.baseUpgradeLastStep} 个，整个升到顶要 ${b.baseUpgradeTotal} 个。比起拿下一个基地要花的 ${b.baseNeutralGarrison} 个，这点数目不算什么，这也是把基地升到 ${b.maxPlanetLevel} 级是最便宜的能量来源的原因：难的那部分已经付过了。</p>
+<p>算总账，一个升满的基地大约要花 <b>${b.baseFinishedProbes} 个探针</b>。</p>
+<h2>耗尽</h2>
+<p>不管有没有人拥有，基地都会持续消耗。超级探针归零时它就会消失，这格地重新空出来，<b>所有正飞向它的补给都会随它一起消失</b>。无主基地同样会耗尽，所以没人拿下的基地最终会自己清空。</p>
+<h2>补给</h2>
+<p>从行星派探针给它，方式和增援其他任何天体一样；探针抵达时按 ${b.superProbeCost} 个探针折算成 1 个超级探针。基地本身不带自动化，但可以作为转运目标：把一颗行星的转运指向它，那颗行星就会持续给它补给。</p>
+<p>基地不能派出任何东西。它的驻军只会通过维护消耗或战败而减少。</p>`,
+      related: ["planets", "suns", "attacking", "energy-and-tech", "automation"],
+    },
+    {
       page: "suns",
       slug: "suns",
       nav: "恒星",
@@ -235,7 +262,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "能量与科技升级",
       body: `
 <h2>能量</h2>
-<p>恒星是能量唯一的来源：你名下每颗恒星每分钟给余额加 <b>1 点能量</b>，显示在<b>科技</b>面板里。坍缩星系的<a href="/zh/wiki/black-holes">黑洞</a>不直接给能量，而是永久把这个产率按每颗恒星加一（见<a href="/zh/wiki/prestige">威望</a>）。能量在战团内从不共享。</p>
+<p>恒星是能量的主要来源：你名下每颗恒星每分钟给余额加 <b>1 点能量</b>，显示在<b>科技</b>面板里。坍缩星系的<a href="/zh/wiki/black-holes">黑洞</a>不直接给能量，而是永久把这个产率按每颗恒星加一（见<a href="/zh/wiki/prestige">威望</a>）。能量在战团内从不共享。</p>
+<p><a href="/zh/wiki/bases">基地</a>是另一个能量来源，它靠自己的超级探针维护支出来支付，而不是靠威望产率。科技对基地没有任何影响，上面的每一项升级都对它不起作用。</p>
 <h2>科技升级</h2>
 <p>九项升级，每项都能升到 <b>${b.maxTechLevel} 级</b>。只对归你或战团盟友所有的恒星半径内的行星和蜂群生效，半径之外没有任何加成。</p>
 <ul>
@@ -324,6 +352,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>一颗行星每攒到你设定的阈值就把存货派往一个目标，阈值范围是 <b>${b.thresholdMin} 到 ${b.thresholdMax} 个探针</b>。设置方式是拖动时按住空格键，或者从径向菜单：打开<b>自动</b>，拖动转盘选好阈值。</p>
 <p>指向恒星时，探针在抵达时和普通派遣一样折算成超级探针。跨星系边界时转运每次触发都要付过境费，这会在边界刚打开时把下限抬到最高 <b>${b.thresholdMinFirstDayOpen}</b>。</p>
 <p><a href="/zh/wiki/meteorites">陨石</a>不能作为自动化目标，因为它一小时内就会到期。</p>
+<p><a href="/zh/wiki/bases">基地</a>本身不带自动化，但可以作为转运目标，这就是给它补给的办法。</p>
 <h2>恒星自动化</h2>
 <p>恒星一攒到你设定的阈值，就把驻军转发出去，可以发往另一颗恒星，也可以发往黑洞。指向恒星时，转盘的范围是 <b>${b.sunRelayThresholdMin} 到 ${b.thresholdMax} 个超级探针</b>。转盘调到最低时，恒星一有驻军就立刻转发，这是把增援送往前线的办法；调高以后，它会先攒着驻军，再一次性送出。指向黑洞时，转盘则从 ${b.thresholdMin} 开始，因为超级探针抵达时会折算成巨型探针。</p>
 <p>从恒星拖出时按住空格键，会把阈值设到它能接受的最低值。用转盘上的<b>自动</b>可以选一个更高的阈值。</p>
@@ -356,6 +385,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>拖动行星</td><td>派出蜂群</td></tr>
 <tr><td>派遣转盘</td><td>在 25%、50%、75%、100% 处吸附，从单颗行星拖动时还会在<a href="/zh/wiki/attacking">刚好拿下目标</a>的派遣量处吸附，对自己的行星则是升到下一级所需的派遣量</td></tr>
 <tr><td>行星拖到恒星</td><td>攻击恒星（${b.superProbeCost} 个探针 = 1 个超级探针）</td></tr>
+<tr><td>行星拖到空地</td><td>建起<a href="/zh/wiki/bases">无主基地</a></td></tr>
 <tr><td>按住 1-9 + 拖动</td><td>快速派遣 10%-90%</td></tr>
 <tr><td>按住 0 + 拖动</td><td>快速派遣 100%</td></tr>
 <tr><td>按住 C + 拖动</td><td>不打开转盘，直接派出正好<a href="/zh/wiki/attacking">攻占目标</a>的数量，对自己的行星则是升到下一级正好所需的数量</td></tr>

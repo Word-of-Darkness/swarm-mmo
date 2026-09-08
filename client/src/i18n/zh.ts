@@ -636,6 +636,8 @@ export const zh: Catalog = {
   "rim.zoomOut": "缩小",
   "canvas.zoomInHelp": "放大。按住可持续放大。",
   "canvas.zoomOutHelp": "缩小。按住可持续缩小。",
+  "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
+    `${f.n(held)} / ${f.n(cost)} 超级探针`,
   "canvas.baseUnclaimed": "无主",
   "canvas.raiseBaseTitle": "建立基地？",
   "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>

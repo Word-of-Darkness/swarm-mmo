@@ -649,6 +649,8 @@ export const es: Catalog = {
   "rim.zoomOut": "Alejar",
   "canvas.zoomInHelp": "Acercar. Mantén pulsado para seguir acercando.",
   "canvas.zoomOutHelp": "Alejar. Mantén pulsado para seguir alejando.",
+  "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
+    `${f.n(held)} / ${f.n(cost)} supersondas`,
   "canvas.baseUnclaimed": "sin dueño",
   "canvas.raiseBaseTitle": "¿Levantar una base?",
   "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>

@@ -136,6 +136,33 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
       related: ["planets", "meteorites", "suns", "strategy", "notifications"],
     },
     {
+      page: "bases",
+      slug: "bases",
+      nav: "Bases",
+      title: "Bases" + SUFFIX,
+      description:
+        "Les bases sont le seul corps que vous construisez dans Swarm MMO. Elles fonctionnent aux supersondes, paient de l'énergie, n'appartiennent à aucune galaxie, et survivent à un effondrement.",
+      heading: "Bases",
+      lead: "Une base est le seul corps que vous construisez plutôt que vous ne trouvez. Elle raffine des supersondes en énergie, n'appartient à aucune galaxie, et reste debout quand la galaxie qui l'entoure est détruite.",
+      body: `
+<h2>Ériger une base</h2>
+<p>Faites glisser depuis une de vos planètes jusqu'à une case vide. Cela érige une base <b>neutre</b> tenant ${b.baseNeutralGarrison} supersondes. Ériger une base ne coûte rien et n'envoie rien, et la base n'est pas à vous : elle n'appartient à personne tant que personne ne l'a prise.</p>
+<p>La prendre est une attaque ordinaire. Envoyez plus que sa garnison et le surplus devient votre garnison, ce qui, au taux de conversion habituel, représente environ <b>${b.baseCaptureProbes} sondes</b>. N'importe qui peut le faire, y compris un joueur qui ne l'a pas érigée, donc une base érigée à portée d'un ennemi est une base que vous risquez de lui offrir.</p>
+<p>Vous ne pouvez avoir qu'une seule base non revendiquée à la fois. Prenez celle que vous avez érigée, ou perdez-la au profit de quelqu'un d'autre, avant d'en ériger une autre.</p>
+<h2>Entretien et énergie</h2>
+<p>Une base consomme <b>son niveau en supersondes chaque minute</b> et paie <b>le même nombre en énergie</b> : une supersonde qui entre, une énergie qui sort. Une base de niveau 1 en consomme 1 et en paie 1 ; une base de niveau ${b.maxPlanetLevel} en consomme ${b.maxPlanetLevel} et en paie ${b.maxPlanetLevel}.</p>
+<p>Rien dans une base n'est affecté par la technologie. Aucune amélioration ne change ce qu'elle consomme, ce qu'elle paie, ce que coûte un niveau, ou comment elle combat.</p>
+<h2>Améliorer</h2>
+<p>Un niveau coûte <b>100 &times; niveau&sup2; supersondes</b>, prélevées sur la propre garnison de la base : ${b.baseUpgradeFirstStep} pour le premier, ${b.baseUpgradeLastStep} pour le dernier, ${b.baseUpgradeTotal} pour toute la montée. C'est peu à côté des ${b.baseNeutralGarrison} qu'il coûte de la prendre en premier lieu, ce qui fait de monter une base au niveau ${b.maxPlanetLevel} l'énergie la moins chère qui soit : la partie difficile est déjà payée.</p>
+<p>Au total, une base achevée coûte environ <b>${b.baseFinishedProbes} sondes</b>.</p>
+<h2>S'épuiser</h2>
+<p>Une base se vide que quelqu'un la possède ou non. Quand ses supersondes tombent à zéro, elle disparaît et la case redevient libre, et <b>tout ravitaillement encore en vol vers elle est perdu avec elle</b>. Une base non revendiquée se vide aussi, si bien qu'un site que personne ne prend finit par se nettoyer de lui-même.</p>
+<h2>Nourrir une base</h2>
+<p>Envoyez-lui des sondes depuis une planète, comme vous renforceriez n'importe quoi d'autre ; elles se convertissent à ${b.superProbeCost} sondes par supersonde à l'arrivée. Une base ne dispose d'aucune automatisation propre, mais c'est une cible de relais valide : pointez le relais d'une planète vers elle et cette planète la maintient ravitaillée.</p>
+<p>Une base ne peut rien lancer. Sa garnison ne part jamais que par l'entretien ou en perdant un combat.</p>`,
+      related: ["planets", "suns", "attacking", "energy-and-tech", "automation"],
+    },
+    {
       page: "suns",
       slug: "suns",
       nav: "Soleils",
@@ -240,7 +267,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       heading: "Énergie et améliorations technologiques",
       body: `
 <h2>Énergie</h2>
-<p>Les soleils sont la seule source d'énergie : chaque soleil que vous possédez ajoute <b>1 énergie par minute</b> à votre solde, affiché dans le panneau <b>Technologie</b>. Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie ne rapporte pas d'énergie directement, il augmente ce taux de façon permanente d'une unité par soleil (voir <a href="/fr/wiki/prestige">Prestige</a>). L'énergie n'est jamais partagée au sein d'un clan.</p>
+<p>Les soleils sont la principale source d'énergie : chaque soleil que vous possédez ajoute <b>1 énergie par minute</b> à votre solde, affiché dans le panneau <b>Technologie</b>. Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie ne rapporte pas d'énergie directement, il augmente ce taux de façon permanente d'une unité par soleil (voir <a href="/fr/wiki/prestige">Prestige</a>). L'énergie n'est jamais partagée au sein d'un clan.</p>
+<p>Une <a href="/fr/wiki/bases">base</a> est l'autre source d'énergie : elle paie sur son propre entretien en supersondes, pas sur un taux de prestige. Aucune technologie n'affecte une base : elle reste à l'écart de toutes les améliorations ci-dessus.</p>
 <h2>Améliorations technologiques</h2>
 <p>Neuf améliorations, chacune montant jusqu'au <b>niveau ${b.maxTechLevel}</b>. Elles n'aident que les planètes et essaims à l'intérieur du rayon d'un soleil détenu par vous ou un allié de clan ; hors de cette zone, rien n'est renforcé.</p>
 <ul>
@@ -329,6 +357,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Une planète continue d'envoyer son stock vers une cible chaque fois qu'il atteint un seuil que vous choisissez, entre <b>${b.thresholdMin} et ${b.thresholdMax} sondes</b>. Réglez-la en maintenant ESPACE pendant le glissement, ou depuis le menu radial : activez <b>Auto</b>, puis faites glisser le cadran pour choisir le seuil.</p>
 <p>Pointée vers un soleil, les sondes se convertissent en supersondes à l'arrivée comme n'importe quel envoi. Pointée au-delà d'une frontière de galaxie, le relais paie le péage à chaque déclenchement, ce qui relève son plancher jusqu'à <b>${b.thresholdMinFirstDayOpen}</b> juste après l'ouverture de la frontière.</p>
 <p>Un <a href="/fr/wiki/meteorites">météorite</a> ne peut pas être la cible d'une automatisation, puisqu'il expire en moins d'une heure.</p>
+<p>Une <a href="/fr/wiki/bases">base</a> ne dispose d'aucune automatisation propre, mais c'est une cible de relais valide : c'est ainsi que vous la maintenez ravitaillée.</p>
 <h2>Automatisation solaire</h2>
 <p>Un soleil transfère sa garnison dès qu'elle atteint un seuil que vous choisissez, vers un autre soleil ou vers un trou noir. Pointé vers un soleil, le cadran va de <b>${b.sunRelayThresholdMin} à ${b.thresholdMax} supersondes</b>. Au bas du cadran, le soleil transfère dès qu'il en a, ce qui permet de garder des renforts en mouvement vers un front ; plus haut, il accumule la garnison et l'envoie d'un seul coup. Pointé vers un trou noir, le cadran part plutôt de ${b.thresholdMin}, car les supersondes se convertissent en mégasondes à l'arrivée.</p>
 <p>Maintenir ESPACE en faisant glisser depuis un soleil règle le seuil le plus bas qu'il puisse prendre. Utilisez l'<b>Auto</b> du cadran pour en choisir un plus élevé.</p>
@@ -361,6 +390,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Glisser une planète</td><td>Lancer un essaim</td></tr>
 <tr><td>Cadran d'envoi</td><td>Se cale sur 25%, 50%, 75%, 100%, et depuis une seule planète, sur l'envoi qui <a href="/fr/wiki/attacking">prend la cible</a>, ou sur une planète qui vous appartient, sur l'envoi pour son prochain niveau</td></tr>
 <tr><td>Glisser planète &rarr; soleil</td><td>Attaquer un soleil (${b.superProbeCost} sondes = 1 supersonde)</td></tr>
+<tr><td>Glisser planète &rarr; case vide</td><td>Ériger une <a href="/fr/wiki/bases">base neutre</a></td></tr>
 <tr><td>Maintenir 1-9 + glisser</td><td>Envoi rapide de 10% à 90%</td></tr>
 <tr><td>Maintenir 0 + glisser</td><td>Envoi rapide de 100%</td></tr>
 <tr><td>Maintenir C + glisser</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a>, ou sur une planète qui vous appartient, juste assez pour son prochain niveau, sans ouvrir le cadran</td></tr>

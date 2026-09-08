@@ -700,6 +700,8 @@ export const de: Catalog = {
   "rim.zoomOut": "Raus",
   "canvas.zoomInHelp": "Vergrössern. Gedrückt halten, um weiter zu zoomen.",
   "canvas.zoomOutHelp": "Verkleinern. Gedrückt halten, um weiter zu zoomen.",
+  "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
+    `${f.n(held)} / ${f.n(cost)} Supersonden`,
   "canvas.baseUnclaimed": "herrenlos",
   "canvas.raiseBaseTitle": "Basis errichten?",
   "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>

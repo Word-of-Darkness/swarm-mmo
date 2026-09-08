@@ -61,6 +61,8 @@ import {
   sunEnergyPerTick,
   SUPERPROBE_COST,
   superProbeCostAtConversion,
+  baseUpgradeCost,
+  BASE_NEUTRAL_GARRISON,
   TIERED_THRESHOLD_MAX,
   TIERED_THRESHOLD_MIN,
   upgradeCost,
@@ -88,6 +90,13 @@ const PRESTIGE_SAMPLE_SUNS = 20;
 
 /** Prestige levels the table has a row for. */
 const PRESTIGE_ROWS = [0, 1, 2, 5, 10];
+
+/** Super-probes to take a base from level 1 to MAX_LEVEL. */
+function baseUpgradeLadderTotal(): number {
+  let total = 0;
+  for (let level = 1; level < MAX_LEVEL; level++) total += baseUpgradeCost(level);
+  return total;
+}
 
 export function balance(locale: Locale) {
   const n = (value: number) => value.toLocaleString(bcp47(locale));
@@ -156,6 +165,18 @@ export function balance(locale: Locale) {
     upgradeToLevel4: n(upgradeCost(3)),
     maxPlanetLevel: n(MAX_LEVEL),
     maxTechLevel: n(MAX_UPGRADE_LEVEL),
+
+    /** Bases. Every figure here is in super-probes unless it says probes. */
+    baseNeutralGarrison: n(BASE_NEUTRAL_GARRISON),
+    /** What taking a fresh base costs in PROBES, which is the unit a player is looking at
+     *  when they decide. Flat conversion: no tech applies at a base. */
+    baseCaptureProbes: n(BASE_NEUTRAL_GARRISON * SUPERPROBE_COST),
+    /** Super-probes to climb the whole upgrade curve, and the same in probes. */
+    baseUpgradeTotal: n(baseUpgradeLadderTotal()),
+    baseUpgradeFirstStep: n(baseUpgradeCost(1)),
+    baseUpgradeLastStep: n(baseUpgradeCost(MAX_LEVEL - 1)),
+    /** All-in cost of a finished base, the number that decides whether to build one. */
+    baseFinishedProbes: n((BASE_NEUTRAL_GARRISON + baseUpgradeLadderTotal()) * SUPERPROBE_COST),
 
     /** Probes per super-probe, and super-probes per megaprobe. */
     superProbeCost: n(SUPERPROBE_COST),

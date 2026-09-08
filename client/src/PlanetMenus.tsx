@@ -6,10 +6,10 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider, { valueToT, type RadialCommitKey, type RadialSnap } from "./RadialSlider";
 import IconButton from "./IconButton";
-import { MAX_LEVEL, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, megaprobesDueNextDay, msUntilBlackHoleCollapse, nextBlackHoleBite, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
+import { MAX_LEVEL, baseUpgradeCost, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, megaprobesDueNextDay, msUntilBlackHoleCollapse, nextBlackHoleBite, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
 import { computeProbes, countGalaxySunControl, formatGraceRemaining } from "./gameLogic";
 import { getAllianceHexes, isMeteorite } from "./dbHelpers";
-import { planetMenuControls } from "./targeting";
+import { baseMenuControls, planetMenuControls } from "./targeting";
 import { percentForDigitKey } from "./attackShortcuts";
 import { EXACT_SNAP, type ExactSendReason } from "./attackControls";
 import { canGive, GIFTING_ENABLED } from "./gifting";
@@ -20,6 +20,7 @@ import {
   buildPlayerData,
   effectiveStats,
   effectiveUpgradeCost,
+  baseSuperprobesNow,
 } from "./derivedData";
 import { useDbChange } from "./useDbChange";
 
@@ -557,6 +558,74 @@ export function BlackHoleRadialMenu({
   ];
 
   return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel={t("radial.blackHole")} />;
+}
+
+/**
+ * The ring for your own base. Close, Upgrade, Give, Select.
+ *
+ * No Auto entry at all, unlike a planet's ring: a base carries no automation of its own, so
+ * there is nothing to grey out and the ring simply closes up around what is left. Feeding
+ * one is a relay pointed AT it, set from the source planet.
+ *
+ * Every number here is in SUPER-PROBES. The caption says so, because the same figure on a
+ * planet would mean a hundredth as much.
+ */
+export function BaseRadialMenu({
+  conn,
+  baseId,
+  screenX,
+  screenY,
+  myIdentity,
+  onClose,
+  onUpgrade,
+  onGive,
+}: {
+  conn: DbConnection;
+  baseId: bigint;
+  screenX: number;
+  screenY: number;
+  myIdentity: string;
+  onClose: () => void;
+  onUpgrade: (baseId: bigint) => void;
+  onGive: (baseIds: bigint[]) => void;
+}) {
+  const t = useT();
+  const base = conn.db.base.baseId.find(baseId);
+  if (!base) return null;
+  if (hexOfOrNull(base.ownerId) !== myIdentity) return null;
+
+  const isMax = base.level >= MAX_LEVEL;
+  const cost = baseUpgradeCost(base.level);
+  // The live count, not the stored one: the server settles bases on the 30 s sweep, so the
+  // row trails reality and a player would otherwise be told they cannot afford a level they
+  // just paid for.
+  const held = baseSuperprobesNow(base, serverNow());
+  const { canUpgrade } = baseMenuControls({ level: base.level, superprobes: held, upgradeCost: cost });
+
+  const items: RadialMenuItem[] = [
+    { icon: <X size={18} />, label: t("radial.close"), action: onClose },
+    {
+      icon: <ChevronsUp size={18} />,
+      label: isMax ? "MAX" : t("radial.upgrade"),
+      detail: isMax
+        ? undefined
+        : [t("radial.baseUpgradeCost", Math.floor(held), cost)],
+      action: canUpgrade ? () => onUpgrade(baseId) : undefined,
+      disabled: !canUpgrade,
+    },
+    ...(GIFTING_ENABLED && getAllianceHexes(conn, myIdentity).size > 1
+      ? [
+          {
+            icon: <Gift size={18} />,
+            label: t("rim.give"),
+            action: () => onGive([baseId]),
+            testId: "radial-give",
+          },
+        ]
+      : []),
+  ];
+
+  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
 }
 
 export function SunRadialMenu({
